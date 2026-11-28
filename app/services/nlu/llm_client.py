@@ -56,6 +56,8 @@ THINKING_BY_TASK: dict[str, bool] = {
     "seller_join": False,       # 2026-11-25 입점 신청 1차 분석 — 주력 상품 글만 보고 품목 위험 표시(선택)
     "seller_detail": True,      # 2026-11-25 셀러 AI 상세페이지 글(Claude/Ollama) — 저장해 쓰는 작성
     "seller_shop": False,  # 2026-11-25 미니숍 디자인 도우미 — 템플릿·문구·상품 배치 JSON
+    # 2026-11-28 김치 담그기 분량 — 김치 이름·주재료·가족 수·양념 목록만 보낸다(손님 문장 없음). 저장해 다시 쓰는 답이라 켬
+    "kimchi_plan": True,
 }
 
 

@@ -150,8 +150,16 @@ def build_default_service() -> ChatService:
         domain_client = LLMClient(domain_mod.AI_PROMPT, provider="deepseek", timeout=15.0, cache="cs_domain", cache_days=30,
                                   task="cs_domain", thinking=False)
         domain_reader = lambda text: domain_client.chat_json(text, temperature=0)  # noqa: E731
+    kimchi_reader = None
+    if ready:      # 2026-11-28: 김치 담그기 분량 — 가족 수 기준 주재료·양념 양 (AI 정리로 표시, 서비스에서 검증)
+        from app.services.chat import kimchi_plan
+        from app.services.nlu.llm_client import LLMClient
+
+        kimchi_client = LLMClient(kimchi_plan.PROMPT, provider="deepseek", timeout=40.0, cache="kimchi_plan", cache_days=90)
+        kimchi_reader = lambda text: kimchi_client.chat_json(text, temperature=0)  # noqa: E731
     return ChatService(db, nlu_loader=load_food_nlu, recipe_chat=recipe, keyword_extractor=keyword_extractor,
-                       food_tips=food_tips, food_review=food_review, domain_reader=domain_reader)
+                       food_tips=food_tips, food_review=food_review, domain_reader=domain_reader,
+                       kimchi_reader=kimchi_reader)
 
 
 def get_chat_service() -> ChatService:

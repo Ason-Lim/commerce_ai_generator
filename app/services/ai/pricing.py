@@ -35,7 +35,7 @@ ALIASES = {"deepseek-v4-flash": "deepseek-flash", "deepseek-v4-flash-vision-exp"
            "DeepSeek-V4.1-Flash-1017": "deepseek-flash"}
 TASK_LABELS = {
     "food_knowledge": "식품 지식 (제철·품종·보관…)", "cross_check": "교차 확인 (Claude 검토)",
-    "shop_keyword": "쇼핑 검색어 추출", "dish_amounts": "요리 재료량", "recipe_servings": "인분 계산",
+    "shop_keyword": "쇼핑 검색어 추출", "dish_amounts": "요리 재료량", "kimchi_plan": "김치 담그기 분량", "recipe_servings": "인분 계산",
     "recipe_consult": "레시피 상담", "food_nlu": "의도 분석", "ai_recipe": "AI 레시피 생성",
     "ai_recipe_identify": "AI 레시피 확인", "ai_recipe_check": "AI 레시피 설명 검토",
     "recipe_supplement": "레시피 보완", "recipe_easy_view": "레시피 쉬운 보기", "recipe_discover": "요즘 뜨는 요리",

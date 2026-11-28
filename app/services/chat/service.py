@@ -188,7 +188,7 @@ class ChatService:
                  domain_reader: Callable | None = None,
                  food_review: Callable | None = None,
                  trend_report: Callable | None = None, trend_posts: Callable | None = None,
-                 answer_feedback=None):
+                 answer_feedback=None, kimchi_reader: Callable | None = None):
         self.db = db
         # 2026-11-21 대화 답 피드백 저장소 (없으면 처음 쓸 때 기본 파일) — 순위에는 쓰지 않는다
         self._answer_feedback = answer_feedback
@@ -198,6 +198,8 @@ class ChatService:
         self.trend_report = trend_report
         # food_tips(text) -> {"food", "tips": [...], "buy_with": [...]} (DeepSeek, 2026-11-04); validated before shown
         self.food_tips = food_tips
+        # 2026-11-28: 김치 담그기 분량 (kimchi_plan.PROMPT, DeepSeek) — 없으면 양념 이름·상품만
+        self.kimchi_reader = kimchi_reader
         # 2026-11-23 창 4 ②: 분야 판단 AI (cs_domain — 고객 문장 작업이라 OpenAI(+Claude) 경로). 0건일 때만 부른다
         self.domain_reader = domain_reader
         # 2026-11-11: 교차 확인 — (context, lines) → [{"ok","note"}] | None (Claude). 없으면 검토 없이 저장
@@ -348,6 +350,13 @@ class ChatService:
                 return self._hot_turn(sid, text, hot["category"], state, revision, persist)
 
         # 2026-11-04: 보관·손질·먹는 법·같이 살 것 — 레시피가 아니라 식품 상담 (열린 레시피 안의 조리 질문은 레시피가 맡는다)
+        # 2026-11-28 (사용자 PDF): '쪽파로 김장하려는데 4인 가족이면 얼마나 사고 양념 재료는 뭐가 필요해?' —
+        # 상품 목록만 나왔다. 담그는 양·양념을 먼저 설명하고 재료별 상품을 보여 준다.
+        if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe"):
+            from app.services.chat import kimchi_plan
+
+            if plan := kimchi_plan.detect(text):
+                return self._kimchi_turn(sid, text, plan, state, revision, persist)
         if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe") \
                 and food_tips_mod.is_food_question(text):
             return self._food_question_turn(sid, text, state, revision, persist)
@@ -1030,6 +1039,34 @@ class ChatService:
             blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in items]))
         last = [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall")} for c in cards]
         return blocks, last, cards
+
+    def _kimchi_turn(self, sid, text, plan, state, revision, persist):
+        """김치 담그기: 양·양념 설명(AI 정리, 표시) → 재료별 상품 (주재료 + 양념 3개) → 나머지 양념·만드는 법 칩."""
+        from app.services.chat import kimchi_plan
+        from app.services.commerce.search import CHECK_AT_MALL
+
+        got = kimchi_plan.ask(self.kimchi_reader, plan)
+        blocks: list = [B.text(kimchi_plan.answer_text(plan, got))]
+        blocks.append(B.notice(kimchi_plan.LABEL if (got.get("main_amount") or got.get("amounts"))
+                               else "양념 이름은 김치마다 흔히 쓰는 재료예요. 양은 지금 정리하지 못했어요."))
+        queries, must, rest = kimchi_plan.shopping(plan)
+        blocks.append(B.text(f"**{plan['kimchi']} 재료 상품** — 주재료와 양념 {len(queries) - 1}가지를 쿠팡에서 찾아봤어요. "
+                             "재료마다 앞의 3개만 보이고 나머지는 접어 두었어요."))
+        product_blocks, items, cards = self._products(queries, sid, priority="ranking", must=must)
+        blocks += _shortlist(product_blocks, 3)
+        blocks.append(B.notice(CHECK_AT_MALL))
+        blocks.append(B.chips([f"{plan['kimchi']} 만드는 법"] + [f"{r} 추천해 줘" for r in rest[:3]]))
+        state = dict(state, mode="shopping", last_items=items, pending=None)
+        for q in queries:
+            q_cards = [c for c in cards if c.get("_q") == q]
+            if q_cards:
+                state = saved_mod.push_seen(state, q, q_cards)
+        state = _log_turn(state, text, "kimchi_plan")
+        try:
+            self._commit(sid, state, revision, [], persist)
+        except Exception:  # noqa: BLE001 — 답은 보여 준다
+            log.warning("chat state not saved for kimchi turn")
+        return self._response(sid, "kimchi_plan", blocks)
 
     def _food_question_turn(self, sid, text, state, revision, persist):
         """식품 상담: 일반 정보(AI 정리, 표시) + 그 식품의 상품 후보 (평소 쇼핑 답변과 같은 순위·고지)."""
