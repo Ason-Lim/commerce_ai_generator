@@ -169,3 +169,17 @@ def test_source_photo_with_credit(sqlite_db):
 def test_no_image_yet_still_answers(sqlite_db):
     res = _svc(sqlite_db, _RecipeService(ai=False)).handle(None, message=ASK)
     assert "dish_image" not in [b["type"] for b in res["blocks"]] and res["stage"] == "kimchi_plan"
+
+
+def test_compare_chip_per_ingredient_opens_compare_table(sqlite_db):
+    """2026-11-28: 재료마다 '○○ 상품 비교' 칩 — 후보 2개 이상인 재료만, 누르면 새 검색 없이 비교 표."""
+    shop = _shop()
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str), kimchi_reader=_reader)
+    res = svc.handle(None, message=ASK)
+    chips = [c for b in res["blocks"] if b["type"] == "chips" for c in b["data"]["items"]]
+    assert "쪽파 상품 비교" in chips
+    assert "멸치액젓 상품 비교" not in chips  # 후보 1개
+    calls = len(shop.calls)
+    cmp = svc.handle(res["session_id"], message="쪽파 상품 비교")
+    assert len(shop.calls) == calls
+    assert "product_compare" in [b["type"] for b in cmp["blocks"]]
