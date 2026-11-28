@@ -1058,6 +1058,11 @@ class ChatService:
                              "재료마다 앞의 3개만 보이고 나머지는 접어 두었어요."))
         product_blocks, items, cards = self._products(queries, sid, priority="ranking", must=must)
         blocks += _shortlist(product_blocks, 3)
+        # 2026-11-28 (사용자 요청): 재료마다 상품 비교 칩 — 후보가 2개 이상인 재료만 ('○○ 상품 비교' → 새 검색 없이 비교 표)
+        compare = [f"{q} 상품 비교" for q in queries if sum(1 for c in cards if c.get("_q") == q) >= 2]
+        if compare:
+            blocks.append(B.text("**재료별 상품 비교** — 누르면 위에서 찾은 상품을 가격·100g당 가격으로 한 표에 견줘 드려요."))
+            blocks.append(B.chips(compare))
         blocks.append(B.notice(CHECK_AT_MALL))
         blocks.append(B.chips([f"{plan['kimchi']} 만드는 법"] + [f"{r} 추천해 줘" for r in rest[:3]]))
         state = dict(state, mode="shopping", last_items=items, pending=None)
