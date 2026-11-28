@@ -11,6 +11,11 @@ def text(md: str) -> dict:
     return {"type": "text", "data": {"md": md}}
 
 
+def dish_image(src: str, alt: str, *, kind: str, caption: str | None = None) -> dict:
+    """2026-11-28: 요리 사진 한 장 (kind='source' 공공 레시피 사진 · 'ai' AI 생성 예시 — caption 에 표시)."""
+    return {"type": "dish_image", "data": {"src": src, "alt": alt, "kind": kind, "caption": caption}}
+
+
 def notice(md: str, tone: str = "info") -> dict:
     return {"type": "notice", "data": {"md": md, "tone": tone}}
 

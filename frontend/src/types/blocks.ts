@@ -385,7 +385,13 @@ export type Block =
   | TextBlock | NoticeBlock | VerdictBlock | ChipsBlock | ClarifyFormBlock
   | ComparisonPairBlock | ProductListBlock | ShippingOptionsBlock
   | CandidateCompareBlock | SponsoredListBlock | RecipeCardBlock | SearchLinksBlock | DirectBuyBlock | ProductCompareBlock
-  | TrendListBlock | CompareCtaBlock | TrendPostBlock | AnswerFeedbackBlock;
+  | TrendListBlock | CompareCtaBlock | TrendPostBlock | AnswerFeedbackBlock | DishImageBlock;
+
+/** 2026-11-28: 요리 사진 한 장 — source = 공공 레시피 사진(출처 캡션), ai = AI 생성 예시(표시) */
+export interface DishImageBlock {
+  type: "dish_image";
+  data: { src: string; alt: string; kind: "source" | "ai"; caption?: string | null };
+}
 
 /** 지금 검색이 늘어난 식품 (2026-11-06, '요즘 뜨는 식품') — 서버 급상승 리포트의 고객용 항목 */
 export interface TrendYoutube {
