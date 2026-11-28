@@ -23,7 +23,18 @@ KICKER = {"summary": "PROPOSAL SUMMARY", "understanding": "PROJECT UNDERSTANDING
           "products": "PRODUCT LINE-UP", "mall": "CLOSED MALL", "delivery": "DELIVERY · CS", "price": "PRICE",
           "risk": "RISK MANAGEMENT", "strategy": "STRATEGY", "evaluation": "EVALUATION RESPONSE",
           "operations": "OPERATIONS", "schedule": "SCHEDULE", "questions": "Q&A", "company": "ABOUT US", "appendix_check": "INTERNAL CHECKLIST",
-          "appendix_cost": "INTERNAL COST"}
+          "appendix_cost": "INTERNAL COST",
+          # 2026-11-28 trendguide 유형 양식의 장
+          "occasion": "GIFT CONCEPT",
+          "org": "ORGANIZATION", "evidence": "EVIDENCE", "settlement": "SETTLEMENT", "docmap": "DOCUMENT MAP",
+          "eval_evidence": "EVALUATION RESPONSE", "review_flow": "REVIEW", "change": "CHANGE CONTROL", "timeline": "SCHEDULE",
+          "budget_rule": "BUDGET", "price_evidence": "PRICE EVIDENCE", "alternatives": "ALTERNATIVES", "extra_cost": "COST SCOPE",
+          "journey": "EMPLOYEE JOURNEY", "touchpoints": "TOUCHPOINTS", "choice_report": "REPORTING", "stockout": "STOCK CONTROL",
+          "privacy": "PRIVACY", "logistics_terms": "LOGISTICS", "backward": "BACKWARD SCHEDULE", "ship_steps": "SHIPPING CHECK",
+          "late_risk": "DELAY RESPONSE", "exception_report": "EXCEPTION REPORT", "quality_items": "QUALITY CHECK",
+          "quality_steps": "QUALITY PROCESS", "sample_log": "SAMPLE LOG", "nonconform": "NONCONFORMITY", "packaging": "PACKAGING",
+          "supplier_docs": "SUPPLIER DOCUMENTS", "gift_direction": "GIFT DIRECTION", "package": "PACKAGE", "branding": "BRANDING",
+          "design_flow": "DESIGN APPROVAL", "make_schedule": "PRODUCTION SCHEDULE"}
 MAX_UNITS = 9.07     # 한 장에 넣는 분량 (본문 468px ÷ 51.6) — 2026-11-17 제목 아래 여백 늘림
 ROWS_PER = 7         # 일반 표 한 장 최대 행
 
@@ -46,6 +57,8 @@ def layout_of(e: Element, sid: str = "") -> str:
     if e.kind == "table":
         h = e.headers
         n = len(e.rows)
+        if h == BRANCH_HEAD and 2 <= n <= 3:
+            return "branch"                       # 2026-11-28 trendguide 자료의 분기도 (위 상자 → 두 갈래)
         if h and h[0] == "일정":
             return "timeline" if n <= 4 else ("path" if path_fits(e) else "path_long")
         if h and h[0] == "단계":
@@ -333,9 +346,28 @@ def checks_h(items: list[str]) -> list[float]:
     return [max(28.0, text_h(x, 1080, 13, False, 1.25)) + 8 for x in items]
 
 
+BRANCH_HEAD = ["상황", "경우", "조치"]   # proposal_chapters.BRANCH_HEAD 와 같게
+
+
+def branch_geom(e: Element) -> dict:
+    """분기도 크기 — 위 상자(주색) 1개, 갈래 2~3개(상자 + 아래 설명). 글을 재서 높이를 정한다 (HTML·PPTX 같은 값)."""
+    n = len(e.rows)
+    gap = 56
+    colw = (1136 - gap * (n - 1)) / n
+    topw = min(520.0, max(300.0, text_w(e.rows[0][0], 16, True) + 64))
+    top_h = 56.0
+    case_h = max(56.0, max(text_h(r[1], colw - 40, 14, True, 1.15) for r in e.rows) + 26)
+    act_h = max(text_h(r[2] if len(r) > 2 else "", colw - 24, 13, False, 1.35) for r in e.rows) + 8
+    drop = 46.0
+    return {"n": n, "gap": gap, "colw": colw, "topw": topw, "top_h": top_h, "drop": drop, "case_h": case_h,
+            "act_h": act_h, "h": top_h + drop + case_h + 14 + act_h}
+
+
 def block_h(e: Element, sid: str) -> float | None:
     """글이 많은 모양의 실제 높이(px). 모르는 모양은 None."""
     lay = layout_of(e, sid)
+    if lay == "branch":
+        return branch_geom(e)["h"]
     if lay in ("ncards", "cards"):
         return card_geom(e, lay)["h"]
     if lay == "checks":
@@ -470,11 +502,22 @@ def _groups(els: list[Element], sid: str) -> list[list[Element]]:
     return g
 
 
+def kicker(sid: str, no: str) -> str:
+    """장 머리 작은 글씨 — 공고 성격별 목차면 '01  설 명절' (trendguide 본문 템플릿처럼), 아니면 영문 장 이름."""
+    occ = (PFACTS or {}).get("occasion") or {}
+    if (PFACTS or {}).get("outline") and occ.get("name") and no.strip().isdigit():
+        return occ["name"]                       # 머리 줄은 '번호 — 설 명절' (번호는 머리가 붙인다)
+    return KICKER.get(sid, "")
+
+
 def plan(p: Proposal, market: dict | None = None) -> list[Slide]:
     global PFACTS
     PFACTS = p.facts or {}
+    from app.admin.b2b import proposal_forms
+
+    fm = proposal_forms.get(getattr(p, "form", None))   # 2026-11-27 양식: 수치판·동향·목차·장별 쪽 수
     S = [Slide("cover", p.title)]
-    if p.facts:
+    if p.facts and fm.glance:
         S.append(Slide("numbers", "한눈에 보는 제안", sid="numbers"))
     for sec in p.sections:
         pages: list[list[Element]] = [[]]
@@ -486,18 +529,23 @@ def plan(p: Proposal, market: dict | None = None) -> list[Slide]:
                 used = 0
             pages[-1].extend(grp)
             used += u
+        if fm.max_pages and not sec.internal_only:
+            pages = pages[: fm.max_pages]
         for i, els in enumerate(pages):
             S.append(Slide("section", sec.title, sid=sec.id, elements=els, cont=i > 0, internal=sec.internal_only))
-        if sec.id == "understanding" and market and market.get("total", 0) >= 3:
+        if sec.id == "understanding" and fm.market and market and market.get("total", 0) >= 3:
             S.append(Slide("market", "임직원 선물 조달 동향", sid="market", data=market))
     S.append(Slide("closing", "감사합니다"))
     # 2026-11-18: 표지 다음에 목차 — 장 번호·제목·시작 쪽 (목차 장을 넣은 뒤의 쪽 번호)
+    if not fm.toc:
+        return S
     S.insert(1, Slide("toc", "목차", sid="toc"))
     items = []
+    descs = {sec.title: getattr(sec, "desc", "") for sec in p.sections}     # 2026-11-28 공고 성격별 목차 — 장 설명
     for n, sl in enumerate(S, 1):
         if sl.kind == "section" and not sl.cont:
             no, txt = split_title(sl.title)
-            items.append({"no": no, "title": txt, "page": n, "internal": sl.internal})
+            items.append({"no": no, "title": txt, "page": n, "internal": sl.internal, "desc": descs.get(sl.title, "")})
     S[1].data = {"items": items}
     return S
 
@@ -513,6 +561,73 @@ def toc_geom(n: int) -> dict:
     w = 1136 if cols == 1 else (1136 - 48) / 2
     cells = [(72 + (i // rows) * (w + 48), BODY_TOP + (i % rows) * h) for i in range(n)]
     return {"cols": cols, "rows": rows, "h": h, "w": w, "cells": cells}
+
+
+def _hex(c) -> str:
+    return "#%02X%02X%02X" % tuple(int(v) for v in c[:3])
+
+
+def _mixhex(a: str, b: str, t: float) -> str:
+    ra, rb = (tuple(int(h.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)) for h in (a, b))
+    return _hex([ra[i] + (rb[i] - ra[i]) * t for i in range(3)])
+
+
+_AVG: dict = {}
+
+
+def _avg_color(path: str, box: tuple[float, float, float, float]) -> str:
+    """배경 그림의 한 부분 평균색 (1280×720 좌표) — 목차 번호 글자색에 쓴다."""
+    key = (path, tuple(round(v) for v in box))
+    if key not in _AVG:
+        try:
+            from PIL import Image
+
+            with Image.open(path) as im:
+                im = im.convert("RGB").resize((1280, 720))
+                x, y, w, h = box
+                _AVG[key] = _hex(im.crop((int(x), int(y), int(x + w), int(y + h))).resize((1, 1), Image.BOX).getpixel((0, 0)))
+        except Exception:  # noqa: BLE001
+            _AVG[key] = "#FFFFFF"
+    return _AVG[key]
+
+
+def toc_art(p: Proposal, n: int, items: list | None = None) -> dict | None:
+    """2026-11-28 표지에 맞춘 목차 — 표지 그림(Claude 일러스트·GPT 배경)을 그대로 깔고, 표지 제목 자리에 장 목록.
+    글자색·정렬·로고는 표지와 같다. HTML 과 PPTX 가 같은 값을 쓴다. 그림 표지가 아니면 None (보통 목차)."""
+    occ = (p.facts or {}).get("occasion") or {}
+    g = occ.get("gpt")
+    from pathlib import Path
+
+    if not g or not g.get("bg") or n <= 0 or not Path(g["bg"]).exists():
+        return None
+    if g.get("toc"):                                  # 표지마다 정한 목차 자리 (사물과 겹치지 않게)
+        x, y, w, bottom = (float(v) for v in g["toc"])
+    else:
+        x, w, y = float(g["x"]), float(g["w"]), float(g["y"])
+        bottom = g["meta"] + 70 if g["meta"] < 500 else 664
+    top = y + 96
+    cols = 2 if (w >= 900 and n > 4) or n > 9 else 1
+    rows = math.ceil(n / cols)
+    two = any((it or {}).get("desc") for it in (items or []))          # 장 설명이 있으면 두 줄 (제목 + 설명)
+    need = 46 if two else 38
+    h = min(62.0 if two else 56.0, (bottom - top) / rows)
+    if cols == 1 and h < need:
+        cols, rows = 2, math.ceil(n / 2)
+        h = min(62.0 if two else 56.0, (bottom - top) / rows)
+    gap = 40.0
+    cw = (w - gap * (cols - 1)) / cols
+    cells = [(x + (i // rows) * (cw + gap), top + (i % rows) * h) for i in range(n)]
+    col = g["color"]
+    panel = g.get("toc_panel")                        # 반투명 카드 위에 목차 (사물 안에 다 안 들어갈 때)
+    bg = panel[4] if panel else _avg_color(g["bg"], (x, top, w, max(10.0, rows * h)))
+    fs = 14.5 if cw >= 420 else 13.0 if cw >= 320 else 12.0          # 장 제목 pt — 칸이 좁으면 줄인다
+    head = (p.facts or {}).get("toc_head") or {}
+    return {"cells": cells, "w": cw, "h": h, "d": min(30.0, h - 16 if two else h - 12), "fs": fs, "two": two,
+            "heading": head.get("heading") or "목차", "subtitle": head.get("subtitle") or "",
+            "x": x, "y": y, "bw": w, "align": g["align"],
+            "color": col, "bg": bg, "line": _mixhex(col, bg, 0.72), "muted": _mixhex(col, bg, 0.3),
+            "dark_logo_bg": bool(g.get("dark_logo_bg")), "path": g["bg"], "eyebrow": occ.get("eyebrow") or "",
+            "panel": list(panel) if panel else None, "logo_pos": g.get("logo")}
 
 
 # ── 텍스트 ────────────────────────────────────────────────────
@@ -695,7 +810,7 @@ def _el(e: Element, sid: str, i: int) -> str:
             f'<span class="sc">{_ico(icons[k], "si", 220) or f"<b>{k + 1}</b>"}<em>{k + 1:02d}</em></span>'
             f'{f"<b>{_m(b)}</b>" if b else ""}<p>{_m(c)}</p></div>' for k, (a, b, c) in enumerate(parts)) + "</div>")
     if lay == "icards":
-        icons = _icons(e.items, sid)
+        icons = all_or_none(_icons(e.items, sid))       # 2026-11-28: 아이콘과 번호를 섞지 않는다
         cards = []
         for k, x in enumerate(e.items):
             h, body = split_head(x)
@@ -724,6 +839,16 @@ def _el(e: Element, sid: str, i: int) -> str:
             f'<li class="rv" style="--d:{i + k}"><span class="dot">{_m(r[0])}</span><b>{_m(r[1])}</b>'
             f'<small>{_m(r[2]) if len(r) > 2 else ""}</small></li>' for k, r in enumerate(e.rows))
         return f'<ol class="timeline" style="--n:{n}"><i class="rail"><i class="fill"></i></i>{items}</ol>'
+    if lay == "branch":                          # 2026-11-28 분기도 (trendguide)
+        g = branch_geom(e)
+        cols = "".join(
+            f'<div class="bcol rv" style="--d:{i + 1 + k}"><div class="bcase" style="min-height:{g["case_h"]:.0f}px">{_m(r[1])}</div>'
+            f'<p>{_m(r[2]) if len(r) > 2 else ""}</p></div>' for k, r in enumerate(e.rows))
+        half = 100 / (2 * g["n"])
+        return (f'<div class="branch" style="--n:{g["n"]};--gap:{g["gap"]}px">'
+                f'<div class="btop rv" style="--d:{i};width:{g["topw"]:.0f}px;min-height:{g["top_h"]:.0f}px">{_m(e.rows[0][0])}</div>'
+                f'<div class="bwire"><i style="left:{half:.3f}%;right:{half:.3f}%"></i></div>'
+                f'<div class="bcols">{cols}</div></div>')
     if lay == "flow":
         return '<div class="flow">' + "".join(
             f'<div class="card step rv" style="--d:{i + k}"><span class="sn">{k + 1}</span><b>{_m(r[0])}</b>'
@@ -802,10 +927,68 @@ def _cover(p: Proposal, tpl: T.Template, logo: str | None) -> str:
              '<div class="gift"><i class="lid"></i><i class="box"></i><i class="rib"></i></div>')
     art = (f'<div class="art" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i>{inner}</div>'
            if tpl.cover != "minimal" else (f'<div class="art-min" aria-hidden="true">{inner}</div>' if hero else ""))
-    return (f'<div class="cover c-{tpl.cover}">{badge}{art}<div class="ctext">{lg}'
-            f'<div class="kick rv" style="--d:1">PROPOSAL · {html.escape(p.subtitle)}</div>'
-            f'<h1 class="rv" style="--d:2">{title}</h1>'
+    occ = f.get("occasion") or {}                    # 2026-11-28 공고 성격 — 영문 머리·한 줄 소개
+    kick = html.escape(occ.get("eyebrow") or "PROPOSAL")
+    tag = f'<p class="ctag rv" style="--d:3">{html.escape(occ["tagline"])}</p>' if occ.get("tagline") else ""
+    if occ.get("gpt"):                               # GPT 표지 — 배경 그림 + 원본과 같은 글자 자리·색
+        return _gpt_cover(p, tpl, occ, badge)
+    if occ.get("layout") == "full" or (not occ.get("layout") and tpl.cover == "bold"):
+        lg2 = T.logo_data_uri(tpl, dark_bg=True)     # 어두운 표지 — 밝은 로고 (흰 상자 없이)
+        lg = f'<img class="clogo lgt rv" src="{lg2}" alt="" style="--d:0">' if lg2 else lg
+    if occ.get("layout"):                            # 공고 성격 표지 — 배치·색이 성격마다 다름 (템플릿 표지 모양 대신)
+        img = f'<img class="oart" src="{design_assets.data_uri(hero["path"], 760)}" alt="">' if hero else ""
+        st = f'--op:{occ["base"]};--oa:{occ["accent"]};--os:{occ["soft"]};--oh:{occ.get("hi", occ["base"])}'
+        return (f'<div class="cover ocv oc-{occ["layout"]}" style="{st}">{badge}<div class="obg" aria-hidden="true"></div>{img}'
+                f'<div class="ctext">{lg}<div class="kick rv" style="--d:1">{kick} · {html.escape(p.subtitle)}</div>'
+                f'<h1 class="rv" style="--d:2">{title}</h1>{tag}'
+                f'<div class="chips">{chip_html}</div><dl class="meta rv" style="--d:7">{meta}</dl></div></div>')
+    return (f'<div class="cover c-{tpl.cover}{" occ" if occ else ""}">{badge}{art}<div class="ctext">{lg}'
+            f'<div class="kick rv" style="--d:1">{kick} · {html.escape(p.subtitle)}</div>'
+            f'<h1 class="rv" style="--d:2">{title}</h1>{tag}'
             f'<div class="chips">{chip_html}</div><dl class="meta rv" style="--d:7">{meta}</dl></div></div>')
+
+
+def gpt_title(title: str, w: float, size: float) -> tuple[float, float]:
+    """GPT 표지 제목 크기 — 원본 크기에서 시작해 두 줄(155px) 안에 들어갈 때까지 줄인다. (pt, 높이 px) — HTML·PPTX 같은 값."""
+    pt, h = size, 0.0
+    for pt in (size, 36.0, 32.0, 28.0, 25.0):
+        h = text_h(title, w, pt, True, 1.15)
+        if h <= 155:
+            break
+    return pt, h
+
+
+def logo_xy(pos, lw: float) -> tuple[float, float]:
+    """표지 로고 왼쪽 위 좌표 (높이 38) — 기본 오른쪽 위, 'br' 오른쪽 아래, (오른쪽 끝 x, 위 y). PPTX 와 같은 값."""
+    if pos == "br":
+        return 1210 - lw, 650
+    if isinstance(pos, (list, tuple)) and len(pos) == 2:
+        return float(pos[0]) - lw, float(pos[1])
+    return 1210 - lw, 42
+
+
+def _logo_style(pos) -> str:
+    if pos == "br":
+        return ' style="top:auto;bottom:32px"'
+    if isinstance(pos, (list, tuple)) and len(pos) == 2:
+        return f' style="right:{1280 - float(pos[0]):.0f}px;top:{float(pos[1]):.0f}px"'
+    return ""
+
+
+def _gpt_cover(p: Proposal, tpl: T.Template, occ: dict, badge: str) -> str:
+    g = occ["gpt"]
+    pt, th = gpt_title(p.title, g["w"], g["size"])
+    logo = T.logo_data_uri(tpl, dark_bg=g.get("dark_logo_bg", False))
+    lst = _logo_style(g.get("logo"))                 # 오른쪽 위에 사물이 있으면 로고를 다른 자리로
+    lg = f'<img class="glogo" src="{logo}" alt=""{lst}>' if logo else ""
+    pos = f'left:{g["x"]}px;width:{g["w"]}px;text-align:{g["align"]};color:{g["color"]}'
+    agency = html.escape(re.sub(r"\[확인 필요[^\]]*\]", "", p.agency or "").strip())
+    return (f'<div class="cover gcv" style="background-image:url({design_assets.data_uri(g["bg"], 1600)})">{badge}{lg}'
+            f'<div class="gtx rv" style="{pos};top:{g["y"]}px;--d:1">'
+            f'<div class="gk">{html.escape(occ["eyebrow"])}</div>' + (f'<div class="ga">{agency}</div>' if agency else "") +
+            f'<h1 style="font-size:{pt * 1.333:.1f}px">{_m(p.title)}</h1><p class="gt">{html.escape(occ["tagline"])}</p></div>'
+            f'<div class="gtx gm rv" style="{pos};top:{g["meta"]}px;--d:3">공고번호 {_m(p.bid_id or "[확인 필요: 공고번호]")}'
+            f'&nbsp;&nbsp;&nbsp; 제출일 {p.created.isoformat()}<br>제안사 {_m(p.company)}</div></div>')
 
 
 def _numbers(p: Proposal) -> str:
@@ -848,6 +1031,36 @@ def _market(d: dict) -> str:
             f'<p class="src">출처: 공개 입찰공고 {d.get("total", 0)}건 자체 집계 (유형은 키워드 규칙 분류 · 원문 확인 필요)</p></div>')
 
 
+def _td(it: dict) -> str:
+    return f'<small class="td">{html.escape(it.get("desc") or "")}</small>'
+
+
+def _toc_art(d: dict, a: dict, tpl: T.Template) -> str:
+    items = d.get("items") or []
+    logo = T.logo_data_uri(tpl, dark_bg=a["dark_logo_bg"])
+    lst = _logo_style(a.get("logo_pos"))
+    lg = f'<img class="glogo" src="{logo}" alt=""{lst}>' if logo else ""
+    pn = ""
+    if a.get("panel"):
+        x0, y0, x1, y1, pc, al = a["panel"]
+        r, gg, b = (int(pc.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+        pn = (f'<div class="tpanel" style="left:{x0}px;top:{y0}px;width:{x1 - x0}px;height:{y1 - y0}px;'
+              f'background:rgba({r},{gg},{b},{al})"></div>')
+    head = (f'<div class="tah rv" style="left:{a["x"]:.0f}px;top:{a["y"]:.0f}px;width:{a["bw"]:.0f}px;text-align:{a["align"]};'
+            f'color:{a["color"]};--d:0"><h2>{html.escape(a["heading"])}</h2><div class="gk">{html.escape(a["subtitle"] or a["eyebrow"])}</div></div>')
+    rows = []
+    for k, (it, (x, y)) in enumerate(zip(items, a["cells"])):
+        badge = '<span class="ibadge">내부용</span>' if it.get("internal") and "내부용" not in it["title"] else ""
+        rows.append(f'<li class="rv" style="left:{x:.0f}px;top:{y:.0f}px;width:{a["w"]:.0f}px;height:{a["h"]:.0f}px;--d:{1 + k % 8}">'
+                    f'<b style="width:{a["d"]:.0f}px;height:{a["d"]:.0f}px">{html.escape(it["no"] or "·")}</b>'
+                    f'<span class="tt" style="font-size:{a["fs"] * 1.333:.1f}px">{_m(it["title"])}{badge}'
+                    f'{_td(it) if a.get("two") else ""}</span>'
+                    f'<span class="tp">{it["page"]:02d}</span></li>')
+    st = f'--tc:{a["color"]};--tb:{a["bg"]};--tl:{a["line"]};--tm:{a["muted"]}'
+    return (f'<div class="cover gcv tocv" style="background-image:url({design_assets.data_uri(a["path"], 1600)});{st}">{pn}{lg}{head}'
+            f'<ol class="tal">{"".join(rows)}</ol></div>')
+
+
 def _toc(d: dict) -> str:
     items = d.get("items") or []
     g = toc_geom(len(items))
@@ -855,12 +1068,35 @@ def _toc(d: dict) -> str:
     for k, it in enumerate(items):
         badge = '<span class="ibadge">내부용</span>' if it.get("internal") and "내부용" not in it["title"] else ""
         rows.append(f'<li class="rv" style="--d:{1 + k % 8}"><b class="tn">{html.escape(it["no"] or "·")}</b>'
-                    f'<span class="tt">{_m(it["title"])}{badge}</span><span class="tp">{it["page"]:02d}</span></li>')
+                    f'<span class="tt">{_m(it["title"])}{badge}{_td(it) if it.get("desc") else ""}</span><span class="tp">{it["page"]:02d}</span></li>')
+    occ = (PFACTS or {}).get("occasion") or {}
+    tint = f';--p:{occ["base"]};--onp:#FFFFFF' if occ.get("base") else ""      # 도형 표지(연말·가정의 달) — 표지 색으로 번호
     return (f'<ol class="tocl" style="grid-template-columns:repeat({g["cols"]},1fr);'
-            f'grid-template-rows:repeat({g["rows"]},{g["h"]:.0f}px)">{"".join(rows)}</ol>')
+            f'grid-template-rows:repeat({g["rows"]},{g["h"]:.0f}px){tint}">{"".join(rows)}</ol>')
+
+
+def closing_art(p: Proposal) -> dict | None:
+    """2026-11-28 마지막 장도 표지 그림 위에 — '감사합니다. / 좋은 상품으로 보답하겠습니다. / 회사 · 담당자' (표지 글자 자리·색)."""
+    g = ((p.facts or {}).get("occasion") or {}).get("gpt")
+    from pathlib import Path
+
+    if not g or not g.get("bg") or not Path(g["bg"]).exists():
+        return None
+    c = (p.facts or {}).get("contact") or {}
+    who = " · ".join(str(v) for v in (c.get("contact_name"), c.get("contact_phone"), c.get("contact_email")) if v)
+    return {"path": g["bg"], "x": float(g["x"]), "y": float(g["y"]) + 40, "w": float(g["w"]), "align": g["align"], "color": g["color"],
+            "dark_logo_bg": bool(g.get("dark_logo_bg")), "logo_pos": g.get("logo"), "who": " · ".join(x for x in (p.company, who) if x)}
 
 
 def _closing(p: Proposal) -> str:
+    if (a := closing_art(p)) is not None:
+        tpl = TPL or T.get(None)
+        logo = T.logo_data_uri(tpl, dark_bg=a["dark_logo_bg"])
+        lg = f'<img class="glogo" src="{logo}" alt=""{_logo_style(a["logo_pos"])}>' if logo else ""
+        return (f'<div class="cover gcv ccv" style="background-image:url({design_assets.data_uri(a["path"], 1600)})">{lg}'
+                f'<div class="cthx rv" style="position:absolute;left:{a["x"]:.0f}px;top:{a["y"]:.0f}px;width:{a["w"]:.0f}px;'
+                f'text-align:{a["align"]};color:{a["color"]};--d:0"><h1>감사합니다.</h1><p>좋은 상품으로 보답하겠습니다.</p>'
+                f'<div class="who">{_m(a["who"])}</div></div></div>')
     c = (p.facts or {}).get("contact") or {}
     who = " · ".join(html.escape(str(v)) for v in (c.get("contact_name"), c.get("contact_phone"), c.get("contact_email")) if v)
     end = (ART or {}).get("closing")
@@ -870,17 +1106,19 @@ def _closing(p: Proposal) -> str:
 
 
 ART: dict | None = None     # render() 가 한 부마다 정한다 (학습한 디자인 자산)
+TPL: "T.Template | None" = None  # render() 가 정한다 (마지막 장 로고)
 PFACTS: dict | None = None  # render() 가 정한다 (상품 이미지 등 제안서 사실)
 
 
 def render(p: Proposal, tpl: T.Template | None = None, market: dict | None = None) -> str:
-    global ART, PFACTS
+    global ART, PFACTS, TPL
     PFACTS = p.facts or {}
     try:
         ART = design_assets.for_proposal(p)
     except Exception:  # noqa: BLE001
         ART = None
     tpl = tpl or T.get(None)
+    TPL = tpl
     logo = T.logo_data_uri(tpl)
     slides = plan(p, market)
     total = len(slides)
@@ -891,10 +1129,12 @@ def render(p: Proposal, tpl: T.Template | None = None, market: dict | None = Non
             inner, label = _cover(p, tpl, logo), "표지"
         elif s.kind == "closing":
             inner, label = _closing(p), "마무리"
+        elif s.kind == "toc" and (ta := toc_art(p, len((s.data or {}).get("items") or []), (s.data or {}).get("items"))):
+            inner, label = _toc_art(s.data, ta, tpl), "목차"
         else:
             if s.kind == "section":
                 no, txt = split_title(s.title)
-                kick = KICKER.get(s.sid, "")
+                kick = kicker(s.sid, no)
                 body = "".join(_el(e, s.sid, k + 2) for k, e in enumerate(s.elements))
             else:
                 no, txt = ("", s.title)
@@ -907,7 +1147,7 @@ def render(p: Proposal, tpl: T.Template | None = None, market: dict | None = Non
             inner = (f'<header class="rv{" has-icon" if icon else ""}" style="--d:0">{ico}<div class="kick">{f"<b>{no}</b>" if no else ""}{kick}{badge}</div>'
                      f'<h2>{_title_html(txt)}{"<small> (계속)</small>" if s.cont else ""}</h2></header>'
                      f'<div class="body">{body}</div>')
-        foot = _foot(p, tpl, n, total, logo) if s.kind != "cover" else ""
+        foot = _foot(p, tpl, n, total, logo) if s.kind != "cover" and 'class="cover gcv' not in inner else ""
         out.append(f'<section class="{cls}" data-i="{n - 1}" aria-label="{html.escape(label)}">{inner}{foot}</section>')
         toc.append(label)
     pal = tpl.palette
@@ -918,7 +1158,9 @@ def render(p: Proposal, tpl: T.Template | None = None, market: dict | None = Non
           if marker else ".slide h2 em,.cover h1 em,.closing h1 em{font-style:normal;color:var(--p)}")
     if tpl.cover == "bold":
         em += ".c-bold h1 em{color:var(--a);background:none}" if not marker else ".c-bold h1 em{background:none;color:var(--a)}"
-    still = "" if tpl.motion else " still"
+    from app.admin.b2b import proposal_forms
+
+    still = "" if (tpl.motion and proposal_forms.get(getattr(p, "form", None)).motion) else " still"
     data = json.dumps(toc, ensure_ascii=False)
     return (f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{html.escape(p.title)} — 제안 발표</title>'
@@ -936,8 +1178,8 @@ CSS = r"""
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;background:#0d0f13}
 body{font-family:var(--font);color:var(--ink);-webkit-font-smoothing:antialiased;overflow:hidden;word-break:keep-all;overflow-wrap:break-word}
-.viewport{position:fixed;inset:0;display:grid;place-items:center}
-.stage{width:1280px;height:720px;position:relative;transform-origin:center center}
+.viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.stage{width:1280px;height:720px;flex:none;position:relative;transform-origin:center center}
 .slide{position:absolute;inset:0;background:var(--bg);padding:58px 72px 64px;display:flex;flex-direction:column;opacity:0;visibility:hidden;
  transition:opacity .45s ease,visibility .45s;overflow:hidden;border-radius:2px}
 .slide.on{opacity:1;visibility:visible}
@@ -996,6 +1238,12 @@ tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--p)}
 .timeline li:hover .dot{transform:scale(1.1);background:var(--p);color:var(--onp)}
 .timeline b{font-size:.9em;line-height:1.45}.timeline small{font-size:.8em;color:var(--mu);background:var(--sf);border-radius:999px;padding:2px 10px}
 .flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
+.branch{position:relative}.btop{margin:0 auto;background:var(--p);color:var(--onp);border-radius:6px;display:grid;place-items:center;text-align:center;font-weight:700;font-size:16px;padding:0 28px;position:relative}
+.btop::after{content:"";position:absolute;left:50%;bottom:-23px;height:23px;border-left:2px solid var(--p)}
+.bwire{position:relative;height:46px}.bwire i{position:absolute;top:23px;border-top:2px solid var(--p);height:23px;border-left:2px solid var(--p);border-right:2px solid var(--p)}
+.bcols{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:var(--gap)}
+.bcase{background:var(--sf);border:1.5px solid var(--p);border-radius:6px;display:grid;place-items:center;text-align:center;font-weight:700;font-size:14px;padding:6px 20px;color:var(--ink,#16181D)}
+.bcol p{margin:14px 4px 0;font-size:13px;line-height:1.35}
 .step{position:relative;display:flex;flex-direction:column;gap:6px}
 .step:not(:last-child)::after{content:"›";position:absolute;right:-13px;top:50%;transform:translateY(-50%);font-size:22px;color:var(--p);font-weight:800}
 .sn{width:30px;height:30px;border-radius:9px;background:var(--p);color:var(--onp);display:grid;place-items:center;font-weight:800}
@@ -1080,6 +1328,38 @@ tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--p)}
 .cover{position:absolute;inset:0;display:flex;align-items:center;padding:0 80px;overflow:hidden}
 .ctext{position:relative;z-index:2;max-width:720px}
 .clogo{height:34px;margin-bottom:26px;display:block}
+/* 2026-11-28 GPT 표지 (배경 그림) · 어두운 표지의 밝은 로고 */
+.gcv{background-size:cover;background-position:center;padding:0;display:block}
+.gcv .gtx{position:absolute;z-index:2}.gcv .gk{font-size:16px;letter-spacing:.08em;margin-bottom:22px;opacity:.9}
+.gcv .ga{font-size:23px;font-weight:700;margin-bottom:18px}.gcv h1{line-height:1.15;letter-spacing:-.03em;font-weight:800;margin:0 0 18px;text-wrap:balance;color:inherit}
+.gcv h1 em{color:inherit;background:none}.gcv .gt{font-size:25px;margin:0;opacity:.92}.gcv .gm{font-size:18px;line-height:1.75;opacity:.9}
+.glogo{position:absolute;right:70px;top:42px;height:38px;z-index:3}
+.tocv .tpanel{position:absolute;z-index:1;border-radius:22px;box-shadow:0 18px 40px rgba(0,0,0,.18)}
+.tocv .tah{position:absolute;z-index:2}.tocv .tah .gk{font-size:15px;letter-spacing:.08em;opacity:.9;margin-bottom:6px}
+.tocv .tah h2{font-size:40px;font-weight:800;margin:0 0 6px;color:inherit;letter-spacing:-.02em}
+.tocv .tal{list-style:none;margin:0;padding:0}.tocv .tal li{position:absolute;display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--tl);z-index:2}
+.tocv .tal b{flex:none;border-radius:50%;background:var(--tc);color:var(--tb);display:grid;place-items:center;font-size:14px;font-weight:800}
+.tocv .tal .tt{flex:1;min-width:0;font-size:19px;font-weight:700;color:var(--tc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tocv .tal .tt{display:flex;flex-direction:column;justify-content:center;line-height:1.2}.tocv .td,.tocl .td{display:block;font-size:12.5px;font-weight:500;color:var(--tm,var(--mu));margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tocl .tt{display:flex;flex-direction:column;justify-content:center}
+.ccv .cthx h1{font-size:54px;font-weight:800;margin:0;letter-spacing:-.02em;color:inherit}.ccv .cthx p{font-size:22px;margin:10px 0 0;font-weight:600;color:inherit;opacity:.92}.ccv .cthx .who{font-size:14px;margin-top:40px;opacity:.85}
+.tocv .tal .tp{flex:none;font-size:15px;font-weight:700;color:var(--tm)}
+.clogo.lgt{background:none!important;padding:0!important}
+.ctag{margin:-6px 0 18px;font-size:17px;font-weight:600;color:var(--mu);max-width:620px;line-height:1.45}
+.c-bold .ctag{color:var(--onp);opacity:.88}
+/* 2026-11-28 공고 성격 표지 (full · panel · frame · band) */
+.ocv .ctext{max-width:690px}.cover.ocv h1 em{color:var(--op);background:none;-webkit-text-fill-color:currentColor}.cover.ocv .cchip b{color:var(--op)}
+.oart{position:absolute;right:70px;top:50%;width:420px;height:420px;margin-top:-210px;z-index:1;animation:float 7s ease-in-out infinite}
+.obg{position:absolute;pointer-events:none}
+.oc-full{background:var(--op);color:#fff}.oc-full .kick,.oc-full .meta dt,.oc-full .ctag{color:rgba(255,255,255,.8)}
+.cover.oc-full h1 em,.cover.oc-full .cchip b{color:var(--oh)}.oc-full .cchip{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3)}
+
+.oc-full .obg{inset:0;background:radial-gradient(circle at 78% 50%,rgba(255,255,255,.16),transparent 46%)}
+.oc-panel .obg{right:0;top:0;bottom:0;width:520px;background:var(--op)}
+.oc-frame{background:var(--os)}.oc-frame .obg{inset:22px;border:3px solid var(--oa);border-radius:4px}
+.oc-frame .obg::after{content:"";position:absolute;inset:7px;border:1px solid var(--oa);border-radius:2px}
+.oc-band{padding-bottom:84px}.oc-band .obg{left:0;right:0;bottom:0;height:84px;background:var(--op)}
+.oc-band .obg::before{content:"";position:absolute;left:0;right:0;top:-10px;height:10px;background:var(--oa)}
 .c-bold .clogo{background:#fff;padding:8px 12px;border-radius:12px;box-sizing:content-box}
 .cover .kick{margin-bottom:18px}
 .cover h1{font-size:58px;line-height:1.18;letter-spacing:-.035em;font-weight:800;text-wrap:balance}
@@ -1201,7 +1481,8 @@ SAMPLE_MARKET = {
 }
 
 
-def sample(mode: str = "external") -> Proposal:
+def sample(mode: str = "external", form: str | None = None, occasion: str | None = None,
+           cover_style: str | None = None) -> Proposal:
     """템플릿 미리보기용 예시 제안서 (가상의 발주기관 · 실제 공고 아님)."""
     from datetime import date
 
@@ -1215,4 +1496,12 @@ def sample(mode: str = "external") -> Proposal:
                          settlement="실제 지급수량 기준 정산")
     prof = {"company_name": "예시 제안사", "intro": "임직원 선물 폐쇄몰 구축과 전국 개별 배송을 전문으로 합니다.",
             "contact_name": "담당자", "contact_email": "sample@example.com"}
-    return proposal.build(req, [], profile=prof, mode=mode, today=date.today())
+    if occasion:                                   # 2026-11-28 공고 성격별 표지 미리보기 — 예시 사업명도 성격에 맞게
+        from app.admin.b2b import proposal_occasions
+
+        if (o := proposal_occasions.get(occasion)) is not None:
+            req = req.model_copy(update={"title": f"예시공사 {o.subtitle.replace(' 공급 제안서', '').replace(' 제안서', '')} 공급"})
+            if form in (None, "", "auto"):
+                form = o.form
+    return proposal.build(req, [], profile=prof, mode=mode, today=date.today(), form=form, occasion=occasion,
+                          cover_style=cover_style)

@@ -35,7 +35,17 @@ SECTION_WORDS: dict[str, list[str]] = {
     "company": ["기업", "건물", "회사", "팀", "사람", "비즈니스"],
     "questions": ["질문", "체크리스트", "문서", "상담"],
     "closing": ["선물", "감사", "배송", "고객", "웃음"],
+    "occasion": ["선물", "상자", "고객"],      # 2026-11-28 공고 성격 콘셉트 장
 }
+def section_words(sid: str) -> list[str]:
+    """장 주제 낱말 — 기본 장(SECTION_WORDS) + trendguide 양식의 새 장(proposal_chapters.CHAPTERS, 2026-11-28)."""
+    if sid in SECTION_WORDS:
+        return list(SECTION_WORDS[sid])
+    from app.admin.b2b.proposal_chapters import CHAPTERS
+
+    return list(CHAPTERS.get(sid, ("", []))[1])
+
+
 CATEGORY_WORDS = {"식품": ["식품", "식료품", "음식"], "농산물": ["농산물", "과일", "채소", "신선"], "수산물": ["수산물", "생선", "신선"],
                   "축산물": ["고기", "정육", "신선"], "가공식품": ["식품", "식료품", "마트"], "생활용품": ["생활용품", "마트", "상자"],
                   "건강기능식품": ["건강", "식품"], "농축수산물": ["농산물", "신선", "식료품"]}
@@ -105,7 +115,7 @@ def score(a: dict, want: list[str], sid: str | None = None) -> float:
 
 
 def pick(sid: str, kinds: tuple[str, ...], extra: list[str] | None = None, used: set[str] | None = None) -> dict | None:
-    want = SECTION_WORDS.get(sid, []) + list(extra or [])
+    want = section_words(sid) + list(extra or [])
     best, best_s = None, 0.0
     for a in assets():
         if a.get("kind") not in kinds or (used and a["path"] in used):
@@ -135,7 +145,7 @@ def by_id(aid: str) -> dict | None:
 def candidates(slot: str, categories: list[str] | None = None, n: int = 8) -> list[dict]:
     """장(slot) 하나에 어울리는 그림 후보 — 점수 높은 순 (그림 바꾸기 화면·'다음 그림'에 쓴다)."""
     extra = [w for c in categories or [] for w in CATEGORY_WORDS.get(c, [c])] if slot in ("cover", "closing", "products") else []
-    want = SECTION_WORDS.get(slot, []) + extra
+    want = section_words(slot) + extra
     kinds = SLOT_KINDS.get(slot, SECTION_KINDS)
     ranked = sorted(((score(a, want, slot), a) for a in assets() if a.get("kind") in kinds), key=lambda x: -x[0])
     return [a for s, a in ranked if s >= 1.0][:n]
@@ -186,7 +196,16 @@ def for_proposal(p) -> dict:
     facts = getattr(p, "facts", None) or {}
     cats = [c.get("name") for c in (facts.get("categories") or []) if c.get("name")]
     art = facts.get("art") or {}
-    return plan(p.sections, cats, getattr(p, "title", ""), art.get("overrides"), art.get("item_icons", True))
+    out = plan(p.sections, cats, getattr(p, "title", ""), art.get("overrides"), art.get("item_icons", True))
+    occ = facts.get("occasion") or {}
+    if occ.get("id") and not occ.get("gpt") and "cover" not in (art.get("overrides") or {}):    # 2026-11-28 공고 성격 표지 그림 (사람이 고른 그림이 우선)
+        from app.admin.b2b import proposal_occasions
+
+        if (path := proposal_occasions.art_path(occ["id"])) is not None:
+            out = dict(out or {})
+            out["cover"] = {"id": f"occasion-{occ['id']}", "path": str(path), "kind": "illustration", "tags": [occ.get("name", "")],
+                            "pack": "_occasion", "file": path.name}
+    return out
 
 
 @lru_cache(maxsize=1024)
@@ -245,7 +264,7 @@ def item_icons(art: dict | None, texts: list[str], sid: str = "", kinds: tuple[s
         for a in pool:
             if a["path"] in banned:
                 continue
-            s = score(a, want, sid) + 0.4 * score(a, SECTION_WORDS.get(sid, [])) - (0.8 if a["path"] in used else 0)
+            s = score(a, want, sid) + 0.4 * score(a, section_words(sid)) - (0.8 if a["path"] in used else 0)
             if s > best_s:
                 best, best_s = a, s
         if best and best_s >= 1.0:

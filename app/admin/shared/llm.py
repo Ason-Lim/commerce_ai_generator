@@ -80,7 +80,10 @@ class LLMClient:
             # commerce 공용 클라이언트 (DEEPSEEK_API_KEY · DEEPSEEK_MODEL, 공식 API 주소만)
             from app.services.nlu.llm_client import LLMClient as DeepSeekClient
 
-            return DeepSeekClient(system, provider="deepseek", task="admin_llm").chat_json(user, kw.get("temperature", 0.0))
+            # 2026-11-28: 공고 논의 답은 길어 기본 30초로는 끊긴다 — 관리자 호출은 timeout 을 받아 쓴다 (기본 90초)
+            return DeepSeekClient(system, provider="deepseek", task="admin_llm", timeout=float(kw.get("timeout", 90))
+                                  ).chat_json(user, kw.get("temperature", 0.0))
+        kw.pop("timeout", None)
         return safe_json(self.chat(system, user, json_mode=True, **kw))
 
 

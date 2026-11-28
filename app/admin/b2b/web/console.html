@@ -42,7 +42,7 @@ nav a[aria-current=page]{background:var(--rail2);color:#fff;font-weight:650} nav
 .hb .n{text-align:right;color:var(--ink2);font-variant-numeric:tabular-nums}
 .tg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.tg h4{margin:0 0 6px;font-size:13.5px}
 .cp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;font-size:13px}.cp ul{margin:0;padding-left:18px}.cp h4{margin:0 0 4px;font-size:13px}
-@media (max-width:900px){.tg,.cp{grid-template-columns:1fr}.hb{grid-template-columns:100px 1fr 64px}}
+@media (max-width:900px){.canvas{width:100vw}body.cv-open .composer{right:0}body.cv-open main{padding-right:12px}.tg,.cp{grid-template-columns:1fr}.hb{grid-template-columns:100px 1fr 64px}}
 .doclink{display:block;color:#9cc8ff;font-size:13px;margin:4px 0;text-decoration:none}
 main{padding:22px 28px 200px;max-width:1180px;width:100%}
 .turn{margin:0 0 22px}
@@ -51,6 +51,7 @@ main{padding:22px 28px 200px;max-width:1180px;width:100%}
 .prompt .t{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;white-space:pre-wrap;max-width:900px}
 .res{margin-left:36px}
 .txt{margin:4px 0 10px}
+.answer{background:var(--card,#fff);border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:12px 16px;line-height:1.65}.answer h4{margin:10px 0 4px;font-size:14px}.answer h4:first-child{margin-top:0}.answer p{margin:4px 0}.answer ul{margin:4px 0;padding-left:20px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:10px 0}
 .panel h3{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px}
 .panel h3 .n{font-size:12px;color:var(--ink3);font-weight:500}
@@ -110,13 +111,51 @@ summary{cursor:pointer} pre{white-space:pre-wrap;font-family:inherit;background:
 .pchips button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
 .pchips .custom{display:inline-flex;gap:4px;align-items:center;font-size:13px;color:var(--ink2);margin-left:4px}
 .pchips input[type=date]{border:1px solid var(--line);border-radius:6px;padding:3px 6px;font:inherit;font-size:13px}
+.olist{display:grid;gap:6px}.olrow{display:grid;grid-template-columns:22px minmax(140px,1.1fr) minmax(140px,1fr) auto auto auto auto;gap:6px;align-items:center}
+.olrow b{font-size:12px;color:var(--ink3);text-align:right}.olrow input{border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:13px;min-width:0}
+.olrow .old{color:var(--ink2);font-size:12.5px}.oltag{font-size:11px;color:var(--ink3);border:1px solid var(--line);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.olrow button{border:1px solid var(--line);background:#fff;border-radius:7px;width:28px;height:28px;cursor:pointer}
+.fwrap{position:relative;display:inline-block}.fbtn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 10px;min-width:170px;max-width:260px;text-align:left;cursor:pointer;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fpop{position:absolute;bottom:calc(100% + 8px);left:0;width:420px;max-height:60vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(20,33,46,.18);padding:10px 12px;z-index:40}
+.fpop h5{margin:8px 0 4px;font-size:11.5px;color:var(--ink3);font-weight:700}.fpop label{display:grid;grid-template-columns:18px 1fr;gap:6px;padding:6px 4px;border-radius:8px;cursor:pointer}
+.fpop label:hover{background:#f4f6f8}.fpop b{font-size:13px}.fpop small{display:block;color:var(--ink3);font-size:11.5px;line-height:1.35}
+.canvas{position:fixed;top:0;right:0;bottom:0;width:var(--cvw,min(46vw,860px));background:#fff;border-left:1px solid var(--line);box-shadow:-14px 0 34px rgba(20,33,46,.10);display:none;flex-direction:column;z-index:30}
+body.cv-open .canvas{display:flex}body.cv-open .composer{right:var(--cvw,min(46vw,860px))}body.cv-open main{max-width:none;padding-right:calc(var(--cvw,min(46vw,860px)) + 28px)}
+.cv-grip{position:absolute;left:-5px;top:0;bottom:0;width:10px;cursor:col-resize;z-index:2}.cv-grip:hover,.cv-grip.on{background:linear-gradient(90deg,transparent 4px,var(--acc) 4px,var(--acc) 6px,transparent 6px)}
+body.cv-drag{user-select:none;cursor:col-resize}body.cv-drag iframe{pointer-events:none}
+.cv-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}
+.cv-tabs{display:flex;gap:4px;margin-right:auto}.cv-tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 12px;cursor:pointer;font-size:12.5px}
+.cv-tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}.cv-head select{border:1px solid var(--line);border-radius:8px;padding:3px 6px;font-size:12.5px;max-width:220px}
+.cv-head a{font-size:12.5px;color:var(--acc);text-decoration:none}#cvx{border:0;background:none;font-size:16px;cursor:pointer;color:var(--ink2)}
+.cv-body{flex:1;position:relative;background:#e9edf2}.cv-body iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+.canvas [hidden]{display:none!important}body.cv-open main>*{max-width:calc(100vw - 280px - var(--cvw,min(46vw,860px)) - 56px);overflow-x:auto}body.cv-open .tplbox{flex-wrap:wrap;justify-content:flex-end}
+.cv-empty{position:absolute;inset:0;display:grid;place-items:center;padding:40px;text-align:center;color:var(--ink2);background:#f6f8fa}
+.cv-info{font-size:12px;color:var(--ink3);padding:6px 12px;border-top:1px solid var(--line)}
+.cvbtn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 12px;cursor:pointer;font-weight:600}.cvbtn.on{border-color:var(--acc);color:var(--acc)}
 .composer{position:fixed;left:280px;right:0;bottom:0;padding:12px 28px 18px;background:linear-gradient(to top,var(--bg) 75%,transparent)}
 .composer form{max-width:1124px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 6px 24px rgba(20,33,46,.08)}
 .composer textarea{width:100%;border:0;resize:none;outline:none;min-height:46px;max-height:220px}
 .crow{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.crow .hint{font-size:12px;color:var(--ink3)}
+.crow .hint{font-size:12px;color:var(--ink3);flex:1 1 100%;min-width:0}.crow{flex-wrap:wrap}.crow .tplbox{margin-left:auto}
+.tplbox label,.prop,.cvbtn{white-space:nowrap}.crow{gap:10px}
 .tplbox{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink2)}
 .tplbox select{border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:#fff;font-size:13px}
+#frm{min-width:160px}#tpl{min-width:140px}#occ{min-width:120px}
+/* 2026-11-28 내부 검토 패널 */
+.rv-sec{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}.rv-sec h4{margin:0 0 8px;font-size:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rv-sec h4 small{font-weight:500;color:var(--ink3);font-size:12px}
+.rv-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px;font-size:12.5px;color:var(--ink2)}.rv-tools select,.rv-tools input{border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12.5px}
+.rv-tab{width:100%;border-collapse:collapse;font-size:12.5px}.rv-tab th{background:#f5f6f8;color:var(--ink2);font-weight:600;text-align:left;padding:6px 8px}.rv-tab td{border-top:1px solid var(--line);padding:6px 8px;vertical-align:top}
+.rv-tab td.num{text-align:right;white-space:nowrap}.rv-cat td{background:#fafbfc;font-weight:700;color:var(--ink)}
+.dec{font-size:11px;border-radius:999px;padding:1px 8px;white-space:nowrap}.dec.ELIGIBLE{background:#e7f6ec;color:#17723a}.dec.HOLD{background:#fff4dd;color:#8a5a00}.dec.EXCLUDED{background:#fde9e9;color:#a12a2a}
+.mtag{font-size:10.5px;border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-left:4px;color:var(--ink3)}
+.rv-add{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.rv-add input,.rv-add select{border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12.5px;min-width:0}
+.rv-todo{display:grid;grid-template-columns:minmax(140px,220px) 1fr minmax(140px,220px) 1fr;gap:6px 10px;align-items:center;font-size:12.5px;margin-top:6px}.rv-todo label{color:#8a5a00}.rv-todo label small{color:var(--ink3);margin-left:4px}
+.rv-todo input{border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:12.5px}
+.rv-go{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.rv-go button{border:1px solid var(--ink);background:#fff;border-radius:10px;padding:7px 14px;font-weight:700;cursor:pointer}.rv-go button.main{background:var(--ink);color:#fff}
+.cmdhelp{font-size:12px;color:var(--ink3);margin-top:6px;line-height:1.6}.cmdhelp code{background:#f3f4f6;border-radius:5px;padding:1px 5px}
+@media (max-width:1100px){.rv-todo{grid-template-columns:minmax(140px,220px) 1fr}}
+@media (max-width:900px){.rv-add{grid-template-columns:repeat(2,minmax(0,1fr))}.rv-todo{grid-template-columns:1fr}}
 .sw{display:inline-flex;gap:2px}.sw i{width:12px;height:12px;border-radius:3px;display:inline-block;border:1px solid rgba(0,0,0,.08)}
 .prop{border:1px solid var(--ink);background:#fff;border-radius:10px;padding:7px 14px;font-weight:700;cursor:pointer}.prop:hover{background:var(--ink);color:#fff}
 .pgroup{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0}.pgroup h4{margin:0 0 8px;font-size:13.5px;display:flex;gap:8px;align-items:center}
@@ -141,6 +180,7 @@ tr.bidrow{cursor:pointer}tr.bidrow:hover td{background:#f4f8fd}.bidacts{display:
   <h1>B2B 입찰 콘솔</h1><div class="sub">내부 전용 · 외부 발송 기능 없음</div>
   <nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs">CS</a><a href="/admin/seller">셀러</a><a href="/admin/b2b" aria-current="page">B2B</a></nav><nav aria-label="B2B 메뉴"><a href="/admin/b2b" aria-current="page">프롬프트 콘솔</a><a href="/admin/b2b/monitor">선물 입찰 모니터</a><a href="/admin/b2b/evidence">공급사 근거</a><a href="/admin/b2b/market">시장가 비교</a><a href="/admin/b2b/inquiries">문의</a><a href="/admin/b2b/suppliers">공급 거래처</a><a href="/admin/b2b/mall">폐쇄몰</a><a href="/admin/b2b/settle">정산</a><a href="/admin/b2b/templates">제안서 템플릿</a></nav>
   <h2>현재 작업</h2><div class="ws" id="ws"><b>선택된 공고 없음</b>프롬프트로 시작하세요</div>
+  <h2>최근 작업 <small style="font-weight:500;opacity:.7">저장됨 · 눌러서 이어 하기</small></h2><div id="recent"></div>
   <h2>공고</h2><div id="bids"></div>
   <label class="up">공고 파일 올리기 (CSV·JSON)<input type="file" id="file" accept=".csv,.json" hidden></label>
   <h2>생성 문서</h2><div id="docs"><span class="sub">아직 없음</span></div>
@@ -148,17 +188,24 @@ tr.bidrow{cursor:pointer}tr.bidrow:hover td{background:#f4f8fd}.bidacts{display:
 <main id="main">
   <div class="empty" id="empty">
     <h2>무엇을 검토할까요?</h2>
-    <p>공고번호를 말하거나 공고 조건을 그대로 붙여 넣으면 조건 추출 → 후보 판정 → 비용 구조 → 견적 요청서 → 제안서까지 이어서 만듭니다.</p>
+    <p>공고번호나 공고 제목을 말하거나 공고 조건을 그대로 붙여 넣으면 조건 추출 → 후보 판정 → 비용 구조 → 견적 요청서 → 제안서까지 이어서 만듭니다. 공고에 대해 궁금한 점을 물어보면 AI가 공고 내용을 근거로 답합니다.</p>
     <div class="actions" id="starter"></div>
   </div>
 </main>
 </div>
 <div class="composer"><form id="f">
-  <textarea id="p" rows="2" placeholder="예: IBK서비스-2026008 분석해줘 / 직원 500명 1인당 5만원 식품 2종 3영업일 배송 / 제안서 작성해줘"></textarea>
-  <div class="crow"><span class="hint">Enter 실행 · Shift+Enter 줄바꿈</span>
-   <span class="tplbox"><label for="tpl">제안서 템플릿</label><select id="tpl"></select><span class="sw" id="tplsw"></span>
-   <button type="button" class="prop" id="mkprop">제안서 만들기</button><button class="go">실행</button></span></div>
+  <textarea id="p" rows="2" placeholder="공고번호나 공고 제목을 말하거나, 공고 조건을 붙여 넣거나, 궁금한 점을 물어보세요"></textarea>
+  <div class="crow"><span class="hint" title="Enter: 보내기 · Shift+Enter: 줄바꿈&#10;공고에 대해 묻거나(핵심 포인트·리스크·평가·제안 검토…) 공고번호·제목·조건을 넣어 보세요"><b>Enter</b> 보내기 · 공고 분석·핵심 포인트·리스크·평가 대응·제안 검토를 대화로 물어보세요 · <b>제안서 만들기</b> 내부 검토본 → 검토 완료 → 제출본</span>
+   <span class="tplbox"><label for="frmbtn">제안 특징</label><span class="fwrap"><input type="hidden" id="frm" value="auto"><button type="button" class="fbtn" id="frmbtn" aria-haspopup="true" title="템플릿 목차에 더할 특징적인 장 (여러 개 고를 수 있어요)">자동 추천</button><div class="fpop" id="fpop" hidden></div></span><label for="occ">템플릿</label><select id="occ" title="공고 성격별 템플릿 — 표지·목차 디자인 (자동: 공고 제목·본문으로 판별)"><option value="">자동</option></select><label for="tpl">색</label><select id="tpl"></select><span class="sw" id="tplsw"></span>
+   <button type="button" class="cvbtn" id="cvbtn" title="오른쪽에 템플릿·만든 제안서 미리보기를 엽니다">미리보기</button><button type="button" class="prop" id="mkprop" title="입력창의 공고번호·조건(없으면 작업 중인 공고)으로 내부 검토본을 만듭니다. 검토 완료를 누르면 제출본 초안을 만듭니다.">제안서 만들기</button></span></div>
 </form></div>
+<!-- 2026-11-28 사용자: 'B2B 콘솔 옆에 캔버스를 띄워 템플릿을 미리 보여주고, 만든 제안서도 미리 볼 수 있게' -->
+<section class="canvas" id="cv" aria-label="미리보기"><div class="cv-grip" id="cvgrip" title="끌어서 미리보기 창 크기 조절 (두 번 누르면 기본 크기)" role="separator" aria-orientation="vertical"></div>
+  <div class="cv-head"><b>미리보기</b><div class="cv-tabs" role="tablist"><button type="button" data-t="tpl" class="on" role="tab">템플릿</button><button type="button" data-t="prop" role="tab">만든 제안서 <span id="cvn"></span></button></div>
+    <select id="cvdoc" hidden aria-label="제안서 파일"></select><a id="cvopen" target="_blank" rel="noopener">새 창 ↗</a><button type="button" id="cvx" aria-label="미리보기 닫기">✕</button></div>
+  <div class="cv-body"><iframe id="cvf" title="미리보기 화면"></iframe><div class="cv-empty" id="cvempty" hidden>아직 만든 제안서가 없어요. 공고를 고르고 <b>제안서 만들기</b>를 누르면 여기에 바로 보여요.</div></div>
+  <div class="cv-info" id="cvi"></div>
+</section>
 <script>
 const $=s=>document.querySelector(s), main=$("#main");
 let wid=null;
@@ -169,7 +216,7 @@ const LBL={bid_id:"공고번호",agency:"발주기관",title:"사업명",headcou
  total_budget:"총예산",categories:"품목 구성",min_online_price:"온라인가 하한",setup_days:"폐쇄몰 구축(일)",delivery_business_days:"배송(영업일)",
  exchange_business_days:"교환(영업일)",deadline:"마감일",settlement:"정산"};
 
-["입찰중 공고 보여줘","입찰 트렌드 분석해줘","IBK서비스-2026008 분석해줘","직원 500명 1인당 5만원(VAT 포함) 식품 2종 생활용품 1종, 온라인가 4만원 이상, 3영업일 이내 배송 조건 분석"]
+["입찰중 공고 보여줘","입찰 트렌드 분석해줘"]
  .forEach(t=>$("#starter").append(btn(t)));
 function btn(t){const b=document.createElement("button");b.type="button";b.textContent=t;b.onclick=()=>run(t);return b}
 
@@ -177,14 +224,117 @@ const ta=$("#p");
 ta.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("#f").requestSubmit()}});
 $("#f").onsubmit=e=>{e.preventDefault();const t=ta.value.trim();if(t){ta.value="";run(t)}};
 $("#file").onchange=async e=>{const fd=new FormData();fd.append("file",e.target.files[0]);
-  const r=await fetch("/admin/b2b/api/bids/upload",{method:"POST",body:fd});const d=await r.json();loadBids();
-const _q=new URLSearchParams(location.search).get("q"); if(_q){history.replaceState(null,"",location.pathname);run(_q)}run("공고 목록 보여줘");};
+  const r=await fetch("/admin/b2b/api/bids/upload",{method:"POST",body:fd});const d=await r.json();loadBids();run("공고 목록 보여줘");};
+// 2026-11-28 저장한 작업 — 서버를 다시 켜거나 화면을 새로 열어도 이어서
+async function loadRecent(){try{const r=await fetch("/admin/b2b/api/workspaces");if(!r.ok)return;const d=await r.json();
+  const ST={none:"상품 고르기 전",internal:"내부 검토 중",submitted:"제출본 초안 만듦"};$("#recent").innerHTML="";
+  if(!d.items.length){$("#recent").innerHTML='<span class="sub">아직 없음</span>';return}
+  d.items.forEach(x=>{const b=document.createElement("button");b.className="bid";
+    b.innerHTML=`${esc(x.title||x.bid_id||x.id)}<small>${esc(ST[x.stage]||x.stage)} · 고른 상품 ${x.picked} · 직접 ${x.manual} · 채움 ${x.fills} · ${esc((x.updated||"").replace("T"," ").slice(5,16))}</small>`;
+    b.onclick=()=>{wid=x.id;try{localStorage.setItem("b2b_wid",wid)}catch(e){}run("작업 이어서 하기")};$("#recent").append(b)})}catch(e){}}
+loadRecent();
 
 async function loadBids(){const r=await fetch("/admin/b2b/api/bids");if(r.status===401){location.href="/admin/login?next="+encodeURIComponent(location.pathname);return}
   const bs=await r.json();$("#bids").innerHTML="";bs.sort((a,b)=>(a.verification==="legacy_unverified")-(b.verification==="legacy_unverified")).slice(0,8).forEach(b=>{const x=document.createElement("button");x.className="bid";
   x.innerHTML=`${esc(b.title||b.bid_id)}<small>${esc(b.bid_id)} · ${esc(b.deadline||"")}${b.verification==="legacy_unverified"?" · 미검증 기존 데이터":b.verification==="unverified"?" · 원문 대조 전":""}</small>`;x.onclick=()=>run(`${b.bid_id} 분석해줘`);$("#bids").append(x)})}
 loadBids();
 const _q=new URLSearchParams(location.search).get("q"); if(_q){history.replaceState(null,"",location.pathname);run(_q)}
+
+// 2026-11-28 내부 검토 — 공급사·상품 고르기 · 직접 추가 · [확인 필요] 채우기 · 검토 완료
+async function review(label,payload){
+  if(!wid)return;
+  const turn=document.createElement("div");turn.className="turn";
+  turn.innerHTML=`<div class="prompt"><div class="who">나</div><div class="t">${esc(label)}</div></div><div class="res"><div class="spin">반영 중…</div></div>`;
+  main.append(turn);turn.scrollIntoView({behavior:"smooth",block:"end"});const res=turn.querySelector(".res");
+  try{const r=await fetch("/admin/b2b/api/review",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({workspace_id:wid,template_id:$("#tpl").value||null,form_id:$("#frm").value||null,occasion_id:$("#occ").value,...payload})});
+    if(r.status===401){location.href="/admin/login?next="+encodeURIComponent(location.pathname);return}
+    if(!r.ok){res.innerHTML=`<div class="notice warn">${esc((await r.json()).detail||r.status)}</div>`;return}
+    const d=await r.json();res.innerHTML="";d.blocks.forEach(b=>res.append(render(b)));loadRecent();
+  }catch(e){res.innerHTML=`<div class="notice warn">반영 실패: ${esc(e.message)}</div>`}}
+function reviewPanel(b){
+  const p=panel(b.stage==="none"?"공급사·상품 고르기":"내부 검토",b.stage==="submitted"?"제출본 초안 만듦 · 고치면 검토 완료를 다시":b.stage==="internal"?"검토 중":"");
+  const won=v=>v==null?"-":Number(v).toLocaleString("ko-KR")+"원",DEC={ELIGIBLE:"적격",HOLD:"보류",EXCLUDED:"제외"};
+  const sups=[...new Set(b.rows.map(r=>r.supplier))].sort();
+  // ① 공급사·상품
+  const s1=document.createElement("div");s1.className="rv-sec";
+  s1.innerHTML=`<h4>① 공급사·상품 <small>${b.auto?"지금은 자동 선택 — 체크하면 체크한 상품만 넣어요":"체크한 상품만 제안서에 들어가요"} · 매입가(견적)는 내부 검토본에만</small></h4>
+   <div class="rv-tools"><label>공급사</label><select class="sf"><option value="">전체 (${sups.length})</option>${sups.map(x=>`<option>${esc(x)}</option>`).join("")}</select>
+   <label>상품명</label><input class="qf" placeholder="찾기"></div>
+   <div style="overflow-x:auto;max-height:360px;overflow-y:auto"><table class="rv-tab"><thead><tr><th></th><th>상품</th><th>공급사</th><th class=num>판매가(온라인)</th><th class=num>매입가(견적)</th><th>판정</th></tr></thead><tbody></tbody></table></div>`;
+  const tb=s1.querySelector("tbody"),cats=[...new Set(b.rows.map(r=>r.category))];
+  cats.forEach(c=>{tb.insertAdjacentHTML("beforeend",`<tr class="rv-cat" data-cat="${esc(c)}"><td colspan=6>${esc(c)}</td></tr>`);
+    b.rows.filter(r=>r.category===c).forEach(r=>tb.insertAdjacentHTML("beforeend",`<tr data-sup="${esc(r.supplier)}" data-name="${esc(r.name)}">
+      <td><input type="checkbox" value="${esc(r.id)}" ${r.picked?"checked":""}></td>
+      <td><b>${esc(r.name)}</b>${r.manual?`<span class="mtag">직접 입력 · 저장됨</span> <a href="#" class="mdel" data-id="${esc(r.id)}" data-n="${esc(r.supplier+" · "+r.name)}" style="font-size:11px;color:#a12a2a">삭제</a>`:""}${r.option?`<div class=q>${esc(r.option)}</div>`:""}</td>
+      <td>${esc(r.supplier)}</td><td class=num>${won(r.price)}</td><td class=num>${won(r.quote)}</td>
+      <td><span class="dec ${esc(r.decision)}">${DEC[r.decision]||r.decision}</span>${r.why.length?`<div class=q>${esc(r.why.join(", "))}</div>`:""}</td></tr>`))});
+  if(!b.rows.length)tb.innerHTML='<tr><td colspan=6>조건에 맞는 후보가 아직 없어요. 아래 직접 추가로 넣어 주세요.</td></tr>';
+  const filt=()=>{const sv=s1.querySelector(".sf").value,q=s1.querySelector(".qf").value.trim();
+    tb.querySelectorAll("tr[data-sup]").forEach(tr=>tr.style.display=(!sv||tr.dataset.sup===sv)&&(!q||tr.dataset.name.includes(q))?"":"none")};
+  s1.querySelector(".sf").onchange=filt;s1.querySelector(".qf").oninput=filt;
+  s1.querySelectorAll(".mdel").forEach(a=>a.onclick=e=>{e.preventDefault();
+    if(confirm(`'${a.dataset.n}' 을(를) 저장소에서 지울까요?\n다른 공고 작업의 후보와 '공급사 리스트업' 목록에서도 사라지고 되돌릴 수 없어요.`))
+      review(`상품 삭제: ${a.dataset.n}`,{remove:[a.dataset.id],delete:true})});
+  // ② 직접 추가
+  const s2=document.createElement("div");s2.className="rv-sec";
+  s2.innerHTML=`<h4>② 공급사·상품 직접 추가 <small>목록에 없는 상품 — 공고 조건 판정은 똑같이 해요</small></h4>
+   <div class="rv-add"><select name="category">${(b.categories.length?b.categories:["식품","생활용품"]).map(c=>`<option>${esc(c)}</option>`).join("")}</select>
+   <input name="name" placeholder="상품명 *"><input name="supplier" placeholder="공급사 *"><input name="option" placeholder="옵션·구성">
+   <input name="price" inputmode="numeric" placeholder="온라인 판매가(원)"><input name="quote" inputmode="numeric" placeholder="매입가·견적(원)">
+   <input name="delivery" inputmode="numeric" placeholder="배송(일)"><input name="origin" placeholder="원산지"></div>
+   <div class="rv-go"><button type="button" class="add">추가</button></div>
+   <div class="cmdhelp">명령으로도: <code>상품 추가: 식품 / 한우 선물세트 1호 / 공급사 ○○축산 / 판매가 55,000 / 매입가 38,000 / 배송 3일</code> · <code>상품 빼기: 한우 선물세트</code>(이 제안서에서만) · <code>상품 삭제: 한우 선물세트</code>(저장 자료 삭제) · <code>상품 고르기</code> · <code>자동 선택</code><br>직접 넣은 상품은 상품 후보 자료로 저장돼 다른 공고 작업과 '공급사 리스트업' 목록에도 나와요.</div>`;
+  s2.querySelector(".add").onclick=()=>{const a={};s2.querySelectorAll("input,select").forEach(x=>a[x.name]=x.value.trim().replace(/,/g,x.name==="price"||x.name==="quote"?"":","));
+    if(!a.name||!a.supplier){alert("상품명과 공급사를 넣어 주세요.");return}
+    review(`상품 추가: ${a.category} / ${a.name} / 공급사 ${a.supplier}`,{add:a,picked:checked()})};
+  // ③ [확인 필요] 채우기
+  const s3=document.createElement("div");s3.className="rv-sec";
+  // [확인 필요]를 회사 정보 · 사업·조건 값 · 견적·증빙 상태로 나눈다 (상태 표시는 접어 둠)
+  const CO=/^(제안사명|대표자|사업자등록번호|주소|담당자|연락처|이메일|회사 소개|총괄 담당자|CS 담당|유사 사업|폐쇄몰 플랫폼|CS 운영|물류·배송 파트너)/;
+  const ST=/,|후$|확정$|견적|계약|증빙|캡처|근거|확약|관측|대조|후보|쪽수/;
+  const grp={"회사 정보":[],"사업·조건 값":[],"견적·증빙 상태":[]};
+  b.todos.forEach(t=>grp[CO.test(t.key)?"회사 정보":ST.test(t.key)?"견적·증빙 상태":"사업·조건 값"].push(t));
+  const rowsOf=list=>`<div class="rv-todo">${list.map(t=>`<label title="${esc(t.key)}">${esc(t.key)}<small>${t.count?t.count+"곳":"채움"}</small></label><input data-k="${esc(t.key)}" value="${esc(t.value||"")}">`).join("")}</div>`;
+  s3.innerHTML=`<h4>③ [확인 필요] 채우기 <small>${b.todos.length}종 · 확인한 값만 넣으세요 (빈칸은 그대로 [확인 필요])</small></h4>
+   ${b.todos.length?Object.entries(grp).filter(([,l])=>l.length).map(([g,l])=>g==="견적·증빙 상태"
+       ?`<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12.5px;color:var(--ink2)">${g} ${l.length}종 — 공급사 견적·증빙을 받으면 채우세요</summary>${rowsOf(l)}</details>`
+       :`<div style="margin-top:8px;font-size:12.5px;font-weight:700;color:var(--ink2)">${g} ${l.length}종${g==="회사 정보"?' <small style="font-weight:500;color:var(--ink3)">— company_profile.json 에 넣으면 모든 제안서에 자동 반영</small>':""}</div>${rowsOf(l)}`).join("")
+     :'<div class=q>내부 검토본을 만들면 채울 칸이 나와요.</div>'}
+   <div class="cmdhelp">명령으로도: <code>채우기: 담당자 = 홍길동; 배점 = 20점</code></div>`;
+  // ④ 목차 편집 (2026-11-28 사용자: '목차를 제안서를 작성하는 사람이 수정할 수 있게') — 장 이름·설명·순서·빼기·새 장
+  const s4=document.createElement("div");s4.className="rv-sec";let olDirty=false;
+  const OL=(b.outline||[]).map(x=>({...x}));const LIB=b.outline_lib||[];
+  const drawOL=()=>{const box=s4.querySelector(".olist");box.innerHTML=OL.map((c,i)=>`<div class="olrow" data-i="${i}"><b>${i+1}</b>
+      <input class="olt" value="${esc(c.title)}" maxlength="40" aria-label="${i+1}장 이름"><input class="old" value="${esc(c.desc||"")}" maxlength="60" placeholder="설명 (목차에 작게)" aria-label="${i+1}장 설명">
+      <span class="oltag">${c.kind==="feature"?"특징":c.kind==="custom"?"새 장":"기본"}</span>
+      <button type="button" data-a="up" title="위로">↑</button><button type="button" data-a="down" title="아래로">↓</button><button type="button" data-a="del" title="빼기">✕</button></div>`).join("");
+    box.querySelectorAll(".olt").forEach((x,i)=>x.oninput=()=>{OL[i].title=x.value;olDirty=true});
+    box.querySelectorAll(".old").forEach((x,i)=>x.oninput=()=>{OL[i].desc=x.value;olDirty=true});
+    box.querySelectorAll("button[data-a]").forEach(bt=>bt.onclick=()=>{const i=+bt.closest(".olrow").dataset.i,a=bt.dataset.a;
+      if(a==="del")OL.splice(i,1);else{const j=a==="up"?i-1:i+1;if(j<0||j>=OL.length)return;[OL[i],OL[j]]=[OL[j],OL[i]]}olDirty=true;drawOL()})};
+  s4.innerHTML=`<h4>④ 목차 편집 <small>${esc(b.occasion_name||"")} 템플릿 목차${b.outline_edited?" · 고친 목차 사용 중":""} — 장 이름·설명·순서를 바꾸거나 빼고, 장을 더할 수 있어요</small></h4>
+   <div class="olist"></div>
+   <div class="rv-tools" style="margin-top:8px"><label>장 더하기</label><select class="oladd"><option value="">빈 장 (직접 작성)</option>${LIB.map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("")}</select>
+   <input class="olnew" placeholder="새 장 이름" maxlength="40"><button type="button" class="oladdb">더하기</button>
+   <button type="button" class="olreset" title="템플릿 기본 목차와 고른 제안 특징으로 되돌립니다">기본 목차로</button></div>
+   <div class="cmdhelp">고친 목차는 <b>반영해 내부 검토본 다시 만들기</b>를 누르면 적용돼요. 같은 공고·템플릿·제안 특징에서 계속 쓰여요.</div>`;
+  drawOL();
+  s4.querySelector(".oladdb").onclick=()=>{const id=s4.querySelector(".oladd").value,nm=s4.querySelector(".olnew").value.trim()||(LIB.find(c=>c.id===id)||{}).title;
+    if(!nm){alert("새 장 이름을 넣어 주세요.");return}OL.splice(Math.max(OL.length-1,0),0,{title:nm,desc:"",ids:id?[id]:[],kind:id?"occasion":"custom"});
+    s4.querySelector(".olnew").value="";olDirty=true;drawOL()};
+  s4.querySelector(".olreset").onclick=()=>review("목차를 기본으로",{reset_outline:true,picked:checked(),build:b.stage==="none"});
+  const olOut=()=>olDirty?OL.filter(c=>c.title.trim()).map(c=>({title:c.title.trim(),desc:(c.desc||"").trim(),ids:c.ids||[],kind:c.kind||"occasion",...(c.feature?{feature:c.feature}:{})})):undefined;
+  const checked=()=>[...s1.querySelectorAll("input[type=checkbox]:checked")].map(x=>x.value);
+  const fills=()=>{const f={};s3.querySelectorAll("input[data-k]").forEach(x=>f[x.dataset.k]=x.value.trim());return f};
+  const go=document.createElement("div");go.className="rv-go";
+  go.innerHTML=`<button type="button" class="apply">${b.stage==="none"?"고른 상품으로 내부 검토본 만들기":"반영해 내부 검토본 다시 만들기"}</button>`+
+    (b.stage==="none"?"":`<button type="button" class="main sub">검토 완료 → 제출본 초안 만들기</button>`);
+  go.querySelector(".apply").onclick=async()=>{const pk=checked();
+    if(b.stage==="none"){review(`공급사·상품 ${pk.length?pk.length+"개":"자동 선택"}으로 내부 검토본 만들기`,{picked:pk,fills:fills(),build:true,outline:olOut()});return}
+    review("내부 검토 반영",{picked:pk,fills:fills(),outline:olOut()})};
+  const sb=go.querySelector(".sub");if(sb)sb.onclick=()=>{if(confirm("검토를 마치고 제출본 초안을 만들까요? (원가·매입가·내부 판정은 제출본에 들어가지 않아요)"))review("검토 완료 → 제출본 초안",{picked:checked(),fills:fills(),submit:true,outline:olOut()})};
+  p.append(s1,s2,s3,s4,go);return p}
 
 async function run(prompt){
   $("#empty")?.remove();
@@ -193,9 +343,9 @@ async function run(prompt){
   main.append(turn);turn.scrollIntoView({behavior:"smooth",block:"end"});
   const res=turn.querySelector(".res");
   try{
-    const r=await fetch("/admin/b2b/api/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({workspace_id:wid,prompt,template_id:$("#tpl").value||null})});
+    const r=await fetch("/admin/b2b/api/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({workspace_id:wid,prompt,template_id:$("#tpl").value||null,form_id:$("#frm").value||null,occasion_id:$("#occ").value})});
     if(r.status===401){location.href="/admin/login?next="+encodeURIComponent(location.pathname);return}
-    const d=await r.json();wid=d.workspace_id;res.innerHTML="";d.blocks.forEach(b=>res.append(render(b)));
+    const d=await r.json();wid=d.workspace_id;res.innerHTML="";d.blocks.forEach(b=>res.append(render(b)));loadRecent();
     if(d.bid_id)$("#ws").innerHTML=`<b>${esc(d.bid_id)}</b>작업 ID ${esc(wid)} · 마지막 실행 ${esc(d.action)}`;
   }catch(e){res.innerHTML=`<div class="notice warn">실행 실패: ${esc(e.message)}</div>`}
   turn.scrollIntoView({behavior:"smooth",block:"start"});
@@ -242,10 +392,18 @@ function keyFacts(b){   // 상태 · 예산 · 마감을 큰 글씨로
 
 function render(b){
   if(b.type==="text"){const d=document.createElement("div");d.className="txt";d.innerHTML=md(b.md);return d}
+  // 2026-11-27: 자유 질문 AI 답변 (## 소제목 · - 항목 · **굵게**)
+  if(b.type==="answer"){const d=document.createElement("div");d.className="txt answer";let h="",ul=false;
+    String(b.md||"").split("\n").forEach(l=>{const t=l.trim();const li=/^[-*•]\s+/.test(t);
+      if(ul&&!li){h+="</ul>";ul=false}
+      if(!t)return;if(/^#{1,4}\s/.test(t)){h+=`<h4>${md(t.replace(/^#+\s*/,""))}</h4>`;return}
+      if(li){if(!ul){h+="<ul>";ul=true}h+=`<li>${md(t.replace(/^[-*•]\s+/,""))}</li>`;return}
+      h+=`<p>${md(t)}</p>`});if(ul)h+="</ul>";d.innerHTML=h;return d}
+  if(b.type==="review")return reviewPanel(b);
   if(b.type==="notice"){const d=document.createElement("div");d.className="notice "+(b.tone||"");d.innerHTML=md(b.md);return d}
   if(b.type==="actions"){const d=document.createElement("div");d.className="actions";b.items.forEach(t=>d.append(btn(t)));return d}
   if(b.type==="bid_list"){const p=panel("공고",b.rows.length+"건");p.insertAdjacentHTML("beforeend",`<div style="overflow-x:auto"><table><thead><tr><th>상태</th><th>공고</th><th>유형</th><th class=num>예산</th><th>마감</th><th>신뢰 등급</th></tr></thead><tbody>${
-    b.rows.map(r=>`<tr class="bidrow" data-bid="${esc(r.bid_id)}" tabindex="0" title="눌러서 공고 분석"><td><span class="pill s-${esc(r.status.split(" ")[0])}">${esc(r.status)}</span></td><td><b>${esc(r.title)}</b><div class=q>${esc(r.bid_id)} · ${esc(r.agency||"")}${r.url?` · <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" data-stop="1">공고문 ↗</a>`:""}</div><div class="bidacts"><button type="button" class="chip" data-run="${esc(r.bid_id)} 분석해줘">분석</button><button type="button" class="chip" data-run="${esc(r.bid_id)} 제안서 작성해줘">제안서</button></div></td><td>${esc(r.bid_type)}</td><td class=num><b style="font-size:15px">${r.budget?won(r.budget):"-"}</b></td><td style="white-space:nowrap"><b style="font-size:15px">${esc((r.deadline||"").slice(0,10))}</b>${ddayTag(r.deadline)}<div class=q>${esc((r.deadline||"").slice(11,16))}</div></td><td><span class="v v-${esc(r.verification)}">${esc(r.verification_label)}</span></td></tr>`).join("")}</tbody></table></div>`);
+    b.rows.map(r=>`<tr class="bidrow" data-bid="${esc(r.bid_id)}" tabindex="0" title="눌러서 공고 분석"><td><span class="pill s-${esc(r.status.split(" ")[0])}">${esc(r.status)}</span></td><td><b>${esc(r.title)}</b><div class=q>${esc(r.bid_id)} · ${esc(r.agency||"")}${r.url?` · <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" data-stop="1">공고문 ↗</a>`:""}</div></td><td>${esc(r.bid_type)}</td><td class=num><b style="font-size:15px">${r.budget?won(r.budget):"-"}</b></td><td style="white-space:nowrap"><b style="font-size:15px">${esc((r.deadline||"").slice(0,10))}</b>${ddayTag(r.deadline)}<div class=q>${esc((r.deadline||"").slice(11,16))}</div></td><td><span class="v v-${esc(r.verification)}">${esc(r.verification_label)}</span></td></tr>`).join("")}</tbody></table></div>`);
     // 2026-11-26: 공고 줄을 누르면 분석, 버튼으로 분석·제안서, '공고문 ↗'은 원문 새 창
     p.querySelectorAll("[data-run]").forEach(x=>x.onclick=e=>{e.stopPropagation();run(x.dataset.run)});
     p.querySelectorAll("[data-stop]").forEach(x=>x.onclick=e=>e.stopPropagation());
@@ -308,21 +466,83 @@ function artPanel(b){const p=panel("장마다 그림",b.item_icons?"항목 아�
   [b.item_icons?"항목 아이콘 빼줘":"항목 아이콘 넣어줘","그림 원래대로 해줘"].forEach(t=>a.append(btn(t)));p.append(a);return p}
 
 function propFiles(b){
-  const t=b.template||{};const p=panel("제안서 파일",t.name?`템플릿 · ${t.name}`:"");
+  const t=b.template||{},fm=b.form||{},oc=b.occasion||{};const p=panel("제안서 파일",[oc.name?`템플릿 · ${oc.label||oc.name}${oc.auto?"(자동)":""}`:"",fm.name?`양식 · ${fm.name}`:"",t.name?`색 · ${t.name}`:""].filter(Boolean).join(" · "));
   const groups={};b.items.forEach(i=>(groups[i.group]=groups[i.group]||[]).push(i));
   Object.entries(groups).forEach(([g,list])=>{const d=document.createElement("div");d.className="pgroup";
     d.innerHTML=`<h4>${esc(g)} ${g.includes("내부")?'<span class="tag">원가·판정 포함 · 외부 제출 금지</span>':'<span class="tag">발주처 제출용</span>'}</h4><div class="fmts">${
       list.map(i=>`<div class="fmt"><b>${esc(i.fmt)}</b><small>${esc(i.note||"")}</small><div class="lk">${i.dl?`<a href="${esc(i.href)}" target="_blank" rel="noopener">열기 ↗</a><a href="${esc(i.dl)}">받기 ⬇</a>`:`<a href="${esc(i.href)}">받기 ⬇</a>`}</div></div>`).join("")}</div>`;p.append(d)});
+  if(b.stage==="internal")p.insertAdjacentHTML("beforeend",'<div class="notice">제출본 초안은 아래 <b>내부 검토</b>에서 확인을 마치고 <b>검토 완료</b>를 누르면 만들어요.</div>');
   $("#docs").innerHTML="";b.items.filter(i=>/슬라이드|PowerPoint/.test(i.fmt)).forEach(i=>$("#docs").insertAdjacentHTML("beforeend",`<a class="doclink" href="${esc(i.href)}" target="_blank" rel="noopener">${esc(i.label)}</a>`));
+  // 만든 제안서를 오른쪽 캔버스에 바로 (HTML 슬라이드·A4 HTML)
+  cvSetDocs(b.items.filter(i=>/슬라이드|HTML/.test(i.fmt)&&!/\.(pptx|docx|hwpx|pdf)(\?|$)/i.test(i.href)).map(i=>({label:`${i.group} · ${i.fmt}`,href:i.href})));
   return p}
 async function loadTemplates(){try{const r=await fetch("/admin/b2b/api/templates");if(!r.ok)return;const d=await r.json();
   const sel=$("#tpl");let saved=null;try{saved=localStorage.getItem("b2b_tpl")}catch(e){}
-  sel.innerHTML=d.items.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}${t.builtin?"":" (등록)"}</option>`).join("");
-  sel.value=d.items.some(t=>t.id===saved)?saved:d.default;
-  const paint=()=>{const t=d.items.find(x=>x.id===sel.value);$("#tplsw").innerHTML=t?["primary","accent","surface"].map(k=>`<i style="background:${t.palette[k]}"></i>`).join(""):"";
-    try{localStorage.setItem("b2b_tpl",sel.value)}catch(e){}};sel.onchange=paint;paint()}catch(e){}}
+  // 2026-11-28 색: trendguide 자료(PPT 7개)에서 가져온 색은 따로 묶고 이름 앞 'trendguide' 는 뗀다
+  const opt=t=>`<option value="${esc(t.id)}">${esc(t.name.replace(/^trendguide\s*/,""))}${t.builtin?"":" (등록)"}</option>`;
+  const tgc=d.items.filter(t=>/^trendguide/.test(t.name)),bc=d.items.filter(t=>!/^trendguide/.test(t.name));
+  // 2026-11-28 '템플릿에 맞춘 색'(기본) — 본문 색을 템플릿(공고 성격)에 맞춘다 (trendguide 본문 템플릿 84장)
+  sel.innerHTML=`<option value="auto">템플릿에 맞춘 색</option><optgroup label="기본 색">${bc.map(opt).join("")}</optgroup>`+(tgc.length?`<optgroup label="trendguide 자료 색">${tgc.map(opt).join("")}</optgroup>`:"");
+  sel.value=(saved==="auto"||d.items.some(t=>t.id===saved))?saved:"auto";
+  const paint=()=>{const t=d.items.find(x=>x.id===sel.value);let sw=t?["primary","accent","surface"].map(k=>t.palette[k]):null;
+    if(!t){const o=(d.occasions||[]).find(x=>x.id===($("#occ").value||"general").split("@")[0])||(d.occasions||[]).find(x=>x.id==="general");sw=o&&o.body?[o.body[1],o.body[0]]:[]}
+    $("#tplsw").innerHTML=(sw||[]).map(c=>`<i style="background:${c}"></i>`).join("");
+    try{localStorage.setItem("b2b_tpl",sel.value)}catch(e){}cvRefresh()};sel.onchange=()=>{cvSlide=3;paint()};paint();
+  // 2026-11-28 제안 특징 (사용자: '양식을 제안 특징으로 바꾸어 특징적인 장이 추가될 수 있게') — 여러 개 고름, 값 'a,b'
+  const fs=$("#frm"),fb=$("#frmbtn"),fp=$("#fpop");let sf="auto";try{sf=localStorage.getItem("b2b_form")||"auto"}catch(e){}
+  const FM=(d.forms||[]),fname=id=>(FM.find(f=>f.id===id)||{}).name||id;
+  const fset=v=>{const ids=(v||"auto").split(",").filter(x=>x&&FM.some(f=>f.id===x));fs.value=ids.length?ids.join(","):"auto";
+    const sel=fs.value.split(",");fb.textContent=fs.value==="auto"?"자동 추천":sel.length>1?`${fname(sel[0])} 외 ${sel.length-1}`:fname(sel[0]);
+    fb.title=fs.value==="auto"?"공고 종류를 보고 자동으로":sel.map(fname).join(" + ");
+    fp.querySelectorAll("input").forEach(x=>x.checked=sel.includes(x.value))};
+  const grp={};FM.forEach(f=>(grp[f.group||"기본"]=grp[f.group||"기본"]||[]).push(f));
+  fp.innerHTML='<div style="font-size:12px;color:var(--ink2)">템플릿 목차는 그대로 두고, 고른 특징의 <b>특징적인 장</b>을 더해요. 여러 개 고를 수 있어요.</div>'+
+    Object.entries(grp).map(([g,list])=>`<h5>${esc(g)}</h5>`+list.map(f=>`<label><input type="checkbox" value="${esc(f.id)}"><span><b>${esc(f.name)}</b><small>${esc(f.when||f.description)}${(f.adds||[]).length?" · 더하는 장: "+esc(f.adds.join(", ")):""}</small></span></label>`).join("")).join("");
+  fp.addEventListener("change",e=>{const x=e.target;if(x.type!=="checkbox")return;
+    const au=fp.querySelector('input[value="auto"]');
+    if(x.value==="auto"&&x.checked)fp.querySelectorAll("input").forEach(y=>{if(y.value!=="auto")y.checked=false});
+    else if(x.checked&&au)au.checked=false;
+    const v=[...fp.querySelectorAll("input:checked")].map(y=>y.value);fset(v.length?v.join(","):"auto");cvSlide=2;
+    try{localStorage.setItem("b2b_form",fs.value)}catch(e){}cvRefresh()});
+  fb.onclick=e=>{e.stopPropagation();fp.hidden=!fp.hidden};fp.onclick=e=>e.stopPropagation();document.addEventListener("click",()=>fp.hidden=true);
+  if(!FM.length){fb.textContent="서버 재시작 필요";fb.disabled=true}
+  fset(sf);
+  // 2026-11-28 템플릿 (사용자: '표지 → 템플릿, Claude·GPT 를 합쳐서') — 공고 성격마다 1안·2안을 나란히 (값: '성격@claude|gpt')
+  const os_=$("#occ");let so="";try{so=localStorage.getItem("b2b_occ")||""}catch(e){}
+  const OC=d.occasions||[];
+  os_.innerHTML='<option value="">자동 (공고 제목·본문으로)</option><optgroup label="공고 성격별 템플릿">'+OC.map(o=>(o.versions||[{style:"claude",label:""}]).map(v=>
+      `<option value="${esc(o.id)}@${esc(v.style)}" title="${esc(o.tagline)} · 추천 양식 ${esc(o.form_name)}">${esc(o.name)}${v.label?" · "+esc(v.label):""}</option>`).join("")).join("")+"</optgroup>";
+  os_.value=[...os_.options].some(x=>x.value===so)?so:"";os_.onchange=()=>{try{localStorage.setItem("b2b_occ",os_.value)}catch(e){}cvSlide=1;paint()};
+  cvRefresh()}catch(e){}}
+// ── 2026-11-28 미리보기 캔버스 ───────────────────────────────────
+let cvTab="tpl",cvDocs=[],cvTimer=null,cvSlide=1;   // cvSlide: 바꾼 것이 보이는 장 (템플릿 1 표지 · 양식 2 목차 · 색 3 본문)
+(()=>{let w=0;try{w=+localStorage.getItem("b2b_cvw")||0}catch(e){}if(w)document.body.style.setProperty("--cvw",w+"px")})();
+function cvGrip(){const g=$("#cvgrip");let on=false;
+  g.addEventListener("mousedown",e=>{on=true;g.classList.add("on");document.body.classList.add("cv-drag");e.preventDefault()});
+  addEventListener("mousemove",e=>{if(!on)return;const w=Math.max(360,Math.min(innerWidth-460,innerWidth-e.clientX));document.body.style.setProperty("--cvw",w+"px")});
+  addEventListener("mouseup",()=>{if(!on)return;on=false;g.classList.remove("on");document.body.classList.remove("cv-drag");
+    try{localStorage.setItem("b2b_cvw",parseInt(getComputedStyle(document.body).getPropertyValue("--cvw"))||"")}catch(e){}});
+  g.addEventListener("dblclick",()=>{document.body.style.removeProperty("--cvw");try{localStorage.removeItem("b2b_cvw")}catch(e){}})}
+function cvOpen(on){document.body.classList.toggle("cv-open",on);$("#cvbtn").classList.toggle("on",on);try{localStorage.setItem("b2b_cv",on?"1":"")}catch(e){}if(on)cvRefresh(true)}
+function cvTpl(){const tpl=$("#tpl").value,fm=$("#frm").value,oc=$("#occ").value;if(!tpl)return null;
+  const q=new URLSearchParams();if(fm)q.set("form",fm);if(oc)q.set("occasion",oc);return `/admin/b2b/api/templates/${encodeURIComponent(tpl)}/preview?${q}`}
+function cvRefresh(now){if(!document.body.classList.contains("cv-open"))return;clearTimeout(cvTimer);cvTimer=setTimeout(()=>{
+  document.querySelectorAll(".cv-tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===cvTab));
+  const f=$("#cvf"),sel=$("#cvdoc"),info=$("#cvi"),empty=$("#cvempty");let url=null;
+  if(cvTab==="tpl"){sel.hidden=true;url=cvTpl();if(url)url+="#"+cvSlide;const o=$("#occ").selectedOptions[0],t=$("#tpl").selectedOptions[0],fb_=$("#frmbtn");
+    info.textContent=`예시 기관 미리보기 · 템플릿 ${o?o.textContent:"자동"} · 제안 특징 ${fb_?fb_.title||fb_.textContent:"-"} · 색 ${t?t.textContent:"-"}`+
+      ` — 템플릿은 표지·목차·마지막 장과 기본 목차, 제안 특징은 더하는 장, 색은 본문 장에 적용돼요. ← → 로 장 넘김`}
+  else{sel.hidden=!cvDocs.length;url=cvDocs.length?(cvDocs[+sel.value||0]||cvDocs[0]).href:null;info.textContent=cvDocs.length?"작업 중인 공고로 만든 제안서 · 다시 만들면 자동으로 새로 고쳐요":""}
+  empty.hidden=!!url;f.hidden=!url;if(url&&f.dataset.src!==url){f.dataset.src=url;f.src=url}$("#cvopen").href=url||"#";$("#cvopen").hidden=!url},now?0:250)}
+function cvSetDocs(list){cvDocs=list;const sel=$("#cvdoc");sel.innerHTML=list.map((d,i)=>`<option value="${i}">${esc(d.label)}</option>`).join("");
+  $("#cvn").textContent=list.length?`(${list.length})`:"";if(list.length){cvTab="prop";const f=$("#cvf");f.dataset.src="";cvOpen(true)}}
+$("#cvbtn").onclick=()=>cvOpen(!document.body.classList.contains("cv-open"));$("#cvx").onclick=()=>cvOpen(false);
+document.querySelectorAll(".cv-tabs button").forEach(b=>b.onclick=()=>{cvTab=b.dataset.t;cvRefresh(true)});
+$("#cvdoc").onchange=()=>cvRefresh(true);cvGrip();
+try{if(localStorage.getItem("b2b_cv"))document.body.classList.add("cv-open"),$("#cvbtn").classList.add("on")}catch(e){}
 loadTemplates();
-$("#mkprop").onclick=()=>run("제안서 작성해줘");
+// 2026-11-27 사용자: '제안서 만들기'가 입력창 내용을 무시하고 고정 문장만 보냈다 → 입력창 내용(공고번호·조건)에 '제안서 작성해줘'를 붙여 보낸다
+$("#mkprop").onclick=()=>{const t=ta.value.trim();ta.value="";run(t?(/제안서/.test(t)?t:`${t} 제안서 작성해줘`):"제안서 작성해줘")};
 function fmt(f,v){if(["budget_per_person","total_budget","min_online_price"].includes(f))return won(+v);if(f==="headcount")return (+v).toLocaleString()+"명";if(f==="vat_included")return v==="True"?"포함":"별도";return v}
 
 function candPanel(rows,bid){

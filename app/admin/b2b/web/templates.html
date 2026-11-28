@@ -47,6 +47,18 @@ form.panel{background:var(--panel);border:1px solid var(--line);border-radius:14
 .go{border:0;background:var(--ink);color:#fff;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer;justify-self:start}
 .msg{font-size:13px;border-radius:10px;padding:8px 12px;display:none}.msg.ok{display:block;background:var(--acc-s);color:var(--acc)}.msg.err{display:block;background:#fde8e6;color:var(--ex)}
 #live{grid-column:1/-1}
+.fcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.fcard .hd{display:flex;align-items:baseline;gap:8px}.fcard .hd b{font-size:15.5px}.fcard .hd .def{font-size:11px;color:var(--acc);background:var(--acc-s);border-radius:6px;padding:1px 7px}
+.fcard p{margin:0;color:var(--ink2);font-size:12.5px}
+.fcard ol{margin:0;padding-left:22px;font-size:12.5px;line-height:1.75;color:var(--ink)}
+.fcard ol li.ai{color:var(--ink3)}.fcard ol li .ai{font-size:10.5px;border:1px solid var(--line);border-radius:5px;padding:0 5px;margin-left:5px;color:var(--ink3)}
+.ocard{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.ocard .oimg{height:150px;display:flex;align-items:center;justify-content:center;position:relative}.ocard .oimg img{height:132px}
+.ocard .ob{padding:12px 14px;display:flex;flex-direction:column;gap:6px}.ocard .ob b{font-size:15px}.ocard .ob p{margin:0;font-size:12.5px;color:var(--ink2)}
+.ocard .rec{font-size:12px;color:var(--ink2)}.ocard .rec span{font-weight:700;color:var(--ink)}
+.ocard ol{margin:2px 0 0;padding-left:20px;font-size:12px;line-height:1.65}.ocard ol li:nth-child(2){font-weight:700}
+.fgrp{grid-column:1/-1;margin:6px 0 -4px;font-size:13px;color:var(--ink2)}
+.frow{display:flex;align-items:center;gap:10px;margin:0 0 10px;font-size:13px;color:var(--ink2)}.frow select{border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:#fff}
 @media (max-width:900px){.app{grid-template-columns:1fr}aside{position:static;height:auto}main{padding:16px 12px}form.panel{grid-template-columns:1fr}.colors{grid-template-columns:1fr 1fr}}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style>
@@ -57,12 +69,22 @@ form.panel{background:var(--panel);border:1px solid var(--line);border-radius:14
   <h1>B2B 입찰 콘솔</h1><div class="sub">내부 전용 · 외부 발송 기능 없음</div>
   <nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs">CS</a><a href="/admin/seller">셀러</a><a href="/admin/b2b" aria-current="page">B2B</a></nav>
   <nav aria-label="B2B 메뉴"><a href="/admin/b2b">프롬프트 콘솔</a><a href="/admin/b2b/monitor">선물 입찰 모니터</a><a href="/admin/b2b/evidence">공급사 근거</a><a href="/admin/b2b/market">시장가 비교</a><a href="/admin/b2b/inquiries">문의</a><a href="/admin/b2b/suppliers">공급 거래처</a><a href="/admin/b2b/mall">폐쇄몰</a><a href="/admin/b2b/settle">정산</a><a href="/admin/b2b/templates" aria-current="page">제안서 템플릿</a></nav>
-  <div class="help">템플릿은 <b>HTML 슬라이드 · PowerPoint · PDF</b> 에 모두 적용됩니다. Word · 한글(HWPX)은 문서형이라 기본 서식을 씁니다.<br><br>
-  콘솔 아래쪽 <b>제안서 템플릿</b> 선택 상자에서 고르거나, "공공 네이비로 제안서 만들어줘"처럼 말하면 됩니다.</div>
+  <div class="help"><b>양식</b>은 장 구성·순서를 정하고 <b>HTML 슬라이드 · PowerPoint · PDF · Word · 한글(HWPX)</b> 모두에 같게 들어갑니다.<br><br>
+  <b>색 템플릿</b>은 색·표지·움직임을 정하고 <b>HTML 슬라이드 · PowerPoint · PDF</b> 에 적용됩니다. Word · 한글(HWPX)은 문서형이라 기본 서식을 씁니다.<br><br>
+  콘솔 아래쪽 <b>제안서 양식</b> · <b>색</b> 선택 상자에서 고르거나, "공공 제출형으로 제안서 만들어줘", "공공 네이비로 제안서 만들어줘"처럼 말하면 됩니다.</div>
 </aside>
 <main>
-  <h2>제안서 디자인 템플릿</h2>
-  <p class="lead">기본 템플릿 4종을 바로 쓰거나, 회사 색·로고·PPT 양식으로 새 템플릿을 등록하세요. 미리보기는 가상의 예시 제안서로 보여 줍니다.</p>
+  <h2>제안서 양식</h2>
+  <p class="lead">어떤 장을 어떤 순서·이름으로 넣을지 정합니다. 색 템플릿과 따로 고르며, 미리보기는 가상의 예시 제안서로 보여 줍니다. 회색 <b>AI</b> 표시 장은 AI가 본문을 쓸 때만 들어가고, 없으면 뒤 장 번호가 당겨집니다.</p>
+  <div class="frow"><label for="pvtpl">미리보기 색</label><select id="pvtpl"></select></div>
+  <div class="grid" id="forms"></div>
+
+  <h3>공고 성격별 템플릿 <small style="font-weight:500;color:var(--ink3)">표지·목차 디자인 · 성격마다 1안·2안</small></h3>
+  <p class="lead">설·추석·임직원 기념품·창립기념일·퇴직자·생일·신규 입사·홍보용·장기근속·포상·고객 감사·지역상생 등 공고 성격마다 표지와 목차가 달라요. B2B 콘솔의 <b>템플릿</b> 선택 상자에서 고르거나, 비워 두면 공고 제목·본문으로 자동으로 골라요. 콘솔 오른쪽 <b>미리보기</b>에서 바로 볼 수 있어요.</p>
+  <div class="grid" id="occs"></div>
+
+  <h3>색 템플릿</h3>
+  <p class="lead">기본 템플릿 4종을 바로 쓰거나, 회사 색·로고·PPT 양식으로 새 템플릿을 등록하세요.</p>
   <div class="grid" id="list"></div>
 
   <h3>새 템플릿 등록</h3>
@@ -110,7 +132,36 @@ async function load(){const r=await fetch("/admin/b2b/api/templates");if(r.statu
    ${t.builtin?"":`<button type="button" class="del" data-id="${esc(t.id)}">삭제</button>`}</div></div></div>`).join("");
   $("#list").querySelectorAll(".del").forEach(b=>b.onclick=async()=>{if(!confirm("이 템플릿을 삭제할까요?"))return;
     await fetch(`/admin/b2b/api/templates/${b.dataset.id}`,{method:"DELETE"});load()});
+  forms(d);occasions(d);
   const base=$("#base"),cur=base.value;base.innerHTML=T.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");base.value=cur||d.default;fill()}
+// 2026-11-27: 제안서 양식 목록 (발표형·공공 제출형·조달 단가형·요약형)
+// 2026-11-28 공고 성격별 표지 12종 — 그림·배치·추천 양식·목차, 미리보기 (추천 양식의 색으로)
+function occasions(d){const O=d.occasions||[],F=d.forms||[],box=$("#occs");if(!box)return;
+
+  const card=(o,st,lab)=>{const f=F.find(x=>x.id===o.form)||{},tid=encodeURIComponent(f.template&&T.some(t=>t.id===f.template)?f.template:d.default);
+    const img=(st==="gpt"||o.claude_art)?`<div class="oimg"><img src="/admin/b2b/api/occasions/${esc(o.id)}.png?style=${st}" alt="" loading="lazy" style="width:100%;height:150px;object-fit:cover"></div>`
+      :`<div class="oimg" style="background:${esc(o.colors[3])}"><img src="/admin/b2b/api/occasions/${esc(o.id)}.png" alt="" loading="lazy"></div>`;
+    return `<div class="ocard">${img}
+     <div class="ob"><b>${esc(o.name)}${lab?` <small style="font-weight:600;color:var(--ink3)">${esc(lab)}</small>`:""}</b><p>${esc(o.tagline)}</p>
+     <div class="rec">추천 양식 <span>${esc(o.form_name)}</span></div>
+     <details><summary style="cursor:pointer;font-size:12px;color:var(--ink2)">목차 ${o.outline.length}장</summary><ol>${o.outline.map(x=>`<li>${esc(x)}</li>`).join("")}</ol></details>
+     <div class="btns"><a href="/admin/b2b/api/templates/${tid}/preview?form=auto&occasion=${esc(o.id)}@${st}" target="_blank" rel="noopener">템플릿 미리보기 ↗</a><a href="/admin/b2b/api/templates/${tid}/preview?fmt=pptx&form=auto&occasion=${esc(o.id)}@${st}">PPTX ⬇</a></div></div></div>`};
+  // 2026-11-28 사용자: '표지 → 템플릿, Claude·GPT 를 합쳐서' — 공고 성격마다 1안·2안을 나란히
+  const list=O.flatMap(o=>(o.versions||[{style:"claude",label:""}]).map(v=>[o,v]));
+  box.innerHTML=`<h4 class="fgrp">공고 성격별 템플릿 ${list.length}종 — 표지와 목차 디자인 · 성격마다 1안·2안</h4>`+list.map(([o,v])=>card(o,v.style,v.label)).join("")}
+function forms(d){const F=d.forms||[],pv=$("#pvtpl"),cur=pv.value;
+  // 2026-11-28: '양식에 맞는 색' — trendguide 양식은 자기 색(trendguide 네이비 등), 나머지는 기본 색으로 미리보기
+  pv.innerHTML='<option value="">양식에 맞는 색</option>'+T.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");pv.value=cur||"";
+  const draw=()=>{const groups={};F.forEach(f=>(groups[f.group||"기본"]=groups[f.group||"기본"]||[]).push(f));
+    $("#forms").innerHTML=Object.entries(groups).map(([g,list])=>`<h4 class="fgrp">${esc(g==="trendguide"?"trendguide 유형별 양식":"기본 양식")}</h4>`+list.map(f=>{
+      const tid=encodeURIComponent(pv.value||(f.template&&T.some(t=>t.id===f.template)?f.template:d.default)),tn=(T.find(t=>t.id===(pv.value||f.template))||{}).name;
+      const chips=[f.toc?"목차":"목차 없음",f.glance?"한눈에 보는 제안":"",f.market?"시장 동향":"",
+        f.motion?"":"모션 끔",f.max_pages?`장마다 ${f.max_pages}쪽`:"",!pv.value&&f.template&&tn?`색 · ${tn}`:""].filter(Boolean);
+      return `<div class="fcard"><div class="hd"><b>${esc(f.name)}</b>${f.id===d.default_form?'<span class="def">기본</span>':""}</div><p>${esc(f.description)}</p>
+       ${f.id==="auto"?'<p style="font-size:12.5px">공고 종류를 먼저 봅니다: 단가계약·수의시담 → 조달 단가형, 제안서 평가 공고 → 평가항목 대응형, 선택몰·위탁운영 → 직원 선택 경험형. 그 밖에는 아래 <b>공고 성격별 템플릿</b>의 추천 양식(예: 설·추석 → 납기·배송 관리형), 성격도 모르면 발표형.</p>':`<ol>${f.outline.map(c=>`<li class="${c.ai_only?"ai":""}">${esc(c.title)}${c.ai_only?'<span class="ai" title="AI 본문으로 만들 때만 생기는 장">AI</span>':""}</li>`).join("")}</ol>`}
+       <div class="meta">${chips.map(c=>`<span>${esc(c)}</span>`).join("")}</div>
+       <div class="btns"><a href="/admin/b2b/api/templates/${tid}/preview?form=${esc(f.id)}" target="_blank" rel="noopener">슬라이드 미리보기 ↗</a><a href="/admin/b2b/api/templates/${tid}/preview?fmt=pptx&form=${esc(f.id)}">PPTX 예시 ⬇</a></div></div>`}).join("")).join("")};
+  pv.onchange=draw;draw()}
 function fill(){const t=T.find(x=>x.id===$("#base").value);if(!t)return;["primary","accent","ink","surface"].forEach(k=>$("#"+k).value=t.palette[k].toLowerCase());
   $("#font_office").placeholder=`비우면 ${t.font_office}`;live()}
 function live(){const p={primary:$("#primary").value,accent:$("#accent").value,ink:$("#ink").value,surface:$("#surface").value,bg:"#ffffff",line:"#e5e5e5",on_primary:"#ffffff"};

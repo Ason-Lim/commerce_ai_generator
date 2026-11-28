@@ -205,11 +205,65 @@ class _Pptx:
         self.text(s, 1008, 680, 200, 18, [((f"{n:02d}", 9, True, self.pal.primary), (f" / {total:02d}", 9, False, self.pal.muted))], align="right")
 
     # ── 장 종류 ────────────────────────────────────────────
+    def gpt_cover(self, s, oc: dict) -> None:
+        """2026-11-28 GPT 표지 — 배경 그림 + 원본 PPT 와 같은 글자 자리·색 (HTML 과 같은 값)."""
+        p, g = self.p, oc["gpt"]
+        s.shapes.add_picture(g["bg"], self.X(0), self.Y(0), width=self.X(1280), height=self.Y(720))
+        al = {"left": None, "center": "center", "right": "right"}[g["align"]]
+        x, w, y, col = g["x"], g["w"], g["y"], g["color"]
+        if p.mode == "internal":
+            self.box(s, 80, 40 if g["y"] > 80 else 676, 210, 26, "#2B2B2B")
+            self.text(s, 80, 40 if g["y"] > 80 else 676, 210, 26, "INTERNAL DRAFT · 내부 검토본", 9, True, "#FFFFFF",
+                      align="center", anchor="middle")
+        self.text(s, x, y, w, 24, oc["eyebrow"], 12, False, col, align=al)
+        yy = y + 44
+        agency = re.sub(r"\[확인 필요[^\]]*\]", "", p.agency or "").strip()
+        if agency:
+            self.text(s, x, yy, w, 30, agency, 17.25, True, col, align=al)
+        yy += 51
+        pt, th = D.gpt_title(p.title, w, g["size"])
+        self.text(s, x, yy, w, th + 8, p.title, pt, True, col, align=al, spacing=1.15)
+        yy += th + 14
+        self.text(s, x, yy, w, 40, oc["tagline"], 18.75, False, col, align=al)
+        self.text(s, x, g["meta"], w, 64, [((f"공고번호  {p.bid_id or '[확인 필요: 공고번호]'}     제출일  {p.created.isoformat()}", 13.5, False, col),),
+                                           ((f"제안사  {p.company}", 13.5, False, col),)], align=al, spacing=1.4)
+        self._logo(s, g.get("dark_logo_bg", False), g.get("logo"))
+
+    def _logo(self, s, dark: bool, pos: str | None) -> None:
+        """표지·목차 로고 — 오른쪽 위 (pos='br' 이면 오른쪽 아래)."""
+        logo = T.logo_for(self.t, dark_bg=dark)
+        if logo and logo.suffix.lower() in (".png", ".jpg", ".jpeg"):
+            from PIL import Image
+
+            with Image.open(logo) as im:
+                lw = 38 * im.size[0] / im.size[1]
+            x, y = D.logo_xy(pos, lw)
+            s.shapes.add_picture(str(logo), self.X(x), self.Y(y), height=self.Y(38))
+
     def cover(self, s):
         p, pal, t = self.p, self.pal, self.t
-        on_bold = t.cover == "bold"
+        oc = (p.facts or {}).get("occasion") or {}
+        if oc.get("gpt"):
+            return self.gpt_cover(s, oc)
+        lay = oc.get("layout")
+        on_bold = t.cover == "bold" if not lay else lay == "full"
         ink = pal.on_primary if on_bold else pal.ink
-        if on_bold:
+        if lay:                                        # 2026-11-28 공고 성격 표지 — HTML 슬라이드와 같은 배치·색
+            if lay == "full":
+                self.box(s, 0, 0, 1280, 720, oc["base"], rounded=False)
+                ink = "#FFFFFF"
+            elif lay == "panel":
+                self.box(s, 760, 0, 520, 720, oc["base"], rounded=False)
+            elif lay == "frame":
+                self.box(s, 0, 0, 1280, 720, oc["soft"], rounded=False)
+                self.box(s, 22, 22, 1236, 676, None, oc["accent"], rounded=False)
+                self.box(s, 30, 30, 1220, 660, None, oc["accent"], rounded=False)
+            elif lay == "band":
+                self.box(s, 0, 626, 1280, 10, oc["accent"], rounded=False)
+                self.box(s, 0, 636, 1280, 84, oc["base"], rounded=False)
+            if self.art.get("cover"):
+                self.pic(s, self.art["cover"], 790, 150 if lay != "band" else 108, 420, 420)
+        elif on_bold:
             self.box(s, 0, 0, 1280, 720, pal.primary, rounded=False)
         elif t.cover == "split":
             self.box(s, 800, 0, 480, 720, pal.primary, rounded=False)
@@ -217,24 +271,38 @@ class _Pptx:
             self.oval(s, 1000, 470, 260, None, pal.on_primary)
         else:
             self.box(s, 0, 0, 1280, 14, pal.primary, rounded=False)
-        if self.art.get("cover"):                      # 학습한 그림 — 오른쪽
+        if self.art.get("cover") and not lay:          # 학습한 그림 — 오른쪽
             self.pic(s, self.art["cover"], 830 if t.cover != "minimal" else 860, 150, 410, 420)
         if p.mode == "internal":
             self.box(s, 80, 40, 210, 26, "#2B2B2B")
             self.text(s, 80, 40, 210, 26, "INTERNAL DRAFT · 내부 검토본", 9, True, "#FFFFFF", align="center", anchor="middle")
-        logo = T.asset(t, "logo")
+        logo = T.logo_for(t, dark_bg=on_bold)        # 2026-11-28 어두운 표지는 밝은 로고 (흰 상자 없이)
         y0 = 190
         if logo and logo.suffix.lower() in (".png", ".jpg", ".jpeg"):
-            if on_bold:                                 # 진한 표지 위 — 로고 뒤에 흰 바탕 (어두운 마크·글자가 묻히지 않게)
+            if on_bold and logo != T.DEFAULT_LOGO_LIGHT:  # 회사가 올린 로고만 — 묻히지 않게 흰 바탕
                 self.box(s, 70, 112, 236, 56, "#FFFFFF", radius=0.2)
             s.shapes.add_picture(str(logo), self.X(80), self.Y(120), height=self.Y(40))
-        self.text(s, 80, y0, 700, 20, "PROPOSAL · " + p.subtitle, 11, True,
-                  pal.on_primary if on_bold else pal.muted)
+        occ = (p.facts or {}).get("occasion") or {}        # 2026-11-28 공고 성격 — 영문 머리·한 줄 소개
+        mut = ("#E6E9EE" if lay == "full" else pal.muted) if lay else (pal.on_primary if on_bold else pal.muted)
+        self.text(s, 80, y0, 700, 20, (occ.get("eyebrow") or "PROPOSAL") + " · " + p.subtitle, 11, True, mut)
         words = p.title.split(" ")
-        hi = pal.accent if on_bold else pal.primary
-        lines = [((" ".join(words[:-2]), 40, True, ink),), ((" ".join(words[-2:]), 40, True, hi),)] if len(words) > 3 \
-            else [((p.title, 40, True, hi),)]
-        self.text(s, 80, y0 + 30, 700 if t.cover != "minimal" else 1100, 140, lines, spacing=1.0)
+        hi = oc.get("hi", oc["base"]) if lay else (pal.accent if on_bold else pal.primary)
+        parts = [" ".join(words[:-2]), " ".join(words[-2:])] if len(words) > 3 else [p.title]
+        # 2026-11-28: 긴 사업명이 세 줄이 되면 아래 칩과 겹쳤다 → 글 폭을 재서 크기를 고르고 칩·정보를 제목 아래로
+        tw = 680 if lay else (700 if t.cover != "minimal" else (740 if self.art.get("cover") else 1100))
+        size, th = 40.0, 0.0
+        for size in (40.0, 34.0, 30.0, 26.0):
+            th = sum(D.text_h(x, tw, size, True, 1.0) for x in parts)
+            if th <= 150:
+                break
+        lines = [((parts[0], size, True, ink),), ((parts[1], size, True, hi),)] if len(parts) == 2 \
+            else [((parts[0], size, True, hi),)]
+        self.text(s, 80, y0 + 30, tw, th + 10, lines, spacing=1.0)
+        cy = max(y0 + 200, y0 + 30 + th + 22)
+        if occ.get("tagline"):
+            th2 = D.text_h(occ["tagline"], tw, 15, True, 1.3)
+            self.text(s, 80, y0 + 30 + th + 12, tw, th2 + 6, occ["tagline"], 15, True, mut, spacing=1.3)
+            cy = max(cy, y0 + 30 + th + 12 + th2 + 20)
         f = p.facts or {}
         chips = [x for x in (f.get("headcount") and f"임직원 {f['headcount']:,}명",
                              f.get("budget_per_person") and f"1인 {f['budget_per_person']:,}원",
@@ -242,13 +310,13 @@ class _Pptx:
         x = 80
         for c in chips:
             w = 24 + len(c) * 13
-            self.box(s, x, y0 + 200, w, 34, None if on_bold else pal.surface, pal.on_primary if on_bold else pal.line, radius=0.5)
-            self.text(s, x, y0 + 200, w, 34, c, 12, True, ink, align="center", anchor="middle")
+            self.box(s, x, cy, w, 34, None if on_bold else pal.surface, pal.on_primary if on_bold else pal.line, radius=0.5)
+            self.text(s, x, cy, w, 34, c, 12, True, ink, align="center", anchor="middle")
             x += w + 10
         meta = [("발주기관", p.agency or ""), ("공고번호", p.bid_id or "[확인 필요: 공고번호]"),
                 ("제안사", p.company), ("제출일", p.created.isoformat())]
         for i, (a, b) in enumerate(meta):
-            self.text(s, 80 + (i % 2) * 340, y0 + 260 + (i // 2) * 26, 330, 24,
+            self.text(s, 80 + (i % 2) * 340, cy + 60 + (i // 2) * 26, 330, 24,
                       [((a + "   ", 11, False, pal.on_primary if on_bold else pal.muted), (b, 11, True, ink))])
 
     def numbers(self, s):
@@ -340,13 +408,48 @@ class _Pptx:
         items = d.get("items") or []
         g = D.toc_geom(len(items))
         w, h = g["w"], g["h"]
+        dot = ((self.p.facts or {}).get("occasion") or {}).get("base") or pal.primary     # 도형 표지 — 표지 색으로 번호
         for it, (x, y) in zip(items, g["cells"]):
-            self.oval(s, x, y + (h - 40) / 2, 40, pal.primary)
-            self.text(s, x, y + (h - 40) / 2, 40, 40, it["no"] or "·", 13, True, pal.on_primary, align="center", anchor="middle")
+            self.oval(s, x, y + (h - 40) / 2, 40, dot)
+            self.text(s, x, y + (h - 40) / 2, 40, 40, it["no"] or "·", 13, True, ("#FFFFFF" if dot != pal.primary else pal.on_primary), align="center", anchor="middle")
             segs = [(it["title"], 15, True, pal.ink)] + ([("   내부용", 10, True, pal.muted)] if it.get("internal") and "내부용" not in it["title"] else [])
-            self.text(s, x + 56, y, w - 56 - 60, h, [tuple(segs)], anchor="middle")
+            lines = [tuple(segs)] + ([((it["desc"], 9.5, False, pal.muted),)] if it.get("desc") else [])
+            self.text(s, x + 56, y, w - 56 - 60, h, lines, anchor="middle", spacing=1.05)
             self.text(s, x + w - 60, y, 60, h, f"{it['page']:02d}", 12, True, pal.muted, align="right", anchor="middle")
             self.box(s, x, y + h - 1, w, 1, pal.line, rounded=False)
+
+    def toc_art(self, s, d: dict, a: dict) -> None:
+        """2026-11-28 표지에 맞춘 목차 — 표지 그림 + 표지 제목 자리에 장 목록 (값은 D.toc_art, HTML 과 같음)."""
+        s.shapes.add_picture(a["path"], self.X(0), self.Y(0), width=self.X(1280), height=self.Y(720))
+        if a.get("panel"):                             # 반투명 카드
+            from pptx.oxml.ns import qn
+
+            x0, y0, x1, y1, pc, alpha = a["panel"]
+            sh = self.box(s, x0, y0, x1 - x0, y1 - y0, pc, radius=0.05)
+            clr = sh.fill._xPr.find(qn("a:solidFill")).find(qn("a:srgbClr"))
+            clr.append(clr.makeelement(qn("a:alpha"), {"val": str(int(alpha * 100000))}))
+        al = {"left": None, "center": "center", "right": "right"}[a["align"]]
+        self.text(s, a["x"], a["y"], a["bw"], 56, a["heading"], 30, True, a["color"], align=al)
+        self.text(s, a["x"], a["y"] + 54, a["bw"], 22, a["subtitle"] or a["eyebrow"], 11, False, a["color"], align=al)
+        w, h, dd = a["w"], a["h"], a["d"]
+        for it, (x, y) in zip(d.get("items") or [], a["cells"]):
+            self.oval(s, x, y + (h - dd) / 2, dd, a["color"])
+            self.text(s, x, y + (h - dd) / 2, dd, dd, it["no"] or "·", 11, True, a["bg"], align="center", anchor="middle")
+            segs = [(it["title"], a["fs"], True, a["color"])] + ([("   내부용", 10, True, a["muted"])] if it.get("internal") and "내부용" not in it["title"] else [])
+            lines = [tuple(segs)] + ([((it.get("desc") or " ", 9, False, a["muted"]),)] if a.get("two") else [])
+            self.text(s, x + dd + 12, y, w - dd - 12 - 36, h, lines, anchor="middle", spacing=1.05)
+            self.text(s, x + w - 36, y, 36, h, f"{it['page']:02d}", 11.5, True, a["muted"], align="right", anchor="middle")
+            self.box(s, x, y + h - 1, w, 1, a["line"], rounded=False)
+        self._logo(s, a["dark_logo_bg"], a.get("logo_pos"))
+
+    def closing_art(self, s, a: dict) -> None:
+        """2026-11-28 마지막 장 — 표지 그림 + '감사합니다.' (값은 D.closing_art, HTML 과 같음)."""
+        s.shapes.add_picture(a["path"], self.X(0), self.Y(0), width=self.X(1280), height=self.Y(720))
+        al = {"left": None, "center": "center", "right": "right"}[a["align"]]
+        self.text(s, a["x"], a["y"], a["w"], 76, "감사합니다.", 40, True, a["color"], align=al)
+        self.text(s, a["x"], a["y"] + 82, a["w"], 34, "좋은 상품으로 보답하겠습니다.", 16.5, True, a["color"], align=al)
+        self.text(s, a["x"], a["y"] + 150, a["w"], 24, a["who"], 10.5, False, a["color"], align=al)
+        self._logo(s, a["dark_logo_bg"], a.get("logo_pos"))
 
     def closing(self, s):
         c = (self.p.facts or {}).get("contact") or {}
@@ -389,6 +492,8 @@ class _Pptx:
         if lay == "icards":
             rows = D.icard_rows([D.split_head(x) for x in e.items])
             return sum(rows) + 24 * (len(rows) - 1)
+        if lay == "branch":
+            return D.branch_geom(e)["h"]
         if lay == "flow":
             return 190
         if lay == "price":
@@ -543,7 +648,7 @@ class _Pptx:
     def icards(self, s, items: list[str], sid: str, y: float) -> float:
         pal = self.pal
         w = (1136 - 30) / 2
-        icons = self.icons(items, sid)
+        icons = D.all_or_none(self.icons(items, sid))   # 2026-11-28: 아이콘과 번호를 섞지 않는다
         parts = [D.split_head(x) for x in items]
 
         rows = D.icard_rows(parts)
@@ -676,6 +781,24 @@ class _Pptx:
                 if len(r) > 2:
                     self.text(s, cx - w / 2 + 6, y + 122, w - 12, 20, r[2], 9 * k, False, pal.muted, align="center")
             return y + 150
+        if lay == "branch":                      # 2026-11-28 분기도 (trendguide) — HTML 과 같은 크기
+            g = D.branch_geom(e)
+            tx = 72 + (1136 - g["topw"]) / 2
+            self.box(s, tx, y, g["topw"], g["top_h"], pal.primary, radius=0.08)
+            self.text(s, tx, y, g["topw"], g["top_h"], e.rows[0][0], 16, True, pal.on_primary, align="center", anchor="middle")
+            mid = y + g["top_h"] + g["drop"] / 2
+            self.box(s, 72 + 1136 / 2 - 1, y + g["top_h"], 2, g["drop"] / 2, pal.primary, rounded=False)
+            cx = [72 + i * (g["colw"] + g["gap"]) + g["colw"] / 2 for i in range(g["n"])]
+            self.box(s, cx[0], mid - 1, cx[-1] - cx[0], 2, pal.primary, rounded=False)
+            yc = y + g["top_h"] + g["drop"]
+            for i, r in enumerate(e.rows):
+                self.box(s, cx[i] - 1, mid, 2, yc - mid, pal.primary, rounded=False)
+                x0 = cx[i] - g["colw"] / 2
+                self.box(s, x0, yc, g["colw"], g["case_h"], pal.surface, pal.primary, radius=0.08)
+                self.text(s, x0 + 12, yc, g["colw"] - 24, g["case_h"], r[1], 14, True, pal.ink, align="center", anchor="middle")
+                self.text(s, x0 + 8, yc + g["case_h"] + 14, g["colw"] - 16, g["act_h"], r[2] if len(r) > 2 else "",
+                          13, False, pal.ink, spacing=1.35)
+            return y + g["h"]
         if lay == "flow":
             n = len(e.rows)
             w = (1136 - 14 * (n - 1)) / n
@@ -757,6 +880,9 @@ class _Pptx:
             if sl.kind == "cover":
                 self.cover(s)
                 continue
+            if sl.kind == "closing" and (ca := D.closing_art(self.p)) is not None:
+                self.closing_art(s, ca)               # 2026-11-28 마지막 장도 표지 그림 위에 (쪽 번호 줄 없이)
+                continue
             if sl.kind == "closing":
                 self.closing(s)
             elif sl.kind == "numbers":
@@ -765,12 +891,15 @@ class _Pptx:
             elif sl.kind == "market":
                 self.header(s, "MARKET EVIDENCE", "", sl.title)
                 self.market(s, sl.data)
+            elif sl.kind == "toc" and (ta := D.toc_art(self.p, len((sl.data or {}).get("items") or []), (sl.data or {}).get("items"))):
+                self.toc_art(s, sl.data, ta)          # 표지에 맞춘 목차 — 쪽 번호 줄 없이 (표지처럼)
+                continue
             elif sl.kind == "toc":
                 self.header(s, "CONTENTS", "", sl.title)
                 self.toc(s, sl.data)
             else:
                 no, txt = D.split_title(sl.title)
-                self.header(s, D.KICKER.get(sl.sid, ""), no, txt, sl.cont, sl.internal, sl.sid)
+                self.header(s, D.kicker(sl.sid, no), no, txt, sl.cont, sl.internal, sl.sid)
                 self.body(s, sl)
             self.footer(s, n, total)
 

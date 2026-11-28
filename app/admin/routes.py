@@ -2420,11 +2420,84 @@ class RunIn(BaseModel):
     prompt: str = Field(..., min_length=1, max_length=8000)
     today: date | None = None
     template_id: str | None = Field(None, max_length=40)
+    form_id: str | None = Field(None, max_length=160)      # 2026-11-27 제안서 양식 → 2026-11-28 제안 특징 (여러 개 'a,b')
+    occasion_id: str | None = Field(None, max_length=40)   # 2026-11-28 공고 성격(표지·목차) — '' 이면 자동
 
 
 @router.post("/admin/b2b/api/run", dependencies=[api])
 def b2b_run(body: RunIn):
-    return console().run(body.workspace_id, body.prompt, body.today, body.template_id)
+    return console().run(body.workspace_id, body.prompt, body.today, body.template_id, body.form_id, body.occasion_id)
+
+
+@router.get("/admin/b2b/api/occasions/{oid}.png", dependencies=[api])
+def b2b_occasion_art(oid: str, style: str = "claude"):
+    """공고 성격 표지 그림 — claude: 도형으로 그린 PNG, gpt: GPT 표지 배경 그림 (2026-11-28)."""
+    from app.admin.b2b import proposal_occasions as PO
+
+    if style == "gpt":
+        path = PO.gpt_bg(oid)
+        if path is None:
+            raise HTTPException(404)
+        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+    if (scene := PO.claude_bg(oid)) is not None and style != "motif":      # Claude 전면 일러스트 12종
+        return FileResponse(scene, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+    path = PO.art_path(oid)
+    if path is None:
+        raise HTTPException(404)
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "max-age=3600"})
+
+
+class ReviewIn(BaseModel):
+    """2026-11-28 내부 검토 — 공급사·상품 고르기 · 직접 추가 · 빼기 · [확인 필요] 채우기 · 검토 완료(제출본 초안)."""
+    workspace_id: str = Field(..., max_length=40)
+    picked: list[str] | None = Field(None, max_length=200)
+    fills: dict[str, str] | None = None
+    add: dict | None = None
+    remove: list[str] | None = Field(None, max_length=50)
+    submit: bool = False
+    build: bool = False          # 아직 제안서가 없으면 고른 상품으로 내부 검토본을 바로 만든다
+    delete: bool = False         # remove 와 함께: 저장된 직접 입력 상품을 저장소에서 지운다
+    template_id: str | None = Field(None, max_length=40)
+    form_id: str | None = Field(None, max_length=160)
+    occasion_id: str | None = Field(None, max_length=40)
+    outline: list[dict] | None = Field(None, max_length=30)   # 2026-11-28 작성자가 고친 목차
+    reset_outline: bool = False
+    today: date | None = None
+
+
+@router.get("/admin/b2b/api/workspaces", dependencies=[api])
+def b2b_workspaces():
+    """2026-11-28 저장한 작업 (최근 순) — 콘솔 왼쪽 '최근 작업'에서 이어서 하기."""
+    from app.admin.b2b import proposal_review
+
+    return {"items": proposal_review.list_ws()}
+
+
+@router.post("/admin/b2b/api/review", dependencies=[api])
+def b2b_review(body: ReviewIn):
+    con = console()
+    w = con.workspace(body.workspace_id)
+    if body.template_id:
+        w.template_id = body.template_id
+    if body.form_id:
+        w.form_id = body.form_id
+    if body.occasion_id is not None:
+        from app.admin.b2b import proposal_occasions as PO
+
+        w.occasion_id, w.cover_style = PO.parse_choice(body.occasion_id)
+    fills = {k[:80]: (v or "")[:300] for k, v in (body.fills or {}).items()} if body.fills is not None else None
+    add = None
+    if body.add:
+        add = {k: body.add.get(k) for k in ("name", "supplier", "category", "option", "origin", "maker")}
+        for k in ("price", "quote", "delivery", "moq"):
+            v = body.add.get(k)
+            add[k] = int(str(v).replace(",", "")) if v not in (None, "") and str(v).replace(",", "").isdigit() else None
+    try:
+        return con.review(body.workspace_id, picked=body.picked, fills=fills, add=add, remove=body.remove,
+                          submit=body.submit, build=body.build, delete=body.delete, outline=body.outline,
+                          reset_outline=body.reset_outline, today=body.today)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
 
 
 @router.get("/admin/b2b/api/bids", dependencies=[api])
@@ -2496,7 +2569,13 @@ def b2b_templates_page(request: Request):
 def b2b_templates():
     from app.admin.b2b import proposal_templates as T
 
-    return {"default": T.DEFAULT_ID, "items": [T.public(t) for t in T.list_all()]}
+    from app.admin.b2b import proposal_forms as PF
+
+    from app.admin.b2b import proposal_occasions as PO
+
+    return {"default": T.DEFAULT_ID, "items": [T.public(t) for t in T.list_all()],
+            "forms": [PF.public(f) for f in PF.list_all()], "default_form": PF.DEFAULT_ID,
+            "occasions": [PO.public(o) for o in PO.OCCASIONS]}
 
 
 async def _upload(f: UploadFile | None, limit_mb: int) -> tuple[str, bytes] | None:
@@ -2553,22 +2632,34 @@ def b2b_template_delete(tid: str):
 
 
 @router.get("/admin/b2b/api/templates/{tid}/preview", dependencies=[api], response_class=HTMLResponse)
-def b2b_template_preview(tid: str, fmt: str = "slides"):
-    """예시 제안서(가상 기관)에 템플릿을 입혀 미리보기. fmt=pptx 면 PPTX 를 내려받는다."""
+def b2b_template_preview(tid: str, fmt: str = "slides", form: str | None = None, occasion: str | None = None):
+    """예시 제안서(가상 기관)에 템플릿을 입혀 미리보기. fmt=pptx 면 PPTX 를 내려받는다.
+    form: 제안서 양식 id (2026-11-27 — 발표형·공공 제출형·조달 단가형·요약형)."""
     import tempfile
 
     from app.admin.b2b import proposal_deck as D
     from app.admin.b2b import proposal_export as X
+    from app.admin.b2b import proposal_forms as PF
     from app.admin.b2b import proposal_templates as T
 
-    t = T.get(tid)
-    if t.id != tid:
+    if form and form != "auto" and PF.get(form).id != form:
         raise HTTPException(404)
+    from app.admin.b2b import proposal_occasions as PO
+
+    occ_id, occ_style = PO.parse_choice(occasion)
+    if occasion and not occ_id and not occasion.startswith("@"):
+        raise HTTPException(404)
+    t = T.for_occasion(occ_id) if tid == "auto" else T.get(tid)     # 2026-11-28 'auto' = 템플릿에 맞춘 색
+    if tid != "auto" and t.id != tid:
+        raise HTTPException(404)
+    if form in (None, "", "auto"):        # 2026-11-28 '자동 추천' — 템플릿(공고 성격)의 추천 양식으로 미리보기
+        form = PF.recommend(occ_id)[0].id
     if fmt == "pptx":
-        out = Path(tempfile.mkdtemp()) / f"template_{t.id}_sample.pptx"
-        X.to_pptx(D.sample(), out, t, D.SAMPLE_MARKET)
+        out = Path(tempfile.mkdtemp()) / f"template_{t.id}{'_' + form.replace(',', '+') if form else ''}_sample.pptx"
+        X.to_pptx(D.sample(form=form, occasion=occ_id, cover_style=occ_style), out, t, D.SAMPLE_MARKET)
         return FileResponse(out, filename=out.name)
-    return HTMLResponse(D.render(D.sample(), t, D.SAMPLE_MARKET), headers={"Cache-Control": "no-store"})
+    return HTMLResponse(D.render(D.sample(form=form, occasion=occ_id, cover_style=occ_style), t, D.SAMPLE_MARKET),
+                        headers={"Cache-Control": "no-store"})
 
 
 def _filtered(status: str, institution_type: str, bid_type: str, keyword: str, scope: str, today: date | None = None):

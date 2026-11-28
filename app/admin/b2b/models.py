@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Status = Literal["PASS", "FAIL", "UNKNOWN"]
 Decision = Literal["ELIGIBLE", "HOLD", "EXCLUDED"]
@@ -37,6 +37,12 @@ class BidRequirement(BaseModel):
     budget_per_person: int | None = None
     vat_included: bool | None = None
     total_budget: int | None = None
+
+    @field_validator("total_budget")
+    @classmethod
+    def _real_budget(cls, v: int | None) -> int | None:
+        """2026-11-27: 나라장터가 예산 없는 사업(위탁운영 등)에 '1'원 같은 자리 표시 값을 준다 → 1만원 미만은 '미기재'로."""
+        return v if v is None or v >= 10_000 else None
     categories: list[CategoryNeed] = Field(default_factory=list)
     min_online_price: int | None = None   # 온라인 기준 최저가 하한 (상품 가치 조건)
     setup_days: int | None = None          # 폐쇄몰 구축 기한 (일)
