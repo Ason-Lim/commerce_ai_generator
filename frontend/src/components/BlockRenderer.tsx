@@ -8,6 +8,7 @@ import { CompareCta } from "./CompareCta";
 import { ComparisonCard } from "./ComparisonCard";
 import { ProductCompareTable } from "./ProductCompareTable";
 import { ProductList, SponsoredList } from "./ProductList";
+import { DishImage } from "./DishImage";
 import { RecipeCard } from "./RecipeCard";
 import { SearchLinks } from "./SearchLinks";
 import { DirectBuyInline } from "./DirectBuy";
@@ -59,6 +60,8 @@ function BlockView({ block }: { block: Block }) {
       return <ChipsRow block={block} />;
     case "recipe_card":
       return <RecipeCard block={block} />;
+    case "dish_image":
+      return <DishImage block={block} />;
     case "search_links":
       return <SearchLinks block={block} />;
     case "direct_buy":

@@ -1046,7 +1046,11 @@ class ChatService:
         from app.services.commerce.search import CHECK_AT_MALL
 
         got = kimchi_plan.ask(self.kimchi_reader, plan)
-        blocks: list = [B.text(kimchi_plan.answer_text(plan, got))]
+        blocks: list = []
+        # 2026-11-28 (사용자 요청): 설명 앞에 그 김치 사진 — 공공 레시피 사진, 없으면 AI 예시 이미지(표시)
+        if img := kimchi_plan.dish_image(self.recipe, self.db, plan["kimchi"]):
+            blocks.append(B.dish_image(img["src"], f"{plan['kimchi']} 사진", kind=img["kind"], caption=img["caption"]))
+        blocks.append(B.text(kimchi_plan.answer_text(plan, got)))
         blocks.append(B.notice(kimchi_plan.LABEL if (got.get("main_amount") or got.get("amounts"))
                                else "양념 이름은 김치마다 흔히 쓰는 재료예요. 양은 지금 정리하지 못했어요."))
         queries, must, rest = kimchi_plan.shopping(plan)

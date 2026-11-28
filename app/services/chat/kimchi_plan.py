@@ -242,6 +242,31 @@ def answer_text(plan: dict, got: dict) -> str:
     return "\n".join(lines)
 
 
+def dish_image(recipe_service, db, kimchi: str) -> dict | None:
+    """그 김치의 공공 레시피 사진(이용 허락된 출처) → 없으면 AI 예시 이미지(백그라운드로 만들고, 다 되면 다음부터 보임).
+    레시피 목록에 그 김치가 없거나 사진을 못 구하면 None (사진 없이 답한다)."""
+    try:
+        found = recipe_service.resolver.find(kimchi)
+    except Exception:  # noqa: BLE001
+        return None
+    recipe = getattr(found, "recipe", None)
+    if getattr(found, "kind", None) != "card" or recipe is None:
+        return None
+    if recipe.image:
+        return {
+            "src": recipe.image_large or recipe.image,
+            "kind": "source",
+            "caption": f"{recipe.title} 완성 사진 · 출처 {recipe.source_name}",
+        }
+    try:
+        _status, hero = recipe_service.hero(recipe, db)
+    except Exception:  # noqa: BLE001
+        return None
+    if hero and hero.get("src"):
+        return {"src": hero["src"], "kind": "ai", "caption": hero.get("label")}
+    return None
+
+
 def _eul(word: str) -> str:
     """'파김치' → '를', '오이소박이' → '를', '배추김치' → '를' … 받침이 있으면 '을'."""
     ch = (word or " ")[-1]
@@ -257,4 +282,15 @@ def shopping(plan: dict) -> tuple[list[str], dict[str, str], list[str]]:
     return queries, must, rest
 
 
-__all__ = ["detect", "ask", "validated", "answer_text", "shopping", "PROMPT", "LABEL", "SEASONINGS", "SHOP_SEASONINGS"]
+__all__ = [
+    "dish_image",
+    "detect",
+    "ask",
+    "validated",
+    "answer_text",
+    "shopping",
+    "PROMPT",
+    "LABEL",
+    "SEASONINGS",
+    "SHOP_SEASONINGS",
+]

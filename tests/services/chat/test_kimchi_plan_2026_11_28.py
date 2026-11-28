@@ -111,3 +111,61 @@ def test_no_ai_still_lists_seasonings_and_products(sqlite_db):
     text = md(res)
     assert "양은 지금 정리하지 못했어요" in text and "- 멸치액젓" in text
     assert len(_lists(res)) >= 3
+
+
+class _Recipe:
+    def __init__(self, image=None):
+        self.title, self.image, self.image_large, self.source_name = "파김치", image, None, "농식품정보누리 레시피"
+
+
+class _Found:
+    def __init__(self, recipe):
+        self.kind, self.recipe = "card", recipe
+
+
+class _RecipeService:
+    """레시피 찾기·대표 이미지만 흉내 (사진이 있으면 그 사진, 없으면 AI 예시 이미지)."""
+
+    def __init__(self, image=None, ai=True):
+        self.resolver = self
+        self._recipe, self._ai, self.asked = _Recipe(image), ai, []
+
+    def find(self, text):
+        self.asked.append(text)
+        return _Found(self._recipe)
+
+    def hero(self, recipe, db, start=True):
+        if not self._ai:
+            return "pending", None
+        return "ready", {
+            "src": "/api/recipe/image?id=epis-87",
+            "kind": "ai",
+            "label": "AI 생성 예시 이미지 · 실제 결과와 다를 수 있어요",
+        }
+
+
+def _svc(sqlite_db, rs):
+    svc = ChatService(sqlite_db, shopping=_shop(), recipe_chat=RecipeChat(statement_factory=str), kimchi_reader=_reader)
+    svc.recipe = rs
+    return svc
+
+
+def test_image_comes_before_explanation(sqlite_db):
+    rs = _RecipeService()
+    res = _svc(sqlite_db, rs).handle(None, message=ASK)
+    kinds = [b["type"] for b in res["blocks"]]
+    img = kinds.index("dish_image")
+    assert img < next(i for i, b in enumerate(res["blocks"]) if "4인 가족 기준" in str(b.get("data")))
+    data = res["blocks"][img]["data"]
+    assert rs.asked == ["파김치"] and data["kind"] == "ai" and "AI 생성 예시 이미지" in data["caption"]
+
+
+def test_source_photo_with_credit(sqlite_db):
+    res = _svc(sqlite_db, _RecipeService(image="https://example.org/pa.jpg")).handle(None, message=ASK)
+    data = next(b["data"] for b in res["blocks"] if b["type"] == "dish_image")
+    assert data["kind"] == "source" and "출처 농식품정보누리" in data["caption"]
+
+
+def test_no_image_yet_still_answers(sqlite_db):
+    res = _svc(sqlite_db, _RecipeService(ai=False)).handle(None, message=ASK)
+    assert "dish_image" not in [b["type"] for b in res["blocks"]] and res["stage"] == "kimchi_plan"
