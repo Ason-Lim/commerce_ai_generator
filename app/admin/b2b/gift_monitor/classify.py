@@ -97,7 +97,7 @@ def parse_budget_won(s: str | int | None) -> int | None:
     if s is None:
         return None
     if isinstance(s, (int, float)):
-        return int(s) or None
+        return int(s) if int(s) >= 10_000 else None   # 2026-11-27: '1'원 같은 자리 표시 값은 미기재
     t = str(s).replace(",", "").replace(" ", "")
     if m := re.search(r"(\d+(?:\.\d+)?)억(?:(\d+)만)?", t):
         return int(round(float(m.group(1)) * 100_000_000 + (int(m.group(2)) * 10_000 if m.group(2) else 0)))

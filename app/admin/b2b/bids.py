@@ -17,7 +17,7 @@ import json
 from datetime import date, datetime
 
 import requests
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 
 from app.admin.b2b.evidence import _upsert, engine, t_bid, t_doc
@@ -67,6 +67,12 @@ class BidNotice(BaseModel):
     documents: list[dict] = Field(default_factory=list)     # 원문 공고 규격서 링크 {name, url} (나라장터)
     requirement: BidRequirement | None = None
     tags: list[str] = Field(default_factory=list)
+
+    @field_validator("budget")
+    @classmethod
+    def _real_budget(cls, v: int | None) -> int | None:
+        """2026-11-27: 나라장터 예산 '1'원 같은 자리 표시 값은 미기재로 (예정 총액 '1 원'이 제안서에 들어갔다)."""
+        return v if v is None or v >= 10_000 else None
 
     # ── 파생값 (저장하지 않고 매번 계산) ──
     def status(self, today: date | None = None) -> str:

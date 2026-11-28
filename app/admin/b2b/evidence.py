@@ -112,6 +112,16 @@ def upsert_candidate(cand: Candidate) -> None:
         _upsert(c, t_candidate, "candidate_id", dict(candidate_id=cand.candidate_id, payload=cand.model_dump(mode="json")))
 
 
+def delete_candidate(cid: str) -> bool:
+    """직접 입력(source=manual) 후보만 지운다 (2026-11-28). 근거 묶음·수집 후보는 지우지 않는다."""
+    with engine().begin() as c:
+        row = c.execute(select(t_candidate.c.payload).where(t_candidate.c.candidate_id == cid)).scalar()
+        if not row or (row or {}).get("source") != "manual":
+            return False
+        c.execute(t_candidate.delete().where(t_candidate.c.candidate_id == cid))
+    return True
+
+
 def all_candidates() -> list[Candidate]:
     with engine().connect() as c:
         rows = c.execute(select(t_candidate.c.payload)).scalars().all()

@@ -43,6 +43,7 @@ class Section(BaseModel):
     title: str
     elements: list[Element]
     internal_only: bool = False
+    desc: str = ""                      # 2026-11-28 목차에 보이는 장 설명 (공고 성격별 목차)
 
 
 class Proposal(BaseModel):
@@ -56,6 +57,7 @@ class Proposal(BaseModel):
     sections: list[Section]
     todo_count: int = 0
     facts: dict = Field(default_factory=dict)   # 슬라이드 핵심 수치 (인원·단가·총액·기한) — 없으면 None
+    form: str = "presentation"                  # 2026-11-27 제안서 양식 (proposal_forms) — 장 구성·순서
 
 
 def won(v: int | None) -> str:
@@ -78,7 +80,9 @@ def _todo(v: Any, label: str) -> str:
 
 def build(req: BidRequirement, evals: list[Evaluation], *, profile: dict | None = None,
           cost: CostAnalysis | None = None, mode: Mode = "internal", today: date | None = None,
-          polish: bool = False, source_status: str | None = None, ai: dict | None = None) -> Proposal:
+          polish: bool = False, source_status: str | None = None, ai: dict | None = None,
+          form: str | None = None, occasion: str | None = None, cover_style: str | None = None,
+          outline: list[dict] | None = None) -> Proposal:
     """source_status: 공고 출처가 확인되지 않았을 때 그 상태 이름 (예: '원문 대조 전'). 확인된 공고면 None."""
     pf = profile if profile is not None else load_profile()
     today = today or date.today()
@@ -308,8 +312,29 @@ def build(req: BidRequirement, evals: list[Evaluation], *, profile: dict | None 
                 Element(kind="para", text="■ 상품별 가격 근거 (관측 소매가 · 온라인 최저가 검증 · 확정 공급단가)"),
                 Element(kind="table", headers=["후보 상품", "관측 소매가(일자)", "온라인 최저가 검증", "확정 공급단가", "판단"],
                         rows=ev_rows)]) if x.id == "products" else x for x in S]
-    prop = Proposal(title=title, subtitle="임직원 선물 공급 제안서" + (" — 내부 검토본" if mode == "internal" else " — 제출본 초안"),
-                    bid_id=req.bid_id, agency=agency, company=company, created=today, mode=mode, sections=S)
+    from app.admin.b2b import proposal_forms
+
+    fm = proposal_forms.get(form)
+    from app.admin.b2b import proposal_chapters, proposal_occasions, proposal_outline
+
+    occ = proposal_occasions.get(occasion)
+    toc_plan = None
+    if occ:        # 2026-11-28 공고 성격별 목차 + 제안 특징 장 (작성자가 고친 목차가 있으면 그것)
+        toc_plan = proposal_outline.clean_outline(outline) or proposal_outline.default_outline(
+            occ.id, proposal_outline.features_of(form) or proposal_outline.features_of(fm.id))
+        lib = [i for i in proposal_outline.needed_ids(toc_plan) if i in proposal_chapters.CHAPTERS]
+    else:
+        lib = list(fm.extra)
+    if lib:        # trendguide 장 라이브러리 — 자료에만 있는 장 (조직·증빙·정산·역산 공정표·포장 등)
+        S += proposal_chapters.build(lib, req, evals, profile=pf, mode=mode)
+    if occ:        # 공고 성격별 '선물 콘셉트' 장
+        S.append(Section(id="occasion", title=f"1. {occ.concept_title}", elements=[Element(kind="bullets", items=list(occ.concept))]))
+        S = proposal_outline.compose(S, toc_plan)
+    else:
+        S = proposal_forms.arrange(S, fm)      # 2026-11-27: 양식별 장 구성·순서·이름 (발표형은 그대로)
+    sub = occ.subtitle if occ else "임직원 선물 공급 제안서"
+    prop = Proposal(title=title, subtitle=sub + (" — 내부 검토본" if mode == "internal" else " — 제출본 초안"),
+                    bid_id=req.bid_id, agency=agency, company=company, created=today, mode=mode, sections=S, form=fm.id)
     prop.facts = {
         "headcount": req.headcount, "budget_per_person": req.budget_per_person, "total": total, "vat": vat,
         "setup_days": req.setup_days, "delivery_days": req.delivery_business_days,
@@ -318,9 +343,30 @@ def build(req: BidRequirement, evals: list[Evaluation], *, profile: dict | None 
         "contact": {k: pf.get(k) for k in ("contact_name", "contact_phone", "contact_email")},
         "product_images": gallery,
         "product_info": info,
+        "occasion": _occ_facts(occ, cover_style) if occ else None,
+        "outline": toc_plan,                                                     # 콘솔 '목차 편집'용
+        "toc_head": ({k: proposal_outline.TOC.get(occ.id, proposal_outline.TOC["general"])[k] for k in ("heading", "subtitle")}
+                     if occ else None),
     }
     prop.todo_count = sum(len(TODO.findall(_flat(s))) for s in S if not s.internal_only)
     return prop
+
+
+def _occ_facts(occ, cover_style: str | None) -> dict:
+    """표지용 공고 성격 정보 — Claude 디자인(도형 그림·배치) 또는 GPT 디자인(배경 그림·글자 자리) (2026-11-28)."""
+    from app.admin.b2b import proposal_occasions as PO
+
+    style = PO.pick_style(occ.id, cover_style)
+    d = {"id": occ.id, "name": occ.name, "eyebrow": occ.eyebrow, "tagline": occ.tagline, "layout": occ.layout,
+         "base": occ.base, "accent": occ.colors[1], "soft": occ.colors[3], "hi": PO.highlight(occ), "style": style}
+    if style == "gpt" and (bg := PO.gpt_bg(occ.id)) is not None:
+        d["gpt"] = {**PO.GPT[occ.id], "bg": str(bg), "dark_logo_bg": occ.id in PO.DARK_LOGO_BG}
+    elif style != "gpt" and (bg := PO.claude_bg(occ.id)) is not None:     # Claude 전면 일러스트 — 그리는 방식은 GPT 표지와 같다
+        d["style"] = "claude"
+        d["gpt"] = {**PO.claude_spec(occ.id), "bg": str(bg)}
+    else:
+        d["style"] = "claude"
+    return d
 
 
 def _product_image(c, mode: str) -> dict | None:

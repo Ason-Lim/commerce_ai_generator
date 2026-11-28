@@ -13,10 +13,10 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from app.admin.b2b import proposal_ai
+from app.admin.b2b import bid_qa, bid_talk, proposal_ai
 from app.admin.b2b import bids as bidstore
 from app.admin.b2b import costing, domeggook, evidence, proposal, report, rfq, sourcing, suppliers
-from app.admin.b2b import proposal_deck, proposal_export, proposal_templates
+from app.admin.b2b import proposal_deck, proposal_export, proposal_forms, proposal_occasions, proposal_review, proposal_templates
 from app.admin.b2b.gift_monitor import checkpoints, collectors, trends
 from app.admin.b2b.models import BidRequirement, Evaluation
 from app.admin.b2b.request_parser import parse_with_llm
@@ -39,15 +39,33 @@ class Workspace:
     cost: costing.CostAnalysis | None = None
     docs: dict = field(default_factory=dict)
     template_id: str | None = None
+    form_id: str | None = None         # 2026-11-27 제안서 양식 (발표형·공공 제출형·조달 단가형·요약형)
     # 2026-11-14: 장마다 그림 바꾸기 — {slot(cover·closing·장 id): 자산 id | ""(빼기)}, 항목 아이콘 켜기/끄기
     art_overrides: dict = field(default_factory=dict)
     item_icons: bool = True
     art_ctx: dict | None = None        # 마지막 제안서의 장 목록·품목·제목 (그림 후보 계산용)
     ai_last: dict | None = None        # 마지막 AI 본문 — 그림만 바꿀 때 AI 를 다시 부르지 않는다
     draft_only: bool = False           # 2026-11-27 조건 없는 공고로 만든 제안서 초안 (후보 판정·비용 분석 없음)
+    # 2026-11-28 내부 검토 단계: 내부 검토본 → (상품 고르기·직접 넣기·[확인 필요] 채우기) → 검토 완료 → 제출본 초안
+    stage: str = "none"                # none | internal(내부 검토 중) | submitted(제출본 초안 만듦)
+    manual: list = field(default_factory=list)   # 직접 넣은 공급사·상품 (Candidate, source="manual")
+    picked: list = field(default_factory=list)   # 제안서에 쓸 후보 id (비면 자동 선택)
+    fills: dict = field(default_factory=dict)    # '[확인 필요: 이름]' → 사람이 입력한 값
+    occasion_id: str | None = None     # 2026-11-28 공고 성격(표지·목차) — None 이면 공고 제목·본문으로 자동
+    cover_style: str | None = None     # 2026-11-28 표지 디자인 claude | gpt (None 이면 성격별 기본)
+    talk: list = field(default_factory=list)      # 2026-11-28 공고 논의 대화 (최근 8개 — 이어지는 질문의 맥락)
+    outline: list | None = None                   # 2026-11-28 작성자가 고친 목차 [{title, desc, ids, kind}] (없으면 템플릿 기본 목차)
 
 
 ROUTES = [
+    # 2026-11-28 내부 검토 단계 명령 — '매입가'가 비용 명령으로, '제출본'이 다른 명령으로 가지 않게 맨 앞에
+    ("manual_add", r"^\s*(?:상품|제품)\s*(?:추가|넣어|등록)"),
+    ("manual_delete", r"^\s*(?:상품|제품)\s*(?:영구\s*)?삭제"),
+    ("manual_remove", r"^\s*(?:상품|제품)\s*(?:빼|제외)"),
+    ("resume", r"작업\s*이어|이어서\s*(?:하기|작업)"),
+    ("fill", r"^\s*(?:채우기|\[?확인\s*필요\]?\s*채우)"),
+    ("pick", r"(?:공급사\s*[·,및와]?\s*)?상품\s*(?:고르|골라|선택)|자동\s*선택"),
+    ("submit", r"검토\s*완료|제출본\s*(?:초안\s*)?(?:만들|작성|생성)"),
     ("art", r"그림|아이콘|일러스트"),
     ("proposal", r"제안서"),
     ("rfq", r"견적|RFQ|요청서"),
@@ -75,22 +93,59 @@ class Console:
     def workspace(self, wid: str | None) -> Workspace:
         if wid and wid in self.ws:
             return self.ws[wid]
+        if wid and (w := self._restore(wid)) is not None:   # 2026-11-28: 서버를 다시 켜도 저장한 작업을 이어서
+            self.ws[wid] = w
+            return w
         w = Workspace(id=wid or uuid.uuid4().hex[:10])
         self.ws[w.id] = w
         return w
 
     # ── 진입점 ────────────────────────────────────────────────
-    def run(self, wid: str | None, prompt: str, today: date | None = None, template_id: str | None = None) -> dict:
+    def run(self, wid: str | None, prompt: str, today: date | None = None, template_id: str | None = None,
+            form_id: str | None = None, occasion_id: str | None = None) -> dict:
         w = self.workspace(wid)
         p = (prompt or "").strip()
         if template_id:
             w.template_id = template_id
+        before = (w.form_id, w.occasion_id)
+        if form_id:
+            w.form_id = form_id                             # 2026-11-28 제안 특징 — 여러 개면 'unit_price,tg_delivery'
+        if occasion_id is not None:                         # '' = 자동 · 'seollal@gpt' · '@gpt'(자동·GPT 디자인)
+            w.occasion_id, w.cover_style = proposal_occasions.parse_choice(occasion_id)
+        if (oc := proposal_occasions.find_in_text(p)) is not None:
+            w.occasion_id = oc.id                           # '추석 표지로 제안서 다시 만들어줘'
+        if re.search(r"(?:GPT|지피티|gpt)\s*(?:표지|디자인)|표지\s*(?:를\s*)?(?:GPT|지피티)", p):
+            w.cover_style = "gpt"
+        elif re.search(r"(?:클로드|Claude|claude)\s*(?:표지|디자인)|표지\s*(?:를\s*)?(?:클로드|Claude)", p):
+            w.cover_style = "claude"
         if (named := proposal_templates.find_in_text(p)) is not None:
             w.template_id = named.id
+        if re.search(r"제안서", p) and (fm := proposal_forms.find_in_text(p)) is not None:
+            w.form_id = fm.id     # '공공 제출형으로 제안서 만들어줘'
+        if w.outline and (w.form_id, w.occasion_id) != before:
+            w.outline = None      # 특징·템플릿을 바꾸면 목차를 새로 (작성자가 고친 목차는 같은 조건에서만 유지)
+        # 2026-11-28 공고 논의 — '핵심 포인트는?', '제안 내용 검토해줘', '리스크는?', '그럼 배송은?' 같은 말은
+        # 도구 단어(제안서·분석…)가 있어도 대화로 답한다. 공고번호·제목을 콕 집은 '분석해줘'만 공고 분석 도구로.
+        if bid_talk.is_talk(p, bool(w.bid_id)) and not self._tool_analysis(w, p):
+            return self._out(w, "ask", self._ask(w, p, today))
         action = next((a for a, rx in ROUTES if re.search(rx, p, re.IGNORECASE)), "analyze")
         # 공고번호가 있거나 숫자 조건이 섞여 있으면 분석 우선 (단, 제안서·견적 지시는 유지)
         if action in ("list_bids", "help") and re.search(r"\d+\s*명|1인당|[A-Za-z가-힣]+-\d{6,}|(?:G2B|legacy|bid)-[\w-]+", p):
             action = "analyze"
+        # 2026-11-27 사용자: 공고번호 없이 공고 제목으로 말하거나('한국교직원공제회 기념품 …'), 어느 도구에도 맞지 않는 질문
+        # ('… 제안 핵심 포인트는 무언가요?')이 '분석할 공고나 조건을 찾지 못했어요'로 끝났다
+        # → 제목 낱말로 공고를 찾고, 질문은 AI 가 공고 정보를 근거로 답한다 (_ask)
+        if action == "analyze" and bid_qa.is_question(p):
+            return self._out(w, "ask", self._ask(w, p, today))
+        if (action in ("analyze", "proposal", "rfq", "report", "cost", "discover") and not self.BID_ID_RE.search(p)
+                and (w.req is None or not bid_qa.COND_RE.search(p))):
+            hits = bid_qa.match_bids(p, bidstore.list_bids())
+            if len(hits) == 1 and hits[0].bid_id != w.bid_id:
+                p = f"{hits[0].bid_id} {p}"
+            elif len(hits) > 1 and not self._has_target(p):
+                return self._out(w, action, self._which_bid(hits, p))
+        if action == "analyze" and w.req is None and not self._has_target(p):
+            return self._out(w, "ask", self._ask(w, p, today))
         named = re.search(r"(?:G2B|legacy|bid)-[\w-]+|[A-Za-z가-힣]+-\d{6,8}", p)
         other_bid = bool(named and named.group(0) != w.bid_id and bidstore.get(named.group(0)))   # 다른 공고번호를 말함
         if action in ("rfq", "proposal", "report", "cost", "discover") and (w.req is None or other_bid):
@@ -110,6 +165,7 @@ class Console:
         blocks = handler(w, p, today)
         return self._out(w, action, blocks)
 
+    BID_ID_RE = re.compile(r"(?:G2B|legacy|bid)-[\w-]+|[A-Za-z가-힣]+-\d{6,8}")
     TARGET_RE = re.compile(r"(?:G2B|legacy|bid)-[\w-]+|[A-Za-z가-힣]+-\d{6,8}|\d+\s*명|1인당|\d+\s*(?:만\s*)?원")
     ACTION_WORD = {"proposal": "제안서 작성해줘", "rfq": "견적 요청서 만들어줘", "report": "분석 리포트 보여줘",
                    "cost": "비용 계산해줘", "discover": "후보 더 찾아줘"}  # fmt: skip
@@ -134,30 +190,164 @@ class Console:
         # 2026-11-26: 조건이 아직 안 읽힌 입찰중 공고도 버튼으로 — 누르면 공고문을 먼저 분석(조건 읽기)한다
         unread = [r for r in rows if not r[4]][: max(0, 5 - len(ready))]
         md = (f"**{name}**를 만들 공고를 먼저 골라 주세요. 아래 공고 버튼을 누르거나, 공고번호와 함께 "
-              f"‘IBK서비스-2026008 {word}’처럼 말하거나, 공고 조건(인원·1인 예산·품목·배송 기한)을 붙여 넣어 주세요.")
+              f"‘공고번호 {word}’처럼 말하거나, 공고 조건(인원·1인 예산·품목·배송 기한)을 붙여 넣어 주세요.")
         if not ready and not unread:
             md += "\n\n지금은 입찰중 공고가 없어요. 조건을 직접 넣거나 '나라장터 공고 수집해줘'로 새 공고를 받아 주세요."
         elif not ready:
             md += "\n\n입찰중 공고는 있지만 아직 인원·예산·품목 조건을 읽지 않았어요. 공고를 누르면 공고문을 먼저 분석해요."
         items = ([f"{r[2]} {word}" for r in ready] + [f"{r[2]} 분석해줘" for r in unread]
-                 + ["직원 500명 1인당 5만원 식품 2종 생활용품 1종 3영업일 배송 조건 분석", "입찰중 공고 보여줘"])  # fmt: skip
+                 + ["입찰중 공고 보여줘"])  # fmt: skip  (2026-11-27 사용자: 예시 조건 버튼 삭제)
         out = [{"type": "text", "md": md}]
         lines = [f"- **{r[2]}** {r[3]}" for r in ready] + [f"- **{r[2]}** {r[3]} — 조건 읽기 전" for r in unread]
         if lines:
             out.append({"type": "text", "md": "\n".join(lines)})
         return out + [{"type": "actions", "items": items}]
 
+    def _which_bid(self, hits: list, p: str) -> list[dict]:
+        """제목이 비슷한 공고가 여럿 — 어느 공고인지 고르게 한다 (2026-11-27)."""
+        lines = [f"- **{b.bid_id}** {b.title}" for b in hits[:6]]
+        return [{"type": "text", "md": "말씀하신 공고와 제목이 비슷한 공고가 여러 건이에요. 어느 공고인지 골라 주세요."},
+                {"type": "text", "md": "\n".join(lines)},
+                {"type": "actions", "items": [f"{b.bid_id} {p}" for b in hits[:6]]}]
+
+    def _tool_analysis(self, w: Workspace, p: str) -> bool:
+        """'G2B-… 분석해줘' · '한국교직원공제회 기념품 분석해줘'(새 공고)처럼 공고를 콕 집은 '분석'만 → 공고 분석 도구."""
+        tps = {k for k, _, _ in bid_talk.topics(p)}
+        if tps - {"analysis"} or bid_qa.QUESTION_RE.search(p) and not re.search(r"분석", p):
+            return False
+        if self.BID_ID_RE.search(p) or bid_qa.COND_RE.search(p) or self._named_bid(p):
+            return True
+        hits = bid_qa.match_bids(p, bidstore.list_bids())
+        return len(hits) == 1 and hits[0].bid_id != w.bid_id
+
+    @staticmethod
+    def _named_bid(p: str):
+        """말 속의 공고 id ('legacy-1', 'IBK서비스-2026008' 등 저장소에 있는 id) — 없으면 None."""
+        for tok in re.findall(r"[\w가-힣]+(?:-[\w가-힣]+)+", p or ""):
+            if (b := bidstore.get(tok)) is not None:
+                return b
+        return None
+
+    def _ask(self, w: Workspace, p: str, today) -> list[dict]:
+        """공고 논의 (2026-11-27 자유 질문 → 2026-11-28 주제별 논의) — 공고(번호·제목·작업 중인 공고)를 찾아
+        AI 가 공고 정보·만든 제안서·이전 대화를 근거로 답한다. 주제(분석·핵심·검토·리스크·평가·자격·가격·일정·질의·경쟁·상품)마다 답 구조가 다르다."""
+        bid = None
+        if m := self.BID_ID_RE.search(p):
+            bid = bidstore.get(m.group(0))
+        bid = bid or self._named_bid(p)
+        if bid is None:
+            hits = bid_qa.match_bids(p, bidstore.list_bids())
+            hits = [h for h in hits if h.bid_id != w.bid_id] if len(hits) > 1 and any(h.bid_id == w.bid_id for h in hits) else hits
+            if len(hits) > 1 and not w.bid_id:
+                return self._which_bid(hits, p)
+            bid = hits[0] if len(hits) == 1 else (bidstore.get(w.bid_id) if w.bid_id else None)
+        new_bid = bool(bid) and bid.bid_id != w.bid_id
+        if new_bid:
+            w.talk = []                                   # 다른 공고로 넘어가면 대화 맥락을 새로
+        tps = bid_talk.topics(p)
+        extra: dict = {}
+        if bid and w.req is not None and w.bid_id == bid.bid_id and w.evals:
+            dec: dict[str, int] = {}
+            for e in w.evals:
+                k = str(getattr(getattr(e, "decision", ""), "value", getattr(e, "decision", "")))
+                dec[k] = dec.get(k, 0) + 1
+            extra["후보 판정"] = dec
+        if bid is None and w.req is not None:              # 공고 없이 붙여 넣은 조건으로 작업 중
+            extra["붙여 넣은 공고 조건"] = w.req.model_dump(exclude={"provenance"}, exclude_none=True, mode="json")
+        elif bid is None:     # 특정 공고가 아닌 일반 질문 — 지금 입찰중인 공고 목록을 참고로 준다
+            rows = [b for b in bidstore.list_bids() if b.view(today)["status"] in ("입찰중", "마감임박")][:15]
+            extra["입찰중 공고"] = [f"{b.bid_id} · {b.title} · 마감 {b.deadline or '-'}" for b in rows]
+        prop_ctx = bid_talk.proposal_context(w) if (not bid or bid.bid_id == w.bid_id) else None
+        if prop_ctx:
+            extra["만든 제안서"] = prop_ctx
+        if bid:
+            occ = proposal_occasions.detect(bid.title, bid.summary)
+            fm, why = proposal_forms.recommend(occ.id, bid.title, bid.summary)
+            extra["추천 양식"] = f"{fm.name} — {why}"
+        ctx = bid_qa.build_context(bid, today, extra or None)
+        if w.talk:
+            ctx += "\n\n" + bid_talk.history_text(w.talk)
+        ans = bid_talk.answer(p, ctx, tps)
+        out: list[dict] = []
+        if bid:
+            w.bid_id = bid.bid_id
+            if new_bid:
+                out.append({"type": "bid_card", **bid.view(today)})
+        if bid is None and w.req is None and not ans:
+            return [{"type": "text", "md": "어느 공고에 대한 이야기인지 찾지 못했어요. 공고번호나 공고 제목을 함께 말하거나, "
+                                            "왼쪽 공고 목록에서 공고를 눌러 주세요. 공고 조건(인원·1인 예산·품목·배송 기한)을 붙여 넣어도 돼요."},
+                    *self._help(w, p, today)[1:]]
+        label = " · ".join(n for _, n, _ in tps[:3])
+        nxt: list[str] = []
+        if ans:
+            body, nxt = bid_talk.split_next(ans)
+            if label:
+                out.append({"type": "text", "md": f"**{label}**"})
+            out.append({"type": "answer", "md": body})
+            out.append({"type": "notice", "tone": "", "md": "AI 답변이에요. 공고에 없는 내용은 [확인 필요]로 두었으니 제출 전에 공고 원문과 대조해 주세요."})
+            w.talk = (w.talk + [{"q": p, "a": body}])[-8:]
+        else:
+            why = f" ({bid_qa.LAST_ERROR})" if bid_qa.LAST_ERROR else ""
+            out.append({"type": "notice", "tone": "warn", "md": f"AI 답변을 지금 쓸 수 없어{why} 공고에서 읽은 내용으로 답해요."})
+            out.append({"type": "answer", "md": bid_talk.rule_answer(bid, tps, prop_ctx)})
+            if bid:
+                out.append({"type": "checkpoints", **checkpoints.checkpoints(bid.title, bid.summary)})
+        items = list(dict.fromkeys(nxt + bid_talk.followups(tps, prop_ctx is not None)))[:5]
+        if bid and not prop_ctx:
+            items.append("제안서 작성해줘")
+        return out + [{"type": "actions", "items": items}]
+
     def _out(self, w: Workspace, action: str, blocks: list[dict]) -> dict:
+        try:
+            proposal_review.save_ws(w)                # 2026-11-28 작업 저장 (공고·조건·고른 상품·채운 값·단계)
+        except Exception:  # noqa: BLE001 — 저장 실패가 응답을 막지 않는다
+            pass
         return {"workspace_id": w.id, "action": action, "bid_id": w.bid_id, "blocks": blocks}
+
+    def _restore(self, wid: str) -> Workspace | None:
+        d = proposal_review.load_ws(wid)
+        if not d:
+            return None
+        w = Workspace(id=wid)
+        for k in proposal_review.WS_FIELDS:
+            if d.get(k) is not None:
+                setattr(w, k, d[k])
+        if d.get("req"):
+            w.req = BidRequirement(**d["req"])
+        ids = set(d.get("manual") or [])
+        if ids:
+            w.manual = [c for c in evidence.all_candidates() if c.candidate_id in ids]
+        if w.req is not None:
+            w.evals = self._evaluate(w, w.req, date.today())
+            known = {e.candidate.candidate_id for e in w.evals}
+            w.picked = [x for x in w.picked if x in known]
+            try:
+                w.cost = self._calc_cost(w)
+            except Exception:  # noqa: BLE001
+                w.cost = None
+        return w
+
+    def _manual_ids(self, w: Workspace) -> set[str]:
+        """'직접 입력' 표시 — 이 작업에서 넣은 것 + 저장소에 저장된 직접 입력 상품."""
+        return {c.candidate_id for c in w.manual} | {e.candidate.candidate_id for e in w.evals if e.candidate.source == "manual"}
+
+    def _resume(self, w, p, today):
+        if w.req is None:
+            return [{"type": "notice", "tone": "warn", "md": "이 작업에는 저장된 공고·조건이 없어요. 공고를 다시 분석해 주세요."}]
+        st = {"none": "공급사·상품 고르기 전", "internal": "내부 검토 중", "submitted": "제출본 초안 만듦"}.get(w.stage, w.stage)
+        head = [{"type": "text", "md": f"**{w.req.title or w.bid_id or '저장한 작업'}** 작업을 이어서 해요 — {st} · 고른 상품 {len(w.picked)}개 · "
+                                       f"직접 넣은 상품 {len(w.manual)}개 · 채운 값 {len(w.fills)}곳."}]
+        if w.stage == "none":
+            return head + [self._pick_block(w)]
+        modes = ("internal", "external") if w.stage == "submitted" else ("internal",)
+        return head + self._proposal(w, "그림 반영", today, reuse_ai=True, modes=modes)
 
     # ── 도구 ──────────────────────────────────────────────────
     def _help(self, w, p, today):
         return [{"type": "text", "md": "이렇게 지시할 수 있어요."},
                 {"type": "actions", "items": ["나라장터 공고 수집해줘", "입찰중 공고 보여줘", "입찰 트렌드 분석해줘",
-                                              "공고 목록 보여줘", "IBK서비스-2026008 분석해줘",
-                                              "직원 500명 1인당 5만원 식품 2종 생활용품 1종 3영업일 배송 조건 분석",
-                                              "매입가 36000 포장 1500 창고 700(가정) 택배 3500(가정) 반품 300 운영 800 기타 0 관리비 5% 이윤 10% 구축비 300만원으로 비용 계산",
-                                              "견적 요청서 만들어줘", "제안서 작성해줘"]}]
+                                              "공고 목록 보여줘", "견적 요청서 만들어줘", "제안서 작성해줘"]}]
+        # 2026-11-27 사용자: 특정 공고번호·예시 조건 버튼(IBK서비스-2026008, 직원 500명…, 매입가 36000…)은 예시라 삭제
 
     def _list_bids(self, w, p, today):
         want = "입찰중" if "입찰중" in p else "마감임박" if re.search(r"마감\s*임박", p) else None
@@ -263,8 +453,7 @@ class Console:
                 return pre + [{"type": "notice", "tone": "warn",
                                "md": "공고 본문에 인원·1인 예산·품목 구성이 없어 후보 판정과 비용 분석은 하지 않았어요.\n\n" + how},
                               {"type": "actions", "items": [f"{bid.bid_id} 제안서 초안 만들어줘",
-                                                            f"{bid.bid_id} 300명 1인당 3만원 생활용품 1종 5영업일 배송",
-                                                            "입찰중 공고 보여줘"]}]
+                                                            "입찰중 공고 보여줘"]}]   # 2026-11-27: 예시 조건 버튼 삭제 (누르면 가짜 조건이 들어감)
             return [{"type": "text", "md": "분석할 공고나 조건을 찾지 못했어요. 공고번호를 말하거나 공고 조건(인원·1인 예산·품목·배송 기한)을 붙여 넣어 주세요."},
                     *self._help(w, p, today)[1:]]
         w.req = req
@@ -300,8 +489,9 @@ class Console:
               if not req.categories else []),
             dict(self._cand_block(w.evals), bid=bid_head),
             self._cost_block(w.cost),
-            {"type": "actions", "items": ["견적 요청서 만들어줘", "분석 리포트 열어줘", "제안서 작성해줘",
-                                          "매입가 36000 포장 1500 창고 700(가정) 택배 3500(가정) 반품 300 운영 800 기타 0 관리비 5% 이윤 10% 구축비 300만원으로 비용 계산"]},
+            {"type": "actions", "items": ["핵심 포인트는?", "리스크와 주의할 점은?", "공급사·상품 고르기", "제안서 작성해줘",
+                                          "견적 요청서 만들어줘", "분석 리포트 열어줘"]},     # 2026-11-28 분석 뒤 바로 논의로
+            # 2026-11-28: 예시 비용 명령 버튼(매입가 36000 …) 삭제 — 누르면 가짜 숫자가 들어간다
         ]
         return blocks
 
@@ -399,10 +589,11 @@ class Console:
 
     @staticmethod
     def _evaluate(w, req, today):
-        """저장된 후보(근거 묶음·도매몰·네이버) + 이번 작업 공간의 쿠팡 후보(저장 안 함)."""
+        """저장된 후보(근거 묶음·도매몰·네이버) + 이번 작업 공간의 쿠팡 후보(저장 안 함) + 직접 넣은 상품(2026-11-28)."""
         base = evidence.all_candidates()
         ids = {c.candidate_id for c in base}
-        return evidence.evaluate_all(req, base + [c for c in w.transient if c.candidate_id not in ids], today=today)
+        extra = [c for c in list(w.transient) + list(getattr(w, "manual", [])) if c.candidate_id not in ids]
+        return evidence.evaluate_all(req, base + extra, today=today)
 
     def _discover(self, w, p, today):
         cats = [c for c in ("식품", "건강기능식품", "생활용품") if c in p] or None
@@ -550,11 +741,22 @@ class Console:
         blocks = self._proposal(w, "그림 반영", today, reuse_ai=True)
         return [{"type": "text", "md": msg}, self._art_block(w, slot)] + blocks
 
-    def _proposal(self, w, p, today, reuse_ai: bool = False):
-        """제안서 — 템플릿을 입혀 HTML 슬라이드 · PPTX · PDF(슬라이드·A4) · Word · HWPX · 인쇄용 HTML 을 한 번에."""
+    def _proposal(self, w, p, today, reuse_ai: bool = False, modes: tuple | None = None):
+        """제안서 — 템플릿을 입혀 HTML 슬라이드 · PPTX · PDF(슬라이드·A4) · Word · HWPX · 인쇄용 HTML.
+
+        2026-11-28: 먼저 내부 검토본만 만든다. 제출본 초안은 '검토 완료'(_submit) 때 만든다.
+        modes 를 안 주면 작업 단계대로 (제출본을 이미 만들었으면 둘 다 다시)."""
+        if modes is None:   # '제안서 만들기'는 항상 내부 검토본부터, 그림만 바꿀 때는 지금 단계 그대로
+            modes = ("internal", "external") if (w.stage == "submitted" and "그림 반영" in p) else ("internal",)
+        evs = self._prop_evals(w)
         pf = proposal.load_profile()
-        tpl = proposal_templates.get(w.template_id)
         bid = bidstore.get(w.bid_id) if w.bid_id else None
+        occ = self._occasion(w, bid)
+        texts = (w.req.title if w.req else None, bid.title if bid else None, bid.summary if bid else None)
+        form = proposal_forms.resolve(w.form_id, occ.id, *texts)     # '자동 추천'이면 공고 종류·성격으로
+        form_why = proposal_forms.recommend(occ.id, *texts)[1] if w.form_id in (None, "", "auto") else ""
+        tpl = (proposal_templates.for_occasion(occ.id) if w.template_id in (None, "", "auto")      # 2026-11-28 템플릿에 맞춘 색
+               else proposal_templates.get(w.template_id))
         src_status = None
         if bid and bid.verification not in bidstore.TRUSTED:
             src_status = bidstore.VERIFICATION_LABEL.get(bid.verification, bid.verification)
@@ -570,15 +772,22 @@ class Console:
             ai = w.ai_last                # 그림만 바꿀 때는 AI 를 다시 부르지 않는다
         elif "템플릿만" not in p and proposal_ai.enabled():
             try:
-                ai = proposal_ai.run(w.req, w.evals, pf, w.cost)
+                ai = proposal_ai.run(w.req, evs, pf, w.cost)
             except Exception as e:  # noqa: BLE001 — AI 가 안 되면 템플릿 제안서로
                 errors.append(f"AI 본문을 만들지 못해 템플릿 문장으로 만들었어요 ({type(e).__name__}).")
         if not reuse_ai:
             w.ai_last = ai
+        review_prop = None
         for mode, label in (("internal", "내부 검토본"), ("external", "제출본 초안")):
-            prop = proposal.build(w.req, w.evals, profile=pf, cost=w.cost, mode=mode, today=today,
+            if mode not in modes:
+                continue
+            prop = proposal.build(w.req, evs, profile=pf, cost=w.cost, mode=mode, today=today,
                                   polish="다듬" in p or "polish" in p, source_status=src_status,
-                                  ai=ai["body"] if ai else None)
+                                  ai=ai["body"] if ai else None, form=form.id, occasion=occ.id, cover_style=w.cover_style,
+                                  outline=w.outline)
+            prop = proposal_review.apply_fills(prop, w.fills)     # 검토에서 채운 [확인 필요] 값
+            if mode == "internal":
+                review_prop = prop
             todo = prop.todo_count
             prop.facts = {**(prop.facts or {}), "art": {"overrides": dict(w.art_overrides), "item_icons": w.item_icons}}
             w.art_ctx = {"sections": [{"id": x.id, "title": x.title} for x in prop.sections],
@@ -619,20 +828,36 @@ class Console:
         if not made:
             errors.append(proposal_export.PDF_HELP)
         outline = [s.title for s in prop.sections] if prop else []
-        blocks = [{"type": "text", "md": f"**{tpl.name}** 템플릿으로 제안서를 만들었어요. 확인되지 않은 값은 지어내지 않고 "
-                                          f"**[확인 필요]** {todo}곳으로 남겼어요 (노란 표시)."},
+        if "external" in modes:
+            w.stage = "submitted"
+            head = (f"검토를 마친 내용으로 **제출본 초안**을 만들었어요 (**{form.name}** 양식 · **{tpl.name}** 색). "
+                    f"제출본에 남은 **[확인 필요]** {todo}곳은 제출 전에 채워 주세요.")
+        else:
+            w.stage = "internal"
+            ver = proposal_occasions.template_label(occ.id, w.cover_style)
+            head = (f"**내부 검토본**을 만들었어요 (**{ver}** 템플릿{' — 공고 성격 자동 판별' if not w.occasion_id else ''} · "
+                    f"**{form.name}** 양식{f' — 자동 추천: {form_why}' if form_why else ''} · **{tpl.name}** 색). 아래 **내부 검토**에서 공급사·상품을 고르거나 "
+                    f"직접 넣고, **[확인 필요]** {todo}곳을 채운 뒤 **검토 완료**를 누르면 제출본 초안을 만들어요.")
+        blocks = [{"type": "text", "md": head},
                   {"type": "outline", "items": outline},
                   *([{"type": "notice", "tone": "warn" if ai["flagged"] else "info",
                       "md": f"본문은 **{ai['writer']}** 가 쓰고 **{ai['verifier']}** 가 문장별로 검증했어요"
                             + ("" if ai["verified"] else " (검증 AI 응답 없음 — 자동 검사만 했어요)")
                             + f". 검토 의견이 붙은 문장 **{ai['flagged']}곳**은 [확인 필요]로 표시했어요 — 사람이 확인한 뒤 제출하세요."}]
                     if ai else []),
-                  {"type": "docs", "items": items, "template": proposal_templates.public(tpl)}]
+                  {"type": "docs", "items": items, "template": proposal_templates.public(tpl),
+                   "form": proposal_forms.public(form), "stage": w.stage,
+                   "occasion": {"id": occ.id, "name": occ.name, "auto": not w.occasion_id,
+                                "label": proposal_occasions.template_label(occ.id, w.cover_style),
+                                "style": proposal_occasions.pick_style(occ.id, w.cover_style)}}]
+        if review_prop is not None:
+            blocks.append(self._review_block(w, review_prop))
         for e in errors:
             blocks.append({"type": "notice", "tone": "warn", "md": e})
         blocks.append({"type": "notice", "tone": "info",
-                       "md": "회사명·실적·플랫폼 등은 b2b/data/company_profile.json 을 채우면 자동 반영됩니다. 제출본 초안에는 원가·마진·내부 판정이 들어가지 않아요. "
-                             "템플릿은 위쪽 선택 상자에서 바꾸거나 '공공 네이비로 제안서 다시 만들어줘'처럼 말하면 됩니다."})
+                       "md": "회사명·실적·플랫폼 등은 b2b/data/company_profile.json 을 채우면 자동 반영됩니다. 제출본 초안에는 원가·마진·매입가·내부 판정이 들어가지 않아요. "
+                             "양식(자동 추천·발표형·공공 제출형·조달 단가형·요약형·trendguide 6종)과 템플릿·색은 입력창 아래 선택 상자에서 바꾸거나 "
+                             "'공공 제출형으로 제안서 다시 만들어줘'·'공공 네이비로 제안서 다시 만들어줘'처럼 말하면 됩니다."})
         if prop and prop.facts is not None:                # 2026-11-17: 상품 이미지 안내
             have = len(prop.facts.get("product_images") or {})
             blocks.append({"type": "notice", "tone": "info",
@@ -648,6 +873,196 @@ class Console:
             except Exception:  # noqa: BLE001
                 pass
         return blocks
+
+    # ── 내부 검토 단계 (2026-11-28) ─────────────────────────────
+    def _occasion(self, w: Workspace, bid=None):
+        """공고 성격 — 사람이 고른 것, 없으면 공고 제목·본문으로 판별 (2026-11-28)."""
+        if (o := proposal_occasions.get(w.occasion_id)) is not None:
+            return o
+        bid = bid if bid is not None else (bidstore.get(w.bid_id) if w.bid_id else None)
+        return proposal_occasions.detect(w.req.title if w.req else None, bid.title if bid else None,
+                                         bid.summary if bid else None)
+
+    def _prop_evals(self, w: Workspace) -> list:
+        return proposal_review.picked_evals(w.evals, w.picked, {c.candidate_id for c in w.manual})
+
+    def _review_block(self, w: Workspace, prop) -> dict:
+        todos = proposal_review.todos(prop)
+        for t in todos:
+            t["value"] = w.fills.get(t["key"], "")
+        for k, v in w.fills.items():                       # 이미 채운 값도 보이게 (고칠 수 있게)
+            if v and not any(t["key"] == k for t in todos):
+                todos.append({"key": k, "count": 0, "value": v})
+        return {"type": "review", "stage": w.stage, "categories": [c.name for c in (w.req.categories if w.req else [])],
+                "rows": proposal_review.picker_rows(w.evals, w.picked, self._manual_ids(w)),
+                "auto": not w.picked, "todos": todos, **self._outline_info(w, prop)}
+
+    def _outline_info(self, w: Workspace, prop=None) -> dict:
+        """2026-11-28 '목차 편집' — 지금 목차 · 고쳤는지 · 넣을 수 있는 장 목록."""
+        from app.admin.b2b import proposal_chapters, proposal_outline
+
+        bid = bidstore.get(w.bid_id) if w.bid_id else None
+        occ = self._occasion(w, bid) if (w.req or bid) else proposal_occasions.get(w.occasion_id or "general")
+        cur = (prop.facts or {}).get("outline") if prop is not None and prop.facts else None
+        if not cur:
+            texts = (w.req.title if w.req else None, bid.title if bid else None, bid.summary if bid else None)
+            fid = proposal_forms.resolve(w.form_id, occ.id, *texts).id
+            cur = w.outline or proposal_outline.default_outline(occ.id, proposal_outline.features_of(fid))
+        base = {"summary": "제안 요약", "understanding": "사업 이해", "compliance": "요구사항 대응표", "products": "상품 구성안",
+                "mall": "폐쇄몰 구축·운영", "delivery": "배송·교환·CS", "price": "가격 제안", "risk": "품질·리스크 관리",
+                "company": "제안사 소개", "occasion": f"{occ.name} 선물 콘셉트"}
+        lib = [{"id": k, "title": v} for k, v in base.items()] + [{"id": k, "title": v[0]} for k, v in proposal_chapters.CHAPTERS.items()]
+        return {"outline": cur, "outline_edited": bool(w.outline), "outline_lib": lib, "occasion_name": occ.name}
+
+    def _need_req(self, w: Workspace) -> list[dict] | None:
+        if w.req is None:
+            return [{"type": "text", "md": "먼저 공고를 분석하거나 조건을 넣어 주세요. 공고번호·공고 제목을 말하거나 아래 버튼을 눌러 주세요."},
+                    {"type": "actions", "items": ["입찰중 공고 보여줘"]}]
+        return None
+
+    def _after_review_change(self, w: Workspace, today, note: str) -> list[dict]:
+        """검토 내용이 바뀌면: 이미 만든 제안서가 있으면 내부 검토본을 다시(AI 본문 재사용), 없으면 고르기 화면."""
+        w.cost = self._calc_cost(w)
+        if w.stage == "none":
+            return [{"type": "notice", "tone": "info", "md": note}, self._pick_block(w)]
+        if w.stage == "submitted":
+            note += " 제출본 초안은 검토 완료를 다시 누르면 바뀐 내용으로 만들어요."
+        blocks = self._proposal(w, "그림 반영", today, reuse_ai=True, modes=("internal",))
+        return [{"type": "notice", "tone": "info", "md": note}] + blocks
+
+    def _pick_block(self, w: Workspace) -> dict:
+        return {"type": "review", "stage": w.stage, "categories": [c.name for c in w.req.categories],
+                "rows": proposal_review.picker_rows(w.evals, w.picked, self._manual_ids(w)),
+                "auto": not w.picked, "todos": [{"key": k, "count": 0, "value": v} for k, v in w.fills.items()],
+                **self._outline_info(w)}
+
+    def _pick(self, w, p, today):
+        if (need := self._need_req(w)) is not None:
+            return need
+        if re.search(r"자동\s*선택", p):
+            w.picked = []
+            return self._after_review_change(w, today, "상품을 자동 선택으로 되돌렸어요 (조건을 통과한 후보를 품목별로 자동으로 넣어요).")
+        return [{"type": "text", "md": "제안서에 넣을 **공급사·상품**을 골라 주세요. 체크한 상품만 제안서에 들어가고, 아무것도 안 고르면 자동 선택이에요. "
+                                       "목록에 없는 상품은 아래 **직접 추가**로 넣을 수 있어요."}, self._pick_block(w)]
+
+    def _manual_add(self, w, p, today):
+        if (need := self._need_req(w)) is not None:
+            return need
+        try:
+            c = proposal_review.manual_candidate(proposal_review.parse_manual(p, w.req), today)
+        except ValueError as e:
+            return [{"type": "notice", "tone": "warn", "md": str(e)}]
+        return self.review(w.id, add=c.model_dump(), today=today, _blocks_only=True)
+
+    def _manual_remove(self, w, p, today):
+        if (need := self._need_req(w)) is not None:
+            return need
+        q = re.sub(r"^\s*(?:상품|제품)\s*(?:영구\s*)?(?:빼|제외|삭제)\w*\s*[:：]?\s*", "", p).strip()
+        hit = [c for c in w.manual if q and (q == c.candidate_id or q in c.name)]
+        hit_ids = {c.candidate_id for c in hit}
+        if not hit_ids and q:                              # 고른 후보에서 빼기
+            hit_ids = {e.candidate.candidate_id for e in w.evals if e.candidate.candidate_id in w.picked and q in e.candidate.name}
+        if not hit_ids:
+            return [{"type": "notice", "tone": "warn", "md": f"'{q}' 상품을 직접 넣은 상품이나 고른 상품에서 찾지 못했어요."}]
+        return self.review(w.id, remove=list(hit_ids), today=today, _blocks_only=True)
+
+    def _manual_delete(self, w, p, today):
+        """저장한 직접 입력 상품을 저장소에서 지운다 (다른 작업에서도 사라짐). 근거 묶음·수집 후보는 지우지 않는다."""
+        q = re.sub(r"^\s*(?:상품|제품)\s*(?:영구\s*)?삭제\w*\s*[:：]?\s*", "", p).strip()
+        hit = [e.candidate for e in w.evals if e.candidate.source == "manual" and q and (q == e.candidate.candidate_id or q in e.candidate.name)]
+        if not hit:
+            return [{"type": "notice", "tone": "warn", "md": f"'{q}' — 저장된 직접 입력 상품에서 찾지 못했어요. (근거 묶음·수집한 후보는 지우지 않아요)"}]
+        if len(hit) > 1:
+            return [{"type": "notice", "tone": "warn", "md": "여러 상품이 맞아요. 더 정확한 상품명으로 다시 말해 주세요: "
+                                                              + ", ".join(f"{c.supplier} · {c.name}" for c in hit[:6])}]
+        return self.review(w.id, remove=[hit[0].candidate_id], delete=True, today=today, _blocks_only=True)
+
+    def _fill(self, w, p, today):
+        if (need := self._need_req(w)) is not None:
+            return need
+        body = re.sub(r"^\s*(?:채우기|\[?확인\s*필요\]?\s*채우\w*)\s*[:：]?\s*", "", p)
+        fills = {}
+        for seg in re.split(r"\s*[;\n]\s*", body):
+            m = re.match(r"\s*\[?(?:확인\s*필요\s*[:：]\s*)?([^=\]]+?)\]?\s*=\s*(.+)$", seg)
+            if m:
+                fills[m.group(1).strip()] = m.group(2).strip()
+        if not fills:
+            return [{"type": "notice", "tone": "warn", "md": "예) 채우기: 담당자 = 홍길동; 배점 = 20점  — '[확인 필요: 이름]'의 이름 = 넣을 값"}]
+        return self.review(w.id, fills=fills, today=today, _blocks_only=True)
+
+    def _submit(self, w, p, today):
+        if (need := self._need_req(w)) is not None:
+            return need
+        if w.stage == "none":
+            return [{"type": "notice", "tone": "warn", "md": "아직 내부 검토본이 없어요. **제안서 만들기**로 내부 검토본을 먼저 만들고 검토해 주세요."},
+                    {"type": "actions", "items": ["제안서 작성해줘"]}]
+        return self._proposal(w, p, today, reuse_ai=True, modes=("internal", "external"))
+
+    def review(self, wid: str | None, *, picked: list[str] | None = None, fills: dict | None = None, add: dict | None = None,
+               remove: list[str] | None = None, submit: bool = False, build: bool = False, delete: bool = False,
+               outline: list | None = None, reset_outline: bool = False,
+               today: date | None = None, _blocks_only: bool = False):
+        """검토 화면에서 한 번에 반영 — 고른 상품·직접 추가·빼기·[확인 필요] 값 → 내부 검토본 다시 (submit 이면 제출본 초안까지)."""
+        today = today or date.today()
+        w = self.workspace(wid)
+        if (need := self._need_req(w)) is not None:
+            return need if _blocks_only else self._out(w, "review", need)
+        notes = []
+        if add:
+            c = proposal_review.Candidate(**add) if isinstance(add, dict) and "candidate_id" in add else \
+                proposal_review.manual_candidate(add, today)
+            w.manual = [x for x in w.manual if x.candidate_id != c.candidate_id] + [c]
+            evidence.upsert_candidate(c)        # 2026-11-28: 상품 후보 저장소에 저장 (다른 공고 작업·공급사 리스트업에도 나옴)
+            if w.picked and c.candidate_id not in w.picked:
+                w.picked.append(c.candidate_id)
+            w.evals = self._evaluate(w, w.req, today)
+            ev = next((e for e in w.evals if e.candidate.candidate_id == c.candidate_id), None)
+            d = {"ELIGIBLE": "적격", "HOLD": "보류(확인 필요 항목 있음)", "EXCLUDED": "제외"}.get(ev.decision if ev else "", "-")
+            notes.append(f"**{c.supplier} · {c.name}** 을(를) 직접 넣고 상품 후보 자료로 저장했어요 (다른 공고 작업·'공급사 리스트업'에도 나옴) — 공고 조건 판정: {d}"
+                         + (" (제외된 상품은 제안서에 들어가지 않아요: " + ", ".join(x.label for x in ev.failed) + ")"
+                            if ev and ev.decision == "EXCLUDED" else ""))
+        if remove:
+            rm = set(remove)
+            w.manual = [x for x in w.manual if x.candidate_id not in rm]
+            w.picked = [x for x in w.picked if x not in rm]
+            gone = [x for x in rm if evidence.delete_candidate(x)] if delete else []
+            w.evals = self._evaluate(w, w.req, today)
+            notes.append(f"저장된 직접 입력 상품 {len(gone)}개를 저장소에서 지웠어요." if delete
+                         else f"상품 {len(rm)}개를 이 제안서에서 뺐어요 (저장된 상품 자료는 그대로).")
+        if picked is not None:
+            known = {e.candidate.candidate_id for e in w.evals}
+            new = [x for x in dict.fromkeys(picked) if x in known]
+            if add and w.picked and w.picked[-1] not in new:    # 방금 직접 넣은 상품은 고른 목록에 남긴다
+                new.append(w.picked[-1])
+            if new != w.picked:
+                notes.append(f"공급사·상품 {len(new)}개를 골랐어요." if new else "상품을 자동 선택으로 두었어요.")
+            w.picked = new
+        if fills is not None:
+            for k, v in fills.items():
+                if v and str(v).strip():
+                    w.fills[k.strip()] = str(v).strip()
+                else:
+                    w.fills.pop(k.strip(), None)
+            notes.append(f"[확인 필요] {sum(1 for v in fills.values() if v and str(v).strip())}곳을 채웠어요.")
+        if reset_outline:
+            w.outline = None
+            notes.append("목차를 템플릿 기본 목차로 되돌렸어요.")
+        elif outline is not None:
+            from app.admin.b2b import proposal_outline
+
+            w.outline = proposal_outline.clean_outline(outline)
+            notes.append(f"목차를 고쳤어요 (장 {len(w.outline or [])}개)." if w.outline else "목차가 비어 기본 목차로 둡니다.")
+        if submit:
+            w.cost = self._calc_cost(w)
+            blocks = ([{"type": "notice", "tone": "info", "md": " ".join(notes)}] if notes else []) + \
+                self._proposal(w, "검토 완료", today, reuse_ai=True, modes=("internal", "external"))
+        elif build and w.stage == "none":                # 고른 상품으로 첫 내부 검토본 (AI 본문은 이때 처음 쓴다)
+            w.cost = self._calc_cost(w)
+            blocks = ([{"type": "notice", "tone": "info", "md": " ".join(notes)}] if notes else []) + \
+                self._proposal(w, "제안서 작성", today, modes=("internal",))
+        else:
+            blocks = self._after_review_change(w, today, " ".join(notes) or "검토 내용을 반영했어요.")
+        return blocks if _blocks_only else self._out(w, "submit" if submit else "review", blocks)
 
     # ── 보조 ──────────────────────────────────────────────────
     def _calc_cost(self, w: Workspace) -> costing.CostAnalysis:

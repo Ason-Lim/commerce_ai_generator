@@ -100,7 +100,21 @@ def list_all() -> list[Template]:
     return out
 
 
+def for_occasion(oid: str | None) -> Template:
+    """2026-11-28 '템플릿에 맞춘 색' — 공고 성격(템플릿)별 본문 색 (trendguide 본문 템플릿 84장의 바탕·주색)."""
+    from app.admin.b2b import proposal_occasions, proposal_outline
+
+    o = proposal_occasions.get(oid) or proposal_occasions.get("general")
+    bg, p = proposal_outline.BODY.get(o.id, proposal_outline.BODY["general"])
+    return Template(id=f"occ_{o.id}", name=f"{o.name} 템플릿 색", builtin=True, cover="minimal", motion=False,
+                    description="템플릿(공고 성격)에 맞춘 본문 색",
+                    palette=Palette(primary=p, accent=_tint(p, 0.55), ink=proposal_outline.BODY_INK, muted=proposal_outline.BODY_MUTED,
+                                    bg=bg, surface=_tint(p, 0.94), line=_tint(p, 0.84), on_primary=_on(p)))
+
+
 def get(tid: str | None) -> Template:
+    if tid and tid.startswith("occ_"):
+        return for_occasion(tid[4:])
     for t in list_all():
         if t.id == tid:
             return t
@@ -197,8 +211,19 @@ def asset(t: Template, attr: str) -> Path | None:
     return default_logo() if attr == "logo" else None
 
 
-def logo_data_uri(t: Template) -> str | None:
+DEFAULT_LOGO_LIGHT = DEFAULT_LOGO.with_name("trendguide_logo_light.png")   # 2026-11-28 어두운 배경용 (흰 글자·연녹색)
+
+
+def logo_for(t: Template, dark_bg: bool = False) -> Path | None:
+    """배경에 어울리는 로고 — 어두운 배경이면 기본 로고의 밝은 판(상자 없이). 회사가 올린 로고는 그대로."""
     p = asset(t, "logo")
+    if p and dark_bg and p == DEFAULT_LOGO and DEFAULT_LOGO_LIGHT.exists():
+        return DEFAULT_LOGO_LIGHT
+    return p
+
+
+def logo_data_uri(t: Template, dark_bg: bool = False) -> str | None:
+    p = logo_for(t, dark_bg)
     if not p:
         return None
     mime = {".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp"}.get(p.suffix.lower(), "image/jpeg")
@@ -284,3 +309,21 @@ def extract_palette(image: bytes) -> dict:
                                                  colorsys.rgb_to_hls(*_rgb(primary))[2]))
     return {"primary": primary, "accent": accent.upper(), "surface": _tint(primary, 0.965),
             "line": _tint(primary, 0.905), "on_primary": _on(primary)}
+
+
+# ── trendguide 유형별 색 템플릿 (2026-11-28 — 사용자가 준 trendguide 제안서 템플릿 6종의 색) ──
+# 각 자료: 흰 바탕에 아주 옅은 유형 색 배경, 짙은 주색 1개(표 머리·도형), 본문 #182C29 · 보조 #5A6965, 우상단 trendguide 로고.
+# 표지는 간결형(minimal), 움직임 없음 — 자료처럼 차분한 문서형. 로고는 기본 로고(assets/trendguide_logo.png).
+TRENDGUIDE = [
+    ("tg_eval", "trendguide 네이비", "평가항목 대응형 자료의 색. 공공 평가표 대응·증빙 중심", "#214D72", "#FAFCFE", "#1F694A"),
+    ("tg_budget", "trendguide 브라운", "예산·가치 비교형 자료의 색. 단가·비교가격 중심", "#715136", "#FFFCF7", "#1F694A"),
+    ("tg_choice", "trendguide 틸", "직원 선택 경험형 자료의 색. 선택몰·직원 이용 과정 중심", "#236C77", "#F8FCFC", "#1F694A"),
+    ("tg_delivery", "trendguide 슬레이트", "납기·배송 관리형 자료의 색. 도착 기한·출고 계획 중심", "#2D4F69", "#FAFBFD", "#1F694A"),
+    ("tg_quality", "trendguide 그린", "품질·검수 증빙형 자료의 색. 검수·품질 자료 중심", "#37674E", "#FAFCF8", "#2D4F69"),
+    ("tg_package", "trendguide 와인", "기념품·패키지 제안형 자료의 색. 맞춤 제작·패키지 중심", "#794454", "#FFFAF8", "#1F694A"),
+]
+for _id, _name, _desc, _p, _bg, _acc in TRENDGUIDE:
+    BUILTINS.append(Template(
+        id=_id, name=_name, builtin=True, cover="minimal", motion=False, description=_desc,
+        palette=Palette(primary=_p, accent=_acc, ink="#182C29", muted="#5A6965", bg=_bg,
+                        surface=_tint(_p, 0.95), line=_tint(_p, 0.86), on_primary=_on(_p))))
