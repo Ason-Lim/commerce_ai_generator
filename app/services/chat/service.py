@@ -1088,16 +1088,17 @@ class ChatService:
         from app.services.ai import guides
 
         tps = food_knowledge.topics(text)
-        hit = guides.find(query, text) if "고르기" in tps else None
+        g_hit = guides.find(query, text) if "고르기" in tps else None
         guide_lead: list = []
-        if hit:
-            g_name, g = hit
-            g_lines, g_srcs = guides.render(g_name, g, storage="보관" in tps)
-            guide_lead = [B.text(f"**{_label(query)}** 고르는 법이에요.\n\n" + "\n".join(f"- {x}" for x in g_lines)),
-                          B.notice("공공기관 안내를 정리했어요 · 출처: " + " · ".join(f"[{x['name']}]({x['url']})" for x in g_srcs)
-                                   + " — 실제 상품 상태는 판매처 사진·설명으로 함께 확인해 주세요.")]  # fmt: skip
+        if g_hit:
+            g_name, g = g_hit
+            # 2026-11-30: 품종·온라인 칸이 있는 식품(딸기)은 제목 있는 네 칸으로, 아래 상품 후보와도 연결한다 (guides.link)
+            g_md, g_srcs = guides.render_md(g_name, g, storage="보관" in tps)
+            guide_lead = [B.text(f"**{_label(query)}** 고르는 법이에요.\n\n" + g_md),
+                          B.notice(guides.source_note(g, g_srcs))]  # fmt: skip
             if not [t for t in tps if t not in ("고르기", "보관", "일반")] and ("보관" not in tps or g.get("storage")):
-                return self._shopping_turn(sid, query, state, revision, persist, {}, lead_blocks=guide_lead)
+                return self._shopping_turn(sid, query, state, revision, persist, {}, lead_blocks=guide_lead,
+                                           guide=g_hit)
 
         try:
             know = food_knowledge.answer(text, query, self.food_tips, self.food_review)
@@ -1171,7 +1172,7 @@ class ChatService:
             turn = self._variety_turn(sid, query, got["varieties"], lead, state, revision, persist)
             if turn is not None:
                 return turn
-        return self._shopping_turn(sid, query, state, revision, persist, {}, lead_blocks=lead)
+        return self._shopping_turn(sid, query, state, revision, persist, {}, lead_blocks=lead, guide=g_hit)
 
     def _variety_turn(self, sid, food, varieties, lead, state, revision, persist):
         """2026-11-11: 품종별 상품 — 품종마다 '품종 식품'으로 따로 찾고, 상품명에 그 품종 이름이 실제로 있는 상품만 보여 준다.
@@ -1238,7 +1239,7 @@ class ChatService:
         return self._response(sid, "shopping", blocks)
 
     def _shopping_turn(self, sid, text, state, revision, persist, memo, lead_blocks: list | None = None,
-                       changed: dict | None = None):
+                       changed: dict | None = None, guide: tuple | None = None):
         # 2026-11-02 (3단계): 검색·선택은 공통 서비스(services/commerce/search.collect)가 하고, 여기서는 화면 블록·상태만 만든다.
         # collect 는 이전 이 함수와 같은 함수를 같은 순서로 부른다 — 예산은 말에서 읽어 검색어에서 빼고(2026-11-01),
         # 문장은 상품어로 검색해 관련 상품만 남기고(2026-10-31), 업체 제공 상품(2026-11-02)·쇼핑커넥트 등록부(주류 질문 제외)를
@@ -1279,6 +1280,14 @@ class ChatService:
                 blocks.append(B.notice(got["fresh_miss"] + "."))
             if got.get("search_note"):
                 blocks.append(B.notice(got["search_note"] + "."))
+            if guide:   # 2026-11-30: 고르는 법 ↔ 후보 연결 (후보의 품종 구성·중량 표기·다른 품종 칩) — 상품 카드 바로 앞
+                from app.services.ai import guides as _guides
+
+                gl = _guides.link(guide[0], guide[1], picked["picks"] + picked["others"])
+                if gl:
+                    blocks.append(B.text(gl["md"]))
+                    if gl["chips"]:
+                        blocks.append(B.chips(gl["chips"]))
             blocks += self._result_blocks(sid, label, picked, budget, got["found"], frozen=frozen_list,
                                           more=more_list, more_as=got.get("more_as"))
             all_cards = picked["picks"] + picked["others"]
