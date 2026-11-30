@@ -22,8 +22,25 @@ FORMAT = "report"
 RULES_VERSION = "report v1.1"
 
 TITLE_CHANGE = ["요즘 검색이 늘어난 {k} — 무엇이 달라졌나", "{k} 검색이 늘었어요 — 데이터로 본 변화와 고를 때 볼 것"]
-TITLE_CAUSE = ["{k} 검색이 늘어난 이유와 고를 때 볼 것"]          # 출처 있는 행사·보도가 있을 때만
+TITLE_CAUSE = ["{k} 검색이 늘어난 이유와 고를 때 볼 것", "{k} 검색이 늘어난 이유 — 확인된 소식과 고르는 기준"]  # 출처 있는 행사·보도가 있을 때만
 TITLE_HOLD = ["요즘 검색이 늘어난 {k} — 지금 꼭 사야 할까", "{k} 검색이 늘었어요 — 사기 전에 필요한지부터"]
+# 2026-11-30 글 틀(templates.choose)마다 제목을 다르게 — 전에는 보고서형이 틀과 상관없이 위 두 제목만 써서
+# 모든 글이 '검색이 늘었어요 —' 로 같았다. 변화 중심(원인 단정 없음)은 그대로 지킨다: '왜·이유'는 TITLE_CAUSE 에만.
+TITLES_BY_TEMPLATE = {
+    "01": ["{k} 찾는 사람이 늘었어요 — 처음 산다면 확인할 것", "관심 커진 {k}, 처음 고를 때 정할 세 가지"],
+    "03": ["요즘 많이 찾는 {k}, 얼마나 사야 할까 — 양 정하는 기준", "{k} 관심 증가, 큰 구성이 늘 나을까"],
+    "05": ["{k} 찾는 사람이 늘었어요 — 받을 날짜부터 확인하세요", "관심 커진 {k}, 쓰는 날에 맞춰 받으려면"],
+    "06": ["요즘 많이 찾는 {k}, 두 상품 나란히 비교", "{k} 관심 증가 — 같은 기준으로 놓고 비교하면"],
+    "14": ["{k} 관심이 커졌어요 — 선물로 고를 때 볼 것", "요즘 많이 찾는 {k}, 받는 분 기준으로 고르는 법"],
+    "26": ["요즘 많이 찾는 {k}, {r} 만들 때 필요한 재료부터", "{k} 관심 증가 — {r}에 쓸 때 고르는 법"],
+    "28": ["{k} 관심이 커졌어요 — {h_or_k} 준비 일정과 고르는 기준", "요즘 많이 찾는 {k}, {h_or_k} 준비는 언제부터"],
+    "32": ["요즘 많이 찾는 {k}, 사기 전에 확인할 것", "화제인 {k} — 데이터로 본 변화와 나에게 필요한지"],
+}
+TITLES_GIFT_WORD = ["{k} 관심이 커졌어요 — 고르기 전에 확인할 것", "요즘 많이 찾는 {k}, 받는 분 기준으로 고르는 법"]
+TITLES_HOLD_BY_TEMPLATE = {
+    "20": ["{k}, 지금 꼭 사야 할까 — 데이터로 본 변화", "관심 커진 {k}, 사기 전에 필요한지부터"],
+    "32": ["화제인 {k}, 나에게도 필요한지부터", "요즘 많이 찾는 {k} — 유행만 보고 사야 할까"],
+}
 
 NO_CAUSE = "왜 늘었는지는 아직 확인되지 않았어요."
 UNKNOWN_GUESS = "위 해석은 블로그 제목을 바탕으로 한 추정이라, 실제 원인인지는 확인되지 않았어요."
@@ -124,9 +141,25 @@ def summary_lines(item: dict, data_until: str | None, events: list[str], reading
     return [what, much, why]
 
 
-def title(topic: str, *, hold: bool, has_events: bool) -> str:
-    bank = TITLE_HOLD if hold else (TITLE_CAUSE if has_events else TITLE_CHANGE)
-    return frame.pick(bank, topic, "rt" + ("h" if hold else "b")).format(k=topic)
+def title(topic: str, *, hold: bool, has_events: bool, template: str | None = None, kind: str = "general",
+          recipe=None) -> str:
+    """제목 — 출처 있는 행사·보도가 있으면 원인 제목, 없으면 글 틀(template)별 변화 중심 제목.
+    틀을 모르면(옛 글) 예전 공통 제목으로."""
+    from app.services.trend_posts import templates
+    if hold:
+        bank = TITLES_HOLD_BY_TEMPLATE.get(template or "") or TITLE_HOLD
+    elif has_events:
+        bank = TITLE_CAUSE
+    elif template == "14" and any(w in topic for w in templates.GIFT_WORDS):
+        bank = TITLES_GIFT_WORD
+    else:
+        bank = TITLES_BY_TEMPLATE.get(template or "") or TITLE_CHANGE
+    t = frame.pick(bank, topic, "rt" + ("h" if hold else "b") + (template or ""))
+    r = getattr(recipe, "name", None) or topic
+    h_or_k = frame.HOLIDAY_NAME.get(kind) or {"family_month": "가정의 달", "event": "행사",
+                                              "anniversary": "기념일", "birthday": "생일"}.get(kind, topic)
+    out = t.format(k=topic, r=r, h_or_k=h_or_k)
+    return out.replace(f"{topic} 준비, {topic} ", f"{topic} 준비, ").replace(f"{topic} — {topic} 준비", f"{topic} — 준비")
 
 
 def amount_fact(products: list[PostProduct]) -> str | None:
@@ -153,14 +186,16 @@ def own_constraints(topic: str, kind: str) -> list[str]:
     return [c for c in frame.constraints(topic, "site", kind) if c not in common]
 
 
-def fields(item: dict, data_until: str | None, products: list[PostProduct], kind: str, *, hold: bool = False) -> dict:
+def fields(item: dict, data_until: str | None, products: list[PostProduct], kind: str, *, hold: bool = False,
+           template: str | None = None, recipe=None) -> dict:
     """build 가 Post 에 넣을 보고서형 칸 (제목은 [광고] 전 — 붙이는 건 build·service)."""
     topic = item["keyword"]
     events = events_of(item)
     reading = reading_lines(item)
     summ = summary_lines(item, data_until, events, reading)
     return {"format": FORMAT, "rules_version": RULES_VERSION,
-            "title": title(topic, hold=hold, has_events=bool(events)),
+            "title": title(topic, hold=hold, has_events=bool(events), template=template, kind=kind, recipe=recipe),
+            "template": template,
             "summary": " ".join(summ[:2]), "summary_lines": summ,
             "data_change": change_lines(item, data_until), "data_events": events, "data_reading": reading,
             "data_unknown": unknown_lines(item, events, reading),
@@ -178,13 +213,19 @@ def apply_conclusion(post: Post, conclusion: str) -> Post:
     if conclusion == "hold":
         ch = templates.hold(topic, status=status, channel="site", cause=cause_of(post))
         return post.model_copy(update={
-            "conclusion": "hold", "title": title(topic, hold=True, has_events=has_events),
+            "conclusion": "hold", "title": title(topic, hold=True, has_events=has_events, template=ch.id, kind=ch.kind),
             "template": ch.id, "topic_kind": ch.kind, "question": ch.question, "answer": ch.answer,
             "criteria": ch.criteria, "constraints": [], "checklist": None,
             "sections": [PostSection(heading=h, items=lines) for h, lines in ch.sections]})
     kind = frame.keyword_type(topic, status=status)
+    # 보류에서 되돌릴 때 hold 틀(20·32)이 남아 있으면 상품 기준으로 틀을 다시 고른다
+    tid = post.template if post.template in templates.NAMES and post.template not in templates.HOLD_NAMES else None
+    if tid is None:
+        tid = templates.choose(topic, status=status, recipe=post.recipe, channel="site",
+                               products=[{"title": p.title, "rocket": p.rocket} for p in post.products]).id
     return post.model_copy(update={
-        "conclusion": "buy", "title": title(topic, hold=False, has_events=has_events), "topic_kind": kind,
-        "template": None, "question": None, "answer": [], "sections": [],
+        "conclusion": "buy", "title": title(topic, hold=False, has_events=has_events, template=tid, kind=kind,
+                                            recipe=post.recipe), "topic_kind": kind,
+        "template": tid, "question": None, "answer": [], "sections": [],
         "criteria": look_for(topic, kind, post.products), "constraints": own_constraints(topic, kind),
         "checklist": frame.checklist(topic, "site") if post.products else None})
