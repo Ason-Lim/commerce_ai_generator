@@ -43,14 +43,14 @@ JJIMDAK = {
 }
 
 
-def test_the_file_holds_the_three_books_with_their_sources():
+def test_the_file_holds_the_four_sources_with_their_terms():
     d = R.data()
     recipes = d["recipes"]
-    assert len(recipes) == 147
+    assert len(recipes) == 164
     counts = {s: sum(r["src"] == s for r in recipes) for s in d["sources"]}
-    assert counts == {"recipekorea_free77": 77, "lkk_korean50": 50, "kobe_korean20": 20}
+    assert counts == {"recipekorea_free77": 77, "lkk_korean50": 50, "kobe_korean20": 20, "textualchef_italian17": 17}
     assert all(d["sources"][s].get("short") and d["sources"][s].get("terms") for s in d["sources"])
-    assert len({r["id"] for r in recipes}) == 147
+    assert len({r["id"] for r in recipes}) == 164
     for r in recipes:
         assert r["title"] and r["groups"] and r["scale"] in ("가정용", "업소용")
         assert all(i["name"] for g in r["groups"] for i in g["items"])
@@ -180,3 +180,13 @@ def test_the_card_note_names_the_references(make_ai, monkeypatch):  # noqa: F811
         "참고한 공개 레시피: 「두쫀쿠」(이금기 한식 레시피북) — 그대로 옮기지 않고 AI가 가정용 분량·순서로 다시 정리했어요."
         in md(res)
     )
+
+
+def test_textual_chef_italian_recipes_are_found_by_dish_name():
+    """2026-11-30 추가 — Textual Chef 이탈리아 요리 17선."""
+    assert [r["id"] for r in R.find("티라미수")] == ["tc-016"]
+    assert [r["id"] for r in R.find("알리오 올리오")] == ["tc-008"]
+    assert [r["id"] for r in R.find("아포가토")] == ["tc-010"]  # 콜리플라워 조림(카볼피오레 아포가토)은 붙이지 않는다
+    tc = [r for r in R.data()["recipes"] if r["src"] == "textualchef_italian17"]
+    assert all(r["scale"] == "가정용" and r["servings"] and r["steps"] for r in tc)
+    assert not any("(를)" in s or "(가)" in s or "(와)" in s for r in tc for s in r["steps"])  # 기계 번역 조사 정리
