@@ -430,7 +430,8 @@ def build_slots(by_cat, shown_before, latest, today=None, surge=None, weather=No
                 k = core_name(kw)
                 if k not in ing and kw not in top1 and k not in top1:
                     ing.append(k)
-        rows = hc.recipe_cards(ing[:SLOT_MAX], today)
+        # 레시피 후보 뒤에 같은 재료의 '먹는 법' 상품 카드 — 레시피가 하나도 안 열려도 ③칸이 비지 않게 (11-29)
+        rows = hc.recipe_cards(ing[:SLOT_MAX], today) + hc.cook_cards(ing, today)
     slots[hc.SLOT_LIFE] = rows
 
     # ④ 알뜰·발견 — 제철 과일·간식·요리 재료 고르는 법 (① 앞 3개·③ 첫 카드와 다른 키워드부터, 크기 뗀 이름)

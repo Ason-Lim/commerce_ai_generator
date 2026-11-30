@@ -114,7 +114,7 @@ def test_four_slots_and_rules():
     slots = _slots()
     assert list(slots) == list(hc.SLOTS)
     for name, rows in slots.items():
-        assert 1 <= len(rows) <= ute.SLOT_MAX, name
+        assert 1 <= len(rows) <= ute.SLOT_MAX + hc.COOK_FALLBACK, name
         for r in rows:
             assert r["category"] == name and r["icon"] and r["note"]
             assert r["keyword"] not in SURGE                                # 급상승 상위 6과 겹침 0
@@ -130,7 +130,10 @@ def test_four_slots_and_rules():
     assert event[0]["keyword"] in ("절임배추20kg", "생새우") and "김장" in event[0]["question"]
     assert event[0]["note"].startswith("김장 시즌")                          # 순위 근거 있는 행사가 먼저
     life = slots[hc.SLOT_LIFE]
-    assert all(r["kind"] == "recipe" and r["question"].endswith("레시피 알려줘") for r in life)
+    recipes = [r for r in life if r["kind"] == "recipe"]
+    assert recipes and all(r["question"].endswith("레시피 알려줘") for r in recipes)
+    backup = life[len(recipes):]                                            # 레시피 뒤에 받침 카드 (11-29)
+    assert backup and all(r["kind"] == "product" and r["question"] == hc.cook_question(r["keyword"]) for r in backup)
     assert "귤10kg" not in [r["keyword"] for r in life]                     # 크기 뗀 이름
     assert not {"절임배추", "생새우"} & {r["keyword"] for r in life}         # 행사 품목 아님
     finds = slots[hc.SLOT_FIND]
@@ -232,7 +235,73 @@ def test_verify_main_unique_across_slots(tmp_path, monkeypatch):
     monkeypatch.setattr(vte, "search", lambda q: {"query": q.split()[0]})
     monkeypatch.setattr(vte, "check", lambda item, got: [])
     monkeypatch.setattr(vte, "_resolver", lambda: _Resolver({"굴전": _Recipe("d", "굴전", 4)}, {"굴": ["굴전"]}))
+    monkeypatch.setattr(vte, "_ai_parts", lambda: (None, None))            # 추천 레시피 꺼짐 → 공공 레시피로
     assert vte.main([]) == 0
     out = json.loads((tmp_path / f"trend_examples_{day}.json").read_text(encoding="utf-8"))
     assert [r["keyword"] for r in out] == ["귤", "절임배추", "굴전", "딸기"]
     assert out[2]["question"] == "굴전 레시피 알려줘"
+
+
+def test_life_slot_falls_back_when_no_recipe(tmp_path, monkeypatch):
+    """2026-11-29: 방어·대게처럼 레시피가 하나도 안 열리면 ③칸은 같은 재료의 '먹는 법' 상품 카드로 (카드 3장이 되던 문제)."""
+    day = dt.date.today().isoformat()
+    life = hc.recipe_cards(["방어", "대게"], dt.date.today()) + hc.cook_cards(["방어", "대게"], dt.date.today())
+    cands = {
+        hc.SLOT_RISING: [{"category": hc.SLOT_RISING, "icon": "TrendingUp", "keyword": "찐빵", "question": "찐빵 q",
+                          "note": "n", "kind": "product"}],
+        hc.SLOT_EVENT: [{"category": hc.SLOT_EVENT, "icon": "CalendarDays", "keyword": "절임배추", "question": "q",
+                         "note": "n", "kind": "product"}],
+        hc.SLOT_LIFE: life,
+        hc.SLOT_FIND: [{"category": hc.SLOT_FIND, "icon": "Lightbulb", "keyword": "감귤", "question": "감귤 q",
+                        "note": "n", "kind": "product"}],
+    }
+    (tmp_path / f"trend_examples_candidates_{day}.json").write_text(json.dumps(cands, ensure_ascii=False))
+    monkeypatch.setenv("TREND_EXAMPLES_DIR", str(tmp_path))
+    monkeypatch.setenv("EXAMPLES_AI_REVIEW", "off")
+    monkeypatch.setattr(vte, "ROOT", tmp_path)
+    monkeypatch.setattr(vte, "PAUSE", 0)
+    monkeypatch.setattr(vte, "_bind", lambda: None)
+    monkeypatch.setattr(vte, "search", lambda q: {"query": q.split()[0]})
+    monkeypatch.setattr(vte, "check", lambda item, got: [])
+    monkeypatch.setattr(vte, "_resolver", lambda: _Resolver({}, {}))           # 레시피 없음
+    monkeypatch.setattr(vte, "_ai_parts", lambda: (None, None))
+    assert vte.main([]) == 0
+    out = json.loads((tmp_path / f"trend_examples_{day}.json").read_text(encoding="utf-8"))
+    assert [r["category"] for r in out] == list(hc.SLOTS)
+    assert out[2]["keyword"] == "방어" and out[2]["question"] == hc.cook_question("방어")
+    assert hc.copy_ok(out[2]["question"]) and hc.copy_ok(out[2]["note"])
+
+
+class _FakeAI:
+    """추천 레시피(Claude 작성·GPT 검토) 대신 — 만든 요리 이름을 기록."""
+    generator = object()
+
+    def __init__(self, fail=()):
+        self.made, self.fail = [], set(fail)
+
+    def create(self, dish):
+        self.made.append(dish)
+        if dish in self.fail:
+            return None, ["검사 실패"]
+        return {"title": dish, "ingredients": [{"name": n, "amount": "1개"} for n in ("무", "대파", "간장", dish[:2])]}, []
+
+
+def test_recipe_card_claude_first_not_public():
+    """2026-11-29: 레시피 정책 'Claude 먼저, 공공은 참고' — 공공 레시피에 없는 방어도 메뉴 제안 요리로 추천 레시피를 만든다."""
+    item = hc.recipe_cards(["방어"], DAY)[0]
+    ai = _FakeAI(fail={"방어회"})
+    card, problems = vte.resolve_recipe_ai(item, _Resolver({}, {}), ai, menu_picker=None)     # 공공 목록엔 없음
+    assert ai.made[:2] == ["방어회", "방어무조림"]                 # 메뉴 제안(규칙표) 순서, 공공 목록과 상관없이
+    assert card["keyword"] == "방어무조림" and card["question"] == "방어무조림 레시피 알려줘"
+    assert card["note"].endswith("· 방어") and len(card["ingredients"]) == 4
+
+
+def test_public_recipe_names_are_only_later_candidates():
+    """공공 레시피 이름은 메뉴 제안 요리 뒤의 후보로만."""
+    item = hc.recipe_cards(["굴"], DAY)[0]
+    ai = _FakeAI()
+    card, _ = vte.resolve_recipe_ai(item, _Resolver({}, {"굴": ["굴깍두기"]}), ai, menu_picker=None)
+    assert card["keyword"] != "굴깍두기" and ai.made == [card["keyword"]]
+    ai = _FakeAI(fail=set(vte._menu_dishes("굴", None)))
+    card, _ = vte.resolve_recipe_ai(item, _Resolver({}, {"굴": ["굴깍두기"]}), ai, menu_picker=None)
+    assert card["keyword"] == "굴깍두기" and ai.made[-1] == "굴깍두기"

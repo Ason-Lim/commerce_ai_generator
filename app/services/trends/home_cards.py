@@ -132,6 +132,22 @@ def recipe_cards(ingredients: list[str], day: dt.date) -> list[dict]:
             for kw in ingredients]
 
 
+# ---- ③ 레시피가 없을 때 받침 카드 (2026-11-29) — 방어·대게·과메기처럼 공공 레시피에 없는 제철 재료도
+#      ③칸이 비지 않게, 같은 재료로 '먹는 법' 상품 카드를 레시피 후보 뒤에 둔다 (검증은 상품 검색으로).
+COOK_FALLBACK = 3
+
+
+def cook_question(kw: str) -> str:
+    return f"제철 {kw}, 집에서 맛있게 먹는 법이랑 같이 살 재료 알려줘"
+
+
+def cook_cards(ingredients: list[str], day: dt.date) -> list[dict]:
+    note = f"{WEEKDAY[day.weekday()]}요일 · 제철 재료 먹는 법"
+    return [{"category": SLOT_LIFE, "icon": ICON[SLOT_LIFE], "keyword": kw, "question": cook_question(kw),
+             "note": note, "kind": "product", "ingredient": kw}
+            for kw in ingredients[:COOK_FALLBACK]]
+
+
 # ---- ② 행사 ----
 def event_note(ev: dict) -> str:
     """달력 사실만 — 행사 이름 + D-day 또는 기간 (긴급성·가격 말 없음)."""
