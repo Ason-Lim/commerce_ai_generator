@@ -149,7 +149,7 @@ def prefs(p: str) -> list[str]:
 
 
 # ── 후보 모으기 ───────────────────────────────────────────────
-SOURCE_LABEL = {"evidence_bundle": "근거 저장소", "manual": "직접 입력", "market_search": "온라인 판매처",
+SOURCE_LABEL = {"giftshop": "기념품몰", "evidence_bundle": "근거 저장소", "manual": "직접 입력", "market_search": "온라인 판매처",
                 "market_search_transient": "쿠팡(이번 작업만)", "core_observation": "관측 이력", "wholesale": "도매몰"}
 KIND_LABEL = {"supplier_quote": "공급사 견적", "public_retail": "온라인 판매가", "wholesale": "도매가", "consign": "위탁 공급가",
               "supply_table": "공급표", "public_option_unconfirmed": "온라인가(옵션 미확인)"}
@@ -174,39 +174,86 @@ def _hit(c: Candidate, kws: list[str]) -> float:
     return hit_spec + 0.3 * sum(1 for k in kws if k in GENERIC and k in hay)
 
 
+# 2026-11-30 (사용자: '기념품 구매인데 박문각 필기시험, 캠핑용 장작은 맞지 않아요') — 선물·기념품이 아닌 상품
+NOT_GIFT = re.compile(r"문제집|교재|수험서|필기\s*(?:시험|문제)|자격증|기출|도서|만화책|장작|땔감|번개탄|숯\b|연료|호환|교체용|리필용?|"
+                      r"부품|트렁크|러기지|타이어|와이퍼|사료|비료|농약|시약|의약품|처방|중고|렌탈|대여|업소용\s*대용량|벌크")
+
+
+def not_gift(c: Candidate) -> bool:
+    from app.admin.b2b import gift_keywords as K
+
+    return bool(NOT_GIFT.search(c.name or "")) or K.excluded(c.name) or K.not_gift_cached(c.name)
+
+
+def group_queries(req: BidRequirement | None) -> list[str]:
+    """통합구매 공고(상품군 8개)에서 말한 품목이 없으면 상품군마다 선물용 검색어 — 공고 제목('기념품 통합구매')으로 찾지 않는다."""
+    from app.admin.b2b import sourcing
+    from app.admin.b2b.evidence import GROUP_ONLY
+
+    if not req or not any(c.name in GROUP_ONLY for c in req.categories):
+        return []
+    from app.admin.b2b import gift_keywords as K          # 2026-11-30 ⑥ 수요·채택 점수 상위 키워드로
+
+    groups = [c.name for c in req.categories]
+    qs = K.queries(groups, K.occasion_from(req, req.title or ""))
+    have = {K.group_by_words(q) for q in qs}
+    return qs + [q for g in groups if g not in have for q in sourcing.CATEGORY_QUERIES.get(g, [])[:1]]
+
+
 def gather(kws: list[str], category: str | None, *, stored: list[Candidate], extra: list[Candidate] | None = None,
            search: bool = True, today: date | None = None, req: BidRequirement | None = None,
-           market_search=None, wholesale_search=None) -> tuple[list[Candidate], list[str]]:
-    """후보 모으기 — 저장된 후보에서 낱말·품목이 맞는 것 + (search) 도매꾹·온라인 판매처 검색. 반환: (후보, 알림)."""
+           market_search=None, wholesale_search=None, giftshop_search=None) -> tuple[list[Candidate], list[str]]:
+    """후보 모으기 — 저장된 후보에서 낱말·품목이 맞는 것 + (search) 도매꾹·기념품몰·온라인 판매처 검색. 반환: (후보, 알림)."""
+    from app.admin.b2b.evidence import GROUP_ONLY, group_of
+
     today = today or date.today()
     notes: list[str] = []
     pool: dict[str, Candidate] = {}
+    groups = {c.name for c in req.categories} if req and any(c.name in GROUP_ONLY for c in req.categories) else set()
     for c in list(extra or []) + list(stored):
         if c.is_sample:
             continue
         if (kws and _hit(c, kws)) or (not kws and category and c.category == category) or c.source == "manual" and _hit(c, kws or [category or ""]):
             pool.setdefault(c.candidate_id, c)
+        elif not kws and groups and c.source == "giftshop" and (group_of(c.name, c.category) or "기타") in groups:
+            pool.setdefault(c.candidate_id, c)            # 2026-11-30 모아 둔 기념품몰 상품 — 상품군이 맞으면
     q = " ".join(kws[:2]) if kws else None
-    if not q and req is not None:
+    queries = [q] if q else group_queries(req)
+    if not queries and req is not None:
         from app.admin.b2b import sourcing
 
-        q = sourcing.title_query(req)
-    if not q and category:
-        q = f"{category} 선물세트"
-    if search and q:
+        queries = [x for x in [sourcing.title_query(req)] if x]
+    if not queries and category:
+        queries = [f"{category} 선물세트"]
+    failed: set[str] = set()
+    for q in (queries if search else []):
         try:
-            got = (wholesale_search or _wholesale)(q, today)
-            for c in got:
+            for c in (wholesale_search or _wholesale)(q, today):
                 pool.setdefault(c.candidate_id, c)
         except Exception as e:  # noqa: BLE001 — 한 곳이 실패해도 나머지로
-            notes.append(f"도매꾹 검색을 못 했어요 ({str(e)[:80]})")
+            failed.add(f"도매꾹 검색을 못 했어요 ({str(e)[:80]})")
         try:
-            got = (market_search or _market)(q, req)
-            for c in got:
+            for c in (giftshop_search or _giftshop)(q, req, today):
                 pool.setdefault(c.candidate_id, c)
         except Exception as e:  # noqa: BLE001
-            notes.append(f"온라인 판매처 검색을 못 했어요 ({str(e)[:80]})")
-    return list(pool.values())[:60], notes
+            failed.add(f"기념품몰 검색을 못 했어요 ({str(e)[:80]})")
+        try:
+            for c in (market_search or _market)(q, req):
+                pool.setdefault(c.candidate_id, c)
+        except Exception as e:  # noqa: BLE001
+            failed.add(f"온라인 판매처 검색을 못 했어요 ({str(e)[:80]})")
+    notes += sorted(failed)
+    if groups and search:                                  # 2026-11-30 ④ 규칙으로 못 나눈 이름만 AI 분류 (저장해 다시 묻지 않음)
+        from app.admin.b2b import gift_keywords as K
+
+        unknown = [c.name for c in pool.values() if not group_of(c.name, c.category) and not NOT_GIFT.search(c.name or "")
+                   and not K.resolve(c.name)["check"]]       # 예외 규칙이 '확인 필요'로 둔 상품은 AI 에 묻지 않는다
+        if unknown:
+            K.classify(unknown)
+    out = [c for c in pool.values() if not not_gift(c)]
+    if len(out) < len(pool):
+        notes.append(f"선물·기념품이 아닌 상품 {len(pool) - len(out)}개(문제집·장작·부품 등)는 뺐어요.")
+    return out[:80 if len(queries) > 1 else 60], notes
 
 
 def _wholesale(q: str, today: date) -> list[Candidate]:
@@ -220,6 +267,17 @@ def _wholesale(q: str, today: date) -> list[Candidate]:
         evidence.upsert_candidate(c)
         out.append(c)
     return out
+
+
+def _giftshop(q: str, req: BidRequirement | None, today: date) -> list[Candidate]:
+    """2026-11-30 기업 기념품·판촉물 몰(시너지기프트·기프트한국) 검색 — 1인 예산 안 가격대로."""
+    from app.admin.b2b import giftshops
+
+    if not giftshops.enabled():
+        return []
+    b = req.budget_per_person if req else None
+    got, _ = giftshops.search(q, int(b * 0.2) if b else None, b, today=today)
+    return got
 
 
 def _market(q: str, req: BidRequirement | None) -> list[Candidate]:
@@ -288,6 +346,14 @@ def score(c: Candidate, kws: list[str], lo: int | None, hi: int | None, *, headc
     elif decision == "EXCLUDED":
         s -= 6
         tags.append("공고 조건 탈락")
+    try:                                            # 2026-11-30 ④ 오분류 예외 — '홍삼 패드'·'재생토너'처럼 사람이 확인할 상품
+        from app.admin.b2b import gift_keywords as K
+
+        chk = K.resolve(c.name)["check"]
+        if chk and "건강기능식품" not in chk:
+            tags.append("확인: " + chk.split(" — ")[0])
+    except Exception:  # noqa: BLE001
+        pass
     return s, tags
 
 

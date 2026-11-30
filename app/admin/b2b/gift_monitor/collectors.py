@@ -33,7 +33,21 @@ G2B_ROWS = 100                         # 한 페이지 건수
 G2B_MAX_PAGES = 10                     # 검색어 하나당 최대 페이지 (1,000건)
 G2B_WINDOW_DAYS = 30                   # 조회기간을 30일 단위로 나눠 요청 (긴 기간 오류 방지)
 # 기존 targets.py GIFT_KEYWORDS 를 공고명 검색에 맞게 정리
-GIFT_KEYWORDS = ["임직원 선물", "명절 선물", "선물세트", "기념품", "온누리상품권", "모바일상품권", "복지몰", "창립기념"]
+# 2026-11-30 ① 공고 수집어: 기념품 공고 사전(gift_lexicon.json notice_terms)에서 — 판촉물·사은품·답례품·웰컴키트·굿즈·
+# 통합구매·구매대행·폐쇄몰 등. 다른 검색어를 품는 말('홍보 기념품' ⊃ '기념품')은 빼서 같은 공고를 두 번 부르지 않는다.
+GIFT_KEYWORDS_OLD = ["임직원 선물", "명절 선물", "선물세트", "기념품", "온누리상품권", "모바일상품권", "복지몰", "창립기념"]
+
+
+def _gift_keywords() -> list[str]:
+    try:
+        from app.admin.b2b import gift_lexicon
+
+        return gift_lexicon.search_terms()
+    except Exception:  # noqa: BLE001 — 사전 파일을 못 읽으면 예전 검색어
+        return list(GIFT_KEYWORDS_OLD)
+
+
+GIFT_KEYWORDS = _gift_keywords()
 
 # 공공데이터포털 공통 오류 (XML 로 오는 경우가 많다) → 조치 안내
 G2B_ERRORS = {

@@ -134,6 +134,10 @@ class Console:
         # 2026-11-29 소싱 대화 — '건강식품 공급사 추천해줘' · '3만원대 국산으로' · '1번 넣어줘' · '1번 3번 비교'
         if self.VENDOR_RE.search(p):        # 2026-11-29 선물포장·스티커 등 부자재 업체 목록 (연락처·홈페이지)
             return self._out(w, "vendors", self._vendor_list(p))
+        if self.KEYWORD_RE.search(p):       # 2026-11-30 기념품 키워드 학습 (사전·수요·채택·분류·정확도·검색어)
+            return self._out(w, "keywords", self._keywords(w, p, today or date.today()))
+        if self.GIFTSHOP_RE.search(p):      # 2026-11-30 기업 기념품·판촉물·굿즈 몰 — 업체 목록 · 상품 모으기(DB 저장)
+            return self._out(w, "giftshops", self._giftshops(w, p, today or date.today()))
         if self.FRESH_RE_.search(p) and not re.match(r"\s*(?:상품|제품)\s*(?:추가|넣어|등록|삭제|빼|제외)\s*[:：]", p):        # 2026-11-30 과일·농산물 — 도매시장 경락가 + 중도매인·산지 상품 추천
             return self._out(w, "farm_price", self._farm_price(w, p, today or date.today()))
         if self.FEAS_RE.search(p):          # 2026-11-29 제안 타당성 분석 목록 (공고별 예정 단가 vs 회사 기준 산출 단가)
@@ -470,14 +474,26 @@ class Console:
 
     @staticmethod
     def _bid_base(bid) -> BidRequirement:
-        """공고에 읽힌 조건이 없으면 공고명·기관·마감만 가진 빈 조건 (조건을 말하면 그 위에 얹는다)."""
-        if bid.requirement:
-            return bid.requirement
+        """공고에 읽힌 조건이 없으면 공고명·기관·마감만 가진 빈 조건 (조건을 말하면 그 위에 얹는다).
+        2026-11-30: 첨부를 읽어 둔 공고는 분석할 때마다 지금 규칙으로 다시 읽는다 — 저장된 조건이 옛 규칙으로 읽힌 값
+        (공영홈쇼핑: 소요예산 80,000천원을 1인 예산 80,000원으로, 상담원 2명을 인원으로, 계약 종료일을 마감일로)으로 남아 있었다."""
         dl = None
         try:
             dl = date.fromisoformat((bid.deadline or "")[:10])
         except ValueError:
             pass
+        if bid.attachments:
+            try:
+                old = bid.requirement.model_dump(mode="json") if bid.requirement else None
+                bidstore.reparse(bid)
+                if bid.requirement is not None and bid.requirement.deadline is None and dl:
+                    bid.requirement.deadline = dl                 # 입찰 마감일 (공고 정보)
+                if bid.requirement is not None and bid.requirement.model_dump(mode="json") != old:
+                    bidstore.save(bid)
+            except Exception:  # noqa: BLE001 — 다시 읽기에 실패하면 저장된 조건 그대로
+                pass
+        if bid.requirement:
+            return bid.requirement
         return BidRequirement(bid_id=bid.bid_id, title=bid.title, agency=bid.agency, deadline=dl)
 
     def _analyze(self, w, p, today, draft: bool = False):
@@ -742,8 +758,31 @@ class Console:
                 self._cost_block(w.cost)]
 
     def _rfq(self, w, p, today):
-        drafts = rfq.drafts(w.req, [e for e in w.evals if not e.candidate.is_sample])
-        return [{"type": "text", "md": f"공급사별 견적 요청 초안 **{len(drafts)}건**입니다. 자동 발송하지 않아요 — 검토 후 직접 보내세요."},
+        from app.admin.b2b import giftshops as G
+
+        evs = [e for e in w.evals if not e.candidate.is_sample]
+        if w.picked:                                  # 2026-11-30 제안서에 넣은(고른) 상품만 — 고른 게 없으면 전체
+            evs = [e for e in evs if e.candidate.candidate_id in set(w.picked)] or evs
+        drafts = rfq.drafts(w.req, evs)
+        bid = bidstore.get(w.bid_id) if w.bid_id else None
+        prof = proposal.load_profile()
+        val = lambda k: (prof.get(k) if isinstance(prof.get(k), str) and not str(prof.get(k)).startswith("[") else None)  # noqa: E731
+        company = {"name": val("company_name"), "contact_name": val("contact_name"), "phone": val("contact_phone"), "email": val("contact_email")}
+        occ = []
+        if bid and (bid.attachments or bid.summary):
+            occ = [r["label"] for r in ((bid_docs.facts(bid).get("price_table") or {}).get("value") or {}).get("rows") or []]
+        by_sup = {}
+        for e in evs:
+            by_sup.setdefault(e.candidate.supplier, []).append(e.candidate)
+        for d in drafts:                              # 기념품몰은 연락처와 굿즈용 요청서(수량 구간·로고 인쇄·개별 포장·개별 배송)
+            if G.shop_of(d["supplier"]):
+                d["contact"] = G.contact_lines(d["supplier"])
+                d["text"] = G.quote_text(d["supplier"], [{"name": c.name, "price": c.observed_price, "moq": c.min_order_qty, "url": c.url}
+                                                         for c in by_sup.get(d["supplier"], [])],
+                                         bid_title=bid.title if bid else None, headcount=w.req.headcount if w.req else None,
+                                         occasions=occ, company=company, today=today)
+        return [{"type": "text", "md": f"공급사별 견적 요청 초안 **{len(drafts)}건**입니다" + (" (제안서에 넣은 상품 기준)" if w.picked else "")
+                 + ". 자동 발송하지 않아요 — 검토 후 직접 보내세요."},
                 {"type": "rfq", "drafts": drafts}]
 
     def _report(self, w, p, today):
@@ -777,6 +816,103 @@ class Console:
                  "csv": "/admin/b2b/api/pack-vendors.csv" + (f"?kinds={','.join(kinds)}" if kinds else "")},
                 {"type": "actions", "items": ["산출 내역서 보여줘", "선물포장 업체 리스트", "스티커 제작 업체 리스트", "쇼핑백 업체 리스트"]}]
 
+    KEYWORD_RE = re.compile(r"(?:기념품|선물|상품)?\s*키워드\s*(?:사전|보여|목록|학습|수요|갱신|추가|정확도|제안|순위)|^\s*(?:키워드|제외어)\s*추가\s*[:：]|"
+                            r"^\s*라벨\s*[:：]|^\s*기념품\s*아님\s*[:：]")
+
+    def _keywords(self, w: Workspace, p: str, today: date) -> list[dict]:
+        from app.admin.b2b import gift_keywords as K
+
+        d = K.dictionary()
+        groups = list(d["groups"])
+        out: list[dict] = []
+        if m := re.match(r"\s*키워드\s*추가\s*[:：]\s*(.+?)\s*[>→]\s*(\S+)", p):
+            try:
+                K.add_keyword(m.group(1), m.group(2))
+                out.append({"type": "text", "md": f"'{m.group(1)}'을(를) **{m.group(2)}** 키워드로 넣었어요. 다음 검색부터 써요."})
+            except ValueError as e:
+                return [{"type": "notice", "tone": "warn", "md": str(e)}]
+        elif m := re.match(r"\s*제외어\s*추가\s*[:：]\s*(.+)", p):
+            for x in re.split(r"[,·\s]+", m.group(1)):
+                if x:
+                    K.add_exclude(x)
+            out.append({"type": "text", "md": f"제외어로 넣었어요: {m.group(1)} — 이 말이 든 상품은 후보에서 빠져요."})
+        elif m := re.match(r"\s*라벨\s*[:：]\s*(.+?)\s*[=→>]\s*(\S+)", p):
+            K.add_label(m.group(1), m.group(2) if m.group(2) in groups else None, True)
+            out.append({"type": "text", "md": f"정답으로 기록했어요: {m.group(1)} = {m.group(2)}"})
+        elif m := re.match(r"\s*기념품\s*아님\s*[:：]\s*(.+)", p):
+            K.add_label(m.group(1), None, False)
+            out.append({"type": "text", "md": f"정답으로 기록했어요: {m.group(1)} — 기념품 아님"})
+        if re.search(r"갱신|수요", p) and not out:
+            try:
+                r = K.refresh_demand(today)
+                out.append({"type": "text", "md": f"네이버 데이터랩 쇼핑인사이트로 상품군 {r['groups']}개 키워드 수요를 새로 받았어요 (요청 {r['calls']}번). "
+                                                  "최근 8주와 지난해 설날·근로자의날·추석 전 4주 클릭 추이예요 (상품군 안에서만 견주는 상대값)."})
+                for e_ in r.get("errors") or []:
+                    out.append({"type": "notice", "tone": "warn", "md": f"못 받은 상품군 — {e_}"})
+            except Exception as e:  # noqa: BLE001
+                out.append({"type": "notice", "tone": "warn", "md": f"수요를 못 받았어요 ({type(e).__name__}: {str(e)[:80]})"})
+        if re.search(r"정확도", p):
+            a = K.accuracy()
+            out.append({"type": "text", "md": "정답을 단 상품이 아직 없어요 — 상품을 '넣기'하면 자동으로 쌓이고, '라벨: 상품명 = 주방용품', '기념품 아님: 상품명'으로 직접 달 수 있어요."
+                        if not a["n"] else f"정답 {a['n']}개 기준 — 기념품 여부 맞음 **{a['gift_acc']:.0%}**"
+                        + (f", 상품군 맞음 **{a['group_acc']:.0%}** ({a['group_n']}개)" if a.get("group_acc") is not None else "")
+                        + ("".join(f"\n- 틀림: {x['name'][:40]} — 정답 {x['label']}, 분류 {x['pred'] or '없음'}" for x in a["wrong"]))})
+        if re.search(r"제안", p):
+            sg = K.suggestions()
+            lines = [f"- **{g}**: {', '.join(ws)}" for g, ws in sg["add"].items() if ws]
+            out.append({"type": "text", "md": ("**키워드 추가 제안** (모아 둔 후보 이름에서 2번 이상 나온, 사전에 없는 낱말 — 승인한 것만 넣어요)\n" + "\n".join(lines)
+                                               if lines else "추가할 키워드 후보가 아직 없어요 (후보 상품을 더 모으면 생겨요).")
+                        + (f"\n\n**제외어 제안** (기념품이 아니라 뺀 상품 이름에 자주 나온 말): {', '.join(sg['exclude'])}" if sg["exclude"] else "")
+                        + "\n\n넣으려면 '키워드 추가: 낱말 > 상품군', '제외어 추가: 낱말'."})
+        occ = K.occasion_from(w.req, p + " " + ((w.req.title or "") if w.req else ""))
+        dm = K.demand()
+        rows = []
+        for g in groups:
+            rk = K.ranked(g, occ)
+            rows.append({"group": g, "updated": (dm.get(g) or {}).get("updated"),
+                         "items": [{k: r.get(k) for k in ("kw", "syn", "sub", "demand", "recent", "season", "adopted", "query", "custom")} for r in rk]})
+        out.append({"type": "gift_keywords", "rows": rows, "occasion": occ, "exclude": d["exclude"], "modifiers": d.get("modifiers") or {},
+                    "queries": K.queries(groups, occ)})
+        out.append({"type": "actions", "items": ["키워드 수요 갱신", "키워드 추가 제안", "키워드 정확도", "기념품몰 상품 모아줘"]})
+        return out
+
+    GIFTSHOP_RE = re.compile(r"기념품\s*몰|기프트\s*몰|판촉물\s*(?:몰|업체)|굿즈\s*(?:몰|제작\s*업체)|시너지\s*기프트|기프트\s*한국|올가\s*코리아|"
+                             r"신시어리|위펀|네오\s*기프트")
+
+    def _giftshops(self, w: Workspace, p: str, today: date) -> list[dict]:
+        """업체 목록(연락처·모으는 방식) + '모아줘'면 검색어(말한 품목 또는 공고 상품군)로 상품을 모아 DB 에 저장."""
+        from app.admin.b2b import giftshops as G
+
+        self._ensure_req(w, today)
+        rows = [{**{k: s_.get(k) for k in ("id", "name", "company", "url", "kind", "phone", "email", "biz_no", "address", "quote_url")},
+                 "collect": {"search": "검색 결과로 모음", "catalog": "카탈로그로 모음"}.get(s_["collect"] or "", s_.get("why_not") or "모으지 않음")}
+                for s_ in G.SHOPS]
+        out: list[dict] = []
+        if re.search(r"모아|수집|가져와|저장|긁어|크롤", p):
+            kws = [k for k in sourcing_chat.keywords(re.sub(self.GIFTSHOP_RE, " ", p)) if not re.search(r"모아|수집|상품|저장|가져", k)]
+            queries = [" ".join(kws[:2])] if kws else (sourcing_chat.group_queries(w.req) or ["기념품 선물세트"])
+            b = w.req.budget_per_person if w.req else None
+            try:
+                res = G.collect(queries, int(b * 0.2) if b else None, b, today=today)
+            except Exception as e:  # noqa: BLE001
+                return [{"type": "notice", "tone": "warn", "md": f"기념품몰 상품을 모으지 못했어요 ({type(e).__name__})."}]
+            shops_ = ", ".join(f"{k} {v}개" for k, v in res["by_shop"].items()) or "없음"
+            out.append({"type": "text", "md": f"기념품몰에서 상품 **{res['count']}개**를 모아 후보 DB 에 저장했어요 ({shops_}). "
+                                              f"검색어: {', '.join(queries)}" + (f" · 가격 {int(b * 0.2):,}~{b:,}원" if b else "")
+                                              + ". 이제 '공급사·상품 추천해줘'에 함께 나와요."})
+            for n in res["notes"]:
+                out.append({"type": "notice", "tone": "warn", "md": n})
+            items = sorted(res["candidates"], key=lambda c: (c.supplier, c.observed_price or 0))
+            out.append({"type": "gift_items", "rows": [{"name": c.name, "shop": c.supplier, "price": c.observed_price, "moq": c.min_order_qty,
+                                                         "notes": c.notes[1:], "url": c.url, "id": c.candidate_id} for c in items[:60]],
+                        "total": len(items)})
+        else:
+            out.append({"type": "text", "md": f"기업 기념품·판촉물·굿즈 몰 {len(G.SHOPS)}곳이에요. 공개된 사업자 정보로 연락처를 적었고, robots.txt 가 허용하는 곳만 상품을 모아요. "
+                                              "'기념품몰 상품 모아줘'(공고 상품군으로) 또는 '텀블러 기념품몰에서 모아줘'처럼 말해 주세요."})
+        out.append({"type": "giftshops", "rows": rows})
+        out.append({"type": "actions", "items": ["기념품몰 상품 모아줘", "공급사·상품 추천해줘", "견적 요청서 만들어줘"]})
+        return out
+
     FRESH_RE_ = re.compile(r"도매\s*(?:가격|가|시세)|경락|중도매|가락\s*시장|"
                            r"(?:과일|농산물|청과|신선\s*식품|사과|샤인\s*머스[캣켓]|감귤|한라봉|레드향|천혜향|단감|곶감|키위)"
                            r"\S{0,6}\s*(?:\S+\s*){0,3}?(?:상품|추천|분석|시세|가격)(?!\s*\d)")
@@ -808,7 +944,10 @@ class Console:
             bd = None
             out.append({"type": "notice", "tone": "warn", "md": f"도매시장 경락가를 못 받았어요 ({type(e).__name__}). 잠시 뒤 다시 해 주세요."})
         if bd:
-            out.append({"type": "farm_price", **bd, "budget": b, "vat": "포함" if vat_in else "별도" if vat_in is False else "미확인"})
+            from app.admin.b2b import wholesalers as WS
+
+            out.append({"type": "farm_price", **bd, "budget": b, "vat": "포함" if vat_in else "별도" if vat_in is False else "미확인",
+                        "shops_meta": WS.meta(), "has_ws": bool(w.id)})
         # 상품 후보: 품목을 말했으면 그 품목, 아니면 오늘 거래가 있고 회사 기준에 들어오는 품목 위주 6개
         named = W.pick_items(p)
         if named is W.GIFT_ITEMS and bd:
@@ -826,7 +965,8 @@ class Console:
             why = (f"{g['item']} · {g['channel']} · 공개가 {g['price']:,}원 + 택배 {W.PARCEL:,}원 → 회사 기준 단가 {f['unit']:,}원"
                    + (f" (공급가액 {ex:,}원 {'안' if f['fit'] else '초과'})" if ex else ""))
             if ref.get("raw_hi"):
-                why += f" · 경락 원물가(상위 10%, {ref['kg']:g}kg) {ref['raw_hi']:,}원"
+                why += (f" · 경락 원물가(상위 10%, {ref['kg']:g}kg) {ref['raw_hi']:,}원"
+                        f" → 중도매 매입 예상 {ref['buy']:,}원(+{ref['margin']:.0%})")
             check = "판매자 표기만 보고 고른 것 — 사업자·중도매인 허가, 등급·중량·선물 포장, 계약 기간 중 공급(제철 대체)을 견적으로 확인"
             tags = [g["channel"], "회사 기준 적합" if f["fit"] else "회사 기준 초과" if f["fit"] is False else "예산 미확인"]
             c = g["cand"]
@@ -849,6 +989,42 @@ class Console:
                                            f"중도매인 연락처는 서울시농수산식품공사 '가락몰 시설정보'(상호·위치·연락처·취급부류) 공공데이터로 받을 수 있어요: {W.GARAK_SHOPS}"})
         acts = ["1번 넣어줘", "사과 도매가격 보여줘", "샤인머스캣 중도매인 상품", "한라봉 도매가격", "산출 내역서 보여줘"]
         return out + [{"type": "actions", "items": acts}]
+
+    def farm_rfq(self, wid: str | None, shop_ids: list[str], items: list[dict], show_target: bool = False,
+                 today: date | None = None) -> list[dict]:
+        """2026-11-30 고른 중도매인·청과 점포마다 과일 선물세트 견적 요청서 (발송하지 않음 — 복사·내려받기)."""
+        from app.admin.b2b import wholesalers as WS
+
+        w = self.workspace(wid)
+        today = today or date.today()
+        bid = bidstore.get(w.bid_id) if w.bid_id else None
+        prof = proposal.load_profile()
+        val = lambda k: (prof.get(k) if isinstance(prof.get(k), str) and not str(prof.get(k)).startswith("[") else None)  # noqa: E731
+        company = {"name": val("company_name"), "contact_name": val("contact_name"), "phone": val("contact_phone"),
+                   "email": val("contact_email")}
+        occasions = []
+        if bid:
+            f = bid_docs.facts(bid) if (bid.attachments or bid.summary) else {}
+            pt = (f.get("price_table") or {}).get("value") or {}
+            occasions = [r["label"] for r in pt.get("rows") or []]
+        items = [x for x in items if (x.get("item") or "").strip()][:12]
+        if not shop_ids or not items:
+            return [{"type": "notice", "tone": "warn", "md": "중도매인(점포)과 품목을 하나 이상 골라 주세요."}]
+        out = []
+        for sid in shop_ids[:10]:
+            shop = WS.get(sid)
+            if not shop:
+                continue
+            q = WS.quote_request(shop, items, bid={"title": bid.title} if bid else None, company=company,
+                                 headcount=w.req.headcount if w.req else None, occasions=occasions,
+                                 deadline=bid.deadline if bid else None, show_target=show_target, today=today)
+            out.append({"type": "farm_rfq", **q})
+        if not out:
+            return [{"type": "notice", "tone": "warn", "md": "고른 점포를 목록에서 찾지 못했어요. 목록을 다시 열어 주세요."}]
+        todo = out[0].get("todo") or []
+        head = {"type": "text", "md": f"**견적 요청서 {len(out)}통**을 만들었어요 (발송하지 않음 — 복사하거나 내려받아 보내 주세요)."
+                + (" 우리 회사명·담당자·연락처가 비어 있어요 — b2b/data/company_profile.json 을 채우면 자동으로 들어가요." if todo else "")}
+        return [head, *out]
 
     FEAS_RE = re.compile(r"타당성|적합성\s*(?:분석|목록|검토)|입찰\s*(?:가능성|해도\s*될|적합)|공고\s*별\s*(?:수익|남는|이익|마진)")
 
@@ -1307,11 +1483,28 @@ class Console:
             s, tags = S.score(c, kws, lo, hi, headcount=req.headcount if req else None, decision=d, want=want)
             ranked.append((c, s, tags, d))
         ranked.sort(key=lambda r: -r[1])
+        inband = [r for r in ranked if "가격대 벗어남" not in r[2]]     # 2026-11-30 가격대를 크게 벗어난 상품은 추천에서 뺀다
+        if inband and len(inband) < len(ranked):
+            notes.append(f"가격대({plabel or '예산'})를 크게 벗어난 {len(ranked) - len(inband)}개는 추천에서 뺐어요.")
+            ranked = inband
+        if not kws and S.group_queries(req):           # 통합구매: 상품군이 고르게 섞이도록 상품군마다 돌아가며
+            from app.admin.b2b.evidence import group_of
+
+            by: dict[str, list] = {}
+            for r in ranked:
+                by.setdefault(group_of(r[0].name, r[0].category) or "기타", []).append(r)
+            mixed = []
+            while any(by.values()):
+                for g in list(by):
+                    if by[g]:
+                        mixed.append(by[g].pop(0))
+            ranked = mixed
         if not refine:
             w.src_talk = w.src_talk[-4:]
         w.src_query = {"kws": kws, "lo": lo, "hi": hi, "plabel": plabel, "category": category, "prefs": want,
                        "top": max((S.unit_price(c) or 0 for c, *_ in ranked[:10]), default=0) or None}
-        what = " ".join(kws) or (sourcing.title_query(req) if req else None) or category or "공고 품목"
+        what = " ".join(kws) or ("상품군별 선물 (" + "·".join(c.name for c in req.categories) + ")" if S.group_queries(req) else None) \
+            or (sourcing.title_query(req) if req else None) or category or "공고 품목"
         if not ranked:
             return [{"type": "text", "md": f"**{what}**{f' · {plabel}' if plabel else ''} 로 찾은 후보가 없어요. "
                                            "다른 낱말(예: '홍삼 선물세트', '수건 세트', '견과류')이나 가격대로 다시 말해 주세요."},
@@ -1408,6 +1601,13 @@ class Console:
                     continue
                 if c.candidate_id not in w.picked:
                     w.picked.append(c.candidate_id)
+                    try:                                   # 2026-11-30 ⑤ 고른 상품 = 기념품 정답 (상품군은 지금 분류)
+                        from app.admin.b2b import gift_keywords as K
+                        from app.admin.b2b.evidence import group_of
+
+                        K.add_label(c.name, group_of(c.name, c.category), True)
+                    except Exception:  # noqa: BLE001
+                        pass
                 added.append(c)
                 e = by[c.candidate_id]
                 if str(getattr(e.decision, "value", e.decision)) == "EXCLUDED":

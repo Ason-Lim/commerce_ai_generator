@@ -5,6 +5,11 @@
 '키워드 관련성 → 리뷰 수 → 평점 → 수수료율 → 할인율'. 리뷰는 수집기가 2026-11-18부터 저장하므로 그 전 수집분은 0 → 수수료율 순과 같다.
 응답의 shortenUrl 은 이 계정이 이미 발급한 링크 → bc_link 로 넘겨 링크 입력 칸을 채우고, link_owner() 로 '이 링크가 어느 상품 것인지' 확인한다.
 가격은 수집 시점 값이라 글에 그대로 쓰지 않는다. 주류·건강기능식품(선택)·식품 아닌 상품·실적 제외 유형은 뺀다.
+
+카테고리 (2026-11-30): 식품 말고도 생활잡화·리빙·주방·가전·디지털·레포츠·전체로 찾는다. '식품 아님' 필터(NON_FOOD)는
+식품에서만 쓰고, 다른 카테고리에서는 거꾸로 식품으로 보이는 상품을 '다른 카테고리'로 뺀다 (상품군 판정은 B2B 기념품 키워드 사전).
+매일 수집(food_recommend)은 식품 키워드만 읽으므로, 비식품 키워드는 화면의 '키워드 모아 읽기'로 bc_refresh.py 를 키워드마다
+차례로 돌려 같은 DB 에 넣는다 (읽기 전용 · 링크 발급 안 함). 키워드 → 카테고리 기록은 data_dir()/brandconnect_categories.json.
 """
 from __future__ import annotations
 
@@ -26,6 +31,164 @@ HEALTH = re.compile(r"영양제|비타민|유산균|프로바이오틱스|오메
 NON_FOOD = re.compile(r"크림|화장품|스킨|로션|세럼|앰플|토너|마스크팩|향수|퍼퓸|디퓨저|샴푸|바디|비누|꽃다발|조화|프리저브드|"
                       r"케이스|포장|상자|용기|봉투|리본|스티커|인형|키링|머그|텀블러|의류|양말|장난감|강아지|고양이|애견|반려|펫|"
                       r"브러시|브러쉬|도구|실리콘|몰드|베이킹\s*틀|초코향|향\s*\d+종|드레스퍼퓸|조명|레일|기구")
+
+
+# ── 카테고리 (2026-11-30) ────────────────────────────────────────
+# 키워드 후보는 B2B 기념품 키워드 사전(app/admin/b2b/data/gift_keywords.json)의 상품군에서 가져온다.
+CATEGORIES: dict[str, dict] = {
+    "식품": {"groups": ("신선식품", "가공식품", "건강식품"), "hint": "예: 사과, 감태"},
+    "생활잡화": {"groups": ("생활용품", "기타"), "hint": "예: 수건, 우산, 파우치"},
+    "리빙·주방": {"groups": ("주방용품",), "hint": "예: 텀블러, 디퓨저, 식기"},
+    "가전·디지털": {"groups": ("가전제품",), "hint": "예: 무선청소기, 가습기"},
+    "레포츠": {"groups": ("레포츠용품",), "hint": "예: 캠핑의자, 요가매트"},
+    "전체": {"groups": (), "hint": "예: 아무 상품명"},
+}
+DEFAULT_CATEGORY = "식품"
+FOOD_GROUPS = {"신선식품", "가공식품", "건강식품"}
+# 사전에서는 생활용품이지만 '리빙'으로 보는 말, 사전에 없는 리빙 말
+LIVING_WORDS = ("디퓨저", "캔들", "담요")
+LIVING_EXTRA = ("무드등", "쿠션", "수납함", "방향제")
+NOT_PRODUCT = ("모바일상품권", "지역 특산품", "웰컴키트")   # 브랜드커넥트 상품 검색어로 쓰기 어려운 말
+COLLECT_MAX = 15
+
+
+def category_of(name: str | None) -> str:
+    c = (name or "").strip()
+    return c if c in CATEGORIES else DEFAULT_CATEGORY
+
+
+def _gift_dict() -> dict:
+    try:
+        from app.admin.b2b.gift_keywords import dictionary
+        return dictionary()
+    except Exception:                                  # noqa: BLE001 — 사전 모듈을 못 쓰면 시드 파일만 읽는다
+        seed = Path(__file__).resolve().parents[2] / "admin" / "b2b" / "data" / "gift_keywords.json"
+        try:
+            return json.loads(seed.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"groups": {}}
+
+
+def _group_of(text: str | None) -> str | None:
+    try:
+        from app.admin.b2b.gift_keywords import group_by_words
+        return group_by_words(text)
+    except Exception:                                  # noqa: BLE001
+        return None
+
+
+def _looks_food(title: str | None) -> bool:
+    """식품 낱말은 있고 비식품 낱말(사전의 생활·주방·가전·레포츠·기타 말, NON_FOOD)은 없을 때만 식품으로 본다
+    — '사과 모양 수건'·'꿀 텀블러' 같은 상품을 생활잡화·리빙에서 빼지 않게."""
+    t = title or ""
+    if NON_FOOD.search(t):
+        return False
+    try:
+        from app.admin.b2b.gift_keywords import _strict_rx, _word_rx
+    except Exception:                                  # noqa: BLE001
+        return False
+    food = False
+    for g, items in (_gift_dict().get("groups") or {}).items():
+        for it in items:
+            if any(re.search(_strict_rx(w) if it.get("strict") else _word_rx(w), t) for w in [it["kw"], *it.get("syn", [])]):
+                if g in FOOD_GROUPS:
+                    food = True
+                else:
+                    return False
+    return food
+
+
+def _cat_of_group(group: str | None, word: str = "") -> str | None:
+    if not group:
+        return None
+    if any(w in (word or "") for w in LIVING_WORDS):
+        return "리빙·주방"
+    for c, meta in CATEGORIES.items():
+        if group in meta["groups"]:
+            return c
+    return None
+
+
+def seed_keywords(category: str) -> list[str]:
+    """카테고리의 키워드 후보 (사전 순서). 전체는 빈 목록."""
+    cat = category_of(category)
+    groups = _gift_dict().get("groups") or {}
+    out: list[str] = []
+    for g in CATEGORIES[cat]["groups"]:
+        for it in groups.get(g) or []:
+            kw = it.get("kw") or ""
+            if not kw or kw in NOT_PRODUCT:
+                continue
+            if (_cat_of_group(g, kw) or cat) == cat:
+                out.append(kw)
+    if cat == "리빙·주방":
+        for g in groups.values():
+            out += [it["kw"] for it in g if any(w in it.get("kw", "") for w in LIVING_WORDS)]
+        out += list(LIVING_EXTRA)
+    return list(dict.fromkeys(out))
+
+
+def _map_path(env=None) -> Path:
+    source = os.environ if env is None else env
+    raw = (source.get("BC_CATEGORY_FILE") or "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    from app.admin.shared.config import data_dir
+    return data_dir() / "brandconnect_categories.json"
+
+
+def keyword_categories(env=None) -> dict[str, str]:
+    try:
+        d = json.loads(_map_path(env).read_text(encoding="utf-8"))
+        return {k: category_of(v) for k, v in d.items()} if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def remember_category(keyword: str, category: str, env=None) -> None:
+    cat = category_of(category)
+    kw = (keyword or "").strip()
+    if not kw or cat == "전체":
+        return
+    d = keyword_categories(env)
+    if d.get(kw) == cat:
+        return
+    d[kw] = cat
+    p = _map_path(env)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def category_of_keyword(keyword: str, env=None) -> str:
+    """기록(모아 읽기 때 고른 카테고리) → 사전 상품군 → 식품 (매일 수집은 식품 키워드)."""
+    return (keyword_categories(env).get(keyword) or _cat_of_group(_group_of(keyword), keyword)
+            or DEFAULT_CATEGORY)
+
+
+def keywords(category: str, *, path: Path | None = None, env=None, days: int = 60) -> dict:
+    """카테고리의 수집된 키워드 {keyword, rows, last} + 아직 안 모은 후보 키워드."""
+    cat = category_of(category)
+    p = path or db_path(env)
+    collected: list[dict] = []
+    if p.is_file():
+        con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+        try:
+            rows = con.execute(
+                "SELECT keyword, count(*), max(snap_date) FROM snapshots WHERE source='brandconnect' "
+                "AND snap_date >= date((SELECT max(snap_date) FROM snapshots WHERE source='brandconnect'), ?) "
+                "GROUP BY keyword ORDER BY count(*) DESC", (f"-{int(days)} day",)).fetchall()
+        except sqlite3.Error:
+            rows = []
+        finally:
+            con.close()
+        for kw, n, last in rows:
+            c = category_of_keyword(kw, env)
+            if cat == "전체" or c == cat:
+                collected.append({"keyword": kw, "rows": int(n), "last": last, "category": c})
+    have = {x["keyword"] for x in collected}
+    suggested = [k for k in seed_keywords(cat) if k not in have]
+    return {"category": cat, "collected": collected, "suggested": suggested[:40],
+            "categories": [{"name": c, "hint": m["hint"]} for c, m in CATEGORIES.items()]}
 
 
 def bc_products_url(env=None) -> str:
@@ -55,13 +218,15 @@ def relevance(title: str, keyword: str) -> int:
 
 
 def find(keyword: str, n: int = 5, *, exclude_health: bool = True, path: Path | None = None,
-         today: date | None = None) -> dict:
+         today: date | None = None, category: str = DEFAULT_CATEGORY) -> dict:
     kw = (keyword or "").strip()
     out = {"keyword": kw, "items": [], "snap_date": None, "age_days": None, "basis": "관련성 → 리뷰 수 → 평점 → 수수료율",
            "note": "판매량 자료는 없어 리뷰 수를 인기 대신 써요. 가격은 수집 시점 값이라 글에 그대로 쓰지 마세요.",
            "has_reviews": False,
-           "status": "ok", "excluded": {"alcohol": 0, "health": 0, "non_food": 0, "not_relevant": 0},
-           "bc_url": bc_products_url()}
+           "status": "ok", "excluded": {"alcohol": 0, "health": 0, "non_food": 0, "other_category": 0, "not_relevant": 0},
+           "bc_url": bc_products_url(), "category": category_of(category)}
+    cat = out["category"]
+    food = cat == "식품"
     p = path or db_path()
     if not kw:
         return {**out, "status": "empty"}
@@ -90,11 +255,14 @@ def find(keyword: str, n: int = 5, *, exclude_health: bool = True, path: Path | 
         if is_alcohol_related(r["title"]):
             out["excluded"]["alcohol"] += 1
             continue
-        if exclude_health and HEALTH.search(r["title"] or ""):
+        if exclude_health and cat in ("식품", "전체") and HEALTH.search(r["title"] or ""):
             out["excluded"]["health"] += 1
             continue
-        if NON_FOOD.search(r["title"] or ""):
+        if food and NON_FOOD.search(r["title"] or ""):
             out["excluded"]["non_food"] += 1
+            continue
+        if not food and cat != "전체" and _looks_food(r["title"]):
+            out["excluded"]["other_category"] += 1      # 생활잡화로 찾았는데 '수건 케이크' 같은 식품
             continue
         if validate_product(r["title"] or ""):
             continue
@@ -230,3 +398,56 @@ def refresh_keyword(keyword: str, *, env=None, run=subprocess.run) -> dict:
                 "snap_date": res.get("snap_date"), "message": str(res.get("message") or "")[:300]}
     finally:
         _REFRESH_LOCK.release()
+
+
+# ── 카테고리 키워드 모아 읽기 (2026-11-30) ───────────────────────────────
+# 비식품 키워드는 매일 수집에 없으므로 화면에서 고른 키워드를 bc_refresh.py 로 하나씩 차례로 읽는다 (읽기 전용).
+# 한 번에 한 작업만, 키워드 COLLECT_MAX 개까지. 화면은 collect_status() 를 몇 초마다 읽는다.
+_JOB: dict = {"running": False, "category": None, "total": 0, "done": [], "current": None, "started": None,
+              "finished": None}
+_JOB_LOCK = threading.Lock()
+
+
+def collect_status() -> dict:
+    with _JOB_LOCK:
+        return json.loads(json.dumps(_JOB))
+
+
+def _run_collect(kws: list[str], cat: str, env, refresh) -> None:
+    from datetime import datetime
+    for kw in kws:
+        with _JOB_LOCK:
+            _JOB["current"] = kw
+        try:
+            r = refresh(kw, env=env) if env is not None else refresh(kw)
+        except Exception as e:                       # noqa: BLE001 — 한 키워드 실패로 나머지를 멈추지 않는다
+            r = {"ok": False, "keyword": kw, "rows": 0, "message": str(e)[:200]}
+        if r.get("ok"):
+            remember_category(kw, cat, env)
+        with _JOB_LOCK:
+            _JOB["done"].append({"keyword": kw, "ok": bool(r.get("ok")), "rows": int(r.get("rows") or 0),
+                                 "message": str(r.get("message") or "")[:200]})
+        if not r.get("ok") and "로그인" in str(r.get("message") or ""):
+            break                                    # 로그인이 풀렸으면 나머지도 실패하므로 멈춘다
+    with _JOB_LOCK:
+        _JOB.update(running=False, current=None, finished=datetime.now().strftime("%H:%M:%S"))
+
+
+def start_collect(keywords_: list[str], category: str, *, env=None, refresh=None, wait: bool = False) -> dict:
+    """키워드들을 차례로 다시 읽기 시작한다. wait=True 면 끝날 때까지 기다린다 (테스트)."""
+    from datetime import datetime
+    cat = category_of(category)
+    kws = list(dict.fromkeys(k.strip() for k in keywords_ or [] if k and k.strip() and len(k.strip()) <= 40))
+    if not kws:
+        return {**collect_status(), "ok": False, "message": "읽을 키워드가 없어요."}
+    kws = kws[:COLLECT_MAX]
+    with _JOB_LOCK:
+        if _JOB["running"]:
+            return {**json.loads(json.dumps(_JOB)), "ok": False, "message": "이미 모아 읽는 중이에요."}
+        _JOB.update(running=True, category=cat, total=len(kws), done=[], current=None,
+                    started=datetime.now().strftime("%H:%M:%S"), finished=None, keywords=kws)
+    t = threading.Thread(target=_run_collect, args=(kws, cat, env, refresh or refresh_keyword), daemon=True)
+    t.start()
+    if wait:
+        t.join()
+    return {**collect_status(), "ok": True, "message": f"{len(kws)}개 키워드를 차례로 읽어요 (키워드당 10~30초)."}

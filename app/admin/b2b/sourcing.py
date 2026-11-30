@@ -19,6 +19,10 @@ CATEGORY_QUERIES = {
     "식품": ["과일 선물세트", "참기름 선물세트", "견과류 선물세트", "한우 선물세트"],
     "건강기능식품": ["홍삼 선물세트", "프로바이오틱스 선물세트"],
     "생활용품": ["타월 선물세트", "핸드크림 선물세트"],
+    # 2026-11-30 통합구매 공고 상품군
+    "신선식품": ["사과 선물세트", "한우 선물세트"], "가공식품": ["참기름 선물세트", "견과류 선물세트"],
+    "건강식품": ["홍삼 선물세트"], "주방용품": ["프라이팬 세트", "주방용품 선물세트"], "가전제품": ["무선청소기", "에어프라이어"],
+    "레포츠용품": ["캠핑용품 세트", "골프용품 선물"], "기타": ["기념품 선물세트"],
 }
 
 
@@ -120,8 +124,14 @@ def is_transient(c: Candidate) -> bool:
 
 def coverage(req: BidRequirement, evals) -> list[dict]:
     rows = []
+    from app.admin.b2b.evidence import GROUP_ONLY, group_of
+
+    groups = any(n.name in GROUP_ONLY for n in req.categories)
     for need in req.categories:
-        mine = [e for e in evals if e.candidate.category == need.name]
+        if groups:          # 2026-11-30 상품군 — 상품 이름으로 상품군을 정한다 (못 정한 상품은 '기타')
+            mine = [e for e in evals if (group_of(e.candidate.name, e.candidate.category) or "기타") == need.name]
+        else:
+            mine = [e for e in evals if e.candidate.category == need.name]
         rows.append({
             "category": need.name, "need": need.count,
             "eligible": sum(e.decision == "ELIGIBLE" for e in mine),

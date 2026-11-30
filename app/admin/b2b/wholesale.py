@@ -38,6 +38,7 @@ KST = dt.timezone(dt.timedelta(hours=9))
 ADMIN, PROFIT = 0.10, 0.05
 RULE = (1 + ADMIN) * (1 + PROFIT)                    # 1.155
 PARCEL = 3500
+MARGIN = 0.10                                         # 중도매 마진 가정 (경락가 대비, 견적 전) — 공개 사례: 사과 경락 97,129원 → 중도매 판매 104,060원 (+7.1%)
 GARAK_SHOPS = "https://www.data.go.kr/data/15156388/fileData.do"
 
 # 선물용 품목 — 경매 품목명(중분류) · 품종(소분류) 말 · 흔한 선물 중량(kg).  중량은 시중 선물세트 흔한 규격(참고)이다.
@@ -197,15 +198,16 @@ def summarize(rows: list[dict], spec: dict) -> dict | None:
             "corps": top("corp_nm")}
 
 
-def gift_cost(s: dict | None, kg: float, budget_ex_vat: int | None, *, parcel: int = PARCEL) -> dict:
+def gift_cost(s: dict | None, kg: float, budget_ex_vat: int | None, *, parcel: int = PARCEL, margin: float = MARGIN) -> dict:
     """선물 기준 원물가(상위 10% kg당 × 중량 — 선물용은 큰 과·상품 등급이라 위쪽 값) + 택배 → 회사 기준으로 포장·선별·중도매 마진에 남는 돈."""
     if not s:
         return {}
     raw = round(s["per_kg_top"] * kg)
-    out = {"kg": kg, "raw_mid": round(s["per_kg_mid"] * kg), "raw_hi": raw, "parcel": parcel}
+    buy = round(raw * (1 + margin))                           # 중도매인에게 살 때 예상 (경락가 + 중도매 마진)
+    out = {"kg": kg, "raw_mid": round(s["per_kg_mid"] * kg), "raw_hi": raw, "buy": buy, "margin": margin, "parcel": parcel}
     if budget_ex_vat:
         cap = int(budget_ex_vat / RULE)                       # 구매비용 한도 (관리비·이윤을 붙여도 공급가액 안)
-        out.update(cap=cap, room=cap - raw - parcel, fit=(cap - raw - parcel) >= 0)
+        out.update(cap=cap, room=cap - buy - parcel, fit=(cap - buy - parcel) >= 0)
     return out
 
 
@@ -234,17 +236,19 @@ def pick_items(text: str) -> list[dict]:
     return hit or GIFT_ITEMS
 
 
-def board(text: str, budget_ex_vat: int | None, *, market: str = "110001", today: dt.date | None = None, get=None) -> dict:
+def board(text: str, budget_ex_vat: int | None, *, market: str = "110001", today: dt.date | None = None, get=None,
+          margin: float = MARGIN) -> dict:
     """도매가격 표 — 품목마다 kg당 경락가 · 선물 기준 원물가 · 회사 기준 여유."""
     day, rows = latest(market, "06", today=today, get=get)
     specs = {s["name"]: s for s in GIFT_ITEMS}
     out = []
     for spec in pick_items(text):
         s = mix_summary(rows, spec, specs) if spec.get("mix") else summarize(rows, spec)
-        out.append({"item": spec["name"], "summary": s, "gift": gift_cost(s, spec["kg"], budget_ex_vat)})
+        out.append({"item": spec["name"], "summary": s, "gift": gift_cost(s, spec["kg"], budget_ex_vat, margin=margin)})
     out.sort(key=lambda x: (x["summary"] is None, -(x["summary"] or {}).get("kg", 0)))
     return {"day": day, "market": MARKETS.get(market, market), "rows": out, "source": SOURCE, "n": len(rows),
-            "budget_ex_vat": budget_ex_vat, "cap": int(budget_ex_vat / RULE) if budget_ex_vat else None}
+            "budget_ex_vat": budget_ex_vat, "cap": int(budget_ex_vat / RULE) if budget_ex_vat else None,
+            "margin": margin, "parcel": PARCEL, "rule": RULE}
 
 
 # ── 중도매인·산지 상품 ─────────────────────────────────────

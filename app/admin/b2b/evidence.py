@@ -51,6 +51,44 @@ OVERRIDES = {
 }
 
 
+# 2026-11-30 통합구매·복지몰 공고의 상품군 ('①신선식품 ②가공식품 ③건강식품 ④생활용품 ⑤주방용품 ⑥가전제품 ⑦레포츠용품 ⑧기타')
+GROUP_RULES = [
+    ("건강식품", ["홍삼", "비타민", "유산균", "프로바이오틱스", "오메가", "루테인", "콜라겐", "건강기능", "녹용", "흑마늘", "즙"]),
+    ("신선식품", ["사과", "배 ", "신고배", "감귤", "한라봉", "레드향", "천혜향", "샤인", "포도", "딸기", "단감", "키위", "과일", "청과",
+              "한우", "정육", "갈비", "등심", "돼지", "한돈", "전복", "굴비", "갈치", "수산", "새우", "대게", "곶감", "버섯", "쌀"]),
+    ("가공식품", ["참기름", "들기름", "올리브유", "간장", "된장", "고추장", "장류", "천일염", "소금", "꿀", "견과", "김", "멸치", "차 ", "커피",
+              "쿠키", "과자", "햄", "스팸", "참치", "통조림", "식초", "잼", "밀키트", "떡", "한과", "양갱", "초콜릿"]),
+    ("주방용품", ["냄비", "프라이팬", "팬 ", "칼", "도마", "식기", "그릇", "접시", "수저", "텀블러", "밀폐", "보온병", "주방", "웍", "컵"]),
+    ("가전제품", ["청소기", "공기청정기", "에어프라이어", "블렌더", "믹서", "드라이기", "가습기", "제습기", "전기", "이어폰", "헤드폰", "스피커",
+              "무선충전", "보조배터리", "마사지", "안마", "전동", "커피머신", "토스터", "인덕션", "선풍기", "가전"]),
+    ("레포츠용품", ["캠핑", "골프", "등산", "자전거", "요가", "헬스", "운동", "텐트", "아웃도어", "러닝", "수영", "낚시", "레저"]),
+    ("생활용품", ["수건", "타월", "세제", "샴푸", "린스", "바디", "치약", "칫솔", "핸드크림", "비누", "화장지", "물티슈", "디퓨저", "침구", "이불"]),
+]
+GROUP_NAMES = {g for g, _ in GROUP_RULES} | {"기타"}
+GROUP_ONLY = GROUP_NAMES - {"생활용품"}     # 기존 분류(식품·건강기능식품·생활용품)와 겹치지 않는 상품군 이름
+
+
+def group_of(name: str | None, category: str | None = None) -> str | None:
+    """상품 이름 → 상품군 (못 정하면 None).
+    2026-11-30 ④ 오분류 예외: 예외 규칙 → 머리 명사(이름 속 마지막 상품 낱말, 사전 + GROUP_RULES) → 저장된 AI 판정.
+    '비타민 볼펜'(볼펜)·'텀블러 모양 가습기'(가습기)·'천일염 치약'(치약)처럼 앞 낱말이 성분·모양일 때 뒤 낱말로 정한다."""
+    t = f" {name or ''} "
+    try:
+        from app.admin.b2b import gift_keywords
+
+        r = gift_keywords.resolve(t, extra=GROUP_RULES)
+        if r["group"] or r["check"]:
+            return r["group"]                # 예외 규칙이 '확인 필요'(홍삼 패드 등)로 정하면 상품군을 비운다
+        g = gift_keywords.group_cached(name)
+        if g:
+            return g
+    except Exception:  # noqa: BLE001 — 사전을 못 읽으면 예전 규칙
+        for g, words in GROUP_RULES:
+            if any(w in t for w in words):
+                return g
+    return {"건강기능식품": "건강식품", "생활용품": "생활용품"}.get(category or "")
+
+
 def infer_category(name: str) -> str | None:
     for cat, words in CATEGORY_RULES:
         if any(w in name for w in words):
@@ -147,7 +185,17 @@ def evaluate(c: Candidate, req: BidRequirement, today: date | None = None, max_a
         add("category", "품목 구분", "UNKNOWN", None, c.category, "공고 품목 구성 미확인",
             "공고의 품목 구성(카테고리·종수)을 확인해 주세요.")
     else:
-        if c.category is None:
+        if any(x in GROUP_ONLY for x in wanted):         # 2026-11-30 상품군으로 고르는 통합구매 공고
+            g = group_of(c.name, c.category)
+            if g in wanted:
+                add("category", "상품군", "PASS", "/".join(wanted), g)
+            elif "기타" in wanted:
+                add("category", "상품군", "PASS", "/".join(wanted), g or "기타", "다른 상품군에 안 들면 '기타' 상품군")
+            elif g is None:
+                add("category", "상품군", "UNKNOWN", "/".join(wanted), None, "상품군 미확인", "어느 상품군 상품인지 확인해 주세요.")
+            else:
+                add("category", "상품군", "FAIL", "/".join(wanted), g)
+        elif c.category is None:
             add("category", "품목 구분", "UNKNOWN", "/".join(wanted), None, "상품 분류 미확인", "상품 분류(식품/건강기능식품/생활용품)를 확인해 주세요.")
         else:
             add("category", "품목 구분", "PASS" if c.category in wanted else "FAIL", "/".join(wanted), c.category)

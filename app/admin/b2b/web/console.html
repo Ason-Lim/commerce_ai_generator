@@ -163,6 +163,11 @@ body.cv-drag{user-select:none;cursor:col-resize}body.cv-drag iframe{pointer-even
 .cv-empty{position:absolute;inset:0;display:grid;place-items:center;padding:40px;text-align:center;color:var(--ink2);background:#f6f8fa}
 .cv-info{font-size:12px;color:var(--ink3);padding:6px 12px;border-top:1px solid var(--line)}
 .cvbtn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 12px;cursor:pointer;font-weight:600}.cvbtn.on{border-color:var(--acc);color:var(--acc)}
+.cgrid label[hidden]{display:none!important}
+/* 2026-11-30 금액 칸·근거 선택·배송 방식 등 입력 높이를 같게 */
+.cst input,.cst select,.cgrid input,.cgrid select{box-sizing:border-box;height:32px;padding:0 8px;font:inherit;font-size:13px;border:1px solid #c9d1da;border-radius:6px;background:#fff;vertical-align:middle}
+.cst td{vertical-align:middle}.cst input.cr{height:28px;padding:0 6px}
+@media print{aside,.composer,.canvas,#cvbtn,.actions{display:none!important}main{padding:0!important;max-width:none!important}.app{display:block!important}}
 .composer{position:fixed;left:280px;right:0;bottom:0;padding:12px 28px 18px;background:linear-gradient(to top,var(--bg) 75%,transparent)}
 .composer form{max-width:1124px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 6px 24px rgba(20,33,46,.08)}
 .composer textarea{width:100%;border:0;resize:none;outline:none;min-height:46px;max-height:220px}
@@ -477,8 +482,21 @@ function btnAs(label,cmd,cls){const x=document.createElement("button");x.type="b
 // 2026-11-29 공고 사실 (첨부에서 읽음) · 산출 내역서 · 부자재 업체
 const FV=(f,k)=>(f[k]||{}).value, FS=(f,k)=>(f[k]||{}).source||"";
 const srcTag=(f,k)=>FS(f,k)?`<small class="fsrc" title="${esc(FS(f,k))}">${esc(FS(f,k).replace(/\.hwpx?$|\.pdf$/,"").slice(0,26))}</small>`:"";
+// 2026-11-30 기념품 공고 사전 판정 (낱말 규칙) — 목적·대상·기념품 근거·나눠 볼 문맥·계약 방식·허용/금지·수량 단위
+function lexBox(x){if(!x)return"";const r=(k,v)=>v?`<div><b style="display:inline-block;min-width:84px">${k}</b> ${v}</div>`:"";const q=x.quantities||{};
+  return `<div class="lexbox" style="margin-top:10px;border-top:1px dashed #d8dee6;padding-top:8px;font-size:13px;line-height:1.65"><h4 style="margin:0 0 4px">공고 사전 판정 <small class=q>낱말 규칙 · 원문으로 확인</small></h4>
+   ${r("기념품 근거",esc(x.gift_signal.label))}
+   ${r("나눠 볼 문맥",(x.contexts||[]).map(c=>`<span class=tag>${esc(c.label)}</span> <small class=q>${esc(c.note)}</small>`).join(" "))}
+   ${r("행사·목적",(x.purposes||[]).map(p=>`${esc(p.purpose)} <small class=q>'${esc(p.word)}'·${esc(p.where)}</small>`).join(", "))}
+   ${r("지급 대상",(x.targets||[]).map(t=>esc(t.target)).join(", "))}
+   ${r("계약·운영",Object.entries(x.methods||{}).map(([k,v])=>`${esc(k)}: ${v.map(esc).join("·")}`).join(" / "))}
+   ${r("허용·금지",(x.negatives||[]).map(esc).join(", "))}
+   ${r("수량 단위",Object.entries(q).map(([k,v])=>`${esc(k)} ${v.map(i=>Number(i.n).toLocaleString()+esc(i.unit)).join("·")} <small class=q>(${esc(v[0].quote)})</small>`).join("<br>"))}</div>`}
 async function blocksFrom(res,replace,after){const d=await res.json();if(!res.ok){alert(d.detail||"실패");return}if(d.workspace_id)wid=d.workspace_id;
-  const frag=document.createDocumentFragment();d.blocks.forEach(x=>frag.append(rb(x)));
+  // 2026-11-30 패널을 고쳐 다시 받을 때는 그 패널만 바꾼다 — 안내 문장·추천 버튼이 저장할 때마다 한 벌씩 더 쌓이던 문제
+  const kind=replace&&replace._blk&&replace._blk.type;let bl=d.blocks;
+  if(kind&&bl.some(x=>x.type===kind))bl=bl.filter(x=>x.type===kind||x.type==="notice");
+  const frag=document.createDocumentFragment();bl.forEach(x=>frag.append(rb(x)));
   if(replace&&replace.parentNode){replace.parentNode.insertBefore(frag,replace);replace.remove()}else if(after&&after.parentNode){after.parentNode.insertBefore(frag,after.nextSibling)}
   loadRecent();keepSave()}
 function factsPanel(b){const f=b.facts||{};const p=panel("공고 사실 — 공고·첨부에서 읽음",`${(b.docs||[]).filter(d=>d.read).length}/${(b.docs||[]).length} 문서 읽음`);
@@ -527,19 +545,72 @@ function vendorPanel(b){const p=panel("부자재·포장 업체",`${b.rows.lengt
 // 2026-11-30 과일·농산물 도매가격 — 도매시장 경락가 (kg당 거래량 가중 중간·상위 25%) · 선물 기준 원물가 · 회사 기준 여유
 function farmPricePanel(b){const p=panel("과일 도매가격 — "+(b.market||"도매시장")+" 경락가",b.day?`${b.day} · 거래 ${Number(b.n||0).toLocaleString()}건`:"거래 없음");
   const w_=n=>n==null?"—":Number(n).toLocaleString()+"원";
-  const rows=(b.rows||[]).map(r=>{const s=r.summary,g=r.gift||{};
-    if(!s)return `<tr><td><b>${esc(r.item)}</b></td><td colspan="6"><small style="color:var(--hold)">이날 거래 없음 — 다른 도매시장·날짜로 확인</small></td></tr>`;
-    const room=g.room==null?"—":`<b style="color:${g.fit?"var(--ok,#1a7f37)":"var(--bad,#b42318)"}">${g.room>=0?"+":""}${Number(g.room).toLocaleString()}원</b>`;
-    return `<tr><td><b>${esc(r.item)}</b>${s.varieties&&s.varieties.length?`<br><small>${esc(s.varieties.slice(0,3).join(" · "))}</small>`:""}</td>
+  let m0=Math.round((b.margin??0.1)*100);try{const v=localStorage.getItem("b2b_farm_margin");if(v!==null&&v!=="")m0=+v}catch(e){}
+  const rows=(b.rows||[]).map((r,i)=>{const s=r.summary,g=r.gift||{};
+    if(!s)return `<tr><td><b>${esc(r.item)}</b></td><td colspan="7"><small style="color:var(--hold)">이날 거래 없음 — 다른 도매시장·날짜로 확인</small></td></tr>`;
+    return `<tr data-i="${i}"><td><b>${esc(r.item)}</b>${s.varieties&&s.varieties.length?`<br><small>${esc(s.varieties.slice(0,3).join(" · "))}</small>`:""}</td>
       <td style="text-align:right;white-space:nowrap">${w_(s.per_kg_mid)}<br><small>상위 25% ${w_(s.per_kg_hi)} · 10% ${w_(s.per_kg_top)}</small></td>
       <td><small>${esc(s.pack||"")}${s.pack_mid?` · 중간 ${w_(s.pack_mid)}`:""}</small></td>
       <td style="text-align:right;white-space:nowrap">${g.kg?g.kg+"kg ":""}${w_(g.raw_hi)}<br><small>중간 ${w_(g.raw_mid)}</small></td>
-      <td style="text-align:right;white-space:nowrap">${room}</td>
+      <td style="text-align:right;white-space:nowrap" class="fbuy"></td>
+      <td style="text-align:right;white-space:nowrap" class="froom"></td>
       <td><small>${esc((s.origins||[]).slice(0,3).join(" · "))}</small></td>
       <td style="text-align:right"><small>${Number(s.lots).toLocaleString()}건<br>${Number(s.kg).toLocaleString()}kg</small></td></tr>`}).join("");
   p.insertAdjacentHTML("beforeend",`<p class="note">1인 예산 ${b.budget?Number(b.budget).toLocaleString()+"원 (VAT "+esc(b.vat)+")":"미확인"}${b.budget_ex_vat?` · 공급가액 ${Number(b.budget_ex_vat).toLocaleString()}원 → 회사 기준 구매비용 한도 <b>${Number(b.cap).toLocaleString()}원</b> (관리비 10%·이윤 5%를 붙여도 공급가액 안)`:""}</p>
-    <div style="overflow-x:auto"><table class="ftbl"><thead><tr><th>품목</th><th>kg당 경락가<br><small>거래량 가중 중간</small></th><th>흔한 포장</th><th>선물 기준 원물가<br><small>상위 10% × 중량</small></th><th>남는 돈<br><small>한도 − 원물 − 택배</small></th><th>주 산지</th><th>거래</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="note">경락가 = 도매시장 낙찰가(중도매인이 사는 값)예요. 등급 칸이 없어 값 폭이 커서 선물용(큰 과·상품 등급)은 kg당 상위 10% 값으로 봤어요. '남는 돈'은 선물 포장·선별·중도매 마진에 쓸 수 있는 돈 — 매입가는 견적으로 확정해 주세요. 출처: ${esc(b.source||"")}</p>`);return p}
+    <div class="fmargin" style="display:flex;gap:8px;align-items:center;margin:6px 0 8px"><label><b>중도매 마진</b> <input type="number" class="fm" min="0" max="50" step="1" value="${m0}" style="width:64px;text-align:right"> %</label>
+      <small class="note" style="margin:0">경락가에 더해 중도매인에게 살 때의 예상 — 견적 전 가정값 (공개 사례: 사과 경락 97,129원 → 중도매 판매 104,060원, +7.1%)</small></div>
+    <div style="overflow-x:auto"><table class="ftbl"><thead><tr><th>품목</th><th>kg당 경락가<br><small>거래량 가중 중간</small></th><th>흔한 포장</th><th>선물 기준 원물가<br><small>상위 10% × 중량</small></th><th>중도매 매입 예상<br><small>원물가 × (1+마진)</small></th><th>남는 돈<br><small>한도 − 매입 − 택배</small></th><th>주 산지</th><th>거래</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="note">경락가 = 도매시장 낙찰가(중도매인이 사는 값). 등급 칸이 없어 선물용(큰 과·상품 등급)은 kg당 상위 10% 값으로 봤어요. '남는 돈'은 선물 포장·선별에 쓸 수 있는 돈이고, 매입가는 견적으로 확정해 주세요. 출처: ${esc(b.source||"")}</p>`);
+  const fm=p.querySelector(".fm");
+  const recalc=()=>{const m=Math.max(0,Math.min(50,+fm.value||0))/100;try{localStorage.setItem("b2b_farm_margin",String(Math.round(m*100)))}catch(e){}
+    p.querySelectorAll("tr[data-i]").forEach(tr=>{const g=(b.rows[+tr.dataset.i]||{}).gift||{};if(!g.raw_hi)return;const buy=Math.round(g.raw_hi*(1+m));
+      tr.querySelector(".fbuy").innerHTML=w_(buy);
+      if(b.cap){const room=b.cap-buy-(b.parcel||3500);tr.querySelector(".froom").innerHTML=`<b style="color:${room>=0?"var(--ok,#1a7f37)":"var(--bad,#b42318)"}">${room>=0?"+":""}${room.toLocaleString()}원</b>`}
+      else tr.querySelector(".froom").textContent="—"})};
+  fm.addEventListener("input",recalc);recalc();
+  p.append(farmRfqBox(b,()=>Math.max(0,Math.min(50,+fm.value||0))/100,p));return p}
+// 2026-11-30 중도매인(가락 청과 점포) 고르기 → 견적 요청서
+function farmRfqBox(b,margin,host){const d=document.createElement("div");d.className="frfq";d.style.cssText="margin-top:12px;border-top:1px dashed #dde3ea;padding-top:10px";
+  const its=(b.rows||[]).filter(r=>r.summary);
+  d.innerHTML=`<div class="fsub">중도매인 고르고 견적 요청서 만들기</div>
+    <div class="note" style="margin:4px 0">① 품목 <small>(중량은 바꿔도 돼요)</small></div>
+    <div class="fitems" style="display:flex;flex-wrap:wrap;gap:6px 14px">${its.map((r,i)=>`<label style="white-space:nowrap"><input type="checkbox" class="fit" data-i="${i}" ${(r.gift||{}).fit!==false&&i<4?"checked":""}> ${esc(r.item)} <input type="number" class="fkg" data-i="${i}" value="${(r.gift||{}).kg||""}" min="0" step="0.5" style="width:56px"> kg</label>`).join("")}</div>
+    <div class="note" style="margin:8px 0 4px">② 중도매인·청과 점포 <small>(가락몰 시설정보 공공데이터 — 중도매인 허가 여부는 전화로 확인)</small></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="search" class="fq" placeholder="상호·품목 찾기" style="width:180px">
+      <select class="fkind"><option value="과일류">과일류</option><option value="청과부류">청과부류</option><option value="">전체</option></select>
+      <button type="button" class="chip faddbtn">+ 점포 직접 추가</button><span class="fsel note" style="margin:0"></span></div>
+    <form class="fadd" hidden style="display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:6px;margin:6px 0">
+      <input name="name" placeholder="상호 *" required><input name="phone" placeholder="전화"><input name="email" placeholder="이메일"><input name="contact" placeholder="담당자">
+      <input name="license_no" placeholder="중도매인 번호"><input name="place" placeholder="점포 위치"><input name="items" placeholder="주 취급 품목"><button type="submit" class="chip">추가</button></form>
+    <div class="fshops" style="max-height:260px;overflow:auto;border:1px solid #eef1f4;border-radius:8px;margin-top:6px"></div>
+    <label style="display:block;margin:8px 0"><input type="checkbox" class="ftgt"> 요청서에 희망 단가(중도매 매입 예상) 적기 <small class="note" style="margin:0">— 기본은 적지 않음 (먼저 견적을 받는 쪽이 유리)</small></label>
+    <button type="button" class="chip fgo" style="font-weight:700">견적 요청서 만들기</button>`;
+  const chosen=new Set(),box=d.querySelector(".fshops"),sel=d.querySelector(".fsel");
+  const paint=rows=>{box.innerHTML=rows.length?rows.slice(0,60).map(r=>`<label style="display:flex;gap:8px;padding:6px 8px;border-bottom:1px solid #f2f4f6;align-items:flex-start">
+      <input type="checkbox" class="fsh" value="${esc(r.id)}" ${chosen.has(r.id)?"checked":""}><span><b>${esc(r.name)}</b> <small>${esc(r.kind||"")}${r.origin==="manual"?" · 직접 추가":""}${r.license_no?" · 중도매인 "+esc(r.license_no):""}</small><br>
+      <small>${r.phone?esc(r.phone):'<span style="color:var(--hold)">전화 확인 필요</span>'}${r.email?" · "+esc(r.email):""} · ${esc((r.places||[])[0]||"")}${r.items?" · "+esc(r.items):""}</small></span></label>`).join("")
+      +(rows.length>60?`<p class="note" style="padding:6px 8px">${rows.length-60}곳 더 있어요 — 찾기로 좁혀 주세요.</p>`:""):`<p class="note" style="padding:8px">맞는 점포가 없어요.</p>`;
+    box.querySelectorAll(".fsh").forEach(c=>c.onchange=()=>{c.checked?chosen.add(c.value):chosen.delete(c.value);sel.textContent=chosen.size?`${chosen.size}곳 고름`:""})};
+  const load=async()=>{const q=d.querySelector(".fq").value.trim(),k=d.querySelector(".fkind").value;
+    try{const r=await fetch(`/admin/b2b/api/wholesalers?q=${encodeURIComponent(q)}&kind=${encodeURIComponent(k)}`);const j=await r.json();paint(j.rows||[])}catch(e){box.innerHTML=`<p class="note">목록을 못 불러왔어요.</p>`}};
+  let t=null;d.querySelector(".fq").oninput=()=>{clearTimeout(t);t=setTimeout(load,250)};d.querySelector(".fkind").onchange=load;
+  const fa=d.querySelector(".fadd");d.querySelector(".faddbtn").onclick=()=>{fa.hidden=!fa.hidden;if(!fa.hidden)fa.style.display="grid"};
+  fa.onsubmit=async e=>{e.preventDefault();const body=Object.fromEntries(new FormData(fa));body.kind="과일류";
+    const r=await fetch("/admin/b2b/api/wholesalers",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const j=await r.json();if(!r.ok){alert(j.detail||"추가 실패");return}chosen.add(j.id);fa.reset();fa.hidden=true;d.querySelector(".fq").value=j.name;d.querySelector(".fkind").value="";sel.textContent=`${chosen.size}곳 고름`;load()};
+  d.querySelector(".fgo").onclick=async e=>{const items=[...d.querySelectorAll(".fit:checked")].map(c=>{const r=its[+c.dataset.i],g=r.gift||{},kg=+d.querySelector(`.fkg[data-i="${c.dataset.i}"]`).value||null;
+      const per=g.raw_hi&&g.kg?g.raw_hi/g.kg:null;return {item:r.item,kg,target:per&&kg?Math.round(per*kg*(1+margin())):null}});
+    if(!chosen.size||!items.length){alert("품목과 중도매인(점포)을 하나 이상 골라 주세요.");return}
+    e.target.disabled=true;try{await blocksFrom(await fetch("/admin/b2b/api/farm-rfq",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({workspace_id:wid,shops:[...chosen],items,show_target:d.querySelector(".ftgt").checked})}),null,host)}finally{e.target.disabled=false}};
+  load();return d}
+function farmRfqPanel(b){const p=panel(b.title||"견적 요청서",b.status||"");
+  p.insertAdjacentHTML("beforeend",`<pre class="frfqtxt" style="white-space:pre-wrap;font:13px/1.6 inherit;background:#fafbfc;border:1px solid #eef1f4;border-radius:8px;padding:12px;max-height:420px;overflow:auto">${esc(b.text)}</pre>
+    <div style="display:flex;gap:6px;margin-top:6px"><button type="button" class="chip fcopy">복사</button><button type="button" class="chip fdl">내려받기 (.txt)</button>
+    <span class="note" style="margin:0">회신 기한 ${esc(b.reply_by||"")} · 보내기 전에 [확인 필요] 칸을 채워 주세요.</span></div>`);
+  p.querySelector(".fcopy").onclick=async e=>{try{await navigator.clipboard.writeText(b.text);e.target.textContent="복사됨"}catch(_){alert("복사하지 못했어요 — 글을 직접 선택해 복사해 주세요.")}};
+  p.querySelector(".fdl").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([b.text],{type:"text/plain;charset=utf-8"}));
+    a.download=`견적요청서_${(b.shop&&b.shop.name||"중도매인").replace(/[\\/:*?"<>|]/g,"_")}.txt`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};return p}
 // 2026-11-29 (GPT 검토) 공고 조건 세 칸 — 확인된 사항(출처) / 확인 필요 / 유형별 일반 안내(공고 조건 아님)
 function condPanel(b){const p=panel("공고 조건",`확인 ${b.confirmed.length} · 확인 필요 ${b.check.length}${b.docs.total?` · 첨부 ${b.docs.total-b.docs.unread.length}/${b.docs.total} 읽음`:""}`);
   let h=`<div class="fsub">① 공고에서 확인된 사항</div>`;
@@ -577,8 +648,12 @@ function costSheetPanel(b){const s=b.sheet,f=b.facts||{};const p=panel("산출 �
   const BS=["견적","계약","가정","입력","미확인","발주처 산출내역","회사 기준"];
   const AB=s.agency_breakdown||[],UR=s.price_docs_unread||[];
   let pre=UR.length?`<div class="notice warn">발주처 산출내역 문서를 아직 못 읽었어요: <b>${UR.map(esc).join(", ")}</b> — 예정가격 구성(관리비·이윤·배송비)을 모르는 채 계산 중이에요. 위 '첨부 직접 올리기'로 올리면 반영돼요.</div>`:"";
-  if(s.agency_table)pre+=`<details class="fagency" open><summary class="fsub">발주처 산출내역서 — 항목별 예정단가 (상한 · 우리 원가 아님)</summary>${ptTable(s.agency_table,"")}</details>`;
+  if(s.agency_table){const fromX=/\.xlsx?$|산출\s*내역/.test(s.agency_table_src||"");
+    pre+=`<details class="fagency" open><summary class="fsub">${fromX?"발주처 산출내역서 — 항목별 예정단가 (우리 원가 아님)":"제안요청서에서 추출한 행사별 예정단가 (우리 원가 아님)"+(UR.length?" · 별첨 산출내역서와 대조 전":"")}</summary>${ptTable(s.agency_table,"")}</details>`}
   if(AB.length)pre+=`<details class="fagency"><summary class="fsub">발주처 산출내역서 ${AB.length}줄 — 예정가격을 정한 근거 (우리 원가 아님 · 참고)</summary><table class="ftbl"><thead><tr><th>항목</th><th class=num>금액</th><th class=num>비율</th><th>원문 줄</th></tr></thead><tbody>${AB.map(r=>`<tr><td>${esc(r.label)}</td><td class=num>${r.amount!=null?Number(r.amount).toLocaleString()+"원":"—"}</td><td class=num>${r.rate!=null?(r.rate*100).toFixed(1)+"%":""}</td><td><small>${esc(r.line||"")}</small></td></tr>`).join("")}</tbody></table></details>`;
+  const MP=b.max_product!=null?{amount:b.max_product,unreflected:[]}:b.max_product_tmp;
+  if(MP)pre+=`<div class="${MP.amount>0?"notice":"fwarn"}" style="margin:6px 0 10px"><div style="font-size:15px"><b>상품 매입 가능 상한 ${w_(Math.max(MP.amount,0))}/개</b> <small>(VAT 별도${b.max_product!=null?"":" · 임시 계산"})</small></div>
+    <small>예정 단가 ${w_(b.ceiling_ex_vat)} ÷ (1+관리비 ${(s.admin_rate*100).toFixed(0)}%) ÷ (1+이윤 ${(s.profit_rate*100).toFixed(0)}%)${MP.known_others!=null?` − 아는 다른 비용 ${w_(MP.known_others)}`:""}${(MP.unreflected||[]).length?` · <b style="color:var(--hold)">미반영 비용</b>: ${MP.unreflected.map(esc).join(", ")} — 채우면 상한이 더 낮아져요`:" · 다른 비용 모두 반영"}</small></div>`;
   let h=pre+`<p class="note">예정(추정) 단가 <b>${w_(b.ceiling_ex_vat)}</b> (VAT 별도${b.ceiling_in_vat?` · 포함 ${w_(b.ceiling_in_vat)}`:""}) · 추정 수량 <b>${s.quantity?Number(s.quantity).toLocaleString()+"개":"—"}</b>${f.order_way?` · ${esc(f.order_way)}`:""}</p>
   <div style="overflow-x:auto"><table class="cst"><thead><tr><th>항목</th><th class=num>금액 (원)</th><th>근거</th><th>메모</th><th></th></tr></thead><tbody>
   ${s.lines.map((ln,i)=>`<tr class="${ln.amount==null?"miss":""}"><td>${esc(ln.label)}</td><td class=num><input class="ca" data-i="${i}" inputmode="numeric" value="${ln.amount??""}" placeholder="미확인" aria-label="${esc(ln.label)} 금액"></td>
@@ -591,13 +666,13 @@ function costSheetPanel(b){const s=b.sheet,f=b.facts||{};const p=panel("산출 �
   </tbody></table></div>
   <div class="fsub" style="margin-top:10px">상담원·물류 (회사 기준 · VAT 별도)</div>
   <div class="cgrid csd">
-   <label>상담원 수 (명)<input class="cs" data-g="staff" data-k="count" inputmode="numeric" value="${(s.staff||{}).count||""}" placeholder="0"></label>
-   <label>투입 일수 (일)<input class="cs" data-g="staff" data-k="days" inputmode="numeric" value="${(s.staff||{}).days??""}" placeholder="예: 20"></label>
+   <label>상담원 수 (명)<input class="cs" data-g="staff" data-k="count" inputmode="numeric" value="${(s.staff||{}).count||""}" placeholder="미확인"></label>
+   <label>투입 일수 (일)<input class="cs" data-g="staff" data-k="days" inputmode="numeric" value="${(s.staff||{}).days??""}" placeholder="${(s.staff||{}).count?"미확인 — 넣어 주세요":"예: 20"}"></label>
    <label>1인 1일 인건비 (원)<input class="cs" data-g="staff" data-k="daily" inputmode="numeric" value="${(s.staff||{}).daily??100000}"></label>
    <label>배송 방식<select class="cs" data-g="delivery" data-k="mode"><option value="office"${(s.delivery||{}).mode!=="each"?" selected":""}>사무실 한 곳 (발주처 지정 장소)</option><option value="each"${(s.delivery||{}).mode==="each"?" selected":""}>사람마다 택배</option></select></label>
-   <label>사무실 배송 횟수 (회)<input class="cs" data-g="delivery" data-k="trips" inputmode="numeric" value="${(s.delivery||{}).trips??""}" placeholder="분할 발주 횟수"></label>
-   <label>사무실 1회 물류비 (원)<input class="cs" data-g="delivery" data-k="office_fee" inputmode="numeric" value="${(s.delivery||{}).office_fee??100000}"></label>
-   <label>택배 1건 (원)<input class="cs" data-g="delivery" data-k="parcel" inputmode="numeric" value="${(s.delivery||{}).parcel??3500}"></label></div>
+   <label class="dv-office"${(s.delivery||{}).mode==="each"?" hidden":""}>사무실 배송 횟수 (회)<input class="cs" data-g="delivery" data-k="trips" inputmode="numeric" value="${(s.delivery||{}).trips??""}" placeholder="분할 발주 횟수"></label>
+   <label class="dv-office"${(s.delivery||{}).mode==="each"?" hidden":""}>사무실 1회 물류비 (원)<input class="cs" data-g="delivery" data-k="office_fee" inputmode="numeric" value="${(s.delivery||{}).office_fee??100000}"></label>
+   <label class="dv-each"${(s.delivery||{}).mode!=="each"?" hidden":""}>택배 1건 (원)<input class="cs" data-g="delivery" data-k="parcel" inputmode="numeric" value="${(s.delivery||{}).parcel??3500}"></label></div>
   ${(b.calc_notes||[]).length?`<p class="note">${b.calc_notes.map(esc).join(" · ")}${(s.delivery||{}).why&&!b.calc_notes.join(" ").includes("입찰 리스크")?` — ${esc(s.delivery.why)}`:""}</p>`:""}
   <div class="cgrid"><label>투찰 단가 (VAT 별도)<input class="cx" data-k="bid_unit" inputmode="numeric" value="${s.bid_unit??""}" placeholder="${b.bid_unit??"산출 단가"}"></label>
    <label>실제 쓰는 관리비/개 (선택)<input class="cx" data-k="real_overhead" inputmode="numeric" value="${s.real_overhead??""}" placeholder="0"></label>
@@ -680,7 +755,7 @@ function render(b){
   if(b.type==="bid_card"){const p=panel(b.title);p.insertAdjacentHTML("beforeend",keyFacts(b)+`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="v v-${esc(b.verification)}">${esc(b.verification_label)}</span><span class=tag>${esc(b.bid_type)}</span></div>
     <div class=q>${esc(b.agency||"기관 미상")} · 출처 ${esc(b.source)}${b.url?` · <a href="${esc(b.url)}" target="_blank" rel="noopener">원문</a>`:""}</div>`);return p}
   if(b.type==="checkpoints"){const p=panel(`${b.bid_type} 점검 포인트`,`요구 기업 유형 ${b.company_type}`);p.insertAdjacentHTML("beforeend",`<div class="cp"><div><h4>요구사항</h4><ul>${b.requirements.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>
-    <div><h4>제안 포인트</h4><ul>${b.strategies.map(x=>`<li>${esc(x)}</li>`).join("")||"<li>-</li>"}</ul></div><div><h4>리스크</h4><ul>${b.risks.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div></div><div class="q" style="margin-top:8px">${esc(b.basis)}</div>`);return p}
+    <div><h4>제안 포인트</h4><ul>${b.strategies.map(x=>`<li>${esc(x)}</li>`).join("")||"<li>-</li>"}</ul></div><div><h4>리스크</h4><ul>${b.risks.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div></div>${lexBox(b.lexicon)}<div class="q" style="margin-top:8px">${esc(b.basis)}</div>`);return p}
   if(b.type==="trends"){const p=panel("입찰 트렌드",`집계 ${b.total}건`+(b.excluded.legacy?` · 미검증 기존 데이터 ${b.excluded.legacy}건 제외`:""));
     p.append(periodBar(b));
     const hb=(t,rows)=>{const m=Math.max(1,...rows.map(r=>r.count));return `<div><h4>${esc(t)}</h4>${rows.map(r=>`<div class="hb"><span>${esc(r.label)}</span><div class="track"><i style="width:${r.count/m*100}%"></i></div><span class="n">${r.count}건${r.pct!=null?" · "+r.pct+"%":""}</span></div>`).join("")}</div>`};
@@ -713,10 +788,30 @@ function render(b){
   if(b.type==="feasibility")return feasPanel(b);
   if(b.type==="conditions")return condPanel(b);
   if(b.type==="vendors")return vendorPanel(b);
+  if(b.type==="gift_keywords"){const p=panel("기념품 키워드 사전",`상품군 ${b.rows.length}개${b.occasion?" · 시기 "+b.occasion:" · 최근 8주 기준"}`);
+    const n=v=>v==null?"—":Number(v).toFixed(0);
+    p.insertAdjacentHTML("beforeend",`<p class="note">이번에 쓸 검색어: <b>${b.queries.map(esc).join(" · ")}</b></p><div style="overflow-x:auto"><table class="ftbl"><thead><tr><th>상품군</th><th>키워드 (점수 순)</th><th>수요 갱신</th></tr></thead><tbody>${
+      b.rows.map(r=>{const subs={};r.items.forEach((it,i)=>{(subs[it.sub||""]=subs[it.sub||""]||[]).push([it,i])});
+        return `<tr><td style="white-space:nowrap"><b>${esc(r.group)}</b></td><td>${Object.entries(subs).map(([sb,its])=>`<div style="margin:2px 0">${sb?`<small style="color:var(--hold);margin-right:6px">${esc(sb)}</small>`:""}${its.map(([it,i])=>`<span style="display:inline-block;margin:2px 8px 2px 0;${i===0?"font-weight:700":""}" title="같은 뜻: ${esc((it.syn||[]).join(", "))}">${esc(it.kw)}${it.custom?"<sup>추가</sup>":""} <small style="color:var(--ink2)">${n(it.demand)}${it.adopted?` · 채택 ${it.adopted}`:""}</small></span>`).join("")}</div>`).join("")}</td><td><small>${esc(r.updated||"아직")}</small></td></tr>`}).join("")}</tbody></table></div>
+      ${b.modifiers?`<p class="note">꾸밈말 (품목이 아닌 말 — 검색·후보 표시용): ${Object.entries(b.modifiers).map(([k,v])=>`<b>${esc(k)}</b> ${v.slice(0,6).map(esc).join("·")}${v.length>6?" 외 "+(v.length-6):""}`).join(" / ")}</p>`:""}
+      <p class="note">숫자 = 네이버 데이터랩 쇼핑 클릭 추이 (상품군 안에서만 견주는 상대값${b.occasion?`, 지난해 ${esc(b.occasion)} 전 4주`:", 최근 8주"}) · 채택 = 제안서에 넣은 횟수 · 제외어 ${b.exclude.length}개</p>`);return p}
+  if(b.type==="giftshops"){const p=panel("기업 기념품·판촉물·굿즈 몰",b.rows.length+"곳 · 공개 사업자 정보");
+    const NA='<span style="color:var(--hold)">확인 필요</span>';
+    p.insertAdjacentHTML("beforeend",`<div style="overflow-x:auto"><table class="ftbl"><thead><tr><th>몰</th><th>분야</th><th>전화</th><th>이메일·견적</th><th>상품 모으기</th></tr></thead><tbody>${b.rows.map(r=>`<tr>
+      <td style="white-space:nowrap"><b><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a></b>${r.company?`<br><small>${esc(r.company)}${r.biz_no?" · "+esc(r.biz_no):""}</small>`:""}</td>
+      <td><small>${esc(r.kind||"")}</small></td><td style="white-space:nowrap">${r.phone?esc(r.phone):NA}</td>
+      <td><small>${r.email?`<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>`:NA}${r.quote_url?`<br><a href="${esc(r.quote_url)}" target="_blank" rel="noopener">견적 신청 ↗</a>`:""}</small></td>
+      <td><small>${esc(r.collect)}</small></td></tr>`).join("")}</tbody></table></div>`);return p}
+  if(b.type==="gift_items"){const p=panel("모은 기념품몰 상품",`${b.total}개 · 공개 판매가 (견적 아님)`);
+    p.insertAdjacentHTML("beforeend",`<div style="overflow-x:auto;max-height:420px"><table class="ftbl"><thead><tr><th>상품</th><th>몰</th><th class=num>판매가</th><th>조건</th></tr></thead><tbody>${b.rows.map(r=>`<tr>
+      <td>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a>`:esc(r.name)}</td><td style="white-space:nowrap">${esc(r.shop)}</td>
+      <td class=num style="white-space:nowrap">${r.price!=null?Number(r.price).toLocaleString()+"원":"—"}</td><td><small>${esc((r.notes||[]).join(" · "))}</small></td></tr>`).join("")}</tbody></table></div>
+      <p class="note">가격은 몰의 공개 판매가예요 — 수량 할인·로고 인쇄·배송비는 견적으로 확인해 주세요. 상품을 고르려면 '공급사·상품 추천해줘'.</p>`);return p}
   if(b.type==="farm_price")return farmPricePanel(b);
+  if(b.type==="farm_rfq")return farmRfqPanel(b);
   if(b.type==="rfq"){const p=panel("견적 요청 초안",b.drafts.length+"건 · 미발송");b.drafts.forEach(d=>{
-    const txt=`${d.body}\n${d.common.map((q,i)=>`${i+1}. ${q}`).join("\n")}\n\n${d.items.map(i=>`■ ${i.name} (${i.option||"옵션 미확인"})\n${i.questions.map(q=>"- "+q).join("\n")}`).join("\n\n")}`;
-    const det=document.createElement("details");det.innerHTML=`<summary><b>${esc(d.supplier)}</b> · 후보 ${d.items.length}개</summary><button class="copy" type="button">복사</button><pre>${esc(txt)}</pre>`;
+    const txt=d.text||`${d.body}\n${d.common.map((q,i)=>`${i+1}. ${q}`).join("\n")}\n\n${d.items.map(i=>`■ ${i.name} (${i.option||"옵션 미확인"})\n${i.questions.map(q=>"- "+q).join("\n")}`).join("\n\n")}`;
+    const det=document.createElement("details");det.innerHTML=`<summary><b>${esc(d.supplier)}</b> · 후보 ${d.items.length}개${(d.contact||[]).length?` · <small>${esc(d.contact.join(" "))}</small>`:""}</summary><button class="copy" type="button">복사</button><pre>${esc(txt)}</pre>`;
     det.querySelector(".copy").onclick=e=>{navigator.clipboard?.writeText(txt);e.target.textContent="복사됨"};p.append(det)});return p}
   if(b.type==="docs"&&b.items.some(i=>i.mode))return propFiles(b);
   if(b.type==="art")return artPanel(b);
@@ -902,7 +997,8 @@ function keepRestore(){let k=null;
   const first=main.querySelector(":scope>.turn");
   k.turns.forEach(x=>{const turn=document.createElement("div");turn.className="turn";
     turn.innerHTML=`<div class="prompt"><div class="who">나</div><div class="t">${esc(x.p)}</div></div><div class="res"></div>`;
-    const res=turn.querySelector(".res");x.b.forEach(b=>{try{res.append(rb(b))}catch(e){}});main.insertBefore(turn,first)});
+    const res=turn.querySelector(".res");let prev="";
+    x.b.forEach(b=>{const key=(b.type==="text"||b.type==="actions")?JSON.stringify(b):"";if(key&&key===prev)return;prev=key;try{res.append(rb(b))}catch(e){}});main.insertBefore(turn,first)});
   const last=main.querySelector(":scope>.turn:last-of-type");if(last)last.scrollIntoView({block:"start"})}
 keepRestore();
 addEventListener("pagehide",keepSave);

@@ -1305,6 +1305,7 @@ def brandconnect_issued(keyword: str | None = Query(None, max_length=40)):
 
 class _RefreshIn(BaseModel):
     keyword: str = Field(..., min_length=1, max_length=40)
+    category: str | None = Field(None, max_length=20)     # 상품 찾기의 카테고리 (2026-11-30) — 읽은 키워드를 그 카테고리로 기록
 
 
 @router.post("/admin/api/brandconnect/issued/refresh", dependencies=[api])
@@ -1314,17 +1315,48 @@ def brandconnect_issued_refresh(body: _RefreshIn):
     from app.services.affiliate import connect_registry as reg
 
     res = bf.refresh_keyword(body.keyword)
+    if res.get("ok") and body.category:
+        bf.remember_category(body.keyword.strip(), body.category)
     have = {(r.get("쇼핑커넥트 링크") or "").strip() for r in reg.rows()}
     return {"refresh": res, **bf.issued_links(have, body.keyword)}
 
 
 @router.get("/admin/api/brandconnect/find", dependencies=[api])
 def brandconnect_find(keyword: str = Query(..., min_length=1, max_length=40), n: int = Query(5, ge=1, le=10),
-                      exclude_health: bool = True):
-    """브랜드커넥트 상품 후보 — 키워드 관련성 → 리뷰 수 → 평점 → 수수료율 순 (판매량 자료 없음)."""
+                      exclude_health: bool = True, category: str = Query("식품", max_length=20)):
+    """브랜드커넥트 상품 후보 — 키워드 관련성 → 리뷰 수 → 평점 → 수수료율 순 (판매량 자료 없음).
+    category (2026-11-30): 식품·생활잡화·리빙·주방·가전·디지털·레포츠·전체."""
     from app.services.affiliate import brandconnect_finder as bf
 
-    return bf.find(keyword, n, exclude_health=exclude_health)
+    return bf.find(keyword, n, exclude_health=exclude_health, category=category)
+
+
+@router.get("/admin/api/brandconnect/keywords", dependencies=[api])
+def brandconnect_keywords(category: str = Query("식품", max_length=20)):
+    """카테고리의 수집된 키워드와 아직 안 모은 후보 키워드 (2026-11-30)."""
+    from app.services.affiliate import brandconnect_finder as bf
+
+    return bf.keywords(category)
+
+
+class _BcCollectIn(BaseModel):
+    category: str = Field(..., min_length=1, max_length=20)
+    keywords: list[str] = Field(..., min_length=1, max_length=15)
+
+
+@router.post("/admin/api/brandconnect/collect", dependencies=[api])
+def brandconnect_collect(body: _BcCollectIn):
+    """카테고리 키워드를 브랜드커넥트에서 차례로 읽기 시작 (읽기 전용 · 링크 발급 안 함, 2026-11-30)."""
+    from app.services.affiliate import brandconnect_finder as bf
+
+    return bf.start_collect(body.keywords, body.category)
+
+
+@router.get("/admin/api/brandconnect/collect", dependencies=[api])
+def brandconnect_collect_status():
+    from app.services.affiliate import brandconnect_finder as bf
+
+    return bf.collect_status()
 
 
 @router.post("/admin/api/connect/queue-trends", dependencies=[api])
@@ -2919,6 +2951,68 @@ class PackVendorIn(BaseModel):
     biz_no: str = ""
     memo: str = ""
     source: str = ""
+
+
+class WholesalerIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+    kind: str = Field("과일류", max_length=20)
+    phone: str = Field("", max_length=30)
+    email: str = Field("", max_length=80)
+    contact: str = Field("", max_length=30)
+    license_no: str = Field("", max_length=30)
+    place: str = Field("", max_length=160)
+    items: str = Field("", max_length=80)
+    memo: str = Field("", max_length=160)
+
+
+@router.get("/admin/b2b/api/wholesalers", dependencies=[api])
+def b2b_wholesalers(q: str = "", kind: str = ""):
+    """2026-11-30 중도매인·청과 점포 (가락몰 시설정보 공공데이터 + 직접 더한 곳)."""
+    from app.admin.b2b import wholesalers
+
+    return {"rows": wholesalers.shops(q[:40], kind[:20]), **wholesalers.meta()}
+
+
+@router.post("/admin/b2b/api/wholesalers", dependencies=[api])
+def b2b_wholesalers_add(body: WholesalerIn):
+    from app.admin.b2b import wholesalers
+
+    try:
+        return wholesalers.add(body.model_dump())
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.delete("/admin/b2b/api/wholesalers/{sid}", dependencies=[api])
+def b2b_wholesalers_remove(sid: str):
+    from app.admin.b2b import wholesalers
+
+    if not wholesalers.remove(sid):
+        raise HTTPException(404, "직접 더한 점포만 뺄 수 있어요")
+    return {"ok": True}
+
+
+class FarmItemIn(BaseModel):
+    item: str = Field(..., max_length=40)
+    kg: float | None = Field(None, ge=0, le=100)
+    note: str = Field("", max_length=80)
+    target: int | None = Field(None, ge=0, le=10_000_000)
+
+
+class FarmRfqIn(BaseModel):
+    workspace_id: str | None = Field(None, max_length=40)
+    shops: list[str] = Field(default_factory=list, max_length=10)
+    items: list[FarmItemIn] = Field(default_factory=list, max_length=12)
+    show_target: bool = False
+
+
+@router.post("/admin/b2b/api/farm-rfq", dependencies=[api])
+def b2b_farm_rfq(body: FarmRfqIn):
+    """2026-11-30 고른 중도매인에게 보낼 과일 선물세트 견적 요청서 (발송하지 않음)."""
+    con = console()
+    w = con.workspace(body.workspace_id)
+    blocks = con.farm_rfq(w.id, body.shops, [x.model_dump() for x in body.items], body.show_target)
+    return con._out(w, "farm_rfq", blocks)
 
 
 @router.get("/admin/b2b/api/pack-vendors", dependencies=[api])

@@ -21,6 +21,9 @@ INCLUSION_KEYS = [
     (r"스티커|CI|로고", "sticker", "로고 스티커 제작·부착"),
     (r"운송|배송|납품|택배", "ship", "운송·납품 (배송비)"),
     (r"폐쇄몰|쇼핑몰\s*구축|몰\s*구축", "mall", "폐쇄몰 구축·운영 (1개당 배분)"),
+    (r"유지\s*보수|라이선스", "maint", "시스템 유지보수·라이선스 (1개당 배분)"),      # 2026-11-30 통합구매 사업예산 포함 비용
+    (r"알림톡|문자|SMS", "msg", "알림톡·문자 발송"),
+    (r"CS|상담|고객\s*센터", "cs", "CS 대응 (상담원 외 비용)"),
 ]
 # 부자재 업체 검색어 (2026-11-29 사용자: '외부 선물포장 업체, 스티커 제작 업체도 검색')
 SEARCH = {"case": ["선물세트 케이스", "선물 상자 제작"], "wrap": ["선물포장 박스", "선물 포장지"], "bag": ["쇼핑백 인쇄 제작", "종이 쇼핑백"],
@@ -44,7 +47,8 @@ def delivery_guess(facts: dict | None) -> dict:
     2026-11-30 (사용자): 분할 발주(한전 천일염처럼 수요 발생 시 발주서로 나눠 발주)는 배송 횟수를 가정하지 않는다 —
     물류비는 '미확인'으로 두고 입찰 리스크로 표시 (1회 ~ 최소 발주 단위로 나눈 횟수의 범위만 보여 준다)."""
     f = facts or {}
-    text = " ".join(str((f.get(k) or {}).get("value") or "") for k in ("inclusions", "delivery_place", "order_way", "price_table"))
+    text = " ".join(str((f.get(k) or {}).get("value") or "") for k in ("inclusions", "delivery_place", "order_way", "price_table",
+                                                                       "delivery_each"))
     if INDIVIDUAL_RE.search(text):
         return {"mode": "each", "trips": None, "office_fee": OFFICE_FEE, "parcel": PARCEL_FEE, "why": "공고에 개별 배송 말이 있어요"}
     order = str((f.get("order_way") or {}).get("value") or "")
@@ -67,7 +71,8 @@ def _apply_staff_delivery(s: dict, q: int | None) -> list[str]:
     if n:
         total = n * (d or 0) * daily
         amt = round(total / q) if q and d else None
-        note = f"상담원 {n}명 × {d or '?'}일 × {daily:,}원 = {total:,}원" + (f" ÷ {q:,}개" if q else " (수량을 넣으면 1개당으로 나눠요)")
+        note = (f"상담원 {n}명 × {d}일 × {daily:,}원 = {total:,}원" + (f" ÷ {q:,}개" if q else " (수량을 넣으면 1개당으로 나눠요)")
+                if d else f"상담원 {n}명 — 투입 일수 미확인 (넣으면 1개당으로 나눠요)")
         line = {"key": "staff", "label": "상담원 인건비 (1개당 배분)", "amount": amt, "basis": "회사 기준" if amt is not None else "미확인",
                 "note": note, "search": []}
         if "staff" in have:
@@ -134,9 +139,11 @@ def template(facts: dict | None, product: dict | None = None) -> dict:
             qty = qty or max([r["qty"] for r in pt["rows"] if r.get("unit") == ceiling and r.get("qty")] or [0]) or None
     # 관리비·이윤은 회사 기준. 발주처 산출내역서의 비율은 참고로만 보여 준다 (agency_breakdown)
     return {"lines": lines, "admin_rate": DEFAULT_ADMIN, "profit_rate": DEFAULT_PROFIT, "rates_basis": RATES_BASIS,
-            "staff": {"count": 0, "days": None, "daily": STAFF_DAILY}, "delivery": delivery_guess(f),
+            "staff": {"count": v("staff_required") or 0, "days": None, "daily": STAFF_DAILY,
+                      "why": f"공고: 상담원 {v('staff_required')}명 이상 — 투입 일수는 확인 필요" if v("staff_required") else None},
+            "delivery": delivery_guess(f),
             "agency_breakdown": v("price_breakdown") or [], "price_docs_unread": v("price_docs_unread") or [],
-            "agency_table": v("price_table"),
+            "agency_table": v("price_table"), "agency_table_src": (f.get("price_table") or {}).get("source"),
             "bid_unit": None, "real_overhead": None, "quantity": qty,
             "ceiling_unit": ceiling, "ceiling_vat": ceiling_vat,
             "est_price": v("est_price"), "budget": v("budget"), "budget_vat": v("budget_vat")}
@@ -149,6 +156,12 @@ def merge(saved: dict | None, fresh: dict) -> dict:
     out = {**fresh, **{k: saved[k] for k in ("admin_rate", "profit_rate", "rates_basis", "bid_unit", "real_overhead", "staff", "delivery")
                        if k in saved}}
     old_dv = saved.get("delivery") or {}
+    # 2026-11-30 (GPT 검토): 공고는 개별 배송인데 예전 판단('사무실 한 곳')이 저장돼 남던 문제 — 자동 판단값이면 새로 읽은 쪽으로
+    if fresh.get("delivery", {}).get("mode") == "each" and old_dv.get("mode") != "each" and \
+            str(old_dv.get("why") or "").startswith("발주처 지정 장소") and old_dv.get("trips") in (None, 1):
+        out["delivery"] = fresh["delivery"]
+    if (fresh.get("staff") or {}).get("count") and not (saved.get("staff") or {}).get("count"):
+        out["staff"] = fresh["staff"]                     # 공고의 상담원 수 (저장본이 0명이면)
     if fresh.get("delivery", {}).get("split") and not old_dv.get("split") and old_dv.get("trips") in (None, 1) and \
             str(old_dv.get("why") or "").startswith("발주처 지정 장소"):
         out["delivery"] = fresh["delivery"]               # 11-29 판에서 '1회'로 가정해 저장된 것 — 분할 발주는 미확인(리스크)로
@@ -215,6 +228,11 @@ def clean(sheet: dict) -> dict:
 def compute(sheet: dict) -> dict:
     """산출 — 빈 금액이 있으면 status '산출 불가' (그래도 아는 만큼 합계와 '최대 매입가'는 보여 준다)."""
     s = clean(sheet)
+    dv = s.get("delivery") or {}
+    if dv.get("mode") == "each" and not re.search(r"개별|사람|택배", str(dv.get("why") or "")):
+        dv["why"] = "사람마다 택배로 계산"                   # 배송 방식을 바꾸면 설명도 같이 (GPT 검토 11-30)
+    elif dv.get("mode") == "office" and re.search(r"개별|사람마다", str(dv.get("why") or "")):
+        dv["why"] = "사무실 한 곳으로 계산 (직접 고름 — 공고는 개별 배송)"
     calc_notes = _apply_staff_delivery(s, s.get("quantity"))
     lines = s["lines"]
     missing = [ln["label"] for ln in lines if ln["amount"] is None]
@@ -229,6 +247,9 @@ def compute(sheet: dict) -> dict:
     others_missing = [ln["label"] for ln in lines if ln["key"] != "product" and ln["amount"] is None]
     if ceil_ex and not others_missing:                     # 예정 단가 안에 관리비·이윤을 맞추려면 상품 매입가는 얼마 이하
         out["max_product"] = int(ceil_ex / (1 + ar) / (1 + pr)) - others
+    elif ceil_ex:                                          # 2026-11-30 (GPT 검토) 아는 비용만 빼 둔 임시 상한 + 미반영 비용
+        out["max_product_tmp"] = {"amount": int(ceil_ex / (1 + ar) / (1 + pr)) - others, "unreflected": others_missing,
+                                  "known_others": others}
     risk = s.get("delivery_risk")
     if risk:
         out["risks"] = [f"분할 발주 — 배송 횟수 미정: 물류비 1개당 {risk['lo']:,}원(1회)" + (f" ~ {risk['hi']:,}원({risk['hi_trips']}회)" if risk.get("hi") else "")

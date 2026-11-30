@@ -51,7 +51,10 @@ def test_summary_per_kg_and_gift_room():
     g = W.gift_cost(s, 5.0, 90909)
     assert s["per_kg_hi"] <= s["per_kg_top"]
     assert g["cap"] == int(90909 / 1.155) and g["raw_hi"] == round(s["per_kg_top"] * 5)
-    assert g["room"] == g["cap"] - g["raw_hi"] - 3500 and g["fit"] == (g["room"] >= 0)
+    assert g["buy"] == round(g["raw_hi"] * 1.1) and g["margin"] == 0.10
+    assert g["room"] == g["cap"] - g["buy"] - 3500 and g["fit"] == (g["room"] >= 0)
+    g2 = W.gift_cost(s, 5.0, 90909, margin=0.05)
+    assert g2["buy"] == round(g2["raw_hi"] * 1.05) and g2["room"] > g["room"]
 
 
 def test_shine_muscat_only_variety():
@@ -114,3 +117,70 @@ def test_console_route_words():
         assert rx.search(t), t
     for t in ("배송비 가격 알려줘", "상품 추가: 식품 / 곶감 세트 / 공급사 B농원 / 판매가 45,000", "산출 내역서 보여줘", "제안서 작성해줘", "선물포장 업체 리스트"):
         assert not rx.search(t), t
+
+
+def test_wholesaler_list_add_and_quote(tmp_path, monkeypatch):
+    from datetime import date
+
+    from app.admin.b2b import wholesalers as WS
+
+    monkeypatch.setenv("ADMIN_DATA_DIR", str(tmp_path))
+    rows = WS.shops()
+    assert rows and rows[0]["kind"] == "과일류" and all("봉투" not in r["name"] for r in rows)
+    assert WS.meta()["url"].endswith("15156388/fileData.do")
+    mine = WS.add({"name": "테스트청과", "phone": "02-000-0000", "license_no": "가락-123", "place": "가락시장 청과동 1층"})
+    assert WS.shops()[0]["id"] == mine["id"] and WS.shops(q="테스트")[0]["origin"] == "manual"
+    q = WS.quote_request(mine, [{"item": "사과", "kg": 5.0, "target": 31350}, {"item": "샤인머스캣", "kg": 2.0}],
+                         bid={"title": "공영홈쇼핑 기념품"}, headcount=800, occasions=["설날", "추석"],
+                         deadline="2026-12-07 11:00:00", today=date(2026, 11, 30))
+    t = q["text"]
+    assert "수신: 테스트청과" in t and "02-000-0000" in t and "사과 — 5kg 선물세트" in t and "설날, 추석" in t
+    assert "희망 단가" not in t and q["reply_by"] == "2026-12-04" and "발주가 아닙니다" in t
+    assert "[확인 필요: 우리 회사명]" in t and q["todo"]
+    t2 = WS.quote_request(mine, [{"item": "사과", "kg": 5.0, "target": 31350}], show_target=True, today=date(2026, 11, 30))["text"]
+    assert "희망 단가 31,350원" in t2
+    assert WS.remove(mine["id"]) and not WS.remove("garak-001")
+
+
+def test_farm_rfq_console(tmp_path, monkeypatch):
+    from datetime import date
+
+    from app.admin.b2b.console import Console
+
+    monkeypatch.setenv("ADMIN_DATA_DIR", str(tmp_path))
+    con = Console()
+    w = con.workspace(None)
+    from app.admin.b2b import wholesalers as WS
+
+    sid = WS.shops(kind="과일류")[0]["id"]
+    out = con.farm_rfq(w.id, [sid, "없는-id"], [{"item": "사과", "kg": 5}], today=date(2026, 11, 30))
+    assert out[0]["type"] == "text" and "1통" in out[0]["md"]
+    assert out[1]["type"] == "farm_rfq" and out[1]["shop"]["id"] == sid and "사과" in out[1]["text"]
+    assert con.farm_rfq(w.id, [], [{"item": "사과"}])[0]["type"] == "notice"
+
+
+def test_sourcing_drops_non_gift_and_uses_groups(monkeypatch):
+    from collections import Counter
+    from datetime import date
+
+    monkeypatch.setattr("app.admin.b2b.gift_keywords.adoption", lambda: Counter())     # 다른 테스트의 작업 기록과 무관하게
+
+    from app.admin.b2b import sourcing_chat as S
+    from app.admin.b2b.models import BidRequirement, CategoryNeed, Candidate
+
+    req = BidRequirement(budget_per_person=100000, categories=[CategoryNeed(name=g, count=5) for g in ("신선식품", "가전제품", "기타")])
+    qs = S.group_queries(req)
+    assert "사과 선물세트" in qs and "무선청소기" in qs and len(qs) == 3
+    assert S.group_queries(BidRequirement(categories=[CategoryNeed(name="식품", count=2)])) == []
+    seen = []
+
+    def mk(name, price):
+        return Candidate(candidate_id=name, supplier="쿠팡", name=name, observed_price=price, observed_date=date.today(),
+                         price_kind="public_retail", source="market_search")
+
+    def market(q, r):
+        seen.append(q)
+        return [mk("박문각 2026 운전면허 필기문제집", 10800), mk("캠핑용 장작 국내산 참나무장작", 18900), mk("청송 사과 선물세트 5kg", 55000)]
+
+    pool, notes = S.gather([], None, stored=[], req=req, market_search=market, wholesale_search=lambda q, t: [])
+    assert seen == qs and [c.name for c in pool] == ["청송 사과 선물세트 5kg"] and any("문제집" in n for n in notes)

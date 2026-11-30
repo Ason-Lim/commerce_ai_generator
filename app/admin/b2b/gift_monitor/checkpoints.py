@@ -8,8 +8,6 @@ gift_trend_analyzer 의 generate_ai_analysis()(요구사항·전략·리스크 �
 """
 from __future__ import annotations
 
-import re
-
 from app.admin.b2b.gift_monitor import classify
 
 COMMON_PHYSICAL = {
@@ -88,10 +86,16 @@ def checkpoints(title: str, text: str = "") -> dict:
     if t.startswith("선물세트"):
         req += COMMON_PHYSICAL["requirements"]
         risks += COMMON_PHYSICAL["risks"]
-    qty = re.search(r"(약\s*\d[\d,]*\s*명|\d[\d,]*\s*명|\d[\d,]*\s*세트)", text or "")
+    from app.admin.b2b import gift_lexicon
+
+    lex = gift_lexicon.summary(title, text)
+    # 2026-11-30 ⑤ 규모는 '지급 인원'(명)·'상품 수량'(세트·개)만 — '상담원 2명'·'평가위원 5명'은 규모가 아니다
+    # 용도를 모르는 'n명'('10명 이상 발생')이나 본문 예시 수량('50개, 100개')은 규모로 쓰지 않는다 — 공고명의 수량은 쓴다
+    qs = lex["quantities"].get("지급 인원") or [q for q in gift_lexicon.quantities(title or "") if q["role"] in ("recipients", "goods", "people")]
+    scale = f"{qs[0]['n']:,}{qs[0]['unit']}" if qs else None
     return {
         "bid_type": t, "company_type": classify.company_type(title, text),
-        "qualifications": classify.qualifications(title, text), "scale": qty.group(1) if qty else None,
+        "qualifications": classify.qualifications(title, text), "scale": scale, "lexicon": lex,
         "requirements": req, "strategies": spec.get("strategies", []), "risks": risks,
         "basis": "공고 유형별 일반 체크포인트 (키워드 규칙). 실제 요구사항은 공고 원문·제안요청서로 확인하세요.",
     }

@@ -484,9 +484,18 @@ def facts(bid) -> dict:
 
     # 납품범위 — 공급가격에 포함되는 비용
     m, src = _find(blocks, r"공급\s*가격에는\s*([^\n]+?)(?:을|를)\s*포함")
+    if not m:     # 2026-11-30 통합구매: '본 사업예산은 부가세(VAT), 인터넷 전용 폐쇄몰 … CS 대응 비용 등 … 일체의 제반 비용을 포함함'
+        m, src = _find(blocks, r"사업\s*예산은\s*([^\n]+?)\s*등\s*[^\n]{0,30}?(?:일체의\s*)?(?:제반\s*)?비용을\s*포함")
     if m:
-        items = [x.strip(" .") for x in re.split(r",|，|、", m.group(1)) if x.strip()]
+        items = [x.strip(" .") for x in re.split(r",|，|、", m.group(1)) if x.strip() and not re.search(r"부가\s*세|VAT", x)]
         put("inclusions", items, src)
+    # 배송 방식 · 상담원 (2026-11-30 GPT 검토: 개별 배송 공고가 '사무실 한 곳'으로, 상담원 2명 이상이 '0명'으로)
+    m, src = _find(att, r"[^\n]{0,40}(?:개별\s*(?:배송|택배|발송|직배송)|주소지로\s*개별|배송지\s*별)[^\n]{0,40}")
+    if m:
+        put("delivery_each", _clip(m.group(0).strip(" ◦·-"), 90), src)
+    m, src = _find(att, r"상담원\s*(\d+)\s*명\s*이상")
+    if m:
+        put("staff_required", int(m.group(1)), src)
     for key, pat in (("period", r"계약\s*기간\s*[:：]\s*([^\n]{3,60})"), ("order_way", r"발주\s*방식\s*[:：]\s*([^\n]{3,90})"),
                      ("warranty", r"품질\s*보증\s*기간은\s*([^\n]{3,40})"), ("defect_rate", r"하자\s*보증금율은\s*([\d.]+\s*%)"),
                      ("shelf_life", r"소비\s*기한\s*[:：]\s*([^\n]{3,60})"), ("delivery_place", r"배송지\s*[:：]\s*([^\n]{3,60})"),
@@ -520,6 +529,14 @@ def facts(bid) -> dict:
         put("evaluation", ev["rows"], ev["source"])
         if ev.get("method"):
             put("evaluation_method", ev["method"], ev["source"])
+    # 상품군 (2026-11-30 통합구매: '상품군 : ①신선식품 ②가공식품 … ⑧기타' · '상품군별 최소 5개 이상품목 … 40개 이상 상품제안')
+    m, src = _find(att, r"상품\s*군\s*[:：]\s*((?:[①-⑳]\s*[^①-⑳\n]+){3,})")
+    if m:
+        groups = [g.strip(" ,·") for g in re.findall(r"[①-⑳]\s*([^①-⑳\n]+)", m.group(1)) if g.strip(" ,·")]
+        mm, _ = _find(att, r"상품\s*군\s*별\s*최소\s*(\d+)\s*개")
+        tt, _ = _find(att, r"(\d+)\s*개\s*이상\s*(?:의\s*)?상품\s*제안")
+        put("product_groups", {"groups": groups[:12], "min_each": int(mm.group(1)) if mm else None,
+                               "total": int(tt.group(1)) if tt else None}, src)
     pt, pt_src = price_table(att)
     if pt:
         put("price_table", pt, pt_src)
@@ -575,6 +592,50 @@ def evaluation(att: list[tuple[str, str]]) -> dict | None:
             elif any(r["kind"] == "점수" for r in rows):
                 method = f"점수 평가 (합계 {sum(r.get('score', 0) for r in rows)}점)"
             return {"rows": rows[:15], "method": method, "source": src}
+    return _evaluation_scored(att)
+
+
+def _evaluation_scored(att: list[tuple[str, str]]) -> dict | None:
+    """2026-11-30 협상에 의한 계약 '평가항목 및 배점' 표 (칸이 한 줄씩 풀린 꼴) — '상품구성 역량 (A) / - 요소 … / 25'.
+    공영홈쇼핑: 경영상태 5 · 사업수행실적 15 · 상품구성 역량 25 · 가격적정성 20 · 전용시스템 10 · 운영 10 · 개인정보 5 · 입찰가격 10."""
+    for src, text in att:
+        m = re.search(r"평가\s*항목\s*및\s*배점", text)
+        if not m:
+            continue
+        lines = [x.strip() for x in text[m.end():].splitlines() if x.strip()][:140]
+        rows, name, elems, pend = [], [], [], None
+        for line in lines:
+            if re.match(r"합\s*계", line):
+                break
+            if (sm := re.fullmatch(r"(\d{1,2})", line)) and (pend or name):
+                label = pend or " ".join(name)
+                if not re.fullmatch(r"(?:분야|구분|평가항목|평가요소|배점|기술|능력|평가|계량|비계량)", label):
+                    rows.append({"item": label, "criterion": " · ".join(elems)[:120] or label, "kind": "점수", "score": int(sm.group(1))})
+                name, elems, pend = [], [], None
+                continue
+            if re.fullmatch(r"[(（]\d{1,3}[)）]|분야|구분|평가항목|평가요소|배점|기술|능력|평가|계량|비계량", line):
+                continue
+            if line.startswith("-"):
+                el = line.lstrip("- ").strip()
+                if name:
+                    elems.append(el)
+                else:
+                    pend = el                         # 계량 항목은 '- 경영상태(신용등급)' 다음 줄이 점수
+                continue
+            if re.search(r"[(（][A-E][)）]\s*$", line):
+                name.append(line)
+                pend = " ".join(name)
+                continue
+            if re.fullmatch(r"[가-힣A-Za-z ·/]{2,30}", line):
+                if pend:                              # 앞 항목이 점수 없이 끝났으면 새 항목 이름으로
+                    name, pend = [line], None
+                else:
+                    name.append(line)
+        rows = [r for r in rows if r["score"] <= 50]
+        if len(rows) >= 3:
+            total = sum(r["score"] for r in rows)
+            mm = re.search(r"평가\s*방법\s*[:：]\s*([^\n]{5,60})", text)
+            return {"rows": rows[:15], "method": (mm.group(1).strip() if mm else "점수 평가") + f" (합계 {total}점)", "source": src}
     return None
 
 
@@ -618,6 +679,12 @@ def apply(req, f: dict):
     if v("est_price"):
         req.total_budget = v("est_price")
         prov("total_budget", v("est_price"), "est_price")
+    pg = v("product_groups")
+    if pg and pg.get("groups") and not req.categories:      # 통합구매: 상품군마다 최소 n개
+        n = pg.get("min_each") or 1
+        req.categories = [CategoryNeed(name=g, count=n) for g in pg["groups"]]
+        prov("categories", "·".join(pg["groups"]) + f" 상품군별 최소 {n}개"
+             + (f" (기념일마다 {pg['total']}개 이상)" if pg.get("total") else ""), "product_groups")
     item = v("item")
     if item:
         req.item = item

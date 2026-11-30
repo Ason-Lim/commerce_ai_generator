@@ -45,11 +45,11 @@ def parse(text: str, base: BidRequirement | None = None, source: str = "prompt")
     if m := re.search(r"(?:사업명|공고명)\s*[:：]?\s*([^\n]+?)(?:\s{2,}|\n|$|,)", text):
         put("title", m.group(1).strip(), m)
     # 2026-11-29 (GPT 검토): '평가위원 2명'·'상담원 2명' 같은 운영 인력·위원 수는 지급 대상 인원이 아니다
+    # 2026-11-30 ⑤ 수량 단위 역할은 기념품 공고 사전(gift_lexicon.person_role) 한 곳에서 — 모니터 화면의 '규모'와 같은 규칙
+    from app.admin.b2b.gift_lexicon import person_role
+
     for m in re.finditer(NUM + r"\s*명", text):
-        before, after = text[max(0, m.start() - 12):m.start()], text[m.end():m.end() + 8]
-        before = re.split(r"[.,;\n·]", before)[-1]            # 앞 문장의 '배치'는 보지 않는다
-        if re.search(r"위원|상담|인력|담당|(?<!임)직원|근무|배치|요원|관리자|매니저|강사|운영자|기사", before) or \
-                re.search(r"^\s*(?:이상|이내)\s*(?:으로|의|을|를|배치|상주|구성|투입)", after):
+        if person_role(text, m.start(), m.end()) == "staff":
             continue
         put("headcount", int(_n(m.group(1))), m)
         break

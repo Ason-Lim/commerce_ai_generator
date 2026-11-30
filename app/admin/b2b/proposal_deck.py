@@ -1010,7 +1010,7 @@ def _numbers(p: Proposal) -> str:
 
     def card(lbl: str, v: int | None, unit: str, note: str, k: int) -> str:
         val = (f'<b class="big" data-count="{v}">{v:,}</b><span class="unit">{unit}</span>' if v is not None
-               else f'<b class="big na"><mark>[확인 필요]</mark></b>')
+               else '<b class="big na"><mark>[확인 필요]</mark></b>')
         return f'<div class="card stat rv" style="--d:{k}"><span class="lbl">{lbl}</span><div class="val">{val}</div><p>{_m(note)}</p></div>'
     tot = f.get("total")
     tn, tu = _won_short(tot) if tot else (None, "원")
@@ -1447,6 +1447,21 @@ header.has-icon{position:relative;padding-right:110px}
 .toc a:hover{background:var(--sf)}.toc a.cur{background:var(--p);color:var(--onp);font-weight:700}
 .toc a span{display:inline-block;width:28px;color:var(--mu);font-variant-numeric:tabular-nums}.toc a.cur span{color:inherit}
 :focus-visible{outline:2px solid var(--p);outline-offset:2px}
+/* 2026-11-30 왼쪽 가장자리에 마우스를 대면 슬라이드 목록(작은 그림) — 올리면 그 장을 미리 보고, 누르면 그 장으로 */
+.srail-hot{position:fixed;left:0;top:0;bottom:0;width:18px;z-index:12}
+.srail{position:fixed;left:0;top:0;bottom:0;width:248px;background:rgba(246,247,249,.97);z-index:13;transform:translateX(-100%);
+  transition:transform .25s;overflow-y:auto;padding:12px 12px 24px 10px;box-shadow:10px 0 30px rgba(0,0,0,.18)}
+.srail.open{transform:none}
+.srail .sh{font-size:12.5px;color:#666;margin:0 0 8px 4px;display:flex;justify-content:space-between}
+.srail .srit{display:flex;gap:8px;align-items:flex-start;margin:0 0 10px;cursor:pointer}
+.srail .srno{flex:none;width:20px;text-align:right;font-size:12px;color:#888;font-variant-numeric:tabular-nums;padding-top:2px}
+.srail .srtb{position:relative;width:200px;height:113px;overflow:hidden;border-radius:6px;border:1px solid #d9dde3;background:#fff;flex:none}
+.srail .srit.cur .srtb{outline:3px solid var(--p);outline-offset:1px}.srail .srit.peek .srtb{border-color:var(--p)}
+.srail .srtb>.slide{position:absolute!important;left:0;top:0;width:1280px;height:720px;transform:scale(.15625);transform-origin:0 0;
+  opacity:1!important;visibility:visible!important;pointer-events:none;transition:none!important}
+.srail .srtb .rv{opacity:1!important;transform:none!important;transition:none!important}
+.srail .srtb .gift,.srail .srtb .hero{animation:none!important}
+@media print{.srail,.srail-hot{display:none!important}}
 @media (prefers-reduced-motion:reduce){.rv,.slide,.bt i,.timeline .rail .fill{transition:none!important}.gift{animation:none}}
 /* 인쇄 · PDF : 슬라이드 1장 = 1페이지 */
 @page{size:1280px 720px;margin:0}
@@ -1494,6 +1509,23 @@ addEventListener('resize',fit);addEventListener('beforeprint',()=>document.body.
 addEventListener('afterprint',()=>document.body.classList.remove('printing'));
 fit();(document.fonts?.ready||Promise.resolve()).then(shrink);shrink();
 go(Math.max(0,(parseInt(location.hash.slice(1))||1)-1));
+// 2026-11-30 왼쪽 슬라이드 목록 — 가장자리에 마우스를 대면 열림 · 그림에 올리면 그 장 미리 보기 · 누르면 그 장에 머묾 · 벗어나면 원래 장으로
+(function(){if(document.body.classList.contains('printing'))return;
+  const hot=document.createElement('div');hot.className='srail-hot';const rail=document.createElement('nav');rail.className='srail';rail.setAttribute('aria-label','슬라이드 목록');
+  document.body.append(hot,rail);let built=false,home=null,timer=null;
+  function build(){if(built)return;built=true;rail.innerHTML=`<p class="sh"><b>슬라이드 ${slides.length}장</b><span>올리면 미리 보기 · 누르면 이동</span></p>`;
+    slides.forEach((sl,k)=>{const it=document.createElement('div');it.className='srit';it.dataset.k=k;
+      it.innerHTML=`<span class="srno">${k+1}</span><div class="srtb" title="${(TOC[k]||'').replace(/"/g,'')}"></div>`;
+      const c=sl.cloneNode(true);c.removeAttribute('id');c.classList.add('on');c.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id'));
+      it.querySelector('.srtb').append(c);rail.append(it)})}
+  function mark(){rail.querySelectorAll('.srit').forEach((it,k)=>{it.classList.toggle('cur',k===(home??cur));it.classList.toggle('peek',k===cur&&home!=null&&k!==home)})}
+  function open(){build();clearTimeout(timer);if(!rail.classList.contains('open')){home=cur;rail.classList.add('open');mark();
+    const c=rail.querySelectorAll('.srit')[cur];c&&c.scrollIntoView({block:'center'})}}
+  function close(){timer=setTimeout(()=>{rail.classList.remove('open');if(home!=null&&home!==cur)go(home);home=null},160)}
+  hot.addEventListener('mouseenter',open);rail.addEventListener('mouseenter',open);rail.addEventListener('mouseleave',close);
+  rail.addEventListener('mouseover',e=>{const it=e.target.closest('.srit');if(it&&+it.dataset.k!==cur){go(+it.dataset.k);mark()}});
+  rail.addEventListener('click',e=>{const it=e.target.closest('.srit');if(!it)return;home=+it.dataset.k;go(home);mark()});
+  addEventListener('keydown',e=>{if(e.key==='Escape'&&rail.classList.contains('open')){home=null;rail.classList.remove('open')}})})();
 """
 
 

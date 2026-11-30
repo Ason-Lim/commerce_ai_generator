@@ -47,7 +47,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:#f7f9fb} tr.sel td{backgro
 kbd{display:inline-block;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:#fff;font:600 12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
 .steps{list-style:none;padding:0;margin:8px 0 12px;display:grid;gap:10px}.steps>li{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:#fff;font-size:14px}
-.chip small{color:var(--ink3)}.chip button{border:0;background:none;cursor:pointer;font-size:15px;line-height:1;padding:0 2px;color:var(--ink3)}
+.chip small{color:var(--ink3)}.bc-kws{margin:8px 0}.bc-kws .chip{cursor:pointer}.bc-kws .chip.sug{border-style:dashed;color:var(--ink2,#444)}.bc-kws .chip.sug.pick{border-style:solid;border-color:#1d5fa8;background:#eaf2fb;color:#1d5fa8;font-weight:600}.chip button{border:0;background:none;cursor:pointer;font-size:15px;line-height:1;padding:0 2px;color:var(--ink3)}
 #kw-rows tr,#ln-rows tr{cursor:pointer}#kw-rows tr:hover,#ln-rows tr:hover{background:#f4f7fb}
 </style>
 <style>
@@ -168,11 +168,13 @@ body[data-view=naver] main>section:not(#blog):not(#requests):not(#bc):not(#links
   </section>
   <section id="bc" aria-labelledby="bc-h">
     <h2 id="bc-h">브랜드커넥트 상품 찾기</h2>
-    <p class="lede">키워드를 넣으면 쇼핑커넥트 링크를 발급할 상품 후보를 보여 줘요. 자료는 식품 모니터링의 브랜드커넥트 수집분이고, <b>판매량 자료는 없어 '키워드 관련성 → 리뷰 수 → 평점 → 수수료율' 순</b>이에요. 이미 발급한 상품은 <b>발급됨</b>으로 표시되고, 링크 입력을 누르면 링크까지 채워져요. 식품이 아닌 상품·주류·건강기능식품(선택)은 뺐지만 섞일 수 있으니 확인해 주세요. 가격은 수집 시점 값이라 글에 그대로 쓰지 마세요.</p>
-    <div class="row"><input id="bc-kw" placeholder="예: 사과, 감태" aria-label="키워드" style="min-width:220px">
+    <p class="lede">카테고리와 키워드를 넣으면 쇼핑커넥트 링크를 발급할 상품 후보를 보여 줘요. <b>판매량 자료는 없어 '키워드 관련성 → 리뷰 수 → 평점 → 수수료율' 순</b>이에요. 이미 발급한 상품은 <b>발급됨</b>으로 표시되고, 링크 입력을 누르면 링크까지 채워져요. 매일 수집은 <b>식품 키워드만</b> 읽으므로, 생활잡화·리빙·가전 같은 카테고리는 아래 <b>키워드 모아 읽기</b>로 먼저 브랜드커넥트에서 읽어 와야 해요(읽기만 · 발급 안 함). 식품에서는 식품이 아닌 상품을, 다른 카테고리에서는 식품으로 보이는 상품을 뺐지만 섞일 수 있으니 확인해 주세요. 가격은 수집 시점 값이라 글에 그대로 쓰지 마세요.</p>
+    <div class="row"><select id="bc-cat" aria-label="카테고리"><option>식품</option><option>생활잡화</option><option>리빙·주방</option><option>가전·디지털</option><option>레포츠</option><option>전체</option></select>
+      <input id="bc-kw" placeholder="예: 사과, 감태" aria-label="키워드" style="min-width:220px">
       <select id="bc-n" aria-label="개수"><option value="3">3개</option><option value="5" selected>5개</option><option value="10">10개</option></select>
-      <label><input type="checkbox" id="bc-health" checked> 건강기능식품 빼기</label>
+      <label id="bc-health-l"><input type="checkbox" id="bc-health" checked> 건강기능식품 빼기</label>
       <button class="btn primary" id="bc-go">찾기</button><button class="btn" id="bc-open" title="키워드 칸의 말로 브랜드커넥트를 검색해 열어요. 한 창 안 반반은 확장의 등 아이콘">브랜드커넥트 열기</button><span class="note" id="bc-note"></span></div>
+    <div id="bc-kws" class="bc-kws" aria-live="polite"></div>
     <div class="scroll"><table><thead><tr><th>상품</th><th>판매처</th><th>리뷰</th><th>수수료율</th><th>할인율</th><th>수집 시점 가격</th><th></th></tr></thead>
     <tbody id="bc-rows"><tr><td colspan="7" class="note">키워드를 넣고 찾기를 눌러 주세요.</td></tr></tbody></table></div>
   </section>
@@ -697,20 +699,21 @@ async function loadLinks(){const d=await api("/admin/api/connect/links");LINKROW
 $("#links-reload").onclick=()=>loadLinks().catch(e=>$("#links-note").textContent=e.message);
 let BC=[];
 $("#bc-go").onclick=async()=>{const kw=$("#bc-kw").value.trim();if(!kw)return;$("#bc-note").textContent="찾는 중…";
-  try{const d=await api(`/admin/api/brandconnect/find?keyword=${encodeURIComponent(kw)}&n=${$("#bc-n").value}&exclude_health=${$("#bc-health").checked}`);BC=d.items;
-    const ex=d.excluded||{};$("#bc-note").textContent=d.status!=="ok"?d.note:`수집일 ${d.snap_date}${d.stale?` (${d.age_days}일 전 — 오래됨)`:""} · 기준 ${d.basis} · 뺀 상품: 식품 아님 ${ex.non_food||0} · 건강기능식품 ${ex.health||0} · 주류 ${ex.alcohol||0} · 상품명 불일치 ${ex.not_relevant||0}`;
+  try{const cat=$("#bc-cat").value;
+    const d=await api(`/admin/api/brandconnect/find?keyword=${encodeURIComponent(kw)}&n=${$("#bc-n").value}&exclude_health=${$("#bc-health").checked}&category=${encodeURIComponent(cat)}`);BC=d.items;
+    const ex=d.excluded||{};$("#bc-note").textContent=d.status!=="ok"?d.note:`수집일 ${d.snap_date}${d.stale?` (${d.age_days}일 전 — 오래됨)`:""} · 기준 ${d.basis} · 뺀 상품: ${cat==="식품"?`식품 아님 ${ex.non_food||0}`:cat==="전체"?"":`식품(다른 카테고리) ${ex.other_category||0}`}${cat==="식품"||cat==="전체"?` · 건강기능식품 ${ex.health||0}`:""} · 주류 ${ex.alcohol||0} · 상품명 불일치 ${ex.not_relevant||0}`;
     $("#bc-rows").innerHTML=d.items.length?d.items.map((it,i)=>`<tr><td>${esc(it.title)}${it.bc_link?' <span class="pill p-ok">발급됨</span>':""}</td><td>${esc(it.mall)}</td>
       <td>${it.review_count?Number(it.review_count).toLocaleString()+(it.rating!=null?` · ★${esc(it.rating)}`:""):"-"}</td><td>${it.commission_rate??"-"}%</td><td>${it.discount_rate||0}%</td>
       <td>${it.price_at_snapshot?Number(it.price_at_snapshot).toLocaleString()+"원":"-"} <small>${esc(it.snap_date)}</small></td>
-      <td style="white-space:nowrap"><button class="btn" data-see="${i}" title="이 상품명으로 브랜드커넥트를 검색해 열어요">브랜드커넥트에서 보기</button> <button class="btn primary" data-bc="${i}">링크 입력</button></td></tr>`).join(""):`<tr><td colspan="7" class="note">이 키워드의 수집 상품이 없어요 — 매일 수집하는 키워드(약 20개)에 없거나 수집이 오래됐어요.
+      <td style="white-space:nowrap"><button class="btn" data-see="${i}" title="이 상품명으로 브랜드커넥트를 검색해 열어요">브랜드커넥트에서 보기</button> <button class="btn primary" data-bc="${i}">링크 입력</button></td></tr>`).join(""):`<tr><td colspan="7" class="note">이 키워드의 수집 상품이 없어요 — ${cat==="식품"?"매일 수집하는 식품 키워드(약 30개)에 없거나 수집이 오래됐어요.":`${esc(cat)} 키워드는 매일 수집하지 않아요. 지금 읽어 오면 다음부터 바로 찾을 수 있어요.`}
       <button class="btn" id="bc-live" style="margin-left:6px">브랜드커넥트에서 지금 읽기 (10~30초)</button>
       <br><small>읽기만 해요(발급 안 함). 또는 <b>브랜드커넥트 열기</b>로 직접 검색하면 확장 창에 리뷰·평점이 같이 나와요.</small></td></tr>`;
     const live=$("#bc-live");
     if(live)live.onclick=async()=>{live.disabled=true;$("#bc-note").textContent=`'${kw}' 브랜드커넥트에서 읽는 중… (10~30초)`;
-      try{const r=await api("/admin/api/brandconnect/issued/refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({keyword:kw})});
+      try{const r=await api("/admin/api/brandconnect/issued/refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({keyword:kw,category:cat})});
         const x=r.refresh||{};
         if(!x.ok){$("#bc-note").textContent=`읽기 실패: ${x.message||"알 수 없음"} — 로그인이 풀렸으면 식품 모니터링 브라우저에서 다시 로그인해 주세요.`;live.disabled=false;return}
-        $("#bc-go").click()}
+        loadBcKws();$("#bc-go").click()}
       catch(e){$("#bc-note").textContent=e.message;live.disabled=false}};
     BC_URL=d.bc_url||BC_URL;
     document.querySelectorAll("#bc-rows button[data-see]").forEach(b=>b.onclick=()=>openBrandconnect(BC[+b.dataset.see].title,$("#bc-note"),kw));
@@ -719,6 +722,36 @@ $("#bc-go").onclick=async()=>{const kw=$("#bc-kw").value.trim();if(!kw)return;$(
         memo:`${it.snap_date} 수집 가격 — 브랜드커넥트 화면에서 판매가·할인가를 확인하세요`}])})}
   catch(e){$("#bc-note").textContent=e.message}};
 $("#bc-kw").addEventListener("keydown",e=>{if(e.key==="Enter")$("#bc-go").click()});
+// ── 카테고리 (2026-11-30): 식품 외 생활잡화·리빙·가전 — 수집된 키워드 / 아직 안 모은 후보 / 모아 읽기 ──────
+const BC_HINT={"식품":"예: 사과, 감태","생활잡화":"예: 수건, 우산, 파우치","리빙·주방":"예: 텀블러, 디퓨저, 식기","가전·디지털":"예: 무선청소기, 가습기","레포츠":"예: 캠핑의자, 요가매트","전체":"예: 아무 상품명"};
+let BCK=null,BC_POLL=null;
+const bcCat=()=>$("#bc-cat").value;
+function bcCatChanged(){const c=bcCat();$("#bc-kw").placeholder=BC_HINT[c]||"";$("#bc-health-l").hidden=!(c==="식품"||c==="전체");
+  try{localStorage.setItem("bc_cat",c)}catch(e){}
+  loadBcKws().catch(e=>$("#bc-kws").textContent=e.message)}
+async function loadBcKws(){const c=bcCat();BCK=await api(`/admin/api/brandconnect/keywords?category=${encodeURIComponent(c)}`);
+  const col=BCK.collected||[],sug=BCK.suggested||[];
+  const chip=(k,cls,t)=>`<button class="chip ${cls}" data-k="${esc(k)}" title="${esc(t)}">${esc(k)}</button>`;
+  $("#bc-kws").innerHTML=`<div class="row"><b>수집된 키워드</b> <span class="note">${col.length}개${c!=="식품"&&c!=="전체"&&!col.length?" — 아직 없어요. 아래 후보를 골라 모아 읽어 주세요.":""}</span></div>
+    <div class="chips">${col.map(x=>chip(x.keyword,"on",`${x.rows}건 · 마지막 ${x.last}${c==="전체"?" · "+x.category:""}`)).join("")}</div>
+    ${sug.length?`<div class="row" style="margin-top:6px"><b>아직 안 모은 후보</b> <span class="note">눌러서 고른 뒤 모아 읽기 (최대 15개, 키워드당 10~30초)</span>
+      <button class="btn" id="bc-pickall">앞 8개 고르기</button><button class="btn primary" id="bc-collect" disabled>키워드 모아 읽기</button><span class="note" id="bc-cnote"></span></div>
+    <div class="chips">${sug.map(k=>chip(k,"sug","눌러서 고르기")).join("")}</div>`:""}`;
+  document.querySelectorAll("#bc-kws .chip.on").forEach(b=>b.onclick=()=>{$("#bc-kw").value=b.dataset.k;$("#bc-go").click()});
+  const upd=()=>{const n=document.querySelectorAll("#bc-kws .chip.sug.pick").length,btn=$("#bc-collect");if(btn){btn.disabled=!n;btn.textContent=n?`키워드 ${n}개 모아 읽기 (약 ${Math.max(1,Math.round(n*20/60))}분)`:"키워드 모아 읽기"}};
+  document.querySelectorAll("#bc-kws .chip.sug").forEach(b=>b.onclick=()=>{if(!b.classList.contains("pick")&&document.querySelectorAll("#bc-kws .chip.sug.pick").length>=15)return;b.classList.toggle("pick");upd()});
+  const pa=$("#bc-pickall");if(pa)pa.onclick=()=>{[...document.querySelectorAll("#bc-kws .chip.sug")].slice(0,8).forEach(b=>b.classList.add("pick"));upd()};
+  const go=$("#bc-collect");if(go)go.onclick=async()=>{const kws=[...document.querySelectorAll("#bc-kws .chip.sug.pick")].map(b=>b.dataset.k);
+    go.disabled=true;try{const r=await api("/admin/api/brandconnect/collect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({category:c,keywords:kws})});
+      $("#bc-cnote").textContent=r.message||"";if(r.ok||r.running)pollBc()}catch(e){$("#bc-cnote").textContent=e.message;go.disabled=false}};
+  const st=await api("/admin/api/brandconnect/collect").catch(()=>null);if(st&&st.running)pollBc()}
+function pollBc(){clearTimeout(BC_POLL);BC_POLL=setTimeout(async()=>{let s;try{s=await api("/admin/api/brandconnect/collect")}catch(e){return}
+  const ok=(s.done||[]).filter(x=>x.ok),bad=(s.done||[]).filter(x=>!x.ok),el=$("#bc-cnote")||$("#bc-note");
+  const msg=`${s.category||""} 모아 읽기 ${(s.done||[]).length}/${s.total}${s.current?` · 지금 '${s.current}'`:""} · 성공 ${ok.length}(${ok.reduce((a,x)=>a+x.rows,0)}건)${bad.length?` · 실패 ${bad.length}: ${bad.slice(-1)[0].message}`:""}`;
+  if(el)el.textContent=msg;
+  if(s.running)pollBc();else{await loadBcKws().catch(()=>{});const e2=$("#bc-cnote")||$("#bc-note");if(e2)e2.textContent="끝 — "+msg+(bad.some(x=>/로그인/.test(x.message))?" — 식품 모니터링 브라우저에서 브랜드커넥트에 다시 로그인해 주세요.":"")}},4000)}
+$("#bc-cat").onchange=bcCatChanged;
+{let c=null;try{c=localStorage.getItem("bc_cat")}catch(e){}const q0=new URLSearchParams(location.search).get("bc_cat");c=q0||c;if(c&&BC_HINT[c])$("#bc-cat").value=c;bcCatChanged()}
 {const q=new URLSearchParams(location.search).get("bc");if(q){$("#bc-kw").value=q;$("#bc-go").click();setTimeout(()=>$("#bc").scrollIntoView(),300)}}
 // ── 기간별 순위 변화 · 키워드 관심 이력 (2026-11-19) ─────────────────────────────────────────
 let PERIOD=null, PPRESET="1m";

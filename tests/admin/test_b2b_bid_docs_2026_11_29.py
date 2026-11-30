@@ -534,3 +534,49 @@ def test_rfp_body_price_table_thousand_won():
     assert "unit_price" not in f
     r = bids.reparse(b).requirement
     assert r.budget_per_person == 100000 and r.headcount == 800 and r.vat_included is True
+
+
+def test_product_groups_become_categories_and_coverage():
+    """2026-11-30 통합구매 제안요청서 '상품군 : ①신선식품 … ⑧기타 / 상품군별 최소 5개 … 40개 이상' → 상품군 8개 × 5개.
+    카테고리 충족도가 비어 있던 문제 — 후보를 상품 이름으로 상품군에 넣는다."""
+    from datetime import date
+    from pathlib import Path
+
+    from app.admin.b2b import bids, evidence, sourcing
+    from app.admin.b2b.models import BidRequirement, Candidate
+
+    text = (Path(__file__).parent / "fixtures_gs_rfp_table.txt").read_text(encoding="utf-8")
+    b = BidNotice(bid_id="G2B-T-5", title="공영홈쇼핑 2027~2028년 기념품 통합구매 대행 용역",
+                  summary="공고\n\n【첨부: ★제안요청서.hwp】\n" + text, attachments=[{"name": "★제안요청서.hwp"}])
+    f = bid_docs.facts(b)
+    assert f["product_groups"]["value"]["groups"][:2] == ["신선식품", "가공식품"] and f["product_groups"]["value"]["min_each"] == 5
+    r = bids.reparse(b).requirement
+    assert [c.name for c in r.categories] == ["신선식품", "가공식품", "건강식품", "생활용품", "주방용품", "가전제품", "레포츠용품", "기타"]
+    assert all(c.count == 5 for c in r.categories)
+    assert evidence.group_of("청송 사과 선물세트 5kg") == "신선식품" and evidence.group_of("6년근 홍삼정 선물세트") == "건강식품"
+    assert evidence.group_of("Apple 에어팟 프로 3 블루투스 이어폰") == "가전제품"
+    req = BidRequirement(categories=r.categories, budget_per_person=100000, vat_included=True)
+    cands = [Candidate(candidate_id="a", supplier="s", name="청송 사과 선물세트 5kg", observed_price=50000, observed_date=date.today()),
+             Candidate(candidate_id="b", supplier="s", name="무선 청소기", observed_price=90000, observed_date=date.today())]
+    evs = evidence.evaluate_all(req, cands)
+    assert all(next(c for c in e.checks if c.key == "category").status == "PASS" for e in evs)
+    cov = {x["category"]: x for x in sourcing.coverage(req, evs)}
+    assert cov["신선식품"]["gap"] == 4 and cov["가전제품"]["gap"] == 4 and cov["레포츠용품"]["gap"] == 5
+
+
+def test_bid_base_rereads_stale_requirement(monkeypatch):
+    """저장된 조건이 옛 규칙 값(1인 80,000원 · 2명 · 계약 종료일)이면 분석할 때 지금 규칙으로 다시 읽어 고친다."""
+    from pathlib import Path
+
+    from app.admin.b2b import bids
+    from app.admin.b2b.console import Console
+    from app.admin.b2b.models import BidRequirement
+
+    text = (Path(__file__).parent / "fixtures_gs_rfp_table.txt").read_text(encoding="utf-8")
+    b = BidNotice(bid_id="G2B-T-6", title="공영홈쇼핑 기념품 통합구매 대행 용역", deadline="2026-12-07 11:00:00",
+                  summary="공고\n\n【첨부: ★제안요청서.hwp】\n" + text, attachments=[{"name": "★제안요청서.hwp"}],
+                  requirement=BidRequirement(headcount=2, budget_per_person=80000))
+    saved = []
+    monkeypatch.setattr(bids, "save", saved.append)
+    r = Console._bid_base(b)
+    assert r.budget_per_person == 100000 and r.headcount == 800 and str(r.deadline) == "2026-12-07" and saved
