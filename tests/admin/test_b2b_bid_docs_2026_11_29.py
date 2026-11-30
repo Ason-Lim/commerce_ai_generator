@@ -434,6 +434,7 @@ def test_staff_and_delivery_company_rule():
     f = bid_docs.facts(_bid())
     sh = cost_sheet.template(f)
     assert sh["delivery"]["mode"] == "office" and sh["staff"]["daily"] == 100000          # 한전: 발주처 지정 장소
+    assert sh["delivery"]["split"] and sh["delivery"]["trips"] is None and sh["delivery"]["min_order"] == 50   # 분할 발주 — 횟수 미정
     for ln in sh["lines"]:
         ln["amount"] = None if ln["key"] == "ship" else {"product": 15000}.get(ln["key"], 0)
     sh["staff"] = {"count": 2, "days": 20, "daily": 100000}
@@ -462,3 +463,74 @@ def test_staff_delivery_text_commands():
     sh2 = {}
     Console.staff_delivery_from_text("사람마다 택배로, 택배비 4000원", sh2)
     assert sh2["delivery"] == {"mode": "each", "parcel": 4000}
+
+
+def test_split_order_logistics_is_bid_risk():
+    """11-30 사용자: 분할 발주는 배송 횟수를 정하지 않는다 — 물류비 미확인 + 입찰 리스크 (1회 ~ 최소 발주 단위 횟수 범위)."""
+    from app.admin.b2b.console import Console
+
+    f = bid_docs.facts(_bid())
+    sh = cost_sheet.template(f)
+    for ln in sh["lines"]:
+        ln["amount"] = None if ln["key"] == "ship" else {"product": 15000}.get(ln["key"], 0)
+    r = cost_sheet.compute(sh)
+    ship = {ln["key"]: ln for ln in r["sheet"]["lines"]}["ship"]
+    assert ship["amount"] is None and ship["basis"] == "미확인" and "입찰 리스크" in ship["note"]
+    assert r["status"] == "산출 불가" and "입찰 리스크" in r["risks"][0]
+    lo, hi = r["ship_range"]["lo"], r["ship_range"]["hi"]
+    assert (lo["trips"], lo["ship"]) == (1, 167) and (hi["trips"], hi["ship"]) == (12, 2000)
+    d = 15000 + 2000
+    u = d + round(d * 0.1) + round((d + round(d * 0.1)) * 0.05)
+    assert hi["unit"] == u and hi["ok"] is (u <= 24000)
+    old = cost_sheet.merge({"delivery": {"mode": "office", "trips": 1, "why": "발주처 지정 장소(사무실 한 곳)로 납품하는 것으로 봤어요"},
+                            "lines": []}, sh)
+    assert old["delivery"]["split"] and old["delivery"]["trips"] is None
+    b = _bid(attachments=[{"name": "제안요청서.hwp"}])
+    blk = Console()._conditions_block(b, None)
+    assert any("입찰 리스크" in x and "167원(1회)" in x and "2,000원(12회" in x for x in blk["check"])
+
+
+def test_pack_vendor_page_add_remove(admin_client, monkeypatch, tmp_path):
+    """11-30: 'B2B 입찰 › 부자재·포장 업체' 화면 — 목록·추가·빼기(직접 더한 것만)·CSV. 문의는 '기업 구매 문의'로."""
+    from app.admin.b2b import pack_vendors
+
+    monkeypatch.setattr(pack_vendors, "_extra_path", lambda: tmp_path / "extra.json")
+    c = admin_client
+    c.cookies.set("admin_token", "test-token")
+    page = c.get("/admin/b2b/pack-vendors")
+    assert page.status_code == 200 and "부자재·포장 업체" in page.text and "기업 구매 문의" in page.text
+    base = c.get("/admin/b2b/api/pack-vendors").json()
+    assert len(base["rows"]) >= 15 and base["kinds"]["sticker"] == "스티커·라벨"
+    assert c.post("/admin/b2b/api/pack-vendors", json={"name": "", "kinds": ["wrap"]}).status_code == 400
+    r = c.post("/admin/b2b/api/pack-vendors", json={"name": "테스트 포장", "kinds": ["wrap", "nope"], "homepage": "test-pack.co.kr",
+                                                     "phone": "02-000-0000", "memo": "견적 11/30"})
+    v = r.json()
+    assert r.status_code == 200 and v["kinds"] == ["wrap"] and v["homepage"] == "https://test-pack.co.kr" and v["added"]
+    assert c.post("/admin/b2b/api/pack-vendors", json={"name": "테스트 포장", "kinds": ["wrap"]}).status_code == 400   # 중복
+    rows = c.get("/admin/b2b/api/pack-vendors?kinds=wrap").json()["rows"]
+    assert any(x["name"] == "테스트 포장" for x in rows)
+    csv = c.get("/admin/b2b/api/pack-vendors.csv?kinds=wrap").content.decode("utf-8")
+    assert "테스트 포장" in csv and "직접 추가" in csv
+    assert c.delete("/admin/b2b/api/pack-vendors/nla").status_code == 404          # 기본 목록은 화면에서 못 뺌
+    assert c.delete(f"/admin/b2b/api/pack-vendors/{v['id']}").status_code == 200
+    assert not any(x["name"] == "테스트 포장" for x in c.get("/admin/b2b/api/pack-vendors").json()["rows"])
+    inq = c.get("/admin/b2b/inquiries").text
+    assert "기업 구매 문의" in inq and "고객 CS 아님" in inq
+
+
+def test_rfp_body_price_table_thousand_won():
+    """2026-11-30 제안요청서 본문 표 (칸이 한 줄씩, 단위 천원): '100/인' → 100,000원 · 인원 800 · 소요예산을 단가로 읽지 않음."""
+    from pathlib import Path
+
+    from app.admin.b2b import bids
+
+    text = (Path(__file__).parent / "fixtures_gs_rfp_table.txt").read_text(encoding="utf-8")
+    b = BidNotice(bid_id="G2B-T-4", title="공영홈쇼핑 2027~2028년 기념품 통합구매 대행 용역",
+                  summary="공고\n\n【첨부: ★제안요청서.hwp】\n" + text, attachments=[{"name": "★제안요청서.hwp"}])
+    f = bid_docs.facts(b)
+    pt = f["price_table"]["value"]
+    assert pt["rows"][0] == {"label": "설날", "qty": 800, "unit": 100000, "amount": 80000000}
+    assert pt["rows"][-1]["unit"] == 200000 and pt["total"]["amount"] == 500000000 and pt["vat"] == "포함"
+    assert "unit_price" not in f
+    r = bids.reparse(b).requirement
+    assert r.budget_per_person == 100000 and r.headcount == 800 and r.vat_included is True

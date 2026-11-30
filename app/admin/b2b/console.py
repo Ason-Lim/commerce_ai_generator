@@ -134,6 +134,8 @@ class Console:
         # 2026-11-29 소싱 대화 — '건강식품 공급사 추천해줘' · '3만원대 국산으로' · '1번 넣어줘' · '1번 3번 비교'
         if self.VENDOR_RE.search(p):        # 2026-11-29 선물포장·스티커 등 부자재 업체 목록 (연락처·홈페이지)
             return self._out(w, "vendors", self._vendor_list(p))
+        if self.FRESH_RE_.search(p) and not re.match(r"\s*(?:상품|제품)\s*(?:추가|넣어|등록|삭제|빼|제외)\s*[:：]", p):        # 2026-11-30 과일·농산물 — 도매시장 경락가 + 중도매인·산지 상품 추천
+            return self._out(w, "farm_price", self._farm_price(w, p, today or date.today()))
         if self.FEAS_RE.search(p):          # 2026-11-29 제안 타당성 분석 목록 (공고별 예정 단가 vs 회사 기준 산출 단가)
             return self._out(w, "feasibility", self._feasibility(w, p, today or date.today()))
         if (got := self._facts_route(w, p, today or date.today())) is not None:   # 2026-11-29 첨부·산출 내역서·부자재·평가 기준
@@ -775,6 +777,79 @@ class Console:
                  "csv": "/admin/b2b/api/pack-vendors.csv" + (f"?kinds={','.join(kinds)}" if kinds else "")},
                 {"type": "actions", "items": ["산출 내역서 보여줘", "선물포장 업체 리스트", "스티커 제작 업체 리스트", "쇼핑백 업체 리스트"]}]
 
+    FRESH_RE_ = re.compile(r"도매\s*(?:가격|가|시세)|경락|중도매|가락\s*시장|"
+                           r"(?:과일|농산물|청과|신선\s*식품|사과|샤인\s*머스[캣켓]|감귤|한라봉|레드향|천혜향|단감|곶감|키위)"
+                           r"\S{0,6}\s*(?:\S+\s*){0,3}?(?:상품|추천|분석|시세|가격)(?!\s*\d)")
+
+    def _farm_price(self, w: Workspace, p: str, today: date) -> list[dict]:
+        """과일·농산물 — ① 도매시장(서울가락) 경락가로 품목별 kg당 시세·선물 기준 원물가 ② 중도매인·산지 표기 상품 후보.
+        경락가는 중도매인이 사는 값(우리 매입가 아님) · 상품은 공개 판매가(견적 아님). 후보는 '1번 넣어줘'로 제안서에 넣는다."""
+        from app.admin.b2b import wholesale as W
+
+        req = w.req
+        b = req.budget_per_person if req else None
+        vat_in = req.vat_included if req else None
+        ex = (round(b / 1.1) if vat_in else b) if b else None
+        inc = (b if vat_in else round(b * 1.1)) if b else None
+        out: list[dict] = []
+        bid = bidstore.get(w.bid_id) if w.bid_id else None
+        groups = re.findall(r"[①-⑧]\s*([가-힣]+)", (bid.summary if bid else "") or "")
+        if groups:
+            fresh = next((g for g in groups if "신선" in g), None)
+            out.append({"type": "text", "md": f"이 공고는 한 품목 선물세트가 아니라 **{len(dict.fromkeys(groups))}개 상품군**"
+                        f"({', '.join(dict.fromkeys(groups))})에서 고르는 통합구매예요. 과일·농산물은 "
+                        f"**{fresh or '신선식품'}** 상품군 몫이에요 — 공고가 정한 최소 품목 수를 채우는 후보로 봐 주세요."})
+        try:
+            bd = W.board(p, ex, today=today)
+        except W.WholesaleError as e:
+            bd = None
+            out.append({"type": "notice", "tone": "warn", "md": f"도매시장 경락가를 못 받았어요: {e}"})
+        except Exception as e:  # noqa: BLE001 — 네트워크
+            bd = None
+            out.append({"type": "notice", "tone": "warn", "md": f"도매시장 경락가를 못 받았어요 ({type(e).__name__}). 잠시 뒤 다시 해 주세요."})
+        if bd:
+            out.append({"type": "farm_price", **bd, "budget": b, "vat": "포함" if vat_in else "별도" if vat_in is False else "미확인"})
+        # 상품 후보: 품목을 말했으면 그 품목, 아니면 오늘 거래가 있고 회사 기준에 들어오는 품목 위주 6개
+        named = W.pick_items(p)
+        if named is W.GIFT_ITEMS and bd:
+            order = [r["item"] for r in bd["rows"] if r["summary"]]
+            fits = [n for n in order if any(r["item"] == n and (r["gift"] or {}).get("fit") for r in bd["rows"])]
+            pick = (fits + [n for n in order if n not in fits])[:6]
+            named = [s for s in W.GIFT_ITEMS if s["name"] in pick]
+        prods = W.products(named, inc)
+        sm = {r["item"]: r for r in (bd or {}).get("rows", [])}
+        chosen = set(w.picked)
+        w.shortlist, cards = [], []
+        for k, g in enumerate(prods, 1):
+            f = W.fit_product(g["price"], ex)
+            ref = (sm.get(g["item"]) or {}).get("gift") or {}
+            why = (f"{g['item']} · {g['channel']} · 공개가 {g['price']:,}원 + 택배 {W.PARCEL:,}원 → 회사 기준 단가 {f['unit']:,}원"
+                   + (f" (공급가액 {ex:,}원 {'안' if f['fit'] else '초과'})" if ex else ""))
+            if ref.get("raw_hi"):
+                why += f" · 경락 원물가(상위 10%, {ref['kg']:g}kg) {ref['raw_hi']:,}원"
+            check = "판매자 표기만 보고 고른 것 — 사업자·중도매인 허가, 등급·중량·선물 포장, 계약 기간 중 공급(제철 대체)을 견적으로 확인"
+            tags = [g["channel"], "회사 기준 적합" if f["fit"] else "회사 기준 초과" if f["fit"] is False else "예산 미확인"]
+            c = g["cand"]
+            w.shortlist.append({"n": k, "cand": c.model_dump(mode="json"), "why": why, "check": check, "tags": tags, "decision": "HOLD"})
+            cards.append(sourcing_chat.card(k, c, why, check, tags, "HOLD", c.candidate_id in chosen))
+        if c_ := [c for c in (g["cand"] for g in prods) if sourcing.is_transient(c)]:
+            keep = {c.candidate_id: c for c in w.transient}
+            keep.update({c.candidate_id: c for c in c_})
+            w.transient = list(keep.values())
+        if cards:
+            n_w = sum(g["channel"] == "도매시장 유통 표기" for g in prods)
+            n_f = sum(g["channel"] == "산지 직송 표기" for g in prods)
+            out.append({"type": "text", "md": f"**과일·농산물 상품 후보 {len(cards)}개** — 도매시장(가락·중도매인·청과) 표기 {n_w}개, 산지 직송 표기 {n_f}개, "
+                                              f"나머지는 일반 판매예요. 예산(VAT 포함 {inc:,}원) 안의 것만 모았어요." if inc else
+                                              f"**과일·농산물 상품 후보 {len(cards)}개** (예산을 몰라 가격으로 거르지 않았어요)."})
+            out.append({"type": "sourcing", "rows": cards, "picked": len(w.picked), "has_req": w.req is not None})
+        else:
+            out.append({"type": "notice", "tone": "warn", "md": "도매꾹·온라인 판매처에서 조건에 맞는 과일 선물세트를 찾지 못했어요 (키가 없거나 검색 실패일 수 있어요)."})
+        out.append({"type": "notice", "md": "경락가는 도매시장 낙찰가(중도매인이 사는 값)라 우리 매입가가 아니에요 — 중도매인·산지 견적으로 확정해 주세요. "
+                                           f"중도매인 연락처는 서울시농수산식품공사 '가락몰 시설정보'(상호·위치·연락처·취급부류) 공공데이터로 받을 수 있어요: {W.GARAK_SHOPS}"})
+        acts = ["1번 넣어줘", "사과 도매가격 보여줘", "샤인머스캣 중도매인 상품", "한라봉 도매가격", "산출 내역서 보여줘"]
+        return out + [{"type": "actions", "items": acts}]
+
     FEAS_RE = re.compile(r"타당성|적합성\s*(?:분석|목록|검토)|입찰\s*(?:가능성|해도\s*될|적합)|공고\s*별\s*(?:수익|남는|이익|마진)")
 
     @staticmethod
@@ -852,6 +927,17 @@ class Console:
             check.append(f"입찰 마감이 공고 정보 {bd}와 본문 {req.deadline.isoformat()}로 달라요 — 공고 정보 기준으로 보고, 본문 날짜는 계약·납품 기한일 수 있어요")
         for d in v("price_docs_unread") or []:
             check.append(f"산출내역 문서를 아직 못 읽었어요: {d} — 가격 분석의 미확인 근거")
+        from app.admin.b2b import cost_sheet as cs_
+
+        dg = cs_.delivery_guess(f)
+        if dg.get("split"):                               # 2026-11-30 사용자: 배송 횟수는 정하지 않고 입찰 리스크로
+            q = v("quantity") or (req.headcount if req else None)
+            lo = round(dg["office_fee"] / q) if q else None
+            hi_trips = -(-q // dg["min_order"]) if q and dg.get("min_order") else None
+            hi = round(dg["office_fee"] * hi_trips / q) if hi_trips else None
+            check.append("**입찰 리스크** — 분할 발주라 배송 횟수가 정해지지 않았어요. 사무실 한 곳 1회 100,000원 기준 물류비 1개당 "
+                         + (f"{lo:,}원(1회)" if lo else "?") + (f" ~ {hi:,}원({hi_trips}회 · 최소 발주 {dg['min_order']}개씩)" if hi else "")
+                         + " — 산출 내역서에서는 미확인으로 둬요.")
         read = {str(a.get("name")) for a in bid.attachments}
         unread = [d.get("name") for d in bid.documents if d.get("name") not in read
                   and not any(x.startswith(str(d.get("name")) + " › ") for x in read)]
@@ -922,9 +1008,19 @@ class Console:
             elif r.get("fit"):
                 verdict = "적합" if r["fit"]["ok"] else "초과"
                 why = f"우리 단가 {r['fit']['ours']:,}원 vs 예정 {r['fit']['ceiling']:,}원 (VAT {r['fit']['vat']})"
+            elif r.get("ship_range"):                     # 2026-11-30 분할 발주 — 물류비 미정 (입찰 리스크)
+                verdict = "확인 필요"
+                parts = [f"{v['trips']}회면 {'적합' if v['ok'] else '초과'}(여유 {v['room']:,}원)" for v in r["ship_range"].values()
+                         if v.get("ok") is not None]
+                why = "물류비 미정(분할 발주 · 입찰 리스크) — " + " · ".join(parts)
             elif r.get("max_product") is not None:
                 verdict = "확인 필요"
                 why = f"상품 매입가 {max(r['max_product'], 0):,}원(VAT 별도) 이하면 적합"
+            elif r.get("max_product_range"):
+                verdict = "확인 필요"
+                mr = r["max_product_range"]
+                why = ("물류비 미정(분할 발주 · 입찰 리스크) — 상품 매입가 " + " ~ ".join(f"{max(v, 0):,}원" for v in mr.values())
+                       + " 이하면 적합 (배송 횟수에 따라)")
             else:
                 verdict = "확인 필요"
                 why = "부대비용(" + ", ".join(m for m in r["missing"] if "상품" not in m)[:60] + ") 미입력"
@@ -938,7 +1034,7 @@ class Console:
                          "room": (r.get("fit") or {}).get("room"), "keep_unit": r.get("keep_unit"),
                          "keep_total": (r.get("scenarios") or [{}])[0].get("keep"),
                          "max_product": r.get("max_product"), "missing": len(r["missing"]),
-                         "saved": b.bid_id in saved, "verdict": verdict, "why": why})
+                         "saved": b.bid_id in saved, "verdict": verdict, "why": why, "risks": r.get("risks") or []})
         order = {"적합": 0, "확인 필요": 1, "초과": 2, "판단 불가": 3}
         rows.sort(key=lambda r: (order.get(r["verdict"], 9), str(r["deadline"] or "")))
         n = {k: sum(r["verdict"] == k for r in rows) for k in order}
@@ -1862,8 +1958,18 @@ class Console:
         proxies = [e.candidate for e in w.evals if e.decision == "HOLD" and e.candidate.observed_price
                    and e.candidate.observed_price >= floor and not e.candidate.is_sample
                    and e.candidate.price_kind in ("public_retail", "public_option_unconfirmed")][:4]
-        return costing.analyze(w.req, w.cost_inputs, proxies, w.mall_build_total, admin_rate=w.admin_rate,
+        inputs = dict(w.cost_inputs or {})
+        if "shipping" not in inputs and self._individual_ship(w):     # 2026-11-30 회사 기준: 사람마다 받으면 택배 1건 3,500원 (VAT 별도)
+            from app.admin.b2b import cost_sheet as cs_
+            inputs["shipping"] = {"amount": cs_.PARCEL_FEE, "basis": "회사 기준"}
+        return costing.analyze(w.req, inputs, proxies, w.mall_build_total, admin_rate=w.admin_rate,
                                target_margin_rate=w.target_margin)
+
+    @staticmethod
+    def _individual_ship(w: Workspace) -> bool:
+        bid = bidstore.get(w.bid_id) if w.bid_id else None
+        text = f"{(bid.summary if bid else '') or ''} {' '.join(w.req.notes or []) if w.req else ''}"
+        return bool(re.search(r"개별\s*(?:배송|택배|발송|가호)|자택\s*배송|배송지\s*별|주소지로\s*개별", text))
 
     @staticmethod
     def _cand_block(evals: list[Evaluation]) -> dict:

@@ -36,13 +36,25 @@ STAFF_DAILY, OFFICE_FEE, PARCEL_FEE = 100_000, 100_000, 3_500
 INDIVIDUAL_RE = re.compile(r"개별\s*(?:배송|발송|주소|택배)|개인별|각\s*(?:주소|가정)|자택|가정\s*배송|1인\s*1\s*배송")
 
 
+SPLIT_RE = re.compile(r"분할\s*(?:발주|납품|배송)|발주서로\s*분할|수요\s*발생\s*시|수시\s*(?:발주|납품)")
+
+
 def delivery_guess(facts: dict | None) -> dict:
-    """공고에 개별 배송 말이 있으면 '사람마다 택배', 아니면 '사무실 한 곳' (한전처럼 발주처 지정 장소로 분할 납품)."""
+    """공고에 개별 배송 말이 있으면 '사람마다 택배', 아니면 '사무실 한 곳'.
+    2026-11-30 (사용자): 분할 발주(한전 천일염처럼 수요 발생 시 발주서로 나눠 발주)는 배송 횟수를 가정하지 않는다 —
+    물류비는 '미확인'으로 두고 입찰 리스크로 표시 (1회 ~ 최소 발주 단위로 나눈 횟수의 범위만 보여 준다)."""
     f = facts or {}
     text = " ".join(str((f.get(k) or {}).get("value") or "") for k in ("inclusions", "delivery_place", "order_way", "price_table"))
-    each = bool(INDIVIDUAL_RE.search(text))
-    return {"mode": "each" if each else "office", "trips": None if each else 1, "office_fee": OFFICE_FEE, "parcel": PARCEL_FEE,
-            "why": "공고에 개별 배송 말이 있어요" if each else "발주처 지정 장소(사무실 한 곳)로 납품하는 것으로 봤어요"}
+    if INDIVIDUAL_RE.search(text):
+        return {"mode": "each", "trips": None, "office_fee": OFFICE_FEE, "parcel": PARCEL_FEE, "why": "공고에 개별 배송 말이 있어요"}
+    order = str((f.get("order_way") or {}).get("value") or "")
+    if SPLIT_RE.search(order or text):
+        nums = [int(n) for n in re.findall(r"(\d+)\s*개", order)]
+        return {"mode": "office", "trips": None, "split": True, "min_order": min(nums) if nums else None,
+                "office_fee": OFFICE_FEE, "parcel": PARCEL_FEE,
+                "why": "분할 발주 — 배송 횟수가 정해지지 않아 물류비는 미확인 (입찰 리스크)"}
+    return {"mode": "office", "trips": 1, "office_fee": OFFICE_FEE, "parcel": PARCEL_FEE,
+            "why": "발주처 지정 장소(사무실 한 곳)로 납품하는 것으로 봤어요"}
 
 
 def _apply_staff_delivery(s: dict, q: int | None) -> list[str]:
@@ -74,6 +86,16 @@ def _apply_staff_delivery(s: dict, q: int | None) -> list[str]:
         if mode == "each":
             fee = dv.get("parcel") or PARCEL_FEE
             ship.update(amount=fee, basis="회사 기준", note=f"사람마다 택배 1건 {fee:,}원")
+        elif dv.get("split") and not dv.get("trips"):
+            # 분할 발주 · 횟수 미정 — 금액은 미확인으로 두고 범위만 (입찰 리스크)
+            fee = dv.get("office_fee") or OFFICE_FEE
+            hi = -(-q // dv["min_order"]) if q and dv.get("min_order") else None
+            risk = {"lo_trips": 1, "hi_trips": hi, "lo": round(fee / q) if q else None, "hi": round(fee * hi / q) if q and hi else None,
+                    "fee": fee, "min_order": dv.get("min_order")}
+            s["delivery_risk"] = risk
+            ship.update(amount=None, basis="미확인",
+                        note="분할 발주 — 배송 횟수 미정 (입찰 리스크)" + (f": 1회면 1개당 {risk['lo']:,}원" if risk["lo"] else "")
+                             + (f", {hi}회(최소 발주 {dv['min_order']}개씩)면 {risk['hi']:,}원" if risk["hi"] else ""))
         else:
             trips, fee = dv.get("trips") or 1, dv.get("office_fee") or OFFICE_FEE
             amt = round(fee * trips / q) if q else None
@@ -126,6 +148,10 @@ def merge(saved: dict | None, fresh: dict) -> dict:
         return fresh
     out = {**fresh, **{k: saved[k] for k in ("admin_rate", "profit_rate", "rates_basis", "bid_unit", "real_overhead", "staff", "delivery")
                        if k in saved}}
+    old_dv = saved.get("delivery") or {}
+    if fresh.get("delivery", {}).get("split") and not old_dv.get("split") and old_dv.get("trips") in (None, 1) and \
+            str(old_dv.get("why") or "").startswith("발주처 지정 장소"):
+        out["delivery"] = fresh["delivery"]               # 11-29 판에서 '1회'로 가정해 저장된 것 — 분할 발주는 미확인(리스크)로
     if saved.get("rates_basis") in ("가정", "발주처 산출내역", None) and \
             (saved.get("admin_rate"), saved.get("profit_rate")) in (_OLD_DEFAULTS, (None, None)):
         out.update(admin_rate=DEFAULT_ADMIN, profit_rate=DEFAULT_PROFIT, rates_basis=RATES_BASIS)
@@ -203,6 +229,26 @@ def compute(sheet: dict) -> dict:
     others_missing = [ln["label"] for ln in lines if ln["key"] != "product" and ln["amount"] is None]
     if ceil_ex and not others_missing:                     # 예정 단가 안에 관리비·이윤을 맞추려면 상품 매입가는 얼마 이하
         out["max_product"] = int(ceil_ex / (1 + ar) / (1 + pr)) - others
+    risk = s.get("delivery_risk")
+    if risk:
+        out["risks"] = [f"분할 발주 — 배송 횟수 미정: 물류비 1개당 {risk['lo']:,}원(1회)" + (f" ~ {risk['hi']:,}원({risk['hi_trips']}회)" if risk.get("hi") else "")
+                        + " · 횟수를 정하지 않고 입찰 리스크로 둠"] if risk.get("lo") else ["분할 발주 — 배송 횟수 미정 (입찰 리스크)"]
+        ship_label = next((ln["label"] for ln in lines if ln["key"] == "ship"), None)
+        if missing == [ship_label] and risk.get("lo"):        # 물류비만 빠졌으면 1회·최대 횟수 두 경우로 적합 여부를 미리 본다
+            rng = {}
+            for tag in ("lo", "hi"):
+                if risk.get(tag) is None:
+                    continue
+                d = known + risk[tag]
+                a_ = round(d * ar)
+                u = d + a_ + round((d + a_) * pr)
+                mine, ceil_ = ((round(u * 1.1), s["ceiling_unit"]) if s.get("ceiling_vat") == "포함" else (u, ceil_ex))
+                rng[tag] = {"trips": risk[f"{tag}_trips"], "ship": risk[tag], "unit": u,
+                            "ok": (mine <= ceil_) if ceil_ else None, "room": (ceil_ - mine) if ceil_ else None}
+            out["ship_range"] = rng
+        if ceil_ex and others_missing == [ship_label]:
+            out["max_product_range"] = {tag: int(ceil_ex / (1 + ar) / (1 + pr)) - (others + risk[tag])
+                                        for tag in ("lo", "hi") if risk.get(tag) is not None}
     if missing:
         return out
     direct = known

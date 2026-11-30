@@ -54,6 +54,7 @@ form{background:#fff;padding:28px;border-radius:16px;width:min(360px,90vw);borde
 input,button{width:100%;padding:12px;border-radius:10px;border:1px solid #d9dcd5;font-size:15px;box-sizing:border-box}
 input:focus{outline:none;border-color:#9aa196}button{margin-top:10px;background:#1d211d;color:#fff;font-weight:700;cursor:pointer;border:0}
 .err{color:#b4442f;font-size:13px;margin-top:8px}</style>
+<script>try{Object.keys(sessionStorage).filter(k=>k.startsWith("b2b_console")).forEach(k=>sessionStorage.removeItem(k))}catch(e){}</script>
 <form method=post action=/admin/login><h1>관리자</h1><p>운영 · B2B 내부 화면</p>
 <input type=hidden name=next value="__NEXT__"><input name=token type=password placeholder="접근 토큰" autofocus autocomplete=current-password>
 <button>들어가기</button>__ERR__</form>"""
@@ -2896,6 +2897,55 @@ def b2b_cost_sheet_line(body: CostLineIn):
     con = console()
     w = con.workspace(body.workspace_id)
     return con._out(w, "facts", con.cost_sheet_line(body.workspace_id, body.key, body.amount, body.note))
+
+
+@router.get("/admin/b2b/pack-vendors")
+def b2b_pack_vendors_page(request: Request):
+    return _page(request, B2B_WEB / "pack_vendors.html")
+
+
+class PackVendorIn(BaseModel):
+    name: str
+    kinds: list[str]
+    company: str = ""
+    services: str = ""
+    phone: str = ""
+    fax: str = ""
+    email: str = ""
+    homepage: str = ""
+    address: str = ""
+    hours: str = ""
+    moq: str = ""
+    biz_no: str = ""
+    memo: str = ""
+    source: str = ""
+
+
+@router.get("/admin/b2b/api/pack-vendors", dependencies=[api])
+def b2b_pack_vendors_list(kinds: str = ""):
+    from app.admin.b2b import pack_vendors
+
+    ks = [k for k in kinds.split(",") if k in pack_vendors.KIND_LABEL] or None
+    return {"rows": pack_vendors.vendors(ks), "kinds": pack_vendors.KIND_LABEL, **pack_vendors.meta()}
+
+
+@router.post("/admin/b2b/api/pack-vendors", dependencies=[api])
+def b2b_pack_vendors_add(body: PackVendorIn):
+    from app.admin.b2b import pack_vendors
+
+    try:
+        return pack_vendors.add(body.model_dump())
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.delete("/admin/b2b/api/pack-vendors/{vid}", dependencies=[api])
+def b2b_pack_vendors_remove(vid: str):
+    from app.admin.b2b import pack_vendors
+
+    if not pack_vendors.remove(vid):
+        raise HTTPException(404, "직접 더한 업체만 뺄 수 있어요")
+    return {"ok": True}
 
 
 @router.get("/admin/b2b/api/pack-vendors.csv", dependencies=[api])

@@ -310,7 +310,70 @@ def price_table(blocks) -> tuple[dict | None, str | None]:
             if vat is None and any(re.search(r"부가세|VAT", n) and "포함" in n for n in notes):
                 vat = "포함"
             return {"rows": rows[:20], "total": total, "vat": vat, "notes": notes}, src
+    for src, text in blocks:                       # 2026-11-30 제안요청서 본문 표 — 칸이 한 줄씩 풀린 꼴 ('100/인', 단위 천원)
+        pt = _vertical_price_table(text)
+        if pt:
+            return pt, src
     return None, None
+
+
+def _vertical_price_table(text: str) -> dict | None:
+    """'<인원: 명/ 단위 : 천원/ VAT 포함>' 아래 '기념일 · 지급인원 (명) · 예정단가/인 · 소요예산 · 지급시기' 머리와
+    칸마다 한 줄인 행 ('설날 · 800 · 100/인 · 80,000 · 1~2월'). 예정단가 칸만 단가로 쓴다 (소요예산을 단가로 읽지 않는다)."""
+    lines = [x.strip() for x in text.splitlines()]
+    for i, line in enumerate(lines):
+        mu = re.search(r"단위\s*[:：]\s*(천원|만원|원)", line)
+        if not mu or not re.search(r"인원|수량", line + " ".join(lines[i + 1:i + 4])):
+            continue
+        mult = {"천원": 1000, "만원": 10000, "원": 1}[mu.group(1)]
+        vat = "포함" if re.search(r"VAT\s*포함|부가세\s*포함", line) else "별도" if re.search(r"VAT\s*별도|부가세\s*별도", line) else None
+        toks = []
+        for x in lines[i + 1:i + 120]:
+            if not x:
+                continue
+            if x.startswith(("※", "○", "◦")):
+                break
+            if re.fullmatch(r"[(（][^)）]{1,6}[)）]", x) and toks and not re.search(r"\d", x):
+                toks[-1] += " " + x                  # '지급인원' + '(명)'
+            else:
+                toks.append(x)
+        num = re.compile(r"[\d,]+(?:\s*/\s*인)?|-")
+        h = next((k for k in range(len(toks) - 1) if num.fullmatch(toks[k + 1]) and not num.fullmatch(toks[k])), None)
+        if not h or h < 3:
+            continue
+        head = toks[:h]
+        qi = next((k for k, c in enumerate(head) if re.search(r"인원|수량", c)), None)
+        ui = next((k for k, c in enumerate(head) if re.search(r"단가", c) and "제안" not in c), None)
+        ai = next((k for k, c in enumerate(head) if re.search(r"예산|금액", c) and "제안" not in c), None)
+        if qi is None or ui is None:
+            continue
+
+        def val(c, m=1):
+            mm = re.match(r"([\d,]+)", c or "")
+            return int(mm.group(1).replace(",", "")) * m if mm else None
+
+        rows, total, k = [], None, h
+        while k + 1 < len(toks):
+            label = toks[k]
+            if re.search(r"합\s*계|총\s*계|총\s*액", label):
+                cells = toks[k:k + h]
+                total = {"label": label, "qty": val(cells[qi]) if qi < len(cells) else None,
+                         "amount": val(cells[ai], mult) if ai is not None and ai < len(cells) else None}
+                break
+            cells = toks[k:k + h]
+            if len(cells) < h or not num.fullmatch(cells[qi]):
+                break
+            unit = val(cells[ui], mult)
+            rows.append({"label": label[:30], "qty": val(cells[qi]), "unit": unit,
+                         "amount": val(cells[ai], mult) if ai is not None else None})
+            k += h
+            if k < len(toks) and re.fullmatch(r"[(（].*[)）]", toks[k]):   # '(단가/인원은 변동가능)' 같은 덧붙임 칸
+                k += 1
+        if len(rows) >= 2:
+            unit_txt = {1000: "천원", 10000: "만원"}.get(mult)
+            notes = [f"문서 단위 {unit_txt} → 원으로 환산"] if unit_txt else []
+            return {"rows": rows[:20], "total": total, "vat": vat, "notes": notes}
+    return None
 
 
 def _breakdown_rates(rows: list[dict]) -> dict:
@@ -460,6 +523,9 @@ def facts(bid) -> dict:
     pt, pt_src = price_table(att)
     if pt:
         put("price_table", pt, pt_src)
+        if len(pt["rows"]) >= 2 and "unit_price" in f and f["unit_price"]["source"] == pt_src:
+            for k in ("unit_price", "unit_vat", "quantity", "unit_price_vat_in"):   # 같은 표를 한 칸씩 잘못 읽은 값 (소요예산을 단가로 등)
+                f.pop(k, None)
         if "inclusions" not in f:                 # '예정단가는 부가세, 인터넷 폐쇄몰 구축비, 개별배송료 등을 모두 포함'
             for n in pt.get("notes") or []:
                 if m := re.search(r"단가\S*\s+(.+?)\s*등을?\s*(?:모두\s*)?포함", n):

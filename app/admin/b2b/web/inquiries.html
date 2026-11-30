@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>B2B 문의 | 관리자</title>
+<title>기업 구매 문의 | 관리자</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
 <style>
 :root{--bg:#f3f5f8;--panel:#fff;--ink:#14212e;--ink2:#46576a;--ink3:#8494a5;--line:#dde3ea;--rail:#0f1a24;--rail2:#18293a;
@@ -112,14 +112,14 @@ tbody tr{cursor:default}
 <div class="app">
 <aside>
   <h1>B2B 입찰 콘솔</h1><div class="sub">내부 전용 · 외부 발송 기능 없음</div>
-  <nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs">CS</a><a href="/admin/seller">셀러</a><a href="/admin/b2b" aria-current="page">B2B</a></nav><nav aria-label="B2B 메뉴"><a href="/admin/b2b">프롬프트 콘솔</a><a href="/admin/b2b/monitor">선물 입찰 모니터</a><a href="/admin/b2b/evidence">공급사 근거</a><a href="/admin/b2b/market">시장가 비교</a><a href="/admin/b2b/inquiries" aria-current="page">문의</a><a href="/admin/b2b/suppliers">공급 거래처</a><a href="/admin/b2b/mall">폐쇄몰</a><a href="/admin/b2b/settle">정산</a><a href="/admin/b2b/templates">제안서 템플릿</a></nav>
+  <nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs">CS</a><a href="/admin/seller">셀러</a><a href="/admin/b2b" aria-current="page">B2B</a></nav><nav aria-label="B2B 메뉴"><a href="/admin/b2b">프롬프트 콘솔</a><a href="/admin/b2b/monitor">선물 입찰 모니터</a><a href="/admin/b2b/evidence">공급사 근거</a><a href="/admin/b2b/market">시장가 비교</a><a href="/admin/b2b/inquiries" aria-current="page">기업 구매 문의</a><a href="/admin/b2b/pack-vendors">부자재·포장 업체</a><a href="/admin/b2b/suppliers">공급 거래처</a><a href="/admin/b2b/mall">폐쇄몰</a><a href="/admin/b2b/settle">정산</a><a href="/admin/b2b/templates">제안서 템플릿</a></nav>
   <div class="railnote"><b>문의 창구 1차.</b> 기업·기관이 <code>/biz/inquiry</code> 에서 남긴 문의예요.<br><br>
   ① 새 문의 확인 → ② <b>콘솔로 분석</b>(연락처 빼고 조건만 공고로 등록) → 견적 요청서·제안서 초안 → ③ <b>사람이 확인하고 직접 회신</b> → ④ 상태 표시.<br><br>
   이 서비스는 메일·메시지를 보내지 않아요. '견적·제안 보냄'은 사람이 보낸 문서를 확인했다고 표시해야 바뀌어요.<br><br>
   연락처는 상세에서만 보이고, 수주 못 함·종결 뒤 180일이 지나면 지워요.</div>
 </aside>
 <main>
-  <div class="top"><h2>B2B 문의</h2><span class="spacer"></span>
+  <div class="top"><h2>기업 구매 문의 <small style="font-size:13px;color:var(--ink3);font-weight:500">기업·기관 선물 구매·견적 요청 (고객 CS 아님 — CS는 AI추천 운영 › CS)</small></h2><span class="spacer"></span>
     <select id="stSel" aria-label="상태로 거르기"><option value="">전체</option></select></div>
   <div id="err" class="banner" hidden></div>
   <div class="kpis" style="margin-top:14px" id="kpis"></div>
