@@ -35,9 +35,34 @@ button[disabled]{opacity:.5;cursor:default}
 .msg.ok{background:var(--accent-s)}.msg.err{background:var(--err-s);color:var(--err)}.msg.info{background:var(--warn-s);color:var(--warn)}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
 footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
+/* 2026-11-29 화면 형태 A 표지형 · B 카탈로그형 · C 단계형 — 낙찰 제안서 템플릿 그림·색 (corpmall/design.py) */
+[hidden]{display:none!important}
+button{background:var(--accent)}
+.hero{position:relative;background:var(--accent) center/cover no-repeat;color:#fff}
+.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.62) 0%,rgba(0,0,0,.35) 55%,rgba(0,0,0,.05) 100%)}
+.hero .hin{position:relative;max-width:760px;margin:0 auto;padding:28px 20px 30px;display:flex;flex-direction:column;justify-content:flex-end;min-height:inherit;box-sizing:border-box}
+.hero small{font-size:11.5px;letter-spacing:.14em;font-weight:700;opacity:.9}.hero h1{margin:6px 0 6px;font-size:26px;line-height:1.3;max-width:15em}
+.hero p{margin:0;font-size:14px;opacity:.92;max-width:26em}.hero .hper{margin-top:10px;font-size:12.5px;opacity:.85}
+body.dz main>header{display:none}
+body.lay-A .hero{min-height:330px}body.lay-A main{max-width:560px}body.lay-A #enterBox{margin-top:-34px;position:relative;box-shadow:0 10px 30px rgba(0,0,0,.12)}
+body.lay-A .items{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.lay-B .hero{min-height:240px}body.lay-B .hero .hin,body.lay-B main{max-width:1180px}
+body.lay-B .hero::before{background:linear-gradient(90deg,rgba(255,255,255,.0),rgba(255,255,255,0))}
+body.lay-B .hero .hin>div{background:rgba(255,255,255,.93);color:var(--ink);border-radius:18px;padding:20px 22px;max-width:460px}
+body.lay-B .hero small{color:var(--accent)}body.lay-B .items{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+body.lay-B .pickbar{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);margin:14px -18px -18px;padding:12px 18px;border-radius:0 0 18px 18px;z-index:2}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.chips button{background:#fff;color:var(--ink);border:1px solid var(--line);padding:6px 14px;font-weight:600}
+.chips button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+body.lay-C .hero{min-height:230px}body.lay-C main,body.lay-C .hero .hin{max-width:500px}body.lay-C .items{grid-template-columns:1fr}
+body.lay-C .item{flex-direction:row;align-items:center}body.lay-C .item img,body.lay-C .item .ph{width:96px;aspect-ratio:1;flex:none}
+.steps{display:flex;gap:6px;list-style:none;padding:0;margin:10px 0 0;font-size:12.5px;font-weight:700;color:var(--ink2)}
+.steps li{flex:1;border-top:5px solid var(--line);padding-top:6px}.steps li[aria-current=step]{border-color:var(--accent);color:var(--ink)}.steps li.done{border-color:var(--accent)}
+.cardmsg{border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px;background:var(--accent-s)}.cardmsg p{margin:4px 0 0;white-space:pre-line;font-size:15px;line-height:1.7}
+.btn2{background:#fff;color:var(--ink);border:1px solid var(--line)}
 </style>
 </head>
 <body>
+<div id="hero" class="hero" hidden><div class="hin"><div><small id="hEye"></small><h1 id="hTitle"></h1><p id="hSub"></p><p class="hper" id="hPeriod"></p></div></div></div>
 <main>
   <header><h1 id="title">임직원 선물 선택</h1><p id="sub">회사에서 받은 코드로 들어와 선물을 고르는 페이지예요.</p></header>
 
@@ -56,7 +81,11 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
     <p class="note" id="period"></p>
     <p id="notice" class="note" hidden></p>
     <form id="pickForm">
-      <fieldset style="border:0;padding:0;margin:0"><legend class="note">하나를 골라 주세요</legend><div class="items" id="items"></div></fieldset>
+      <ol class="steps" id="steps" hidden><li id="st1">1 · 선물 고르기</li><li id="st2">2 · 받는 곳 · 확인</li></ol>
+      <div class="chips" id="chips" hidden role="group" aria-label="분류"></div>
+      <fieldset id="itemsSet" style="border:0;padding:0;margin:0"><legend class="note">하나를 골라 주세요</legend><div class="items" id="items"></div></fieldset>
+      <div class="cardmsg" id="cardBox" hidden><b id="cardItem"></b><p id="cardTxt"></p></div>
+      <div class="row" id="stepNav" hidden><button type="button" class="btn2" id="prevBtn" hidden>이전</button><button type="button" id="nextBtn">다음</button></div>
       <div id="keepBox" hidden class="consent">
         <b>배송지는 이미 넣었어요</b> <span id="keepTxt"></span>
         <label style="display:block;margin-top:6px"><input type="checkbox" id="changeShip" style="width:auto;margin-right:6px">배송지를 바꿀래요</label>
@@ -95,7 +124,7 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
           <label style="font-weight:600"><input type="checkbox" id="consent" style="width:auto;margin-right:6px">위 내용에 동의해요</label>
         </div>
       </div>
-      <div class="row"><button type="submit" id="pickBtn">이 선물로 할게요</button><span class="note" id="mineNote"></span></div>
+      <div class="row pickbar" id="pickRow"><button type="submit" id="pickBtn">이 선물로 할게요</button><span class="note" id="selName"></span><span class="note" id="mineNote"></span></div>
       <div id="pickMsg" role="status"></div>
     </form>
   </section>
@@ -170,7 +199,67 @@ function draw(d) {
   }
   $("#enterBox").hidden = true; $("#pickBox").hidden = false;
   drawAsks(d.asks || []);
+  afterDraw(d);
 }
+
+// ── 화면 형태 (A 표지형 · B 카탈로그형 · C 단계형) ─────────────────────
+let LAY = "", STEP = 1, BASE = null, DESIGN = null;
+async function loadLook() {
+  try {
+    const r = await fetch(`/corp/api/${slug}/look`); if (!r.ok) return;
+    const d = await r.json(); const g = d.design || {}; DESIGN = g;
+    LAY = g.layout || "A"; document.body.classList.add("dz", "lay-" + LAY);
+    document.documentElement.style.setProperty("--accent", g.accent || "#1f6b45");
+    document.documentElement.style.setProperty("--accent-s", g.accent_soft || "#e7f2ec");
+    const hero = $("#hero"); hero.hidden = false;
+    if (g.hero) hero.style.backgroundImage = `url("/corp/${slug}/hero.jpg")`;
+    $("#hEye").textContent = g.eyebrow || ""; $("#hTitle").textContent = g.headline || d.title || "임직원 선물";
+    $("#hSub").textContent = g.subline || ""; $("#hPeriod").textContent = `선택 기간 ${fmt(d.opens_at)} ~ ${fmt(d.closes_at)}`;
+    document.title = g.headline || document.title;
+  } catch {}
+}
+function afterDraw(d) {
+  const sel = () => document.querySelector('input[name="item"]:checked');
+  const showSel = () => { const s = sel(); const it = s && d.mall.items.find((i) => i.id === s.value); $("#selName").textContent = it ? `고른 선물: ${it.name}` : ""; };
+  document.querySelectorAll('input[name="item"]').forEach((x) => x.addEventListener("change", showSel));
+  if (LAY === "B") {                               // 분류 걸러보기 (금액대·분류 이름 = tier)
+    const tiers = [...new Set(d.mall.items.map((i) => i.tier).filter(Boolean))];
+    const chips = $("#chips"); chips.hidden = tiers.length < 2;
+    if (tiers.length >= 2) {
+      chips.innerHTML = ["전체", ...tiers].map((t, k) => `<button type="button" aria-pressed="${k === 0}" data-t="${esc(t)}">${esc(t)}</button>`).join("");
+      chips.querySelectorAll("button").forEach((b) => b.onclick = () => {
+        chips.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+        const t = b.dataset.t; document.querySelectorAll("#items .item").forEach((el, k) => { el.hidden = t !== "전체" && d.mall.items[k].tier !== t; });
+      });
+    }
+    showSel();
+  }
+  if (LAY === "C") {
+    BASE = {ship: !$("#shipBox").hidden, keep: !$("#keepBox").hidden, pick: !$("#pickBtn").hidden};
+    if (!BASE.pick) { $("#steps").hidden = true; $("#stepNav").hidden = true; $("#cardBox").hidden = true; $("#itemsSet").hidden = false; $("#pickRow").hidden = false; return; }
+    setStep(STEP);
+  }
+}
+function setStep(n) {
+  STEP = n; const two = VIEW.mall.delivery_mode === "individual" || !!DESIGN?.card_message;
+  $("#steps").hidden = !two; $("#st1").setAttribute("aria-current", n === 1 ? "step" : "false"); $("#st2").setAttribute("aria-current", n === 2 ? "step" : "false");
+  $("#st1").className = n > 1 ? "done" : "";
+  const one = !two || n === 2;
+  $("#itemsSet").hidden = two && n === 2;
+  $("#shipBox").hidden = !(one && BASE.ship); $("#keepBox").hidden = !(one && BASE.keep);
+  $("#pickRow").hidden = !one; $("#stepNav").hidden = !two; $("#nextBtn").hidden = n === 2; $("#prevBtn").hidden = n === 1;
+  const s = document.querySelector('input[name="item"]:checked'); const it = s && VIEW.mall.items.find((i) => i.id === s.value);
+  $("#cardBox").hidden = !(two && n === 2);
+  $("#cardItem").textContent = it ? `고른 선물 · ${it.name}` : "";
+  $("#cardTxt").textContent = DESIGN?.card_message || ""; $("#cardTxt").hidden = !DESIGN?.card_message;
+}
+$("#nextBtn").addEventListener("click", () => {
+  if (!document.querySelector('input[name="item"]:checked')) { msg($("#pickMsg"), "선물을 하나 골라 주세요.", "err"); return; }
+  msg($("#pickMsg"), "", ""); setStep(2); $("#pickBox").scrollIntoView({behavior: "smooth", block: "start"});
+});
+$("#prevBtn").addEventListener("click", () => setStep(1));
+$("#changeShip").addEventListener("change", (e) => { if (LAY === "C" && BASE) BASE.ship = e.target.checked; });
+loadLook();
 
 function drawAsks(list) {
   $("#askBox").hidden = false;

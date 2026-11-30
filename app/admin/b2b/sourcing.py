@@ -39,7 +39,13 @@ def coupang_keep() -> bool:
 
 
 def title_query(req: BidRequirement) -> str | None:
-    """공고명 → 마켓 검색어 ('2027년 설 명절 임직원 타올 핸드워시 세트 구매' → '타올 핸드워시 세트')."""
+    """공고명 → 마켓 검색어 ('2027년 설 명절 임직원 타올 핸드워시 세트 구매' → '타올 핸드워시 세트').
+    2026-11-29: 괄호 안 품목을 먼저 — '…단가계약(천일염 3종 세트)' → '천일염 3종 세트' (전에는 괄호를 지워 '홍보'만 남았다)."""
+    from app.admin.b2b import bid_docs
+
+    item = bid_docs.item_from_title(req.title)
+    if item:
+        return item
     t = _STOP.sub(" ", req.title or "")
     t = re.sub(r"[^\w가-힣\s]", " ", t)
     words = [w for w in t.split() if len(w) > 1 or w.isalpha()]
@@ -59,10 +65,25 @@ def discover(req: BidRequirement, categories: list[str] | None = None, markets: 
     tq = title_query(req)
     keep = coupang_keep()
     found: list[Candidate] = []
+    item_queries = []
+    if req.item:                       # 2026-11-29 공고 품목이 정해져 있으면 그 품목 검색어만 ('천일염 3종 세트', '천일염 선물세트')
+        from app.admin.b2b import bid_docs
+
+        item_queries = bid_docs.search_words(f"({req.item})") or [req.item]
+        cats = cats[:1] or ["식품"]
     for cat in cats:
         queries = list(CATEGORY_QUERIES.get(cat, [cat + " 선물세트"]))
         if tq and (infer_category(tq) in (None, cat)):
             queries = [tq] + [q for q in queries if q != tq]          # 공고명 상품어가 먼저
+        if item_queries:
+            queries = item_queries
+            for q in queries:              # B2B 라 도매몰(도매꾹) 먼저 — 키가 없거나 실패하면 마켓 검색만
+                try:
+                    from app.admin.b2b import domeggook
+
+                    found += [domeggook.to_candidate(o) for o in domeggook.search(q, size=per_query * 2)]
+                except Exception:  # noqa: BLE001
+                    pass
         for q in queries:
             for o in markets.search(q, limit=per_query):
                 price = o.total_price or o.price
@@ -79,8 +100,8 @@ def discover(req: BidRequirement, categories: list[str] | None = None, markets: 
                     source="market_search_transient" if (o.mall in NOT_STORED and not keep) else "market_search",
                     is_sample=o.is_sample)
                 found.append(c)
-        # 소비자 앱 관측 이력 (실데이터만)
-        for row in store.recent_observations(cat, limit=5):
+        # 소비자 앱 관측 이력 (실데이터만) — 공고 품목이 정해져 있으면 그 품목과 상관없는 관측은 넣지 않는다
+        for row in ([] if item_queries else store.recent_observations(cat, limit=5)):
             found.append(Candidate(
                 candidate_id=_cid("obs", row["mall"], row["mall_product_id"]), supplier=row["mall"], name=row["title"],
                 category=infer_category(row["title"]) or cat, url=row["url"], observed_price=row["price"],

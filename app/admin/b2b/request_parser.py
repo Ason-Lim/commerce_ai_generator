@@ -40,12 +40,19 @@ def parse(text: str, base: BidRequirement | None = None, source: str = "prompt")
         put("bid_id", m.group(0), m)
         if not req.agency:
             req.agency = m.group(1)
-    if m := re.search(r"(?:발주기관|수요기관|기관명)\s*[:：]?\s*([^\s,·]+)", text):
+    if m := re.search(r"(?:발주기관|수요기관|기관명)(?:\s*[:：]\s*|\s+)([^\s,·]{2,})", text):    # '발주기관의 사전 확인' → 기관명 아님 (11-29)
         put("agency", m.group(1), m)
     if m := re.search(r"(?:사업명|공고명)\s*[:：]?\s*([^\n]+?)(?:\s{2,}|\n|$|,)", text):
         put("title", m.group(1).strip(), m)
-    if m := re.search(NUM + r"\s*명", text):
+    # 2026-11-29 (GPT 검토): '평가위원 2명'·'상담원 2명' 같은 운영 인력·위원 수는 지급 대상 인원이 아니다
+    for m in re.finditer(NUM + r"\s*명", text):
+        before, after = text[max(0, m.start() - 12):m.start()], text[m.end():m.end() + 8]
+        before = re.split(r"[.,;\n·]", before)[-1]            # 앞 문장의 '배치'는 보지 않는다
+        if re.search(r"위원|상담|인력|담당|(?<!임)직원|근무|배치|요원|관리자|매니저|강사|운영자|기사", before) or \
+                re.search(r"^\s*(?:이상|이내)\s*(?:으로|의|을|를|배치|상주|구성|투입)", after):
+            continue
         put("headcount", int(_n(m.group(1))), m)
+        break
     if m := re.search(r"(?:1인당|인당)\s*" + NUM + r"\s*(만)?\s*원", text):
         put("budget_per_person", _won(m.group(1), m.group(2)), m)
     if m := re.search(r"(VAT|부가세|부가가치세)\s*(포함|별도)", text):
@@ -72,7 +79,11 @@ def parse(text: str, base: BidRequirement | None = None, source: str = "prompt")
     if m := (re.search(r"(?:교환|반품)[^\d\n]{0,24}(\d+)\s*영업일", text)
              or re.search(r"(\d+)\s*영업일[^\n.]{0,10}교환", text)):
         put("exchange_business_days", int(m.group(1)), m)
-    if m := re.search(r"(20\d\d)[-.년\s]+(\d{1,2})[-.월\s]+(\d{1,2})일?\s*(?:까지|마감)", text):
+    # 2026-11-29 (GPT 검토): 계약기간 끝('~2029.01.31까지')을 입찰 마감으로 읽던 문제 — 공고 정보의 마감이 있으면 그대로 두고,
+    # 본문에서는 입찰·제출·접수·마감 말이 붙은 날짜만 마감으로 본다
+    DATE = r"(20\d\d)[-.년\s]+(\d{1,2})[-.월\s]+(\d{1,2})일?"
+    if not req.deadline and (m := re.search(r"(?:입찰|제출|접수|마감)[^\n\d]{0,15}" + DATE, text)
+                             or re.search(DATE + r"[^\n]{0,12}(?:입찰\s*)?마감", text)):
         put("deadline", date(int(m.group(1)), int(m.group(2)), int(m.group(3))), m)
     if m := re.search(r"(실제\s*지급\s*수량[^\n.]{0,10}정산|실\s*지급[^\n.]{0,10}정산)", text):
         put("settlement", "실제 지급수량 기준 정산", m)

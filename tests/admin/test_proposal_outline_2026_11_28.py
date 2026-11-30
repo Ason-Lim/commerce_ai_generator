@@ -60,7 +60,7 @@ def test_editable_outline_rename_reorder_remove_add():
     custom = p.sections[len(ed) - 1]
     assert any("[확인 필요" in (e.text or "") for e in custom.elements)
     assert PO.clean_outline([{"title": "", "ids": []}, {"title": "x" * 99, "ids": ["bad id!", "price"]}]) == \
-        [{"title": "x" * 40, "desc": "", "ids": ["price"], "kind": "occasion"}]
+        [{"title": "x" * 40, "desc": "", "ids": ["price"], "body": "claude", "kind": "occasion"}]   # 2026-11-29 장마다 본문 종류를 항상 적음
 
 
 def test_no_occasion_keeps_old_forms():
@@ -101,3 +101,62 @@ def test_console_review_outline_edit(monkeypatch):
     assert "목차를 고쳤어요" in out[0]["md"] and w.outline[0]["title"] == "새 1장"
     out = c.review(w.id, reset_outline=True, _blocks_only=True)
     assert w.outline is None and "기본 목차" in out[0]["md"]
+
+
+# 2026-11-28 본문 선택 (사용자: '목차에 따라 본문마다 지피티와 클로드가 제공한 본문을 선택')
+def test_body_mode_of_reads_token():
+    from app.admin.b2b import proposal_outline as O
+
+    assert O.body_mode_of("presentation,unit_price,body:gpt") == "gpt"
+    assert O.body_mode_of("presentation,body:both") == "both"
+    assert O.body_mode_of("presentation") == "claude"
+    assert O.body_mode_of("body:nope") == "claude"
+
+
+def test_gpt_body_keeps_every_chapter_filled():
+    """본문 모드를 바꿔도 2장 이후 장이 비지 않는다 (compose 변수 겹침 회귀)."""
+    from app.admin.b2b import proposal_deck as D
+
+    for mode in ("claude", "gpt", "both"):
+        p = D.sample(occasion="seollal", form=f"presentation,unit_price,body:{mode}")
+        secs = [s for s in p.sections if not s.internal_only]
+        assert len(secs) >= 6, mode
+        assert all(s.elements or s.gpt for s in secs), [(s.id, mode) for s in secs if not (s.elements or s.gpt)]
+        if mode == "claude":
+            assert not any(s.gpt for s in secs)
+        else:
+            assert any(s.gpt and s.body == mode for s in secs)
+
+
+def test_per_chapter_body_choice_survives_clean_outline():
+    from app.admin.b2b import proposal_outline as O
+
+    ol = O.default_outline("birthday", [], "claude")
+    with_refs = [c for c in ol if c.get("gpt")]
+    assert with_refs, "생일 템플릿에 GPT 본문이 있는 장"
+    with_refs[0]["body"] = "gpt"
+    cleaned = O.clean_outline(ol)
+    hit = next(c for c in cleaned if c["title"] == with_refs[0]["title"])
+    assert hit["body"] == "gpt" and hit["gpt"] == with_refs[0]["gpt"]
+
+
+def test_tgbody_fill_marks_unknown_numbers():
+    from app.admin.b2b import proposal_tgbody as T
+
+    out = T.fill("[대상 인원] · [모르는 값]", {"headcount": 1200})
+    assert "1,200명" in out and "[확인 필요: 모르는 값]" in out
+    assert "[확인 필요" in T.fill("가상 예시 수치", {})
+    assert T.refs_for("birthday", 1)
+
+
+def test_gpt_body_slides_in_deck_and_pptx(tmp_path):
+    from app.admin.b2b import proposal_deck as D
+    from app.admin.b2b import proposal_export as X
+    from app.admin.b2b import proposal_templates as T
+
+    p = D.sample(occasion="birthday", form="presentation,body:gpt")
+    html = D.render(p, T.for_occasion("birthday"), D.SAMPLE_MARKET)
+    assert 'class="slide' in html and "tg" in html
+    out = tmp_path / "b.pptx"
+    X.to_pptx(p, out, T.for_occasion("birthday"), D.SAMPLE_MARKET)
+    assert out.stat().st_size > 50_000

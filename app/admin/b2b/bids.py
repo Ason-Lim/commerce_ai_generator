@@ -137,6 +137,13 @@ def reparse(n: BidNotice) -> BidNotice:
     req.agency = n.agency or req.agency
     if n.budget and not req.total_budget:
         req.total_budget = n.budget
+    if n.attachments:                      # 2026-11-29 첨부(제안요청서·규격서)의 단가·수량·VAT 기준·품목·포함 비용
+        from app.admin.b2b import bid_docs
+
+        try:
+            req = bid_docs.apply(req, bid_docs.facts(n))
+        except Exception:  # noqa: BLE001 — 사실 뽑기가 실패해도 기존 조건은 그대로
+            pass
     n.requirement = req
     return n
 

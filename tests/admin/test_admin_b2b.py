@@ -48,36 +48,42 @@ def test_real_bundle_items_all_hold_or_excluded():
 def test_cost_unknown_is_not_zero():
     req = BidRequirement(budget_per_person=44000, headcount=2090)
     a = costing.analyze(req, {"supply": 36000})
-    assert a.residual is None and len(a.unknown) == 8 and a.status == "산출 불가"
+    assert a.residual is None and len(a.unknown) == 7 and a.status == "산출 불가" and a.admin is None
     b = costing.analyze(req, dict(supply=36000, packaging=1500, warehouse=0, shipping=3500, return_reserve=0, ops_cs=800,
-                                  admin_overhead=0, other=0), mall_build_total=3_000_000)
-    assert b.residual == 44000 - 36000 - 1500 - 3500 - 800 - round(3_000_000 / 2090)
+                                  other=0), mall_build_total=3_000_000)
+    direct = 36000 + 1500 + 3500 + 800 + round(3_000_000 / 2090)
+    assert b.direct == direct and b.admin == round(direct * 0.10)
+    unit = direct + b.admin + round((direct + b.admin) * 0.05)
+    assert b.unit_price == unit and b.fit["ok"] is (unit <= 44000) and b.residual == min(unit, 44000) - direct
 
 
-def test_profit_uses_net_of_vat_and_marks_assumptions():
-    """2026-11-11: 이윤·일반관리비·택배·물류창고 → 1인 이익·이익률·총 이익. 협력사가 없어 가정값이면 '추정'."""
+def test_company_rule_vat_included_budget():
+    """2026-11-29 회사 기준: 관리비 = 구매비용 × 10%, 이윤 = (구매비용 + 관리비) × 5%. VAT 포함 예산이면 VAT 붙여 견줌."""
     req = BidRequirement(budget_per_person=55000, vat_included=True, headcount=1000)
     c = costing.analyze(req, {"supply": {"amount": 32000, "basis": "견적"}, "packaging": {"amount": 1000, "basis": "견적"},
                               "warehouse": {"amount": 700, "basis": "가정"}, "shipping": {"amount": 3500, "basis": "가정"},
-                              "return_reserve": 300, "ops_cs": 800, "other": 0}, mall_build_total=2_000_000,
-                        admin_rate=0.05, target_margin_rate=0.10)
-    assert c.net_budget == 50000 and c.lines[-2].amount == 2500           # 관리비 = 공급가액 5%
-    assert c.residual == 50000 - 32000 - 1000 - 700 - 3500 - 300 - 800 - 2000 - 2500 - 0 == 7200
-    assert c.margin_rate == 0.144 and c.total_profit == 7_200_000 and c.status == "추정"
+                              "return_reserve": 300, "ops_cs": 800, "other": 0}, mall_build_total=2_000_000)
+    assert c.net_budget == 50000 and c.direct == 32000 + 1000 + 700 + 3500 + 300 + 800 + 2000 == 40300
+    assert c.admin == 4030 and c.profit == round((40300 + 4030) * 0.05) == 2216 and c.unit_price == 46546
+    assert c.fit == {"ok": True, "ours": round(46546 * 1.1), "ceiling": 55000, "room": 55000 - round(46546 * 1.1), "vat": "포함"}
+    assert c.residual == 46546 - 40300 and c.total_profit == (46546 - 40300) * 1000 and c.status == "추정"
     assert c.assumed == ["물류창고 (입고·보관·피킹·출고 작업)", "택배 (도서산간 포함)"]
-    assert c.max_supply_for_target == 45000 - (50000 - 32000 - 7200) == 34200     # 이익률 10%를 남기는 최대 매입가
+    assert c.max_supply_for_target == int(50000 / 1.1 / 1.05) - (40300 - 32000)       # 적합하려면 매입가 상한
+    assert [l.key for l in c.lines][-2:] == ["admin_overhead", "profit"] and c.lines[-1].basis == "회사 기준"
     sure = costing.analyze(req, {k: {"amount": 0, "basis": "계약"} for k, _ in costing.COMPONENTS})
     assert sure.status == "확정"
 
 
-def test_console_reads_warehouse_courier_overhead_and_target_margin():
+def test_console_cost_command_rates():
     from app.admin.b2b.console import Console, Workspace
 
     w = Workspace(id="t")
     w.req = BidRequirement(budget_per_person=55000, vat_included=True, headcount=1000)
     w.evals = []
-    Console()._cost(w, "매입가 32000(견적) 포장 1000 창고 700(가정) 택배 3500(가정) 반품 300 운영 800 기타 0 관리비 5% 이윤 10% 구축비 200만원", None)
-    assert w.cost.residual == 7200 and w.cost.status == "추정" and w.cost.max_supply_for_target == 34200
+    Console()._cost(w, "매입가 32000(견적) 포장 1000 창고 700(가정) 택배 3500(가정) 반품 300 운영 800 기타 0 구축비 200만원", None)
+    assert w.cost.unit_price == 46546 and w.cost.fit["ok"] and w.cost.status == "추정"
+    Console()._cost(w, "관리비 8% 이윤 3%", None)                      # 이 작업에서만 비율 바꾸기
+    assert w.cost.admin == round(40300 * 0.08) and w.cost.profit == round((40300 + w.cost.admin) * 0.03)
 
 
 def test_external_proposal_has_no_internal_appendix():

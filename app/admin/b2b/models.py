@@ -44,6 +44,7 @@ class BidRequirement(BaseModel):
         """2026-11-27: 나라장터가 예산 없는 사업(위탁운영 등)에 '1'원 같은 자리 표시 값을 준다 → 1만원 미만은 '미기재'로."""
         return v if v is None or v >= 10_000 else None
     categories: list[CategoryNeed] = Field(default_factory=list)
+    item: str | None = None               # 공고 품목 ('천일염 3종 세트') — 있으면 후보 이름이 이 품목이어야 한다 (2026-11-29)
     min_online_price: int | None = None   # 온라인 기준 최저가 하한 (상품 가치 조건)
     setup_days: int | None = None          # 폐쇄몰 구축 기한 (일)
     delivery_business_days: int | None = None
@@ -62,7 +63,8 @@ class BidRequirement(BaseModel):
 
     def missing(self) -> list[str]:
         need = {"headcount": "예정 인원", "budget_per_person": "1인당 예산", "categories": "품목 구성",
-                "delivery_business_days": "배송 기한", "min_online_price": "상품 가치 하한(온라인가)"}
+                "delivery_business_days": "배송 기한"}
+        # 2026-11-29 (GPT 검토): '상품 가치 하한(온라인가)'은 공고에 있을 때만 쓰는 조건 — 없다고 누락으로 묻지 않는다
         return [label for k, label in need.items() if not getattr(self, k)]
 
 

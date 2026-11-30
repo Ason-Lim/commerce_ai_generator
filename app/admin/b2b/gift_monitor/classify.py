@@ -18,6 +18,11 @@ BUDGET_BANDS = ["5천만원 미만", "5천만~1억원", "1억~3억원", "3억원
 
 
 def bid_type(title: str, text: str = "") -> str:
+    # 2026-11-29: 공고명으로 먼저 정한다 — 첨부(계약일반조건 등)의 낱말이 품목을 덮어쓰지 않게 ('천일염' 공고가 '과일/농산물'로)
+    if text:
+        by_title = bid_type(title, "")
+        if by_title != "선물세트 (건강식품/기타)":
+            return by_title
     c = f"{title} {text}".lower()
     if "온누리" in c:
         return "온누리상품권"
@@ -27,6 +32,8 @@ def bid_type(title: str, text: str = "") -> str:
         return "선물세트 (육류)"
     if any(k in c for k in ("사과", "농산물", "과일", "곶감", "쌀", "버섯")) or re.search(r"(?<![가-힣])배(?![가-힣]*송)", c):
         return "선물세트 (과일/농산물)"
+    if any(k in c for k in ("천일염", "소금", "참기름", "들기름", "간장", "된장", "고추장", "장류", "식초", "올리브유", "조미료", "꿀", "잼")):
+        return "선물세트 (가공식품/조미료)"     # 2026-11-29 천일염 3종 세트가 '건강식품/기타'로 나왔다
     if any(k in c for k in ("굴비", "조기", "생선", "수산물", "멸치", "해산물", "전복")) or re.search(r"(?<![가-힣])김(?![가-힣])", c):
         return "선물세트 (생선/수산물)"
     if any(k in c for k in ("청소기", "공기청정기", "가전", "마사지기", "인덕션")):

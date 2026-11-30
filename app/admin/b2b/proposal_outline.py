@@ -125,7 +125,8 @@ BODY_INK, BODY_MUTED = "#21372F", "#596B61"
 
 # 제안 특징 → 더해지는 특징적인 장 (장 id, 장 이름, 설명). pos="front": 목차 2번째에 (단가가 앞에 와야 하는 조달 단가형)
 FEATURES: dict[str, list[tuple[str, str, str]]] = {
-    "presentation": [("compliance", "요구사항 대응표", "공고 요구사항과 우리 제안 대조"), ("mall", "폐쇄몰 구축·운영", "선택몰 구축·운영·정산")],
+    # 제안서 형식 (하나만) — 문서 모양. 발표형·요약형은 장을 더하지 않고, 공공 제출형은 요구사항 대응표를 따로 세운다
+    "presentation": [],
     "public": [("compliance", "과업 요구사항 대응표", "요구사항별 대응과 근거")],
     "unit_price": [("price", "단가 제안", "품목별 단가·포함 비용·정산 기준"), ("compliance", "규격·납품 조건 대응", "규격·수량·납품 조건"),
                    ("risk", "품질 보증·하자 처리", "하자·교환·회수 절차")],
@@ -134,7 +135,7 @@ FEATURES: dict[str, list[tuple[str, str, str]]] = {
                 ("docmap", "제출 문서 연결표", "제출 서류와 제안서 장 연결")],
     "tg_budget": [("budget_rule", "예산 조건과 비교 원칙", "같은 조건끼리 비교하는 원칙"), ("price_evidence", "비교가격 증빙", "관측가·견적·확정 공급가 구분"),
                   ("alternatives", "구성 대안과 선택 기준", "예산별 대안 구성")],
-    "tg_choice": [("journey", "직원의 선물 이용 과정", "안내·선택·배송 확인"), ("stockout", "선택 쏠림과 품절 대응", "인기 상품 확보·대체 기준"),
+    "tg_choice": [("mall", "선택몰 구축·운영", "선택몰 구축·운영·정산"), ("journey", "직원의 선물 이용 과정", "안내·선택·배송 확인"), ("stockout", "선택 쏠림과 품절 대응", "인기 상품 확보·대체 기준"),
                   ("choice_report", "선택 완료 현황 보고", "선택률·미선택자 관리"), ("privacy", "개인정보와 이용 기록 관리", "수집 범위·접근 권한·파기")],
     "tg_delivery": [("backward", "도착일 역산 공정표", "도착일 기준 거꾸로 짠 일정"), ("ship_steps", "출고 전후의 확인 단계", "구성·포장·송장 확인"),
                     ("late_risk", "기한 내 도착 위험 대응", "지연 징후와 대응"), ("exception_report", "배송 예외 보고서 견본", "미배송·반송 보고")],
@@ -145,6 +146,16 @@ FEATURES: dict[str, list[tuple[str, str, str]]] = {
                    ("make_schedule", "맞춤 제작 일정", "제작 기간 역산")],
 }
 FRONT = {"unit_price": {"price"}}       # 목차 앞쪽(2번째)에 오는 특징 장
+FORMATS = ("presentation", "public", "summary")   # 2026-11-28 제안서 형식 — 하나만 (나머지는 더할 특징)
+BODY_MODES = ("claude", "gpt", "both")            # 본문: Claude 본문(시스템) · GPT 본문(trendguide 본문 템플릿) · 둘 다
+# 2026-11-29 장마다 더: ai(AI 로 다른 본문 — 장의 'ai' 요소) · upload(담당자가 고친 PPTX — 장의 'up' 슬라이드)
+CHAPTER_MODES = BODY_MODES + ("ai", "upload")
+
+
+def body_mode_of(form: str | None) -> str:
+    """'presentation,tg_delivery,body:gpt' → 'gpt' (없으면 claude)."""
+    m = re.search(r"body:(claude|gpt|both)", form or "")
+    return m.group(1) if m else "claude"
 
 
 def features_of(form: str | None) -> list[str]:
@@ -152,16 +163,22 @@ def features_of(form: str | None) -> list[str]:
     return [f for f in re.split(r"[,\s]+", form or "") if f in FEATURES]
 
 
-def default_outline(occasion_id: str | None, features: list[str] | None = None) -> list[dict]:
-    """편집 전 목차 — [{title, desc, ids, kind}] (kind: occasion | feature | custom)."""
-    base = TOC.get(occasion_id or "") or TOC["general"]
+def default_outline(occasion_id: str | None, features: list[str] | None = None, body: str = "claude") -> list[dict]:
+    """편집 전 목차 — [{title, desc, ids, kind, gpt, body}] (kind: occasion | feature | custom).
+    gpt: 그 장에 넣을 수 있는 GPT 본문(trendguide 본문 템플릿) · body: claude | gpt | both (GPT 본문이 있는 장만 의미)."""
+    from app.admin.b2b import proposal_tgbody
+
+    oid = occasion_id if occasion_id in TOC else "general"
+    base = TOC[oid]
     feats = [f for f in (features or []) if f in FEATURES]
     pulled = {sid for f in feats for sid, _, _ in FEATURES[f]}
     out = []
-    for t, d, ids in base["chapters"]:
+    for n, (t, d, ids) in enumerate(base["chapters"], 1):
         keep = [i for i in ids if i not in pulled]
-        if keep:
-            out.append({"title": t, "desc": d, "ids": keep, "kind": "occasion"})
+        refs = proposal_tgbody.refs_for(oid, n)
+        if keep or refs:
+            out.append({"title": t, "desc": d, "ids": keep, "kind": "occasion", "gpt": refs,
+                        "body": (body if body in BODY_MODES else "claude") if refs else "claude"})
     front, back, seen = [], [], set()
     for f in feats:
         for sid, t, d in FEATURES[f]:
@@ -191,10 +208,32 @@ def clean_outline(items) -> list[dict] | None:
         if not t:
             continue
         ids = [i for i in (it.get("ids") or []) if isinstance(i, str) and re.fullmatch(r"[a-z_]{2,30}", i)]
+        refs = [r for r in (it.get("gpt") or []) if isinstance(r, str) and re.fullmatch(r"[a-z]{3,12}:[1-6]", r)][:3]
+        ai = _clean_ai(it.get("ai"))
+        up = [r for r in (it.get("up") or []) if isinstance(r, str) and re.fullmatch(r"up:[a-f0-9]{16}:\d{1,2}", r)][:12]
+        body = it.get("body") if it.get("body") in CHAPTER_MODES else "claude"
+        if (body in ("gpt", "both") and not refs) or (body == "ai" and not ai) or (body == "upload" and not up):
+            body = "claude"
         out.append({"title": t, "desc": re.sub(r"\s+", " ", str(it.get("desc") or "")).strip()[:60], "ids": ids[:8],
+                    **({"gpt": refs} if refs else {}), "body": body,
+                    **({"ai": ai, "ai_note": str(it.get("ai_note") or "")[:200]} if ai else {}),
+                    **({"up": up, "up_name": str(it.get("up_name") or "")[:120]} if up else {}),
                     "kind": it.get("kind") if it.get("kind") in ("occasion", "feature", "custom") else ("custom" if not ids else "occasion"),
                     **({"feature": it["feature"]} if isinstance(it.get("feature"), str) else {})})
     return out or None
+
+
+def _clean_ai(v) -> list[dict]:
+    """AI 로 만든 장 본문 요소 — Element 로 읽히는 것만 (최대 5개)."""
+    from app.admin.b2b.proposal import Element
+
+    out = []
+    for d in (v or [])[:5] if isinstance(v, list) else []:
+        try:
+            out.append(Element(**d).model_dump())
+        except Exception:  # noqa: BLE001
+            continue
+    return out
 
 
 def compose(sections: list, outline: list[dict]) -> list:
@@ -216,12 +255,19 @@ def compose(sections: list, outline: list[dict]) -> list:
             if k:
                 els.append(Element(kind="para", text="■ " + re.sub(r"^\d+\.\s*", "", s.title)))
             els.extend(s.elements)
-        if not els:
+        refs = ch.get("gpt") or []
+        mode = ch.get("body") if refs and ch.get("body") in BODY_MODES else "claude"
+        if ch.get("body") == "ai" and ch.get("ai"):            # AI 로 다른 본문 — 시스템 본문 대신
+            els, mode, refs = [Element(**d) for d in ch["ai"]], "claude", []
+        elif ch.get("body") == "upload" and ch.get("up"):      # 담당자가 고친 PPTX 슬라이드만
+            refs, mode = list(ch["up"]), "gpt"
+        if not els and not (refs and mode != "claude"):
             els = [Element(kind="callout", tone="warn", text=f"[확인 필요: '{ch['title']}' 장 내용 — 제안서 작성자가 채워 주세요]")]
             if ch.get("desc"):
                 els.insert(0, Element(kind="bullets", items=[x.strip() for x in re.split(r"[·,]", ch["desc"]) if x.strip()]))
         sid = parts[0].id if parts else f"custom{n}"
-        sec = Section(id=sid, title=f"{n}. {ch['title']}", elements=els, desc=ch.get("desc") or "")
+        sec = Section(id=sid, title=f"{n}. {ch['title']}", elements=els, desc=ch.get("desc") or "",
+                      gpt=list(refs) if mode != "claude" else [], body=mode)
         out.append(sec)
     final = []
     for s in out:

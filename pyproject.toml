@@ -45,6 +45,7 @@ dependencies = [
     "cryptography>=50.0.2",
     # 네이버 커머스API 토큰 서명 (셀러 상품 가져오기, 2026-11-25)
     "bcrypt>=5.0.0",
+    "olefile>=0.47",
 ]
 
 [dependency-groups]

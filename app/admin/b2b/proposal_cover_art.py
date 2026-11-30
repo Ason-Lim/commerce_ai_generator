@@ -51,12 +51,14 @@ SPEC_ART = {
                         toc=(96, 90, 1000, 470)),
     "retirement": dict(x=340, y=70, w=460, align="center", color="#5A4240", size=32.0, meta=380, dark_logo_bg=False,
                        toc=(316, 80, 556, 462)),
-    "birthday": dict(x=330, y=262, w=620, align="center", color="#5B3B7A", size=40.0, meta=600, dark_logo_bg=False, logo="br",
-                     toc=(330, 250, 620, 668)),
+    # 2026-11-29 5차 (사용자: '생일 완전히 새롭게') — 라벤더 식탁 위 선물·케이크·초 (오른쪽 아래), 왼쪽 위가 제목 자리
+    "birthday": dict(x=110, y=120, w=760, align="left", color="#4B2E63", size=42.0, meta=440, dark_logo_bg=False, logo=(990, 50),
+                     toc=(110, 70, 820, 500)),
     "newcomer": dict(x=370, y=316, w=560, align="center", color="#1F3A5F", size=28.0, meta=600, dark_logo_bg=False,
                      toc=(330, 90, 620, 600), toc_panel=(300, 60, 980, 640, "#FFFFFF", 0.94)),
-    "promo": dict(x=340, y=146, w=630, align="left", color="#0F4F4E", size=40.0, meta=466, dark_logo_bg=False, logo=(990, 482),
-                  toc=(320, 132, 670, 500)),
+    # 2026-11-29 5차 (사용자: '홍보용 기념품 완전히 새롭게') — 민트 바탕, 오른쪽 청록 단상에 무지 판촉물(에코백·텀블러·모자·노트·우산)
+    "promo": dict(x=96, y=150, w=440, align="left", color="#0E4A45", size=36.0, meta=470, dark_logo_bg=False, logo=(520, 50),
+                  toc=(96, 70, 600, 650), toc_panel=(60, 40, 720, 680, "#E4F4EE", 0.93)),
     "longservice": dict(x=96, y=100, w=760, align="left", color="#4E3E2C", size=42.0, meta=410, dark_logo_bg=False,
                         toc=(96, 70, 820, 560), toc_panel=(60, 40, 950, 600, "#F7EEDD", 0.92)),
     "award": dict(x=320, y=110, w=640, align="center", color="#2D3A2E", size=38.0, meta=412, dark_logo_bg=True,

@@ -106,8 +106,17 @@ def build_context(bid: BidNotice | None, today, extra: dict | None = None) -> st
         if bid.requirement:
             r = bid.requirement.model_dump(exclude={"provenance"}, exclude_none=True)
             parts.append("[공고에서 읽은 조건]\n" + json.dumps(r, ensure_ascii=False, default=str)[:2500])
+        try:                                   # 2026-11-29 첨부(제안요청서·규격서)에서 읽은 사실 — 출처와 함께 (VAT·단가·평가 기준 질문에 답하게)
+            from app.admin.b2b import bid_docs
+
+            f = bid_docs.facts(bid)
+            if f:
+                parts.append("[첨부·공고에서 읽은 사실 (값 ← 출처)]\n" + "\n".join(
+                    f"- {k}: {json.dumps(x['value'], ensure_ascii=False)[:400]} ← {x['source']}" for k, x in f.items()))
+        except Exception:  # noqa: BLE001
+            pass
         if bid.summary:
-            parts.append("[공고 본문 일부]\n" + pii.mask(bid.summary[:5000])[0])
+            parts.append("[공고 본문 일부]\n" + pii.mask(bid.summary[:9000])[0])
     if extra:
         parts.append("[참고 정보]\n" + json.dumps(extra, ensure_ascii=False, default=str)[:2500])
     return "\n\n".join(parts) or "[공고 정보]\n(선택된 공고 없음)"

@@ -130,4 +130,4 @@ def test_routes(monkeypatch):
         len(c.post("/admin/api/b2b-market/compare-many", headers=H, json={"lines": "a, 1\nb, 2"}).json()["rows"]) == 2
     )
     page = c.get("/admin/b2b/market", headers=H).text
-    assert 'id="mCp"' in page and "/admin/b2b/market" in c.get("/admin/b2b/settle", headers=H).text
+    assert 'id="mCp"' in page and "/admin/b2b/market" in c.get("/admin/b2b/monitor", headers=H).text   # 2026-11-29 정산은 '폐쇄몰 관리'로 옮김

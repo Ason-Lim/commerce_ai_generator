@@ -290,9 +290,48 @@ def extract_text(name: str, content: bytes) -> str:
         except ImportError as e:
             raise ValueError("PDF 텍스트 추출에는 pypdf 설치가 필요합니다 (pip install pypdf).") from e
         return "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(content)).pages)
-    if low.endswith(".hwp"):
-        raise ValueError("HWP(구형) 는 직접 읽을 수 없습니다. 한글에서 HWPX 또는 PDF 로 저장해 올려 주세요.")
+    if low.endswith(".hwp"):                    # 2026-11-29 구형 HWP(5.x) 도 읽는다 (나라장터 첨부가 대부분 .hwp)
+        from app.admin.b2b import hwp5
+
+        try:
+            return hwp5.to_text(content)
+        except hwp5.HwpError as e:
+            raise ValueError(str(e)) from e
+    if low.endswith((".xlsx", ".xlsm", ".xls")):  # 2026-11-29 산출내역서·단가내역서 엑셀 (GPT 검토: 공영홈쇼핑 산출내역서 '안 읽음')
+        return sheet_text(name, content)
     return content.decode("utf-8-sig", "ignore")
+
+
+def sheet_text(name: str, content: bytes, max_rows: int = 3000) -> str:
+    """엑셀 → '[시트: 이름]' 머리 + 한 행 한 줄 ('칸 | 칸 | 칸'). 수식은 저장된 값으로, 빈 행·빈 칸은 뺀다."""
+    def cell(v):
+        if v is None:
+            return ""
+        if isinstance(v, float):
+            return str(int(v)) if v.is_integer() else (f"{v:.4f}".rstrip("0").rstrip("."))
+        return " ".join(str(v).split())
+
+    out = []
+    if name.lower().endswith(".xls"):
+        import xlrd
+
+        book = xlrd.open_workbook(file_contents=content)
+        sheets = [(sh.name, (sh.row_values(i) for i in range(min(sh.nrows, max_rows)))) for sh in book.sheets()]
+    else:
+        import openpyxl
+
+        book = openpyxl.load_workbook(io.BytesIO(content), data_only=True, read_only=True)
+        sheets = [(ws.title, ws.iter_rows(max_row=max_rows, values_only=True)) for ws in book.worksheets]
+    for title, rows in sheets:
+        lines = []
+        for row in rows:
+            cells = [cell(v) for v in row]
+            cells = [c for c in cells if c]
+            if cells:
+                lines.append(" | ".join(cells))
+        if lines:
+            out.append(f"[시트: {title}]\n" + "\n".join(lines))
+    return "\n\n".join(out)
 
 
 def attach(bid_id: str, name: str, content: bytes) -> store.BidNotice:

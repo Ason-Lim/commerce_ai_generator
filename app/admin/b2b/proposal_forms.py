@@ -126,8 +126,8 @@ def list_all() -> list[Form]:
 def get(fid: str | None) -> Form:
     """양식(제안 특징). 'auto'(자동 추천)는 여기서는 발표형 (콘솔은 resolve()·recommend() 로 공고에 맞는 양식을 고른다).
     2026-11-28 제안 특징 여러 개 ('unit_price,tg_delivery') → 하나로 합친 Form (수치판·동향은 하나라도 켜면, 움직임은 모두 켤 때만)."""
-    if fid and "," in fid:
-        fs = [get(x) for x in fid.split(",") if x.strip() and x.strip() != "auto"]
+    if fid and ("," in fid or ":" in fid):
+        fs = [get(x) for x in fid.split(",") if x.strip() and x.strip() != "auto" and ":" not in x]
         if fs:
             pages = [f.max_pages for f in fs if f.max_pages]
             return fs[0].model_copy(update={
@@ -164,10 +164,15 @@ def recommend(occasion_id: str | None, *texts: str | None) -> tuple[Form, str]:
 
 
 def resolve(fid: str | None, occasion_id: str | None, *texts: str | None) -> Form:
-    """'auto' 또는 미지정 → recommend(). 그 밖에는 고른 양식."""
-    if fid in (None, "", "auto"):
+    """'auto' 또는 미지정 → recommend(). 그 밖에는 고른 양식.
+    2026-11-28 형식 + 특징 ('presentation,auto,body:gpt') — 'auto' 자리에 추천 특징을 넣는다 (형식과 같으면 하나만)."""
+    toks = [x.strip() for x in (fid or "").split(",") if x.strip() and ":" not in x]
+    if not toks or toks == ["auto"]:
         return recommend(occasion_id, *texts)[0]
-    return get(fid)
+    if "auto" in toks:
+        rec = recommend(occasion_id, *texts)[0].id
+        toks = [t for t in toks if t != "auto"] + ([rec] if rec not in toks else [])
+    return get(",".join(dict.fromkeys(toks)))
 
 
 def find_in_text(text: str) -> Form | None:

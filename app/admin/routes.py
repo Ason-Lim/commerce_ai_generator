@@ -42,7 +42,9 @@ api = Depends(require_admin)
 def _page(request: Request, path: Path):
     if not request_ok(request):
         return RedirectResponse("/admin/login?next=" + quote(request.url.path), status_code=303)
-    return FileResponse(path, headers={"Cache-Control": "no-store"})
+    from app.admin import admin_nav     # 2026-11-29 관리 영역 5개 묶음 메뉴로 위 탭을 바꿔 끼운다
+
+    return HTMLResponse(admin_nav.apply(path.read_text(encoding="utf-8"), request.url.path), headers={"Cache-Control": "no-store"})
 
 
 # ── 로그인 ────────────────────────────────────────────────
@@ -103,7 +105,10 @@ _TREND_LOCK = _threading.Lock()
 @router.get("/admin/trends")
 def admin_trends(request: Request):
     if not request_ok(request) and guest_trends_on():      # read-only guest view (ADMIN_GUEST_TRENDS=1)
-        return FileResponse(WEB / "trends.html", headers={"Cache-Control": "no-store"})
+        from app.admin import admin_nav
+
+        return HTMLResponse(admin_nav.apply((WEB / "trends.html").read_text(encoding="utf-8"), "/admin/trends"),
+                            headers={"Cache-Control": "no-store"})
     return _page(request, WEB / "trends.html")
 
 
@@ -1804,6 +1809,50 @@ def corpmall_create(body: _MallIn):
         raise HTTPException(400, str(e)) from e
 
 
+@router.get("/admin/api/corpmall/design-options", dependencies=[api])
+def corpmall_design_options():
+    """폐쇄몰 디자인 고르기 — 화면 형태 A·B·C · 제안서 템플릿(성격 × 1안/2안)."""
+    from app.admin.b2b import proposal_occasions as P
+    from app.services.corpmall import design
+
+    occ = []
+    for o in P.OCCASIONS:
+        occ.append({"id": o.id, "name": o.name, "gpt": P.gpt_bg(o.id) is not None, "claude": P.claude_bg(o.id) is not None,
+                    "suggest": design.suggest_layout(o.id)})
+    return {"layouts": [{"id": k, "name": v[0], "desc": v[1]} for k, v in design.LAYOUTS.items()], "occasions": occ}
+
+
+class _MallDesignIn(BaseModel):
+    design: dict
+    title: str | None = Field(None, max_length=120)
+    client: str | None = Field(None, max_length=120)
+
+
+@router.post("/admin/api/corpmall/{mall_id}/design", dependencies=[api])
+def corpmall_design(mall_id: str, body: _MallDesignIn):
+    """디자인 고치기 — 확정 전에는 몇 번이든 (고칠 때마다 기록)."""
+    store, eng = _corp()
+    _mall_or_404(store, eng, mall_id)
+    try:
+        d = store.update_design(eng, mall_id, body.design)
+    except store.MallError as e:
+        raise HTTPException(400, str(e)) from e
+    from app.services.corpmall import design
+
+    return {"ok": True, "design": d, "public": design.public(d)}
+
+
+@router.post("/admin/api/corpmall/design-preview", dependencies=[api])
+def corpmall_design_preview(body: _MallDesignIn):
+    """고르는 중인 디자인의 주색·문구 (저장 전)."""
+    from app.services.corpmall import design
+
+    try:
+        return {"ok": True, "public": design.public(body.design, title=body.title, client=body.client)}
+    except design.DesignError as e:
+        raise HTTPException(400, str(e)) from e
+
+
 @router.get("/admin/api/corpmall/{mall_id}", dependencies=[api])
 def corpmall_detail(mall_id: str):
     store, eng = _corp()
@@ -2438,13 +2487,13 @@ def b2b_occasion_art(oid: str, style: str = "claude"):
         path = PO.gpt_bg(oid)
         if path is None:
             raise HTTPException(404)
-        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
     if (scene := PO.claude_bg(oid)) is not None and style != "motif":      # Claude 전면 일러스트 12종
-        return FileResponse(scene, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+        return FileResponse(scene, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
     path = PO.art_path(oid)
     if path is None:
         raise HTTPException(404)
-    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "max-age=3600"})
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
 
 class ReviewIn(BaseModel):
@@ -2463,6 +2512,44 @@ class ReviewIn(BaseModel):
     outline: list[dict] | None = Field(None, max_length=30)   # 2026-11-28 작성자가 고친 목차
     reset_outline: bool = False
     today: date | None = None
+
+
+class ChapterIn(BaseModel):
+    """2026-11-29 목차 한 장의 본문 — 미리보기 · AI 로 다른 본문."""
+    workspace_id: str | None = Field(None, max_length=40)
+    chapter: dict
+    mode: str = Field("claude", pattern="^(claude|gpt|both|ai|upload)$")
+    request: str = Field("", max_length=300)
+    occasion_id: str | None = Field(None, max_length=40)
+    form_id: str | None = Field(None, max_length=160)
+
+
+@router.post("/admin/b2b/api/chapter/preview", dependencies=[api], response_class=HTMLResponse)
+def b2b_chapter_preview(body: ChapterIn):
+    html_, start = console().chapter_preview(body.workspace_id, body.chapter, body.mode, body.occasion_id, body.form_id)
+    return HTMLResponse(html_, headers={"Cache-Control": "no-store", "X-Chapter-Start": str(start)})
+
+
+@router.post("/admin/b2b/api/chapter/regen", dependencies=[api])
+def b2b_chapter_regen(body: ChapterIn):
+    return console().chapter_regen(body.workspace_id, body.chapter, body.request, body.occasion_id, body.form_id)
+
+
+@router.post("/admin/b2b/api/chapter/upload", dependencies=[api])
+async def b2b_chapter_upload(file: UploadFile = File(...)):
+    """담당자가 고친 본문 PPTX — 슬라이드를 도형·표·글자·사진 위치 그대로 읽어 그 장의 본문으로 (최대 12장)."""
+    from app.admin.b2b import proposal_chapter_body as CB
+
+    name = (file.filename or "").strip()
+    if not name.lower().endswith(".pptx"):
+        return JSONResponse({"ok": False, "error": "파워포인트 .pptx 파일만 올릴 수 있어요."}, status_code=400)
+    data = await file.read(30 * 1024 * 1024 + 1)
+    try:
+        token, slides = CB.save_upload(data, name)
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+    return {"ok": True, "up": [f"up:{token}:{i}" for i in range(1, len(slides) + 1)], "up_name": name[:120],
+            "titles": [s.get("title") or f"{i}쪽" for i, s in enumerate(slides, 1)]}
 
 
 @router.get("/admin/b2b/api/workspaces", dependencies=[api])
@@ -2642,18 +2729,20 @@ def b2b_template_preview(tid: str, fmt: str = "slides", form: str | None = None,
     from app.admin.b2b import proposal_forms as PF
     from app.admin.b2b import proposal_templates as T
 
-    if form and form != "auto" and PF.get(form).id != form:
+    plain = ",".join(x for x in (form or "").split(",") if x and ":" not in x and x != "auto")
+    if plain and PF.get(plain).id != plain:
         raise HTTPException(404)
     from app.admin.b2b import proposal_occasions as PO
 
     occ_id, occ_style = PO.parse_choice(occasion)
     if occasion and not occ_id and not occasion.startswith("@"):
         raise HTTPException(404)
+    occ_id = occ_id or "general"          # 2026-11-28 템플릿 '자동' 미리보기는 임직원 기념품 템플릿으로 (예시 기관이라 판별할 공고가 없음)
     t = T.for_occasion(occ_id) if tid == "auto" else T.get(tid)     # 2026-11-28 'auto' = 템플릿에 맞춘 색
     if tid != "auto" and t.id != tid:
         raise HTTPException(404)
-    if form in (None, "", "auto"):        # 2026-11-28 '자동 추천' — 템플릿(공고 성격)의 추천 양식으로 미리보기
-        form = PF.recommend(occ_id)[0].id
+    if not plain or "auto" in (form or ""):   # 2026-11-28 '자동 추천' — 템플릿(공고 성격)의 추천 특징으로 미리보기
+        form = PF.resolve(form or "auto", occ_id).id + "".join("," + x for x in (form or "").split(",") if x.startswith("body:"))
     if fmt == "pptx":
         out = Path(tempfile.mkdtemp()) / f"template_{t.id}{'_' + form.replace(',', '+') if form else ''}_sample.pptx"
         X.to_pptx(D.sample(form=form, occasion=occ_id, cover_style=occ_style), out, t, D.SAMPLE_MARKET)
@@ -2742,6 +2831,99 @@ async def monitor_attach(bid_id: str, file: UploadFile = File(...)):
     except Exception as e:  # noqa: BLE001
         raise HTTPException(400, str(e))
     return n.view()
+
+
+@router.post("/admin/b2b/api/bids/{bid_id}/docs", dependencies=[api])
+async def b2b_bid_docs_upload(bid_id: str, file: UploadFile = File(...), workspace_id: str = Form("")):
+    """2026-11-29 콘솔에서 첨부 직접 올리기 — HWP·HWPX·PDF·DOCX·ZIP(안의 문서까지). 올린 뒤 공고 사실·산출 내역서를 다시 읽는다."""
+    from app.admin.b2b import bid_docs
+    from app.admin.b2b import bids as bidstore
+
+    if not bidstore.get(bid_id):
+        raise HTTPException(404, "공고 없음")
+    name = (file.filename or "첨부").strip()
+    content = await file.read(40 * 1024 * 1024 + 1)
+    if len(content) > 40 * 1024 * 1024:
+        raise HTTPException(413, "파일이 너무 커요 (40MB 이하)")
+    try:
+        parts = bid_docs.doc_text(name, content)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"읽지 못했어요: {e}") from e
+    if not any(t for _, t in parts):
+        raise HTTPException(400, "문서에서 글자를 찾지 못했어요 (스캔 PDF·배포용 HWP 는 읽을 수 없어요)")
+    bid_docs.attach_texts(bid_id, parts)
+    con = console()
+    w = con.workspace(workspace_id or None)
+    blocks = con._docs(w, bidstore.get(bid_id), date.today(), read=False)
+    return con._out(w, "facts", [{"type": "notice", "tone": "info", "md": "올린 파일을 읽었어요: " + ", ".join(n for n, _ in parts)}] + blocks)
+
+
+@router.post("/admin/b2b/api/bids/{bid_id}/docs/read", dependencies=[api])
+def b2b_bid_docs_read(bid_id: str, body: dict | None = None):
+    """나라장터 첨부를 (다시) 내려받아 읽기."""
+    from app.admin.b2b import bids as bidstore
+
+    bid = bidstore.get(bid_id)
+    if not bid:
+        raise HTTPException(404, "공고 없음")
+    con = console()
+    w = con.workspace((body or {}).get("workspace_id") or None)
+    return con._out(w, "facts", con._docs(w, bid, date.today(), read=True))
+
+
+class CostSheetIn(BaseModel):
+    workspace_id: str = Field(..., max_length=40)
+    sheet: dict
+
+
+@router.post("/admin/b2b/api/cost-sheet", dependencies=[api])
+def b2b_cost_sheet(body: CostSheetIn):
+    """산출 내역서 저장·다시 계산."""
+    con = console()
+    w = con.workspace(body.workspace_id)
+    return con._out(w, "facts", con.cost_sheet_save(body.workspace_id, body.sheet))
+
+
+class CostLineIn(BaseModel):
+    workspace_id: str = Field(..., max_length=40)
+    key: str = Field(..., max_length=20)
+    amount: int = Field(..., ge=0, le=100_000_000)
+    note: str = Field("", max_length=160)
+
+
+@router.post("/admin/b2b/api/cost-sheet/line", dependencies=[api])
+def b2b_cost_sheet_line(body: CostLineIn):
+    con = console()
+    w = con.workspace(body.workspace_id)
+    return con._out(w, "facts", con.cost_sheet_line(body.workspace_id, body.key, body.amount, body.note))
+
+
+@router.get("/admin/b2b/api/pack-vendors.csv", dependencies=[api])
+def b2b_pack_vendors_csv(kinds: str = ""):
+    """2026-11-29 부자재·포장 업체 목록 (연락처·홈페이지) — 엑셀로 열리는 CSV."""
+    from urllib.parse import quote
+
+    from app.admin.b2b import pack_vendors
+
+    ks = [k for k in kinds.split(",") if k in pack_vendors.KIND_LABEL] or None
+    name = "부자재_포장_업체목록.csv"
+    return Response(pack_vendors.to_csv(pack_vendors.vendors(ks)).encode("utf-8"), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}", "Cache-Control": "no-store"})
+
+
+@router.get("/admin/b2b/api/cost-sheet/{workspace_id}.csv", dependencies=[api])
+def b2b_cost_sheet_csv(workspace_id: str):
+    from urllib.parse import quote
+
+    from app.admin.b2b import cost_sheet
+
+    w = console().workspace(workspace_id)
+    if not w.cost_sheet:
+        raise HTTPException(404, "산출 내역서 없음")
+    data = cost_sheet.to_csv(cost_sheet.compute(w.cost_sheet))
+    name = f"산출내역서_{w.bid_id or workspace_id}.csv"
+    return Response(data.encode("utf-8"), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}", "Cache-Control": "no-store"})
 
 
 @router.post("/admin/b2b/api/monitor/bids/{bid_id}/verify", dependencies=[api])

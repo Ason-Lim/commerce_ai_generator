@@ -31,7 +31,7 @@ t_doc = Table("b2b_document", meta, Column("doc_id", String(80), primary_key=Tru
 CATEGORY_RULES = [
     ("건강기능식품", ["홍삼", "비타민", "유산균", "프로바이오틱스", "오메가", "루테인", "콜라겐", "건강기능"]),
     ("생활용품", ["수건", "타월", "세제", "샴푸", "텀블러", "치약", "칫솔", "바디", "핸드크림", "주방"]),
-    ("식품", ["기름", "참기름", "들기름", "사과", "배", "감귤", "황금향", "딸기", "한우", "우족", "전복", "황새치",
+    ("식품", ["천일염", "소금", "간장", "된장", "장류", "기름", "참기름", "들기름", "사과", "배", "감귤", "황금향", "딸기", "한우", "우족", "전복", "황새치",
             "가다랑어", "견과", "유정란", "절임배추", "밀키트", "김", "멸치", "곶감", "꿀", "과일", "쿠키", "차"]),
 ]
 
@@ -151,6 +151,15 @@ def evaluate(c: Candidate, req: BidRequirement, today: date | None = None, max_a
             add("category", "품목 구분", "UNKNOWN", "/".join(wanted), None, "상품 분류 미확인", "상품 분류(식품/건강기능식품/생활용품)를 확인해 주세요.")
         else:
             add("category", "품목 구분", "PASS" if c.category in wanted else "FAIL", "/".join(wanted), c.category)
+
+    # 1-2 공고 품목 일치 (2026-11-29: '천일염 3종 세트' 공고에 사과·한우가 '식품'이라 보류로 남던 문제)
+    if req.item:
+        from app.admin.b2b import bid_docs
+
+        hit = bid_docs.item_match(c.name, req.item)
+        if hit is not None:
+            add("item", "공고 품목", "PASS" if hit else "FAIL", req.item, c.name,
+                "" if hit else "공고 품목과 다른 상품")
 
     # 2 상품 가치 하한 (온라인 기준가)
     if req.min_online_price:
