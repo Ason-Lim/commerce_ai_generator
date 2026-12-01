@@ -51,10 +51,15 @@ def test_rows_parse_defaults_and_broaden_is_few_only(table):
 
 
 def test_real_table_keeps_old_behavior():
-    """실제 표: 지금 줄은 모두 alias/typo·both — 0건 다시 찾기·추가 후보 둘 다 예전과 같은 말."""
+    """실제 표: broaden 을 뺀 줄은 모두 alias/typo·both — 0건 다시 찾기·추가 후보 둘 다 예전과 같은 말.
+    (2026-11-30 초코호빵 broaden 줄 추가 — broaden 은 0건 다시 찾기에 쓰이지 않는지 따로 확인)"""
     cg._rows_cache = None
-    rows = cg.synonym_rows()
+    all_rows = cg.synonym_rows()
+    rows = [r for r in all_rows if r["kind"] != "broaden"]
     assert rows and all(r["kind"] in ("alias", "typo") and r["when"] == "both" for r in rows)
+    for r in all_rows:
+        if r["kind"] == "broaden":
+            assert r["to"] not in cg.retry_queries(r["from"]) and r["to"] in cg.retry_queries(r["from"], purpose="few")
     old = [(r["from"], r["to"]) for r in rows]
     for a, _ in old:
         assert cg.retry_queries(a) == cg.retry_queries(a, old) == cg.retry_queries(a, purpose="few")

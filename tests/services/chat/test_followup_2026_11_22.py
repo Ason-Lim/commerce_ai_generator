@@ -162,7 +162,7 @@ def test_more_uses_unused_synonym(sqlite_db):
     res = svc.handle(first["session_id"], message="더 찾아보기")
     assert shop.calls[-1] == "올리브오일"
     more = lists(res)[0]
-    assert more["title"] == "다른 검색어로 찾은 추가 후보 1개" and "함께 정렬하지 않았어요" in more["note"]
+    assert more["title"] == "다른 검색어로 찾은 추가 후보 — '올리브오일' 1개" and "함께 정렬하지 않았어요" in more["note"]
     again = svc.handle(first["session_id"], message="더 찾아보기")
     assert "더 찾아볼 다른 검색어가 없어요" in md(again)
 

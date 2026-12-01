@@ -34,7 +34,7 @@ from app.services.chat import hot as hot_mod
 from app.services.chat import answer_feedback as answer_fb
 from app.services.chat import turn_metrics
 from app.services.trend_posts import qa as trend_qa
-from app.services.chat.budget import is_budget_answer, parse_budget, strip_budget
+from app.services.chat.budget import is_budget_answer, parse_budget
 from app.services.chat.state_store import ChatStateStore, new_state
 from app.services.recipe_chat import parsing
 from app.services.recipe_chat.service import RecipeChat, RecipeTurn
@@ -180,6 +180,15 @@ def _broad_note(cards: list) -> str:
 
     alts = list(dict.fromkeys(c["more_as"] for c in cards or [] if c.get("more_broad") and c.get("more_as")))
     return BROAD_NOTE.format(alts="'·'".join(alts)) if alts else ""
+
+
+def _more_groups(cards: list) -> list[tuple[str, list]]:
+    """2026-12-01 사용자: 추가 후보는 검색어(more_as)별로 칸을 나눈다 — '초코 찐빵'·'호빵'으로 찾은 상품이 한 목록에
+    섞여 나왔다. 칸 순서는 먼저 찾은 검색어부터, 칸 안 순서는 그대로."""
+    groups: dict[str, list] = {}
+    for c in cards or []:
+        groups.setdefault(c.get("more_as") or "", []).append(c)
+    return list(groups.items())
 
 class ChatService:
     def __init__(self, db: Db | None = None, *, shopping: Callable | None = None,
@@ -918,12 +927,13 @@ class ChatService:
             blocks.append(B.product_list([_public(c, go=go(c)) for c in frozen], title=f"냉동 상품 {len(frozen)}개",
                                          note="생과·생물과 쓰임새가 달라 위 후보와 같은 기준(100g당 가격·가성비)으로 "
                                               "견주지 않았어요. 냉동을 찾으시면 '냉동 " + query + "'처럼 말씀해 주세요."))
-        if more:                                # 2026-11-22: 후보가 적어 바꿔 쓸 말로 더 찾은 상품 (추천순 아님)
-            said = "·".join(f"'{a}'" for a in (more_as or []))
-            blocks.append(B.product_list([_public(c, go=go(c)) for c in more], title=f"다른 검색어로 찾은 추가 후보 {len(more)}개",
+        for alt, group in _more_groups(more):  # 2026-11-22: 후보가 적어 바꿔 쓸 말로 더 찾은 상품 (추천순 아님) · 12-01 검색어별 칸
+            said = f"'{alt}'"
+            blocks.append(B.product_list([_public(c, go=go(c)) for c in group],
+                                         title=f"다른 검색어로 찾은 추가 후보 — {said} {len(group)}개",
                                          note=(f"후보가 많지 않아 다른 검색어 {said}(으)로 찾은 추가 후보예요. " if more_few
                                                else f"다른 검색어 {said}(으)로 찾은 추가 후보예요. ") +
-                                              _broad_note(more) + "기존 추천 목록과 함께 정렬하지 않았어요."))
+                                              _broad_note(group) + "기존 추천 목록과 함께 정렬하지 않았어요."))
         # 2026-11-09 A안: 일반 상품 추천에도 목록 끝 비교 카드 (같은 검색 후보 2개 이상)
         if len(picks) + len(others) >= 2:
             from app.services.chat import product_compare
@@ -1216,7 +1226,7 @@ class ChatService:
         if not sections:
             return None
         blocks = list(lead)
-        blocks.append(B.text(f"**품종별 상품** — 품종 이름이 상품명에 적힌 상품만 골랐어요. 품종마다 같은 기준(100g당 가격 등)으로 견준 순서예요."))
+        blocks.append(B.text("**품종별 상품** — 품종 이름이 상품명에 적힌 상품만 골랐어요. 품종마다 같은 기준(100g당 가격 등)으로 견준 순서예요."))
         blocks += sections
         # 2026-11-11: 품종별로 보여 준 상품 전체를 한 표에서 견주는 비교 카드 (일반 상품 목록과 같게 — 빠져 있었다)
         if len(shown) >= 2:
@@ -1374,9 +1384,10 @@ class ChatService:
         elif terms or connect or more_list:
             blocks.append(B.text(f"쿠팡에서 **{query}** 관련 상품을 찾지 못했어요. 관련 없는 상품은 보여 드리지 않았어요."))
             if more_list:   # 2026-11-25: 넓힌 말로 찾은 '추가 후보' — 추천 후보가 아님(견주지 않음), 안내 줄 필수
-                blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in more_list],
-                                             title=f"조건을 넓혀 찾은 추가 후보 {len(more_list)}개 (추천 후보 아님)",
-                                             note=_broad_note(more_list) + "찾으신 조건에 맞는 상품을 고른 추천이 아니에요."))
+                for alt, group in _more_groups(more_list):     # 2026-12-01 검색어별 칸 (섞지 않음)
+                    blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in group],
+                                                 title=f"조건을 넓혀 찾은 추가 후보 — '{alt}' {len(group)}개 (추천 후보 아님)",
+                                                 note=_broad_note(group) + "찾으신 조건에 맞는 상품을 고른 추천이 아니에요."))
                 state = saved_mod.push_seen(state, label, list(more_list), budget["label"] if budget else None)
                 items = [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall")}
                          for c in more_list]
@@ -1578,10 +1589,12 @@ class ChatService:
                           for n, c in enumerate(shown_more, 1)]
             said = "·".join(f"'{a}'" for a in more_as)
             cond_note = f" 지금 조건({fu.describe_conds(info['conds'])})에 맞지 않는 {dropped}개는 뺐어요." if dropped else ""
-            blocks += [B.text(f"'{label}'를 다른 검색어 {said}(으)로 더 찾아봤어요.{cond_note}"),
-                       B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in shown_more],
-                                      title=f"다른 검색어로 찾은 추가 후보 {len(shown_more)}개",
-                                      note=_broad_note(shown_more) + "기존 추천 목록과 함께 정렬하지 않았어요. 같은 관련성·식품 분류 거르기는 거쳤어요.")]
+            blocks.append(B.text(f"'{label}'를 다른 검색어 {said}(으)로 더 찾아봤어요.{cond_note}"))
+            for alt, group in _more_groups(shown_more):      # 2026-12-01 검색어별 칸 (섞지 않음)
+                blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in group],
+                                             title=f"다른 검색어로 찾은 추가 후보 — '{alt}' {len(group)}개",
+                                             note=_broad_note(group) + "기존 추천 목록과 함께 정렬하지 않았어요. "
+                                                                        "같은 관련성·식품 분류 거르기는 거쳤어요."))
             sets = [dict(s) for s in state.get("seen") or []]
             for s in sets:
                 if s.get("query") == label:

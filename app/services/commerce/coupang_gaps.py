@@ -36,7 +36,7 @@ MAX_GRADE_RETRY = 3        # 등급 말: 용량 붙인 말 2개 + 품목 이름 
 GRADE_SIZES = ("500ml", "1L")
 _SIZE = re.compile(r"\d+(?:\.\d+)?\s*(?:ml|l|L|리터|g|kg)\b", re.IGNORECASE)
 LINK_KEEP_DAYS = 30
-OUTCOMES = ("zero", "filtered", "retry_found")
+OUTCOMES = ("zero", "filtered", "retry_found", "partial")   # partial: 2026-11-30 조각만 맞는 상품을 추가 후보로 보임
 
 _GRADE = re.compile(r"엑스트라\s*버진|extra\s*virgin|\bEVOO\b", re.IGNORECASE)
 _lock = threading.Lock()
@@ -389,11 +389,13 @@ class GapStore:
         for r in rows:
             g = by.setdefault(
                 r["query"],
-                {"query": r["query"], "zero": 0, "filtered": 0, "retry_found": 0, "alts": [], "last": r["last"]},
+                {"query": r["query"], "zero": 0, "filtered": 0, "retry_found": 0, "partial": 0, "alts": [],
+                 "parts": [], "last": r["last"]},
             )
             g[r["outcome"]] += r["n"]
-            if r["alt"] and r["alt"] not in g["alts"]:
-                g["alts"].append(r["alt"])
+            box = "parts" if r["outcome"] == "partial" else "alts"     # 조각은 '다시 찾은 말'과 섞지 않는다
+            if r["alt"] and r["alt"] not in g[box]:
+                g[box].append(r["alt"])
             g["last"] = max(g["last"], r["last"])
         out = sorted(by.values(), key=lambda g: (-(g["zero"] + g["filtered"]), -g["retry_found"], g["query"]))
         return out[:limit]
@@ -467,3 +469,42 @@ def search_link(query: str) -> dict | None:
 
         logging.getLogger(__name__).warning("coupang search link failed", exc_info=True)
         return None
+
+
+# ── 2026-11-30 검색어를 스스로 바꾸기 1단계: 조각만 맞는 상품 ─────────────────
+# '초코호빵' — 쿠팡은 초코 찐빵·단팥 호빵을 줬지만 '초코'와 '호빵'이 함께 있는 상품이 없어 모두 걸러졌다.
+# 쿠팡을 다시 부르지 않고, **처음 받은 상품** 중 검색어의 조각(2글자 이상)이 상품명에 있는 것을 '추가 후보' 칸에만 보인다
+# (추천 후보 아님 · 안내 줄 필수 — broaden 과 같은 선). 바꿔 쓸 말 표의 broaden 줄이 있으면 그쪽이 먼저.
+# 끄기: COUPANG_PARTIAL_ON_ZERO=off.
+PART_STOP = frozenset({"세트", "선물", "선물세트", "국산", "국내산", "수입", "수입산", "냉동", "냉장", "대용량", "소포장",
+                       "가정용", "특가", "할인", "프리미엄", "고급", "무료", "배송", "당일", "로켓", "추천", "인기", "맛있는"})
+MAX_PARTS = 3
+
+
+def partial_on() -> bool:
+    return (os.environ.get("COUPANG_PARTIAL_ON_ZERO") or "on").strip().lower() not in ("off", "0", "false")
+
+
+def query_parts(query: str, titles: list[str]) -> list[str]:
+    """검색어 조각 중 받은 상품명에 실제로 나온 것 — 많이 나온 순, 최대 MAX_PARTS.
+    띄어 쓴 검색어는 낱말, 붙여 쓴 한 낱말은 상품명에 나온 가장 긴 조각들(2글자 이상, 서로 겹치는 짧은 조각은 뺌).
+    꾸밈 말(세트·국산·냉동…)은 조각으로 쓰지 않는다 — 그 말만 맞는 상품은 찾는 상품과 상관없다."""
+    words = [w for w in (query or "").split() if w]
+    whole = "".join(words)
+    if not whole or not titles:
+        return []
+    if len(words) > 1:
+        cands = [w for w in dict.fromkeys(words) if len(w) >= 2]
+    else:
+        cands = []
+        for size in range(len(whole) - 1, 1, -1):
+            for i in range(len(whole) - size + 1):
+                piece = whole[i:i + size]
+                if any(piece in c for c in cands):
+                    continue
+                if any(piece in t for t in titles):
+                    cands.append(piece)
+    cands = [c for c in cands if c not in PART_STOP and c != whole]
+    count = {c: sum(1 for t in titles if c in t) for c in cands}
+    ranked = sorted((c for c in cands if count[c]), key=lambda c: (-count[c], -len(c), whole.find(c)))
+    return ranked[:MAX_PARTS]

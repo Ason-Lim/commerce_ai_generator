@@ -148,8 +148,10 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                    for c in cs)
 
     gap_logged = False
+    first_cards: list[dict] = []                # 2026-11-30: 처음 받은 그대로 — 0건일 때 조각만 맞는 추가 후보에 쓴다
     try:
         cards = fetch(query)
+        first_cards = list(cards)
         # 2026-11-22: 쿠팡은 '엑스트라버진 올리브유'(붙여 씀)에 0건을 돌려줬다 ('올리브유 엑스트라'·'버진 올리브유'는 나옴).
         # 같은 날 오후에는 같은 말에 **건전지·클렌징 폼·놀이공원 표 같은 무관한 10개**를 돌려줬다(쿠팡이 맞는 상품이
         # 없을 때 채우는 결과로 보임) → 0건이거나 쓸 상품이 하나도 없으면 띄어 쓴 말 → 등급 말을 뺀 품목 이름
@@ -167,7 +169,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                     coupang_gaps.record(query, "retry_found", alt)
                     turn_metrics.flag("refetch_found")
                     break
-    except Exception as e:  # noqa: BLE001 — 같은 상황에서 웹은 '불러오지 못했어요' 안내
+    except Exception:  # noqa: BLE001 — 같은 상황에서 웹은 '불러오지 못했어요' 안내
         log.exception("shopping provider failed")
         cards, error = [], CommerceError(code="source_unavailable", message=f"'{query}' 상품을 불러오지 못했어요.",
                                          scope="source", source="shopping")
@@ -241,6 +243,15 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
             if cacao_cond:
                 more_list, _ = cacao.filter_cards(more_list, cacao_cond)
 
+    # 2026-11-30 (검색어를 스스로 바꾸기 1단계): 그래도 비었으면 **처음 받은 상품** 중 검색어 조각만 맞는 것을 '추가 후보'
+    # 칸에만(추천 후보 아님, 안내 줄 필수). 쿠팡을 다시 부르지 않는다. 끄기: COUPANG_PARTIAL_ON_ZERO=off.
+    if error is None and not cards and not grade_unknown and not more_list and coupang_gaps.partial_on():
+        more_list = partial_cards(query, first_cards, text=text)
+        if cacao_cond:
+            more_list, _ = cacao.filter_cards(more_list, cacao_cond)
+        if more_list:
+            coupang_gaps.record(query, "partial", "·".join(dict.fromkeys(c["more_as"] for c in more_list)))
+
     partner_terms = terms or _content_tokens(label)
     partner_cards = [ChatService._partner_card(it, query) for it in
                      (partner_feed.offers(lambda t: partner_match(t, partner_terms), preview=allow_preview)
@@ -287,7 +298,8 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         partner_list = []                       # 웹도 쿠팡 결과가 없으면 업체 목록을 보여 주지 않는다
         frozen_list = []
         # 2026-11-25: 0건일 때 넓힌 말로 찾은 '추가 후보'만 남긴다(추천 후보 아님, 안내 줄 필수)
-        more_list = [dict(c, rank=n, why=[{"text": more_note(c["more_as"], True), "basis": "calc"}])
+        more_list = [dict(c, rank=n, why=[{"text": partial_note(c["more_as"], query) if c.get("more_partial")
+                                           else more_note(c["more_as"], True), "basis": "calc"}])
                      for n, c in enumerate(more_list, 1) if c.get("more_broad")]
         more_as = list(dict.fromkeys(c["more_as"] for c in more_list))
         # 표기 상품이 없고 표기 없는 상품만 있으면 그 칸만 (추천 후보 아님)
@@ -433,6 +445,32 @@ def fetch_cards(shopping: Callable, q: str, *, query: str, priority: str | None,
 def more_note(alt: str, broad: bool = False) -> str:
     base = f"다른 검색어 '{alt}'(으)로 찾은 추가 후보 — 기존 추천 목록과 함께 정렬하지 않았어요"
     return base + (" · 찾으신 조건보다 넓은 말이라 조건에 맞는지 상품명을 확인해 주세요" if broad else "")
+
+
+def partial_note(part: str, query: str) -> str:
+    return f"상품명에 '{part}'만 있어요 — 찾으신 '{query}'와 다른 상품일 수 있어요 (추천순 아님)"
+
+
+def partial_cards(query: str, received: list[dict], *, text: str = "") -> list[dict]:
+    """2026-11-30: 처음 받은 상품 중 검색어 조각(coupang_gaps.query_parts)이 상품명에 있는 것 — 많이 나온 조각 순, 최대 MORE_MAX.
+    식품 분류·냉동(찾지 않았으면 뺌)·등급 거르기는 다른 추가 후보와 같다. 카드에 more_as=조각, more_broad·more_partial 표시."""
+    from app.services.chat import explain
+    from app.services.commerce import coupang_gaps
+    from app.services.commerce.nonfood import is_non_food_category
+
+    pool = [c for c in received if not is_non_food_category(c.get("category"))
+            and (explain.wants_frozen(text) or not explain.is_frozen(c["title"]))]
+    pool, _ = grade_filter(query, pool)
+    parts = coupang_gaps.query_parts(query, [c["title"] for c in pool])
+    out: list[dict] = []
+    seen: set[str] = set()
+    for part in parts:
+        for c in pool:
+            k = _title_key(c["title"])
+            if part in c["title"] and c["key"] not in seen and k not in seen:
+                seen |= {c["key"], k}
+                out.append(dict(c, more_as=part, more_broad=True, more_partial=True))
+    return out[:MORE_MAX]
 
 
 BROAD_NOTE = "'{alts}'는 찾으신 조건보다 넓은 말이에요 — 조건에 맞는지 상품명과 판매처 표시를 확인해 주세요. "
