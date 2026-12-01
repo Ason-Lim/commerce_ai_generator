@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from app.services.trend_posts import frame
@@ -178,11 +179,37 @@ class Chosen:
 def _ok(tid: str, products: list[dict], recipe) -> bool:
     if tid == "26":
         return bool(recipe and getattr(recipe, "ingredients", None))
-    if tid == "06":
-        return len(products) >= 2
+    if tid == "06":                         # 2026-12-01: 실제로 다른 점이 있는 두 상품이 있을 때만 (외부 검토 — 제목만 '비교')
+        return compare_pair(products) is not None
     if tid == "03":
         return any(frame.amounts(p.get("title") or "") for p in products)
     return tid in NAMES
+
+
+def _short(title: str, n: int = 28) -> str:
+    t = re.sub(r"^\[[^\]]*\]\s*", "", (title or "").split(",")[0]).strip()
+    return t if len(t) <= n else t[: n - 1].rstrip() + "…"
+
+
+def compare_pair(products: list[dict]) -> tuple[int, int, list[str]] | None:
+    """두 상품 비교(06)에 쓸 두 상품 — (i, j, 다른 점들). 둘 다 상품명에 중량·수량이 있고, 구성(중량·수량)이나
+    배송 표시가 실제로 다를 때만. 이름이 같은 상품(같은 상품의 다른 옵션)은 '단품 vs 묶음'으로 오히려 좋은 비교라 허용."""
+    info = [(frame.weight_count(p.get("title") or ""), tuple(frame.amounts(p.get("title") or "")), bool(p.get("rocket")))
+            for p in products]
+    for i in range(len(products)):
+        for j in range(i + 1, len(products)):
+            (wa, aa, ra), (wb, ab, rb) = info[i], info[j]
+            if not aa or not ab:
+                continue
+            diffs = []
+            ta, tb = wa.get("total_g"), wb.get("total_g")
+            if (ta and tb and ta != tb) or (not (ta and tb) and set(aa) != set(ab)):
+                diffs.append("구성")
+            if ra != rb:
+                diffs.append("배송")
+            if diffs:
+                return i, j, diffs
+    return None
 
 
 def candidates(topic: str, kind: str) -> list[str]:
@@ -292,10 +319,23 @@ def sections(tid: str, topic: str, kind: str, products: list[dict], recipe, chan
             lines.append("로켓배송 표시는 정리한 시점의 검색 결과 기준이에요. 도착 보장 여부는 결제 화면에서 보세요." if blog else
                          "로켓배송 표시는 확인 시점의 검색 결과 기준이며, 도착 보장 여부는 결제 화면에서 확인하세요.")
     elif tid == "06":
-        a, b = products[0], products[1]
-        lines = [_amount_line(a), _amount_line(b),
-                 "중량·수량을 같은 단위로 바꾸고, 배송 방식이 내 일정에 맞는지로 고르면 돼요." if blog else
-                 "같은 단위로 바꿔 비교하고, 배송 방식이 일정에 맞는 쪽을 고르세요."]
+        # 2026-12-01: 비교할 두 상품을 밝히고 실제로 다른 점을 적는다 (전에는 앞 두 상품의 표기만 나열 — 외부 검토)
+        got = compare_pair(products)
+        if got is None:
+            return []
+        i, j, diffs = got
+        a, b = products[i], products[j]
+        line = lambda p: (f"{_short(p.get('title'))} — {frame.amount_label(p.get('title') or '')} (상품명 표기)"  # noqa: E731
+                          + (" · 로켓배송 표시" if p.get("rocket") else ""))
+        lines = [line(a), line(b)]
+        if "구성" in diffs:
+            ga, gb = frame.grams_total(a.get("title") or ""), frame.grams_total(b.get("title") or "")
+            lines.append((f"차이: 구성이 달라요 — 총 {frame._fmt_g(ga)} · {frame._fmt_g(gb)} (상품명 표기). " if ga and gb else "차이: 구성이 달라요. ")
+                         + ("가격은 아래 표의 100g당 값으로 같은 기준에서 견줘 보세요." if ga and gb else
+                            "총중량이 분명하지 않은 쪽은 판매처에서 확인한 뒤 견줘 보세요."))
+        if "배송" in diffs:
+            lines.append("차이: 배송 표시가 달라요 — 받을 날이 중요하면 결제 화면의 도착 예정일을 함께 보세요."
+                         if not blog else "차이: 배송 표시가 달라요 — 받을 날이 중요하면 결제 화면 도착 예정일도 봐 주세요.")
     elif tid == "14":
         lines = ["받는 분 주소와 받을 수 있는 날을 먼저 물어보세요. 신선식품은 특히 중요해요." if blog else
                  "받는 분 주소와 수령 가능한 날을 먼저 확인하세요 (신선식품은 특히).",

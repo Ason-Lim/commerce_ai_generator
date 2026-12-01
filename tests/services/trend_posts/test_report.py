@@ -49,7 +49,11 @@ def test_new_site_post_is_report_with_three_line_summary_and_data_parts(tmp_path
     assert any("약 2.7배" in x for x in post.data_change) and any("82위" in x for x in post.data_change)
     assert post.data_reading == [] and post.data_events == []
     assert post.data_unknown[:2] == [R.NO_CAUSE, R.UNKNOWN_EVENTS] and R.UNKNOWN_SALES in post.data_unknown
-    assert post.question is None and post.answer == [] and post.sections == []        # 블로그식 절은 사이트에서 뺌
+    assert post.question is None and post.answer == []                                 # 블로그식 질문·답은 사이트에서 뺌
+    # 2026-12-01: 글 틀 절은 넣는다 — 제목이 '두 상품 나란히 비교'면 본문에 비교할 두 상품과 차이가 있어야 함(외부 검토)
+    if post.template == "06":
+        assert post.sections and post.sections[0].heading and any("차이" in x for x in post.sections[0].items)
+        assert "두 상품" in post.title or "비교" in post.title
     assert post.why                                                                    # 대화 답(qa.py)용 이유 줄은 유지
     assert svc.check(post) == []
 

@@ -65,8 +65,27 @@ def _cause(item: dict) -> str | None:
     from app.services.trends.surge import _public
     c = item.get("cause")
     if c and c.get("kind") != "불명" and _public(c) and (c.get("cause") or "").strip():
-        return c["cause"].strip().rstrip(".")
+        got = frame.soften_guess(c["cause"])          # 2026-12-01: 판매 단정 빼고 '후기'→'블로그 글'
+        return got.rstrip(".") if got else None
     return None
+
+
+def post_cross(item: dict) -> dict | None:
+    """2026-12-01 '함께 움직인 신호'를 글의 다른 문장과 같은 기준으로 — 식품 순위는 순위 문장과 같은 rank_direction,
+    블로그·순위 자료가 없으면 None(판단할 자료 부족). 급상승 화면의 교차 확인 값은 그대로 둔다."""
+    cross = item.get("cross") or {}
+    parts = dict(cross.get("parts") or {})
+    if not parts:
+        return None
+    rank = item.get("rank_trend") or {}
+    if "식품 순위 상승" in parts:
+        if rank.get("status") == "ok" and rank.get("first") and rank.get("last"):
+            parts["식품 순위 상승"] = frame.rank_direction(rank["first"]["rank"], rank["last"]["rank"]) == "up"
+        else:
+            parts["식품 순위 상승"] = None
+    if "블로그 글 증가" in parts and (item.get("blog") or {}).get("status") != "ok":
+        parts["블로그 글 증가"] = None
+    return {"parts": parts}
 
 
 def events_of(item: dict) -> list[str]:
@@ -98,7 +117,7 @@ def change_lines(item: dict, data_until: str | None) -> list[str]:
         clue = frame.clue_phrase(blog.get("clues"))
         out.append(f"최근 7일 이 단어가 들어간 블로그 글이 {blog['last7']}건 있었어요"
                    + (f" (그중 {clue})." if clue else "."))
-    sig = frame.signals_line(item.get("cross"))
+    sig = frame.signals_line(post_cross(item))
     if sig:
         out.append(sig.rstrip(".") + ".")
     return out
@@ -187,7 +206,7 @@ def own_constraints(topic: str, kind: str) -> list[str]:
 
 
 def fields(item: dict, data_until: str | None, products: list[PostProduct], kind: str, *, hold: bool = False,
-           template: str | None = None, recipe=None) -> dict:
+           template: str | None = None, recipe=None, sections: list | None = None) -> dict:
     """build 가 Post 에 넣을 보고서형 칸 (제목은 [광고] 전 — 붙이는 건 build·service)."""
     topic = item["keyword"]
     events = events_of(item)
@@ -200,7 +219,14 @@ def fields(item: dict, data_until: str | None, products: list[PostProduct], kind
             "data_change": change_lines(item, data_until), "data_events": events, "data_reading": reading,
             "data_unknown": unknown_lines(item, events, reading),
             "criteria": look_for(topic, kind, products), "constraints": own_constraints(topic, kind),
-            "checklist": frame.checklist(topic, "site") if products else None}
+            "checklist": frame.checklist(topic, "site") if products else None,
+            # 2026-12-01: 글 틀 절(두 상품의 차이·양 정하기…)도 본문에 — 제목이 약속한 내용을 본문이 담게 (외부 검토)
+            "sections": _sections(sections)}
+
+
+def _sections(raw) -> list:
+    from app.services.trend_posts.model import PostSection
+    return [PostSection(heading=h, items=list(lines)) for h, lines in (raw or []) if lines]
 
 
 def apply_conclusion(post: Post, conclusion: str) -> Post:
@@ -218,14 +244,15 @@ def apply_conclusion(post: Post, conclusion: str) -> Post:
             "criteria": ch.criteria, "constraints": [], "checklist": None,
             "sections": [PostSection(heading=h, items=lines) for h, lines in ch.sections]})
     kind = frame.keyword_type(topic, status=status)
-    # 보류에서 되돌릴 때 hold 틀(20·32)이 남아 있으면 상품 기준으로 틀을 다시 고른다
-    tid = post.template if post.template in templates.NAMES and post.template not in templates.HOLD_NAMES else None
-    if tid is None:
-        tid = templates.choose(topic, status=status, recipe=post.recipe, channel="site",
-                               products=[{"title": p.title, "rocket": p.rocket} for p in post.products]).id
+    # 보류에서 되돌릴 때 hold 틀(20·32)이 남아 있으면 상품 기준으로 틀을 다시 고른다. 지금 상품으로 그 틀을 못 쓰면(06 인데
+    # 다른 점 있는 두 상품이 없음 등) choose 가 다음 후보로 내려간다 — 제목과 본문 절을 같은 틀로.
+    keep = post.template if post.template in templates.NAMES and post.template not in templates.HOLD_NAMES else None
+    ch = templates.choose(topic, status=status, recipe=post.recipe, channel="site", override=keep,
+                          products=[{"title": p.title, "rocket": p.rocket} for p in post.products])
+    tid = ch.id
     return post.model_copy(update={
         "conclusion": "buy", "title": title(topic, hold=False, has_events=has_events, template=tid, kind=kind,
                                             recipe=post.recipe), "topic_kind": kind,
-        "template": tid, "question": None, "answer": [], "sections": [],
+        "template": tid, "question": None, "answer": [], "sections": _sections(ch.sections),
         "criteria": look_for(topic, kind, post.products), "constraints": own_constraints(topic, kind),
         "checklist": frame.checklist(topic, "site") if post.products else None})

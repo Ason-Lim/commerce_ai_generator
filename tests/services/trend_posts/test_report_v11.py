@@ -45,7 +45,10 @@ def test_health_food_gets_intake_criteria_not_storage():
 # ── 100g당 값 ─────────────────────────────────────────
 @pytest.mark.parametrize("title,grams", [
     ("국내산 대방어회 필렛, 1세트, 500g", 500), ("대방어 필렛 500g, 2개, 500g", 1000), ("제주 황금향 2kg", 2000),
-    ("동해대장 방어회 필렛", None), ("천수무 5kg 3~7개 내외", None), ("견과 20g 30개입", 20),
+    ("동해대장 방어회 필렛", None), ("천수무 5kg 3~7개 내외", None),
+    # 2026-12-01: '20g 30개입'은 낱개 20g×30인지 알 수 없어(예전엔 20g 으로 계산 — 100g당이 30배 틀림) 계산하지 않는다
+    ("견과 20g 30개입", None), ("견과 20g x 30개입", 600), ("새마원 파라타 400g 또띠아, 6개, 400g", 2400),
+    ("[껍질손질완료] 자연산 대방어 필렛 방어회 초장 120g 포함", None), ("파라타 400g 6개", None),
     ("사과 1kg + 배 2kg", None), ("떡 500g 2개 3팩", None)])
 def test_grams_total_only_when_unambiguous(title, grams):
     assert frame.grams_total(title) == grams
@@ -60,7 +63,7 @@ def test_per_100g_shown_in_table_only_with_live_price(tmp_path):
                                    "products": [p0] + list(post.products[1:])})
     page = render.post_page(live, T0)
     if render.price_short(p0, T0) != render.CHECK_AT_MALL:
-        assert "100g당 약 6,800원" in page and "상품명에 적힌 중량으로 계산" in page
+        assert "100g당 약 6,800원" in page and "상품명에 적힌 중량(낱개 중량 × 수량)으로 계산" in page
     stale = p0.model_copy(update={"price_checked_at": "2020-01-01T00:00:00+00:00"})
     assert render.per_100g_of(stale, T0) is None
 

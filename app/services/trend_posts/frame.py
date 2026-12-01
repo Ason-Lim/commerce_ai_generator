@@ -535,12 +535,18 @@ def signals_line(cross: dict | None) -> str | None:
     parts = (cross or {}).get("parts") or {}
     if not parts:
         return None
+    # 2026-12-01: None = 판단할 자료가 없음 — '확인했지만 움직이지 않음'(False)과 나눈다 (외부 검토)
     yes = [k for k, v in parts.items() if v]
-    no = [k for k, v in parts.items() if not v]
+    plain = lambda k: re.sub(r"\s*(증가|상승)$", "", k)    # noqa: E731 — '늘지 않음: 식품 순위 상승' 처럼 읽히지 않게
+    no = [plain(k) for k, v in parts.items() if v is False]
+    unknown = [plain(k) for k, v in parts.items() if v is None]
+    tail = [f"확인했지만 늘지 않음: {'·'.join(no)}"] if no else []
+    tail += [f"판단할 자료 부족: {'·'.join(unknown)}"] if unknown else []
     if yes:
-        out = f"함께 움직인 신호: {'·'.join(yes)}"
-        return out + (f" (확인했지만 움직이지 않음: {'·'.join(no)})" if no else "")
-    return f"검색량 말고 함께 움직인 신호는 아직 없어요 (확인한 것: {'·'.join(no)})."
+        return f"함께 움직인 신호: {'·'.join(yes)}" + (f" ({' / '.join(tail)})" if tail else "")
+    if no:
+        return f"검색량 말고 함께 움직인 신호는 아직 없어요 ({' / '.join(tail)})."
+    return f"검색량 말고 다른 신호는 판단할 자료가 부족해요 ({'·'.join(unknown)})." if unknown else None
 
 
 def clue_phrase(clues: dict | None, limit: int = 2) -> str:
@@ -551,8 +557,15 @@ def clue_phrase(clues: dict | None, limit: int = 2) -> str:
 
 # ── 상품 근거 (변경 없음) ─────────────────────────────────────────────
 # 상품명에서 중량·수량 표기만 뽑는다 (예: 500g, 1kg, 2개, 3-5포기). 가격·평점은 뽑지 않는다.
-_AMOUNT = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?(?:\s*[-~]\s*\d+(?:[.,]\d+)?)?)\s*(kg|㎏|g|그램|ml|㎖|L|l|리터|개입|개|입|봉|팩|포기|마리|미|과|구|병|캔|박스|세트)"
+# 2026-12-01: p·pcs·포·스틱·매 단위 추가 ('허니스틱 밤꿀 15p' 수량을 못 읽었다 — 외부 검토)
+_AMOUNT = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?(?:\s*[-~]\s*\d+(?:[.,]\d+)?)?)\s*(kg|㎏|g|그램|ml|㎖|L|l|리터|개입|개|입|봉|팩|포기|마리|미|과|구|병|캔|박스|세트|pcs|p|P|포|스틱|매)"
                      r"(?![가-힣a-zA-Z])")
+# 2026-12-01: 부속품 중량 — '초장 120g 포함' 의 120g 은 방어 중량이 아니다(외부 검토). 바로 앞 낱말이 이것이면 본품 표기에서 뺀다.
+_ACCESSORY = re.compile(r"(초장|소스|양념장|양념|쌈장|간장|와사비|고추냉이|드레싱|타레|증정|사은품|덤)\s*$")
+
+
+def _is_accessory(title: str, start: int) -> bool:
+    return bool(_ACCESSORY.search((title or "")[max(0, start - 10):start]))
 
 
 def rank_sentence(first_day: str, first_rank: int, last_day: str, last_rank: int) -> str:
@@ -560,29 +573,89 @@ def rank_sentence(first_day: str, first_rank: int, last_day: str, last_rank: int
     숫자가 작을수록 위. 처음 순위의 5%(최소 10계단) 안쪽으로 움직였으면 '거의 그대로'."""
     a, b = int(first_rank), int(last_rank)
     head = f"네이버 식품 검색어 순위는 {first_day} {a}위에서 {last_day} {b}위로"
-    if abs(a - b) <= max(10, a * 0.05):
+    d = rank_direction(a, b)
+    if d == "flat":
         return head + ", 거의 그대로예요."
-    return head + (" 올랐어요." if b < a else " 내려갔어요.")
+    return head + (" 올랐어요." if d == "up" else " 내려갔어요.")
+
+
+def rank_direction(first_rank: int, last_rank: int) -> str:
+    """'up'·'flat'·'down' — 처음 순위의 5%(최소 10계단) 안이면 flat. 순위 문장과 '함께 움직인 신호'가 같은 기준을 쓴다(2026-12-01)."""
+    a, b = int(first_rank), int(last_rank)
+    if abs(a - b) <= max(10, a * 0.05):
+        return "flat"
+    return "up" if b < a else "down"
+
+
+# 2026-12-01: AI 가 블로그 '제목'만 보고 쓴 추정에 '후기가 늘었다'·'판매가 늘었다' 같은 확인하지 않은 말이 섞였다(외부 검토).
+_GUESS_SALES = re.compile(r"판매(량)?\s*(이|가)?\s*(늘|증가|급증)|많이\s*팔|매출|품절")
+_GUESS_REVIEW = re.compile(r"(?:(?:구매|사용|실사용)\s*)?후기|리뷰")
+_JOSA_AFTER_GEUL = (("블로그 글가", "블로그 글이"), ("블로그 글를", "블로그 글을"), ("블로그 글는", "블로그 글은"),
+                    ("블로그 글와", "블로그 글과"), ("블로그 글로", "블로그 글로"))
+
+
+def soften_guess(text: str | None) -> str | None:
+    """추정 문장 다듬기 — 판매·매출 단정은 쓰지 않고(None), '후기·리뷰'는 근거 그대로 '블로그 글'로."""
+    t = (text or "").strip()
+    if not t or _GUESS_SALES.search(t):
+        return None
+    t = _GUESS_REVIEW.sub("블로그 글", t)
+    for a, b in _JOSA_AFTER_GEUL:
+        t = t.replace(a, b)
+    return t
 
 
 _WEIGHT = re.compile(r"(?<![\d.,~-])(\d+(?:\.\d+)?)\s*(kg|㎏|g|그램)(?![가-힣a-zA-Z])", re.I)
-_COUNT = re.compile(r"(?<![\d.,~-])(\d+)\s*(개|팩|봉|통|병|박스)(?![가-힣a-zA-Z\d~-])")
+_COUNT = re.compile(r"(?<![\d.,~-])(\d+)\s*(개입|개|입|팩|봉|통|병|박스|세트|pcs|p|P|포|스틱)(?![가-힣a-zA-Z\d~-])")
+_TIMES = re.compile(r"\d\s*(?:kg|㎏|g|그램)\s*(?:[x×X*]|씩)\s*\d", re.I)
+
+
+def _grams(m: re.Match) -> float:
+    return float(m.group(1)) * (1000 if m.group(2).lower() in ("kg", "㎏") else 1)
+
+
+def weight_count(title: str) -> dict:
+    """상품명 표기로 본 중량·개수 — {'unit_g', 'count', 'total_g', 'basis'} (2026-12-01 외부 검토 반영).
+    basis: 'option' = 쿠팡 옵션 꼬리(', 6개, 400g' — 낱개 중량 × 수량) · 'times' = '400g x 6' · 'single' = 무게 하나만 ·
+           'ambiguous' = 무게와 개수가 있지만 총중량인지 낱개 중량인지 모름(100g당 계산 안 함) · None = 계산 못 함.
+    부속품 중량('초장 120g')은 세지 않는다. 범위·'내외'는 계산하지 않는다."""
+    t = title or ""
+    out = {"unit_g": None, "count": None, "total_g": None, "basis": None}
+    if re.search(r"\d\s*[~-]\s*\d|내외|이상|이하|내지", t):
+        return out
+    head, _, tail = t.partition(",")
+    if tail:                                        # 쿠팡 옵션 꼬리: '상품명, 6개, 400g' · '…, 500g, 3개, 500g'
+        ws = {_grams(m) for m in _WEIGHT.finditer(tail) if not _is_accessory(tail, m.start())}
+        cs = {int(m.group(1)) for m in _COUNT.finditer(tail)}
+        if len(ws) == 1 and len(cs) <= 1:
+            w, c = next(iter(ws)), (next(iter(cs)) if cs else 1)
+            out.update(unit_g=w, count=c, total_g=w * c if w * c > 0 else None, basis="option")
+            return out
+        hw = {_grams(m) for m in _WEIGHT.finditer(head) if not _is_accessory(head, m.start())}
+        if not ws and len(cs) == 1 and len(hw) == 1 and not _COUNT.search(head):   # '대방어 필렛 500g, 2개'
+            w, c = next(iter(hw)), next(iter(cs))
+            out.update(unit_g=w, count=c, total_g=w * c if w * c > 0 else None, basis="option")
+            return out
+    ws = {_grams(m) for m in _WEIGHT.finditer(t) if not _is_accessory(t, m.start())}
+    if len(ws) != 1:
+        return out
+    w = next(iter(ws))
+    cs = {int(m.group(1)) for m in _COUNT.finditer(t)}
+    if not cs:
+        out.update(unit_g=w, count=1, total_g=w, basis="single")
+    elif len(cs) == 1 and _TIMES.search(t):
+        c = next(iter(cs))
+        out.update(unit_g=w, count=c, total_g=w * c, basis="times")
+    elif len(cs) == 1:
+        out.update(unit_g=w, count=next(iter(cs)), basis="ambiguous")
+    return out
 
 
 def grams_total(title: str) -> float | None:
-    """상품명 표기로 본 총중량(g) — 무게 표기가 한 가지이고 묶음 수가 한 가지일 때만 (범위·'내외'는 계산 안 함).
-    예: '대방어 필렛 500g, 2개' → 1000. '사과 3kg 10~12과' 처럼 개수가 낱개 수인 경우는 과·구를 세지 않는다."""
-    t = title or ""
-    if re.search(r"\d\s*[~-]\s*\d|내외|이상|이하|내지", t):
-        return None
-    weights = {(float(m.group(1)) * (1000 if m.group(2).lower() in ("kg", "㎏") else 1)) for m in _WEIGHT.finditer(t)}
-    if len(weights) != 1:
-        return None
-    counts = {int(m.group(1)) for m in _COUNT.finditer(t)}
-    if len(counts) > 1:
-        return None
-    total = next(iter(weights)) * (next(iter(counts)) if counts else 1)
-    return total if total > 0 else None
+    """상품명 표기로 본 총중량(g) — weight_count 가 확실하다고 본 것만 (모호하면 None → 100g당 계산 안 함).
+    예: '대방어 필렛, 2개, 500g' → 1000 · '초장 120g 포함' → None · '파라타 400g 6개' → None(총중량인지 모름)."""
+    got = weight_count(title)
+    return got["total_g"] if got["basis"] in ("option", "times", "single") else None
 
 
 def per_100g(title: str, price: int | None) -> str | None:
@@ -594,13 +667,50 @@ def per_100g(title: str, price: int | None) -> str | None:
 
 
 def amounts(title: str) -> list[str]:
+    """본품 중량·수량 표기 (부속품 '초장 120g' 은 뺌 — accessory_amounts)."""
     seen, out = set(), []
     for m in _AMOUNT.finditer(title or ""):
+        if _is_accessory(title, m.start()):
+            continue
         token = (m.group(1) + m.group(2)).replace(" ", "")
         if token not in seen:
             seen.add(token)
             out.append(token)
     return out[:3]
+
+
+def accessory_amounts(title: str) -> list[str]:
+    """부속품 표기 — ['초장 120g']."""
+    out = []
+    for m in _AMOUNT.finditer(title or ""):
+        acc = _ACCESSORY.search((title or "")[max(0, m.start() - 10):m.start()])
+        if acc:
+            item = f"{acc.group(1)} {(m.group(1) + m.group(2)).replace(' ', '')}"
+            if item not in out:
+                out.append(item)
+    return out
+
+
+def _fmt_g(g: float) -> str:
+    return f"{g / 1000:g}kg" if g >= 1000 else f"{g:g}g"
+
+
+def amount_label(title: str) -> str:
+    """상품 표의 '중량·수량' 칸 (2026-12-01): 계산 근거를 함께 — 낱개×수량, 모호하면 확인 안내, 부속품은 따로."""
+    wc = weight_count(title)
+    main = amounts(title)
+    acc = accessory_amounts(title)
+    if wc["basis"] in ("option", "times") and (wc["count"] or 1) > 1:
+        text = f"{_fmt_g(wc['unit_g'])} × {wc['count']}개 (총 {_fmt_g(wc['total_g'])})"
+    elif wc["basis"] == "ambiguous":
+        text = "·".join(main) + " (총중량인지 낱개 중량인지 판매처에서 확인)"
+    elif main:
+        text = "·".join(main)
+    else:
+        text = "본품 중량 상품명에 표기 없음" if acc else "상품명에 표기 없음"
+    if acc:
+        text += " · " + ", ".join(acc) + " 포함(부속)"
+    return text
 
 
 def product_facts(title: str, rocket: bool | None = None) -> list[str]:

@@ -45,6 +45,7 @@ table.pt{border-collapse:collapse;width:100%;font-size:14px;background:#fff}
 table.pt th,table.pt td{border-bottom:1px solid #e3e5df;padding:8px 6px;text-align:left;vertical-align:top}
 table.pt .tthumb{float:left;width:48px;height:48px;margin:0 8px 2px 0;border-radius:8px;object-fit:cover;border:1px solid #e3e5df}
 table.pt th{font-size:13px;color:#5d635c;font-weight:600}table.pt .go{margin-top:0;padding:5px 10px;font-size:13px;white-space:nowrap}
+table.pt td[data-k="배송 표시"],table.pt td.price,table.pt .unit{white-space:nowrap}
 @media (max-width:639px){table.pt thead{display:none}table.pt,table.pt tbody,table.pt tr,table.pt td{display:block;width:auto}
  table.pt tr{border:1px solid #e3e5df;border-radius:12px;margin:8px 0;padding:8px 10px;overflow:hidden}
  table.pt td{border:0;padding:2px 0}table.pt td.n{display:none}table.pt td.t{font-weight:600;margin-bottom:4px}
@@ -355,6 +356,21 @@ def _event_li(line: str) -> str:
     return f'<li>{escape(text)} (<a href="{escape(m.group(1))}" rel="nofollow noopener" target=_blank>출처</a>)</li>'
 
 
+def _template_sections(post: Post) -> list[tuple[str, list[str]]]:
+    """저장된 글 틀 절. 12-01 전에 만든 보고서형 글은 절이 저장돼 있지 않아 지금 상품으로 그때그때 만든다."""
+    if post.sections:
+        return [(s.heading, list(s.items)) for s in post.sections if s.items]
+    if not post.template or post.template == "01":
+        return []
+    from app.services.trend_posts import templates
+    try:
+        return [(h, ls) for h, ls in templates.sections(post.template, post.topic, post.topic_kind or "general",
+                                                        [{"title": p.title, "rocket": p.rocket} for p in post.products],
+                                                        post.recipe, "site") if ls]
+    except Exception:  # noqa: BLE001 — 절을 못 만들면 본문은 그대로
+        return []
+
+
 def _report_body(post: Post, now: datetime) -> list[str]:
     """보고서형 본문 (report.py 머리말 순서). 고지·제목·날짜·대표 그림은 post_page 가 먼저 그린다."""
     from app.services.trend_posts import report, templates
@@ -376,6 +392,9 @@ def _report_body(post: Post, now: datetime) -> list[str]:
         out.append(f"<h3>{report.HEADS['unknown']}</h3>" + _ul(post.data_unknown, cls="muted"))
     if post.criteria:
         out.append(("<h2>② 필요해지면 볼 기준</h2>" if hold else "<h2>② 이번에 볼 기준</h2>") + _ul(post.criteria, "ol"))
+    if not hold:   # 2026-12-01: 글 틀 절 (두 상품의 차이·양 정하기…) — 제목이 약속한 내용을 본문에 (외부 검토)
+        for sec in _template_sections(post):
+            out.append(f"<h3>{e(sec[0])}</h3>" + _ul(sec[1]))
     if hold:
         out.append("<h2>결론</h2>")
         if post.answer:
@@ -389,7 +408,7 @@ def _report_body(post: Post, now: datetime) -> list[str]:
                    "<th>배송 표시</th><th>가격(확인 시각)</th><th></th></tr></thead><tbody>")
         unit_any = False
         for n, p in enumerate(post.products, start=1):
-            amount = "·".join(frame.amounts(p.title)) or "상품명에 표기 없음"
+            amount = frame.amount_label(p.title)   # 2026-12-01: 낱개×수량 근거 · 모호하면 확인 안내 · 부속품 따로
             # 2026-11-21 report v1.1: 구성이 달라도 견줄 수 있게 100g당 값 (가격이 살아 있고 상품명 중량으로 계산될 때만)
             unit = per_100g_of(p, now)
             unit_any = unit_any or bool(unit)
@@ -403,7 +422,8 @@ def _report_body(post: Post, now: datetime) -> list[str]:
                        f'<td class=g><a class=go href="{post_url(post)}/go/{n}" rel="sponsored nofollow noopener" '
                        f"target=_blank>판매처에서 보기</a></td></tr>")
         out.append("</tbody></table></div><p class=muted>중량·수량은 상품명 표기, 배송은 확인한 시점의 검색 결과 표시 기준이에요."
-                   + (" 100g당 값은 상품명에 적힌 중량으로 계산했어요." if unit_any else "") + "</p>")
+                   + (" 100g당 값은 상품명에 적힌 중량(낱개 중량 × 수량)으로 계산했고, 총중량이 분명하지 않은 상품은 계산하지 않았어요."
+                      if unit_any else "") + "</p>")
         if post.checklist:
             out.append(f"<p><b>결제 전 확인</b> — {e(post.checklist)}</p>")
         if post.constraints:
