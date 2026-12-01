@@ -428,6 +428,10 @@ def go_key(sid: str, key: str, request: Request, service: ChatService = Depends(
     shown = service.seen_card(sid, key)
     # 2026-11-23 (3-D ②): 판매처 이동 세 갈래 — 일반 카드(chat) · 추가 후보 칸(chat_extra) · 검색 결과 링크(search_link)
     section = "chat_extra" if (shown or {}).get("more_as") else "chat"
+    if section == "chat_extra":     # 2026-12-01: 바꿔 쓸 말 학습 — 추가 후보 칸 클릭을 (검색어, 바꾼 말)에 붙인다
+        from app.services.commerce import synonym_learn
+
+        synonym_learn.clicked(shown)
     return _redirect(sid, service.resolve_go_key(sid, key), section=section, shown=shown, request=request)
 
 

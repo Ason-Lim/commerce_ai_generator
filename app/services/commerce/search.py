@@ -421,7 +421,7 @@ def search_more(query: str, terms: list[str] | None, alts: list[str], fetch: Cal
             if c["key"] in seen or k in seen:
                 continue
             seen |= {c["key"], k}
-            more_list.append(dict(c, more_as=alt, more_broad=broad))
+            more_list.append(dict(c, more_as=alt, more_broad=broad, more_q=searched_as or query))   # more_q: 12-01 학습용
             added += 1
         if added:
             more_as.append(alt)
@@ -469,7 +469,7 @@ def partial_cards(query: str, received: list[dict], *, text: str = "") -> list[d
             k = _title_key(c["title"])
             if part in c["title"] and c["key"] not in seen and k not in seen:
                 seen |= {c["key"], k}
-                out.append(dict(c, more_as=part, more_broad=True, more_partial=True))
+                out.append(dict(c, more_as=part, more_broad=True, more_partial=True, more_q=query))
     return out[:MORE_MAX]
 
 

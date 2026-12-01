@@ -81,6 +81,10 @@ def test_partial_products_only_in_extra_slot_without_new_calls(no_table, sqlite_
     g = {r["query"]: r for r in cg.GapStore().overview(28)}["초코호빵"]
     assert g["filtered"] == 1 and g["partial"] == 1 and set(g["parts"][0].split("·")) == {"호빵", "초코"}
     assert g["alts"] == []                                                  # '다시 찾은 말'과 섞지 않음
+    from app.services.commerce import synonym_learn as sl            # 2026-12-01 2단계: 칸마다 노출 1 (조각 출처)
+    st = sl.LearnStore().stats("2026-01-01")
+    assert st[("초코호빵", "호빵")]["shown"] == 1 and st[("초코호빵", "호빵")]["srcs"] == {"partial"}
+    assert st[("초코호빵", "초코")]["shown"] == 1
 
 
 def test_partial_switch_off(no_table, sqlite_db, monkeypatch):

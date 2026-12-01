@@ -188,6 +188,10 @@ def _more_groups(cards: list) -> list[tuple[str, list]]:
     groups: dict[str, list] = {}
     for c in cards or []:
         groups.setdefault(c.get("more_as") or "", []).append(c)
+    from app.services.commerce import synonym_learn   # 2026-12-01 2단계: 칸이 보였다 — 노출 기록(검색어·바꾼 말별)
+
+    for _, group in groups.items():
+        synonym_learn.shown(group)
     return list(groups.items())
 
 class ChatService:

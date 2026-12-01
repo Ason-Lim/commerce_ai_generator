@@ -3317,6 +3317,22 @@ def chat_feedback_overview():
             "bias_note": "상품을 거의 골랐다는 신호가 있을 때만 물어요 — 못 찾고 떠난 대화는 여기 없어요."}
 
 
+def _synonym_learn_enabled() -> bool:
+    from app.services.commerce import synonym_learn
+
+    return synonym_learn.enabled()
+
+
+def _synonym_auto_changes() -> list[dict]:
+    """2026-12-01 바꿔 쓸 말 표를 스스로 고친 기록 (올림·내림)."""
+    from app.services.commerce import synonym_learn
+
+    try:
+        return synonym_learn.LearnStore().changes(30)
+    except Exception:  # noqa: BLE001
+        return []
+
+
 @router.get("/admin/api/coupang-gaps", dependencies=[api])
 def coupang_gaps_overview(days: int = 28):
     """2026-11-22 '쿠팡 빈칸' — 쿠팡이 0건을 주거나 받은 것이 모두 걸러진 검색어, 바꿔 쓸 말로 다시 찾아 나온 것.
@@ -3325,7 +3341,8 @@ def coupang_gaps_overview(days: int = 28):
 
     days = max(1, min(int(days or 28), 365))
     return {"days": days, "enabled": cg.enabled(), "items": cg.GapStore().overview(days),
-            "synonyms": [{k: r[k] for k in ("from", "to", "kind", "when")} for r in cg.synonym_rows()],
+            "synonyms": [{k: r[k] for k in ("from", "to", "kind", "when", "note")} for r in cg.synonym_rows()],
+            "auto_changes": _synonym_auto_changes(), "learn_enabled": _synonym_learn_enabled(),
             "note": "쿠팡 파트너스 검색 API 기준 — 쿠팡 사이트에 상품이 없다는 뜻은 아니에요."}
 
 
@@ -3833,7 +3850,7 @@ def seller_shop_sample(seller_id: str):
 @router.get("/admin/seller/{key}/preview/{product_id}", dependencies=[api])
 def seller_product_preview_named(key: str, product_id: str):
     """회사 이름이 보이는 상품 미리보기 주소 (/admin/seller/renerpaint/preview/P…) — 그 셀러 상품만."""
-    from app.services.seller import catalog, detail_page, products, store
+    from app.services.seller import catalog, detail_page, products
 
     sid = catalog.resolve_seller(catalog.engine(), key)
     with detail_page.engine().connect() as c:
