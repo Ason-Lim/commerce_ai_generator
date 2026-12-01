@@ -130,8 +130,22 @@ WEATHER_CARDS = {
 }
 
 
+def stale_ok(w: dict | None, day: dt.date | None) -> bool:
+    """예보가 그날 것인가 — date 가 다르거나 fetched_at 날짜가 예보 날짜와 다르면 False (값이 없으면 판단하지 않음)."""
+    if not w or day is None:
+        return bool(w)
+    if w.get("date") and w["date"] != day.isoformat():
+        return False
+    got = str(w.get("fetched_at") or "")[:10]
+    return not (got and w.get("date") and got != w["date"])
+
+
 def weather_cards(w: dict | None, exclude: set[str] = frozenset(), day: dt.date | None = None) -> list[dict]:
-    """2026-12-01: day 가 있으면 첫 후보를 날짜로 돌린다 (추운 날이 이어지면 매일 '어묵'만 나오지 않게)."""
+    """2026-12-01: day 가 있으면 첫 후보를 날짜로 돌린다 (추운 날이 이어지면 매일 '어묵'만 나오지 않게).
+    검토 2차: 근거 유효기간 — 예보 파일의 날짜가 그날이 아니거나, 그날 받은 예보가 아니면(어제 받은 파일) 쓰지 않는다.
+    지역은 서울 기준이고 카드 설명에 지역을 적는다 (사용자 위치는 쓰지 않음)."""
+    if not stale_ok(w, day):
+        return []
     nw = notable_weather(w)
     if not nw:
         return []

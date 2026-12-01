@@ -266,7 +266,8 @@ def main(argv: list[str]) -> int:
     for cat, items in candidates.items():
         chosen = None
         for item in items:
-            if item["keyword"] in used:
+            # 2026-12-01 검토 2차: 앞 칸과 같은 키워드뿐 아니라 같은 소재(card_plan.material — 귤·한라봉)도 건너뜀
+            if item["keyword"] in used or (item.get("material") and item["material"] in used):
                 continue
             if item.get("kind") == "recipe":
                 try:
@@ -309,6 +310,8 @@ def main(argv: list[str]) -> int:
                 break
         if chosen:
             used.add(chosen["keyword"])
+            if chosen.get("material"):
+                used.add(chosen["material"])
             final.append(chosen)
     log += ["", f"통과 {len(final)}칸: " + ", ".join(f"{i['category']}={i['keyword']}" for i in final)]
     logs = ROOT / "var" / "logs"
