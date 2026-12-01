@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.trends import examples, home_cards as hc
+from app.services.trends import card_plan as cp, examples, home_cards as hc
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -116,7 +116,9 @@ def test_four_slots_and_rules():
     for name, rows in slots.items():
         assert 1 <= len(rows) <= ute.SLOT_MAX + hc.COOK_FALLBACK, name
         for r in rows:
-            assert r["category"] == name and r["icon"] and r["note"]
+            # 2026-12-01: 머리말은 칸 이름 또는 그 칸의 배지 (card_plan — 산지·제철·알뜰 장보기·오늘 경기 등)
+            allowed = {name} | {t.badge for t in cp.TEMPLATES if t.slot == name} | ({"오늘 경기"} if name == hc.SLOT_EVENT else set())
+            assert r["category"] in allowed and r["icon"] and r["note"]
             assert r["keyword"] not in SURGE                                # 급상승 상위 6과 겹침 0
             assert not ute.ALCOHOL.search(r["keyword"] + r["question"])     # 술 0
             assert not ute.is_shop_name(r["keyword"])                       # 가게 이름 0
@@ -124,14 +126,15 @@ def test_four_slots_and_rules():
     rising = [r["keyword"] for r in slots[hc.SLOT_RISING]]
     assert "사과" not in rising                                             # 오른 것만
     hk = next(r for r in slots[hc.SLOT_RISING] if r["keyword"] == "해각포")
-    assert hk["question"] == hc.rising_question("해각포")                   # 직접 적은 질문 없으면 중립 문장
+    # 2026-12-01: 직접 적은 질문이 없으면 card_plan 틀 — 말린 가공품(해각포)에는 생물용 '제철·산지' 틀을 붙이지 않음
+    assert hk["tpl"] in ("r_compare", "r_howto") and "제철" not in hk["question"]
     assert not {"절임배추20kg", "생새우"} & set(rising)                     # 행사 품목은 ②로
     event = slots[hc.SLOT_EVENT]
     assert event[0]["keyword"] in ("절임배추20kg", "생새우") and "김장" in event[0]["question"]
     assert event[0]["note"].startswith("김장 시즌")                          # 순위 근거 있는 행사가 먼저
     life = slots[hc.SLOT_LIFE]
     recipes = [r for r in life if r["kind"] == "recipe"]
-    assert recipes and all(r["question"].endswith("레시피 알려줘") for r in recipes)
+    assert recipes and all("레시피" in r["question"] and r["tpl"].startswith("l_") for r in recipes)
     backup = life[len(recipes):]                                            # 레시피 뒤에 받침 카드 (11-29)
     assert backup and all(r["kind"] == "product" and r["question"] == hc.cook_question(r["keyword"]) for r in backup)
     assert "귤10kg" not in [r["keyword"] for r in life]                     # 크기 뗀 이름

@@ -181,7 +181,7 @@ def resolve_recipe_ai(item: dict, resolver, ai, menu_picker=None) -> tuple[dict 
         if len(ings) < MIN_INGREDIENTS:
             problems.append(f"'{dish}' 재료 {len(ings)}개")
             continue
-        out = dict(item, keyword=dish, question=home_cards.recipe_question(dish),
+        out = dict(item, keyword=dish, question=home_cards.recipe_question(dish, item.get("tpl")),
                    note=f"{item.get('note') or ''} · {ing}".strip(" ·"), ingredients=ings[:6])
         return out, []
     return None, problems or ["추천 레시피 없음"]
@@ -223,7 +223,7 @@ def resolve_recipe(item: dict, resolver) -> tuple[dict | None, list[str]]:
         if len(card["ingredients"]) < MIN_INGREDIENTS:
             problems.append(f"'{dish}' 재료 {len(card['ingredients'])}개")
             continue
-        out = dict(item, keyword=dish, question=home_cards.recipe_question(dish),
+        out = dict(item, keyword=dish, question=home_cards.recipe_question(dish, item.get("tpl")),
                    note=f"{item.get('note') or ''} · {ing}".strip(" ·"), ingredients=card["ingredients"][:6])
         return out, []
     return None, problems or ["레시피 없음"]

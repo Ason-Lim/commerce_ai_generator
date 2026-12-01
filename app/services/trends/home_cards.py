@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SLOT_RISING, SLOT_EVENT, SLOT_LIFE, SLOT_FIND = "지금 오르는", "때·행사", "오늘의 생활", "알뜰·발견"
 SLOTS = (SLOT_RISING, SLOT_EVENT, SLOT_LIFE, SLOT_FIND)
 ICON = {SLOT_RISING: "TrendingUp", SLOT_EVENT: "CalendarDays", SLOT_LIFE: "ChefHat", SLOT_FIND: "Lightbulb",
-        "cold": "Snowflake", "heat": "Sun"}
+        "cold": "Snowflake", "heat": "Sun", "snow": "CloudSnow", "rain": "CloudRain"}
 SURGE_TOP = 6          # 홈 '지금 순위' 급상승 칸 수 (home_rankings.LIMITS['home']['surge'])
 WEEKDAY = "월화수목금토일"
 
@@ -64,6 +64,9 @@ def rising_question(kw: str) -> str:
 COLD_MIN = -5.0        # 아침 최저 이하 → 한파
 COLD_DROP = 8.0        # 전날보다 아침 최저가 이만큼 이상 내려가면 → 갑자기 추움
 HEAT_MAX = 33.0        # 낮 최고 이상 → 폭염
+SNOW_CM = 1.0          # 하루 적설 이상 → 눈 (2026-12-01)
+RAIN_MM = 5.0          # 하루 강수량 이상 → 비 (2026-12-01)
+RAIN_PROB = 70         # 또는 강수 확률 이상이면서 1mm 이상
 
 
 def weather_dir(env=None) -> Path:
@@ -92,6 +95,13 @@ def notable_weather(w: dict | None) -> dict | None:
     if isinstance(tmin, (int, float)) and isinstance(ymin, (int, float)) and ymin - tmin >= COLD_DROP:
         return {"kind": "cold", "label": "갑자기 추워요",
                 "note": f"{place} 아침 최저 {fmt(tmin)} 예보 · 어제보다 {ymin - tmin:g}℃ 낮음"}
+    # 2026-12-01: 눈·비 (fetch_weather 가 강수량·적설·확률을 저장한 날만)
+    snow, rain, prob = w.get("today_snow_cm"), w.get("today_precip_mm"), w.get("today_precip_prob")
+    if isinstance(snow, (int, float)) and snow >= SNOW_CM:
+        return {"kind": "snow", "label": "눈 소식", "note": f"{place} 적설 {snow:g}cm 예보"}
+    if isinstance(rain, (int, float)) and (rain >= RAIN_MM or (rain >= 1 and isinstance(prob, (int, float))
+                                                                and prob >= RAIN_PROB)):
+        return {"kind": "rain", "label": "비 소식", "note": f"{place} 강수량 {rain:g}mm 예보"}
     return None
 
 
@@ -108,20 +118,39 @@ WEATHER_CARDS = {
              ("콩국수", "콩국수, 더운 날 집에서 해 먹을 콩물 추천해 줘"),
              ("아이스홍시", "아이스홍시, 더운 날 간식으로 괜찮은 거 추천해 줘"),
              ("미숫가루", "미숫가루, 더운 날 시원하게 타 먹을 거 덜 단 걸로 추천해 줘")],
+    # 2026-12-01 (검토안 12번 · 사용자 '날씨에 따라') — 눈·비 오는 날
+    "snow": [("호떡믹스", "호떡믹스, 눈 오는 날 집에서 구워 먹을 거 추천해 줘"),
+             ("붕어빵", "붕어빵, 눈 오는 날 간식으로 데워 먹을 냉동 붕어빵 추천해 줘"),
+             ("어묵", "어묵, 눈 오는 날 어묵탕 끓이려는데 국물용으로 괜찮은 거 추천해 줘"),
+             ("유자차", "유자차, 눈 오는 날 따뜻하게 마실 거 덜 단 걸로 추천해 줘")],
+    "rain": [("부침가루", "부침가루, 비 오는 날 집에서 해물파전 부치려는데 괜찮은 거 추천해 줘"),
+             ("칼국수", "칼국수, 비 오는 날 집에서 끓여 먹을 밀키트 추천해 줘"),
+             ("김치전", "김치전, 비 오는 날 데워 먹기 좋은 냉동 김치전 2~3개 비교해 줘"),
+             ("수제비", "수제비, 비 오는 날 집에서 끓여 먹을 밀키트 추천해 줘")],
 }
 
 
-def weather_cards(w: dict | None, exclude: set[str] = frozenset()) -> list[dict]:
+def weather_cards(w: dict | None, exclude: set[str] = frozenset(), day: dt.date | None = None) -> list[dict]:
+    """2026-12-01: day 가 있으면 첫 후보를 날짜로 돌린다 (추운 날이 이어지면 매일 '어묵'만 나오지 않게)."""
     nw = notable_weather(w)
     if not nw:
         return []
+    pairs = list(enumerate(WEATHER_CARDS[nw["kind"]]))
+    if day is not None and pairs:
+        k = day.toordinal() % len(pairs)
+        pairs = pairs[k:] + pairs[:k]
     return [{"category": SLOT_LIFE, "icon": ICON[nw["kind"]], "keyword": kw, "question": q,
-             "note": f"{nw['label']} · {nw['note']}", "kind": "product"}
-            for kw, q in WEATHER_CARDS[nw["kind"]] if kw not in exclude]
+             "note": f"{nw['label']} · {nw['note']}", "kind": "product", "tpl": f"w_{nw['kind']}_{i}"}
+            for i, (kw, q) in pairs if kw not in exclude]
 
 
 # ---- ③ 레시피 카드 (평소) — 재료 키워드만 정하고, 실제 요리 이름은 검증 단계가 레시피 서비스에서 찾는다 ----
-def recipe_question(dish: str) -> str:
+def recipe_question(dish: str, tpl: str | None = None) -> str:
+    """tpl(레시피 틀 id, card_plan)이 있으면 그 문장 — 없으면 예전 '<요리> 레시피 알려줘'."""
+    if tpl:
+        from app.services.trends import card_plan
+
+        return card_plan.recipe_question(dish, tpl)
     return f"{dish} 레시피 알려줘"
 
 

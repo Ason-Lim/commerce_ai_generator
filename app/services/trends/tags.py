@@ -27,7 +27,7 @@ ORDER = ("gift", "snack", "fruit", "seafood", "meat", "cook", "health", "season"
 SEASON_LEAD_DAYS = 28          # 행사 선행 곡선 −28 … 행사 끝 (설계 §2-2)
 # 술은 시즌 품목으로 쓰지 않는다 (#56 예시 검증과 같은 원칙 — '연말 모임' note 의 와인 등)
 ALCOHOL = re.compile(r"와인|맥주|소주|막걸리|사케|위스키|샴페인|하이볼|^술$|전통주|청주|약주")
-_NOTE_SPLIT = re.compile(r"[·,/]|—|\s+-\s+")
+_NOTE_SPLIT = re.compile(r"[·,/()]|—|\s+-\s+")   # 2026-12-01: 괄호도 나눔 ('부럼(땅콩·호두)' → 부럼·땅콩·호두)
 _LOCK = threading.Lock()
 _CACHE: dict[tuple[str, float], list["Tag"]] = {}
 
