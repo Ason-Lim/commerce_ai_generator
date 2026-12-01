@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- 매주 화요일 11:10 예보 장부 저장(월요일 기준) + 채점 + 지식 묶음 (scripts/forecast_ledger.py, 2026-12-01). 설치: ops/launchd/install_forecast_ledger.sh
+     맥이 잠들어 있었으면 깨어날 때 돈다 — 그날이 수요일이면 화요일 기준으로 적히고, 7일 간격이 안 되면 건너뛴다(ledger.MIN_GAP_DAYS). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.commerce_ai.forecast_ledger</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__REPO__/scripts/run_forecast_ledger.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO__</string>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key>
+    <integer>2</integer>
+    <key>Hour</key>
+    <integer>11</integer>
+    <key>Minute</key>
+    <integer>10</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>__REPO__/var/log/forecast_ledger.launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>__REPO__/var/log/forecast_ledger.launchd.log</string>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>10</integer>
+</dict>
+</plist>

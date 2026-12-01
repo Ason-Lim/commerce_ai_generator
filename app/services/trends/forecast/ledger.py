@@ -43,6 +43,9 @@ NAMES = {"recent": "최근 유지", "last_year": "전년 같은 주", "last_year
          "event_rel": "행사 상대일", "explorer_repeat": "탐색기(반복만)",
          "ly_two_years": "실험: 전년 기준 + 2년 연속 우선"}  # fmt: skip
 VERSION = "2026-11-25"
+# 2026-12-01: 예보는 7일 간격으로만 — 하루 차이 예보(11-29·11-30)는 내용이 거의 같아 '12주'가 실제로는 더 짧은 기간이 된다.
+# 기준일 앞 MIN_GAP_DAYS−1 일 안에 저장한 예보가 있으면 저장하지 않는다(이미 적은 예보는 그대로 — 고치지 않음).
+MIN_GAP_DAYS = 7
 
 
 def ledger_dir() -> Path:
@@ -73,10 +76,17 @@ def make(rank_dir, as_of: dt.date, *, rows: list[dict] | None = None, methods=ME
 
 def save(rank_dir, as_of: dt.date, *, now: dt.datetime | None = None, root: Path | None = None,
          rows: list[dict] | None = None) -> dict:  # fmt: skip
-    """저장(이미 있으면 그대로 둠). 반환 {status: saved|exists|no_data, path}."""
+    """저장(이미 있으면 그대로 둠). 반환 {status: saved|exists|too_soon|no_data, path}.
+    too_soon: 기준일 앞 6일 안에 다른 예보가 있음 — {'near': 그 기준일, 'next': 저장할 수 있는 첫 기준일}."""
     p = _path(as_of, root)
     if p.exists():
         return {"status": "exists", "path": str(p)}
+    saved = saved_days(root)
+    near = min((d for d in saved if abs((d - as_of).days) < MIN_GAP_DAYS), key=lambda d: abs((d - as_of).days),
+               default=None)
+    if near:
+        return {"status": "too_soon", "path": str(p), "near": near.isoformat(),
+                "next": (max(saved) + dt.timedelta(days=MIN_GAP_DAYS)).isoformat()}
     rec = make(rank_dir, as_of, rows=rows)
     if rec is None:
         return {"status": "no_data", "path": str(p)}
@@ -88,6 +98,17 @@ def save(rank_dir, as_of: dt.date, *, now: dt.datetime | None = None, root: Path
     tmp.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
     os.replace(tmp, p)
     return {"status": "saved", "path": str(p), "live": rec["live"]}
+
+
+def saved_days(root: Path | None = None) -> list[dt.date]:
+    """장부에 적힌 예보 기준일들."""
+    root = root or ledger_dir()
+    return sorted(dt.date.fromisoformat(p.stem) for p in root.glob("????-??-??.json"))
+
+
+def grade_on(as_of: str, h: int = H) -> str:
+    """채점할 수 있는 첫날 — 기준일 + 28 + 14 (시점 어긋남 판정까지)."""
+    return (dt.date.fromisoformat(as_of) + dt.timedelta(days=h + bt.TIMING_DAYS)).isoformat()
 
 
 def _grade(days: bt._Days, rec: dict, min_share: float) -> dict:
@@ -109,10 +130,15 @@ def _grade(days: bt._Days, rec: dict, min_share: float) -> dict:
         br = bt.classify_top(top, hits, near)
         res[m] = {"submitted": len(top), "hits": len(br["lead"]) + len(br["late"]), "lead7": len(br["lead"]),
                   "lead7_rate": round(len(br["lead"]) / len(top), 4) if top else None, "lead7_keywords": br["lead"],
+                  "late_keywords": br["late"], "timing_keywords": br["timing"],   # 2026-12-01 적중 키워드 창
                   "reasons": {r: len(br[r]) for r in bt.REASONS}, "gone_keywords": br["gone"]}  # fmt: skip
+    # 2026-12-01: 맞힌 키워드마다 처음 100위 안에 든 날·며칠 뒤·관측창 최고 순위 (적중 키워드 창)
+    picked = {k for x in res.values() for k in x["lead7_keywords"] + x["late_keywords"]}
+    hit_info = {k: {"first_date": (as_of + dt.timedelta(days=hits[k]["first"])).isoformat(),
+                    "after_days": hits[k]["first"], "best": hits[k]["best"]} for k in sorted(picked)}  # fmt: skip
     return {"status": "graded", "observed_days": seen, "missing_days": h - seen, "n_true": len(hits),
             "major_rise": len(majors), "history_ok": hist_ok,
-            "first_seen": len(majors - vocab) if hist_ok else None, "methods": res}  # fmt: skip
+            "first_seen": len(majors - vocab) if hist_ok else None, "methods": res, "hit_info": hit_info}  # fmt: skip
 
 
 def evaluate(rank_dir, *, root: Path | None = None, min_share: float = bt.FUTURE_MIN_SHARE,
@@ -125,7 +151,7 @@ def evaluate(rank_dir, *, root: Path | None = None, min_share: float = bt.FUTURE
         rec = json.loads(p.read_text(encoding="utf-8"))
         g = _grade(days, rec, min_share)
         entries.append({"as_of": rec["as_of"], "saved_at": rec.get("saved_at"), "live": rec.get("live", False),
-                        "version": rec.get("version")} | g)  # fmt: skip
+                        "version": rec.get("version"), "grade_on": grade_on(rec["as_of"], rec.get("horizon", H))} | g)  # fmt: skip
     counted = [e for e in entries if e["status"] == "graded" and (e["live"] or include_retro)]
     summary = {}
     for m in METHODS:
@@ -154,8 +180,12 @@ def evaluate(rank_dir, *, root: Path | None = None, min_share: float = bt.FUTURE
     fs = sum(e["first_seen"] for e in ok)
     first_seen = {"name": bt.NO_HISTORY_NAME, "major_rise": maj, "first_seen": fs, "share": round(fs / maj, 4) if maj else None,
                   "history_short_weeks": len(counted) - len(ok)}  # fmt: skip
+    last = max((dt.date.fromisoformat(e["as_of"]) for e in entries), default=None)
     return {
         "entries": entries,
+        "hit_board": hit_board(counted),
+        "next_save": (last + dt.timedelta(days=MIN_GAP_DAYS)).isoformat() if last else None,
+        "first_grade_on": min((e["grade_on"] for e in entries if e["status"] == "pending"), default=None),
         "graded_weeks": n,
         "pending": sum(1 for e in entries if e["status"] == "pending"),
         "retro_excluded": sum(1 for e in entries if e["status"] == "graded" and not e["live"] and not include_retro),
@@ -172,6 +202,22 @@ def evaluate(rank_dir, *, root: Path | None = None, min_share: float = bt.FUTURE
         },
         "metric": "28일 · 상위 20 · 선행 적중률(첫 진입 7~28일, 분모 = 제출 전체)",
     }
+
+
+def hit_board(counted: list[dict]) -> list[dict]:
+    """2026-12-01 적중 키워드 창 — 채점된 실제 예보에서 맞힌 키워드(선행 적중 7~28일 · 선행 부족 1~6일).
+    한 줄 = (기준일, 키워드): 맞힌 방법들, 처음 100위 안에 든 날·며칠 뒤, 관측창 최고 순위. 기준일 최근 순 → 선행 적중 먼저 → 최고 순위."""
+    rows = []
+    for e in counted:
+        info = e.get("hit_info") or {}
+        for kw, x in info.items():
+            lead = [NAMES.get(m, m) for m in METHODS if kw in (e["methods"].get(m) or {}).get("lead7_keywords", [])]
+            late = [NAMES.get(m, m) for m in METHODS if kw in (e["methods"].get(m) or {}).get("late_keywords", [])]
+            rows.append({"as_of": e["as_of"], "keyword": kw, "kind": "lead" if lead else "late",
+                         "methods": lead or late, "first_date": x["first_date"], "after_days": x["after_days"],
+                         "best": x["best"]})  # fmt: skip
+    rows.sort(key=lambda r: (r["as_of"], r["kind"] == "lead", -r["best"]), reverse=True)
+    return rows
 
 
 __all__ = ["save", "make", "evaluate", "ledger_dir", "METHODS", "BASELINE", "TARGET_REVIEW_WEEKS"]

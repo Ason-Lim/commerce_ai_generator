@@ -244,8 +244,8 @@ body[data-view=naver] main>section:not(#blog):not(#requests):not(#bc):not(#links
     </div>
     <div id="nw-box"><p class="note">불러오는 중…</p></div>
     <h3 id="ledger-h">예보 성적판 <small class="note">주 지표: 28일 · 상위 20 · 선행 적중률(첫 진입 7~28일, 분모 = 제출 전체) · 비교 기준: 전년 기준</small></h3>
-    <p class="note">매주 기준일(어제) 예보를 방법별 상위 20 으로 <b>먼저 적어 두고</b>, 28일이 지나면 실제 순위와 맞춰요. 한 번 적은 예보는 고치지 않고, 기준일보다 늦게 만든 예보는 성적에서 빼요. 목표: 두 해 백테스트 모두 비교 기준 이상 — <b>수치 목표는 실제 예보 12주가 채점되면 다시 정해요</b>(12번째 예보는 저장 42일 뒤 채점). 제출 결과 4분류·이력 없음 비율은 개선 방향을 찾는 보조 지표예요 — 주 지표에서 빼는 몫은 없어요.</p>
-    <div class="row"><button class="btn" id="lg-save" title="어제 기준 예보를 장부에 적어요 (이미 있으면 그대로)">이번 주 예보 저장</button><span class="note" id="lg-msg"></span></div>
+    <p class="note">매주 기준일(어제) 예보를 방법별 상위 20 으로 <b>먼저 적어 두고</b>(7일 간격 · 매주 화요일 자동 저장 = 월요일 기준), 28일이 지나면 실제 순위와 맞춰요. 한 번 적은 예보는 고치지 않고, 기준일보다 늦게 만든 예보는 성적에서 빼요. 목표: 두 해 백테스트 모두 비교 기준 이상 — <b>수치 목표는 실제 예보 12주가 채점되면 다시 정해요</b>(12번째 예보는 저장 42일 뒤 채점). 제출 결과 4분류·이력 없음 비율은 개선 방향을 찾는 보조 지표예요 — 주 지표에서 빼는 몫은 없어요.</p>
+    <div class="row"><button class="btn" id="lg-save" title="어제 기준 예보를 장부에 적어요 (이미 있으면 그대로 · 7일 간격)">이번 주 예보 저장</button><span class="note" id="lg-msg"></span></div>
     <div id="lg-box"><p class="note">불러오는 중…</p></div>
   </section>
   <section id="tshift" aria-labelledby="tshift-h">
@@ -973,18 +973,35 @@ async function loadNext4w(withCoupang){const box=$("#nw-box");if(!box)return;con
         <p class="note">행사: ${ev}</p>${w.warning?`<p class="note" style="color:#b45309">⚠ ${esc(w.warning)}</p>`:""}
         <div class="scroll"><table><thead><tr><th>키워드</th><th>작년 최고</th><th>작년 그날</th><th>근거</th><th>탐색기(반복만)</th><th>네이버 링크</th><th>쿠팡 상품</th></tr></thead><tbody>${rows}</tbody></table></div>${exo}`}).join("")+`<p class="note">${esc(d.note)}</p>`;
   }catch(e){box.innerHTML=`<p class="note">${esc(e.message)}</p>`}}
+function hitBoard(d){ // 2026-12-01 적중 키워드 창 — 채점된 실제 예보에서 맞힌 키워드
+  const rows=d.hit_board||[];
+  const intro=`<h4 style="margin:14px 0 6px">적중 키워드 <small class="note">채점된 실제 예보에서 맞힌 키워드 — <b>선행 적중</b> = 기준일 7~28일 뒤 처음 100위 안, <b>선행 부족</b> = 1~6일 뒤(맞혔지만 준비엔 늦음). 순위는 그 28일 안 최고 순위.</small></h4>`;
+  if(!rows.length)return intro+`<p class="note">${d.first_grade_on?`아직 채점된 예보가 없어요 — 첫 채점은 <b>${esc(d.first_grade_on)}</b> 이후예요.`:"아직 채점된 예보가 없어요."}</p>`;
+  const ms=[...new Set(rows.flatMap(r=>r.methods))];
+  const opt=`<select id="hb-m" aria-label="방법"><option value="">모든 방법</option>${ms.map(m=>`<option>${esc(m)}</option>`).join("")}</select>
+    <label class="note"><input type="checkbox" id="hb-lead" checked> 선행 적중만</label> <span class="note" id="hb-n"></span>`;
+  const body=rows.map(r=>`<tr data-m="${esc(r.methods.join("|"))}" data-k="${r.kind}"><td>${esc(r.as_of)}</td><td><b>${esc(r.keyword)}</b></td>
+    <td><span class="pill ${r.kind==="lead"?"p-ok":"p-hold"}">${r.kind==="lead"?"선행 적중":"선행 부족"}</span></td>
+    <td>${esc(r.first_date)} <small class="note">(${r.after_days}일 뒤)</small></td><td>${r.best}위</td><td>${r.methods.map(esc).join(" · ")}</td></tr>`).join("");
+  return intro+`<div class="row">${opt}</div><div class="scroll"><table id="hb-t"><thead><tr><th>기준일</th><th>키워드</th><th>구분</th><th>처음 100위 안</th><th>최고 순위</th><th>맞힌 방법</th></tr></thead><tbody>${body}</tbody></table></div>`}
+function hitFilter(){const t=$("#hb-t");if(!t)return;const m=$("#hb-m").value,lead=$("#hb-lead").checked;let n=0;
+  t.querySelectorAll("tbody tr").forEach(tr=>{const ok=(!m||tr.dataset.m.split("|").includes(m))&&(!lead||tr.dataset.k==="lead");tr.hidden=!ok;n+=ok?1:0});
+  $("#hb-n").textContent=`${n}개`}
+document.addEventListener("change",e=>{if(e.target&&(e.target.id==="hb-m"||e.target.id==="hb-lead"))hitFilter()});
 async function loadLedger(){const box=$("#lg-box");if(!box)return;
   try{const d=await api("/admin/api/trends/forecast/ledger");const pc=v=>v==null?"—":(v*100).toFixed(1)+"%";
     const t=d.target;const head=`<p class="note">채점된 실제 예보 <b>${d.graded_weeks}주</b> · 대기 ${d.pending}주${d.retro_excluded?` · 늦게 만든 예보 ${d.retro_excluded}건 제외`:""} · ${t.ready?"<b>12주가 쌓였어요 — 수치 목표를 다시 정할 때예요</b>":`목표 재설정까지 ${t.weeks_left}주`}</p>`;
     const rz=x=>x.reasons?["lead","late","timing","gone"].map(r=>pc(x.reasons[r])).join(" / "):"—";
     const sum=Object.entries(d.summary).map(([m,x])=>`<tr><td>${esc(x.name)}</td><td>${x.submitted}</td><td>${x.lead7}</td><td>${pc(x.lead7_rate)}</td><td>${x.vs_baseline_pp==null?"—":(x.vs_baseline_pp>0?"+":"")+x.vs_baseline_pp+"%p"}</td><td>${rz(x)}</td></tr>`).join("");
     const fsn=d.first_seen&&d.first_seen.major_rise?`<p class="note">[보조·분모 다름] 실제 주요 상승(50위 안) ${d.first_seen.major_rise}건 중 과거 400일 Top500 관측 이력 없음 ${d.first_seen.first_seen}건 = ${pc(d.first_seen.share)}${d.first_seen.history_short_weeks?` · 과거 자료 부족으로 판정 안 한 주 ${d.first_seen.history_short_weeks}`:""}</p>`:"";
-    const ent=d.entries.slice().reverse().map(e=>`<tr><td>${esc(e.as_of)}</td><td>${e.live?"실제":"늦게 만듦"}</td><td>${e.status==="graded"?"채점":"42일 대기"}</td><td>${e.status==="graded"?Object.entries(e.methods).map(([m,x])=>`${esc((d.summary[m]||{}).name||m)} ${x.lead7}/${x.submitted}`).join(" · "):""}</td></tr>`).join("")||`<tr><td colspan="4" class="note">아직 저장한 예보가 없어요 — '이번 주 예보 저장'을 누르거나 매주 자동 저장을 켜 주세요.</td></tr>`;
+    const ent=d.entries.slice().reverse().map(e=>`<tr><td>${esc(e.as_of)}</td><td>${e.live?"실제":"늦게 만듦"}</td><td>${e.status==="graded"?"채점":`채점 예정 ${esc(e.grade_on||"")}`}</td><td>${e.status==="graded"?Object.entries(e.methods).map(([m,x])=>`${esc((d.summary[m]||{}).name||m)} ${x.lead7}/${x.submitted}`).join(" · "):""}</td></tr>`).join("")||`<tr><td colspan="4" class="note">아직 저장한 예보가 없어요 — '이번 주 예보 저장'을 누르거나 매주 자동 저장을 켜 주세요.</td></tr>`;
     box.innerHTML=head+`<div class="scroll"><table><thead><tr><th>방법</th><th>제출</th><th>선행 적중(7~28일)</th><th>비율</th><th>비교 기준 대비</th><th title="보조 지표 — 분모 = 제출 상위 20, 합 100%. 원인 확정 아님">[보조] 제출 결과: 선행 적중(7~28일) / 선행 부족(1~6일) / 시점 어긋남 / 관측창 내 미진입</th></tr></thead><tbody>${sum}</tbody></table></div>${fsn}
-      <div class="scroll"><table><thead><tr><th>기준일</th><th>종류</th><th>상태</th><th>방법별 선행 적중/제출</th></tr></thead><tbody>${ent}</tbody></table></div>`;
+      <div class="scroll"><table><thead><tr><th>기준일</th><th>종류</th><th>상태</th><th>방법별 선행 적중/제출</th></tr></thead><tbody>${ent}</tbody></table></div>`+hitBoard(d);
+    hitFilter();
+    if(d.next_save)$("#lg-save").title=`예보는 7일 간격으로 적어요 — 다음 기준일 ${d.next_save} 부터 (매주 화요일 자동 저장을 켜면 월요일 기준으로 적혀요)`;
   }catch(e){box.innerHTML=`<p class="note">${esc(e.message)}</p>`}}
 if($("#lg-save")){$("#lg-save").onclick=async()=>{$("#lg-msg").textContent="저장 중…";try{const r=await api("/admin/api/trends/forecast/ledger/save",{method:"POST"});
-  $("#lg-msg").textContent=r.status==="saved"?`${r.as_of} 예보를 적었어요`:r.status==="exists"?`${r.as_of} 예보는 이미 있어요(고치지 않음)`:"기준일 순위 자료가 없어요";loadLedger()}catch(e){$("#lg-msg").textContent=e.message}};loadLedger().catch(()=>{})}
+  $("#lg-msg").textContent=r.status==="saved"?`${r.as_of} 예보를 적었어요`:r.status==="exists"?`${r.as_of} 예보는 이미 있어요(고치지 않음)`:r.status==="too_soon"?`${r.near} 예보를 적은 지 7일이 안 됐어요 — 다음은 기준일 ${r.next} 부터 (하루 차이 예보는 거의 같아 성적을 부풀려요)`:"기준일 순위 자료가 없어요";loadLedger()}catch(e){$("#lg-msg").textContent=e.message}};loadLedger().catch(()=>{})}
 async function loadTshift(){const box=$("#ts-box");if(!box)return;const q=new URLSearchParams();if($("#ts-asof").value)q.set("as_of",$("#ts-asof").value);
   box.innerHTML=`<p class="note">계산 중…</p>`;
   try{const d=await api("/admin/api/trends/forecast/trend-shift?"+q.toString());const pc=v=>v==null?"—":(v*100).toFixed(1)+"%";
