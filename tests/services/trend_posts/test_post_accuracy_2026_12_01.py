@@ -102,3 +102,104 @@ def test_frame04_summary_promises_only_what_is_there():
     assert frame04_summary("대방어필렛", None, True) == "'대방어필렛' 검색이 왜 늘었는지 데이터로 보고, 함께 볼 상품을 정리했어요."
     assert "레시피와 상품을" in frame04_summary("대방어", object(), True)
     assert frame04_summary("x", None, False) == "'x' 검색이 왜 늘었는지 데이터로 봤어요."
+
+
+# ── 3·4단계: 품목 기준 · 글 유형 ──────────────────────────
+HONEY = [{"title": "허니바이허니 아카시아 꿀 국산, 380g, 1개", "rocket": False},
+         {"title": "허니바이허니 아카시아 튜브꿀", "rocket": True},
+         {"title": "허니바이허니 튜브 밤꿀", "rocket": True},
+         {"title": "허니바이허니 허니스틱 밤꿀 15p", "rocket": False}]
+
+
+def _prods(rows):
+    from app.services.trend_posts.model import PostProduct
+    return [PostProduct(title=r["title"], url="https://link.coupang.com/a/x", rocket=r["rocket"]) for r in rows]
+
+
+def test_buying_kind_and_facts_from_titles():
+    from app.services.trend_posts import buying
+
+    titles = [p["title"] for p in HONEY]
+    got = buying.kind_of("허니바이허니", titles)
+    assert got["kind"] == "honey" and got["criteria"][0].startswith("밀원")
+    assert buying.facts_line("honey", titles) == "이번 상품의 상품명에 적힌 것 — 밀원: 아카시아·밤 / 용기: 튜브·스틱 (상품명 표기)."
+    assert buying.choice_phrase("honey", titles) == ("아카시아·밤", "밀원·용기")
+    # 엉뚱한 품목 판정 막기: '만점예감'의 '감', 회사 이름 '길전통식품'의 '전통'
+    assert buying.kind_of("수능선물추천", ["합격기원 너는부터쓰 미니 수능선물세트 만점예감 수능선물"]) is None
+    assert buying.facts("jang", ["(주)길전통식품 양산 길된장, 2kg, 1개"]) == []
+    assert not buying.has_choices("jang", ["양산 길된장(국산)", "재래된장"])      # 표기 사실은 '고를 선택지'가 아님
+
+
+def test_type_choice_and_rotation():
+    item = {"keyword": "허니바이허니", "status": "surging", "ratio_recent": 8.3,
+            "rank_trend": {"status": "ok", "first": {"date": "2026-11-25", "rank": 449}, "last": {"date": "2026-11-30", "rank": 386}},
+            "blog": {"status": "ok", "last7": 8}}
+    q = report.qualifying_types(item, _prods(HONEY), [], ["추정"])
+    assert q == ["choose", "change"]
+    assert report.pick_type(q) == "choose" and report.pick_type(q, ["choose", "change"]) == "choose"   # 모두 겹치면 첫 번째
+    assert report.pick_type(["compare", "choose", "change"], ["compare"]) == "choose"                    # 최근 2편과 다른 것 먼저
+    t = report.title("허니바이허니", hold=False, has_events=False, post_type="choose", products=_prods(HONEY))
+    assert t in ("허니바이허니, 아카시아·밤 중 무엇을 볼까", "허니바이허니 고르기 전에 밀원·용기부터 나눠 보기")
+    contrast = dict(item, keyword="초코호빵", rank_trend={"status": "ok", "first": {"date": "2026-11-27", "rank": 256},
+                                                       "last": {"date": "2026-11-30", "rank": 282}}, blog={"status": "ok", "last7": 7})
+    assert "contrast" in report.qualifying_types(contrast, [], [], ["추정"])
+    s = report.summary_lines(contrast, "2026-11-29", [], ["추정"], "contrast")
+    assert "검색량은 평소의 약 8.3배인데" in s[1] and "282위로 내려갔어요" in s[1]
+    scope = dict(item, keyword="파라타빵", blog={"status": "ok", "last7": 1}, rank_trend={"status": "none"})
+    assert "scope" in report.qualifying_types(scope, [], [], [])
+    assert report.title("파라타빵", hold=False, has_events=False, post_type="scope", ratio="11.7") == "파라타빵 검색 약 11.7배, 지금 확인되는 것들"
+    for t in ("choose", "contrast", "scope"):                                    # 유형 제목에 '이유·왜 뜨' 없음(정책)
+        for bank_t in report.TITLES_TYPE[t]:
+            assert "이유" not in bank_t and "왜" not in bank_t
+
+
+def test_body_order_by_type_and_notes_folded():
+    from datetime import datetime, timezone
+
+    from app.services.trend_posts import render
+    from app.services.trend_posts.model import Post
+
+    now = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    base = dict(id="2026-11-30-x", topic="파라타빵", title="t", format="report", status="approved",
+                approved_at="2026-12-01T00:00:00+00:00", created_at="2026-11-30T00:00:00+00:00",
+                updated_at="2026-11-30T00:00:00+00:00", summary_lines=["a"], data_change=["변화 줄"], criteria=["기준 줄"],
+                data_unknown=[report.NO_CAUSE, report.UNKNOWN_EVENTS, report.UNKNOWN_SALES])
+    compare = Post(**base, post_type="compare", template="06", products=_prods(PARATHA))
+    html = render.post_page(compare, now)
+    order = [html.index(m) for m in ("① 두 상품 나란히", "② 상품", "③ 이번에 볼 기준", "④ 데이터로 본 변화", "<details class=notes>")]
+    assert order == sorted(order)
+    assert html.index(report.UNKNOWN_SALES) > html.index("<details class=notes>")       # 공통 주의 문장은 접힌 안내로
+    scope = Post(**base, post_type="scope")
+    html = render.post_page(scope, now)
+    assert html.index("확인되지 않은 부분") < html.index("<details class=notes>")       # 확인 범위형은 본문에
+    series = [[f"2026-10-{d:02d}", float(d)] for d in range(1, 31)]
+    html = render.post_page(Post(**base, post_type="change", search_series=series, search_onset="2026-10-20"), now)
+    assert "<figure class=spark>" in html and "stroke-dasharray" in html and "점선 = 늘기 시작한 날 10/20" in html
+
+
+def test_product_notes_are_computed_facts_only():
+    from datetime import datetime, timezone
+
+    from app.services.trend_posts import render
+    from app.services.trend_posts.model import PostProduct
+
+    now = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    at = "2026-11-30T12:00:00+00:00"
+    ps = [PostProduct(title="파라타 400g 또띠아, 6개, 400g", url="u", price_krw=26980, price_checked_at=at),
+          PostProduct(title="파라타 400g 또띠아", url="u", price_krw=5500, price_checked_at=at),
+          PostProduct(title="파라타 (냉동)", url="u", price_krw=3500, price_checked_at=at)]
+    notes = render.product_notes(ps, now)
+    assert notes[0] == ["100g당 가장 낮음 (가격 확인 시각 기준)", "가장 큰 구성 (총 2.4kg)", "6개 묶음 구성"]
+    assert notes[1] == ["가장 작은 구성 (총 400g)"] and notes[2] == []
+    assert not any(w in " ".join(sum(notes, [])) for w in ("추천", "가성비", "1위", "최고"))
+
+
+def test_different_kinds_are_choices_not_a_comparison():
+    """피터씨마켓: 순살 고등어 900g vs 순살 갈치 500g 은 '두 상품 비교'가 아니라 고를 선택지."""
+    rows = [{"title": "피터씨마켓 가시제로 노르웨이 순살고등어 플러스 900g", "rocket": False},
+            {"title": "피터씨마켓 가시제로 순살갈치 500g", "rocket": False}]
+    item = {"keyword": "피터씨마켓", "status": "surging", "blog": {"status": "ok", "last7": 40}}
+    q = report.qualifying_types(item, _prods(rows), [], ["추정"])
+    assert "compare" not in q and q[0] == "choose"
+    same = [{"title": "양산 길된장, 1kg, 1개", "rocket": False}, {"title": "양산 길된장, 2kg, 1개", "rocket": False}]
+    assert report.qualifying_types({"keyword": "맥된장", "blog": {"status": "ok", "last7": 8}}, _prods(same), [], ["추정"])[0] == "compare"

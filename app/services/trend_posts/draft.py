@@ -143,8 +143,9 @@ def apply_conclusion(post: Post, conclusion: str) -> Post:
 
 def build(item: dict, data_until: str | None, *, products: list[PostProduct] = (), recipe: PostRecipe | None = None,
           now: datetime | None = None, sources: dict | None = None, template: str | None = None,
-          format: str | None = None) -> Post:
-    """format: 'report'(보고서형 v1.0, 기본) · 'frame04'(프레임 0.4). 기본값은 report.default_format() (.env)."""
+          format: str | None = None, recent_types: list[str] | None = None) -> Post:
+    """format: 'report'(보고서형 v1.0, 기본) · 'frame04'(프레임 0.4). 기본값은 report.default_format() (.env).
+    recent_types: 최근 게시 글들의 유형(최근 순) — 2026-12-01 같은 유형이 이어지지 않게."""
     now = now or datetime.now(timezone.utc)
     topic = item["keyword"]
     day = (data_until or now.date().isoformat())[:10]
@@ -160,7 +161,14 @@ def build(item: dict, data_until: str | None, *, products: list[PostProduct] = (
     from app.services.trend_posts import report
     fmt = format or report.default_format()
     if fmt == report.FORMAT:
-        rf = report.fields(item, data_until, products, kind, template=chosen.id, recipe=recipe, sections=chosen.sections)
+        # 2026-12-01 글 유형: 근거에 맞는 것 중 최근 2편과 다른 것 먼저. 상품 비교형이면 글 틀도 06(두 상품 비교)으로.
+        ptype = report.pick_type(report.qualifying_types(item, products, report.events_of(item), report.reading_lines(item)),
+                                 recent_types)
+        if ptype == "compare" and chosen.id != "06" and not template:
+            chosen = templates.choose(topic, status=item.get("status"), recipe=recipe, override="06", channel="site",
+                                      products=[{"title": p.title, "rocket": p.rocket} for p in products])
+        rf = report.fields(item, data_until, products, kind, template=chosen.id, recipe=recipe, sections=chosen.sections,
+                           post_type=ptype)
         rtitle = rf.pop("title")
         return Post(
             id=post_id(day, topic), topic=topic, data_until=data_until,
@@ -170,7 +178,8 @@ def build(item: dict, data_until: str | None, *, products: list[PostProduct] = (
             disclosure=policy.disclosure_text() if affiliate else None, experience="data",
             topic_kind=kind, created_at=stamp, updated_at=stamp, **rf,
             history=[HistoryEntry(at=stamp, action="create",
-                                  note=f"급상승 리포트 {data_until or ''} · 보고서형 {report.RULES_VERSION}")])
+                                  note=f"급상승 리포트 {data_until or ''} · 보고서형 {report.RULES_VERSION}"
+                                       f" · {report.POST_TYPES.get(ptype, ptype)}")])
     return Post(
         id=post_id(day, topic), topic=topic, data_until=data_until,
         title=(policy.AD_PREFIX + " " + title) if affiliate else title,

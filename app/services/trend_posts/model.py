@@ -102,6 +102,11 @@ class Post(_M):
     data_events: list[str] = Field(default_factory=list)     # ① 확인된 관련 행사·보도 (출처 있는 것만)
     data_reading: list[str] = Field(default_factory=list)    # ① 가능한 해석 (추정이라고 밝힘)
     data_unknown: list[str] = Field(default_factory=list)    # ① 확인되지 않은 부분
+    # 2026-12-01 글 유형(report.POST_TYPES: cause·compare·choose·contrast·scope·change) — 제목·본문 순서·길이를 정한다.
+    # 비어 있으면 예전 글(관심 변화형 순서). 검색량 흐름(급상승 리포트 60일 지수, [[날짜, 값]])과 시작일은 미니 그래프용.
+    post_type: Optional[str] = None
+    search_series: list[list] = Field(default_factory=list)
+    search_onset: Optional[str] = None
     status: Status = "draft"
     created_at: str
     updated_at: str

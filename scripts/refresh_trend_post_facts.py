@@ -5,6 +5,7 @@
 
     uv run python scripts/refresh_trend_post_facts.py            # 모든 글 — 바뀔 내용 보기만
     uv run python scripts/refresh_trend_post_facts.py --apply    # 초안·반려 글에만 적용 (검토 기록에 남음)
+    uv run python scripts/refresh_trend_post_facts.py --apply --with-title   # 유형에 맞춘 새 제목까지 적용
 
 * 게시된 글은 고치지 않는다 — 관리자 화면에서 '내리기' → 이 스크립트 --apply → '검토 요청' → 승인 (정책 검사를 다시 거침).
 * 보고서형 글의 데이터 문장은 그 글을 만들 때의 급상승 리포트(var/trends/surge_*.json, 같은 data_until)에서 다시 만든다.
@@ -52,14 +53,30 @@ def proposed(post, surge_dir: Path) -> dict:
         if item:
             events = list(post.data_events)                      # 사람이 채운 행사·보도는 그대로
             reading = report.reading_lines(item)
+            # 2026-12-01 3·4단계: 글 유형 · 검색량 흐름 · 품목 기준 (유형은 근거에 맞는 첫 번째 — 예전 글은 반복 막기 안 함)
+            ptype = post.post_type or report.pick_type(report.qualifying_types(item, post.products, events, reading))
+            new["post_type"] = ptype
             new["data_change"] = report.change_lines(item, post.data_until)
             new["data_reading"] = reading
             new["data_unknown"] = report.unknown_lines(item, events, reading)
-            new["summary_lines"] = report.summary_lines(item, post.data_until, events, reading)
+            new["summary_lines"] = report.summary_lines(item, post.data_until, events, reading, ptype)
+            new["search_series"] = [[x.get("date"), x.get("value")] for x in (item.get("series") or [])
+                                    if isinstance(x, dict)][-60:]
+            new["search_onset"] = item.get("onset")
+            if ptype == "compare" and post.template != "06":      # 상품 비교형이면 글 틀도 06 (제목·비교 절이 맞게)
+                new["template"] = "06"
+            if post.conclusion != "hold":
+                new["criteria"] = report.look_for(post.topic, post.topic_kind or "general", post.products)
+                ratio = f"{item['ratio_recent']:.1f}" if item.get("ratio_recent") else None
+                t = report.title(post.topic, hold=False, has_events=bool(events), template=new.get("template", post.template),
+                                 kind=post.topic_kind or "general", recipe=post.recipe, post_type=ptype,
+                                 products=post.products, ratio=ratio)
+                new["title"] = f"[광고] {t}" if post.title.startswith("[광고]") else t
     elif post.conclusion != "hold":
         new["summary"] = frame04_summary(post.topic, post.recipe, bool(post.products))
-    if post.conclusion != "hold" and post.template and post.template not in templates.HOLD_NAMES:
-        secs = templates.sections(post.template, post.topic, post.topic_kind or "general", prods, post.recipe, "site")
+    tid = new.get("template", post.template)
+    if post.conclusion != "hold" and tid and tid not in templates.HOLD_NAMES:
+        secs = templates.sections(tid, post.topic, post.topic_kind or "general", prods, post.recipe, "site")
         new["sections"] = [{"heading": h, "items": list(ls)} for h, ls in secs if ls]
     cur = post.model_dump(mode="json")
     return {k: v for k, v in new.items() if cur.get(k) != v}
@@ -83,6 +100,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ap = argparse.ArgumentParser(description="트렌드 글 저장 문장 다시 계산 (12-01 규칙)")
     ap.add_argument("--apply", action="store_true", help="초안·반려 글에 적용")
+    ap.add_argument("--with-title", action="store_true", help="유형에 맞춘 새 제목도 적용 (기본은 보기만)")
     args = ap.parse_args(argv)
     surge_dir = Path(os.environ.get("TREND_SURGE_DIR") or ROOT / "var" / "trends")
     svc = TrendPosts()
@@ -101,7 +119,10 @@ def main(argv: list[str] | None = None) -> int:
         if post.status not in EDITABLE:
             print("  → 게시·대기 중인 글이라 적용하지 않았어요. 관리자 화면에서 '내리기' 뒤 다시 --apply 해 주세요.")
             continue
-        svc.update(post.id, diff)
+        if not args.with_title:
+            diff.pop("title", None)
+        if diff:
+            svc.update(post.id, diff)
         applied += 1
         print("  → 적용했어요 (검토 요청·승인은 관리자 화면에서).")
     print(f"\n바뀔 글 {changed}개" + (f" · 적용 {applied}개" if args.apply else " — 보기만 했어요 (--apply 로 초안·반려 글에 적용)"))

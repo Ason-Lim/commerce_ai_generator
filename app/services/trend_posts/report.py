@@ -47,6 +47,15 @@ UNKNOWN_GUESS = "위 해석은 블로그 제목을 바탕으로 한 추정이라
 UNKNOWN_EVENTS = "출처로 확인한 관련 행사·보도는 아직 찾지 못했어요."
 UNKNOWN_SALES = "검색이 늘었다고 해서 많이 팔렸거나 품질이 좋다는 뜻은 아니에요."
 MULTIPLIER_NOTE = "배수는 그 단어의 평소 검색량과 비교한 값이고, 다른 단어와 검색량 크기를 비교한 값은 아니에요."
+# 2026-12-01 글 유형 (claude/trend_post_types_design_2026-12-01.md 4단계) — 근거에 맞는 것 중 위에서부터, 최근 게시 2편과 다른 것 먼저
+POST_TYPES = {"cause": "원인 탐색형", "compare": "상품 비교형", "choose": "선택 도움형", "contrast": "신호 대조형",
+              "scope": "확인 범위형", "change": "관심 변화형"}
+RECENT_AVOID = 2
+TITLES_TYPE = {
+    "choose": ["{k}, {opts} 중 무엇을 볼까", "{k} 고르기 전에 {axes}부터 나눠 보기"],
+    "contrast": ["{k} 검색은 크게 늘었는데, 식품 순위는 내려갔어요", "{k}, 검색과 식품 순위가 다르게 움직였어요"],
+    "scope": ["{k} 검색 약 {r}배, 지금 확인되는 것들", "{k} 관심이 늘었어요 — 지금 데이터로 알 수 있는 것"],
+}
 HEADS = {"change": "관심 변화", "events": "확인된 관련 행사·보도", "reading": "가능한 해석", "unknown": "확인되지 않은 부분"}
 
 
@@ -142,13 +151,19 @@ def unknown_lines(item: dict, events: list[str], reading: list[str]) -> list[str
     return out
 
 
-def summary_lines(item: dict, data_until: str | None, events: list[str], reading: list[str]) -> list[str]:
+def summary_lines(item: dict, data_until: str | None, events: list[str], reading: list[str],
+                  post_type: str | None = None) -> list[str]:
     """요약 3줄 — 무엇이 · 얼마나 · 왜 (원인 미확인이면 그렇게)."""
     kw = item["keyword"]
     what = (f"'{kw}' 네이버 검색이 {_md(item['onset'])} 무렵부터 늘었어요." if item.get("onset")
             else f"'{kw}' 네이버 검색이 최근 늘었어요.")
     if item.get("status") == "surging" and item.get("ratio_recent"):
         much = f"최근 3일 검색량은 평소(약 한 달 전)의 약 {item['ratio_recent']:.1f}배예요."
+        rank = item.get("rank_trend") or {}
+        if post_type == "contrast" and rank.get("first") and rank.get("last"):   # 2026-12-01 신호 대조형: 두 신호를 한 줄에
+            much = (f"최근 3일 검색량은 평소의 약 {item['ratio_recent']:.1f}배인데, 네이버 식품 검색어 순위는 "
+                    f"{_md(rank['first']['date'])} {rank['first']['rank']}위에서 {_md(rank['last']['date'])} "
+                    f"{rank['last']['rank']}위로 내려갔어요.")
     else:
         much = "한 달 전에는 거의 검색되지 않던 단어예요."
     if events:
@@ -160,11 +175,72 @@ def summary_lines(item: dict, data_until: str | None, events: list[str], reading
     return [what, much, why]
 
 
+def qualifying_types(item: dict, products: list[PostProduct], events: list[str], reading: list[str]) -> list[str]:
+    """근거에 맞는 글 유형 — 우선순위 순 (관심 변화형은 늘 마지막에 들어감)."""
+    from app.services.trend_posts import buying, templates
+
+    titles = [p.title for p in products]
+    out = []
+    if events:
+        out.append("cause")
+    got = buying.kind_of(item.get("keyword") or "", titles)
+    pair = templates.compare_pair([{"title": p.title, "rocket": p.rocket} for p in products])
+    if pair and sum(1 for t in titles if frame.grams_total(t)) >= 2 and \
+            (not got or buying.same_choices(got["kind"], titles[pair[0]], titles[pair[1]])):
+        out.append("compare")
+    if got and buying.has_choices(got["kind"], titles):
+        out.append("choose")
+    rank = item.get("rank_trend") or {}
+    if (item.get("status") == "surging" and rank.get("status") == "ok" and rank.get("first") and rank.get("last")
+            and frame.rank_direction(rank["first"]["rank"], rank["last"]["rank"]) == "down"):
+        out.append("contrast")
+    blog = item.get("blog") or {}
+    if not events and not reading and (blog.get("status") != "ok" or (blog.get("last7") or 0) < 3):
+        out.append("scope")
+    return out + ["change"]
+
+
+def pick_type(qualifying: list[str], recent: list[str] | None = None) -> str:
+    """맞는 유형 중 최근 게시 RECENT_AVOID 편과 다른 것 먼저 (모두 겹치면 첫 번째)."""
+    avoid = set((recent or [])[:RECENT_AVOID])
+    return next((t for t in qualifying if t not in avoid), qualifying[0])
+
+
+def _ratio_of(lines: list[str]) -> str | None:
+    import re
+
+    m = next((re.search(r"약 (\d+(?:\.\d)?)배", x) for x in lines if "배" in x), None)
+    return m.group(1) if m else None
+
+
+def type_title(post_type: str | None, topic: str, products: list[PostProduct], ratio: str | None) -> str | None:
+    """유형별 제목 (선택 도움·신호 대조·확인 범위). 그 밖 유형은 None → 글 틀 제목."""
+    from app.services.trend_posts import buying
+
+    bank = TITLES_TYPE.get(post_type or "")
+    if not bank:
+        return None
+    if post_type == "choose":
+        titles = [p.title for p in products]
+        got = buying.kind_of(topic, titles)
+        phr = buying.choice_phrase(got["kind"], titles) if got else None
+        if not phr:
+            return None
+        return frame.pick(bank, topic, "rtype").format(k=topic, opts=phr[0], axes=phr[1])
+    if post_type == "scope":
+        return (bank[0] if ratio else bank[1]).format(k=topic, r=ratio)
+    return frame.pick(bank, topic, "rtype").format(k=topic)
+
+
 def title(topic: str, *, hold: bool, has_events: bool, template: str | None = None, kind: str = "general",
-          recipe=None) -> str:
-    """제목 — 출처 있는 행사·보도가 있으면 원인 제목, 없으면 글 틀(template)별 변화 중심 제목.
-    틀을 모르면(옛 글) 예전 공통 제목으로."""
+          recipe=None, post_type: str | None = None, products: list[PostProduct] = (), ratio: str | None = None) -> str:
+    """제목 — 출처 있는 행사·보도가 있으면 원인 제목, 2026-12-01 유형 제목(선택 도움·신호 대조·확인 범위),
+    그 밖엔 글 틀(template)별 변화 중심 제목. 틀을 모르면(옛 글) 예전 공통 제목으로."""
     from app.services.trend_posts import templates
+    if not hold and not has_events:
+        t = type_title(post_type, topic, list(products), ratio)
+        if t:
+            return t
     if hold:
         bank = TITLES_HOLD_BY_TEMPLATE.get(template or "") or TITLE_HOLD
     elif has_events:
@@ -193,7 +269,15 @@ def amount_fact(products: list[PostProduct]) -> str | None:
 
 
 def look_for(topic: str, kind: str, products: list[PostProduct]) -> list[str]:
-    """② 이번에 볼 기준 — 키워드 유형별 기준 2줄 + 이번 상품의 구성(키워드 사실). 상품이 없으면 기준 3줄."""
+    """② 이번에 볼 기준 — 키워드 유형별 기준 2줄 + 이번 상품의 구성(키워드 사실). 상품이 없으면 기준 3줄.
+    2026-12-01: 품목 사전(data/buying_criteria.csv)에 있는 품목은 품목 기준 3줄 + 상품명에 적힌 선택지(밀원·용기…) 한 줄."""
+    from app.services.trend_posts import buying
+
+    titles = [p.title for p in products]
+    got = buying.kind_of(topic, titles)
+    if got and got["criteria"]:
+        fact = buying.facts_line(got["kind"], titles) or amount_fact(products)
+        return got["criteria"][:3] + ([fact] if fact else [])
     crit = frame.criteria(topic, "site", kind)
     fact = amount_fact(products)
     return (crit[:2] + [fact]) if fact else crit[:3]
@@ -206,14 +290,19 @@ def own_constraints(topic: str, kind: str) -> list[str]:
 
 
 def fields(item: dict, data_until: str | None, products: list[PostProduct], kind: str, *, hold: bool = False,
-           template: str | None = None, recipe=None, sections: list | None = None) -> dict:
-    """build 가 Post 에 넣을 보고서형 칸 (제목은 [광고] 전 — 붙이는 건 build·service)."""
+           template: str | None = None, recipe=None, sections: list | None = None, post_type: str | None = None) -> dict:
+    """build 가 Post 에 넣을 보고서형 칸 (제목은 [광고] 전 — 붙이는 건 build·service). post_type 은 build 가 고른 유형."""
     topic = item["keyword"]
     events = events_of(item)
     reading = reading_lines(item)
-    summ = summary_lines(item, data_until, events, reading)
-    return {"format": FORMAT, "rules_version": RULES_VERSION,
-            "title": title(topic, hold=hold, has_events=bool(events), template=template, kind=kind, recipe=recipe),
+    post_type = post_type or pick_type(qualifying_types(item, products, events, reading))
+    summ = summary_lines(item, data_until, events, reading, post_type)
+    ratio = f"{item['ratio_recent']:.1f}" if item.get("status") == "surging" and item.get("ratio_recent") else None
+    series = [[x.get("date"), x.get("value")] for x in (item.get("series") or []) if isinstance(x, dict)][-60:]
+    return {"format": FORMAT, "rules_version": RULES_VERSION, "post_type": post_type,
+            "search_series": series, "search_onset": item.get("onset"),
+            "title": title(topic, hold=hold, has_events=bool(events), template=template, kind=kind, recipe=recipe,
+                           post_type=post_type, products=products, ratio=ratio),
             "template": template,
             "summary": " ".join(summ[:2]), "summary_lines": summ,
             "data_change": change_lines(item, data_until), "data_events": events, "data_reading": reading,
@@ -252,7 +341,8 @@ def apply_conclusion(post: Post, conclusion: str) -> Post:
     tid = ch.id
     return post.model_copy(update={
         "conclusion": "buy", "title": title(topic, hold=False, has_events=has_events, template=tid, kind=kind,
-                                            recipe=post.recipe), "topic_kind": kind,
+                                            recipe=post.recipe, post_type=post.post_type, products=post.products,
+                                            ratio=_ratio_of(post.summary_lines)), "topic_kind": kind,
         "template": tid, "question": None, "answer": [], "sections": _sections(ch.sections),
         "criteria": look_for(topic, kind, post.products), "constraints": own_constraints(topic, kind),
         "checklist": frame.checklist(topic, "site") if post.products else None})
