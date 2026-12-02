@@ -101,7 +101,7 @@ def test_history_and_fish_fallbacks(rows, monkeypatch):
     md = market.summary_md(market.summary("딸기", today=dt.date(2026, 12, 2)))
     assert md == (
         "**요즘 시세** KAMIS 도매 가격 (12/01 기준)\n\n"
-        "- 딸기 설향 2kg(상품 등급) **46,000원** · 한 달 전보다 8% 내렸어요 · 1년 전보다 15% 올랐어요"
+        "- 딸기 설향 2kg (상품 등급) **46,000원** · 한 달 전보다 8% 내렸어요 · 1년 전보다 15% 올랐어요"
     )
     # 수산물: 위판(10/31)이 노량진(2월)보다 최근이면 위판, 70일 넘은 값은 안 씀
     monkeypatch.setattr(fish_price, "wipan_series", lambda item, states, a, b: ("활어", [["2026-10-31", 12000]]))
@@ -196,3 +196,60 @@ def test_frozen_product_name_is_not_a_storage_question():
         "영광 모시송편 냉동으로 사도 맛있는 곳 알려줘",
     ):
         assert food_tips.is_food_question(q), q
+
+
+def test_odd_values_are_explained_plainly(rows):
+    """사용자: 이상해 보이는 값은 사실대로 — 고등어 위판 평균 1,638원(한 달 전보다 47% 내림) 같은 값."""
+    today = dt.date(2026, 12, 2)
+    s = {
+        "org": "수협",
+        "source": "산지 위판 평균",
+        "day": "2026-10-31",
+        "kind_of": "wipan",
+        "rows": [{"name": "고등어 선어 1kg", "price": 1638, "kg": 1.0, "month_ago": 3089, "year_ago": None}],
+    }
+    cards = [{"price": 19900, "weight_g": 1000}, {"price": 29900, "weight_g": 2000}, {"price": 9900, "weight_g": 500}]
+    md = market.summary_md(s)
+    assert "- 고등어 선어 1kg **1,638원** · 한 달 전보다 47% 내렸어요" in md
+    notes = market.checks(s, cards, today=today)
+    assert len(notes) == 3  # 최대 세 줄 (늦은 공개 안내는 넷째라 빠짐)
+    assert "큰 것·작은 것이 섞인 1kg당 값" in notes[0]
+    assert notes[1].startswith("한 달 사이 47% 내려 변동이 커요")
+    assert "1kg당 약 19,800원으로 이 시세의 12배쯤" in notes[2]
+
+
+def test_ordinary_values_get_no_notes(rows):
+    s = market.summary("냉동블루베리", today=dt.date(2026, 12, 2))
+    assert market.checks(s, [{"price": 13500, "weight_g": 1000}], today=dt.date(2026, 12, 2)) == []
+
+
+def test_chat_puts_notes_in_a_small_notice(rows, sqlite_db, monkeypatch):
+    from app.services.chat.service import ChatService
+    from app.services.recipe_chat.service import RecipeChat
+    from app.services.trends.forecast import fish_price
+    from tests.services.chat.conftest import FakeShopping
+
+    monkeypatch.setenv("KAMIS_REFERENCE", "1")
+    monkeypatch.setattr(
+        fish_price, "wipan_series", lambda item, states, a, b: ("선어", [["2026-10-01", 3089], ["2026-10-31", 1638]])
+    )
+    monkeypatch.setattr(fish_price, "noryang_series", lambda *a: [])
+    items = [
+        {
+            "product_name": "국내산 손질 고등어 1kg",
+            "price": 19900,
+            "product_url": "https://www.coupang.com/a",
+            "is_coupang": True,
+        },
+        {
+            "product_name": "노르웨이 고등어 2kg",
+            "price": 29900,
+            "product_url": "https://www.coupang.com/b",
+            "is_coupang": True,
+        },
+    ]
+    svc = ChatService(sqlite_db, shopping=FakeShopping(items=items), recipe_chat=RecipeChat(statement_factory=str))
+    blocks = svc.handle(None, message="고등어 요즘 시세랑 같이 가격 보여줘")["blocks"]
+    i = next(k for k, b in enumerate(blocks) if "요즘 시세" in str(b["data"]))
+    assert blocks[i]["type"] == "text" and "고등어 선어 1kg **1,638원**" in blocks[i]["data"]["md"]
+    assert blocks[i + 1]["type"] == "notice" and "변동이 커요" in blocks[i + 1]["data"]["md"]

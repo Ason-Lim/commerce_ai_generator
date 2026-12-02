@@ -1303,8 +1303,8 @@ class ChatService:
                     blocks.append(B.text(gl["md"]))
                     if gl["chips"]:
                         blocks.append(B.chips(gl["chips"]))
-            if (market or _ASK_MARKET.search(text or "")) and (mb := _market_block(label)):
-                blocks.append(mb)       # 2026-12-02: '시세'를 물으면 품목 시세를 상품 카드 위에 먼저 (있을 때만)
+            if market or _ASK_MARKET.search(text or ""):   # 2026-12-02: '시세'를 물으면 품목 시세를 상품 카드 위에 먼저
+                blocks += _market_block(label, picked["picks"] + picked["others"])
             blocks += self._result_blocks(sid, label, picked, budget, got["found"], frozen=frozen_list,
                                           more=more_list, more_as=got.get("more_as"))
             all_cards = picked["picks"] + picked["others"]
@@ -2325,8 +2325,9 @@ SAFETY_HOLD = ("두 AI 의 판단이 달라 이 부분은 확정하지 않아요
 _ASK_MARKET = re.compile(r"시세")
 
 
-def _market_block(query: str):
-    """검색어 품목의 '요즘 시세' 한 칸 — 시세가 있을 때만 (2026-12-02 사용자: 없으면 아무것도 붙이지 않는다)."""
+def _market_block(query: str, cards: list | None = None) -> list:
+    """검색어 품목의 '요즘 시세' — 시세가 있을 때만 (2026-12-02 사용자: 없으면 아무것도 붙이지 않는다).
+    낮거나 크게 움직인 값은 자료의 성격을 사실대로 작은 안내로 덧붙인다 (사용자: 이상한 값은 사실대로)."""
     from app.services.public_price import market
 
     try:
@@ -2334,7 +2335,12 @@ def _market_block(query: str):
     except Exception as e:  # noqa: BLE001
         log.warning("market summary unavailable: %s", e)
         got = None
-    return B.text(market.summary_md(got)) if got else None
+    if not got:
+        return []
+    out = [B.text(market.summary_md(got))]
+    if notes := market.checks(got, cards):
+        out.append(B.notice(" ".join(notes)))
+    return out
 
 
 def _knowledge_note(know: dict) -> str:

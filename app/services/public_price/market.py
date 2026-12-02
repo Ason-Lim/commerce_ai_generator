@@ -36,6 +36,12 @@ def _at(series: list[list], day: dt.date) -> int | None:
     return best[1] if best else None
 
 
+def _kg(unit: str) -> float | None:
+    """'10kg(그물망 3포기)' → 10.0, '1kg' → 1.0, 개·마리·구 → None."""
+    a = kamis.unit_amount(unit.split("(")[0])
+    return a[0] / 1000 if a and a[1] == "g" else None
+
+
 def _from_series(r: dict, today: dt.date) -> dict | None:
     ser = r.get("series") or []
     if not ser:
@@ -46,19 +52,24 @@ def _from_series(r: dict, today: dt.date) -> dict | None:
     kind = (r.get("kind") or "").split("(")[0] if r.get("cls") in ("02", "01") else (r.get("kind") or "")
     rank = r.get("rank") or ""
     name = r["item"].split(" (")[0]
-    label = " ".join(x for x in (name, kind if kind and kind != name else "", r.get("unit") or "") if x)
+    unit = (
+        (r.get("unit") or "").replace("(", " ").replace(")", "").strip()
+    )  # '10kg(그물망 3포기)' → '10kg 그물망 3포기'
+    label = " ".join(x for x in (name, kind if kind and kind != name else "", unit) if x)
     if rank:
-        label += f"({rank} 등급)" if rank in ("상품", "중품", "하품") else f"({rank})"  # '상품' ≠ 판매 상품
+        label += f" ({rank} 등급)" if rank in ("상품", "중품", "하품") else f" ({rank})"  # '상품' ≠ 판매 상품
     kamis_cls = r.get("cls") in ("02", "01")
     return {
         "org": "KAMIS" if kamis_cls else ("수협" if r.get("cls") == "wipan" else "노량진수산시장"),
         "source": f"{r.get('cls_label')} 가격" if kamis_cls else r.get("cls_label"),
         "day": last_day.isoformat(),
         "late": (today - last_day).days > 14,
+        "kind_of": r.get("cls"),
         "rows": [
             {
                 "name": label,
                 "price": last,
+                "kg": _kg(r.get("unit") or ""),
                 "month_ago": _at(ser, last_day - dt.timedelta(days=30)),
                 "year_ago": _at(ser, last_day - dt.timedelta(days=365)),
             }
@@ -116,6 +127,7 @@ def summary(keyword: str, today: dt.date | None = None) -> dict | None:
                 "source": f"{s['cls']} 가격",
                 "day": s["day"],
                 "late": False,
+                "kind_of": "01" if s["cls"] == "소매" else "02",
                 "rows": [
                     {
                         "name": " ".join(
@@ -130,6 +142,7 @@ def summary(keyword: str, today: dt.date | None = None) -> dict | None:
                         "price": r["price"],
                         "month_ago": r.get("month_ago"),
                         "year_ago": r.get("year_ago"),
+                        "kg": r["amount"] / 1000 if r["measure"] == "g" else None,
                     }
                     for r in s["rows"]
                 ],
@@ -159,7 +172,51 @@ def _change(now: int, before: int | None) -> str | None:
     return "비슷해요" if abs(pct) < 3 else f"{abs(pct)}% {'올랐어요' if pct > 0 else '내렸어요'}"
 
 
+# ── 이상해 보이는 값은 사실대로 알린다 (2026-12-02 사용자: 다양한 자료를 솔직하게 보여 주면 신뢰가 생긴다) ──
+BIG_MOVE = 30  # 한 달 사이 이만큼(%) 넘게 움직이면 알린다
+FAR_BELOW = 2.5  # 아래 상품 1kg당 가격(중앙값)이 시세의 이 배수 넘게 비싸면 알린다
+
+
+def _per_kg(cards: list[dict]) -> int | None:
+    vals = sorted(
+        c["price"] / c["weight_g"] * 1000 for c in cards or [] if c.get("price") and (c.get("weight_g") or 0) >= 100
+    )
+    return round(vals[len(vals) // 2]) if vals else None
+
+
+def checks(s: dict, cards: list[dict] | None = None, today: dt.date | None = None) -> list[str]:
+    """시세 값에서 눈에 띄는 점 — 사실과 자료의 성격만 말한다 (원인을 짐작하지 않음)."""
+    kind, r = s.get("kind_of"), s["rows"][0]
+    out = []
+    if kind == "wipan":
+        out.append("산지 위판 평균은 그날 수협 위판장에 들어온 큰 것·작은 것이 섞인 1kg당 값이에요.")
+    elif kind == "noryangjin":
+        out.append("노량진 경락 평균은 한 달·한 주 평균을 낸 도매 경매가라 하루하루 값과 다를 수 있어요.")
+    if r.get("month_ago") and abs(r["price"] / r["month_ago"] - 1) * 100 >= BIG_MOVE:
+        pct = round((r["price"] / r["month_ago"] - 1) * 100)
+        out.append(
+            f"한 달 사이 {abs(pct)}% {'올라' if pct > 0 else '내려'} 변동이 커요 — "
+            + (
+                "위판 평균은 그날 잡힌 크기와 양에 따라 크게 흔들려요."
+                if kind == "wipan"
+                else "조사된 값을 그대로 옮겼어요."
+            )
+        )
+    own = _per_kg(cards)
+    if kind != "01" and own and r.get("kg") and own > r["price"] / r["kg"] * FAR_BELOW:
+        out.append(
+            f"아래 상품은 1kg당 약 {own:,}원으로 이 시세의 {own / (r['price'] / r['kg']):.0f}배쯤이에요 — "
+            "시세는 도매·산지 값이고, 상품 가격은 손질·포장·유통을 거친 소비자 가격이에요."
+        )
+    today = today or _today()
+    late = (today - dt.date.fromisoformat(s["day"])).days
+    if late > 14:
+        out.append(f"공개가 늦은 자료라 {s['day'][5:].replace('-', '/')} 값이 가장 최근이에요.")
+    return out[:3]
+
+
 def summary_md(s: dict) -> str:
+    """시세 본문 (마크다운). 눈에 띄는 점은 checks() 로 따로 — 화면에서는 작은 안내 칸으로 붙인다."""
     day = s["day"][5:].replace("-", "/")
     lines = []
     for r in s["rows"]:
