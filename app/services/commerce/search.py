@@ -181,16 +181,18 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     # 2026-12-02 (사용자): 상품명을 그대로 넣었는데 검색어가 짧게 잘려(쉼표 뒤 옵션이 빠짐) 그 상품이 결과에 없으면,
     # 태그를 뗀 상품명 전체로 한 번만 더 찾아 **같은 상품명**인 것만 붙인다 (쿠팡 호출 최대 1번 더).
     title_ask = error is None and explain.looks_like_title(text)
-    if title_ask and explain.pasted_title(text) and not any(explain.exact_title(text, c["title"]) for c in cards):
+    # (옵션까지 같은 상품이 없을 때 — 쿠팡은 같은 상품 번호의 옵션을 검색마다 다르게 준다)
+    if title_ask and explain.pasted_title(text) and not any(explain.title_match(text, c["title"]) == 2 for c in cards):
         full = re.sub(r"\s+", " ", explain._TITLE_TAG.sub(" ", text)).strip()
         if full and full != query:
             try:
                 have = {c["key"] for c in cards}
-                cards += [dict(c, _q=query) for c in fetch(full)
-                          if c["key"] not in have and explain.exact_title(text, c["title"])][:1]
+                cards += sorted((dict(c, _q=query) for c in fetch(full)
+                                 if c["key"] not in have and explain.title_match(text, c["title"])),
+                                key=lambda c: -explain.title_match(text, c["title"]))[:1]
             except Exception:  # noqa: BLE001 — 더 찾기 실패는 처음 결과 그대로
                 log.exception("exact title refetch failed")
-    exact_keys = {c["key"] for c in cards if title_ask and explain.exact_title(text, c["title"])}
+    exact_keys = {c["key"] for c in cards if title_ask and explain.title_match(text, c["title"])}
     received = len(cards)                       # 2026-11-22: 걸러지기 전 받은 수 ('쿠팡 빈칸' filtered 판정)
     if terms:
         # 다시 찾았으면 그 말도 관련성 기준에 넣는다 — '올리브유'로 받은 상품이 '엑스트라버진 올리브유' 묶음과
