@@ -129,7 +129,7 @@ export interface ApiCard {
   /** 서버가 정한 판매처 이동 경로 (/go/{sid}/k/{key} · 관심 상품은 /go/s/{owner}/{key}) */
   go?: string | null;
   /** 역할: value 가성비 · lowest 최저가 · fast 빠른 배송 · ample 넉넉한 양 · gift 선물용 · alt 다른 선택 */
-  role?: "value" | "lowest" | "fast" | "ample" | "gift" | "sweet" | "house" | "alt" | null;
+  role?: "value" | "lowest" | "fast" | "ample" | "gift" | "sweet" | "house" | "alt" | "exact" | null;
   role_label?: string | null;
   /** 왜 골랐는지 — basis: calc 후보끼리 계산 · mall 판매처 표시 · you 고객이 말한 조건 */
   why?: WhyLine[];

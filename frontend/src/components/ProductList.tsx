@@ -21,6 +21,8 @@ const ROLE_TONE: Record<string, string> = {
   ample: "bg-chip text-ink", gift: "bg-sponsorSoft text-sponsor", alt: "bg-chip text-ink2",
   // 2026-11-13: 가정용 양은 가성비와 같은 계열, 당도 표기는 판매자 표기(선물용)와 같은 계열 — 판매자 주장임을 색으로도 구분
   house: "bg-accentSoft text-accent", sweet: "bg-sponsorSoft text-sponsor",
+  // 2026-12-02: 붙여 넣은 상품명과 같은 상품
+  exact: "bg-ink text-white",
 };
 
 export function RoleBadge({ c }: { c: Pick<Candidate, "role" | "roleLabel"> }) {

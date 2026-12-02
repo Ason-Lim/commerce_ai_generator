@@ -321,7 +321,8 @@ def per_unit_price(card: dict, unit: int | None) -> int | None:
 
 
 ROLE_LABEL = {"value": "가성비", "lowest": "최저가", "fast": "빠른 배송", "ample": "넉넉한 양",
-              "gift": "선물용", "sweet": "당도 표기", "house": "가정용 양", "alt": "다른 선택"}
+              "gift": "선물용", "sweet": "당도 표기", "house": "가정용 양", "alt": "다른 선택",
+              "exact": "찾으신 상품"}
 MAX_PICKS = 4
 
 _CLAIMS = (
@@ -653,12 +654,58 @@ def amount_miss_note(miss: dict | None) -> str | None:
     return text + " (양은 상품명 표기 기준)"
 
 
+# 2026-12-02 (사용자): 판매처 API 점검에 나온 상품명 '제철 제주 방어 대방어 특대방어 필렛, 1개, 제주대방어 5Kg 한마리'를
+# 대화에 그대로 넣었는데 그 상품이 나오지 않았다 — 상품명 속 '5Kg'를 손님이 말한 양으로 읽어 '말씀하신 5kg 상품은
+# 추천 후보에 없어요'라고 하고, 같은 상품을 '대용량'으로 맨 뒤로 보냈다. 상품명을 그대로 넣으면 그 상품을 맨 앞에.
+_TITLE_TAG = re.compile(r"\[[^\]]*\]")
+EXACT_MIN_CHARS = 8           # 너무 짧은 말('사과')은 상품명 일치로 보지 않는다
+EXACT_COVER = 0.8             # 한쪽이 다른 쪽을 품을 때 길이 비율 (쿠팡 옵션 꼬리·띄어쓰기 차이 허용)
+
+
+def title_key(text: str) -> str:
+    """상품명 비교용 — [태그] 떼고, 글자·숫자만, 소문자."""
+    return re.sub(r"[^가-힣a-z0-9]", "", _TITLE_TAG.sub(" ", text or "").lower())
+
+
+def exact_title(ask: str, title: str) -> bool:
+    """고객 문장이 이 상품명과 같은가 (붙여 넣은 상품명). 한쪽이 다른 쪽을 80% 이상 길이로 품으면 같다고 본다."""
+    a, b = title_key(ask), title_key(title)
+    if len(a) < EXACT_MIN_CHARS or len(b) < EXACT_MIN_CHARS:
+        return False
+    if a == b:
+        return True
+    short, long_ = sorted((a, b), key=len)
+    return short in long_ and len(short) >= EXACT_COVER * len(long_)
+
+
+_ASKING = re.compile(r"[?？]|추천|알려|골라|비교|찾아|보여|어때|해\s*줘|할까")
+_OPTION_TAIL = re.compile(r",\s*\d+\s*(?:개|팩|봉|박스|세트|입|병|캔|kg|g)\b", re.I)
+
+
+def pasted_title(ask: str) -> bool:
+    """쇼핑몰 상품명을 붙여 넣은 꼴인가 — [태그] 또는 쉼표 옵션('…, 1개, …'). 질문 말투면 아님.
+    이때만 상품명 전체로 한 번 더 찾는다 (쿠팡 호출이 늘지 않게 좁게)."""
+    t = (ask or "").strip()
+    return not _ASKING.search(t) and bool(_TITLE_TAG.search(t) or _OPTION_TAIL.search(t))
+
+
+def looks_like_title(ask: str) -> bool:
+    """상품명처럼 보이는가 — 붙여 넣은 꼴이거나, 질문 말투 없이 아주 긴 이름 (같은 상품 찾기에만 씀, 다시 찾기 아님)."""
+    t = (ask or "").strip()
+    return pasted_title(t) or (not _ASKING.search(t) and len(title_key(t)) >= 24)
+
+
 def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> dict:
     """역할별로 고르고 사유를 단다.
 
     Returns {"picks": [...], "others": [...], "pool": n, "total": n, "budget_miss": bool}
     """
     priced = [c for c in cards if (c.get("price") or 0) > 0]
+    # 2026-12-02: 고객이 붙여 넣은 상품명과 같은 상품 — 예산·대용량·흠과 거르기 없이 맨 앞 '찾으신 상품'
+    exact = [c for c in priced if exact_title(ask, c.get("title") or "")][:1]
+    if exact:
+        priced = [c for c in priced if c["key"] != exact[0]["key"]]
+        ask = ""            # 상품명 속 중량('5Kg')·'선물세트'는 고객이 말한 조건이 아니다 — 양·선물 판단에 쓰지 않음
     pool = [c for c in priced if fits(_basis(c), budget)]
     budget_miss = bool(budget and not budget.get("none") and priced and not pool)
     if budget_miss:          # 예산 안에 없으면: 예산에 가까운(싼) 순으로, 그렇다고 말한다
@@ -688,6 +735,9 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         card = dict(card, role=role, role_label=ROLE_LABEL[role], why=[{"text": text, "basis": basis}])
         picks.append(card)
         return card
+
+    if exact:
+        take(exact[0], "exact", "입력하신 상품명과 같은 상품이에요 (상품명 기준)", "you")
 
     def free_(c):
         return all(p["key"] != c["key"] for p in picks)
@@ -785,7 +835,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     asked = asked_amount(ask)
     for p in picks:
         extra = []
-        if budget and not budget.get("none") and not budget_miss:
+        if budget and not budget.get("none") and not budget_miss and fits(_basis(p), budget):
             if p.get("shipping_status") == "confirmed" and p.get("total") is not None:
                 extra.append({"text": f"예산 {budget['label']} 안이에요 (배송비 포함 {won(p['total'])})", "basis": "you"})
             else:
