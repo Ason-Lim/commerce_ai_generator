@@ -40,6 +40,10 @@ def test_every_section_belongs_to_exactly_one_view():
         for sid in re.findall(r"#(\w+)", ids):
             owner.setdefault(sid, []).append(view)
     assert sorted(owner) == sorted(sections) and all(len(v) == 1 for v in owner.values())
+    # 칸 순서를 앞당기면(order 음수) 위 탭 줄이 그 뒤로 밀린다 — 탭 줄이 더 앞이어야 함
+    orders = [int(n) for n in re.findall(r"#\w+\{order:(-?\d+)\}", css)]
+    tab = re.search(r"main>\.subtabs\{order:(-?\d+)\}", css)
+    assert tab and all(int(tab.group(1)) < n for n in orders)
     js = html[html.index("const VIEW_OF="):html.index("const VIEW_PATH=")]
     for sid, (view,) in owner.items():                        # 예전 주소 #칸 → 새 화면으로 옮김 (탐색 칸은 그대로)
         assert (f'"#{sid}":"{view}"' in js) == (view != "explore")

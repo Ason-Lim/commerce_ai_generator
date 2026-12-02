@@ -13,7 +13,7 @@
   <h1>관리자</h1><div class="sub">AI 식품 추천 · 내부 전용</div>
   <nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends" aria-current="page">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs">CS</a><a href="/admin/seller">셀러</a><a href="/admin/b2b">B2B</a></nav>
   <nav aria-label="트렌드 메뉴">
-    <div class="grp">탐색</div><a href="/admin/trends#summary">리포트 요약</a><a href="/admin/trends#period">기간별 순위 변화</a><a href="/admin/trends#surge">급상승 키워드 목록</a>
+    <div class="grp">탐색</div><a href="/admin/trends#summary">리포트 요약</a><a href="/admin/trends#period">기간별 순위 변화</a><a href="/admin/trends#surge">급상승 키워드 목록</a><a href="/admin/trends/compare">키워드 비교</a>
     <div class="grp">예보·검증</div><a href="/admin/trends/forecast#next4w">다음 4주 예보</a><a href="/admin/trends/forecast#evcurve">행사 선행 곡선</a><a href="/admin/trends/forecast#rcard">행사별 리포트카드</a><a href="/admin/trends/forecast#tshift">트렌드 변화(가설)</a><a href="/admin/trends/forecast#askai">AI에게 묻기</a><a href="/admin/trends/forecast#backtest">예측 백테스트</a>
     <div class="grp">시세</div><a href="/admin/trends/prices#pricefc">가격 전망·매수 시점</a>
     <div class="grp" id="grp-naver">콘텐츠·링크 <small>네이버 블로그</small></div><a href="/admin/trends/content#blog" id="nav-blog">블로그 초안</a><a href="/admin/trends/content#requests" id="nav-req">발급 요청</a><a href="/admin/trends/content#bc" id="nav-bc">브랜드커넥트 상품 찾기</a><a href="/admin/trends/content#links" id="nav-links">등록된 링크</a>
@@ -23,7 +23,7 @@
   <form method="post" action="/admin/logout"><button class="logout">로그아웃</button></form>
 </aside>
 <main>
-<nav class="subtabs" aria-label="트렌드 작업 화면"><a href="/admin/trends" data-k="explore">탐색</a><a href="/admin/trends/forecast" data-k="forecast">예보·검증</a><a href="/admin/trends/prices" data-k="prices">시세</a><a href="/admin/trends/content" data-k="content">콘텐츠·링크 <small>네이버 블로그</small></a><a href="/admin/trend-posts" data-k="coupang">쿠팡 <small>사이트 글</small></a></nav>
+<nav class="subtabs" aria-label="트렌드 작업 화면"><a href="/admin/trends" data-k="explore">탐색</a><a href="/admin/trends/compare" data-k="compare">키워드 비교</a><a href="/admin/trends/forecast" data-k="forecast">예보·검증</a><a href="/admin/trends/prices" data-k="prices">시세</a><a href="/admin/trends/content" data-k="content">콘텐츠·링크 <small>네이버 블로그</small></a><a href="/admin/trend-posts" data-k="coupang">쿠팡 <small>사이트 글</small></a></nav>
 
   <section id="summary" aria-labelledby="sum-h">
     <h2 id="sum-h">검색량 급상승 키워드 조회하기</h2>
@@ -177,7 +177,7 @@
     <div class="row">
       <span class="note">기준일</span><input type="date" id="nw-asof" aria-label="예보 기준일">
       <button class="btn primary" id="nw-go">보기</button>
-      <button class="btn" id="nw-cp" title="후보 키워드의 쿠팡 파트너스 상품 후보 수를 가져와요 (쿠팡 호출, 키워드가 많으면 수십 초)">쿠팡 상품 확인</button><span class="note" id="nw-cov"></span>
+      <button class="btn" id="nw-cp" title="후보 키워드마다 쿠팡 파트너스 식품 상품 수와 네이버 브랜드커넥트 후보 수를 함께 세요 (쿠팡 호출, 키워드가 많으면 1~2분)">상품 확인</button><span class="note" id="nw-cov"></span>
     </div>
     <div id="nw-box"><p class="note">불러오는 중…</p></div>
     <h3 id="ledger-h">예보 성적판 <small class="note">주 지표: 28일 · 상위 20 · 선행 적중률(첫 진입 7~28일, 분모 = 제출 전체) · 비교 기준: 전년 기준</small></h3>
@@ -268,7 +268,7 @@ function render(){
   $("#method").textContent=`기준: ${r.method.surging} · 평소=${r.method.baseline}, 최근=${r.method.recent} · ${r.method.note} · 생성 ${r.generated_at.replace("T"," ").slice(0,16)}`;
   $("#rows").innerHTML=r.items.length?r.items.map((it,i)=>{const s=STATUS[it.status]||[it.status,"p-off"];
     return `<tr class="click" data-i="${i}" tabindex="0"><td><input type="checkbox" class="pick" value="${esc(it.keyword)}" aria-label="${esc(it.keyword)} 초안에 넣기"></td>
-    <td><b>${esc(it.keyword)}</b><small>${it.from==="chat_search"?"고객 검색어":"식품 순위 "+(it.rank??"-")+"위"}</small></td>
+    <td><b>${esc(it.keyword)}</b>${cmpBtn(it.keyword)}<small>${it.from==="chat_search"?"고객 검색어":"식품 순위 "+(it.rank??"-")+"위"}</small></td>
     <td><span class="pill ${s[1]}">${s[0]}</span></td><td>${it.ratio_recent}배<small>최고 ${it.ratio_peak}배 · ${esc((it.peak_day||"").slice(5))}</small></td>
     <td>${esc(it.onset||"-")}</td><td>${rankText(it.rank_trend)}</td><td>${blogText(it.blog)}</td>
     <td>${it.google&&it.google.status==="ok"?'<span class="pill p-ok">있음</span>':it.google&&it.google.status==="unavailable"?"미연결":"없음"}</td>
@@ -665,7 +665,7 @@ function periodRow(r,g){
   const ch=r.change==null?(g==="entered"?'<span class="pill p-hold">상위 500 진입</span>':g==="exited"?'<span class="pill p-off">500위 밖으로</span>':'<span class="note">잠깐 등장</span>')
     :`<b style="color:${r.change>0?"#1a7f37":r.change<0?"#b42318":"inherit"}">${r.change>0?"+":""}${r.change}</b><small>${rk(r.start.rank)}→${rk(r.end.rank)}</small>`;
   const sg=r.surge&&r.surge.days?`${r.surge.days}일<small>첫 ${esc(r.surge.first.slice(5))} · 최고 ${r.surge.peak_ratio}배</small>`:'<span class="note">—</span>';
-  return `<tr data-kw="${esc(r.keyword)}" style="cursor:pointer"><td><b>${esc(r.keyword)}</b></td><td>${rankSpark(r.series||[])}</td><td>${ch}</td>
+  return `<tr data-kw="${esc(r.keyword)}" style="cursor:pointer"><td><b>${esc(r.keyword)}</b>${cmpBtn(r.keyword)}</td><td>${rankSpark(r.series||[])}</td><td>${ch}</td>
    <td>${r.max_gain>0?`${r.max_gain}${r.from_outside?'<small>500위 밖에서</small>':""}`:"—"}</td><td>${r.best.rank}위<small>${esc(r.best.date.slice(5))}</small></td>
    <td>${r.days_top100}/${r.days_listed}일</td><td>${pill(DIR,r.recent_direction)}</td><td>${sg}</td><td>${r.surge&&r.surge.status_at_end?pill(SURGE_ST,r.surge.status_at_end):"—"}</td>
    <td>${r.has_link==null?"—":r.has_link?'<span class="pill p-ok">있음</span>':'<span class="pill p-off">없음</span>'}</td></tr>`}
@@ -732,7 +732,7 @@ function evRow(r){
   const pk=r.peak_rel?`${relD(Math.round(r.peak_rel[0]))} ~ ${relD(Math.round(r.peak_rel[1]))}`:"—";
   const top=ys.map(y=>r.years[y].peak_top).filter(Boolean); const topTxt=top.length?`<br><small class="note">20위 안 ${relD(top[top.length-1][0])}~${relD(top[top.length-1][1])}</small>`:"";
   const cp=r.coupang==null?'<span class="note">미확인</span>':r.coupang?`<span class="pill p-ok">${r.coupang}개</span>`:'<span class="pill p-err">없음</span>';
-  return `<tr data-kw="${esc(r.keyword)}" style="cursor:pointer"><td><b>${esc(r.keyword)}</b>${r.seeded?'<br><small class="note">직접 넣은 키워드</small>':""}</td><td><span class="pill ${GR[r.grade]||"p-off"}">${esc(r.grade)}</span></td><td>${curves}</td>
+  return `<tr data-kw="${esc(r.keyword)}" style="cursor:pointer"><td><b>${esc(r.keyword)}</b>${cmpBtn(r.keyword)}${r.seeded?'<br><small class="note">직접 넣은 키워드</small>':""}</td><td><span class="pill ${GR[r.grade]||"p-off"}">${esc(r.grade)}</span></td><td>${curves}</td>
    <td>${r.lead_days!=null?`${r.lead_days}일 전`:"—"}</td><td>${pk}${topTxt}</td><td>${r.best_rank!=null?r.best_rank+"위":"—"}</td><td>${evPrice(r.price)}</td><td>${judg}</td><td>${fc}</td>
    <td>${r.has_link==null?"—":r.has_link?'<span class="pill p-ok">있음</span>':'<span class="pill p-off">없음</span>'}</td><td>${cp}</td></tr>`}
 async function loadEvent(withCoupang){
@@ -848,7 +848,7 @@ async function loadBacktest(){const q=new URLSearchParams({start:$("#bt-start").
 if($("#bt-go"))$("#bt-go").onclick=loadBacktest;
 // ── 다음 4주 예보 (2026-11-24) ─────────────────────────
 async function loadNext4w(withCoupang){const box=$("#nw-box");if(!box)return;const q=new URLSearchParams();if($("#nw-asof").value)q.set("as_of",$("#nw-asof").value);if(withCoupang)q.set("coupang","1");
-  box.innerHTML=`<p class="note">계산 중…${withCoupang?" (쿠팡 상품 확인 중)":""}</p>`;
+  box.innerHTML=`<p class="note">계산 중…${withCoupang?" (쿠팡·브랜드커넥트 상품 확인 중 — 키워드가 많으면 1~2분)":""}</p>`;
   try{const d=await api("/admin/api/trends/forecast/next4w?"+q.toString());
     if(!$("#nw-asof").value)$("#nw-asof").value=d.as_of;
     if(d.status!=="ok"){box.innerHTML=`<p class="note">${esc(d.note||"자료 없음")}</p>`;$("#nw-cov").textContent="";return}
@@ -857,15 +857,30 @@ async function loadNext4w(withCoupang){const box=$("#nw-box");if(!box)return;con
     const srcTxt=it=>{const lyt=it.sources.find(x=>x.startsWith("전년 ")),evs=it.sources.filter(x=>!x.startsWith("전년 ")),main=it.main_event||evs[0],rest=evs.length-(main?1:0);
       const parts=[lyt?esc(lyt):null,main?esc(main):null,rest>0?`<span class="note">외 ${rest}개</span>`:null].filter(Boolean);
       return `<span title="${esc(it.sources.join(", "))}">${parts.join(" · ")}</span>`};
-    const exc=x=>x?`<span class="pill p-ok" title="과거 최고 ${x.best_rank_past}위">${esc(x.event)} · 진입 ${x.expected_enter.slice(5)}</span>`:'<span class="note">—</span>';
-    const cpc=v=>v==null?'<span class="note">미확인</span>':v?`<span class="pill p-ok">${v}개</span>`:'<span class="pill p-err">없음</span>';
+    // 2026-12-02 탐색기 칸: 이 주 진입 예상 = 초록 · 4주 안 다른 주 = 회색 글 · 없으면 '패턴 없음'(반복 판정 해가 부족해도 없음)
+    const exc=it=>{const x=it.explorer_repeat,o=it.explorer_other;
+      if(x)return `<span class="pill p-ok" title="과거 최고 ${x.best_rank_past}위">${esc(x.event)} · 진입 ${x.expected_enter.slice(5)}</span>`;
+      if(o)return `<span class="note" title="과거 최고 ${o.best_rank_past}위 — 이 주가 아니라 다른 주에 진입 예상">${esc(o.event)} 진입 ${o.expected_enter.slice(5)} (다른 주)</span>`;
+      return '<span class="note" title="4주 안 행사에 해마다 같은 모양으로 오른 기록(반복)이 없어요">패턴 없음</span>'};
+    // 네이버: 등록부 링크 + 브랜드커넥트 후보 (누르면 콘텐츠·링크의 브랜드커넥트 찾기가 이 키워드로 열림)
+    const nv=it=>{const b=it.brandconnect;let t=lk(it.has_link);if(!b)return t;
+      const url=`/admin/trends/content?bc=${encodeURIComponent(it.keyword)}#bc`;
+      const when=b.snap_date?(b.stale?` <small class="note">수집 ${esc(String(b.snap_date).slice(5))} · ${b.age_days}일 전</small>`:""):"";
+      if(b.status==="no_data")return t+` <small class="note" title="${esc(b.note||"")}">· 브랜드커넥트 수집 자료 없음</small>`;
+      return t+` · <a href="${url}" title="브랜드커넥트 찾기를 이 키워드로 열어요 (발급까지 이어서)">후보 ${b.count}개</a>${when}`};
+    const cpc=it=>{const v=it.coupang;if(v==null)return '<span class="note">미확인</span>';
+      if(v)return `<span class="pill p-ok">${v}개${it.coupang_more?"+":""}</span>`;
+      const why=it.coupang_why?esc(it.coupang_why):it.coupang_excluded?`씨앗·원예 등 ${it.coupang_excluded}개는 뺌 (식품 아님)`:"먹는 상품을 못 찾음";
+      return `<span class="pill p-err">없음</span><small>${why}</small>`};
     box.innerHTML=d.weeks.map((w,i)=>{
       const ev=w.events.length?w.events.map(e=>`${esc(e.event)} ${e.date.slice(5)} (D-${e.d_day}${e.last_year?"":", 작년 날짜 없음"})`).join(" · "):"행사 없음";
-      const rows=w.items.map(it=>`<tr><td>${esc(it.keyword)}</td><td>${it.last_year_best}위</td><td>${esc(it.last_year_date)}</td><td>${srcTxt(it)}</td><td>${exc(it.explorer_repeat)}</td><td>${lk(it.has_link)}</td><td>${cpc(it.coupang)}</td></tr>`).join("")||`<tr><td colspan="7" class="note">후보 없음</td></tr>`;
-      const exo=(w.explorer_only||[]).length?`<p class="note">탐색기(반복만)에만 있는 키워드: ${w.explorer_only.map(x=>`${esc(x.keyword)} (${esc(x.event)}, 진입 ${x.expected_enter.slice(5)})`).join(" · ")}</p>`:"";
-      return `<h3>${i+1}주 뒤 · ${w.start.slice(5)} ~ ${w.end.slice(5)} <small class="note">후보 ${w.candidates}개${w.candidates>w.items.length?` 중 상위 ${w.items.length}`:""} · 작년 자료 ${Math.round(w.last_year_coverage*100)}%</small></h3>
+      const row=it=>`<td>${nv(it)}</td><td>${cpc(it)}</td>`;
+      const rows=w.items.map(it=>`<tr><td>${esc(it.keyword)}${cmpBtn(it.keyword)}</td><td>${it.last_year_best}위</td><td>${esc(it.last_year_date)}</td><td>${srcTxt(it)}</td><td>${exc(it)}</td>${row(it)}</tr>`).join("");
+      // 탐색기에만 있는 키워드 — 전년 기준 목록 밖이라 순서는 맨 뒤, 같은 칸으로 (예보 순서에는 안 씀)
+      const exo=(w.explorer_only||[]).map(x=>`<tr style="background:#f7f9fb"><td>${esc(x.keyword)}${cmpBtn(x.keyword)} <span class="pill p-hold" title="전년 같은 주 목록에는 없고 행사 반복 패턴으로만 예상">탐색기에만</span></td><td>과거 최고 ${x.best_rank_past}위</td><td class="note">—</td><td>${esc(x.event)} 반복 패턴</td><td><span class="pill p-ok">${esc(x.event)} · 진입 ${x.expected_enter.slice(5)}</span></td>${row(x)}</tr>`).join("");
+      return `<h3>${i+1}주 뒤 · ${w.start.slice(5)} ~ ${w.end.slice(5)} <small class="note">후보 ${w.candidates}개${w.candidates>w.items.length?` 중 상위 ${w.items.length}`:""}${(w.explorer_only||[]).length?` + 탐색기에만 ${w.explorer_only.length}`:""} · 작년 자료 ${Math.round(w.last_year_coverage*100)}%</small></h3>
         <p class="note">행사: ${ev}</p>${w.warning?`<p class="note" style="color:#b45309">⚠ ${esc(w.warning)}</p>`:""}
-        <div class="scroll"><table><thead><tr><th>키워드</th><th>작년 최고</th><th>작년 그날</th><th>근거</th><th>탐색기(반복만)</th><th>네이버 링크</th><th>쿠팡 상품</th></tr></thead><tbody>${rows}</tbody></table></div>${exo}`}).join("")+`<p class="note">${esc(d.note)}</p>`;
+        <div class="scroll"><table><thead><tr><th>키워드</th><th>작년 최고</th><th>작년 그날</th><th>근거</th><th>탐색기(반복만)</th><th>네이버 링크 · 브랜드커넥트</th><th>쿠팡 상품</th></tr></thead><tbody>${rows}${exo}</tbody></table></div>`}).join("")+`<p class="note">${esc(d.note)}</p>`;
   }catch(e){box.innerHTML=`<p class="note">${esc(e.message)}</p>`}}
 function hitBoard(d){ // 2026-12-01 적중 키워드 창 — 채점된 실제 예보에서 맞힌 키워드
   const rows=d.hit_board||[];

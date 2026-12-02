@@ -72,3 +72,45 @@ function surgeDetailHtml(it){ // 급상승 리포트 한 줄의 근거 (예전 '
       ${it.cause?`<p class="k">계기 (${esc(it.cause.label||"AI 추정")})</p><p>${esc(it.cause.cause)}</p>`:""}
       ${it.ask?`<p class="note">고객 화면 링크: "${esc(it.ask)}"</p>`:""}</div>
    </div>`}
+
+// ── 비교 바구니 (2026-12-02 화면 나누기 3단계) ───────────────────────────
+// 표마다 [+비교] (data-cmp="키워드") — 누르면 이 탭 브라우저에 담고, 하나 이상이면 오른쪽 아래 작은 막대(접을 수 있음).
+// 비교 화면 주소의 kw 가 바구니보다 먼저 (공유받은 주소는 그대로 열림).
+const CMP_KEY="trends:compare", CMP_MAX=4;
+function cmpGet(){try{return JSON.parse(localStorage.getItem(CMP_KEY)||"[]").filter(x=>typeof x==="string").slice(0,CMP_MAX)}catch(e){return[]}}
+function cmpSet(a){try{localStorage.setItem(CMP_KEY,JSON.stringify(a.slice(0,CMP_MAX)))}catch(e){}cmpBar()}
+function cmpAdd(kw){const a=cmpGet();if(a.includes(kw)){cmpBar(`'${kw}'은(는) 이미 담겨 있어요`);return}
+  if(a.length>=CMP_MAX){cmpBar(`최대 ${CMP_MAX}개까지 — 하나를 빼고 담아 주세요`);return}a.push(kw);cmpSet(a);cmpBar(`'${kw}' 담음`)}
+function cmpBtn(kw){return `<button type="button" class="cmp-add" data-cmp="${esc(kw)}" title="비교 바구니에 담기">+비교</button>`}
+function cmpUrl(kws,o){const q=new URLSearchParams({kw:kws.join(",")});Object.entries(o||{}).forEach(([k,v])=>{if(v)q.set(k,v)});return "/admin/trends/compare?"+q.toString()}
+function cmpBar(msg){let b=document.getElementById("cmp-bar");const a=cmpGet();
+  if(!a.length&&!msg){if(b)b.remove();return}
+  if(!b){b=document.createElement("div");b.id="cmp-bar";b.setAttribute("role","region");b.setAttribute("aria-label","비교 바구니");document.body.append(b)}
+  let folded=false;try{folded=sessionStorage.getItem("trends:cmpfold")==="1"}catch(e){}
+  b.className=folded?"fold":"";
+  b.innerHTML=folded?`<button type="button" data-cmpfold="0">비교 ${a.length} ▴</button>`
+    :`<b>비교 ${a.length}/${CMP_MAX}</b> ${a.map(k=>`<span class="chip">${esc(k)}<button type="button" data-cmpdel="${esc(k)}" aria-label="${esc(k)} 빼기">×</button></span>`).join(" ")}
+      ${a.length>=2?`<a class="btn primary" href="${esc(cmpUrl(a))}">비교 보기</a>`:'<span class="note">하나 더 담으면 비교할 수 있어요</span>'}
+      ${a.length?'<button type="button" class="btn" data-cmpclear>비우기</button>':""}<button type="button" class="btn" data-cmpfold="1" aria-label="접기">▾</button>
+      ${msg?`<span class="note" id="cmp-msg">${esc(msg)}</span>`:""}`}
+document.addEventListener("click",e=>{const t=e.target.closest("[data-cmp],[data-cmpdel],[data-cmpclear],[data-cmpfold]");if(!t)return;
+  e.preventDefault();e.stopPropagation();   // 캡처 단계 — 표 행을 누른 것으로 치지 않음 (상세로 넘어가지 않게)
+  if(t.dataset.cmp!=null)cmpAdd(t.dataset.cmp);
+  else if(t.dataset.cmpdel!=null)cmpSet(cmpGet().filter(k=>k!==t.dataset.cmpdel));
+  else if(t.hasAttribute("data-cmpclear"))cmpSet([]);
+  else{try{sessionStorage.setItem("trends:cmpfold",t.dataset.cmpfold)}catch(_){}cmpBar()}},true);
+document.addEventListener("DOMContentLoaded",()=>cmpBar());
+
+// ── 여러 키워드 선 그래프 (비교 화면) — 같은 날짜 축, 지표마다 따로 ─────────────
+const CMP_COLORS=["#1d5fa8","#b42318","#1f7a4a","#9a6200"];
+function dayAxis(start,end){const out=[];let d=new Date(start+"T00:00:00Z");const e=new Date(end+"T00:00:00Z");
+  while(d<=e){out.push([d.toISOString().slice(0,10)]);d=new Date(d.getTime()+864e5)}return out}
+function multiChart(axis,lines,{kind,label}){ // lines: [{name, points:{date:value}}] · kind: "rank"(1위 위) | "index"(0~100)
+  const w=760,h=220,p=30,n=axis.length;if(!n)return"";
+  const x=i=>p+i*(w-2*p)/Math.max(n-1,1);
+  const y=kind==="rank"?(r=>p+(Math.min(r,501)-1)*(h-2*p)/500):(v=>h-p-v*(h-2*p)/100);
+  const grid=(kind==="rank"?[1,100,250,500]:[0,50,100]).map(v=>`<line x1="${p}" x2="${w-p}" y1="${y(v)}" y2="${y(v)}" stroke="#eef1f5"/><text x="2" y="${y(v)+4}" font-size="10" fill="#8494a5">${kind==="rank"?v+"위":v}</text>`).join("");
+  const paths=lines.map((l,j)=>{let d="",open=false;axis.forEach((a,i)=>{const v=l.points[a[0]];if(v==null){open=false;return}d+=(open?" L":" M")+`${x(i).toFixed(1)},${y(v).toFixed(1)}`;open=true});
+    return `<path d="${d.trim()}" fill="none" stroke="${CMP_COLORS[j%CMP_COLORS.length]}" stroke-width="1.8"><title>${esc(l.name)}</title></path>`}).join("");
+  const legend=lines.map((l,j)=>`<span style="display:inline-flex;align-items:center;gap:4px;margin-right:12px"><i style="width:14px;height:3px;background:${CMP_COLORS[j%CMP_COLORS.length]};display:inline-block"></i>${esc(l.name)}</span>`).join("");
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${grid}${dateTicks(axis,x,p,h)}${paths}</svg><p class="note">${legend}</p>`}

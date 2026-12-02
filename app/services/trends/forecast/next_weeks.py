@@ -155,6 +155,9 @@ def next_weeks(rank_dir: str | Path, as_of: dt.date, *, weeks: int = 4, top_n: i
         week_ex = {kw: x for kw, x in exr.items() if a.isoformat() <= x["expected_enter"] <= b.isoformat()}
         for c in items:
             c["explorer_repeat"] = week_ex.get(c["keyword"])
+            # 2026-12-02: 이 주가 아니어도 4주 안에 반복 패턴이 있으면 함께 (근거 열 — 순서에는 안 씀)
+            other = exr.get(c["keyword"])
+            c["explorer_other"] = other if other and not c["explorer_repeat"] else None
         shown = {c["keyword"] for c in items[:top_n]}
         ex_only = sorted(({"keyword": kw} | x for kw, x in week_ex.items() if kw not in shown),
                          key=lambda x: (x["best_rank_past"], x["keyword"]))  # fmt: skip

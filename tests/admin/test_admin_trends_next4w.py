@@ -99,9 +99,9 @@ def test_api_coupang_counts_only_when_asked(admin_client, rank_dir, monkeypatch)
 
     def fake(kws, **kw):
         calls.append(list(kws))
-        return {k: ([{"url": "u1"}, {"url": "u2"}] if k == "빼빼로" else []) for k in kws}
+        return {k: ({"coupang": 2} if k == "빼빼로" else {"coupang": 0, "excluded_nonfood": 3}) for k in kws}
 
-    monkeypatch.setattr("app.admin.routes._coupang_links", fake)
+    monkeypatch.setattr("app.admin.routes._product_check", fake)   # 2026-12-02 쿠팡 + 브랜드커넥트 '상품 확인'
     # 기본: 쿠팡을 부르지 않고 미확인(None)
     d = admin_client.get("/admin/api/trends/forecast/next4w?as_of=2026-11-01", headers=H).json()
     assert calls == [] and d["coupang_checked"] is False
@@ -111,11 +111,13 @@ def test_api_coupang_counts_only_when_asked(admin_client, rank_dir, monkeypatch)
     assert len(calls) == 1 and len(calls[0]) == len(set(calls[0])) and "빼빼로" in calls[0]
     assert d["coupang_checked"] is True
     assert _kw(d["weeks"][0])["빼빼로"]["coupang"] == 2 and _kw(d["weeks"][3])["절임배추"]["coupang"] == 0
+    assert _kw(d["weeks"][3])["절임배추"]["coupang_excluded"] == 3                 # 없음의 이유 (씨앗·원예 뺀 수)
 
 
 def test_trends_page_has_coupang_button(admin_client):
     html = admin_client.get("/admin/trends", headers=H).text
-    assert 'id="nw-cp"' in html and "<th>쿠팡 상품</th></tr></thead><tbody>${rows}" in html
+    assert 'id="nw-cp"' in html and ">상품 확인</button>" in html                      # 쿠팡 + 브랜드커넥트라 '상품 확인'
+    assert "<th>쿠팡 상품</th></tr></thead><tbody>${rows}${exo}" in html and "content?bc=" in html
 
 
 def test_main_event_is_closest_to_last_year_peak(tmp_path):

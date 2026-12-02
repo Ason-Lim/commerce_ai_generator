@@ -150,6 +150,54 @@ def admin_trend_keyword(request: Request):
     return _page(request, WEB / "trend_keyword.html")
 
 
+@router.get("/admin/trends/compare")
+def admin_trend_compare(request: Request):
+    """2026-12-02 화면 나누기 3단계 — 키워드 비교 (2~4개, 지표마다 따로)."""
+    if not request_ok(request) and guest_trends_on():
+        from app.admin import admin_nav
+
+        return HTMLResponse(admin_nav.apply((WEB / "trend_compare.html").read_text(encoding="utf-8"), "/admin/trends"),
+                            headers={"Cache-Control": "no-store"})
+    return _page(request, WEB / "trend_compare.html")
+
+
+def _compare_datalab():
+    """관리자만 — 데이터랩 키(NAVER_CLIENT_ID/SECRET)가 있으면 클라이언트, 없으면 None."""
+    import os
+
+    from app.services.trends.surge import ROOT, DataLab
+
+    source = dict(os.environ)
+    try:
+        from dotenv import dotenv_values
+
+        source = {**dotenv_values(ROOT / ".env"), **source}
+    except ImportError:
+        pass
+    cid, secret = (source.get("NAVER_CLIENT_ID") or "").strip(), (source.get("NAVER_CLIENT_SECRET") or "").strip()
+    return DataLab(cid, secret) if cid and secret else None
+
+
+@router.get("/admin/api/trends/compare")
+def trends_compare(request: Request, kw: str = Query(..., min_length=1, max_length=300),
+                   start: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                   end: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$")):
+    """키워드 2~4개 — 식품 순위(파일)와 데이터랩 검색 관심(한 요청으로 함께, 관리자만 · 6시간 재사용)."""
+    from app.services.trends import compare, period
+
+    admin = request_ok(request)
+    if not admin and not guest_trends_on():
+        raise HTTPException(401, "관리자 로그인이 필요해요")
+    kws = compare.parse_keywords(kw)
+    if len(kws) < 2:
+        raise HTTPException(400, "비교할 키워드를 2개 이상 넣어 주세요 (최대 4개)")
+    rank_dir, kind, surge_dir = _period_dirs()
+    out = compare.compare(kws, rank_dir, surge_dir=surge_dir, start=start, end=end,
+                          datalab=_compare_datalab() if admin else None)
+    out["source"] = {"kind": kind, "note": period.source_note(kind, rank_dir)}
+    return out
+
+
 TREND_STATIC = {"trends_common.css": "text/css; charset=utf-8", "trends_common.js": "text/javascript; charset=utf-8"}
 
 
@@ -323,13 +371,19 @@ def trends_forecast_next4w(request: Request, as_of: str | None = Query(None, pat
     day = date.fromisoformat(as_of) if as_of else date.today()
     out = nw.next_weeks(rank_dir, day, weeks=weeks, top_n=top_n)
     has = _period_has_link()
-    kws = list(dict.fromkeys(it["keyword"] for w in out["weeks"] for it in w["items"]))
-    cp = _coupang_links(kws) if coupang and kws else None
-    for w in out["weeks"]:
-        for it in w["items"]:
-            it["has_link"] = has(it["keyword"]) if has else None
-            it["coupang"] = None if cp is None else len(cp.get(it["keyword"]) or [])   # 쿠팡 파트너스 상품 후보 수
-    out["coupang_checked"] = cp is not None
+    # 2026-12-02: 탐색기에만 있는 키워드도 같은 칸(링크·상품)을 채운다
+    rows = [it for w in out["weeks"] for it in (w["items"] + (w.get("explorer_only") or []))]
+    kws = list(dict.fromkeys(it["keyword"] for it in rows))
+    pc = _product_check(kws) if coupang and kws else None
+    for it in rows:
+        it["has_link"] = has(it["keyword"]) if has else None
+        got = (pc or {}).get(it["keyword"]) or {}
+        it["coupang"] = None if pc is None else got.get("coupang", 0)       # 쿠팡 파트너스 식품 상품 수 (검색 상위 10개 안)
+        it["coupang_more"] = got.get("coupang_more", False)
+        it["coupang_excluded"] = got.get("excluded_nonfood", 0)             # 씨앗·원예 등 비식품이라 뺀 수
+        it["coupang_why"] = got.get("why")                                  # 주류처럼 아예 찾지 않은 이유
+        it["brandconnect"] = got.get("brandconnect")                       # 브랜드커넥트 후보 (수집 자료, 외부 호출 없음)
+    out["coupang_checked"] = pc is not None
     out["source"] = {"kind": kind, "note": period.source_note(kind, rank_dir)}
     return out
 
@@ -1142,6 +1196,43 @@ def trends_blog_draft_apply_links(body: _ApplyLinksIn):
         return {"title": title, "body": text}
     except bl.LinkError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+def _product_check(keywords: list[str]) -> dict[str, dict]:
+    """2026-12-02 '상품 확인' — 키워드마다 쿠팡 파트너스 식품 상품 수(검색 상위 10개 안, 씨앗·원예 등 비식품 뺀 수 함께)와
+    브랜드커넥트 후보 수(수집해 둔 자료 — 외부 호출 없음, 수집일·오래됨 표시). 쿠팡 검색은 느리다 (키워드마다 1회)."""
+    from app.services.affiliate import brandconnect_finder as bf
+    from app.services.commerce.nonfood import is_non_food_item
+    from app.services.trend_posts import policy, wiring
+
+    out: dict[str, dict] = {}
+    for kw in keywords:
+        row: dict = {"coupang": 0, "coupang_more": False, "excluded_nonfood": 0}
+        if policy.is_alcohol(kw):
+            row["why"] = "주류는 넣지 않아요"
+        else:
+            try:
+                res = wiring.find_products(kw)
+            except Exception:  # noqa: BLE001 — 쿠팡을 못 불러도 표는 보인다
+                res = {}
+            picks = [it for it in (res or {}).get("items") or []
+                     if it.get("section") == "picks" and policy.coupang_url((it.get("offer") or {}).get("product_url") or "")]
+            for it in picks:
+                prod, offer = it.get("product") or {}, it.get("offer") or {}
+                if is_non_food_item(prod.get("title"), prod.get("category")):
+                    row["excluded_nonfood"] += 1
+                elif offer.get("link_type") == "affiliate":
+                    row["coupang"] += 1
+            row["coupang_more"] = len((res or {}).get("items") or []) >= 10      # 검색을 10개까지만 받음
+        try:
+            bc = bf.find(kw, 10, exclude_health=True, category="식품")
+            row["brandconnect"] = {"status": bc.get("status"), "count": len(bc.get("items") or []),
+                                   "snap_date": bc.get("snap_date"), "age_days": bc.get("age_days"),
+                                   "stale": bool(bc.get("stale")), "note": bc.get("note")}
+        except Exception:  # noqa: BLE001
+            row["brandconnect"] = {"status": "error", "count": 0}
+        out[kw] = row
+    return out
 
 
 def _coupang_links(keywords: list[str], channel: str | None = None, limit: int | None = None) -> dict[str, list[dict]]:

@@ -18,7 +18,7 @@
   <h1>관리자</h1><div class="sub">AI 식품 추천 · 내부 전용</div>
   <nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends" aria-current="page">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs">CS</a><a href="/admin/seller">셀러</a><a href="/admin/b2b">B2B</a></nav>
   <nav aria-label="트렌드 메뉴">
-    <div class="grp">탐색</div><a href="/admin/trends#summary">리포트 요약</a><a href="/admin/trends#period">기간별 순위 변화</a><a href="/admin/trends#surge">급상승 키워드 목록</a>
+    <div class="grp">탐색</div><a href="/admin/trends#summary">리포트 요약</a><a href="/admin/trends#period">기간별 순위 변화</a><a href="/admin/trends#surge">급상승 키워드 목록</a><a href="/admin/trends/compare">키워드 비교</a>
     <div class="grp">예보·검증</div><a href="/admin/trends/forecast#next4w">다음 4주 예보</a><a href="/admin/trends/forecast#evcurve">행사 선행 곡선</a><a href="/admin/trends/forecast#rcard">행사별 리포트카드</a><a href="/admin/trends/forecast#tshift">트렌드 변화(가설)</a><a href="/admin/trends/forecast#askai">AI에게 묻기</a><a href="/admin/trends/forecast#backtest">예측 백테스트</a>
     <div class="grp">시세</div><a href="/admin/trends/prices#pricefc">가격 전망·매수 시점</a>
     <div class="grp" id="grp-naver">콘텐츠·링크 <small>네이버 블로그</small></div><a href="/admin/trends/content#blog" id="nav-blog">블로그 초안</a><a href="/admin/trends/content#requests" id="nav-req">발급 요청</a><a href="/admin/trends/content#bc" id="nav-bc">브랜드커넥트 상품 찾기</a><a href="/admin/trends/content#links" id="nav-links">등록된 링크</a>
@@ -28,7 +28,7 @@
   <form method="post" action="/admin/logout"><button class="logout">로그아웃</button></form>
 </aside>
 <main>
-<nav class="subtabs" aria-label="트렌드 작업 화면"><a href="/admin/trends" data-k="explore" aria-current="page">탐색</a><a href="/admin/trends/forecast" data-k="forecast">예보·검증</a><a href="/admin/trends/prices" data-k="prices">시세</a><a href="/admin/trends/content" data-k="content">콘텐츠·링크 <small>네이버 블로그</small></a><a href="/admin/trend-posts" data-k="coupang">쿠팡 <small>사이트 글</small></a></nav>
+<nav class="subtabs" aria-label="트렌드 작업 화면"><a href="/admin/trends" data-k="explore" aria-current="page">탐색</a><a href="/admin/trends/compare" data-k="compare">키워드 비교</a><a href="/admin/trends/forecast" data-k="forecast">예보·검증</a><a href="/admin/trends/prices" data-k="prices">시세</a><a href="/admin/trends/content" data-k="content">콘텐츠·링크 <small>네이버 블로그</small></a><a href="/admin/trend-posts" data-k="coupang">쿠팡 <small>사이트 글</small></a></nav>
   <section id="kw-head" aria-labelledby="kw-h">
     <a class="back" id="back" href="/admin/trends">← 돌아가기</a>
     <h2 id="kw-h">키워드 상세</h2>
@@ -55,7 +55,7 @@ const keep={start:Q.get("start")||"",end:Q.get("end")||""};
   $("#back").onclick=e=>{if(same&&history.length>1){e.preventDefault();history.back()}}}
 async function main(){
   if(!KW){$("#kw-h").textContent="키워드 상세";$("#surge-out").innerHTML=$("#hist-out").innerHTML='<p class="note">주소에 키워드(kw)가 없어요. 트렌드 탐색 화면의 표에서 키워드를 눌러 주세요.</p>';return}
-  document.title=KW+" | 키워드 상세 | 관리자"; $("#kw-h").textContent=KW;
+  document.title=KW+" | 키워드 상세 | 관리자"; $("#kw-h").innerHTML=esc(KW)+cmpBtn(KW);
   const q=new URLSearchParams({keyword:KW}); ["start","end","date"].forEach(k=>{if(Q.get(k))q.set(k,Q.get(k))});
   let h; try{h=await api("/admin/api/trends/keyword?"+q.toString())}
   catch(e){$("#surge-out").innerHTML=$("#hist-out").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}

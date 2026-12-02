@@ -63,4 +63,12 @@ body[data-view=forecast] main>section:not(#evcurve):not(#rcard):not(#next4w):not
 body[data-view=prices] main>section:not(#pricefc){display:none}
 body[data-view=content] main>section:not(#blog):not(#requests):not(#bc):not(#links){display:none}
 body[data-view=forecast] #next4w{order:-1}   /* 예보 화면 첫 칸 = 다음 4주 예보·예보 성적 */
+main>.subtabs{order:-10}   /* 위 탭 줄은 칸 순서를 바꿔도 늘 맨 위 (2026-12-02 예보 화면에서 탭이 다음 4주 뒤로 밀렸던 것) */
 @media (max-width:760px){.subtabs{margin:-14px -12px 0;padding:10px 12px}}
+/* 비교 바구니 (2026-12-02 3단계) — 하나 이상 담았을 때만, 오른쪽 아래 작게, 접을 수 있음 */
+#cmp-bar{position:fixed;right:16px;bottom:16px;z-index:20;max-width:min(640px,calc(100vw - 32px));display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px;box-shadow:0 4px 16px rgba(15,26,36,.12);font-size:13px}
+#cmp-bar.fold{padding:4px}#cmp-bar.fold button{border:0;background:var(--ink);color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer}
+#cmp-bar .chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:999px;padding:1px 4px 1px 9px}
+#cmp-bar .chip button{border:0;background:none;cursor:pointer;color:var(--ink3);font-size:15px;line-height:1}
+.cmp-add{border:1px solid var(--line);background:#fff;border-radius:999px;font-size:11px;padding:0 7px;margin-left:6px;cursor:pointer;color:var(--acc);vertical-align:middle}
+.cmp-add:hover{background:var(--acc-s)}
