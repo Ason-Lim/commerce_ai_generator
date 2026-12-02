@@ -113,6 +113,29 @@ def admin_trends(request: Request):
     return _page(request, WEB / "trends.html")
 
 
+# 2026-12-02 화면 나누기 1단계 — 키워드 상세 화면 (예전 '비교 분석'과 '키워드 관심 이력'을 합침, 모든 표의 키워드 클릭이 여기로)
+@router.get("/admin/trends/keyword")
+def admin_trend_keyword(request: Request):
+    if not request_ok(request) and guest_trends_on():
+        from app.admin import admin_nav
+
+        return HTMLResponse(admin_nav.apply((WEB / "trend_keyword.html").read_text(encoding="utf-8"), "/admin/trends"),
+                            headers={"Cache-Control": "no-store"})
+    return _page(request, WEB / "trend_keyword.html")
+
+
+TREND_STATIC = {"trends_common.css": "text/css; charset=utf-8", "trends_common.js": "text/javascript; charset=utf-8"}
+
+
+@router.get("/admin/static/{name}")
+def admin_static(name: str):
+    """트렌드 화면들이 같이 쓰는 CSS·JS (자료 없음 — 로그인 없이도 줌, 목록에 있는 이름만)."""
+    if name not in TREND_STATIC:
+        raise HTTPException(404, "없는 파일이에요")
+    return Response((WEB / name).read_text(encoding="utf-8"), media_type=TREND_STATIC[name],
+                    headers={"Cache-Control": "no-cache"})
+
+
 @router.get("/admin/api/trends")
 def trends_report(request: Request, date: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$")):
     from app.services.trends import surge
@@ -183,7 +206,8 @@ def trends_period(request: Request, preset: str | None = Query(None, pattern=r"^
 @router.get("/admin/api/trends/keyword")
 def trends_keyword(request: Request, keyword: str = Query(..., min_length=1, max_length=60),
                    start: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
-                   end: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$")):
+                   end: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                   date: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$")):
     """키워드 하나의 관심 이력 — 순위 전체 기간(누락·500위 밖 표시), 급상승 감지일, 종료일 이하 최근 급상승 파일의 60일 지수, 함께 움직인 키워드."""
     from app.services.trends import period
 
@@ -202,7 +226,27 @@ def trends_keyword(request: Request, keyword: str = Query(..., min_length=1, max
     has = _period_has_link()
     h["has_link"] = has(kw) if has else None
     h["source"] = {"kind": kind, "note": period.source_note(kind, rank_dir)}
+    # 2026-12-02 사용자: 신선식품은 도매가격과 함께 — 같은 날짜 축으로 그린다 (KAMIS 도매, 없으면 소매로 밝힘)
+    from app.services.trends.forecast import price_link
+
+    first = h["series"][0][0] if h.get("series") else None
+    h["price"] = price_link.price_series(kw, start=first, end=end)
+    # 2026-12-02 화면 나누기: 급상승 리포트의 근거(데이터랩 60일·블로그·구글·교차 확인·계기)도 함께 —
+    # date(리포트 날짜)가 오면 그 리포트, 없으면 종료일 이하 가장 최근에 이 키워드가 든 리포트. 기준일 뒤 리포트는 읽지 않는다.
+    h["surge_detail"] = _surge_detail(kw, date or (h.get("latest_surge") or {}).get("date"), end)
     return h
+
+
+def _surge_detail(kw: str, day: str | None, end: str | None) -> dict | None:
+    from app.services.trends import surge
+
+    if not day or (end and day > end):
+        return None
+    rep = surge.load(day)
+    it = next((x for x in (rep or {}).get("items") or [] if x.get("keyword") == kw), None)
+    if not it:
+        return {"date": day, "item": None}
+    return {"date": day, "data_until": rep.get("data_until"), "item": it}
 
 
 @router.get("/admin/api/trends/forecast/events")
@@ -472,12 +516,34 @@ def trends_forecast_event(request: Request, event: str = Query(..., min_length=1
                    "forecast": ev.forecast_from_report(rep, nxt)} if nxt else None
     has = _period_has_link()
     cp = _coupang_links([r["keyword"] for r in rep["keywords"] if r["grade"] != "씨앗"]) if coupang else None
+    from app.services.trends.forecast import price_link   # 2026-12-02 행사 전 도매가 변화 (D-35…-29 대비 D-7…D0)
+
     for r in rep["keywords"]:
         r["has_link"] = has(r["keyword"]) if has else None            # 네이버 쇼핑커넥트 등록부
         r["coupang"] = None if cp is None else len(cp.get(r["keyword"]) or [])   # 쿠팡 파트너스 상품 후보 수
+        r["price"] = _event_price(price_link, r["keyword"], rep, nxt, today)
     rep["source"] = {"kind": kind, "note": period.source_note(kind, rank_dir)}
     rep["guest"] = not request_ok(request)
     return rep
+
+
+def _event_price(price_link, keyword: str, rep: dict, nxt, today) -> dict:
+    """행 하나의 도매가 — 해마다 행사 전 변화 %, 다가오는 행사는 기준 구간 대비 지금까지(기준일 이하)."""
+    ps = price_link.price_series(keyword, end=today.isoformat())
+    if ps["status"] != "ok":
+        return {"status": "none", "why": ps["why"]}
+    years = {}
+    for y, info in (rep.get("years") or {}).items():
+        ch = price_link.event_change(ps["series"], date.fromisoformat(info["start"]))
+        if ch:
+            years[str(y)] = ch
+    now = None
+    if nxt and (nxt - today).days <= 29:                     # 기준 구간(D-35…-29)이 지난 뒤에만
+        now = price_link.event_change(ps["series"], nxt, near=(-(nxt - today).days - 6, -(nxt - today).days))
+    last = ps["series"][-1] if ps["series"] else None
+    return {"status": "ok", "item": ps["item"], "kind": ps["kind"], "rank": ps["rank"], "unit": ps["unit"],
+            "cls_label": ps["cls_label"], "source": ps["source"], "years": years, "now": now, "last": last,
+            "note": ps.get("note"), "days_to": (nxt - today).days if nxt else None}
 
 
 # ── 가격 레이어 (2026-11-19 밤, 연구 §9) ─────────────────────────────────────────────

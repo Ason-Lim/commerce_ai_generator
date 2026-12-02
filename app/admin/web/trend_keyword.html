@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>키워드 상세 | 트렌드 | 관리자</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<link rel="stylesheet" href="/admin/static/trends_common.css">
+<style>
+.back{display:inline-block;margin-bottom:6px;color:var(--acc);text-decoration:none;font-size:13.5px}
+.dates{font-size:12.5px;color:var(--ink3);margin:4px 0 0}
+.chips a{text-decoration:none}
+</style>
+</head>
+<body data-view="report">
+<div class="app">
+<aside>
+  <h1>관리자</h1><div class="sub">AI 식품 추천 · 내부 전용</div>
+  <nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends" aria-current="page">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs">CS</a><a href="/admin/seller">셀러</a><a href="/admin/b2b">B2B</a></nav>
+  <nav aria-label="트렌드 메뉴">
+    <div class="grp">급상승 키워드 <small>쿠팡·네이버 공통</small></div><a href="/admin/trends#summary">리포트 요약</a><a href="/admin/trends#period">기간별 순위 변화</a><a href="/admin/trends#surge">급상승 키워드 목록</a><a href="/admin/trends#evcurve">행사 선행 곡선</a><a href="/admin/trends#rcard">행사별 리포트카드</a><a href="/admin/trends#next4w">다음 4주 예보</a><a href="/admin/trends#tshift">트렌드 변화(가설)</a><a href="/admin/trends#backtest">예측 백테스트</a>
+    <div class="grp" id="grp-naver">네이버 <small>블로그</small></div><a href="/admin/trends#blog" id="nav-blog">블로그 초안</a><a href="/admin/trends#requests" id="nav-req">발급 요청</a><a href="/admin/trends#bc" id="nav-bc">브랜드커넥트 상품 찾기</a><a href="/admin/trends#links" id="nav-links">등록된 링크</a>
+    <div class="grp">쿠팡 <small>사이트 글</small></div><a href="/admin/trend-posts">글 검토 대기열</a></nav>
+  <div class="railnote">네이버 데이터랩 검색량이 평소보다 크게 늘어난 식품을 찾고, 블로그·식품 순위·구글 트렌드가 함께 움직였는지 확인해요.
+  데이터랩은 전날까지의 일별 지수라 하루 1회 갱신해요. 검색이 사람인지 매크로인지는 판별할 수 없어요.</div>
+  <form method="post" action="/admin/logout"><button class="logout">로그아웃</button></form>
+</aside>
+<main>
+<nav class="subtabs" aria-label="트렌드 작업 화면"><a href="/admin/trends" data-k="report" aria-current="page">급상승 키워드</a><a href="/admin/trend-posts" data-k="coupang">쿠팡 <small>사이트 글</small></a><a href="/admin/trends#naver" data-k="naver">네이버 <small>블로그 초안·쇼핑커넥트</small></a></nav>
+  <section id="kw-head" aria-labelledby="kw-h">
+    <a class="back" id="back" href="/admin/trends">← 트렌드 탐색으로</a>
+    <h2 id="kw-h">키워드 상세</h2>
+    <p class="lede">키워드 하나를 자세히 봐요 — 급상승 근거(데이터랩·블로그·구글·교차 확인)와 순위 전체 이력·시세를 한 곳에. 어느 표에서 눌러 들어와도 같은 화면이에요.</p>
+    <div class="kpis" id="kpis"></div>
+    <p class="dates" id="dates"></p>
+  </section>
+  <section id="kw-surge" aria-labelledby="kw-surge-h">
+    <h2 id="kw-surge-h">급상승 근거</h2>
+    <div id="surge-out"><p class="note">불러오는 중…</p></div>
+  </section>
+  <section id="kw-hist" aria-labelledby="kw-hist-h">
+    <h2 id="kw-hist-h">관심 이력 · 시세</h2>
+    <div id="hist-out"><p class="note">불러오는 중…</p></div>
+  </section>
+</main>
+</div>
+<script src="/admin/static/trends_common.js"></script>
+<script>
+// 2026-12-02 화면 나누기 1단계 — 주소: kw · date(급상승 리포트 날짜) · start·end(조회 기간, end = 기준일)
+const Q=new URLSearchParams(location.search), KW=(Q.get("kw")||"").trim();
+const keep={start:Q.get("start")||"",end:Q.get("end")||""};
+{const r=document.referrer;let same=false;try{same=new URL(r).origin===location.origin&&new URL(r).pathname==="/admin/trends"}catch(e){}
+  $("#back").onclick=e=>{if(same&&history.length>1){e.preventDefault();history.back()}}}
+async function main(){
+  if(!KW){$("#kw-h").textContent="키워드 상세";$("#surge-out").innerHTML=$("#hist-out").innerHTML='<p class="note">주소에 키워드(kw)가 없어요. 트렌드 탐색 화면의 표에서 키워드를 눌러 주세요.</p>';return}
+  document.title=KW+" | 키워드 상세 | 관리자"; $("#kw-h").textContent=KW;
+  const q=new URLSearchParams({keyword:KW}); ["start","end","date"].forEach(k=>{if(Q.get(k))q.set(k,Q.get(k))});
+  let h; try{h=await api("/admin/api/trends/keyword?"+q.toString())}
+  catch(e){$("#surge-out").innerHTML=$("#hist-out").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
+  const sd=h.surge_detail, it=sd&&sd.item, last=(h.series||[]).length?h.series[h.series.length-1][0]:null;
+  const pr=h.price||{}, plast=pr.status==="ok"&&pr.series.length?pr.series[pr.series.length-1][0]:null;
+  $("#kpis").innerHTML=[["기준일",esc(h.end||"최신")],["조회 기간",h.period?`${esc(h.period.start)} ~ ${esc(h.period.end)}`:"전체"],
+    ["500위 안",`${h.days_listed}일`],["최고 순위",h.best?`${h.best.rank}위 <small>${esc(h.best.date)}</small>`:"—"],
+    ["급상승 목록에 든 날",`${(h.surge_days||[]).length}일`],["쇼핑 링크",h.has_link==null?"모름":h.has_link?"있음":"없음"]]
+    .map(([k,v])=>`<div class="kpi"><span>${k}</span><b>${v}</b></div>`).join("");
+  $("#dates").innerHTML=`자료별 마지막 날짜 — 식품 순위 ${esc(last||"없음")} · 급상승 리포트 ${esc(sd?sd.date:"없음")}${sd&&sd.data_until?` (데이터랩 ${esc(sd.data_until)}까지)`:""} · 시세 ${esc(plast||"없음")}${h.source&&h.source.note?`<br><span style="color:#b42318">${esc(h.source.note)}</span>`:""}`;
+  // 급상승 근거
+  const days=(h.surge_days||[]).slice(-12).map(d=>{const on=sd&&sd.date===d.date;return `<a class="pill ${on?"p-err":"p-off"}" href="${esc(kwUrl(KW,{...keep,date:d.date,end:keep.end||""}))}" title="이 날 리포트로 보기">${esc(d.date.slice(5))} ${d.ratio_peak??""}배</a>`}).join(" ");
+  $("#surge-out").innerHTML=it?`<p><b>${esc(sd.date)} 리포트</b> · ${pill(SURGE_ST,it.status)} 평소의 ${it.ratio_recent}배 (최고 ${it.ratio_peak}배)${it.onset?` · 추정 시작 ${esc(it.onset)}`:""} <small class="note">추정 시작일은 나중에 되짚은 날짜, 리포트 날짜가 처음 감지한 날이에요.</small></p>
+      ${days?`<p class="chips"><span class="note">다른 날 리포트:</span> ${days}</p>`:""}${surgeDetailHtml(it)}`
+    :`<p class="note">${sd?`${esc(sd.date)} 급상승 리포트에는 이 키워드가 없어요.`:"이 키워드는 (기준일 이하) 급상승 목록에 든 날이 없어요."} 아래 순위 이력은 볼 수 있어요.</p>${days?`<p class="chips">${days}</p>`:""}`;
+  // 관심 이력 · 시세
+  const st=(h.stages||[]).map(s=>`<span class="pill ${s.stage==="정점"?"p-err":s.stage==="하락"?"p-off":"p-ok"}">${esc(s.stage)} ${esc(s.date.slice(5))}${s.rank?` · ${s.rank}위`:""}</span>`).join(" ");
+  const comp=(h.companions||[]).map(c=>`<a class="pill ${c.related?"p-hold":"p-off"}" href="${esc(kwUrl(c.keyword,keep))}">${esc(c.keyword)}${c.change!=null?` ${c.change>0?"+":""}${c.change}`:""}</a>`).join(" ");
+  $("#hist-out").innerHTML=`${(h.series||[]).length?rankChart(h.series,h.surge_days):'<p class="note">순위 자료가 없어요.</p>'}
+    ${(h.series||[]).length?priceChart(h.series,h.price):""}
+    <p><b>흐름 단계</b> ${st||'<span class="note">자료가 짧아 단계를 나누지 못했어요.</span>'} <small class="note">주 단위 평균 순위로 나눈 규칙 기반 표시예요.</small></p>
+    <p><b>같은 기간 함께 움직인 키워드</b> ${comp||`<span class="note">${h.period?"없음":"조회 기간이 있을 때만 계산해요 (기간 표에서 들어오면 보여요)."}</span>`}</p>`;
+}
+main();
+</script>
+</body>
+</html>

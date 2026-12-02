@@ -225,13 +225,22 @@ def event_report(event: str, rank_dir: str | Path, years: list[int], *, rows: li
         })
     order = {"반복": 0, "후보": 1, "씨앗": 2}
     out_rows.sort(key=lambda r: (order[r["grade"]], r["best_rank"] if r["best_rank"] is not None else 999, -(r["lead_days"] or 0)))
+    # 2026-12-01 사용자: '대방어'를 씨앗으로 넣었는데 안 보였다 — 씨앗은 맨 뒤라 반복·후보가 limit(60)을 채우면 잘렸다.
+    # 사람이 직접 적은 키워드는 등급과 상관없이 맨 위에 보이고, 순위 자료에 한 번도 없으면 그 사실을 따로 알린다.
+    seed_set = [s for s in dict.fromkeys(seeds or []) if s]
+    picked = {r["keyword"]: r for r in out_rows}
+    has_rank = {s for s in seed_set if s in picked and picked[s]["best_rank"] is not None}
+    seed_rows = [dict(picked[s], seeded=True) for s in seed_set if s in has_rank]
+    seeds_missing = [{"keyword": s, "why": "분석한 해의 행사 전후(−35…+14) 식품 순위 500위 안에 한 번도 없어요"}
+                     for s in seed_set if s not in has_rank]
+    rest = [r for r in out_rows if r["keyword"] not in seed_set]
     return {"event": event, "group": GROUPS.get(event),
             "years": {y: {k: v for k, v in i.items() if k != "window"} for y, i in per_year.items()},
             "skipped": skipped, "as_of": as_of.isoformat() if as_of else None, "rel_range": [REL_FROM, REL_TO],
             "rules": {"base": [BASE_FROM, BASE_TO], "enter_from": ENTER_FROM, "exit_after": [EXIT_AFTER_FROM, EXIT_AFTER_TO],
                       "band": TOP_BAND, "peak_band": PEAK_BAND, "min_obs": [BASE_MIN_OBS, ENTER_MIN_OBS, EXIT_MIN_OBS],
                       "min_years_repeat": MIN_YEARS_REPEAT, "band_share_max": round(BAND_SHARE_MAX, 3)},
-            "keywords": out_rows[:limit], "total": len(out_rows)}
+            "keywords": seed_rows + rest[:limit], "total": len(out_rows), "seeds_missing": seeds_missing}
 
 
 def forecast_from_report(report: dict, target_start: dt.date) -> list[dict]:

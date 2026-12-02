@@ -9,6 +9,7 @@
   uv run python scripts/backfill_kamis_history.py --start 2024-01-01      # 이어받기(이미 받은 날은 건너뜀) → history.csv 재생성
   uv run python scripts/backfill_kamis_history.py --build                 # 받아 둔 원본으로 history.csv 만 다시 만들기
   uv run python scripts/backfill_kamis_history.py --check                 # 품목별 관측일 수 · 빠진 평일
+  uv run python scripts/backfill_kamis_history.py --cls 02 --start 2024-01-01   # 도매(2026-12-02) → history_wholesale.csv
 
 원본은 data/kamis/history/raw/{cls}_{country}/{category}_{YYYY-MM-DD}.json 에 그대로 둔다 (재처리용).
 country 1101 = 서울 (KAMIS 지역 코드). 비우면 KAMIS 가 전체(평균)로 응답하는지 확인되지 않아 기본은 서울.
@@ -46,6 +47,11 @@ API_URL = "https://www.kamis.or.kr/service/price/xml.do"
 CATEGORIES = {"100": "식량작물", "200": "채소류", "300": "특용작물", "400": "과일류", "500": "축산물", "600": "수산물"}
 RAW = ROOT / "data" / "kamis" / "history" / "raw"
 OUT = ROOT / "data" / "kamis" / "history.csv"
+OUT_WHOLESALE = ROOT / "data" / "kamis" / "history_wholesale.csv"   # 2026-12-02 도매(--cls 02)는 따로 — 소매 파일을 덮지 않게
+
+
+def out_path(cls: str) -> Path:
+    return OUT_WHOLESALE if cls == "02" else OUT
 FIELDS = ["date", "cls", "country", "category", "item_code", "item_name", "kind_code", "kind_name",
           "rank_code", "rank", "unit", "price"]
 
@@ -125,15 +131,17 @@ def build(cls: str, country: str) -> int:
         except json.JSONDecodeError:
             print(f"깨진 원본 건너뜀: {p}")
     rows.sort(key=lambda r: (r["date"], r["category"], r["item_code"], r["kind_code"], r["rank_code"]))
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    with open(OUT, "w", encoding="utf-8-sig", newline="") as fh:
+    out = out_path(cls)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "w", encoding="utf-8-sig", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=FIELDS)
         w.writeheader()
         w.writerows(rows)
     return len(rows)
 
 
-def check() -> int:
+def check(cls: str = "01") -> int:
+    OUT = out_path(cls)  # noqa: N806
     if not OUT.exists():
         print("history.csv 가 없어요 — 먼저 백필을 돌리세요.")
         return 1
@@ -183,7 +191,7 @@ def main() -> int:
     a = ap.parse_args()
 
     if a.check:
-        return check()
+        return check(a.cls)
     if a.strip_saved:
         n = 0
         for f in RAW.rglob("*.json"):
@@ -194,7 +202,7 @@ def main() -> int:
         print(f"인증키를 지운 원본 {n}개")
         return 0
     if a.build:
-        print(f"history.csv 행 {build(a.cls, a.country)}개")
+        print(f"{out_path(a.cls).name} 행 {build(a.cls, a.country)}개")
         return 0
 
     key, cid = (os.getenv("KAMIS_API_KEY") or "").strip(), (os.getenv("KAMIS_CERT_ID") or "").strip()
@@ -257,7 +265,7 @@ def main() -> int:
             print(f"  {i}/{len(todo)} … {day}", flush=True)
         time.sleep(a.sleep)
     print(f"받음 {done} · 실패 {fail}")
-    print(f"history.csv 행 {build(a.cls, a.country)}개")
+    print(f"{out_path(a.cls).name} 행 {build(a.cls, a.country)}개")
     if fail:
         print("실패한 날은 다시 실행하면 이어받아요.")
     return 0
