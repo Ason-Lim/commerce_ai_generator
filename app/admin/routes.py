@@ -103,14 +103,40 @@ _TREND_JOB: dict = {"running": False, "error": None, "finished": None}
 _TREND_LOCK = _threading.Lock()
 
 
-@router.get("/admin/trends")
-def admin_trends(request: Request):
+# 2026-12-02 화면 나누기 2단계 — 한 HTML(trends.html)을 주소별 네 화면으로. 화면은 <body data-view> 로 자기 칸만 보이고 자기 자료만 읽는다.
+def _trends_view(request: Request, view: str):
+    def with_view(html: str) -> str:
+        return html.replace('<body data-view="explore">', f'<body data-view="{view}">', 1)
+
     if not request_ok(request) and guest_trends_on():      # read-only guest view (ADMIN_GUEST_TRENDS=1)
         from app.admin import admin_nav
 
-        return HTMLResponse(admin_nav.apply((WEB / "trends.html").read_text(encoding="utf-8"), "/admin/trends"),
+        return HTMLResponse(with_view(admin_nav.apply((WEB / "trends.html").read_text(encoding="utf-8"), "/admin/trends")),
                             headers={"Cache-Control": "no-store"})
-    return _page(request, WEB / "trends.html")
+    res = _page(request, WEB / "trends.html")
+    if isinstance(res, HTMLResponse):
+        return HTMLResponse(with_view(res.body.decode("utf-8")), headers={"Cache-Control": "no-store"})
+    return res
+
+
+@router.get("/admin/trends")
+def admin_trends(request: Request):
+    return _trends_view(request, "explore")
+
+
+@router.get("/admin/trends/forecast")
+def admin_trends_forecast(request: Request):
+    return _trends_view(request, "forecast")
+
+
+@router.get("/admin/trends/prices")
+def admin_trends_prices(request: Request):
+    return _trends_view(request, "prices")
+
+
+@router.get("/admin/trends/content")
+def admin_trends_content(request: Request):
+    return _trends_view(request, "content")
 
 
 # 2026-12-02 화면 나누기 1단계 — 키워드 상세 화면 (예전 '비교 분석'과 '키워드 관심 이력'을 합침, 모든 표의 키워드 클릭이 여기로)

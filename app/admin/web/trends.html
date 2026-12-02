@@ -7,21 +7,23 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
 <link rel="stylesheet" href="/admin/static/trends_common.css">
 </head>
-<body>
+<body data-view="explore">
 <div class="app">
 <aside>
   <h1>관리자</h1><div class="sub">AI 식품 추천 · 내부 전용</div>
   <nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends" aria-current="page">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs">CS</a><a href="/admin/seller">셀러</a><a href="/admin/b2b">B2B</a></nav>
   <nav aria-label="트렌드 메뉴">
-    <div class="grp">급상승 키워드 <small>쿠팡·네이버 공통</small></div><a href="#summary">리포트 요약</a><a href="#period">기간별 순위 변화</a><a href="#surge">급상승 키워드 목록</a><a href="#evcurve">행사 선행 곡선</a><a href="#rcard">행사별 리포트카드</a><a href="#next4w">다음 4주 예보</a><a href="#tshift">트렌드 변화(가설)</a><a href="#backtest">예측 백테스트</a>
-    <div class="grp" id="grp-naver">네이버 <small>블로그</small></div><a href="#blog" id="nav-blog">블로그 초안</a><a href="#requests" id="nav-req">발급 요청</a><a href="#bc" id="nav-bc">브랜드커넥트 상품 찾기</a><a href="#links" id="nav-links">등록된 링크</a>
+    <div class="grp">탐색</div><a href="/admin/trends#summary">리포트 요약</a><a href="/admin/trends#period">기간별 순위 변화</a><a href="/admin/trends#surge">급상승 키워드 목록</a>
+    <div class="grp">예보·검증</div><a href="/admin/trends/forecast#next4w">다음 4주 예보</a><a href="/admin/trends/forecast#evcurve">행사 선행 곡선</a><a href="/admin/trends/forecast#rcard">행사별 리포트카드</a><a href="/admin/trends/forecast#tshift">트렌드 변화(가설)</a><a href="/admin/trends/forecast#askai">AI에게 묻기</a><a href="/admin/trends/forecast#backtest">예측 백테스트</a>
+    <div class="grp">시세</div><a href="/admin/trends/prices#pricefc">가격 전망·매수 시점</a>
+    <div class="grp" id="grp-naver">콘텐츠·링크 <small>네이버 블로그</small></div><a href="/admin/trends/content#blog" id="nav-blog">블로그 초안</a><a href="/admin/trends/content#requests" id="nav-req">발급 요청</a><a href="/admin/trends/content#bc" id="nav-bc">브랜드커넥트 상품 찾기</a><a href="/admin/trends/content#links" id="nav-links">등록된 링크</a>
     <div class="grp">쿠팡 <small>사이트 글</small></div><a href="/admin/trend-posts">글 검토 대기열</a></nav>
   <div class="railnote">네이버 데이터랩 검색량이 평소보다 크게 늘어난 식품을 찾고, 블로그·식품 순위·구글 트렌드가 함께 움직였는지 확인해요.
   데이터랩은 전날까지의 일별 지수라 하루 1회 갱신해요. 검색이 사람인지 매크로인지는 판별할 수 없어요.</div>
   <form method="post" action="/admin/logout"><button class="logout">로그아웃</button></form>
 </aside>
 <main>
-<nav class="subtabs" aria-label="트렌드 작업 화면"><a href="/admin/trends" data-k="report">급상승 키워드</a><a href="/admin/trend-posts" data-k="coupang">쿠팡 <small>사이트 글</small></a><a href="/admin/trends#naver" data-k="naver">네이버 <small>블로그 초안·쇼핑커넥트</small></a></nav>
+<nav class="subtabs" aria-label="트렌드 작업 화면"><a href="/admin/trends" data-k="explore">탐색</a><a href="/admin/trends/forecast" data-k="forecast">예보·검증</a><a href="/admin/trends/prices" data-k="prices">시세</a><a href="/admin/trends/content" data-k="content">콘텐츠·링크 <small>네이버 블로그</small></a><a href="/admin/trend-posts" data-k="coupang">쿠팡 <small>사이트 글</small></a></nav>
 
   <section id="summary" aria-labelledby="sum-h">
     <h2 id="sum-h">검색량 급상승 키워드 조회하기</h2>
@@ -235,15 +237,22 @@
 </div>
 <script src="/admin/static/trends_common.js"></script>
 <script>
-(function(){const NAVER=["#naver","#blog","#requests","#bc","#links"];
-  const mark=()=>{const k=NAVER.includes(location.hash)?"naver":"report";document.body.dataset.view=k;
-    document.querySelectorAll(".subtabs a").forEach(a=>{if(a.dataset.k===k)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
-    if(location.hash==="#naver"||(!location.hash&&k==="report"))window.scrollTo(0,0);
-    else{const t=document.querySelector(location.hash);if(t)t.scrollIntoView()}
-    if(k==="naver"&&window.pickHint)window.pickHint()};
-  mark();window.addEventListener("hashchange",mark);
-  document.querySelectorAll('.subtabs a[href^="/admin/trends#"]').forEach(a=>a.addEventListener("click",e=>{if(location.pathname==="/admin/trends"){e.preventDefault();location.hash=a.getAttribute("href").split("#")[1]}}));
-  document.querySelectorAll('.subtabs a[href="/admin/trends"]').forEach(a=>a.addEventListener("click",e=>{if(location.pathname==="/admin/trends"){e.preventDefault();history.pushState(null,"","/admin/trends");mark()}}));})();
+// ── 화면 나누기 2단계 (2026-12-02): 주소별 네 화면 — 서버가 <body data-view> 를 넣는다 ─────────────
+const VIEW=document.body.dataset.view||"explore";
+const VIEW_OF={"#naver":"content","#blog":"content","#requests":"content","#bc":"content","#links":"content",
+  "#evcurve":"forecast","#rcard":"forecast","#next4w":"forecast","#tshift":"forecast","#askai":"forecast","#backtest":"forecast","#pricefc":"prices"};
+const VIEW_PATH={explore:"/admin/trends",forecast:"/admin/trends/forecast",prices:"/admin/trends/prices",content:"/admin/trends/content"};
+// 예전 주소(트렌드 화면의 #blog · #naver 같은 칸 주소, ?bc=…)로 들어오면 새 화면으로 옮긴다 — 옮기는 동안은 아무 자료도 읽지 않음
+const MOVE_TO=(()=>{const w=VIEW_OF[location.hash]||(new URLSearchParams(location.search).get("bc")?"content":null);return w&&w!==VIEW?w:null})();
+const ON=v=>!MOVE_TO&&VIEW===v;
+(function(){
+  if(MOVE_TO){location.replace(VIEW_PATH[MOVE_TO]+location.search+(location.hash==="#naver"?"":location.hash));return}
+  document.querySelectorAll(".subtabs a").forEach(a=>{if(a.dataset.k===VIEW)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
+  // 같은 화면 안 칸 이동은 새로 읽지 않고 스크롤만 (주소의 기간·날짜 유지)
+  document.querySelectorAll('aside nav a[href^="/admin/trends"]').forEach(a=>a.addEventListener("click",e=>{const u=new URL(a.href);
+    if(u.pathname===location.pathname&&u.hash){const t=document.querySelector(u.hash);if(t){e.preventDefault();history.replaceState(null,"",location.pathname+location.search+u.hash);t.scrollIntoView()}}}));
+  if(location.hash){const t=document.querySelector(location.hash);if(t)setTimeout(()=>t.scrollIntoView(),0)}
+})();
 
 function rankText(r){return r&&r.status==="ok"?`${r.first.rank}→${r.last.rank}위<small>${esc(r.first.date.slice(5))}→${esc(r.last.date.slice(5))}</small>`:"순위 밖"}
 function blogText(b){if(!b||b.status!=="ok")return b&&b.status==="none"?"글 없음":"—";
@@ -272,8 +281,8 @@ async function load(date){
   const d=await api("/admin/api/trends"+(date?`?date=${encodeURIComponent(date)}`:""));
   REPORT=d.report; $("#date").innerHTML=d.dates.slice().reverse().map(x=>`<option ${REPORT&&REPORT.generated_at.startsWith(x)?"selected":""}>${esc(x)}</option>`).join("")||"<option>리포트 없음</option>";
   reqTrendsLabel();
-  job(d.job); render(); if(d.guest) guest(); else {loadLinks().catch(()=>{});loadSaved().catch(()=>{});}
-  if(!d.guest) loadReq().catch(e=>{$("#req-rows").innerHTML=`<tr><td colspan="6"><div class="err">${esc(e.message)}</div></td></tr>`});
+  job(d.job); render(); if(d.guest) guest(); else if(ON("content")) {loadLinks().catch(()=>{});loadSaved().catch(()=>{});}
+  if(!d.guest&&ON("content")) loadReq().catch(e=>{$("#req-rows").innerHTML=`<tr><td colspan="6"><div class="err">${esc(e.message)}</div></td></tr>`});
 }
 // 쇼핑커넥트 발급 요청 (2026-11-02) — 관리자만
 const kst=iso=>{const t=Date.parse(iso||"");if(isNaN(t))return "";const d=new Date(t+9*3600e3).toISOString();return d.slice(0,10)+" "+d.slice(11,16)};
@@ -298,7 +307,7 @@ $("#req-trends").onclick=async()=>{try{const d=await api("/admin/api/connect/que
   $("#req-note").textContent=d.queued.length?`올림: ${d.queued.join(", ")}`:"새로 올릴 키워드가 없어요 (이미 등록됐거나 주류·반짝 키워드).";
   $("#req-status").value="open";loadReq()}catch(e){$("#req-note").textContent=e.message}};
 // 둘러보기 모드 (토큰 없이 읽기 전용): 실행·초안·다른 관리자 탭은 숨김
-function guest(){["#run",".logout","#blog","#saved-drafts","#requests","#nav-req","#bc","#nav-bc","#links","#nav-links","#grp-naver",'.subtabs a[data-k="naver"]','nav[aria-label="관리자 탭"]','a[href="#blog"]'].forEach(s=>{const e=$(s);if(e)e.style.display="none"});
+function guest(){["#run",".logout","#blog","#saved-drafts","#requests","#nav-req","#bc","#nav-bc","#links","#nav-links","#grp-naver",'.subtabs a[data-k="content"]','nav[aria-label="관리자 탭"]'].forEach(s=>{const e=$(s);if(e)e.style.display="none"});
   const n=$(".railnote");if(n&&!$("#gnote"))n.insertAdjacentHTML("beforebegin",'<div class="railnote" id="gnote"><b>둘러보기 모드</b> — 읽기 전용이에요. 리포트 실행과 블로그 초안은 관리자만 할 수 있어요.</div>')}
 function job(j){$("#job").textContent=j.running?"만드는 중… (1~3분)":j.error?"실패: "+j.error:j.finished?`마지막 실행 ${j.finished}`:"";$("#run").disabled=!!j.running}
 $("#date").onchange=e=>{load(e.target.value);reqTrendsLabel()};
@@ -642,7 +651,7 @@ function pollBc(){clearTimeout(BC_POLL);BC_POLL=setTimeout(async()=>{let s;try{s
   if(s.running)pollBc();else{await loadBcKws().catch(()=>{});const e2=$("#bc-cnote")||$("#bc-note");if(e2)e2.textContent="끝 — "+msg+(bad.some(x=>/로그인/.test(x.message))?" — 식품 모니터링 브라우저에서 브랜드커넥트에 다시 로그인해 주세요.":"")}},4000)}
 $("#bc-cat").onchange=bcCatChanged;
 {let c=null;try{c=localStorage.getItem("bc_cat")}catch(e){}const q0=new URLSearchParams(location.search).get("bc_cat");c=q0||c;if(c&&BC_HINT[c])$("#bc-cat").value=c;bcCatChanged()}
-{const q=new URLSearchParams(location.search).get("bc");if(q){$("#bc-kw").value=q;$("#bc-go").click();setTimeout(()=>$("#bc").scrollIntoView(),300)}}
+{const q=new URLSearchParams(location.search).get("bc");if(q&&ON("content")){$("#bc-kw").value=q;$("#bc-go").click();setTimeout(()=>$("#bc").scrollIntoView(),300)}}
 // ── 기간별 순위 변화 · 키워드 관심 이력 (2026-11-19) ─────────────────────────────────────────
 let PERIOD=null, PPRESET="1m";
 const DIR={up:["오름","p-ok"],down:["내림","p-err"],flat:["보합","p-off"],short:["자료 짧음","p-off"]};
@@ -800,7 +809,7 @@ async function loadPrice(item,withCoupang,withUcp){
     const cpb=$("#pf-cp"); if(cpb) cpb.onclick=()=>loadPrice(item,true,false); const ub=$("#pf-ucp"); if(ub) ub.onclick=()=>loadPrice(item,true,true);
   }catch(e){box.innerHTML=`<div class="err">${esc(e.message)}</div>`}}
 $("#pf-go").onclick=loadPrices;
-loadPrices().catch(()=>{});
+if(ON("prices"))loadPrices().catch(()=>{});
 // ── 상세 화면으로 갔다 돌아와도 그대로 (2026-12-02 화면 나누기 1단계) ─────────────────────
 // 주소에 리포트 날짜(date)·기간(p 또는 ps·pe)·행사(ev·evasof·evseeds)를 남기고, 스크롤은 이 탭의 sessionStorage 에.
 const SCROLL_KEY=()=>"trends:scroll:"+location.search;
@@ -816,11 +825,11 @@ const INIT=new URLSearchParams(location.search);
   if(!p&&ps&&pe){PPRESET=null;$("#p-start").value=ps;$("#p-end").value=pe;document.querySelectorAll("#period-ctl [data-preset]").forEach(x=>x.classList.remove("primary"))}
   else if(p){PPRESET=p;document.querySelectorAll("#period-ctl [data-preset]").forEach(x=>x.classList.toggle("primary",x.dataset.preset===p))}
   if(INIT.get("evasof"))$("#ev-asof").value=INIT.get("evasof"); if(INIT.get("evseeds"))$("#ev-seeds").value=INIT.get("evseeds");}
-Promise.allSettled([
-  loadEvents().then(()=>{const ev=INIT.get("ev");if(ev&&[...$("#ev-sel").options].some(o=>o.value===ev)){$("#ev-sel").value=ev;return loadEvent(false)}}),
-  loadPeriod(periodQuery()),
-  load(INIT.get("date")||undefined).catch(e=>{$("#rows").innerHTML=`<tr><td colspan="10"><div class="err">${esc(e.message)}</div></td></tr>`}),
-]).then(()=>{let y=null;try{y=sessionStorage.getItem(SCROLL_KEY())}catch(e){}if(y!=null&&!location.hash)window.scrollTo(0,+y)});
+Promise.allSettled([   // 화면마다 자기 칸 자료만 — 콘텐츠 화면도 급상승 리포트를 읽는다 (블로그 초안 키워드 고르기가 씀)
+  ON("forecast")&&loadEvents().then(()=>{const ev=INIT.get("ev");if(ev&&[...$("#ev-sel").options].some(o=>o.value===ev)){$("#ev-sel").value=ev;return loadEvent(false)}}),
+  ON("explore")&&loadPeriod(periodQuery()),
+  (ON("explore")||ON("content"))&&load(INIT.get("date")||undefined).catch(e=>{$("#rows").innerHTML=`<tr><td colspan="10"><div class="err">${esc(e.message)}</div></td></tr>`}),
+].filter(Boolean)).then(()=>{let y=null;try{y=sessionStorage.getItem(SCROLL_KEY())}catch(e){}if(y!=null&&!location.hash)window.scrollTo(0,+y)});
 
 // ── 예측 백테스트 (2026-11-24) ─────────────────────────
 const BTN={recent:"최근 유지",last_year:"전년 같은 주",last_year_lunar:"전년 기준(설·추석 맞춤) ★비교 기준",event_rel:"행사 상대일",explorer:"탐색기",explorer_repeat:"탐색기(반복만)"};
@@ -886,7 +895,7 @@ async function loadLedger(){const box=$("#lg-box");if(!box)return;
     if(d.next_save)$("#lg-save").title=`예보는 7일 간격으로 적어요 — 다음 기준일 ${d.next_save} 부터 (매주 화요일 자동 저장을 켜면 월요일 기준으로 적혀요)`;
   }catch(e){box.innerHTML=`<p class="note">${esc(e.message)}</p>`}}
 if($("#lg-save")){$("#lg-save").onclick=async()=>{$("#lg-msg").textContent="저장 중…";try{const r=await api("/admin/api/trends/forecast/ledger/save",{method:"POST"});
-  $("#lg-msg").textContent=r.status==="saved"?`${r.as_of} 예보를 적었어요`:r.status==="exists"?`${r.as_of} 예보는 이미 있어요(고치지 않음)`:r.status==="too_soon"?`${r.near} 예보를 적은 지 7일이 안 됐어요 — 다음은 기준일 ${r.next} 부터 (하루 차이 예보는 거의 같아 성적을 부풀려요)`:"기준일 순위 자료가 없어요";loadLedger()}catch(e){$("#lg-msg").textContent=e.message}};loadLedger().catch(()=>{})}
+  $("#lg-msg").textContent=r.status==="saved"?`${r.as_of} 예보를 적었어요`:r.status==="exists"?`${r.as_of} 예보는 이미 있어요(고치지 않음)`:r.status==="too_soon"?`${r.near} 예보를 적은 지 7일이 안 됐어요 — 다음은 기준일 ${r.next} 부터 (하루 차이 예보는 거의 같아 성적을 부풀려요)`:"기준일 순위 자료가 없어요";loadLedger()}catch(e){$("#lg-msg").textContent=e.message}};if(ON("forecast"))loadLedger().catch(()=>{})}
 async function loadTshift(){const box=$("#ts-box");if(!box)return;const q=new URLSearchParams();if($("#ts-asof").value)q.set("as_of",$("#ts-asof").value);
   box.innerHTML=`<p class="note">계산 중…</p>`;
   try{const d=await api("/admin/api/trends/forecast/trend-shift?"+q.toString());const pc=v=>v==null?"—":(v*100).toFixed(1)+"%";
@@ -902,7 +911,7 @@ async function loadTshift(){const box=$("#ts-box");if(!box)return;const q=new UR
       <div style="flex:1;min-width:260px"><h3>과거 400일 Top500 관측 이력 없음 <small class="note">${d.no_history==null?"판정 안 함":d.no_history+"개"} · 올해 순위 순</small></h3><div class="scroll"><table><thead><tr><th>키워드</th><th>최고</th><th>처음 100위 안</th></tr></thead><tbody>${nh}</tbody></table></div></div></div>
       <p class="note">${esc(d.note)}</p>`;
   }catch(e){box.innerHTML=`<p class="note">${esc(e.message)}</p>`}}
-if($("#ts-go")){$("#ts-go").onclick=loadTshift;loadTshift().catch(()=>{})}
+if($("#ts-go")){$("#ts-go").onclick=loadTshift;if(ON("forecast"))loadTshift().catch(()=>{})}
 async function loadKn(){if(!$("#kn-msg"))return;try{const d=await api("/admin/api/trends/forecast/knowledge");
   $("#kn-msg").textContent=(d.built_at?`최신 묶음 ${d.built_at} (${d.chars.toLocaleString()}자)`:"아직 묶음이 없어요 — 먼저 만들어 주세요")+(d.dataset.length?` · 데이터셋 ${d.dataset.map(x=>x.name+" "+x.rows+"줄").join(", ")}`:"")
   +(d.backtests&&d.backtests.length?` · 백테스트 ${d.backtests.map(b=>b[0].replace("backtest_","").replace(".json","")+"("+b[2]+"일, "+(b[1]||"").slice(5,16).replace("T"," ")+")").join(", ")}`:" · 묶음에 든 백테스트 없음")
@@ -927,7 +936,7 @@ if($("#ask-go")){
   $("#ask-go").onclick=async()=>{const q=$("#ask-q").value.trim();if(q.length<2)return;$("#ask-ans").innerHTML='<p class="note">답을 기다리는 중…</p>';
     try{const x=await api("/admin/api/trends/forecast/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q,provider:$("#ask-p").value})});$("#ask-ans").innerHTML=askRow(x);
       $("#ask-ans").querySelectorAll("button[data-r]").forEach(b=>b.remove());loadAskLog()}catch(e){$("#ask-ans").innerHTML=`<p class="note">${esc(e.message)}</p>`}};
-  loadKn();loadAskLog()}
+  if(ON("forecast")){loadKn();loadAskLog()}}
 async function loadRcard(withYear){const box=$("#rc-box");const ev=$("#rc-ev").value;if(!ev)return;const q=new URLSearchParams({event:ev});if(withYear&&$("#rc-yr").value)q.set("year",$("#rc-yr").value);
   box.innerHTML='<p class="note">계산 중…</p>';
   try{const d=await api("/admin/api/trends/forecast/report-card?"+q.toString());const pc=v=>v==null?"—":(v*100).toFixed(0)+"%";
@@ -946,8 +955,8 @@ async function initRcard(){if(!$("#rc-ev"))return;try{const d=await api("/admin/
   $("#rc-ev").innerHTML=d.events.filter(e=>e.type!=="solar_term").map(e=>`<option value="${esc(e.event)}">${esc(e.event)}</option>`).join("");
   $("#rc-ev").value=d.events.some(e=>e.event==="추석")?"추석":$("#rc-ev").value;$("#rc-ev").onchange=()=>loadRcard(false);$("#rc-go").onclick=()=>loadRcard(true);
   await loadRcard(false);}catch(e){$("#rc-msg").textContent=e.message}}
-initRcard();
-if($("#nw-go")){$("#nw-go").onclick=()=>loadNext4w(false);$("#nw-cp").onclick=()=>loadNext4w(true);loadNext4w(false).catch(()=>{})}
+if(ON("forecast"))initRcard();
+if($("#nw-go")){$("#nw-go").onclick=()=>loadNext4w(false);$("#nw-cp").onclick=()=>loadNext4w(true);if(ON("forecast"))loadNext4w(false).catch(()=>{})}
 </script>
 </body>
 </html>

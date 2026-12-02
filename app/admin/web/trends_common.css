@@ -56,8 +56,11 @@ kbd{display:inline-block;padding:0 5px;border:1px solid var(--line);border-botto
 .subtabs a small{font-weight:400;opacity:.75;margin-left:4px}
 aside .grp{margin:14px 0 4px;padding:0 10px;font-size:11.5px;font-weight:700;letter-spacing:.02em;color:#7f93a8}
 aside .grp small{font-weight:400;margin-left:4px}
-/* 2026-11-19 화면 정리: 급상승 키워드(공통, 예전 이름 급상승 리포트) = 요약·급상승 키워드 목록·비교 분석 / 네이버 = 블로그 초안·발급 요청·상품 찾기·등록된 링크 */
-body[data-view=report] #blog,body[data-view=report] #requests,body[data-view=report] #bc,body[data-view=report] #links{display:none}
-/* 네이버 탭에는 네이버 작업 칸만 — 새로 붙는 리포트 칸(행사 선행 곡선·가격 전망 등)은 자동으로 '급상승 키워드' 탭에만 보인다 (2026-11-20) */
-body[data-view=naver] main>section:not(#blog):not(#requests):not(#bc):not(#links){display:none}
+/* 2026-12-02 화면 나누기 2단계: 한 HTML(trends.html)을 주소별 네 화면으로 — 서버가 <body data-view> 를 넣는다.
+   화면마다 자기 칸만 보인다. 새 칸은 id 를 아래 목록에 넣어야 보인다 (안 넣으면 어느 화면에도 안 보임 → 테스트가 잡음). */
+body[data-view=explore] main>section:not(#summary):not(#period):not(#surge){display:none}
+body[data-view=forecast] main>section:not(#evcurve):not(#rcard):not(#next4w):not(#tshift):not(#askai):not(#backtest){display:none}
+body[data-view=prices] main>section:not(#pricefc){display:none}
+body[data-view=content] main>section:not(#blog):not(#requests):not(#bc):not(#links){display:none}
+body[data-view=forecast] #next4w{order:-1}   /* 예보 화면 첫 칸 = 다음 4주 예보·예보 성적 */
 @media (max-width:760px){.subtabs{margin:-14px -12px 0;padding:10px 12px}}
