@@ -41,7 +41,8 @@ _HTML = re.compile(r"<\s*/?\s*[a-zA-Z!]|javascript:|on[a-z]+\s*=", re.I)
 
 
 def is_alcohol(text: str) -> bool:
-    t = re.sub(r"맛술|미림|술빵|술떡|요리술", "", text or "")
+    # 2026-12-02: 와인식초·맥주효모는 먹는 상품 (다음 4주 예보에서 와인식초가 주류로 막혀 쿠팡 '없음')
+    t = re.sub(r"맛술|미림|술빵|술떡|요리술|와인\s*식초|와인\s*비니거|와인\s*비네거|발사믹|맥주\s*효모", "", text or "")
     return bool(_ALCOHOL.search(t))
 
 

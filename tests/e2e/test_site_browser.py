@@ -195,6 +195,9 @@ def test_no_nameless_buttons_or_links(site, page):
     for path in ("/", "/#/hot", "/trends", f"/trends/{post.id}"):
         page.goto(base + path)
         page.wait_for_load_state("networkidle")
+        # 2026-12-02: 트렌드 글 출처가 접힌 '데이터 기준 및 안내'(<details>) 안으로 옮겨졌다 — 크롬은 닫힌 칸의 글자를
+        # 그리지 않아 innerText 가 비어 '이름 없는 링크'로 잡혔다. 접힌 칸을 모두 펼친 뒤 검사한다 (안의 링크도 검사됨).
+        page.evaluate("() => document.querySelectorAll('details').forEach(d => { d.open = true; })")
         nameless = page.evaluate(NAMELESS_JS)
         assert nameless == [], f"{path}: 이름 없는 버튼·링크 {nameless}"
 

@@ -103,14 +103,111 @@ _TREND_JOB: dict = {"running": False, "error": None, "finished": None}
 _TREND_LOCK = _threading.Lock()
 
 
-@router.get("/admin/trends")
-def admin_trends(request: Request):
+# 2026-12-02 화면 나누기 2단계 — 한 HTML(trends.html)을 주소별 네 화면으로. 화면은 <body data-view> 로 자기 칸만 보이고 자기 자료만 읽는다.
+def _trends_view(request: Request, view: str):
+    def with_view(html: str) -> str:
+        return html.replace('<body data-view="explore">', f'<body data-view="{view}">', 1)
+
     if not request_ok(request) and guest_trends_on():      # read-only guest view (ADMIN_GUEST_TRENDS=1)
         from app.admin import admin_nav
 
-        return HTMLResponse(admin_nav.apply((WEB / "trends.html").read_text(encoding="utf-8"), "/admin/trends"),
+        return HTMLResponse(with_view(admin_nav.apply((WEB / "trends.html").read_text(encoding="utf-8"), "/admin/trends")),
                             headers={"Cache-Control": "no-store"})
-    return _page(request, WEB / "trends.html")
+    res = _page(request, WEB / "trends.html")
+    if isinstance(res, HTMLResponse):
+        return HTMLResponse(with_view(res.body.decode("utf-8")), headers={"Cache-Control": "no-store"})
+    return res
+
+
+@router.get("/admin/trends")
+def admin_trends(request: Request):
+    return _trends_view(request, "explore")
+
+
+@router.get("/admin/trends/forecast")
+def admin_trends_forecast(request: Request):
+    return _trends_view(request, "forecast")
+
+
+@router.get("/admin/trends/prices")
+def admin_trends_prices(request: Request):
+    return _trends_view(request, "prices")
+
+
+@router.get("/admin/trends/content")
+def admin_trends_content(request: Request):
+    return _trends_view(request, "content")
+
+
+# 2026-12-02 화면 나누기 1단계 — 키워드 상세 화면 (예전 '비교 분석'과 '키워드 관심 이력'을 합침, 모든 표의 키워드 클릭이 여기로)
+@router.get("/admin/trends/keyword")
+def admin_trend_keyword(request: Request):
+    if not request_ok(request) and guest_trends_on():
+        from app.admin import admin_nav
+
+        return HTMLResponse(admin_nav.apply((WEB / "trend_keyword.html").read_text(encoding="utf-8"), "/admin/trends"),
+                            headers={"Cache-Control": "no-store"})
+    return _page(request, WEB / "trend_keyword.html")
+
+
+@router.get("/admin/trends/compare")
+def admin_trend_compare(request: Request):
+    """2026-12-02 화면 나누기 3단계 — 키워드 비교 (2~4개, 지표마다 따로)."""
+    if not request_ok(request) and guest_trends_on():
+        from app.admin import admin_nav
+
+        return HTMLResponse(admin_nav.apply((WEB / "trend_compare.html").read_text(encoding="utf-8"), "/admin/trends"),
+                            headers={"Cache-Control": "no-store"})
+    return _page(request, WEB / "trend_compare.html")
+
+
+def _compare_datalab():
+    """관리자만 — 데이터랩 키(NAVER_CLIENT_ID/SECRET)가 있으면 클라이언트, 없으면 None."""
+    import os
+
+    from app.services.trends.surge import ROOT, DataLab
+
+    source = dict(os.environ)
+    try:
+        from dotenv import dotenv_values
+
+        source = {**dotenv_values(ROOT / ".env"), **source}
+    except ImportError:
+        pass
+    cid, secret = (source.get("NAVER_CLIENT_ID") or "").strip(), (source.get("NAVER_CLIENT_SECRET") or "").strip()
+    return DataLab(cid, secret) if cid and secret else None
+
+
+@router.get("/admin/api/trends/compare")
+def trends_compare(request: Request, kw: str = Query(..., min_length=1, max_length=300),
+                   start: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                   end: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$")):
+    """키워드 2~4개 — 식품 순위(파일)와 데이터랩 검색 관심(한 요청으로 함께, 관리자만 · 6시간 재사용)."""
+    from app.services.trends import compare, period
+
+    admin = request_ok(request)
+    if not admin and not guest_trends_on():
+        raise HTTPException(401, "관리자 로그인이 필요해요")
+    kws = compare.parse_keywords(kw)
+    if len(kws) < 2:
+        raise HTTPException(400, "비교할 키워드를 2개 이상 넣어 주세요 (최대 4개)")
+    rank_dir, kind, surge_dir = _period_dirs()
+    out = compare.compare(kws, rank_dir, surge_dir=surge_dir, start=start, end=end,
+                          datalab=_compare_datalab() if admin else None)
+    out["source"] = {"kind": kind, "note": period.source_note(kind, rank_dir)}
+    return out
+
+
+TREND_STATIC = {"trends_common.css": "text/css; charset=utf-8", "trends_common.js": "text/javascript; charset=utf-8"}
+
+
+@router.get("/admin/static/{name}")
+def admin_static(name: str):
+    """트렌드 화면들이 같이 쓰는 CSS·JS (자료 없음 — 로그인 없이도 줌, 목록에 있는 이름만)."""
+    if name not in TREND_STATIC:
+        raise HTTPException(404, "없는 파일이에요")
+    return Response((WEB / name).read_text(encoding="utf-8"), media_type=TREND_STATIC[name],
+                    headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/admin/api/trends")
@@ -183,7 +280,8 @@ def trends_period(request: Request, preset: str | None = Query(None, pattern=r"^
 @router.get("/admin/api/trends/keyword")
 def trends_keyword(request: Request, keyword: str = Query(..., min_length=1, max_length=60),
                    start: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
-                   end: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$")):
+                   end: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                   date: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$")):
     """키워드 하나의 관심 이력 — 순위 전체 기간(누락·500위 밖 표시), 급상승 감지일, 종료일 이하 최근 급상승 파일의 60일 지수, 함께 움직인 키워드."""
     from app.services.trends import period
 
@@ -202,7 +300,27 @@ def trends_keyword(request: Request, keyword: str = Query(..., min_length=1, max
     has = _period_has_link()
     h["has_link"] = has(kw) if has else None
     h["source"] = {"kind": kind, "note": period.source_note(kind, rank_dir)}
+    # 2026-12-02 사용자: 신선식품은 도매가격과 함께 — 같은 날짜 축으로 그린다 (KAMIS 도매, 없으면 소매로 밝힘)
+    from app.services.trends.forecast import price_link
+
+    first = h["series"][0][0] if h.get("series") else None
+    h["price"] = price_link.price_series(kw, start=first, end=end)
+    # 2026-12-02 화면 나누기: 급상승 리포트의 근거(데이터랩 60일·블로그·구글·교차 확인·계기)도 함께 —
+    # date(리포트 날짜)가 오면 그 리포트, 없으면 종료일 이하 가장 최근에 이 키워드가 든 리포트. 기준일 뒤 리포트는 읽지 않는다.
+    h["surge_detail"] = _surge_detail(kw, date or (h.get("latest_surge") or {}).get("date"), end)
     return h
+
+
+def _surge_detail(kw: str, day: str | None, end: str | None) -> dict | None:
+    from app.services.trends import surge
+
+    if not day or (end and day > end):
+        return None
+    rep = surge.load(day)
+    it = next((x for x in (rep or {}).get("items") or [] if x.get("keyword") == kw), None)
+    if not it:
+        return {"date": day, "item": None}
+    return {"date": day, "data_until": rep.get("data_until"), "item": it}
 
 
 @router.get("/admin/api/trends/forecast/events")
@@ -253,13 +371,19 @@ def trends_forecast_next4w(request: Request, as_of: str | None = Query(None, pat
     day = date.fromisoformat(as_of) if as_of else date.today()
     out = nw.next_weeks(rank_dir, day, weeks=weeks, top_n=top_n)
     has = _period_has_link()
-    kws = list(dict.fromkeys(it["keyword"] for w in out["weeks"] for it in w["items"]))
-    cp = _coupang_links(kws) if coupang and kws else None
-    for w in out["weeks"]:
-        for it in w["items"]:
-            it["has_link"] = has(it["keyword"]) if has else None
-            it["coupang"] = None if cp is None else len(cp.get(it["keyword"]) or [])   # 쿠팡 파트너스 상품 후보 수
-    out["coupang_checked"] = cp is not None
+    # 2026-12-02: 탐색기에만 있는 키워드도 같은 칸(링크·상품)을 채운다
+    rows = [it for w in out["weeks"] for it in (w["items"] + (w.get("explorer_only") or []))]
+    kws = list(dict.fromkeys(it["keyword"] for it in rows))
+    pc = _product_check(kws) if coupang and kws else None
+    for it in rows:
+        it["has_link"] = has(it["keyword"]) if has else None
+        got = (pc or {}).get(it["keyword"]) or {}
+        it["coupang"] = None if pc is None else got.get("coupang", 0)       # 쿠팡 파트너스 식품 상품 수 (검색 상위 10개 안)
+        it["coupang_more"] = got.get("coupang_more", False)
+        it["coupang_excluded"] = got.get("excluded_nonfood", 0)             # 씨앗·원예 등 비식품이라 뺀 수
+        it["coupang_why"] = got.get("why")                                  # 주류처럼 아예 찾지 않은 이유
+        it["brandconnect"] = got.get("brandconnect")                       # 브랜드커넥트 후보 (수집 자료, 외부 호출 없음)
+    out["coupang_checked"] = pc is not None
     out["source"] = {"kind": kind, "note": period.source_note(kind, rank_dir)}
     return out
 
@@ -472,12 +596,34 @@ def trends_forecast_event(request: Request, event: str = Query(..., min_length=1
                    "forecast": ev.forecast_from_report(rep, nxt)} if nxt else None
     has = _period_has_link()
     cp = _coupang_links([r["keyword"] for r in rep["keywords"] if r["grade"] != "씨앗"]) if coupang else None
+    from app.services.trends.forecast import price_link   # 2026-12-02 행사 전 도매가 변화 (D-35…-29 대비 D-7…D0)
+
     for r in rep["keywords"]:
         r["has_link"] = has(r["keyword"]) if has else None            # 네이버 쇼핑커넥트 등록부
         r["coupang"] = None if cp is None else len(cp.get(r["keyword"]) or [])   # 쿠팡 파트너스 상품 후보 수
+        r["price"] = _event_price(price_link, r["keyword"], rep, nxt, today)
     rep["source"] = {"kind": kind, "note": period.source_note(kind, rank_dir)}
     rep["guest"] = not request_ok(request)
     return rep
+
+
+def _event_price(price_link, keyword: str, rep: dict, nxt, today) -> dict:
+    """행 하나의 도매가 — 해마다 행사 전 변화 %, 다가오는 행사는 기준 구간 대비 지금까지(기준일 이하)."""
+    ps = price_link.price_series(keyword, end=today.isoformat())
+    if ps["status"] != "ok":
+        return {"status": "none", "why": ps["why"]}
+    years = {}
+    for y, info in (rep.get("years") or {}).items():
+        ch = price_link.event_change(ps["series"], date.fromisoformat(info["start"]))
+        if ch:
+            years[str(y)] = ch
+    now = None
+    if nxt and (nxt - today).days <= 29:                     # 기준 구간(D-35…-29)이 지난 뒤에만
+        now = price_link.event_change(ps["series"], nxt, near=(-(nxt - today).days - 6, -(nxt - today).days))
+    last = ps["series"][-1] if ps["series"] else None
+    return {"status": "ok", "item": ps["item"], "kind": ps["kind"], "rank": ps["rank"], "unit": ps["unit"],
+            "cls_label": ps["cls_label"], "source": ps["source"], "years": years, "now": now, "last": last,
+            "note": ps.get("note"), "days_to": (nxt - today).days if nxt else None}
 
 
 # ── 가격 레이어 (2026-11-19 밤, 연구 §9) ─────────────────────────────────────────────
@@ -1050,6 +1196,43 @@ def trends_blog_draft_apply_links(body: _ApplyLinksIn):
         return {"title": title, "body": text}
     except bl.LinkError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+def _product_check(keywords: list[str]) -> dict[str, dict]:
+    """2026-12-02 '상품 확인' — 키워드마다 쿠팡 파트너스 식품 상품 수(검색 상위 10개 안, 씨앗·원예 등 비식품 뺀 수 함께)와
+    브랜드커넥트 후보 수(수집해 둔 자료 — 외부 호출 없음, 수집일·오래됨 표시). 쿠팡 검색은 느리다 (키워드마다 1회)."""
+    from app.services.affiliate import brandconnect_finder as bf
+    from app.services.commerce.nonfood import is_non_food_item
+    from app.services.trend_posts import policy, wiring
+
+    out: dict[str, dict] = {}
+    for kw in keywords:
+        row: dict = {"coupang": 0, "coupang_more": False, "excluded_nonfood": 0}
+        if policy.is_alcohol(kw):
+            row["why"] = "주류는 넣지 않아요"
+        else:
+            try:
+                res = wiring.find_products(kw)
+            except Exception:  # noqa: BLE001 — 쿠팡을 못 불러도 표는 보인다
+                res = {}
+            picks = [it for it in (res or {}).get("items") or []
+                     if it.get("section") == "picks" and policy.coupang_url((it.get("offer") or {}).get("product_url") or "")]
+            for it in picks:
+                prod, offer = it.get("product") or {}, it.get("offer") or {}
+                if is_non_food_item(prod.get("title"), prod.get("category")):
+                    row["excluded_nonfood"] += 1
+                elif offer.get("link_type") == "affiliate":
+                    row["coupang"] += 1
+            row["coupang_more"] = len((res or {}).get("items") or []) >= 10      # 검색을 10개까지만 받음
+        try:
+            bc = bf.find(kw, 10, exclude_health=True, category="식품")
+            row["brandconnect"] = {"status": bc.get("status"), "count": len(bc.get("items") or []),
+                                   "snap_date": bc.get("snap_date"), "age_days": bc.get("age_days"),
+                                   "stale": bool(bc.get("stale")), "note": bc.get("note")}
+        except Exception:  # noqa: BLE001
+            row["brandconnect"] = {"status": "error", "count": 0}
+        out[kw] = row
+    return out
 
 
 def _coupang_links(keywords: list[str], channel: str | None = None, limit: int | None = None) -> dict[str, list[dict]]:

@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PLACE, LAT, LON = "서울", 37.5665, 126.9780
 URL = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
-    "latitude": LAT, "longitude": LON, "daily": "temperature_2m_max,temperature_2m_min",
+    "latitude": LAT, "longitude": LON, "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,precipitation_probability_max",
     "timezone": "Asia/Seoul", "past_days": 1, "forecast_days": 1})
 
 
@@ -37,8 +37,11 @@ def parse(payload: dict, today: date) -> dict:
     i = days.index(t)
     y = i - 1 if i >= 1 else None
     num = lambda xs, k: (xs[k] if k is not None and k < len(xs) and isinstance(xs[k], (int, float)) else None)  # noqa: E731
+    # 2026-12-01: 비·눈 카드 — 오늘 강수량(mm)·적설(cm)·강수 확률(%) (없으면 None, 예전 파일과 같이 읽힘)
+    rain, snow, prob = (daily.get(k) or [] for k in ("precipitation_sum", "snowfall_sum", "precipitation_probability_max"))
     return {"date": t, "place": PLACE, "today_min": num(tmin, i), "today_max": num(tmax, i),
             "yesterday_min": num(tmin, y), "yesterday_max": num(tmax, y),
+            "today_precip_mm": num(rain, i), "today_snow_cm": num(snow, i), "today_precip_prob": num(prob, i),
             "source": "Open-Meteo", "fetched_at": datetime.now().isoformat(timespec="seconds")}
 
 

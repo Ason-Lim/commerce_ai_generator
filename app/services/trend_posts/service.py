@@ -23,7 +23,8 @@ class PostError(ValueError):
 
 EDIT_FIELDS = {"title", "summary", "why", "price_note", "products", "recipe",
                "question", "answer", "criteria", "constraints", "checklist", "sections", "conclusion",
-               "summary_lines", "data_change", "data_events", "data_reading", "data_unknown"}   # 2026-11-21 보고서형   # 2026-11-20 프레임 0.4·템플릿 칸
+               "summary_lines", "data_change", "data_events", "data_reading", "data_unknown",
+               "post_type", "search_series", "search_onset", "template"}   # 11-20 프레임 0.4·템플릿 칸 · 11-21 보고서형 · 12-01 글 유형·검색량 흐름
 
 
 class TrendPosts:
@@ -72,10 +73,16 @@ class TrendPosts:
         products = draft.products_from_result(find_products(keyword), now, keyword) if find_products else []
         recipe = draft.recipe_from_result(find_recipe(keyword), keyword) if find_recipe else None
         post = draft.build(item, report.get("data_until"), products=products, recipe=recipe, now=now,
-                           sources=_used_sources(report), template=template)
+                           sources=_used_sources(report), template=template, recent_types=self.recent_types())
         if self.store.get(post.id) is not None:                 # 같은 날짜·주제 id (내린 글) → 덮어쓰지 않음
             raise PostError(f"같은 주소의 글({post.id})이 이미 있어요. 그 글을 고쳐 다시 검토 요청해 주세요.", "exists")
         return self.store.save(post), True
+
+    def recent_types(self, n: int = 2) -> list[str]:
+        """최근 게시한 보고서형 글의 유형 (게시 시각 최근 순) — 2026-12-01 같은 유형이 이어지지 않게."""
+        done = [p for p in self.store.all() if p.status == "approved" and p.post_type]
+        done.sort(key=lambda p: p.approved_at or p.created_at, reverse=True)
+        return [p.post_type for p in done[:n]]
 
     # ── 고치기 ──
     def _log(self, post: Post, action: str, note: str | None = None) -> Post:

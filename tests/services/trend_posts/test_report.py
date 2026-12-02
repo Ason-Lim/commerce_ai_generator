@@ -49,7 +49,11 @@ def test_new_site_post_is_report_with_three_line_summary_and_data_parts(tmp_path
     assert any("약 2.7배" in x for x in post.data_change) and any("82위" in x for x in post.data_change)
     assert post.data_reading == [] and post.data_events == []
     assert post.data_unknown[:2] == [R.NO_CAUSE, R.UNKNOWN_EVENTS] and R.UNKNOWN_SALES in post.data_unknown
-    assert post.question is None and post.answer == [] and post.sections == []        # 블로그식 절은 사이트에서 뺌
+    assert post.question is None and post.answer == []                                 # 블로그식 질문·답은 사이트에서 뺌
+    # 2026-12-01: 글 틀 절은 넣는다 — 제목이 '두 상품 나란히 비교'면 본문에 비교할 두 상품과 차이가 있어야 함(외부 검토)
+    if post.template == "06":
+        assert post.sections and post.sections[0].heading and any("차이" in x for x in post.sections[0].items)
+        assert "두 상품" in post.title or "비교" in post.title
     assert post.why                                                                    # 대화 답(qa.py)용 이유 줄은 유지
     assert svc.check(post) == []
 
@@ -63,7 +67,9 @@ def test_guess_goes_to_reading_and_is_marked_unconfirmed(tmp_path):
 
 def test_criteria_are_two_to_three_and_carry_a_keyword_fact(tmp_path):
     _, post = _make(tmp_path)
-    assert 2 <= len(post.criteria) <= 3
+    # 2026-12-01: 품목 사전에 있는 품목(대방어 → 회·필렛)은 품목 기준 3줄 + 이번 상품 사실 1줄
+    assert 2 <= len(post.criteria) <= 4
+    assert post.criteria[0].startswith("손질 상태")
     assert post.criteria[-1].startswith("이번에 확인한 상품 구성: 500g·1kg")
     _, none = _make(tmp_path / "b", products=False)
     assert none.criteria == frame.criteria("대방어", "site")[:3] and none.checklist is None
@@ -120,11 +126,15 @@ def test_numbers_and_html_rules_cover_new_fields(tmp_path):
 
 # ── 화면 ─────────────────────────────────────────────
 def test_page_order_follows_report(tmp_path):
+    """관심 변화형(기본) 순서. 2026-12-01: 공통 주의 문장·가격 참고·확인한 곳·직접 사용 아님은 맨 아래 접힌 안내로,
+    추정의 한계 1줄은 해석 바로 옆에."""
     _, post = _make(tmp_path, item(cause=PUBLIC_CAUSE), recipe=True)
+    post = post.model_copy(update={"post_type": "change"})
     html = _page(post)
     marks = [policy.COUPANG_DISCLOSURE, "<h1>", "class=sum", "① 데이터로 본 변화", "관심 변화", "가능한 해석",
-             "확인되지 않은 부분", "② 이번에 볼 기준", "③ 상품", "class=pt", "결제 전 확인", "구매 전에 알아 둘 것",
-             "가격 참고", "④ 레시피", "확인한 곳", frame.experience_line("대방어", "site")]
+             R.UNKNOWN_GUESS, "② 이번에 볼 기준", "③ 상품", "class=pt", "결제 전 확인", "구매 전에 알아 둘 것",
+             "④ 레시피", "<details class=notes>", R.UNKNOWN_SALES, "가격 참고", frame.experience_line("대방어", "site"),
+             "확인한 곳"]
     pos = [html.index(m) for m in marks]
     assert pos == sorted(pos), list(zip(marks, pos))
     assert "먼저 답부터" not in html and "왜 뜨고 있을까" not in html and "고르기 전에 볼 것" not in html
@@ -180,7 +190,7 @@ def test_format_switch_changes_only_new_drafts(tmp_path, monkeypatch):
     """TREND_POST_FORMAT 은 새 초안의 기본 형식만 바꾼다 — 이미 만든 글은 저장된 format 대로 그린다(전체 되돌리기 아님)."""
     svc, post = _make(tmp_path)
     monkeypatch.setenv("TREND_POST_FORMAT", "frame04")
-    assert "① 데이터로 본 변화" in _page(svc.get(post.id))
+    assert "데이터로 본 변화" in _page(svc.get(post.id))
     newer, _ = svc.create_from_surge(report(item("방어회")), "방어회", find_products=lambda k: search_result())
     assert newer.format == "frame04" and "먼저 답부터" in _page(newer)
 

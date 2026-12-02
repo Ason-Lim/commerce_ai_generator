@@ -60,7 +60,7 @@ MAX_RANK = 200      # 현재 순위가 이보다 낮으면 후보 제외
 LOOKBACK = 14       # 비교 기준: 약 2주 전
 RECENT_FILES = int(os.environ.get("TREND_EXAMPLES_RECENT_FILES") or (2 if NAVER_KIND == "daily" else 1))   # 지금 순위: 하루 단위면 최근 2일, 2일 묶음 파일이면 1개
 FALL_LIMIT = 10     # 최근 3일 중앙값이 바로 앞 4일보다 이만큼 넘게 나빠졌으면 '내려가는 중' (예: 끝난 행사)
-REPEAT_DAYS = 3     # 최근 이만큼 날의 예시에 나온 키워드는 다른 후보가 있으면 쉬게 한다
+REPEAT_DAYS = 7     # 최근 이만큼 날의 예시에 나온 키워드는 다른 후보가 있으면 쉬게 한다 (2026-12-01: 3 → 7, 별칭 묶음)
 STALE_DAYS = 2      # 순위 데이터가 이보다 오래되면 경고
 
 # 카테고리: (UI 태그, 키워드 → 질문 문장(없으면 템플릿), 정규식 보조 규칙, 기본 템플릿들)
@@ -326,13 +326,16 @@ def recent_keywords(days=REPEAT_DAYS):
     for n in range(1, days + 1):
         f = OUT_DIR / f"trend_examples_{(date.today() - timedelta(days=n)).isoformat()}.json"
         try:
-            seen |= {r.get("keyword") for r in json.loads(f.read_text(encoding="utf-8")) if isinstance(r, dict)}
+            for r in json.loads(f.read_text(encoding="utf-8")):
+                if isinstance(r, dict) and r.get("keyword"):
+                    seen |= {r["keyword"], cp.canon(r["keyword"])}
         except (OSError, ValueError):
             continue
     return seen - {None}
 
 
 from app.services.trends import home_cards as hc  # noqa: E402  (표준 라이브러리만)
+from app.services.trends import card_plan as cp  # noqa: E402  (2026-12-01 문구 틀 30종·하루 상황)
 ALCOHOL = _tags.ALCOHOL
 SLOT_MAX = 6        # 칸마다 후보 수 (검증이 떨어뜨리면 다음 후보)
 EVENT_QUESTIONS.update({
@@ -345,10 +348,11 @@ EVENT_QUESTIONS.update({
 def ordered(cands, shown_before):
     """고르는 순서: 2주 전보다 오름 · 최근 내려가지 않음 · 최근 3일 예시에 없음 → 차례로 조건을 풀어 가며.
     2026-11-22 사용자: '매일 바뀌게' — 최근 3일 예시에 나온 키워드는 오르는 후보가 없어도 되도록 피한다."""
-    pools = [[c for c in cands if c[4] > 0 and not c[5] and c[1] not in shown_before],
-             [c for c in cands if c[4] > 0 and c[1] not in shown_before],
-             [c for c in cands if not c[5] and c[1] not in shown_before],
-             [c for c in cands if c[1] not in shown_before],
+    fresh = [c for c in cands if not _seen(c[1], shown_before)]     # 2026-12-01: '귤'·'감귤' 같은 식품도 같이 봄
+    pools = [[c for c in fresh if c[4] > 0 and not c[5]],
+             [c for c in fresh if c[4] > 0],
+             [c for c in fresh if not c[5]],
+             fresh,
              [c for c in cands if c[4] > 0 and not c[5]],
              cands]
     out = []
@@ -377,95 +381,259 @@ def _event_question(kw, ev, day):
     return EVENT_GENERIC.format(event=ev, kw=kw)
 
 
-def build_slots(by_cat, shown_before, latest, today=None, surge=None, weather=None):
-    """하루 4칸 후보 {칸 이름: [카드 …최대 6]}. 칸 사이 같은 키워드는 검증 단계에서도 다시 거른다."""
+# 직접 적은 키워드 질문(CATEGORIES 의 lex) 중 대화 경로가 애매한 것 (nlu — 레시피 AI 가 쇼핑/레시피를 가름).
+# 홈 카드에 쓰지 않는다. 테스트 test_lex_unclear_table_matches_routes 가 실제 경로 검사(card_plan.route_of)와 맞춰 본다.
+LEX_ROUTES_OK = ("shop", "food", "kimchi", "recipe")
+LEX_UNCLEAR = frozenset({
+    "가리비", "갈치", "감홍사과", "결혼식답례품", "고구마말랭이", "고들빼기", "굴", "귤10kg", "능이버섯", "대하", "방어", "배추",
+    "생새우", "자연산송이버섯", "전어", "정관장", "창억떡", "청무화과", "피자설기", "하루견과", "합격엿", "햅쌀", "햇밤", "활새우",
+})
+
+
+def _seen(kw, shown_before):
+    """최근 예시에 나온 식품인가 — 별칭('귤'·'감귤')·비슷한 소재('귤'·'한라봉')도 같이 본다 (2026-12-01)."""
+    return kw in shown_before or cp.canon(kw) in shown_before or cp.material(kw) in shown_before
+
+
+def _pick_text(texts, n, today, purposes_today, purposes_yesterday):
+    """행사·경기 문장 하나 — 오늘 다른 칸·어제와 같은 목적을 피하고, 같은 순위면 날짜·후보 순서로 돌린다."""
+    k = (today.toordinal() + n) % len(texts)
+    pool = texts[k:] + texts[:k]
+    return sorted(pool, key=lambda x: (x.purpose in purposes_today, x.purpose in purposes_yesterday))[0]
+
+
+def _relax(purpose, purposes_today, purposes_yesterday, seen):
+    out = []
+    if purpose in purposes_yesterday:
+        out.append(cp.RELAX_PURPOSE_YESTERDAY)
+    if purpose in purposes_today:
+        out.append(cp.RELAX_PURPOSE_TODAY)
+    if seen:
+        out.append("소재 7일")
+    return out
+
+
+def _event_rows(ev, kws, today, ok, rows, shown_before, purposes_today, purposes_yesterday):
+    """행사 하나의 ② 카드들 — 행사별 문장(card_plan.EVENT_TEXTS)을 후보마다 돌려 쓴다."""
+    stem = ev["event"].split()[0]
+    texts = cp.event_texts(ev["event"])
+    for n, kw in enumerate(kws):
+        if len(rows) >= SLOT_MAX or any(r["keyword"] == kw for r in rows) or not ok(kw):
+            continue
+        usable = [x for x in texts if not (stem[:2] in kw and stem[:2] + "용" in x.text)] or texts   # '김장용 김장용…' 방지
+        x = _pick_text(usable, n, today, purposes_today, purposes_yesterday) if usable else cp.EVENT_GENERIC
+        q = cp.fill(x.text, kw, ev=ev["event"])
+        tpl = f"ev_{cp.event_stem(ev['event'])}_{texts.index(x) if x in texts else 'g'}"
+        rows.append({"slot": hc.SLOT_EVENT, "category": hc.SLOT_EVENT, "icon": cp.event_icon(ev["event"]),
+                     "keyword": kw, "question": q, "note": hc.event_note(ev), "kind": "product", "tpl": tpl,
+                     "_event": ev["event"],
+                     "purpose": x.purpose, "material": cp.material(kw),
+                     "relaxed": _relax(x.purpose, purposes_today, purposes_yesterday, _seen(kw, shown_before))})
+
+
+def build_slots(by_cat, shown_before, latest, today=None, surge=None, weather=None, history=None, sports=None):
+    """하루 4칸 후보 {칸 이름: [카드 …최대 6]}. 칸 사이 같은 키워드는 검증 단계에서도 다시 거른다.
+
+    2026-12-01 (사용자: '트렌드·이슈·시즌 이벤트·요일·스포츠·날씨에 따라 매일 바뀌게' + 검토 2차):
+    - 문장은 card_plan 틀(대화 경로 확인된 것만)에서 그날 상황·키워드 종류에 맞는 것을 고른다.
+    - 반복 단위: 틀(7일) · 같은 식품·비슷한 소재(7일) · 질문 목적(오늘 다른 칸, 어제 같은 칸).
+      후보가 모자라면 같은 틀 7일 → 어제 같은 목적 → 오늘 같은 목적 순서로 풀고, 푼 규칙은 카드 'relaxed' 에 남긴다.
+    - ② 경기 날 → D-3 안쪽 행사 → 순위 근거 행사와 달력 행사를 하루걸러 → 행사 없으면 평일 식탁(평일)·선물(주말).
+    - ③ 눈에 띄는 날씨(오늘 아침 받은 예보만) → 날씨 카드, 아니면 레시피 (주말이면 주말 틀).
+    """
     today = today or date.today()
+    history = history or {}
+    recent_tpl = history.get("tpl") or {}          # {틀: 며칠 전} (예전 형식 set 도 받음)
+    yesterday = history.get("purpose_yesterday") or {}
+    shown_before = set(shown_before) | set(history.get("food") or ())
     surge = set(hc.surge_top() if surge is None else surge)          # ① 급상승 상위 6과 겹치지 않게 — 모든 칸에 적용
     events = hc.order_events(_season_on(today))
     is_event = lambda kw: bool(events) and bool(_tags.season_match(kw, events))  # noqa: E731
     cat_of = {c[1]: name for name, cands in by_cat.items() for c in cands}
     ok = lambda kw: kw not in surge and not ALCOHOL.search(kw) and not is_shop_name(kw)  # noqa: E731
+    ctx = cp.context(today)
     slots = {}
+    day_purposes: set[str] = set()          # 앞 칸 첫 카드의 목적 (검증은 보통 첫 카드를 고름)
+    day_materials: set[str] = set()         # 앞 칸 첫 카드의 소재 — 하루 4장에 같은 소재(떡·약과)가 겹치지 않게
 
-    # ① 지금 오르는 것 — 모든 카테고리, 오른 것만, 행사 품목은 ②로
+    def settle(slot_rows, keep_first=0):
+        """칸 후보를 오늘 앞 칸과 소재가 겹치지 않는 것부터 (안정 정렬), 첫 카드의 목적·소재를 오늘 몫에 넣는다."""
+        head, tail = slot_rows[:keep_first], slot_rows[keep_first:]
+        tail = sorted(tail, key=lambda r: r.get("material") in day_materials)
+        # 다른 소재 후보가 없어 겹치면 '오늘 같은 소재'로 남긴다 (후보 부족 완화 — 미리 보기 통계에 셈)
+        tail = [dict(r, relaxed=list(r.get("relaxed") or []) + ["오늘 같은 소재"]) if r.get("material") in day_materials
+                else r for r in tail]
+        out = head + tail
+        if out:
+            day_purposes.add(out[0]["purpose"])
+            day_materials.add(out[0].get("material"))
+        return out
+
+    def ordered_(cands):
+        return ordered(cands, shown_before)
+
+    def py(slot):
+        return {yesterday[slot]} if yesterday.get(slot) else set()
+
+    def templated(slot, kws, start=0):
+        rows, used = [], set()
+        for n, kw in enumerate(kws, start=start):
+            kinds = cp.kinds_of(kw)
+            t = cp.choose(slot, kinds, today, recent_tpl, n, ctx, used, day_purposes, py(slot))
+            if t is None:
+                continue
+            used.add(t.id)
+            relax = (cp.relaxed(t, recent_tpl, day_purposes, py(slot), cp.pool_size(slot, kinds, ctx))
+                     + (["소재 7일"] if _seen(kw, shown_before) else []))
+            rows.append(cp.render(t, kw, today, kinds, relax))
+        return rows
+
+    # 경기 품목·전날·당일 행사 품목의 소재는 ②에 고정되므로 ①·③·④가 미리 피한다 (3/13 ① 다크초콜릿 + ② 마시멜로 방지)
+    for m in cp.sports_on(today, sports):
+        day_materials |= {cp.material(i) for i in m["items"]}
+    for ev in events:
+        if 0 <= ev.get("d_day", -1) <= 1:
+            day_materials |= {cp.material(cp.display(i)) for i in ev["items"]}
+
+    # ① 지금 오르는 · 산지·제철 — 모든 카테고리, 오른 것만, 행사 품목은 ②로
     allc = [c for cands in by_cat.values() for c in cands if c[4] > 0 and ok(c[1]) and not is_event(c[1])]
     rows = []
-    for kw in ordered(allc, shown_before)[:SLOT_MAX]:
+    for n, kw in enumerate(ordered_(allc)[:SLOT_MAX]):
         lex = _cat(cat_of[kw])[2]
-        # 직접 적은 질문이 없으면 중립 문장 — 칸 기본 틀('제철 ○○로 4인분 저녁 메뉴')은 말린 간식·가공품에 어색하다 (해각포)
-        rows.append({"category": hc.SLOT_RISING, "icon": hc.ICON[hc.SLOT_RISING], "keyword": kw,
-                     "question": lex.get(kw) or hc.rising_question(kw), "note": f"오르는 검색어 · {kw}",
-                     "kind": "product"})
-    slots[hc.SLOT_RISING] = rows
+        # 직접 적은 질문은 대화 경로(상품·식품 상담)가 확인될 때만 그대로 (검토 2차: 기능 미확인 문장 금지)
+        lex_route = cp.route_of(lex[kw]) if kw in lex else None
+        if kw in lex and lex_route is None:
+            # 대화 서비스를 못 불러오는 환경(맥 시스템 파이썬 — 12-02 10:00 pydantic 없음으로 멈춤) — 미리 확인한 표를 쓴다.
+            # LEX_UNCLEAR 는 테스트(test_lex_unclear_table_matches_routes)가 실제 경로 검사와 맞는지 매번 확인한다.
+            lex_route = "nlu" if kw in LEX_UNCLEAR else ("shop" if cp.SHOP_WORDS.search(lex[kw]) else "food")
+        purpose = {"shop": "비교", "kimchi": "필요량", "recipe": "레시피"}.get(lex_route, "식품 상담")
+        # 어제 ①과 같은 목적이면 직접 적은 질문 대신 다른 목적의 틀 (키워드 질문이 거의 '비교'라 연이어 겹쳤다)
+        if lex_route in LEX_ROUTES_OK and purpose not in py(hc.SLOT_RISING) | ({rows[0]["purpose"]} if rows else set()):
+            rows.append({"slot": hc.SLOT_RISING, "category": hc.SLOT_RISING, "icon": hc.ICON[hc.SLOT_RISING],
+                         "keyword": kw, "question": lex[kw], "note": f"오르는 검색어 · {kw}", "kind": "product",
+                         "tpl": "lex", "purpose": purpose, "material": cp.material(kw),
+                         "relaxed": _relax(purpose, set(), py(hc.SLOT_RISING), _seen(kw, shown_before))})
+        else:
+            rows += templated(cp.SLOT_RISING, [kw], start=n)
+    slots[hc.SLOT_RISING] = settle(rows)
 
-    # ② 때·행사 — 순위에 품목이 올라온 행사(근거 있음)를 먼저, 그 안에서 가까운 순. 달력 품목은 식품 태그가 붙는 말만.
+    # ② 때·행사 — 경기 날 → D-3 안쪽 행사 → 순위 근거 행사 ↔ 달력 행사 하루걸러 → 평일 식탁·선물
     rows = []
+    for m in cp.sports_on(today, sports):
+        items = sorted(m["items"], key=lambda i: _seen(i, shown_before))   # 지난 경기에 나온 품목은 뒤로
+        for n, kw in enumerate(items):
+            if len(rows) >= SLOT_MAX or not ok(kw):
+                continue
+            x = _pick_text(cp.SPORTS_TEXT, n, today, day_purposes, py(hc.SLOT_EVENT))
+            rows.append({"slot": hc.SLOT_EVENT, "category": "오늘 경기", "icon": "Trophy", "keyword": kw,
+                         "question": cp.fill(x.text, kw, match=m["match"]),
+                         "note": f"{m['event']} · {m['match']} {m.get('time_kst') or ''} (한국시각)".replace("  ", " "),
+                         "kind": "product", "tpl": f"sports_{cp.SPORTS_TEXT.index(x)}", "purpose": x.purpose,
+                         "material": cp.material(kw),
+                         "relaxed": _relax(x.purpose, day_purposes, py(hc.SLOT_EVENT), _seen(kw, shown_before))})
     allc = [c for cands in by_cat.values() for c in cands]
     mine = {ev["event"]: [c for c in allc if _tags.season_match(c[1], [ev]) and ok(c[1])] for ev in events}
-    for ev in sorted(events, key=lambda e: (not mine[e["event"]], max(e.get("d_day", 0), 0))):
-        items = [i for i in ev["items"] if ok(i) and _tags.tags_for(i, events=[])]
-        for kw in ordered(mine[ev["event"]], shown_before) + items:
-            if len(rows) >= SLOT_MAX:
-                break
-            if any(r["keyword"] == kw for r in rows):
-                continue
-            rows.append({"category": hc.SLOT_EVENT, "icon": hc.ICON[hc.SLOT_EVENT], "keyword": kw,
-                         "question": _event_question(kw, ev["event"], today), "note": hc.event_note(ev),
-                         "kind": "product"})
-    if not rows:   # 준비 기간인 행사가 없으면 선물 상황 카드
-        name, _, lex, _, templates = _cat("선물용")
-        rows = [{"category": hc.SLOT_EVENT, "icon": hc.ICON[hc.SLOT_EVENT], "keyword": kw,
-                 "question": question_for(kw, lex, templates, latest), "note": "선물 고르기", "kind": "product"}
-                for kw in ordered([c for c in by_cat.get(name, []) if ok(c[1])], shown_before)[:SLOT_MAX]]
-    slots[hc.SLOT_EVENT] = rows
+    groups = {}          # 같은 묶음 행사(크리스마스이브·크리스마스, 연말·연말 모임)는 가까운 하나만
+    for ev in events:
+        g = cp.event_stem(ev["event"])
+        if g not in groups or abs(ev.get("d_day", 0)) < abs(groups[g].get("d_day", 0)):
+            groups[g] = ev
+    events_ = [ev for ev in events if ev in groups.values()]
+    soon = [ev for ev in events_ if 0 <= ev.get("d_day", -1) <= 3]
+    ranked = [ev for ev in events_ if ev not in soon and mine[ev["event"]]]
+    rest = [ev for ev in events_ if ev not in soon and ev not in ranked]
 
-    # ③ 오늘의 생활 — 눈에 띄는 날씨면 날씨, 아니면 제철 재료 레시피
+    def turn(evs, n):
+        k = n % len(evs) if evs else 0
+        return evs[k:] + evs[:k]
+
+    # 하루걸러 — 짝수 날은 순위 근거 있는 행사(김장 등) 먼저, 홀수 날은 달력에만 있는 행사 먼저 (김장 3주 내내 방지)
+    d = today.toordinal()
+    order = (turn(ranked, d // 2) + turn(rest, d // 2)) if d % 2 == 0 or not rest else (turn(rest, d // 2) + turn(ranked, d // 2))
+    soon_rows: list = []
+    for ev in soon:
+        items = [cp.display(i) for i in ev["items"] if ok(i) and cp.event_item_ok(i, ev["event"])]
+        items.sort(key=lambda i: _seen(i, shown_before))
+        _event_rows(ev, ordered_(mine[ev["event"]]) + items, today, ok, soon_rows, shown_before, day_purposes,
+                    py(hc.SLOT_EVENT))
+    ev_rows: list = []
+    for ev in order:
+        items = [cp.display(i) for i in ev["items"] if ok(i) and cp.event_item_ok(i, ev["event"])]
+        items.sort(key=lambda i: _seen(i, shown_before))          # 최근 7일에 나온 행사 품목은 뒤로
+        _event_rows(ev, ordered_(mine[ev["event"]]) + items, today, ok, ev_rows, shown_before, day_purposes,
+                    py(hc.SLOT_EVENT))
+    # 평일 식탁(저녁·도시락·간편식)·선물 — 행사 없는 날의 카드이자, 행사 품목이 최근 7일에 이미 나왔을 때의 대안
+    # (검토 2차: 선물만 상시 대체재가 되지 않게 · 품목 적은 행사(장 담그기: 메주·소금)가 하루걸러 같은 말로 나오지 않게)
+    daily_kws = ordered_([c for name in ("제철요리", "간식/디저트") for c in by_cat.get(name, [])
+                          if ok(c[1]) and not is_event(c[1])])
+    daily = [r for r in templated(cp.SLOT_EVENT, [core_name(k) for k in daily_kws][:SLOT_MAX]) if r["tpl"] != "e_gift"]
+    name, _, lex, _, templates = _cat("선물용")
+    gift = [r for r in templated(cp.SLOT_EVENT, ordered_([c for c in by_cat.get(name, []) if ok(c[1])])[:3])
+            if r["tpl"] == "e_gift"]
+    everyday = (gift + daily) if "weekend" in ctx else (daily + gift)
+    fresh_ev = [r for r in ev_rows if "소재 7일" not in r["relaxed"]]
+    seen_ev = [r for r in ev_rows if "소재 7일" in r["relaxed"]]
+    # 순서: 경기 → D-3 안쪽 행사(이미 나온 품목이어도) → 새 품목 행사 → 평일 식탁·선물 → 이미 나온 행사 품목
+    # D-3 안쪽 행사: 새 품목이거나 D-1·당일이면 맨 앞에 고정, 이미 나온 품목의 D-3·D-2 는 새 행사 품목·평일 식탁 다음으로
+    # (품목이 1~2개인 행사 — 신정 떡국·발렌타인 초콜릿 — 가 나흘 내내 같은 말로 나오지 않게)
+    d_of = {ev["event"]: ev.get("d_day", 9) for ev in soon}
+    pin = [r for r in soon_rows if "소재 7일" not in r["relaxed"] or d_of.get(r.get("_event"), 9) <= 1]
+    later = [r for r in soon_rows if r not in pin]
+    pinned = len(rows) + len(pin)                     # 경기·고정 행사는 소재가 겹쳐도 앞에
+    rows = rows + pin + fresh_ev + everyday + later + seen_ev
+    slots[hc.SLOT_EVENT] = settle(rows, keep_first=pinned)[:SLOT_MAX]
+
+    # ③ 오늘의 생활 — 눈에 띄는 날씨면 날씨, 아니면 제철 재료 레시피 (주말이면 주말 틀)
     w = hc.load_weather(today) if weather is None else weather
-    rows = hc.weather_cards(w, exclude=surge)[:SLOT_MAX]
+    rows = [dict(r, slot=hc.SLOT_LIFE, purpose="날씨", material=cp.material(r["keyword"]),
+                 relaxed=(["소재 7일"] if _seen(r["keyword"], shown_before) else []))
+            for r in hc.weather_cards(w, exclude=surge, day=today)][:SLOT_MAX]
+    rows.sort(key=lambda r: bool(r["relaxed"]))
     if not rows:   # 요리 재료 먼저(과일은 레시피가 드묾), 크기 뗀 이름, ① 첫 카드·행사 품목(②)과 다른 재료
         top1 = {r["keyword"] for r in slots[hc.SLOT_RISING][:1]}
         ing = []
         for name in ("제철요리", "제철과일"):
-            for kw in ordered([c for c in by_cat.get(name, []) if ok(c[1]) and not is_event(c[1])], shown_before):
+            for kw in ordered_([c for c in by_cat.get(name, []) if ok(c[1]) and not is_event(c[1])]):
                 k = core_name(kw)
                 if k not in ing and kw not in top1 and k not in top1:
                     ing.append(k)
+        rows, used = [], set()
+        for n, card in enumerate(hc.recipe_cards(ing[:SLOT_MAX], today)):
+            t = cp.choose(cp.SLOT_LIFE, frozenset(), today, recent_tpl, n, ctx, used)
+            used.add(t.id)
+            rows.append(dict(card, slot=hc.SLOT_LIFE, category=t.badge, icon=t.icon, tpl=t.id, purpose=t.purpose,
+                             material=cp.material(card["keyword"]),
+                             relaxed=cp.relaxed(t, recent_tpl, n_pool=cp.pool_size(cp.SLOT_LIFE, frozenset(), ctx))
+                             + (["소재 7일"] if _seen(card["keyword"], shown_before) else []),
+                             question=hc.recipe_question(card["keyword"], t.id),   # 검증이 요리 이름을 찾으면 다시 만듦
+                             note=t.note.format(kw=card["keyword"], wd=hc.WEEKDAY[today.weekday()])))
         # 레시피 후보 뒤에 같은 재료의 '먹는 법' 상품 카드 — 레시피가 하나도 안 열려도 ③칸이 비지 않게 (11-29)
-        rows = hc.recipe_cards(ing[:SLOT_MAX], today) + hc.cook_cards(ing, today)
-    slots[hc.SLOT_LIFE] = rows
+        rows += [dict(c, slot=hc.SLOT_LIFE, tpl="cook", purpose="조리", material=cp.material(c["keyword"]), relaxed=[])
+                 for c in hc.cook_cards(ing, today)]
+    slots[hc.SLOT_LIFE] = settle(rows)
 
-    # ④ 알뜰·발견 — 제철 과일·간식·요리 재료 고르는 법 (① 앞 3개·③ 첫 카드와 다른 키워드부터, 크기 뗀 이름)
+    # ④ 알뜰·발견 — 제철 과일·간식·요리 재료 (앞 칸들과 다른 키워드·소재부터, 크기 뗀 이름).
     taken = {r["keyword"] for r in slots[hc.SLOT_RISING][:3]} | {r["keyword"] for r in slots[hc.SLOT_LIFE][:1]}
+    taken_mat = {r.get("material") for s_ in slots.values() for r in s_[:1]}
     names = []
     for name in ("제철과일", "간식/디저트", "제철요리"):
-        for kw in ordered([c for c in by_cat.get(name, []) if ok(c[1]) and not is_event(c[1])], shown_before):
+        for kw in ordered_([c for c in by_cat.get(name, []) if ok(c[1]) and not is_event(c[1])]):
             k = core_name(kw)
             if k not in names:
                 names.append(k)
-    names = [k for k in names if k not in taken] + [k for k in names if k in taken]
-    slots[hc.SLOT_FIND] = [{"category": hc.SLOT_FIND, "icon": hc.ICON[hc.SLOT_FIND], "keyword": kw,
-                            "question": hc.find_question(kw, today, n), "note": "고르는 법 · 보관", "kind": "product"}
-                           for n, kw in enumerate(names[:SLOT_MAX])]
+    names = sorted(names, key=lambda k: (k in taken, cp.material(k) in taken_mat | day_materials))   # 안정 정렬
+    slots[hc.SLOT_FIND] = settle(templated(cp.SLOT_FIND, names[:SLOT_MAX]))
     # 허용 표현표 밖의 말(긴급성·가격 단정·구매 강요)이 든 카드는 뺀다 — 예: 직접 적은 질문 '어디서 사는 게 제일 싸?'
-    return {k: [r for r in rows if hc.copy_ok(r["question"]) and hc.copy_ok(r["note"])] for k, rows in slots.items()}
+    return {k: [{f: v for f, v in r.items() if not f.startswith("_")} for r in rows
+                if hc.copy_ok(r["question"]) and hc.copy_ok(r["note"])] for k, rows in slots.items()}
 
 
-def main(dry=False):
-    data = load_naver()
-    if len(data) < 4:
-        sys.exit(f"네이버 순위 파일이 부족합니다: {NAVER_DIR}")
-    dates = sorted(data)
-    latest = dates[-1]
-    print(f"  순위 폴더: {NAVER_DIR} ({'하루 단위' if NAVER_KIND == 'daily' else 'daily_food_data — 11-22부터 파일마다 최근 2일 묶음 (그전 7-09~11-21 은 30일 묶음)'}),"
-          f" 최신 {latest}", file=sys.stderr)
-    if (date.today() - latest).days > STALE_DAYS:
-        print(f"  경고: 순위 데이터가 {latest} 로 {(date.today() - latest).days}일 지났어요 — 순위 수집을 확인하세요",
-              file=sys.stderr)
+def candidates(data, dates, latest):
+    """칸 후보의 바탕 — 카테고리별 (점수, 키워드, 지금 순위, 전 순위, 오름, 내려가는 중) (main·미리 보기 공용, 2026-12-01)."""
     # 2026-11-22: 수집기(~/food_recommend/trend_pipeline/collect_datalab_popular.py)가 이제 파일마다 '최근 2일 묶음'
     # 순위를 저장한다 (이전 30일 묶음) → 지금 순위는 최신 파일 하나로 본다 (이미 2일로 다듬어져 있음).
     recent = dates[-RECENT_FILES:]
     prior = dates[-(RECENT_FILES + 4):-RECENT_FILES] or dates[:-RECENT_FILES]
-    shown_before = recent_keywords()
     target = latest - timedelta(days=LOOKBACK)
     past_pool = sorted(dates, key=lambda d: abs((d - target).days))[:3]
     gterms = load_google_terms()
@@ -487,7 +655,24 @@ def main(dry=False):
             score = rise / (now ** 0.5) + (3 if kw in gterms else 0) + (1 if kw in lex else 0)
             cands.append((score, kw, int(now), int(before), rise, falling))
         by_cat[cat] = cands
-    alternates = build_slots(by_cat, shown_before, latest, today=date.today())
+    return by_cat
+
+
+def main(dry=False):
+    data = load_naver()
+    if len(data) < 4:
+        sys.exit(f"네이버 순위 파일이 부족합니다: {NAVER_DIR}")
+    dates = sorted(data)
+    latest = dates[-1]
+    print(f"  순위 폴더: {NAVER_DIR} ({'하루 단위' if NAVER_KIND == 'daily' else 'daily_food_data — 11-22부터 파일마다 최근 2일 묶음 (그전 7-09~11-21 은 30일 묶음)'}),"
+          f" 최신 {latest}", file=sys.stderr)
+    if (date.today() - latest).days > STALE_DAYS:
+        print(f"  경고: 순위 데이터가 {latest} 로 {(date.today() - latest).days}일 지났어요 — 순위 수집을 확인하세요",
+              file=sys.stderr)
+    shown_before = recent_keywords()
+    by_cat = candidates(data, dates, latest)
+    alternates = build_slots(by_cat, shown_before, latest, today=date.today(),
+                             history=cp.recent_history(OUT_DIR, date.today()))
     picks = []
     used = set()
     for slot, items in alternates.items():
@@ -495,7 +680,8 @@ def main(dry=False):
         item = next((x for x in items if x["keyword"] not in used and x.get("kind") != "recipe"), None)
         if item:
             used.add(item["keyword"])
-            picks.append({k: item[k] for k in ("category", "icon", "keyword", "question", "note")})
+            picks.append({k: item[k] for k in ("slot", "category", "icon", "keyword", "question", "note", "tpl", "purpose",
+                                               "material", "relaxed") if k in item})
             print(f"  {slot}: {item['keyword']} — {item['note']} (후보 {len(items)})", file=sys.stderr)
 
     out = picks

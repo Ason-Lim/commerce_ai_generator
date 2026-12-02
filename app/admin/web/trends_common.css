@@ -1,0 +1,74 @@
+/* 트렌드 화면 공통 (2026-12-02 화면 나누기 1단계 — trends.html 에서 옮김) */
+:root{--bg:#f3f5f8;--panel:#fff;--ink:#14212e;--ink2:#46576a;--ink3:#8494a5;--line:#dde3ea;--rail:#0f1a24;--rail2:#18293a;
+ --ok:#1f7a4a;--ok-s:#e3f4ea;--hold:#9a6200;--hold-s:#fff1d1;--ex:#b42318;--ex-s:#fde8e6;--acc:#1d5fa8;--acc-s:#e7f0fb}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Pretendard Variable",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14.5px;line-height:1.6}
+button,select,input,textarea{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:280px 1fr;min-height:100vh}
+aside{background:var(--rail);color:#d6e0ea;padding:18px 16px;position:sticky;top:0;height:100vh;overflow:auto}
+aside h1{font-size:16px;margin:0 0 2px;color:#fff} aside .sub{font-size:12px;color:#7f93a8;margin-bottom:18px}
+nav a{display:block;color:#c3d1de;text-decoration:none;padding:8px 11px;border-radius:10px;margin:2px 0}
+nav a[aria-current=page]{background:var(--rail2);color:#fff;font-weight:650} nav a:hover{background:#15222f}
+.tabs-top{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}.tabs-top a{flex:1 0 auto;text-align:center;padding:7px 8px;white-space:nowrap;border-radius:10px;border:1px solid #23364a;color:#c3d1de;text-decoration:none;font-size:13px;margin:0}
+.tabs-top a[aria-current=page]{background:#e8edf2;color:#0f1a24;font-weight:700;border-color:#e8edf2}
+.railnote{font-size:12.5px;color:#a9bccf;margin-top:18px;line-height:1.55}
+.logout{margin-top:18px;background:transparent;border:1px solid #23364a;color:#c3d1de;border-radius:10px;padding:7px 11px;cursor:pointer;width:100%}
+main{padding:22px 26px;min-width:0;display:grid;gap:22px;align-content:start}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;min-width:0}
+h2{font-size:17px;margin:0 0 2px} .lede{color:var(--ink2);margin:0 0 12px;font-size:13.5px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+input,select,textarea{border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:#fff}
+textarea{width:100%;min-height:90px;font-family:ui-monospace,monospace;font-size:12.5px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 12px;cursor:pointer}
+.btn.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn:disabled{opacity:.5;cursor:default}
+.scroll{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:13.5px} th,td{border-bottom:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--ink3);font-weight:600;white-space:nowrap;background:#fafbfc;position:sticky;top:0}
+td small{display:block;color:var(--ink3);font-size:12px}
+tr.click{cursor:pointer} tr.click:hover td{background:#f7f9fb} tr.sel td{background:var(--acc-s)}
+.pill{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.p-ok{background:var(--ok-s);color:var(--ok)} .p-off{background:#eef1f4;color:var(--ink3)} .p-err{background:var(--ex-s);color:var(--ex)} .p-hold{background:var(--hold-s);color:var(--hold)}
+.detail{margin-top:14px;display:grid;gap:12px}
+.turns{display:grid;gap:6px;font-size:13.5px} .turn{display:flex;gap:10px} .turn span{color:var(--ink3);font-size:12px;min-width:120px}
+.k{font-size:12px;color:var(--ink3);font-weight:600;margin:0 0 4px}
+.err{background:var(--ex-s);color:var(--ex);border-radius:10px;padding:10px 12px}
+.note{font-size:12.5px;color:var(--ink3)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+@media (max-width:760px){.app{grid-template-columns:1fr}aside{position:static;height:auto}main{padding:14px 12px}}
+kbd{display:inline-block;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:#fff;font:600 12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
+.steps{list-style:none;padding:0;margin:8px 0 12px;display:grid;gap:10px}.steps>li{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:#fff;font-size:14px}
+.chip small{color:var(--ink3)}.bc-kws{margin:8px 0}.bc-kws .chip{cursor:pointer}.bc-kws .chip.sug{border-style:dashed;color:var(--ink2,#444)}.bc-kws .chip.sug.pick{border-style:solid;border-color:#1d5fa8;background:#eaf2fb;color:#1d5fa8;font-weight:600}.chip button{border:0;background:none;cursor:pointer;font-size:15px;line-height:1;padding:0 2px;color:var(--ink3)}
+#kw-rows tr,#ln-rows tr{cursor:pointer}#kw-rows tr:hover,#ln-rows tr:hover{background:#f4f7fb}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.kpi b{display:block;font-size:18px}.kpi span{font-size:12px;color:var(--ink3)}
+.chart{width:100%;height:190px;border:1px solid var(--line);border-radius:12px;background:#fbfcfd}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media (max-width:900px){.grid2{grid-template-columns:1fr}}
+.list{margin:0;padding-left:18px;font-size:13.5px}.list li{margin:3px 0}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--ink2);margin:4px 0 12px}
+.flow span{border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:#fff}.flow i{color:var(--ink3);font-style:normal}
+.mono{font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap}
+.subtabs{position:sticky;top:0;z-index:5;display:flex;gap:8px;flex-wrap:wrap;margin:-22px -26px 0;padding:12px 26px;background:rgba(243,245,248,.96);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.subtabs a{padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
+.subtabs a[aria-current=page]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.subtabs a small{font-weight:400;opacity:.75;margin-left:4px}
+aside .grp{margin:14px 0 4px;padding:0 10px;font-size:11.5px;font-weight:700;letter-spacing:.02em;color:#7f93a8}
+aside .grp small{font-weight:400;margin-left:4px}
+/* 2026-12-02 화면 나누기 2단계: 한 HTML(trends.html)을 주소별 네 화면으로 — 서버가 <body data-view> 를 넣는다.
+   화면마다 자기 칸만 보인다. 새 칸은 id 를 아래 목록에 넣어야 보인다 (안 넣으면 어느 화면에도 안 보임 → 테스트가 잡음). */
+body[data-view=explore] main>section:not(#summary):not(#period):not(#surge){display:none}
+body[data-view=forecast] main>section:not(#evcurve):not(#rcard):not(#next4w):not(#tshift):not(#askai):not(#backtest){display:none}
+body[data-view=prices] main>section:not(#pricefc){display:none}
+body[data-view=content] main>section:not(#blog):not(#requests):not(#bc):not(#links){display:none}
+body[data-view=forecast] #next4w{order:-1}   /* 예보 화면 첫 칸 = 다음 4주 예보·예보 성적 */
+main>.subtabs{order:-10}   /* 위 탭 줄은 칸 순서를 바꿔도 늘 맨 위 (2026-12-02 예보 화면에서 탭이 다음 4주 뒤로 밀렸던 것) */
+@media (max-width:760px){.subtabs{margin:-14px -12px 0;padding:10px 12px}}
+/* 비교 바구니 (2026-12-02 3단계) — 하나 이상 담았을 때만, 오른쪽 아래 작게, 접을 수 있음 */
+#cmp-bar{position:fixed;right:16px;bottom:16px;z-index:20;max-width:min(640px,calc(100vw - 32px));display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px;box-shadow:0 4px 16px rgba(15,26,36,.12);font-size:13px}
+#cmp-bar.fold{padding:4px}#cmp-bar.fold button{border:0;background:var(--ink);color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer}
+#cmp-bar .chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:999px;padding:1px 4px 1px 9px}
+#cmp-bar .chip button{border:0;background:none;cursor:pointer;color:var(--ink3);font-size:15px;line-height:1}
+.cmp-add{border:1px solid var(--line);background:#fff;border-radius:999px;font-size:11px;padding:0 7px;margin-left:6px;cursor:pointer;color:var(--acc);vertical-align:middle}
+.cmp-add:hover{background:var(--acc-s)}

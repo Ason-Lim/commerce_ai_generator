@@ -45,6 +45,10 @@ table.pt{border-collapse:collapse;width:100%;font-size:14px;background:#fff}
 table.pt th,table.pt td{border-bottom:1px solid #e3e5df;padding:8px 6px;text-align:left;vertical-align:top}
 table.pt .tthumb{float:left;width:48px;height:48px;margin:0 8px 2px 0;border-radius:8px;object-fit:cover;border:1px solid #e3e5df}
 table.pt th{font-size:13px;color:#5d635c;font-weight:600}table.pt .go{margin-top:0;padding:5px 10px;font-size:13px;white-space:nowrap}
+table.pt td[data-k="배송 표시"],table.pt td.price,table.pt .unit{white-space:nowrap}
+table.pt .pos{font-weight:400;color:#1f6f43;font-size:12.5px}
+.spark{margin:6px 0 10px}.spark svg{max-width:100%;height:auto;background:#f7f8f5;border-radius:8px}.spark figcaption{font-size:12.5px;color:#6b706a}
+details.notes{margin:18px 0;border-top:1px solid #e3e5df;padding-top:8px}details.notes summary{cursor:pointer;color:#5d635c;font-weight:600}
 @media (max-width:639px){table.pt thead{display:none}table.pt,table.pt tbody,table.pt tr,table.pt td{display:block;width:auto}
  table.pt tr{border:1px solid #e3e5df;border-radius:12px;margin:8px 0;padding:8px 10px;overflow:hidden}
  table.pt td{border:0;padding:2px 0}table.pt td.n{display:none}table.pt td.t{font-weight:600;margin-bottom:4px}
@@ -355,28 +359,182 @@ def _event_li(line: str) -> str:
     return f'<li>{escape(text)} (<a href="{escape(m.group(1))}" rel="nofollow noopener" target=_blank>출처</a>)</li>'
 
 
+def product_notes(products: list[PostProduct], now: datetime | None = None) -> list[list[str]]:
+    """2026-12-01 상품마다 '이 상품은' — 계산되는 사실만, 평가어 없음([가성비 1위] 같은 말 쓰지 않음).
+    100g당 가장 낮음(살아 있는 가격 2개 이상일 때) · 가장 작은/큰 구성(총중량 2개 이상 다를 때) · N개 묶음."""
+    totals = [frame.grams_total(p.title) for p in products]
+    per = [(p.price_krw * 100 / g) if g and p.price_krw and not policy.is_stale(p.price_checked_at, now) else None
+           for p, g in zip(products, totals)]
+    out: list[list[str]] = [[] for _ in products]
+    known = [x for x in per if x]
+    if len(known) >= 2:
+        out[per.index(min(known))].append("100g당 가장 낮음 (가격 확인 시각 기준)")
+    sizes = [t for t in totals if t]
+    if len(set(sizes)) >= 2:
+        out[totals.index(min(sizes))].append(f"가장 작은 구성 (총 {frame._fmt_g(min(sizes))})")
+        out[totals.index(max(sizes))].append(f"가장 큰 구성 (총 {frame._fmt_g(max(sizes))})")
+    for i, p in enumerate(products):
+        wc = frame.weight_count(p.title)
+        if wc["basis"] in ("option", "times") and (wc["count"] or 1) > 1:
+            out[i].append(f"{wc['count']}개 묶음 구성")
+    return out
+
+
+def _template_sections(post: Post) -> list[tuple[str, list[str]]]:
+    """저장된 글 틀 절. 12-01 전에 만든 보고서형 글은 절이 저장돼 있지 않아 지금 상품으로 그때그때 만든다."""
+    if post.sections:
+        return [(s.heading, list(s.items)) for s in post.sections if s.items]
+    if not post.template or post.template == "01":
+        return []
+    from app.services.trend_posts import templates
+    try:
+        return [(h, ls) for h, ls in templates.sections(post.template, post.topic, post.topic_kind or "general",
+                                                        [{"title": p.title, "rocket": p.rocket} for p in post.products],
+                                                        post.recipe, "site") if ls]
+    except Exception:  # noqa: BLE001 — 절을 못 만들면 본문은 그대로
+        return []
+
+
+# 2026-12-01 글 유형별 본문 순서 (claude/trend_post_types_design_2026-12-01.md 4단계). 번호(①②③…)는 나온 순서대로.
+_ORDER = {
+    "compare": ("sections", "products", "criteria", "data", "recipe"),     # 비교표·차이가 먼저, 변화는 뒤에 짧게
+    "choose": ("criteria", "products", "data", "recipe"),                  # 선택지 구분 → 상품 → 변화
+    "scope": ("data", "products", "criteria", "recipe"),                   # 확인된 것/안 된 것이 중심 — 짧게
+}
+_DEFAULT_ORDER = ("data", "criteria", "products", "recipe")
+_NUMS = "①②③④⑤⑥"
+
+
+def _unknown_split(post: Post) -> tuple[list[str], list[str]]:
+    """(본문, 아래 안내로) — 2026-12-01: 주의 문장이 한 글에 6~8번 나와 흐름이 끊겼다(외부 검토). 추정 문장의 한계 1줄만
+    해석 바로 옆에 남기고, 판매·품질 아님·배수 설명·행사 미확인 같은 공통 설명은 아래 '데이터 기준 및 안내'로.
+    확인 범위형은 '확인되지 않은 부분'이 글의 중심이라 본문에 둔다."""
+    from app.services.trend_posts import report
+
+    if post.post_type == "scope" or not post.post_type:
+        return list(post.data_unknown), []
+    near = [x for x in post.data_unknown if x == report.UNKNOWN_GUESS]
+    return near, [x for x in post.data_unknown if x not in near]
+
+
+def spark(series: list[list], onset: str | None = None) -> str:
+    """검색량 흐름 미니 그래프 (급상승 리포트 60일 지수, 상대값 — 세로축 숫자 없음). 시작일은 점선."""
+    pts = [(d, float(v)) for d, v in series if d and isinstance(v, (int, float))]
+    if len(pts) < 5:
+        return ""
+    w, h, p = 320, 60, 4
+    lo, hi = min(v for _, v in pts), max(v for _, v in pts)
+    x = lambda i: p + i * (w - 2 * p) / (len(pts) - 1)  # noqa: E731
+    y = lambda v: h - p - (v - lo) * (h - 2 * p) / ((hi - lo) or 1)  # noqa: E731
+    line = " ".join(f"{x(i):.1f},{y(v):.1f}" for i, (_, v) in enumerate(pts))
+    mark = ""
+    days = [d for d, _ in pts]
+    if onset in days:
+        xi = x(days.index(onset))
+        mark = f'<line x1="{xi:.1f}" x2="{xi:.1f}" y1="{p}" y2="{h - p}" stroke="#b42318" stroke-dasharray="3 3"/>'
+    return (f'<figure class=spark><svg viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" '
+            f'aria-label="최근 검색량 흐름">{mark}<polyline points="{line}" fill="none" stroke="#1f6f43" stroke-width="2"/></svg>'
+            f"<figcaption>검색량 흐름 {escape(_md_short(days[0]))}~{escape(_md_short(days[-1]))} (상대값, 네이버 데이터랩)"
+            + (f" · 점선 = 늘기 시작한 날 {escape(_md_short(onset))}" if mark else "") + "</figcaption></figure>")
+
+
+def _md_short(day: str | None) -> str:
+    return f"{int(day[5:7])}/{int(day[8:10])}" if day and len(day) >= 10 else ""
+
+
 def _report_body(post: Post, now: datetime) -> list[str]:
-    """보고서형 본문 (report.py 머리말 순서). 고지·제목·날짜·대표 그림은 post_page 가 먼저 그린다."""
+    """보고서형 본문. 고지·제목·날짜·대표 그림은 post_page 가 먼저 그린다.
+    2026-12-01: 글 유형(post_type)에 따라 순서·길이가 다르고, 공통 주의 문장은 맨 아래 '데이터 기준 및 안내'(접힘)로."""
     from app.services.trend_posts import report, templates
     e = escape
     hold = post.conclusion == "hold"
     out = []
+    num = iter(_NUMS)
     if post.summary_lines:
         out.append(_ul(post.summary_lines, cls="sum"))
     elif post.summary:
         out.append(f"<p>{e(post.summary)}</p>")
-    out.append("<h2>① 데이터로 본 변화</h2>")
-    if post.data_change:
-        out.append(f"<h3>{report.HEADS['change']}</h3>" + _ul(post.data_change))
-    if post.data_events:
-        out.append(f"<h3>{report.HEADS['events']}</h3><ul>" + "".join(_event_li(x) for x in post.data_events) + "</ul>")
-    if post.data_reading:
-        out.append(f"<h3>{report.HEADS['reading']}</h3>" + _ul(post.data_reading))
-    if post.data_unknown:
-        out.append(f"<h3>{report.HEADS['unknown']}</h3>" + _ul(post.data_unknown, cls="muted"))
-    if post.criteria:
-        out.append(("<h2>② 필요해지면 볼 기준</h2>" if hold else "<h2>② 이번에 볼 기준</h2>") + _ul(post.criteria, "ol"))
+    body_unknown, note_unknown = _unknown_split(post) if not hold else (list(post.data_unknown), [])
+
+    def data() -> None:
+        out.append(f"<h2>{next(num)} 데이터로 본 변화</h2>")
+        if post.data_change:
+            out.append(f"<h3>{report.HEADS['change']}</h3>" + _ul(post.data_change))
+            if post.search_series:
+                out.append(spark(post.search_series, post.search_onset))
+        if post.data_events:
+            out.append(f"<h3>{report.HEADS['events']}</h3><ul>" + "".join(_event_li(x) for x in post.data_events) + "</ul>")
+        if post.data_reading:
+            near = [x for x in body_unknown if x == report.UNKNOWN_GUESS] if post.post_type and post.post_type != "scope" else []
+            out.append(f"<h3>{report.HEADS['reading']}</h3>" + _ul(post.data_reading)
+                       + "".join(f"<p class=muted>{e(x)}</p>" for x in near))
+        rest = [x for x in body_unknown if not (post.post_type and post.post_type != "scope" and x == report.UNKNOWN_GUESS)]
+        if rest:
+            out.append(f"<h3>{report.HEADS['unknown']}</h3>" + _ul(rest, cls="muted"))
+
+    def criteria() -> None:
+        if post.criteria:
+            out.append(f"<h2>{next(num)} " + ("필요해지면 볼 기준" if hold else "이번에 볼 기준") + "</h2>"
+                       + _ul(post.criteria, "ol"))
+        if not hold and post.post_type != "compare":   # 글 틀 절 (양 정하기·받는 날…) — 비교형은 맨 앞에 따로
+            sections()
+
+    def sections() -> None:
+        for sec in _template_sections(post):
+            out.append(f"<h3>{e(sec[0])}</h3>" + _ul(sec[1]))
+
+    def compare_head() -> None:
+        secs = _template_sections(post)
+        if secs:
+            out.append(f"<h2>{next(num)} 두 상품 나란히</h2>")
+            for h, ls in secs:
+                out.append(f"<h3>{e(h)}</h3>" + _ul(ls))
+
+    def products() -> None:
+        if not post.products:
+            return
+        out.append(f"<h2>{next(num)} 상품</h2><div class=tbl><table class=pt><thead><tr><th>#</th><th>상품</th>"
+                   "<th>중량·수량</th><th>배송 표시</th><th>가격(확인 시각)</th><th></th></tr></thead><tbody>")
+        unit_any = False
+        notes = product_notes(post.products, now)
+        for n, p in enumerate(post.products, start=1):
+            amount = frame.amount_label(p.title)   # 2026-12-01: 낱개×수량 근거 · 모호하면 확인 안내 · 부속품 따로
+            unit = per_100g_of(p, now)             # 2026-11-21 report v1.1: 100g당 값 (가격이 살아 있고 계산될 때만)
+            unit_any = unit_any or bool(unit)
+            ship = f"{e(p.platform)} · 로켓배송" if p.rocket else e(p.platform)
+            img = (f'<img class=tthumb src="{e(p.image_url)}" alt="" loading=lazy referrerpolicy=no-referrer '
+                   f'width=48 height=48>' if p.image_url and policy.coupang_image(p.image_url) else "")
+            pos = (f"<br><small class=pos>이 상품은: {e(' · '.join(notes[n - 1]))}</small>" if notes[n - 1] else "")
+            out.append(f"<tr><td class=n>{n}</td><td class=t>{img}{e(p.title)}{pos}</td>"
+                       f"<td data-k=\"중량·수량\">{e(amount)}</td><td data-k=\"배송 표시\">{ship}</td>"
+                       f"<td class=price data-k=\"가격\">{e(price_short(p, now))}"
+                       + (f"<br><small class=unit>{e(unit)}</small>" if unit else "") + "</td>"
+                       f'<td class=g><a class=go href="{post_url(post)}/go/{n}" rel="sponsored nofollow noopener" '
+                       f"target=_blank>판매처에서 보기</a></td></tr>")
+        out.append("</tbody></table></div><p class=muted>중량·수량은 상품명 표기, 배송은 확인한 시점의 검색 결과 표시 기준이에요."
+                   + (" 100g당 값은 상품명에 적힌 중량(낱개 중량 × 수량)으로 계산했고, 총중량이 분명하지 않은 상품은 계산하지 않았어요."
+                      if unit_any else "") + "</p>")
+        if post.checklist:
+            out.append(f"<p><b>결제 전 확인</b> — {e(post.checklist)}</p>")
+        if post.constraints:
+            out.append("<h3>구매 전에 알아 둘 것</h3>" + _ul(post.constraints))
+
+    def recipe() -> None:
+        if not post.recipe:
+            return
+        r = post.recipe
+        src = (f'<a href="{e(r.source_url)}" rel="nofollow noopener" target=_blank>{e(r.source_label)}</a>'
+               if r.source_url else e(r.source_label))
+        out.append(f"<h2>{next(num)} 레시피 — {e(r.name)}</h2>")
+        if r.ingredients:
+            out.append("<p>재료: " + e(", ".join(r.ingredients)) + "</p>")
+        if r.step_count:
+            out.append(f"<p class=muted>조리 {r.step_count}단계 — 자세한 순서는 원문에서 확인해 주세요.</p>")
+        out.append(f"<p class=muted>출처: {src} · {e(r.note)}</p>")
+
     if hold:
+        data()
+        criteria()
         out.append("<h2>결론</h2>")
         if post.answer:
             out.append("<p>" + " ".join(e(a) for a in post.answer) + "</p>")
@@ -384,48 +542,25 @@ def _report_body(post: Post, now: datetime) -> list[str]:
             if sec.items:
                 out.append(f"<h3>{e(sec.heading)}</h3>" + _ul(sec.items))
         out.append(f"<p>{e(templates.HOLD_LINE['site'])}</p>")
-    elif post.products:
-        out.append("<h2>③ 상품</h2><div class=tbl><table class=pt><thead><tr><th>#</th><th>상품</th><th>중량·수량</th>"
-                   "<th>배송 표시</th><th>가격(확인 시각)</th><th></th></tr></thead><tbody>")
-        unit_any = False
-        for n, p in enumerate(post.products, start=1):
-            amount = "·".join(frame.amounts(p.title)) or "상품명에 표기 없음"
-            # 2026-11-21 report v1.1: 구성이 달라도 견줄 수 있게 100g당 값 (가격이 살아 있고 상품명 중량으로 계산될 때만)
-            unit = per_100g_of(p, now)
-            unit_any = unit_any or bool(unit)
-            ship = f"{e(p.platform)} · 로켓배송" if p.rocket else e(p.platform)
-            img = (f'<img class=tthumb src="{e(p.image_url)}" alt="" loading=lazy referrerpolicy=no-referrer '
-                   f'width=48 height=48>' if p.image_url and policy.coupang_image(p.image_url) else "")
-            out.append(f"<tr><td class=n>{n}</td><td class=t>{img}{e(p.title)}</td>"
-                       f"<td data-k=\"중량·수량\">{e(amount)}</td><td data-k=\"배송 표시\">{ship}</td>"
-                       f"<td class=price data-k=\"가격\">{e(price_short(p, now))}"
-                       + (f"<br><small class=unit>{e(unit)}</small>" if unit else "") + "</td>"
-                       f'<td class=g><a class=go href="{post_url(post)}/go/{n}" rel="sponsored nofollow noopener" '
-                       f"target=_blank>판매처에서 보기</a></td></tr>")
-        out.append("</tbody></table></div><p class=muted>중량·수량은 상품명 표기, 배송은 확인한 시점의 검색 결과 표시 기준이에요."
-                   + (" 100g당 값은 상품명에 적힌 중량으로 계산했어요." if unit_any else "") + "</p>")
-        if post.checklist:
-            out.append(f"<p><b>결제 전 확인</b> — {e(post.checklist)}</p>")
-        if post.constraints:
-            out.append("<h3>구매 전에 알아 둘 것</h3>" + _ul(post.constraints))
+        recipe()
+    else:
+        blocks = {"data": data, "criteria": criteria, "products": products, "recipe": recipe, "sections": compare_head}
+        for name in _ORDER.get(post.post_type or "", _DEFAULT_ORDER):
+            blocks[name]()
+    # 공통 안내 — 접어 둠(사용자 결정 2026-12-01). 광고·AI 기본법 고지는 post_page 맨 위 그대로.
+    out.append("<details class=notes><summary>데이터 기준 및 안내</summary>")
+    if note_unknown:
+        out.append(_ul(note_unknown, cls="muted"))
+    if post.products and not hold:
         out.append(f"<p class=muted>가격 참고: {e(post.price_note)}</p>")
-    if post.recipe:
-        r = post.recipe
-        src = (f'<a href="{e(r.source_url)}" rel="nofollow noopener" target=_blank>{e(r.source_label)}</a>'
-               if r.source_url else e(r.source_label))
-        out.append(f"<h2>{'③' if hold else '④'} 레시피 — {e(r.name)}</h2>")
-        if r.ingredients:
-            out.append("<p>재료: " + e(", ".join(r.ingredients)) + "</p>")
-        if r.step_count:
-            out.append(f"<p class=muted>조리 {r.step_count}단계 — 자세한 순서는 원문에서 확인해 주세요.</p>")
-        out.append(f"<p class=muted>출처: {src} · {e(r.note)}</p>")
-    out.append("<h2>확인한 곳</h2>")
+    if post.experience == "data":
+        out.append(f"<p class=muted>{e(frame.experience_line(post.topic, 'site', hold or not post.products))}</p>")
+    out.append("<h3>확인한 곳</h3>")
     if post.sources:
         out.append("<ul class=muted>" + "".join(
             f'<li><a href="{e(s.url)}" rel="nofollow noopener" target=_blank>{e(s.label)}</a></li>' if s.url
             else f"<li>{e(s.label)}</li>" for s in post.sources) + "</ul>")
-    if post.experience == "data":
-        out.append(f"<p class=muted>{e(frame.experience_line(post.topic, 'site', hold or not post.products))}</p>")
+    out.append("</details>")
     out.append(feedback_block(post))
     ask = f"요즘 {post.topic} 왜 유행해?"
     out.append(f'<p style="margin-top:28px"><a class=go href="/?ask={quote(ask)}">이 주제 더 물어보기</a> '

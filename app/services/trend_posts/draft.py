@@ -56,8 +56,9 @@ def why_lines(item: dict, data_until: str | None) -> list[str]:
     if blog.get("status") == "ok" and blog.get("last7"):
         lines.append(f"최근 7일 이 단어가 들어간 블로그 글이 {blog['last7']}건 있었어요.")
     cause = item.get("cause")
-    if cause and cause.get("kind") != "불명" and _public(cause):
-        lines.append(f"계기(추정): {cause['cause']} — 블로그 제목을 바탕으로 한 추정이라 확정된 사실은 아니에요.")
+    guess = frame.soften_guess(cause.get("cause")) if cause else None   # 2026-12-01: 판매 단정 빼고 '후기'→'블로그 글'
+    if cause and cause.get("kind") != "불명" and _public(cause) and guess:
+        lines.append(f"계기(추정): {guess} — 블로그 제목을 바탕으로 한 추정이라 확정된 사실은 아니에요.")
     else:                                     # 2026-11-20 v1.3: 계기가 없으면 없다고 (빈칸으로 두지 않음)
         lines.append(NO_CAUSE["site"])
     lines.append("숫자는 그 단어의 평소 검색량과 비교한 배수이고, 다른 단어와 검색량 크기를 비교한 값은 아니에요.")
@@ -103,6 +104,13 @@ def recipe_from_result(result: dict | None, topic: str) -> PostRecipe | None:
     return None
 
 
+def frame04_summary(topic: str, recipe, has_products: bool) -> str:
+    """프레임 0.4 도입 — 본문에 실제로 있는 것만 예고 (2026-12-01: 레시피가 없는데 '함께 볼 레시피'라고 썼다 — 외부 검토)."""
+    what = "레시피와 상품" if recipe and has_products else "레시피" if recipe else "상품" if has_products else None
+    return (f"'{topic}' 검색이 왜 늘었는지 데이터로 보고, 함께 볼 {what}{frame._j(what, '을', '를')} 정리했어요." if what
+            else f"'{topic}' 검색이 왜 늘었는지 데이터로 봤어요.")
+
+
 def apply_conclusion(post: Post, conclusion: str) -> Post:
     """2026-11-20 결론을 바꾸면 글 틀 칸을 다시 만든다. hold = 구매를 이끄는 요소(상품 비교 안내·옵션/결제 확인·
     구매 전 제약·상품 절)를 모두 빼고 보류 결론 · buy = 상품 기준으로 원래 틀. [광고]·고지는 service.update 가 맞춘다.
@@ -125,7 +133,7 @@ def apply_conclusion(post: Post, conclusion: str) -> Post:
                           products=[{"title": p.title, "rocket": p.rocket} for p in prods])
     return post.model_copy(update={
         "conclusion": "buy", "title": ch.title, "template": ch.id, "topic_kind": ch.kind,
-        "summary": f"'{post.topic}' 검색이 왜 늘었는지 데이터로 보고, 함께 볼 레시피와 상품을 정리했어요.",
+        "summary": frame04_summary(post.topic, post.recipe, bool(prods)),
         "question": frame.question(post.topic, "site", ch.kind), "criteria": frame.criteria(post.topic, "site", ch.kind),
         "answer": frame.answer(post.topic, bool(prods), any(p.rocket for p in prods), "site", ch.kind),
         "constraints": frame.constraints(post.topic, "site", ch.kind),
@@ -135,8 +143,9 @@ def apply_conclusion(post: Post, conclusion: str) -> Post:
 
 def build(item: dict, data_until: str | None, *, products: list[PostProduct] = (), recipe: PostRecipe | None = None,
           now: datetime | None = None, sources: dict | None = None, template: str | None = None,
-          format: str | None = None) -> Post:
-    """format: 'report'(보고서형 v1.0, 기본) · 'frame04'(프레임 0.4). 기본값은 report.default_format() (.env)."""
+          format: str | None = None, recent_types: list[str] | None = None) -> Post:
+    """format: 'report'(보고서형 v1.0, 기본) · 'frame04'(프레임 0.4). 기본값은 report.default_format() (.env).
+    recent_types: 최근 게시 글들의 유형(최근 순) — 2026-12-01 같은 유형이 이어지지 않게."""
     now = now or datetime.now(timezone.utc)
     topic = item["keyword"]
     day = (data_until or now.date().isoformat())[:10]
@@ -152,7 +161,14 @@ def build(item: dict, data_until: str | None, *, products: list[PostProduct] = (
     from app.services.trend_posts import report
     fmt = format or report.default_format()
     if fmt == report.FORMAT:
-        rf = report.fields(item, data_until, products, kind, template=chosen.id, recipe=recipe)
+        # 2026-12-01 글 유형: 근거에 맞는 것 중 최근 2편과 다른 것 먼저. 상품 비교형이면 글 틀도 06(두 상품 비교)으로.
+        ptype = report.pick_type(report.qualifying_types(item, products, report.events_of(item), report.reading_lines(item)),
+                                 recent_types)
+        if ptype == "compare" and chosen.id != "06" and not template:
+            chosen = templates.choose(topic, status=item.get("status"), recipe=recipe, override="06", channel="site",
+                                      products=[{"title": p.title, "rocket": p.rocket} for p in products])
+        rf = report.fields(item, data_until, products, kind, template=chosen.id, recipe=recipe, sections=chosen.sections,
+                           post_type=ptype)
         rtitle = rf.pop("title")
         return Post(
             id=post_id(day, topic), topic=topic, data_until=data_until,
@@ -162,11 +178,12 @@ def build(item: dict, data_until: str | None, *, products: list[PostProduct] = (
             disclosure=policy.disclosure_text() if affiliate else None, experience="data",
             topic_kind=kind, created_at=stamp, updated_at=stamp, **rf,
             history=[HistoryEntry(at=stamp, action="create",
-                                  note=f"급상승 리포트 {data_until or ''} · 보고서형 {report.RULES_VERSION}")])
+                                  note=f"급상승 리포트 {data_until or ''} · 보고서형 {report.RULES_VERSION}"
+                                       f" · {report.POST_TYPES.get(ptype, ptype)}")])
     return Post(
         id=post_id(day, topic), topic=topic, data_until=data_until,
         title=(policy.AD_PREFIX + " " + title) if affiliate else title,
-        summary=f"'{topic}' 검색이 왜 늘었는지 데이터로 보고, 함께 볼 레시피와 상품을 정리했어요.",
+        summary=frame04_summary(topic, recipe, bool(products)),
         why=why_lines(item, data_until), recipe=recipe, products=products,
         sources=[PostSource(kind="data", label=SOURCE_LABEL[k][0], url=SOURCE_LABEL[k][1]) for k in used],
         disclosure=policy.disclosure_text() if affiliate else None,
