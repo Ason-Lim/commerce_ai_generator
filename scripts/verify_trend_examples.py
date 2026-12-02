@@ -82,10 +82,10 @@ def check(item: dict, got: dict) -> list[str]:
         problems.append("술")
     if any(is_non_food_category(c.get("category")) for c in cards):
         problems.append("식품 아닌 분류")
-    if "시세" in (item.get("question") or ""):      # 2026-12-02: '시세' 카드는 KAMIS 시세가 있어야 한다
-        from app.services.public_price import kamis
+    if "시세" in (item.get("question") or ""):      # 2026-12-02: '시세' 카드는 시세를 보여 줄 수 있어야 한다
+        from app.services.trends import card_plan
 
-        if kamis.summary(item["keyword"]) is None:
+        if not card_plan.has_market(item["keyword"]):
             problems.append("시세 없는 식품에 '시세' 문구")
     return problems
 

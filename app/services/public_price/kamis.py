@@ -341,8 +341,7 @@ def annotate(cards: list[dict], rows: list[dict] | None = None) -> None:
 
 
 # ── 검색어 시세 요약 (2026-12-02) ─────────────────────────
-# '○○ 요즘 시세랑 같이 가격 보여줘' 처럼 시세를 물으면 상품 카드 위에 품목 시세를 먼저 보여 준다.
-# 홈 카드도 이 함수로 시세가 있는 식품에만 '시세' 문구를 쓴다 (시세 없는 식품에 시세 카드를 만들지 않음).
+# 오늘 파일의 품목 시세 — public_price.market.summary 가 맨 먼저 쓴다 (없으면 시세 이력·수산물 시세).
 MAX_SUMMARY_KINDS = 3
 
 
@@ -366,31 +365,3 @@ def summary(keyword: str, rows: list[dict] | None = None) -> dict | None:
         cands = sorted(cands, key=lambda r: -r["price"] / r["amount"])[:MAX_SUMMARY_KINDS]
         return {"item": item, "cls": cls, "day": cands[0]["day"], "rows": cands}
     return None
-
-
-def _change(now: int, before: int | None) -> str | None:
-    if not before:
-        return None
-    pct = round((now / before - 1) * 100)
-    return "비슷해요" if abs(pct) < 3 else f"{abs(pct)}% {'올랐어요' if pct > 0 else '내렸어요'}"
-
-
-def summary_md(s: dict) -> str:
-    """시세 요약 글 (마크다운). 한 달 전·1년 전 값이 있으면 함께."""
-    day = s["day"][5:].replace("-", "/") if s.get("day") else ""
-    head = f"**요즘 시세** KAMIS {s['cls']} 가격 ({day} 기준)"
-    items = []
-    for r in s["rows"]:
-        kind = r["kind"] if r["kind"] != r["item"] and _base(r["kind"]) else ""   # '굴 굴'·'쌀 10kg 10kg' 방지
-        parts = [f"- {r['item']} {kind} {r['unit']} **{r['price']:,}원**".replace("  ", " ")]
-        if (m := _change(r["price"], r.get("month_ago"))):
-            parts.append(f"한 달 전 {r['month_ago']:,}원보다 {m}")
-        if (y := _change(r["price"], r.get("year_ago"))):
-            parts.append(f"1년 전 {r['year_ago']:,}원보다 {y}")
-        items.append(" · ".join(parts))
-    notes = []
-    if s["cls"] == "도매":
-        notes.append("소매 시세가 중량 단위로 없어 도매가를 보여 드려요. 소매가보다 낮게 나와요.")
-    notes.append("견줄 수 있는 상품에는 이 시세와 같은 양 기준으로 견준 줄을 붙였어요.")
-    return head + "\n\n" + "\n".join(items) + "\n\n" + " ".join(notes)
-

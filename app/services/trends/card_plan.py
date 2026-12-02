@@ -261,11 +261,14 @@ def kinds_of(kw: str, tags: list[str] | None = None) -> frozenset:
 
 
 def has_market(kw: str) -> bool:
-    """KAMIS 시세가 있는 식품인가 — '시세' 문구 카드는 이때만 쓴다 (2026-12-02 사용자: 시세 없는 카드 금지)."""
+    """'요즘 시세'를 보여 줄 수 있는 식품인가 — '시세' 문구 카드는 이때만 쓴다 (2026-12-02 사용자).
+    '냉동블루베리'처럼 냉동·냉장이 붙은 이름에는 쓰지 않는다 (사용자: 시세는 '블루베리'처럼 원물 이름에만)."""
+    if re.search(r"냉동|냉장", kw):
+        return False
     try:
-        from app.services.public_price import kamis
+        from app.services.public_price import market
 
-        return kamis.summary(kw) is not None
+        return market.summary(kw) is not None
     except Exception:  # noqa: BLE001 — 시세 자료를 못 읽으면 시세 카드를 쓰지 않는다
         return False
 

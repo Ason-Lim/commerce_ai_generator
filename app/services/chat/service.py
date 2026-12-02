@@ -1303,8 +1303,8 @@ class ChatService:
                     blocks.append(B.text(gl["md"]))
                     if gl["chips"]:
                         blocks.append(B.chips(gl["chips"]))
-            if market or _ASK_MARKET.search(text or ""):   # 2026-12-02: '시세'를 물으면 품목 시세를 상품 카드 위에 먼저
-                blocks.append(_market_block(label))
+            if (market or _ASK_MARKET.search(text or "")) and (mb := _market_block(label)):
+                blocks.append(mb)       # 2026-12-02: '시세'를 물으면 품목 시세를 상품 카드 위에 먼저 (있을 때만)
             blocks += self._result_blocks(sid, label, picked, budget, got["found"], frozen=frozen_list,
                                           more=more_list, more_as=got.get("more_as"))
             all_cards = picked["picks"] + picked["others"]
@@ -2326,16 +2326,15 @@ _ASK_MARKET = re.compile(r"시세")
 
 
 def _market_block(query: str):
-    """검색어 품목의 KAMIS 시세 요약 — 시세가 없으면 없다고 밝힌다 (추정하지 않음)."""
+    """검색어 품목의 '요즘 시세' 한 칸 — 시세가 있을 때만 (2026-12-02 사용자: 없으면 아무것도 붙이지 않는다)."""
+    from app.services.public_price import market
+
     try:
-        got = kamis.summary(query) if kamis.enabled() else None
-    except Exception as e:  # noqa: BLE001 — 시세가 없으면 없다고 알릴 뿐
-        log.warning("KAMIS summary unavailable: %s", e)
+        got = market.summary(query) if kamis.enabled() else None
+    except Exception as e:  # noqa: BLE001
+        log.warning("market summary unavailable: %s", e)
         got = None
-    if got:
-        return B.text(kamis.summary_md(got))
-    return B.notice(f"**{_label(query)}** 시세는 공공 시세(KAMIS) 조사 품목에서 찾지 못해 보여 드리지 못했어요. "
-                    "아래는 판매처에 표시된 가격이에요.")
+    return B.text(market.summary_md(got)) if got else None
 
 
 def _knowledge_note(know: dict) -> str:
