@@ -178,13 +178,26 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
             cards += [dict(explain.enrich(dict(c), {}), _q=query) for c in (extra_cards(query, terms) or [])]
         except Exception:  # noqa: BLE001
             log.exception("extra card source failed")
+    # 2026-12-02 (사용자): 상품명을 그대로 넣었는데 검색어가 짧게 잘려(쉼표 뒤 옵션이 빠짐) 그 상품이 결과에 없으면,
+    # 태그를 뗀 상품명 전체로 한 번만 더 찾아 **같은 상품명**인 것만 붙인다 (쿠팡 호출 최대 1번 더).
+    title_ask = error is None and explain.looks_like_title(text)
+    if title_ask and explain.pasted_title(text) and not any(explain.exact_title(text, c["title"]) for c in cards):
+        full = re.sub(r"\s+", " ", explain._TITLE_TAG.sub(" ", text)).strip()
+        if full and full != query:
+            try:
+                have = {c["key"] for c in cards}
+                cards += [dict(c, _q=query) for c in fetch(full)
+                          if c["key"] not in have and explain.exact_title(text, c["title"])][:1]
+            except Exception:  # noqa: BLE001 — 더 찾기 실패는 처음 결과 그대로
+                log.exception("exact title refetch failed")
+    exact_keys = {c["key"] for c in cards if title_ask and explain.exact_title(text, c["title"])}
     received = len(cards)                       # 2026-11-22: 걸러지기 전 받은 수 ('쿠팡 빈칸' filtered 판정)
     if terms:
         # 다시 찾았으면 그 말도 관련성 기준에 넣는다 — '올리브유'로 받은 상품이 '엑스트라버진 올리브유' 묶음과
         # 글자 겹침이 모자라 빠지지 않게 (등급은 grade_filter 가 거름)
         keep_terms = list(terms) + ([searched_as] if searched_as else [])
         # 2026-11-24: 함량 조건이 있으면 '드림카카오 82%'처럼 상품명에 '다크초콜릿'이 없어도 함량 표기 초콜릿은 관련 상품
-        cards = [c for c in cards if relevant(c["title"], keep_terms)
+        cards = [c for c in cards if relevant(c["title"], keep_terms) or c["key"] in exact_keys
                  or (cacao_cond and cacao.is_cacao_product(c["title"]))]
         # 2026-11-12: Jev 관련성 보조 — 기본 꺼짐(RELEVANCE_ASSIST=off). 실패·지연이면 카드 그대로 (규칙이 기본)
         from app.services.commerce import relevance_assist
@@ -208,8 +221,9 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     # 냉동이 아닌 후보가 하나도 없으면 나누지 않는다.
     frozen_list: list[dict] = []
     if not explain.wants_frozen(text) and any(not explain.is_frozen(c["title"]) for c in cards):
-        frozen_list = [dict(c, frozen=True) for c in cards if explain.is_frozen(c["title"])]
-        cards = [c for c in cards if not explain.is_frozen(c["title"])]
+        # 붙여 넣은 상품명과 같은 상품은 냉동이어도 추천 후보에 둔다 (고객이 그 상품을 찾음)
+        frozen_list = [dict(c, frozen=True) for c in cards if explain.is_frozen(c["title"]) and c["key"] not in exact_keys]
+        cards = [c for c in cards if not explain.is_frozen(c["title"]) or c["key"] in exact_keys]
 
     # 2026-11-22 (쿠팡 빈칸 3단계 앞당김): 견줄 후보가 적으면 바꿔 쓸 말로 더 찾아 **따로** 붙인다.
     # 위 후보·순서는 그대로(순위 동결) — 더 찾은 상품은 '추천순 아님' 칸에, 같은 관련성·등급·식품 거르기를 지난 것만.
