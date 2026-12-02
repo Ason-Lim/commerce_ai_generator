@@ -105,3 +105,43 @@ def test_long_plain_sentence_does_not_refetch(sqlite_db):
     shop = Shop(first_has_it=False)
     _svc(sqlite_db, shop).handle(None, message="제철 제주 방어 대방어 특대방어 필렛 제주대방어 한마리 손질")
     assert len(shop.calls) == 1
+
+
+# ── 같은 상품의 다른 옵션 (2026-12-02 오후, 쿠팡 실제 결과를 본뜸) ─────────────────────────────────
+# 상품 번호 9141849786 하나에 5Kg·7Kg·8Kg·9Kg 옵션 — 검색마다 다른 옵션을 주고, 같은 옵션도 이름이 짧게 올 때가 있다
+# ('제주대방어' → 9Kg·7Kg 만, 상품명 전체 → 149,000원 옵션이 '…특대방어 필렛'으로만).
+BASE_NAME = "[도착일지정가능] 제철 제주 방어 대방어 특대방어 필렛"
+CUT_RESULT = [_it(f"{BASE_NAME}, 1개, 제주대방어 9Kg 한마리", 315000, 11),
+              _it(f"{BASE_NAME}, 1개, 제주대방어 7Kg 반마리", 115000, 12),
+              _it("[첫출하특가] 통영 제철 활어 중방어 대방어회 필렛 횟감, 3개, 500g(5-8kg)", 73700, 13),
+              _it(BASE_NAME, 99800, 14), _it(BASE_NAME, 185000, 15)]
+FULL_RESULT = [_it(f"{BASE_NAME}, 1개, 제주대방어 9Kg 한마리", 315000, 11),
+               _it("국내산 대방어회 필렛, 1세트, 500g(특대방어, 양념,김2봉)", 35400, 16),
+               _it(BASE_NAME, 149000, 17)]
+
+
+class OptionShop:
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, query, priority, session_id):
+        self.calls.append(query)
+        return {"items": list(FULL_RESULT if "5Kg" in query else CUT_RESULT), "summary": "ok"}
+
+
+def test_title_parts_and_match_levels():
+    assert explain.title_parts(ASK) == ("제철 제주 방어 대방어 특대방어 필렛", "제주대방어 5Kg 한마리")
+    assert explain.title_match(ASK, TITLE) == 2
+    assert explain.title_match(ASK, BASE_NAME) == 1                                   # 같은 상품 이름(옵션 모름)
+    assert explain.title_match("제주 방어 대방어 특대방어 필렛, 1개, 제주대방어 5Kg 한마리", BASE_NAME) == 1   # '제철' 빠뜨려도
+    assert explain.title_match(ASK, f"{BASE_NAME}, 1개, 제주대방어 9Kg 한마리") == 0     # 다른 옵션 꼬리는 같은 상품명 아님
+
+
+def test_chat_shows_same_product_when_option_not_returned(sqlite_db):
+    shop = OptionShop()
+    res = _svc(sqlite_db, shop).handle(None, message="제주 방어 대방어 특대방어 필렛, 1개, 제주대방어 5Kg 한마리")
+    top = _cards(res)[0]
+    assert top["title"] == BASE_NAME
+    why = " ".join(w["text"] if isinstance(w, dict) else str(w) for w in (top.get("why") or []))
+    assert "제주대방어 5Kg 한마리" in why and "판매처" in why
+    assert "말씀하신 5kg" not in _text(res)

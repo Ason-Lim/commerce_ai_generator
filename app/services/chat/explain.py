@@ -682,6 +682,29 @@ _ASKING = re.compile(r"[?？]|추천|알려|골라|비교|찾아|보여|어때|�
 _OPTION_TAIL = re.compile(r",\s*\d+\s*(?:개|팩|봉|박스|세트|입|병|캔|kg|g)\b", re.I)
 
 
+_QTY_PART = re.compile(r"^\d+\s*(?:개|팩|봉|박스|세트|입|병|캔)$")
+
+
+def title_parts(ask: str) -> tuple[str, str]:
+    """붙여 넣은 상품명 → (상품 이름, 옵션). '[태그] 이름, 1개, 제주대방어 5Kg 한마리' → ('이름', '제주대방어 5Kg 한마리').
+    쿠팡 상품명은 '이름, 수량, 옵션' 꼴이 많다 (2026-12-02: 같은 상품 번호의 옵션이 검색마다 다르게·짧은 이름으로 온다)."""
+    t = _TITLE_TAG.sub(" ", ask or "")
+    parts = [p.strip() for p in t.split(",")]
+    base = re.sub(r"\s+", " ", parts[0]).strip()
+    option = ", ".join(p for p in parts[1:] if p and not _QTY_PART.match(p))
+    return base, option
+
+
+def title_match(ask: str, title: str) -> int:
+    """0 = 다른 상품, 2 = 상품명(옵션까지) 같음, 1 = 쉼표 앞 상품 이름이 같음 (같은 상품의 다른 옵션일 수 있음)."""
+    if exact_title(ask, title):
+        return 2
+    base, option = title_parts(ask)
+    if option and exact_title(base, title):
+        return 1
+    return 0
+
+
 def pasted_title(ask: str) -> bool:
     """쇼핑몰 상품명을 붙여 넣은 꼴인가 — [태그] 또는 쉼표 옵션('…, 1개, …'). 질문 말투면 아님.
     이때만 상품명 전체로 한 번 더 찾는다 (쿠팡 호출이 늘지 않게 좁게)."""
@@ -701,8 +724,12 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     Returns {"picks": [...], "others": [...], "pool": n, "total": n, "budget_miss": bool}
     """
     priced = [c for c in cards if (c.get("price") or 0) > 0]
-    # 2026-12-02: 고객이 붙여 넣은 상품명과 같은 상품 — 예산·대용량·흠과 거르기 없이 맨 앞 '찾으신 상품'
-    exact = [c for c in priced if exact_title(ask, c.get("title") or "")][:1]
+    # 2026-12-02: 고객이 붙여 넣은 상품명과 같은 상품 — 예산·대용량·흠과 거르기 없이 맨 앞 '찾으신 상품'.
+    # 옵션까지 같은 상품이 없으면 쉼표 앞 상품 이름이 같은 상품(같은 상품의 다른 옵션 — 쿠팡은 검색마다 다른 옵션을 준다)
+    levels = {c["key"]: title_match(ask, c.get("title") or "") for c in priced}
+    best_level = max(levels.values() or [0])
+    exact = [c for c in priced if best_level and levels[c["key"]] == best_level][:1]
+    exact_option = title_parts(ask)[1] if best_level == 1 else ""
     if exact:
         priced = [c for c in priced if c["key"] != exact[0]["key"]]
         ask = ""            # 상품명 속 중량('5Kg')·'선물세트'는 고객이 말한 조건이 아니다 — 양·선물 판단에 쓰지 않음
@@ -736,8 +763,11 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         picks.append(card)
         return card
 
-    if exact:
+    if exact and not exact_option:
         take(exact[0], "exact", "입력하신 상품명과 같은 상품이에요 (상품명 기준)", "you")
+    elif exact:
+        take(exact[0], "exact", f"입력하신 상품과 같은 이름의 상품이에요 — '{exact_option}' 옵션은 판매처 페이지에서 "
+                                "골라 주세요 (보이는 가격은 다른 옵션일 수 있어요)", "you")
 
     def free_(c):
         return all(p["key"] != c["key"] for p in picks)
