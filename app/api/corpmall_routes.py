@@ -121,6 +121,33 @@ def _err(e: store.MallError) -> JSONResponse:
     return JSONResponse({"ok": False, "error": str(e)}, status_code=400, headers=NOINDEX)
 
 
+@router.get("/corp/api/{slug}/look")
+def corp_look(slug: str):
+    """첫 화면 디자인 (화면 형태 A·B·C · 주색 · 문구) — 코드 없이도 보이는 것만."""
+    if not store.SLUG_RE.fullmatch(slug):
+        raise HTTPException(404)
+    got = store.look(_eng(), slug)
+    if got is None:
+        raise HTTPException(404)
+    return JSONResponse({"ok": True, **got}, headers=NOINDEX)
+
+
+@router.get("/corp/{slug}/hero.jpg")
+def corp_hero(slug: str):
+    """낙찰 제안서 템플릿 표지 그림 (글자 없는 배경)."""
+    from fastapi.responses import Response
+
+    from app.services.corpmall import design
+
+    if not store.SLUG_RE.fullmatch(slug):
+        raise HTTPException(404)
+    m = store.get_mall(_eng(), slug=slug)
+    data = design.hero_jpeg(m.get("design") or {}) if m else None
+    if not data:
+        raise HTTPException(404)
+    return Response(data, media_type="image/jpeg", headers={**NOINDEX, "Cache-Control": "no-cache"})
+
+
 @router.post("/corp/api/{slug}/enter")
 def corp_enter(slug: str, body: EnterIn, request: Request):
     try:

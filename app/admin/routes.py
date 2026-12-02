@@ -42,7 +42,9 @@ api = Depends(require_admin)
 def _page(request: Request, path: Path):
     if not request_ok(request):
         return RedirectResponse("/admin/login?next=" + quote(request.url.path), status_code=303)
-    return FileResponse(path, headers={"Cache-Control": "no-store"})
+    from app.admin import admin_nav     # 2026-11-29 관리 영역 5개 묶음 메뉴로 위 탭을 바꿔 끼운다
+
+    return HTMLResponse(admin_nav.apply(path.read_text(encoding="utf-8"), request.url.path), headers={"Cache-Control": "no-store"})
 
 
 # ── 로그인 ────────────────────────────────────────────────
@@ -52,6 +54,7 @@ form{background:#fff;padding:28px;border-radius:16px;width:min(360px,90vw);borde
 input,button{width:100%;padding:12px;border-radius:10px;border:1px solid #d9dcd5;font-size:15px;box-sizing:border-box}
 input:focus{outline:none;border-color:#9aa196}button{margin-top:10px;background:#1d211d;color:#fff;font-weight:700;cursor:pointer;border:0}
 .err{color:#b4442f;font-size:13px;margin-top:8px}</style>
+<script>try{Object.keys(sessionStorage).filter(k=>k.startsWith("b2b_console")).forEach(k=>sessionStorage.removeItem(k))}catch(e){}</script>
 <form method=post action=/admin/login><h1>관리자</h1><p>운영 · B2B 내부 화면</p>
 <input type=hidden name=next value="__NEXT__"><input name=token type=password placeholder="접근 토큰" autofocus autocomplete=current-password>
 <button>들어가기</button>__ERR__</form>"""
@@ -103,7 +106,10 @@ _TREND_LOCK = _threading.Lock()
 @router.get("/admin/trends")
 def admin_trends(request: Request):
     if not request_ok(request) and guest_trends_on():      # read-only guest view (ADMIN_GUEST_TRENDS=1)
-        return FileResponse(WEB / "trends.html", headers={"Cache-Control": "no-store"})
+        from app.admin import admin_nav
+
+        return HTMLResponse(admin_nav.apply((WEB / "trends.html").read_text(encoding="utf-8"), "/admin/trends"),
+                            headers={"Cache-Control": "no-store"})
     return _page(request, WEB / "trends.html")
 
 
@@ -1299,6 +1305,7 @@ def brandconnect_issued(keyword: str | None = Query(None, max_length=40)):
 
 class _RefreshIn(BaseModel):
     keyword: str = Field(..., min_length=1, max_length=40)
+    category: str | None = Field(None, max_length=20)     # 상품 찾기의 카테고리 (2026-11-30) — 읽은 키워드를 그 카테고리로 기록
 
 
 @router.post("/admin/api/brandconnect/issued/refresh", dependencies=[api])
@@ -1308,17 +1315,48 @@ def brandconnect_issued_refresh(body: _RefreshIn):
     from app.services.affiliate import connect_registry as reg
 
     res = bf.refresh_keyword(body.keyword)
+    if res.get("ok") and body.category:
+        bf.remember_category(body.keyword.strip(), body.category)
     have = {(r.get("쇼핑커넥트 링크") or "").strip() for r in reg.rows()}
     return {"refresh": res, **bf.issued_links(have, body.keyword)}
 
 
 @router.get("/admin/api/brandconnect/find", dependencies=[api])
 def brandconnect_find(keyword: str = Query(..., min_length=1, max_length=40), n: int = Query(5, ge=1, le=10),
-                      exclude_health: bool = True):
-    """브랜드커넥트 상품 후보 — 키워드 관련성 → 리뷰 수 → 평점 → 수수료율 순 (판매량 자료 없음)."""
+                      exclude_health: bool = True, category: str = Query("식품", max_length=20)):
+    """브랜드커넥트 상품 후보 — 키워드 관련성 → 리뷰 수 → 평점 → 수수료율 순 (판매량 자료 없음).
+    category (2026-11-30): 식품·생활잡화·리빙·주방·가전·디지털·레포츠·전체."""
     from app.services.affiliate import brandconnect_finder as bf
 
-    return bf.find(keyword, n, exclude_health=exclude_health)
+    return bf.find(keyword, n, exclude_health=exclude_health, category=category)
+
+
+@router.get("/admin/api/brandconnect/keywords", dependencies=[api])
+def brandconnect_keywords(category: str = Query("식품", max_length=20)):
+    """카테고리의 수집된 키워드와 아직 안 모은 후보 키워드 (2026-11-30)."""
+    from app.services.affiliate import brandconnect_finder as bf
+
+    return bf.keywords(category)
+
+
+class _BcCollectIn(BaseModel):
+    category: str = Field(..., min_length=1, max_length=20)
+    keywords: list[str] = Field(..., min_length=1, max_length=15)
+
+
+@router.post("/admin/api/brandconnect/collect", dependencies=[api])
+def brandconnect_collect(body: _BcCollectIn):
+    """카테고리 키워드를 브랜드커넥트에서 차례로 읽기 시작 (읽기 전용 · 링크 발급 안 함, 2026-11-30)."""
+    from app.services.affiliate import brandconnect_finder as bf
+
+    return bf.start_collect(body.keywords, body.category)
+
+
+@router.get("/admin/api/brandconnect/collect", dependencies=[api])
+def brandconnect_collect_status():
+    from app.services.affiliate import brandconnect_finder as bf
+
+    return bf.collect_status()
 
 
 @router.post("/admin/api/connect/queue-trends", dependencies=[api])
@@ -1801,6 +1839,50 @@ def corpmall_create(body: _MallIn):
     try:
         return {"ok": True, "mall": store.create_mall(eng, body.spec)}
     except store.MallError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.get("/admin/api/corpmall/design-options", dependencies=[api])
+def corpmall_design_options():
+    """폐쇄몰 디자인 고르기 — 화면 형태 A·B·C · 제안서 템플릿(성격 × 1안/2안)."""
+    from app.admin.b2b import proposal_occasions as P
+    from app.services.corpmall import design
+
+    occ = []
+    for o in P.OCCASIONS:
+        occ.append({"id": o.id, "name": o.name, "gpt": P.gpt_bg(o.id) is not None, "claude": P.claude_bg(o.id) is not None,
+                    "suggest": design.suggest_layout(o.id)})
+    return {"layouts": [{"id": k, "name": v[0], "desc": v[1]} for k, v in design.LAYOUTS.items()], "occasions": occ}
+
+
+class _MallDesignIn(BaseModel):
+    design: dict
+    title: str | None = Field(None, max_length=120)
+    client: str | None = Field(None, max_length=120)
+
+
+@router.post("/admin/api/corpmall/{mall_id}/design", dependencies=[api])
+def corpmall_design(mall_id: str, body: _MallDesignIn):
+    """디자인 고치기 — 확정 전에는 몇 번이든 (고칠 때마다 기록)."""
+    store, eng = _corp()
+    _mall_or_404(store, eng, mall_id)
+    try:
+        d = store.update_design(eng, mall_id, body.design)
+    except store.MallError as e:
+        raise HTTPException(400, str(e)) from e
+    from app.services.corpmall import design
+
+    return {"ok": True, "design": d, "public": design.public(d)}
+
+
+@router.post("/admin/api/corpmall/design-preview", dependencies=[api])
+def corpmall_design_preview(body: _MallDesignIn):
+    """고르는 중인 디자인의 주색·문구 (저장 전)."""
+    from app.services.corpmall import design
+
+    try:
+        return {"ok": True, "public": design.public(body.design, title=body.title, client=body.client)}
+    except design.DesignError as e:
         raise HTTPException(400, str(e)) from e
 
 
@@ -2438,13 +2520,13 @@ def b2b_occasion_art(oid: str, style: str = "claude"):
         path = PO.gpt_bg(oid)
         if path is None:
             raise HTTPException(404)
-        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
     if (scene := PO.claude_bg(oid)) is not None and style != "motif":      # Claude 전면 일러스트 12종
-        return FileResponse(scene, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+        return FileResponse(scene, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
     path = PO.art_path(oid)
     if path is None:
         raise HTTPException(404)
-    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "max-age=3600"})
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
 
 class ReviewIn(BaseModel):
@@ -2463,6 +2545,44 @@ class ReviewIn(BaseModel):
     outline: list[dict] | None = Field(None, max_length=30)   # 2026-11-28 작성자가 고친 목차
     reset_outline: bool = False
     today: date | None = None
+
+
+class ChapterIn(BaseModel):
+    """2026-11-29 목차 한 장의 본문 — 미리보기 · AI 로 다른 본문."""
+    workspace_id: str | None = Field(None, max_length=40)
+    chapter: dict
+    mode: str = Field("claude", pattern="^(claude|gpt|both|ai|upload)$")
+    request: str = Field("", max_length=300)
+    occasion_id: str | None = Field(None, max_length=40)
+    form_id: str | None = Field(None, max_length=160)
+
+
+@router.post("/admin/b2b/api/chapter/preview", dependencies=[api], response_class=HTMLResponse)
+def b2b_chapter_preview(body: ChapterIn):
+    html_, start = console().chapter_preview(body.workspace_id, body.chapter, body.mode, body.occasion_id, body.form_id)
+    return HTMLResponse(html_, headers={"Cache-Control": "no-store", "X-Chapter-Start": str(start)})
+
+
+@router.post("/admin/b2b/api/chapter/regen", dependencies=[api])
+def b2b_chapter_regen(body: ChapterIn):
+    return console().chapter_regen(body.workspace_id, body.chapter, body.request, body.occasion_id, body.form_id)
+
+
+@router.post("/admin/b2b/api/chapter/upload", dependencies=[api])
+async def b2b_chapter_upload(file: UploadFile = File(...)):
+    """담당자가 고친 본문 PPTX — 슬라이드를 도형·표·글자·사진 위치 그대로 읽어 그 장의 본문으로 (최대 12장)."""
+    from app.admin.b2b import proposal_chapter_body as CB
+
+    name = (file.filename or "").strip()
+    if not name.lower().endswith(".pptx"):
+        return JSONResponse({"ok": False, "error": "파워포인트 .pptx 파일만 올릴 수 있어요."}, status_code=400)
+    data = await file.read(30 * 1024 * 1024 + 1)
+    try:
+        token, slides = CB.save_upload(data, name)
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+    return {"ok": True, "up": [f"up:{token}:{i}" for i in range(1, len(slides) + 1)], "up_name": name[:120],
+            "titles": [s.get("title") or f"{i}쪽" for i, s in enumerate(slides, 1)]}
 
 
 @router.get("/admin/b2b/api/workspaces", dependencies=[api])
@@ -2642,18 +2762,20 @@ def b2b_template_preview(tid: str, fmt: str = "slides", form: str | None = None,
     from app.admin.b2b import proposal_forms as PF
     from app.admin.b2b import proposal_templates as T
 
-    if form and form != "auto" and PF.get(form).id != form:
+    plain = ",".join(x for x in (form or "").split(",") if x and ":" not in x and x != "auto")
+    if plain and PF.get(plain).id != plain:
         raise HTTPException(404)
     from app.admin.b2b import proposal_occasions as PO
 
     occ_id, occ_style = PO.parse_choice(occasion)
     if occasion and not occ_id and not occasion.startswith("@"):
         raise HTTPException(404)
+    occ_id = occ_id or "general"          # 2026-11-28 템플릿 '자동' 미리보기는 임직원 기념품 템플릿으로 (예시 기관이라 판별할 공고가 없음)
     t = T.for_occasion(occ_id) if tid == "auto" else T.get(tid)     # 2026-11-28 'auto' = 템플릿에 맞춘 색
     if tid != "auto" and t.id != tid:
         raise HTTPException(404)
-    if form in (None, "", "auto"):        # 2026-11-28 '자동 추천' — 템플릿(공고 성격)의 추천 양식으로 미리보기
-        form = PF.recommend(occ_id)[0].id
+    if not plain or "auto" in (form or ""):   # 2026-11-28 '자동 추천' — 템플릿(공고 성격)의 추천 특징으로 미리보기
+        form = PF.resolve(form or "auto", occ_id).id + "".join("," + x for x in (form or "").split(",") if x.startswith("body:"))
     if fmt == "pptx":
         out = Path(tempfile.mkdtemp()) / f"template_{t.id}{'_' + form.replace(',', '+') if form else ''}_sample.pptx"
         X.to_pptx(D.sample(form=form, occasion=occ_id, cover_style=occ_style), out, t, D.SAMPLE_MARKET)
@@ -2742,6 +2864,210 @@ async def monitor_attach(bid_id: str, file: UploadFile = File(...)):
     except Exception as e:  # noqa: BLE001
         raise HTTPException(400, str(e))
     return n.view()
+
+
+@router.post("/admin/b2b/api/bids/{bid_id}/docs", dependencies=[api])
+async def b2b_bid_docs_upload(bid_id: str, file: UploadFile = File(...), workspace_id: str = Form("")):
+    """2026-11-29 콘솔에서 첨부 직접 올리기 — HWP·HWPX·PDF·DOCX·ZIP(안의 문서까지). 올린 뒤 공고 사실·산출 내역서를 다시 읽는다."""
+    from app.admin.b2b import bid_docs
+    from app.admin.b2b import bids as bidstore
+
+    if not bidstore.get(bid_id):
+        raise HTTPException(404, "공고 없음")
+    name = (file.filename or "첨부").strip()
+    content = await file.read(40 * 1024 * 1024 + 1)
+    if len(content) > 40 * 1024 * 1024:
+        raise HTTPException(413, "파일이 너무 커요 (40MB 이하)")
+    try:
+        parts = bid_docs.doc_text(name, content)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"읽지 못했어요: {e}") from e
+    if not any(t for _, t in parts):
+        raise HTTPException(400, "문서에서 글자를 찾지 못했어요 (스캔 PDF·배포용 HWP 는 읽을 수 없어요)")
+    bid_docs.attach_texts(bid_id, parts)
+    con = console()
+    w = con.workspace(workspace_id or None)
+    blocks = con._docs(w, bidstore.get(bid_id), date.today(), read=False)
+    return con._out(w, "facts", [{"type": "notice", "tone": "info", "md": "올린 파일을 읽었어요: " + ", ".join(n for n, _ in parts)}] + blocks)
+
+
+@router.post("/admin/b2b/api/bids/{bid_id}/docs/read", dependencies=[api])
+def b2b_bid_docs_read(bid_id: str, body: dict | None = None):
+    """나라장터 첨부를 (다시) 내려받아 읽기."""
+    from app.admin.b2b import bids as bidstore
+
+    bid = bidstore.get(bid_id)
+    if not bid:
+        raise HTTPException(404, "공고 없음")
+    con = console()
+    w = con.workspace((body or {}).get("workspace_id") or None)
+    return con._out(w, "facts", con._docs(w, bid, date.today(), read=True))
+
+
+class CostSheetIn(BaseModel):
+    workspace_id: str = Field(..., max_length=40)
+    sheet: dict
+
+
+@router.post("/admin/b2b/api/cost-sheet", dependencies=[api])
+def b2b_cost_sheet(body: CostSheetIn):
+    """산출 내역서 저장·다시 계산."""
+    con = console()
+    w = con.workspace(body.workspace_id)
+    return con._out(w, "facts", con.cost_sheet_save(body.workspace_id, body.sheet))
+
+
+class CostLineIn(BaseModel):
+    workspace_id: str = Field(..., max_length=40)
+    key: str = Field(..., max_length=20)
+    amount: int = Field(..., ge=0, le=100_000_000)
+    note: str = Field("", max_length=160)
+
+
+@router.post("/admin/b2b/api/cost-sheet/line", dependencies=[api])
+def b2b_cost_sheet_line(body: CostLineIn):
+    con = console()
+    w = con.workspace(body.workspace_id)
+    return con._out(w, "facts", con.cost_sheet_line(body.workspace_id, body.key, body.amount, body.note))
+
+
+@router.get("/admin/b2b/pack-vendors")
+def b2b_pack_vendors_page(request: Request):
+    return _page(request, B2B_WEB / "pack_vendors.html")
+
+
+class PackVendorIn(BaseModel):
+    name: str
+    kinds: list[str]
+    company: str = ""
+    services: str = ""
+    phone: str = ""
+    fax: str = ""
+    email: str = ""
+    homepage: str = ""
+    address: str = ""
+    hours: str = ""
+    moq: str = ""
+    biz_no: str = ""
+    memo: str = ""
+    source: str = ""
+
+
+class WholesalerIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+    kind: str = Field("과일류", max_length=20)
+    phone: str = Field("", max_length=30)
+    email: str = Field("", max_length=80)
+    contact: str = Field("", max_length=30)
+    license_no: str = Field("", max_length=30)
+    place: str = Field("", max_length=160)
+    items: str = Field("", max_length=80)
+    memo: str = Field("", max_length=160)
+
+
+@router.get("/admin/b2b/api/wholesalers", dependencies=[api])
+def b2b_wholesalers(q: str = "", kind: str = ""):
+    """2026-11-30 중도매인·청과 점포 (가락몰 시설정보 공공데이터 + 직접 더한 곳)."""
+    from app.admin.b2b import wholesalers
+
+    return {"rows": wholesalers.shops(q[:40], kind[:20]), **wholesalers.meta()}
+
+
+@router.post("/admin/b2b/api/wholesalers", dependencies=[api])
+def b2b_wholesalers_add(body: WholesalerIn):
+    from app.admin.b2b import wholesalers
+
+    try:
+        return wholesalers.add(body.model_dump())
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.delete("/admin/b2b/api/wholesalers/{sid}", dependencies=[api])
+def b2b_wholesalers_remove(sid: str):
+    from app.admin.b2b import wholesalers
+
+    if not wholesalers.remove(sid):
+        raise HTTPException(404, "직접 더한 점포만 뺄 수 있어요")
+    return {"ok": True}
+
+
+class FarmItemIn(BaseModel):
+    item: str = Field(..., max_length=40)
+    kg: float | None = Field(None, ge=0, le=100)
+    note: str = Field("", max_length=80)
+    target: int | None = Field(None, ge=0, le=10_000_000)
+
+
+class FarmRfqIn(BaseModel):
+    workspace_id: str | None = Field(None, max_length=40)
+    shops: list[str] = Field(default_factory=list, max_length=10)
+    items: list[FarmItemIn] = Field(default_factory=list, max_length=12)
+    show_target: bool = False
+
+
+@router.post("/admin/b2b/api/farm-rfq", dependencies=[api])
+def b2b_farm_rfq(body: FarmRfqIn):
+    """2026-11-30 고른 중도매인에게 보낼 과일 선물세트 견적 요청서 (발송하지 않음)."""
+    con = console()
+    w = con.workspace(body.workspace_id)
+    blocks = con.farm_rfq(w.id, body.shops, [x.model_dump() for x in body.items], body.show_target)
+    return con._out(w, "farm_rfq", blocks)
+
+
+@router.get("/admin/b2b/api/pack-vendors", dependencies=[api])
+def b2b_pack_vendors_list(kinds: str = ""):
+    from app.admin.b2b import pack_vendors
+
+    ks = [k for k in kinds.split(",") if k in pack_vendors.KIND_LABEL] or None
+    return {"rows": pack_vendors.vendors(ks), "kinds": pack_vendors.KIND_LABEL, **pack_vendors.meta()}
+
+
+@router.post("/admin/b2b/api/pack-vendors", dependencies=[api])
+def b2b_pack_vendors_add(body: PackVendorIn):
+    from app.admin.b2b import pack_vendors
+
+    try:
+        return pack_vendors.add(body.model_dump())
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.delete("/admin/b2b/api/pack-vendors/{vid}", dependencies=[api])
+def b2b_pack_vendors_remove(vid: str):
+    from app.admin.b2b import pack_vendors
+
+    if not pack_vendors.remove(vid):
+        raise HTTPException(404, "직접 더한 업체만 뺄 수 있어요")
+    return {"ok": True}
+
+
+@router.get("/admin/b2b/api/pack-vendors.csv", dependencies=[api])
+def b2b_pack_vendors_csv(kinds: str = ""):
+    """2026-11-29 부자재·포장 업체 목록 (연락처·홈페이지) — 엑셀로 열리는 CSV."""
+    from urllib.parse import quote
+
+    from app.admin.b2b import pack_vendors
+
+    ks = [k for k in kinds.split(",") if k in pack_vendors.KIND_LABEL] or None
+    name = "부자재_포장_업체목록.csv"
+    return Response(pack_vendors.to_csv(pack_vendors.vendors(ks)).encode("utf-8"), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}", "Cache-Control": "no-store"})
+
+
+@router.get("/admin/b2b/api/cost-sheet/{workspace_id}.csv", dependencies=[api])
+def b2b_cost_sheet_csv(workspace_id: str):
+    from urllib.parse import quote
+
+    from app.admin.b2b import cost_sheet
+
+    w = console().workspace(workspace_id)
+    if not w.cost_sheet:
+        raise HTTPException(404, "산출 내역서 없음")
+    data = cost_sheet.to_csv(cost_sheet.compute(w.cost_sheet))
+    name = f"산출내역서_{w.bid_id or workspace_id}.csv"
+    return Response(data.encode("utf-8"), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}", "Cache-Control": "no-store"})
 
 
 @router.post("/admin/b2b/api/monitor/bids/{bid_id}/verify", dependencies=[api])
@@ -2991,6 +3317,22 @@ def chat_feedback_overview():
             "bias_note": "상품을 거의 골랐다는 신호가 있을 때만 물어요 — 못 찾고 떠난 대화는 여기 없어요."}
 
 
+def _synonym_learn_enabled() -> bool:
+    from app.services.commerce import synonym_learn
+
+    return synonym_learn.enabled()
+
+
+def _synonym_auto_changes() -> list[dict]:
+    """2026-12-01 바꿔 쓸 말 표를 스스로 고친 기록 (올림·내림)."""
+    from app.services.commerce import synonym_learn
+
+    try:
+        return synonym_learn.LearnStore().changes(30)
+    except Exception:  # noqa: BLE001
+        return []
+
+
 @router.get("/admin/api/coupang-gaps", dependencies=[api])
 def coupang_gaps_overview(days: int = 28):
     """2026-11-22 '쿠팡 빈칸' — 쿠팡이 0건을 주거나 받은 것이 모두 걸러진 검색어, 바꿔 쓸 말로 다시 찾아 나온 것.
@@ -2999,7 +3341,8 @@ def coupang_gaps_overview(days: int = 28):
 
     days = max(1, min(int(days or 28), 365))
     return {"days": days, "enabled": cg.enabled(), "items": cg.GapStore().overview(days),
-            "synonyms": [{k: r[k] for k in ("from", "to", "kind", "when")} for r in cg.synonym_rows()],
+            "synonyms": [{k: r[k] for k in ("from", "to", "kind", "when", "note")} for r in cg.synonym_rows()],
+            "auto_changes": _synonym_auto_changes(), "learn_enabled": _synonym_learn_enabled(),
             "note": "쿠팡 파트너스 검색 API 기준 — 쿠팡 사이트에 상품이 없다는 뜻은 아니에요."}
 
 
@@ -3507,7 +3850,7 @@ def seller_shop_sample(seller_id: str):
 @router.get("/admin/seller/{key}/preview/{product_id}", dependencies=[api])
 def seller_product_preview_named(key: str, product_id: str):
     """회사 이름이 보이는 상품 미리보기 주소 (/admin/seller/renerpaint/preview/P…) — 그 셀러 상품만."""
-    from app.services.seller import catalog, detail_page, products, store
+    from app.services.seller import catalog, detail_page, products
 
     sid = catalog.resolve_seller(catalog.engine(), key)
     with detail_page.engine().connect() as c:

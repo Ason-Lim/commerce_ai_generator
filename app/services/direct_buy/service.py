@@ -44,7 +44,11 @@ def _krw(price: int | None, cur: str | None, rate: dict | None) -> float | None:
     amount = price if cur in ZERO_DECIMAL else price / 100
     if cur == "KRW":
         return float(amount)
-    per = ((rate or {}).get("table") or {}).get(cur) or ((rate or {}).get("rate") if cur == "USD" else None)
+    # 2026-11-30: 달러는 화면에 보여 주는 환율(rate)만 쓴다 — 표의 USD 값이 먼저 쓰이면 표시 환율과 계산이 어긋났다
+    if cur == "USD":
+        per = (rate or {}).get("rate")
+    else:
+        per = ((rate or {}).get("table") or {}).get(cur)
     return amount * per if per else None
 
 

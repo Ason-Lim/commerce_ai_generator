@@ -8,8 +8,6 @@ gift_trend_analyzer 의 generate_ai_analysis()(요구사항·전략·리스크 �
 """
 from __future__ import annotations
 
-import re
-
 from app.admin.b2b.gift_monitor import classify
 
 COMMON_PHYSICAL = {
@@ -18,6 +16,14 @@ COMMON_PHYSICAL = {
     "risks": ["명절 물류 집중기 배송 지연", "부재 시 신선식품 방치로 인한 민원"],
 }
 BY_TYPE = {
+    "통합구매·복지몰 (복합 상품군)": {
+        "requirements": ["상품군별 구성 (공고가 정한 상품군·최소 품목 수 충족)", "임직원 전용 폐쇄몰(웹·모바일) 구축 일정과 관리자 기능",
+                         "지원한도 내 분할 선택·초과분 개인결제", "개별 배송·교환·A/S 와 전담 상담 창구", "월별 사후 정산 자료"],
+        "strategies": ["상품군마다 인터넷 최저가 대비 제안가 근거표를 준비", "신선식품은 시세 변동 대체 규칙(동등 이상·단가 이내)을 미리 제시",
+                       "폐쇄몰 화면·관리자 기능을 실제 화면으로 보여 주기"],
+        "risks": ["계약 기간 중 가격·단종 변동 (상시 대체 필요)", "인터넷 최저가보다 높다는 지적 시 가격 조정 의무",
+                  "폐쇄몰 구축 기한 미준수", "개인결제 상품의 소비자 분쟁 책임"],
+    },
     "온누리상품권": {
         "requirements": ["온누리상품권 판매·조달 대행 자격 증빙", "지류형 일련번호 관리와 배송 유실 방지",
                          "모바일·카드형 등록·충전 안내", "본사·지사 배부와 수령 확인 방법"],
@@ -57,6 +63,13 @@ BY_TYPE = {
         "strategies": ["정품 유통 경로 증빙 첨부", "구성·포장 사진 제시"],
         "risks": ["식기·유리류 파손 반품", "시중가 대비 가격 경쟁력 평가"],
     },
+    "선물세트 (가공식품/조미료)": {
+        "requirements": ["식품제조·가공업 또는 식품소분·판매업 신고", "원산지(국내산) 표시와 증빙", "소비기한 잔여 기준 충족",
+                         "품목제조보고·한글 표시사항"],
+        "strategies": ["원산지·중량·구성을 증빙 서류와 사진으로 제시", "포장(케이스·외부 포장·쇼핑백·로고 스티커) 시안을 미리 제시",
+                       "분할 발주 때 소량 배송비까지 넣은 단가 제시"],
+        "risks": ["포장·스티커 같은 부대비용 누락으로 단가 손실", "분할 소량 발주에 따른 배송비 증가", "유리병·용기 파손·누액"],
+    },
     "선물세트 (건강식품/기타)": {
         "requirements": ["건강기능식품 판매업 신고", "기능성 표시·인정 사항 확인", "유통기한 관리"],
         "strategies": ["연령·선호별 선택지를 넓힌 구성", "유통기한 잔여 기준을 명시"],
@@ -73,10 +86,16 @@ def checkpoints(title: str, text: str = "") -> dict:
     if t.startswith("선물세트"):
         req += COMMON_PHYSICAL["requirements"]
         risks += COMMON_PHYSICAL["risks"]
-    qty = re.search(r"(약\s*\d[\d,]*\s*명|\d[\d,]*\s*명|\d[\d,]*\s*세트)", text or "")
+    from app.admin.b2b import gift_lexicon
+
+    lex = gift_lexicon.summary(title, text)
+    # 2026-11-30 ⑤ 규모는 '지급 인원'(명)·'상품 수량'(세트·개)만 — '상담원 2명'·'평가위원 5명'은 규모가 아니다
+    # 용도를 모르는 'n명'('10명 이상 발생')이나 본문 예시 수량('50개, 100개')은 규모로 쓰지 않는다 — 공고명의 수량은 쓴다
+    qs = lex["quantities"].get("지급 인원") or [q for q in gift_lexicon.quantities(title or "") if q["role"] in ("recipients", "goods", "people")]
+    scale = f"{qs[0]['n']:,}{qs[0]['unit']}" if qs else None
     return {
         "bid_type": t, "company_type": classify.company_type(title, text),
-        "qualifications": classify.qualifications(title, text), "scale": qty.group(1) if qty else None,
+        "qualifications": classify.qualifications(title, text), "scale": scale, "lexicon": lex,
         "requirements": req, "strategies": spec.get("strategies", []), "risks": risks,
         "basis": "공고 유형별 일반 체크포인트 (키워드 규칙). 실제 요구사항은 공고 원문·제안요청서로 확인하세요.",
     }

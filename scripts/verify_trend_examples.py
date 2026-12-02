@@ -8,8 +8,12 @@
   2. 칸마다 후보를 차례로 실제 대화와 같은 검색(collect)에 넣고 규칙 검사 (앞 칸에서 고른 키워드는 건너뜀):
      - 상품이 2개 이상 나옴 · 검색어가 키워드와 맞음(엉뚱한 말로 찾지 않음) · '비슷한 말'로 고쳐 찾지 않음
      - 고른 상품 절반 이상이 상품명에 키워드(핵심말)를 가짐 · 술 아님 · 식품 아닌 분류 없음
-     - 레시피 카드(kind=recipe, 2026-11-22 3-C): 재료 → 레시피 서비스(food_get_recipe 와 같은 get_recipe)로 실제 요리
-       이름을 찾고, 그 이름으로 다시 열어 레시피 한 장 + 재료 2개 이상이면 통과. 질문은 '<요리> 레시피 알려줘'로 바꿔 씀.
+     - 레시피 카드(kind=recipe, 2026-11-22 3-C): 재료 → 실제 요리 이름 → 레시피 한 장 + 재료 2개 이상이면 통과.
+       질문은 '<요리> 레시피 알려줘'로 바꿔 씀.
+       2026-11-29: 대화와 같은 순서로 — 레시피 정책 'Claude 먼저, 공공은 참고'(11-13 rs2 사람 평가: Claude 25·GPT 14·공공 2).
+         요리 이름은 대화의 메뉴 제안(menu_plan.pick — AI, 안 되면 규칙표)에서, 레시피는 추천 레시피(Claude 작성·GPT 검토,
+         ai_recipe.create — 저장되므로 홈 카드를 누르면 바로 열림)로 만든다. 공공 레시피 목록은 요리 이름 '후보'로만 뒤에 붙인다.
+         추천 레시피 기능이 꺼져 있을 때만(대화도 공공 레시피를 쓰는 상태) 예전처럼 공공 레시피로 연다.
   3. EXAMPLES_AI_REVIEW (2026-11-22 사용자 결정: 기본 켬, off 로 끔) — Claude 가 '메인 화면 예시로 적절한가'를 한 번 더 봄 (질문·키워드·상품명만 보냄, 고객 문장 없음).
      실패·키 없음이면 규칙 결과만 씀.
   4. 통과한 예시로 trend_examples_<오늘>.json 을 다시 쓴다 (3개 미만이면 원래 파일 그대로 두고 경고).
@@ -112,6 +116,77 @@ def _resolver():
     return _RESOLVER
 
 
+def _ai_parts():
+    """(추천 레시피 저장소, 메뉴 제안 AI) — 대화 서비스와 같은 것. 꺼져 있으면 (None, None)."""
+    try:
+        from app.api.chat_routes import build_default_service
+
+        recipe = build_default_service().recipe
+    except Exception as e:  # noqa: BLE001
+        print(f"  추천 레시피 서비스 없음 ({type(e).__name__}) — 공공 레시피로만 확인", file=sys.stderr)
+        return None, None
+    ai = getattr(recipe, "ai_recipes", None)
+    if ai is None or getattr(ai, "generator", None) is None:
+        return None, None
+    return ai, getattr(recipe, "menu_picker", None)
+
+
+def _public_dishes(ing: str, resolver) -> list[str]:
+    """공공 레시피 목록에서 찾은 요리 이름 (후보로만)."""
+    from app.domain.commerce.requests import RecipeRequest
+    from app.services.commerce.recipes import get_recipe
+
+    try:
+        res = get_recipe(RecipeRequest(dish_name=ing), resolver=resolver)
+    except Exception:  # noqa: BLE001
+        return []
+    if res.status == "ok" and res.items:
+        return [res.items[0].title]
+    if res.status == "needs_followup" and res.followup:
+        return [o["label"] for o in res.followup.options][:4]
+    return []
+
+
+def _menu_dishes(ing: str, menu_picker) -> list[str]:
+    """대화의 '○○로 한 끼' 메뉴 제안과 같은 요리 이름 (AI, 안 되면 규칙표)."""
+    from app.services.recipe_chat import menu_plan
+
+    core_name = menu_plan.core_of(ing)
+    try:
+        dishes, _src = menu_plan.pick(menu_picker, {"ingredient": core_name, "label": ing, "meal": "한 끼", "servings": 2})
+    except Exception:  # noqa: BLE001
+        return []
+    return [d["dish"] for d in dishes if not d.get("reuse")]
+
+
+def resolve_recipe_ai(item: dict, resolver, ai, menu_picker=None) -> tuple[dict | None, list[str]]:
+    """'Claude 먼저' — 메뉴 제안 요리 → 공공 목록 요리(후보) 순으로 추천 레시피를 만들어 재료 수 검사."""
+    from app.services.trends import home_cards
+
+    ing = item.get("ingredient") or item["keyword"]
+    names = list(dict.fromkeys(_menu_dishes(ing, menu_picker) + _public_dishes(ing, resolver)))[:4]
+    if not names:
+        return None, [f"요리 이름 없음 ('{ing}')"]
+    problems = []
+    for dish in names:
+        try:
+            record, why = ai.create(dish)
+        except Exception as e:  # noqa: BLE001
+            problems.append(f"'{dish}' 추천 레시피 오류 {type(e).__name__}")
+            continue
+        if record is None:
+            problems.append(f"'{dish}' 추천 레시피 못 만듦 ({', '.join(why)[:60]})")
+            continue
+        ings = [i.get("name") if isinstance(i, dict) else str(i) for i in record.get("ingredients") or []]
+        if len(ings) < MIN_INGREDIENTS:
+            problems.append(f"'{dish}' 재료 {len(ings)}개")
+            continue
+        out = dict(item, keyword=dish, question=home_cards.recipe_question(dish),
+                   note=f"{item.get('note') or ''} · {ing}".strip(" ·"), ingredients=ings[:6])
+        return out, []
+    return None, problems or ["추천 레시피 없음"]
+
+
 def recipe_card(dish: str, resolver) -> dict | None:
     """요리 이름이 레시피 한 장으로 바로 열리면 {title, ingredients}, 아니면 None (후보 고르기·빈 결과는 실패)."""
     from app.domain.commerce.requests import RecipeRequest
@@ -187,6 +262,7 @@ def main(argv: list[str]) -> int:
     log = [f"# 홈 예시 검증 {today}", "", "| 칸 | 후보 | 결과 | 검색어 | 고른 상품 |", "|---|---|---|---|---|"]
     final = []
     used: set[str] = set()       # 칸 사이 같은 키워드·요리 금지 (홈 4장이 서로 달라야 함)
+    ai_parts = None              # (추천 레시피, 메뉴 제안) — 레시피 칸에서 처음 쓸 때 연다
     for cat, items in candidates.items():
         chosen = None
         for item in items:
@@ -194,7 +270,11 @@ def main(argv: list[str]) -> int:
                 continue
             if item.get("kind") == "recipe":
                 try:
-                    card, problems = resolve_recipe(item, _resolver())
+                    if ai_parts is None:
+                        ai_parts = _ai_parts()
+                    ai, menu_picker = ai_parts
+                    card, problems = (resolve_recipe_ai(item, _resolver(), ai, menu_picker) if ai is not None
+                                      else resolve_recipe(item, _resolver()))
                 except Exception as e:  # noqa: BLE001
                     log.append(f"| {cat} | {item['keyword']} | 오류 {type(e).__name__} | | |")
                     continue

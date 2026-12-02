@@ -128,7 +128,7 @@ def test_console_legacy_bid_warns_and_trends(admin_client):
     c = admin_client
     r = c.post("/admin/b2b/api/run", json={"prompt": "legacy-1 분석해줘"}, headers=H).json()
     types = [b["type"] for b in r["blocks"]]
-    assert "bid_card" in types and "checkpoints" in types
+    assert "bid_card" in types and "conditions" in types        # 11-29: 점검 포인트 → 공고 조건 세 칸
     assert any(b["type"] == "notice" and "시드" in b["md"] for b in r["blocks"])
     t = c.post("/admin/b2b/api/run", json={"prompt": "입찰 트렌드 분석해줘"}, headers=H).json()
     assert t["action"] == "trends"

@@ -185,7 +185,8 @@ def picker_rows(evals: list[Evaluation], picked: list[str], manual_ids: set[str]
 # 저장: data/admin/b2b_workspaces/<작업 ID>.json — 공고·조건·고른 상품·직접 넣은 상품 id·채운 값·단계·양식·색·비용 입력·그림 선택·AI 본문.
 # 쿠팡 검색 후보(transient)는 저장하지 않는다 (기존 원칙). 후보 판정·비용 분석은 불러올 때 다시 계산한다.
 WS_FIELDS = ("bid_id", "picked", "fills", "stage", "template_id", "form_id", "occasion_id", "cover_style", "cost_inputs", "mall_build_total",
-             "admin_rate", "target_margin", "art_overrides", "item_icons", "ai_last", "draft_only", "talk", "outline")
+             "admin_rate", "target_margin", "art_overrides", "item_icons", "ai_last", "draft_only", "talk", "outline",
+             "shortlist", "src_talk", "src_query", "cost_sheet")
 
 
 def ws_dir() -> Path:

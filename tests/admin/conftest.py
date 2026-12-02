@@ -20,7 +20,7 @@ _d = Path(tempfile.mkdtemp(prefix="admin_test_"))
 os.environ.update({
     "ADMIN_DATA_DIR": str(_d), "CORE_DB_URL": f"sqlite:///{_d / 'core.sqlite3'}",
     "B2B_DB_URL": f"sqlite:///{_d / 'b2b.sqlite3'}", "ADMIN_ACCESS_TOKEN": "test-token",
-    "ADMIN_LLM_PROVIDER": "none", "SAMPLE_MARKET": "1",
+    "ADMIN_LLM_PROVIDER": "none", "SAMPLE_MARKET": "1", "B2B_GIFTSHOP": "0", "B2B_AI_CLASSIFY": "0",
 })
 OFF = ("COUPANG_ACCESS_KEY", "COUPANG_SECRET_KEY", "NAVER_ENABLED", "B2B_ACCESS_TOKEN", "G2B_SERVICE_KEY",
        "DATA_GO_KR_SERVICE_KEY", "TOSS_SECRET_KEY", "STRIPE_SECRET_KEY", "PAYPAL_CLIENT_SECRET", "B2B_BID_SOURCE_URL")

@@ -211,9 +211,12 @@ def test_b2b_evidence_api_now_needs_admin_login():
     assert r.status_code in (200, 503)            # 503 = 근거 DB 미설치 (테스트 환경)
 
 
-def test_bid_collect_script_fails_without_key(capsys):
+def test_bid_collect_script_fails_without_key(capsys, monkeypatch):
     from scripts.admin import collect_bids
 
+    # 2026-11-30: 스크립트가 import 때 .env 를 읽어(11-25) 실제 키로 나라장터를 불렀다 — 테스트에서는 키를 지운다
+    monkeypatch.delenv("G2B_SERVICE_KEY", raising=False)
+    monkeypatch.delenv("DATA_GO_KR_SERVICE_KEY", raising=False)
     assert collect_bids.main(["--days", "3"]) == 1          # G2B_SERVICE_KEY unset in tests
     assert "신규 0건" in capsys.readouterr().out
 

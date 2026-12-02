@@ -33,7 +33,21 @@ G2B_ROWS = 100                         # 한 페이지 건수
 G2B_MAX_PAGES = 10                     # 검색어 하나당 최대 페이지 (1,000건)
 G2B_WINDOW_DAYS = 30                   # 조회기간을 30일 단위로 나눠 요청 (긴 기간 오류 방지)
 # 기존 targets.py GIFT_KEYWORDS 를 공고명 검색에 맞게 정리
-GIFT_KEYWORDS = ["임직원 선물", "명절 선물", "선물세트", "기념품", "온누리상품권", "모바일상품권", "복지몰", "창립기념"]
+# 2026-11-30 ① 공고 수집어: 기념품 공고 사전(gift_lexicon.json notice_terms)에서 — 판촉물·사은품·답례품·웰컴키트·굿즈·
+# 통합구매·구매대행·폐쇄몰 등. 다른 검색어를 품는 말('홍보 기념품' ⊃ '기념품')은 빼서 같은 공고를 두 번 부르지 않는다.
+GIFT_KEYWORDS_OLD = ["임직원 선물", "명절 선물", "선물세트", "기념품", "온누리상품권", "모바일상품권", "복지몰", "창립기념"]
+
+
+def _gift_keywords() -> list[str]:
+    try:
+        from app.admin.b2b import gift_lexicon
+
+        return gift_lexicon.search_terms()
+    except Exception:  # noqa: BLE001 — 사전 파일을 못 읽으면 예전 검색어
+        return list(GIFT_KEYWORDS_OLD)
+
+
+GIFT_KEYWORDS = _gift_keywords()
 
 # 공공데이터포털 공통 오류 (XML 로 오는 경우가 많다) → 조치 안내
 G2B_ERRORS = {
@@ -290,9 +304,48 @@ def extract_text(name: str, content: bytes) -> str:
         except ImportError as e:
             raise ValueError("PDF 텍스트 추출에는 pypdf 설치가 필요합니다 (pip install pypdf).") from e
         return "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(content)).pages)
-    if low.endswith(".hwp"):
-        raise ValueError("HWP(구형) 는 직접 읽을 수 없습니다. 한글에서 HWPX 또는 PDF 로 저장해 올려 주세요.")
+    if low.endswith(".hwp"):                    # 2026-11-29 구형 HWP(5.x) 도 읽는다 (나라장터 첨부가 대부분 .hwp)
+        from app.admin.b2b import hwp5
+
+        try:
+            return hwp5.to_text(content)
+        except hwp5.HwpError as e:
+            raise ValueError(str(e)) from e
+    if low.endswith((".xlsx", ".xlsm", ".xls")):  # 2026-11-29 산출내역서·단가내역서 엑셀 (GPT 검토: 공영홈쇼핑 산출내역서 '안 읽음')
+        return sheet_text(name, content)
     return content.decode("utf-8-sig", "ignore")
+
+
+def sheet_text(name: str, content: bytes, max_rows: int = 3000) -> str:
+    """엑셀 → '[시트: 이름]' 머리 + 한 행 한 줄 ('칸 | 칸 | 칸'). 수식은 저장된 값으로, 빈 행·빈 칸은 뺀다."""
+    def cell(v):
+        if v is None:
+            return ""
+        if isinstance(v, float):
+            return str(int(v)) if v.is_integer() else (f"{v:.4f}".rstrip("0").rstrip("."))
+        return " ".join(str(v).split())
+
+    out = []
+    if name.lower().endswith(".xls"):
+        import xlrd
+
+        book = xlrd.open_workbook(file_contents=content)
+        sheets = [(sh.name, (sh.row_values(i) for i in range(min(sh.nrows, max_rows)))) for sh in book.sheets()]
+    else:
+        import openpyxl
+
+        book = openpyxl.load_workbook(io.BytesIO(content), data_only=True, read_only=True)
+        sheets = [(ws.title, ws.iter_rows(max_row=max_rows, values_only=True)) for ws in book.worksheets]
+    for title, rows in sheets:
+        lines = []
+        for row in rows:
+            cells = [cell(v) for v in row]
+            cells = [c for c in cells if c]
+            if cells:
+                lines.append(" | ".join(cells))
+        if lines:
+            out.append(f"[시트: {title}]\n" + "\n".join(lines))
+    return "\n\n".join(out)
 
 
 def attach(bid_id: str, name: str, content: bytes) -> store.BidNotice:

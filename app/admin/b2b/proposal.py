@@ -44,6 +44,8 @@ class Section(BaseModel):
     elements: list[Element]
     internal_only: bool = False
     desc: str = ""                      # 2026-11-28 목차에 보이는 장 설명 (공고 성격별 목차)
+    gpt: list[str] = Field(default_factory=list)   # 2026-11-28 이 장에 그릴 GPT 본문 (trendguide 본문 템플릿 'seollal:3')
+    body: str = "claude"                # claude: 시스템 본문 · gpt: GPT 본문만 · both: GPT 본문 + 시스템 본문
 
 
 class Proposal(BaseModel):
@@ -82,8 +84,10 @@ def build(req: BidRequirement, evals: list[Evaluation], *, profile: dict | None 
           cost: CostAnalysis | None = None, mode: Mode = "internal", today: date | None = None,
           polish: bool = False, source_status: str | None = None, ai: dict | None = None,
           form: str | None = None, occasion: str | None = None, cover_style: str | None = None,
-          outline: list[dict] | None = None) -> Proposal:
-    """source_status: 공고 출처가 확인되지 않았을 때 그 상태 이름 (예: '원문 대조 전'). 확인된 공고면 None."""
+          outline: list[dict] | None = None, chosen: bool = False) -> Proposal:
+    """chosen: 사람이 공급사·상품을 골랐다 (2026-11-29 소싱 대화) — 공고에 품목 구성이 없거나 고른 상품의 품목이 공고 품목에 없으면
+    고른 상품의 품목으로 상품 구성안 표를 만든다 (고른 상품이 제안서에서 빠지지 않게).
+    source_status: 공고 출처가 확인되지 않았을 때 그 상태 이름 (예: '원문 대조 전'). 확인된 공고면 None."""
     pf = profile if profile is not None else load_profile()
     today = today or date.today()
     company = _todo(pf.get("company_name"), "제안사명")
@@ -159,9 +163,22 @@ def build(req: BidRequirement, evals: list[Evaluation], *, profile: dict | None 
                               f"선물 포장·배송: 선물 상자·보냉 포장 등 포장을 포함하고, 선택일부터 {d_ship} 이내 개별 도착이 가능한 상품만 고릅니다.",
                               "공급 안정성: 확보 수량·출고 마감 시각·품절 시 대체 상품을 공급사와 미리 확약합니다.",
                           ])]
-    for need in req.categories or []:
-        cands = [e for e in evals if e.candidate.category == need.name and e.decision != "EXCLUDED"
-                 and not e.candidate.is_sample]
+    groups = list(req.categories or [])
+    if chosen:                                      # 고른 상품 중 공고 품목에 없는 품목도 표로
+        from types import SimpleNamespace
+
+        have = {g.name for g in groups}
+        extra: dict[str, int] = {}
+        for e in evals:
+            if e.decision == "EXCLUDED" or e.candidate.is_sample:
+                continue
+            cat = e.candidate.category or "선정 상품"
+            if cat not in have:
+                extra[cat] = extra.get(cat, 0) + 1
+        groups += [SimpleNamespace(name=k, count=v) for k, v in extra.items()]
+    for need in groups:
+        cands = [e for e in evals if (e.candidate.category or ("선정 상품" if chosen else None)) == need.name
+                 and e.decision != "EXCLUDED" and not e.candidate.is_sample]
         if mode == "external" and req.min_online_price:  # 제출본: 하한 이상으로 관측된 후보만
             cands = [e for e in cands if (e.candidate.observed_price or 0) >= req.min_online_price]
         trows = []
@@ -242,7 +259,7 @@ def build(req: BidRequirement, evals: list[Evaluation], *, profile: dict | None 
         Element(kind="para", text="도서산간 추가 배송비와 교환 비용은 단가에 포함하며 별도 청구하지 않는 것을 원칙으로 합니다. [확인 필요: 공급사 견적 확인 후 확정]"),
     ] + ([Element(kind="table", headers=["단가 구성 (1인, VAT 별도)", "포함 여부", "산출 근거"], rows=[
             [l.label, "포함", l.basis if l.basis in ("견적", "계약") else "[확인 필요: 견적·계약]"]
-            for l in cost.lines if l.key != "other"] + [["이윤", "포함", "[확인 필요: 확정 단가 산출 후]"]])]
+            for l in cost.lines if l.key not in ("other", "admin_overhead", "profit")])]     # 관리비·이윤은 내부 분석만 (11-29 사용자)
          if cost else [])))
 
     # 8. 품질·리스크
@@ -280,27 +297,7 @@ def build(req: BidRequirement, evals: list[Evaluation], *, profile: dict | None 
             Element(kind="table", headers=["확인 항목", "해당 후보"],
                     rows=[[k, ", ".join(sorted(v))[:160]] for k, v in qs.items()] or [["없음", "-"]]),
         ]))
-        if cost:
-            crow = [["1인 공급가액 (VAT 제외)" if cost.vat_included else "1인 예산", won(cost.net_budget), "공고 단가 기준"]]
-            crow += [[l.label, won(l.amount) if l.amount is not None else "미확인", l.basis] for l in cost.lines]
-            if cost.residual is not None:
-                crow.append(["1인 이익 (이윤)", won(cost.residual), f"이익률 {cost.margin_rate:.1%} · {cost.status}"])
-                if cost.total_profit is not None:
-                    crow.append(["총 이익 (예정 인원 기준)", won(cost.total_profit), "실제 지급수량에 따라 달라짐"])
-            if cost.max_supply_for_target is not None:
-                crow.append([f"목표 이익률 {cost.target_margin_rate:.0%}의 최대 매입가", won(cost.max_supply_for_target), "소싱 기준"])
-            els2 = [Element(kind="table", headers=["비용·이익 (1인, VAT 별도)", "금액", "근거"], rows=crow),
-                    Element(kind="callout", tone="warn",
-                            text=(f"1인 이익 {won(cost.residual)} · 이익률 {cost.margin_rate:.1%} — {cost.status}"
-                                  + (" (가정값 포함: " + ", ".join(cost.assumed) + ")" if cost.assumed else ""))
-                            if cost.residual is not None
-                            else f"미확인 {len(cost.unknown)}개 항목이 있어 이익(마진)을 확정하지 않습니다. 미확인 ≠ 0원.")]
-            if cost.scenarios:
-                els2.append(Element(kind="table", headers=["가정(공개가=매입가)", "가정 매입가", "추가비용 전 차액", "판단"],
-                                    rows=[[s["candidate"], won(s["assumed_supply"]), won(s["gap_before_other_costs"]), s["verdict"]]
-                                          for s in cost.scenarios]))
-            els2.append(Element(kind="bullets", items=cost.notes))
-            S.append(Section(id="appendix_cost", title="부록 B. 비용 구조 (내부용)", internal_only=True, elements=els2))
+        # 2026-11-29 (사용자): 비용·관리비·이윤 분석은 콘솔 내부 분석으로만 — 내부 검토본 제안서에도 넣지 않는다
 
     from app.admin.b2b.proposal_ai import relevant
 
@@ -321,7 +318,7 @@ def build(req: BidRequirement, evals: list[Evaluation], *, profile: dict | None 
     toc_plan = None
     if occ:        # 2026-11-28 공고 성격별 목차 + 제안 특징 장 (작성자가 고친 목차가 있으면 그것)
         toc_plan = proposal_outline.clean_outline(outline) or proposal_outline.default_outline(
-            occ.id, proposal_outline.features_of(form) or proposal_outline.features_of(fm.id))
+            occ.id, proposal_outline.features_of(form) or proposal_outline.features_of(fm.id), proposal_outline.body_mode_of(form))
         lib = [i for i in proposal_outline.needed_ids(toc_plan) if i in proposal_chapters.CHAPTERS]
     else:
         lib = list(fm.extra)

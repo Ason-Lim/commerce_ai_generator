@@ -391,6 +391,12 @@ def _check_spec(spec: dict) -> dict:
             not isinstance(i["unit_cost"], int) or not 0 <= i["unit_cost"] <= 10_000_000
         ):
             raise MallError("매입 단가(unit_cost)는 0 이상 원 단위 숫자예요")
+    from app.services.corpmall import design
+
+    try:                                     # 2026-11-29 화면 형태 A·B·C · 제안서 템플릿 그림·색 · 첫 화면 문구
+        s["design"] = design.check(s.get("design"), n_items=len(s["items"]))
+    except design.DesignError as e:
+        raise MallError(str(e)) from e
     return s
 
 
@@ -564,6 +570,7 @@ def public_mall(m: dict) -> dict:
         "delivery_mode": m["delivery_mode"],
         "items": [{k: i.get(k) for k in ("id", "name", "desc", "image", "tier")} for i in m["items"]],
         "retention_days": m.get("retention_days", 30),
+        "design": _design_public(m),
         "ship_plan": (m.get("manual") or {}).get("ship_plan"),
         "courier": (m.get("manual") or {}).get("courier"),
     }
@@ -985,6 +992,45 @@ def update_manual(eng, mall_id: str, raw: dict) -> dict:
         c.execute(update(t_mall).where(t_mall.c.mall_id == mall_id).values(payload={**r, "manual": man}))
         _event(c, mall_id, "manual", {"keys": sorted(man)})
     return man
+
+
+def _design_public(m: dict) -> dict:
+    from app.services.corpmall import design
+
+    try:
+        return design.public(m.get("design"), title=m.get("title"), client=m.get("client"))
+    except design.DesignError:
+        return design.public({}, title=m.get("title"), client=m.get("client"))
+
+
+def update_design(eng, mall_id: str, raw: dict) -> dict:
+    """디자인만 고친다 (2026-11-29 사용자: '담당자와 협의하면서 바뀌는 부분 — 확정 전에 수정 가능하게').
+    열린 몰도 고칠 수 있지만 고칠 때마다 기록이 남는다 (상품·코드·배송 규칙은 그대로)."""
+    from app.services.corpmall import design
+
+    m = get_mall(eng, mall_id=mall_id)
+    if m is None:
+        raise MallError("없는 몰")
+    try:
+        d = design.check({**(m.get("design") or {}), **(raw or {})}, n_items=len(m.get("items") or []))
+    except design.DesignError as e:
+        raise MallError(str(e)) from e
+    before = m.get("design") or {}
+    changed = sorted(k for k in d if d.get(k) != before.get(k))
+    with eng.begin() as c:
+        r = c.execute(select(t_mall.c.payload).where(t_mall.c.mall_id == mall_id)).scalar()
+        c.execute(update(t_mall).where(t_mall.c.mall_id == mall_id).values(payload={**r, "design": d}))
+        _event(c, mall_id, "design", {"changed": changed, "status": m["status"]})
+    return d
+
+
+def look(eng, slug: str) -> dict | None:
+    """코드 넣기 전 첫 화면 — 디자인·몰 이름·기간만 (상품·가격·공급사 없음)."""
+    m = get_mall(eng, slug=slug)
+    if m is None or m["status"] == "ended":
+        return None
+    return {"title": m.get("title"), "client": m.get("client"), "opens_at": m["opens_at"], "closes_at": m["closes_at"],
+            "design": _design_public(m)}
 
 
 def set_tracking(eng, mall_id: str, rows: list[dict], *, shipped: bool = False) -> dict:

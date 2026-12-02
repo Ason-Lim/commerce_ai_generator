@@ -23,3 +23,5 @@ from,to,kind,when,note
 까망베르,카망베르,typo,both,
 마스카포네,마스카르포네,typo,both,
 샤인머스켓,샤인머스캣,typo,both,
+초코호빵,초코 찐빵,broaden,few,조건(호빵)이 빠짐 — 쿠팡에 초코호빵 없음(2026-11-30 확인)
+초코호빵,호빵,broaden,few,조건(초코)이 빠짐

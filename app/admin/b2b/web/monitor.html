@@ -50,6 +50,8 @@ th,td{border-bottom:1px solid var(--line);padding:8px 8px;text-align:left;vertic
 thead th{font-size:12px;color:var(--ink3);font-weight:600;white-space:nowrap}
 tbody tr{cursor:pointer} tbody tr:hover td{background:#f8fafc} tbody tr[aria-selected=true] td{background:var(--acc-s)}
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill.ctx{background:#fff4e5;color:#8a4b00;border:1px solid #f2c98a;font-weight:600}
+.lex{font-size:13px;line-height:1.6}.lex b{display:inline-block;min-width:92px;color:#374151}.lex .q{color:#6b7280;font-size:12px}
 .pill{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;white-space:nowrap;display:inline-block}
 .s-입찰중{background:var(--ok-s);color:var(--ok)} .s-마감임박{background:var(--hold-s);color:var(--hold)}
 .s-입찰마감{background:var(--mut-s);color:var(--ink3)} .s-마감일{background:var(--mut-s);color:var(--ink2)}
@@ -106,7 +108,7 @@ dialog textarea{min-height:120px}
 <div class="app">
 <aside>
   <h1>B2B 입찰 콘솔</h1><div class="sub">내부 전용 · 외부 발송 기능 없음</div>
-  <nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs">CS</a><a href="/admin/seller">셀러</a><a href="/admin/b2b" aria-current="page">B2B</a></nav><nav aria-label="B2B 메뉴"><a href="/admin/b2b">프롬프트 콘솔</a><a href="/admin/b2b/monitor" aria-current="page">선물 입찰 모니터</a><a href="/admin/b2b/evidence">공급사 근거</a><a href="/admin/b2b/market">시장가 비교</a><a href="/admin/b2b/inquiries">문의</a><a href="/admin/b2b/suppliers">공급 거래처</a><a href="/admin/b2b/mall">폐쇄몰</a><a href="/admin/b2b/settle">정산</a><a href="/admin/b2b/templates">제안서 템플릿</a></nav>
+  <nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs">CS</a><a href="/admin/seller">셀러</a><a href="/admin/b2b" aria-current="page">B2B</a></nav><nav aria-label="B2B 메뉴"><a href="/admin/b2b">프롬프트 콘솔</a><a href="/admin/b2b/monitor" aria-current="page">선물 입찰 모니터</a><a href="/admin/b2b/evidence">공급사 근거</a><a href="/admin/b2b/market">시장가 비교</a><a href="/admin/b2b/inquiries">기업 구매 문의</a><a href="/admin/b2b/pack-vendors">부자재·포장 업체</a><a href="/admin/b2b/suppliers">공급 거래처</a><a href="/admin/b2b/mall">폐쇄몰</a><a href="/admin/b2b/settle">정산</a><a href="/admin/b2b/templates">제안서 템플릿</a></nav>
   <div class="railnote">smallbiz-monitor(B2B gift-monitor)와 gift_trend_analyzer 기능을 합친 화면입니다. 공고별 조건 분석·견적 요청서·제안서는 콘솔에서 이어집니다.</div>
 </aside>
 <main>
@@ -178,7 +180,7 @@ dialog textarea{min-height:120px}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const won=v=>v==null?"—":v>=1e8?(v/1e8).toFixed(v%1e8?1:0)+"억원":v>=1e4?Math.round(v/1e4).toLocaleString()+"만원":v.toLocaleString()+"원";
-const BTYPES=["온누리상품권","모바일상품권","선물세트 (육류)","선물세트 (과일/농산물)","선물세트 (생선/수산물)","선물세트 (가전제품)","선물세트 (주방기구/생활용품)","선물세트 (건강식품/기타)"];
+const BTYPES=["통합구매·복지몰 (복합 상품군)","온누리상품권","모바일상품권","선물세트 (육류)","선물세트 (과일/농산물)","선물세트 (생선/수산물)","선물세트 (가공식품/조미료)","선물세트 (가전제품)","선물세트 (주방기구/생활용품)","선물세트 (건강식품/기타)"];
 BTYPES.forEach(t=>$("#btype").insertAdjacentHTML("beforeend",`<option>${t}</option>`));
 const ST=["전체","입찰중","마감임박","입찰마감","마감일 미확인"]; let status="전체", selected=null, lastRows=[], legacyN=0;
 ST.forEach(s=>{const b=document.createElement("button");b.className="chip";b.type="button";b.textContent=s;b.setAttribute("aria-pressed",s===status);
@@ -201,7 +203,7 @@ async function load(){
     .map(([c,l,v])=>`<div class="kpi ${c}"><span>${l}</span><b>${v}</b></div>`).join("");
   $("#rows").innerHTML=d.rows.map(r=>`<tr data-id="${esc(r.bid_id)}" aria-selected="${r.bid_id===selected}">
     <td><span class="pill s-${esc(r.status.split(" ")[0])}">${esc(r.status)}</span></td>
-    <td class="t">${esc(r.title)}<small>${esc(r.agency||"기관 미상")} · ${esc(r.institution_type)}</small></td>
+    <td class="t">${esc(r.title)}${(r.contexts||[]).map(x=>` <span class="pill ctx" title="기념품 구매 공고와 나눠 봐야 하는 문맥">${esc(x)}</span>`).join("")}${r.gift_signal==="weak"?' <span class="pill ctx" title="본문에 기념품 말이 한 번뿐이에요">기념품 근거 약함</span>':""}<small>${esc(r.agency||"기관 미상")} · ${esc(r.institution_type)}${(r.purposes||[]).length?" · "+r.purposes.map(esc).join("·"):""}</small></td>
     <td>${esc(r.bid_type)}</td><td class="num">${esc(won(r.budget))}</td>
     <td>${esc((r.deadline||"").slice(0,16))}<div class="dday">${esc(dday(r.deadline))}</div></td>
     <td><span class="v v-${esc(r.verification)}">${esc(r.verification_label)}</span></td></tr>`).join("");
@@ -211,6 +213,18 @@ async function load(){
 }
 ["#inst","#btype","#scope"].forEach(s=>$(s).onchange=load); let kwT;$("#kw").oninput=()=>{clearTimeout(kwT);kwT=setTimeout(load,250)};
 
+// 2026-11-30 기념품 공고 사전 판정 (규칙) — 목적·대상·기념품 근거·분리 문맥·계약 방식·허용/금지 표현·수량 단위
+function lexHtml(x){if(!x)return"";const row=(k,v)=>v?`<div><b>${k}</b> ${v}</div>`:"";
+  const q=x.quantities||{};
+  return `<div class="sec"><h4>공고 사전 판정 <small class="basis" style="display:inline">낱말 규칙 · 원문으로 확인</small></h4><div class="lex">
+   ${row("기념품 근거",esc(x.gift_signal.label)+(x.gift_signal.words.length?` <span class="q">(${x.gift_signal.words.map(esc).join(", ")})</span>`:""))}
+   ${row("나눠 볼 문맥",(x.contexts||[]).map(c=>`<span class="pill ctx">${esc(c.label)}</span> <span class="q">${esc(c.note)}</span>`).join("<br>"))}
+   ${row("행사·목적",(x.purposes||[]).map(p=>`${esc(p.purpose)} <span class="q">('${esc(p.word)}' · ${esc(p.where)})</span>`).join(", "))}
+   ${row("지급 대상",(x.targets||[]).map(t=>`${esc(t.target)} <span class="q">('${esc(t.word)}')</span>`).join(", "))}
+   ${row("계약·운영",Object.entries(x.methods||{}).map(([k,v])=>`${esc(k)}: ${v.map(esc).join("·")}`).join(" / "))}
+   ${row("허용·금지",(x.negatives||[]).map(esc).join(", "))}
+   ${row("수량 단위",Object.entries(q).map(([k,v])=>`${esc(k)} ${v.map(i=>`${Number(i.n).toLocaleString()}${esc(i.unit)}`).join("·")} <span class="q">(${esc(v[0].quote)})</span>`).join("<br>"))}
+  </div></div>`}
 async function openDetail(id){
   selected=id;document.querySelectorAll("#rows tr").forEach(tr=>tr.setAttribute("aria-selected",tr.dataset.id===id));
   const b=await api("/admin/b2b/api/monitor/bids/"+encodeURIComponent(id)); const c=b.checkpoints; const req=b.requirement||{};
@@ -225,6 +239,7 @@ async function openDetail(id){
    ${b.verification==="legacy_unverified"?`<div class="banner">기존 DB의 시드·시뮬레이션 데이터입니다. 담당자·연락처·예산은 출처가 없으니 그대로 쓰지 마세요.</div>`:""}
    <div class="sec"><h4>추출된 입찰 조건</h4><div style="font-size:13px">${[req.headcount&&`인원 ${req.headcount.toLocaleString()}명`,req.budget_per_person&&`1인 ${won(req.budget_per_person)}`,
      (req.categories||[]).map(x=>x.name+" "+x.count+"종").join("·"),req.delivery_business_days&&`배송 ${req.delivery_business_days}영업일`].filter(Boolean).join(" · ")||"본문에 인원·1인 예산·품목 정보가 없습니다. 제안요청서를 첨부하세요."}</div></div>
+   ${lexHtml(c.lexicon)}
    <div class="sec"><h4>${esc(c.bid_type)} · 요구 기업 유형 ${esc(c.company_type)}</h4>
      ${c.qualifications.length?`<div class="dday">자격·요건 키워드: ${c.qualifications.map(esc).join(", ")}</div>`:""}
      <h4 style="margin-top:8px">점검할 요구사항</h4><ul>${c.requirements.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>

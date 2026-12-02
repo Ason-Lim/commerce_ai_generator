@@ -19,6 +19,10 @@ CATEGORY_QUERIES = {
     "식품": ["과일 선물세트", "참기름 선물세트", "견과류 선물세트", "한우 선물세트"],
     "건강기능식품": ["홍삼 선물세트", "프로바이오틱스 선물세트"],
     "생활용품": ["타월 선물세트", "핸드크림 선물세트"],
+    # 2026-11-30 통합구매 공고 상품군
+    "신선식품": ["사과 선물세트", "한우 선물세트"], "가공식품": ["참기름 선물세트", "견과류 선물세트"],
+    "건강식품": ["홍삼 선물세트"], "주방용품": ["프라이팬 세트", "주방용품 선물세트"], "가전제품": ["무선청소기", "에어프라이어"],
+    "레포츠용품": ["캠핑용품 세트", "골프용품 선물"], "기타": ["기념품 선물세트"],
 }
 
 
@@ -39,7 +43,13 @@ def coupang_keep() -> bool:
 
 
 def title_query(req: BidRequirement) -> str | None:
-    """공고명 → 마켓 검색어 ('2027년 설 명절 임직원 타올 핸드워시 세트 구매' → '타올 핸드워시 세트')."""
+    """공고명 → 마켓 검색어 ('2027년 설 명절 임직원 타올 핸드워시 세트 구매' → '타올 핸드워시 세트').
+    2026-11-29: 괄호 안 품목을 먼저 — '…단가계약(천일염 3종 세트)' → '천일염 3종 세트' (전에는 괄호를 지워 '홍보'만 남았다)."""
+    from app.admin.b2b import bid_docs
+
+    item = bid_docs.item_from_title(req.title)
+    if item:
+        return item
     t = _STOP.sub(" ", req.title or "")
     t = re.sub(r"[^\w가-힣\s]", " ", t)
     words = [w for w in t.split() if len(w) > 1 or w.isalpha()]
@@ -59,10 +69,25 @@ def discover(req: BidRequirement, categories: list[str] | None = None, markets: 
     tq = title_query(req)
     keep = coupang_keep()
     found: list[Candidate] = []
+    item_queries = []
+    if req.item:                       # 2026-11-29 공고 품목이 정해져 있으면 그 품목 검색어만 ('천일염 3종 세트', '천일염 선물세트')
+        from app.admin.b2b import bid_docs
+
+        item_queries = bid_docs.search_words(f"({req.item})") or [req.item]
+        cats = cats[:1] or ["식품"]
     for cat in cats:
         queries = list(CATEGORY_QUERIES.get(cat, [cat + " 선물세트"]))
         if tq and (infer_category(tq) in (None, cat)):
             queries = [tq] + [q for q in queries if q != tq]          # 공고명 상품어가 먼저
+        if item_queries:
+            queries = item_queries
+            for q in queries:              # B2B 라 도매몰(도매꾹) 먼저 — 키가 없거나 실패하면 마켓 검색만
+                try:
+                    from app.admin.b2b import domeggook
+
+                    found += [domeggook.to_candidate(o) for o in domeggook.search(q, size=per_query * 2)]
+                except Exception:  # noqa: BLE001
+                    pass
         for q in queries:
             for o in markets.search(q, limit=per_query):
                 price = o.total_price or o.price
@@ -79,8 +104,8 @@ def discover(req: BidRequirement, categories: list[str] | None = None, markets: 
                     source="market_search_transient" if (o.mall in NOT_STORED and not keep) else "market_search",
                     is_sample=o.is_sample)
                 found.append(c)
-        # 소비자 앱 관측 이력 (실데이터만)
-        for row in store.recent_observations(cat, limit=5):
+        # 소비자 앱 관측 이력 (실데이터만) — 공고 품목이 정해져 있으면 그 품목과 상관없는 관측은 넣지 않는다
+        for row in ([] if item_queries else store.recent_observations(cat, limit=5)):
             found.append(Candidate(
                 candidate_id=_cid("obs", row["mall"], row["mall_product_id"]), supplier=row["mall"], name=row["title"],
                 category=infer_category(row["title"]) or cat, url=row["url"], observed_price=row["price"],
@@ -99,8 +124,14 @@ def is_transient(c: Candidate) -> bool:
 
 def coverage(req: BidRequirement, evals) -> list[dict]:
     rows = []
+    from app.admin.b2b.evidence import GROUP_ONLY, group_of
+
+    groups = any(n.name in GROUP_ONLY for n in req.categories)
     for need in req.categories:
-        mine = [e for e in evals if e.candidate.category == need.name]
+        if groups:          # 2026-11-30 상품군 — 상품 이름으로 상품군을 정한다 (못 정한 상품은 '기타')
+            mine = [e for e in evals if (group_of(e.candidate.name, e.candidate.category) or "기타") == need.name]
+        else:
+            mine = [e for e in evals if e.candidate.category == need.name]
         rows.append({
             "category": need.name, "need": need.count,
             "eligible": sum(e.decision == "ELIGIBLE" for e in mine),

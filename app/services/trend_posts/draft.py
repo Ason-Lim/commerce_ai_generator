@@ -152,7 +152,7 @@ def build(item: dict, data_until: str | None, *, products: list[PostProduct] = (
     from app.services.trend_posts import report
     fmt = format or report.default_format()
     if fmt == report.FORMAT:
-        rf = report.fields(item, data_until, products, kind)
+        rf = report.fields(item, data_until, products, kind, template=chosen.id, recipe=recipe)
         rtitle = rf.pop("title")
         return Post(
             id=post_id(day, topic), topic=topic, data_until=data_until,

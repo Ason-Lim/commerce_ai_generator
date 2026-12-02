@@ -287,9 +287,18 @@ def fit(path: str, w: float, h: float) -> tuple[float, float]:
     return iw * k, ih * k
 
 
-@lru_cache(maxsize=256)
 def data_uri(path: str, max_px: int = 640) -> str:
-    """HTML 슬라이드용 — 줄여서 파일 하나에 넣는다 (투명 PNG 는 PNG, 나머지는 JPEG)."""
+    """HTML 슬라이드용 — 줄여서 파일 하나에 넣는다 (투명 PNG 는 PNG, 나머지는 JPEG).
+    2026-11-29: 같은 이름으로 그림을 바꾸면(표지 교체) 켜 둔 서버가 옛 그림을 계속 보여 줬다 → 수정 시각까지 캐시 키로."""
+    try:
+        mt = Path(path).stat().st_mtime_ns
+    except OSError:
+        mt = 0
+    return _data_uri(path, max_px, mt)
+
+
+@lru_cache(maxsize=256)
+def _data_uri(path: str, max_px: int, _mtime: int) -> str:
     import base64
     import io
 

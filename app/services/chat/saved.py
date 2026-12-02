@@ -20,6 +20,7 @@ MAX_SAVED = 30
 OPTIONAL_KEEP = ("volume_ml", "volume_formula", "per100ml", "shipping_status",
                  "same_name_options", "category",   # 2026-11-21: 같은 이름 옵션 묶음 · 쿠팡 분류
                  "more_as",                          # 2026-11-22: 다른 말로 더 찾은 상품 (추천순 아님)
+                 "more_q", "more_broad", "more_partial",   # 2026-12-01: 바꿔 쓸 말 학습 — 클릭을 (검색어, 바꾼 말)에 붙임
                  "cacao_pct")                        # 2026-11-24: 상품명 표기 카카오 함량 ('함량 낮은 순으로')
 KEEP = ("key", "rank", "title", "image", "price", "shipping_fee", "total", "mall", "source", "url", "weight_g",
         "weight_source", "weight_formula", "weight_found", "weight_verified",   # p31·p32·p34: 중량 출처·근거

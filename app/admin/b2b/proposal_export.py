@@ -880,6 +880,12 @@ class _Pptx:
             if sl.kind == "cover":
                 self.cover(s)
                 continue
+            if sl.kind == "tg":                       # 2026-11-28 GPT 본문 (trendguide 본문 템플릿)
+                from app.admin.b2b import proposal_tgbody
+
+                no, _ = D.split_title(sl.title)
+                proposal_tgbody.to_pptx(self, s, sl.data["ref"], D.tg_ctx(self.p, self.t, no, n, html_mode=False))
+                continue
             if sl.kind == "closing" and (ca := D.closing_art(self.p)) is not None:
                 self.closing_art(s, ca)               # 2026-11-28 마지막 장도 표지 그림 위에 (쪽 번호 줄 없이)
                 continue

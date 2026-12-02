@@ -86,6 +86,7 @@ class BidNotice(BaseModel):
             "company_type": classify.company_type(self.title, text),
             "qualifications": classify.qualifications(self.title, text),
             "occasion": classify.occasion(self.title, text),
+            **_lexicon_short(self.title, text),
             "budget_band": classify.budget_band(self.budget),
             "verification_label": VERIFICATION_LABEL.get(self.verification, self.verification),
             "trusted": self.verification in TRUSTED,
@@ -96,6 +97,17 @@ class BidNotice(BaseModel):
         d.update(self.derived(today))
         d["headcount"] = self.requirement.headcount if self.requirement else None
         return d
+
+
+def _lexicon_short(title: str, text: str) -> dict:
+    """2026-11-30 기념품 공고 사전 — 목록에 붙일 짧은 판정 (목적·대상·기념품 신호·분리 문맥). 자세한 것은 checkpoints."""
+    from app.admin.b2b import gift_lexicon as L
+
+    sig = L.gift_signal(title, text)
+    return {"purposes": [p["purpose"] for p in L.purposes(title, text)][:4],
+            "targets": [t["target"] for t in L.targets(title, text)][:3],
+            "gift_signal": sig["level"], "gift_signal_label": sig["label"],
+            "contexts": [c["label"] for c in L.contexts(title, text)]}
 
 
 def _pick(row: dict, field: str):
@@ -137,6 +149,13 @@ def reparse(n: BidNotice) -> BidNotice:
     req.agency = n.agency or req.agency
     if n.budget and not req.total_budget:
         req.total_budget = n.budget
+    if n.attachments:                      # 2026-11-29 첨부(제안요청서·규격서)의 단가·수량·VAT 기준·품목·포함 비용
+        from app.admin.b2b import bid_docs
+
+        try:
+            req = bid_docs.apply(req, bid_docs.facts(n))
+        except Exception:  # noqa: BLE001 — 사실 뽑기가 실패해도 기존 조건은 그대로
+            pass
     n.requirement = req
     return n
 

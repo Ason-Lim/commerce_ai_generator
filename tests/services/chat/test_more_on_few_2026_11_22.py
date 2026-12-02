@@ -35,7 +35,7 @@ def test_few_results_search_more_with_synonym(sqlite_db):
     svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
     res = svc.handle(None, message="올리브유")
     assert shop.calls == ["올리브유", "올리브오일", "올리브유 500ml"]   # 바꿔 쓸 말 → 용량 붙인 말 (최대 2번 더)
-    more = lists(res)["다른 검색어로 찾은 추가 후보 1개"]
+    more = lists(res)["다른 검색어로 찾은 추가 후보 — '올리브오일' 1개"]
     assert [i["title"] for i in more["items"]] == ["올리타리아 엑스트라버진 올리브오일 1L"]
     assert "기존 추천 목록과 함께 정렬하지 않았어요" in more["note"] and "'올리브오일'" in more["note"]
     assert not more.get("collapsed")

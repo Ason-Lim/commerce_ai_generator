@@ -1,4 +1,5 @@
-"""예보 장부 — 어제 기준 예보 저장 + 지난 예보 채점 (2026-11-25). 매주 월요일 launchd 로 돌린다.
+"""예보 장부 — 어제 기준 예보 저장 + 지난 예보 채점 (2026-11-25). 매주 화요일 launchd 로 돌린다(월요일 기준, 2026-12-01).
+설치: ./ops/launchd/install_forecast_ledger.sh · 7일 간격이 안 되면 저장을 건너뛴다(ledger.MIN_GAP_DAYS).
 
 uv run python scripts/forecast_ledger.py            # 어제 기준 저장(있으면 그대로) + 성적 출력
 uv run python scripts/forecast_ledger.py --report   # 저장 없이 성적만
@@ -35,7 +36,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.report:
         day = dt.date.today() - dt.timedelta(days=1)
         r = ledger.save(rank_dir, day)
-        print(f"{day} 예보: {r['status']} → {r['path']}")
+        print(f"{day} 예보: {r['status']} → {r['path']}"
+              + (f" (최근 예보 {r['near']} — 다음은 {r['next']} 부터)" if r["status"] == "too_soon" else ""))
     if not args.report:  # 2026-11-25: 지식 묶음·데이터셋도 매주 새로 (AI에게 묻기가 최신 결과를 근거로)
         from app.services.trends.forecast import knowledge as kn
 

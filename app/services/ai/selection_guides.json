@@ -57,6 +57,30 @@
   "gotgam_news": {
    "name": "산림청·국립농산물품질관리원 안내 (비건뉴스 보도)",
    "url": "https://www.vegannews.co.kr/news/article.html?no=386185"
+  },
+  "krei_khan_strawberry": {
+   "name": "경향신문 (한국농촌경제연구원 딸기 품종 비중 자료 인용)",
+   "url": "https://www.khan.co.kr/article/202402231500015"
+  },
+  "rda_ajunews_strawberry": {
+   "name": "아주경제 (농촌진흥청 딸기 품종 자료 인용)",
+   "url": "https://www.ajunews.com/view/20220714165122815"
+  },
+  "rda_webzine_strawberry": {
+   "name": "농촌진흥청 웹진 「소비자에겐 선택권을, 딸기 품종 국산화」",
+   "url": "https://www.rda.go.kr/webzine/2022/02/sub1-2.html"
+  },
+  "nhis_strawberry": {
+   "name": "국민건강보험공단 웹진 「딸기」",
+   "url": "https://www.nhis.or.kr/static/alim/paper/oldpaper/202302/sub/10.html"
+  },
+  "ncsu_strawberry": {
+   "name": "노스캐롤라이나주립대 확장교육 「Postharvest Produce Guide – Strawberries」",
+   "url": "https://ncfreshproducesafety.ces.ncsu.edu/postharvest-produce-guide/produce-guide-strawberries/"
+  },
+  "illinois_berries": {
+   "name": "일리노이대 확장교육 「Handling Care」",
+   "url": "https://extension.illinois.edu/small-fruits/handling-care"
   }
  },
  "foods": {
@@ -224,15 +248,115 @@
     "금실",
     "킹스베리",
     "죽향",
-    "매향"
+    "매향",
+    "장희",
+    "만년설"
+   ],
+   "reviewed_at": "2026-11-30",
+   "source_note": "공공기관·대학 안내와 그 자료를 옮긴 보도를 정리했어요",
+   "storage_always": true,
+   "headings": {
+    "varieties": "1. 먼저 품종으로 맛을 정해요",
+    "tips": "2. 눈으로 볼 곳은 '꼭지 주변'이에요",
+    "online": "3. 온라인으로 산다면",
+    "storage": "4. 보관"
+   },
+   "varieties": [
+    {
+     "name": "설향",
+     "text": "시장 대부분이 이 품종이에요(2022~2023년 재배 비중 82.1%). 새콤함이 있는 맛이에요.",
+     "short": "새콤함이 있는 맛",
+     "src": [
+      "krei_khan_strawberry",
+      "nongsaro_strawberry"
+     ]
+    },
+    {
+     "name": "금실",
+     "text": "당도 11.4브릭스로 설향(10.4브릭스)보다 달고, 열매가 단단해 수출용으로도 키우는 품종이에요.",
+     "short": "더 달고 단단한 쪽",
+     "src": [
+      "rda_ajunews_strawberry"
+     ],
+     "chip": true
+    },
+    {
+     "name": "킹스베리",
+     "text": "한 알이 40g 정도로 설향(20g 정도)의 2배예요. 사르르 녹는 부드러운 식감이에요.",
+     "short": "크고 부드러운 쪽",
+     "src": [
+      "krei_khan_strawberry",
+      "nongsaro_strawberry"
+     ],
+     "chip": true
+    },
+    {
+     "name": "죽향",
+     "text": "주요 품종 중 당도가 가장 높다는 평가를 받아요.",
+     "short": "당도가 높은 쪽",
+     "src": [
+      "krei_khan_strawberry"
+     ],
+     "chip": true
+    },
+    {
+     "name": "장희",
+     "text": "일본에서 들여온 품종으로 2005년 무렵에는 육보와 함께 국내 재배의 대부분이었어요. 지금은 2.2% 정도예요.",
+     "src": [
+      "rda_webzine_strawberry",
+      "krei_khan_strawberry"
+     ]
+    },
+    {
+     "name": "만년설",
+     "text": "연분홍빛에 부드러운 식감을 가진 품종이에요.",
+     "short": "연분홍빛의 부드러운 쪽",
+     "src": [
+      "rda_webzine_strawberry"
+     ]
+    }
    ],
    "tips": [
     {
-     "text": "과육이 통통하고 색이 선명하며 꼭지가 시들지 않은 것을 골라요.",
-     "src": "nongsaro_strawberry"
+     "text": "붉은빛이 꼭지까지 꽉 찼는지, 꼭지가 선명한 초록빛이고 꽃받침이 뒤로 젖혀져 있는지 봐요.",
+     "src": "nhis_strawberry"
+    },
+    {
+     "text": "딸기는 딴 뒤에 더 익지 않아요. 꼭지 쪽이 하얗게 남은 것은 덜 익은 채로 딴 거예요.",
+     "src": "ncsu_strawberry"
+    },
+    {
+     "text": "모양이 고르고 광택이 있는 것이 싱싱해요. 표면이 울퉁불퉁하거나 씨가 튀어나온 것은 피해요.",
+     "src": "nhis_strawberry"
     },
     {
      "text": "쉽게 무르는 과일이라 한 번에 너무 많이 사지 않는 것이 좋아요.",
+     "src": "nongsaro_strawberry"
+    }
+   ],
+   "online": [
+    {
+     "text": "'대과·중과'는 판매처마다 기준이 달라요. 상품명·상세에서 중량(g)과 알 수를 확인해요."
+    },
+    {
+     "text": "설향·킹스베리처럼 부드러운 품종은 도착이 빠른 상품을 골라요."
+    },
+    {
+     "text": "받자마자 팩 바닥과 옆면에 눌린 곳이나 물기가 있는지 보고, 문제가 있으면 사진을 남겨 두세요."
+    }
+   ],
+   "online_note": "'온라인으로 산다면'은 이 사이트가 상품을 견줄 때 쓰는 확인 방법이에요",
+   "storage": [
+    {
+     "text": "씻지 말고 꼭지를 단 채 냉장고의 가장 찬 곳에 두고, 2~3일 안에 먹어요.",
+     "src": "illinois_berries"
+    },
+    {
+     "text": "먹기 직전에 체에 담아 흐르는 찬물로 헹구고, 꼭지는 씻은 뒤에 떼요.",
+     "src": "illinois_berries"
+    },
+    {
+     "text": "물에 오래 담가 두면 금방 시들고 비타민C가 줄어요.",
      "src": "nongsaro_strawberry"
     }
    ]

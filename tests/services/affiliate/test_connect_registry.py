@@ -92,7 +92,7 @@ def test_finder_ranks_relevant_food_by_commission(shop_db):
     r = bf.find("감태", 5, path=shop_db, today=date(2026, 11, 17))
     assert [i["title"] for i in r["items"]] == ["서산 구운 감태김 10봉", "김명월 태안구운감태 1봉", "무안 감태 900g 생감태"]
     assert r["items"][1]["price_at_snapshot"] == 9000                       # 같은 상품은 최근 수집분
-    assert r["excluded"] == {"alcohol": 1, "health": 1, "non_food": 1, "not_relevant": 1}
+    assert r["excluded"] == {"alcohol": 1, "health": 1, "non_food": 1, "other_category": 0, "not_relevant": 1}
     assert r["snap_date"] == "2026-11-13" and r["age_days"] == 4 and r["stale"] is True
     assert "판매량 자료는 없어" in r["note"] and r["basis"] == "관련성 → 수수료율 (리뷰 자료는 다음 수집부터)"
     keep = bf.find("감태", 10, path=shop_db, exclude_health=False)

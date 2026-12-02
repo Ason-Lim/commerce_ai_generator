@@ -5,9 +5,16 @@ from app.services.chat.service import shopping_terms
 from app.services.trends import highlight as hl
 
 
-def test_glued_quantity_and_use_word():
+def test_glued_quantity_and_use_word(monkeypatch):
     """'김장용 절임배추10kg' — 붙은 양 표기를 떼고, 쓰임새 말('김장용')만으로 검색하지 않는다.
-    (전에는 결과가 상품명에 '10kg'·'100%' 가 있는 1~2개만 남았다)"""
+    (전에는 결과가 상품명에 '10kg'·'100%' 가 있는 1~2개만 남았다)
+    2026-12-01: 맥의 네이버 식품 순위 폴더(NAVER_DAILY_RANK_DIR)에 김장철 '절임배추'가 들어오자 _known_food_word 가
+    '절임배추'를 먼저 골라 이 시험이 날짜에 따라 깨졌다 → 순위 폴더 없이(바꿔 쓸 말 표만) 본다."""
+    from app.services.commerce import coupang_gaps
+
+    for key in ("NAVER_DAILY_RANK_DIR", "NAVER_DAILY_DIR"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(coupang_gaps, "_vocab_cache", None)
     q, terms = shopping_terms("김장용 절임배추10kg 고를 때 뭘 봐야 하고 같이 살 재료 알려줘")
     assert q == "김장용 절임배추" and terms[0] == "절임배추"
     q, terms = shopping_terms("김장용 절임배추10kg 추천해줘")

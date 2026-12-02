@@ -141,6 +141,8 @@ def test_krw_estimate_uses_fx_with_source(monkeypatch):
     assert data["products"][0]["krw_estimate"] is None and data["fx"] is None
     monkeypatch.setattr(service.fx, "usd_krw", lambda **k: {"rate": 1400.0, "source": "관세청 과세환율(수입)",
                                                              "date": "2026-11-22", "kind": "customs", "stale": False})
+    # 2026-11-30: 저장된 실제 관세청 표를 읽지 않게 (표의 USD 1,345원이 끼어들어 26,900원이 나왔다)
+    monkeypatch.setattr(service.fx, "customs_table", lambda **k: {"rates": {"USD": 1345.0, "EUR": 1500.0}})
     data = service.search("olive oil", http=http)
     assert data["products"][0]["krw_estimate"] == 28000 and data["fx"]["source"].startswith("관세청")
 

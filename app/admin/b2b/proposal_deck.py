@@ -13,8 +13,9 @@ import json
 import math
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 
-from app.admin.b2b import design_assets
+from app.admin.b2b import design_assets, proposal_tgbody
 from app.admin.b2b import proposal_figures as F
 from app.admin.b2b import proposal_templates as T
 from app.admin.b2b.proposal import TODO, Element, Proposal
@@ -520,6 +521,12 @@ def plan(p: Proposal, market: dict | None = None) -> list[Slide]:
     if p.facts and fm.glance:
         S.append(Slide("numbers", "한눈에 보는 제안", sid="numbers"))
     for sec in p.sections:
+        gref = list(getattr(sec, "gpt", None) or [])
+        if gref:              # 2026-11-28 GPT 본문 (trendguide 본문 템플릿) — 이 장의 맨 앞에
+            for i, ref in enumerate(gref):
+                S.append(Slide("tg", sec.title, sid=sec.id, cont=i > 0, internal=sec.internal_only, data={"ref": ref}))
+            if getattr(sec, "body", "claude") == "gpt":
+                continue
         pages: list[list[Element]] = [[]]
         used = 0.0
         for grp in _groups(_split_tables(sec.elements, sec.id), sec.id):
@@ -532,7 +539,7 @@ def plan(p: Proposal, market: dict | None = None) -> list[Slide]:
         if fm.max_pages and not sec.internal_only:
             pages = pages[: fm.max_pages]
         for i, els in enumerate(pages):
-            S.append(Slide("section", sec.title, sid=sec.id, elements=els, cont=i > 0, internal=sec.internal_only))
+            S.append(Slide("section", sec.title, sid=sec.id, elements=els, cont=i > 0 or bool(gref), internal=sec.internal_only))
         if sec.id == "understanding" and fm.market and market and market.get("total", 0) >= 3:
             S.append(Slide("market", "임직원 선물 조달 동향", sid="market", data=market))
     S.append(Slide("closing", "감사합니다"))
@@ -543,7 +550,7 @@ def plan(p: Proposal, market: dict | None = None) -> list[Slide]:
     items = []
     descs = {sec.title: getattr(sec, "desc", "") for sec in p.sections}     # 2026-11-28 공고 성격별 목차 — 장 설명
     for n, sl in enumerate(S, 1):
-        if sl.kind == "section" and not sl.cont:
+        if sl.kind in ("section", "tg") and not sl.cont:
             no, txt = split_title(sl.title)
             items.append({"no": no, "title": txt, "page": n, "internal": sl.internal, "desc": descs.get(sl.title, "")})
     S[1].data = {"items": items}
@@ -577,7 +584,11 @@ _AVG: dict = {}
 
 def _avg_color(path: str, box: tuple[float, float, float, float]) -> str:
     """배경 그림의 한 부분 평균색 (1280×720 좌표) — 목차 번호 글자색에 쓴다."""
-    key = (path, tuple(round(v) for v in box))
+    try:
+        mt = Path(path).stat().st_mtime_ns
+    except OSError:
+        mt = 0
+    key = (path, mt, tuple(round(v) for v in box))      # 그림을 바꾸면 평균색도 새로
     if key not in _AVG:
         try:
             from PIL import Image
@@ -999,7 +1010,7 @@ def _numbers(p: Proposal) -> str:
 
     def card(lbl: str, v: int | None, unit: str, note: str, k: int) -> str:
         val = (f'<b class="big" data-count="{v}">{v:,}</b><span class="unit">{unit}</span>' if v is not None
-               else f'<b class="big na"><mark>[확인 필요]</mark></b>')
+               else '<b class="big na"><mark>[확인 필요]</mark></b>')
         return f'<div class="card stat rv" style="--d:{k}"><span class="lbl">{lbl}</span><div class="val">{val}</div><p>{_m(note)}</p></div>'
     tot = f.get("total")
     tn, tu = _won_short(tot) if tot else (None, "원")
@@ -1075,6 +1086,20 @@ def _toc(d: dict) -> str:
             f'grid-template-rows:repeat({g["rows"]},{g["h"]:.0f}px){tint}">{"".join(rows)}</ol>')
 
 
+def tg_ctx(p: Proposal, tpl: T.Template | None, no: str, page: int, html_mode: bool) -> dict:
+    """GPT 본문 그리기 값 — 머리 줄('01  설 명절') · 꼬리 줄(회사 · 사업명) · 쪽 · 로고 · 표지 그림(본문 1쪽 사진 자리)."""
+    occ = (p.facts or {}).get("occasion") or {}
+    art = (occ.get("gpt") or {}).get("bg")
+    ctx = {"facts": p.facts or {}, "eyebrow": f"{int(no):02d}  {occ.get('name', '')}" if str(no).strip().isdigit() else occ.get("name", ""),
+           "page": page, "footer": " · ".join(x for x in (re.sub(r"\[확인 필요[^\]]*\]", "", p.company).strip(), p.title) if x),
+           "art_path": art, "art_pos": proposal_tgbody.art_pos(occ)}
+    if html_mode:
+        ctx["logo"] = T.logo_data_uri(tpl or T.get(None), dark_bg=False)
+        if art:
+            ctx["art"] = design_assets.data_uri(art, 900)
+    return ctx
+
+
 def closing_art(p: Proposal) -> dict | None:
     """2026-11-28 마지막 장도 표지 그림 위에 — '감사합니다. / 좋은 상품으로 보답하겠습니다. / 회사 · 담당자' (표지 글자 자리·색)."""
     g = ((p.facts or {}).get("occasion") or {}).get("gpt")
@@ -1129,6 +1154,9 @@ def render(p: Proposal, tpl: T.Template | None = None, market: dict | None = Non
             inner, label = _cover(p, tpl, logo), "표지"
         elif s.kind == "closing":
             inner, label = _closing(p), "마무리"
+        elif s.kind == "tg":
+            no, txt = split_title(s.title)
+            inner, label = proposal_tgbody.html_slide(s.data["ref"], tg_ctx(p, tpl, no, n, html_mode=True)), f"{no} {txt}"
         elif s.kind == "toc" and (ta := toc_art(p, len((s.data or {}).get("items") or []), (s.data or {}).get("items"))):
             inner, label = _toc_art(s.data, ta, tpl), "목차"
         else:
@@ -1147,7 +1175,7 @@ def render(p: Proposal, tpl: T.Template | None = None, market: dict | None = Non
             inner = (f'<header class="rv{" has-icon" if icon else ""}" style="--d:0">{ico}<div class="kick">{f"<b>{no}</b>" if no else ""}{kick}{badge}</div>'
                      f'<h2>{_title_html(txt)}{"<small> (계속)</small>" if s.cont else ""}</h2></header>'
                      f'<div class="body">{body}</div>')
-        foot = _foot(p, tpl, n, total, logo) if s.kind != "cover" and 'class="cover gcv' not in inner else ""
+        foot = _foot(p, tpl, n, total, logo) if s.kind not in ("cover", "tg") and 'class="cover gcv' not in inner else ""
         out.append(f'<section class="{cls}" data-i="{n - 1}" aria-label="{html.escape(label)}">{inner}{foot}</section>')
         toc.append(label)
     pal = tpl.palette
@@ -1165,7 +1193,7 @@ def render(p: Proposal, tpl: T.Template | None = None, market: dict | None = Non
     return (f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{html.escape(p.title)} — 제안 발표</title>'
             f'<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">'
-            f"<style>{vars_}{CSS}{em}</style></head><body class=\"deck{still}\">"
+            f"<style>{vars_}{CSS}{proposal_tgbody.CSS}{em}</style></head><body class=\"deck{still}\">"
             f'<div class="viewport"><div class="stage" id="stage">{"".join(out)}</div></div>'
             f'<div class="ctrl" role="toolbar" aria-label="슬라이드 조작"><button id="bp" aria-label="이전">‹</button>'
             f'<span id="pos">1 / {total}</span><button id="bn" aria-label="다음">›</button>'
@@ -1419,6 +1447,21 @@ header.has-icon{position:relative;padding-right:110px}
 .toc a:hover{background:var(--sf)}.toc a.cur{background:var(--p);color:var(--onp);font-weight:700}
 .toc a span{display:inline-block;width:28px;color:var(--mu);font-variant-numeric:tabular-nums}.toc a.cur span{color:inherit}
 :focus-visible{outline:2px solid var(--p);outline-offset:2px}
+/* 2026-11-30 왼쪽 가장자리에 마우스를 대면 슬라이드 목록(작은 그림) — 올리면 그 장을 미리 보고, 누르면 그 장으로 */
+.srail-hot{position:fixed;left:0;top:0;bottom:0;width:18px;z-index:12}
+.srail{position:fixed;left:0;top:0;bottom:0;width:248px;background:rgba(246,247,249,.97);z-index:13;transform:translateX(-100%);
+  transition:transform .25s;overflow-y:auto;padding:12px 12px 24px 10px;box-shadow:10px 0 30px rgba(0,0,0,.18)}
+.srail.open{transform:none}
+.srail .sh{font-size:12.5px;color:#666;margin:0 0 8px 4px;display:flex;justify-content:space-between}
+.srail .srit{display:flex;gap:8px;align-items:flex-start;margin:0 0 10px;cursor:pointer}
+.srail .srno{flex:none;width:20px;text-align:right;font-size:12px;color:#888;font-variant-numeric:tabular-nums;padding-top:2px}
+.srail .srtb{position:relative;width:200px;height:113px;overflow:hidden;border-radius:6px;border:1px solid #d9dde3;background:#fff;flex:none}
+.srail .srit.cur .srtb{outline:3px solid var(--p);outline-offset:1px}.srail .srit.peek .srtb{border-color:var(--p)}
+.srail .srtb>.slide{position:absolute!important;left:0;top:0;width:1280px;height:720px;transform:scale(.15625);transform-origin:0 0;
+  opacity:1!important;visibility:visible!important;pointer-events:none;transition:none!important}
+.srail .srtb .rv{opacity:1!important;transform:none!important;transition:none!important}
+.srail .srtb .gift,.srail .srtb .hero{animation:none!important}
+@media print{.srail,.srail-hot{display:none!important}}
 @media (prefers-reduced-motion:reduce){.rv,.slide,.bt i,.timeline .rail .fill{transition:none!important}.gift{animation:none}}
 /* 인쇄 · PDF : 슬라이드 1장 = 1페이지 */
 @page{size:1280px 720px;margin:0}
@@ -1466,6 +1509,23 @@ addEventListener('resize',fit);addEventListener('beforeprint',()=>document.body.
 addEventListener('afterprint',()=>document.body.classList.remove('printing'));
 fit();(document.fonts?.ready||Promise.resolve()).then(shrink);shrink();
 go(Math.max(0,(parseInt(location.hash.slice(1))||1)-1));
+// 2026-11-30 왼쪽 슬라이드 목록 — 가장자리에 마우스를 대면 열림 · 그림에 올리면 그 장 미리 보기 · 누르면 그 장에 머묾 · 벗어나면 원래 장으로
+(function(){if(document.body.classList.contains('printing'))return;
+  const hot=document.createElement('div');hot.className='srail-hot';const rail=document.createElement('nav');rail.className='srail';rail.setAttribute('aria-label','슬라이드 목록');
+  document.body.append(hot,rail);let built=false,home=null,timer=null;
+  function build(){if(built)return;built=true;rail.innerHTML=`<p class="sh"><b>슬라이드 ${slides.length}장</b><span>올리면 미리 보기 · 누르면 이동</span></p>`;
+    slides.forEach((sl,k)=>{const it=document.createElement('div');it.className='srit';it.dataset.k=k;
+      it.innerHTML=`<span class="srno">${k+1}</span><div class="srtb" title="${(TOC[k]||'').replace(/"/g,'')}"></div>`;
+      const c=sl.cloneNode(true);c.removeAttribute('id');c.classList.add('on');c.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id'));
+      it.querySelector('.srtb').append(c);rail.append(it)})}
+  function mark(){rail.querySelectorAll('.srit').forEach((it,k)=>{it.classList.toggle('cur',k===(home??cur));it.classList.toggle('peek',k===cur&&home!=null&&k!==home)})}
+  function open(){build();clearTimeout(timer);if(!rail.classList.contains('open')){home=cur;rail.classList.add('open');mark();
+    const c=rail.querySelectorAll('.srit')[cur];c&&c.scrollIntoView({block:'center'})}}
+  function close(){timer=setTimeout(()=>{rail.classList.remove('open');if(home!=null&&home!==cur)go(home);home=null},160)}
+  hot.addEventListener('mouseenter',open);rail.addEventListener('mouseenter',open);rail.addEventListener('mouseleave',close);
+  rail.addEventListener('mouseover',e=>{const it=e.target.closest('.srit');if(it&&+it.dataset.k!==cur){go(+it.dataset.k);mark()}});
+  rail.addEventListener('click',e=>{const it=e.target.closest('.srit');if(!it)return;home=+it.dataset.k;go(home);mark()});
+  addEventListener('keydown',e=>{if(e.key==='Escape'&&rail.classList.contains('open')){home=null;rail.classList.remove('open')}})})();
 """
 
 
@@ -1482,7 +1542,7 @@ SAMPLE_MARKET = {
 
 
 def sample(mode: str = "external", form: str | None = None, occasion: str | None = None,
-           cover_style: str | None = None) -> Proposal:
+           cover_style: str | None = None, outline: list | None = None) -> Proposal:
     """템플릿 미리보기용 예시 제안서 (가상의 발주기관 · 실제 공고 아님)."""
     from datetime import date
 
@@ -1504,4 +1564,4 @@ def sample(mode: str = "external", form: str | None = None, occasion: str | None
             if form in (None, "", "auto"):
                 form = o.form
     return proposal.build(req, [], profile=prof, mode=mode, today=date.today(), form=form, occasion=occasion,
-                          cover_style=cover_style)
+                          cover_style=cover_style, outline=outline)

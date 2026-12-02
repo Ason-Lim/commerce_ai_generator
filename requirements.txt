@@ -118,6 +118,8 @@ numpy==2.4.4
     #   pandas
     #   pydeck
     #   streamlit
+olefile==0.47
+    # via commerce-ai-generator
 openai==2.33.0
     # via commerce-ai-generator
 openpyxl==3.1.5

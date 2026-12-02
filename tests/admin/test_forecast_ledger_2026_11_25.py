@@ -132,3 +132,53 @@ def test_ledger_routes(admin_client, lunar_dir, tmp_path, monkeypatch):
 def test_trends_page_has_ledger(admin_client):
     html = admin_client.get("/admin/trends", headers=H).text
     assert 'id="lg-box"' in html and "/admin/api/trends/forecast/ledger" in html and "탐색기(반복만)" in html
+
+
+def test_ledger_keeps_seven_day_gap(tmp_path, lunar_dir):
+    """2026-12-01: 하루 차이 예보(11-29·11-30)는 거의 같아 성적을 부풀린다 → 7일 간격으로만 적는다."""
+    root = tmp_path / "ledger"
+    assert ledger.save(lunar_dir, dt.date(2025, 1, 10), now=dt.datetime(2025, 1, 11), root=root, rows=ROWS)["status"] == "saved"
+    r = ledger.save(lunar_dir, dt.date(2025, 1, 16), now=dt.datetime(2025, 1, 17), root=root, rows=ROWS)
+    assert r["status"] == "too_soon" and r["near"] == "2025-01-10" and r["next"] == "2025-01-17"
+    assert not (root / "2025-01-16.json").exists()
+    assert ledger.save(lunar_dir, dt.date(2025, 1, 4), now=dt.datetime(2025, 1, 5), root=root, rows=ROWS)["status"] == "too_soon"
+    assert ledger.save(lunar_dir, dt.date(2025, 1, 17), now=dt.datetime(2025, 1, 18), root=root, rows=ROWS)["status"] == "saved"
+    res = ledger.evaluate(lunar_dir, root=root)
+    assert res["next_save"] == "2025-01-24"
+    assert {e["as_of"]: e["grade_on"] for e in res["entries"]}["2025-01-10"] == "2025-02-21"   # +28 +14
+
+
+def test_ledger_hit_board(tmp_path, lunar_dir):
+    """2026-12-01 적중 키워드 창 — 맞힌 키워드마다 방법·처음 100위 안에 든 날·며칠 뒤·최고 순위.
+    합성 자료에서 '한과세트'는 2025-01-15 에 처음 3위 → 01-07 예보면 8일 뒤(선행 적중), 01-14 예보면 1일 뒤(선행 부족)."""
+    root = tmp_path / "ledger"
+    for day, methods in ((dt.date(2025, 1, 7), ("recent", "last_year_lunar")), (dt.date(2025, 1, 14), ("recent",))):
+        assert ledger.save(lunar_dir, day, now=dt.datetime.combine(day, dt.time(9)), root=root, rows=ROWS)["status"] == "saved"
+        f = root / f"{day.isoformat()}.json"
+        rec = json.loads(f.read_text(encoding="utf-8"))
+        for m in methods:                         # 그 방법이 한과세트를 적었다고 가정 (합성 자료엔 작년 자료가 없어서)
+            rec["methods"][m]["top"] = ["한과세트"] + rec["methods"][m]["top"][:19]
+        f.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
+    res = ledger.evaluate(lunar_dir, root=root)
+    assert [(r["as_of"], r["keyword"], r["kind"], r["after_days"], r["first_date"], r["best"]) for r in res["hit_board"]] == [
+        ("2025-01-14", "한과세트", "late", 1, "2025-01-15", 3),
+        ("2025-01-07", "한과세트", "lead", 8, "2025-01-15", 3),
+    ]
+    assert res["hit_board"][1]["methods"] == ["최근 유지", "전년 기준(비교 기준)"]
+    assert res["hit_board"][0]["methods"] == ["최근 유지"]
+    by = {e["as_of"]: e for e in res["entries"]}
+    assert by["2025-01-07"]["methods"]["recent"]["lead7_keywords"] == ["한과세트"]
+    assert by["2025-01-14"]["methods"]["recent"]["late_keywords"] == ["한과세트"]
+    assert res["first_grade_on"] is None
+
+
+def test_ledger_pending_shows_first_grade_day(tmp_path, lunar_dir):
+    root = tmp_path / "ledger"
+    ledger.save(lunar_dir, dt.date(2026, 2, 1), now=dt.datetime(2026, 2, 1, 9), root=root, rows=ROWS)
+    res = ledger.evaluate(lunar_dir, root=root)
+    assert res["hit_board"] == [] and res["first_grade_on"] == "2026-03-15"
+
+
+def test_trends_page_has_hit_board(admin_client):
+    html = admin_client.get("/admin/trends", headers=H).text
+    assert "적중 키워드" in html and "hitBoard(d)" in html and "too_soon" in html

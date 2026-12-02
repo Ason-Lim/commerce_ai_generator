@@ -192,3 +192,19 @@ def test_conclusion_switch_rewrites_only_listed_fields(tmp_path):
     held = svc.update(post.id, {"conclusion": "hold"})
     assert held.data_change == ["운영자가 고친 줄"] and held.summary_lines == ["a", "b", "c"]
     assert held.products == edited.products and held.sources == edited.sources
+
+
+def test_title_follows_template_and_stays_change_centred():
+    """2026-11-30 보고서형 제목이 글 틀마다 달라야 한다 — 전에는 모두 '검색이 늘었어요 —' 두 제목뿐이었다."""
+    import re
+    from app.services.trend_posts import report, templates
+    seen = set()
+    for tid in templates.NAMES:
+        t = report.title("대방어", hold=False, has_events=False, template=tid, kind="general")
+        assert "대방어" in t and not re.search(r"왜\s*뜨|이유", t)
+        seen.add(t)
+    assert len(seen) == len(templates.NAMES)
+    for tid in templates.HOLD_NAMES:
+        t = report.title("대방어", hold=True, has_events=False, template=tid)
+        assert not re.search(r"왜\s*뜨|이유", t)
+    assert report.title("대방어", hold=False, has_events=False) in [x.format(k="대방어") for x in report.TITLE_CHANGE]
