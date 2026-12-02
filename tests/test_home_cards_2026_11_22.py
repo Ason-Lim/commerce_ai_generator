@@ -110,7 +110,9 @@ def _slots(weather=None):
     return ute.build_slots(BY_CAT, set(), DAY, today=DAY, surge=SURGE, weather=weather or {})
 
 
-def test_four_slots_and_rules():
+def test_four_slots_and_rules(monkeypatch):
+    # 2026-12-02: '시세' 카드는 KAMIS 시세가 있는 식품에만 — 맥에는 시세 파일이 있어 귤·단감·사과는 쓸 수 있다
+    monkeypatch.setattr(cp, "has_market", lambda kw: kw in ("귤", "단감", "사과"))
     slots = _slots()
     assert list(slots) == list(hc.SLOTS)
     for name, rows in slots.items():

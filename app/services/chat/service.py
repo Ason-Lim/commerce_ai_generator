@@ -1112,7 +1112,7 @@ class ChatService:
                           B.notice(guides.source_note(g, g_srcs))]  # fmt: skip
             if not [t for t in tps if t not in ("고르기", "보관", "일반")] and ("보관" not in tps or g.get("storage")):
                 return self._shopping_turn(sid, query, state, revision, persist, {}, lead_blocks=guide_lead,
-                                           guide=g_hit)
+                                           guide=g_hit, market=bool(_ASK_MARKET.search(text or "")))
 
         try:
             know = food_knowledge.answer(text, query, self.food_tips, self.food_review)
@@ -1186,7 +1186,8 @@ class ChatService:
             turn = self._variety_turn(sid, query, got["varieties"], lead, state, revision, persist)
             if turn is not None:
                 return turn
-        return self._shopping_turn(sid, query, state, revision, persist, {}, lead_blocks=lead, guide=g_hit)
+        return self._shopping_turn(sid, query, state, revision, persist, {}, lead_blocks=lead, guide=g_hit,
+                                   market=bool(_ASK_MARKET.search(text or "")))
 
     def _variety_turn(self, sid, food, varieties, lead, state, revision, persist):
         """2026-11-11: 품종별 상품 — 품종마다 '품종 식품'으로 따로 찾고, 상품명에 그 품종 이름이 실제로 있는 상품만 보여 준다.
@@ -1253,7 +1254,7 @@ class ChatService:
         return self._response(sid, "shopping", blocks)
 
     def _shopping_turn(self, sid, text, state, revision, persist, memo, lead_blocks: list | None = None,
-                       changed: dict | None = None, guide: tuple | None = None):
+                       changed: dict | None = None, guide: tuple | None = None, market: bool = False):
         # 2026-11-02 (3단계): 검색·선택은 공통 서비스(services/commerce/search.collect)가 하고, 여기서는 화면 블록·상태만 만든다.
         # collect 는 이전 이 함수와 같은 함수를 같은 순서로 부른다 — 예산은 말에서 읽어 검색어에서 빼고(2026-11-01),
         # 문장은 상품어로 검색해 관련 상품만 남기고(2026-10-31), 업체 제공 상품(2026-11-02)·쇼핑커넥트 등록부(주류 질문 제외)를
@@ -1302,6 +1303,8 @@ class ChatService:
                     blocks.append(B.text(gl["md"]))
                     if gl["chips"]:
                         blocks.append(B.chips(gl["chips"]))
+            if market or _ASK_MARKET.search(text or ""):   # 2026-12-02: '시세'를 물으면 품목 시세를 상품 카드 위에 먼저
+                blocks.append(_market_block(label))
             blocks += self._result_blocks(sid, label, picked, budget, got["found"], frozen=frozen_list,
                                           more=more_list, more_as=got.get("more_as"))
             all_cards = picked["picks"] + picked["others"]
@@ -2319,6 +2322,22 @@ SAFETY_HOLD = ("두 AI 의 판단이 달라 이 부분은 확정하지 않아요
                "건강과 관련되면 의사·약사 등 전문가와 상의해 주세요")
 
 
+_ASK_MARKET = re.compile(r"시세")
+
+
+def _market_block(query: str):
+    """검색어 품목의 KAMIS 시세 요약 — 시세가 없으면 없다고 밝힌다 (추정하지 않음)."""
+    try:
+        got = kamis.summary(query) if kamis.enabled() else None
+    except Exception as e:  # noqa: BLE001 — 시세가 없으면 없다고 알릴 뿐
+        log.warning("KAMIS summary unavailable: %s", e)
+        got = None
+    if got:
+        return B.text(kamis.summary_md(got))
+    return B.notice(f"**{_label(query)}** 시세는 공공 시세(KAMIS) 조사 품목에서 찾지 못해 보여 드리지 못했어요. "
+                    "아래는 판매처에 표시된 가격이에요.")
+
+
 def _knowledge_note(know: dict) -> str:
     """식품 지식 출처 한 줄 — 출처 확인 · 교차 확인 여부 · 저장해 둔 정보면 정리한 날."""
     parts = []
@@ -2333,8 +2352,7 @@ def _knowledge_note(know: dict) -> str:
                      + (f" — 두 AI 의 생각이 다른 {n}곳은 그 줄에 검토 AI 의견을 함께 적었어요" if n else ""))
     elif know.get("cross_on"):
         parts.append("아직 다른 AI 의 검토 전이에요")
-    if know.get("from_cache") and know.get("saved_at"):
-        parts.append(f"{str(know['saved_at'])[:10]}에 정리해 저장한 정보예요")
+    # 2026-12-02 사용자: 정리해 저장한 날짜는 화면에 쓰지 않는다
     return (" " + ". ".join(parts) + ".") if parts else ""
 
 

@@ -70,7 +70,8 @@ def test_chat_shows_review_notes_and_where_the_answer_came_from(sqlite_db):
     assert "- **설향**: 과즙이 많고 부드러워요\n" in text
     assert "AI 가 정리하고 다른 AI 가 한 번 더 검토했어요 — 두 AI 의 생각이 다른 1곳은 그 줄에 검토 AI 의견을 함께 적었어요" in text
     text2 = md(svc.handle(None, message="딸기 제철 언제야? 품종 차이도 알려줘"))
-    assert gen.calls == 1 and "에 정리해 저장한 정보예요" in text2
+    # 2026-12-02 사용자: 저장한 날짜는 화면에 쓰지 않는다 (저장본을 다시 쓰는지만 확인)
+    assert gen.calls == 1 and "에 정리해 저장한 정보예요" not in text2 and "AI 가 정리하고" in text2
 
 
 def test_answers_reviewed_by_an_older_rule_are_reviewed_again_once():

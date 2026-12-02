@@ -111,8 +111,8 @@ TEMPLATES: tuple[Tpl, ...] = (
     Tpl("f_100g", SLOT_FIND, "알뜰 장보기", "Wallet",
         "{kw} 용량이 제각각인데 100g당 가격으로 비교해서 추천해 줘", "알뜰 장보기 · 100g당", "비교", "shop"),
     Tpl("f_kamis", SLOT_FIND, "알뜰 장보기", "Wallet",
-        "{kw} 요즘 시세랑 같이 가격 보여줘", "알뜰 장보기 · 공공 시세", "시세", "shop", _k("fruit", "cook"),
-        avoid=_k("processed")),
+        "{kw} 요즘 시세랑 같이 가격 보여줘", "알뜰 장보기 · 공공 시세", "시세", "shop", _k("market"),
+        avoid=_k("processed")),   # 2026-12-02: KAMIS 시세가 있는 식품에만 (kinds_of 의 market)
     Tpl("f_budget", SLOT_FIND, "알뜰 장보기", "Wallet",
         "{kw} 2만 원 안쪽으로 추천해 줘", "알뜰 장보기 · 예산", "예산", "shop", _k("snack", "gift", "fruit")),
     Tpl("f_store", SLOT_FIND, "보관·활용", "Package",
@@ -255,7 +255,19 @@ def kinds_of(kw: str, tags: list[str] | None = None) -> frozenset:
         out.add("oil")
     if _CUT.search(kw):
         out.add("cut")
+    if has_market(kw):
+        out.add("market")
     return frozenset(out)
+
+
+def has_market(kw: str) -> bool:
+    """KAMIS 시세가 있는 식품인가 — '시세' 문구 카드는 이때만 쓴다 (2026-12-02 사용자: 시세 없는 카드 금지)."""
+    try:
+        from app.services.public_price import kamis
+
+        return kamis.summary(kw) is not None
+    except Exception:  # noqa: BLE001 — 시세 자료를 못 읽으면 시세 카드를 쓰지 않는다
+        return False
 
 
 # ── 같은 식품 묶기 ──────────────────────────────────────────────────────────
