@@ -248,7 +248,7 @@ def test_lex_questions_only_when_route_confirmed():
     slots = _slots(dt.date(2026, 12, 2))
     for r in slots[hc.SLOT_RISING]:
         if r["tpl"] == "lex":
-            assert cp.route_of(r["question"]) in ("shop", "food")
+            assert cp.route_of(r["question"]) in ute.LEX_ROUTES_OK          # 상품·식품 상담·김장 계획·레시피
 
 
 def test_josa_and_avoid_kinds():
@@ -263,3 +263,20 @@ def test_rest_window_shrinks_to_pool_size():
     assert cp.resting({"l_one": 4, "l_steps": 2}, 4) == {"l_steps"}
     assert cp.resting({"l_one": 4}, 20) == {"l_one"}                    # 틀이 많으면 7일 그대로
     assert cp.resting({"x"}, 3) == {"x"}                                # 예전 형식(set)
+
+
+def test_lex_unclear_table_matches_routes():
+    """시스템 파이썬(대화 서비스 못 불러옴)에서 쓰는 표가 실제 경로 검사와 같다 — 직접 적은 질문을 고치면 표도 고친다."""
+    unclear = {kw for _n, _t, lex, _p, _tp in ute.CATEGORIES for kw, q in lex.items()
+               if cp.route_of(q) not in ute.LEX_ROUTES_OK}
+    assert unclear == set(ute.LEX_UNCLEAR)
+
+
+def test_build_slots_without_chat_service(monkeypatch):
+    """맥 시스템 파이썬처럼 대화 서비스를 못 불러와도(route_of → None) 예시를 만들고, 애매한 질문은 쓰지 않는다 (12-02 10:00 멈춤)."""
+    monkeypatch.setattr(cp, "route_of", lambda text: None)
+    slots = _slots(dt.date(2026, 12, 2))
+    assert all(slots[k] for k in slots)
+    for r in slots[hc.SLOT_RISING]:
+        if r["tpl"] == "lex":
+            assert r["keyword"] not in ute.LEX_UNCLEAR

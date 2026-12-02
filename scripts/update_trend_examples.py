@@ -381,6 +381,15 @@ def _event_question(kw, ev, day):
     return EVENT_GENERIC.format(event=ev, kw=kw)
 
 
+# 직접 적은 키워드 질문(CATEGORIES 의 lex) 중 대화 경로가 애매한 것 (nlu — 레시피 AI 가 쇼핑/레시피를 가름).
+# 홈 카드에 쓰지 않는다. 테스트 test_lex_unclear_table_matches_routes 가 실제 경로 검사(card_plan.route_of)와 맞춰 본다.
+LEX_ROUTES_OK = ("shop", "food", "kimchi", "recipe")
+LEX_UNCLEAR = frozenset({
+    "가리비", "갈치", "감홍사과", "결혼식답례품", "고구마말랭이", "고들빼기", "굴", "귤10kg", "능이버섯", "대하", "방어", "배추",
+    "생새우", "자연산송이버섯", "전어", "정관장", "창억떡", "청무화과", "피자설기", "하루견과", "합격엿", "햅쌀", "햇밤", "활새우",
+})
+
+
 def _seen(kw, shown_before):
     """최근 예시에 나온 식품인가 — 별칭('귤'·'감귤')·비슷한 소재('귤'·'한라봉')도 같이 본다 (2026-12-01)."""
     return kw in shown_before or cp.canon(kw) in shown_before or cp.material(kw) in shown_before
@@ -493,9 +502,13 @@ def build_slots(by_cat, shown_before, latest, today=None, surge=None, weather=No
         lex = _cat(cat_of[kw])[2]
         # 직접 적은 질문은 대화 경로(상품·식품 상담)가 확인될 때만 그대로 (검토 2차: 기능 미확인 문장 금지)
         lex_route = cp.route_of(lex[kw]) if kw in lex else None
-        purpose = "비교" if lex_route == "shop" else "식품 상담"
+        if kw in lex and lex_route is None:
+            # 대화 서비스를 못 불러오는 환경(맥 시스템 파이썬 — 12-02 10:00 pydantic 없음으로 멈춤) — 미리 확인한 표를 쓴다.
+            # LEX_UNCLEAR 는 테스트(test_lex_unclear_table_matches_routes)가 실제 경로 검사와 맞는지 매번 확인한다.
+            lex_route = "nlu" if kw in LEX_UNCLEAR else ("shop" if cp.SHOP_WORDS.search(lex[kw]) else "food")
+        purpose = {"shop": "비교", "kimchi": "필요량", "recipe": "레시피"}.get(lex_route, "식품 상담")
         # 어제 ①과 같은 목적이면 직접 적은 질문 대신 다른 목적의 틀 (키워드 질문이 거의 '비교'라 연이어 겹쳤다)
-        if lex_route in ("shop", "food") and purpose not in py(hc.SLOT_RISING) | ({rows[0]["purpose"]} if rows else set()):
+        if lex_route in LEX_ROUTES_OK and purpose not in py(hc.SLOT_RISING) | ({rows[0]["purpose"]} if rows else set()):
             rows.append({"slot": hc.SLOT_RISING, "category": hc.SLOT_RISING, "icon": hc.ICON[hc.SLOT_RISING],
                          "keyword": kw, "question": lex[kw], "note": f"오르는 검색어 · {kw}", "kind": "product",
                          "tpl": "lex", "purpose": purpose, "material": cp.material(kw),

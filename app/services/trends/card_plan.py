@@ -431,14 +431,24 @@ def recent_history(folder: Path, today: dt.date, days: int = TEMPLATE_REPEAT_DAY
 
 
 # ── 대화 경로 (카드가 약속한 기능으로 가는지) ─────────────────────────────────
-def route_of(text: str) -> str:
+# 시스템 파이썬에서 직접 적은 질문의 목적을 가를 때만 쓰는 쇼핑 말 (services/chat/service.py _looks_like_shopping 과 같은 낱말)
+SHOP_WORDS = re.compile(r"추천|최저가|가격|얼마|사고|구매|선물|검색|찾아|보여\s*줘|주문|살\s*수|사\s*줘|어디서\s*사|팔아")
+
+
+def route_of(text: str) -> str | None:
     """대화 서비스와 같은 순서로 판단한 경로 — hot · kimchi · food · shop · recipe · nlu(애매: 레시피 AI 가 가름).
 
     services/chat/service.py _handle_turn 의 순서(요즘 뜨는 식품 → 김장 계획 → 식품 상담 → 레시피/쇼핑)를 따른다.
+    대화 서비스를 불러올 수 없는 환경이면 None — 홈 예시 만들기(scripts/update_trend_examples.py)는 맥의 시스템 파이썬
+    (표준 라이브러리만)으로 돈다. 12-02 10:00 여기서 pydantic 을 못 불러 예시 만들기가 멈췄다.
+    틀·행사·경기 문장의 경로는 테스트(test_every_text_reaches_its_route)가 미리 확인한다.
     """
-    from app.services.chat import food_tips, hot as hot_mod, kimchi_plan
-    from app.services.chat.service import _looks_like_shopping
-    from app.services.recipe_chat import parsing
+    try:
+        from app.services.chat import food_tips, hot as hot_mod, kimchi_plan
+        from app.services.chat.service import _looks_like_shopping
+        from app.services.recipe_chat import parsing
+    except ImportError:
+        return None
 
     if hot_mod.is_hot_request(text):
         return "hot"
