@@ -1253,7 +1253,9 @@ class RecipeChat:
         # 2026-11-25: 참고한 공개 레시피(참고본)는 출처를 밝힌다 — AI 가 가정용 분량·문장으로 다시 편집한 것
         refs = (record.get("generated") or {}).get("references") or []
         if refs:
-            lead += ("\n참고한 공개 레시피: " + ", ".join(f"「{r['title']}」({r['source']})" for r in refs[:2])
+            # 2026-12-03: 자체 기본 레시피(house_dessert, public=false)는 '공개 레시피'라고 하지 않는다
+            kind = "공개 레시피" if all(r.get("public", True) for r in refs[:2]) else "레시피"
+            lead += (f"\n참고한 {kind}: " + ", ".join(f"「{r['title']}」({r['source']})" for r in refs[:2])
                      + " — 그대로 옮기지 않고 AI가 가정용 분량·순서로 다시 정리했어요.")
         # 결과(카드)가 먼저, 설명은 그 아래 (2026-11-12 사용자: 결과를 먼저 보고 싶어 한다)
         at = next((i + 1 for i, b in enumerate(turn.blocks) if b.get("type") == "recipe_card"), 0)

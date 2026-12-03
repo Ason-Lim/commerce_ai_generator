@@ -34,6 +34,7 @@ SLOT_RISING, SLOT_EVENT, SLOT_LIFE, SLOT_FIND = "지금 오르는", "때·행사
 FRESH = frozenset({"fruit", "seafood", "meat", "cook"})
 _OIL = re.compile(r"오일|올리브유|들기름|참기름|식용유|간장|된장|고추장|소금|식초|액젓")
 _CUT = re.compile(r"한우|소고기|돼지고기|삼겹살|목살|등심|갈비|안심|양고기|오리")
+_MOCHI = re.compile(r"딸기|귤|샤인머스(?:캣|켓)|키위|청포도|망고|블루베리")   # 과일 모찌에 흔히 넣는 생과일 (2026-12-03)
 # 말리거나 가공한 것 — 생물용 틀(산지·흠과·생물/냉동·고르는 법·시세)을 붙이지 않는다 ('해각포 말고 지금 제철인 수산물' 방지)
 _PROCESSED = re.compile(r"포$|채$|말랭이|말린|^건|건조|훈제|진미|어묵|맛살|통조림|캔$|젓$|젓갈|장$|즙$|청$|칩$|과자|빵$|떡$|잼$|분말|가루")
 
@@ -124,6 +125,10 @@ TEMPLATES: tuple[Tpl, ...] = (
     Tpl("f_pair", SLOT_FIND, "꿀조합", "Sparkles",
         "{kw}{rang} 같이 먹기 좋은 거 알려줘", "꿀조합 · 곁들임", "곁들임", "food",
         _k("snack", "processed", "meat", "seafood", "cook")),
+    # 2026-12-03 사용자: 과일 모찌가 유행 — 모찌에 흔히 넣는 생과일이면 만드는 법·재료로 (레시피 참고본 house_dessert)
+    Tpl("f_mochi", SLOT_FIND, "요즘 디저트", "Sparkles",
+        "{kw} 모찌 만드는 법이랑 필요한 재료 알려줘", "요즘 디저트 · 과일 모찌", "디저트", "recipe", _k("mochi"),
+        avoid=_k("processed")),
     Tpl("f_direct", SLOT_FIND, "해외 직구", "Globe",
         "{kw} 해외 직구 상품이랑 국내 상품 같이 보여줘", "해외 직구 · 국내와 비교", "직구", "shop", _k("direct")),
 )
@@ -255,6 +260,8 @@ def kinds_of(kw: str, tags: list[str] | None = None) -> frozenset:
         out.add("oil")
     if _CUT.search(kw):
         out.add("cut")
+    if "fruit" in out and _MOCHI.search(kw):
+        out.add("mochi")
     if has_market(kw):
         out.add("market")
     return frozenset(out)

@@ -1124,7 +1124,10 @@ class ChatService:
         # 2026-11-11: 출처로 확인한 사실(app/services/ai/verified_facts.json)이 있으면 AI 답 대신 그 내용을 쓴다
         from app.services.ai import facts as facts_mod
 
-        got, verified = facts_mod.apply(query, know["got"])
+        base = know["got"]
+        if dessert_use(text) in FIRM_FIRST_USES and base.get("varieties"):   # 모찌엔 단단한 품종을 먼저 (글·상품 모두)
+            base = dict(base, varieties=firm_first(query, base["varieties"]))
+        got, verified = facts_mod.apply(query, base)
         flags = {(f["kind"], f["i"]): f["note"] for f in (know["review"] or {}).get("flags") or []}
         know = dict(know, verified=len(verified), shown_flags=len([k for k in flags if k not in verified]))
 
@@ -1181,6 +1184,10 @@ class ChatService:
         elif not withheld:
             lead.append(B.notice(f"**{_label(query)}** 보관·손질 같은 일반 정보는 지금 답하지 못했어요. "
                                  "상품 후보와 판매처 안내를 함께 확인해 주세요."))
+        # 2026-12-03 사용자: '딸기 모찌 만들 때 쓰는 딸기 품종' — 품종 답 뒤에 만드는 법·완제품·재료로 바로 이어 간다
+        if use := dessert_use(text):
+            lead.append(B.text(f"**{use} 만들기로 이어 보기** — 만드는 법, 완제품, 재료를 바로 볼 수 있어요."))
+            lead.append(B.chips(use_chips(_label(query), use)))
         if got["buy_with"]:
             lead.append(B.text("**같이 사면 좋은 것** (일반 정보 · AI 정리)"))
             lead.append(B.chips([f"{b} 추천해줘" for b in got["buy_with"]]))
@@ -2322,6 +2329,43 @@ def _looks_like_shopping(text: str) -> bool:
 
 SAFETY_HOLD = ("두 AI 의 판단이 달라 이 부분은 확정하지 않아요. 제품 표시사항·판매처 안내를 확인하고, "
                "건강과 관련되면 의사·약사 등 전문가와 상의해 주세요")
+
+
+# ── 디저트 쓰임새 (2026-12-03 과일 모찌 유행) ─────────────────────────────
+# 식품 질문에 쓰임새가 있으면 만드는 법·완제품·재료 칩으로 잇는다. 재료는 그 디저트에 늘 들어가는 것만.
+DESSERT_USES: dict[str, tuple[str, ...]] = {
+    "모찌": ("찹쌀가루", "흰앙금", "옥수수전분"),
+    "찹쌀떡": ("찹쌀가루", "팥앙금", "옥수수전분"),
+    "크레페": ("박력분", "생크림", "무염버터"),
+    "탕후루": ("설탕", "나무꼬치"),
+    "케이크": ("생크림", "박력분"),
+    "타르트": ("타르트지", "생크림"),
+}
+FIRM_FIRST_USES = {"모찌", "찹쌀떡", "탕후루", "케이크", "타르트"}
+_USE_RE = re.compile("|".join(DESSERT_USES))
+
+
+def dessert_use(text: str) -> str | None:
+    m = _USE_RE.search(text or "")
+    return m.group(0) if m else None
+
+
+def use_chips(food: str, use: str) -> list[str]:
+    head = f"{food} {use}".strip()
+    return [f"{head} 만드는 법", f"{head.replace(' ', '')} 추천해줘"] + \
+        [f"{x} 추천해줘" for x in DESSERT_USES.get(use, ())]
+
+
+def firm_first(food: str, varieties: list[dict]) -> list[dict]:
+    """확인된 사실에 '단단'이 있는 품종을 앞으로, '무른'이 있는 품종을 뒤로 (사실이 없는 품종은 가운데, 순서 유지)."""
+    from app.services.ai import facts as facts_mod
+
+    def rank(v):
+        f = facts_mod.find(food, v["name"], "특성")
+        txt = (f or {}).get("plain") or (f or {}).get("statement") or ""
+        return 0 if "단단" in txt and "덜 단단" not in txt else (2 if "무른" in txt or "덜 단단" in txt else 1)
+
+    return sorted(varieties, key=rank)
 
 
 _ASK_MARKET = re.compile(r"시세")

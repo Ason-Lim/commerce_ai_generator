@@ -46,11 +46,12 @@ JJIMDAK = {
 def test_the_file_holds_the_four_sources_with_their_terms():
     d = R.data()
     recipes = d["recipes"]
-    assert len(recipes) == 164
+    assert len(recipes) == 172  # 2026-12-03 자체 디저트 기본 레시피 8개(house_dessert) 추가
     counts = {s: sum(r["src"] == s for r in recipes) for s in d["sources"]}
-    assert counts == {"recipekorea_free77": 77, "lkk_korean50": 50, "kobe_korean20": 20, "textualchef_italian17": 17}
+    assert counts == {"recipekorea_free77": 77, "lkk_korean50": 50, "kobe_korean20": 20, "textualchef_italian17": 17,
+                      "house_dessert": 8}
     assert all(d["sources"][s].get("short") and d["sources"][s].get("terms") for s in d["sources"])
-    assert len({r["id"] for r in recipes}) == 164
+    assert len({r["id"] for r in recipes}) == 172
     for r in recipes:
         assert r["title"] and r["groups"] and r["scale"] in ("가정용", "업소용")
         assert all(i["name"] for g in r["groups"] for i in g["items"])
@@ -190,3 +191,18 @@ def test_textual_chef_italian_recipes_are_found_by_dish_name():
     tc = [r for r in R.data()["recipes"] if r["src"] == "textualchef_italian17"]
     assert all(r["scale"] == "가정용" and r["servings"] and r["steps"] for r in tc)
     assert not any("(를)" in s or "(가)" in s or "(와)" in s for r in tc for s in r["steps"])  # 기계 번역 조사 정리
+
+
+def test_house_dessert_recipes_found_by_other_names_and_not_called_public():
+    """2026-12-03 과일 모찌 유행: 공개 DB 에 없는 디저트 8종 — 다른 이름으로도 찾고, 카드엔 '공개 레시피'라 하지 않는다."""
+    for dish, title in [("딸기모찌", "딸기 모찌(딸기 찹쌀떡)"), ("샤인머스캣 모찌", "과일 모찌(샤인머스캣·귤·키위)"),
+                        ("초코 모찌", "초코 모찌(초코 찹쌀떡)"), ("초코 크루아상", "초코 크로와상(퍼프 페이스트리로 간단히)"),
+                        ("크레페", "크레페(기본 반죽)"), ("딸기 크레페", "딸기 생크림 크레페"),
+                        ("바나나 크레페", "초코 바나나 크레페"), ("크레이프 케이크", "밀크레이프(크레페 케이크)")]:
+        assert R.find(dish)[0]["title"] == title, dish
+    c = R.cite(R.find("딸기 모찌"))
+    assert c[0]["public"] is False and c[0]["source"] == "우리 기본 레시피"
+    assert "public" not in R.cite(R.find("안동찜닭"))[0]
+    for r in R.data()["recipes"]:
+        if r["src"] == "house_dessert":
+            assert r["scale"] == "가정용" and r["steps"] and r["tips"] and r.get("aliases")
