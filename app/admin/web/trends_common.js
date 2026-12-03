@@ -130,7 +130,7 @@ function plTable(title,src,blk,{rank=true,extra=""}={}){
   if(!gs.length) return head+`<p class="note">${esc((blk&&blk.note)||"이 검색어에 맞는 자료가 없어요.")}</p>`;
   return head+`<div class="scroll"><table><thead><tr><th>품종·규격</th>${rank?"<th>등급</th>":""}<th>최근</th><th>4주 전 대비</th><th>1년 전 대비</th><th>1년 흐름</th><th>관측</th></tr></thead><tbody>${
     gs.map(g=>`<tr><td><b>${esc(g.kind)}</b>${g.source?`<br><small class="note">${esc(g.source)}</small>`:""}${g.unit?` <small class="note">${esc(g.unit)}</small>`:""}</td>${rank?`<td>${esc(g.rank||"")}</td>`:""}
-      <td>${g.price==null?'<span class="note">받아 둔 값 없음</span>':`${plWon(g.price)}<br><small class="note">${esc(g.last)}${g.stores?` · 업소 ${g.stores}곳 중앙값`:""}</small>`}</td>
+      <td>${g.price==null?'<span class="note">받아 둔 값 없음</span>':`${plWon(g.price)}<br><small class="note">${esc(g.last)}${g.stores?` · 업소 ${g.stores}곳 중앙값`:""}</small>${g.dropped?`<br><small style="color:#b42318">${esc(g.dropped)}</small>`:""}`}</td>
       <td>${plPct(g.vs_m1)}${g.m1?`<br><small class="note">${plWon(g.m1)}</small>`:""}</td><td>${plPct(g.vs_y1)}${g.y1?`<br><small class="note">${plWon(g.y1)}</small>`:""}</td>
       <td>${plSpark(g.series)}</td><td><small class="note">${g.n||0}점${g.first?`<br>${esc(g.first)}~`:""}</small></td></tr>`).join("")}</tbody></table></div>${blk.more?`<p class="note">그 밖 ${blk.more}개 묶음은 줄였어요.</p>`:""}`}
 function plCustomer(c){

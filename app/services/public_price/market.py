@@ -139,6 +139,9 @@ def summary(keyword: str, today: dt.date | None = None, *, with_flow: bool = Tru
         except Exception as e:  # noqa: BLE001
             log.warning("chamga row failed: %s", e)
             cg = None
+        if cg and s and (why := chamga_outlier(cg, s["rows"])):
+            log.info("chamga row dropped for %s: %s", keyword, why)
+            cg = None
         if cg and s:
             for r in s["rows"]:
                 r.setdefault("cls", s.get("source", ""))
@@ -154,7 +157,33 @@ def summary(keyword: str, today: dt.date | None = None, *, with_flow: bool = Tru
     return s
 
 
-CHAMGA_FEW_STORES = 5  # 조사 업소가 이보다 적으면 알린다
+CHAMGA_FEW_STORES = 5
+# 참가격 1kg당이 다른 공공 시세 1kg당보다 이만큼 넘게 비싸거나 싸면 '터무니없는 값'으로 보고 고객 답에서 뺀다 (2026-12-03 사용자)
+#   기준은 KAMIS 소매가 있으면 소매(같은 소매끼리 2배), 없으면 도매·산지(유통 마진을 감안해 3배, 업소 5곳 미만이면 2배)
+OUTLIER_VS_RETAIL = 2.0
+OUTLIER_VS_WHOLESALE = 3.0
+OUTLIER_VS_WHOLESALE_FEW = 2.0
+
+
+def chamga_outlier(cg: dict, others: list[dict]) -> str | None:
+    """참가격 줄이 다른 시세와 견줘 터무니없으면 그 까닭, 아니면 None. 1kg당으로 견줄 수 없으면 None (뺄 근거가 없음)."""
+    if not cg.get("kg"):
+        return None
+    own = cg["price"] / cg["kg"]
+    retail = [r["price"] / r["kg"] for r in others if r.get("kg") and r.get("cls") == "소매"]
+    whole = [r["price"] / r["kg"] for r in others if r.get("kg") and r.get("cls") != "소매"]
+    if retail:
+        ref, lim, what = max(retail), OUTLIER_VS_RETAIL, "KAMIS 소매"
+    elif whole:
+        few = (cg.get("stores") or 0) < CHAMGA_FEW_STORES
+        ref, lim, what = max(whole), OUTLIER_VS_WHOLESALE_FEW if few else OUTLIER_VS_WHOLESALE, "도매·산지 시세"
+    else:
+        return None
+    if own > ref * lim or own < ref / lim:
+        return f"1kg당 {round(own):,}원 — {what} 1kg당 {round(ref):,}원의 {own / ref:.1f}배"
+    return None  # 조사 업소가 이보다 적으면 알린다
+
+
 CHAMGA_MAX_AGE = 45  # 참가격은 격주 조사 — 마지막 조사가 이보다 오래면 쓰지 않는다
 
 
@@ -182,7 +211,8 @@ def chamga_row(keyword: str, today: dt.date) -> dict | None:
         "note": f"{last_day.month}/{last_day.day} 조사 · 업소 {hist[-1][2]}곳 중앙값",
         "month_ago": _at(ser, last_day - dt.timedelta(days=28), WEEK_TOL),
         "year_ago": _at(ser, last_day - dt.timedelta(days=364), WEEK_TOL),
-        "kg": None,
+        "kg": g["total"] / 1000 if (g.get("unit") or "").upper() == "G" and g.get("total") else None,
+        "stores": hist[-1][2],
         "day": hist[-1][0],
     }
 

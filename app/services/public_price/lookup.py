@@ -131,7 +131,8 @@ def chamga_groups(keyword: str, today: dt.date, *, fetch: int = 0, http=None, en
         hist = chamga.history(g["id"], days=days, fetch=bool(fetch), http=http, env=env)
         row = _group_rows([[d, p] for d, p, _ in hist], today)
         if row:
-            groups.append({"kind": g["name"], "unit": "", "stores": hist[-1][2], **row})
+            kg = g["total"] / 1000 if (g.get("unit") or "").upper() == "G" and g.get("total") else None
+            groups.append({"kind": g["name"], "unit": "", "stores": hist[-1][2], "kg": kg, **row})
         else:
             groups.append({"kind": g["name"], "unit": "", "price": None, "series": [], "n": 0})
     return {"groups": groups, "fresh": bool(chamga.fresh_goods(keyword, gs)), "days": len(chamga.cached_days())}
@@ -152,6 +153,20 @@ def lookup(keyword: str, today: dt.date | None = None, *, fetch: int = 0, http=N
         except Exception as e:  # noqa: BLE001 — 한 자료가 안 돼도 나머지는 보여 준다
             log.warning("price lookup %s failed: %s", key, e)
             out[key] = {"groups": [], "error": f"{type(e).__name__}: {e}"}
+    # 고객 답에서 뺀 참가격(다른 시세와 견줘 터무니없는 값)은 관리 화면 표에 까닭을 적는다
+    try:
+        base = market.summary(kw, today, with_flow=False)
+        cg_rows = (out.get("chamga") or {}).get("groups") or []
+        if base:
+            for g in cg_rows:
+                if g.get("price") and g.get("kg"):
+                    why = market.chamga_outlier(
+                        {"price": g["price"], "kg": g["kg"], "stores": g.get("stores")}, base["rows"]
+                    )
+                    if why:
+                        g["dropped"] = f"고객 답에서 뺐어요 — {why}"
+    except Exception as e:  # noqa: BLE001
+        log.warning("chamga outlier check failed: %s", e)
     try:
         s = market.summary(kw, today)
         out["customer"] = {"md": market.summary_md(s), "notes": market.checks(s, None, today)} if s else None

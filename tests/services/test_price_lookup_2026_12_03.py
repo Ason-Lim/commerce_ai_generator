@@ -212,3 +212,45 @@ def test_fruit_does_not_fall_back_to_processed_goods(cache):
     out = lookup.chamga_groups("사과", dt.date(2026, 12, 3))
     assert out["groups"] == [] and "과일은 조사하지 않아요" in out["note"]
     assert lookup.chamga_groups("신라면", dt.date(2026, 12, 3))["groups"][0]["kind"] == "농심 신라면(5개입)"
+
+
+# ── 2026-12-03 사용자: 다른 시세보다 터무니없는 참가격은 뺀다 ──
+def test_outlier_vs_wholesale_with_few_stores():
+    cg = {"price": 6622, "kg": 0.1, "stores": 3}  # 1kg당 66,220원
+    assert "2.6배" in market.chamga_outlier(cg, [{"cls": "도매", "price": 25800, "kg": 1.0}])
+    assert (
+        market.chamga_outlier(dict(cg, stores=17), [{"cls": "도매", "price": 25800, "kg": 1.0}]) is None
+    )  # 업소가 많으면 3배까지
+
+
+def test_outlier_vs_retail_and_no_basis():
+    cg = {"price": 474, "kg": 0.1, "stores": 8}
+    assert market.chamga_outlier(cg, [{"cls": "소매", "price": 334, "kg": 0.1}]) is None
+    assert market.chamga_outlier(dict(cg, price=900), [{"cls": "소매", "price": 334, "kg": 0.1}])  # 2.7배
+    assert (
+        market.chamga_outlier({"price": 4000, "kg": None, "stores": 17}, [{"cls": "도매", "price": 9400, "kg": 10}])
+        is None
+    )
+    assert (
+        market.chamga_outlier(cg, [{"cls": "소매", "price": 18202, "kg": None}]) is None
+    )  # 견줄 1kg당이 없으면 빼지 않음
+
+
+def test_summary_drops_outlier_and_lookup_says_why(cache, monkeypatch):
+    base = {
+        "org": "KAMIS",
+        "source": "도매 가격",
+        "day": "2026-12-01",
+        "kind_of": "02",
+        "late": False,
+        "rows": [
+            {"cls": "도매", "name": "갈치 생선 1kg (中)", "price": 1000, "month_ago": None, "year_ago": None, "kg": 1.0}
+        ],
+    }
+    monkeypatch.setattr(market, "_base_summary", lambda kw, today: dict(base, rows=list(base["rows"])))
+    monkeypatch.setattr(market, "_row_history", lambda rows: (None, None))
+    monkeypatch.setattr(market, "flow", lambda *a, **k: [])
+    md = market.summary_md(market.summary("갈치", today=dt.date(2026, 12, 3)))
+    assert "참가격" not in md  # 100g 2,600원 = 1kg 26,000원, 도매 1kg 1,000원의 26배
+    g = lookup.chamga_groups("갈치", dt.date(2026, 12, 3))["groups"][0]
+    assert g["kg"] == 0.1
