@@ -114,3 +114,41 @@ function multiChart(axis,lines,{kind,label}){ // lines: [{name, points:{date:val
     return `<path d="${d.trim()}" fill="none" stroke="${CMP_COLORS[j%CMP_COLORS.length]}" stroke-width="1.8"><title>${esc(l.name)}</title></path>`}).join("");
   const legend=lines.map((l,j)=>`<span style="display:inline-flex;align-items:center;gap:4px;margin-right:12px"><i style="width:14px;height:3px;background:${CMP_COLORS[j%CMP_COLORS.length]};display:inline-block"></i>${esc(l.name)}</span>`).join("");
   return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${grid}${dateTicks(axis,x,p,h)}${paths}</svg><p class="note">${legend}</p>`}
+
+// ── 시세 조회 (2026-12-03) — KAMIS 소매·도매 · 참가격 · 수산물을 한 칸에. 트렌드 › 시세 · 키워드 상세가 같이 쓴다 ──
+const plWon=v=>v==null?"—":Math.round(v).toLocaleString("ko-KR")+"원";
+const plPct=v=>v==null?'<span class="note">—</span>':`<b style="color:${v>0?"#b42318":v<0?"#1d5fa8":"inherit"}">${v>0?"+":""}${v}%</b>`;
+function plSpark(series,w=180,h=30){
+  const vals=(series||[]).map(s=>s[1]); if(vals.length<2) return '<span class="note">점 부족</span>';
+  const lo=Math.min(...vals),hi=Math.max(...vals),n=vals.length,x=i=>2+i*(w-4)/(n-1),y=v=>hi===lo?h/2:2+(hi-v)*(h-4)/(hi-lo);
+  const p=vals.map((v,i)=>`${i?"L":"M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="1년 시세 곡선"><path d="${p}" fill="none" stroke="#1d5fa8" stroke-width="1.5"/></svg>`}
+function plTable(title,src,blk,{rank=true,extra=""}={}){
+  const gs=(blk&&blk.groups)||[];
+  const head=`<h3 style="margin:14px 0 6px">${title} <small class="note" style="font-weight:400">${esc(src)}${blk&&blk.item?` · 품목 ${esc(blk.item)}`:""}</small></h3>${extra}`;
+  if(blk&&blk.error) return head+`<p class="note" style="color:#b42318">${esc(blk.error)}</p>`;
+  if(!gs.length) return head+`<p class="note">${esc((blk&&blk.note)||"이 검색어에 맞는 자료가 없어요.")}</p>`;
+  return head+`<div class="scroll"><table><thead><tr><th>품종·규격</th>${rank?"<th>등급</th>":""}<th>최근</th><th>4주 전 대비</th><th>1년 전 대비</th><th>1년 흐름</th><th>관측</th></tr></thead><tbody>${
+    gs.map(g=>`<tr><td><b>${esc(g.kind)}</b>${g.source?`<br><small class="note">${esc(g.source)}</small>`:""}${g.unit?` <small class="note">${esc(g.unit)}</small>`:""}</td>${rank?`<td>${esc(g.rank||"")}</td>`:""}
+      <td>${g.price==null?'<span class="note">받아 둔 값 없음</span>':`${plWon(g.price)}<br><small class="note">${esc(g.last)}${g.stores?` · 업소 ${g.stores}곳 중앙값`:""}</small>`}</td>
+      <td>${plPct(g.vs_m1)}${g.m1?`<br><small class="note">${plWon(g.m1)}</small>`:""}</td><td>${plPct(g.vs_y1)}${g.y1?`<br><small class="note">${plWon(g.y1)}</small>`:""}</td>
+      <td>${plSpark(g.series)}</td><td><small class="note">${g.n||0}점${g.first?`<br>${esc(g.first)}~`:""}</small></td></tr>`).join("")}</tbody></table></div>${blk.more?`<p class="note">그 밖 ${blk.more}개 묶음은 줄였어요.</p>`:""}`}
+function plCustomer(c){
+  if(!c) return '<p class="note">고객 답에는 시세 칸이 붙지 않아요 (시세가 있는 품목이 아니거나 자료가 오래됐어요).</p>';
+  const md=esc(c.md||"").replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").split("\n").filter(Boolean).map(l=>l.startsWith("- ")?`<li>${l.slice(2)}</li>`:`<p style="margin:4px 0">${l}</p>`).join("").replace(/(<li>.*<\/li>)/s,"<ul style='margin:4px 0 4px 18px'>$1</ul>");
+  return `<div style="border:1px solid #d0d7e2;border-radius:10px;padding:10px 14px;background:#fafbfd">${md}${(c.notes||[]).length?`<p class="note" style="margin-top:6px">${c.notes.map(esc).join(" ")}</p>`:""}</div>`}
+function plHtml(r){
+  const cg=r.chamga||{};
+  const cgBtns=`<p class="row" style="gap:6px"><button type="button" class="btn" data-pl-fetch="1">참가격 최근 조사 받기</button><button type="button" class="btn" data-pl-fetch="2">참가격 1년 받기 (조금 걸려요)</button><small class="note">격주 금요일 조사 · 받아 둔 조사일 ${cg.days??0}개 · ${cg.fresh?"신선식품":"이름이 겹치는 생필품"}</small></p>`;
+  return `<h3 style="margin:6px 0">고객 답에 붙는 '요즘 시세'</h3>${plCustomer(r.customer)}
+    ${plTable("KAMIS 소매","농산물유통정보 · 일별 소매 조사",r.kamis_retail)}
+    ${plTable("KAMIS 도매","농산물유통정보 · 일별 도매 경락",r.kamis_wholesale)}
+    ${plTable("참가격 소매","한국소비자원 · 업소별 조사 가격 중앙값",cg,{rank:false,extra:cgBtns})}
+    ${(r.fish&&r.fish.groups||[]).length?plTable("수산물","해수부 산지 위판 · 노량진 경락",r.fish,{rank:false}):""}`}
+async function mountPriceLookup(el,kw,fetch=0){
+  if(!kw){el.innerHTML='<p class="note">검색어를 넣어 주세요.</p>';return}
+  el.innerHTML=`<p class="note">${fetch?"참가격을 받는 중… (1년은 1분쯤 걸려요)":"불러오는 중…"}</p>`;
+  try{const r=await api("/admin/api/trends/prices/lookup?"+new URLSearchParams({q:kw,fetch:String(fetch)}).toString());
+    el.innerHTML=plHtml(r);
+    el.querySelectorAll("[data-pl-fetch]").forEach(b=>b.addEventListener("click",()=>mountPriceLookup(el,kw,+b.dataset.plFetch)))}
+  catch(e){el.innerHTML=`<div class="err">${esc(e.message)}</div>`}}

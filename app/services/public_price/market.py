@@ -69,6 +69,7 @@ def _from_series(r: dict, today: dt.date) -> dict | None:
         "series": ser,
         "rows": [
             {
+                "cls": r.get("cls_label"),
                 "name": label,
                 "price": last,
                 "kg": _kg(r.get("unit") or ""),
@@ -132,7 +133,58 @@ def summary(keyword: str, today: dt.date | None = None, *, with_flow: bool = Tru
     elif s:
         s.pop("series", None)
         s.pop("basis", None)
+    if with_flow:  # 참가격(한국소비자원) 소매 조사 — 받아 둔 것만 쓴다 (채팅 답에서 API 를 부르지 않음)
+        try:
+            cg = chamga_row(keyword, today)
+        except Exception as e:  # noqa: BLE001
+            log.warning("chamga row failed: %s", e)
+            cg = None
+        if cg and s:
+            for r in s["rows"]:
+                r.setdefault("cls", s.get("source", ""))
+            s["rows"].append(cg)
+            s["mixed"] = True
+            fl = s.get("flow") or []
+            if fl and "기준)" not in fl[0].split(":")[0]:  # 줄이 둘 이상이면 흐름이 어느 시세인지 밝힌다
+                k, _, rest = fl[0].partition(": ")
+                fl[0] = f"{k} ({s['rows'][0]['cls']} {s['rows'][0]['name']} 기준): {rest}"
+        elif cg:
+            s = {"org": "한국소비자원", "source": "참가격 소매 조사", "day": cg["day"], "kind_of": "chamga",
+                 "late": False, "rows": [cg], "flow": []}  # fmt: skip
     return s
+
+
+CHAMGA_FEW_STORES = 5  # 조사 업소가 이보다 적으면 알린다
+CHAMGA_MAX_AGE = 45  # 참가격은 격주 조사 — 마지막 조사가 이보다 오래면 쓰지 않는다
+
+
+def chamga_row(keyword: str, today: dt.date) -> dict | None:
+    """참가격 신선식품 한 줄 — 업소 가격 중앙값, 두 번 전 조사(4주 전)·26번 전 조사(1년 전)와 견줌."""
+    if kamis._PROCESSED.search(keyword or ""):
+        return None
+    from app.services.public_price import chamga
+
+    gs = chamga.cached_goods()
+    g = next(iter(chamga.fresh_goods(keyword, gs)), None) if gs else None
+    if g is None:
+        return None
+    hist = [h for h in chamga.history(g["id"]) if h[0] <= today.isoformat()]
+    if not hist:
+        return None
+    last_day = dt.date.fromisoformat(hist[-1][0])
+    if (today - last_day).days > CHAMGA_MAX_AGE:
+        return None
+    ser = [[d, p] for d, p, _ in hist]
+    return {
+        "cls": "참가격 소매",
+        "name": g["name"],
+        "price": hist[-1][1],
+        "note": f"{last_day.month}/{last_day.day} 조사 · 업소 {hist[-1][2]}곳 중앙값",
+        "month_ago": _at(ser, last_day - dt.timedelta(days=28), WEEK_TOL),
+        "year_ago": _at(ser, last_day - dt.timedelta(days=364), WEEK_TOL),
+        "kg": None,
+        "day": hist[-1][0],
+    }
 
 
 _UNIT_TAIL = re.compile(r"\((?:[^()]*\d[^()]*)\)$")
@@ -212,14 +264,14 @@ def _base_summary(keyword: str, today: dt.date) -> dict | None:
     try:
         if kamis._PROCESSED.search(kw):
             return None
-        fish = _fish(kw, today)
-        if fish:
-            return fish
         from app.services.trends.forecast import price_link
 
+        fish = _fish(kw, today)
         r = price_link.price_series(kw)
-        if r.get("status") == "ok" and r.get("cls") in ("02", "01"):
-            return _from_series(r, today)
+        hist = _from_series(r, today) if r.get("status") == "ok" and r.get("cls") in ("02", "01") else None
+        # 갈치·고등어처럼 둘 다 있으면 더 최근 값 (KAMIS 도매는 매일, 위판은 1~2개월 늦게 공개)
+        got = [x for x in (hist, fish) if x]
+        return max(got, key=lambda x: x["day"]) if got else None
     except Exception as e:  # noqa: BLE001
         log.warning("price history summary failed: %s", e)
     return None
@@ -268,6 +320,16 @@ def checks(s: dict, cards: list[dict] | None = None, today: dt.date | None = Non
             f"아래 상품은 1kg당 약 {own:,}원으로 이 시세의 {own / (r['price'] / r['kg']):.0f}배쯤이에요 — "
             "시세는 도매·산지 값이고, 상품 가격은 손질·포장·유통을 거친 소비자 가격이에요."
         )
+    cg = next((x for x in s["rows"] if x.get("cls") == "참가격 소매"), None)
+    if cg:
+        n = int(cg["note"].split("업소 ")[1].split("곳")[0]) if "업소 " in cg.get("note", "") else None
+        if n is not None and n < CHAMGA_FEW_STORES:
+            out.append(f"참가격은 이번에 조사된 업소가 {n}곳뿐이라 한 곳의 값에 따라 크게 달라질 수 있어요.")
+        elif cg.get("month_ago") and abs(cg["price"] / cg["month_ago"] - 1) * 100 >= BIG_MOVE:
+            p = round((cg["price"] / cg["month_ago"] - 1) * 100)
+            out.append(
+                f"참가격이 한 달 사이 {abs(p)}% {'올랐어요' if p > 0 else '내렸어요'} — 조사 업소 가격의 중앙값을 그대로 옮겼어요."
+            )
     today = today or _today()
     late = (today - dt.date.fromisoformat(s["day"])).days
     if late > 14:
@@ -281,7 +343,8 @@ def summary_md(s: dict) -> str:
     lines = []
     for r in s["rows"]:
         head = f"{r['cls']} · " if s.get("mixed") else ""
-        parts = [f"- {head}{r['name']} **{r['price']:,}원**"]
+        note = f" ({r['note']})" if r.get("note") else ""
+        parts = [f"- {head}{r['name']} **{r['price']:,}원**{note}"]
         if m := _change(r["price"], r.get("month_ago")):
             parts.append(f"한 달 전보다 {m}")
         if y := _change(r["price"], r.get("year_ago")):

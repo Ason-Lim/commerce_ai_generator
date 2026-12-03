@@ -44,6 +44,10 @@
     <h2 id="kw-hist-h">관심 이력 · 시세</h2>
     <div id="hist-out"><p class="note">불러오는 중…</p></div>
   </section>
+  <section id="kw-price" aria-labelledby="kw-price-h">
+    <h2 id="kw-price-h">공공 시세 <small class="note" style="font-weight:400">KAMIS 소매·도매 · 참가격 · 수산물 — 트렌드 › 시세 › 시세 조회와 같은 칸</small></h2>
+    <div id="price-out"><p class="note">불러오는 중…</p></div>
+  </section>
 </main>
 </div>
 <script src="/admin/static/trends_common.js"></script>
@@ -80,6 +84,7 @@ async function main(){
     <p><b>같은 기간 함께 움직인 키워드</b> ${comp||`<span class="note">${h.period?"없음":"조회 기간이 있을 때만 계산해요 (기간 표에서 들어오면 보여요)."}</span>`}</p>`;
 }
 main();
+if(KW)mountPriceLookup($("#price-out"),KW);else $("#price-out").innerHTML='<p class="note">주소에 키워드(kw)가 없어요.</p>';
 </script>
 </body>
 </html>

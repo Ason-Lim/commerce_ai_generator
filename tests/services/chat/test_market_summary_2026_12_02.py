@@ -110,6 +110,7 @@ def test_history_and_fish_fallbacks(rows, monkeypatch):
     # 수산물: 위판(10/31)이 노량진(2월)보다 최근이면 위판, 70일 넘은 값은 안 씀
     monkeypatch.setattr(fish_price, "wipan_series", lambda item, states, a, b: ("활어", [["2026-10-31", 12000]]))
     monkeypatch.setattr(fish_price, "noryang_series", lambda item, spec, a, b: [["2026-02-28", 10900]])
+    monkeypatch.setattr(price_link, "price_series", lambda kw, **k: {"status": "none", "why": ""})
     fish = market.summary("대방어", today=dt.date(2026, 12, 2))
     assert fish["day"] == "2026-10-31"
     assert market.summary_md(fish).startswith(

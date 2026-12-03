@@ -725,6 +725,20 @@ def trends_forecast_prices(request: Request, as_of: str | None = Query(None, pat
             "guest": not request_ok(request)}
 
 
+# 2026-12-03 시세 조회 — KAMIS 소매·도매 · 참가격 · 수산물을 함께 (트렌드 › 시세 · 키워드 상세가 같은 결과를 쓴다)
+@router.get("/admin/api/trends/prices/lookup")
+def trends_prices_lookup(request: Request, q: str = Query(..., min_length=1, max_length=40),
+                         as_of: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                         fetch: int = Query(0, ge=0, le=2)):
+    """fetch=1: 참가격 최근 조사 3번을 받는다 · fetch=2: 1년(26번). 0 은 받아 둔 자료만 — 관리자만 받을 수 있다."""
+    from app.services.public_price import lookup
+
+    if not request_ok(request) and not (guest_trends_on() and not fetch):
+        raise HTTPException(401, "관리자 로그인이 필요해요")
+    today = date.fromisoformat(as_of) if as_of else None
+    return lookup.lookup(q, today, fetch=fetch)
+
+
 @router.get("/admin/api/trends/forecast/price")
 def trends_forecast_price(request: Request, item: str = Query(..., min_length=1, max_length=40),
                           as_of: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),

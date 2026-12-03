@@ -15,7 +15,7 @@
   <nav aria-label="트렌드 메뉴">
     <div class="grp">탐색</div><a href="/admin/trends#summary">리포트 요약</a><a href="/admin/trends#period">기간별 순위 변화</a><a href="/admin/trends#surge">급상승 키워드 목록</a><a href="/admin/trends/compare">키워드 비교</a>
     <div class="grp">예보·검증</div><a href="/admin/trends/forecast#next4w">다음 4주 예보</a><a href="/admin/trends/forecast#evcurve">행사 선행 곡선</a><a href="/admin/trends/forecast#rcard">행사별 리포트카드</a><a href="/admin/trends/forecast#tshift">트렌드 변화(가설)</a><a href="/admin/trends/forecast#askai">AI에게 묻기</a><a href="/admin/trends/forecast#backtest">예측 백테스트</a>
-    <div class="grp">시세</div><a href="/admin/trends/prices#pricefc">가격 전망·매수 시점</a>
+    <div class="grp">시세</div><a href="/admin/trends/prices#plookup">시세 조회 <small>소매·도매·참가격</small></a><a href="/admin/trends/prices#pricefc">가격 전망·매수 시점</a>
     <div class="grp" id="grp-naver">콘텐츠·링크 <small>네이버 블로그</small></div><a href="/admin/trends/content#blog" id="nav-blog">블로그 초안</a><a href="/admin/trends/content#requests" id="nav-req">발급 요청</a><a href="/admin/trends/content#bc" id="nav-bc">브랜드커넥트 상품 찾기</a><a href="/admin/trends/content#links" id="nav-links">등록된 링크</a>
     <div class="grp">쿠팡 <small>사이트 글</small></div><a href="/admin/trend-posts">글 검토 대기열</a></nav>
   <div class="railnote">네이버 데이터랩 검색량이 평소보다 크게 늘어난 식품을 찾고, 블로그·식품 순위·구글 트렌드가 함께 움직였는지 확인해요.
@@ -219,6 +219,12 @@
     <tbody id="bt-rows"><tr><td colspan="15" class="note">범위를 고르고 '계산'을 눌러 주세요. 1년치 매주는 몇십 초 걸릴 수 있어요.</td></tr></tbody></table></div>
     <p class="note" id="bt-notes"></p>
   </section>
+  <section id="plookup" aria-labelledby="plookup-h">
+    <h2 id="plookup-h">시세 조회 <small class="note" style="font-weight:400">KAMIS 소매·도매 · 한국소비자원 참가격 · 수산물을 한 번에</small></h2>
+    <p class="lede">검색어 하나로 공공 시세를 모두 봐요 — 품종·등급·규격마다 <b>최근 값</b>, <b>4주 전·1년 전 대비</b>, 1년 흐름. 맨 위는 고객 채팅 답에 실제로 붙는 '요즘 시세' 칸이에요. 키워드 상세 화면도 같은 칸을 보여 줘요. 우리 판매가를 공공 시세와 견주는 판정은 <a href="/admin/b2b/market">B2B › 시장가 비교</a>에 있어요.</p>
+    <form class="row" id="pl-form"><input id="pl-q" placeholder="예: 사과, 갈치, 배추, 삼겹살, 신라면" aria-label="시세 검색어" style="min-width:260px"><button class="btn primary">조회</button></form>
+    <div id="pl-out"><p class="note">검색어를 넣고 조회를 눌러 주세요.</p></div>
+  </section>
   <section id="pricefc" aria-labelledby="pricefc-h">
     <h2 id="pricefc-h">가격 전망·매수 시점 <small class="note" style="font-weight:400">예측 모델 — 가격 레이어 (공공 시세 KAMIS · 동인은 가설 · 임계값은 첫 값)</small></h2>
     <p class="lede">감시 품목(김장 재료·곡물·축산·수입식품·과일·수산)의 <b>공공 소매 시세</b>가 지금 52주 분포의 어디에 있고, <b>전년 같은 시기</b>엔 4주 뒤 얼마나 움직였는지로 <b>지금 / 기다리기 / 분할 / 보류</b>를 내요. 해마다 따로 보고 중앙값·범위를 함께 적어요. 기준일 뒤 자료는 읽지 않아요. 엘니뇨·곡물·사료·AI·김장·환율 같은 <b>동인은 가설표</b>이고 켜짐 상태는 사람이 적어요(data/driver_signals.csv) — 판정 수치엔 들어가지 않고 이유로만 붙어요. 올리브유·커피·양고기처럼 공공 시세가 없는 품목은 <b>국내 상품(쿠팡)</b>과 <b>해외 UCP(Shopify) 직구 견적</b>으로 100g당을 견줘요 — 견적은 추정이고, 육류·계란·유제품·생과·수산물은 검역 때문에 직구 견적을 내지 않아요.</p>
@@ -240,7 +246,7 @@
 // ── 화면 나누기 2단계 (2026-12-02): 주소별 네 화면 — 서버가 <body data-view> 를 넣는다 ─────────────
 const VIEW=document.body.dataset.view||"explore";
 const VIEW_OF={"#naver":"content","#blog":"content","#requests":"content","#bc":"content","#links":"content",
-  "#evcurve":"forecast","#rcard":"forecast","#next4w":"forecast","#tshift":"forecast","#askai":"forecast","#backtest":"forecast","#pricefc":"prices"};
+  "#evcurve":"forecast","#rcard":"forecast","#next4w":"forecast","#tshift":"forecast","#askai":"forecast","#backtest":"forecast","#pricefc":"prices","#plookup":"prices"};
 const VIEW_PATH={explore:"/admin/trends",forecast:"/admin/trends/forecast",prices:"/admin/trends/prices",content:"/admin/trends/content"};
 // 예전 주소(트렌드 화면의 #blog · #naver 같은 칸 주소, ?bc=…)로 들어오면 새 화면으로 옮긴다 — 옮기는 동안은 아무 자료도 읽지 않음
 const MOVE_TO=(()=>{const w=VIEW_OF[location.hash]||(new URLSearchParams(location.search).get("bc")?"content":null);return w&&w!==VIEW?w:null})();
@@ -810,6 +816,9 @@ async function loadPrice(item,withCoupang,withUcp){
   }catch(e){box.innerHTML=`<div class="err">${esc(e.message)}</div>`}}
 $("#pf-go").onclick=loadPrices;
 if(ON("prices"))loadPrices().catch(()=>{});
+if(ON("prices")){const go=q=>{const u=new URL(location.href);u.searchParams.set("q",q);history.replaceState(null,"",u.pathname+u.search+location.hash);mountPriceLookup($("#pl-out"),q)};
+  $("#pl-form").addEventListener("submit",e=>{e.preventDefault();go($("#pl-q").value.trim())});
+  const q0=new URLSearchParams(location.search).get("q");if(q0){$("#pl-q").value=q0;go(q0)}}
 // ── 상세 화면으로 갔다 돌아와도 그대로 (2026-12-02 화면 나누기 1단계) ─────────────────────
 // 주소에 리포트 날짜(date)·기간(p 또는 ps·pe)·행사(ev·evasof·evseeds)를 남기고, 스크롤은 이 탭의 sessionStorage 에.
 const SCROLL_KEY=()=>"trends:scroll:"+location.search;
