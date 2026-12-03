@@ -25,7 +25,7 @@ EDIT_FIELDS = {"title", "summary", "why", "price_note", "products", "recipe",
                "question", "answer", "criteria", "constraints", "checklist", "sections", "conclusion",
                "summary_lines", "data_change", "data_events", "data_reading", "data_unknown",
                "post_type", "search_series", "search_onset", "template",
-               "trend_angle", "purpose"}   # 12-03 구매 상황 유형 — refresh 스크립트가 다시 계산해 넣는다   # 11-20 프레임 0.4·템플릿 칸 · 11-21 보고서형 · 12-01 글 유형·검색량 흐름
+               "trend_angle", "purpose", "intro", "figures", "sources", "howto", "asks"}   # 12-03 구매 상황 유형 — refresh 스크립트가 다시 계산해 넣는다   # 11-20 프레임 0.4·템플릿 칸 · 11-21 보고서형 · 12-01 글 유형·검색량 흐름
 
 
 class TrendPosts:
@@ -116,6 +116,15 @@ class TrendPosts:
         if post.status not in EDITABLE:
             raise PostError("초안·반려 글만 가격을 다시 확인할 수 있어요.", "not_editable")
         products = draft.products_from_result(find_products(post.topic), self.clock(), post.topic)
+        # 2026-12-03 함께 볼 재료는 그 재료 검색어로 다시 찾아 같은 묶음으로 붙인다
+        groups: dict[str, list] = {}
+        for p in post.products:
+            if p.pairing:
+                groups.setdefault(p.pairing, []).append(p)
+        for label, olds in groups.items():
+            q = olds[0].keyword or label
+            fresh = draft.products_from_result(find_products(q), self.clock(), q, limit=len(olds))
+            products += [x.model_copy(update={"pairing": label, "pairing_why": olds[0].pairing_why}) for x in fresh]
         return self.update(post_id, {"products": [p.model_dump(mode="json") for p in products]})
 
     # ── 상태 ──

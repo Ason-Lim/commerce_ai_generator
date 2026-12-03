@@ -129,7 +129,8 @@ def test_trend_post_pages(site, page):
     page.wait_for_url(f"**/trends/{quote(post.id)}")   # 주소의 한글은 %EB… 로 바뀌어 있다
     assert page.locator("h1").inner_text() == post.title
     assert page.locator('script[type="application/ld+json"]').count() == 1
-    assert page.get_by_role("link", name="이 주제 더 물어보기").is_visible()
+    assert page.get_by_role("heading", name="이 주제 더 물어보기").is_visible()       # 12-03 질문 칩 상자
+    assert page.get_by_role("link", name="요즘 대방어 왜 유행해?").is_visible()
 
 
 def test_hot_page_has_no_trend_posts(site, page):

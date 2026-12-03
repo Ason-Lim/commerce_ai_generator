@@ -27,9 +27,19 @@ class PostProduct(_M):
     price_krw: Optional[int] = None
     price_checked_at: Optional[str] = None      # ISO 시각 — 없으면 가격을 그리지 않는다
     rocket: Optional[bool] = None
+    free_shipping: Optional[bool] = None        # 2026-12-03 쿠팡 검색 결과의 무료배송 표시 (isFreeShipping)
+    shipping_krw: Optional[int] = None          # 2026-12-03 확인된 배송비 (모르면 None)
     keyword: Optional[str] = None               # 어떤 재료·검색어로 찾은 상품인지
     image_url: Optional[str] = None             # 2026-11-17: 쿠팡 상품 사진 (쿠팡 https 주소만, 없으면 사진 없이)
     facts: list[str] = Field(default_factory=list)  # 2026-11-20 프레임 0.4: 근거 줄 ('중량·수량: 500g (상품명 표기)')
+    # 2026-12-03 '함께 볼 재료'(예: 파라타 글의 기버터·밀가루) — 본 상품 표·비교에서 빼고 따로 묶어 그린다. None = 본 상품
+    pairing: Optional[str] = None
+    pairing_why: Optional[str] = None
+
+
+def main_products(products: list["PostProduct"]) -> list["PostProduct"]:
+    """본 상품만 (함께 볼 재료 빼고)."""
+    return [p for p in products if not p.pairing]
 
 
 class PostSource(_M):
@@ -63,6 +73,18 @@ class PostImage(_M):
     created_at: Optional[str] = None
 
 
+class PostFigure(_M):
+    """2026-12-03 본문 사진 — 자유 이용 사진(위키미디어 공용 CC0·CC BY·CC BY-SA·퍼블릭 도메인)만, 출처·저작자·라이선스와 함께.
+    파일은 var/trend_images/<file> (VALID_IMAGE). 고치지 않은 원본을 그대로 쓴다 (BY-SA: 표시만 하면 됨)."""
+    file: str
+    alt: str
+    caption: str = ""
+    author: str
+    license: str                                 # 예: CC BY-SA 2.0
+    license_url: str
+    source_url: str                              # 위키미디어 공용 파일 페이지
+
+
 class HistoryEntry(_M):
     at: str
     action: str                                  # create · update · submit · approve · reject · withdraw · refresh
@@ -93,6 +115,10 @@ class Post(_M):
     topic_kind: Optional[str] = None             # 주제 (frame.keyword_type: kimjang·seasonal·seollal·… )
     sections: list[PostSection] = Field(default_factory=list)
     conclusion: Literal["buy", "hold"] = "buy"   # 2026-11-20 hold = 구매 보류 결론 — 구매 링크·광고 고지 없음
+    intro: list[str] = Field(default_factory=list)       # 2026-12-03 도입 문단 (이 음식이 무엇인지 · 먹는 장면) — 요약 위에
+    figures: list[PostFigure] = Field(default_factory=list)  # 2026-12-03 본문 사진 (도입 아래)
+    asks: list[str] = Field(default_factory=list)          # 2026-12-03 '이 주제 더 물어보기' 질문 칩 (없으면 기본 3개)
+    howto: Optional[PostSection] = None          # 2026-12-03 만드는 법 (예: 냉동 파라타 호떡) — 단계별, 다듬은 글의 첫 절
     cover: Optional[PostImage] = None            # 2026-11-20 보류 글 대표 그림 (AI). 구매 글은 상품 사진으로 그린다
     # 2026-11-21 보고서형 (report.py). format 이 비어 있으면 예전 글 — 질문·답이 있으면 프레임 0.4, 없으면 첫 형식.
     format: Optional[Literal["frame04", "report"]] = None
@@ -146,5 +172,5 @@ def post_id(day: str, topic: str) -> str:
     return f"{day}-{topic_slug(topic)}"
 
 
-VALID_IMAGE = re.compile(r"^\d{4}-\d{2}-\d{2}-[0-9a-z가-힣-]{1,40}(?:-\d+)?\.(?:png|webp)$")   # v1.1: webp
+VALID_IMAGE = re.compile(r"^\d{4}-\d{2}-\d{2}-[0-9a-z가-힣-]{1,40}(?:-\d+)?\.(?:png|webp|jpg)$")   # v1.1: webp · 12-03 본문 사진 jpg
 VALID_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[0-9a-z가-힣-]{1,40}$")

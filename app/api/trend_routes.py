@@ -212,7 +212,7 @@ def trends_image(name: str):
     path = image_dir() / name
     if not VALID_IMAGE.match(name or "") or not path.is_file():
         return Response(status_code=404)
-    media = "image/webp" if name.endswith(".webp") else "image/png"
+    media = {"webp": "image/webp", "jpg": "image/jpeg"}.get(name.rsplit(".", 1)[-1], "image/png")   # 12-03 본문 사진 jpg
     return FileResponse(path, media_type=media, headers={"Cache-Control": "public, max-age=86400"})
 
 

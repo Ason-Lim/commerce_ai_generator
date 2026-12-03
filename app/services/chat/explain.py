@@ -286,8 +286,16 @@ def is_frozen(title: str) -> bool:
 
 
 def wants_frozen(text: str) -> bool:
-    """고객이 냉동을 찾을 때는 나누지 않는다 ('냉동 블루베리', '냉동 딸기 추천')."""
-    return "냉동" in (text or "")
+    """고객이 냉동을 찾을 때는 나누지 않는다 ('냉동 블루베리', '냉동 딸기 추천').
+    2026-12-03: '생지'(굽기 전 반죽)는 원래 냉동으로 팔리는 말이라 냉동을 찾은 것으로 본다 ('파라타생지 추천해줘')."""
+    t = text or ""
+    return "냉동" in t or "생지" in t
+
+
+def frozen_by_nature(cards: list[dict]) -> bool:
+    """2026-12-03 후보 절반 이상이 냉동이면 그 품목은 원래 냉동으로 팔린다 — 생과처럼 따로 나누지 않는다 (파라타·만두…)."""
+    n = len(cards or [])
+    return n > 0 and sum(1 for c in cards if is_frozen(c.get("title") or "")) * 2 >= n
 
 
 WEIGHT_SOURCE = {"single": "title", "multiplied": "title_multiplied", "ambiguous": "title_ambiguous", "bonus": "title_bonus",

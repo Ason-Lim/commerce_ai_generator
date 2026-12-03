@@ -222,7 +222,8 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     # 2026-11-11: 냉동 상품은 고객이 냉동을 찾지 않았으면 따로 보기로 나눈다 (생과와 같은 기준으로 견주지 않음).
     # 냉동이 아닌 후보가 하나도 없으면 나누지 않는다.
     frozen_list: list[dict] = []
-    if not explain.wants_frozen(text) and any(not explain.is_frozen(c["title"]) for c in cards):
+    if (not explain.wants_frozen(text) and any(not explain.is_frozen(c["title"]) for c in cards)
+            and not explain.frozen_by_nature(cards)):
         # 붙여 넣은 상품명과 같은 상품은 냉동이어도 추천 후보에 둔다 (고객이 그 상품을 찾음)
         frozen_list = [dict(c, frozen=True) for c in cards if explain.is_frozen(c["title"]) and c["key"] not in exact_keys]
         cards = [c for c in cards if not explain.is_frozen(c["title"]) or c["key"] in exact_keys]
@@ -237,7 +238,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
             query, terms, [a for a in dict.fromkeys(retry_queries(searched_as or query, purpose="few")
                                                     + size_variants(searched_as or query, cards)
                                                     + coupang_gaps_siblings(searched_as or query))
-                           if a not in (query, searched_as)],
+                           if a not in (query, searched_as) and keeps_head(searched_as or query, a)],
             fetch, {c["key"] for c in cards} | {_title_key(c["title"]) for c in cards + frozen_list},
             text=text, searched_as=searched_as, tried=more_tried)
         from app.services.chat import turn_metrics       # 2026-11-23 3-D ②: 후보 적을 때 더 찾기 시도·성공
@@ -250,8 +251,8 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     # **추천 후보가 아닌 '추가 후보' 칸에만** 보인다(안내 문구 필수). 추천 후보·순서는 그대로 0. 끄기: COUPANG_BROADEN_ON_ZERO=off.
     if error is None and not cards and not grade_unknown and broaden_on_zero_on():
         broad_alts = [a for a in retry_queries(searched_as or query, purpose="few")
-                      if a not in (query, searched_as) and (coupang_gaps.is_broaden(searched_as or query, a)
-                                                            or coupang_gaps.is_broaden(query, a))]
+                      if a not in (query, searched_as) and keeps_head(searched_as or query, a)
+                      and (coupang_gaps.is_broaden(searched_as or query, a) or coupang_gaps.is_broaden(query, a))]
         if broad_alts:
             more_list, more_as = search_more(query, terms, broad_alts, fetch, {_title_key(c["title"]) for c in frozen_list},
                                              text=text, searched_as=searched_as, tried=more_tried)
@@ -377,6 +378,25 @@ def options_line(card: dict) -> dict | None:
     span = f" ({lo:,}~{hi:,}원)" if lo and hi and lo != hi else ""
     return {"text": f"같은 이름 옵션 {opts['count']}개{span}를 한 장으로 묶었어요 — 보이는 가격은 그중 하나예요. "
                     "용량·수량은 판매처에서 골라 주세요", "basis": "mall"}
+
+
+# 2026-12-03 '파라타생지' → '소금빵생지'를 더 찾아 붙였다. 끝말이 상태·형태를 말하는 말(생지·반죽·세트…)이면
+# 그 끝말은 품목이 아니다 — 더 찾을 때도 앞쪽 품목 이름('파라타')을 지킨다. (효소처럼 끝말이 품목이면 그대로)
+FORM_TAILS = ("선물세트", "생지", "반죽", "냉동", "세트", "대용량", "소포장", "가정용", "업소용", "밀키트")
+
+
+def item_core(query: str) -> str | None:
+    """'파라타생지' → '파라타'. 끝말이 FORM_TAILS 가 아니면 None."""
+    q = re.sub(r"\s+", "", query or "")
+    for t in FORM_TAILS:
+        if q.endswith(t) and len(q) - len(t) >= 2:
+            return q[: -len(t)]
+    return None
+
+
+def keeps_head(query: str, alt: str) -> bool:
+    core = item_core(query)
+    return core is None or core in re.sub(r"\s+", "", alt or "")
 
 
 def coupang_gaps_siblings(query: str) -> list[str]:

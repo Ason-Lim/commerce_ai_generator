@@ -244,8 +244,11 @@ export default function ChatWindow() {
             const url = new URL(window.location.href);
             const ask = (url.searchParams.get('ask') || '').trim().slice(0, 80);
             if (!ask) return;
-            setInput(ask);
+            // 2026-12-03 질문 칩·직접 입력(send=1)은 고객이 고른 질문이라 바로 보낸다. 그 밖엔 입력창에만 채워 둔다
+            if (url.searchParams.get('send') === '1') void send({ message: ask });
+            else setInput(ask);
             url.searchParams.delete('ask');
+            url.searchParams.delete('send');
             window.history.replaceState(null, '', url.pathname + url.search + url.hash);
         } catch { /* 주소를 못 읽으면 그대로 */ }
         // eslint-disable-next-line react-hooks/exhaustive-deps

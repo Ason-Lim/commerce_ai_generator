@@ -136,7 +136,7 @@ def test_hold_conclusion_drops_every_buy_element(tmp_path):
         assert m not in html, m
     assert not any(x in html for x in frame.COMPARE["site"] + frame.ROCKET["site"] + frame.NO_PRODUCTS["site"])
     assert templates.HOLD_LINE["site"] in html and "필요해지면 볼 기준" in html and "확인한 곳" in html
-    assert "datalab.naver.com" in html                                       # 출처 링크는 유지
+    assert "<li>네이버 데이터랩</li>" in html and "datalab.naver.com" not in html   # 12-03 출처는 이름만 (링크 없음)
     back = svc.update(post.id, {"conclusion": "buy"})
     assert back.title.startswith("[광고]") and back.checklist and back.template != "20"
     assert back.answer == frame.answer("대방어", True, True, "site", back.topic_kind)

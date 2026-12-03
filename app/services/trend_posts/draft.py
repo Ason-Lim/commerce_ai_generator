@@ -83,6 +83,9 @@ def products_from_result(result: dict | None, now: datetime | None = None, keywo
             link_type=offer.get("link_type") or "direct", affiliate_program=offer.get("affiliate_program"),
             price_krw=offer.get("price_krw"), price_checked_at=offer.get("seen_at") or checked,
             rocket=offer.get("rocket"), keyword=keyword,
+            free_shipping=offer.get("free_shipping") if isinstance(offer.get("free_shipping"), bool) else None,
+            shipping_krw=offer.get("shipping_krw") if isinstance(offer.get("shipping_krw"), int) and offer["shipping_krw"] > 0
+            else None,
             image_url=prod.get("image_url") if policy.coupang_image(prod.get("image_url")) else None,
             facts=frame.product_facts(prod.get("title") or "", offer.get("rocket"))))
         if len(out) >= limit:

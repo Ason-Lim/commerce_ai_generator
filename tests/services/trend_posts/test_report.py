@@ -172,7 +172,7 @@ def test_hold_report_drops_every_buy_element_and_keeps_data(tmp_path):
               "결제", "판매 페이지에서", policy.COUPANG_DISCLOSURE, "sponsored", "class=tthumb"):
         assert m not in html, m
     assert "① 데이터로 본 변화" in html and "② 필요해지면 볼 기준" in html
-    assert templates.HOLD_LINE["site"] in html and "datalab.naver.com" in html
+    assert templates.HOLD_LINE["site"] in html and "<li>네이버 데이터랩</li>" in html
     assert frame.experience_line("대방어", "site", True) in html
     back = svc.update(post.id, {"conclusion": "buy"})
     assert back.title == post.title and back.checklist and back.criteria == post.criteria

@@ -101,6 +101,12 @@ def _texts(post: Post) -> list[tuple[str, str]]:
     out += [(f"sources[{i}].label", s.label) for i, s in enumerate(post.sources)]
     for name in ("summary_lines", "data_change", "data_events", "data_reading", "data_unknown"):   # 2026-11-21 보고서형
         out += [(f"{name}[{i}]", x) for i, x in enumerate(getattr(post, name))]
+    out += [(f"products[{i}].pairing_why", p.pairing_why) for i, p in enumerate(post.products) if p.pairing_why]
+    out += [(f"intro[{i}]", x) for i, x in enumerate(getattr(post, "intro", []))]               # 2026-12-03 도입·사진 설명
+    out += [(f"figures[{i}].caption", f.caption) for i, f in enumerate(getattr(post, "figures", []))]
+    out += [(f"asks[{i}]", x) for i, x in enumerate(getattr(post, "asks", []))]
+    if getattr(post, "howto", None):
+        out += [("howto.heading", post.howto.heading)] + [(f"howto.items[{i}]", x) for i, x in enumerate(post.howto.items)]
     if getattr(post, "purpose", None):                                                          # 2026-12-03 구매 상황 절
         out += [("purpose.heading", post.purpose.heading)] + [(f"purpose.items[{i}]", x) for i, x in enumerate(post.purpose.items)]
     return out

@@ -172,7 +172,9 @@ def summary_lines(item: dict, data_until: str | None, events: list[str], reading
     else:
         much = "한 달 전에는 거의 검색되지 않던 단어예요."
     if events:
-        why = "관련 행사·보도가 출처로 확인됐어요 — 아래 데이터 절에 적었어요."
+        # 2026-12-03 사용자: 요약 셋째 줄이 '확인됐어요'만으로는 무엇인지 몰라 — 첫 출처의 한 줄을 그대로 (출처 주소는 데이터 절에)
+        first = events[0].split(" (출처: ")[0].strip()
+        why = f"{first} — 출처는 아래 데이터 절에 적었어요." if first else "관련 행사·보도가 출처로 확인됐어요 — 아래 데이터 절에 적었어요."
     elif reading:
         why = "원인은 아직 확인되지 않았어요 — 블로그 제목으로 본 추정은 아래 데이터 절에 적었어요."
     else:

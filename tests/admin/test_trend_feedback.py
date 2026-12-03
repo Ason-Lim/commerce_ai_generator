@@ -138,7 +138,9 @@ def test_public_page_and_api_show_no_aggregates(app_client, env):
     assert "명이" not in page and "helpful" not in page
     # 이름 있는 버튼만 (빈 버튼 0)
     import re
-    buttons = re.findall(r"<button[^>]*>(.*?)</button>", page[page.index('id=fb'):], re.S)
+    fb = page[page.index('id=fb'):]
+    fb = fb[:fb.index("<section class=ask>")] if "<section class=ask>" in fb else fb   # 12-03 뒤의 '물어보기' 칸 버튼은 빼고
+    buttons = re.findall(r"<button[^>]*>(.*?)</button>", fb, re.S)
     assert len(buttons) == 3 + 6 + 3 and all(b.strip() for b in buttons)
     listed = app_client.get("/api/trends/posts").text
     assert "rating" not in listed and "feedback" not in listed

@@ -48,6 +48,7 @@ def test_new_post_gets_the_source_and_cause_type(csv_file, tmp_path):
     assert post.post_type == "cause" and post.trend_angle == "cause"
     assert post.data_events == [f"11월 10일 예시 신문 보도: 겨울 방어 축제 소개 (출처: {URL})"]
     assert "메모는 글에 안 나감" not in post.model_dump_json()
+    assert post.summary_lines[2] == "11월 10일 예시 신문 보도: 겨울 방어 축제 소개 — 출처는 아래 데이터 절에 적었어요."
     assert not [i for i in policy.check(post, [], svc.clock()) if i["code"] == "report_data"]
 
 

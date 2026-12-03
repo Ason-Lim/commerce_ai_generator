@@ -214,3 +214,12 @@ def test_different_kinds_are_choices_not_a_comparison():
     assert "compare" not in report.qualifying_types(item, _prods(same), [], ["추정"])   # 2026-12-02 같은 상품 1kg·2kg
     two = [{"title": "양산 길된장, 1kg, 1개", "rocket": False}, {"title": "맥된장 재래식 집된장, 2kg", "rocket": False}]
     assert report.qualifying_types(item, _prods(two), [], ["추정"])[0] == "compare"        # 다른 회사 된장끼리는 비교
+
+
+def test_uppercase_kg_and_sheet_count_show_in_table_2026_12_03():
+    """'1.6KG/20장' — 표는 '표기 없음', 배지는 '총 1.6kg'으로 어긋나던 것 (대문자 KG·'장')."""
+    from app.services.trend_posts import frame as F
+
+    t = "S.N. FOOD 냉동 인도빵 파라타/ 난(플레인 파라타)Frozen Ruti Paratha Plain1.6KG/20장"
+    assert F.amounts(t) == ["1.6KG", "20장"]
+    assert F.amount_label(t) == "1.6KG·20장" and F.grams_total(t) == 1600
