@@ -4252,3 +4252,57 @@ def seller_invoice_mark(invoice_id: str, body: _InvMarkIn):
 
     return {"ok": True, "invoice": _seller_call(store, lambda: billing.mark(billing.engine(), invoice_id, body.to, by="operator",
                                                                             note=body.note, tax_invoice_no=body.tax_invoice_no))}  # fmt: skip
+
+
+# ── 레시피 모으기 (2026-12-03) — 마음에 든 레시피를 '레시피 적는 양식'대로 적어 저장 → Claude 가 우리 기본 레시피로 넣는다 ──
+@router.get("/admin/recipes")
+def admin_recipes(request: Request):
+    return _page(request, WEB / "recipes.html")
+
+
+@router.get("/admin/api/recipe-drafts", dependencies=[api])
+def recipe_drafts_list():
+    from app.admin.ops import recipe_drafts as RD
+
+    return {"drafts": RD.list_all(), "categories": RD.CATEGORIES, "levels": RD.LEVELS, "file": str(RD.drafts_file())}
+
+
+@router.post("/admin/api/recipe-drafts/parse", dependencies=[api])
+async def recipe_drafts_parse(request: Request):
+    """문서의 마크다운 양식을 통째로 붙이면 칸으로 나눠 돌려준다 (저장하지 않음)."""
+    from app.admin.ops import recipe_drafts as RD
+
+    body = await request.json()
+    d = RD.clean(RD.parse_form(str((body or {}).get("text") or "")[:20000]))
+    return {"draft": dict(d, ingredients_text=RD.ingredients_text(d["ingredients"])), "checks": RD.check(d)}
+
+
+@router.post("/admin/api/recipe-drafts", dependencies=[api])
+async def recipe_drafts_add(request: Request):
+    from app.admin.ops import recipe_drafts as RD
+
+    try:
+        return RD.save(await request.json())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/admin/api/recipe-drafts/{did}", dependencies=[api])
+async def recipe_drafts_update(did: int, request: Request):
+    from app.admin.ops import recipe_drafts as RD
+
+    try:
+        return RD.save(await request.json(), did)
+    except KeyError as exc:
+        raise HTTPException(404, "그 레시피가 없어요") from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/admin/api/recipe-drafts/{did}/delete", dependencies=[api])
+def recipe_drafts_delete(did: int):
+    from app.admin.ops import recipe_drafts as RD
+
+    if not RD.delete(did):
+        raise HTTPException(404, "그 레시피가 없어요")
+    return {"ok": True}

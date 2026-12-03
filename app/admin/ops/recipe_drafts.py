@@ -1,0 +1,309 @@
+"""레시피 모으기 (2026-12-03) — 사용자가 마음에 든 레시피를 '레시피 적는 양식'대로 적어 저장한다.
+
+* 저장: var/recipe_drafts/drafts.json (RECIPE_DRAFTS_DIR 로 바꿈). git 에 올리지 않는다 — 운영 맥에만 있고,
+  Claude 가 이 파일을 받아 '우리 레시피 원칙'대로 다듬어 app/services/recipe_chat/reference_recipes.json
+  (house_dessert 같은 자체 출처)에 넣는다. 이 화면에서 바로 채팅에 쓰이지 않는다.
+* 상태: draft(적는 중) · ready(넣어 주세요) · added(반영됨 — Claude 가 참고 레시피에 넣은 것).
+* 점검(check): 우리 레시피 원칙 중 기계로 볼 수 있는 것만 — 빈 칸, 가열 단계의 시간·온도, 브랜드·효능 말,
+  생크림·생과일 보관 안내, 직접 만들어 봤는지. 막지 않고 알려만 준다(저장은 된다).
+* 양식 붙여넣기(parse_form): 문서 '우리 레시피 원칙 · 레시피 적는 양식'의 마크다운 양식을 통째로 붙이면 칸을 채운다.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+
+_LOCK = threading.Lock()
+STATUSES = ("draft", "ready", "added")
+CATEGORIES = ("밥", "국·찌개", "반찬", "면", "디저트", "음료", "간식", "기타")
+LEVELS = ("쉬움", "보통", "어려움")
+MAX_TEXT = 4000
+
+
+def drafts_file() -> Path:
+    return Path(os.getenv("RECIPE_DRAFTS_DIR", "var/recipe_drafts")) / "drafts.json"
+
+
+def _read() -> list[dict]:
+    try:
+        data = json.loads(drafts_file().read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _write(rows: list[dict]) -> None:
+    p = drafts_file()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(p)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def _s(v, limit: int = 300) -> str:
+    return re.sub(r"[ \t]+", " ", str(v or "")).strip()[:limit]
+
+
+def _lines(v) -> list[str]:
+    if isinstance(v, list):
+        items = v
+    else:
+        items = str(v or "").splitlines()
+    out = []
+    for x in items:
+        x = re.sub(r"^\s*(?:\d+[.)]|[-•·*])\s*", "", str(x)).strip()
+        if x:
+            out.append(x[:400])
+    return out
+
+
+# ── 재료 묶음: '[찹쌀 반죽]' 줄 아래 '재료 — 분량' ─────────────────────────
+_GROUP = re.compile(r"^\s*\[(.+?)\]")
+_SPLIT = re.compile(r"\s+[—–-]{1,2}\s+|\s*[:：]\s+|\t")
+
+
+def parse_ingredients(text) -> list[dict]:
+    """'[반죽]\\n- 찹쌀가루 — 150g' → [{"name": "반죽", "items": [{"name": "찹쌀가루", "amount": "150g"}]}]."""
+    if isinstance(text, list):
+        return [g for g in text if isinstance(g, dict) and g.get("items")]
+    groups: list[dict] = []
+    cur = None
+    for raw in str(text or "").splitlines():
+        if not raw.strip():
+            continue
+        m = _GROUP.match(raw)
+        if m:
+            cur = {"name": m.group(1).strip(), "items": []}
+            groups.append(cur)
+            continue
+        line = re.sub(r"^\s*[-•·*]\s*", "", raw).strip()
+        if not line:
+            continue
+        parts = _SPLIT.split(line, maxsplit=1)
+        name, amount = (parts[0].strip(), parts[1].strip()) if len(parts) == 2 else (line, "")
+        if not name:
+            continue
+        if cur is None:
+            cur = {"name": "재료", "items": []}
+            groups.append(cur)
+        cur["items"].append({"name": name[:80], "amount": amount[:40]})
+    return [g for g in groups if g["items"]]
+
+
+def ingredients_text(groups: list[dict]) -> str:
+    out = []
+    for g in groups or []:
+        out.append(f"[{g.get('name') or '재료'}]")
+        out += [f"- {i['name']} — {i.get('amount') or ''}".rstrip(" —") for i in g.get("items") or []]
+    return "\n".join(out)
+
+
+# ── 점검 — 우리 레시피 원칙 중 기계로 볼 수 있는 것 ─────────────────────
+_HEAT = re.compile(r"굽|구워|볶|찌|쪄|끓|삶|튀기|튀겨|전자레인지|오븐|에어프라이어|데우|익히|익혀")
+_TIME = re.compile(r"\d+\s*(?:초|분|시간)")
+_TEMP = re.compile(r"\d+\s*(?:℃|도|W|와트)|약불|중불|센불|강불|약한 불|중간 불|센 불")
+_BRAND = re.compile(r"누텔라|백설|청정원|오뚜기|CJ|씨제이|풀무원|동원|대상|해표|미원|다시다|몽고|샘표|이금기|하인즈|허쉬|네슬레|큐원|삼양|농심")
+_CLAIM = re.compile(r"효능|효과가|치료|예방|면역|다이어트|혈압|혈당|당뇨|디톡스|항암")
+_FRESH = re.compile(r"생크림|휘핑|크림치즈|마스카르포네|생과일|딸기|키위|샤인머스캣|망고|요거트")
+_STORE = re.compile(r"냉장|냉동|보관|그날|당일|바로 드")
+
+
+def check(d: dict) -> list[dict]:
+    """[{level: 'need'|'tip', msg}] — need: 넣기 전에 꼭 채울 것, tip: 원칙에 맞추면 좋은 것."""
+    out = []
+
+    def add(level, msg):
+        out.append({"level": level, "msg": msg})
+
+    if not d.get("title"):
+        add("need", "요리 이름을 적어 주세요.")
+    items = [i for g in d.get("ingredients") or [] for i in g.get("items") or []]
+    if not items:
+        add("need", "재료와 분량을 한 줄에 하나씩 적어 주세요 (예: 찹쌀가루 — 150g).")
+    elif no_amount := [i["name"] for i in items if not i.get("amount")]:
+        add("tip", f"분량이 없는 재료: {', '.join(no_amount[:5])} — '적당량'은 소금·덧가루·장식에만 써요.")
+    if not d.get("steps"):
+        add("need", "만드는 순서를 한 줄에 한 단계씩 적어 주세요.")
+    for n, st in enumerate(d.get("steps") or [], 1):
+        if _HEAT.search(st) and not (_TIME.search(st) or _TEMP.search(st)):
+            add("tip", f"{n}단계는 불·전자레인지·오븐을 쓰는데 시간이나 온도(W)가 없어요.")
+    body = " ".join([d.get("title", ""), " ".join(d.get("steps") or []), " ".join(d.get("tips") or []),
+                     " ".join(i["name"] for i in items)])
+    if m := _BRAND.search(body):
+        add("tip", f"브랜드 이름 '{m.group(0)}'은 일반 이름으로 바꿔요 (예: 누텔라 → 초코 스프레드).")
+    if m := _CLAIM.search(body):
+        add("tip", f"건강 효능 말('{m.group(0)}')은 쓰지 않아요.")
+    if _FRESH.search(" ".join(i["name"] for i in items)) and not _STORE.search(d.get("storage") or ""):
+        add("tip", "생크림·생과일이 들어가요 — 보관 칸에 냉장 보관과 먹을 기한을 적어 주세요.")
+    if not d.get("servings"):
+        add("tip", "몇 인분(또는 몇 개)인지 적어 주세요. 기본은 2인분이에요.")
+    if not d.get("twist"):
+        add("tip", "'이렇게도 해 보세요' 한 가지를 넣으면 우리 레시피다운 개성이 생겨요.")
+    if d.get("tried") != "yes":
+        add("tip", "아직 직접 만들어 보지 않았어요 — '검수 전'으로 넣고, 만들어 본 뒤 고친 점을 적어 주세요.")
+    return out
+
+
+# ── 양식 붙여넣기 ───────────────────────────────────────────────────
+_HEAD = re.compile(r"^#{2,4}\s*(.+?)\s*$")
+_FIELD = re.compile(r"^\s*-\s*([^:：]+?)\s*[:：]\s*(.*)$")
+
+
+def parse_form(text: str) -> dict:
+    """문서의 마크다운 양식(### 요리 이름: … / #### 재료와 분량 / #### 만드는 순서 …)을 칸으로."""
+    d: dict = {}
+    sec = None
+    buf: dict[str, list[str]] = {}
+    for raw in str(text or "").replace("```markdown", "").replace("```", "").splitlines():
+        line = raw.rstrip()
+        m = _HEAD.match(line)
+        if m:
+            head = m.group(1)
+            if head.startswith("요리 이름"):
+                d["title"] = _s(head.split(":", 1)[1] if ":" in head else "", 80)
+                sec = "meta"
+            elif "재료" in head:
+                sec = "ing"
+            elif "순서" in head:
+                sec = "steps"
+            elif head.startswith("팁"):
+                sec = "tips"
+            elif head.startswith("보관"):
+                sec = "storage"
+            elif "참고" in head:
+                sec = "refs"
+            elif "만들어" in head:
+                sec = "tried"
+            else:
+                sec = None
+            continue
+        if sec == "tried" and line.strip():
+            t = re.sub(r"^\s*-\s*", "", line).strip()
+            if "고친" in t:
+                v = re.split(r"[:：]", t, maxsplit=1)[1].strip() if re.search(r"[:：]", t) else ""
+                d["tried_fix"] = "" if v in ("—", "-") else v
+            else:
+                head = re.sub(r"^\(예\s*/\s*아니요\)\s*", "", t)
+                if head.startswith("예"):
+                    d["tried"] = "yes"
+                elif head.startswith("아니"):
+                    d["tried"] = "no"
+                if dm := re.search(r"\d{4}-\d{2}-\d{2}", t):
+                    d["tried_on"] = dm.group(0)
+            continue
+        if sec in ("meta", "tips", "storage") and (f := _FIELD.match(line)):
+            key, val = f.group(1).strip(), f.group(2).strip()
+            if sec == "meta":
+                if "다른 이름" in key:
+                    d["aliases"] = [a.strip() for a in re.split(r"[,，、]", val) if a.strip()]
+                elif key.startswith("분류"):
+                    d["category"] = next((c for c in CATEGORIES if c.split("·")[0] in val), val)
+                elif "인분" in key or "개" in key:
+                    d["servings"] = val
+                elif "시간" in key:
+                    d["time"] = val
+                elif "난이도" in key:
+                    d["level"] = next((lv for lv in LEVELS if lv in val), val)
+                elif "도구" in key:
+                    d["tools"] = val
+            elif sec == "tips":
+                if "실패" in key:
+                    d.setdefault("tips", []).append(val) if val else None
+                elif "해 보세요" in key or "변형" in key:
+                    d["twist"] = val
+                elif "제철" in key or "품종" in key:
+                    d["season_note"] = val
+                elif val:
+                    d.setdefault("tips", []).append(val)
+            elif sec == "storage":
+                d["storage"] = (d.get("storage", "") + " " + val).strip()
+            continue
+        if sec and line.strip():
+            buf.setdefault(sec, []).append(line)
+    if "ing" in buf:
+        d["ingredients"] = parse_ingredients("\n".join(buf["ing"]))
+    if "steps" in buf:
+        d["steps"] = _lines(buf["steps"])
+    if "storage" in buf:
+        d["storage"] = (d.get("storage", "") + " " + " ".join(_lines(buf["storage"]))).strip()
+    if "refs" in buf:
+        d["refs"] = "\n".join(x for x in _lines(buf["refs"]) if not re.search(r"[:：]\s*$", x))   # 빈 양식 줄은 빼고
+    if "tips" in buf:
+        d.setdefault("tips", []).extend(_lines(buf["tips"]))
+    return d
+
+
+# ── 저장 ───────────────────────────────────────────────────────────
+def clean(body: dict) -> dict:
+    d = {
+        "title": _s(body.get("title"), 80),
+        "aliases": [_s(a, 40) for a in (body.get("aliases") if isinstance(body.get("aliases"), list)
+                                         else re.split(r"[,，、]", str(body.get("aliases") or ""))) if _s(a, 40)][:8],
+        "category": _s(body.get("category"), 20),
+        "servings": _s(body.get("servings"), 30),
+        "time": _s(body.get("time"), 30),
+        "level": _s(body.get("level"), 10),
+        "tools": _s(body.get("tools"), 200),
+        "ingredients": parse_ingredients(body.get("ingredients")),
+        "steps": _lines(body.get("steps"))[:30],
+        "tips": _lines(body.get("tips"))[:10],
+        "twist": _s(body.get("twist"), 300),
+        "season_note": _s(body.get("season_note"), 300),
+        "storage": _s(body.get("storage"), 300),
+        "refs": str(body.get("refs") or "")[:MAX_TEXT].strip(),
+        "tried": body.get("tried") if body.get("tried") in ("yes", "no") else "no",
+        "tried_on": _s(body.get("tried_on"), 10) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(body.get("tried_on") or "")) else "",
+        "tried_fix": _s(body.get("tried_fix"), 500),
+        "memo": str(body.get("memo") or "")[:MAX_TEXT].strip(),
+        "status": body.get("status") if body.get("status") in STATUSES else "draft",
+    }
+    return d
+
+
+def list_all() -> list[dict]:
+    rows = _read()
+    for r in rows:
+        r["checks"] = check(r)
+    return sorted(rows, key=lambda r: r.get("updated_at") or "", reverse=True)
+
+
+def save(body: dict, did: int | None = None) -> dict:
+    d = clean(body)
+    if not d["title"]:
+        raise ValueError("요리 이름을 적어 주세요.")
+    with _LOCK:
+        rows = _read()
+        if did is None:
+            did = max([r["id"] for r in rows] or [0]) + 1
+            d.update(id=did, created_at=_now(), updated_at=_now())
+            rows.append(d)
+        else:
+            cur = next((r for r in rows if r["id"] == did), None)
+            if cur is None:
+                raise KeyError(did)
+            same = all(cur.get(k) == v for k, v in d.items() if k != "status")
+            if cur.get("status") == "added" and d["status"] == "added" and not same:
+                d["status"] = "ready"   # 반영된 레시피를 고치면 다시 '넣어 주세요' — Claude 가 다시 반영
+            cur.update(d, updated_at=_now())
+            d = cur
+        _write(rows)
+    return dict(d, checks=check(d))
+
+
+def delete(did: int) -> bool:
+    with _LOCK:
+        rows = _read()
+        left = [r for r in rows if r["id"] != did]
+        if len(left) == len(rows):
+            return False
+        _write(left)
+    return True

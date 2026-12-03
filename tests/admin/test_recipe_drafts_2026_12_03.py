@@ -1,0 +1,110 @@
+"""2026-12-03 레시피 모으기 — 관리자가 '레시피 적는 양식'대로 레시피를 적어 저장하고, Claude 가 받아 우리 기본 레시피로 넣는다."""
+from __future__ import annotations
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.admin import admin_nav, routes
+from app.admin.ops import recipe_drafts as RD
+
+FORM = """```markdown
+### 요리 이름: 딸기 모찌
+- 다른 이름: 딸기찹쌀떡, 딸기모찌
+- 분류: 디저트
+- 몇 인분 / 몇 개: 6개
+- 걸리는 시간: 40분
+- 난이도: 쉬움
+- 필요한 도구: 전자레인지, 전자레인지용 볼, 주걱
+
+#### 재료와 분량
+[재료]
+- 딸기(중소과) — 6개
+- 흰앙금 — 180g
+[찹쌀 반죽]
+- 찹쌀가루(건식) — 150g
+- 물 — 170mL
+
+#### 만드는 순서
+1. 딸기를 짧게 씻고 꼭지를 떼어 물기를 완전히 닦아요.
+2. 랩을 씌워 구멍을 내고 전자레인지(700W)에 2분, 꺼내 섞고 1분 30초 더 돌려요.
+3. 반죽으로 딸기를 감싸 오므려요.
+
+#### 팁
+- 실패하기 쉬운 곳: 딸기에 물기가 남으면 반죽이 질척해져요.
+- 이렇게도 해 보세요: 앙금 대신 단단하게 휘핑한 생크림.
+- 어울리는 제철 재료·품종: 금실·매향처럼 단단한 중소과.
+
+#### 보관
+- 냉장하면 피가 금방 굳어요. 하나씩 랩에 싸서 냉동해요.
+
+#### 참고한 자료 (우리 기록용)
+- 널리 쓰이는 전자레인지 찹쌀떡 비율
+
+#### 직접 만들어 봤나요?
+- 예 2026-12-05
+- 만들어 보고 고친 점: 물을 160mL로 줄였어요.
+```"""
+
+
+@pytest.fixture
+def store(tmp_path, monkeypatch):
+    monkeypatch.setenv("RECIPE_DRAFTS_DIR", str(tmp_path))
+    return tmp_path
+
+
+def test_parse_form_fills_every_field():
+    d = RD.clean(RD.parse_form(FORM))
+    assert d["title"] == "딸기 모찌" and d["aliases"] == ["딸기찹쌀떡", "딸기모찌"]
+    assert (d["category"], d["servings"], d["time"], d["level"]) == ("디저트", "6개", "40분", "쉬움")
+    assert [g["name"] for g in d["ingredients"]] == ["재료", "찹쌀 반죽"]
+    assert d["ingredients"][1]["items"][0] == {"name": "찹쌀가루(건식)", "amount": "150g"}
+    assert len(d["steps"]) == 3 and d["steps"][0].startswith("딸기를 짧게")
+    assert d["tips"] == ["딸기에 물기가 남으면 반죽이 질척해져요."] and d["twist"].startswith("앙금 대신")
+    assert d["season_note"].startswith("금실") and "냉동" in d["storage"] and "전자레인지" in d["refs"]
+    assert (d["tried"], d["tried_on"], d["tried_fix"]) == ("yes", "2026-12-05", "물을 160mL로 줄였어요.")
+    assert RD.check(d) == []          # 원칙에 맞는 양식은 점검 통과
+
+
+def test_checks_follow_the_principles():
+    d = RD.clean({"title": "누텔라 크레페", "ingredients": "- 생크림\n- 박력분 — 100g", "steps": "팬에 구워요."})
+    msgs = " ".join(c["msg"] for c in RD.check(d))
+    assert "분량이 없는 재료: 생크림" in msgs and "1단계는 불·전자레인지·오븐을 쓰는데" in msgs
+    assert "누텔라" in msgs and "보관 칸" in msgs and "직접 만들어 보지 않았어요" in msgs
+    assert [c for c in RD.check(RD.clean({})) if c["level"] == "need"]  # 이름·재료·순서는 꼭
+
+
+def test_save_update_delete_and_reopen_after_added(store):
+    a = RD.save({"title": "크레페", "ingredients": "- 박력분 — 100g", "steps": "약불에서 1분 구워요.", "status": "ready"})
+    assert a["id"] == 1 and a["status"] == "ready" and (store / "drafts.json").exists()
+    b = RD.save(dict(a, status="added"), 1)
+    assert b["status"] == "added"
+    c = RD.save({"title": "크레페", "ingredients": "- 박력분 — 120g", "steps": "약불에서 1분 구워요.", "status": "added"}, 1)
+    assert c["status"] == "ready" and c["ingredients"][0]["items"][0]["amount"] == "120g"   # 반영된 뒤 고치면 다시 넣어 주세요
+    assert RD.save({"title": "x"}, None)["id"] == 2
+    assert RD.delete(2) and not RD.delete(2) and [r["id"] for r in RD.list_all()] == [1]
+    with pytest.raises(ValueError):
+        RD.save({"title": " "})
+
+
+def test_routes_need_admin_and_round_trip(store, monkeypatch):
+    app = FastAPI()
+    app.include_router(routes.router)
+    c = TestClient(app)
+    assert c.get("/admin/api/recipe-drafts").status_code == 401
+    app.dependency_overrides[routes.require_admin] = lambda: None
+    p = c.post("/admin/api/recipe-drafts/parse", json={"text": FORM}).json()
+    assert p["draft"]["title"] == "딸기 모찌" and p["draft"]["ingredients_text"].startswith("[재료]\n- 딸기(중소과) — 6개")
+    s = c.post("/admin/api/recipe-drafts", json=dict(p["draft"], status="ready")).json()
+    assert s["id"] == 1 and s["checks"] == []
+    assert c.get("/admin/api/recipe-drafts").json()["drafts"][0]["title"] == "딸기 모찌"
+    assert c.post("/admin/api/recipe-drafts", json={"title": ""}).status_code == 400
+    assert c.post("/admin/api/recipe-drafts/9", json={"title": "x"}).status_code == 404
+    assert c.post("/admin/api/recipe-drafts/1/delete").json() == {"ok": True}
+
+
+def test_page_is_in_the_ai_menu_and_buttons_have_names():
+    assert ("/admin/recipes", "레시피 모으기") in admin_nav.GROUPS[0][2]
+    html = (routes.WEB / "recipes.html").read_text(encoding="utf-8")
+    assert "/admin/api/recipe-drafts" in html and "양식 통째로 붙여넣기" in html
+    assert 'aria-label="${esc(d.title)} 지우기"' in html

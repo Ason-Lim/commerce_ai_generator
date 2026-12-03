@@ -77,3 +77,6 @@ var/forecast/
 # 2026-11-25 셀러 도우미 학습 자료 내보내기 결과 (scripts/export_seller_help_dataset.py) — 다시 만들 수 있음
 var/datasets/
 var/load_test/
+
+# 2026-12-03 레시피 모으기 — 운영 맥에만 (Claude 가 받아 우리 기본 레시피로 넣음)
+var/recipe_drafts/

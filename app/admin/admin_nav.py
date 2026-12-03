@@ -9,7 +9,7 @@ import html as _html
 import re
 
 GROUPS: list[tuple[str, str, list[tuple[str, str]]]] = [
-    ("ai", "AI추천 운영", [("/admin", "운영 현황"), ("/admin/evidence", "근거"), ("/admin/ai", "AI"), ("/admin/improve", "개선"),
+    ("ai", "AI추천 운영", [("/admin", "운영 현황"), ("/admin/evidence", "근거"), ("/admin/ai", "AI"), ("/admin/improve", "개선"), ("/admin/recipes", "레시피 모으기"),
                          ("/admin/measure", "클릭·구매"), ("/admin/cs", "CS")]),
     ("trend", "트렌드", [("/admin/trends", "트렌드 분석"), ("/admin/trend-posts", "트렌드 글")]),
     ("b2b", "B2B 입찰", [("/admin/b2b", "프롬프트 콘솔"), ("/admin/b2b/monitor", "선물 입찰 모니터"), ("/admin/b2b/evidence", "공급사 근거"),
