@@ -1130,7 +1130,9 @@ class ChatService:
 
         def warn(kind, i):
             if (kind, i) in verified:             # 확인된 사실 — Claude 의견 대신 출처
-                return f" _(출처 확인 · {verified[(kind, i)]['source_name']})_"
+                f = verified[(kind, i)]   # 2026-12-03: 본문은 쉬운 말(plain), 숫자·출처는 작은 근거 줄로
+                ev = f" {f['evidence']} ·" if f.get("evidence") else ""
+                return f" _(근거:{ev} {f['source_name']})_"
             return f" _(검토 AI 의견: {flags[(kind, i)]})_" if (kind, i) in flags else ""
 
         # 2026-11-11 (검토 반영): 안전 질문은 검토를 못 했으면 AI 줄을 빼고, 두 AI 판단이 다른 줄은 확정하지 않는다

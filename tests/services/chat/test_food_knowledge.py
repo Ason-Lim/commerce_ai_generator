@@ -108,7 +108,7 @@ def test_verified_facts_replace_ai_lines_and_show_their_source(sqlite_db, tmp_pa
                       food_tips=Gen(), food_review=review_flagging_geumsil)
     res = svc.handle(None, message="딸기 언제부터 맛있어? 품종별 차이 알려줘")
     text = md(res)
-    assert "- **금실**: 과육이 단단하고 저장성이 좋아요. _(출처 확인 · 경남도농업기술원)_" in text
+    assert "- **금실**: 과육이 단단하고 저장성이 좋아요. _(근거: 경남도농업기술원)_" in text
     assert "Claude 의견" not in text                          # 확인된 줄에는 Claude 의견 대신 출처
     assert "1곳은 출처로 확인한 내용이라 출처를 함께 적었어요" in text and "보통 12월부터" in text
     notes = [b["data"].get("note") or "" for b in res["blocks"] if b["type"] == "product_list"]
