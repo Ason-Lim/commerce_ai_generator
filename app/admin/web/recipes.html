@@ -63,6 +63,21 @@ legend{font-size:13px;font-weight:700;padding:0 6px}
 .radios label{display:inline-flex;gap:5px;align-items:center;font-weight:400}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 details.paste summary{cursor:pointer;font-weight:650}
+/* 2026-12-03 칸 맞추기: 칸 안 줄이 늘어나지 않게(위에서부터) · 한 줄 입력칸은 같은 높이 · 라디오 글자 안 꺾임 */
+.field{align-content:start}
+.field input:not([type=radio]):not([type=file]),.field select{height:40px}
+.field label{line-height:1.4}
+.radios{min-height:40px}.radios label{white-space:nowrap}
+.refgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px}
+.refgrid .field textarea{min-height:96px}
+@media (max-width:900px){.refgrid{grid-template-columns:1fr}}
+.sub-label{font-size:12.5px;color:var(--ink2);font-weight:650;margin-top:4px}
+/* 참고 사진 */
+.imgs{display:flex;flex-wrap:wrap;gap:10px}
+.imgs figure{margin:0;width:150px;border:1px solid var(--line);border-radius:10px;padding:6px;display:grid;gap:4px;background:#fafbfc}
+.imgs img{width:100%;height:110px;object-fit:cover;border-radius:6px;background:#eef1f4}
+.imgs figcaption{font-size:12px;color:var(--ink2);word-break:break-all}
+.imgs .btn{padding:3px 8px;font-size:12px}
 </style>
 </head>
 <body>
@@ -70,8 +85,9 @@ details.paste summary{cursor:pointer;font-weight:650}
 <aside>
   <h1>관리자</h1><div class="sub">AI 식품 추천 · 내부 전용</div>
   <nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs">CS</a><a href="/admin/seller">셀러</a><a href="/admin/b2b">B2B</a></nav>
-  <nav aria-label="레시피 모으기 메뉴"><a href="#write">레시피 적기</a><a href="#list">모은 레시피</a></nav>
+  <!-- 2026-12-03 사용자: 레시피 적기·모은 레시피가 한 화면에 다 보여 왼쪽 하위 목록은 두지 않는다 -->
   <div class="railnote">마음에 든 레시피를 <b>우리 말로 다시 써서</b> 저장해요. 책·블로그·영상의 문장과 사진은 옮기지 않고, 비율과 방법만 참고해요.<br><br>
+  참고 사진은 <code>var/recipe_drafts/images/&lt;번호&gt;/</code> 에 저장돼요 — Claude 가 반영할 때만 봐요.<br><br>
   상태가 <b>넣어 주세요</b>인 레시피를 Claude 가 받아 '우리 레시피 원칙'대로 다듬어 채팅 AI 의 참고 레시피(우리 기본 레시피)에 넣어요. 넣으면 <b>반영됨</b>으로 바뀌어요.<br><br>
   저장 파일은 운영 맥의 <code>var/recipe_drafts/drafts.json</code> 이에요 (git 에 올리지 않아요).</div>
   <form method="post" action="/admin/logout"><button class="logout">로그아웃</button></form>
@@ -116,16 +132,23 @@ details.paste summary{cursor:pointer;font-weight:650}
       </div>
     </fieldset>
     <fieldset><legend>참고 · 확인</legend>
-      <div class="fgrid">
-        <div class="field"><label for="refs">참고한 자료 (우리 기록용 — 화면에 안 나와요)</label><textarea id="refs" style="min-height:70px" placeholder="책·블로그·영상 이름과 링크"></textarea></div>
+      <!-- 2026-12-03 사용자: 오른쪽이 비지 않게 — 1줄 짧은 선택 3개, 2줄 글칸 3개를 같은 너비로, 3줄 참고 사진 -->
+      <div class="refgrid">
         <div class="field"><label>직접 만들어 봤나요?</label>
-          <div class="radios"><label><input type="radio" name="tried" value="yes"> 예</label><label><input type="radio" name="tried" value="no" checked> 아니요</label>
-            <input id="tried_on" type="date" aria-label="만든 날짜"></div>
-          <label for="tried_fix" style="margin-top:6px">만들어 보고 고친 점</label><textarea id="tried_fix" style="min-height:60px"></textarea></div>
-        <div class="field"><label for="memo">Claude 에게 남길 말</label><textarea id="memo" style="min-height:70px" placeholder="예: 1인분 버전도 만들어 주세요"></textarea></div>
+          <div class="radios"><label><input type="radio" name="tried" value="yes"> 예</label><label><input type="radio" name="tried" value="no" checked> 아니요</label></div></div>
+        <div class="field"><label for="tried_on">만든 날짜</label><input id="tried_on" type="date"></div>
         <div class="field"><label for="status">상태</label><select id="status">
           <option value="draft">적는 중</option><option value="ready">넣어 주세요</option><option value="added">반영됨</option></select>
           <small>다 적었으면 '넣어 주세요'로 저장해요</small></div>
+        <div class="field"><label for="refs">참고한 자료 (우리 기록용 — 화면에 안 나와요)</label><textarea id="refs" placeholder="책·블로그·영상 이름과 링크"></textarea></div>
+        <div class="field"><label for="tried_fix">만들어 보고 고친 점</label><textarea id="tried_fix" placeholder="예: 반죽 물을 10g 줄였어요"></textarea></div>
+        <div class="field"><label for="memo">Claude 에게 남길 말</label><textarea id="memo" placeholder="예: 1인분 버전도 만들어 주세요"></textarea></div>
+        <div class="field" style="grid-column:1/-1"><label for="img-file">참고 사진 (Claude 확인용 — 화면·레시피에는 쓰지 않아요)</label>
+          <div class="imgs" id="imgs"></div>
+          <div class="actions"><input type="file" id="img-file" accept="image/jpeg,image/png,image/gif,image/webp" multiple>
+            <input id="img-note" maxlength="200" placeholder="사진 메모 (예: 반죽 농도는 이 정도)" style="flex:1;min-width:220px;height:40px">
+            <button type="button" class="btn" id="img-up">사진 올리기</button></div>
+          <small id="img-hint">완성 모양·반죽 농도·자르는 법처럼 글로 설명하기 어려운 것을 Claude 가 보고 이해하도록 올려요. 레시피마다 6장, 한 장 5MB까지 (JPG·PNG·GIF·WEBP). 책·블로그 사진은 우리 기록용으로만 둬요.</small></div>
       </div>
     </fieldset>
     <div id="checks" class="checks" aria-live="polite"></div>
@@ -159,12 +182,27 @@ function fill(d){
     el.value=v}
   document.querySelectorAll('input[name=tried]').forEach(r=>r.checked=r.value===(d.tried||"no"));
   if(!d.status)$("#status").value="draft";
-  showChecks(d.checks)}
+  showChecks(d.checks);renderImgs(d)}
+// 참고 사진 (2026-12-03) — 저장된 레시피에만 올릴 수 있음
+function renderImgs(d){const box=$("#imgs"),id=d&&d.id;
+  $("#img-up").disabled=!id;$("#img-file").disabled=!id;
+  $("#img-hint").dataset.state=id?"on":"off";
+  box.innerHTML=id?(d.images||[]).map(i=>`<figure><a href="/admin/api/recipe-drafts/${id}/images/${esc(i.name)}" target="_blank" rel="noopener"><img src="/admin/api/recipe-drafts/${id}/images/${esc(i.name)}" alt="${esc(i.note||i.original||"참고 사진")}" loading="lazy"></a>
+      <figcaption>${esc(i.note||i.original||i.name)}</figcaption><button type="button" class="btn" data-imgdel="${esc(i.name)}">지우기</button></figure>`).join("")
+    :'<span class="note">먼저 저장하면 사진을 올릴 수 있어요.</span>'}
+$("#img-up").addEventListener("click",async()=>{const files=[...$("#img-file").files];if(!CUR||!files.length)return;$("#err").hidden=true;
+  try{for(const f of files){const fd=new FormData();fd.append("file",f);fd.append("note",$("#img-note").value.trim());
+      await api(`/admin/api/recipe-drafts/${CUR}/images`,{method:"POST",body:fd})}
+    $("#img-file").value="";$("#img-note").value="";await load();renderImgs(DRAFTS.find(x=>x.id===CUR));$("#saved").textContent=`사진 ${files.length}장 올렸어요`}
+  catch(err){showErr(err);await load();renderImgs(DRAFTS.find(x=>x.id===CUR))}});
+$("#imgs").addEventListener("click",async e=>{const b=e.target.closest("[data-imgdel]");if(!b||!CUR)return;
+  if(!confirm("이 참고 사진을 지울까요?"))return;
+  try{await post(`/admin/api/recipe-drafts/${CUR}/images/${b.dataset.imgdel}/delete`);await load();renderImgs(DRAFTS.find(x=>x.id===CUR))}catch(err){showErr(err)}});
 function read(){const d={};for(const k of TXT){const el=$("#"+k);if(el)d[k]=el.value}
   d.tried=(document.querySelector('input[name=tried]:checked')||{}).value||"no";return d}
 function showChecks(cs){const box=$("#checks");if(!cs){box.innerHTML="";return}
   box.innerHTML=cs.length?cs.map(c=>`<div class="chk ${c.level}">${c.level==="need"?"꼭 채워 주세요 · ":"원칙 · "}${esc(c.msg)}</div>`).join(""):'<div class="chk ok">점검 통과 — 우리 레시피 원칙에 맞아요.</div>'}
-function setEditing(d){CUR=d?d.id:null;$("#editing").textContent=d?`· #${d.id} 고치는 중`:"";$("#saved").textContent=""}
+function setEditing(d){CUR=d?d.id:null;$("#editing").textContent=d?`· #${d.id} 고치는 중`:"";$("#saved").textContent="";renderImgs(d||{})}
 async function load(){
   try{const r=await api("/admin/api/recipe-drafts");DRAFTS=r.drafts;
     if(!$("#category").options.length){$("#category").innerHTML='<option value="">고르기</option>'+r.categories.map(c=>`<option>${esc(c)}</option>`).join("");

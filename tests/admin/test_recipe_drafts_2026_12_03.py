@@ -108,3 +108,45 @@ def test_page_is_in_the_ai_menu_and_buttons_have_names():
     html = (routes.WEB / "recipes.html").read_text(encoding="utf-8")
     assert "/admin/api/recipe-drafts" in html and "양식 통째로 붙여넣기" in html
     assert 'aria-label="${esc(d.title)} 지우기"' in html
+    # 2026-12-03 사용자: 적기·모은 목록이 한 화면에 있어 왼쪽 하위 목록은 두지 않는다
+    assert 'aria-label="레시피 모으기 메뉴"' not in html
+
+
+# ── 참고 사진 (2026-12-03 사용자: 화면에는 안 쓰지만 Claude 가 이해하도록) ─────────────────────────────
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+
+
+def test_reference_images_add_serve_delete(tmp_path, monkeypatch):
+    from app.admin.ops import recipe_drafts as RD
+
+    monkeypatch.setenv("RECIPE_DRAFTS_DIR", str(tmp_path))
+    d = RD.save({"title": "딸기 모찌"})
+    img = RD.add_image(d["id"], PNG, "../../etc/my photo.png", "반죽 농도")
+    assert img["name"] == "01.png" and img["original"] == "my photo.png" and img["note"] == "반죽 농도"
+    assert (tmp_path / "images" / str(d["id"]) / "01.png").read_bytes() == PNG
+    assert RD.save({"title": "딸기 모찌", "memo": "고침"}, d["id"])["images"][0]["name"] == "01.png"   # 고쳐 저장해도 사진 유지
+    with pytest.raises(ValueError):
+        RD.add_image(d["id"], b"<script>alert(1)</script>", "x.png")                       # 내용이 사진이 아니면 거절
+    with pytest.raises(KeyError):
+        RD.add_image(999, PNG)
+    assert RD.image_path(d["id"], "../drafts.json") is None and RD.image_path(d["id"], "01.png")
+    assert RD.delete_image(d["id"], "01.png") and not (tmp_path / "images" / str(d["id"]) / "01.png").exists()
+    RD.add_image(d["id"], PNG)
+    assert RD.delete(d["id"]) and not (tmp_path / "images" / str(d["id"])).exists()           # 레시피를 지우면 사진도
+
+
+def test_reference_image_routes(admin_client, tmp_path, monkeypatch):
+    monkeypatch.setenv("RECIPE_DRAFTS_DIR", str(tmp_path))
+    h = {"X-Access-Token": "test-token"}
+    did = admin_client.post("/admin/api/recipe-drafts", json={"title": "딸기 모찌"}, headers=h).json()["id"]
+    r = admin_client.post(f"/admin/api/recipe-drafts/{did}/images", files={"file": ("a.png", PNG, "image/png")},
+                          data={"note": "완성 모양"}, headers=h)
+    assert r.status_code == 200 and r.json()["name"] == "01.png"
+    assert admin_client.get(f"/admin/api/recipe-drafts/{did}/images/01.png").status_code == 401        # 로그인 필요
+    got = admin_client.get(f"/admin/api/recipe-drafts/{did}/images/01.png", headers=h)
+    assert got.status_code == 200 and got.content == PNG and got.headers["content-type"] == "image/png"
+    assert admin_client.post(f"/admin/api/recipe-drafts/{did}/images", files={"file": ("a.png", b"nope", "image/png")},
+                             headers=h).status_code == 400
+    assert admin_client.post(f"/admin/api/recipe-drafts/{did}/images/01.png/delete", headers=h).json() == {"ok": True}
+    html = admin_client.get("/admin/recipes", headers=h).text
+    assert 'id="img-file"' in html and ".field{align-content:start}" in html and 'id="tried_on" type="date"' in html

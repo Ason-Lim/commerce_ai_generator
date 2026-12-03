@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -306,4 +307,73 @@ def delete(did: int) -> bool:
         if len(left) == len(rows):
             return False
         _write(left)
+    shutil.rmtree(images_dir(did), ignore_errors=True)
+    return True
+
+
+# ── 참고 사진 (2026-12-03 사용자: 화면·레시피에는 쓰지 않지만, Claude 가 반영할 때 이해하도록) ─────────────
+# var/recipe_drafts/images/<레시피 번호>/01.jpg … — 레시피마다 최대 MAX_IMAGES 장, 한 장 MAX_IMAGE_BYTES 까지.
+# 파일 내용(앞 바이트)으로 종류를 확인하고 이름은 우리가 정한다 (올린 파일 이름은 기록용 메모로만).
+MAX_IMAGES = 6
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+_MAGIC = ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG\r\n\x1a\n", ".png"), (b"GIF87a", ".gif"), (b"GIF89a", ".gif"))
+_NAME = re.compile(r"^\d{2}\.(?:jpg|png|gif|webp)$")
+MEDIA = {".jpg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp"}
+
+
+def images_dir(did: int) -> Path:
+    return drafts_file().parent / "images" / str(int(did))
+
+
+def _kind(data: bytes) -> str | None:
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return next((ext for magic, ext in _MAGIC if data.startswith(magic)), None)
+
+
+def add_image(did: int, data: bytes, original: str = "", note: str = "") -> dict:
+    ext = _kind(data or b"")
+    if not ext:
+        raise ValueError("사진 파일(JPG·PNG·GIF·WEBP)만 올릴 수 있어요.")
+    if len(data) > MAX_IMAGE_BYTES:
+        raise ValueError(f"사진 한 장은 {MAX_IMAGE_BYTES // 1024 // 1024}MB 까지예요.")
+    with _LOCK:
+        rows = _read()
+        cur = next((r for r in rows if r["id"] == did), None)
+        if cur is None:
+            raise KeyError(did)
+        imgs = cur.setdefault("images", [])
+        if len(imgs) >= MAX_IMAGES:
+            raise ValueError(f"참고 사진은 레시피마다 {MAX_IMAGES}장까지예요. 하나를 지우고 올려 주세요.")
+        n = max([int(i["name"][:2]) for i in imgs] or [0]) + 1
+        name = f"{n:02d}{ext}"
+        d = images_dir(did)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / name).write_bytes(data)
+        img = {"name": name, "original": _s(Path(original or "").name, 120), "note": _s(note, 200), "added_at": _now()}
+        imgs.append(img)
+        cur["updated_at"] = _now()
+        _write(rows)
+    return img
+
+
+def image_path(did: int, name: str) -> Path | None:
+    if not _NAME.match(name or ""):
+        return None
+    p = images_dir(did) / name
+    return p if p.is_file() else None
+
+
+def delete_image(did: int, name: str) -> bool:
+    with _LOCK:
+        rows = _read()
+        cur = next((r for r in rows if r["id"] == did), None)
+        if cur is None or not any(i["name"] == name for i in cur.get("images") or []):
+            return False
+        cur["images"] = [i for i in cur["images"] if i["name"] != name]
+        cur["updated_at"] = _now()
+        _write(rows)
+    p = image_path(did, name)
+    if p:
+        p.unlink(missing_ok=True)
     return True

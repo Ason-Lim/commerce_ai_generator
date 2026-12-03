@@ -4306,3 +4306,37 @@ def recipe_drafts_delete(did: int):
     if not RD.delete(did):
         raise HTTPException(404, "그 레시피가 없어요")
     return {"ok": True}
+
+
+# 2026-12-03 참고 사진 — 화면·레시피에는 쓰지 않고, Claude 가 '넣어 주세요' 레시피를 반영할 때 보는 자료
+@router.post("/admin/api/recipe-drafts/{did}/images", dependencies=[api])
+async def recipe_drafts_image_add(did: int, file: Annotated[UploadFile, File()], note: Annotated[str, Form()] = ""):
+    from app.admin.ops import recipe_drafts as RD
+
+    data = await file.read(RD.MAX_IMAGE_BYTES + 1)
+    try:
+        return RD.add_image(did, data, file.filename or "", note)
+    except KeyError as exc:
+        raise HTTPException(404, "그 레시피가 없어요 — 먼저 저장해 주세요") from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.get("/admin/api/recipe-drafts/{did}/images/{name}", dependencies=[api])
+def recipe_drafts_image(did: int, name: str):
+    from app.admin.ops import recipe_drafts as RD
+
+    p = RD.image_path(did, name)
+    if not p:
+        raise HTTPException(404, "그 사진이 없어요")
+    return FileResponse(p, media_type=RD.MEDIA.get(p.suffix, "application/octet-stream"),
+                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.post("/admin/api/recipe-drafts/{did}/images/{name}/delete", dependencies=[api])
+def recipe_drafts_image_delete(did: int, name: str):
+    from app.admin.ops import recipe_drafts as RD
+
+    if not RD.delete_image(did, name):
+        raise HTTPException(404, "그 사진이 없어요")
+    return {"ok": True}
