@@ -52,11 +52,19 @@ def proposed(post, surge_dir: Path) -> dict:
         item = _surge_item(surge_dir, post.data_until, post.topic)
         if item:
             events = list(post.data_events)                      # 사람이 채운 행사·보도는 그대로
+            # 2026-12-03 함께 확인한 원인 출처(data/keyword_events.csv) 중 글에 아직 없는 것을 더한다
+            from app.services.trend_posts import keyword_events
+            added = [x for x in report.events_of({"events": keyword_events.for_keyword(post.topic)})
+                     if not any(x.split(" (출처: ")[-1] in e for e in events)]
+            if added:
+                events += added
+                new["data_events"] = events
             reading = report.reading_lines(item)
             # 2026-12-01 3·4단계: 글 유형 · 검색량 흐름 · 품목 기준 (유형은 근거에 맞는 첫 번째 — 예전 글은 반복 막기 안 함)
             # 2026-12-03: 저장된 유형이 지금 규칙으로 더는 맞지 않으면(예: 같은 상품 1개·6개를 '두 상품 비교') 다시 고른다
+            #             원인 출처가 새로 붙으면 원인 탐색형부터 다시 고른다
             q = report.qualifying_types(item, post.products, events, reading, post.recipe)
-            ptype = post.post_type if post.post_type in q else report.pick_type(q)
+            ptype = post.post_type if post.post_type in q and not added else report.pick_type(q)
             new["post_type"] = ptype
             new["trend_angle"] = report.trend_angle(item, events, reading)
             pur = purchase.section(ptype, post.topic, post.products, post.recipe)

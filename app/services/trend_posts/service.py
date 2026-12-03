@@ -24,7 +24,8 @@ class PostError(ValueError):
 EDIT_FIELDS = {"title", "summary", "why", "price_note", "products", "recipe",
                "question", "answer", "criteria", "constraints", "checklist", "sections", "conclusion",
                "summary_lines", "data_change", "data_events", "data_reading", "data_unknown",
-               "post_type", "search_series", "search_onset", "template"}   # 11-20 프레임 0.4·템플릿 칸 · 11-21 보고서형 · 12-01 글 유형·검색량 흐름
+               "post_type", "search_series", "search_onset", "template",
+               "trend_angle", "purpose"}   # 12-03 구매 상황 유형 — refresh 스크립트가 다시 계산해 넣는다   # 11-20 프레임 0.4·템플릿 칸 · 11-21 보고서형 · 12-01 글 유형·검색량 흐름
 
 
 class TrendPosts:
@@ -66,6 +67,8 @@ class TrendPosts:
         item = next((it for it in report.get("items") or [] if it.get("keyword") == keyword), None)
         if item is None:
             raise PostError("리포트에 없는 단어예요.", "not_in_report")
+        from app.services.trend_posts import keyword_events
+        item = keyword_events.with_events(item)                   # 2026-12-03 함께 확인한 원인 출처 (data/keyword_events.csv)
         same = self.recent_same_topic(keyword)
         if same is not None:
             return same, False

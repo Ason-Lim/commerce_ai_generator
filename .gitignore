@@ -7,6 +7,8 @@ data/*
 !data/sports_calendar.csv
 # 2026-11-22: 태그 규칙표 — data/* 에 걸려 PR #61 에 들어가지 못했다 (운영 맥에도 없음 → 홈 카테고리 탭이 빔)
 !data/keyword_tags.csv
+# 2026-12-03: 급상승 키워드 원인 출처 (운영자·Claude 가 함께 확인한 보도·행사)
+!data/keyword_events.csv
 
 # Python
 __pycache__/

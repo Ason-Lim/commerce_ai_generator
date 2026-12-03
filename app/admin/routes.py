@@ -308,7 +308,37 @@ def trends_keyword(request: Request, keyword: str = Query(..., min_length=1, max
     # 2026-12-02 화면 나누기: 급상승 리포트의 근거(데이터랩 60일·블로그·구글·교차 확인·계기)도 함께 —
     # date(리포트 날짜)가 오면 그 리포트, 없으면 종료일 이하 가장 최근에 이 키워드가 든 리포트. 기준일 뒤 리포트는 읽지 않는다.
     h["surge_detail"] = _surge_detail(kw, date or (h.get("latest_surge") or {}).get("date"), end)
+    from app.services.trend_posts import keyword_events            # 2026-12-03 함께 확인한 원인 출처
+    h["cause_sources"] = keyword_events.rows_for(kw)
     return h
+
+
+# 2026-12-03 사용자: 원인 출처를 엑셀 없이 키워드 상세 화면에서 바로 적고 고치고 지운다 (data/keyword_events.csv)
+@router.post("/admin/api/trends/keyword-events", dependencies=[api])
+async def trends_keyword_event_save(request: Request):
+    from app.services.trend_posts import keyword_events
+
+    try:
+        body = await request.json()
+    except ValueError as exc:
+        raise HTTPException(400, "보낸 내용을 읽지 못했어요.") from exc
+    if not isinstance(body, dict):
+        raise HTTPException(400, "보낸 내용을 읽지 못했어요.")
+    try:
+        return {"ok": True, "row": keyword_events.save(body, (body.get("id") or None))}
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/admin/api/trends/keyword-events/{rid}/delete", dependencies=[api])
+def trends_keyword_event_delete(rid: str):
+    from app.services.trend_posts import keyword_events
+
+    if not keyword_events.delete(rid):
+        raise HTTPException(404, "지울 줄을 찾지 못했어요.")
+    return {"ok": True}
 
 
 def _surge_detail(kw: str, day: str | None, end: str | None) -> dict | None:
