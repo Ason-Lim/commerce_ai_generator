@@ -52,6 +52,10 @@ DAILY = {
 def rows(monkeypatch):
     parsed = kamis.parse(DAILY)
     monkeypatch.setattr(kamis, "entries", lambda allow_fetch=True: parsed)
+    monkeypatch.setattr(kamis, "all_entries", lambda allow_fetch=False: kamis.parse(DAILY, keep_counts=True))
+    from app.services.trends.forecast import price_link
+
+    monkeypatch.setattr(price_link, "rows", lambda cls: ())  # 흐름 줄은 따로 시험한다
     monkeypatch.setattr(market, "_today", lambda: dt.date(2026, 12, 2))
     return parsed
 
@@ -253,3 +257,52 @@ def test_chat_puts_notes_in_a_small_notice(rows, sqlite_db, monkeypatch):
     i = next(k for k, b in enumerate(blocks) if "요즘 시세" in str(b["data"]))
     assert blocks[i]["type"] == "text" and "고등어 선어 1kg **1,638원**" in blocks[i]["data"]["md"]
     assert blocks[i + 1]["type"] == "notice" and "변동이 커요" in blocks[i + 1]["data"]["md"]
+
+
+# ── 2026-12-03 사용자: 전월만큼 전년이 중요 — 명절엔 작년 명절과, 오르내림으로 살 때를 ──
+def _daily(start: str, end: str, price_of):
+    d, e, out = dt.date.fromisoformat(start), dt.date.fromisoformat(end), []
+    while d <= e:
+        out.append([d.isoformat(), price_of(d)])
+        d += dt.timedelta(days=1)
+    return out
+
+
+def test_mixed_retail_and_wholesale_rows(rows):
+    s = market.summary("사과", today=dt.date(2026, 12, 2))
+    md = market.summary_md(s)
+    assert md.startswith("**요즘 시세** KAMIS 소매·도매 가격 (12/01 기준)")
+    assert "- 소매 · 사과 후지 10개 **18,202원**" in md and "- 도매 · 사과 후지 10kg **56,100원**" in md
+
+
+def test_flow_weeks_year_position_and_holiday():
+    today = dt.date(2027, 1, 8)  # 설 2027-02-07 의 30일 전
+    cal = [("설날", dt.date(2026, 2, 17)), ("설날", dt.date(2027, 2, 7))]
+
+    def price(d):
+        if d >= dt.date(2026, 12, 10):  # 마지막 4주는 주마다 내림
+            return 20000 - 1000 * ((d - dt.date(2026, 12, 10)).days // 7)
+        if dt.date(2026, 1, 1) <= d <= dt.date(2026, 2, 17):
+            return 30000 if d < dt.date(2026, 2, 10) else 33000
+        return 26000
+
+    ser = _daily("2024-11-01", "2027-01-08", price)
+    lines = market.flow(ser, today, basis="소매 사과 후지 10개", cal=cal)
+    assert lines[0] == "흐름 (소매 사과 후지 10개 기준): 4주째 내리고 있어요 · 최근 1년 중 낮은 편이에요"
+    assert (
+        lines[1]
+        == "설 앞두고: 작년 이맘때(설 30일 전) 30,000원보다 47% 낮아요 · 작년 설 직전 1주는 평균 33,000원이었어요"
+    )
+
+
+def test_flow_says_when_the_same_weeks_rose_every_year():
+    def price(d):  # 해마다 12월 첫날부터 4주 동안 10%쯤 오른 품목
+        return 10000 + (1000 if d.month == 12 and d.day >= 29 else 0)
+
+    lines = market.flow(_daily("2024-11-01", "2026-12-01", price), dt.date(2026, 12, 2), cal=[])
+    assert lines[-1] == "이맘때부터 4주 동안: 작년 +10% · 재작년 +10% — 해마다 오른 시기예요"
+
+
+def test_flow_skips_lines_without_enough_data():
+    assert market.flow([["2026-12-01", 10000]], dt.date(2026, 12, 2), cal=[]) == []
+    assert market.flow([], dt.date(2026, 12, 2)) == []

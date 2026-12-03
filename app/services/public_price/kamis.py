@@ -87,9 +87,16 @@ def entries(allow_fetch: bool = True) -> list[dict]:
                 log.warning("KAMIS fetch failed: %s", e)
         if not path.exists():
             path = _latest_file()
-        out = parse(json.loads(path.read_text(encoding="utf-8"))) if path else []
-        _mem.update(day=today, entries=out)
+        data = json.loads(path.read_text(encoding="utf-8")) if path else {}
+        out = parse(data)
+        _mem.update(day=today, entries=out, all=parse(data, keep_counts=True))
         return out
+
+
+def all_entries(allow_fetch: bool = False) -> list[dict]:
+    """entries() 와 같은 날 시세 — 개수 단위(사과 10개·고등어 1마리) 소매까지 (2026-12-03 시세 요약)."""
+    entries(allow_fetch=allow_fetch)
+    return _mem.get("all") or []
 
 
 # ── 시세 정리 ─────────────────────────────────────────────
@@ -112,15 +119,17 @@ def _int(v) -> int | None:
         return None
 
 
-def parse(data: dict) -> list[dict]:
+def parse(data: dict, *, keep_counts: bool = False) -> list[dict]:
+    """keep_counts: '10개'·'1마리' 같은 개수 단위도 남긴다 (amount·measure None) — 시세 요약의 소매 흐름용."""
     out = []
     for it in data.get("price") or []:
         name = it.get("productName") or it.get("item_name") or ""
         item, _, kind = name.partition("/")
         price = _int(it.get("dpr1"))
         amount = unit_amount(it.get("unit") or "")
-        if not price or not amount:
+        if not price or (not amount and not keep_counts):
             continue
+        amount = amount or (None, None)
         out.append({"cls": "소매" if it.get("product_cls_code") == "01" else "도매", "item": item.strip(),
                     "kind": kind.strip(), "unit": it.get("unit"), "price": price, "amount": amount[0],
                     "measure": amount[1], "day": it.get("lastest_day") or "", "category": it.get("category_name"),
@@ -346,22 +355,35 @@ MAX_SUMMARY_KINDS = 3
 
 
 def summary(keyword: str, rows: list[dict] | None = None) -> dict | None:
-    """검색어 하나의 공공 시세 — 소매 먼저, 소매가 중량 단위로 없으면 도매. 품목을 모르면 None."""
+    """검색어 하나의 공공 시세 — 소매와 도매를 함께 (2026-12-03 사용자: 소매가 어떻게 변하는지도).
+    소매는 개수 단위(사과 10개)도 쓴다 — 오르내림은 단위와 상관없이 견줄 수 있다.
+    소매·도매가 다 있으면 같은 품종 한 줄씩, 한쪽만 있으면 그쪽 최대 MAX_SUMMARY_KINDS 줄. 품목을 모르면 None."""
     kw = (keyword or "").strip()
     if not kw or _PROCESSED.search(kw):
         return None
     item = _item_of(kw)
     if not item:
         return None
-    rows = entries(allow_fetch=False) if rows is None else rows
+    rows = all_entries() if rows is None else rows
     same = [r for r in rows if r["item"] == item]
-    for cls in ("소매", "도매"):
-        cands = [r for r in same if r["cls"] == cls]
-        if not cands:
-            continue
-        top = max(_kind_score(r["kind"], kw) for r in cands)
-        if top > 0:                                   # 검색어에 품종·부위·냉동 같은 말이 있으면 그 시세만
-            cands = [r for r in cands if _kind_score(r["kind"], kw) == top]
-        cands = sorted(cands, key=lambda r: -r["price"] / r["amount"])[:MAX_SUMMARY_KINDS]
-        return {"item": item, "cls": cls, "day": cands[0]["day"], "rows": cands}
-    return None
+    if not same:
+        return None
+    top = max(_kind_score(r["kind"], kw) for r in same)
+    if top > 0:                                       # 검색어에 품종·부위·냉동 같은 말이 있으면 그 시세만
+        same = [r for r in same if _kind_score(r["kind"], kw) == top]
+    retail = [r for r in same if r["cls"] == "소매"]
+    whole = [r for r in same if r["cls"] == "도매" and r["amount"]]
+
+    def price_key(r):
+        return -(r["price"] / r["amount"]) if r["amount"] else -r["price"]
+
+    if retail and whole:
+        both = [r for r in retail if any(_base(w["kind"]) == _base(r["kind"]) for w in whole)]
+        r1 = sorted(both or retail, key=price_key)[0]
+        w1 = next((w for w in whole if _base(w["kind"]) == _base(r1["kind"])), sorted(whole, key=price_key)[0])
+        picked = [r1, w1]
+    else:
+        picked = sorted(retail or whole, key=price_key)[:MAX_SUMMARY_KINDS]
+    if not picked:
+        return None
+    return {"item": item, "cls": picked[0]["cls"], "day": max(r["day"] for r in picked), "rows": picked}

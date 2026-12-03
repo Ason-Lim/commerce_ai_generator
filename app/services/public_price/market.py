@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import re
 
 from app.services.public_price import kamis
 
@@ -26,12 +27,12 @@ def _today() -> dt.date:
     return dt.datetime.now(kamis.KST).date()
 
 
-def _at(series: list[list], day: dt.date) -> int | None:
-    """day 에 가장 가까운 값 (NEAR_DAYS 안)."""
+def _at(series: list[list], day: dt.date, tol: int = NEAR_DAYS) -> int | None:
+    """day 에 가장 가까운 값 (tol 일 안)."""
     best = None
     for d, p in series:
         gap = abs((dt.date.fromisoformat(d) - day).days)
-        if gap <= NEAR_DAYS and (best is None or gap < best[0]):
+        if gap <= tol and (best is None or gap < best[0]):
             best = (gap, p)
     return best[1] if best else None
 
@@ -65,6 +66,7 @@ def _from_series(r: dict, today: dt.date) -> dict | None:
         "day": last_day.isoformat(),
         "late": (today - last_day).days > 14,
         "kind_of": r.get("cls"),
+        "series": ser,
         "rows": [
             {
                 "name": label,
@@ -113,8 +115,62 @@ def _fish(keyword: str, today: dt.date) -> dict | None:
     return next((s for c in cands if (s := _from_series(c, today))), None)
 
 
-def summary(keyword: str, today: dt.date | None = None) -> dict | None:
-    """{'org', 'source', 'day', 'late', 'rows': [{name, price, month_ago, year_ago}]} 또는 None."""
+def summary(keyword: str, today: dt.date | None = None, *, with_flow: bool = True) -> dict | None:
+    """{'org', 'source', 'day', 'late', 'kind_of', 'rows': [...], 'flow': [줄...]} 또는 None."""
+    today = today or _today()
+    s = _base_summary(keyword, today)
+    if s and with_flow:
+        try:
+            ser, basis = s.pop("series", None), s.pop("basis", "")
+            if ser is None:  # 오늘 파일에서 왔으면 보여 준 줄과 같은 품목·품종·단위의 시세 이력으로 흐름을 본다
+                ser, row = _row_history(s["rows"])
+                if row is not None and len(s["rows"]) > 1:
+                    basis = f"{row['cls']} {row['name']}" if s.get("mixed") else row["name"]
+            s["flow"] = flow(ser or [], today, basis=basis)
+        except Exception as e:  # noqa: BLE001 — 흐름을 못 보면 빼고 보여 준다
+            log.warning("market flow failed: %s", e)
+    elif s:
+        s.pop("series", None)
+        s.pop("basis", None)
+    return s
+
+
+_UNIT_TAIL = re.compile(r"\((?:[^()]*\d[^()]*)\)$")
+
+
+def _row_history(rows: list[dict]) -> tuple[list[list] | None, dict | None]:
+    """보여 준 줄 가운데 이력이 가장 긴 줄의 시세 이력 (KAMIS 소매 이력이 몇 해로 길다 — 전년·명절 견줌용)."""
+    from app.services.trends.forecast import price_link
+
+    best = (None, None)
+    for row in rows:
+        if not row.get("key"):
+            continue
+        item, kind, unit = row["key"]
+        code = "01" if row["cls"] == "소매" else "02"
+        # 이력의 품종 이름은 '후지(10개)'·'수미(노지)(100g)'처럼 단위가 붙고, 소고기는 등급이 따로 — 오늘 파일은 '안심(1++등급)'
+        hist = [
+            r
+            for r in price_link.rows(code)
+            if r["item"] == item
+            and r["unit"] == unit
+            and _UNIT_TAIL.sub("", r["kind"]) in (kind, kind.replace(f"({r['rank']})", ""))
+        ]
+        graded = [r for r in hist if f"({r['rank']})" in kind]
+        hist = graded or hist
+        if not hist:
+            continue
+        ranks: dict[str, int] = {}
+        for r in hist:
+            ranks[r["rank"]] = ranks.get(r["rank"], 0) + 1
+        rank = max(ranks, key=lambda k: (k == "상품", ranks[k]))
+        ser = sorted([r["date"], r["price"]] for r in hist if r["rank"] == rank)
+        if best[0] is None or len(ser) > len(best[0]):
+            best = (ser, row)
+    return best
+
+
+def _base_summary(keyword: str, today: dt.date) -> dict | None:
     kw = (keyword or "").strip()
     if not kw:
         return None
@@ -122,14 +178,18 @@ def summary(keyword: str, today: dt.date | None = None) -> dict | None:
     try:
         s = kamis.summary(kw)
         if s and (today - dt.date.fromisoformat(s["day"])).days <= MAX_AGE_DAYS:
+            clss = {r["cls"] for r in s["rows"]}
             return {
                 "org": "KAMIS",
-                "source": f"{s['cls']} 가격",
+                "source": f"{s['cls']} 가격" if len(clss) == 1 else "소매·도매 가격",
                 "day": s["day"],
                 "late": False,
                 "kind_of": "01" if s["cls"] == "소매" else "02",
+                "mixed": len(clss) > 1,
                 "rows": [
                     {
+                        "cls": r["cls"],
+                        "key": (r["item"], r["kind"], r["unit"]),
                         "name": " ".join(
                             x
                             for x in (
@@ -220,10 +280,119 @@ def summary_md(s: dict) -> str:
     day = s["day"][5:].replace("-", "/")
     lines = []
     for r in s["rows"]:
-        parts = [f"- {r['name']} **{r['price']:,}원**"]
+        head = f"{r['cls']} · " if s.get("mixed") else ""
+        parts = [f"- {head}{r['name']} **{r['price']:,}원**"]
         if m := _change(r["price"], r.get("month_ago")):
             parts.append(f"한 달 전보다 {m}")
         if y := _change(r["price"], r.get("year_ago")):
             parts.append(f"1년 전보다 {y}")
         lines.append(" · ".join(parts))
+    lines += [f"- {x}" for x in s.get("flow") or []]
     return f"**요즘 시세** {s['org']} {s['source']} ({day} 기준)\n\n" + "\n".join(lines)
+
+
+# ── 흐름·명절·해마다 이맘때 (2026-12-03 사용자: 전월만큼 전년이 중요, 명절엔 작년 명절과, 오르내림으로 살 때를) ──
+HOLIDAYS = ("설날", "추석")
+HOLIDAY_AHEAD = 70  # 명절 이만큼(일) 전부터 '작년 명절 이맘때'를 보여 준다 (선물 준비는 한두 달 전부터)
+WEEK_TOL = 3  # 주 단위 흐름에서 같은 요일이 없으면 ±3일
+STEP_MIN = 1.0  # 한 주에 이만큼(%) 넘게 움직여야 오름·내림으로 센다
+SEASON_MIN = 5  # 해마다 같은 방향으로 이만큼(%) 넘게 움직였을 때만 '해마다 오른/내린 시기'
+
+
+def holidays(path=None) -> list[tuple[str, dt.date]]:
+    """data/event_calendar.csv 의 설날·추석 날짜."""
+    import csv
+    from pathlib import Path
+
+    p = Path(path) if path else Path(__file__).resolve().parents[3] / "data" / "event_calendar.csv"
+    if not p.exists():
+        return []
+    with p.open(encoding="utf-8-sig", newline="") as f:
+        return sorted(
+            (r["event"], dt.date.fromisoformat(r["date"])) for r in csv.DictReader(f) if r.get("event") in HOLIDAYS
+        )
+
+
+def _name(ev: str) -> str:
+    return "설" if ev == "설날" else ev
+
+
+def _pct(a: int, b: int | None) -> int | None:
+    return round((a / b - 1) * 100) if b else None
+
+
+def flow(series: list[list], today: dt.date, *, basis: str = "", cal: list | None = None) -> list[str]:
+    """시세 이력에서 고객이 보는 흐름 — 몇 주째 오름·내림, 1년 중 자리, 명절 앞 작년 견줌, 해마다 이맘때 4주 뒤.
+    값이 모자라면 그 줄은 빼고, 원인이나 전망은 말하지 않는다 (지난 사실만)."""
+    series = [p for p in series or [] if p[0] <= today.isoformat()]  # 오늘 뒤의 값은 쓰지 않는다
+    if not series:
+        return []
+    last_day, now = dt.date.fromisoformat(series[-1][0]), series[-1][1]
+    tag = f" ({basis} 기준)" if basis else ""
+    out = []
+    # 1) 몇 주째 오름·내림
+    pts = [now] + [_at(series, last_day - dt.timedelta(days=7 * k), WEEK_TOL) for k in (1, 2, 3, 4)]
+    steps = []
+    for a, b in zip(pts, pts[1:]):
+        if a is None or b is None:
+            break
+        ch = (a / b - 1) * 100
+        steps.append(0 if abs(ch) < STEP_MIN else (1 if ch > 0 else -1))
+    run = 0
+    for st in steps:
+        if st == 0 or (run and st != steps[0]):
+            break
+        run += 1
+    trend = f"{run}주째 {'오르고' if steps[0] > 0 else '내리고'} 있어요" if run >= 2 else ""
+    # 2) 1년 중 자리
+    win = [p for d, p in series if (last_day - dt.date.fromisoformat(d)).days < 365]
+    pos = ""
+    if len(win) >= 30:
+        pct = (sum(v < now for v in win) + 0.5 * sum(v == now for v in win)) / len(win)
+        pos = "최근 1년 중 낮은 편이에요" if pct <= 0.2 else ("최근 1년 중 높은 편이에요" if pct >= 0.8 else "")
+    if trend or pos:
+        out.append("흐름: " + " · ".join(x for x in (trend, pos) if x))
+    # 3) 명절 앞 — 작년 같은 명절의 같은 날수 전과, 작년 명절 직전 1주
+    cal = holidays() if cal is None else cal
+    nxt = next(((e, d) for e, d in cal if 0 <= (d - today).days <= HOLIDAY_AHEAD), None)
+    if nxt:
+        ev, hday = nxt
+        prev = [d for e, d in cal if e == ev and d.year == hday.year - 1]
+        if prev:
+            gap = (hday - today).days
+            ly = _at(series, prev[0] - dt.timedelta(days=gap), WEEK_TOL)
+            near = [p for d, p in series if 0 <= (prev[0] - dt.date.fromisoformat(d)).days <= 7]
+            bits = []
+            if ly:
+                p = _pct(now, ly)
+                bits.append(
+                    f"작년 이맘때({_name(ev)} {gap}일 전) {ly:,}원"
+                    + ("과 비슷해요" if abs(p) < 3 else f"보다 {abs(p)}% {'높아요' if p > 0 else '낮아요'}")
+                )
+            if near and ly:
+                peak = round(sum(near) / len(near))
+                bits.append(f"작년 {_name(ev)} 직전 1주는 평균 {peak:,}원이었어요")
+            if bits:
+                out.append(f"{_name(ev)} 앞두고: " + " · ".join(bits))
+    # 4) 해마다 이맘때부터 4주 뒤
+    yrs = []
+    for k in (1, 2):
+        try:
+            b_day = last_day.replace(year=last_day.year - k)
+        except ValueError:
+            b_day = last_day.replace(year=last_day.year - k, day=28)
+        b, f = _at(series, b_day, WEEK_TOL), _at(series, b_day + dt.timedelta(days=28), WEEK_TOL)
+        if b and f:
+            yrs.append((b_day.year, _pct(f, b)))
+    if len(yrs) == 2:
+        txt = " · ".join(f"{w} {'+' if p > 0 else ''}{p}%" for w, (_, p) in zip(("작년", "재작년"), yrs))
+        same = (
+            " — 해마다 오른 시기예요"
+            if all(p >= SEASON_MIN for _, p in yrs)
+            else (" — 해마다 내린 시기예요" if all(p <= -SEASON_MIN for _, p in yrs) else "")
+        )
+        out.append(f"이맘때부터 4주 동안: {txt}{same}")
+    if out and tag:  # 어느 시세 기준인지는 첫 줄에 한 번만
+        k, _, rest = out[0].partition(": ")
+        out[0] = f"{k}{tag}: {rest}"
+    return out

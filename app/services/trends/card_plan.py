@@ -268,7 +268,7 @@ def has_market(kw: str) -> bool:
     try:
         from app.services.public_price import market
 
-        return market.summary(kw) is not None
+        return market.summary(kw, with_flow=False) is not None
     except Exception:  # noqa: BLE001 — 시세 자료를 못 읽으면 시세 카드를 쓰지 않는다
         return False
 
