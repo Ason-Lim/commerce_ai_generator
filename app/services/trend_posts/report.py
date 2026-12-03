@@ -49,7 +49,12 @@ UNKNOWN_SALES = "검색이 늘었다고 해서 많이 팔렸거나 품질이 좋
 MULTIPLIER_NOTE = "배수는 그 단어의 평소 검색량과 비교한 값이고, 다른 단어와 검색량 크기를 비교한 값은 아니에요."
 # 2026-12-01 글 유형 (claude/trend_post_types_design_2026-12-01.md 4단계) — 근거에 맞는 것 중 위에서부터, 최근 게시 2편과 다른 것 먼저
 POST_TYPES = {"cause": "원인 탐색형", "compare": "상품 비교형", "choose": "선택 도움형", "contrast": "신호 대조형",
-              "scope": "확인 범위형", "change": "관심 변화형"}
+              "scope": "확인 범위형", "change": "관심 변화형",
+              # 2026-12-03 구매 상황 유형 (purchase.py, claude/trend_post_purchase_types_2026-12-03.md)
+              "size": "소량·대용량 판단형", "gift": "선물 맞춤형", "scene": "먹는 장면형"}
+# 2026-12-03 외부 검토: 고객의 구매 질문에 답하는 유형이 먼저, 트렌드 관점 유형은 뒤 (근거가 있는 것만 후보)
+BUY_TYPES = ("compare", "size", "choose", "gift", "scene")
+TREND_TYPES = ("cause", "contrast", "scope", "change")
 RECENT_AVOID = 2
 TITLES_TYPE = {
     "choose": ["{k}, {opts} 중 무엇을 볼까", "{k} 고르기 전에 {axes}부터 나눠 보기"],
@@ -175,21 +180,9 @@ def summary_lines(item: dict, data_until: str | None, events: list[str], reading
     return [what, much, why]
 
 
-def qualifying_types(item: dict, products: list[PostProduct], events: list[str], reading: list[str]) -> list[str]:
-    """근거에 맞는 글 유형 — 우선순위 순 (관심 변화형은 늘 마지막에 들어감)."""
-    from app.services.trend_posts import buying, templates
-
-    titles = [p.title for p in products]
-    out = []
-    if events:
-        out.append("cause")
-    got = buying.kind_of(item.get("keyword") or "", titles)
-    pair = templates.compare_pair([{"title": p.title, "rocket": p.rocket} for p in products])
-    if pair and sum(1 for t in titles if frame.grams_total(t)) >= 2 and \
-            (not got or buying.same_choices(got["kind"], titles[pair[0]], titles[pair[1]])):
-        out.append("compare")
-    if got and buying.has_choices(got["kind"], titles):
-        out.append("choose")
+def trend_types(item: dict, events: list[str], reading: list[str]) -> list[str]:
+    """트렌드 관점 — 원인 탐색(출처 있는 행사·보도) · 신호 대조 · 확인 범위 · 관심 변화(늘 마지막)."""
+    out = ["cause"] if events else []
     rank = item.get("rank_trend") or {}
     if (item.get("status") == "surging" and rank.get("status") == "ok" and rank.get("first") and rank.get("last")
             and frame.rank_direction(rank["first"]["rank"], rank["last"]["rank"]) == "down"):
@@ -198,6 +191,33 @@ def qualifying_types(item: dict, products: list[PostProduct], events: list[str],
     if not events and not reading and (blog.get("status") != "ok" or (blog.get("last7") or 0) < 3):
         out.append("scope")
     return out + ["change"]
+
+
+def trend_angle(item: dict, events: list[str], reading: list[str]) -> str:
+    return trend_types(item, events, reading)[0]
+
+
+def qualifying_types(item: dict, products: list[PostProduct], events: list[str], reading: list[str],
+                     recipe=None) -> list[str]:
+    """근거에 맞는 글 유형 — 우선순위 순. 출처 있는 행사·보도가 있으면 원인 탐색형이 맨 앞, 그다음 2026-12-03
+    구매 질문 유형(비교·소량대용량·선택·선물·먹는 장면), 트렌드 관점 유형(대조·확인 범위·관심 변화)은 뒤 — 관심 변화형은 늘 마지막."""
+    from app.services.trend_posts import buying, purchase, templates
+
+    titles = [p.title for p in products]
+    # 출처로 확인된 행사·보도가 있으면 원인 탐색형이 먼저 (드물고 확인된 소식 — 12-01 결정 유지). 그 밖엔 구매 질문 유형이 먼저.
+    out = ["cause"] if events else []
+    got = buying.kind_of(item.get("keyword") or "", titles)
+    pair = templates.compare_pair([{"title": p.title, "rocket": p.rocket} for p in products])
+    if pair and sum(1 for t in titles if frame.grams_total(t)) >= 2 and \
+            (not got or buying.same_choices(got["kind"], titles[pair[0]], titles[pair[1]])):
+        out.append("compare")
+    buy = purchase.qualifying(item.get("keyword") or "", products, recipe)
+    if "size" in buy:
+        out.append("size")
+    if got and buying.has_choices(got["kind"], titles):
+        out.append("choose")
+    out += [t for t in ("gift", "scene") if t in buy]
+    return out + [t for t in trend_types(item, events, reading) if t not in out]
 
 
 def pick_type(qualifying: list[str], recent: list[str] | None = None) -> str:
@@ -213,10 +233,13 @@ def _ratio_of(lines: list[str]) -> str | None:
     return m.group(1) if m else None
 
 
-def type_title(post_type: str | None, topic: str, products: list[PostProduct], ratio: str | None) -> str | None:
-    """유형별 제목 (선택 도움·신호 대조·확인 범위). 그 밖 유형은 None → 글 틀 제목."""
-    from app.services.trend_posts import buying
+def type_title(post_type: str | None, topic: str, products: list[PostProduct], ratio: str | None,
+               recipe=None) -> str | None:
+    """유형별 제목 (선택 도움·신호 대조·확인 범위 · 2026-12-03 소량대용량·선물·먹는 장면). 그 밖 유형은 None → 글 틀 제목."""
+    from app.services.trend_posts import buying, purchase
 
+    if post_type in purchase.TYPES:
+        return purchase.title(post_type, topic, recipe)
     bank = TITLES_TYPE.get(post_type or "")
     if not bank:
         return None
@@ -237,10 +260,13 @@ def title(topic: str, *, hold: bool, has_events: bool, template: str | None = No
     """제목 — 출처 있는 행사·보도가 있으면 원인 제목, 2026-12-01 유형 제목(선택 도움·신호 대조·확인 범위),
     그 밖엔 글 틀(template)별 변화 중심 제목. 틀을 모르면(옛 글) 예전 공통 제목으로."""
     from app.services.trend_posts import templates
-    if not hold and not has_events:
-        t = type_title(post_type, topic, list(products), ratio)
-        if t:
+    if not hold:
+        t = type_title(post_type, topic, list(products), ratio, recipe)
+        # 2026-12-03: 구매 질문 유형이 글의 중심이면 출처 있는 행사가 있어도 그 제목 (행사는 데이터 절에)
+        if t and (not has_events or post_type in BUY_TYPES):
             return t
+        if post_type == "compare":
+            return frame.pick(TITLES_BY_TEMPLATE["06"], topic, "rtb06").format(k=topic)
     if hold:
         bank = TITLES_HOLD_BY_TEMPLATE.get(template or "") or TITLE_HOLD
     elif has_events:
@@ -295,11 +321,15 @@ def fields(item: dict, data_until: str | None, products: list[PostProduct], kind
     topic = item["keyword"]
     events = events_of(item)
     reading = reading_lines(item)
-    post_type = post_type or pick_type(qualifying_types(item, products, events, reading))
-    summ = summary_lines(item, data_until, events, reading, post_type)
+    post_type = post_type or pick_type(qualifying_types(item, products, events, reading, recipe))
+    angle = trend_angle(item, events, reading)
+    summ = summary_lines(item, data_until, events, reading, angle)
     ratio = f"{item['ratio_recent']:.1f}" if item.get("status") == "surging" and item.get("ratio_recent") else None
     series = [[x.get("date"), x.get("value")] for x in (item.get("series") or []) if isinstance(x, dict)][-60:]
-    return {"format": FORMAT, "rules_version": RULES_VERSION, "post_type": post_type,
+    from app.services.trend_posts import purchase
+
+    return {"format": FORMAT, "rules_version": RULES_VERSION, "post_type": post_type, "trend_angle": angle,
+            "purpose": purchase.section(post_type, topic, products, recipe),
             "search_series": series, "search_onset": item.get("onset"),
             "title": title(topic, hold=hold, has_events=bool(events), template=template, kind=kind, recipe=recipe,
                            post_type=post_type, products=products, ratio=ratio),

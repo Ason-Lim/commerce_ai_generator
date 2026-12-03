@@ -101,6 +101,8 @@ def _texts(post: Post) -> list[tuple[str, str]]:
     out += [(f"sources[{i}].label", s.label) for i, s in enumerate(post.sources)]
     for name in ("summary_lines", "data_change", "data_events", "data_reading", "data_unknown"):   # 2026-11-21 보고서형
         out += [(f"{name}[{i}]", x) for i, x in enumerate(getattr(post, name))]
+    if getattr(post, "purpose", None):                                                          # 2026-12-03 구매 상황 절
+        out += [("purpose.heading", post.purpose.heading)] + [(f"purpose.items[{i}]", x) for i, x in enumerate(post.purpose.items)]
     return out
 
 

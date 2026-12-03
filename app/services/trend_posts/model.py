@@ -105,6 +105,10 @@ class Post(_M):
     # 2026-12-01 글 유형(report.POST_TYPES: cause·compare·choose·contrast·scope·change) — 제목·본문 순서·길이를 정한다.
     # 비어 있으면 예전 글(관심 변화형 순서). 검색량 흐름(급상승 리포트 60일 지수, [[날짜, 값]])과 시작일은 미니 그래프용.
     post_type: Optional[str] = None
+    # 2026-12-03 구매 상황 유형(purchase.py: size·gift·scene)과 두 축 — post_type 은 글의 중심(구매 질문이 먼저),
+    # trend_angle 은 트렌드 관점(cause·contrast·scope·change)으로 요약·데이터 절의 말투를 정한다. purpose = 구매 유형 본문 머리 절.
+    trend_angle: Optional[str] = None
+    purpose: Optional[PostSection] = None
     search_series: list[list] = Field(default_factory=list)
     search_onset: Optional[str] = None
     status: Status = "draft"

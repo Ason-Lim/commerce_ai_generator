@@ -400,8 +400,26 @@ _ORDER = {
     "compare": ("sections", "products", "criteria", "data", "recipe"),     # 비교표·차이가 먼저, 변화는 뒤에 짧게
     "choose": ("criteria", "products", "data", "recipe"),                  # 선택지 구분 → 상품 → 변화
     "scope": ("data", "products", "criteria", "recipe"),                   # 확인된 것/안 된 것이 중심 — 짧게
+    # 2026-12-03 구매 상황 유형 — 구매 질문에 답하는 절이 먼저, 트렌드(변화)는 뒤에 짧게
+    "size": ("purpose", "products", "criteria", "data", "recipe"),
+    "gift": ("purpose", "products", "criteria", "data", "recipe"),
+    "scene": ("purpose", "recipe", "products", "criteria", "data"),
 }
 _DEFAULT_ORDER = ("data", "criteria", "products", "recipe")
+# 2026-12-03 관심 변화형인데 제목이 '고르는 법'(글 틀 01·03·05·14·26·32 제목: "처음 고를 때 정할 세 가지" 등)이면
+# 제목이 약속한 기준을 먼저 — 데이터(변화)는 요약 3줄로 이미 나왔으니 뒤에 (파라타 12-03 글: 제목은 기준, 본문은 데이터부터)
+_CHOOSE_TITLE_TEMPLATES = {"01", "03", "05", "14", "26", "32"}
+_CRITERIA_FIRST = ("criteria", "products", "data", "recipe")
+# 기준 목록 끝의 상품명 사실 줄(report.look_for) — 기준이 아니라 번호를 매기지 않는다 ('세 가지'인데 4번까지 보였음)
+_FACT_PREFIX = ("이번에 확인한 상품", "이번 상품의 상품명에 적힌 것")
+
+
+def body_order(post: Post) -> tuple[str, ...]:
+    if post.post_type in _ORDER:
+        return _ORDER[post.post_type]
+    if post.post_type == "change" and post.template in _CHOOSE_TITLE_TEMPLATES:
+        return _CRITERIA_FIRST
+    return _DEFAULT_ORDER
 _NUMS = "①②③④⑤⑥"
 
 
@@ -474,8 +492,10 @@ def _report_body(post: Post, now: datetime) -> list[str]:
 
     def criteria() -> None:
         if post.criteria:
+            rules = [c for c in post.criteria if not c.startswith(_FACT_PREFIX)]
+            facts = [c for c in post.criteria if c.startswith(_FACT_PREFIX)]
             out.append(f"<h2>{next(num)} " + ("필요해지면 볼 기준" if hold else "이번에 볼 기준") + "</h2>"
-                       + _ul(post.criteria, "ol"))
+                       + (_ul(rules, "ol") if rules else "") + "".join(f"<p class=muted>{e(f)}</p>" for f in facts))
         if not hold and post.post_type != "compare":   # 글 틀 절 (양 정하기·받는 날…) — 비교형은 맨 앞에 따로
             sections()
 
@@ -489,6 +509,10 @@ def _report_body(post: Post, now: datetime) -> list[str]:
             out.append(f"<h2>{next(num)} 두 상품 나란히</h2>")
             for h, ls in secs:
                 out.append(f"<h3>{e(h)}</h3>" + _ul(ls))
+
+    def purpose() -> None:   # 2026-12-03 구매 상황 유형의 머리 절 (purchase.py — 상품명·가격·출처 레시피로 확인되는 것만)
+        if post.purpose and post.purpose.items:
+            out.append(f"<h2>{next(num)} {e(post.purpose.heading)}</h2>" + _ul(post.purpose.items))
 
     def products() -> None:
         if not post.products:
@@ -544,8 +568,9 @@ def _report_body(post: Post, now: datetime) -> list[str]:
         out.append(f"<p>{e(templates.HOLD_LINE['site'])}</p>")
         recipe()
     else:
-        blocks = {"data": data, "criteria": criteria, "products": products, "recipe": recipe, "sections": compare_head}
-        for name in _ORDER.get(post.post_type or "", _DEFAULT_ORDER):
+        blocks = {"data": data, "criteria": criteria, "products": products, "recipe": recipe, "sections": compare_head,
+                  "purpose": purpose}
+        for name in body_order(post):
             blocks[name]()
     # 공통 안내 — 접어 둠(사용자 결정 2026-12-01). 광고·AI 기본법 고지는 post_page 맨 위 그대로.
     out.append("<details class=notes><summary>데이터 기준 및 안내</summary>")

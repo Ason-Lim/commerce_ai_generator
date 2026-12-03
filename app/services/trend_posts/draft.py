@@ -162,8 +162,8 @@ def build(item: dict, data_until: str | None, *, products: list[PostProduct] = (
     fmt = format or report.default_format()
     if fmt == report.FORMAT:
         # 2026-12-01 글 유형: 근거에 맞는 것 중 최근 2편과 다른 것 먼저. 상품 비교형이면 글 틀도 06(두 상품 비교)으로.
-        ptype = report.pick_type(report.qualifying_types(item, products, report.events_of(item), report.reading_lines(item)),
-                                 recent_types)
+        ptype = report.pick_type(report.qualifying_types(item, products, report.events_of(item), report.reading_lines(item),
+                                                         recipe), recent_types)
         if ptype == "compare" and chosen.id != "06" and not template:
             chosen = templates.choose(topic, status=item.get("status"), recipe=recipe, override="06", channel="site",
                                       products=[{"title": p.title, "rocket": p.rocket} for p in products])

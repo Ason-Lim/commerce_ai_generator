@@ -71,14 +71,17 @@ def test_markets_check_reports_each_market():
 
     reg = MarketRegistry(adapters=[_Adapter("coupang", error=TimeoutError("slow")), _Adapter("naver", enabled=False),
                                    _Adapter("sample")])
-    rows = {m["code"]: m for m in check("대봉감", registry=reg)["markets"]}
+    rows = {m["code"]: m for m in check("대봉감", registry=reg, extras=())["markets"]}
     assert rows["coupang"]["error"].startswith("TimeoutError") and "count" not in rows["coupang"]
-    assert rows["naver"] == {"code": "naver", "enabled": False, "note": "키 미설정 또는 꺼짐"}
+    assert "naver" not in rows                       # 2026-12-02 네이버 쇼핑 검색 줄은 브랜드커넥트로 대신
     assert rows["sample"]["count"] == 4 and len(rows["sample"]["sample"]) == 3 and rows["sample"]["sample"][0]["mall"] == "X몰"
 
 
-def test_markets_api_needs_query_and_uses_sample_market(admin_client):
+def test_markets_api_needs_query_and_uses_sample_market(admin_client, monkeypatch):
     assert admin_client.get("/admin/api/markets", headers=H).status_code == 422
+    from app.admin.ops import markets_check as mc
+
+    monkeypatch.setattr(mc, "EXTRA_CHECKS", ())                                  # 브랜드커넥트·도매꾹은 따로 확인
     d = admin_client.get("/admin/api/markets", params={"q": "감"}, headers=H).json()
     assert [m["code"] for m in d["markets"] if m["enabled"]] == ["sample"]        # keys are unset in tests
 

@@ -43,7 +43,7 @@ def _surge_item(surge_dir: Path, data_until: str | None, keyword: str) -> dict |
 
 def proposed(post, surge_dir: Path) -> dict:
     """바뀌는 칸만 {칸: 새 값}."""
-    from app.services.trend_posts import report, templates
+    from app.services.trend_posts import purchase, report, templates
     from app.services.trend_posts.draft import frame04_summary
 
     prods = [{"title": p.title, "rocket": p.rocket} for p in post.products]
@@ -54,12 +54,20 @@ def proposed(post, surge_dir: Path) -> dict:
             events = list(post.data_events)                      # 사람이 채운 행사·보도는 그대로
             reading = report.reading_lines(item)
             # 2026-12-01 3·4단계: 글 유형 · 검색량 흐름 · 품목 기준 (유형은 근거에 맞는 첫 번째 — 예전 글은 반복 막기 안 함)
-            ptype = post.post_type or report.pick_type(report.qualifying_types(item, post.products, events, reading))
+            # 2026-12-03: 저장된 유형이 지금 규칙으로 더는 맞지 않으면(예: 같은 상품 1개·6개를 '두 상품 비교') 다시 고른다
+            q = report.qualifying_types(item, post.products, events, reading, post.recipe)
+            ptype = post.post_type if post.post_type in q else report.pick_type(q)
             new["post_type"] = ptype
+            new["trend_angle"] = report.trend_angle(item, events, reading)
+            pur = purchase.section(ptype, post.topic, post.products, post.recipe)
+            new["purpose"] = pur.model_dump(mode="json") if pur else None
+            if ptype != "compare" and post.template == "06":   # 비교가 아니게 되면 글 틀도 기본으로
+                new["template"] = templates.choose(post.topic, status=item.get("status"), recipe=post.recipe,
+                                                   products=prods).id
             new["data_change"] = report.change_lines(item, post.data_until)
             new["data_reading"] = reading
             new["data_unknown"] = report.unknown_lines(item, events, reading)
-            new["summary_lines"] = report.summary_lines(item, post.data_until, events, reading, ptype)
+            new["summary_lines"] = report.summary_lines(item, post.data_until, events, reading, new["trend_angle"])
             new["search_series"] = [[x.get("date"), x.get("value")] for x in (item.get("series") or [])
                                     if isinstance(x, dict)][-60:]
             new["search_onset"] = item.get("onset")

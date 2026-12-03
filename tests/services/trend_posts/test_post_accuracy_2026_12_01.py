@@ -10,6 +10,9 @@ PARATHA = [{"title": "새마원 냉동 정통 인도빵 파라타 400g 패스트
            {"title": "[로켓프레시] 랜시 파라타 PLAIN (냉동)", "rocket": True},
            {"title": "새마원 냉동 정통 인도빵 파라타 400g 패스트리 페스츄리 난 전병 피자 또띠아", "rocket": False},
            {"title": "파라타 (냉동)", "rocket": False}]
+# 2026-12-02 사용자: PARATHA 의 1·3번은 새마원 같은 상품(1개·6개) — 상품 비교가 아님. 비교는 다른 회사 상품끼리.
+PARATHA_TWO_MAKERS = [{"title": "새마원 냉동 정통 인도빵 파라타 400g, 6개", "rocket": False},
+                      {"title": "랜시 파라타 PLAIN 냉동 1.2kg", "rocket": True}]
 
 
 # ── 1단계: 중량·수량 ─────────────────────────────────────
@@ -67,12 +70,14 @@ def test_guess_is_softened(text, out):
 
 # ── 2단계: 제목·본문 일치 ─────────────────────────────────
 def test_compare_only_with_real_difference_and_names_the_two():
-    got = templates.compare_pair(PARATHA)
-    assert got and got[:2] == (0, 2) and "구성" in got[2]            # 6개 묶음 vs 단품 — 중량이 있는 두 상품
-    secs = templates.sections("06", "파라타빵", "general", PARATHA, None, "site")
+    assert templates.compare_pair(PARATHA) is None                       # 같은 상품의 1개·6개는 비교가 아님
+    assert templates.sections("06", "파라타빵", "general", PARATHA, None, "site") == []
+    got = templates.compare_pair(PARATHA_TWO_MAKERS)
+    assert got and got[:2] == (0, 1) and got[2] == ["구성", "배송"]
+    secs = templates.sections("06", "파라타빵", "general", PARATHA_TWO_MAKERS, None, "site")
     (head, lines), = secs
-    assert "400g × 6개 (총 2.4kg)" in lines[0] and "— 400g (상품명 표기)" in lines[1]
-    assert any(x.startswith("차이: 구성이 달라요 — 총 2.4kg · 400g") for x in lines)
+    assert "400g × 6개 (총 2.4kg)" in lines[0] and "— 1.2kg (상품명 표기) · 로켓배송 표시" in lines[1]
+    assert any(x.startswith("차이: 구성이 달라요 — 총 2.4kg · 1.2kg") for x in lines)
     same = [{"title": "꿀 500g", "rocket": False}, {"title": "꿀 500g 선물용", "rocket": False}]
     assert templates.compare_pair(same) is None                          # 다른 점이 없으면 '비교' 아님
     assert templates.compare_pair([{"title": "파라타 (냉동)"}, {"title": "랜시 파라타"}]) is None
@@ -88,7 +93,7 @@ def test_report_post_body_shows_the_template_section():
 
     now = datetime(2026, 12, 1, tzinfo=timezone.utc)
     prods = [PostProduct(title=p["title"], url="https://link.coupang.com/a/x", platform="쿠팡", link_type="affiliate",
-                         rocket=p["rocket"]) for p in PARATHA]
+                         rocket=p["rocket"]) for p in PARATHA_TWO_MAKERS]
     # 12-01 전에 만든 보고서형 글(절 저장 안 됨, 제목은 06) — 보여 줄 때 지금 상품으로 절을 만든다
     post = Post(id="2026-11-30-파라타빵", topic="파라타빵", title="[광고] 요즘 많이 찾는 파라타빵, 두 상품 나란히 비교",
                 format="report", template="06", products=prods, summary_lines=["a"], data_change=["b"], data_unknown=["c"],
@@ -96,6 +101,9 @@ def test_report_post_body_shows_the_template_section():
                 created_at="2026-11-30T00:00:00+00:00", updated_at="2026-11-30T00:00:00+00:00")
     page = render.post_page(post, now)
     assert "두 상품의 차이" in page and "차이: 구성이 달라요" in page and "400g × 6개 (총 2.4kg)" in page
+    same = post.model_copy(update={"products": [PostProduct(title=p["title"], url="https://link.coupang.com/a/x", platform="쿠팡",
+                                                            link_type="affiliate", rocket=p["rocket"]) for p in PARATHA]})
+    assert "두 상품의 차이" not in render.post_page(same, now)          # 같은 상품 구성뿐이면 비교 칸 없음
 
 
 def test_frame04_summary_promises_only_what_is_there():
@@ -164,7 +172,7 @@ def test_body_order_by_type_and_notes_folded():
                 approved_at="2026-12-01T00:00:00+00:00", created_at="2026-11-30T00:00:00+00:00",
                 updated_at="2026-11-30T00:00:00+00:00", summary_lines=["a"], data_change=["변화 줄"], criteria=["기준 줄"],
                 data_unknown=[report.NO_CAUSE, report.UNKNOWN_EVENTS, report.UNKNOWN_SALES])
-    compare = Post(**base, post_type="compare", template="06", products=_prods(PARATHA))
+    compare = Post(**base, post_type="compare", template="06", products=_prods(PARATHA_TWO_MAKERS))
     html = render.post_page(compare, now)
     order = [html.index(m) for m in ("① 두 상품 나란히", "② 상품", "③ 이번에 볼 기준", "④ 데이터로 본 변화", "<details class=notes>")]
     assert order == sorted(order)
@@ -201,5 +209,8 @@ def test_different_kinds_are_choices_not_a_comparison():
     item = {"keyword": "피터씨마켓", "status": "surging", "blog": {"status": "ok", "last7": 40}}
     q = report.qualifying_types(item, _prods(rows), [], ["추정"])
     assert "compare" not in q and q[0] == "choose"
+    item = {"keyword": "맥된장", "blog": {"status": "ok", "last7": 8}}
     same = [{"title": "양산 길된장, 1kg, 1개", "rocket": False}, {"title": "양산 길된장, 2kg, 1개", "rocket": False}]
-    assert report.qualifying_types({"keyword": "맥된장", "blog": {"status": "ok", "last7": 8}}, _prods(same), [], ["추정"])[0] == "compare"
+    assert "compare" not in report.qualifying_types(item, _prods(same), [], ["추정"])   # 2026-12-02 같은 상품 1kg·2kg
+    two = [{"title": "양산 길된장, 1kg, 1개", "rocket": False}, {"title": "맥된장 재래식 집된장, 2kg", "rocket": False}]
+    assert report.qualifying_types(item, _prods(two), [], ["추정"])[0] == "compare"        # 다른 회사 된장끼리는 비교

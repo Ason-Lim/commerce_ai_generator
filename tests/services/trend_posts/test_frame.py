@@ -147,7 +147,8 @@ def test_default_template_per_topic():
     from app.services.trend_posts import templates as T
     from app.services.trend_posts.model import PostRecipe
 
-    two = [{"title": "상품 1kg", "rocket": True}, {"title": "상품 2kg", "rocket": False}]
+    # 2026-12-03: 같은 상품의 1kg·2kg 은 상품 비교가 아님 — 다른 회사 상품 두 개로
+    two = [{"title": "가나 상품 1kg", "rocket": True}, {"title": "다라 상품 2kg", "rocket": False}]
     rec = PostRecipe(name="굴국밥", source_label="농식품정보누리(EPIS)", ingredients=["굴", "밥", "무"])
     pick = lambda k, **kw: T.choose(k, products=kw.pop("products", two), **kw).id   # noqa: E731
     assert pick("절임배추") == "05" and pick("설선물세트") == "14" and pick("떡국떡") == "28"
@@ -188,7 +189,7 @@ def test_site_post_carries_template_sections(tmp_path):
 
 def test_template_titles_differ_by_template_and_channel():
     from app.services.trend_posts import templates as T
-    two = [{"title": "절임배추 10kg", "rocket": True}, {"title": "절임배추 20kg", "rocket": False}]
+    two = [{"title": "해남 절임배추 10kg", "rocket": True}, {"title": "괴산 절임배추 20kg", "rocket": False}]   # 다른 상품 두 개
     site = {T.choose("절임배추", products=two, override=t).title for t in ("01", "03", "05", "06")}
     blog = {T.choose("절임배추", products=two, override=t, channel="blog").title for t in ("01", "03", "05", "06")}
     assert len(site) == 4 and len(blog) == 4 and not site & blog
