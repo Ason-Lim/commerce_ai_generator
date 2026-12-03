@@ -254,3 +254,17 @@ def test_summary_drops_outlier_and_lookup_says_why(cache, monkeypatch):
     assert "참가격" not in md  # 100g 2,600원 = 1kg 26,000원, 도매 1kg 1,000원의 26배
     g = lookup.chamga_groups("갈치", dt.date(2026, 12, 3))["groups"][0]
     assert g["kg"] == 0.1
+
+
+def test_price_screens_share_one_lookup():
+    """2026-12-03 병합: 가격 전망 상세·키워드 상세가 시세 조회 칸(mountPriceLookup)을 같이 쓰고, 메뉴에 시세 조회가 있다."""
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[2] / "app" / "admin" / "web"
+    trends = (web / "trends.html").read_text(encoding="utf-8")
+    assert 'mountPriceLookup($("#pf-lookup")' in trends and "priceSpark" not in trends
+    assert 'mountPriceLookup($("#price-out")' in (web / "trend_keyword.html").read_text(encoding="utf-8")
+    js = (web / "trends_common.js").read_text(encoding="utf-8")
+    assert "공공 시세</a> 칸에서 봐요" in js and "이 기간 ${esc(f[0])}" not in js
+    for page in ("trends.html", "trend_keyword.html", "trend_compare.html"):
+        assert 'href="/admin/trends/prices#plookup"' in (web / page).read_text(encoding="utf-8"), page

@@ -236,7 +236,7 @@
     <div class="kpis" id="pf-kpis"></div>
     <div class="scroll"><table><thead><tr><th>품목</th><th>군</th><th>판정</th><th>최근 시세</th><th>52주 위치</th><th>1개월 / 1년 대비</th><th>4주 전망(전년)</th><th>켜진 동인</th><th>직구</th></tr></thead>
     <tbody id="pf-rows"><tr><td colspan="9" class="note">불러오는 중…</td></tr></tbody></table></div>
-    <div id="pf-detail"><p class="note">위 표에서 품목을 고르면 1년 시세·행사 상대일 곡선·이유·동인·상품 비교가 나와요.</p></div>
+    <div id="pf-detail"><p class="note">위 표에서 품목을 고르면 판정 이유·행사 상대일 곡선·동인·상품 비교와 공공 시세(소매·도매·참가격)가 나와요.</p></div>
   </section>
 
 </main>
@@ -761,11 +761,6 @@ $("#ev-go").onclick=()=>loadEvent(false); $("#ev-cp").onclick=()=>loadEvent(true
 const VD={"지금":"p-ok","기다리기":"p-hold","분할":"p-hold","보류":"p-off"};
 const won=v=>v==null?"—":Math.round(v).toLocaleString("ko-KR")+"원";
 const pctTxt=v=>v==null?"—":(v>0?"+":"")+v+"%";
-function priceSpark(series,w=260,h=36){ // [[date,price]] → 선. 값이 없으면 빈칸
-  const vals=series.map(s=>s[1]).filter(v=>typeof v==="number"); if(!vals.length) return '<span class="note">자료 없음</span>';
-  const lo=Math.min(...vals),hi=Math.max(...vals),n=series.length,x=i=>2+i*(w-4)/Math.max(n-1,1),y=v=>hi===lo?h/2:2+(hi-v)*(h-4)/(hi-lo);
-  let p="",open=false; series.forEach(([d,v],i)=>{if(typeof v==="number"){p+=(open?" L":" M")+`${x(i).toFixed(1)},${y(v).toFixed(1)}`;open=true}else open=false});
-  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="시세 곡선"><path d="${p.trim()}" fill="none" stroke="#1d5fa8" stroke-width="1.5"/></svg><small class="note">${won(lo)}~${won(hi)}</small>`}
 function relPriceSpark(points,w=260,h=36){ // [[rel,price,ratio]] — 비율(기준 구간=1.0) 선, 상대일 0 에 빨간 점선
   const rs=points.map(p=>p[2]).filter(v=>typeof v==="number"); if(!rs.length) return '<span class="note">기준 구간 자료 부족 (가격만 ' +points.length+'점)</span>';
   const lo=Math.min(1,...rs),hi=Math.max(1,...rs),ks=points.map(p=>p[0]),k0=Math.min(...ks),k1=Math.max(...ks),x=k=>2+(k-k0)*(w-4)/Math.max(k1-k0,1),y=v=>hi===lo?h/2:2+(hi-v)*(h-4)/(hi-lo);
@@ -806,12 +801,14 @@ async function loadPrice(item,withCoupang,withUcp){
     const cmp=d.compare&&(d.compare.domestic_best||d.compare.overseas_best)?`<p><b>100g당 비교</b> 국내 최저 ${d.compare.domestic_best?won(d.compare.domestic_best.per100g):"—"} · 직구 최저 ${d.compare.overseas_best?won(d.compare.overseas_best.per100g):"—"}${d.compare.diff_pct!=null?` → 직구가 ${pctTxt(d.compare.diff_pct)} (${esc(d.compare.cheaper)} 쪽이 싸요)`:""} <small class="note">${esc(d.compare.note)}</small></p>`:"";
     box.innerHTML=`<h3>${esc(d.item)} <span class="pill ${VD[t.verdict]||"p-off"}">${esc(t.verdict)}</span> <small class="note">${esc(d.group||"")} · 기준일 ${esc(d.as_of)} · ${esc(d.source||"")}</small></h3>
       <ul>${t.reasons.map(r=>`<li>${esc(r)}</li>`).join("")}</ul>
-      ${d.kamis?`<p><b>공공 시세</b> KAMIS ${esc(d.kamis.item)}${d.kamis.kind?" / "+esc(d.kamis.kind):""} · 관측 ${d.kamis.n}일 (${esc(d.kamis.first||"—")}~${esc(d.kamis.last||"—")})</p><div>${priceSpark(d.series_1y||[])}</div>`:`<p class="note">${esc(d.note||"")}</p>`}
+      ${d.kamis?`<p><small class="note">판정 근거: KAMIS ${esc(d.kamis.item)}${d.kamis.kind?" / "+esc(d.kamis.kind):""} 소매 · 관측 ${d.kamis.n}일 (${esc(d.kamis.first||"—")}~${esc(d.kamis.last||"—")})</small></p>`:`<p class="note">${esc(d.note||"")}</p>`}
       ${olRows?`<table><thead><tr><th>지평</th><th>중앙값</th><th>해별(전년 같은 날짜 → 그 뒤)</th><th>방향 일치</th></tr></thead><tbody>${olRows}</tbody></table>`:""}
       ${curves?`<p><b>${esc(d.curves.event)} 상대일 곡선</b> <small class="note">−42…+28일, 기준 구간(−42…−29) 중앙값 = 1.0, 해마다 한 줄</small></p>${curves}`:""}
       <p><b>동인(가설)</b></p>${drv?`<ul>${drv}</ul>`:'<p class="note">연결된 동인 없음</p>'}
       <div class="row"><button class="btn" id="pf-cp">국내 상품(쿠팡) 가격</button>${d.overseas==="quote"?'<button class="btn" id="pf-ucp">해외 직구 견적(UCP)</button>':`<span class="note">직구: ${esc(d.overseas_note||"대상 아님")}</span>`}</div>
-      ${dom?`<p><b>국내 상품</b></p>${dom}`:""}${ovs?`<p><b>해외 직구 견적</b></p>${ovs}`:""}${cmp}`;
+      ${dom?`<p><b>국내 상품</b></p>${dom}`:""}${ovs?`<p><b>해외 직구 견적</b></p>${ovs}`:""}${cmp}
+      <h3 style="margin-top:18px">공공 시세 <small class="note" style="font-weight:400">KAMIS 소매·도매 · 참가격 · 수산물 — 위 '시세 조회'와 같은 칸</small></h3><div id="pf-lookup"></div>`;
+    mountPriceLookup($("#pf-lookup"),d.item,0,$("#pf-asof").value||"");
     const cpb=$("#pf-cp"); if(cpb) cpb.onclick=()=>loadPrice(item,true,false); const ub=$("#pf-ucp"); if(ub) ub.onclick=()=>loadPrice(item,true,true);
   }catch(e){box.innerHTML=`<div class="err">${esc(e.message)}</div>`}}
 $("#pf-go").onclick=loadPrices;
