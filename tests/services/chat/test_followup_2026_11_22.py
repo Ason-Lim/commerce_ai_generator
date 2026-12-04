@@ -107,7 +107,8 @@ def chips(res):
 def test_shopping_answer_offers_followup_chips(sqlite_db):
     svc, _ = chat(sqlite_db, {"올리브유": OLIVE})
     res = svc.handle(None, message="올리브유")
-    assert "가격 낮은 순으로" in chips(res) and "더 찾아보기" in chips(res)   # 바꿔 쓸 말 '올리브오일'이 남음
+    # 바꿔 쓸 말 '올리브오일'이 남음 · 2026-12-04: 버튼 이름에 품목을 넣음 ('더 찾아보기' → '올리브유 상품 더 보기')
+    assert "가격 낮은 순으로" in chips(res) and "올리브유 상품 더 보기" in chips(res)
 
 
 def test_sort_view_uses_shown_candidates_without_new_search(sqlite_db):

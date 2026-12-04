@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Brand } from "./Brand";
-import { ArrowRight, TrendingUp } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronUp, SendHorizontal, TrendingUp } from "lucide-react";
 import { MobileTabBar, MOBILE_TAB_H, ShelfLink, SiteFooter, SiteNav } from "./SiteNav";
 import { fetchTrends, type TrendItem, type TrendView } from "../api/client";
 
@@ -10,6 +10,9 @@ import { fetchTrends, type TrendItem, type TrendView } from "../api/client";
  * '추천 상품 보기'는 대화 화면으로 돌아가 그 상품을 물어본다 (상품 검색은 고객이 누를 때만).
  */
 export const PENDING_ASK = "ai-food-pending-ask";
+/** 2026-12-04 사용자 요청: 처음 6개, '펼치기'를 누르면 10개 더 (최대 16개). */
+export const FIRST_SHOWN = 6;
+export const MORE_SHOWN = 10;
 
 function Spark({ values }: { values: number[] }) {
   const w = 120, h = 36, max = Math.max(...values, 1);
@@ -49,7 +52,18 @@ function Card({ it }: { it: TrendItem }) {
         {it.clues.map((c) => <span key={c} className="tag bg-chip text-ink2">블로그 단서: {c}</span>)}
       </div>
       {it.cause && <p className="text-sm leading-relaxed text-ink2"><b className="font-semibold text-ink">계기(추정)</b> {it.cause}</p>}
-      {/* 2026-11-20: 카드의 '트렌드 글 읽기'는 뺐다 — 트렌드 글은 '트렌드 글' 메뉴에서 본다. */}
+      {/* 2026-11-20: 카드의 '트렌드 글 읽기'는 뺐다. 2026-12-04: 관리자가 승인한 연결만 — 답이 있는 곳(글·상품 묶음)으로 바로 */}
+      {it.link && (
+        <a href={it.link.href}
+          className="flex items-center gap-3 rounded-xl border border-accent/30 bg-accentSoft px-3.5 py-2.5 text-left transition hover:border-accent">
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-semibold text-accent">{it.link.relation === "products" ? "관련 상품 보기" : "관련 글"}</span>
+            <span className="block truncate text-sm font-semibold text-ink">{it.link.title}</span>
+            {it.link.reason && <span className="block text-xs text-ink2">{it.link.reason}</span>}
+          </span>
+          <ArrowRight size={16} className="shrink-0 text-accent" aria-hidden />
+        </a>
+      )}
       <div>
         <button type="button" onClick={ask}
           className="flex w-full items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 py-2.5 text-sm font-semibold transition hover:border-ink3">
@@ -65,9 +79,33 @@ function askInChat(text: string) {
   window.location.hash = "";
 }
 
+/** 2026-12-04 사용자: 지금 뜨는 식품에서도 바로 물어보기 — 보내면 대화 화면으로 가서 그 질문에 답하고, 이어서 계속 묻는다. */
+function AskBar() {
+  const [q, setQ] = useState("");
+  const send = (e: React.FormEvent) => {
+    e.preventDefault();
+    const text = q.trim();
+    if (text) askInChat(text);
+  };
+  return (
+    <form onSubmit={send} className="sticky z-10 mt-6 sm:!bottom-4" style={{ bottom: MOBILE_TAB_H + 8 }}>
+      <div className="flex items-center gap-2 rounded-full border border-line bg-surface py-1.5 pl-4 pr-1.5 shadow-sm focus-within:border-accent">
+        <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={200} aria-label="식품·레시피 질문"
+          placeholder="뜨는 식품이 궁금하면 물어보세요 (예: 방어 추천해줘, 방어 손질법)"
+          className="min-w-0 flex-1 bg-transparent py-1.5 text-[15px] outline-none placeholder:text-stone-400" />
+        <button type="submit" disabled={!q.trim()} aria-label="물어보기"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white transition disabled:opacity-40">
+          <SendHorizontal size={16} aria-hidden />
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function TrendsPage() {
   const [view, setView] = useState<TrendView | null>(null);
   const [error, setError] = useState("");
+  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     const ctrl = new AbortController();
     fetchTrends(ctrl.signal).then(setView).catch((e) => { if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : "오류"); });
@@ -99,7 +137,20 @@ export function TrendsPage() {
             {view.status === "empty" ? "아직 오늘의 리포트가 없어요." : "지금은 평소보다 크게 늘어난 식품이 없어요."}
           </p>
         )}
-        {view && view.items.length > 0 && <ul className="mt-6 grid gap-4">{view.items.map((it) => <Card key={it.keyword} it={it} />)}</ul>}
+        {view && view.items.length > 0 && (
+          <ul id="hot-list" className="mt-6 grid gap-4">
+            {view.items.slice(0, expanded ? FIRST_SHOWN + MORE_SHOWN : FIRST_SHOWN).map((it) => <Card key={it.keyword} it={it} />)}
+          </ul>
+        )}
+        {view && view.items.length > FIRST_SHOWN && (
+          <button type="button" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded} aria-controls="hot-list"
+            className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 py-3 text-sm font-semibold transition hover:border-ink3">
+            {expanded
+              ? <>접기 <ChevronUp size={16} aria-hidden /></>
+              : <>펼치기 · {Math.min(view.items.length - FIRST_SHOWN, MORE_SHOWN)}개 더 보기 <ChevronDown size={16} aria-hidden /></>}
+          </button>
+        )}
+        {view && <AskBar />}
         <p className="mt-8 text-[13px] leading-6 text-stone-500">
           검색량은 네이버 데이터랩 검색어 트렌드(상대 지수)로 계산했어요. 검색이 늘어난 원인은 확인된 사실이 아니라 블로그 제목에서 찾은 단서와 AI 추정이에요.
         </p>

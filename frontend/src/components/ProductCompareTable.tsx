@@ -30,7 +30,7 @@ export function ProductCompareTable({ block }: { block: ProductCompareBlock }) {
       )}
       <MobileCards rows={rows} sid={sessionId} hasNeed={hasNeed} hasPrep={hasPrep} bestTotal={best_total} bestPer={best_per100g} />
       <div className="hidden overflow-x-auto rounded-2xl border border-line md:block">
-        <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+        <table className="w-full min-w-[700px] border-collapse text-left text-sm">
           <caption className="sr-only">{title}</caption>
           <thead className="bg-chip text-xs text-ink3">
             <tr>
@@ -67,15 +67,24 @@ function Row({ r, sid, hasNeed, hasPrep, bestTotal, bestPer }: {
   const name = cleanTitle(r.title);
   return (
     <tr className="border-t border-line align-top">
-      <th scope="row" className="max-w-[240px] px-3 py-2.5 font-normal">
-        {r.affiliate && <div className="mb-0.5 text-[11px] text-ink3">제휴 링크 · 수수료 제공</div>}
-        {href ? (
-          <a href={href} target="_blank" rel={r.affiliate ? "sponsored noopener" : "noopener"}
-            onClick={() => logDirectClick({ direct: r.direct, url: r.url, rank: r.rank ?? 0 }, sid)}
-            className="line-clamp-2 font-semibold leading-snug text-ink hover:underline">{name}</a>
-        ) : <span className="line-clamp-2 font-semibold leading-snug">{name}</span>}
-        {r.mall && <div className="mt-0.5 text-xs text-ink3">{r.mall}</div>}
-        {r.variety_mix && <div className="mt-1"><VarietyMixTag mix={r.variety_mix} /></div>}
+      <th scope="row" className="max-w-[300px] px-3 py-2.5 font-normal">
+        {/* 2026-12-04 사용자: 표에도 상품 사진 — 사진 옆에 상품명이 한 덩어리로 */}
+        <div className="flex items-start gap-2.5">
+          {r.image
+            ? <img src={r.image} alt="" loading="lazy" referrerPolicy="no-referrer"
+                className="h-12 w-12 shrink-0 rounded-lg border border-line bg-white object-cover" />
+            : <span className="h-12 w-12 shrink-0 rounded-lg bg-chip" aria-hidden />}
+          <div className="min-w-0">
+            {r.affiliate && <div className="mb-0.5 text-[11px] text-ink3">제휴 링크 · 수수료 제공</div>}
+            {href ? (
+              <a href={href} target="_blank" rel={r.affiliate ? "sponsored noopener" : "noopener"}
+                onClick={() => logDirectClick({ direct: r.direct, url: r.url, rank: r.rank ?? 0 }, sid)}
+                className="line-clamp-2 font-semibold leading-snug text-ink hover:underline">{name}</a>
+            ) : <span className="line-clamp-2 font-semibold leading-snug">{name}</span>}
+            {r.mall && <div className="mt-0.5 text-xs text-ink3">{r.mall}</div>}
+            {r.variety_mix && <div className="mt-1"><VarietyMixTag mix={r.variety_mix} /></div>}
+          </div>
+        </div>
       </th>
       <td className="whitespace-nowrap px-3 py-2.5">
         <span className={cx("font-bold", bestTotal && "text-accent")}>{won(r.total)}</span>

@@ -33,11 +33,17 @@ class Item:
     note: str = ""
     must: str = ""             # 상품명에 있어야 하는 말(정규식, 대소문자 무시) — 엉뚱한 상품 거르기 (2026-11-27)
     allow: str = ""            # 가공식품 재료로 흔한 검역 낱말(butter·milk·honey…)은 이 품목에서 걸러 내지 않음 (2026-11-27)
+    # 2026-12-04 사용자: 품질을 확인한 브랜드를 먼저 — (Shopify 검색어, 상품명에 있어야 하는 말(정규식), 화면 이름)
+    featured: tuple[tuple[str, str, str], ...] = ()
 
 
 ITEMS: tuple[Item, ...] = (
     # ── ok: 일반 가공식품
-    Item("olive_oil", "올리브유", ("올리브유", "올리브 오일", "올리브오일", "엑스트라버진", "엑스트라 버진"), "extra virgin olive oil", "ok"),
+    # featured: 매장(OLIVE TABLE)에서 본 브랜드 — 국제 대회 수상 이력 확인 (claude/olivetable_partner_2026-12-04.md)
+    Item("olive_oil", "올리브유", ("올리브유", "올리브 오일", "올리브오일", "엑스트라버진", "엑스트라 버진"), "extra virgin olive oil", "ok",
+         featured=(("Oro Bailen", r"oro\s*bail[eé]n", "오로 바일렌"),
+                   ("Oro del Desierto", r"oro\s*del\s*desierto", "오로 델 데시에르토"),
+                   ("Giusti olive oil", r"giusti.*(?:olive|oliva|olio)|(?:olive|oliva|olio).*giusti", "주세페 주스티"))),
     Item("olives", "올리브 절임", ("올리브 절임", "올리브절임", "블랙 올리브", "블랙올리브", "그린 올리브", "그린올리브", "칼라마타",
                                  "올리브 병조림", "올리브"),
          "kalamata olives jar", "ok", "병·캔으로 가공한 제품만 찾았어요. 생올리브는 들여올 수 없어요."),

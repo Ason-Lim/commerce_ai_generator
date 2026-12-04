@@ -27,7 +27,6 @@ import datetime as dt
 import glob
 import json
 import logging
-import math
 import os
 import re
 import statistics
@@ -374,7 +373,10 @@ CAUSE_PROMPT = """너는 블로그 '제목' 목록만 보고 검색량이 늘어
 - kind 는 제목 근거와 맞는 것 하나. 맞는 것이 없으면 불명."""
 
 # shown to customers only when none of these appear (prices change; health/safety claims from titles are unverified)
-NOT_PUBLIC_RE = re.compile(r"\d[\d,]*\s*원|%|암|질병|질환|효능|효과|예방|치료|바이러스|식중독|세균|검출|리콜|사고|위험|사망")
+# 2026-12-04 사용자: 건강기능식품도 추천 — 고객 화면에는 상품 정보만, 효능 문구는 쓰지 않는다 (숙면·면역·피로 등 추가)
+NOT_PUBLIC_RE = re.compile(r"\d[\d,]*\s*원|%|암|질병|질환|효능|효과|예방|치료|바이러스|식중독|세균|검출|리콜|사고|위험|사망"
+                           r"|숙면|불면|수면\s*(?:개선|도움|유도|질)|잠\s*(?:이\s*)?잘\s*[오와온올]|면역|피로\s*(?:회복|개선)|스트레스\s*(?:해소|완화)"
+                           r"|다이어트|체중|혈당|혈압|콜레스테롤|항산화|해독|디톡스|에\s*좋(?:은|다|아)")
 
 
 def ai_cause(keyword: str, blog: dict, ask: Callable[[str], dict] | None) -> dict | None:
@@ -493,6 +495,37 @@ def history_dates(env=None) -> list[str]:
     return [p.stem[6:] for p in sorted(report_dir(env).glob("surge_????-??-??.json"))]
 
 
+def range_view(start: str, end: str, env=None, max_days: int = 92) -> dict:
+    """2026-12-04 사용자: 급상승 목록을 기간으로 — 그 기간 리포트들(목록)에 든 키워드를 모아 처음 든 날·든 날 수·최고 배수·마지막 상태.
+    파일만 읽는다(외부 호출 없음). 기간은 최대 max_days 일."""
+    from datetime import date as _d
+
+    a, b = _d.fromisoformat(start), _d.fromisoformat(end)
+    if a > b:
+        a, b = b, a
+    if (b - a).days > max_days:
+        raise ValueError(f"기간은 {max_days}일까지 볼 수 있어요.")
+    dates = [x for x in history_dates(env) if a.isoformat() <= x <= b.isoformat()]
+    acc: dict[str, dict] = {}
+    for day in dates:
+        rep = load(day, env) or {}
+        for it in rep.get("items") or []:
+            kw = it.get("keyword")
+            if not kw:   # 목록에 실린 그대로 (급상승·상승·신규)
+                continue
+            r = it.get("ratio_recent")
+            row = acc.setdefault(kw, {"keyword": kw, "first": day, "last": day, "days": 0, "peak": None, "peak_day": None,
+                                      "status": it.get("status"), "ratio": r, "onset": it.get("onset"),
+                                      "rank": ((it.get("rank_trend") or {}).get("last") or {}).get("rank")})
+            row["days"] += 1
+            row.update(last=day, status=it.get("status"), ratio=r,
+                       rank=((it.get("rank_trend") or {}).get("last") or {}).get("rank") or row["rank"])
+            if r is not None and (row["peak"] is None or r > row["peak"]):
+                row["peak"], row["peak_day"] = r, day
+    rows = sorted(acc.values(), key=lambda x: (-x["days"], -(x["peak"] or 0)))
+    return {"start": a.isoformat(), "end": b.isoformat(), "dates": dates, "items": rows}
+
+
 # ── customer view (short, no internal details) ───────────────────────────────
 def _public_youtube(yt: dict | None) -> dict | None:
     if not yt or yt.get("status") != "ok":
@@ -522,7 +555,7 @@ def youtube_from_env(source: dict):
 
     return search
 
-def public_view(report: dict | None, limit: int = 8) -> dict:
+def public_view(report: dict | None, limit: int = 20) -> dict:   # 12-04 사용자: 적어도 15~20개 (전 8개)
     if not report:
         return {"status": "empty", "items": []}
     out = []

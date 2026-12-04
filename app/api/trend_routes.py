@@ -197,8 +197,9 @@ def robots():
 
 
 @router.get("/trends")
-def trends_index(posts: Posts):
-    return _html(render.index_page(posts.published()))
+def trends_index(posts: Posts, tag: str | None = Query(None, max_length=20, pattern=r"^[0-9A-Za-z가-힣]+$")):
+    """글 목록 · 2026-12-04 ?tag= 해시태그별 목록."""
+    return _html(render.index_page(posts.published(), tag))
 
 
 @router.get("/trends/img/{name}")

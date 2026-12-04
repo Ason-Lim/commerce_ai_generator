@@ -4,6 +4,7 @@
 가격은 판매처 통화 그대로 + 관세청 과세환율로 바꾼 원화·달러(면세 한도 비교) — 출처·기준일 함께."""
 from __future__ import annotations
 
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
@@ -118,10 +119,24 @@ def search_item(key: str, *, limit: int = 6, http=None, ref: dict | None = None,
         return {**base, "ok": True, "error": None, "products": [], "fx": None, "checked_at": int(time.time())}
     http = http or catalog.requests
     q = items.query_for(it, term)              # 2026-11-27 '버터 쿠키' → 'butter cookies'
-    res = catalog.search(q, limit=limit + 4, http=http)
-    rate = _fx() if res.ok else None
-    products = [_card(o, it.status, rate) for o in res.offers
-                if rules.keep(o.title, item_status="ok", allow=it.allow) and items.relevant(it, o.title)][:limit] if res.ok else []
+    featured = it.featured if q == it.query else ()   # 꾸밈말('스페인 올리브유'→'spanish …')이 붙으면 브랜드 칸은 생략
+    with ThreadPoolExecutor(max_workers=1 + len(featured)) as pool:   # 브랜드 검색은 같이 (저장 없음 — 응답 뒤 버림)
+        main = pool.submit(catalog.search, q, limit=limit + 4, http=http)
+        picks = [(label, must, pool.submit(catalog.search, fq, limit=6, http=http)) for fq, must, label in featured]
+        res = main.result()
+        brand_res = [(label, must, f.result()) for label, must, f in picks]
+    rate = _fx() if (res.ok or any(r.ok for *_x, r in brand_res)) else None
+    products = []
+    for label, must, r in brand_res:            # 2026-12-04: 품질 확인 브랜드 먼저, 브랜드마다 2개까지
+        if not r.ok:
+            continue
+        hits = [o for o in r.offers if re.search(must, o.title or "", re.I)
+                and rules.keep(o.title, item_status="ok", allow=it.allow) and items.relevant(it, o.title)][:2]
+        products += [dict(_card(o, it.status, rate), featured=label) for o in hits]
+    seen = {p["url"] for p in products}
+    general = [_card(o, it.status, rate) for o in res.offers if o.url not in seen
+               and rules.keep(o.title, item_status="ok", allow=it.allow) and items.relevant(it, o.title)] if res.ok else []
+    products = (products + general)[:max(limit, len(products)) + 3] if products else general[:limit]
     usd_rate = (rate or {}).get("rate")
     for p in products:
         krw = _krw(p.get("price"), p.get("currency"), rate)
@@ -135,7 +150,8 @@ def search_item(key: str, *, limit: int = 6, http=None, ref: dict | None = None,
     if ref and savings.estimate_enabled():
         compare = {"ref": ref, "best": best,
                    "basis": savings.BASIS.format(n=ref["n"], unit="100g" if ref["unit"] == "g" else "100ml")}
-    return {**base, "ok": res.ok, "error": res.error, "products": products, "fx": _public_fx(rate), "compare": compare,
+    ok = res.ok or bool(products)
+    return {**base, "ok": ok, "error": None if ok else res.error, "products": products, "fx": _public_fx(rate), "compare": compare,
             "checked_at": int(time.time())}
 
 

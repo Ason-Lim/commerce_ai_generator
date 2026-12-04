@@ -112,6 +112,8 @@ export interface TrendItem {
   keyword: string; status: "surging" | "new"; times: number | null; onset: string | null; rank: number | null;
   spark: number[]; cross: { n: number; of: number; parts: Record<string, boolean> }; clues: string[];
   cause: string | null; ask: string;
+  /** 2026-12-04 승인된 연결 — 이 키워드에 답하는 트렌드 글(또는 글 안 상품 묶음) */
+  link?: { title: string; reason: string; href: string; relation: "guide" | "products" } | null;
   youtube?: { recent: number; previous: number | null; saturated: boolean; rising: boolean | null; window_days: number;
               recent_more?: boolean; previous_more?: boolean } | null;
 }
@@ -259,6 +261,8 @@ export type DirectProduct = {
   /** 직구 추정이 국내 후보 중간값보다 15% 이상 쌀 때만 (2026-11-27) */
   saving?: DirectSaving | null;
   variant_id?: string | null; option?: string | null;
+  /** 품질을 확인한 브랜드(국제 대회 수상 이력) — 먼저 보여 준다 (2026-12-04, 예: '오로 바일렌') */
+  featured?: string | null;
   /** 국내·직구 함께 비교용 도착 추정 (양을 읽었을 때만) */
   landed?: DirectLanded | null;
   /** 판매가만으로 본 양·100g(ml)당 — 배송비·관부가세 미포함 (GPT 검토 11-27) */

@@ -59,8 +59,10 @@ def test_buying_sentences_keep_the_normal_path(sqlite_db, tmp_path):
     without = chat(sqlite_db, []).handle(None, "대방어 추천해줘")
     assert with_posts["stage"] == without["stage"] != "trend_qa"
     assert NO_POST not in str(with_posts["blocks"])
-    strip = lambda r: [(b["type"], b["data"].get("title")) for b in r["blocks"]]  # noqa: E731
-    assert strip(with_posts) == strip(without)
+    # 상품 추천은 같고, 2026-12-04부터 게시 글이 있으면 목록 아래에 글 카드가 더 붙는다 (관심 이어 가기)
+    prods = lambda r: [(b["type"], b["data"].get("title")) for b in r["blocks"] if b["type"] == "product_list"]  # noqa: E731
+    assert prods(with_posts) == prods(without) and prods(without)
+    assert "trend_post" in kinds(with_posts) and "trend_post" not in kinds(without)
 
 
 def test_generic_hot_question_still_uses_the_surge_list(sqlite_db, tmp_path):

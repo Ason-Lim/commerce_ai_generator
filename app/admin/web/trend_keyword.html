@@ -74,6 +74,27 @@
       <div class="cbtns"><button class="btn primary" id="c-save" type="submit">저장</button><button class="btn" id="c-cancel" type="button" hidden>고치기 취소</button><span class="note" id="c-msg" role="status"></span></div>
     </form>
   </section>
+  <section id="kw-link" aria-labelledby="kw-link-h">
+    <h2 id="kw-link-h">글 연결</h2>
+    <p class="lede">이 키워드를 어느 트렌드 글로 안내할지 정해요. <b>글로 안내</b>는 그 글이 이 검색에 답할 때, <b>연관 상품</b>은 글은 따로 쓰지 않고 글 안 상품 묶음으로 보낼 때, <b>별도 의도</b>는 연결하지 않을 때(기록용)예요.
+      <b>승인</b>한 연결만 '지금 뜨는 식품' 카드에 나오고, 목적지(만드는 법·상품·재료 묶음)가 비면 저절로 숨어요. 저장 파일: <code>data/keyword_links.csv</code></p>
+    <div id="link-list"><p class="note">불러오는 중…</p></div>
+    <div id="link-cands"></div>
+    <form id="link-form" class="cform" autocomplete="off">
+      <h3 id="link-form-h">연결 적기</h3>
+      <div class="crow">
+        <label class="wide">글<select id="l-post"></select></label>
+        <label>관계<select id="l-rel"><option value="guide">글로 안내</option><option value="products">연관 상품</option><option value="separate">별도 의도</option></select></label>
+        <label>목적지<select id="l-target"></select></label>
+      </div>
+      <div class="crow">
+        <label class="wide">카드에 보일 이유 한 줄 <small>(승인할 때 필요 — 가격 숫자·과장 없이)</small><input id="l-reason" maxlength="80" placeholder="예: 냉동 파라타 상품의 구성과 조리 안내를 함께 봐요"></label>
+        <label>상태<select id="l-status"><option value="candidate">후보</option><option value="approved">승인</option><option value="hold">보류</option></select></label>
+        <label>연결 근거 <small>(우리만 봐요)</small><input id="l-ev" maxlength="300" placeholder="예: 글의 상품 표가 생지 검색에 답함"></label>
+      </div>
+      <div class="cbtns"><button class="btn primary" type="submit" id="l-save">저장</button><span class="note" id="l-msg" role="status"></span></div>
+    </form>
+  </section>
   <section id="kw-hist" aria-labelledby="kw-hist-h">
     <h2 id="kw-hist-h">관심 이력 · 가격 흐름 겹쳐 보기</h2>
     <div id="hist-out"><p class="note">불러오는 중…</p></div>
@@ -92,7 +113,7 @@ const keep={start:Q.get("start")||"",end:Q.get("end")||""};
 {const r=document.referrer;let same=false;try{same=new URL(r).origin===location.origin&&/^\/admin\/trends(\/(forecast|prices|content))?$/.test(new URL(r).pathname)}catch(e){}
   $("#back").onclick=e=>{if(same&&history.length>1){e.preventDefault();history.back()}}}
 async function main(){
-  if(!KW){$("#kw-h").textContent="키워드 상세";$("#surge-out").innerHTML=$("#hist-out").innerHTML='<p class="note">주소에 키워드(kw)가 없어요. 트렌드 탐색 화면의 표에서 키워드를 눌러 주세요.</p>';$("#kw-cause").hidden=true;return}
+  if(!KW){$("#kw-h").textContent="키워드 상세";$("#surge-out").innerHTML=$("#hist-out").innerHTML='<p class="note">주소에 키워드(kw)가 없어요. 트렌드 탐색 화면의 표에서 키워드를 눌러 주세요.</p>';$("#kw-cause").hidden=true;$("#kw-link").hidden=true;return}
   document.title=KW+" | 키워드 상세 | 관리자"; $("#kw-h").innerHTML=esc(KW)+cmpBtn(KW);
   const q=new URLSearchParams({keyword:KW}); ["start","end","date"].forEach(k=>{if(Q.get(k))q.set(k,Q.get(k))});
   let h; try{h=await api("/admin/api/trends/keyword?"+q.toString())}
@@ -110,6 +131,7 @@ async function main(){
       ${days?`<p class="chips"><span class="note">다른 날 리포트:</span> ${days}</p>`:""}${surgeDetailHtml(it)}`
     :`<p class="note">${sd?`${esc(sd.date)} 급상승 리포트에는 이 키워드가 없어요.`:"이 키워드는 (기준일 이하) 급상승 목록에 든 날이 없어요."} 아래 순위 이력은 볼 수 있어요.</p>${days?`<p class="chips">${days}</p>`:""}`;
   CAUSE={rows:h.cause_sources||[],onset:it&&it.onset||null}; renderCause();
+  LINK={rows:h.post_links||[],cands:h.link_candidates||[],posts:h.link_posts||[]}; renderLinks();
   // 관심 이력 · 시세
   const st=(h.stages||[]).map(s=>`<span class="pill ${s.stage==="정점"?"p-err":s.stage==="하락"?"p-off":"p-ok"}">${esc(s.stage)} ${esc(s.date.slice(5))}${s.rank?` · ${s.rank}위`:""}</span>`).join(" ");
   const comp=(h.companions||[]).map(c=>`<a class="pill ${c.related?"p-hold":"p-off"}" href="${esc(kwUrl(c.keyword,keep))}">${esc(c.keyword)}${c.change!=null?` ${c.change>0?"+":""}${c.change}`:""}</a>`).join(" ");
@@ -161,6 +183,45 @@ $("#cause-form").addEventListener("submit",async e=>{e.preventDefault();
     EDIT=null;renderCause();$("#c-msg").textContent="저장했어요. 다음에 만드는 트렌드 글에 붙어요."}
   catch(err){$("#c-msg").textContent=err.message}
   finally{$("#c-save").disabled=false}
+});
+// 2026-12-04 키워드 → 트렌드 글 연결 (data/keyword_links.csv)
+const LREL={guide:"글로 안내",products:"연관 상품",separate:"별도 의도"},LST={candidate:"후보",approved:"승인",hold:"보류"};
+let LINK={rows:[],cands:[],posts:[]};
+function tgtLabel(t){return t==="howto"?"만드는 법":t==="products"?"상품 표":t&&t.startsWith("pair:")?"재료 묶음 · "+t.slice(5):"글 처음"}
+function fillTargets(pid,keep){const p=LINK.posts.find(x=>x.post_id===pid)||LINK.cands.find(x=>x.post_id===pid);
+  const opts=[["post","글 처음"]].concat(p&&p.has_howto?[["howto","만드는 법"]]:[]).concat([["products","상품 표"]]).concat(((p&&p.pairings)||[]).map(x=>["pair:"+x,"재료 묶음 · "+x]));
+  $("#l-target").innerHTML=opts.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join("");if(keep)$("#l-target").value=keep}
+function renderLinks(){
+  const r=LINK.rows;
+  $("#link-list").innerHTML=r.length?`<ul class="clist">${r.map(x=>{const p=LINK.posts.find(q=>q.post_id===x.post_id);return `<li>
+    <div><span class="pill ${x.status==="approved"?"p-ok":x.status==="hold"?"p-off":"p-hold"}">${esc(LST[x.status]||x.status)}</span> <b>${esc(LREL[x.relation]||x.relation)}</b> → ${esc(p?p.title:x.post_id)} · ${esc(tgtLabel(x.target))}</div>
+    <div class="meta">${x.reason?"카드 문구: "+esc(x.reason)+" · ":""}${x.evidence?"근거: "+esc(x.evidence)+" · ":""}확인일 ${esc(x.checked||"-")}</div>
+    <div class="acts"><button class="btn" type="button" data-ledit="${esc(x.post_id)}">고치기</button><button class="btn" type="button" data-ldel="${esc(x.post_id)}">지우기</button></div></li>`}).join("")}</ul>`
+    :'<p class="note">아직 연결이 없어요.</p>';
+  const c=LINK.cands.filter(x=>!r.some(y=>y.post_id===x.post_id));
+  $("#link-cands").innerHTML=c.length?`<p><b>연결 후보</b> <small class="note">자동으로 연결하지 않아요 — 이 글이 이 검색에 답하는지 보고 정해 주세요.</small></p><ul class="clist">${c.map(x=>`<li><div>${esc(x.title)} <small class="note">(${esc(x.why)} · ${esc(x.status)})</small></div>
+    <div class="acts"><button class="btn" type="button" data-lpick="${esc(x.post_id)}">이 글로 적기</button></div></li>`).join("")}</ul>`:"";
+  const all=[...LINK.cands.map(x=>({post_id:x.post_id,title:x.title})),...LINK.posts.filter(p=>!LINK.cands.some(c=>c.post_id===p.post_id))];
+  const cur=$("#l-post").value;$("#l-post").innerHTML=all.map(p=>`<option value="${esc(p.post_id)}">${esc(p.title)}</option>`).join("");
+  if(cur)$("#l-post").value=cur;fillTargets($("#l-post").value,$("#l-target").value);
+}
+$("#l-post").addEventListener("change",()=>fillTargets($("#l-post").value));
+$("#kw-link").addEventListener("click",async e=>{
+  const ed=e.target.closest("[data-ledit]"),del=e.target.closest("[data-ldel]"),pk=e.target.closest("[data-lpick]");
+  if(pk){$("#l-post").value=pk.dataset.lpick;fillTargets(pk.dataset.lpick);$("#l-reason").focus()}
+  if(ed){const x=LINK.rows.find(y=>y.post_id===ed.dataset.ledit);$("#l-post").value=x.post_id;fillTargets(x.post_id,x.target);
+    $("#l-rel").value=x.relation;$("#l-status").value=x.status;$("#l-reason").value=x.reason||"";$("#l-ev").value=x.evidence||"";$("#l-reason").focus()}
+  if(del){if(!confirm("이 연결을 지울까요?"))return;
+    try{await api("/admin/api/trends/keyword-links/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({keyword:KW,post_id:del.dataset.ldel})});
+      LINK.rows=LINK.rows.filter(y=>y.post_id!==del.dataset.ldel);renderLinks();$("#l-msg").textContent="지웠어요."}catch(err){$("#l-msg").textContent=err.message}}
+});
+$("#link-form").addEventListener("submit",async e=>{e.preventDefault();
+  const body={keyword:KW,post_id:$("#l-post").value,relation:$("#l-rel").value,target:$("#l-target").value,status:$("#l-status").value,reason:$("#l-reason").value.trim(),evidence:$("#l-ev").value.trim()};
+  $("#l-save").disabled=true;$("#l-msg").textContent="저장 중…";
+  try{const d=await api("/admin/api/trends/keyword-links",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    LINK.rows=LINK.rows.filter(y=>y.post_id!==d.row.post_id).concat([d.row]);renderLinks();
+    $("#l-msg").textContent=d.row.status==="approved"?"저장했어요. 글이 게시돼 있으면 '지금 뜨는 식품' 카드에 나와요.":"저장했어요 (아직 카드에는 안 나와요)."}
+  catch(err){$("#l-msg").textContent=err.message}finally{$("#l-save").disabled=false}
 });
 main();
 if(KW)mountPriceLookup($("#price-out"),KW);else $("#price-out").innerHTML='<p class="note">주소에 키워드(kw)가 없어요.</p>';

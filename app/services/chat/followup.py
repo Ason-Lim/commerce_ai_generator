@@ -49,6 +49,8 @@ _COUNT = re.compile(r"^(?P<num>\d{1,3})\s*(?P<unit>개|팩|봉|병|입|박스|�
 _GIFT = re.compile(r"^선물\s*(?:용|세트)" + _END)
 _MORE = re.compile(r"^(?:더\s*찾아\s*(?:보기|봐(?:요|줘)?|줘|주세요)|다른\s*(?:상품|거|것)\s*(?:더|도)?\s*(?:있어요?|없어요?|보여\s*줘|찾아\s*줘)?|"
                    r"더\s*(?:보여\s*(?:줘|주세요)|있어요?|없어요?)|후보\s*더)\s*[?.!~]*$")
+# 2026-12-04: 상품 목록 아래 '[귤 상품 더 보기]' 버튼 — 품목을 함께 받아, 지금 목록과 다른 품목이면 그 품목을 새로 찾는다
+_MORE_ITEM = re.compile(r"^(?:(?P<item>\S(?:.{0,18}?\S)?)\s+)?상품\s*더\s*보기\s*[?.!~]*$")
 _RESET = re.compile(r"^(?:처음\s*(?:조건|추천|순서)?\s*(?:으로|대로)?|원래\s*(?:대로|조건으로|순서로)|추천\s*순\s*(?:으로|서로)?)" + _END)
 
 _UNIT = {"킬로": "kg", "킬로그램": "kg", "그램": "g", "리터": "L", "l": "L", "미리": "ml", "미리리터": "ml"}
@@ -111,6 +113,8 @@ def parse(text: str) -> dict | None:
         return {"kind": "gift"}
     if _MORE.match(t):
         return {"kind": "more"}
+    if m := _MORE_ITEM.match(t):
+        return {"kind": "more", "item": m["item"]} if m["item"] else {"kind": "more"}
     if _RESET.match(t):
         return {"kind": "reset"}
     if m := _SIZE.match(t):
@@ -231,7 +235,7 @@ def describe_conds(conds: list[dict]) -> str:
     return " · ".join(describe(c) for c in conds or [])
 
 
-def chips_after(cards: list[dict], *, more_left: bool, changed: bool, direct: bool = False) -> list[str]:
+def chips_after(cards: list[dict], *, more_left: bool, changed: bool, direct: bool = False, item: str | None = None) -> list[str]:
     """쇼핑 답 끝 칩 — 누르면 그 말을 보낸다 (parse 가 받는 말만)."""
     base = compared(cards)
     out = []
@@ -246,9 +250,19 @@ def chips_after(cards: list[dict], *, more_left: bool, changed: bool, direct: bo
     if direct:                              # 2026-11-27 사용자: '로켓배송만' 옆에 '해외직구'
         out.append("해외직구")
     if more_left:
-        out.append("더 찾아보기")
+        out.append(more_label(item))
     return out
 
 
+def more_label(item: str | None) -> str:
+    """상품 목록 '더 보기' 버튼 이름 — 무엇을 더 찾는지 보이게 (2026-12-04). 길면 품목 없이."""
+    item = " ".join((item or "").split())
+    return f"{item} 상품 더 보기" if item and len(item) <= 12 else "상품 더 보기"
+
+
+def is_more(chip: str) -> bool:
+    return (parse(chip) or {}).get("kind") == "more"
+
+
 __all__ = ["parse", "base_set", "compared", "sort_view", "filter_view", "exclude_view", "research_text", "describe",
-           "chips_after", "search_max", "merge_cond", "apply_conds", "describe_conds", "VIEW_KINDS", "api_max", "FOLLOWUP_SEARCH_MAX", "RESEARCH_KINDS"]
+           "chips_after", "more_label", "is_more", "search_max", "merge_cond", "apply_conds", "describe_conds", "VIEW_KINDS", "api_max", "FOLLOWUP_SEARCH_MAX", "RESEARCH_KINDS"]

@@ -24,7 +24,7 @@ export function shippingLine(c: Candidate, omitPrice = false) {
     case "confirmed": return <>상품가 {won(c.price)} + 배송비 {c.shippingFee ? won(c.shippingFee) : "0원"} (판매처 결제 단계에서 계산)</>;
     case "free_label": return <>{c.rocket ? "로켓배송 · " : ""}무료배송 <span className="text-ink3">(판매처 표시)</span></>;
     case "fee_label": return <>{c.rocket ? "로켓배송 · " : ""}{price}배송비 {won(c.shippingFee ?? 0)} <span className="text-ink3">(판매처 표시)</span></>;
-    case "unknown": return <>{price}<b className="font-semibold text-warn">배송비 미확인</b></>;
+    case "unknown": return <>{price}<b className="font-semibold text-warn">배송비 미확인</b> · 판매처에서 확인</>;
     default: return null;
   }
 }
@@ -42,7 +42,7 @@ export function TotalPrice({ c, best, size = "md" }: { c: Candidate; best?: bool
       </div>
       <div className="text-xs text-ink2">
         {shippingLine(c, c.total == null) ?? (c.shippingFee == null
-          ? <>{c.total == null ? null : <>상품가 {won(c.price)} + </>}<b className="font-semibold text-warn">배송비 미확인</b></>
+          ? <>{c.total == null ? null : <>상품가 {won(c.price)} + </>}<b className="font-semibold text-warn">배송비 미확인</b> · 판매처에서 확인</>
           : c.shippingFee === 0 ? <>무료배송 포함</> : <>상품가 {won(c.price)} + 배송비 {won(c.shippingFee)}</>)}
       </div>
     </div>

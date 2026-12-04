@@ -46,7 +46,15 @@ def main(argv: list[str] | None = None) -> int:
     if not a.apply:
         print("\n보기만 했어요 — --apply 로 넣어요.")
         return 0
-    post = svc.update(post.id, fields)
+    from app.services.trend_posts.service import PostError
+
+    try:
+        post = svc.update(post.id, fields)
+    except PostError as exc:          # 12-04 게시 글이면 오류 대신 안내 (관리자에서 내리기 → 다시 초안으로)
+        print(f"\n넣지 못했어요: {exc}")
+        if post.status == "approved":
+            print("관리자 › 트렌드 글에서 이 글을 '내리기' → '다시 초안으로' 한 뒤 다시 실행해 주세요.")
+        return 1
     issues = svc.check(post)
     print("\n넣었어요." + (" 정책 검사 통과." if not issues else " 정책 검사에 걸린 칸:"))
     for i in issues:

@@ -174,7 +174,7 @@ def build(item: dict, data_until: str | None, *, products: list[PostProduct] = (
                            post_type=ptype)
         rtitle = rf.pop("title")
         return Post(
-            id=post_id(day, topic), topic=topic, data_until=data_until,
+            id=post_id(day, topic), topic=topic, data_until=data_until, tags=[topic],   # 12-04 해시태그 기본은 주제 (편집에서 더함)
             title=(policy.AD_PREFIX + " " + rtitle) if affiliate else rtitle,
             why=why_lines(item, data_until), recipe=recipe, products=products,
             sources=[PostSource(kind="data", label=SOURCE_LABEL[k][0], url=SOURCE_LABEL[k][1]) for k in used],

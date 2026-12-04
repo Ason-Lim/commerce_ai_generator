@@ -49,6 +49,7 @@ export function cardToCandidate(c: ApiCard): Candidate {
   const reasons = c.why?.length ? c.why.map((w) => w.text) : [c.reasoning || c.reason].filter((x): x is string => !!x);
   return {
     rank: c.rank,
+    no: c.no,
     key: c.key ? `k:${c.key}` : `${c.mall ?? "m"}:${c.pid ?? c.title}`,
     title: c.title,
     image: c.image ?? c.image_url ?? null,

@@ -1,6 +1,7 @@
-import { Calculator, Heart, Landmark, Lightbulb, MessageCircle, Store, TrendingUp, type LucideIcon } from "lucide-react";
+import { Calculator, ExternalLink, Heart, Landmark, Lightbulb, MessageCircle, Store, TrendingUp, type LucideIcon } from "lucide-react";
 import type { Candidate, ProductListBlock, SponsoredListBlock, WhyBasis, WhyLine } from "../types/blocks";
 import { cardToCandidate } from "../api/adapt";
+import { goHref, logDirectClick } from "../api/client";
 import { cx } from "../lib/format";
 import { useSaved } from "../state/saved";
 import { prefHits, usePrefs } from "../state/shelf";
@@ -125,9 +126,13 @@ function uniqueByTitle<T extends { title: string }>(items: T[]): T[] {
   });
 }
 
+const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳".split("");
+
 /** 세로로 쌓이는 개별 상품 카드 — 썸네일 왼쪽, 정보 오른쪽 */
 function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: boolean; prefHit?: string[] }) {
-  const { openDetail } = useChatActions();
+  const { openDetail, sessionId } = useChatActions();
+  // 2026-12-04: 카드마다 판매처 이동 — 구매·결제는 판매처에서 (구매 완료처럼 보이지 않게 '판매처에서 보기')
+  const href = goHref({ goPath: c.goPath, url: c.url, rank: c.rank, direct: c.direct }, sessionId);
   const { tags, name } = splitTitle(c.title);
   // 미확인 태그는 실제 데이터(c.unverified)에서만, 중복 없이 표시.
   // 2026-11-24: 가격 줄에 이미 '배송비 미확인'이 보이면 '? 배송비' 태그는 뺀다 (같은 말이 두 번 보였다)
@@ -161,6 +166,8 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
         )}
         <button type="button" onClick={() => openDetail(c)}
           className="line-clamp-2 block text-left text-base font-bold leading-snug hover:underline">
+          {/* 2026-12-04 ①②③ — '두 번째 거 살래'처럼 짚어 말할 수 있게 (한 답 안의 화면 순서) */}
+          {c.no != null && !sponsored && <span className="mr-1.5 text-accent" aria-label={`${c.no}번`}>{CIRCLED[c.no - 1] ?? `${c.no}.`}</span>}
           {name}
         </button>
         {prefHit && prefHit.length > 0 && (
@@ -177,6 +184,13 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
         {unverified.length > 0 && <UnverifiedTags items={unverified} compact />}
         <MallCheckNote c={c} />
         <SourceMeta c={c} />
+        {href && (
+          <a href={href} target="_blank" rel={c.affiliate || sponsored ? "sponsored noopener" : "noopener"}
+            onClick={() => logDirectClick({ direct: c.direct, url: c.url, rank: c.rank }, sessionId)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm font-semibold transition hover:border-accent hover:text-accent">
+            판매처에서 보기 <ExternalLink size={14} aria-hidden />
+          </a>
+        )}
       </div>
     </article>
   );

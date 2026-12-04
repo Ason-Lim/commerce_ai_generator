@@ -26,7 +26,7 @@ FORMS = {
 }
 _FORM_RX = {k: re.compile(v, re.I) for k, v in FORMS.items()}
 BULK_RE = re.compile(r"업소용|대용량|벌크|식자재|업장용|도매|대포장|박스\s*단위")
-_SIZE_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(kg|킬로그램|킬로|g|그램|ml|mL|ML|리터|L|l)(?![a-zA-Z])")
+_SIZE_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(kg|킬로그램|킬로|g|그램|ml|mL|ML|리터|L|l)(?![a-zA-Z])", re.I)   # 12-04 '1.6KG' 비교표 용량 미확인
 _COUNT_RE = re.compile(r"(?:[x×X*]\s*(\d{1,3})(?!\s*(?:g|kg|ml|l)))|(\d{1,3})\s*(?:개입|팩|봉|병|통|입|ea|EA)(?![가-힣])")
 _TO_BASE = {"kg": ("g", 1000), "킬로그램": ("g", 1000), "킬로": ("g", 1000), "g": ("g", 1), "그램": ("g", 1),
             "ml": ("mL", 1), "리터": ("mL", 1000), "l": ("mL", 1000)}

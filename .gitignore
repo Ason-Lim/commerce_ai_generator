@@ -9,6 +9,8 @@ data/*
 !data/keyword_tags.csv
 # 2026-12-03: 급상승 키워드 원인 출처 (운영자·Claude 가 함께 확인한 보도·행사)
 !data/keyword_events.csv
+# 2026-12-04: 급상승 키워드 → 트렌드 글 연결표 (사람이 승인)
+!data/keyword_links.csv
 
 # Python
 __pycache__/

@@ -334,7 +334,19 @@ def trends_surge():
     """'지금 뜨는 식품' (customer tab): today's surge report in short — no search terms, API names or call logs."""
     from app.services.trends import surge
 
-    return surge.public_view(surge.load())
+    view = surge.public_view(surge.load())
+    try:                                   # 2026-12-04 승인된 키워드 → 트렌드 글 연결 (data/keyword_links.csv)
+        from app.services.trend_posts import keyword_links
+        from app.services.trend_posts.service import TrendPosts
+
+        posts = TrendPosts()
+        for it in view.get("items") or []:
+            link = keyword_links.active_for(it["keyword"], posts.public)
+            if link:
+                it["link"] = link
+    except Exception:  # noqa: BLE001 — 연결은 덤: 실패해도 목록은 그대로
+        log.warning("keyword links failed", exc_info=True)
+    return view
 
 
 @router.get("/api/trend-examples")

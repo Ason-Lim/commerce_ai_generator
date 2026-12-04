@@ -113,6 +113,7 @@ function ProductGrid({ items, steps, compact = false, open: openProp, onOpen }: 
                   <span className="line-clamp-2 text-[13px] font-medium leading-snug">{p.title}</span>
                   <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px]">
                     <span className="font-semibold tabular-nums">{money(p)}</span>
+                    {p.featured && <span className="tag bg-accentSoft text-accent" title="국제 올리브유 대회 수상 이력을 확인한 브랜드라 먼저 보여 드려요(2026-12-04 확인). 맛·품질을 보장하지 않고, 수수료와는 관계없어요.">{p.featured}</span>}
                     <span className={`tag ${DUTY_TONE[p.duty.kind]}`}>{DUTY_LABEL[p.duty.kind]}</span>
                     {p.saving && <span className="tag bg-emerald-50 text-emerald-700" title={`도착 추정 ${p.saving.per100.toLocaleString()}원/100${p.saving.unit} · 국내 ${p.saving.domestic_per100.toLocaleString()}원/100${p.saving.unit}`}>직구 추정 약 {p.saving.pct}% 저렴</span>}
                     <span className="truncate text-ink3">{sellerOf(p)}</span>
@@ -145,6 +146,7 @@ function ProductGrid({ items, steps, compact = false, open: openProp, onOpen }: 
                 <span className="line-clamp-2 text-xs font-medium leading-snug">{p.title}</span>
                 <span className="text-xs font-semibold tabular-nums">{money(p)}</span>
                 <span className="flex flex-wrap items-center gap-1">
+                  {p.featured && <span className="tag bg-accentSoft text-accent" title="국제 올리브유 대회 수상 이력을 확인한 브랜드라 먼저 보여 드려요(2026-12-04 확인). 맛·품질을 보장하지 않고, 수수료와는 관계없어요.">{p.featured}</span>}
                   <span className={`tag ${DUTY_TONE[p.duty.kind]}`}>{DUTY_LABEL[p.duty.kind]}</span>
                 </span>
                 <span className="truncate text-[11px] text-ink3">{sellerOf(p)}</span>

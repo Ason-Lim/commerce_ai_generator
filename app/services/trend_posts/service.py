@@ -25,7 +25,7 @@ EDIT_FIELDS = {"title", "summary", "why", "price_note", "products", "recipe",
                "question", "answer", "criteria", "constraints", "checklist", "sections", "conclusion",
                "summary_lines", "data_change", "data_events", "data_reading", "data_unknown",
                "post_type", "search_series", "search_onset", "template",
-               "trend_angle", "purpose", "intro", "figures", "sources", "howto", "asks"}   # 12-03 구매 상황 유형 — refresh 스크립트가 다시 계산해 넣는다   # 11-20 프레임 0.4·템플릿 칸 · 11-21 보고서형 · 12-01 글 유형·검색량 흐름
+               "trend_angle", "purpose", "intro", "figures", "sources", "howto", "asks", "tags"}   # 12-03 구매 상황 유형 — refresh 스크립트가 다시 계산해 넣는다   # 11-20 프레임 0.4·템플릿 칸 · 11-21 보고서형 · 12-01 글 유형·검색량 흐름
 
 
 class TrendPosts:

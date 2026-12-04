@@ -76,6 +76,8 @@ export interface ClarifyFormBlock {
 /** presenter.card() 가 만드는 카드 (필드 일부) */
 export interface ApiCard {
   rank: number;
+  /** 2026-12-04 한 답 안의 화면 순서 번호 (①②…) — '두 번째 거 살래' */
+  no?: number;
   mall?: string;
   pid?: string | null;
   title: string;
@@ -373,7 +375,7 @@ export interface ProductCompareBlock {
 }
 
 /** 상품 목록 끝 비교 카드 (2026-11-09 A안) — 누르면 data.send 를 메시지로 보낸다 */
-export interface CompareCtaBlock { type: "compare_cta"; data: { label: string; sub?: string; send: string } }
+export interface CompareCtaBlock { type: "compare_cta"; data: { label: string; sub?: string; send: string; thumbs?: string[] } }
 
 /** 2026-11-21 대화 답 피드백 — 결정 신호(판매처 이동·♡·마무리 말) 뒤 대화당 한 번 */
 export interface AnswerFeedbackBlock {
@@ -456,6 +458,7 @@ export interface VarietyMix {
 
 export interface Candidate {
   rank: number;
+  no?: number;
   key: string;
   title: string;
   image?: string | null;

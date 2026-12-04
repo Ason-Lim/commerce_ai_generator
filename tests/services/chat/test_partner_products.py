@@ -40,7 +40,9 @@ def test_granted_partner_products_are_compared_with_the_same_rules(partners, sql
     res = run(sqlite_db)
     ob = next(c for c in cards_of(res) if c["mall"] == "온브릭스")
     assert any("온브릭스 제공 정보" in w["text"] for w in ob["why"]) and ob["affiliate"] is False
-    assert ob["seen_at"] == "2026-11-02 09:00"
+    # 2026-12-04: 예시 가격 기준일(11-02)이 30일을 넘겨 '오래된 가격'(price_claims.restrict)이 되면 날짜만 남긴다 —
+    # 오늘 날짜에 따라 갈리는 테스트였다 (12-02부터 실패). 기준일이 그대로 전해지는지만 본다.
+    assert ob["seen_at"] in ("2026-11-02 09:00", "2026-11-02")
     assert not any(b["type"] == "notice" and "미리 보기" in b["data"].get("md", "") for b in res["blocks"])
 
 

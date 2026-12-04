@@ -6,7 +6,7 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 KST = timezone(timedelta(hours=9))
 Status = Literal["draft", "pending", "approved", "rejected", "withdrawn"]
@@ -117,6 +117,7 @@ class Post(_M):
     conclusion: Literal["buy", "hold"] = "buy"   # 2026-11-20 hold = 구매 보류 결론 — 구매 링크·광고 고지 없음
     intro: list[str] = Field(default_factory=list)       # 2026-12-03 도입 문단 (이 음식이 무엇인지 · 먹는 장면) — 요약 위에
     figures: list[PostFigure] = Field(default_factory=list)  # 2026-12-03 본문 사진 (도입 아래)
+    tags: list[str] = Field(default_factory=list)          # 2026-12-04 해시태그 (최대 8 · '#' 없이) — 태그별 글 목록·사이트 안 탐색
     asks: list[str] = Field(default_factory=list)          # 2026-12-03 '이 주제 더 물어보기' 질문 칩 (없으면 기본 3개)
     howto: Optional[PostSection] = None          # 2026-12-03 만드는 법 (예: 냉동 파라타 호떡) — 단계별, 다듬은 글의 첫 절
     cover: Optional[PostImage] = None            # 2026-11-20 보류 글 대표 그림 (AI). 구매 글은 상품 사진으로 그린다
@@ -144,6 +145,11 @@ class Post(_M):
     approved_at: Optional[str] = None
     reviewer_note: Optional[str] = None
     history: list[HistoryEntry] = Field(default_factory=list)
+
+    @field_validator("tags")
+    @classmethod
+    def _clean_tags(cls, v):
+        return clean_tags(v)
 
 
 def now_iso(now: datetime | None = None) -> str:
@@ -174,3 +180,16 @@ def post_id(day: str, topic: str) -> str:
 
 VALID_IMAGE = re.compile(r"^\d{4}-\d{2}-\d{2}-[0-9a-z가-힣-]{1,40}(?:-\d+)?\.(?:png|webp|jpg)$")   # v1.1: webp · 12-03 본문 사진 jpg
 VALID_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[0-9a-z가-힣-]{1,40}$")
+
+
+TAG_RE = re.compile(r"^[0-9A-Za-z가-힣]{1,20}$")
+
+
+def clean_tags(tags) -> list[str]:
+    """'#냉동 파라타' → '냉동파라타' · 중복·빈 값 빼고 최대 8개. 글자·숫자만 (띄어쓰기는 붙임)."""
+    out: list[str] = []
+    for t in tags or []:
+        t = re.sub(r"[\s#]+", "", str(t))
+        if TAG_RE.match(t) and t not in out:
+            out.append(t)
+    return out[:8]

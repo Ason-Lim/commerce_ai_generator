@@ -1,5 +1,6 @@
 import type { Candidate, CandidateCompareBlock } from "../types/blocks";
 import { useChatActions } from "./ChatActions";
+import { goHref, logDirectClick } from "../api/client";
 import { EvidenceTags, MallCheckNote, SourceMeta, Thumb, TotalPrice, UnverifiedTags, WeightNoteTag } from "./ui";
 import { cx, won } from "../lib/format";
 
@@ -14,7 +15,7 @@ function cleanTitle(title: string): string {
  */
 export function CandidateCompare({ block }: { block: CandidateCompareBlock }) {
   const { conditions, title } = block.data;
-  const { openDetail } = useChatActions();
+  const { openDetail, sessionId } = useChatActions();
   // 동일 상품(제목+가격) 중복 제거
   const seen = new Set<string>();
   const candidates = block.data.candidates.filter((c) => {
@@ -78,7 +79,18 @@ export function CandidateCompare({ block }: { block: CandidateCompareBlock }) {
 
             <div className="mt-3 flex items-center justify-between gap-2">
               <SourceMeta c={c} />
-              <button type="button" className="ghost-btn shrink-0" onClick={() => openDetail(c)}>상세·리뷰 근거 보기</button>
+              <span className="flex shrink-0 items-center gap-1.5">
+                <button type="button" className="ghost-btn" onClick={() => openDetail(c)}>상세·리뷰 근거 보기</button>
+                {/* 2026-12-04: 카드마다 판매처 이동 — 구매·결제는 판매처에서 */}
+                {(() => {
+                  const href = goHref({ goPath: c.goPath, url: c.url, rank: c.rank, direct: c.direct }, sessionId);
+                  return href ? (
+                    <a href={href} target="_blank" rel={c.affiliate ? "sponsored noopener" : "noopener"}
+                      onClick={() => logDirectClick({ direct: c.direct, url: c.url, rank: c.rank }, sessionId)}
+                      className="ghost-btn">판매처에서 보기</a>
+                  ) : null;
+                })()}
+              </span>
             </div>
           </article>
         ))}

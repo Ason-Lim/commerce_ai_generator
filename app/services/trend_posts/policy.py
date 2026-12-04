@@ -85,6 +85,13 @@ def is_stale(checked_at, now: datetime | None = None) -> bool:
     return t is None or now - t > timedelta(days=STALE_DAYS)
 
 
+# 2026-12-04 (올리브테이블 창 인계): 건강기능식품도 추천하지만 효능 문구는 쓰지 않는다 — 대화의 AI 추정 원인(surge.NOT_PUBLIC_RE)과
+# 같은 기준을 트렌드 글 문장에도. 상품명(판매자 표기)·출처 이름은 검사하지 않는다.
+HEALTH_CLAIM = re.compile(r"효능|건강\s*효과|예방|치료|숙면|불면|수면\s*(?:개선|도움|유도|질)|잠\s*(?:이\s*)?잘\s*[오와온올]|면역|"
+                          r"피로\s*(?:회복|개선)|스트레스\s*(?:해소|완화)|다이어트|체중\s*(?:감량|조절)|혈당|혈압|콜레스테롤|"
+                          r"항산화|해독|디톡스|(?:몸|건강|피부|장|뼈|눈)에\s*좋")
+
+
 def _texts(post: Post) -> list[tuple[str, str]]:
     out = [("title", post.title), ("summary", post.summary)] + [(f"why[{i}]", w) for i, w in enumerate(post.why)]
     if post.recipe:
@@ -105,6 +112,7 @@ def _texts(post: Post) -> list[tuple[str, str]]:
     out += [(f"intro[{i}]", x) for i, x in enumerate(getattr(post, "intro", []))]               # 2026-12-03 도입·사진 설명
     out += [(f"figures[{i}].caption", f.caption) for i, f in enumerate(getattr(post, "figures", []))]
     out += [(f"asks[{i}]", x) for i, x in enumerate(getattr(post, "asks", []))]
+    out += [(f"tags[{i}]", x) for i, x in enumerate(getattr(post, "tags", []))]
     if getattr(post, "howto", None):
         out += [("howto.heading", post.howto.heading)] + [(f"howto.items[{i}]", x) for i, x in enumerate(post.howto.items)]
     if getattr(post, "purpose", None):                                                          # 2026-12-03 구매 상황 절
@@ -159,6 +167,8 @@ def check(post: Post, others: list[Post] | tuple = (), now: datetime | None = No
             bad("numbers", "가격·평점 숫자는 문장에 쓰지 않고 상품 칸(확인 시각 포함)에만 둬요.", where)
         if CLAIM.search(text or ""):
             bad("price_claim", "'최저가'·'가성비' 같은 가격 우위 문구는 쓰지 않아요.", where)
+        if not where.startswith("sources[") and HEALTH_CLAIM.search(text or ""):
+            bad("health_claim", "효능·건강 효과 문구(숙면·면역·다이어트·혈당 등)는 쓰지 않아요 — 상품 정보만 적어요.", where)
     # 가격 확인 시각 · 오래된 가격
     for i, p in enumerate(post.products):
         if p.price_krw is None:

@@ -217,8 +217,20 @@ def trends_report(request: Request, date: str | None = Query(None, pattern=r"^\d
     admin = request_ok(request)
     if not admin and not guest_trends_on():
         raise HTTPException(401, "관리자 로그인이 필요해요")
-    return {"report": surge.load(date), "dates": surge.history_dates()[-30:], "job": dict(_TREND_JOB),
+    return {"report": surge.load(date), "dates": surge.history_dates()[-120:], "job": dict(_TREND_JOB),   # 12-04 30→120일
             "guest": not admin}
+
+
+@router.get("/admin/api/trends/surge-range", dependencies=[api])
+def trends_surge_range(start: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                       end: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$")):
+    """2026-12-04 급상승 키워드 기간 모아 보기 — 그 기간 리포트에 든 키워드 (파일만 읽음)."""
+    from app.services.trends import surge
+
+    try:
+        return surge.range_view(start, end)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 # ── 급상승 키워드 기간 조회 · 키워드 관심 이력 (2026-11-19 설계 1·2절) — 파일만 읽음, 외부 호출 없음 ─────────
@@ -310,6 +322,17 @@ def trends_keyword(request: Request, keyword: str = Query(..., min_length=1, max
     h["surge_detail"] = _surge_detail(kw, date or (h.get("latest_surge") or {}).get("date"), end)
     from app.services.trend_posts import keyword_events            # 2026-12-03 함께 확인한 원인 출처
     h["cause_sources"] = keyword_events.rows_for(kw)
+    # 2026-12-04 키워드 → 트렌드 글 연결표 (후보는 자동, 연결은 사람이 승인)
+    from app.services.trend_posts import keyword_links
+
+    svc = _trend_posts()
+    posts = [p for p in svc.store.all() if p.status != "withdrawn"]
+    h["post_links"] = keyword_links.rows_for(kw)
+    h["link_candidates"] = keyword_links.suggest(kw, posts)
+    h["link_posts"] = [{"post_id": p.id, "title": p.title, "status": p.status,
+                        "pairings": sorted({x.pairing for x in p.products if x.pairing}),
+                        "has_howto": bool(p.howto and p.howto.items)}
+                       for p in sorted(posts, key=lambda p: p.created_at, reverse=True)[:60]]
     return h
 
 
@@ -330,6 +353,37 @@ async def trends_keyword_event_save(request: Request):
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/admin/api/trends/keyword-links", dependencies=[api])
+async def trends_keyword_link_save(request: Request):
+    """2026-12-04 키워드 → 트렌드 글 연결 저장 (같은 키워드·같은 글이면 고침). 승인은 그 글에 목적지가 있을 때만."""
+    from app.services.trend_posts import keyword_links
+
+    try:
+        body = await request.json()
+    except ValueError as exc:
+        raise HTTPException(400, "보낸 내용을 읽지 못했어요.") from exc
+    if not isinstance(body, dict):
+        raise HTTPException(400, "보낸 내용을 읽지 못했어요.")
+    svc = _trend_posts()
+    try:
+        return {"ok": True, "row": keyword_links.save(body, get_post=svc.store.get)}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/admin/api/trends/keyword-links/delete", dependencies=[api])
+async def trends_keyword_link_delete(request: Request):
+    from app.services.trend_posts import keyword_links
+
+    try:
+        body = await request.json()
+    except ValueError as exc:
+        raise HTTPException(400, "보낸 내용을 읽지 못했어요.") from exc
+    if not isinstance(body, dict) or not keyword_links.delete(str(body.get("keyword") or ""), str(body.get("post_id") or "")):
+        raise HTTPException(404, "지울 연결을 찾지 못했어요.")
+    return {"ok": True}
 
 
 @router.post("/admin/api/trends/keyword-events/{rid}/delete", dependencies=[api])

@@ -25,7 +25,8 @@ FIELDS = {"display": "상품 표시", "image": "이미지 표시", "compare": "�
           # 2026-11-03 p29: 업체 제공 이미지의 문자 판독(OCR) — '이미지 표시' 허락과 별개. 열이 없으면 허락 없음
           "ocr": "이미지 문자 판독(OCR)"}
 FOLDERS = {"온브릭스": "onbrix", "미트프렌즈": "meatfriends", "한우이츠": "hanwooeats", "현덕축산": "hyundeok",
-           "도드람몰": "dodrammall", "딜리셔스마켓": "deliciousmarket", "새농": "saenong"}
+           "도드람몰": "dodrammall", "딜리셔스마켓": "deliciousmarket", "새농": "saenong",
+           "올리브테이블": "olivetable"}
 
 
 def data_dir() -> Path:

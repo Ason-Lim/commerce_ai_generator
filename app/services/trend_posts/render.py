@@ -41,12 +41,15 @@ h1{font-size:24px;line-height:1.35;margin:6px 0 8px}h2{font-size:18px;margin:28p
 .list .ltext{min-width:0;flex:1}
 .sum{background:#fff;border:1px solid #e3e5df;border-radius:12px;padding:10px 14px 10px 32px;margin:10px 0}
 .intro{line-height:1.75;margin:10px 0}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.tags a{font-size:13px;color:#1f6f43;background:#eef5ee;border-radius:999px;padding:3px 10px;text-decoration:none}
 .ask{margin-top:28px;border:1px solid #e3e5df;border-radius:12px;padding:12px 14px;background:#fff}.ask h3{margin:0 0 8px}
 .askchips{display:flex;flex-wrap:wrap;gap:8px}.askchip{border:1px solid #cfd8cc;border-radius:999px;padding:6px 12px;font-size:14px;text-decoration:none;color:#1d211d;background:#f6f8f4}
 .hotcta{display:flex;align-items:center;gap:10px;margin-top:12px;padding:14px 16px;border-radius:12px;background:#fff4e5;
  border:1px solid #f5c98a;color:#7a3e00;text-decoration:none}.hotcta b{flex:1;font-size:15.5px}.hotk{font-size:13px;font-weight:600}
 .hotcta .hotgo{font-size:20px;font-weight:700}.hotcta:hover{background:#ffe9cc}
-.askform{display:flex;gap:8px;margin-top:10px}.askform input{flex:1;min-width:0;height:40px;border:1px solid #d9dcd5;border-radius:10px;padding:0 12px;font:inherit}
+.askform{display:flex;gap:8px;margin-top:10px;align-items:flex-end}
+.askform textarea{flex:1;min-width:0;min-height:44px;max-height:160px;box-sizing:border-box;border:1px solid #d9dcd5;border-radius:12px;padding:11px 12px;font:inherit;line-height:1.4;resize:vertical;background:#fff}
+.askform .go{margin-top:0;height:44px;padding:0 16px;flex-shrink:0;display:inline-flex;align-items:center;border:0;cursor:pointer}
 .fig{margin:12px 0}.fig img{width:100%;max-width:640px;height:auto;border-radius:12px;display:block}
 .fig figcaption{font-size:12.5px;margin-top:4px}
 h3{font-size:15px;margin:16px 0 4px;color:#3b403a}.tbl{overflow-x:auto}
@@ -174,6 +177,8 @@ def article_ld(post: Post) -> dict:
         ld["datePublished"] = post.approved_at
     if post.updated_at:
         ld["dateModified"] = post.updated_at
+    if post.tags:
+        ld["keywords"] = ", ".join(post.tags)
     return ld
 
 
@@ -241,6 +246,8 @@ def post_page(post: Post, now: datetime | None = None) -> str:
                  + (f" · 데이터 {e(_kst(post.data_until))} 기준" if post.data_until else "")   # 12-03 '…까지'가 어색하다는 의견
                  # 2026-11-26 AI 기본법 — 긴 문구 대신 고지 화면 링크(운영정책처럼)
                  + ' · <a href="/#/ai-notice">AI 기본법에 따른 고지</a></p>')
+    if post.tags:                                # 2026-12-04 해시태그 — 누르면 같은 태그 글 목록
+        parts.append(tags_html(post.tags))
     hero = None if post.figures else cover(post)   # 2026-12-03 본문 사진이 있는 글은 상품 사진을 맨 위에 두지 않는다
     if hero:
         ref = " referrerpolicy=no-referrer" if hero["kind"] == "product" else ""
@@ -416,7 +423,8 @@ def ask_block(post: Post) -> str:
     return ('<section class=ask><h3>이 주제 더 물어보기</h3>'
             f'<div class=askchips>{chips}</div>'
             '<form class=askform method=get action="/"><input type=hidden name=send value=1>'
-            f'<input name=ask maxlength=80 required aria-label="AI 식품 추천에 물어볼 질문" placeholder="{e(post.topic)}에 대해 궁금한 것을 적어 주세요">'
+            f'<textarea name=ask rows=1 maxlength=80 required aria-label="AI 식품 추천에 물어볼 질문" '
+            f'placeholder="{e(post.topic)}에 대해 궁금한 것을 적어 주세요"></textarea>'
             '<button class=go type=submit>물어보기</button></form>'
             '</section><a class=hotcta href="/#/hot"><span class=hotk>🔥 지금 뜨는 식품</span>'
             '<b>오늘 검색이 늘어난 식품 전체 보기</b><span class=hotgo aria-hidden=true>→</span></a>')
@@ -601,7 +609,7 @@ def _report_body(post: Post, now: datetime) -> list[str]:
         if post.howto and post.howto.items:
             prep = [x for x in post.howto.items if x.startswith("준비할 것")]      # 재료 줄은 번호 없이 위에
             steps = [x for x in post.howto.items if not x.startswith("준비할 것")]
-            out.append(f"<h2>{next(num)} {e(post.howto.heading)}</h2>"
+            out.append(f"<h2 id=howto>{next(num)} {e(post.howto.heading)}</h2>"
                        + "".join(f"<p class=prep>{linkify(x)}</p>" for x in prep)
                        + "<ol>" + "".join(f"<li>{linkify(x)}</li>" for x in steps) + "</ol>")
 
@@ -616,7 +624,7 @@ def _report_body(post: Post, now: datetime) -> list[str]:
         mains = main_products(post.products)
         if not mains:
             return
-        out.append(f"<h2>{next(num)} 상품</h2>" + THEAD)
+        out.append(f"<h2 id=products>{next(num)} 상품</h2>" + THEAD)
         unit_any = False
         notes = product_notes(mains, now)
         for n, p in enumerate(post.products, start=1):   # 번호 = /go/{n} (전체 목록 기준)
@@ -661,7 +669,9 @@ def _report_body(post: Post, now: datetime) -> list[str]:
         for label in labels:
             grp = [(n, p) for n, p in enumerate(post.products, start=1) if p.pairing == label]
             why = grp[0][1].pairing_why
-            out.append(f"<p><b>{e(label)}</b>" + (f" — {e(why)}" if why else "") + "</p>" + THEAD)
+            from app.services.trend_posts.keyword_links import pair_id
+
+            out.append(f"<p id={pair_id(label)}><b>{e(label)}</b>" + (f" — {e(why)}" if why else "") + "</p>" + THEAD)
             for n, p in grp:
                 kind, fee = frame.delivery_label(p.title, p.rocket, p.free_shipping, p.shipping_krw, _md_hm(p.price_checked_at))
                 unit = per_100g_of(p, now)
@@ -722,18 +732,28 @@ def _report_body(post: Post, now: datetime) -> list[str]:
     return out
 
 
-def index_page(posts: list[Post]) -> str:
+def tags_html(tags: list[str]) -> str:
+    return ("<p class=tags>" + "".join(f'<a href="/trends?tag={quote(t)}">#{escape(t)}</a>' for t in tags) + "</p>")
+
+
+def index_page(posts: list[Post], tag: str | None = None) -> str:
     e = escape
-    body = ['<h1>트렌드 글</h1>'
-            '<p class=meta>검색이 갑자기 늘어난 식품을 데이터로 살펴본 글이에요. 운영자가 확인한 글만 올려요.</p>']
+    if tag:                                       # 2026-12-04 태그별 글 목록
+        posts = [p for p in posts if tag in p.tags]
+        body = [f"<h1>#{e(tag)}</h1><p class=meta>'{e(tag)}' 태그가 달린 트렌드 글이에요. "
+                '<a href="/trends">전체 글 보기</a></p>']
+    else:
+        body = ['<h1>트렌드 글</h1>'
+                '<p class=meta>검색이 갑자기 늘어난 식품을 데이터로 살펴본 글이에요. 운영자가 확인한 글만 올려요.</p>']
     if not posts:
-        body.append("<p>아직 게시된 글이 없어요.</p>")
+        body.append("<p>이 태그가 달린 글이 아직 없어요.</p>" if tag else "<p>아직 게시된 글이 없어요.</p>")
     body.append("<div class=list>")
     for p in posts:
         hero = cover(p)
         thumb = (f'<img class=lthumb src="{e(hero["src"])}" alt="" loading=lazy'
                  + (" referrerpolicy=no-referrer" if hero["kind"] == "product" else "") + ">") if hero else ""
         body.append(f'<div class=card>{thumb}<div class=ltext><a class=t href="{post_url(p)}">{e(p.title)}</a>'
-                    f'<div class=meta>{e(_kst(p.approved_at))}</div><div>{e(p.summary)}</div></div></div>')
+                    f'<div class=meta>{e(_kst(p.approved_at))}</div><div>{e(p.summary)}</div>'
+                    + (tags_html(p.tags[:4]) if p.tags else "") + '</div></div>')
     body.append("</div>")
     return _page("트렌드 글", "".join(body), "검색이 갑자기 늘어난 식품 트렌드 글", head=_canonical("/trends"))
