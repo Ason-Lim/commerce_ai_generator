@@ -50,6 +50,7 @@ export function cardToCandidate(c: ApiCard): Candidate {
   return {
     rank: c.rank,
     no: c.no,
+    sliced: c.sliced,
     key: c.key ? `k:${c.key}` : `${c.mall ?? "m"}:${c.pid ?? c.title}`,
     title: c.title,
     image: c.image ?? c.image_url ?? null,

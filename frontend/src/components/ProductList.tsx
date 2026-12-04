@@ -169,6 +169,8 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
           {/* 2026-12-04 ①②③ — '두 번째 거 살래'처럼 짚어 말할 수 있게 (한 답 안의 화면 순서) */}
           {c.no != null && !sponsored && <span className="mr-1.5 text-accent" aria-label={`${c.no}번`}>{CIRCLED[c.no - 1] ?? `${c.no}.`}</span>}
           {name}
+          {c.sliced && <span className="ml-1.5 inline-block rounded-md bg-chip px-1.5 py-px align-middle text-[11px] font-medium text-ink2"
+            title="상품명에 썰어서 판다는 표시가 있어요 (덩어리 필렛이 아닐 수 있어요)">썬 회</span>}
         </button>
         {prefHit && prefHit.length > 0 && (
           <p className="rounded-lg bg-warnSoft px-2.5 py-1.5 text-xs text-warn">

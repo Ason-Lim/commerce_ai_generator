@@ -78,6 +78,8 @@ export interface ApiCard {
   rank: number;
   /** 2026-12-04 한 답 안의 화면 순서 번호 (①②…) — '두 번째 거 살래' */
   no?: number;
+  /** 2026-12-04 '필렛' 검색에서 상품명에 썰어 판다는 말이 있는 상품 — 이름 옆 '썬 회' */
+  sliced?: boolean;
   mall?: string;
   pid?: string | null;
   title: string;
@@ -459,6 +461,7 @@ export interface VarietyMix {
 export interface Candidate {
   rank: number;
   no?: number;
+  sliced?: boolean;
   key: string;
   title: string;
   image?: string | null;

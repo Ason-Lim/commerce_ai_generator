@@ -26,6 +26,7 @@ from contextlib import contextmanager
 
 from app.services.public_price import kamis
 from app.services.partners import feed as partner_feed
+from app.services.chat import fillet as fillet_mod
 from app.services.chat import blocks as B
 from app.services.commerce.search import CHECK_AT_MALL
 from app.services.chat import explain, saved as saved_mod
@@ -130,6 +131,8 @@ def item_to_card(item: dict, rank: int) -> dict:
     if reviews not in (None, "", 0):
         badges.append(f"후기 {reviews}")
     card["badges"] = badges
+    if item.get("sliced"):                      # 2026-12-04: '필렛' 검색에서 상품명에 썰어 판다는 말이 있는 상품 → 카드에 '썬 회'
+        card["sliced"] = True
     if item.get("category_name"):               # 2026-11-21: 쿠팡 분류 이름 (식품 밖 상품 거르기)
         card["category"] = str(item["category_name"])
     opts = item.get("same_name_options")
@@ -378,6 +381,13 @@ class ChatService:
                 state = _log_turn(dict(state, pending=None), text, "seller_join")
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "seller_join", blocks)
+
+        # 2026-12-04 사용자: '겨울철 제철 회' — 문장 그대로 검색하지 않고 제철 목록 "이런 상품은 어때요?" + 앞 3가지 상품
+        if text and not answers and not state.get("pending"):
+            from app.services.chat import season_picks
+
+            if splan := season_picks.detect(text):
+                return self._season_turn(sid, text, splan, state, revision, persist)
 
         # 2026-11-16 (2단계): '요즘 대방어 왜 유행해?' — 게시된 트렌드 글만 근거로 답하고 원문 보기 카드
         if text and not answers:
@@ -1226,6 +1236,7 @@ class ChatService:
         except Exception:  # noqa: BLE001
             log.exception("shopping provider failed")
             return None
+        result = fillet_mod.order(q, result)       # 2026-12-04: '필렛' 검색은 썰어 파는 상품을 뒤로
         cards = [dict(explain.enrich(item_to_card(it, 0), it), _q=q) for it in (result.get("items") or [])[:MAX_PRODUCTS]]
         from app.services.cs import blocked as cs_blocked          # 2026-11-23 ③-2: 식품 안전 신고 상품은 표시에서 뺀다
 
@@ -1258,6 +1269,30 @@ class ChatService:
             blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in items]))
         last = [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")} for c in cards]
         return blocks, last, cards
+
+    def _season_turn(self, sid, text, plan, state, revision, persist):
+        """제철 묶음 추천: 목록(이름 — 한 줄) → 앞 3가지 상품 후보(각 3개) → 나머지는 칩."""
+        from app.services.chat import season_picks
+        from app.services.commerce.search import CHECK_AT_MALL
+
+        blocks: list = [B.text(season_picks.intro(plan)), B.notice(season_picks.NOTE)]
+        queries, must, rest = season_picks.shopping(plan)
+        product_blocks, items, cards = self._products(queries, sid, priority="ranking", must=must)
+        if cards:
+            blocks.append(B.text(f"앞의 {len(queries)}가지는 쿠팡에서 상품을 찾아봤어요. 가지마다 앞의 3개만 보이고 나머지는 접어 두었어요."))
+            blocks += _shortlist(product_blocks, 3)
+            blocks.append(B.notice(CHECK_AT_MALL))
+        else:
+            blocks += product_blocks
+        blocks.append(B.chips([f"{q} 추천해 줘" for q in rest]))
+        state = dict(state, mode="shopping", last_items=items, pending=None)
+        for q in queries:
+            q_cards = [c for c in cards if c.get("_q") == q]
+            if q_cards:
+                state = saved_mod.push_seen(state, q, q_cards)
+        state = _log_turn(state, text, "season_picks")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "season_picks", blocks)
 
     def _kimchi_turn(self, sid, text, plan, state, revision, persist):
         """김치 담그기: 양·양념 설명(AI 정리, 표시) → 재료별 상품 (주재료 + 양념 3개) → 나머지 양념·만드는 법 칩."""
@@ -1517,7 +1552,9 @@ class ChatService:
                     blocks.append(B.text(gl["md"]))
                     if gl["chips"]:
                         blocks.append(B.chips(gl["chips"]))
-            if market or _ASK_MARKET.search(text or ""):   # 2026-12-02: '시세'를 물으면 품목 시세를 상품 카드 위에 먼저
+            # 2026-12-02: '시세'를 물으면 품목 시세를 상품 카드 위에 먼저.
+            # 2026-12-04 사용자: 수산물(방어·참돔·광어…)은 묻지 않아도 가격 지표(산지 위판·노량진 경락)를 함께 보여 준다.
+            if market or _ASK_MARKET.search(text or "") or _is_fish(label):
                 blocks += _market_block(label, picked["picks"] + picked["others"])
             blocks += self._result_blocks(sid, label, picked, budget, got["found"], frozen=frozen_list,
                                           more=more_list, more_as=got.get("more_as"))
@@ -1605,6 +1642,8 @@ class ChatService:
             blocks.append(B.notice(CHECK_AT_MALL))
         elif terms or connect or more_list:
             blocks.append(B.text(f"쿠팡에서 **{query}** 관련 상품을 찾지 못했어요. 관련 없는 상품은 보여 드리지 않았어요."))
+            if market or _ASK_MARKET.search(text or "") or _is_fish(label):   # 2026-12-04 상품이 없어도 가격 지표는
+                blocks += _market_block(label, [])
             if more_list:   # 2026-11-25: 넓힌 말로 찾은 '추가 후보' — 추천 후보가 아님(견주지 않음), 안내 줄 필수
                 for alt, group in _more_groups(more_list):     # 2026-12-01 검색어별 칸 (섞지 않음)
                     blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in group],
@@ -2113,6 +2152,7 @@ def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, l
     n_words = len((text or "").split())
     # 2026-11-23: '절임배추10kg' — 붙은 양 표기는 떼어 낸다 (양은 크기 확인 단계가 따로 본다; 상품명에 '10kg' 이 없다고 거르지 않게)
     text = _QTY_GLUE.sub(r"\1 \2", text or "")
+    text = fillet_mod.spelling(text)          # 2026-12-04 '대방어 필레 1kg' 0건 — 쿠팡 상품명은 대부분 '필렛'
     tokens = _content_tokens(text)
     if not tokens:
         return text, None
@@ -2629,6 +2669,16 @@ def firm_first(food: str, varieties: list[dict]) -> list[dict]:
 _ASK_MARKET = re.compile(r"시세")
 
 
+def _is_fish(label: str) -> bool:
+    """수산물 시세 자료(해수부 위판·수협 노량진)에 있는 품목인가 — 묻지 않아도 가격 지표를 함께 보여 준다 (2026-12-04)."""
+    try:
+        from app.services.trends.forecast import fish_price
+
+        return fish_price.fish_for(label or "") is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _market_block(query: str, cards: list | None = None) -> list:
     """검색어 품목의 '요즘 시세' — 시세가 있을 때만 (2026-12-02 사용자: 없으면 아무것도 붙이지 않는다).
     낮거나 크게 움직인 값은 자료의 성격을 사실대로 작은 안내로 덧붙인다 (사용자: 이상한 값은 사실대로)."""
@@ -2678,6 +2728,7 @@ class _CallMeter:
         self.calls += 1
         result = self.shopping(q, priority, session_id)
         result = _without_blocked(result)
+        result = fillet_mod.order(q, result)      # 2026-12-04: '필렛' 검색은 썰어 파는 상품을 뒤로
         self._memo[key] = result
         return result
 

@@ -11,6 +11,8 @@ data/*
 !data/keyword_events.csv
 # 2026-12-04: 급상승 키워드 → 트렌드 글 연결표 (사람이 승인)
 !data/keyword_links.csv
+# 2026-12-04 제철 추천 목록 (사람이 정리한 표 — 코드가 읽음)
+!data/season_picks.csv
 
 # Python
 __pycache__/

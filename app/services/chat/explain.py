@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import re
 
+from app.services.chat import fillet as _fillet
 from app.services.chat.budget import fits
 
 # app.admin.shared.markets.base.parse_units 와 같은 규칙 — 대화 서비스가 관리자 패키지(pydantic)를 불러오지 않도록 옮겨 둠
@@ -763,6 +764,15 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             pool = [c for c in pool if c["key"] not in blemish_keys]
         else:
             blemish_keys = set()
+    # 2026-12-04 사용자: '필렛'을 찾는데 썰어 파는 상품이 먼저 골라졌다 — 필렛 검색에서는 상품명에 썬 회 표시가 있는
+    # 상품을 고르지 않고 다른 후보 뒤에 둔다(chat/fillet.py). 전부 그렇다면 빼지 않는다.
+    sliced_keys: set[str] = set()
+    if _fillet.FILLET_Q.search(ask or ""):
+        sliced_keys = {c["key"] for c in pool if c.get("sliced") or _fillet.is_sliced(c.get("title") or "")}
+        if sliced_keys and len(sliced_keys) < len(pool):
+            pool = [c for c in pool if c["key"] not in sliced_keys]
+        else:
+            sliced_keys = set()
     n = len(pool)
     picks: list[dict] = []
 
@@ -907,13 +917,16 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             why = [{"text": f"예산 {budget['label']} 밖이에요 ({basis_word}{won(_basis(c))})", "basis": "you"}]
         if c["key"] in blemish_keys:
             why = why + [{"text": "선물을 찾으셔서 흠과·못난이 표기 상품은 먼저 고르지 않았어요 (판매자 표기)", "basis": "you"}]
+        if c["key"] in sliced_keys:
+            why = why + [{"text": "필렛을 찾으셔서 상품명에 썰어 판다는 표시가 있는 상품은 먼저 고르지 않았어요 (판매자 표기)",
+                          "basis": "you"}]
         if c["key"] in bulk_keys:
             size = bulk_keys[c["key"]]
             head = f"상품명에 {size}가 있어" if size.endswith("표기") else f"대용량({size})이라"
             why = why + [{"text": f"{head} 업소·대가족용으로 보고 먼저 고르지 않았어요 · "
                                   "'대용량'이라고 하시면 함께 견줘요", "basis": "calc"}]
         others.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[]))
-    others.sort(key=lambda c: (c["key"] in blemish_keys, c["key"] in bulk_keys))   # 흠과(선물)·대용량은 맨 뒤로
+    others.sort(key=lambda c: (c["key"] in blemish_keys or c["key"] in sliced_keys, c["key"] in bulk_keys))   # 흠과(선물)·썬 회(필렛)·대용량은 맨 뒤로
     for rank, c in enumerate(picks + others, 1):
         c["rank"] = rank
     amount_miss = None
