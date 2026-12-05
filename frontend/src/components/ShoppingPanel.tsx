@@ -38,9 +38,9 @@ export function ShoppingPanel({ entries, onDrop, onHave, busy }: {
 }) {
   if (!entries.length) return null;
   return (
-    <section aria-label="부족한 재료 장보기" className="rounded-3xl border border-warn/30 bg-warnSoft/30 px-4 py-4 sm:px-5">
+    <section aria-label="구매할 재료 장보기" className="rounded-3xl border border-warn/30 bg-warnSoft/30 px-4 py-4 sm:px-5">
       <h3 className="flex items-center gap-2 text-base font-bold">
-        <ShoppingBasket size={18} aria-hidden />부족한 재료 장보기
+        <ShoppingBasket size={18} aria-hidden />구매할 재료 장보기
         <span className="text-sm font-semibold text-warn">{entries.length}</span>
         <a href="/#/me" className="ml-auto text-xs font-semibold text-ink2 underline underline-offset-2">내 보관함에서 보기</a>
       </h3>
@@ -52,7 +52,7 @@ export function ShoppingPanel({ entries, onDrop, onHave, busy }: {
           <div key={e.ingredient} className="rounded-2xl bg-surface/70 p-3">
             <div className="mb-2 flex items-center gap-2">
               <span className="text-sm font-bold">{e.ingredient}</span>
-              <span className="tag bg-chip text-ink2">{e.mode === "absent" ? "없음" : "부족"}</span>
+              <span className="tag bg-chip text-ink2">구매 필요</span>
               <BasketControls name={e.ingredient} busy={busy} onDrop={() => onDrop(e.ingredient)}
                 onHave={() => onHave(e.ingredient)} />
             </div>

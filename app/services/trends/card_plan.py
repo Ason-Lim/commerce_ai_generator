@@ -95,8 +95,8 @@ TEMPLATES: tuple[Tpl, ...] = (
         "레시피", "recipe", kind="recipe"),
     Tpl("l_one", SLOT_LIFE, "오늘의 식탁", "ChefHat", "{kw} 1인분 레시피랑 살 재료 알려줘", "{wd}요일 · 1인분 요리",
         "1인분", "recipe", kind="recipe"),
-    Tpl("l_steps", SLOT_LIFE, "오늘의 식탁", "ChefHat", "{kw} 레시피, 손질부터 순서대로 알려줘",
-        "{wd}요일 · 손질과 조리", "손질·조리", "recipe", kind="recipe"),
+    Tpl("l_steps", SLOT_LIFE, "오늘의 식탁", "ChefHat", "{kw} 레시피, 재료 준비부터 순서대로 알려줘",
+        "{wd}요일 · 재료 준비와 조리", "준비·조리", "recipe", kind="recipe"),
     Tpl("l_weekend", SLOT_LIFE, "주말 식탁", "Coffee", "주말에 여유 있게 {kw} 해 먹으려는데 레시피랑 살 재료 알려줘",
         "{wd}요일 · 주말 요리", "주말 요리", "recipe", when="weekend", kind="recipe"),
     # ④ 고르는 법 · 알뜰 장보기 · 보관·활용 · 꿀조합 · 해외 직구

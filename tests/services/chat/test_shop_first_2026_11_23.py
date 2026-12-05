@@ -116,3 +116,11 @@ def test_named_ingredient_goes_into_the_recipe(make_ai):
     assert asked and "능이버섯 닭백숙" in asked[0]
     assert turn.state["pending"] == {"type": "other_recipes", "dish": "능이버섯 닭백숙"}
     assert turn.shopping and turn.shopping[0] == "능이버섯"
+
+
+def test_daero_is_not_an_ingredient_2026_12_04():
+    # 트렌드 카드 '{kw} 레시피, 손질부터 순서대로 알려줘' → 요리 이름이 '순서대 장어캔찌개'가 됐다
+    assert SF.named_ingredient("장어캔찌개 레시피, 손질부터 순서대로 알려줘") is None
+    assert SF.named_ingredient("김치찌개 차례대로 알려줘") is None and SF.named_ingredient("레시피대로 만들면 돼?") is None
+    assert SF.named_ingredient("찹쌀순대로 순대볶음") == "찹쌀순대"
+    assert SF.named_ingredient("가을 능이버섯으로 백숙") == "능이버섯"

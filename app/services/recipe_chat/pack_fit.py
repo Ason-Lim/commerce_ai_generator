@@ -92,6 +92,10 @@ SPELLINGS = {"모짜렐라": "모차렐라", "모짜렐라치즈": "모차렐라
              "마시멜로우": "마시멜로", "머랭": "머랭", "꾸스꾸스": "쿠스쿠스", "퀴노와": "퀴노아", "올리브오일": "올리브유"}
 
 
+# 포장을 부르는 말이 판매처마다 다르다 — 레시피 '장어 통조림'에 '장어캔'·'장어 캔' 상품이 모두 빠졌다 (2026-12-04)
+_SAME_WORDS = {"통조림": ("통조림", "캔", "can", "CAN", "Can"), "캔": ("캔", "통조림", "can", "CAN", "Can")}
+
+
 def _spell(text: str) -> str:
     out = text or ""
     for a, b in SPELLINGS.items():
@@ -106,7 +110,7 @@ def same_ingredient(ingredient: str, title: str) -> tuple[bool, str | None]:
     flat_t = re.sub(r"\s+", "", _spell(title or ""))
     forms = set(FORMS) | {"페이스트", "스프레드"}
     words = [w for w in re.split(r"\s+", core) if len(w) >= 2 and w not in forms] or [re.sub(r"\s+", "", core)]
-    if not all(w in flat_t for w in words):
+    if not all(any(alt in flat_t for alt in _SAME_WORDS.get(w, (w,))) for w in words):
         return False, None
     if len(re.sub(r"\s+", "", core)) == 1:
         # one-letter names ('굴'): '생굴·깐굴·대굴·굴(…' yes, '굴비·굴소스' no (2026-11-06)

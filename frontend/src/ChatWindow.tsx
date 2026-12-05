@@ -457,8 +457,8 @@ export default function ChatWindow() {
                         ))}
                         {/* 2026-11-23: 다른 대화(예: 닭백숙)에서 담은 재료 상품은 이 대화(배추속댓국)에 펼치지 않는다 — 보관함 안내 한 줄만 */}
                         {restBasket.length > 0 && (
-                            <p role="note" aria-label="담아 둔 부족한 재료" className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-xs text-ink2">
-                                앞서 담아 둔 부족한 재료: <b className="font-semibold text-ink">{restBasket.slice(0, 3).map(e => e.ingredient).join(', ')}{restBasket.length > 3 ? ` 외 ${restBasket.length - 3}개` : ''}</b>.{' '}
+                            <p role="note" aria-label="담아 둔 구매할 재료" className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-xs text-ink2">
+                                앞서 담아 둔 구매할 재료: <b className="font-semibold text-ink">{restBasket.slice(0, 3).map(e => e.ingredient).join(', ')}{restBasket.length > 3 ? ` 외 ${restBasket.length - 3}개` : ''}</b>.{' '}
                                 <a href="/#/me" className="font-semibold text-ink underline underline-offset-2">내 보관함에서 보기</a>
                             </p>
                         )}

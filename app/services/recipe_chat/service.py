@@ -1235,7 +1235,7 @@ class RecipeChat:
                    "notes": " 다른 AI가 검토했고, 남은 의견은 카드 아래에 적었어요."}.get(review.get("status"),
                                                                                    " 분량·시간은 다른 AI로 검토하지 못했어요.")
         lead = (f"**{dish}** 추천 레시피예요(AI 작성·검토). 일반 조리 지식으로 만든 제안이라 특정 블로그·유명인의 "
-                f"레시피가 아니에요.{checked} 부족한 재료는 '부족해요'를 누른 뒤 상품을 볼 수 있어요.")
+                f"레시피가 아니에요.{checked} 사야 하는 재료는 '구매해야 돼요'를 누르면 아래에서 상품을 볼 수 있어요.")
         basis = (record.get("generated") or {}).get("basis") or {}
         method = (f" · 조리 방식: {basis['method']}({basis.get('method_from') or 'AI 판단'})" if basis.get("method") else "")
         if basis.get("core"):
