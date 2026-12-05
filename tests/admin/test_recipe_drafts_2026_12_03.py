@@ -150,3 +150,45 @@ def test_reference_image_routes(admin_client, tmp_path, monkeypatch):
     assert admin_client.post(f"/admin/api/recipe-drafts/{did}/images/01.png/delete", headers=h).json() == {"ok": True}
     html = admin_client.get("/admin/recipes", headers=h).text
     assert 'id="img-file"' in html and ".field{align-content:start}" in html and 'id="tried_on" type="date"' in html
+
+
+# ── 2026-12-05 사용자: '강력분 582g'(띄어쓰기만)도 분량으로 · 설명 줄은 메모로 · 사진은 저장 전에도 ──────────
+BREAD = """강력분 582g
+박력분 250g
+미온수 632g
+설탕 20g
+드라이 이스트 3g
+소금 13g
+
+수분율 76%
+강력분 : 박력분 = 7 : 3
+총 반죽량 1,500g
+
+샌드위치 속재료
+
+와일드 루꼴라
+슬라이스 햄
+"""
+
+
+def test_amount_written_with_a_space_and_note_lines():
+    gs = RD.parse_ingredients(BREAD)
+    assert [g["name"] for g in gs] == ["재료", "샌드위치 속재료"]
+    assert gs[0]["items"][0] == {"name": "강력분", "amount": "582g"}
+    assert {i["name"]: i["amount"] for i in gs[0]["items"]}["드라이 이스트"] == "3g"
+    assert gs[0]["notes"] == ["수분율 76%", "강력분 : 박력분 = 7 : 3", "총 반죽량 1,500g"]
+    assert [i["amount"] for i in gs[1]["items"]] == ["", ""]                    # 속재료는 정말 분량이 없다
+    assert RD.parse_ingredients(RD.ingredients_text(gs)) == gs                 # 저장했다 다시 열어도 같다
+    msg = " ".join(c["msg"] for c in RD.check({"title": "샌드위치", "ingredients": gs, "steps": ["a"]}))
+    assert "강력분" not in msg and "와일드 루꼴라" in msg
+    one = lambda t: RD.parse_ingredients(t)[0]["items"][0]  # noqa: E731
+    assert one("2큰술 간장") == {"name": "간장", "amount": "2큰술"}
+    assert one("물 1~2컵") == {"name": "물", "amount": "1~2컵"}
+    assert one("후추 약간") == {"name": "후추", "amount": "약간"}
+    assert one("생크림") == {"name": "생크림", "amount": ""}
+    assert RD.parse_ingredients("소스:\n간장 2큰술")[0]["name"] == "소스"
+
+
+def test_photo_upload_is_open_before_the_first_save():
+    html = (routes.WEB / "recipes.html").read_text(encoding="utf-8")
+    assert '$("#img-up").disabled=!id' not in html and "if(!CUR)await saveForm();" in html

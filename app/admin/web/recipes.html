@@ -118,7 +118,7 @@ details.paste summary{cursor:pointer;font-weight:650}
     <div class="fgrid">
       <div class="field"><label for="ingredients">재료와 분량 *</label>
         <textarea id="ingredients" class="mono" placeholder="[재료]&#10;- 딸기(중소과) — 6개&#10;- 흰앙금 — 180g&#10;[찹쌀 반죽]&#10;- 찹쌀가루(건식) — 150g"></textarea>
-        <small>한 줄에 하나, '재료 — 분량'. 묶음은 [반죽]처럼 대괄호로</small></div>
+        <small>한 줄에 하나, '재료 — 분량' 또는 '강력분 582g'. 묶음은 [반죽]처럼 대괄호로 · '수분율 76%' 같은 설명 줄은 ※ 메모로 둬요</small></div>
       <div class="field"><label for="steps">만드는 순서 *</label>
         <textarea id="steps" placeholder="딸기를 짧게 씻고 물기를 완전히 닦아요.&#10;전자레인지(700W)에 2분 돌려요."></textarea>
         <small>한 줄에 한 단계. 불·전자레인지·오븐은 시간과 온도(W)를 함께</small></div>
@@ -173,7 +173,7 @@ function showErr(e){if(e.message==="auth")return;const b=$("#err");b.hidden=fals
 const ST={draft:["적는 중","p-off"],ready:["넣어 주세요","p-hold"],added:["반영됨","p-ok"]};
 let DRAFTS=[],CUR=null;
 const TXT=["title","aliases","category","servings","time","level","tools","ingredients","steps","tips","twist","season_note","storage","refs","tried_on","tried_fix","memo","status"];
-function ingText(gs){return (gs||[]).map(g=>`[${g.name||"재료"}]\n`+(g.items||[]).map(i=>`- ${i.name}${i.amount?" — "+i.amount:""}`).join("\n")).join("\n")}
+function ingText(gs){return (gs||[]).map(g=>[`[${g.name||"재료"}]`,...(g.items||[]).map(i=>`- ${i.name}${i.amount?" — "+i.amount:""}`),...(g.notes||[]).map(n=>`※ ${n}`)].join("\n")).join("\n")}
 function fill(d){
   for(const k of TXT){const el=$("#"+k);if(!el)continue;let v=d[k]??"";
     if(k==="aliases"&&Array.isArray(v))v=v.join(", ");
@@ -183,15 +183,21 @@ function fill(d){
   document.querySelectorAll('input[name=tried]').forEach(r=>r.checked=r.value===(d.tried||"no"));
   if(!d.status)$("#status").value="draft";
   showChecks(d.checks);renderImgs(d)}
-// 참고 사진 (2026-12-03) — 저장된 레시피에만 올릴 수 있음
+// 참고 사진 (2026-12-03) — 사진은 저장된 레시피 번호에 붙는다.
+// 2026-12-05 사용자: 저장 전에도 고를 수 있게 — '사진 올리기'를 누르면 아직 저장 안 한 레시피는 먼저 저장하고 올린다.
 function renderImgs(d){const box=$("#imgs"),id=d&&d.id;
-  $("#img-up").disabled=!id;$("#img-file").disabled=!id;
-  $("#img-hint").dataset.state=id?"on":"off";
+  $("#img-up").disabled=false;$("#img-file").disabled=false;
+  $("#img-hint").dataset.state="on";
   box.innerHTML=id?(d.images||[]).map(i=>`<figure><a href="/admin/api/recipe-drafts/${id}/images/${esc(i.name)}" target="_blank" rel="noopener"><img src="/admin/api/recipe-drafts/${id}/images/${esc(i.name)}" alt="${esc(i.note||i.original||"참고 사진")}" loading="lazy"></a>
       <figcaption>${esc(i.note||i.original||i.name)}</figcaption><button type="button" class="btn" data-imgdel="${esc(i.name)}">지우기</button></figure>`).join("")
-    :'<span class="note">먼저 저장하면 사진을 올릴 수 있어요.</span>'}
-$("#img-up").addEventListener("click",async()=>{const files=[...$("#img-file").files];if(!CUR||!files.length)return;$("#err").hidden=true;
-  try{for(const f of files){const fd=new FormData();fd.append("file",f);fd.append("note",$("#img-note").value.trim());
+    :'<span class="note">사진을 고르고 \'사진 올리기\'를 누르면 레시피를 먼저 저장한 뒤 올려요 (요리 이름은 적어 주세요).</span>'}
+async function saveForm(){const r=await post(CUR?`/admin/api/recipe-drafts/${CUR}`:"/admin/api/recipe-drafts",read());
+  setEditing(r);showChecks(r.checks);return r}
+$("#img-up").addEventListener("click",async()=>{const files=[...$("#img-file").files];$("#err").hidden=true;
+  if(!files.length){showErr(new Error("올릴 사진을 먼저 골라 주세요."));return}
+  if(!CUR&&!$("#title").value.trim()){showErr(new Error("요리 이름을 먼저 적어 주세요 — 사진은 레시피를 저장한 뒤 그 레시피에 붙여요."));$("#title").focus();return}
+  try{if(!CUR)await saveForm();
+    for(const f of files){const fd=new FormData();fd.append("file",f);fd.append("note",$("#img-note").value.trim());
       await api(`/admin/api/recipe-drafts/${CUR}/images`,{method:"POST",body:fd})}
     $("#img-file").value="";$("#img-note").value="";await load();renderImgs(DRAFTS.find(x=>x.id===CUR));$("#saved").textContent=`사진 ${files.length}장 올렸어요`}
   catch(err){showErr(err);await load();renderImgs(DRAFTS.find(x=>x.id===CUR))}});
@@ -226,8 +232,7 @@ $("#rows").addEventListener("click",async e=>{
   const tr=e.target.closest("tr[data-id]");if(!tr)return;const d=DRAFTS.find(x=>x.id===+tr.dataset.id);
   fill(d);setEditing(d);location.hash="write"});
 $("#f").addEventListener("submit",async e=>{e.preventDefault();$("#err").hidden=true;
-  try{const r=await post(CUR?`/admin/api/recipe-drafts/${CUR}`:"/admin/api/recipe-drafts",read());
-    setEditing(r);showChecks(r.checks);$("#saved").textContent=`저장했어요 · #${r.id}`;load()}catch(err){showErr(err)}});
+  try{const r=await saveForm();$("#saved").textContent=`저장했어요 · #${r.id}`;load()}catch(err){showErr(err)}});
 $("#new").addEventListener("click",()=>{fill({});setEditing(null);$("#title").focus()});
 $("#paste-go").addEventListener("click",async()=>{$("#err").hidden=true;
   try{const r=await post("/admin/api/recipe-drafts/parse",{text:$("#paste").value});const keep=CUR;fill(Object.assign(r.draft,{checks:r.checks}));CUR=keep;

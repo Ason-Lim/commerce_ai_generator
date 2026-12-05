@@ -70,34 +70,75 @@ def _lines(v) -> list[str]:
 # ── 재료 묶음: '[찹쌀 반죽]' 줄 아래 '재료 — 분량' ─────────────────────────
 _GROUP = re.compile(r"^\s*\[(.+?)\]")
 _SPLIT = re.compile(r"\s+[—–-]{1,2}\s+|\s*[:：]\s+|\t")
+# 2026-12-05 — '강력분 582g'처럼 구분 기호 없이 띄어 쓴 분량도 알아본다 (뒤·앞 어느 쪽이든)
+_UNIT = (r"(?:kg|g|mg|ml|mL|L|l|cc|oz|lb|cm|%|개|큰술|작은술|숟가락|스푼|컵|Ts?|ts?|장|쪽|알|줌|꼬집|모|대|마리"
+         r"|봉지?|팩|캔|조각|송이|줄기|포기|뿌리|톨|공기|인분)")
+_NUM = r"(?:약\s*)?(?:\d+\s+\d+/\d+|\d[\d,]*(?:\.\d+)?(?:/\d+)?|[½⅓⅔¼¾])"
+_AMT = (rf"(?:{_NUM}\s*{_UNIT}?(?:\s*[~～-]\s*{_NUM}\s*{_UNIT}?)?(?:\s*\([^)]*\))?"
+        r"|약간|적당량|조금|소량|한\s*(?:줌|꼬집|컵|큰술|작은술)|기호에\s*맞게|넉넉히|취향껏)")
+_AMT_END = re.compile(rf"^(.+?)\s+({_AMT})$")
+_AMT_START = re.compile(rf"^({_AMT})\s+(.+)$")
+# 재료가 아닌 설명 줄 — '수분율 76%', '강력분 : 박력분 = 7 : 3', '총 반죽량 1,500g' → 묶음의 notes
+_NOTE = re.compile(r"^※|=|\d\s*:\s*\d|수분율|가수율|비율|^총\s*(?:반죽|중량|무게|양|분량)|합계")
+# 괄호 없이 쓴 묶음 이름 — 빈 줄 다음의 '샌드위치 속재료'('…재료'로 끝남), '소스:'('…:'로 끝남) 같은 줄
+_HEADER = re.compile(r"재료\s*[:：]?$|\S\s*[:：]$")
+
+
+def _split_amount(line: str) -> tuple[str, str]:
+    parts = _SPLIT.split(line, maxsplit=1)
+    if len(parts) == 2 and parts[0].strip():
+        return parts[0].strip(), parts[1].strip()
+    if m := _AMT_END.match(line):
+        return m.group(1).strip(), m.group(2).strip()
+    if m := _AMT_START.match(line):
+        return m.group(2).strip(), m.group(1).strip()
+    return line, ""
 
 
 def parse_ingredients(text) -> list[dict]:
-    """'[반죽]\\n- 찹쌀가루 — 150g' → [{"name": "반죽", "items": [{"name": "찹쌀가루", "amount": "150g"}]}]."""
+    """'[반죽]\\n- 찹쌀가루 — 150g' → [{"name": "반죽", "items": [{"name": "찹쌀가루", "amount": "150g"}]}].
+
+    '강력분 582g'(띄어쓰기만), '[묶음]' 없이 빈 줄 다음에 쓴 '샌드위치 속재료', 재료가 아닌 설명 줄
+    ('수분율 76%', '강력분 : 박력분 = 7 : 3')도 알아본다 — 설명 줄은 묶음의 notes 에 둔다.
+    """
     if isinstance(text, list):
-        return [g for g in text if isinstance(g, dict) and g.get("items")]
+        return [g for g in text if isinstance(g, dict) and (g.get("items") or g.get("notes"))]
     groups: list[dict] = []
     cur = None
+    after_blank = True
+
+    def group(name: str) -> dict:
+        g = {"name": name, "items": []}
+        groups.append(g)
+        return g
+
     for raw in str(text or "").splitlines():
         if not raw.strip():
+            after_blank = True
             continue
+        blank_before, after_blank = after_blank, False
         m = _GROUP.match(raw)
         if m:
-            cur = {"name": m.group(1).strip(), "items": []}
-            groups.append(cur)
+            cur = group(m.group(1).strip())
             continue
         line = re.sub(r"^\s*[-•·*]\s*", "", raw).strip()
         if not line:
             continue
-        parts = _SPLIT.split(line, maxsplit=1)
-        name, amount = (parts[0].strip(), parts[1].strip()) if len(parts) == 2 else (line, "")
+        if _NOTE.search(line):
+            if cur is None:
+                cur = group("재료")
+            cur.setdefault("notes", []).append(re.sub(r"^※\s*", "", line)[:120])
+            continue
+        name, amount = _split_amount(line)
+        if not amount and blank_before and _HEADER.search(name) and not re.search(r"\d", name):
+            cur = group(re.sub(r"\s*[:：]$", "", name))
+            continue
         if not name:
             continue
         if cur is None:
-            cur = {"name": "재료", "items": []}
-            groups.append(cur)
+            cur = group("재료")
         cur["items"].append({"name": name[:80], "amount": amount[:40]})
-    return [g for g in groups if g["items"]]
+    return [g for g in groups if g["items"] or g.get("notes")]
 
 
 def ingredients_text(groups: list[dict]) -> str:
@@ -105,6 +146,7 @@ def ingredients_text(groups: list[dict]) -> str:
     for g in groups or []:
         out.append(f"[{g.get('name') or '재료'}]")
         out += [f"- {i['name']} — {i.get('amount') or ''}".rstrip(" —") for i in g.get("items") or []]
+        out += [f"※ {n}" for n in g.get("notes") or []]
     return "\n".join(out)
 
 
