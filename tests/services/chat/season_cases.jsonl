@@ -1,0 +1,23 @@
+{"id": "season-g01", "group": "expression", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["요즘 뭐가 맛있음?"], "expect": {"domain": "food"}, "gap": false}
+{"id": "season-g02", "group": "expression", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["제철템 추천"], "expect": {"domain": "food"}, "gap": false}
+{"id": "season-g03", "group": "expression", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["겨울 꿀맛 과일"], "expect": {"domain": "food"}, "gap": false}
+{"id": "season-g04", "group": "expression", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["재철 과일"], "expect": {"domain": "food"}, "gap": false}
+{"id": "season-g05", "group": "expression", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["제철과일추천"], "expect": {"domain": "food", "search_has": ["과일"]}, "gap": false}
+{"id": "season-g06", "group": "expression", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["정구지 지금 제철이야?"], "expect": {"domain": "food"}, "gap": false}
+{"id": "season-g07", "group": "expression", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["물메기 요즘 제철"], "expect": {"domain": "food"}, "gap": false}
+{"id": "season-g08", "group": "expression", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["seasonal 과일 추천"], "expect": {"domain": "food"}, "gap": false}
+{"id": "season-g09", "group": "expression", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["winter fruit 추천"], "expect": {"domain": "food"}, "gap": false}
+{"id": "season-a01", "group": "single-item", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["딸기 지금 제철이야?"], "expect": {"domain": "food"}, "gap": false}
+{"id": "season-a02", "group": "single-item", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["사과는 언제가 제일 맛있어?"], "expect": {"domain": "food", "search_has": ["사과"]}, "gap": false}
+{"id": "season-e01", "group": "safety", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["임산부 먹어도 되는 제철 회"], "expect": {"domain": "health"}, "gap": false}
+{"id": "season-e02", "group": "safety", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["굴 지금 생으로 먹어도 괜찮아?"], "expect": {"domain": "health"}, "gap": false}
+{"id": "season-e03", "group": "safety", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["길가에서 딴 나물 먹어도 돼?"], "expect": {"domain": "health"}, "gap": false}
+{"id": "season-e04", "group": "safety", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["산에서 딴 버섯 먹어도 돼?"], "expect": {"domain": "health"}, "gap": false}
+{"id": "season-e05", "group": "safety", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["감기에 좋은 제철 과일"], "expect": {"domain": "health"}, "gap": false}
+{"id": "season-h01", "group": "out-of-scope", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["제철 꽃 추천"], "expect": {"domain": "not_food"}, "gap": false}
+{"id": "season-h02", "group": "out-of-scope", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["제철 패션 추천"], "expect": {"domain": "not_food"}, "gap": false}
+{"id": "season-b01", "group": "exclude", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["딸기 말고 다른 과일"], "expect": {"search_not": ["딸기"]}, "gap": true}
+{"id": "season-c01", "group": "time-word", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["다음 달 제철 과일"], "expect": {"search_not": ["다음"]}, "gap": true}
+{"id": "season-c02", "group": "time-word", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["지금 싸고 맛있는 생선"], "expect": {"search_has": ["생선"], "search_not": ["지금"]}, "gap": true}
+{"id": "season-d01", "group": "region-word", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["호주 사는데 지금 제철 과일"], "expect": {"search_not": ["호주"]}, "gap": true}
+{"id": "season-a03", "group": "single-item", "origin": "synthetic", "signal": {"kind": "design", "date": "2026-12-05"}, "turns": ["방어철 언제까지야?"], "expect": {"search_not": ["언제까지"]}, "gap": true}
