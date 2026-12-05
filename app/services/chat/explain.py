@@ -94,6 +94,14 @@ def _bonus(text: str) -> dict | None:
     return None
 
 
+_TOTAL_RE = re.compile(r"총\s*(\d+(?:\.\d+)?)\s*(kg|g)(?![A-Za-z])", re.IGNORECASE)
+
+
+def _split_w(text: str) -> tuple[str, str]:
+    m = _WEIGHT_RE.fullmatch(text)
+    return m.group(1), m.group(2)
+
+
 def _grams(amount: str, unit: str) -> float:
     return float(amount) * (1000 if unit.lower() == "kg" else 1)
 
@@ -109,7 +117,10 @@ _FISH_TITLE = re.compile(r"방어|참돔|도미|숭어|밀치|광어|우럭|농�
 _FISH_SIZE_RE = re.compile(
     r"원물\s*(?:무게\s*)?(?:약\s*)?\d+(?:\.\d+)?\s*(?:[-~∼]\s*\d+(?:\.\d+)?\s*)?kg(?:\s*(?:이상|내외|급|짜리))*"
     r"|\d+(?:\.\d+)?\s*(?:[-~∼]\s*\d+(?:\.\d+)?\s*)?kg\s*(?:이상\s*)?(?:급|짜리)"
-    r"|\d+(?:\.\d+)?\s*kg\s*이상(?=\s*(?:특대|대방어|중방어|방어|자연산|활|급))", re.IGNORECASE)
+    r"|\d+(?:\.\d+)?\s*kg\s*이상(?=\s*(?:특대|대방어|중방어|방어|자연산|활|급))"
+    # 2026-12-06 GPT 검토: '[10kg이상] 자연산 대방어회 필렛'(괄호 꼬리표)을 10kg 구매량으로 읽어 대용량 처리 →
+    #   생선 상품명의 3kg 이상 '…kg이상'은 뒤에 무엇이 오든 고기 크기로 본다 ('구매·주문' 조건 말은 제외)
+    r"|(?<![\d.])(?:[3-9]|[1-9]\d)(?:\.\d+)?\s*kg\s*이상(?!\s*(?:구매|주문))", re.IGNORECASE)
 _RAW_RE = re.compile(r"원물\s*(?:무게\s*)?(?:약\s*)?(\d+(?:\.\d+)?)\s*(kg|g)(?![A-Za-z])", re.IGNORECASE)
 _YIELD_RE = re.compile(r"손질\s*(?:후|하면|시)\s*(?:약\s*)?(\d+(?:\.\d+)?)\s*(kg|g)(?![A-Za-z])", re.IGNORECASE)
 
@@ -140,6 +151,15 @@ def parse_weight(title: str) -> dict:
             return {"weight": None, "kind": "yield", "formula": None, "found": [fy["raw"], fy["after"]], "yield": fy}
         text = _FISH_SIZE_RE.sub(" ", text)
     bonus = _bonus(text)
+    # 2026-12-06 GPT 검토: '400g 사면 100g 추가증정! 총 500g' 을 '중량 표기 없음'으로 설명했다 — 산 양(400g)과 총량이 함께
+    #   적혀 있고 산 양 + 증정 = 총량이면, **산 양**을 중량으로 쓴다 (증정 조건은 여전히 모름 → 100g당은 산 양 기준, 보수적).
+    if bonus and bonus["base"] and bonus["extra"] and (tot := _TOTAL_RE.search(text)):
+        base_g, extra_g = _grams(*_split_w(bonus["base"])), _grams(*_split_w(bonus["extra"]))
+        total_g = _grams(tot.group(1), tot.group(2))
+        if abs(base_g + extra_g - total_g) < 0.5:
+            bonus = dict(bonus, total=_wtext(total_g))
+            return {"weight": base_g, "kind": "bonus_paid", "formula": None,
+                    "found": [bonus["base"], bonus["extra"], bonus["total"]], "bonus": bonus}
     if bonus:
         found = [_wtext(_grams(a, u)) for a, u in _WEIGHT_RE.findall(text)] + ([bonus["count"]] if bonus["count"] else [])
         return {"weight": None, "kind": "bonus", "formula": None, "found": found, "bonus": bonus}
@@ -277,6 +297,10 @@ def weight_note(title: str) -> dict | None:
         return {"kind": "yield", "label": "원물·손질 후 중량", "detail": f"원물 {fy['raw']} 기준 · 손질 후 약 {fy['after']}"}
     if parsed["kind"] == "ambiguous":
         return {"kind": "options", "label": "중량 옵션이 있어요", "detail": " · ".join(dict.fromkeys(parsed["found"]))}
+    if parsed["kind"] == "bonus_paid":
+        b = parsed["bonus"]
+        return {"kind": "bonus", "label": "증정분이 있어요",
+                "detail": f"{b['base']} + {b['extra']} 증정 (총 {b['total']}) · 100g당은 산 양 {b['base']} 기준"}
     if parsed["kind"] == "bonus":
         b = parsed["bonus"]
         if b["count"]:
@@ -326,6 +350,7 @@ def frozen_by_nature(cards: list[dict]) -> bool:
 
 
 WEIGHT_SOURCE = {"single": "title", "multiplied": "title_multiplied", "ambiguous": "title_ambiguous", "bonus": "title_bonus",
+                 "bonus_paid": "title_bonus_paid",
                  "yield": "title_yield", "count_unclear": "title_count_unclear", "multiply_unclear": "title_multiply_unclear"}
 UNUSABLE_TITLE_KINDS = ("ambiguous", "bonus", "count_unclear", "multiply_unclear", "yield")   # 중량 표기는 있으나 총중량 확정 불가
 UNUSABLE_SOURCES = tuple(WEIGHT_SOURCE[k] for k in UNUSABLE_TITLE_KINDS)
@@ -494,7 +519,7 @@ def enrich(card: dict, item: dict) -> dict:
         # 2026-11-03 p32: 상품명에서 읽은 방식 (계산식·여러 중량) — 사유 문구·근거용, 화면 응답에는 안 나감
         weight_formula=parse_weight(card.get("title") or "")["formula"] if weight_source == "title_multiplied" else None,
         weight_found=(parse_weight(card.get("title") or "")["found"]
-                      if weight_source in UNUSABLE_SOURCES else None),
+                      if weight_source in UNUSABLE_SOURCES + ("title_bonus_paid",) else None),
         unit_count=unit,
         per100g=round(_basis(card) / weight * 100) if weight and _basis(card) else None,
         per_unit=per_unit_price(card, unit),   # p39: 개수 적용 범위가 불명확하면 None
@@ -536,7 +561,7 @@ def reweigh(card: dict) -> dict:
     source = WEIGHT_SOURCE.get(parsed["kind"]) if (weight or parsed["kind"] in UNUSABLE_TITLE_KINDS) else None
     out = dict(card, weight_g=weight, weight_source=source, unit_count=unit, weight_verified=None,
                weight_formula=parsed["formula"] if source == "title_multiplied" else None,
-               weight_found=parsed["found"] if source in UNUSABLE_SOURCES else None)
+               weight_found=parsed["found"] if source in UNUSABLE_SOURCES + ("title_bonus_paid",) else None)
     basis = _basis(out)
     out["per100g"] = round(basis / weight * 100) if weight and basis else None
     out["per_unit"] = per_unit_price(out, unit)   # p39: 저장 카드의 예전 개당 가격도 남기지 않는다
@@ -570,9 +595,13 @@ def _alt_text(c: dict, ref: dict | None) -> str:
         if diff:
             return f"같은 중량인 {label} 상품보다 {won(abs(diff))} {'비싸요' if diff > 0 else '저렴해요'}"
     # 2026-11-21: '다른 선택'이 왜 보이는지 먼저 말한다 (자리를 채운 기준 = 원래 검색 순서). 표기가 없는 쪽을 정확히 밝힌다.
-    head = "검색 결과 앞쪽 상품이라 함께 보여 드려요"
+    # 2026-12-06 GPT 검토: '검색 결과 앞쪽'은 추천 근거가 아니라 노출 위치 → '추가 검색 결과'로 이름만 밝힌다
+    head = "추가 검색 결과"
     if not (c.get("weight_g") or c.get("volume_ml")):
-        return f"{head} · 상품명에 중량·용량 표기가 없어 양 기준 가격은 견주지 못했어요 (판매처에서 양 확인)"
+        note = c.get("weight_note") or {}
+        if note.get("kind") in ("bonus", "options", "yield"):     # 표기는 있는데 총량을 확정하지 못한 경우 — '표기 없음'이라 하지 않음
+            return f"{head} · {note.get('label')} ({note.get('detail')}) — 양 기준 가격은 견주지 못했어요 (판매처에서 확인)"
+        return f"{head} · 중량 미확인 — 상품명에 중량·용량 표기가 없어 양 기준 가격은 견주지 못했어요 (판매처에서 양 확인)"
     return f"{head} · {label} 상품에 중량·용량 표기가 없어 양 기준 가격은 견주지 못했어요"
 
 

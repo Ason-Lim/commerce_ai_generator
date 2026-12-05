@@ -62,11 +62,35 @@ def _hit(row: dict, word: str) -> bool:
     return bool(word in row["name"] or (row.get("must") and re.search(row["must"], word)))
 
 
+# 2026-12-06 GPT 검토: '대방어가 비싼데 비슷한 생선' 에 대방어 상품 8개를 다시 보여 줬다 — 대체 요청은 **다른 어종** 후보로.
+#   기준 어종을 빼고, 기준 어종의 맛 칸(taste)과 겹치는 어종을 '비슷한 쪽', 나머지를 '맛은 다른 쪽'으로 나눈다.
+#   더 싸다는 말은 하지 않는다 (같은 중량·상태 가격이 확인될 때만 — 아래 상품 가격으로 견주게 한다).
+SUB_RE = re.compile(r"비슷한|비슷하게|비슷하고|비슷한\s*맛|대신|대체|닮은|같은\s*맛|급\s*(?:으로|의)?\s*(?:맛|회)")
+PRICY_RE = re.compile(r"비싸|비싼|부담|돈이|가격이\s*(?:높|세|올라)|살\s*떨")
+_PARTICLE_TAIL = re.compile(r"(?:회|가|이|는|은|를|을|도|만|이랑|랑|하고|와|보다|처럼|만큼|의)+$")
+
+
+def _substitute_base(text: str) -> str | None:
+    """'대방어가 비싼데 비슷한 생선' → '대방어'. 대체 말(비슷한·대신·대체 …)이 있고 생선 이름이 하나일 때만."""
+    if not SUB_RE.search(text):
+        return None
+    words = []
+    for tok in re.split(r"[\s,.!?~]+", text):
+        if FISH_RE.search(tok):
+            word = _PARTICLE_TAIL.sub("", tok) or tok
+            if word not in words:
+                words.append(word)
+    return words[0] if len(words) == 1 else None
+
+
 def detect(text: str, today: dt.date | None = None) -> dict | None:
-    """{'season','group','items','one','taste','excluded'} 또는 None (평소 경로)."""
+    """{'season','group','items','one','taste','excluded','substitute'} 또는 None (평소 경로)."""
     t = (text or "").strip()
     if not t or len(t) > 50 or NOT_RE.search(t):
         return None
+    base = _substitute_base(t)
+    if base:
+        return _substitute(t, base, today)
     excluded = _excluded(t)
     rest = EXCLUDE_RE.sub(" ", t) if excluded else t          # '광어 말고' 의 광어는 생선 이름 검사에서 뺀다
     if FISH_RE.search(rest):
@@ -99,6 +123,68 @@ def detect(text: str, today: dt.date | None = None) -> dict | None:
             "one": one, "taste": taste[0] if taste else None, "taste_miss": taste_miss, "excluded": excluded}
 
 
+def _substitute(t: str, base: str, today: dt.date | None) -> dict | None:
+    rows = [r for r in _rows() if r["group"] == "회"]
+    base_row = next((r for r in rows if _hit(r, base)), None)
+    if base_row is None:                       # 목록에 없는 어종('갈치 대신') — 평소 경로
+        return None
+    month = (today or dt.date.today()).month
+    base_tags = {x for x in (base_row.get("taste") or "").split("|") if x}
+    items = [r for r in rows if r is not base_row and str(month) in r["months"].split("|")]
+    if not items:
+        return None
+    taste = next(((label, tags) for label, rx, tags in TASTES if rx.search(t)), None)
+    want = taste[1] if taste else base_tags                # '담백한 걸로' 라고 하면 그 맛 기준
+    def shared(r: dict) -> int:
+        return len(set((r.get("taste") or "").split("|")) & want)
+
+    similar = sorted((r for r in items if shared(r)), key=lambda r: -shared(r))   # 겹치는 맛이 많은 순 (같으면 목록 순)
+    other = [r for r in items if r not in similar]
+    pricy = bool(PRICY_RE.search(t))
+    if pricy:                      # 가격 부담을 말했으면 고급 횟감(premium)은 맨 뒤로 — 빼지는 않는다
+        similar = [r for r in similar if not r.get("premium")] + [r for r in similar if r.get("premium")]
+        other = [r for r in other if not r.get("premium")] + [r for r in other if r.get("premium")]
+        items_all = [r for r in similar + other if not r.get("premium")] + [r for r in similar + other if r.get("premium")]
+    else:
+        items_all = similar + other
+    return {"season": items[0]["season"], "group": "회", "items": items_all, "more": [], "one": False,
+            "taste": taste[0] if taste else None, "taste_miss": False, "excluded": [base],
+            "substitute": {"base": base, "base_tags": sorted(base_tags), "similar": [r["name"] for r in similar],
+                           "pricy": pricy}}
+
+
+def _sub_intro(plan: dict) -> str:
+    sub = plan["substitute"]
+    base, tags = sub["base"], set(sub["base_tags"])
+    why = "가격 부담이 덜할 수 있는 " if sub["pricy"] else ""
+    lines = [f"**{base} 대신** 먹을 {why}횟감을 찾으시는군요. {base}{_eun(base)} 빼고, "
+             f"{'·'.join(sorted(tags)) + ' 맛' if tags else '맛'}이 비슷한 쪽과 맛은 다른 쪽을 나눠 봤어요.", ""]
+    shown = plan["items"][:SHOW_LINES]
+    for r in shown:
+        rt = [x for x in (r.get("taste") or "").split("|") if x]
+        same = [x for x in rt if x in tags]
+        diff = [x for x in rt if x not in tags]
+        if same:
+            rel = f"비슷한 점: {'·'.join(same)}" + (f" / 다른 점: {'·'.join(diff)}" if diff else "")
+        else:
+            rel = f"다른 점: {'·'.join(rt)}" if rt else "맛 정보 없음"
+        if sub["pricy"] and r.get("premium"):
+            rel += " / 고급 횟감이라 가격 부담은 클 수 있어요"
+        lines.append(f"- **{r['name']}** ({rel}) — {r['note']}")
+    rest = plan["items"][SHOW_LINES:]
+    if rest:
+        lines += ["", f"그 밖에 **{'·'.join(_short(r['name']) for r in rest)}**도 있어요."]
+    heads = [r["query"].removesuffix("회") for r in plan["items"][:SHOW_PRODUCTS]]
+    lines += ["", f"아래에는 {'·'.join(heads)} 상품을 모았어요. 어느 쪽이 더 싼지는 **같은 중량·손질 상태의 가격**으로 견줘 보세요."]
+    return "\n".join(lines)
+
+
+def sub_chips(plan: dict) -> list[str]:
+    """대체 답 아래 — 같은 어종을 싸게 사는 길은 따로."""
+    base = plan["substitute"]["base"]
+    return [f"{base} 가격 낮은 순으로 보여 줘"]
+
+
 def _eun(word: str) -> str:
     """받침이 있으면 '은', 없으면 '는'."""
     ch = (word or " ")[-1]
@@ -111,6 +197,8 @@ def _tags(row: dict) -> str:
 
 
 def intro(plan: dict) -> str:
+    if plan.get("substitute"):
+        return _sub_intro(plan)
     head = f"**{TITLES.get(plan['season'], plan['season'] + ' ' + plan['group'])}**"
     pre = []
     if plan.get("excluded"):

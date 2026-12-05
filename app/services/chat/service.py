@@ -1283,7 +1283,8 @@ class ChatService:
             blocks.append(B.notice(season_picks.AFTER + " " + CHECK_AT_MALL))
         else:
             blocks += product_blocks
-        blocks.append(B.chips([f"{q} 추천해 줘" for q in rest]))
+        chips = season_picks.sub_chips(plan) if plan.get("substitute") else []
+        blocks.append(B.chips(chips + [f"{q} 추천해 줘" for q in rest]))
         state = dict(state, mode="shopping", last_items=items, pending=None)
         for q in queries:
             q_cards = [c for c in cards if c.get("_q") == q]

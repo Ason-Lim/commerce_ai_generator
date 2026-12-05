@@ -132,4 +132,4 @@ def test_no_raw_organ_advice_and_soft_title():
         assert not re.search(r"간을|내장|기름장", r["note"]), r["name"]
     text = sp.intro(sp.detect("겨울철 제철 회", DEC))
     assert text.startswith("**겨울에 즐기기 좋은 회**") and "제철 회**" not in text
-    assert text.count("\n- ") == 4 and "그 밖에 **가숭어·쥐치·말쥐치·줄돔·감성돔·줄가자미**" in text
+    assert text.count("\n- ") == 4 and "그 밖에 **가숭어·쥐치·말쥐치·줄돔·감성돔·줄가자미·고등어**" in text

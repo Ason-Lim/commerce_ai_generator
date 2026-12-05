@@ -346,9 +346,10 @@ def checks(s: dict, cards: list[dict] | None = None, today: dt.date | None = Non
         )
     own = _per_kg(cards)
     if kind != "01" and own and r.get("kg") and own > r["price"] / r["kg"] * FAR_BELOW:
+        # 2026-12-06 GPT 검토: 10/31 위판가와 12/05 필렛 가격을 '12배'로 견줬다 — 시점·크기·가공 상태가 달라 배수는 말하지 않는다
         out.append(
-            f"아래 상품은 1kg당 약 {own:,}원으로 이 시세의 {own / (r['price'] / r['kg']):.0f}배쯤이에요 — "
-            "시세는 도매·산지 값이고, 상품 가격은 손질·포장·유통을 거친 소비자 가격이에요."
+            "아래 상품 가격과 이 시세는 바로 견주기 어려워요 — 시세는 도매·산지 값이고, "
+            "상품 가격은 손질·포장·유통을 거친 소비자 가격이에요. 조사 시점과 크기·손질 상태도 달라요."
         )
     cg = next((x for x in s["rows"] if x.get("cls") == "참가격 소매"), None)
     if cg:
@@ -381,7 +382,9 @@ def summary_md(s: dict) -> str:
             parts.append(f"1년 전보다 {y}")
         lines.append(" · ".join(parts))
     lines += [f"- {x}" for x in s.get("flow") or []]
-    return f"**요즘 시세** {s['org']} {s['source']} ({day} 기준)\n\n" + "\n".join(lines)
+    # 2026-12-06 GPT 검토: 공개가 늦은 자료(14일 넘음)에 '요즘 시세' 제목은 맞지 않다 → '시세 참고'
+    title = "시세 참고" if s.get("late") else "요즘 시세"
+    return f"**{title}** {s['org']} {s['source']} ({day} 기준)\n\n" + "\n".join(lines)
 
 
 # ── 흐름·명절·해마다 이맘때 (2026-12-03 사용자: 전월만큼 전년이 중요, 명절엔 작년 명절과, 오르내림으로 살 때를) ──

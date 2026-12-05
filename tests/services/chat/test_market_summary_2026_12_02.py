@@ -114,7 +114,7 @@ def test_history_and_fish_fallbacks(rows, monkeypatch):
     fish = market.summary("대방어", today=dt.date(2026, 12, 2))
     assert fish["day"] == "2026-10-31"
     assert market.summary_md(fish).startswith(
-        "**요즘 시세** 수협 산지 위판 평균 (10/31 기준)\n\n- 방어 활어 1kg **12,000원**"
+        "**시세 참고** 수협 산지 위판 평균 (10/31 기준)\n\n- 방어 활어 1kg **12,000원**"  # 12-06: 늦은 자료는 '요즘' 아님
     )
     assert market.summary("대방어", today=dt.date(2027, 3, 1)) is None
 
@@ -220,7 +220,7 @@ def test_odd_values_are_explained_plainly(rows):
     assert len(notes) == 3  # 최대 세 줄 (늦은 공개 안내는 넷째라 빠짐)
     assert "큰 것·작은 것이 섞인 1kg당 값" in notes[0]
     assert notes[1].startswith("한 달 사이 47% 내려 변동이 커요")
-    assert "1kg당 약 19,800원으로 이 시세의 12배쯤" in notes[2]
+    assert "바로 견주기 어려워요" in notes[2] and "배" not in notes[2].replace("배송", "")   # 12-06: 배수 표현 없음
 
 
 def test_ordinary_values_get_no_notes(rows):
@@ -255,7 +255,8 @@ def test_chat_puts_notes_in_a_small_notice(rows, sqlite_db, monkeypatch):
     ]
     svc = ChatService(sqlite_db, shopping=FakeShopping(items=items), recipe_chat=RecipeChat(statement_factory=str))
     blocks = svc.handle(None, message="고등어 요즘 시세랑 같이 가격 보여줘")["blocks"]
-    i = next(k for k, b in enumerate(blocks) if "요즘 시세" in str(b["data"]))
+    # 12-06: 공개가 늦은 자료면 제목이 '시세 참고' (날짜에 따라 어느 쪽이든)
+    i = next(k for k, b in enumerate(blocks) if "**요즘 시세**" in str(b["data"]) or "**시세 참고**" in str(b["data"]))
     assert blocks[i]["type"] == "text" and "고등어 선어 1kg **1,638원**" in blocks[i]["data"]["md"]
     assert blocks[i + 1]["type"] == "notice" and "변동이 커요" in blocks[i + 1]["data"]["md"]
 

@@ -55,7 +55,7 @@ def test_no_amount_asked_means_no_note():
 def test_alt_reason_says_why_it_is_shown():
     got = explain.choose(_apples(), ask="사과")
     alts = [p for p in got["picks"] if p["role"] == "alt" and not p.get("weight_g")]   # 양을 견줄 수 없는 대안
-    assert alts and all(p["why"][0]["text"].startswith("검색 결과 앞쪽 상품이라 함께 보여 드려요") for p in alts)
+    assert alts and all(p["why"][0]["text"].startswith("추가 검색 결과") for p in alts)
     assert "상품명에 중량·용량 표기가 없어" in alts[0]["why"][0]["text"]
 
 

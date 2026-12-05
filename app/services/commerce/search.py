@@ -653,6 +653,9 @@ def _evidence(card: dict, item: dict | None) -> list[Evidence]:
         raw = None
         if src == "title":
             method, source = "title_parse", "상품명 표기"
+        elif src == "title_bonus_paid":       # 2026-12-06: '400g 사면 100g 증정 총 500g' → 산 양 400g
+            method, source = "title_parse", "상품명 표기 (산 양 — 증정분은 조건 확인 필요라 빼고 계산)"
+            raw = ", ".join(card.get("weight_found") or []) or None
         elif src == "title_multiplied":       # p32: '500g x 2' → 1000g (계산식을 원문으로 남김)
             method, source, raw = "title_parse", f"상품명 표기 {card.get('weight_formula')} 계산", card.get("weight_formula")
         elif src == "upstream":
