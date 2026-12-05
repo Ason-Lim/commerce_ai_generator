@@ -68,27 +68,57 @@ def _int(v):
         return None
 
 
-def search(keyword: str, market: str = "dome", size: int = 20, *, get=None, key: str | None = None) -> list[dict]:
+SORTS = {"rd": "도매꾹 랭킹", "da": "최근 등록·수정", "aa": "낮은 가격", "ad": "높은 가격", "ha": "인기", "se": "검색 정확도"}
+
+
+def _row(it: dict, market: str) -> dict:
+    deli = it.get("deli") if isinstance(it.get("deli"), dict) else {}
+    url = str(it.get("url") or "")
+    return {
+        "no": str(it.get("no") or ""), "title": str(it.get("title") or "").strip(),
+        "price": _int(it.get("price")), "moq": _int(it.get("unitQty")),
+        "seller_id": str(it.get("id") or ""), "seller": str(it.get("nick") or it.get("id") or "").strip(),
+        "business_only": bool(it.get("comOnly")), "adult_only": bool(it.get("adultOnly")),
+        "url": url if url.startswith(("https://", "http://")) else None, "thumb": it.get("thumb"),
+        "ship": WHO.get(str(deli.get("who") or ""), "배송 조건 미확인"), "ship_fee": _int(deli.get("fee")),
+        "market": market,
+    }
+
+
+def items(*, kw: str | None = None, seller_id: str | None = None, nick: str | None = None, market: str = "dome",
+          size: int = 50, page: int = 1, sort: str | None = None, get=None, key: str | None = None) -> dict:
+    """상품 목록 한 쪽 (2026-12-04 공급업체별 조회). 판매자 아이디(id)·닉네임(nick)·키워드(kw) 가운데 하나는 있어야 한다.
+    → {items, total, page, pages, sort}.  사업자 전용·성인 상품도 그대로 두고 표시만 한다 (거르지 않는다)."""
     key = key if key is not None else api_key()
     if not key:
         raise DomeggookError("DOMEGGOOK_API_KEY 가 .env 에 없어요.")
     if market not in ("dome", "supply"):
         raise ValueError(market)
+    kw, seller_id, nick = (kw or "").strip(), (seller_id or "").strip(), (nick or "").strip()
+    if not (kw or seller_id or nick):
+        raise DomeggookError("판매자 아이디·닉네임이나 키워드를 넣어 주세요.")
     q = {"ver": "4.1", "mode": "getItemList", "aid": key, "market": market, "om": "json",
-         "kw": keyword, "sz": max(1, min(int(size), 50)), "pg": 1}
+         "sz": max(1, min(int(size), 200)), "pg": max(1, int(page))}
+    if kw:
+        q["kw"] = kw
+    if seller_id:
+        q["id"] = seller_id
+    if nick:
+        q["nick"] = nick
+    if sort in SORTS and (sort != "se" or kw):
+        q["so"] = sort
     data = (get or _get)(API + "?" + urllib.parse.urlencode(q))
-    out = []
-    for it in _items(data):
-        deli = it.get("deli") if isinstance(it.get("deli"), dict) else {}
-        out.append({
-            "no": str(it.get("no") or ""), "title": str(it.get("title") or "").strip(),
-            "price": _int(it.get("price")), "moq": _int(it.get("unitQty")),
-            "seller_id": str(it.get("id") or ""), "seller": str(it.get("nick") or it.get("id") or "").strip(),
-            "business_only": bool(it.get("comOnly")), "url": it.get("url"), "thumb": it.get("thumb"),
-            "ship": WHO.get(str(deli.get("who") or ""), "배송 조건 미확인"), "ship_fee": _int(deli.get("fee")),
-            "market": market,
-        })
-    return [o for o in out if o["no"] and o["title"] and o["price"]]
+    rows = [_row(it, market) for it in _items(data)]
+    head = (_find(data) or {}).get("header") or {}
+    total = _int(head.get("numberOfItems"))
+    pages = _int(head.get("numberOfPages"))
+    return {"items": [o for o in rows if o["no"] and o["title"] and o["price"]], "total": total if total is not None else len(rows),
+            "page": _int(head.get("currentPage")) or max(1, int(page)), "pages": pages or 1,
+            "sort": q.get("so") or ("se" if kw else "rd")}
+
+
+def search(keyword: str, market: str = "dome", size: int = 20, *, get=None, key: str | None = None) -> list[dict]:
+    return items(kw=keyword, market=market, size=min(int(size), 50), get=get, key=key)["items"]
 
 
 def to_candidate(o: dict, today: date | None = None) -> Candidate:

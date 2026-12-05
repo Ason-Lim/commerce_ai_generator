@@ -106,6 +106,38 @@ textarea.spec{width:100%;min-height:260px;font-family:ui-monospace,monospace;fon
 .st{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px}
 .st-draft{background:var(--mut-s);color:var(--ink2)} .st-open{background:var(--ok-s);color:var(--ok)} .st-closed,.st-ended{background:var(--hold-s);color:var(--hold)}
 tbody tr{cursor:default}
+.lede{color:var(--ink2);font-size:13.5px;margin:2px 0 0}
+.ptabs{display:flex;gap:4px;background:var(--mut-s);border-radius:12px;padding:4px;margin:12px 0 14px;width:max-content;max-width:100%}
+.ptabs button{border:0;background:transparent;border-radius:9px;padding:7px 16px;cursor:pointer;font-weight:650;color:var(--ink2)}
+.ptabs button[aria-selected=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.emptybox{text-align:center;padding:34px 16px}.emptybox b{display:block;font-size:16px;margin-bottom:6px}
+.emptybox p{color:var(--ink2);margin:0 0 14px;font-size:13.5px}.emptybox .actions{justify-content:center}
+.sname{font-weight:700}.sname small{display:block;color:var(--ink3);font-weight:400;font-size:12px}
+.st-on{background:var(--ok-s);color:var(--ok)}.st-off{background:var(--mut-s);color:var(--ink3)}
+.hint{font-size:12px;color:var(--ink3)}
+.addrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.addrow input{flex:1;min-width:180px}
+.chk{border:1px solid var(--line);border-radius:10px;margin-top:8px;font-size:13px}
+.chk>div{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line)}
+.chk>div:last-child{border-bottom:0}.chk small{display:block;color:var(--ink3)}
+.ok-t{color:var(--ok);font-weight:650}.bad-t{color:var(--ex);font-weight:650}.hold-t{color:var(--hold);font-weight:650}
+.link-st{font-size:12.5px;margin-top:4px}.link-st b{font-weight:650}
+.dg-sel .who small{display:block}
+.searchbar input[type=search]{flex:1;min-width:260px;font-size:15px;padding:9px 12px}
+.sellerbar{background:var(--acc-s);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:13.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.whochips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px}.whochips .chip b{font-variant-numeric:tabular-nums;color:var(--acc)}
+.btn.sm{padding:2px 8px;font-size:12.5px}.sellercell .btns{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap;align-items:center}
+.tag2.ok{background:var(--ok-s);color:var(--ok)}
+.dg-grid{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:14px;align-items:start;margin-top:14px}
+.dg-sel td{vertical-align:middle}.dg-sel tr[aria-selected=true] td{background:var(--acc-s)}
+.dg-sel .who b{display:block}.dg-sel .who small{color:var(--ink3);font-size:12px}
+.dg-items td{vertical-align:middle}.dg-items img{width:56px;height:56px;object-fit:cover;border-radius:8px;background:var(--mut-s);display:block}
+.dg-items a{color:var(--acc);text-decoration:none;font-weight:600}.dg-items a:hover{text-decoration:underline}
+.dg-items small{display:block;color:var(--ink3);font-size:12px}
+.tag2{font-size:11px;border-radius:6px;padding:1px 6px;background:var(--mut-s);color:var(--ink2);margin-right:4px;white-space:nowrap}
+.tag2.biz{background:var(--hold-s);color:var(--hold)}
+.dg-help{font-size:12.5px;color:var(--ink3);margin:4px 0 8px;line-height:1.6}
+textarea#dgText{width:100%;min-height:96px;font-family:ui-monospace,monospace;font-size:12.5px}
+@media (max-width:1100px){.dg-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -113,31 +145,70 @@ tbody tr{cursor:default}
 <aside>
   <h1>B2B 입찰 콘솔</h1><div class="sub">내부 전용 · 외부 발송 기능 없음</div>
   <nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs">CS</a><a href="/admin/seller">셀러</a><a href="/admin/b2b" aria-current="page">B2B</a></nav><nav aria-label="B2B 메뉴"><a href="/admin/b2b">프롬프트 콘솔</a><a href="/admin/b2b/monitor">선물 입찰 모니터</a><a href="/admin/b2b/evidence">공급사 근거</a><a href="/admin/b2b/market">시장가 비교</a><a href="/admin/b2b/inquiries">기업 구매 문의</a><a href="/admin/b2b/pack-vendors">부자재·포장 업체</a><a href="/admin/b2b/suppliers" aria-current="page">공급 거래처</a><a href="/admin/b2b/mall">폐쇄몰</a><a href="/admin/b2b/settle">정산</a><a href="/admin/b2b/templates">제안서 템플릿</a></nav>
-  <div class="railnote"><b>공급 거래처.</b> trendguide 가 직접 발주하는 곳이에요(계약 전 후보는 '공급사 근거').<br><br>
-  폐쇄몰 상품에 거래처·매입 단가를 붙이면 발주 묶음을 만들 때 거래처마다 <b>정식 발주서</b>(발주 번호·단가·금액·납기·결제 조건)가 만들어져요.<br><br>
-  담당자 연락처는 암호화해 보관하고 이 상세 화면에서만 보여요. 발주서에 나오는 우리 회사 정보는 <code>company_profile.json</code> 에서 가져와요.</div>
+  <div class="railnote"><b>공급 거래처</b> — 직접 발주하는 곳. 계약 전 후보는 '공급사 근거'에서 봐요.</div>
 </aside>
 <main>
-  <div class="top"><h2>공급 거래처</h2><span class="spacer"></span><button class="btn primary" type="button" id="newBtn">새 거래처</button></div>
+  <div class="top"><div><h2>공급 거래처</h2><p class="lede">발주에 쓰는 거래처와 거래 조건을 관리하고, 도매꾹 공급업체의 상품을 미리 살펴봐요.</p></div></div>
+  <div class="ptabs" role="tablist" aria-label="공급 거래처 화면">
+    <button role="tab" id="tab-sup" aria-selected="true" aria-controls="pane-sup">거래처 관리</button>
+    <button role="tab" id="tab-dg" aria-selected="false" aria-controls="pane-dg">도매꾹 공급업체 탐색</button>
+  </div>
   <div id="err" class="banner" hidden></div>
-  <div class="grid nodetail">
+
+  <!-- 탭 1: 거래처 관리 -->
+  <div id="pane-sup" role="tabpanel" aria-labelledby="tab-sup">
     <section class="panel" aria-labelledby="list-h">
-      <h3 id="list-h">거래처 목록</h3>
-      <div class="tblwrap"><table><thead><tr><th>이름</th><th>사업자번호</th><th>발주 방식</th><th>단가 기준</th><th class="num">기본 납기</th><th>결제 조건</th><th>사용</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="bar"><h3 id="list-h" style="margin:0">거래처 목록</h3><span class="spacer"></span>
+        <input type="search" id="supQ" placeholder="거래처명·사업자번호 검색" aria-label="거래처 검색">
+        <select id="supSt" aria-label="상태"><option value="">상태: 전체</option><option value="on">사용 중</option><option value="off">사용 중지</option></select>
+        <button class="btn primary" type="button" id="newBtn">거래처 등록</button></div>
+      <div id="supEmpty" class="emptybox" hidden><b>아직 등록된 거래처가 없어요</b>
+        <p>거래처를 등록하면 납기·결제 조건을 관리하고, 폐쇄몰 발주 묶음에서 거래처마다 정식 발주서를 만들 수 있어요.</p>
+        <div class="actions"><button class="btn primary" type="button" id="firstBtn">첫 거래처 등록</button><button class="btn" type="button" id="toDgBtn">도매꾹 공급업체 찾기</button></div></div>
+      <div class="tblwrap" id="supTable" hidden><table><thead><tr><th>거래처명</th><th>발주 방식</th><th>기본 납기</th><th>결제 조건</th><th>상태</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
     </section>
-    <section class="panel" id="form" hidden aria-labelledby="f-h">
-      <h3 id="f-h">거래처</h3>
-      <div class="bar"><label for="f_name" style="min-width:120px">이름 *</label><input id="f_name" maxlength="40" style="flex:1"></div>
+    <section class="panel" id="form" hidden aria-labelledby="f-h" style="margin-top:14px">
+      <h3 id="f-h">거래처 정보</h3>
+      <div class="bar"><label for="f_name" style="min-width:120px">거래처명 *</label><input id="f_name" maxlength="40" style="flex:1"></div>
       <div class="bar"><label for="f_biz" style="min-width:120px">사업자등록번호</label><input id="f_biz" maxlength="12" inputmode="numeric" placeholder="숫자 10자리"></div>
       <div class="bar"><label for="f_method" style="min-width:120px">발주 방식</label><select id="f_method"></select>
         <label for="f_vat">단가 기준</label><select id="f_vat"></select>
-        <label for="f_lead">기본 납기(영업일)</label><input id="f_lead" inputmode="numeric" maxlength="2" style="width:60px"></div>
+        <label for="f_lead">기본 납기</label><input id="f_lead" inputmode="numeric" maxlength="2" style="width:60px"><span class="hint">영업일</span></div>
       <div class="bar"><label for="f_pay" style="min-width:120px">결제 조건</label><input id="f_pay" maxlength="120" style="flex:1" placeholder="예: 월말 마감 익월 10일 현금"></div>
       <div class="bar"><label for="f_cname" style="min-width:120px">발주 담당자</label><input id="f_cname" maxlength="30" placeholder="이름" style="width:110px">
         <input id="f_cmail" maxlength="120" placeholder="메일 (메일 발주면 필수)" style="flex:1"><input id="f_cphone" maxlength="20" placeholder="전화" style="width:130px"></div>
+      <div class="hint" style="margin:-4px 0 8px 128px">연락처는 암호화해 보관하고 이 화면에서만 보여요.</div>
       <div class="bar"><label for="f_memo" style="min-width:120px">메모</label><input id="f_memo" maxlength="300" style="flex:1"></div>
-      <div class="bar"><label><input type="checkbox" id="f_active" checked style="width:auto"> 사용</label></div>
+      <div class="bar"><label><input type="checkbox" id="f_active" checked style="width:auto"> 사용 중</label></div>
       <div class="actions"><button class="btn primary" type="button" id="saveBtn">저장</button><button class="btn" type="button" id="closeBtn">닫기</button><span id="saveMsg" class="basis"></span></div>
+      <div class="hint" style="margin-top:8px">발주서에 나오는 우리 회사 정보는 회사 설정 파일(company_profile.json)에서 가져와요.</div>
+    </section>
+  </div>
+
+  <!-- 탭 2: 도매꾹 공급업체 탐색 — 상품명으로 찾고, 결과에서 판매자를 알아낸다 (2026-12-04). 도매가는 견적이 아니다 -->
+  <div id="pane-dg" role="tabpanel" aria-labelledby="tab-dg" hidden>
+    <section class="panel" aria-labelledby="dgi-h">
+      <h3 id="dgi-h">상품명으로 공급업체 찾기</h3>
+      <div class="bar searchbar"><input type="search" id="dgKw" placeholder="상품명 (예: 대방어 필렛, 호텔수건 40수)" aria-label="상품명" maxlength="40">
+        <select id="dgMarket" aria-label="몰"><option value="dome">도매꾹 · 도매가</option><option value="supply">도매매 · 위탁 공급가</option></select>
+        <select id="dgSort" aria-label="정렬"></select>
+        <button class="btn primary" type="button" id="dgGo">검색</button></div>
+      <div id="dgSeller" class="sellerbar" hidden></div>
+      <div id="dgWho" class="whochips" hidden></div>
+      <div class="dg-help" id="dgNote">상품명으로 검색하면 그 상품을 파는 판매자(공급업체)가 함께 나와요. 마음에 드는 판매자는 <b>저장</b>해 두고 그 판매자의 다른 상품도 볼 수 있어요. 가격은 <b>도매가(1개 단가) — 견적이 아니에요.</b></div>
+      <div class="tblwrap"><table class="dg-items"><thead><tr><th></th><th>상품명</th><th class="num">가격 (1개 단가)</th><th class="num">최소구매</th><th>배송비</th><th>판매자</th></tr></thead><tbody id="dgItems"></tbody></table></div>
+      <div class="actions" id="dgPager" hidden><button class="btn" type="button" id="dgPrev">이전</button><span id="dgPage" class="basis"></span><button class="btn" type="button" id="dgNext">다음</button></div>
+    </section>
+    <section class="panel" aria-labelledby="dg-h" style="margin-top:14px">
+      <div class="bar"><h3 id="dg-h" style="margin:0">저장한 공급업체 <small id="dgCount" class="hint"></small></h3><span class="spacer"></span>
+        <button class="btn" type="button" id="dgMine" title="검색창의 상품명으로 저장한 공급업체마다 찾아요 (앞 10곳)">저장한 곳에서만 찾기</button></div>
+      <div class="tblwrap"><table class="dg-sel"><tbody id="dgRows"></tbody></table></div>
+      <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">판매자 아이디를 이미 알면 직접 추가</summary>
+        <div class="addrow" style="margin-top:6px"><input type="text" id="dgOne" placeholder="판매자 아이디 (예: sns@313394) — 여러 곳은 줄바꿈" aria-label="판매자 아이디" maxlength="40">
+          <button class="btn" type="button" id="dgOneBtn">확인 후 추가</button></div>
+        <textarea id="dgText" aria-label="여러 판매자 아이디" placeholder="여러 곳: 한 줄에 하나 (아이디, 표시명, 메모)" style="margin-top:6px"></textarea>
+        <div class="actions"><button class="btn" type="button" id="dgBulkBtn">여러 곳 확인</button><span class="hint">추가하기 전에 도매꾹에서 판매자를 확인해요 · 20줄까지</span></div>
+        <div id="dgChk" aria-live="polite"></div></details>
     </section>
   </div>
 </main>
@@ -149,21 +220,138 @@ async function api(url,opt){const r=await fetch(url,opt);if(r.status===401){loca
   if(!r.ok){let m=r.statusText;try{const j=await r.json();m=typeof j.detail==="string"?j.detail:JSON.stringify(j.detail)}catch{}throw new Error(m)}return r.json()}
 const post=(u,b)=>api(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})});
 function err(e){if(e.message==="auth")return;const b=$("#err");b.hidden=false;b.textContent="문제가 생겼어요: "+e.message}
-let CUR=null;
+
+// ── 탭 ──
+function tab(which){const dg=which==="dg";$("#tab-sup").setAttribute("aria-selected",!dg);$("#tab-dg").setAttribute("aria-selected",dg);
+  $("#pane-sup").hidden=dg;$("#pane-dg").hidden=!dg;history.replaceState(null,"",dg?"#dg":location.pathname+location.search)}
+$("#tab-sup").onclick=()=>tab("sup");$("#tab-dg").onclick=()=>tab("dg");
+
+// ── 탭 1: 거래처 관리 ──
+let CUR=null,SUPS=[];
+function supRows(){const q=$("#supQ").value.trim().toLowerCase(),st=$("#supSt").value;
+  const list=SUPS.filter(s=>(!q||(s.name||"").toLowerCase().includes(q)||(s.biz_no_masked||"").includes(q))&&(!st||(st==="on")===!!s.active));
+  $("#supEmpty").hidden=SUPS.length>0;$("#supTable").hidden=!SUPS.length;
+  $("#rows").innerHTML=list.length?list.map(s=>`<tr data-id="${esc(s.supplier_id)}" tabindex="0" style="cursor:pointer">
+    <td class="sname">${esc(s.name)}<small>${esc(s.biz_no_masked||"사업자번호 없음")}</small></td><td>${esc(s.order_method_label)}</td>
+    <td>${s.lead_days!=null?`발주 후 ${s.lead_days}영업일`:'<span class="hint">미정</span>'}</td><td>${esc(s.payment_terms||"")||'<span class="hint">미정</span>'}</td>
+    <td><span class="st ${s.active?"st-on":"st-off"}">${s.active?"사용 중":"사용 중지"}</span></td><td><button class="btn" type="button">상세</button></td></tr>`).join("")
+    :'<tr><td colspan="6" class="empty">조건에 맞는 거래처가 없어요</td></tr>';
+  document.querySelectorAll("#rows tr[data-id]").forEach(tr=>{tr.onclick=()=>open_(tr.dataset.id);tr.onkeydown=e=>{if(e.key==="Enter")open_(tr.dataset.id)}})}
 async function load(){let d;try{d=await api("/admin/api/b2b-suppliers")}catch(e){return err(e)}
   if(!$("#f_method").options.length){for(const[k,v]of Object.entries(d.methods))$("#f_method").add(new Option(v,k));for(const[k,v]of Object.entries(d.vat_modes))$("#f_vat").add(new Option(v,k))}
-  $("#rows").innerHTML=d.suppliers.length?d.suppliers.map(s=>`<tr data-id="${esc(s.supplier_id)}" tabindex="0" style="cursor:pointer"><td>${esc(s.name)}</td><td>${esc(s.biz_no_masked||"")}</td><td>${esc(s.order_method_label)}</td><td>${esc(s.vat_label)}</td><td class="num">${s.lead_days??""}</td><td>${esc(s.payment_terms||"")}</td><td>${s.active?"사용":"쉼"}</td></tr>`).join(""):'<tr><td colspan="7" class="empty">거래처가 없어요</td></tr>';
-  document.querySelectorAll("#rows tr[data-id]").forEach(tr=>{tr.onclick=()=>open_(tr.dataset.id);tr.onkeydown=e=>{if(e.key==="Enter")open_(tr.dataset.id)}})}
-function fill(s){$("#form").hidden=false;$("#f_name").value=s.name||"";$("#f_biz").value=s.biz_no||"";$("#f_method").value=s.order_method||"email";$("#f_vat").value=s.vat_mode||"excluded";
+  SUPS=d.suppliers;supRows()}
+$("#supQ").oninput=supRows;$("#supSt").onchange=supRows;
+function fill(s){$("#form").hidden=false;$("#f-h").textContent=s.supplier_id?`거래처 정보 — ${s.name}`:"거래처 등록";$("#f_name").value=s.name||"";$("#f_biz").value=s.biz_no||"";$("#f_method").value=s.order_method||"email";$("#f_vat").value=s.vat_mode||"excluded";
   $("#f_lead").value=s.lead_days??"";$("#f_pay").value=s.payment_terms||"";const c=s.contact||{};$("#f_cname").value=c.name||"";$("#f_cmail").value=c.email||"";$("#f_cphone").value=c.phone||"";
-  $("#f_memo").value=s.memo||"";$("#f_active").checked=s.active!==false;$("#saveMsg").textContent=""}
+  $("#f_memo").value=s.memo||"";$("#f_active").checked=s.active!==false;$("#saveMsg").textContent="";$("#form").scrollIntoView({behavior:"smooth",block:"start"});$("#f_name").focus()}
 async function open_(id){try{const d=await api("/admin/api/b2b-suppliers/"+id);CUR=id;fill(d.supplier)}catch(e){err(e)}}
-$("#newBtn").onclick=()=>{CUR=null;fill({})};$("#closeBtn").onclick=()=>{$("#form").hidden=true};
+$("#newBtn").onclick=$("#firstBtn").onclick=()=>{CUR=null;fill({})};$("#closeBtn").onclick=()=>{$("#form").hidden=true};$("#toDgBtn").onclick=()=>tab("dg");
 $("#saveBtn").onclick=async()=>{const lead=$("#f_lead").value.trim();const body={name:$("#f_name").value.trim(),biz_no:$("#f_biz").value.trim(),order_method:$("#f_method").value,vat_mode:$("#f_vat").value,
   lead_days:lead===""?null:parseInt(lead,10),payment_terms:$("#f_pay").value.trim(),contact:{name:$("#f_cname").value.trim(),email:$("#f_cmail").value.trim(),phone:$("#f_cphone").value.trim()},
   memo:$("#f_memo").value.trim(),active:$("#f_active").checked};
-  try{const d=await post("/admin/api/b2b-suppliers"+(CUR?"/"+CUR:""),body);CUR=d.supplier.supplier_id;$("#saveMsg").textContent="저장했어요";load()}catch(e){err(e)}};
-load();
+  try{const d=await post("/admin/api/b2b-suppliers"+(CUR?"/"+CUR:""),body);CUR=d.supplier.supplier_id;$("#saveMsg").textContent="저장했어요";load();dgLoad()}catch(e){err(e)}};
+
+// ── 탭 2: 도매꾹 공급업체 탐색 (2026-12-04) — 상품명으로 찾기 → 판매자 보기·저장 ──
+let DG={sellers:[],suppliers:[],seller:null,page:1,pages:1,enabled:true,sorts:{},sortTouched:false};
+const won=n=>n==null?"":Number(n).toLocaleString()+"원";
+const safeUrl=u=>/^https?:\/\//.test(u||"")?u:null;
+const savedOf=id=>DG.sellers.find(x=>x.kind==="id"&&x.value===id);
+async function dgLoad(){let d;try{d=await api("/admin/api/b2b-domeggook/sellers")}catch(e){return err(e)}
+  DG.sellers=d.sellers;DG.suppliers=d.suppliers;DG.enabled=d.enabled;DG.sorts=d.sorts;sortOpts();
+  if(!d.enabled){$("#dgNote").innerHTML="<b>DOMEGGOOK_API_KEY 가 .env 에 없어요.</b> 키를 넣고 서버를 다시 시작하면 검색할 수 있어요.";$("#dgGo").disabled=$("#dgOneBtn").disabled=$("#dgBulkBtn").disabled=$("#dgMine").disabled=true}
+  dgRows()}
+function sortOpts(){const kw=$("#dgKw").value.trim(),cur=$("#dgSort").value,sel=$("#dgSort");sel.innerHTML="";
+  for(const[k,v]of Object.entries(DG.sorts||{})){if(k==="se"&&!kw)continue;sel.add(new Option(v,k))}             // 정확도는 상품명 있을 때만
+  const ok=[...sel.options].some(o=>o.value===cur);sel.value=DG.sortTouched&&ok?cur:(kw?"se":"rd")}
+$("#dgKw").oninput=sortOpts;$("#dgSort").onchange=()=>{DG.sortTouched=true};
+const supName=id=>(DG.suppliers.find(x=>x.supplier_id===id)||{}).name;
+
+// 저장한 공급업체
+function dgRows(){$("#dgCount").textContent=DG.sellers.length?`${DG.sellers.length}곳`:"";
+  $("#dgRows").innerHTML=DG.sellers.length?DG.sellers.map(s=>{const nm=supName(s.supplier_id);
+    return `<tr data-k="${esc(s.key)}"><td class="who"><b>${esc(s.label||s.nick||s.value)}</b>
+      <small>판매자 아이디 ${esc(s.value)}${s.checked?"":' · <span class="hold-t">도매꾹 확인 전 — 상품이 안 나오면 빼 주세요</span>'}${s.memo?` · 메모: ${esc(s.memo)}`:""}</small>
+      <div class="link-st">${nm?`<b>${esc(nm)}</b>에 연결됨 <button class="btn sm" data-act="link">변경</button>`:`거래처 미연결 <button class="btn sm" data-act="link">연결</button>`}</div></td>
+      <td style="white-space:nowrap;text-align:right"><button class="btn" data-act="view">상품 보기</button> <button class="btn" data-act="del" aria-label="저장 목록에서 빼기">빼기</button></td></tr>`}).join("")
+    :'<tr><td class="empty">아직 없어요 — 위에서 상품명으로 검색한 뒤, 판매자 옆 \'저장\'을 누르세요.</td></tr>';
+  document.querySelectorAll("#dgRows tr[data-k]").forEach(tr=>{const s=DG.sellers.find(x=>x.key===tr.dataset.k);
+    tr.querySelector('[data-act=view]').onclick=()=>showSeller(s.value);
+    tr.querySelector('[data-act=del]').onclick=async()=>{if(!confirm(`'${s.label||s.value}'을(를) 저장 목록에서 뺄까요? (도매꾹에는 영향 없음)`))return;
+      try{await post("/admin/api/b2b-domeggook/sellers/remove",{key:s.key});dgLoad()}catch(e){err(e)}};
+    tr.querySelector('[data-act=link]').onclick=()=>linkBox(tr,s)})}
+function linkBox(tr,s){const box=tr.querySelector(".link-st");
+  if(!DG.suppliers.length){box.innerHTML=`등록된 거래처가 없어요 — <a href="#" data-go>거래처 등록</a>`;box.querySelector("[data-go]").onclick=e=>{e.preventDefault();tab("sup");CUR=null;fill({name:s.label||""})};return}
+  box.innerHTML=`<select aria-label="연결할 거래처"><option value="">연결 안 함</option>${DG.suppliers.map(x=>`<option value="${esc(x.supplier_id)}"${x.supplier_id===s.supplier_id?" selected":""}>${esc(x.name)}</option>`).join("")}</select> <span class="hint">연결은 계약 완료를 뜻하지 않아요</span>`;
+  const sel=box.querySelector("select");sel.focus();sel.onchange=async()=>{try{await post("/admin/api/b2b-domeggook/sellers/edit",{key:s.key,supplier_id:sel.value||null});s.supplier_id=sel.value||null;dgRows()}catch(e){err(e)}}}
+async function saveSeller(id,nick){try{const d=await post("/admin/api/b2b-domeggook/sellers/add",{items:[{seller_id:id,nick:nick||"",label:nick&&nick!==id?nick:""}]});
+  DG.sellers=d.sellers;dgRows();document.querySelectorAll(`[data-save="${CSS.escape(id)}"]`).forEach(b=>b.replaceWith(savedTag()));if(DG.seller===id)sellerBar()}catch(e){err(e)}}
+const savedTag=()=>Object.assign(document.createElement("span"),{className:"tag2 ok",textContent:"저장됨"});
+
+// 상품 검색 — 기본은 도매꾹 전체. 판매자를 고르면 그 판매자의 상품 (상품명이 있으면 그 안에서)
+function sellerBar(){const el=$("#dgSeller");if(!DG.seller){el.hidden=true;return}const s=savedOf(DG.seller);
+  el.hidden=false;el.innerHTML=`판매자 <b>${esc(s?(s.label||s.value):DG.seller)}</b> <span class="hint">${esc(DG.seller)}</span>의 상품을 보고 있어요
+    ${s?'<span class="tag2 ok">저장됨</span>':`<button class="btn sm" data-save="${esc(DG.seller)}">저장</button>`} <button class="btn sm" id="dgBack">✕ 전체 검색으로</button>`;
+  const sv=el.querySelector("[data-save]");if(sv)sv.onclick=()=>saveSeller(DG.seller,"");
+  $("#dgBack").onclick=()=>{DG.seller=null;DG.page=1;sellerBar();if($("#dgKw").value.trim())dgSearch();else{$("#dgItems").innerHTML="";$("#dgNote").textContent="상품명을 넣고 검색하세요."}}}
+function showSeller(id){DG.seller=id;DG.page=1;sellerBar();window.scrollTo({top:0,behavior:"smooth"});dgSearch()}
+function dgItemRow(o,inSeller){const u=safeUrl(o.url),img=safeUrl(o.thumb),saved=savedOf(o.seller_id);
+  return `<tr><td>${img?`<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:""}</td>
+   <td>${u?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(o.title)}</a>`:esc(o.title)}<small>상품번호 ${esc(o.no)}${o.business_only?' <span class="tag2 biz">사업자 전용</span>':""}${o.adult_only?' <span class="tag2">19세 이상</span>':""}</small></td>
+   <td class="num">${won(o.price)}</td><td class="num">${o.moq?Number(o.moq).toLocaleString()+"개부터":""}</td>
+   <td>${esc(o.ship)}${o.ship_fee?`<small>${won(o.ship_fee)}</small>`:""}</td>
+   <td class="sellercell"><b>${esc(o._who||(saved&&saved.label)||o.seller)}</b><small>${esc(o.seller_id)}</small>
+     ${inSeller||!o.seller_id?"":`<div class="btns"><button class="btn sm" data-see="${esc(o.seller_id)}">이 판매자 상품</button>${saved?'<span class="tag2 ok">저장됨</span>':`<button class="btn sm" data-save="${esc(o.seller_id)}" data-nick="${esc(o.seller)}">저장</button>`}</div>`}</td></tr>`}
+function bindRows(){document.querySelectorAll("#dgItems [data-see]").forEach(b=>b.onclick=()=>showSeller(b.dataset.see));
+  document.querySelectorAll("#dgItems [data-save]").forEach(b=>b.onclick=()=>saveSeller(b.dataset.save,b.dataset.nick))}
+function whoChips(items){const el=$("#dgWho");if(DG.seller||!items.length){el.hidden=true;return}
+  const by={};for(const o of items){if(!o.seller_id)continue;(by[o.seller_id]=by[o.seller_id]||{id:o.seller_id,n:0}).n++}
+  const list=Object.values(by).sort((a,b)=>b.n-a.n);el.hidden=list.length<2;
+  el.innerHTML=`<span class="hint">이 쪽에 나온 판매자 ${list.length}곳</span> `+list.slice(0,12).map(x=>{const s=savedOf(x.id);
+    return `<button class="chip" data-see="${esc(x.id)}" title="이 판매자의 상품 보기">${esc(s?(s.label||x.id):x.id)} <b>${x.n}</b>${s?" ✓":""}</button>`}).join("");
+  el.querySelectorAll("[data-see]").forEach(b=>b.onclick=()=>showSeller(b.dataset.see))}
+const loading=t=>{$("#dgItems").innerHTML=t?`<tr><td colspan="6" class="empty">${esc(t)}</td></tr>`:""};
+async function dgSearch(){const kw=$("#dgKw").value.trim(),market=$("#dgMarket").value;$("#dgPager").hidden=true;
+  if(!DG.seller&&!kw){$("#dgNote").textContent="찾을 상품명을 넣어 주세요.";$("#dgKw").focus();return}
+  const q=new URLSearchParams({market,page:DG.page,sort:$("#dgSort").value});if(kw)q.set("kw",kw);if(DG.seller)q.set("seller_id",DG.seller);
+  loading("불러오는 중…");let d;try{d=await api("/admin/api/b2b-domeggook/items?"+q)}catch(e){loading(e.message);return}
+  DG.pages=d.pages||1;
+  $("#dgNote").innerHTML=`${DG.seller?"이 판매자":"도매꾹 전체"}${kw?`에서 '${esc(kw)}'`:"의 상품"} · ${esc(d.market_label)} ${Number(d.total||0).toLocaleString()}개 · 도매가 — <b>견적 아님</b>. 상품명을 누르면 도매꾹 상품 페이지가 새 창으로 열려요.`;
+  $("#dgItems").innerHTML=d.items.length?d.items.map(o=>dgItemRow(o,!!DG.seller)).join(""):
+    `<tr><td colspan="6" class="empty">${DG.seller?"이 판매자의 상품이 없어요 — 도매꾹/도매매를 바꿔 보거나 상품명을 지우고 다시 찾아 주세요.":"찾은 상품이 없어요 — 더 짧은 상품명(예: '대방어')으로 찾아 보세요."}</td></tr>`;
+  whoChips(d.items);bindRows();
+  $("#dgPager").hidden=DG.pages<=1;$("#dgPage").textContent=`${DG.page} / ${DG.pages}쪽`;$("#dgPrev").disabled=DG.page<=1;$("#dgNext").disabled=DG.page>=DG.pages}
+$("#dgGo").onclick=()=>{DG.page=1;dgSearch()};$("#dgKw").addEventListener("keydown",e=>{if(e.key==="Enter"){DG.page=1;dgSearch()}});
+$("#dgPrev").onclick=()=>{if(DG.page>1){DG.page--;dgSearch()}};$("#dgNext").onclick=()=>{if(DG.page<DG.pages){DG.page++;dgSearch()}};
+$("#dgMine").onclick=async()=>{const kw=$("#dgKw").value.trim(),market=$("#dgMarket").value;
+  if(!kw){$("#dgNote").textContent="저장한 곳에서 찾을 상품명을 위 검색창에 넣어 주세요.";$("#dgKw").focus();return}
+  const list=DG.sellers.slice(0,10);if(!list.length){$("#dgNote").textContent="저장한 공급업체가 아직 없어요.";return}
+  DG.seller=null;sellerBar();$("#dgWho").hidden=true;$("#dgPager").hidden=true;window.scrollTo({top:0,behavior:"smooth"});let rows=[],miss=[];
+  for(const [i,s] of list.entries()){loading(`${i+1}/${list.length} '${s.label||s.value}' 찾는 중…`);
+    try{const d=await api("/admin/api/b2b-domeggook/items?"+new URLSearchParams({key:s.key,kw,market,size:20,sort:"se"}));rows.push(...d.items.map(o=>({...o,_who:s.label||s.value})));if(!d.items.length)miss.push(s.label||s.value)}
+    catch(e){miss.push(`${s.label||s.value} (${e.message})`)}}
+  $("#dgNote").innerHTML=`저장한 공급업체 ${list.length}곳에서 '${esc(kw)}' ${rows.length}개${miss.length?` · 없음: ${miss.map(esc).join(", ")}`:""}${DG.sellers.length>10?" · 앞 10곳만 찾았어요":""} · 도매가 — <b>견적 아님</b>`;
+  $("#dgItems").innerHTML=rows.length?rows.map(o=>dgItemRow(o,false)).join(""):'<tr><td colspan="6" class="empty">찾은 상품이 없어요.</td></tr>';bindRows()};
+
+// 판매자 아이디를 이미 알 때: 넣기 전에 도매꾹에서 확인
+function chkHtml(rs){return `<div class="chk">${rs.map(r=>{const t=r.line||r.value||"";
+  if(r.status==="ok")return `<div><span><span class="ok-t">확인됨</span> ${esc(r.label||r.nick||r.value)} <small>${esc(r.message)}</small></span><button class="btn sm" data-ok="${esc(r.value)}" data-nick="${esc(r.nick||"")}" data-label="${esc(r.label||"")}" data-memo="${esc(r.memo||"")}">추가</button></div>`;
+  if(r.status==="dup")return `<div><span><span class="hint">이미 저장됨</span> ${esc(t)}</span><button class="btn sm" data-see="${esc(r.value)}">상품 보기</button></div>`;
+  if(r.status==="pick")return `<div><span><span class="hold-t">판매자 고르기</span> ${esc(r.message)}</span><span>${r.candidates.filter(c=>!c.in_list).map(c=>`<button class="btn sm" data-ok="${esc(c.seller_id)}" data-nick="${esc(c.nick)}" data-label="${esc(r.label||"")}" data-memo="${esc(r.memo||"")}">${esc(c.seller_id)}</button>`).join(" ")}</span></div>`;
+  if(r.status==="notfound")return `<div><span><span class="bad-t">판매자 아님</span> ${esc(t)}<small>도매꾹에 이런 판매자가 없어요. 상품명이라면 위에서 검색하세요.</small></span><button class="btn sm" data-kw="${esc(r.query||r.value)}">'${esc(r.query||r.value)}' 상품 검색</button></div>`;
+  return `<div><span><span class="bad-t">${r.status==="error"?"확인 실패":"형식 확인"}</span> ${esc(t)}<small>${esc(r.message)}</small></span><span></span></div>`}).join("")}</div>`}
+async function check(text){const el=$("#dgChk");el.innerHTML='<div class="hint" style="margin-top:8px">도매꾹에서 확인하는 중…</div>';
+  let d;try{d=await post("/admin/api/b2b-domeggook/sellers/check",{text})}catch(e){el.innerHTML=`<div class="chk"><div><span class="bad-t">${esc(e.message)}</span><span></span></div></div>`;return}
+  const rs=d.results.filter(r=>r.status!=="empty");el.innerHTML=chkHtml(rs);
+  el.querySelectorAll("[data-ok]").forEach(b=>b.onclick=async()=>{try{const x=await post("/admin/api/b2b-domeggook/sellers/add",{items:[{seller_id:b.dataset.ok,nick:b.dataset.nick,label:b.dataset.label||(b.dataset.nick!==b.dataset.ok?b.dataset.nick:""),memo:b.dataset.memo}]});
+    DG.sellers=x.sellers;dgRows();b.replaceWith(savedTag())}catch(e){err(e)}});
+  el.querySelectorAll("[data-see]").forEach(b=>b.onclick=()=>showSeller(b.dataset.see));
+  el.querySelectorAll("[data-kw]").forEach(b=>b.onclick=()=>{$("#dgKw").value=b.dataset.kw;sortOpts();DG.seller=null;sellerBar();DG.page=1;window.scrollTo({top:0,behavior:"smooth"});dgSearch()})}
+$("#dgOneBtn").onclick=()=>{const v=$("#dgOne").value.trim();if(v)check(v)};
+$("#dgOne").addEventListener("keydown",e=>{if(e.key==="Enter")$("#dgOneBtn").click()});
+$("#dgBulkBtn").onclick=()=>{const t=$("#dgText").value.trim();if(t)check(t)};
+
+if(location.hash==="#dg")tab("dg");
+load();dgLoad();
 </script>
 </body>
 </html>

@@ -2372,6 +2372,133 @@ def b2b_supplier_update(supplier_id: str, body: _SupplierIn):
         raise HTTPException(400, str(e)) from e
 
 
+# ── 도매꾹 공급업체(판매자)별 상품 조회 (2026-12-04) — '공급 거래처' 화면, 링크로 상품을 미리 조사 (도매가 = 견적 아님) ──
+class _DgSellersIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(..., min_length=1, max_length=20000)
+
+
+class _DgSellerEditIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    key: str = Field(..., min_length=3, max_length=50)
+    label: str | None = Field(None, max_length=40)
+    memo: str | None = Field(None, max_length=200)
+    supplier_id: str | None = Field("", max_length=12)
+
+
+class _DgKeyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    key: str = Field(..., min_length=3, max_length=50)
+
+
+@router.get("/admin/api/b2b-domeggook/sellers", dependencies=[api])
+def dg_sellers_list():
+    from app.admin.b2b import domeggook, domeggook_sellers
+    from app.services.corpmall import store as cstore
+    from app.services.corpmall import suppliers as sup
+
+    try:
+        sups = [{"supplier_id": x["supplier_id"], "name": x["name"]} for x in sup.list_all(cstore.engine())]
+    except Exception:  # noqa: BLE001 — 거래처 DB 를 못 읽어도 판매자 목록은 보인다
+        sups = []
+    return {"sellers": domeggook_sellers.list_all(), "suppliers": sups, "enabled": bool(domeggook.api_key()),
+            "sorts": domeggook.SORTS}
+
+
+@router.post("/admin/api/b2b-domeggook/sellers", dependencies=[api])
+def dg_sellers_add(body: _DgSellersIn):
+    from app.admin.b2b import domeggook_sellers
+
+    return domeggook_sellers.add_text(body.text)
+
+
+class _DgCheckIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(..., min_length=1, max_length=4000)
+
+
+class _DgPickIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    seller_id: str = Field(..., min_length=2, max_length=40)
+    label: str = Field("", max_length=40)
+    memo: str = Field("", max_length=200)
+    nick: str = Field("", max_length=40)
+
+
+class _DgAddIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[_DgPickIn] = Field(..., min_length=1, max_length=40)
+
+
+@router.post("/admin/api/b2b-domeggook/sellers/check", dependencies=[api])
+def dg_sellers_check(body: _DgCheckIn):
+    """넣기 전에 도매꾹에서 판매자 확인 (줄마다 API 한 번 · 20줄까지). 상품명이 판매자로 들어가는 것을 막는다."""
+    from app.admin.b2b import domeggook, domeggook_sellers
+
+    if not domeggook.api_key():
+        raise HTTPException(400, "DOMEGGOOK_API_KEY 가 .env 에 없어요.")
+    return {"results": domeggook_sellers.check_text(body.text)}
+
+
+@router.post("/admin/api/b2b-domeggook/sellers/add", dependencies=[api])
+def dg_sellers_add_checked(body: _DgAddIn):
+    from app.admin.b2b import domeggook_sellers
+
+    return domeggook_sellers.add_items([i.model_dump() for i in body.items])
+
+
+@router.post("/admin/api/b2b-domeggook/sellers/edit", dependencies=[api])
+def dg_sellers_edit(body: _DgSellerEditIn):
+    from app.admin.b2b import domeggook_sellers
+
+    try:
+        return {"ok": True, "seller": domeggook_sellers.update(body.key, label=body.label, memo=body.memo,
+                                                               supplier_id=body.supplier_id)}
+    except KeyError as e:
+        raise HTTPException(404, "목록에 없는 판매자예요") from e
+
+
+@router.post("/admin/api/b2b-domeggook/sellers/remove", dependencies=[api])
+def dg_sellers_remove(body: _DgKeyIn):
+    from app.admin.b2b import domeggook_sellers
+
+    if not domeggook_sellers.remove(body.key):
+        raise HTTPException(404, "목록에 없는 판매자예요")
+    return {"ok": True}
+
+
+@router.get("/admin/api/b2b-domeggook/items", dependencies=[api])
+def dg_items(key: str | None = Query(None, max_length=50), kw: str | None = Query(None, max_length=40),
+             seller_id: str | None = Query(None, max_length=40),
+             market: str = Query("dome", pattern="^(dome|supply)$"), page: int = Query(1, ge=1, le=100),
+             size: int = Query(50, ge=10, le=100), sort: str | None = Query(None, max_length=2)):
+    """판매자(목록의 key) 상품 또는 키워드 검색. 도매가 — 견적 아님. 키 값은 응답·로그에 넣지 않는다."""
+    from app.admin.b2b import domeggook, domeggook_sellers
+
+    seller = None
+    if key:
+        seller = domeggook_sellers.get(key)
+        if seller is None:
+            raise HTTPException(404, "목록에 없는 판매자예요")
+    elif seller_id:                          # 상품 검색 결과의 판매자를 저장하지 않고 바로 보기 (2026-12-04)
+        sid = seller_id.strip()
+        if not domeggook_sellers.VALUE_RX.fullmatch(sid):
+            raise HTTPException(400, "판매자 아이디 형식을 확인해 주세요")
+        seller = domeggook_sellers.get(domeggook_sellers.key_of("id", sid)) or {"kind": "id", "value": sid, "label": "", "key": None}
+    try:
+        got = domeggook.items(kw=kw, market=market, page=page, size=size, sort=sort,
+                              seller_id=seller["value"] if seller and seller["kind"] == "id" else None,
+                              nick=seller["value"] if seller and seller["kind"] == "nick" else None)
+    except domeggook.DomeggookError as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:  # noqa: BLE001 — 네트워크·응답 형식 문제
+        raise HTTPException(502, f"도매꾹 응답을 받지 못했어요 ({type(e).__name__})") from e
+    known = {(s["kind"], s["value"]) for s in domeggook_sellers.list_all()}
+    for it in got["items"]:
+        it["in_list"] = ("id", it["seller_id"]) in known or ("nick", it["seller"]) in known
+    return {**got, "seller": seller, "market_label": "도매꾹 (도매가)" if market == "dome" else "도매매 (위탁 공급가)"}
+
+
 class _PoAckIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     note: str = Field(..., min_length=1, max_length=300)
