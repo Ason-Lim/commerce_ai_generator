@@ -54,7 +54,9 @@ export function WeightNoteTag({ note, withDetail = true }: { note?: WeightNote |
   if (!note) return null;
   const hint = note.kind === "options"
     ? "상품명에 중량이 여러 개 적혀 있어요. 고르는 옵션에 따라 가격이 달라 100g당 가격은 계산하지 않았어요."
-    : "상품명에 증정분이 적혀 있어요. 증정 조건(선착순·기간 등)은 판매처에서 확인해 주세요. 100g당 가격은 계산하지 않았어요.";
+    : note.kind === "yield"
+      ? "원물(손질 전 생선) 무게와 손질 후 받는 양이 함께 적혀 있어요. 받는 양이 '약'이라 100g당 가격은 계산하지 않았어요."
+      : "상품명에 증정분이 적혀 있어요. 증정 조건(선착순·기간 등)은 판매처에서 확인해 주세요. 100g당 가격은 계산하지 않았어요.";
   return (
     <span className="tag bg-warnSoft text-warn" title={hint}>
       {note.label}{withDetail && note.detail ? ` · ${note.detail}` : ""}

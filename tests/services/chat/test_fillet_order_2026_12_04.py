@@ -83,3 +83,36 @@ def test_non_fish_price_only_when_asked(sqlite_db, monkeypatch):
     seen = []
     monkeypatch.setattr(S, "_market_block", lambda q, cards=None: seen.append(q) or [])
     assert not S._is_fish("사과") and S._is_fish("대방어 필렛") and S._is_fish("참돔회")
+
+
+# ── GPT 검토 (12-04): 생선 크기·수율 표기를 중량 옵션으로 읽지 않는다 · 내부 점검 문구 숨김 ──────────────
+
+
+@pytest.mark.parametrize(("title", "kind", "weight"), [
+    ("자연산 숭어회 원물 1kg → 손질 후 350g", "yield", None),
+    ("[행사가] 자연산 제철 대방어 8kg 이상급 방어 회 필렛 초장세트 증정, 1개, 500g", "single", 500.0),
+    ("자연산 대방어 필렛 10kg이상 특대 회 세트, 1개, 대방어 필렛 500g", "single", 500.0),
+    ("대방어 필렛 500g 원물 8kg 이상 초장 세트", "single", 500.0),
+    ("부사 사과 5kg 10kg", "ambiguous", None),                 # 생선이 아니면 예전 그대로
+    ("사과 3kg 이상", "single", 3000.0),
+])
+def test_fish_size_and_yield(title, kind, weight):
+    from app.services.chat import explain
+
+    p = explain.parse_weight(title)
+    assert (p["kind"], p["weight"]) == (kind, weight)
+
+
+def test_yield_note():
+    from app.services.chat import explain
+
+    note = explain.weight_note("자연산 숭어회 원물 1kg → 손질 후 350g")
+    assert note == {"kind": "yield", "label": "원물·손질 후 중량", "detail": "원물 1kg 기준 · 손질 후 약 350g"}
+
+
+def test_internal_reason_hidden():
+    from app.services.recommendation_pipeline import present_recommendation_reason as pr
+
+    assert pr("식품 카테고리 신호가 제한적입니다. 인증 정보는 아직 확인되지 않았습니다.") == ""
+    assert pr("수산 카테고리로 분류되었습니다. 속성: 국산 인증 신호: MSC") == ""
+    assert pr("가격 대비 100g당 가장 저렴해요") == "가격 대비 100g당 가장 저렴해요"

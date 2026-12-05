@@ -52,7 +52,9 @@ def test_turn_lists_then_products(sqlite_db):
     assert res["stage"] == "season_picks"
     assert shop.calls == ["참돔회", "방어회", "숭어회"]
     text = md(res)
-    assert "이런 상품은 어때요?" in text and "**참돔**" in text and "**쥐치·말쥐치**" in text
+    assert "이런 상품은 어때요?" in text and "**참돔**" in text and "쥐치·말쥐치" in text
+    assert "겨울에 즐기기 좋은 회" in text and "아래에는 참돔·방어·숭어 상품을 모았어요" in text
+    assert "자연산·양식·축양 여부" in text
     first_list = next(i for i, b in enumerate(res["blocks"]) if b["type"] == "product_list")
     first_pick = next(i for i, b in enumerate(res["blocks"]) if "이런 상품은 어때요?" in str(b.get("data")))
     assert first_pick < first_list
@@ -71,7 +73,7 @@ def _names(p):
 
 
 @pytest.mark.parametrize(("text", "gone"), [("광어 말고 겨울에 먹을 회", "광어·우럭·농어·강도다리"),
-                                            ("방어 말고 맛있는 회", "방어 (중방어·양식)"),
+                                            ("방어 말고 맛있는 회", "방어 (중방어·양식·축양)"),
                                             ("광어회 말고 다른 거", "광어·우럭·농어·강도다리")])
 def test_exclude(text, gone):
     p = sp.detect(text, DEC)
@@ -82,7 +84,7 @@ def test_exclude(text, gone):
 def test_exclude_josa_and_taste_hint():
     p = sp.detect("대방어는 느끼한데 다른 회 추천", DEC)
     assert p["excluded"] == ["대방어"] and p["taste"] == "담백한"
-    assert "방어 (중방어·양식)" not in _names(p)
+    assert "방어 (중방어·양식·축양)" not in _names(p)
     assert sp.intro(p).startswith("대방어는 빼고") and sp.intro(sp.detect("광어 말고 겨울 회", DEC)).startswith("광어는 빼고")
 
 
@@ -96,15 +98,15 @@ def test_one(text):
 
 
 @pytest.mark.parametrize(("text", "want", "not_want"), [
-    ("기름진 겨울 회", "방어 (중방어·양식)", "참돔"),
-    ("담백한 겨울 회", "참돔", "방어 (중방어·양식)"),
+    ("기름진 겨울 회", "방어 (중방어·양식·축양)", "참돔"),
+    ("담백한 겨울 회", "참돔", "방어 (중방어·양식·축양)"),
     ("쫄깃한 회 추천", "쥐치·말쥐치", "숭어"),
     ("사각거리는 회", "숭어", "참돔"),
 ])
 def test_taste(text, want, not_want):
     p = sp.detect(text, DEC)
     assert want in _names(p) and not_want not in _names(p)
-    assert "쪽이라면" in sp.intro(p) and "(" in sp.intro(p)       # 목록에 맛 표시
+    assert "쪽이라면" in sp.intro(p) and " · " in sp.intro(p)       # 목록에 맛 표시
 
 
 @pytest.mark.parametrize("text", ["지금 먹기 좋은 회", "이번 주말에 먹을 회 추천"])
@@ -118,3 +120,16 @@ def test_taste_words_need_season_months():
 
 def test_every_row_has_taste():
     assert all(r.get("taste") for r in sp._rows())
+
+
+# ── GPT 검토 반영 (12-04): 내장 생식 권유 없음 · 제목 · 첫 답 4줄 ───────────────────────────
+
+
+def test_no_raw_organ_advice_and_soft_title():
+    import re
+
+    for r in sp._rows():
+        assert not re.search(r"간을|내장|기름장", r["note"]), r["name"]
+    text = sp.intro(sp.detect("겨울철 제철 회", DEC))
+    assert text.startswith("**겨울에 즐기기 좋은 회**") and "제철 회**" not in text
+    assert text.count("\n- ") == 4 and "그 밖에 **가숭어·쥐치·말쥐치·줄돔·감성돔·줄가자미**" in text

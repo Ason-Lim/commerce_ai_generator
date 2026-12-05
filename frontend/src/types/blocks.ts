@@ -445,7 +445,7 @@ export interface ChatRequest {
 
 /** 2026-11-11: 상품명에 중량이 여러 개(옵션 목록)이거나 증정분이 적힌 경우 — 100g당 가격은 계산하지 않는다 */
 export interface WeightNote {
-  kind: "options" | "bonus";
+  kind: "options" | "bonus" | "yield";
   label: string;     // "중량 옵션이 있어요" · "증정분이 있어요"
   detail: string;    // "2kg · 5kg · 10kg" · "3kg + 1kg 증정" · "1+1 구성"
 }

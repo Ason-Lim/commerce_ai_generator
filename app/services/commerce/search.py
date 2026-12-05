@@ -676,6 +676,11 @@ def _evidence(card: dict, item: dict | None) -> list[Evidence]:
         ev.append(Evidence(field="weight_g", value=None, unit="g", method="title_parse", status="conflict",
                            source="상품명에 증정분 표기 (증정 조건 확인 필요 — 100g당 계산 안 함)",
                            raw_text=", ".join(card.get("weight_found") or []) or None))
+    elif src == "title_yield":
+        # 2026-12-04: '원물 1kg → 손질 후 350g' — 옵션이 아니라 수율. 받는 양이 '약'이라 100g당 계산 안 함
+        ev.append(Evidence(field="weight_g", value=None, unit="g", method="title_parse", status="conflict",
+                           source="원물(손질 전) 무게와 손질 후 받는 양 표기 (받는 양이 약 — 100g당 계산 안 함)",
+                           raw_text=", ".join(card.get("weight_found") or []) or None))
     elif src == "title_ambiguous":
         # p32: 상품명에 서로 다른 중량이 여러 개(옵션 목록) → 어느 옵션 가격인지 몰라 중량을 쓰지 않는다
         found = card.get("weight_found") or []

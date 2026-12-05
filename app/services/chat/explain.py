@@ -102,6 +102,25 @@ def _wtext(g: float) -> str:
     return f"{g / 1000:g}kg" if g >= 1000 else f"{g:g}g"
 
 
+# 2026-12-04 (GPT 검토, 숭어 상품 '원물 1kg → 손질 후 350g'을 '중량 옵션 1kg · 350g'으로 표시):
+# 생선 상품명의 '원물 1kg'·'8kg 이상급'·'10kg이상 특대'는 **고기 크기**지 파는 양이 아니다 → 중량 후보에서 뺀다.
+# '원물 X → 손질 후 (약) Y'는 옵션이 아니라 수율 — kind 'yield'(100g당 계산 안 함, '원물 X 기준 · 손질 후 약 Y').
+_FISH_TITLE = re.compile(r"방어|참돔|도미|숭어|밀치|광어|우럭|농어|도다리|감성돔|돌돔|줄돔|쥐치|가자미|연어|참치|민어|능성어|횟감|필렛|활어")
+_FISH_SIZE_RE = re.compile(
+    r"원물\s*(?:무게\s*)?(?:약\s*)?\d+(?:\.\d+)?\s*(?:[-~∼]\s*\d+(?:\.\d+)?\s*)?kg(?:\s*(?:이상|내외|급|짜리))*"
+    r"|\d+(?:\.\d+)?\s*(?:[-~∼]\s*\d+(?:\.\d+)?\s*)?kg\s*(?:이상\s*)?(?:급|짜리)"
+    r"|\d+(?:\.\d+)?\s*kg\s*이상(?=\s*(?:특대|대방어|중방어|방어|자연산|활|급))", re.IGNORECASE)
+_RAW_RE = re.compile(r"원물\s*(?:무게\s*)?(?:약\s*)?(\d+(?:\.\d+)?)\s*(kg|g)(?![A-Za-z])", re.IGNORECASE)
+_YIELD_RE = re.compile(r"손질\s*(?:후|하면|시)\s*(?:약\s*)?(\d+(?:\.\d+)?)\s*(kg|g)(?![A-Za-z])", re.IGNORECASE)
+
+
+def _fish_yield(text: str) -> dict | None:
+    raw, got = _RAW_RE.search(text), _YIELD_RE.search(text)
+    if not (raw and got):
+        return None
+    return {"raw": _wtext(_grams(raw.group(1), raw.group(2))), "after": _wtext(_grams(got.group(1), got.group(2)))}
+
+
 def parse_weight(title: str) -> dict:
     """상품명에서 중량(g)을 읽고, 어떻게 읽었는지 함께 돌려준다 (2026-11-03 p32).
 
@@ -116,6 +135,10 @@ def parse_weight(title: str) -> dict:
       'bonus'      증정분 표기 ('3kg+1kg', '1kg 증정', '1+1')           → weight = None, bonus = {...} (2026-11-11)
     곱하기 결과와 나머지 표기가 모두 같은 값이면('500g x 2 총 1kg') 그 값으로 본다."""
     text = title or ""
+    if _FISH_TITLE.search(text):
+        if fy := _fish_yield(text):
+            return {"weight": None, "kind": "yield", "formula": None, "found": [fy["raw"], fy["after"]], "yield": fy}
+        text = _FISH_SIZE_RE.sub(" ", text)
     bonus = _bonus(text)
     if bonus:
         found = [_wtext(_grams(a, u)) for a, u in _WEIGHT_RE.findall(text)] + ([bonus["count"]] if bonus["count"] else [])
@@ -249,6 +272,9 @@ def weight_note(title: str) -> dict | None:
     """상세페이지를 열기 전에 알 수 있게 — 중량 옵션·증정분 안내 (2026-11-11).
     {'kind': 'options'|'bonus', 'label': '중량 옵션이 있어요', 'detail': '2kg · 5kg · 10kg'}"""
     parsed = parse_weight(title or "")
+    if parsed["kind"] == "yield":
+        fy = parsed["yield"]
+        return {"kind": "yield", "label": "원물·손질 후 중량", "detail": f"원물 {fy['raw']} 기준 · 손질 후 약 {fy['after']}"}
     if parsed["kind"] == "ambiguous":
         return {"kind": "options", "label": "중량 옵션이 있어요", "detail": " · ".join(dict.fromkeys(parsed["found"]))}
     if parsed["kind"] == "bonus":
@@ -300,8 +326,8 @@ def frozen_by_nature(cards: list[dict]) -> bool:
 
 
 WEIGHT_SOURCE = {"single": "title", "multiplied": "title_multiplied", "ambiguous": "title_ambiguous", "bonus": "title_bonus",
-                 "count_unclear": "title_count_unclear", "multiply_unclear": "title_multiply_unclear"}
-UNUSABLE_TITLE_KINDS = ("ambiguous", "bonus", "count_unclear", "multiply_unclear")   # 중량 표기는 있으나 총중량 확정 불가
+                 "yield": "title_yield", "count_unclear": "title_count_unclear", "multiply_unclear": "title_multiply_unclear"}
+UNUSABLE_TITLE_KINDS = ("ambiguous", "bonus", "count_unclear", "multiply_unclear", "yield")   # 중량 표기는 있으나 총중량 확정 불가
 UNUSABLE_SOURCES = tuple(WEIGHT_SOURCE[k] for k in UNUSABLE_TITLE_KINDS)
 
 # 2026-11-03 p39: 개수의 적용 범위가 불명확한 표기 — 개당 가격을 계산하지 않는다.

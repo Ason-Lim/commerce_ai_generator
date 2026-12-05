@@ -1279,9 +1279,8 @@ class ChatService:
         queries, must, rest = season_picks.shopping(plan)
         product_blocks, items, cards = self._products(queries, sid, priority="ranking", must=must)
         if cards:
-            blocks.append(B.text(f"앞의 {len(queries)}가지는 쿠팡에서 상품을 찾아봤어요. 가지마다 앞의 3개만 보이고 나머지는 접어 두었어요."))
             blocks += _shortlist(product_blocks, 3)
-            blocks.append(B.notice(CHECK_AT_MALL))
+            blocks.append(B.notice(season_picks.AFTER + " " + CHECK_AT_MALL))
         else:
             blocks += product_blocks
         blocks.append(B.chips([f"{q} 추천해 줘" for q in rest]))

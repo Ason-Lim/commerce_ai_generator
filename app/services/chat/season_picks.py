@@ -4,6 +4,7 @@
 먼저 보여 주고, 앞의 3가지는 상품 후보를, 나머지는 칩으로 이어 간다.
 
 * 목록 내용은 수산물 전문 유튜버 영상(입질의추억, 2026-12 연말 수산물 추천)과 공개 자료를 사람이 정리한 것 — 가격·효능 문구 금지.
+  12-04 GPT 검토: 내장(간) 생식 권유 삭제, 단정 문장 완화('의견이 많아요'), 양식·축양 구분, 제목 '겨울에 즐기기 좋은 회'.
 * 판별: 철 말(겨울·연말·제철·12월…) + 묶음 말(회·횟감·생선회…) 이 있고, 구체적인 생선 이름이 없을 때만.
   '방어회 추천'·'겨울 참돔회' 처럼 이름이 있으면 평소 상품 검색.
 * 철은 오늘 달(months)로 고른다. '겨울'이라고 직접 말하면 달과 상관없이 겨울 목록.
@@ -20,6 +21,8 @@ from pathlib import Path
 
 PATH = Path(__file__).resolve().parents[3] / "data" / "season_picks.csv"
 SHOW_PRODUCTS = 3            # 상품 후보를 보여 줄 앞 항목 수 (쿠팡 호출 3번)
+SHOW_LINES = 4               # 12-04 GPT 검토: 첫 답이 길다 — 목록은 앞 4가지만 설명하고 나머지는 이름만(칩으로 이어 감)
+TITLES = {"겨울": "겨울에 즐기기 좋은 회"}   # 연중 양식 어종도 들어 있어 '제철 회'라고 단정하지 않는다 (GPT 검토)
 
 SEASON_RE = re.compile(r"겨울|동절기|연말|송년|크리스마스|제철|(?<!\d)(?:12|1|2)\s*월")
 GROUPS: dict[str, re.Pattern] = {
@@ -104,11 +107,11 @@ def _eun(word: str) -> str:
 
 def _tags(row: dict) -> str:
     tags = [x for x in (row.get("taste") or "").split("|") if x]
-    return f" ({'·'.join(tags)})" if tags else ""
+    return f" · {'·'.join(tags)}" if tags else ""
 
 
 def intro(plan: dict) -> str:
-    head = f"**{plan['season']} 제철 {plan['group']}**"
+    head = f"**{TITLES.get(plan['season'], plan['season'] + ' ' + plan['group'])}**"
     pre = []
     if plan.get("excluded"):
         words = "·".join(plan["excluded"])
@@ -117,17 +120,27 @@ def intro(plan: dict) -> str:
         pre.append(f"{plan['taste']} 쪽으로 따로 표시한 횟감이 없어 전체 목록을 보여 드려요.")
     if plan.get("one"):
         r = plan["items"][0]
-        lines = pre + [f"{head} 하나만 고른다면 **{r['name']}**{_tags(r)}이에요.", "", r["note"]]
+        lines = pre + [f"{head} 하나만 고른다면 **{r['name']}**이에요{_tags(r).replace(' · ', ' — ', 1)}.", "", r["note"]]
         return "\n".join(lines)
     if plan.get("taste") and not plan.get("taste_miss"):
         lines = pre + [f"{head} 중 **{plan['taste']}** 쪽이라면, 이런 상품은 어때요?", ""]
     else:
         lines = pre + [f"{head}, 이런 상품은 어때요?", ""]
-    lines += [f"- **{r['name']}**{_tags(r)} — {r['note']}" for r in plan["items"]]
+    shown, rest = plan["items"][:SHOW_LINES], plan["items"][SHOW_LINES:]
+    lines += [f"- **{r['name']}**{_tags(r)} — {r['note']}" for r in shown]
+    if rest:
+        lines += ["", f"그 밖에 **{'·'.join(_short(r['name']) for r in rest)}**도 있어요. 맨 아래 버튼으로 이어서 볼 수 있어요."]
+    heads = [r["query"].removesuffix("회") for r in plan["items"][:SHOW_PRODUCTS]]
+    lines += ["", f"아래에는 {'·'.join(heads)} 상품을 모았어요."]
     return "\n".join(lines)
 
 
-NOTE = "제철은 바다·해마다 조금씩 달라요. 수산물 전문가들의 연말 추천과 공개 자료를 바탕으로 정리했어요."
+def _short(name: str) -> str:
+    return name.split(" (")[0]
+
+
+NOTE = "수산물 전문가들의 연말 추천 의견과 공개 자료를 정리했어요. 맛·기름 오른 정도는 바다·해마다·개체마다 달라요."
+AFTER = "상품마다 자연산·양식·축양 여부와 손질 상태가 달라요. 상품명과 판매처 표기를 확인해 주세요."
 
 
 def shopping(plan: dict) -> tuple[list[str], dict[str, str], list[str]]:
