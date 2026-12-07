@@ -229,6 +229,22 @@ class RecipeChat:
                 and not COMPARE_RE.match(text) and not parsing.is_recipe_request(text) \
                 and not parsing.is_product_request(text) and not _SHOPPING_WORDS.search(text):
             return self._ai_recipe(pending["dish"], state, db, recipe_sid, detail=text)
+        # 2026-12-07 GPT 검토: 생딸기를 떡으로 감싸는 인절미 이야기 뒤 '딸기 인절미 만드는 법' 에 딸기잼 반죽 인절미가 나왔다 —
+        # 대화에서 정한 형태(생딸기=속재료, 찹쌀 반죽=겉피, 잼은 선택)와 맛 선호를 붙여 따로(생딸기 인절미) 만든다
+        wrap = state.get("wrap_dish") or {}
+        flat = re.sub(r"\s+", "", text or "")
+        if text and wrap and self.ai_recipes is not None and parsing.is_recipe_request(text) \
+                and wrap.get("food", "") in flat and wrap.get("use", "") in flat and "잼만" not in flat:
+            food, use = wrap["food"], wrap["use"]
+            dish = f"생{food} {use}"
+            detail = (f"생{food}를 통째로 찹쌀 반죽으로 감싼 디저트예요. 생{food}는 속재료, 찹쌀 반죽은 겉피"
+                      + (", 겉에 콩고물을 묻혀요" if use == "인절미" else "") + f". {food}잼은 넣는다면 선택 재료로만 적어 주세요."
+                      + (f" {wrap['taste']}." if wrap.get("taste") else ""))
+            turn = self._ai_recipe(dish, state, db, recipe_sid, detail=detail)
+            said = f"앞서 말씀하신, **생{food}를 떡으로 감싼 {use}**로 안내할게요." + \
+                (f" 맛 선호({wrap['taste']})도 반영했어요." if wrap.get("taste") else "") + f" {food}잼은 선택 재료로만 적어요."
+            turn.blocks.insert(0, B.text(said))
+            return turn
         # 2026-12-07 GPT 검토: 확인 답('딸기를 감싼 떡 디저트에요')을 보낸 뒤 화면이 시간 초과로 끊기고 같은 답을 다시 보내면,
         # 서버는 이미 만들어 저장한 상태(pending 없음)라 다른 길로 갔다 — 같은 답이면 그 요리로 다시 이어 간다
         last = state.get("ai_detail_answer") or {}

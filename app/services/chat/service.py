@@ -296,6 +296,7 @@ class ChatService:
             state = close_context(state)
         if text and (use_now := dessert_use(text)):   # 2026-12-07: 이어지는 '금실 장희가 적합해?' 에 쓰려고 쓰임새를 기억
             state = dict(state, last_use=use_now)
+        state = _remember_wrap(state, text)
 
         if not text and not answers:
             return self._response(sid, "empty", [B.text("무엇을 도와드릴까요?")])
@@ -2266,6 +2267,27 @@ def _cta_thumbs(blocks: list) -> list:
                 b = dict(b, data=dict(b["data"], thumbs=imgs))
         out.append(b)
     return out
+
+
+_WRAP_FRUIT = re.compile(r"딸기|샤인머스캣|청포도|귤|키위|블루베리|망고")
+_WRAP_SAID = re.compile(r"감싼|감싸|싸서|넣은\s*떡|속에\s*넣")
+_SWEET_PREF = re.compile(r"신\s*(?:딸기|거|것|맛)\s*(?:은|는|이|가)?\s*(?:싫|별로|빼)|새콤한\s*(?:건|거)\s*싫|달콤한\s*(?:게|걸|거)\s*좋|단\s*(?:딸기|게|걸|거)\s*(?:가\s*)?좋")
+
+
+def _remember_wrap(state: dict, text: str | None) -> dict:
+    """2026-12-07 GPT 검토: 생과일을 떡으로 감싸는 디저트(인절미·모찌·찹쌀떡)와 맛 선호('신 딸기는 싫어요')를 대화 동안 기억 —
+    뒤의 '딸기 인절미 만드는 법' 이 잼 반죽 인절미로 바뀌지 않게 (recipe_chat 이 wrap_dish 를 씀)."""
+    t = text or ""
+    wrap = dict(state.get("wrap_dish") or {})
+    use = dessert_use(t) or state.get("last_use")
+    fruit = _WRAP_FRUIT.search(t)
+    if use in WRAP_USES and fruit and (dessert_use(t) or _WRAP_SAID.search(t)):
+        wrap.update(food=fruit.group(0), use=use)
+    elif wrap and "잼만" in re.sub(r"\s+", "", t):
+        wrap = {}                                    # '잼만 넣을래' — 생과일 형태가 아니다
+    if wrap and _SWEET_PREF.search(t):
+        wrap["taste"] = "신맛이 적고 달콤한 " + wrap.get("food", "과일")
+    return dict(state, wrap_dish=wrap) if wrap != (state.get("wrap_dish") or {}) else state
 
 
 _SUIT_Q = re.compile(r"적합|어울리|알맞|맞나요|맞을까|맞아\?|괜찮(?:나요|을까|아\?|은가)|좋나요|좋을까|써도\s*(?:되|돼)|쓸\s*수\s*있")

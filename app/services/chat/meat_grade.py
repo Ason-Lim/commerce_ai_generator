@@ -34,6 +34,10 @@ _MARB = re.compile(
     re.I,
 )
 _MARB_RANGE = re.compile(r"[\(\[]\s*([789])\s*[~\-∼]\s*([789])\s*[\)\]]")
+_BEEF_WORD = re.compile(r"소고기|쇠고기|한우|육우|우육|와규|스테이크|등심|안심|갈비|채끝|살치살|부채살|토시살|안창살|차돌|양지|사태|우둔|"
+                        r"꽃등심|립아이|티본|토마호크|beef", re.I)
+_GRADE_MARK = re.compile(r"등급|1\s*\+|투\s*뿔|원\s*뿔|넘버\s*[789]|prime|choice|select|프라임|초이스|셀렉트|A[345]\b|MB\s*\d|"
+                         r"마블\s*스코어", re.I)
 _PORK = re.compile(r"돼지|한돈|돈육|삼겹|목살|항정|가브리|앞다리살|뒷다리살|포크|이베리코")
 _PORK_GRADE = re.compile(r"등외|1\s*\+\s*등급|(?<![\d+])1\s*\+(?!\s*\+)|(?<![\d+])([12])\s*등급")
 _PORK_CUT = re.compile(r"오겹살|삼겹살|항정살|가브리살|갈매기살|등갈비|앞다리살|뒷다리살|목살|목심|등심|안심|갈비|사태")
@@ -140,9 +144,11 @@ def describe(title: str) -> dict:
                 out["notes"].append(desc)
     else:
         r = beef.parse(t)
-        if r.grade or r.cut or r.breed or re.search(r"소고기|쇠고기|한우|우육|스테이크|등심|안심|갈비", t):
+        # 2026-12-07 GPT 검토: 딸기 '…500g 1kg 2kg' 를 소고기 '2등급'으로 읽어 비교 표에 원육·2등급이 나왔다 —
+        # 고기 낱말(또는 부위·품종)이 있을 때만 소고기로, 등급은 등급 표기(○등급·1+·투뿔·Prime 등)가 있을 때만
+        if r.cut or r.breed or _BEEF_WORD.search(t):
             out.update(kind="소", cut=r.cut, breed=r.breed, origin=(r.metadata or {}).get("country_code"))
-            if r.grade_match:
+            if r.grade_match and _GRADE_MARK.search(t):
                 g = r.grade_match.grade
                 out["grade"] = (
                     _KR_GRADE_NAME.get(g.canonical_grade, g.canonical_grade)

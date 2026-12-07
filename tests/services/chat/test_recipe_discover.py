@@ -856,3 +856,21 @@ def test_the_same_answer_sent_again_after_a_timeout_reopens_that_dish(make_ai):
     card = next(b for b in again["blocks"] if b["type"] == "recipe_card")["data"]
     assert card["title"] == "두쫀쿠" or "두쫀쿠" in card["title"]
     assert len([c for c in calls if not isinstance(c, tuple)]) == made   # 저장본을 다시 보여 줌 (새로 만들지 않음)
+
+
+def test_wrap_context_keeps_fresh_fruit_form(make_ai, sqlite_db):
+    """2026-12-07 GPT 검토: 생딸기를 떡으로 감싸는 인절미 이야기 뒤 '딸기 인절미 만드는 법' 에 딸기잼 반죽 인절미가 나왔다."""
+    from app.services.chat.service import _remember_wrap
+
+    state = _remember_wrap({"last_use": "인절미"}, "딸기를 감싼 떡 디저트에요")
+    state = _remember_wrap(state, "신 딸기는 싫어요")
+    assert state["wrap_dish"] == {"food": "딸기", "use": "인절미", "taste": "신맛이 적고 달콤한 딸기"}
+    assert _remember_wrap(state, "잼만 넣을래요")["wrap_dish"] == {}
+
+    svc, calls = make_ai(known=True, core=["딸기", "찹쌀"])
+    turn = svc.recipe.handle("딸기 인절미 만드는 법", None, dict(state), "recipe:t", sqlite_db)
+    text = "\n".join(str(b.get("data", {}).get("md", "")) for b in turn.blocks)
+    assert text.startswith("앞서 말씀하신, **생딸기를 떡으로 감싼 인절미**로 안내할게요.")
+    assert "맛 선호(신맛이 적고 달콤한 딸기)도 반영했어요" in text
+    sent = " ".join(c[1] if isinstance(c, tuple) else c for c in calls)
+    assert "생딸기 인절미" in sent and "생딸기는 속재료, 찹쌀 반죽은 겉피" in sent and "선택 재료로만" in sent
