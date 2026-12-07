@@ -790,6 +790,11 @@ def looks_like_title(ask: str) -> bool:
     return pasted_title(t) or (not _ASKING.search(t) and len(title_key(t)) >= 24)
 
 
+MEAT_ASK = re.compile(r"스테이크|소고기|쇠고기|한우|육우|와규|돼지고기|한돈|삼겹|목살|등심|안심|채끝|살치살|부채살|갈비|양고기|램|"
+                      r"양갈비|토마호크|립아이|티본")
+MEAT_PROCESSED = re.compile(r"밀키트|직화|함박|떡갈비|완제품|조리\s*(?:된|완료)|데우기만|전자레인지|\S+맛\b|커리|훈제|너겟|패티|미트볼")
+
+
 def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> dict:
     """역할별로 고르고 사유를 단다.
 
@@ -836,6 +841,15 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             pool = [c for c in pool if c["key"] not in sliced_keys]
         else:
             sliced_keys = set()
+    # 2026-12-07 GPT 검토(크리스마스 스테이크): 밀키트·직화 조리·양념 맛 제품이 직접 굽는 원육 스테이크와 같은 추천 목록에 섞였다 —
+    # 고기를 찾는데 가공·조리 제품을 찾지 않았으면 원육을 먼저 고르고 가공 제품은 다른 후보 뒤에 (전부 가공이면 빼지 않음)
+    processed_keys: set[str] = set()
+    if MEAT_ASK.search(ask or "") and not MEAT_PROCESSED.search(ask or ""):
+        processed_keys = {c["key"] for c in pool if MEAT_PROCESSED.search(c.get("title") or "")}
+        if processed_keys and len(processed_keys) < len(pool):
+            pool = [c for c in pool if c["key"] not in processed_keys]
+        else:
+            processed_keys = set()
     n = len(pool)
     picks: list[dict] = []
 
@@ -940,7 +954,9 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     # 2026-12-06 사용자 결정(GPT 검토): 1위를 100g당(100ml당)으로 골랐으면 남은 자리도 양을 아는 상품으로만 채운다.
     #   중량 모르는 상품은 단가 비교에서 빼고 '다른 후보'(접힌 목록)에만 — 대방어 ②③이 축양 500g보다 먼저 자리를 차지했다.
     by_amount = bool(value and (value.get("per100g") or value.get("per100ml")))
-    for c in pool:
+    # 2026-12-07 GPT 검토: 중량·부위가 적힌 한우 채끝 300g 이 접힌 후보에, 중량 모르는 상품이 추천 자리에 있었다 —
+    # 남은 자리는 양을 아는 상품부터 (같은 조건이면 원래 순서)
+    for c in sorted(pool, key=lambda c: not (c.get("per100g") or c.get("per100ml"))):
         if len(picks) >= MAX_PICKS:
             break
         if by_amount and not (c.get("per100g") or c.get("per100ml")):
@@ -990,6 +1006,9 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             why = [{"text": f"예산 {budget['label']} 밖이에요 ({basis_word}{won(_basis(c))})", "basis": "you"}]
         if c["key"] in blemish_keys:
             why = why + [{"text": "선물을 찾으셔서 흠과·못난이 표기 상품은 먼저 고르지 않았어요 (판매자 표기)", "basis": "you"}]
+        if c["key"] in processed_keys:
+            why = why + [{"text": "상품명에 밀키트·조리·양념 맛 표시가 있어 직접 굽는 원육과 따로 봤어요 (판매자 표기)",
+                          "basis": "note"}]
         if c["key"] in sliced_keys:
             why = why + [{"text": "필렛을 찾으셔서 상품명에 썰어 판다는 표시가 있는 상품은 먼저 고르지 않았어요 (판매자 표기)",
                           "basis": "you"}]
@@ -1012,8 +1031,10 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                 best = value.get("per100g") if unit == "100g" else value.get("per100ml")
                 if best and per > best:
                     why = [{"text": f"{unit}당 {won(per)}으로 1번보다 {unit}당 {won(per - best)} 비싸요", "basis": "calc"}]
-        others.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[]))
-    others.sort(key=lambda c: (c["key"] in blemish_keys or c["key"] in sliced_keys, c["key"] in bulk_keys))   # 흠과(선물)·썬 회(필렛)·대용량은 맨 뒤로
+        others.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[],
+                           **({"held": "processed"} if c["key"] in processed_keys else {})))
+    others.sort(key=lambda c: (c["key"] in blemish_keys or c["key"] in sliced_keys or c["key"] in processed_keys,
+                               c["key"] in bulk_keys))   # 흠과(선물)·썬 회(필렛)·대용량은 맨 뒤로
     for rank, c in enumerate(picks + others, 1):
         c["rank"] = rank
     amount_miss = None

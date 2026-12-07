@@ -2351,10 +2351,11 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
         return f"'{query}' 후보 {found}개를 카카오 함량이 높은 순으로 보여 드려요. 낮은 순으로 다시 보여 드릴까요?"
     line = f"'{query}' 후보 {found}개를 같은 기준으로 견줘서 {n_picks}개를 골랐어요."
     # 2026-12-07 GPT 검토: '후보 8개'와 '후보 5개 중 100g당 가장 저렴'이 이어지지 않았다 — 단가로 견준 범위를 밝힌다
-    cards = list(picked.get("picks") or []) + list(picked.get("others") or [])
+    held = sum(1 for c in picked.get("others") or [] if c.get("held"))
+    cards = [c for c in list(picked.get("picks") or []) + list(picked.get("others") or []) if not c.get("held")]
     weighed = sum(1 for c in cards if c.get("per100g"))
     if any(c.get("role") == "value" and c.get("per100g") for c in picked.get("picks") or []) and 1 < weighed < len(cards):
-        line += (f" 포장 크기가 달라 전체 {len(cards)}개 중 중량이 확인된 {weighed}개를 상품가 기준 100g당 가격으로 견줬어요"
+        line += (f" 포장 크기가 달라 {'원육 후보' if held else '전체'} {len(cards)}개 중 중량이 확인된 {weighed}개를 상품가 기준 100g당 가격으로 견줬어요"
                  " (배송비가 확인되지 않은 상품은 배송비 별도).")
         unknown = len(cards) - weighed
         if unknown:
@@ -2362,6 +2363,9 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
             line += (f"\n\n**추천한 {n_picks}개는** 상품명에 중량이 적혀 있어 같은 양 기준으로 값을 견줄 수 있는 상품이에요. "
                      f"**다른 후보{'' if unknown == len(cards) - n_picks else ' 중'} {unknown}개는** 중량 표기가 없어 상품가가 더 낮아 보여도 실제로 더 싼지 알 수 없어서 "
                      "추천 자리에 넣지 않았어요. 마음에 드는 상품이 있으면 판매처에서 중량을 확인해 보세요.")
+    if held:
+        line += (f"\n\n밀키트·조리·양념 맛 표시가 있는 {held}개는 직접 굽는 원육과 따로 보고 맨 뒤에 두었어요. "
+                 "간편 조리 제품을 찾으시면 '스테이크 밀키트'처럼 말씀해 주세요.")
     return line
 
 

@@ -113,3 +113,35 @@ def test_compare_turn_head_and_chip(sqlite_db, monkeypatch):
     res = svc.handle(sid, message="스테이크 상품 비교")
     assert res["stage"] == "product_compare"
     assert "방금 본 스테이크 후보 5개를 비교했어요" in _md(res)
+
+
+XMAS = [
+    ("호주산 살치살 스테이크 (냉장)", 24600),
+    ("마이셰프 밀키트 빕스 클래식 스테이크 2인분", 35020),
+    ("최현석 한돈한우 직화 스테이크", 34600),
+    ("미국산 초이스 부채살 스테이크 (냉장)", 36890),
+    ("김씨네한우 마장동 한우 1++ 채끝살 300g 소고기 구이용, 1개, 스테이크용 3~4cm, 300g", 38900),
+    ("1++ 프리미엄 메가 스테이크 소고기", 45800),
+    ("쿠즈락 한입스테이크 버터치킨커리맛 (냉동), 150g, 4개", 11000),
+    ("만블링 한우 1++ 스테이크 (냉동), 150g, 1개", 16900),
+    ("만블링 한우 등심 스테이크 (냉동), 200g, 2개", 36800),
+]
+
+
+def test_xmas_steak_raw_first_frozen_kept_processed_last(sqlite_db):
+    """2026-12-07 GPT 검토: 냉동이라는 이유로 한우 원육을 '냉동 상품'으로 빼고, 밀키트·직화 제품이 추천 자리에,
+    중량·부위가 적힌 한우 채끝 300g 은 접힌 후보에 있었다."""
+    cards = [_cp(t, p, i + 1) for i, (t, p) in enumerate(XMAS)]
+    svc = ChatService(sqlite_db, shopping=ByQuery({"스테이크": cards}), recipe_chat=RecipeChat(statement_factory=str))
+    res = svc.handle(None, message="스테이크 5만원 이하 추천해 줘")
+    lists = [b for b in res["blocks"] if b["type"] == "product_list"]
+    assert not any((b["data"].get("title") or "").startswith("냉동 상품") for b in lists)
+    picks = [it["title"] for it in lists[0]["data"]["items"]]
+    assert not any(w in t for t in picks for w in ("밀키트", "직화", "커리맛"))
+    assert any("채끝살 300g" in t for t in picks) and any("만블링 한우 등심" in t for t in picks)
+    others = lists[1]["data"]["items"]
+    assert [o["title"] for o in others][-3:] and all(
+        any("밀키트·조리·양념 맛 표시" in w["text"] for w in o["why"])
+        for o in others
+        if any(k in o["title"] for k in ("밀키트", "직화", "커리맛"))
+    )

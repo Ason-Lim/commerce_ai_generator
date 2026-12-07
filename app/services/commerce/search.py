@@ -224,7 +224,9 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     # 냉동이 아닌 후보가 하나도 없으면 나누지 않는다.
     frozen_list: list[dict] = []
     if (not explain.wants_frozen(text) and any(not explain.is_frozen(c["title"]) for c in cards)
-            and not explain.frozen_by_nature(cards)):
+            and not explain.frozen_by_nature(cards)
+            # 2026-12-07 GPT 검토: 냉동은 보관 상태 — 고기(스테이크·한우 등)는 냉동 원육도 같은 후보로 견준다
+            and not explain.MEAT_ASK.search(query or "")):
         # 붙여 넣은 상품명과 같은 상품은 냉동이어도 추천 후보에 둔다 (고객이 그 상품을 찾음)
         frozen_list = [dict(c, frozen=True) for c in cards if explain.is_frozen(c["title"]) and c["key"] not in exact_keys]
         cards = [c for c in cards if not explain.is_frozen(c["title"]) or c["key"] in exact_keys]
