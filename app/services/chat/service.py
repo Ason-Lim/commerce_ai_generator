@@ -294,6 +294,8 @@ class ChatService:
         state, revision, persist = self._load(sid)
         if fresh:
             state = close_context(state)
+        if text and (use_now := dessert_use(text)):   # 2026-12-07: 이어지는 '금실 장희가 적합해?' 에 쓰려고 쓰임새를 기억
+            state = dict(state, last_use=use_now)
 
         if not text and not answers:
             return self._response(sid, "empty", [B.text("무엇을 도와드릴까요?")])
@@ -375,6 +377,11 @@ class ChatService:
             mg = meat_grade.parse(text, bool(state.get("last_items")) and state.get("mode") == "shopping")
             if mg:
                 return self._meat_grade_turn(sid, text, mg, state, revision, persist)
+            # 2026-12-07 GPT 검토: '금실, 장희 딸기가 적합한가요?' (앞서 인절미 딸기 이야기) — 상품 검색이 아니라 적합성부터 답한다
+            if _SUIT_Q.search(text) and (names := _variety_names(text)):
+                use = dessert_use(text) or state.get("last_use")
+                if use:
+                    return self._suitability_turn(sid, text, names, use, state, revision, persist)
             # 2026-12-07 사용자: '다른 해각포 상품을 추천해 주세요' — 새로 찾으면 같은 2개가 다시 1·2번 → 앞서 추천한 상품을 빼고 다시 고른다
             if (other := _OTHER_PICKS.match(text)) and state.get("mode") == "shopping":
                 last = _seen_for(state, other["item"])
@@ -833,6 +840,33 @@ class ChatService:
         state = _log_turn(dict(state, pending=None), text, "product_compare")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "product_compare", blocks)
+
+    def _suitability_turn(self, sid, text, names, use, state, revision, persist):
+        """품종이 그 요리에 맞는지 — 확인된 사실만 품종별로, 나머지는 '확인된 자료 없음'. 상품은 칩으로 (요청할 때만)."""
+        from app.services.ai import facts as facts_mod
+
+        facts = {f["subject"]: f for f in facts_mod.all_facts() if f.get("food") == "딸기"}
+        both = (" · ".join(names[:-1]) + " · " + names[-1]) if len(names) > 1 else names[0]
+        head = (f"**{both} — 딸기 {use}에 맞을까요?**\n\n"
+                + (f"딸기를 통째로 떡에 감싸는 {use}라면 {both} 모두 후보로 검토할 수 있어요. "
+                   if use in WRAP_USES else f"{use}에 쓴다면 {both} 모두 후보로 볼 수 있어요. ")
+                + "다만 품종 이름만으로 적합한지 정하기보다 **실제 과실의 크기와 무른 정도**를 확인하는 게 더 중요해요. "
+                + ("감싸기 편한 한입 크기를 고르고, 손상되거나 물러진 과실은 피하세요." if use in WRAP_USES
+                   else "손상되거나 물러진 과실은 피하세요."))
+        rows = []
+        for n in names:
+            f = facts.get(n)
+            if f:
+                ev = f" {f['evidence']} ·" if f.get("evidence") else ""
+                rows.append(f"- **{n}**: {f.get('plain') or f.get('statement')} _(근거:{ev} {f['source_name']})_")
+            else:
+                rows.append(f"- **{n}**: 아직 출처로 확인한 특징이 없어 적지 않았어요 — 상품 라벨·상세 설명을 확인해 주세요.")
+        blocks = [B.text(head + "\n\n**품종별로 확인된 내용**\n" + "\n".join(rows)),
+                  B.notice("상품은 따로 찾지 않았어요. 아래를 누르면 품종별 상품을 보여 드려요."),
+                  B.chips([f"{n} 딸기 추천해줘" for n in names[:3]] + [f"딸기 {use} 만드는 법"])]
+        state = _log_turn(dict(state, pending=None), text, "food_suitability")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "food_suitability", blocks)
 
     def _other_picks_turn(self, sid, text, last, state, revision, persist):
         """앞서 추천 자리에 둔 상품을 빼고, 같은 검색에서 찾은 나머지 후보로 다시 고른다 (새 검색 없음)."""
@@ -2232,6 +2266,20 @@ def _cta_thumbs(blocks: list) -> list:
                 b = dict(b, data=dict(b["data"], thumbs=imgs))
         out.append(b)
     return out
+
+
+_SUIT_Q = re.compile(r"적합|어울리|알맞|맞나요|맞을까|맞아\?|괜찮(?:나요|을까|아\?|은가)|좋나요|좋을까|써도\s*(?:되|돼)|쓸\s*수\s*있")
+STRAWBERRY_VARIETIES = ("설향", "금실", "장희", "매향", "킹스베리", "죽향", "아리향", "메리퀸", "비타베리", "홍희", "만년설",
+                        "육보", "베리스타", "고슬", "산타", "하이베리", "두리향")
+
+
+def _variety_names(text: str) -> list[str]:
+    """문장에 나온 딸기 품종 이름 (나온 순서)."""
+    from app.services.ai import facts as facts_mod
+
+    known = set(STRAWBERRY_VARIETIES) | {f["subject"] for f in facts_mod.all_facts() if f.get("food") == "딸기"}
+    flat = re.sub(r"\s+", "", text or "")
+    return sorted((n for n in known if n in flat), key=flat.index)
 
 
 _OTHER_PICKS = re.compile(r"^\s*(?:그럼\s*|그러면\s*)?다른\s*(?P<item>[가-힣A-Za-z0-9][가-힣A-Za-z0-9 ]{0,18}?)?\s*"

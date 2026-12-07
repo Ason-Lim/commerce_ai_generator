@@ -137,7 +137,10 @@ def test_why_others_were_not_picked(sqlite_db):
     assert "**추천한 2개는** 상품명에 중량이 적혀 있어" in text and "**다른 후보 2개는** 중량 표기가 없어" in text
     others = [it for b in res["blocks"] if b["type"] == "product_list" for it in b["data"]["items"]][2:]
     whys = [w["text"] for it in others for w in it.get("why") or []]
-    assert any(w.startswith("상품가는 1번보다 낮지만 상품명에 중량이 없어 같은 양 기준으로 값을 견줄 수 없었어요") for w in whys)
+    assert any(
+        w.startswith("상품가는 1번보다 낮지만 상품명에 중량이 없어 같은 양 기준으로 값을 견줄 수 없었어요")
+        for w in whys
+    )
 
 
 def test_other_products_leave_out_the_first_picks(sqlite_db):
@@ -168,3 +171,59 @@ def test_other_products_leave_out_the_first_picks(sqlite_db):
     assert (
         "앞서 추천한 2개" in text and "나머지 후보 2개 중에서 다시 골랐어요" in text
     )  # 상품명에 해각포가 없는 상품은 처음부터 빠짐
+
+
+def test_variety_suitability_is_answered_not_searched(sqlite_db, monkeypatch):
+    """2026-12-07 GPT 검토: 인절미 딸기 이야기 뒤 '금실, 장희 딸기가 적합한가요' 를 상품 검색('금실, 장희 딸기')으로 처리했다."""
+    from app.services.ai import facts as facts_mod
+    from tests.services.chat.test_food_knowledge import Gen
+
+    fact = {
+        "food": "딸기",
+        "subject": "금실",
+        "plain": "달고 단단하며, 저장성을 개선한 품종으로 소개돼요.",
+        "evidence": None,
+        "source_name": "경남일보 2025-11-30",
+    }
+    monkeypatch.setattr(facts_mod, "all_facts", lambda: [fact])
+
+    items = [
+        {
+            "product_name": "설향 딸기 500g",
+            "price": 15900,
+            "product_url": "https://www.coupang.com/a",
+            "is_coupang": True,
+        }
+    ]
+    shop = FakeShopping(items=items)
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str), food_tips=Gen())
+    sid = svc.handle(None, message="인절미 딸기에 사용하는 딸기 품종")["session_id"]
+    calls = len(shop.calls)
+    res = svc.handle(sid, message="금실, 장희 딸기가 적합한가요")
+    assert res["stage"] == "food_suitability" and len(shop.calls) == calls
+    text = "\n".join(str((b.get("data") or {}).get("md", "")) for b in res["blocks"] if isinstance(b.get("data"), dict))
+    assert "금실 · 장희 — 딸기 인절미에 맞을까요?" in text and "모두 후보로 검토할 수 있어요" in text
+    assert "- **금실**: 달고 단단하며" in text and "- **장희**: 아직 출처로 확인한 특징이 없어" in text
+    chips = [c for b in res["blocks"] if b["type"] == "chips" for c in b["data"]["items"]]
+    assert "금실 딸기 추천해줘" in chips and "장희 딸기 추천해줘" in chips
+
+
+def test_compared_variety_is_not_a_mix():
+    from app.services.chat import food_knowledge as fk
+
+    assert fk.variety_mix("설향보다 맛있는 초고당도 장희 딸기", ["설향", "장희"]) is None
+    assert (
+        fk.variety_mix("고당도 하우스 설향,금실,죽향 딸기", ["설향", "금실", "죽향"])["detail"] == "설향 · 금실 · 죽향"
+    )
+
+
+@pytest.mark.parametrize(
+    "title,weight",
+    [
+        ("논산 고당도 설향딸기 생딸기 산지직송 750g, 1세트, 설향딸기 가정용실속35구(750g)", 750.0),
+        ("담양 킹스베리 딸기 특대과, 1박스, (10-11구)350g대과1팩", 350.0),
+        ("계란 30구 1.8kg", None),
+    ],
+)
+def test_fruit_piece_count_is_not_a_pack_count(title, weight):
+    assert explain.parse_weight(title)["weight"] == weight

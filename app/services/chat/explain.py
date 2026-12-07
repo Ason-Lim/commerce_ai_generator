@@ -26,6 +26,8 @@ from app.services.chat import fillet as _fillet
 from app.services.chat.budget import fits
 
 # app.admin.shared.markets.base.parse_units 와 같은 규칙 — 대화 서비스가 관리자 패키지(pydantic)를 불러오지 않도록 옮겨 둠
+_FRUIT_TITLE = re.compile(r"딸기|토마토|방울토마토|샤인머스캣|포도|사과|배\b|복숭아|자두|키위|망고|체리|감귤|귤|한라봉|천혜향|레드향|단감|홍시")
+_FRUIT_PIECES = re.compile(r"\(?\d+\s*(?:[~∼～\-]\s*\d+\s*)?구\)?")
 _UNIT_RE = re.compile(r"(\d+)\s*(?:개입|개|입|팩|봉|구)\b")
 # 2026-11-20: 대략의 낱개 수 — '3~7개 내외'·'10개 정도'는 상자에 든 개수의 범위일 뿐 개수가 아니다
 # ('천수무 5kg 3~7개 내외'를 7개로 읽어 '개당 2,041원'을 냈고, 5kg 중량도 '개당·전체 불명'으로 버렸다).
@@ -201,7 +203,9 @@ def parse_weight(title: str) -> dict:
     # 2026-11-20: 1kg 이상 상자의 '3~7개 내외'·'10~13과'는 상자에 든 개수 범위 — 중량은 상자 전체로 본다
     # 단, '3kg이상'처럼 최소 중량만 적은 상자는 실제 중량을 몰라 그대로 '불명' (11-20 d10: 선물세트가 '가정용 양' 1위로 올라옴)
     at_least = bool(re.search(r"\d(?:kg|g)\s*이상", text, re.IGNORECASE))
-    count = _UNIT_RE.search(_without_approx(text) if min(values) >= 1000 and not at_least else text)
+    # 2026-12-07 GPT 검토: 딸기 '가정용실속35구(750g)'·'(10-11구)350g' 의 '구'는 한 팩에 든 알 수 — 묶음 개수가 아니다
+    counted = _FRUIT_PIECES.sub(" ", text) if _FRUIT_TITLE.search(text) else text
+    count = _UNIT_RE.search(_without_approx(counted) if min(values) >= 1000 and not at_least else counted)
     if count and int(count.group(1)) > 1:
         return {"weight": None, "kind": "count_unclear", "formula": None,
                 "found": found + [count.group(0).replace(" ", "")]}

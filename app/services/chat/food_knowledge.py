@@ -142,7 +142,10 @@ def variety_mix(title: str, names: list[str]) -> dict | None:
     """2026-11-11: 상품명에 품종 이름이 2개 이상이면 '여러 품종 구성' — 예: '설향딸기 금실딸기 킹스베리딸기'.
     names 는 이 답에 나온 품종 + 확인된 사실의 품종. 나온 순서대로 detail 에 적는다."""
     flat = re.sub(r"\s+", "", title or "")
-    found = sorted({n for n in names if n and n in flat}, key=flat.index)
+    # 2026-12-07 GPT 검토: '설향보다 맛있는 장희 딸기'의 설향은 견준 대상이지 함께 파는 품종이 아니다 —
+    # '○○보다·○○대신·○○말고·○○같은' 꼴로 나온 이름은 판매 품종에서 뺀다
+    compared = {n for n in names if n and re.search(re.escape(n) + r"(?:딸기)?(?:보다|대신|말고|같은|처럼|못지않)", flat)}
+    found = sorted({n for n in names if n and n in flat and n not in compared}, key=flat.index)
     if len(found) < 2:
         return None
     return {"label": "여러 품종 구성", "detail": " · ".join(found)}
