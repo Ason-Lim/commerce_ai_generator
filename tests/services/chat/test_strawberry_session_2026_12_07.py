@@ -116,3 +116,55 @@ def test_wrap_dessert_variety_answer_leads_with_what_to_check(sqlite_db):
     text = md(svc.handle(None, message="인절미 딸기를 만들려고 하는데 어떤 품종의 딸기로 만들면 될까요?"))
     assert "**먼저 볼 것** 인절미처럼 통째로 떡에 감쌀 거라면" in text
     assert text.index("먼저 볼 것") < text.index("품종별 차이")
+
+
+def test_why_others_were_not_picked(sqlite_db):
+    """2026-12-07 사용자(해각포): 상품가가 더 낮은 다른 후보를 왜 추천하지 않았는지 머리말·카드에 쓴다."""
+    items = [
+        {"product_name": t, "price": p, "product_url": f"https://www.coupang.com/{i}", "is_coupang": True}
+        for i, (t, p) in enumerate(
+            [
+                ("국내산 해각포(깐거) 150g 홍게다리살", 39500),
+                ("홍게 해각포 50g", 17950),
+                ("국내산 1등안주 해각포 1팩", 16000),
+                ("구룡포 해각포 홍게 다리", 19000),
+            ]
+        )
+    ]
+    svc = ChatService(sqlite_db, shopping=FakeShopping(items=items), recipe_chat=RecipeChat(statement_factory=str))
+    res = svc.handle(None, message="해각포 추천해 줘")
+    text = "\n".join(str((b.get("data") or {}).get("md", "")) for b in res["blocks"] if isinstance(b.get("data"), dict))
+    assert "**추천한 2개는** 상품명에 중량이 적혀 있어" in text and "**다른 후보 2개는** 중량 표기가 없어" in text
+    others = [it for b in res["blocks"] if b["type"] == "product_list" for it in b["data"]["items"]][2:]
+    whys = [w["text"] for it in others for w in it.get("why") or []]
+    assert any(w.startswith("상품가는 1번보다 낮지만 상품명에 중량이 없어 같은 양 기준으로 값을 견줄 수 없었어요") for w in whys)
+
+
+def test_other_products_leave_out_the_first_picks(sqlite_db):
+    """2026-12-07 사용자: '다른 해각포 상품을 추천해 주세요' 에 처음 추천한 2개가 다시 1·2번에 나왔다."""
+    items = [
+        {"product_name": t, "price": p, "product_url": f"https://www.coupang.com/{i}", "is_coupang": True}
+        for i, (t, p) in enumerate(
+            [
+                ("국내산 해각포(깐거) 150g 홍게다리살", 39500),
+                ("홍게 해각포 50g", 17950),
+                ("국내산 1등안주 해각포 1팩", 16000),
+                ("구룡포 해각포 홍게 다리", 19000),
+                ("동해산 말린홍게다리 마른안주", 19800),
+            ]
+        )
+    ]
+    shop = FakeShopping(items=items)
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
+    first = svc.handle(None, message="해각포 추천해 줘")
+    lists = [b for b in first["blocks"] if b["type"] == "product_list"]
+    first_picks = {it["title"] for it in lists[0]["data"]["items"]}
+    calls = len(shop.calls)
+    res = svc.handle(first["session_id"], message="다른 해각포 상품을 추천해 주세요")
+    assert res["stage"] == "shopping_other" and len(shop.calls) == calls  # 새 검색 없음
+    shown = [it["title"] for b in res["blocks"] if b["type"] == "product_list" for it in b["data"]["items"]]
+    assert shown and not first_picks & set(shown)
+    text = "\n".join(str((b.get("data") or {}).get("md", "")) for b in res["blocks"] if isinstance(b.get("data"), dict))
+    assert (
+        "앞서 추천한 2개" in text and "나머지 후보 2개 중에서 다시 골랐어요" in text
+    )  # 상품명에 해각포가 없는 상품은 처음부터 빠짐

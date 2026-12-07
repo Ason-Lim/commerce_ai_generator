@@ -994,6 +994,20 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             head = f"상품명에 {size}가 있어" if size.endswith("표기") else f"대용량({size})이라"
             why = why + [{"text": f"{head} 업소·대가족용으로 보고 먼저 고르지 않았어요 · "
                                   "'대용량'이라고 하시면 함께 견줘요", "basis": "calc"}]
+        # 2026-12-07 사용자(해각포): 다른 후보가 상품가는 더 낮은데 왜 추천하지 않았는지 — 고객이 알 수 있는 말로
+        if not why and by_amount and value:
+            unit = "100g" if value.get("per100g") else "100ml"
+            per = c.get("per100g") if unit == "100g" else c.get("per100ml")
+            if per is None:
+                cheaper = _basis(c) is not None and picks and _basis(picks[0]) is not None and _basis(c) < _basis(picks[0])
+                why = [{"text": ("상품가는 1번보다 낮지만 " if cheaper else "") +
+                                f"상품명에 {'중량' if unit == '100g' else '용량'}이 없어 같은 양 기준으로 값을 견줄 수 없었어요 — "
+                                "양을 모르면 실제로 더 싼지 알 수 없어 추천 자리에는 넣지 않았어요. 판매처에서 "
+                                f"{'중량' if unit == '100g' else '용량'}을 확인해 보세요", "basis": "calc"}]
+            else:
+                best = value.get("per100g") if unit == "100g" else value.get("per100ml")
+                if best and per > best:
+                    why = [{"text": f"{unit}당 {won(per)}으로 1번보다 {unit}당 {won(per - best)} 비싸요", "basis": "calc"}]
         others.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[]))
     others.sort(key=lambda c: (c["key"] in blemish_keys or c["key"] in sliced_keys, c["key"] in bulk_keys))   # 흠과(선물)·썬 회(필렛)·대용량은 맨 뒤로
     for rank, c in enumerate(picks + others, 1):

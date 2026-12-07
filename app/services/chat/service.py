@@ -375,6 +375,11 @@ class ChatService:
             mg = meat_grade.parse(text, bool(state.get("last_items")) and state.get("mode") == "shopping")
             if mg:
                 return self._meat_grade_turn(sid, text, mg, state, revision, persist)
+            # 2026-12-07 사용자: '다른 해각포 상품을 추천해 주세요' — 새로 찾으면 같은 2개가 다시 1·2번 → 앞서 추천한 상품을 빼고 다시 고른다
+            if (other := _OTHER_PICKS.match(text)) and state.get("mode") == "shopping":
+                last = _seen_for(state, other["item"])
+                if last:
+                    return self._other_picks_turn(sid, text, last, state, revision, persist)
             ask = ref_intent.card_question(text)       # ③ '왜 이 상품 골랐어?' · '배송비 포함이야?' — 보여 준 카드의 사실로만
             if ask and state.get("last_items") and state.get("mode") == "shopping":
                 return self._card_question_turn(sid, text, ask, state, revision, persist)
@@ -828,6 +833,36 @@ class ChatService:
         state = _log_turn(dict(state, pending=None), text, "product_compare")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "product_compare", blocks)
+
+    def _other_picks_turn(self, sid, text, last, state, revision, persist):
+        """앞서 추천 자리에 둔 상품을 빼고, 같은 검색에서 찾은 나머지 후보로 다시 고른다 (새 검색 없음)."""
+        from app.services.chat.budget import parse_budget as _pb
+        from app.services.commerce.reselect import rechoose
+
+        query = last.get("query") or ""
+        cards = [c for c in last.get("cards") or [] if not c.get("more_as") and not c.get("frozen") and not c.get("partner")]
+        before = [c for c in cards if c.get("role")]
+        rest = [dict(c, role=None, role_label=None) for c in cards if not c.get("role")]
+        if not rest:
+            blocks = [B.text(f"앞서 찾은 **{query}** 후보는 이미 모두 보여 드렸어요. 새로 찾아볼까요?"),
+                      B.chips([f"{query} 상품 더 보기"])]
+            state = _log_turn(dict(state, pending=None), text, "shopping_other")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "shopping_other", blocks)
+        budget = (_pb(last["budget"]) if last.get("budget") else None) or {"none": True, "label": None}
+        picked = rechoose(rest, budget=budget, ask=query)
+        names = ", ".join(_short_title(c.get("title") or "") for c in before[:3])
+        lead = B.text(f"앞서 추천한 {len(before)}개({names})는 빼고, 같은 검색에서 찾은 나머지 후보 {len(rest)}개 중에서 다시 골랐어요. "
+                      "새로 검색하지 않았어요.")
+        blocks = [lead] + self._result_blocks(sid, query, picked, budget, len(rest))
+        all_cards = picked["picks"] + picked["others"]
+        # 비교·두 번째 거 등은 지금 보여 준 목록 기준 — 앞서 추천한 상품도 같은 묶음에 남겨 /go 링크가 풀리게
+        state = saved_mod.push_seen(dict(state, pending=None, mode="shopping"), query, all_cards + before, last.get("budget"))
+        state["last_items"] = [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"),
+                                "key": c.get("key")} for c in all_cards]
+        state = _log_turn(state, text, "shopping_other")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "shopping_other", blocks)
 
     def _budget_turn(self, sid, text, state, revision, persist, pending):
         budget = parse_budget(text)
@@ -2199,6 +2234,26 @@ def _cta_thumbs(blocks: list) -> list:
     return out
 
 
+_OTHER_PICKS = re.compile(r"^\s*(?:그럼\s*|그러면\s*)?다른\s*(?P<item>[가-힣A-Za-z0-9][가-힣A-Za-z0-9 ]{0,18}?)?\s*"
+                          r"(?:상품|제품|거|것|걸)\s*(?:을|를|도|으로|로)?\s*(?:좀\s*)?(?:추천|골라)")
+
+
+def _seen_for(state: dict, item: str | None) -> dict | None:
+    """'다른 ○○ 상품 추천' — 말한 품목(없으면 마지막 검색)의 저장된 후보 묶음."""
+    seen = state.get("seen") or []
+    if not seen:
+        return None
+    if not item or not item.strip():
+        return seen[-1]
+    flat = re.sub(r"\s+", "", item)
+    return next((s for s in reversed(seen) if re.sub(r"\s+", "", s.get("query") or "") in (flat, flat.removesuffix("상품"))), None)
+
+
+def _short_title(title: str) -> str:
+    t = re.sub(r"\[[^\]]*\]|\([^)]*\)", "", title or "").strip()
+    return t[:14] + ("…" if len(t) > 14 else "")
+
+
 def _just_shown(state: dict, food: str) -> bool:
     """바로 앞 차례에 같은 식품 상품 목록을 보여 줬나 (정보 질문에 같은 목록을 다시 붙이지 않으려고)."""
     seen = state.get("seen") or []
@@ -2231,6 +2286,12 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
     if any(c.get("role") == "value" and c.get("per100g") for c in picked.get("picks") or []) and 1 < weighed < len(cards):
         line += (f" 포장 크기가 달라 전체 {len(cards)}개 중 중량이 확인된 {weighed}개를 상품가 기준 100g당 가격으로 견줬어요"
                  " (배송비가 확인되지 않은 상품은 배송비 별도).")
+        unknown = len(cards) - weighed
+        if unknown:
+            # 2026-12-07 사용자(해각포): 왜 이 상품들만 추천했는지, 상품가가 더 낮은 다른 후보는 왜 아닌지
+            line += (f"\n\n**추천한 {n_picks}개는** 상품명에 중량이 적혀 있어 같은 양 기준으로 값을 견줄 수 있는 상품이에요. "
+                     f"**다른 후보{'' if unknown == len(cards) - n_picks else ' 중'} {unknown}개는** 중량 표기가 없어 상품가가 더 낮아 보여도 실제로 더 싼지 알 수 없어서 "
+                     "추천 자리에 넣지 않았어요. 마음에 드는 상품이 있으면 판매처에서 중량을 확인해 보세요.")
     return line
 
 

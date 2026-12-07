@@ -510,7 +510,7 @@
        "per_unit": null,
        "price": 129000,
        "rank": 5,
-       "reason": "",
+       "reason": "100g당 10,750원으로 1번보다 100g당 7,800원 비싸요",
        "rocket": null,
        "role": null,
        "role_label": null,
@@ -527,7 +527,12 @@
        "variety_mix": null,
        "weight_g": 1200.0,
        "weight_note": null,
-       "why": []
+       "why": [
+        {
+         "basis": "calc",
+         "text": "100g당 10,750원으로 1번보다 100g당 7,800원 비싸요"
+        }
+       ]
       }
      ],
      "title": "다른 후보 1개"
