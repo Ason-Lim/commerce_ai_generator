@@ -384,7 +384,8 @@ def per_unit_price(card: dict, unit: int | None) -> int | None:
     return round(basis / unit) if unit_scope(card.get("title") or "")["clear"] else None
 
 
-ROLE_LABEL = {"value": "가성비", "lowest": "최저가", "fast": "빠른 배송", "ample": "넉넉한 양",
+# 2026-12-07 GPT 검토: '가성비'·'최저가'는 배송비·손질 형태를 모르는데 전체 구매 가치를 평가하는 인상 — 근거 범위대로
+ROLE_LABEL = {"value": "단가 최저", "lowest": "상품가 최저", "fast": "빠른 배송", "ample": "넉넉한 양",
               "gift": "선물용", "sweet": "당도 표기", "house": "가정용 양", "alt": "다른 선택",
               "exact": "찾으신 상품"}
 MAX_PICKS = 4

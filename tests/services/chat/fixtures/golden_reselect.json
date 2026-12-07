@@ -45,7 +45,7 @@
        "reason": "후보 2개 중 100g당 가장 저렴해요 (4,500원/100g)",
        "rocket": null,
        "role": "value",
-       "role_label": "가성비",
+       "role_label": "단가 최저",
        "seller_claims": [],
        "shipping_fee": null,
        "shipping_status": "free_label",
@@ -328,7 +328,7 @@
        "reason": "후보 5개 중 100g당 가장 저렴해요 (2,950원/100g)",
        "rocket": null,
        "role": "value",
-       "role_label": "가성비",
+       "role_label": "단가 최저",
        "seller_claims": [],
        "shipping_fee": null,
        "shipping_status": "unknown",
@@ -411,7 +411,7 @@
        "per_unit": null,
        "price": 45000,
        "rank": 3,
-       "reason": "100g당 4,500원으로 가성비 상품보다 100g당 1,550원 비싸요",
+       "reason": "100g당 4,500원으로 단가 최저 상품보다 100g당 1,550원 비싸요",
        "rocket": null,
        "role": "alt",
        "role_label": "다른 선택",
@@ -429,7 +429,7 @@
        "why": [
         {
          "basis": "calc",
-         "text": "100g당 4,500원으로 가성비 상품보다 100g당 1,550원 비싸요"
+         "text": "100g당 4,500원으로 단가 최저 상품보다 100g당 1,550원 비싸요"
         },
         {
          "basis": "calc",
@@ -459,7 +459,7 @@
        "per_unit": null,
        "price": 52000,
        "rank": 4,
-       "reason": "100g당 10,400원으로 가성비 상품보다 100g당 7,450원 비싸요",
+       "reason": "100g당 10,400원으로 단가 최저 상품보다 100g당 7,450원 비싸요",
        "rocket": null,
        "role": "alt",
        "role_label": "다른 선택",
@@ -477,7 +477,7 @@
        "why": [
         {
          "basis": "calc",
-         "text": "100g당 10,400원으로 가성비 상품보다 100g당 7,450원 비싸요"
+         "text": "100g당 10,400원으로 단가 최저 상품보다 100g당 7,450원 비싸요"
         },
         {
          "basis": "calc",
@@ -616,7 +616,7 @@
        "reason": "조건에 맞는 후보가 이 상품 하나예요",
        "rocket": null,
        "role": "lowest",
-       "role_label": "최저가",
+       "role_label": "상품가 최저",
        "seller_claims": [
         "선물용·세트 표기"
        ],
@@ -879,7 +879,7 @@
        "reason": "후보 3개 중 100g당 가장 저렴해요 (2,950원/100g)",
        "rocket": null,
        "role": "value",
-       "role_label": "가성비",
+       "role_label": "단가 최저",
        "saved": true,
        "saved_at": "<MM/DD hh:mm>",
        "seen_at": "<MM/DD hh:mm>",
@@ -970,7 +970,7 @@
        "price": 52000,
        "query": "소고기 등심",
        "rank": 3,
-       "reason": "100g당 10,400원으로 가성비 상품보다 100g당 7,450원 비싸요",
+       "reason": "100g당 10,400원으로 단가 최저 상품보다 100g당 7,450원 비싸요",
        "rocket": null,
        "role": "alt",
        "role_label": "다른 선택",
@@ -991,7 +991,7 @@
        "why": [
         {
          "basis": "calc",
-         "text": "100g당 10,400원으로 가성비 상품보다 100g당 7,450원 비싸요"
+         "text": "100g당 10,400원으로 단가 최저 상품보다 100g당 7,450원 비싸요"
         },
         {
          "basis": "calc",

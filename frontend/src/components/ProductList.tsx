@@ -64,10 +64,13 @@ export function WhyList({ c }: { c: Candidate }) {
           <Icon size={main ? 15 : 13} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className={cx("leading-snug", main ? "text-[15px] text-ink" : "text-[14px] text-ink2")}><Emph text={w.text} /></p>
-          <span className={cx("mt-0.5 inline-block rounded-md px-1.5 py-px text-[10.5px] font-medium", pill)} title={BASIS[w.basis]?.title}>
-            {BASIS[w.basis]?.label ?? "근거"}
-          </span>
+          {/* 2026-12-07 GPT 검토: 라벨이 문장 아래에 있어 다음 줄의 라벨로 읽혔다('말씀하신 조건'이 로켓배송 줄에 붙은 것처럼) — 문장 앞에 */}
+          <p className={cx("leading-snug", main ? "text-[15px] text-ink" : "text-[14px] text-ink2")}>
+            <span className={cx("mr-1.5 inline-block rounded-md px-1.5 py-px align-[1px] text-[10.5px] font-medium", pill)} title={BASIS[w.basis]?.title}>
+              {BASIS[w.basis]?.label ?? "근거"}
+            </span>
+            <Emph text={w.text} />
+          </p>
         </div>
       </li>
     );

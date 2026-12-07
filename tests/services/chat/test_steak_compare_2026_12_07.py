@@ -145,3 +145,32 @@ def test_xmas_steak_raw_first_frozen_kept_processed_last(sqlite_db):
         for o in others
         if any(k in o["title"] for k in ("밀키트", "직화", "커리맛"))
     )
+
+
+def test_occasion_asks_people_then_sizes_each_product(sqlite_db):
+    """2026-12-07 GPT 검토: 크리스마스·5만 원 — 인원과 행사 시점(도착 보장 아님)을 묻고, '4명이 먹어요' 에 상품마다 필요한 개수."""
+    cards = [_cp(t, p, i + 1) for i, (t, p) in enumerate(XMAS)]
+    shop = ByQuery({"크리스마스": cards})
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
+    first = svc.handle(None, message="크리스마스 스테이크, 5만 원 안에서 추천해 줘")
+    text = _md(first)
+    assert "**몇 분이 드실 예정인가요?**" in text and "크리스마스 도착을 보장하지 않아요" in text
+    chips = [c for b in first["blocks"] if b["type"] == "chips" for c in b["data"]["items"]]
+    assert "4명이 먹어요" in chips
+    calls = len(shop.calls)
+    res = svc.handle(first["session_id"], message="4명이 먹어요")
+    assert res["stage"] == "shopping_party" and len(shop.calls) == calls
+    assert "약 600~800g" in _md(res)
+    whys = {
+        it["title"]: it["why"][0]["text"]
+        for b in res["blocks"]
+        if b["type"] == "product_list"
+        for it in b["data"]["items"]
+    }
+    assert (
+        whys["만블링 한우 등심 스테이크 (냉동), 200g, 2개"] == "4명 기준 약 600~800g — 이 상품(400g)이면 2개 필요해요"
+    )
+    assert (
+        whys["만블링 한우 1++ 스테이크 (냉동), 150g, 1개"] == "4명 기준 약 600~800g — 이 상품(150g)이면 4~6개 필요해요"
+    )
+    assert whys["호주산 살치살 스테이크 (냉장)"].startswith("중량 표기가 없어 4명분이 되는지는")

@@ -378,6 +378,11 @@ class ChatService:
             mg = meat_grade.parse(text, bool(state.get("last_items")) and state.get("mode") == "shopping")
             if mg:
                 return self._meat_grade_turn(sid, text, mg, state, revision, persist)
+            # 2026-12-07 GPT 검토(크리스마스 스테이크): '몇 분이 드실 예정인가요?' 에 '4명이 먹어요' — 같은 후보로 인원에 맞는 양을 상품마다
+            if state.get("party") and (pm := _PEOPLE_ANSWER.match(text)):
+                last = _seen_for(state, state["party"])
+                if last:
+                    return self._party_turn(sid, text, int(pm.group(1)), last, state, revision, persist)
             # 2026-12-07 GPT 검토: 생딸기 인절미 이야기 중의 '딸기 추천해 줘' 는 '인절미 속에 넣을 딸기' — 목적·맛 선호를 잇는다
             wrap = state.get("wrap_dish") or {}
             if wrap.get("food") and re.fullmatch(rf"\s*(?:그럼\s*)?{wrap['food']}\s*(?:상품)?\s*(?:도\s*)?(?:추천|골라|찾아)\S*"
@@ -894,6 +899,39 @@ class ChatService:
         state = _log_turn(dict(state, pending=None), text, "food_suitability")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "food_suitability", blocks)
+
+    def _party_turn(self, sid, text, people, last, state, revision, persist):
+        """인원에 맞는 양 — 일반적인 스테이크 1인분(150~200g)으로 필요한 양과 상품마다 몇 개가 필요한지 (새 검색 없음)."""
+        import math
+
+        from app.services.chat.budget import parse_budget as _pb
+        from app.services.commerce.reselect import rechoose
+
+        query = last.get("query") or ""
+        lo, hi = people * PER_PERSON_G[0], people * PER_PERSON_G[1]
+        cards = [c for c in last.get("cards") or [] if not c.get("more_as") and not c.get("partner")]
+        budget = (_pb(last["budget"]) if last.get("budget") else None) or {"none": True, "label": None}
+        picked = rechoose(cards, budget=budget, ask=f"{query} {people}명")
+        for c in picked["picks"] + picked["others"]:
+            w = c.get("weight_g")
+            if w:
+                a, b = math.ceil(lo / w), math.ceil(hi / w)
+                line = f"{people}명 기준 약 {lo:,}~{hi:,}g — 이 상품({_wtext_g(w)})이면 {a if a == b else f'{a}~{b}'}개 필요해요"
+            else:
+                line = f"중량 표기가 없어 {people}명분이 되는지는 판매처에서 확인해 주세요"
+            c["why"] = [{"text": line, "basis": "you"}] + list(c.get("why") or [])
+            c["reason"] = c["why"][0]["text"]
+        lead = B.text(f"**{people}명**이 드실 양으로 앞서 찾은 '{query}' 후보를 다시 봤어요. 일반적인 스테이크 1인분 "
+                      f"{PER_PERSON_G[0]}~{PER_PERSON_G[1]}g으로 보면 **약 {lo:,}~{hi:,}g**이 필요해요 (곁들임·식사량에 따라 조절하세요). "
+                      "새로 검색하지 않았어요.")
+        blocks = [lead] + self._result_blocks(sid, query, picked, budget, len(cards), rechecked=bool(last.get("budget")))
+        all_cards = picked["picks"] + picked["others"]
+        state = saved_mod.push_seen(dict(state, pending=None, mode="shopping", party=None), query, all_cards, last.get("budget"))
+        state["last_items"] = [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"),
+                                "key": c.get("key")} for c in all_cards]
+        state = _log_turn(state, text, "shopping_party")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "shopping_party", blocks)
 
     def _other_picks_turn(self, sid, text, last, state, revision, persist):
         """앞서 추천 자리에 둔 상품을 빼고, 같은 검색에서 찾은 나머지 후보로 다시 고른다 (새 검색 없음)."""
@@ -1753,6 +1791,7 @@ class ChatService:
         frozen_list = got.get("frozen_list") or []
         more_list = got.get("more_list") or []
         blocks: list = list(lead_blocks or [])
+        party_q = None
         if got["error"] is not None:
             blocks.append(B.notice(f"'{query}' 상품을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", "warn"))
         if got["preview"]:
@@ -1787,6 +1826,14 @@ class ChatService:
                 shown_alts = ", ".join(f"'{a}'" for a in kind_alts[:2])
                 blocks.append(B.notice(f"{shown_alts}처럼 가공 제품은 다른 제품군이라 함께 찾지 않았어요. 보시려면 아래를 눌러 주세요."))
                 blocks.append(B.chips([f"{a} 추천해 줘" for a in kind_alts[:2]]))
+            if (occ := _OCCASION.search(text or "")) and explain.MEAT_ASK.search(text or "") and not _PEOPLE.search(text or ""):
+                # 2026-12-07 GPT 검토(크리스마스 스테이크): 인원·행사 시점을 묻고, 오늘 확인한 배송 표시로 도착을 보장하지 않는다
+                party_q = label
+                blocks.append(B.notice(
+                    f"**몇 분이 드실 예정인가요?** 알려 주시면 그 인원에 맞는 양인지 상품마다 확인해 드릴게요. "
+                    f"가격·배송 표시는 오늘({saved_mod.now_label().split()[0]}) 확인한 값이라 {occ.group(0)} 도착을 보장하지 않아요 — "
+                    "행사 직전에 받으시려면 주문 시점과 소비기한을 판매처에서 확인해 주세요."))
+                blocks.append(B.chips(["2명이 먹어요", "4명이 먹어요"]))
             all_cards = picked["picks"] + picked["others"]
             items = [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")} for c in all_cards]
             # 2026-11-09: 업체 제공 상품도 같은 묶음으로 저장한다 — 따로 저장하면 같은 검색어 묶음을 덮어써
@@ -1910,7 +1957,7 @@ class ChatService:
             blocks.append(B.chips(["처음 조건으로"]))
         # 2026-12-06 사용자: 피자 관련 상품을 물으면 반죽용 밀가루(백설 강력분 · 이탈리아 카푸토)를 본 결과와 따로 함께
         state, items = self._pizza_flour(sid, text, label, blocks, state, items)
-        state = dict(state, mode="shopping", last_items=items, pending=pending,
+        state = dict(state, mode="shopping", last_items=items, pending=pending, party=party_q,
                      api_calls=int(state.get("api_calls") or 0) + meter.calls)
         if picked:
             state["followup"] = followup_info
@@ -2293,6 +2340,17 @@ def _cta_thumbs(blocks: list) -> list:
                 b = dict(b, data=dict(b["data"], thumbs=imgs))
         out.append(b)
     return out
+
+
+_OCCASION = re.compile(r"크리스마스|성탄|연말|송년|신년|새해|설날|추석|명절|생일|기념일|홈\s*파티|파티|집들이")
+_PEOPLE = re.compile(r"\d{1,2}\s*(?:명|인분|사람|식구)")
+_PEOPLE_ANSWER = re.compile(r"^\s*(?:저희\s*)?(\d{1,2})\s*(?:명|인|사람|식구)(?:이|이서|서)?\s*(?:먹어요|먹을|먹을게요|먹을\s*거예요|이에요|예요|요)?\s*[.!~]*\s*$")
+PER_PERSON_G = (150, 200)   # 일반적인 스테이크 1인분 (곁들임에 따라 조절 — 화면에 그렇게 밝힌다)
+
+
+def _wtext_g(w) -> str:
+    w = float(w)
+    return f"{w / 1000:g}kg" if w >= 1000 else f"{w:g}g"
 
 
 _WRAP_FRUIT = re.compile(r"딸기|샤인머스캣|청포도|귤|키위|블루베리|망고")

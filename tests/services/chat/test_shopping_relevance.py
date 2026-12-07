@@ -228,7 +228,7 @@ def test_other_choice_reason_never_compares_totals_of_different_amounts():
     ref = {"role": "value", "per100g": 689, "weight_g": 10000, "price": 68900, "total": 68900}
     assert "저렴" not in _alt_text({"title": "못난이사과", "price": 12800, "total": 12800}, ref)
     assert "100g당" not in _alt_text({"title": "못난이사과", "price": 12800, "total": 12800}, ref)
-    assert _alt_text({"per100g": 1790, "weight_g": 1000, "price": 17900}, ref) == "100g당 1,790원으로 가성비 상품보다 100g당 1,101원 비싸요"
+    assert _alt_text({"per100g": 1790, "weight_g": 1000, "price": 17900}, ref) == "100g당 1,790원으로 단가 최저 상품보다 100g당 1,101원 비싸요"
 
 
 def test_blemished_and_gift_wording_are_shown_as_seller_claims():
