@@ -322,6 +322,8 @@ def trends_keyword(request: Request, keyword: str = Query(..., min_length=1, max
     h["surge_detail"] = _surge_detail(kw, date or (h.get("latest_surge") or {}).get("date"), end)
     from app.services.trend_posts import keyword_events            # 2026-12-03 함께 확인한 원인 출처
     h["cause_sources"] = keyword_events.rows_for(kw)
+    from app.services.trends import ad_signal                      # 2026-12-07 광고·쇼핑몰 노출로 오른 것일 수 있음 (관리자용)
+    h["ad_signal"] = ad_signal.check((h.get("surge_detail") or {}).get("item"), has_cause=bool(h["cause_sources"]))
     # 2026-12-04 키워드 → 트렌드 글 연결표 (후보는 자동, 연결은 사람이 승인)
     from app.services.trend_posts import keyword_links
 
@@ -348,7 +350,8 @@ async def trends_keyword_event_save(request: Request):
     if not isinstance(body, dict):
         raise HTTPException(400, "보낸 내용을 읽지 못했어요.")
     try:
-        return {"ok": True, "row": keyword_events.save(body, (body.get("id") or None))}
+        # 2026-12-07: 적은 설명을 AI 가 고객용 문장으로 다듬어 함께 저장 (AI 설정이 없으면 다듬지 않음)
+        return {"ok": True, "row": keyword_events.save(body, (body.get("id") or None), ask=keyword_events.ask_from_env())}
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
@@ -384,6 +387,19 @@ async def trends_keyword_link_delete(request: Request):
     if not isinstance(body, dict) or not keyword_links.delete(str(body.get("keyword") or ""), str(body.get("post_id") or "")):
         raise HTTPException(404, "지울 연결을 찾지 못했어요.")
     return {"ok": True}
+
+
+@router.post("/admin/api/trends/keyword-events/{rid}/refine", dependencies=[api])
+def trends_keyword_event_refine(rid: str):
+    """2026-12-07 'AI로 다시 다듬기' — 적은 설명으로 고객용 문장을 새로 만든다."""
+    from app.services.trend_posts import keyword_events
+
+    try:
+        return {"ok": True, "row": keyword_events.refine_row(rid, keyword_events.ask_from_env())}
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @router.post("/admin/api/trends/keyword-events/{rid}/delete", dependencies=[api])
@@ -3616,6 +3632,19 @@ class _PostDraftIn(BaseModel):
     keyword: str = Field(..., min_length=1, max_length=40)
     with_products: bool = True
     template: str | None = Field(None, pattern=r"^\d{2}$")    # 2026-11-20 글 틀 번호 (없으면 주제별 기본)
+    example: str | None = Field(None, max_length=80)          # 2026-12-07 AI 글쓰기 본보기 id (없으면 같은 유형 자동)
+
+
+@router.get("/admin/api/trend-post-templates", dependencies=[api])
+def trend_posts_templates():
+    """2026-12-07 초안 만들 때 고르는 글 틀(구매 템플릿)과 본보기(AI 글쓰기 참고 글) 목록."""
+    from app.services.trend_posts import report, templates, writer
+
+    return {"templates": [{"id": k, "name": v} for k, v in templates.NAMES.items()],
+            "examples": [{"id": e["id"], "topic": e.get("topic"), "title": e.get("title"),
+                          "type": report.POST_TYPES.get(e.get("post_type") or "", e.get("post_type") or ""),
+                          "note": e.get("note") or ""} for e in writer.examples()],
+            "writer_on": writer.ask_from_env() is not None}
 
 
 @router.post("/admin/api/trend-posts/draft", dependencies=[api])
@@ -3629,7 +3658,7 @@ def trend_posts_draft(body: _PostDraftIn):
     svc = _trend_posts()
     post, created = _post_call(lambda: svc.create_from_surge(
         report, body.keyword, find_products=wiring.find_products if body.with_products else None,
-        find_recipe=wiring.find_recipe, template=body.template))
+        find_recipe=wiring.find_recipe, template=body.template, write=_trend_writer(), example=body.example))
     return {**_post_out(svc, post), "created": created}
 
 
@@ -3661,6 +3690,43 @@ def trend_posts_refresh(post_id: str):
 
     svc = _trend_posts()
     return _post_out(svc, _post_call(svc.refresh_products, post_id, wiring.find_products))
+
+
+def _trend_writer():
+    """2026-12-07 트렌드 글을 사람 글로 (writer.py) — 설정이 없거나 TREND_WRITER=off 면 None (규칙 글)."""
+    from app.services.trend_posts import writer
+
+    return writer.ask_from_env()
+
+
+class _RewriteIn(BaseModel):
+    example: str | None = Field(None, max_length=80)
+
+
+@router.post("/admin/api/trend-posts/{post_id}/rewrite", dependencies=[api])
+def trend_posts_rewrite(post_id: str, body: _RewriteIn | None = None):
+    svc = _trend_posts()
+    return _post_out(svc, _post_call(svc.rewrite, post_id, _trend_writer(), (body.example if body else None)))
+
+
+@router.post("/admin/api/trend-posts/{post_id}/example", dependencies=[api])
+def trend_posts_save_example(post_id: str, body: _PostNoteIn | None = None):
+    """2026-12-07 '본보기로 저장' — 잘 쓴 글을 AI 글쓰기의 흐름·말투 본보기로 (data/trend_post_examples)."""
+    from app.services.trend_posts import writer
+
+    svc = _trend_posts()
+    post = _post_call(svc.get, post_id)
+    try:
+        ex = writer.save_example(post, (body.note if body else None) or "")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True, "id": ex["id"], "count": len(writer.examples())}
+
+
+@router.post("/admin/api/trend-posts/{post_id}/rules", dependencies=[api])
+def trend_posts_use_rules(post_id: str):
+    svc = _trend_posts()
+    return _post_out(svc, _post_call(svc.use_rules, post_id))
 
 
 @router.post("/admin/api/trend-posts/{post_id}/{action}", dependencies=[api])

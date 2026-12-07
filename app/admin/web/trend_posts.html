@@ -81,6 +81,10 @@ tr.click{cursor:pointer} tr.click:hover td{background:#f7f9fb} tr.sel td{backgro
   <h2>새 초안</h2><p class="lede">급상승 키워드로 초안을 만들어요. 같은 주제의 글이 30일 안에 있으면 새로 만들지 않고 그 글을 열어요.</p>
   <div class="row"><select id="d-date" aria-label="리포트 날짜"></select><select id="d-kw" aria-label="단어"></select>
   <label><input type="checkbox" id="d-prod" checked> 쿠팡 상품 찾기</label><button class="btn primary" id="d-go">초안 만들기</button></div>
+  <!-- 2026-12-07 사용자: 초안 만들 때 리포트 템플릿을 고르고 싶다 — 글 틀(구매 템플릿) · 본보기(AI 글쓰기가 흐름·말투를 참고할 글) -->
+  <div class="row" style="margin-top:8px"><label class="note">글 틀 <select id="d-tpl" aria-label="글 틀"><option value="">자동 (주제·상품에 맞춰)</option></select></label>
+  <label class="note">본보기 <select id="d-ex" aria-label="본보기"><option value="">자동 (같은 유형 먼저)</option></select></label>
+  <span class="note" id="d-tpl-note"></span></div>
   <div id="d-msg" class="note"></div>
 </section>
 <section id="detail" hidden>
@@ -158,7 +162,7 @@ function showErr(e){const b=$("err");b.hidden=false;b.textContent=e.message+(e.i
 async function loadDates(){const j=await api("/admin/api/trends");const sel=$("d-date");sel.replaceChildren();for(const d of (j.dates||[]).slice().reverse())sel.append(el("option",{value:d},d));S.report=j.report;fillKw()}
 async function fillKw(){const d=$("d-date").value;const j=d?await api("/admin/api/trends?date="+d):{report:S.report};const sel=$("d-kw");sel.replaceChildren();
  for(const it of ((j.report||{}).items||[]).filter(i=>i.status==="surging"||i.status==="new"))sel.append(el("option",{value:it.keyword},it.keyword))}
-async function makeDraft(){$("d-msg").textContent="만드는 중… (상품 찾기는 10초쯤)";try{const j=await post("/admin/api/trend-posts/draft",{date:$("d-date").value||null,keyword:$("d-kw").value,with_products:$("d-prod").checked});
+async function makeDraft(){$("d-msg").textContent="만드는 중… (상품 찾기 10초, AI 글쓰기 30초쯤)";try{const j=await post("/admin/api/trend-posts/draft",{date:$("d-date").value||null,keyword:$("d-kw").value,with_products:$("d-prod").checked,template:$("d-tpl").value||null,example:$("d-ex").value||null});
  $("d-msg").textContent=j.created?"초안을 만들었어요.":"같은 주제의 글이 이미 있어 그 글을 열었어요.";await list();open_(j)}catch(e){$("d-msg").textContent="";showErr(e)}}
 async function list(){const j=await api("/admin/api/trend-posts"+(S.status?"?status="+S.status:""));const tabs=$("tabs");tabs.replaceChildren();
  for(const s of [null,"pending","draft","approved","rejected","withdrawn"]){const n=s?(j.counts[s]||0):Object.values(j.counts).reduce((a,b)=>a+b,0);
@@ -168,6 +172,11 @@ function open_(p){S.cur=p;$("detail").hidden=false;$("x-title").textContent=p.ti
  $("x-preview").href="/admin/trend-posts/"+encodeURIComponent(p.id)+"/preview";const pub=$("x-public");pub.textContent=p.public_url?"· 공개 페이지":"";if(p.public_url)pub.href=p.public_url;else pub.removeAttribute("href");
  const iss=$("x-issues");iss.replaceChildren();if(p.issues.length){iss.append(el("div",{class:"err"},"정책 검사에 막힌 항목 — 고친 뒤 승인할 수 있어요",el("ul",{class:"list"},...p.issues.map(i=>el("li",{},i.message+(i.where?" ("+i.where+")":""))))))}
  else iss.append(el("p",{class:"note"},"정책 검사 통과 (자동 검사는 권리·약관 준수를 최종 인증하지 않아요 — 내용을 직접 확인해 주세요)"));
+ // 2026-12-07 사용자: 내린 글·검토 대기 글은 칸이 잠겨 '수정이 안 된다'고 느꼈다 — 이유와 방법을 바로 보여 준다
+ if(p.status==="withdrawn")iss.append(el("p",{class:"err"},"내린 글이라 고칠 수 없어요. 아래 '다시 초안으로'를 누르면 고칠 수 있어요 (고친 뒤 다시 검토 요청 → 승인)."));
+ else if(p.status==="pending")iss.append(el("p",{class:"note"},"검토 대기 중이라 칸이 잠겨 있어요. 고치려면 '반려'로 돌린 뒤 고쳐 주세요."));
+ else if(p.status==="approved")iss.append(el("p",{class:"note"},"게시된 글은 바로 고칠 수 없어요. '내리기' → '다시 초안으로' 뒤에 고쳐 주세요."));
+ if(p.writer)iss.append(el("p",{class:"note"},"AI 가 쓴 사람 글 · 이 글이 답할 질문: "+(p.writer.question||"—")+" · 숫자·사실은 아래 상품 표와 데이터 절이 기준이에요 — 도입 문단이 사실 목록과 맞는지 꼭 읽어 주세요."));
  const edit=p.status==="draft"||p.status==="rejected";const RPT={"e-intro":"intro","e-crit":"criteria","e-sum3":"summary_lines","e-dchange":"data_change","e-devents":"data_events","e-dreading":"data_reading","e-dunknown":"data_unknown"};const isR=p.format==="report";
  $("e-report").hidden=!isR;$("e-why-box").hidden=isR;for(const[id,k]of Object.entries(RPT)){$(id).value=(p[k]||[]).join("\n");$(id).disabled=!edit}
  for(const id of["e-title","e-summary","e-why","e-note","e-hold"])$(id).disabled=!edit;
@@ -182,11 +191,20 @@ function open_(p){S.cur=p;$("detail").hidden=false;$("x-title").textContent=p.ti
  $("e-recipe").textContent=p.recipe?(p.recipe.name+" — 출처 "+p.recipe.source_label+" · 재료 "+p.recipe.ingredients.join(", ")):"붙인 공공 레시피 없음 (이름이 주제로 끝나는 공공 레시피만 붙여요)";
  const h=$("e-history");h.replaceChildren();for(const x of p.history)h.append(el("div",{class:"turn"},el("span",{},x.at.replace("T"," ").slice(0,16)),x.action+(x.note?" — "+x.note:"")));
  const a=$("x-actions");a.replaceChildren();const B=(t,f,cls)=>a.append(el("button",{class:"btn"+(cls?" "+cls:""),onclick:f},t));
- if(edit){B("저장",save);B("가격 다시 확인",()=>act("refresh"));B("검토 요청",()=>act("submit"),"primary")}
+ if(edit){B("저장",save);B("가격 다시 확인",()=>act("refresh"));
+  // 2026-12-07 사람 글로 (writer.py) — AI 가 제목·도입·확인할 점을 쓰고, 검사에 걸리면 규칙 글 그대로
+  if(p.format==="report"&&(p.writer||!(p.intro||[]).length))B(p.writer?"AI로 다시 쓰기":"AI로 사람 글 쓰기",async e=>{e.target.disabled=true;e.target.textContent="AI 가 쓰는 중… (30초쯤)";
+    try{const j=await post("/admin/api/trend-posts/"+encodeURIComponent(p.id)+"/rewrite",{example:$("d-ex").value||null});open_(j);list()}catch(err){showErr(err);e.target.disabled=false}});
+  if(p.writer)B("규칙 글로 되돌리기",()=>act("rules"));
+  
+  B("검토 요청",()=>act("submit"),"primary")}
  if(p.conclusion==="hold"&&!p.cover_running&&p.status!=="approved")B(p.cover?"그림 다시 만들기 (유료)":"그림 만들기 (유료)",()=>act("cover"));
  if(p.status==="pending"){B("승인 · 게시",()=>{const m=prompt("승인 메모 (선택) — 무엇을 확인했는지 적어 두면 기록에 남아요. 비워도 돼요. 취소하면 승인하지 않아요.");if(m!==null)act("approve",m.trim()||null)},"primary");B("반려",()=>{const r=prompt("반려 사유");if(r)act("reject",r)})}
  if(p.status==="approved")B("내리기",()=>{const r=prompt("내리는 이유");if(r!==null)act("withdraw",r)});
  if(p.status==="withdrawn")B("다시 초안으로",()=>act("reopen"));
+ // 2026-12-07 잘 쓴 글을 AI 글쓰기 본보기로 (흐름·말투만 참고 — 같은 유형 글에 먼저 보여 줌)
+ if((p.intro||[]).length)B("본보기로 저장",async()=>{const m=prompt("이 글의 좋은 점 (선택) — 예: 상품 번호로 기준을 짚음, 상황별 고르는 법. AI 에 함께 보여 줘요.");if(m===null)return;
+   try{const j=await post("/admin/api/trend-posts/"+encodeURIComponent(p.id)+"/example",{note:m.trim()||null});alert("본보기로 저장했어요. 지금 본보기 "+j.count+"개 — 다음 AI 글부터 참고해요.")}catch(e){showErr(e)}});
  if(["draft","rejected","withdrawn"].includes(p.status))B("삭제",del_,"danger")}
 async function del_(){if(!confirm("이 글을 지울까요? 되돌릴 수 없어요.\n"+S.cur.title))return;try{await post("/admin/api/trend-posts/"+encodeURIComponent(S.cur.id)+"/delete",{});S.cur=null;$("detail").hidden=true;list()}catch(e){showErr(e)}}
 async function act(action,note){try{const j=await post("/admin/api/trend-posts/"+encodeURIComponent(S.cur.id)+"/"+action,{note});open_(j);list()}catch(e){showErr(e)}}
@@ -195,7 +213,12 @@ async function save(){const keep=[...document.querySelectorAll("#e-products inpu
  fields.tags=$("e-tags").value.split(/[,，]/).map(x=>x.trim()).filter(Boolean);if(S.cur.format==="report"){const L=id=>$(id).value.split("\n").map(s=>s.trim()).filter(Boolean);delete fields.why;Object.assign(fields,{intro:L("e-intro"),criteria:L("e-crit"),summary_lines:L("e-sum3"),data_change:L("e-dchange"),data_events:L("e-devents"),data_reading:L("e-dreading"),data_unknown:L("e-dunknown")})}
  try{const j=await post("/admin/api/trend-posts/"+encodeURIComponent(S.cur.id)+"/update",{fields});open_(j);list()}catch(e){showErr(e)}}
 $("d-date").addEventListener("change",fillKw);$("d-go").addEventListener("click",makeDraft);
-loadDates().catch(showErr);list().catch(showErr);
+loadDates().catch(showErr);list().catch(showErr);loadTpl().catch(showErr);
+// 2026-12-07 글 틀·본보기 목록 (본보기는 '본보기로 저장'으로 늘어남)
+async function loadTpl(){const j=await api("/admin/api/trend-post-templates");
+ const t=$("d-tpl");for(const x of j.templates)t.append(el("option",{value:x.id},x.id+" "+x.name));
+ const ex=$("d-ex");for(const x of j.examples)ex.append(el("option",{value:x.id,title:x.note||x.title},x.topic+" — "+(x.type||"")+" · "+x.title));
+ $("d-tpl-note").textContent=j.writer_on?`본보기 ${j.examples.length}개 · 글 틀은 자료가 맞지 않으면 자동으로 바뀌어요`:"AI 글쓰기가 꺼져 있어 본보기는 쓰지 않아요 (규칙 글)";S.examples=j.examples}
 const pct=x=>x==null?"—":Math.round(x*100)+"%";
 async function loadFb(){const j=await api("/admin/api/trend-feedback");
  const c=$("fb-check");c.replaceChildren();

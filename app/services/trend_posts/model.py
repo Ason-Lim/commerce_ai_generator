@@ -138,6 +138,9 @@ class Post(_M):
     purpose: Optional[PostSection] = None
     search_series: list[list] = Field(default_factory=list)
     search_onset: Optional[str] = None
+    # 2026-12-07 사용자: '데이터 중심보다 사람 글로' — AI 가 쓴 제목·도입·확인할 점의 기록과 규칙 문장(되돌리기용)
+    #   {by, at, question, rules: {title, criteria, summary_lines}} · 없으면 규칙 문장 글 (writer.py)
+    writer: Optional[dict] = None
     status: Status = "draft"
     created_at: str
     updated_at: str

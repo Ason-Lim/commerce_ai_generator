@@ -286,14 +286,23 @@ def title(topic: str, *, hold: bool, has_events: bool, template: str | None = No
 
 
 def amount_fact(products: list[PostProduct]) -> str | None:
+    """2026-12-07 (해각포·GPT 검토): '1팩·12g'처럼 서로 다른 상품의 표기를 한데 묶으면 한 상품의 구성처럼 읽혔다 —
+    몇 개 상품에 양이 적혀 있었는지와 함께. 대부분 표기가 없으면 '양부터 확인'으로."""
     seen: list[str] = []
+    marked = 0
     for p in products:
-        for a in frame.amounts(p.title):
+        got = frame.amounts(p.title)
+        marked += bool(got)
+        for a in got:
             if a not in seen:
                 seen.append(a)
     if not seen:
         return None
-    return f"이번에 확인한 상품 구성: {'·'.join(seen[:4])} (상품명 표기 — 같은 단위로 맞춰 비교하세요)."
+    n = len(products)
+    if marked * 2 < n:
+        return (f"이번에 찾은 상품 {n}개 중 {marked}개만 상품명에 양({'·'.join(seen[:4])})이 적혀 있어요 — "
+                "나머지는 판매 페이지에서 실제 중량부터 확인하세요.")
+    return f"상품명에 적힌 양: {'·'.join(seen[:4])} (상품마다 달라요 — 같은 단위로 맞춰 비교하세요)."
 
 
 def look_for(topic: str, kind: str, products: list[PostProduct]) -> list[str]:

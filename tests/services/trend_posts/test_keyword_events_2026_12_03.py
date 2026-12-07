@@ -122,8 +122,8 @@ def test_save_edit_delete_roundtrip(tmp_path):
 @pytest.mark.parametrize("bad", [
     {"keywords": "", "label": "설명 한 줄입니다", "url": "https://a.example/1"},
     {"keywords": "장어캔", "label": "짧", "url": "https://a.example/1"},
-    {"keywords": "장어캔", "label": "한 캔 3,900원으로 화제", "url": "https://a.example/1"},       # 가격 숫자
-    {"keywords": "장어캔", "label": "최저가로 화제가 된 장어캔", "url": "https://a.example/1"},       # 가격 우위 문구
+    {"keywords": "장어캔", "label": "설명 한 줄입니다", "url": "https://a.example/1", "public_label": "한 캔 3,900원으로 화제가 된 장어캔"},
+    {"keywords": "장어캔", "label": "설명 한 줄입니다", "url": "https://a.example/1", "public_label": "최저가로 화제가 된 장어캔이에요"},
     {"keywords": "장어캔", "label": "설명 <b>굵게</b> 넣기", "url": "https://a.example/1"},
     {"keywords": "장어캔", "label": "설명 한 줄입니다", "url": "javascript:alert(1)"},
     {"keywords": "장어캔", "label": "설명 한 줄입니다", "url": "https://a.example/1", "date": "12월 1일"},
@@ -148,6 +148,7 @@ def test_keyword_event_routes(tmp_path, monkeypatch):
     from app.admin import routes
 
     monkeypatch.setattr(keyword_events, "FILE", tmp_path / "ke.csv")
+    monkeypatch.setattr(keyword_events, "ask_from_env", lambda env=None: None)     # 테스트에서 외부 AI 를 부르지 않음
     app = FastAPI()
     app.include_router(routes.router)
     c = TestClient(app)
@@ -157,7 +158,11 @@ def test_keyword_event_routes(tmp_path, monkeypatch):
                                                        "date": "2026-11-10"})
     assert r.status_code == 200 and r.json()["row"]["keywords"] == ["대방어"]
     rid = r.json()["row"]["id"]
-    assert c.post("/admin/api/trends/keyword-events", json={"keywords": "대방어", "label": "1만원 행사", "url": URL + "2"}).status_code == 400
+    # 2026-12-07: 적은 설명은 대충 적어도 저장되고, 고객용 문장이 없으면 고객에게 안 나간다 (테스트에선 AI 없음)
+    rough = c.post("/admin/api/trends/keyword-events", json={"keywords": "대방어", "label": "1만원 행사", "url": URL + "2"})
+    assert rough.status_code == 200 and rough.json()["row"]["public"] is None
+    assert c.post("/admin/api/trends/keyword-events", json={"keywords": "대방어", "label": "설명", "url": URL + "4",
+                                                         "public_label": "1만원 행사로 화제"}).status_code == 400
     assert c.post("/admin/api/trends/keyword-events", json={"id": "nothere1", "keywords": "대방어", "label": "없는 줄 고치기",
                                                          "url": URL + "3"}).status_code == 404
     assert c.post("/admin/api/trends/keyword-events", content=b"[1]", headers={"Content-Type": "application/json"}).status_code == 400

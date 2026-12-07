@@ -474,7 +474,7 @@ def save(report: dict, env=None) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"surge_{report['generated_at'][:10]}.json"
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.write_text(json.dumps(without_confirmed_causes(report), ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(path)
     return path
 
@@ -488,7 +488,55 @@ def load(date: str | None = None, env=None) -> dict | None:
         path = files[-1] if files else None
     if not path or not path.exists():
         return None
-    return json.loads(path.read_text(encoding="utf-8"))
+    return with_confirmed_causes(json.loads(path.read_text(encoding="utf-8")))
+
+
+# 2026-12-07 사용자: '확인된 원인 출처'를 적었는데 목록의 계기 칸이 AI 추정('제목에서 계기를 찾지 못했어요') 그대로였다.
+# 읽을 때 data/keyword_events.csv 의 출처를 계기로 덧씌운다 (리포트 날짜 이후에 생긴 출처는 붙이지 않음).
+# 리포트 파일에는 AI 추정만 남는다 — save() 가 걷어낸다. AI 추정은 cause_ai 로 함께 둔다.
+CONFIRMED_LABEL = "확인된 원인 출처"
+
+
+def with_confirmed_causes(report: dict | None, events_for: Callable[[str], list[dict]] | None = None) -> dict | None:
+    if not isinstance(report, dict) or not report.get("items"):
+        return report
+    if events_for is None:
+        try:
+            from app.services.trend_posts import keyword_events
+        except Exception:  # noqa: BLE001
+            return report
+        events_for, kinds = keyword_events.for_keyword, keyword_events.KINDS
+    else:
+        kinds = {}
+    until = report.get("data_until") or (report.get("generated_at") or "")[:10]
+    for it in report["items"]:
+        try:
+            evs = events_for(it.get("keyword") or "")
+        except Exception:  # noqa: BLE001 — 출처 파일이 깨져도 리포트는 그대로
+            evs = []
+        evs = [e for e in evs if not e.get("date") or not until or e["date"] <= until]
+        if not evs:
+            continue
+        e = evs[-1]
+        if (it.get("cause") or {}).get("label") != CONFIRMED_LABEL:
+            it["cause_ai"] = it.get("cause")
+        it["cause"] = {"cause": e["label"], "kind": kinds.get(e.get("kind"), e.get("kind") or "출처"),
+                       "confidence": "확인" + (f" {e['date'][5:]}" if e.get("date") else ""),
+                       "label": CONFIRMED_LABEL, "public": True, "url": e["url"], "date": e.get("date")}
+    return report
+
+
+def without_confirmed_causes(report: dict) -> dict:
+    """save 용 — 덧씌운 계기를 빼고 AI 추정으로 되돌린 사본."""
+    items = report.get("items") or []
+    if not any((it.get("cause") or {}).get("label") == CONFIRMED_LABEL for it in items):
+        return report
+    out = {**report, "items": []}
+    for it in items:
+        if (it.get("cause") or {}).get("label") == CONFIRMED_LABEL:
+            it = {k: v for k, v in it.items() if k != "cause_ai"} | {"cause": it.get("cause_ai")}
+        out["items"].append(it)
+    return out
 
 
 def history_dates(env=None) -> list[str]:

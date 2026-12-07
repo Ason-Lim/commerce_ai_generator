@@ -70,7 +70,7 @@ def test_criteria_are_two_to_three_and_carry_a_keyword_fact(tmp_path):
     # 2026-12-01: 품목 사전에 있는 품목(대방어 → 회·필렛)은 품목 기준 3줄 + 이번 상품 사실 1줄
     assert 2 <= len(post.criteria) <= 4
     assert post.criteria[0].startswith("손질 상태")
-    assert post.criteria[-1].startswith("이번에 확인한 상품 구성: 500g·1kg")
+    assert post.criteria[-1].startswith("상품명에 적힌 양: 500g·1kg")   # 12-07 문구 (상품마다 다름을 밝힘)
     _, none = _make(tmp_path / "b", products=False)
     assert none.criteria == frame.criteria("대방어", "site")[:3] and none.checklist is None
 

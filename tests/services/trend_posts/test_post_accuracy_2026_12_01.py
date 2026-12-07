@@ -45,7 +45,7 @@ def test_rank_signal_uses_same_rule_as_rank_sentence():
     lines = report.change_lines(item, "2026-11-30")
     assert any("거의 그대로" in x for x in lines)
     sig = next(x for x in lines if "신호" in x)
-    assert "식품 순위 상승" not in sig.split("(")[0] and "확인했지만 늘지 않음" in sig
+    assert "식품 순위 상승" not in sig.split("(")[0] and "식품 순위는 크게 오르지 않았어요" in sig     # 12-07 말로 풀어 씀
 
 
 def test_missing_source_is_not_called_unmoved():

@@ -496,7 +496,7 @@ _DEFAULT_ORDER = ("data", "criteria", "products", "recipe")
 _CHOOSE_TITLE_TEMPLATES = {"01", "03", "05", "14", "26", "32"}
 _CRITERIA_FIRST = ("criteria", "products", "data", "recipe")
 # 기준 목록 끝의 상품명 사실 줄(report.look_for) — 기준이 아니라 번호를 매기지 않는다 ('세 가지'인데 4번까지 보였음)
-_FACT_PREFIX = ("이번에 확인한 상품", "이번 상품의 상품명에 적힌 것")
+_FACT_PREFIX = ("이번에 확인한 상품", "이번 상품의 상품명에 적힌 것", "이번에 찾은 상품", "상품명에 적힌 양")   # 12-07 문구 추가
 
 
 # 2026-12-03 도입 문단이 있는 글(사람·Claude 가 다듬은 글): 이 음식 소개 → 고를 기준(상품별 답) → 고르는 법 → 상품 → 변화
@@ -563,9 +563,11 @@ def _report_body(post: Post, now: datetime) -> list[str]:
         out.append(f"<p class=intro>{linkify(para)}</p>")
     for f in post.figures:
         out.append(figure_html(f))
-    if post.summary_lines:
+    # 2026-12-07 AI 사람 글: 규칙의 숫자 요약은 맨 위에 두지 않고, AI 가 쓴 안내 줄(lead — 파라타 본보기처럼)만 보여 준다
+    ai_plain = bool(post.writer) and not post.writer.get("lead")
+    if post.summary_lines and not ai_plain:
         out.append(_ul(post.summary_lines, cls="sum"))
-    elif post.summary:
+    elif post.summary and not post.writer:
         out.append(f"<p>{e(post.summary)}</p>")
     body_unknown, note_unknown = _unknown_split(post) if not hold else (list(post.data_unknown), [])
 

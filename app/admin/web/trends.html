@@ -157,7 +157,7 @@
     </div>
     <div class="scroll" id="sr-range-box" hidden><table><thead><tr><th>키워드</th><th>목록에 든 날</th><th>처음 · 마지막</th><th>최고 배수</th><th>마지막 상태</th><th>마지막 배수</th><th>시작</th><th>식품 순위</th></tr></thead>
     <tbody id="sr-rows"></tbody></table></div>
-    <div class="scroll" id="sr-day-box"><table><thead><tr><th></th><th>키워드</th><th>상태</th><th>평소 대비</th><th>시작</th><th>식품 순위</th><th>블로그</th><th>구글</th><th>교차 확인</th><th>계기 (AI 추정)</th></tr></thead>
+    <div class="scroll" id="sr-day-box"><table><thead><tr><th></th><th>키워드</th><th>상태</th><th>평소 대비</th><th>시작</th><th>식품 순위</th><th>블로그</th><th>구글</th><th>교차 확인</th><th>계기 (확인된 출처 · 없으면 AI 추정)</th></tr></thead>
     <tbody id="rows"><tr><td colspan="10" class="note">불러오는 중…</td></tr></tbody></table></div>
   </section>
   <section id="evcurve" aria-labelledby="evcurve-h">
@@ -271,7 +271,9 @@ const ON=v=>!MOVE_TO&&VIEW===v;
   if(location.hash){const t=document.querySelector(location.hash);if(t)setTimeout(()=>t.scrollIntoView(),0)}
 })();
 
-function rankText(r){return r&&r.status==="ok"?`${r.first.rank}→${r.last.rank}위<small>${esc(r.first.date.slice(5))}→${esc(r.last.date.slice(5))}</small>`:"순위 밖"}
+// 2026-12-07 사용자: '163→341위'가 오른 것처럼 읽혔다 — '163위→341위(▼178)'. 순위는 숫자가 작을수록 높다 (▲ 올라감 빨강 · ▼ 내려감 파랑 — 주식 표기처럼)
+function rankMove(f,l,sameDay){const d=f-l;return d>0?`<span style="color:var(--ex)">(▲${d})</span>`:d<0?`<span style="color:var(--acc)">(▼${-d})</span>`:sameDay?"(처음 진입)":"(변동 없음)"}
+function rankText(r){return r&&r.status==="ok"?`${r.first.rank}위→${r.last.rank}위${rankMove(r.first.rank,r.last.rank,r.first.date===r.last.date)}<small>${esc(r.first.date.slice(5))}→${esc(r.last.date.slice(5))}</small>`:"순위 밖"}
 function blogText(b){if(!b||b.status!=="ok")return b&&b.status==="none"?"글 없음":"—";
   const clue=Object.entries(b.clues||{}).slice(0,2).map(([k,v])=>`${k} ${v}`).join(" · ");
   return `최근 7일 ${b.last7}건${b.rising?' <span class="pill p-ok">증가</span>':""}<small>${clue||"단서 없음"}</small>`}
