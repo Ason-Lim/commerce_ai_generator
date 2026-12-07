@@ -115,3 +115,25 @@ def test_alt_reason_is_not_search_position_and_mentions_bonus():
     assert "검색 결과 앞쪽" not in a + b
     assert a.startswith("추가 검색 결과 · 중량 미확인")
     assert "증정분이 있어요" in b and "표기가 없어" not in b
+
+
+# ── 5. 중량 모르는 상품은 추천 자리에서 뺌 (2026-12-06 사용자 결정) ──
+def test_weightless_products_go_to_others_when_ranked_by_100g():
+    titles = [
+        ("남해안 자연산 제철 필렛 대방어 500g, 1세트, 초장세트", 35100),
+        ("통영 제철 활어 중방어 대방어회 필렛 횟감", 26900),
+        ("동해대장 방어회 방어 필렛 두툼하고 적심적은 당일 손질 자연산 회", 27600),
+        ("제철 대방어회 원물 8-10kg이상급 400g 사면 100g 추가증정! 총 500g", 29800),
+        ("축양(양식) 대방어회 500g (초장세트 포함) 1세트, 500g", 35900),
+        ("국내산 중방어 필렛 손질 방어회 횟감 제철 방어, 1개, 600g", 55900),
+        ("[10kg이상] 자연산 대방어회 대방어 필렛", 36200),
+    ]
+    cards = []
+    for t, p in titles:
+        c = {"title": t, "price": p}
+        E.enrich(c, {})
+        cards.append(c)
+    got = E.choose(cards, ask="대방어")
+    assert [p["price"] for p in got["picks"]] == [35100, 29800, 35900, 55900]
+    assert all(p.get("per100g") for p in got["picks"])
+    assert {26900, 27600, 36200} <= {c["price"] for c in got["others"]}

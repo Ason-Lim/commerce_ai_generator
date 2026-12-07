@@ -53,9 +53,14 @@ def test_no_amount_asked_means_no_note():
 
 
 def test_alt_reason_says_why_it_is_shown():
+    # 2026-12-06 사용자 결정: 1위를 100g당으로 골랐으면 중량 모르는 상품은 추천 자리에 넣지 않고 '다른 후보'로만
     got = explain.choose(_apples(), ask="사과")
-    alts = [p for p in got["picks"] if p["role"] == "alt" and not p.get("weight_g")]   # 양을 견줄 수 없는 대안
-    assert alts and all(p["why"][0]["text"].startswith("추가 검색 결과") for p in alts)
+    assert not [p for p in got["picks"] if not p.get("weight_g")]
+    assert {"고당도 부사사과", "청송 부사 사과"} <= {c["title"] for c in got["others"]}
+    # 모두 중량을 모르면(100g당으로 고르지 못함) 예전처럼 남은 자리를 검색 순서로 채우고 이유를 밝힌다
+    got = explain.choose([_card("고당도 부사사과", 11900), _card("청송 부사 사과", 16800), _card("꿀사과 한박스", 19800)], ask="사과")
+    alts = [p for p in got["picks"] if p["role"] == "alt"]
+    assert alts and all(p["why"][0]["text"].startswith("추가 검색 결과 · 중량 미확인") for p in alts)
     assert "상품명에 중량·용량 표기가 없어" in alts[0]["why"][0]["text"]
 
 

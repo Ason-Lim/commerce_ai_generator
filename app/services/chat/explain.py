@@ -927,9 +927,14 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             take(best, "gift", "상품명에 선물용·세트 표기가 있어요 (판매자 표기)", "mall")
 
     # 5) 남은 자리 — 원래 검색 순서대로
+    # 2026-12-06 사용자 결정(GPT 검토): 1위를 100g당(100ml당)으로 골랐으면 남은 자리도 양을 아는 상품으로만 채운다.
+    #   중량 모르는 상품은 단가 비교에서 빼고 '다른 후보'(접힌 목록)에만 — 대방어 ②③이 축양 500g보다 먼저 자리를 차지했다.
+    by_amount = bool(value and (value.get("per100g") or value.get("per100ml")))
     for c in pool:
         if len(picks) >= MAX_PICKS:
             break
+        if by_amount and not (c.get("per100g") or c.get("per100ml")):
+            continue
         if free_(c):
             text = _alt_text(c, picks[0] if picks else None)
             take(c, "alt", text, "calc")
