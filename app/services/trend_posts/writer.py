@@ -31,14 +31,14 @@ QUESTIONS = {
     "scene": "언제, 어떻게 먹으면 좋을까?",
     "cause": "왜 요즘 많이 찾을까?",
 }
-DEFAULT_QUESTION = "처음 사 본다면 무엇부터 확인할까?"
+DEFAULT_QUESTION = "살 때 무엇부터 확인할까?"   # 2026-12-07 사용자: 방문 고객이 처음 사는 사람만은 아니다
 HOLD_QUESTION = "지금 꼭 사야 할까?"
 
-PROMPT = """너는 식품 쇼핑 안내 사이트의 에디터다. 주어진 '사실 목록'만으로, 처음 이 식품을 사 보려는 사람이
+PROMPT = """너는 식품 쇼핑 안내 사이트의 에디터다. 주어진 '사실 목록'만으로, 이 식품을 사려는 사람(처음 사는 사람만은 아니다)이
 편하게 읽을 짧은 글의 앞부분을 쓴다. JSON 하나만 출력한다.
 {"question": "이 글이 답할 질문 하나", "title": "제목 (14~40자)", "intro": ["문단", "문단", "문단"],
  "lead": ["이 글에서 다룰 것 한 줄", "한 줄"], "checks": ["확인할 점", "확인할 점", "확인할 점"],
- "guide": {"heading": "처음이라면 이렇게 골라 보세요", "items": ["상황 — 이렇게", "상황 — 이렇게"]}}
+ "guide": {"heading": "이렇게 골라 보세요", "items": ["상황 — 이렇게", "상황 — 이렇게"]}}
 
 글의 흐름
 - intro 2~4문단: ① 이 식품이 무엇인지(상품명·레시피에서 보이는 만큼만) ② 요즘 관심이 생긴 이야기
@@ -136,6 +136,8 @@ def candidate(post: Post, out: dict, sheet: str, examples_used: list[dict] | Non
     lead = [_clean(x) for x in (out.get("lead") or []) if _clean(x)]
     g = out.get("guide") if isinstance(out.get("guide"), dict) else {}
     g_head, g_items = _clean(g.get("heading")), [_clean(x) for x in (g.get("items") or []) if _clean(x)]
+    if g_head:   # 2026-12-07 사용자: '처음이라면 이렇게 골라 보세요' → '이렇게 골라 보세요' (다시 사는 고객도 읽는다)
+        g_head = re.sub(r"^\s*처음(?:이라면|\s*사신다면|\s*산다면|\s*사는\s*분이라면)[,\s]*", "", g_head) or g_head
     if not (8 <= len(title) <= 45 and 2 <= len(intro) <= 4 and all(30 <= len(x) <= 450 for x in intro)
             and 2 <= len(checks) <= 4 and all(8 <= len(x) <= 200 for x in checks) and 5 <= len(question) <= 60
             and len(lead) <= 3 and all(10 <= len(x) <= 160 for x in lead)):

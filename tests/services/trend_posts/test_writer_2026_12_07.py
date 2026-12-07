@@ -139,9 +139,9 @@ def test_lead_and_guide_are_used_and_reverted(tmp_path, monkeypatch):
     monkeypatch.setattr(writer, "EXAMPLES_DIR", tmp_path / "ex")
     svc, post = _draft(tmp_path)
     ai = svc.rewrite(post.id, lambda text: RICH)
-    assert ai.summary_lines == RICH["lead"] and ai.purpose.heading == "처음이라면 이렇게 골라 보세요"
+    assert ai.summary_lines == RICH["lead"] and ai.purpose.heading == "이렇게 골라 보세요"
     html = render.post_page(ai, T0)
-    assert "<ul class=sum>" in html and "처음이라면 이렇게 골라 보세요" in html
+    assert "<ul class=sum>" in html and "이렇게 골라 보세요" in html and "처음이라면 이렇게" not in html
     back = svc.use_rules(post.id)
     assert back.summary_lines == post.summary_lines and back.purpose == post.purpose
 

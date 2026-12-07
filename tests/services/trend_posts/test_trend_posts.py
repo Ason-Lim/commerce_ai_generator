@@ -32,7 +32,8 @@ def test_draft_follows_template_and_keeps_search_order(tmp_path):
     post, created = svc.create_from_surge(report(), "대방어", find_products=lambda k: search_result())
     assert created and post.status == "draft" and post.id == "2026-11-15-대방어"
     # 쿠팡 https · picks 만, 검색 결과 순서 그대로 (제휴 여부로 고르거나 바꾸지 않음)
-    assert [p.url for p in post.products] == ["https://link.coupang.com/a/aaa", "https://link.coupang.com/a/ccc"]
+    assert [p.url for p in post.products] == ["https://link.coupang.com/a/aaa", "https://link.coupang.com/a/ccc",
+                                             "https://link.coupang.com/a/ddd"]   # 2026-12-07 다른 후보도
     assert all(p.price_checked_at == "2026-11-16T03:00:00+00:00" for p in post.products)   # 실시간 조회 = 조회 시각
     assert post.title.startswith("[광고] ") and policy.COUPANG_DISCLOSURE in post.disclosure
     assert any("약 2.7배" in w for w in post.why) and any("464위" in w and "82위" in w for w in post.why)
@@ -187,7 +188,7 @@ def test_published_price_hides_itself_after_30_days(tmp_path):
     assert "29,900원 · 2026년 11월 16일 12시 확인 가격 · 지금은 다를 수 있어요" in fresh
     clock.advance(days=31)
     stale = render.post_page(svc.public(post.id), clock())
-    assert "29,900" not in stale and "45,900" not in stale and stale.count(render.CHECK_AT_MALL) == 2
+    assert "29,900" not in stale and "45,900" not in stale and stale.count(render.CHECK_AT_MALL) == 3
 
 
 # ── 링크 · HTML · 숫자 · 가격 우위 문구 ─────────────────

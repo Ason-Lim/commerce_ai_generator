@@ -139,7 +139,7 @@ def test_page_order_follows_report(tmp_path):
     assert pos == sorted(pos), list(zip(marks, pos))
     assert "먼저 답부터" not in html and "왜 뜨고 있을까" not in html and "고르기 전에 볼 것" not in html
     assert html.count("다를 수 있") == 1                       # 가격이 바뀔 수 있다는 말은 가격 참고 한 곳에만
-    assert html.count("/go/") == 2 and 'rel="sponsored nofollow noopener"' in html
+    assert html.count("/go/") == 3 and 'rel="sponsored nofollow noopener"' in html
 
 
 def test_table_thumbnails_only_from_coupang(tmp_path):

@@ -10,6 +10,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from datetime import datetime, timezone
 
 from app.services.commerce.nonfood import is_non_food_item
@@ -17,7 +19,7 @@ from app.services.trend_posts import frame, policy
 from app.services.trend_posts.model import (HistoryEntry, Post, PostProduct, PostRecipe, PostSection, PostSource,
                                             now_iso, post_id)
 
-MAX_PRODUCTS = 4
+MAX_PRODUCTS = 5   # 2026-12-07 사용자: 2개뿐이면 고를 정보가 적다 — 다른 후보까지 5개, 다른 점을 함께
 SOURCE_LABEL = {"naver_datalab": ("네이버 데이터랩 검색어 트렌드", "https://datalab.naver.com/"),
                 "naver_food_rank": ("네이버 식품 검색어 순위", None),
                 "naver_blog": ("네이버 블로그 검색 (글 제목·날짜만)", None),
@@ -69,9 +71,10 @@ def products_from_result(result: dict | None, now: datetime | None = None, keywo
                          limit: int = MAX_PRODUCTS) -> list[PostProduct]:
     checked = now_iso(now)
     out = []
-    for it in (result or {}).get("items") or []:
-        if it.get("section") != "picks":
-            continue
+    items = [it for it in (result or {}).get("items") or [] if it.get("section") == "picks"] + \
+        [it for it in (result or {}).get("items") or [] if it.get("section") == "others"]
+    metrics: list[dict] = []
+    for it in items:
         offer, prod = it.get("offer") or {}, it.get("product") or {}
         url = offer.get("product_url")
         if not url or not policy.coupang_url(url):
@@ -88,9 +91,49 @@ def products_from_result(result: dict | None, now: datetime | None = None, keywo
             else None,
             image_url=prod.get("image_url") if policy.coupang_image(prod.get("image_url")) else None,
             facts=frame.product_facts(prod.get("title") or "", offer.get("rocket"))))
+        metrics.append({"per100": offer.get("per100g_krw"), "weight": prod.get("weight_g"), "title": prod.get("title") or ""})
         if len(out) >= limit:
             break
+    for i, note in enumerate(compare_notes(metrics)):
+        if note:
+            out[i].facts = list(out[i].facts) + [f"다른 점: {note}"]
     return out
+
+
+_ORIGIN = re.compile(r"(국내산|국산|중국산|러시아산|미국산|캐나다산|노르웨이산|칠레산|베트남산|태국산|인도네시아산|페루산|"
+                     r"호주산|뉴질랜드산|일본산|스페인산|수입)")
+
+
+def compare_notes(rows: list[dict]) -> list[str | None]:
+    """2026-12-07 사용자: 왜 앞 상품보다 뒤인지 — '1번보다 100g당 …원 비싸요' · '양이 적어요' · '국내산이 아니에요'.
+    상품명 표기·검색 결과 값만 쓴다 (확인 안 된 것은 말하지 않음). 1번은 기준이라 비워 둔다."""
+    notes: list[str | None] = [None] * len(rows)
+    if len(rows) < 2:
+        return notes
+    first = rows[0]
+    weights = sorted(r["weight"] for r in rows if r.get("weight"))
+    mid = weights[len(weights) // 2] if weights else None
+    domestic_any = any(_origin(r["title"]) == "국내산" for r in rows)
+    for i, r in enumerate(rows[1:], start=1):
+        bits = []
+        if r.get("per100") and first.get("per100") and r["per100"] > first["per100"] * 1.1:
+            bits.append(f"1번보다 100g당 {r['per100'] - first['per100']:,}원 비싸요")
+        elif not r.get("per100") and first.get("per100"):
+            bits.append("상품명에 중량이 없어 100g당 값을 견주지 못했어요")
+        if r.get("weight") and mid and r["weight"] < mid * 0.5:
+            bits.append(f"양이 적은 편이에요 ({int(r['weight']):,}g)")
+        o = _origin(r["title"])
+        if domestic_any and o and o != "국내산":
+            bits.append(f"국내산이 아니에요 ({o} 표기)")
+        notes[i] = " · ".join(bits) or None
+    return notes
+
+
+def _origin(title: str) -> str | None:
+    m = _ORIGIN.search(title or "")
+    if not m:
+        return None
+    return "국내산" if m.group(1) in ("국내산", "국산") else m.group(1)
 
 
 def recipe_from_result(result: dict | None, topic: str) -> PostRecipe | None:

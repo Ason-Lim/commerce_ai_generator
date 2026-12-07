@@ -50,7 +50,7 @@ def search_result():
         pick("대방어회 500g", "https://link.coupang.com/a/aaa"),
         pick("다른 몰 대방어", "https://shop.example/b", link_type="direct"),       # 쿠팡 아님 → 빠짐
         pick("대방어 필렛 1kg", "https://link.coupang.com/a/ccc", price=45900),
-        pick("후보 밖 상품", "https://link.coupang.com/a/ddd", section="others"),   # picks 가 아님 → 빠짐
+        pick("후보 밖 상품", "https://link.coupang.com/a/ddd", section="others"),   # 2026-12-07: 다른 후보도 5개까지 (picks 뒤)
     ]}
 
 
