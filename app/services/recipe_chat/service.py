@@ -238,7 +238,7 @@ class RecipeChat:
             food, use = wrap["food"], wrap["use"]
             dish = f"생{food} {use}"
             detail = (f"생{food}를 통째로 찹쌀 반죽으로 감싼 디저트예요. 생{food}는 속재료, 찹쌀 반죽은 겉피"
-                      + (", 겉에 콩고물을 묻혀요" if use == "인절미" else "") + f". {food}잼은 넣는다면 선택 재료로만 적어 주세요."
+                      + (", 겉에 콩고물을 묻혀요" if use == "인절미" else "") + f". {food}잼은 넣는다면 재료 이름에 '(선택)'을 붙여 선택 재료로만 적어 주세요."
                       + (f" {wrap['taste']}." if wrap.get("taste") else ""))
             turn = self._ai_recipe(dish, state, db, recipe_sid, detail=detail)
             said = f"앞서 말씀하신, **생{food}를 떡으로 감싼 {use}**로 안내할게요." + \
@@ -2017,6 +2017,11 @@ class RecipeChat:
         current = need["current"]
         unit_word = servings_mod.unit(entry.meta)
         basis = (f"{current}{unit_word}" if unit_word == "인분" else f"{current}개 분량") if current else None
+        if not req and material.get("quantity_known") and (m := re.fullmatch(
+                r"\s*(\d+(?:\.\d+)?)\s*(개|알|구|과|마리|장|쪽|톨)\s*", str(need["amount"] or ""))):
+            # 2026-12-07 GPT 검토: '생딸기 8개' 는 필요량이 있다 — 무게로 바꾸지 않고 개수 그대로 (pack_fit 이 과수 확인을 안내)
+            return word, {"name": material["name"], "amount": m.group(1), "unit": m.group(2),
+                          "display": f"{m.group(1)}{m.group(2)}", "basis": basis}
         return word, {"name": material["name"], "amount": req[0] if req else None, "unit": req[1] if req else None,
                       "display": need["amount"] if req else None, "basis": basis}
 

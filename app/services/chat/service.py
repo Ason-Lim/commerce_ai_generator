@@ -378,6 +378,17 @@ class ChatService:
             mg = meat_grade.parse(text, bool(state.get("last_items")) and state.get("mode") == "shopping")
             if mg:
                 return self._meat_grade_turn(sid, text, mg, state, revision, persist)
+            # 2026-12-07 GPT 검토: 생딸기 인절미 이야기 중의 '딸기 추천해 줘' 는 '인절미 속에 넣을 딸기' — 목적·맛 선호를 잇는다
+            wrap = state.get("wrap_dish") or {}
+            if wrap.get("food") and re.fullmatch(rf"\s*(?:그럼\s*)?{wrap['food']}\s*(?:상품)?\s*(?:도\s*)?(?:추천|골라|찾아)\S*"
+                                                 r"(?:\s*(?:줘|주세요|줄래요?))?\s*[.!?~]*\s*", text):
+                food, use = wrap["food"], wrap.get("use") or "디저트"
+                lead = (f"{use} 속에 넣을 {food}를 찾으시는 거죠. "
+                        + (f"말씀하신 대로 **{wrap['taste']}** 쪽을 우선으로 볼게요. " if wrap.get("taste") else "")
+                        + "떡으로 감싸기 좋은 한입 크기인지, 만들 개수만큼 들어 있는지(과수)는 상품 상세에서 함께 확인해 주세요. "
+                        + "상품명의 '고당도'·당도(brix) 표기는 판매자 표기라 실제 맛을 보장하지는 않아요.")
+                return self._shopping_turn(sid, f"{food} 추천해 줘", dict(state, pending=None), revision, persist, {},
+                                           lead_blocks=[B.text(lead)])
             # 2026-12-07 GPT 검토: '금실, 장희 딸기가 적합한가요?' (앞서 인절미 딸기 이야기) — 상품 검색이 아니라 적합성부터 답한다
             if _SUIT_Q.search(text) and (names := _variety_names(text)):
                 use = dessert_use(text) or state.get("last_use")
@@ -2357,12 +2368,21 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
     if any(c.get("role") == "value" and c.get("per100g") for c in picked.get("picks") or []) and 1 < weighed < len(cards):
         line += (f" 포장 크기가 달라 {'원육 후보' if held else '전체'} {len(cards)}개 중 중량이 확인된 {weighed}개를 상품가 기준 100g당 가격으로 견줬어요"
                  " (배송비가 확인되지 않은 상품은 배송비 별도).")
-        unknown = len(cards) - weighed
-        if unknown:
-            # 2026-12-07 사용자(해각포): 왜 이 상품들만 추천했는지, 상품가가 더 낮은 다른 후보는 왜 아닌지
-            line += (f"\n\n**추천한 {n_picks}개는** 상품명에 중량이 적혀 있어 같은 양 기준으로 값을 견줄 수 있는 상품이에요. "
-                     f"**다른 후보{'' if unknown == len(cards) - n_picks else ' 중'} {unknown}개는** 중량 표기가 없어 상품가가 더 낮아 보여도 실제로 더 싼지 알 수 없어서 "
-                     "추천 자리에 넣지 않았어요. 마음에 드는 상품이 있으면 판매처에서 중량을 확인해 보세요.")
+        picks = [c for c in picked.get("picks") or [] if not c.get("held")]
+        others = [c for c in picked.get("others") or [] if not c.get("held")]
+        p_known = [i for i, c in enumerate(picks, 1) if c.get("per100g")]
+        p_unknown = [i for i, c in enumerate(picks, 1) if not c.get("per100g")]
+        o_unknown = sum(1 for c in others if not c.get("per100g"))
+        if p_unknown or o_unknown:
+            # 2026-12-07 사용자(해각포)·GPT 검토(딸기): 왜 이 상품만 추천했는지 — 추천 목록과 맞게 (중량 없는 '빠른 배송' 자리는 따로 밝힌다)
+            circ = lambda ns: "·".join(chr(0x2460 + n - 1) for n in ns)   # noqa: E731
+            line += "\n\n" + (f"**{circ(p_known)} 상품은** 상품명에 중량이 적혀 있어 같은 양 기준으로 값을 견줬어요. " if p_known else "")
+            if p_unknown:
+                line += (f"**{circ(p_unknown)} 상품은** 중량 표기가 없어 단가 비교에는 넣지 않고, 다른 이유(로켓배송 표시 등)로 "
+                         "함께 보여 드려요. ")
+            if o_unknown:
+                line += (f"**다른 후보 {o_unknown}개는** 중량 표기가 없어 상품가가 더 낮아 보여도 실제로 더 싼지 알 수 없어서 "
+                         "추천 자리에 넣지 않았어요. 마음에 드는 상품이 있으면 판매처에서 중량을 확인해 보세요.")
     if held:
         line += (f"\n\n밀키트·조리·양념 맛 표시가 있는 {held}개는 직접 굽는 원육과 따로 보고 맨 뒤에 두었어요. "
                  "간편 조리 제품을 찾으시면 '스테이크 밀키트'처럼 말씀해 주세요.")

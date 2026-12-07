@@ -126,6 +126,9 @@ def same_ingredient(ingredient: str, title: str) -> tuple[bool, str | None]:
     return True, None
 
 
+_COUNT_UNITS = ("개", "알", "구", "과", "마리", "장", "쪽", "톨")
+
+
 def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
     """Cards re-ordered and labelled for one ingredient; and one line saying what was checked.
 
@@ -138,8 +141,10 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
         except InvalidOperation:
             want = None
     kept, other_forms, other_items = [], {}, 0
+    # 2026-12-07: '생딸기' 재료의 상품명은 보통 '딸기' — 과일 앞 '생'은 떼고 견준다 ('생크림'·'생강'은 그대로)
+    match_name = re.sub(r"^생\s*(?=(?:딸기|블루베리|체리|망고|키위|복숭아|귤|포도|샤인머스캣|청포도|라즈베리)$)", "", name)
     for card in cards:
-        same, form = same_ingredient(name, card.get("title") or "")
+        same, form = same_ingredient(match_name, card.get("title") or "")
         if not same:
             if form:
                 other_forms[form] = other_forms.get(form, 0) + 1
@@ -187,13 +192,17 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
     basis = f"{need['basis']} 기준 " if need.get("basis") else ""
     head = (f"**{name}** — {basis}필요량 **{need['display']}**. 포장 용량을 확인해 필요량을 채우는 가정용 소포장부터 보여 드려요."
             if want is not None else
+            # 2026-12-07 GPT 검토: '생딸기 8개' 처럼 개수로 적힌 필요량은 '없다'가 아니다 — 무게로 바꾸지 않고 개수 확인을 안내
+            f"**{name}** — 레시피에는 **{need['display']}**가 필요해요. 상품은 중량으로 표시돼 {need['display']}가 들어 있는지는 "
+            "알기 어려워요 — 상품 상세에서 과수·개수를 확인해 주세요."
+            if need.get("amount") and need.get("unit") in _COUNT_UNITS and need.get("display") else
             f"**{name}** — 레시피에 비교할 수 있는 필요량이 없어(예: 약간·컵), 포장 용량만 표시했어요.")
     fits = sum(1 for c in kept if c["fit"] == "fits")
     unknown = sum(1 for c in kept if c["fit"] == "unknown")
     notes = []
     if want is not None and not fits:
         notes.append("필요량에 맞는 가정용 포장은 찾지 못했어요")
-    if unknown:
+    if unknown and not (want is None and need.get("unit") in _COUNT_UNITS):   # 개수 필요량은 위 머리말이 이미 안내
         notes.append(f"용량이 제목에 없는 {unknown}개는 적합 여부를 판단하지 않았어요")
     if other_forms:
         forms = ", ".join(f"{f} {n}개" for f, n in other_forms.items())

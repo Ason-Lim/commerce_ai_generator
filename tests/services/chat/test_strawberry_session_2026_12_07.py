@@ -134,7 +134,7 @@ def test_why_others_were_not_picked(sqlite_db):
     svc = ChatService(sqlite_db, shopping=FakeShopping(items=items), recipe_chat=RecipeChat(statement_factory=str))
     res = svc.handle(None, message="해각포 추천해 줘")
     text = "\n".join(str((b.get("data") or {}).get("md", "")) for b in res["blocks"] if isinstance(b.get("data"), dict))
-    assert "**추천한 2개는** 상품명에 중량이 적혀 있어" in text and "**다른 후보 2개는** 중량 표기가 없어" in text
+    assert "**①·② 상품은** 상품명에 중량이 적혀 있어" in text and "**다른 후보 2개는** 중량 표기가 없어" in text
     others = [it for b in res["blocks"] if b["type"] == "product_list" for it in b["data"]["items"]][2:]
     whys = [w["text"] for it in others for w in it.get("why") or []]
     assert any(
@@ -227,3 +227,33 @@ def test_compared_variety_is_not_a_mix():
 )
 def test_fruit_piece_count_is_not_a_pack_count(title, weight):
     assert explain.parse_weight(title)["weight"] == weight
+
+
+def test_count_need_is_kept_not_lost():
+    """2026-12-07 GPT 검토: 레시피의 '생딸기 8개' 를 '필요량이 없어요' 라고 했다 · '생딸기' 와 상품명 '딸기' 는 같은 재료."""
+    from app.services.recipe_chat import pack_fit
+
+    kept, line = pack_fit.arrange(
+        [{"title": "설향 딸기 500g", "key": "a"}],
+        {"name": "생딸기", "amount": "8", "unit": "개", "display": "8개", "basis": "8개 분량"},
+    )
+    assert kept and "레시피에는 **8개**가 필요해요" in line and "과수·개수를 확인해 주세요" in line
+    assert "필요량이 없어" not in line and "용량이 제목에 없는" not in line
+
+
+def test_fruit_request_in_wrap_context_keeps_purpose(sqlite_db):
+    items = [
+        {
+            "product_name": "설향 딸기 500g",
+            "price": 15900,
+            "product_url": "https://www.coupang.com/a",
+            "is_coupang": True,
+        }
+    ]
+    shop = FakeShopping(items=items)
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
+    sid = svc.handle(None, message="딸기를 감싼 인절미를 만들 거예요. 신 딸기는 싫어요")["session_id"]
+    res = svc.handle(sid, message="딸기 추천해 줘")
+    text = "\n".join(str((b.get("data") or {}).get("md", "")) for b in res["blocks"] if isinstance(b.get("data"), dict))
+    assert "인절미 속에 넣을 딸기를 찾으시는 거죠" in text and "신맛이 적고 달콤한 딸기" in text
+    assert [b for b in res["blocks"] if b["type"] == "product_list"]
