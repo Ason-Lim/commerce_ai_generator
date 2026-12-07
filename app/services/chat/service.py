@@ -387,6 +387,21 @@ class ChatService:
                         + (f"말씀하신 대로 **{wrap['taste']}** 쪽을 우선으로 볼게요. " if wrap.get("taste") else "")
                         + "떡으로 감싸기 좋은 한입 크기인지, 만들 개수만큼 들어 있는지(과수)는 상품 상세에서 함께 확인해 주세요. "
                         + "상품명의 '고당도'·당도(brix) 표기는 판매자 표기라 실제 맛을 보장하지는 않아요.")
+                # 2026-12-07 (GPT 검토 다음 단계): 품종을 먼저 소개하고 그 품종으로 찾는다 — 출처로 확인된 품종만,
+                # 무른 편이라는 자료가 있는 품종은 빼고, 단맛을 원하면 '달다'는 자료가 있는 품종을 앞에
+                varieties = _wrap_varieties(food, bool(wrap.get("taste")))
+                if varieties:
+                    rows = "\n".join(f"- **{v['name']}**: {v['note']}" for v in varieties)
+                    intro = (f"**{use}에 맞춰 먼저 볼 품종** — 떡으로 감싸도 덜 무르는 단단한 품종"
+                             + (", 그리고 단맛을 원하셔서 달다는 자료가 있는 품종을 앞에 두었어요." if wrap.get("taste") else "을 앞에 두었어요.")
+                             + " 같은 품종이어도 숙도·크기에 따라 맛이 달라요.\n" + rows)
+                    turn = self._variety_turn(sid, food, [{"name": v["name"], "note": v["short"]} for v in varieties],
+                                              [B.text(lead), B.text(intro)], dict(state, pending=None), revision, persist)
+                    if turn is not None:
+                        return turn
+                    names = "·".join(v["name"] for v in varieties)
+                    lead += (f"\n\n소개할 품종({names})은 지금 검색 결과에서 상품명에 품종이 적힌 상품을 찾지 못했어요. "
+                             f"다른 {food} 중에서 찾아볼게요 — 단맛·신맛을 확인할 정보가 없는 상품이 많아요.")
                 return self._shopping_turn(sid, f"{food} 추천해 줘", dict(state, pending=None), revision, persist, {},
                                            lead_blocks=[B.text(lead)])
             # 2026-12-07 GPT 검토: '금실, 장희 딸기가 적합한가요?' (앞서 인절미 딸기 이야기) — 상품 검색이 아니라 적합성부터 답한다
@@ -2283,6 +2298,24 @@ def _cta_thumbs(blocks: list) -> list:
 _WRAP_FRUIT = re.compile(r"딸기|샤인머스캣|청포도|귤|키위|블루베리|망고")
 _WRAP_SAID = re.compile(r"감싼|감싸|싸서|넣은\s*떡|속에\s*넣")
 _SWEET_PREF = re.compile(r"신\s*(?:딸기|거|것|맛)\s*(?:은|는|이|가)?\s*(?:싫|별로|빼)|새콤한\s*(?:건|거)\s*싫|달콤한\s*(?:게|걸|거)\s*좋|단\s*(?:딸기|게|걸|거)\s*(?:가\s*)?좋")
+
+
+def _wrap_varieties(food: str, sweet: bool) -> list[dict]:
+    """감싸는 디저트용 품종 — 출처로 확인된 사실(verified_facts)에서 '무른' 품종은 빼고, 단단한 품종을, 단맛을 원하면 '달다'를 앞에."""
+    from app.services.ai import facts as facts_mod
+
+    out = []
+    for f in facts_mod.all_facts():
+        plain = f.get("plain") or f.get("statement") or ""
+        if f.get("food") != food or not f.get("subject") or re.search(r"무른|무르|덜\s*단단", plain):
+            continue
+        if not re.search(r"단단|달", plain):
+            continue
+        ev = f" {f['evidence']} ·" if f.get("evidence") else ""
+        out.append({"name": f["subject"], "short": plain, "sweet": "달" in plain,
+                    "note": f"{plain} _(근거:{ev} {f.get('source_name') or '확인된 자료'})_"})
+    out.sort(key=lambda v: (not v["sweet"]) if sweet else 0)
+    return out[:3]
 
 
 def _remember_wrap(state: dict, text: str | None) -> dict:

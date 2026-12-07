@@ -795,6 +795,11 @@ MEAT_ASK = re.compile(r"스테이크|소고기|쇠고기|한우|육우|와규|�
 MEAT_PROCESSED = re.compile(r"밀키트|직화|함박|떡갈비|완제품|조리\s*(?:된|완료)|데우기만|전자레인지|\S+맛\b|커리|훈제|너겟|패티|미트볼")
 
 
+COMBO_DESSERT = re.compile(r"인절미|모찌|찹쌀떡|탕후루|크레페|타르트|설기|경단|화과자")
+COMBO_FRUIT = re.compile(r"딸기|샤인머스캣|청포도|귤|감귤|키위|블루베리|망고|무화과|밤")
+COMBO_SNACK = re.compile(r"과자|스낵|쿠키|크런치|칩스?|젤리|사탕|캔디|빼빼로|웨하스")
+
+
 def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> dict:
     """역할별로 고르고 사유를 단다.
 
@@ -850,6 +855,21 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             pool = [c for c in pool if c["key"] not in processed_keys]
         else:
             processed_keys = set()
+    # 2026-12-07 GPT 검토: '인절미 딸기' 검색에 딸기설기·쑥 인절미·딸기 크레페 과자가 섞였다 — 디저트 이름과 과일을 함께 찾으면
+    # 상품명에 둘 다 있는 상품을 먼저 고르고, 한쪽만 있거나 과자·스낵이면 다른 후보 뒤에 (전부 그렇다면 빼지 않음)
+    combo_keys: dict[str, str] = {}
+    if (dm := COMBO_DESSERT.search(ask or "")) and (fm := COMBO_FRUIT.search(ask or "")) and not COMBO_SNACK.search(ask or ""):
+        for c in pool:
+            flat = re.sub(r"\s+", "", c.get("title") or "")
+            if COMBO_SNACK.search(flat):
+                combo_keys[c["key"]] = f"상품명에 과자·스낵 표시가 있어요 — {fm.group(0)} {dm.group(0)} 떡과는 다른 제품일 수 있어요"
+            elif dm.group(0) not in flat or fm.group(0) not in flat:
+                miss = dm.group(0) if dm.group(0) not in flat else fm.group(0)
+                combo_keys[c["key"]] = f"상품명에 '{miss}' 표기가 없어요 — 찾으신 {fm.group(0)} {dm.group(0)}와 다른 제품일 수 있어요"
+        if combo_keys and len(combo_keys) < len(pool):
+            pool = [c for c in pool if c["key"] not in combo_keys]
+        else:
+            combo_keys = {}
     n = len(pool)
     picks: list[dict] = []
 
@@ -1006,6 +1026,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             why = [{"text": f"예산 {budget['label']} 밖이에요 ({basis_word}{won(_basis(c))})", "basis": "you"}]
         if c["key"] in blemish_keys:
             why = why + [{"text": "선물을 찾으셔서 흠과·못난이 표기 상품은 먼저 고르지 않았어요 (판매자 표기)", "basis": "you"}]
+        if c["key"] in combo_keys:
+            why = why + [{"text": combo_keys[c["key"]] + " (상품명 표기 기준)", "basis": "note"}]
         if c["key"] in processed_keys:
             why = why + [{"text": "상품명에 밀키트·조리·양념 맛 표시가 있어 직접 굽는 원육과 따로 봤어요 (판매자 표기)",
                           "basis": "note"}]
@@ -1033,7 +1055,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                     why = [{"text": f"{unit}당 {won(per)}으로 1번보다 {unit}당 {won(per - best)} 비싸요", "basis": "calc"}]
         others.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[],
                            **({"held": "processed"} if c["key"] in processed_keys else {})))
-    others.sort(key=lambda c: (c["key"] in blemish_keys or c["key"] in sliced_keys or c["key"] in processed_keys,
+    others.sort(key=lambda c: (c["key"] in blemish_keys or c["key"] in sliced_keys or c["key"] in processed_keys
+                               or c["key"] in combo_keys,
                                c["key"] in bulk_keys))   # 흠과(선물)·썬 회(필렛)·대용량은 맨 뒤로
     for rank, c in enumerate(picks + others, 1):
         c["rank"] = rank

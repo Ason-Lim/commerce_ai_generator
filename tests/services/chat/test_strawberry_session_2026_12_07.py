@@ -257,3 +257,58 @@ def test_fruit_request_in_wrap_context_keeps_purpose(sqlite_db):
     text = "\n".join(str((b.get("data") or {}).get("md", "")) for b in res["blocks"] if isinstance(b.get("data"), dict))
     assert "인절미 속에 넣을 딸기를 찾으시는 거죠" in text and "신맛이 적고 달콤한 딸기" in text
     assert [b for b in res["blocks"] if b["type"] == "product_list"]
+
+
+def test_wrap_fruit_request_introduces_varieties_then_searches_them(sqlite_db, monkeypatch):
+    """2026-12-07 (GPT 검토 다음 단계): 인절미용 딸기 — 확인된 품종(무른 품종 제외, 단맛 원하면 '달다' 먼저)을 소개하고 그 품종으로 찾는다."""
+    from app.services.ai import facts as facts_mod
+
+    monkeypatch.setattr(
+        facts_mod,
+        "all_facts",
+        lambda: [
+            {"food": "딸기", "subject": "설향", "plain": "과육은 조금 무른 편이에요", "source_name": "논문"},
+            {"food": "딸기", "subject": "매향", "plain": "과육이 단단한 편이에요", "source_name": "논문"},
+            {"food": "딸기", "subject": "금실", "plain": "달고 단단해요", "source_name": "경남일보"},
+        ],
+    )
+    items = [
+        {"product_name": t, "price": p, "product_url": f"https://www.coupang.com/{i}", "is_coupang": True}
+        for i, (t, p) in enumerate([("금실 딸기 500g", 19000), ("매향 딸기 500g", 17000), ("설향 딸기 500g", 15000)])
+    ]
+    svc = ChatService(sqlite_db, shopping=FakeShopping(items=items), recipe_chat=RecipeChat(statement_factory=str))
+    sid = svc.handle(None, message="딸기를 감싼 인절미를 만들 거예요. 신 딸기는 싫어요")["session_id"]
+    res = svc.handle(sid, message="딸기 추천해 줘")
+    text = "\n".join(str((b.get("data") or {}).get("md", "")) for b in res["blocks"] if isinstance(b.get("data"), dict))
+    assert "인절미에 맞춰 먼저 볼 품종" in text and text.index("**금실**") < text.index("**매향**")
+    assert "**설향**" not in text
+    titles = [(b["data"].get("title") or "") for b in res["blocks"] if b["type"] == "product_list"]
+    assert titles[:2] == ["금실 상품 1개", "매향 상품 1개"]
+
+
+def test_dessert_fruit_search_puts_both_words_first(sqlite_db):
+    """2026-12-07 GPT 검토: '인절미 딸기' 검색에 딸기설기·쑥 인절미·딸기 크레페 과자가 섞였다."""
+    items = [
+        {"product_name": t, "price": p, "product_url": f"https://www.coupang.com/{i}", "is_coupang": True}
+        for i, (t, p) in enumerate(
+            [
+                ("딸기설기 떡 10개", 9900),
+                ("딸기 크레페 과자 인절미맛 200g", 3500),
+                ("쑥 인절미 500g", 8900),
+                ("생딸기 인절미 6개입", 15900),
+                ("딸기 인절미 찹쌀떡 8개", 14900),
+            ]
+        )
+    ]
+    svc = ChatService(sqlite_db, shopping=FakeShopping(items=items), recipe_chat=RecipeChat(statement_factory=str))
+    res = svc.handle(None, message="인절미 딸기 추천해 줘")
+    lists = [b for b in res["blocks"] if b["type"] == "product_list"]
+    picks = [it["title"] for it in lists[0]["data"]["items"]]
+    assert set(picks) <= {"생딸기 인절미 6개입", "딸기 인절미 찹쌀떡 8개"}
+    whys = {
+        it["title"]: " ".join(w["text"] for w in it.get("why") or []) for b in lists[1:] for it in b["data"]["items"]
+    }
+    assert "과자·스낵 표시" in whys.get("딸기 크레페 과자 인절미맛 200g", "")
+    assert "'인절미' 표기가 없어요" in whys.get("딸기설기 떡 10개", "") and "'딸기' 표기가 없어요" in whys.get(
+        "쑥 인절미 500g", ""
+    )
