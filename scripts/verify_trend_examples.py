@@ -57,6 +57,25 @@ def core(keyword: str) -> str:
     return re.sub(r"\d+(?:\.\d+)?\s*(?:kg|g|ml|l|개|입|박스|구)?$", "", keyword, flags=re.IGNORECASE).strip() or keyword
 
 
+# 2026-12-07: '고래사어묵' → '고래사 꼬치어묵', '파라타빵' → '인도빵 파라타' 를 키워드 없음으로 떨어뜨렸다.
+#   붙여 쓴 키워드는 두 조각(둘 다 2자 이상, 또는 한 자짜리 품목 말)이 모두 상품명에 있으면 든 것으로 본다.
+#   '복숭아사과' → '쿨피스 복숭아맛' 은 '사과'가 없어 여전히 든 것 아님.
+HEAD_ONE = frozenset("빵떡칩차면죽전국탕회김귤배굴")
+
+
+def keyword_in(kw: str, title: str) -> bool:
+    t, k = title.replace(" ", ""), kw.replace(" ", "")
+    if k in t:
+        return True
+    for i in range(1, len(k)):
+        a, b = k[:i], k[i:]
+        ok_a = len(a) >= 2 or a in HEAD_ONE
+        ok_b = len(b) >= 2 or b in HEAD_ONE
+        if ok_a and ok_b and a in t and b in t:
+            return True
+    return False
+
+
 def check(item: dict, got: dict) -> list[str]:
     """규칙 검사 — 문제 목록 (없으면 통과)."""
     from app.domain.commerce import policies
@@ -75,7 +94,7 @@ def check(item: dict, got: dict) -> list[str]:
         problems.append(f"검색어가 키워드와 다름 ('{query}')")
     if "비슷한 말" in (got.get("search_note") or ""):
         problems.append("비슷한 말로 고쳐 찾음")
-    hits = sum(1 for c in picked.get("picks") or [] if kw in (c.get("title") or "").replace(" ", ""))
+    hits = sum(1 for c in picked.get("picks") or [] if keyword_in(kw, c.get("title") or ""))
     if picked.get("picks") and hits * 2 < len(picked["picks"]):
         problems.append(f"고른 상품 중 키워드 든 것 {hits}/{len(picked['picks'])}")
     if policies.is_alcohol_request(item["question"]) or any(policies.is_alcohol_request(c.get("title") or "") for c in cards):
@@ -268,56 +287,82 @@ def main(argv: list[str]) -> int:
     final = []
     used: set[str] = set()       # 칸 사이 같은 키워드·요리 금지 (홈 4장이 서로 달라야 함)
     ai_parts = None              # (추천 레시피, 메뉴 제안) — 레시피 칸에서 처음 쓸 때 연다
+    tried: set[int] = set()
+
+    def skip(item: dict) -> bool:
+        # 2026-12-01 검토 2차: 앞 칸과 같은 키워드뿐 아니라 같은 소재(card_plan.material — 귤·한라봉)도 건너뜀
+        return item["keyword"] in used or bool(item.get("material") and item["material"] in used)
+
+    def attempt(cat: str, item: dict) -> dict | None:
+        nonlocal ai_parts
+        tried.add(id(item))
+        if item.get("kind") == "recipe":
+            try:
+                if ai_parts is None:
+                    ai_parts = _ai_parts()
+                ai, menu_picker = ai_parts
+                card, problems = (resolve_recipe_ai(item, _resolver(), ai, menu_picker) if ai is not None
+                                  else resolve_recipe(item, _resolver()))
+            except Exception as e:  # noqa: BLE001
+                log.append(f"| {cat} | {item['keyword']} | 오류 {type(e).__name__} | | |")
+                return None
+            if card and card["keyword"] in used:
+                card, problems = None, [f"'{card['keyword']}' 이미 다른 칸"]
+            if card and (note := ai_review(card, {"picked": {"picks": [{"title": t} for t in card["ingredients"]]}})):
+                problems = [note]
+                card = None
+            log.append(f"| {cat} | {item['keyword']} | {'통과 → ' + card['keyword'] if card else ' · '.join(problems)} | "
+                       f"레시피 | {' / '.join((card or {}).get('ingredients', [])[:3])} |")
+            print(f"  {cat}: {item['keyword']} → {'통과 ' + card['keyword'] if card else ', '.join(problems)}",
+                  file=sys.stderr)
+            if card:
+                return {k: v for k, v in card.items() if k != "ingredients"}
+            return None
+        try:
+            got = search(item["question"])
+        except Exception as e:  # noqa: BLE001
+            log.append(f"| {cat} | {item['keyword']} | 오류 {type(e).__name__} | | |")
+            return None
+        problems = check(item, got)
+        if not problems and (note := ai_review(item, got)):
+            problems.append(note)
+        titles = [c.get("title", "")[:20] for c in ((got.get("picked") or {}).get("picks") or [])][:3]
+        log.append(f"| {cat} | {item['keyword']} | {'통과' if not problems else ' · '.join(problems)} | "
+                   f"{got.get('query')} | {' / '.join(titles)} |")
+        print(f"  {cat}: {item['keyword']} → {'통과' if not problems else ', '.join(problems)}", file=sys.stderr)
+        time.sleep(PAUSE)
+        return None if problems else item
+
+    def keep(chosen: dict) -> None:
+        used.add(chosen["keyword"])
+        if chosen.get("material"):
+            used.add(chosen["material"])
+        final.append(chosen)
+
+    empty: list[str] = []
     for cat, items in candidates.items():
         chosen = None
         for item in items:
-            # 2026-12-01 검토 2차: 앞 칸과 같은 키워드뿐 아니라 같은 소재(card_plan.material — 귤·한라봉)도 건너뜀
-            if item["keyword"] in used or (item.get("material") and item["material"] in used):
+            if skip(item):
                 continue
-            if item.get("kind") == "recipe":
-                try:
-                    if ai_parts is None:
-                        ai_parts = _ai_parts()
-                    ai, menu_picker = ai_parts
-                    card, problems = (resolve_recipe_ai(item, _resolver(), ai, menu_picker) if ai is not None
-                                      else resolve_recipe(item, _resolver()))
-                except Exception as e:  # noqa: BLE001
-                    log.append(f"| {cat} | {item['keyword']} | 오류 {type(e).__name__} | | |")
-                    continue
-                if card and card["keyword"] in used:
-                    card, problems = None, [f"'{card['keyword']}' 이미 다른 칸"]
-                if card and (note := ai_review(card, {"picked": {"picks": [{"title": t} for t in card["ingredients"]]}})):
-                    problems = [note]
-                    card = None
-                log.append(f"| {cat} | {item['keyword']} | {'통과 → ' + card['keyword'] if card else ' · '.join(problems)} | "
-                           f"레시피 | {' / '.join((card or {}).get('ingredients', [])[:3])} |")
-                print(f"  {cat}: {item['keyword']} → {'통과 ' + card['keyword'] if card else ', '.join(problems)}",
-                      file=sys.stderr)
-                if card:
-                    chosen = {k: v for k, v in card.items() if k != "ingredients"}
-                    break
-                continue
-            try:
-                got = search(item["question"])
-            except Exception as e:  # noqa: BLE001
-                log.append(f"| {cat} | {item['keyword']} | 오류 {type(e).__name__} | | |")
-                continue
-            problems = check(item, got)
-            if not problems and (note := ai_review(item, got)):
-                problems.append(note)
-            titles = [c.get("title", "")[:20] for c in ((got.get("picked") or {}).get("picks") or [])][:3]
-            log.append(f"| {cat} | {item['keyword']} | {'통과' if not problems else ' · '.join(problems)} | "
-                       f"{got.get('query')} | {' / '.join(titles)} |")
-            print(f"  {cat}: {item['keyword']} → {'통과' if not problems else ', '.join(problems)}", file=sys.stderr)
-            time.sleep(PAUSE)
-            if not problems:
-                chosen = item
+            if chosen := attempt(cat, item):
                 break
         if chosen:
-            used.add(chosen["keyword"])
-            if chosen.get("material"):
-                used.add(chosen["material"])
-            final.append(chosen)
+            keep(chosen)
+        else:
+            empty.append(cat)
+    # 2026-12-07 사용자: 홈 카드가 3장만 나왔다 — '지금 오르는' 후보 6개(새 상품명·브랜드)가 모두 검색 검사에서 떨어져 칸이 비었다.
+    #   빈 칸은 다른 칸에서 아직 검사하지 않은 후보로 채운다. 화면에 이미 있는 분류(category)와 다른 후보를 먼저.
+    for cat in empty:
+        shown = {i.get("category") for i in final}
+        rest = [(c, it) for c, its in candidates.items() if c != cat for it in its if id(it) not in tried]
+        rest.sort(key=lambda x: x[1].get("category") in shown)          # 안정 정렬 — 같은 무리 안에서는 원래 순서
+        for c, item in rest:
+            if skip(item):
+                continue
+            if chosen := attempt(f"{cat} ← {c}", item):
+                keep(dict(chosen, slot=cat, filled_from=c))
+                break
     log += ["", f"통과 {len(final)}칸: " + ", ".join(f"{i['category']}={i['keyword']}" for i in final)]
     logs = ROOT / "var" / "logs"
     logs.mkdir(parents=True, exist_ok=True)
