@@ -94,7 +94,9 @@ def check(item: dict, got: dict) -> list[str]:
         problems.append(f"검색어가 키워드와 다름 ('{query}')")
     if "비슷한 말" in (got.get("search_note") or ""):
         problems.append("비슷한 말로 고쳐 찾음")
-    hits = sum(1 for c in picked.get("picks") or [] if keyword_in(kw, c.get("title") or ""))
+    # 2026-12-07: 바꿔 쓸 말 표로 다시 찾았으면('이수근해각포' → '해각포') 그 말이 든 상품도 키워드가 든 것으로 본다
+    kws = [kw] + ([got["searched_as"]] if got.get("searched_as") else [])
+    hits = sum(1 for c in picked.get("picks") or [] if any(keyword_in(k, c.get("title") or "") for k in kws))
     if picked.get("picks") and hits * 2 < len(picked["picks"]):
         problems.append(f"고른 상품 중 키워드 든 것 {hits}/{len(picked['picks'])}")
     if policies.is_alcohol_request(item["question"]) or any(policies.is_alcohol_request(c.get("title") or "") for c in cards):

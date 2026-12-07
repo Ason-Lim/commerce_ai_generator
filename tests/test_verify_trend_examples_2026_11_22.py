@@ -86,3 +86,12 @@ def test_empty_slot_is_filled_from_other_slots(tmp_path, monkeypatch):
     assert filled["slot"] == "지금 오르는" and filled["keyword"] == "단감"     # 화면에 없는 분류(보관·활용)를 먼저
     assert filled["filled_from"] == "알뜰·발견"
     assert len({o["keyword"] for o in out}) == 4
+
+
+def test_alias_search_counts_as_keyword():
+    item = {"category": "지금 오르는", "keyword": "이수근해각포", "question": "요즘 많이 찾는 이수근해각포 추천해 줘"}
+    got = _got("이수근해각포", ["구룡포 해각포 홍게 다리", "홍게 해각포 동해산 손질 다리"],
+               note="쿠팡이 '이수근해각포'로는 맞는 상품을 주지 않아 '해각포'로 다시 찾았어요")
+    assert any("키워드 든 것" in p for p in v.check(item, got))           # 다시 찾은 말을 모르면 떨어짐
+    got["searched_as"] = "해각포"
+    assert v.check(item, got) == []
