@@ -358,7 +358,7 @@ def test_a_known_dish_is_made_at_once_and_its_guessed_ingredients_are_named(make
     res = svc.handle(None, message="두쫀쿠 만드는 법")
     types = [b["type"] for b in res["blocks"]]
     assert res["stage"] != "recipe_ai_question" and types[0] == "recipe_card"        # 결과(카드)가 맨 위
-    assert "AI가 짐작한 재료: 피스타치오 페이스트, 카다이프, 마시멜로 — 검색 결과로는 확인하지 못했어요." in md(res)
+    assert "검색 결과 제목에는 없던 재료: 피스타치오 페이스트, 카다이프, 마시멜로 — 일반 조리 지식으로 넣었어요." in md(res)
     assert len([c for c in calls if not isinstance(c, tuple)]) == 1                   # 한 번 만들었다
 
 
@@ -842,3 +842,17 @@ def test_cooking_verb_phrasings_are_recipe_requests(make_ai):
     svc, _calls = make_ai(known=True)
     res = svc.handle(None, message="두쫀쿠 끓이는 방법과 상품을 추천해 주세요.")
     assert any(b["type"] == "recipe_card" for b in res["blocks"]) and "상품도 함께 보여 드려요" in md(res)
+
+
+def test_the_same_answer_sent_again_after_a_timeout_reopens_that_dish(make_ai):
+    """2026-12-07 GPT 검토: 확인 답('딸기를 감싼 떡 디저트에요')을 보내고 화면이 시간 초과로 끊긴 뒤 같은 답을 다시 보내면,
+    서버는 이미 만들어 저장해 pending 이 없어 다른 길(장어 통조림 장보기 등)로 갔다 — 같은 요리로 이어 간다."""
+    svc, calls = make_ai()
+    sid, first = open_ai(svc)
+    assert any(b["type"] == "recipe_card" for b in first["blocks"])
+    made = len([c for c in calls if not isinstance(c, tuple)])
+    again = svc.handle(sid, message=DESCRIBE)                       # 같은 답을 다시
+    assert again["stage"].startswith("recipe") and any(b["type"] == "recipe_card" for b in again["blocks"])
+    card = next(b for b in again["blocks"] if b["type"] == "recipe_card")["data"]
+    assert card["title"] == "두쫀쿠" or "두쫀쿠" in card["title"]
+    assert len([c for c in calls if not isinstance(c, tuple)]) == made   # 저장본을 다시 보여 줌 (새로 만들지 않음)

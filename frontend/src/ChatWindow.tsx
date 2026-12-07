@@ -155,8 +155,17 @@ export default function ChatWindow() {
     const inRecipe = lastStage.startsWith('recipe');
     // 2026-11-23 운영: 닭백숙에서 담은 '닭'이 같은 대화의 절임배추 질문 아래에도 펼쳐졌다 →
     // 상품째 펼치는 건 이 대화에서 담았고 지금 레시피 이야기 중일 때만. 그 밖에는 재료 이름과 보관함 링크 한 줄.
-    const thisBasket = inRecipe ? basket.filter(e => !e.sessionId || e.sessionId === sessionId) : [];
-    const restBasket = basket.filter(e => !thisBasket.includes(e));
+    // 2026-12-07 GPT 검토: 인절미 딸기 레시피 화면에 앞서 담은 '장어 통조림'을 펼치고 상품까지 찾았다 —
+    // 이 대화에서 담았고(대화 표시 없는 옛 기록은 제외) 지금 보이는 레시피의 재료일 때만 펼친다
+    const recipeNames = (() => {
+        const last = [...messages].reverse().find(m => m.role === 'assistant' && (m.blocks ?? []).some(b => b.type === 'recipe_card'));
+        const card = last?.blocks?.find(b => b.type === 'recipe_card');
+        if (!card || card.type !== 'recipe_card') return new Set<string>();
+        return new Set([...card.data.ingredients.map(i => i.name), ...card.data.extra_ingredients.map(i => i.name)].map(n => n.replace(/\s+/g, '')));
+    })();
+    const thisBasket = inRecipe
+        ? basket.filter(e => e.sessionId === sessionId && recipeNames.has(e.ingredient.replace(/\s+/g, '')))
+        : [];
     const header = useRef<HTMLElement>(null);
     const footer = useRef<HTMLElement>(null);
     const answer = useRef<HTMLElement>(null);
@@ -274,7 +283,9 @@ export default function ChatWindow() {
         const shown = userText ?? payload.message?.trim();
         if (shown) setMessages(prev => [...prev, { id: newId(), role: 'user', text: shown }]);
         // 2026-11-12: 레시피는 작성 + 다른 AI 검토로 30초를 넘길 수 있다 — 종류별 안내 문구와 기다리는 시간
-        const kind = busyKind(shown ?? payload.message ?? payload.chip);
+        // 2026-12-07: 레시피 확인 질문('딸기를 감싼 떡인가요?')에 답하면 서버가 레시피를 새로 만든다 — 쇼핑(30초)이 아니라 레시피만큼 기다린다
+        const kind = lastStage === 'recipe_ai_question' || lastStage === 'recipe_clarify'
+            ? 'recipe' : busyKind(shown ?? payload.message ?? payload.chip);
         setWaitKind(kind);
         const current = new AbortController();
         controller.current = current;
@@ -455,13 +466,7 @@ export default function ChatWindow() {
                                 )}
                             </section>
                         ))}
-                        {/* 2026-11-23: 다른 대화(예: 닭백숙)에서 담은 재료 상품은 이 대화(배추속댓국)에 펼치지 않는다 — 보관함 안내 한 줄만 */}
-                        {restBasket.length > 0 && (
-                            <p role="note" aria-label="담아 둔 구매할 재료" className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-xs text-ink2">
-                                앞서 담아 둔 구매할 재료: <b className="font-semibold text-ink">{restBasket.slice(0, 3).map(e => e.ingredient).join(', ')}{restBasket.length > 3 ? ` 외 ${restBasket.length - 3}개` : ''}</b>.{' '}
-                                <a href="/#/me" className="font-semibold text-ink underline underline-offset-2">내 보관함에서 보기</a>
-                            </p>
-                        )}
+                        {/* 2026-12-07 사용자: 지금 요리와 관계없는 보관함 재료(장어 통조림 등)는 대화에 한 줄도 보이지 않는다 — 내 보관함에서만 */}
                         <ShoppingPanel entries={thisBasket} busy={busy}
                             onDrop={name => setBasket(prev => prev.filter(e => e.ingredient !== name))}
                             onHave={name => void shop({ message: `${name} 충분해요` }, name, true)} />

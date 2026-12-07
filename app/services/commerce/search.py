@@ -205,6 +205,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         from app.services.commerce import relevance_assist
 
         cards = relevance_assist.apply(query, cards)
+    cards = processed_seafood_filter(query, cards)
     cards, grade_info = grade_filter(query, cards)
     grade_unknown = list((grade_info or {}).get("unknown_cards") or [])
     # 2026-11-21: 쿠팡 분류가 분명히 식품 밖(신발·가전·문구…)이면 뺀다 — '엑스트라 버전'에 신발·커팅기가 추천됐다
@@ -233,12 +234,17 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     more_list: list[dict] = []
     more_as: list[str] = []
     more_tried: list[str] = []
+    kind_alts: list[str] = []
     if error is None and cards and len(cards) <= FEW_RESULTS and more_on_few_on():
+        few_alts = [a for a in dict.fromkeys(retry_queries(searched_as or query, purpose="few")
+                                             + size_variants(searched_as or query, cards)
+                                             + coupang_gaps_siblings(searched_as or query))
+                    if a not in (query, searched_as) and keeps_head(searched_as or query, a)]
+        # 2026-12-07 GPT 검토: '스테이크'가 적다고 '함박스테이크'(가공 제품)를 6개 자동으로 붙였다 — 다른 제품군은
+        # 찾지 않고 '함박스테이크도 보기' 칩으로만 (kind_alts)
+        kind_alts = [a for a in few_alts if other_kind(searched_as or query, a)]
         more_list, more_as = search_more(
-            query, terms, [a for a in dict.fromkeys(retry_queries(searched_as or query, purpose="few")
-                                                    + size_variants(searched_as or query, cards)
-                                                    + coupang_gaps_siblings(searched_as or query))
-                           if a not in (query, searched_as) and keeps_head(searched_as or query, a)],
+            query, terms, [a for a in few_alts if a not in kind_alts],
             fetch, {c["key"] for c in cards} | {_title_key(c["title"]) for c in cards + frozen_list},
             text=text, searched_as=searched_as, tried=more_tried)
         from app.services.chat import turn_metrics       # 2026-11-23 3-D ②: 후보 적을 때 더 찾기 시도·성공
@@ -305,7 +311,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         frozen_list = [dict(c, rank=start + n, why=[{"text": FROZEN_NOTE, "basis": "calc"}])
                        for n, c in enumerate(frozen_list, 1)]
         start = max([start] + [c["rank"] for c in frozen_list])
-        more_list = [dict(c, rank=start + n, why=[{"text": more_note(c["more_as"], c.get("more_broad")), "basis": "calc"}])
+        more_list = [dict(c, rank=start + n, why=[{"text": more_note(c["more_as"], c.get("more_broad")), "basis": "note"}])
                      for n, c in enumerate(more_list, 1)]
         start = max([start] + [c["rank"] for c in more_list])
         grade_unknown = [dict(c, rank=start + n, why=[c["grade_note"]]) for n, c in enumerate(grade_unknown, 1)]
@@ -316,7 +322,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         frozen_list = []
         # 2026-11-25: 0건일 때 넓힌 말로 찾은 '추가 후보'만 남긴다(추천 후보 아님, 안내 줄 필수)
         more_list = [dict(c, rank=n, why=[{"text": partial_note(c["more_as"], query) if c.get("more_partial")
-                                           else more_note(c["more_as"], True), "basis": "calc"}])
+                                           else more_note(c["more_as"], True), "basis": "note"}])
                      for n, c in enumerate(more_list, 1) if c.get("more_broad")]
         more_as = list(dict.fromkeys(c["more_as"] for c in more_list))
         # 표기 상품이 없고 표기 없는 상품만 있으면 그 칸만 (추천 후보 아님)
@@ -324,7 +330,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         connect = [dict(c, rank=len(grade_unknown) + n) for n, c in enumerate(connect, 1)]
     return dict(query=query, label=label, terms=terms, priority=priority, budget=budget, picked=picked,
                 partner_list=partner_list, frozen_list=frozen_list, more_list=more_list, more_as=more_as,
-                grade_unknown=grade_unknown, more_tried=more_tried,
+                kind_alts=kind_alts, grade_unknown=grade_unknown, more_tried=more_tried,
                 connect=connect, raw=raw, error=error, preview=preview, found=found,
                 recommendation_path=recommendation_path, non_food=non_food,
                 fresh_miss=fresh_note(fresh_item) if fresh_miss else None,
@@ -392,6 +398,15 @@ def item_core(query: str) -> str | None:
         if q.endswith(t) and len(q) - len(t) >= 2:
             return q[: -len(t)]
     return None
+
+
+# 가공·조리 제품 형태 — 찾은 말에 없는데 바꿔 쓸 말에만 붙으면 다른 제품군 (스테이크 → 함박스테이크)
+_KIND_SHIFT = re.compile(r"함박|떡갈비|미트볼|돈까스|돈가스|까스|커틀릿|패티|너겟|동그랑땡|소시지|밀키트|도시락")
+
+
+def other_kind(query: str, alt: str) -> bool:
+    """alt 가 query 와 다른 제품군(가공·조리 제품)인가 — '스테이크'→'함박스테이크' True, '스테이크'→'소고기 스테이크' False."""
+    return bool(_KIND_SHIFT.search(alt or "")) and not _KIND_SHIFT.search(query or "")
 
 
 def keeps_head(query: str, alt: str) -> bool:
@@ -531,6 +546,22 @@ _GRADE = re.compile(r"엑스트라\s*버진|extra\s*virgin|\bEVOO\b", re.IGNOREC
 _OTHER_GRADE = re.compile(r"포마스|pomace|퓨어|pure|정제|라이트|light", re.IGNORECASE)
 GRADE_WORD = "엑스트라버진"
 GRADE_UNKNOWN_NOTE = {"text": "상품명에 '엑스트라버진' 표기가 없어요 — 등급은 판매처에서 확인해 주세요", "basis": "mall"}
+
+
+# 2026-12-07 (사용자 메모 '구운 대구 슬라이스' — 어포 간식과 생선 필렛은 상품명이 비슷하다): 검색어가 수산물의 가공 형태
+#   ('구운 대구 슬라이스'·'오징어채'·'고등어 통조림')면 상품명에 가공 형태 표기가 없는 상품(원물 필렛·생물)은 뺀다.
+#   검색어에 가공 표기가 없으면('대구 필렛') 그대로 — 원물을 찾는 손님에게 간식을 빼는 일은 하지 않는다.
+def processed_seafood_filter(query: str, cards: list[dict]) -> list[dict]:
+    from app.services.trends.forecast import fish_price
+
+    q = query or ""
+    if not fish_price.is_processed(q) or not any(w in q.replace(" ", "") for w, *_ in fish_price.FISH + SEAFOOD_EXTRA):
+        return cards
+    kept = [c for c in cards if fish_price.is_processed(c.get("title") or "")]
+    return kept if kept else cards           # 모두 빠지면 원래대로 (0건보다 낫고, 관련성 거르기는 이미 지남)
+
+
+SEAFOOD_EXTRA = [(w,) for w in ("명태", "황태", "먹태", "노가리", "쥐치", "연어", "참치", "새우", "한치", "꼴뚜기", "멸치", "가자미")]
 
 
 def retry_queries(query: str, *, purpose: str = "zero") -> list[str]:

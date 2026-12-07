@@ -14,6 +14,7 @@ export const BASIS: Record<WhyBasis, { label: string; title: string }> = {
   mall: { label: "판매처 표시", title: "판매처 검색 결과에 표시된 내용이에요" },
   you: { label: "말씀하신 조건", title: "대화에서 알려 주신 조건이에요" },
   public: { label: "공공 시세", title: "KAMIS(농산물유통정보) 공개 시세와 견줘 본 참고값이에요. 추천 순서에는 쓰지 않았어요" },
+  note: { label: "안내", title: "이 상품이 어떤 칸에 있는지 알려 드리는 말이에요 (계산 아님)" },
   trend: { label: "검색 트렌드", title: "네이버 데이터랩에서 그 식품의 검색량을 평소(약 한 달 전)와 견준 값이에요. 맛·품질을 뜻하지는 않아요" },
 };
 
@@ -38,6 +39,7 @@ const BASIS_LOOK: Record<WhyBasis, { icon: LucideIcon; dot: string; pill: string
   you: { icon: MessageCircle, dot: "bg-reviewSoft text-review", pill: "bg-reviewSoft text-review" },
   public: { icon: Landmark, dot: "bg-warnSoft text-warn", pill: "bg-warnSoft text-warn" },
   trend: { icon: TrendingUp, dot: "bg-sponsorSoft text-sponsor", pill: "bg-sponsorSoft text-sponsor" },
+  note: { icon: Store, dot: "bg-chip text-ink3", pill: "bg-chip text-ink3" },
 };
 
 /** 사유 속 숫자(가격·100g당·%·kg)를 굵게 — 근거가 되는 값이 먼저 보이게 */

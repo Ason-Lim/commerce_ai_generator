@@ -154,7 +154,7 @@ export interface ApiCard {
   saved_at?: string | null;
 }
 
-export type WhyBasis = "calc" | "mall" | "you" | "public" | "trend";
+export type WhyBasis = "calc" | "mall" | "you" | "public" | "trend" | "note";
 export interface WhyLine { text: string; basis: WhyBasis }
 
 export interface ComparisonPair {
@@ -362,6 +362,8 @@ export interface ProductCompareRow {
   /** 손질 상태 표기 (굴: 깐굴 표기 · 껍질째 표기 · 손질 상태 미표기) */
   prep?: string | null;
   seller_claims: string[];
+  /** 2026-12-07: 고기 상품 — 제품 형태(원육·시즈닝·양념육·가공 제품)·부위·원산지·등급 (상품명 표기만) */
+  meat?: { form: string; cut?: string | null; origin?: string | null; grade?: string | null } | null;
 }
 export interface ProductCompareBlock {
   type: "product_compare";
@@ -373,6 +375,7 @@ export interface ProductCompareBlock {
     best_total?: string | null;
     best_per100g?: string | null;
     notes: string[];
+    extra_groups?: string[];
   };
 }
 

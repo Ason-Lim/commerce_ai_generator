@@ -1,0 +1,118 @@
+"""2026-12-07 GPT 검토 — 딸기 대화 누적 오류 (PDF 17쪽).
+
+1) '100g당 가격으로 비교해서' 를 '100g 상품'으로 읽음 → 비교 단위는 사려는 양이 아니다
+2) 머리말 '후보 8개' 와 '후보 5개 중 100g당 가장 저렴' 이 이어지지 않음 → 단가로 견준 범위
+3) 금실 칸에 고른 옵션이 '설향 700g' 인 상품 → 옵션 품종 우선
+4) '딸기 과육에 대해서 설명해줘' 에 바로 앞 상품 목록을 다시 붙임 → 답만 + 칩
+5) 확인 답을 다시 보내면(시간 초과 뒤) 다른 길로 감 → 같은 요리로 이어 감
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from app.services.chat import explain
+from app.services.chat.service import ChatService, _head_line, _option_variety_ok
+from app.services.recipe_chat.service import RecipeChat
+from tests.services.chat.conftest import FakeShopping
+
+NAMES = ["설향", "금실", "킹스베리", "매향"]
+
+
+@pytest.mark.parametrize(
+    "ask,want",
+    [
+        ("딸기 용량이 제각각인데 100g당 가격으로 비교해서 추천해 줘", None),
+        ("우유 100ml 기준 가격으로 골라 줘", None),
+        ("딸기 1kg 100g당 가격 비교", 1000.0),
+        ("딸기 500g 추천", 500.0),
+    ],
+)
+def test_per_unit_is_not_an_amount(ask, want):
+    got = explain.asked_amount(ask)
+    assert (got or {}).get("value") == want
+
+
+def test_head_line_says_which_candidates_were_unit_priced():
+    cards = [
+        {"key": str(i), "per100g": 2500 + i if i < 5 else None, "role": "value" if i == 0 else "alt"} for i in range(8)
+    ]
+    line = _head_line("딸기", 8, 4, {"picks": cards[:4], "others": cards[4:]})
+    assert "전체 8개 중 중량이 확인된 5개를 상품가 기준 100g당 가격으로 견줬어요" in line
+    plain = [dict(c, role="lowest") for c in cards]
+    assert "중량이 확인된" not in _head_line("딸기", 8, 4, {"picks": plain[:4], "others": plain[4:]})
+
+
+@pytest.mark.parametrize(
+    "title,name,ok",
+    [
+        ("페이머스파머스 최상급 고당도 명품딸기 설향 금실 스마트팜 강릉, 1박스, 설향 700g", "금실", False),
+        ("페이머스파머스 최상급 고당도 명품딸기 설향 금실 스마트팜 강릉, 1박스, 설향 700g", "설향", True),
+        ("먼저 맛보는 금실딸기, 1박스, 500g", "금실", True),
+        ("금실딸기 500g", "금실", True),
+    ],
+)
+def test_option_variety(title, name, ok):
+    assert _option_variety_ok(title, name, NAMES) is ok
+
+
+class Tips:
+    def __call__(self, text):
+        return {"food": "딸기", "tips": ["과육은 수분이 많아 부드러운 편이에요", "무른 딸기는 잼으로 쓰기 좋아요"]}
+
+
+def test_info_question_right_after_products_does_not_reprint_them(sqlite_db):
+    items = [
+        {
+            "product_name": f"설향 딸기 {g}g",
+            "price": p,
+            "product_url": f"https://www.coupang.com/{g}",
+            "is_coupang": True,
+        }
+        for g, p in ((500, 15900), (700, 17800), (250, 7990))
+    ]
+    shop = FakeShopping(items=items)
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str), food_tips=Tips())
+    sid = svc.handle(None, message="딸기 추천해 줘")["session_id"]
+    res = svc.handle(sid, message="딸기 과육에 대해서 설명해줘")
+    assert res["stage"] == "food_info"
+    assert not [b for b in res["blocks"] if b["type"] == "product_list"]
+    chips = [c for b in res["blocks"] if b["type"] == "chips" for c in b["data"]["items"]]
+    assert "딸기 상품 다시 보기" in chips
+    again = svc.handle(sid, message="딸기 상품 다시 보기")
+    assert [b for b in again["blocks"] if b["type"] == "product_list"]
+
+
+def test_info_question_without_recent_products_still_shows_them(sqlite_db):
+    items = [
+        {
+            "product_name": "설향 딸기 500g",
+            "price": 15900,
+            "product_url": "https://www.coupang.com/a",
+            "is_coupang": True,
+        }
+    ]
+    svc = ChatService(
+        sqlite_db, shopping=FakeShopping(items=items), recipe_chat=RecipeChat(statement_factory=str), food_tips=Tips()
+    )
+    res = svc.handle(None, message="딸기 과육에 대해서 설명해줘")
+    assert [b for b in res["blocks"] if b["type"] == "product_list"]
+
+
+def test_wrap_dessert_variety_answer_leads_with_what_to_check(sqlite_db):
+    from tests.services.chat.test_food_knowledge import Gen, md
+
+    items = [
+        {
+            "product_name": "설향 딸기 500g",
+            "price": 15900,
+            "product_url": "https://www.coupang.com/a",
+            "is_coupang": True,
+        }
+    ]
+    svc = ChatService(
+        sqlite_db, shopping=FakeShopping(items=items), recipe_chat=RecipeChat(statement_factory=str), food_tips=Gen()
+    )
+    text = md(svc.handle(None, message="인절미 딸기를 만들려고 하는데 어떤 품종의 딸기로 만들면 될까요?"))
+    assert "**먼저 볼 것** 인절미처럼 통째로 떡에 감쌀 거라면" in text
+    assert text.index("먼저 볼 것") < text.index("품종별 차이")

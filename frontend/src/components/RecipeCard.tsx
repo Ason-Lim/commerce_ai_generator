@@ -115,6 +115,9 @@ function EasyStep({ s, last }: { s: RecipeEasyStep; last: boolean }) {
   );
 }
 
+
+/** 2026-12-07 GPT 검토: 물은 상품 장보기 대상이 아니다 (불림용·반죽용 물 모두) */
+const NOT_SHOPPED = /^(?:물|찬물|뜨거운물|따뜻한물|미지근한물|끓는물|얼음물)$/;
 export function RecipeCard({ block }: { block: RecipeCardBlock }) {
   const d = block.data;
   const { send, shop, basket, busy } = useChatActions();
@@ -352,7 +355,9 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
 
                     </span>
                   </button>
-                  {(!(st === "short" || st === "absent") || staleOf(i)) ? (
+                  {NOT_SHOPPED.test(i.name.replace(/\s+/g, "")) ? (
+                    <span className="shrink-0 px-2.5 py-1 text-[11px] text-ink3">장보기 대상 아님</span>
+                  ) : (!(st === "short" || st === "absent") || staleOf(i)) ? (
                     <button type="button" disabled={busy} onClick={() => markShort(i)}
                       aria-label={`${i.name} 구매해야 한다고 알리고 상품 담기`}
                       className="shrink-0 rounded-full border border-line px-2.5 py-1 text-xs text-ink2 transition hover:border-ink3 hover:text-ink disabled:opacity-40">
@@ -454,7 +459,7 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
           ) : (
             <p className="mt-1 text-xs leading-relaxed text-ink3">
               사야 하는 재료만 오른쪽 '구매해야 돼요'를 눌러 알려 주세요. 누르면 그 재료 상품이 아래 '구매할 재료 장보기' 칸에
-              바로 담기고, 다시 누르면 빠져요. 누르지 않은 재료는 집에 있는 것으로 봐요.
+              바로 담기고, 다시 누르면 빠져요. 누르지 않은 재료는 아직 확인 전이에요 (집에 있다고 보지 않아요). 물은 장보기 대상에서 뺐어요.
               왼쪽 동그라미는 준비 체크(저장 안 함)이고, 남은 양은 "생크림 100mL 있어요"처럼 말씀해 주시면 기록해요.
             </p>
           )}

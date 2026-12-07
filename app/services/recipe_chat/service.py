@@ -229,6 +229,12 @@ class RecipeChat:
                 and not COMPARE_RE.match(text) and not parsing.is_recipe_request(text) \
                 and not parsing.is_product_request(text) and not _SHOPPING_WORDS.search(text):
             return self._ai_recipe(pending["dish"], state, db, recipe_sid, detail=text)
+        # 2026-12-07 GPT 검토: 확인 답('딸기를 감싼 떡 디저트에요')을 보낸 뒤 화면이 시간 초과로 끊기고 같은 답을 다시 보내면,
+        # 서버는 이미 만들어 저장한 상태(pending 없음)라 다른 길로 갔다 — 같은 답이면 그 요리로 다시 이어 간다
+        last = state.get("ai_detail_answer") or {}
+        if text and not pending and last.get("dish") and re.sub(r"\s+", "", text) == re.sub(r"\s+", "", last.get("detail") or "") \
+                and self.ai_recipes is not None:
+            return self._ai_recipe(last["dish"], state, db, recipe_sid, detail=text)
         if text and self._claude_first():
             m = RECOMMENDED_RE.match(text)
             if m:
@@ -1180,6 +1186,8 @@ class RecipeChat:
         is generated — by the dish name / search titles, or by the customer's own description after one question.
         The generation follows that basis and is checked for contradictions (ai_recipe.consistency)."""
         state.update(mode="recipe", pending=None)
+        if detail:
+            state["ai_detail_answer"] = {"dish": dish, "detail": detail}
         from app.services.recipe_chat.ai_recipe import recipe_id
 
         rid = recipe_id(dish)
@@ -1249,7 +1257,8 @@ class RecipeChat:
         guessed = [g for g in basis.get("guessed") or []
                    if any(re.sub(r"\s+", "", g) in n or (n and n in re.sub(r"\s+", "", g)) for n in in_recipe)]
         if guessed:
-            lead += f"\nAI가 짐작한 재료: {', '.join(guessed[:4])} — 검색 결과로는 확인하지 못했어요."
+            # 2026-12-07 GPT 검토: 인절미의 찹쌀처럼 핵심 재료를 '짐작'이라 하면 재료가 불확실하게 읽힌다 — 제목에 없었다는 사실만
+            lead += f"\n검색 결과 제목에는 없던 재료: {', '.join(guessed[:4])} — 일반 조리 지식으로 넣었어요."
         # 2026-11-25: 참고한 공개 레시피(참고본)는 출처를 밝힌다 — AI 가 가정용 분량·문장으로 다시 편집한 것
         refs = (record.get("generated") or {}).get("references") or []
         if refs:

@@ -20,6 +20,7 @@ export function ProductCompareTable({ block }: { block: ProductCompareBlock }) {
   if (!rows.length) return null;
   const hasPrep = rows.some((r) => r.prep);
   const hasNeed = !!need;
+  const hasMeat = rows.some((r) => r.meat);
 
   return (
     <section aria-label={title} className="my-3">
@@ -28,14 +29,16 @@ export function ProductCompareTable({ block }: { block: ProductCompareBlock }) {
           필요량 <b className="font-semibold text-ink">{need.display}</b>{need.basis ? ` (${need.basis})` : ""}
         </div>
       )}
-      <MobileCards rows={rows} sid={sessionId} hasNeed={hasNeed} hasPrep={hasPrep} bestTotal={best_total} bestPer={best_per100g} />
+      <MobileCards rows={rows} sid={sessionId} hasNeed={hasNeed} hasPrep={hasPrep} hasMeat={hasMeat} bestTotal={best_total} bestPer={best_per100g} />
       <div className="hidden overflow-x-auto rounded-2xl border border-line md:block">
         <table className="w-full min-w-[700px] border-collapse text-left text-sm">
           <caption className="sr-only">{title}</caption>
           <thead className="bg-chip text-xs text-ink3">
             <tr>
               <th scope="col" className="px-3 py-2 font-medium">상품</th>
-              <th scope="col" className="px-3 py-2 font-medium">가격</th>
+              {hasMeat && <th scope="col" className="px-3 py-2 font-medium">제품 형태</th>}
+              {hasMeat && <th scope="col" className="px-3 py-2 font-medium">부위 · 원산지 · 등급</th>}
+              <th scope="col" className="px-3 py-2 font-medium">상품가</th>
               <th scope="col" className="px-3 py-2 font-medium">포장 용량</th>
               <th scope="col" className="px-3 py-2 font-medium">100g당</th>
               {hasNeed && <th scope="col" className="px-3 py-2 font-medium">필요량 대비</th>}
@@ -45,7 +48,7 @@ export function ProductCompareTable({ block }: { block: ProductCompareBlock }) {
           </thead>
           <tbody>
             {rows.map((r) => (
-              <Row key={r.key ?? r.title} r={r} sid={sessionId} hasNeed={hasNeed} hasPrep={hasPrep}
+              <Row key={r.key ?? r.title} r={r} sid={sessionId} hasNeed={hasNeed} hasPrep={hasPrep} hasMeat={hasMeat}
                 bestTotal={r.key != null && r.key === best_total} bestPer={r.key != null && r.key === best_per100g} />
             ))}
           </tbody>
@@ -53,15 +56,21 @@ export function ProductCompareTable({ block }: { block: ProductCompareBlock }) {
       </div>
       <ul className="mt-2 space-y-0.5 text-xs leading-snug text-ink3">
         {seen_at && <li>· 가격은 {seen_at}에 확인한 값이에요. 지금은 다를 수 있어요.</li>}
-        <li>· '최저'는 이 표 안에서 같은 기준끼리 견준 결과예요{hasNeed ? " (가격은 필요량을 채우는 상품끼리)" : ""}. 제휴 여부는 반영하지 않았어요.</li>
+        <li>· '표시 상품가 최저'·'100g당 최저'는 이 표 안에서 같은 기준끼리 견준 결과예요{hasNeed ? " (가격은 필요량을 채우는 상품끼리)" : ""}. 제휴 여부는 반영하지 않았어요.</li>
         {notes.map((n) => <li key={n}>· {n}</li>)}
       </ul>
     </section>
   );
 }
 
-function Row({ r, sid, hasNeed, hasPrep, bestTotal, bestPer }: {
-  r: ProductCompareRow; sid: string | null; hasNeed: boolean; hasPrep: boolean; bestTotal: boolean; bestPer: boolean;
+function meatBits(r: ProductCompareRow): string {
+  const m = r.meat;
+  if (!m) return "—";
+  return [m.cut ?? "부위 표기 없음", m.origin ?? "원산지 표기 없음", m.grade ?? "등급 표기 없음"].join(" · ");
+}
+
+function Row({ r, sid, hasNeed, hasPrep, hasMeat, bestTotal, bestPer }: {
+  r: ProductCompareRow; sid: string | null; hasNeed: boolean; hasPrep: boolean; hasMeat: boolean; bestTotal: boolean; bestPer: boolean;
 }) {
   const href = goHref({ goPath: r.go, url: r.url, rank: r.rank ?? 0, direct: r.direct }, sid);
   const name = cleanTitle(r.title);
@@ -86,16 +95,18 @@ function Row({ r, sid, hasNeed, hasPrep, bestTotal, bestPer }: {
           </div>
         </div>
       </th>
+      {hasMeat && <td className="whitespace-nowrap px-3 py-2.5">{r.meat?.form ?? "—"}</td>}
+      {hasMeat && <td className="px-3 py-2.5 text-xs text-ink2">{meatBits(r)}</td>}
       <td className="whitespace-nowrap px-3 py-2.5">
         <span className={cx("font-bold", bestTotal && "text-accent")}>{won(r.total)}</span>
-        {bestTotal && <span className="tag ml-1 bg-accentSoft text-accent">최저</span>}
+        {bestTotal && <span className="tag ml-1 bg-accentSoft text-accent">표시 상품가 최저</span>}
         <div className="text-[11px] text-ink3">{shipNote(r)}</div>
       </td>
       <td className="whitespace-nowrap px-3 py-2.5">{r.pack ?? (r.weight_note ? <WeightNoteTag note={r.weight_note} /> : <span className="text-warn">용량 미확인</span>)}</td>
       <td className="whitespace-nowrap px-3 py-2.5">
         {r.per100g != null
           ? <><span className={cx(bestPer && "font-semibold text-accent")}>{won(r.per100g)}</span>
-              {bestPer && <span className="tag ml-1 bg-accentSoft text-accent">최저</span>}</>
+              {bestPer && <span className="tag ml-1 bg-accentSoft text-accent">100g당 최저</span>}</>
           : <span className="text-ink3">계산 안 함</span>}
       </td>
       {hasNeed && (
@@ -114,8 +125,8 @@ function Row({ r, sid, hasNeed, hasPrep, bestTotal, bestPer }: {
 }
 
 /** 모바일: 한 장씩 옆으로 넘기는 비교 카드 (scroll-snap, 라이브러리 없음) */
-function MobileCards({ rows, sid, hasNeed, hasPrep, bestTotal, bestPer }: {
-  rows: ProductCompareRow[]; sid: string | null; hasNeed: boolean; hasPrep: boolean;
+function MobileCards({ rows, sid, hasNeed, hasPrep, hasMeat, bestTotal, bestPer }: {
+  rows: ProductCompareRow[]; sid: string | null; hasNeed: boolean; hasPrep: boolean; hasMeat: boolean;
   bestTotal?: string | null; bestPer?: string | null;
 }) {
   const track = useRef<HTMLDivElement>(null);
@@ -140,7 +151,7 @@ function MobileCards({ rows, sid, hasNeed, hasPrep, bestTotal, bestPer }: {
       <div ref={track} onScroll={onScroll} role="list" aria-label="상품 비교 카드"
         className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-2 [scrollbar-width:none]">
         {rows.map((r, i) => (
-          <MobileCard key={r.key ?? r.title} r={r} n={i + 1} total={rows.length} sid={sid} hasNeed={hasNeed} hasPrep={hasPrep}
+          <MobileCard key={r.key ?? r.title} r={r} n={i + 1} total={rows.length} sid={sid} hasNeed={hasNeed} hasPrep={hasPrep} hasMeat={hasMeat}
             bestTotal={r.key != null && r.key === bestTotal} bestPer={r.key != null && r.key === bestPer} />
         ))}
       </div>
@@ -162,8 +173,8 @@ function shipNote(r: ProductCompareRow): string {
   return "상품가 · 배송비 미확인";
 }
 
-function MobileCard({ r, n, total, sid, hasNeed, hasPrep, bestTotal, bestPer }: {
-  r: ProductCompareRow; n: number; total: number; sid: string | null; hasNeed: boolean; hasPrep: boolean;
+function MobileCard({ r, n, total, sid, hasNeed, hasPrep, hasMeat, bestTotal, bestPer }: {
+  r: ProductCompareRow; n: number; total: number; sid: string | null; hasNeed: boolean; hasPrep: boolean; hasMeat: boolean;
   bestTotal: boolean; bestPer: boolean;
 }) {
   const href = goHref({ goPath: r.go, url: r.url, rank: r.rank ?? 0, direct: r.direct }, sid);
@@ -190,15 +201,17 @@ function MobileCard({ r, n, total, sid, hasNeed, hasPrep, bestTotal, bestPer }: 
         </div>
       </div>
       <div className="mt-3">
-        {line("가격", <>
+        {hasMeat && line("제품 형태", r.meat?.form ?? "—")}
+        {hasMeat && line("부위 · 원산지 · 등급", <span className="text-xs">{meatBits(r)}</span>)}
+        {line("상품가", <>
           <b className={cx("text-base", bestTotal && "text-accent")}>{won(r.total)}</b>
-          {bestTotal && <span className="tag ml-1 bg-accentSoft text-accent">최저</span>}
+          {bestTotal && <span className="tag ml-1 bg-accentSoft text-accent">표시 상품가 최저</span>}
           <div className="text-[11px] text-ink3">{shipNote(r)}</div>
         </>)}
         {line("포장 용량", r.pack ?? (r.weight_note ? <WeightNoteTag note={r.weight_note} /> : <span className="text-warn">용량 미확인</span>))}
         {line("100g당", r.per100g != null
           ? <><span className={cx(bestPer && "font-semibold text-accent")}>{won(r.per100g)}</span>
-              {bestPer && <span className="tag ml-1 bg-accentSoft text-accent">최저</span>}</>
+              {bestPer && <span className="tag ml-1 bg-accentSoft text-accent">100g당 최저</span>}</>
           : <span className="text-ink3">계산 안 함</span>)}
         {hasNeed && line("필요량 대비", <span className={cx(r.fit === "fits" ? "text-accent" : r.fit === "unknown" || r.fit === "bulk" ? "text-warn" : "")}>{r.fit_text ?? "—"}</span>)}
         {hasPrep && line("손질 표기", <span className={cx(r.prep !== "깐굴 표기" && "text-warn")}>{r.prep ?? "—"}</span>)}

@@ -688,9 +688,13 @@ _AMOUNT_RANGE = re.compile(r"\d\s*[~∼\-]\s*\d+(?:\.\d+)?\s*(?:kg|g|l|ml)(?![a-
 AMOUNT_TOLERANCE = 0.1           # 말한 양의 ±10% 안이면 '맞는 양'
 
 
+_PER_UNIT = re.compile(r"\d+(?:\.\d+)?\s*(?:g|kg|ml|mL|ML|l|L|그램|키로|킬로|개|알|입)\s*(?:당|단위|기준)", re.I)
+
+
 def asked_amount(ask: str) -> dict | None:
     """고객 문장의 양 — {"field": "weight_g"|"volume_ml", "value": n, "text": "5kg"} 또는 None."""
-    text = ask or ""
+    # 2026-12-07 GPT 검토: '100g당 가격으로 비교해서'의 100g은 비교 단위지 사려는 양이 아니다 ('100g 상품이 없어요'라고 했다)
+    text = _PER_UNIT.sub(" ", ask or "")
     if _AMOUNT_RANGE.search(text):
         return None
     w = parse_weight(text)
@@ -904,8 +908,10 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     rockets = [c for c in pool if c.get("rocket") and free_(c)]
     if rockets:
         best = min(rockets, key=_basis)
-        others = sum(1 for c in pool if c.get("rocket"))
-        take(best, "fast", "쿠팡이 로켓배송으로 표시한 상품" + (" 중 가장 저렴해요" if others > 1 else "이에요"), "mall")
+        all_rockets = [c for c in pool if c.get("rocket")]
+        # 2026-12-07 GPT 검토: 더 싼 로켓 상품(①)이 이미 다른 이유로 뽑혔는데 '로켓배송 중 가장 저렴해요'라고 했다 — 전체에서 최저일 때만
+        cheapest = len(all_rockets) > 1 and min(all_rockets, key=_basis)["key"] == best["key"]
+        take(best, "fast", "쿠팡이 로켓배송으로 표시한 상품" + (" 중 가장 저렴해요" if cheapest else "이에요"), "mall")
 
     # 3) 넉넉한 양
     if value and value.get("weight_g"):
@@ -947,7 +953,10 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             if p.get("shipping_status") == "confirmed" and p.get("total") is not None:
                 extra.append({"text": f"예산 {budget['label']} 안이에요 (배송비 포함 {won(p['total'])})", "basis": "you"})
             else:
-                extra.append({"text": f"상품가 기준 예산 {budget['label']} 안이에요 · {shipping_note(p)}", "basis": "you"})
+                # 2026-12-07 GPT 검토: 배송비를 모르면 총액이 예산 안이라고 읽히지 않게 '별도 확인'으로
+                ship = shipping_note(p)
+                ship = "배송비 별도 확인 (총액은 판매처에서)" if ship == "배송비는 미확인" else ship
+                extra.append({"text": f"상품가 기준 예산 {budget['label']} 안이에요 · {ship}", "basis": "you"})
         if amount_fits(p, asked):
             extra.append({"text": f"말씀하신 {asked['text']}에 맞는 양이에요 (상품명 표기 기준)", "basis": "you"})
         if p.get("weight_g") and p["role"] not in ("value", "ample", "house"):

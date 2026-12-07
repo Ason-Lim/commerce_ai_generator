@@ -1,0 +1,86 @@
+registry_id: pork.grades
+version: "1.0.0"
+
+metadata:
+  title: 국내산 돼지고기(돼지도체) 등급 Registry
+  domain: pork
+  schema_version: "1"
+  description: 국내 돼지도체 등급(1+·1·2·등외) — 1차(도체중·등지방두께)·2차(외관·육질·결함) 판정과 최종등급 규칙
+  sources:
+    - "(사)한국축산물처리협회 자료실 '등급 기준' (출처: 축산물품질평가원 축산물유통종합정보센터) — 사용자 제공 PDF 2026-12-07"
+    - "아침목장(미트밸리) 블로그 '[고기의 등급] 한돈(국내산 돼지고기)의 등급체계' 2018-10-27 — 참고: 축산물 등급판정 세부기준 고시 제2017-22호"
+    - "SBS Biz·세계일보 2024-05 (제주 흑돼지 기사) — 1+ 83~93kg·17~25mm, 1등급 80~98kg·15~28mm 현행 확인"
+    - "국가법령정보센터 축산물 등급판정 세부기준 https://www.law.go.kr/LSW/admRulInfoP.do?admRulSeq=2100000002710"
+  notes:
+    - 돼지고기는 소고기와 달리 매장 등급 표시가 의무가 아니라 상품명에 등급이 없는 경우가 많다 — 포장의 이력번호로 조회
+    - 쇠고기 1++/근내지방도(7·8·9) 체계와 다르다 — 돼지에는 1++ 등급이 없다
+    - 흑돼지·백돼지 구분 없이 같은 기준으로 판정한다 (2024 제주도 개선 건의)
+
+data:
+  KR_PORK_1P:
+    country_code: KR
+    system: KAPE
+    canonical_grade: "1+"
+    aliases: ["1+", "1+등급", "원플러스", "원뿔"]
+    rank: 1
+    description: 돼지도체 최상위 등급 — 도체중과 등지방두께가 가장 알맞은 범위(살코기·지방 균형)
+    first_grading_scalded:  # 탕박·인력판정 (요즘 대부분)
+      carcass_weight_kg: [83, 93]   # 이상 ~ 미만
+      backfat_mm: [17, 25]
+    first_grading_skinned:  # 박피·인력판정
+      carcass_weight_kg: [74, 83]
+      backfat_mm: [12, 20]
+    first_grading_machine:  # 탕박·기계판정
+      carcass_weight_kg: [83, 93]
+      backfat_mm_min: 14.0
+      lean_yield_pct_min: 56.0
+
+  KR_PORK_1:
+    country_code: KR
+    system: KAPE
+    canonical_grade: "1"
+    aliases: ["1등급"]
+    rank: 2
+    description: 1+ 범위는 벗어나지만 알맞은 규격 — 탕박 기준 도체중 80~98kg·등지방 15~28mm 안
+    first_grading_scalded:
+      carcass_weight_kg: [80, 98]
+      backfat_mm: [15, 28]
+    first_grading_skinned:
+      carcass_weight_kg: [71, 88]
+      backfat_mm: [10, 23]
+    first_grading_machine:
+      carcass_weight_kg: [80, 98]
+      backfat_mm_min: 12.0
+      lean_yield_pct_min: 54.0
+
+  KR_PORK_2:
+    country_code: KR
+    system: KAPE
+    canonical_grade: "2"
+    aliases: ["2등급"]
+    rank: 3
+    description: 1+·1등급에 속하지 않는 것 (도체중·등지방두께가 범위 밖)
+
+  KR_PORK_OFF:
+    country_code: KR
+    system: KAPE
+    canonical_grade: "등외"
+    aliases: ["등외", "등외등급"]
+    rank: 4
+    description: 2차 판정의 결함이 매우 심하거나 등외 조건에 해당하는 도체
+    conditions:
+      - 탕박 65kg 미만 또는 110kg 이상 (박피 60kg 미만 또는 100kg 이상)
+      - 새끼를 낳은 어미돼지(경산모돈)
+      - 성징 2형으로 분류된 도체
+      - 육색 No.1·7 또는 지방색 No.6·7
+      - 비육·삼겹살 상태가 매우 불량하고 빈약한 도체
+      - 사료 등으로 육색이 심하게 붉거나 이상한 냄새가 나는 도체
+      - 결함이 매우 심한 도체
+
+second_grading:
+  appearance: [비육 상태, 삼겹살 상태, 지방부착 상태]
+  meat_quality: [지방침착도(마블링), 육색, 육조직감, 지방색, 지방질]
+  defects: [방혈불량, 이분할불량, 골절, 척추이상, 농양, 근출혈, 호흡기불량, 피부불량, 근육제거, 외상]
+  defect_rule: 결함이 확인되면 등급을 낮추고(최대 2등급까지), 매우 심하면 등외
+
+final_rule: 1차 판정과 2차 판정 중 낮은 등급이 최종 등급
