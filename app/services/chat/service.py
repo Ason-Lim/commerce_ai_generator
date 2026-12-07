@@ -1270,6 +1270,43 @@ class ChatService:
         last = [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")} for c in cards]
         return blocks, last, cards
 
+    def _pizza_flour(self, sid, text, label, blocks, state, items):
+        """피자 질문 → '피자 반죽용 밀가루' 칸 (순위·비교와 별개). 카푸토는 늘 보이고, 해외 직구 칸도 붙인다."""
+        from app.services.chat import pizza_flour
+
+        if not pizza_flour.wanted(text, label):
+            return state, items
+        shown = {c.get("url") for c in items if c.get("url")}
+        added: list[dict] = []
+        lists: list = []
+        for q, must, name, prefer, drop in pizza_flour.FLOURS:
+            got = self._fetch(q, sid, "ranking")
+            if not got:
+                continue
+            got = [c for c in got if re.search(must, c.get("title") or "") and c.get("url") not in shown
+                   and not (drop and re.search(drop, c.get("title") or ""))]
+            if prefer:                    # 백설 먼저, 같은 종류의 다른 브랜드(곰표 …)는 그 뒤 (원래 순서 유지)
+                got.sort(key=lambda c: not re.search(prefer, c.get("title") or ""))
+            got = got[:pizza_flour.PER_FLOUR]
+            if not got:
+                continue
+            for c in got:
+                added.append(c)
+                c["rank"] = len(items) + len(added)
+                shown.add(c.get("url"))
+            lists.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in got], title=name))
+        if lists:
+            blocks += [B.text(pizza_flour.HEADING), B.notice(pizza_flour.NOTE)] + lists
+            state = saved_mod.push_seen(state, "피자 반죽용 밀가루", added)
+            items = list(items) + [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"),
+                                    "key": c.get("key")} for c in added]
+        if not any(b.get("type") == "direct_buy" and (b.get("data") or {}).get("key") == "italian_flour" for b in blocks):
+            caputo = [c for c in added if re.search(r"(?i)카푸토|caputo", c.get("title") or "")]
+            dbk = direct_buy_block(pizza_flour.DIRECT_TERM, pizza_flour.DIRECT_TERM, caputo, sid)
+            if dbk:
+                blocks.append(dbk)
+        return state, items
+
     def _season_turn(self, sid, text, plan, state, revision, persist):
         """제철 묶음 추천: 목록(이름 — 한 줄) → 앞 3가지 상품 후보(각 3개) → 나머지는 칩."""
         from app.services.chat import season_picks
@@ -1333,7 +1370,8 @@ class ChatService:
 
     def _food_question_turn(self, sid, text, state, revision, persist):
         """식품 상담: 일반 정보(AI 정리, 표시) + 그 식품의 상품 후보 (평소 쇼핑 답변과 같은 순위·고지)."""
-        query, _terms = shopping_terms(text, self.keyword_extractor)
+        # 2026-12-07 사용자 PDF: '밀가루 종류와 사용용도'(세 낱말)를 문장 그대로 쿠팡에서 찾아 0건 — 묻는 말은 떼고 찾는다
+        query, _terms = shopping_terms(_ASK_WORDS.sub(" ", text or "").strip() or text, self.keyword_extractor)
         # 2026-11-11: 저장된 식품 지식이 있으면 AI 를 부르지 않고 다시 쓴다. 새로 만든 답은 Claude 가 검토(교차 확인)해 저장.
         from app.services.chat import food_knowledge
 
@@ -1342,15 +1380,30 @@ class ChatService:
         from app.services.ai import guides
 
         tps = food_knowledge.topics(text)
-        g_hit = guides.find(query, text) if "고르기" in tps else None
+        g_hit = guides.find(query, text) if ("고르기" in tps or "품종" in tps or "소개" in tps) else None
+        # 2026-12-07: 종류·용도 질문('밀가루 종류와 사용용도')은 저장본에 'kinds' 가 있는 식품만 저장본으로 (딸기 품종 질문은 예전대로 AI 정리)
+        kinds = bool(g_hit and "품종" in tps and "고르기" not in tps and g_hit[1].get("kinds"))
+        # 2026-12-07: '과메기가 뭐야' — 소개 칸(sections)이 있는 식품은 출처 있는 소개로 답한다
+        about = bool(g_hit and "소개" in tps and g_hit[1].get("sections"))
+        if g_hit and "고르기" not in tps and not kinds and not about:
+            g_hit = None
         guide_lead: list = []
         if g_hit:
             g_name, g = g_hit
+            if kinds or about:            # 상품은 그 식품 이름(문장에 나온 가장 긴 별칭)으로 — '강력분 중력분 차이' → '강력분'
+                said = [a for a in [g_name, *(g.get("aliases") or [])] if a in (text or "")]
+                query = max(said, key=len) if said else g_name
             # 2026-11-30: 품종·온라인 칸이 있는 식품(딸기)은 제목 있는 네 칸으로, 아래 상품 후보와도 연결한다 (guides.link)
-            g_md, g_srcs = guides.render_md(g_name, g, storage="보관" in tps)
-            guide_lead = [B.text(f"**{_label(query)}** 고르는 법이에요.\n\n" + g_md),
+            g_md, g_srcs = guides.render_md(g_name, g, storage="보관" in tps, about=about or kinds)
+            name_md = f"**{_label(query)}**"
+            if about or (kinds and g.get("kinds_lead")):   # '과메기는 이런 음식이에요' · '밀가루는 만들 요리에 맞춰…' (받침에 맞는 조사)
+                name_md += guides._eun(_label(query))[len(_label(query)):]
+            lead = (" 이런 음식이에요" if about else
+                    " " + (g.get("kinds_lead") or g.get("kinds_intro") or "종류와 쓰임이에요") if kinds else " 고르는 법이에요")
+            guide_lead = [B.text(f"{name_md}{lead}.\n\n" + g_md),
                           B.notice(guides.source_note(g, g_srcs))]  # fmt: skip
-            if not [t for t in tps if t not in ("고르기", "보관", "일반")] and ("보관" not in tps or g.get("storage")):
+            covered = ("고르기", "보관", "일반", "품종", "소개") + tuple(g.get("covers") or ())
+            if not [t for t in tps if t not in covered] and ("보관" not in tps or g.get("storage") or about):
                 return self._shopping_turn(sid, query, state, revision, persist, {}, lead_blocks=guide_lead,
                                            guide=g_hit, market=bool(_ASK_MARKET.search(text or "")))
 
@@ -1679,6 +1732,8 @@ class ChatService:
             blocks.append(B.text(f"앞서 보여 드린 '{changed.get('previous') or changed.get('origin')}' 후보와 조건은 그대로예요. "
                                  "다른 조건을 말씀하시거나 '처음 조건으로'를 눌러 주세요."))
             blocks.append(B.chips(["처음 조건으로"]))
+        # 2026-12-06 사용자: 피자 관련 상품을 물으면 반죽용 밀가루(백설 강력분 · 이탈리아 카푸토)를 본 결과와 따로 함께
+        state, items = self._pizza_flour(sid, text, label, blocks, state, items)
         state = dict(state, mode="shopping", last_items=items, pending=pending,
                      api_calls=int(state.get("api_calls") or 0) + meter.calls)
         if picked:
@@ -2145,6 +2200,13 @@ def _context_word(tok: str, tokens: list[str]) -> bool:
     if len(tok) > 2 and tok.endswith("용"):                     # '감바스용' — 용도
         return True
     return any(o != tok and len(o) < len(tok) and o in tok for o in tokens)   # '굴국밥'에 '굴'이 따로 있음 — 요리 이름
+
+
+# 식품 상담 질문에서 상품 검색어가 아닌 묻는 말 (2026-12-07) — '밀가루 종류와 사용용도' → '밀가루'
+_ASK_WORDS = re.compile(r"(?:의\s*)?(?:종류|용도|쓰임새?|차이점?|분류|구분법?|유래|어원|설명)(?:와|과|랑|하고|및|별로?|는|은|이|가|를|을)?|"
+                       r"(?:사용|사용\s*하는)\s*(?=용도)|(?:이|가|은|는|란)?\s*(?:뭐(?:야|예요|에요|지|임|니|냐)|무엇(?:인가요?|이야|이에요|인지))[?？]?|"
+                       r"무슨\s*맛(?:으로|이야|이에요)?|어떤\s*(?:맛|음식|생선)(?:이야|이에요|인가요?)?|에\s*대해(?:서)?|"
+                       r"알려\s*(?:줘|주세요|줄래)|해\s*(?:줘|주세요)|먹어[?？]?|[?？]")
 
 
 def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, list[str] | None]:

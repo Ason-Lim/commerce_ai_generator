@@ -48,6 +48,8 @@ def topics(text: str) -> list[str]:
         found.append("품종")
     if food_tips.wants_companions(t):
         found.append("곁들임")
+    if food_tips.asks_about(t):
+        found.append("소개")
     return sorted(set(found)) or ["일반"]
 
 

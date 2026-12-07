@@ -30,8 +30,16 @@ FOOD_Q_RE = re.compile(
 # '제철 굴로 굴전 하려면…'처럼 꾸미는 말로 쓴 '제철'은 질문이 아니다 — 제철을 묻는 꼴일 때만
 SEASON_RE = re.compile(r"제철(?:\s*(?:이|은|는))?\s*(?:언제|몇\s*월|시기|인지|알려|맞|이야|이에요|예요|이니|아니)|언제(?:부터|까지)?\s*(?:가\s*)?(?:제일\s*|가장\s*)?(?:맛있|맛나|나와|나오|먹|사|출하|수확)|"
                        r"철이\s*(?:언제|아니)|시즌\s*(?:이|은)?\s*언제|몇\s*월(?:에|부터|이)")
-VARIETY_RE = re.compile(r"품종|종류\s*별|종류(?:가|는|를)?\s*(?:뭐|어떤|알려|차이|다르)|맛\s*차이|어떤\s*(?:게|것이)\s*(?:맛있|달)")
+# 2026-12-07 사용자 PDF: '밀가루 종류와 사용용도'가 레시피로 빠져 요리 이름이 '밀가루 사용용'이 됐다 — 종류·용도·차이 질문도
+VARIETY_RE = re.compile(r"품종|종류\s*별|종류(?:가|는|를)?\s*(?:뭐|어떤|알려|차이|다르)|맛\s*차이|어떤\s*(?:게|것이)\s*(?:맛있|달)|"
+                        r"종류\s*(?:와|랑|하고|및|,|$)|(?:사용\s*)?용도\s*(?:별|와|랑|$|알려|정리)|쓰임새?|분류|구분(?:법|하는)|"
+                        r"차이(?:점)?(?:가|는|를)?\s*(?:$|뭐|알려|정리)")
 # '만드는 법'·'레시피'처럼 요리 자체를 묻는 말은 레시피 경로가 맡는다
+# 2026-12-07 사용자: '과메기가 뭐야'·'과메기 무슨 맛으로 먹어?'·'과메기 설명해 줘' — 그 식품 소개 (저장본에 sections 가 있으면 저장본으로)
+ABOUT_RE = re.compile(r"[가-힣A-Za-z]{2,}\s*(?:이|가|은|는|란)\s*(?:뭐(?:야|예요|에요|지|임|니|냐)|무엇(?:인가|이야|이에요|인지))|"
+                      r"무슨\s*맛|어떤\s*(?:맛|음식|생선)|설명(?:해|좀|을)|유래|어원|이름\s*뜻|에\s*대해(?:서)?\s*(?:알려|설명)")
+# 상품·주문·서비스 이야기와 가리킴 말('이거 뭐야')은 식품 소개가 아니다
+NOT_ABOUT_RE = re.compile(r"^(?:이|그|저)(?:거|게|건|것)|상품|제품|배송|주문|결제|가격|링크|쿠폰|사이트|서비스|추천|앱|화면|계정|리뷰")
 RECIPE_WORDS_RE = re.compile(r"레시피|요리\s*방법|요리법|조리법|조리\s*방법|만드는\s*(?:법|방법)|어떻게\s*만들|끓이는\s*법|볶는\s*법")
 
 PROMPT = """너는 식품 상담원이다. 고객 질문에 일반적인 식품 지식으로 짧게 답한다. JSON 하나만 출력한다.
@@ -53,7 +61,13 @@ LABEL = "식품 상태와 판매처 안내를 함께 확인해 주세요."  # 20
 
 def is_food_question(text: str) -> bool:
     t = text or ""
-    return bool(FOOD_Q_RE.search(t) or SEASON_RE.search(t) or VARIETY_RE.search(t)) and not RECIPE_WORDS_RE.search(t)
+    return bool(FOOD_Q_RE.search(t) or SEASON_RE.search(t) or VARIETY_RE.search(t) or asks_about(t)) \
+        and not RECIPE_WORDS_RE.search(t)
+
+
+def asks_about(text: str) -> bool:
+    t = (text or "").strip()
+    return bool(ABOUT_RE.search(t)) and not NOT_ABOUT_RE.search(t)
 
 
 def asks_season(text: str) -> bool:

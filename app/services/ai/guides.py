@@ -101,8 +101,22 @@ def sectioned(g: dict) -> bool:
     return bool(g.get("varieties") or g.get("online"))
 
 
-def render_md(name: str, g: dict, *, storage: bool = False) -> tuple[str, list[dict]]:
-    """(본문 markdown, 출처 목록). 칸이 나뉜 식품은 제목 있는 네 칸, 아니면 예전처럼 줄 목록."""
+def render_md(name: str, g: dict, *, storage: bool = False, about: bool = False) -> tuple[str, list[dict]]:
+    """(본문 markdown, 출처 목록). 칸이 나뉜 식품은 제목 있는 네 칸, 아니면 예전처럼 줄 목록.
+    2026-12-07: 소개 질문(about)이고 'sections'(제목 + 줄 목록 여러 칸)가 있으면 그 칸들 그대로 — 고르는 법만 물으면 tips 만."""
+    if about and g.get("sections"):
+        all_srcs = data().get("sources") or {}
+        used: list[str] = []
+        parts: list[str] = []
+        for sec in g["sections"]:
+            rows = []
+            for it in sec.get("items") or []:
+                rows.append(f"- **{it['name']}**: {it['text']}" if it.get("name") else f"- {it['text']}")
+                for k in _srcs(it):
+                    if k not in used:
+                        used.append(k)
+            parts.append(f"**{sec['heading']}**\n" + "\n".join(rows))
+        return "\n\n".join(parts), [all_srcs[k] for k in used if k in all_srcs]
     if not sectioned(g):
         lines, srcs = render(name, g, storage=storage)
         return "\n".join(f"- {x}" for x in lines), srcs
@@ -137,7 +151,8 @@ def render_md(name: str, g: dict, *, storage: bool = False) -> tuple[str, list[d
 def source_note(g: dict, srcs: list[dict]) -> str:
     head = g.get("source_note") or "공공기관 안내를 정리했어요"
     tail = f" · {g['online_note']}" if g.get("online") and g.get("online_note") else ""
-    return (head + " · 출처: " + " · ".join(f"[{x['name']}]({x['url']})" for x in srcs) + tail
+    # 2026-12-07: 주소가 없는 출처(사용자가 PDF로 준 글 등)는 이름만
+    return (head + " · 출처: " + " · ".join(f"[{x['name']}]({x['url']})" if x.get("url") else x["name"] for x in srcs) + tail
             + " — 실제 상품 상태는 판매처 사진·설명으로 함께 확인해 주세요.")
 
 
