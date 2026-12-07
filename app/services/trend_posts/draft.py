@@ -91,34 +91,95 @@ def products_from_result(result: dict | None, now: datetime | None = None, keywo
             else None,
             image_url=prod.get("image_url") if policy.coupang_image(prod.get("image_url")) else None,
             facts=frame.product_facts(prod.get("title") or "", offer.get("rocket"))))
-        metrics.append({"per100": offer.get("per100g_krw"), "weight": prod.get("weight_g"), "title": prod.get("title") or ""})
-        if len(out) >= limit:
+        if len(out) > limit * 2:
+            out.pop()
             break
-    for i, note in enumerate(compare_notes(metrics)):
+        metrics.append({"per100": offer.get("per100g_krw"), "weight": prod.get("weight_g"), "title": prod.get("title") or ""})
+    # 2026-12-07 사용자(해각포): 순살(깐 것)과 껍질째, 형태가 나뉘면 형태마다 대표를 앞에 두고 왜 그렇게 골랐는지 밝힌다
+    order = form_first([form_of(m["title"]) for m in metrics])
+    out, metrics = [out[i] for i in order][:limit], [metrics[i] for i in order][:limit]
+    forms = [form_of(m["title"]) for m in metrics]
+    kinds = list(dict.fromkeys(f for f in forms if f))
+    for i, f in enumerate(forms):
+        if f and len(kinds) >= 2:
+            first = forms.index(f) == i
+            out[i].facts = list(out[i].facts) + [
+                f"손질 형태: {FORM_TEXT[f]}" + (f" — 손질 형태({'·'.join(FORM_SHORT[k] for k in kinds)})가 달라 형태마다 골랐어요"
+                                              if first else "")]
+        if m := _COUNT_NOTE.search(metrics[i]["title"]):
+            out[i].facts = list(out[i].facts) + [
+                f"수량 표기: '{m.group(0).strip()}' — 무엇을 세는 말인지(원물 마릿수·살 조각 수)는 판매자 확인이 필요해요"]
+    for i, note in enumerate(compare_notes(metrics, forms)):
         if note:
             out[i].facts = list(out[i].facts) + [f"다른 점: {note}"]
     return out
+
+
+# 껍질이 있는 수산물·건어물 — 상품명 표기로 '깐 것·순살' / '껍질째' 를 나눈다.
+# 2026-12-07 GPT 검토: 표기가 없으면 껍질째가 아니라 '손질 상태 미확인' ('말린 홍게다리'만으로 껍질 포함 여부를 정하지 않음).
+_PEELED = re.compile(r"깐\s*거|깐\s*것|깐\s*살|순살|탈각|살만|발라\s*낸|다리\s*살|게살")
+_SHELL = re.compile(r"껍질\s*째|껍데기\s*째|껍질\s*포함|통\s*다리|통째")
+_SHELLFISH = re.compile(r"게\s*다리|해각포|홍게|대게|꽃게|킹크랩|새우|랍스터|가재")
+FORM_TEXT = {"peeled": "상품명에 깐 것·순살 표기",
+             "shell": "상품명에 껍질째·통다리 표기 (껍질 무게가 중량에 들어가요)",
+             "unknown": "손질 상태 미확인 (상품명에 깐 것·껍질째 표기 없음 — 상세 사진·옵션 확인)"}
+FORM_SHORT = {"peeled": "깐 것", "shell": "껍질째", "unknown": "미확인"}
+# '원물 30~45미내외' — 무엇을 세는 말인지(원물 마릿수·살 조각 수) 판매자 확인 전에는 해석하지 않는다
+_COUNT_NOTE = re.compile(r"(?:원물\s*)?\d+\s*[~\-]\s*\d+\s*미\s*(?:내외)?|\d+\s*미\s*내외")
+
+
+def form_of(title: str) -> str | None:
+    t = title or ""
+    if _PEELED.search(t):
+        return "peeled"
+    if _SHELL.search(t):
+        return "shell"
+    if _SHELLFISH.search(t):
+        return "unknown"
+    return None
+
+
+def form_first(forms: list[str | None]) -> list[int]:
+    """형태가 둘 이상이면 형태마다 첫 상품을 앞으로 (나머지는 원래 순서)."""
+    kinds = list(dict.fromkeys(f for f in forms if f))
+    if len(kinds) < 2:
+        return list(range(len(forms)))
+    heads = [forms.index(k) for k in kinds]
+    return heads + [i for i in range(len(forms)) if i not in heads]
 
 
 _ORIGIN = re.compile(r"(국내산|국산|중국산|러시아산|미국산|캐나다산|노르웨이산|칠레산|베트남산|태국산|인도네시아산|페루산|"
                      r"호주산|뉴질랜드산|일본산|스페인산|수입)")
 
 
-def compare_notes(rows: list[dict]) -> list[str | None]:
+def compare_notes(rows: list[dict], forms: list[str | None] | None = None) -> list[str | None]:
     """2026-12-07 사용자: 왜 앞 상품보다 뒤인지 — '1번보다 100g당 …원 비싸요' · '양이 적어요' · '국내산이 아니에요'.
     상품명 표기·검색 결과 값만 쓴다 (확인 안 된 것은 말하지 않음). 1번은 기준이라 비워 둔다."""
     notes: list[str | None] = [None] * len(rows)
     if len(rows) < 2:
         return notes
-    first = rows[0]
     weights = sorted(r["weight"] for r in rows if r.get("weight"))
     mid = weights[len(weights) // 2] if weights else None
     domestic_any = any(_origin(r["title"]) == "국내산" for r in rows)
+    forms = forms or [None] * len(rows)
     for i, r in enumerate(rows[1:], start=1):
         bits = []
-        if r.get("per100") and first.get("per100") and r["per100"] > first["per100"] * 1.1:
-            bits.append(f"1번보다 100g당 {r['per100'] - first['per100']:,}원 비싸요")
-        elif not r.get("per100") and first.get("per100"):
+        # 형태가 다르면(살만 vs 껍질째) 그 형태의 첫 상품과 견준다 — 껍질 무게 때문에 100g당 값을 그대로 견줄 수 없다
+        same_kind = forms[0] == forms[i] and forms[i] != "unknown"
+        base_i = 0 if not forms[i] or same_kind else (forms.index(forms[i]) if forms[i] != "unknown" else i)
+        if base_i == i:
+            if r.get("per100") and rows[0].get("per100"):
+                bits.append("1번과 손질 형태가 다르거나 확인되지 않아 100g당 값을 그대로 견주지 않았어요 (손질 형태가 같은 상품끼리 견줘요)")
+            o = _origin(r["title"])
+            if domestic_any and o and o != "국내산":
+                bits.append(f"국내산이 아니에요 ({o} 표기)")
+            notes[i] = " · ".join(bits) or None
+            continue
+        base = rows[base_i]
+        n = base_i + 1
+        if r.get("per100") and base.get("per100") and r["per100"] > base["per100"] * 1.1:
+            bits.append(f"{n}번보다 100g당 {r['per100'] - base['per100']:,}원 비싸요")
+        elif not r.get("per100") and base.get("per100"):
             bits.append("상품명에 중량이 없어 100g당 값을 견주지 못했어요")
         if r.get("weight") and mid and r["weight"] < mid * 0.5:
             bits.append(f"양이 적은 편이에요 ({int(r['weight']):,}g)")
