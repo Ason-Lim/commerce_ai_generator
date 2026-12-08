@@ -38,7 +38,10 @@ def test_same_name_options_are_merged_but_recorded():
                                     _cp("해표 압착 올리브유", 6900, 3), _cp("페페브루노 포마스 올리브오일", 10900, 4)])
     assert [g["product_name"] for g in got] == ["해표 압착 올리브유", "페페브루노 포마스 올리브오일"]
     assert got[0]["price"] == 6900
-    assert got[0]["same_name_options"] == {"count": 3, "price_min": 6900, "price_max": 9860}
+    opts = got[0]["same_name_options"]          # 2026-12-08: 같은 상품 페이지(pageKey=100) 항목을 하나씩 남긴다
+    assert {k: opts[k] for k in ("count", "price_min", "price_max", "basis")} == {
+        "count": 3, "price_min": 6900, "price_max": 9860, "basis": "page"}
+    assert [r["price"] for r in opts["items"]] == [6900, 7950, 9860] and all("itemId=" in r["url"] for r in opts["items"])
     assert "same_name_options" not in got[1]
 
 
@@ -51,8 +54,8 @@ def test_option_note_reaches_the_chat_card(sqlite_db):
     merged = deduplicate_market_items([_cp("해표 압착 올리브유", 9860, 1), _cp("해표 압착 올리브유", 6900, 3)])
     svc = ChatService(sqlite_db, shopping=FakeShopping(items=merged), recipe_chat=RecipeChat(statement_factory=str))
     card = items_of(svc.handle(None, message="올리브유"))[0]
-    assert card["weight_note"] == {"kind": "options", "label": "용량·수량 옵션이 있어요",
-                                   "detail": "같은 이름 상품 2개 · 6,900~9,860원"}
+    assert card["weight_note"] == {"kind": "options", "label": "판매 항목이 여러 개예요",     # 2026-12-08 문구
+                                   "detail": "같은 상품 페이지에서 확인된 판매 항목 2개 · 6,900~9,860원 — 항목별 구성은 판매처에서 확인해 주세요"}
     assert "same_name_options" not in card and "category" not in card     # 화면에는 weight_note 로만
 
 

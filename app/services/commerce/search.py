@@ -402,14 +402,14 @@ def size_variants(query: str, cards: list[dict] | None = None) -> list[str]:
 
 
 def options_line(card: dict) -> dict | None:
-    """같은 이름으로 합친 옵션을 근거 줄로 — 카드 표시(weight_note)보다 잘 보이게 (2026-11-22 사용자: 묶음 유지·표시 개선)."""
+    """같은 상품 페이지로 묶은 항목을 근거 줄로 — 카드 표시(weight_note)보다 잘 보이게 (2026-11-22 사용자: 묶음 유지·표시 개선).
+    2026-12-08: '같은 이름 옵션' → '같은 상품 페이지의 판매 항목' (옵션 관계·판매자는 확인하지 않았다)."""
+    from app.services.chat import explain
+
     opts = card.get("same_name_options")
     if not isinstance(opts, dict) or (opts.get("count") or 0) < 2:
         return None
-    lo, hi = opts.get("price_min"), opts.get("price_max")
-    span = f" ({lo:,}~{hi:,}원)" if lo and hi and lo != hi else ""
-    return {"text": f"같은 이름 옵션 {opts['count']}개{span}를 한 장으로 묶었어요 — 보이는 가격은 그중 하나예요. "
-                    "용량·수량은 판매처에서 골라 주세요", "basis": "mall"}
+    return {"text": f"{explain.page_options_text(opts)} — 보이는 가격은 그중 한 항목이에요", "basis": "mall"}
 
 
 # 2026-12-03 '파라타생지' → '소금빵생지'를 더 찾아 붙였다. 끝말이 상태·형태를 말하는 말(생지·반죽·세트…)이면
@@ -745,6 +745,10 @@ def _evidence(card: dict, item: dict | None) -> list[Evidence]:
         ev.append(Evidence(field="weight_g", value=None, unit="g", method="title_parse", status="conflict",
                            source="원물(손질 전) 무게와 손질 후 받는 양 표기 (받는 양이 약 — 100g당 계산 안 함)",
                            raw_text=", ".join(card.get("weight_found") or []) or None))
+    elif src == "page_options_unclear":
+        # 2026-12-08: 같은 상품 페이지에 같은 상품명·다른 가격 항목 — 상품명의 중량이 어느 가격의 것인지 모른다
+        ev.append(Evidence(field="weight_g", value=None, unit="g", method="title_parse", status="conflict",
+                           source="같은 상품명으로 가격이 다른 항목이 있어 상품명 중량이 이 가격의 것인지 모름 (100g당 계산 안 함)"))
     elif src == "title_ambiguous":
         # p32: 상품명에 서로 다른 중량이 여러 개(옵션 목록) → 어느 옵션 가격인지 몰라 중량을 쓰지 않는다
         found = card.get("weight_found") or []

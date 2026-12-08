@@ -54,7 +54,7 @@ def normalize_coupang_product(item: dict, keyword: str = "") -> dict:
         "product_url": item.get("productUrl", ""),
         "image_url": item.get("productImage", ""),
         "mall_name": "쿠팡",
-        "seller_name": "쿠팡",
+        "seller_name": None,   # 2026-12-08: 쿠팡은 플랫폼(mall_name) — 실제 판매자는 검색 API로 확인할 수 없어 비워 둔다
         "platform": "coupang",
         "source": "coupang_partners",
         "keyword": keyword,

@@ -317,18 +317,47 @@ def weight_note(title: str) -> dict | None:
     return None
 
 
+def page_options_text(opts: dict) -> str:
+    """같은 상품 페이지로 묶은 항목 안내 (2026-12-08 '같은 이름 상품 묶기' 검토).
+    같은 페이지라는 것만 확인했다 — 옵션 관계·판매자는 단정하지 않는다. 상품명 끝 꼬리(', 340g, 2개')가 있는 항목만
+    구성을 원문 그대로 가격과 짝지어 보이고 (계산하지 않음), 없으면 가격 범위만 보인다."""
+    n = opts.get("count") or 0
+    lo, hi = opts.get("price_min"), opts.get("price_max")
+    span = f"{lo:,}~{hi:,}원" if lo and hi and lo != hi else (f"{lo:,}원" if lo else "")
+    rows = [r for r in (opts.get("items") or []) if isinstance(r, dict)]
+    labeled = [r for r in rows if r.get("option") and r.get("price")]
+    if not labeled:
+        return (f"같은 상품 페이지에서 확인된 판매 항목 {n}개" + (f" · {span}" if span else "")
+                + " — 항목별 구성은 판매처에서 확인해 주세요")
+    shown = " · ".join(f"{r['option']} {r['price']:,}원" for r in labeled[:4])
+    if len(labeled) > 4:
+        shown += f" 외 {len(labeled) - 4}개"
+    rest = [r for r in rows if r not in labeled]
+    if rest:
+        prices = [r["price"] for r in rest if r.get("price")]
+        rspan = (f" ({min(prices):,}~{max(prices):,}원)" if len(set(prices)) > 1
+                 else f" ({prices[0]:,}원)" if prices else "")
+        shown += f" · 구성 표기 없는 항목 {len(rest)}개{rspan}"
+    return f"같은 상품 페이지의 판매 항목 {n}개: {shown} (상품명 표기 그대로)"
+
+
+def page_options_unclear(card: dict) -> bool:
+    """같은 상품명으로 가격이 다른 항목이 묶였고 대표 항목에 구성 꼬리가 없다 → 상품명의 중량·개수가
+    대표 가격의 것인지 알 수 없다 (예: 같은 제목 '…파라타 400g' 8,880원·12,880원)."""
+    opts = card.get("same_name_options")
+    return (isinstance(opts, dict) and opts.get("basis") == "page" and not opts.get("rep_option")
+            and (opts.get("price_min") or 0) != (opts.get("price_max") or 0))
+
+
 def card_weight_note(card: dict) -> dict | None:
     """weight_note + (2026-11-21) 같은 상품명으로 합친 용량·수량 옵션 — '해표 압착 올리브유' 250ml·500ml·900ml 가
-    상품명에 용량 없이 같은 이름으로 와서 하나로 합쳐졌다. 고른 가격이 어느 옵션인지 상품명으로는 알 수 없음을 알린다."""
-    note = weight_note(card.get("title") or "")
+    상품명에 용량 없이 같은 이름으로 와서 하나로 합쳐졌다. 고른 가격이 어느 옵션인지 상품명으로는 알 수 없음을 알린다.
+    2026-12-08: 묶음 근거는 같은 상품 페이지 — '같은 이름 상품'이 아니라 '같은 상품 페이지의 판매 항목'으로 알린다."""
     opts = card.get("same_name_options")
+    note = None if page_options_unclear(card) else weight_note(card.get("title") or "")
     if note or not isinstance(opts, dict) or (opts.get("count") or 0) < 2:
         return note
-    lo, hi = opts.get("price_min"), opts.get("price_max")
-    detail = f"같은 이름 상품 {opts['count']}개"
-    if lo and hi and lo != hi:
-        detail += f" · {lo:,}~{hi:,}원"
-    return {"kind": "options", "label": "용량·수량 옵션이 있어요", "detail": detail}
+    return {"kind": "options", "label": "판매 항목이 여러 개예요", "detail": page_options_text(opts)}
 
 
 # 2026-11-11: 냉동 상품 — 생과·생물과 쓰임새가 달라 같은 기준(100g당·가성비)으로 견주지 않는다.
@@ -542,6 +571,12 @@ def enrich(card: dict, item: dict) -> dict:
 def _blocked(card: dict) -> dict:
     """p45: 가격 비교 금지 카드(UCP 판매자 단위가격 등)는 상품명으로 중량·100g당·개당을 다시 채우지 않는다.
     p47: 상품명 개수(unit_count)도 비운다 — 공통 모델 근거에서 '상품명 표기 기준 비교 허용'으로 나가지 않게."""
+    if page_options_unclear(card):
+        # 2026-12-08: 같은 제목·다른 가격 항목 묶음 — 상품명의 중량을 대표 가격과 짝지으면 100g당이 틀린다
+        card.update(weight_g=None, per100g=None, per_unit=None, weight_source="page_options_unclear",
+                    weight_formula=None, weight_found=None, unit_count=None)
+        for k in VOLUME_KEYS:
+            card.pop(k, None)
     if card.get("price_compare_blocked"):
         card.update(weight_g=None, per100g=None, per_unit=None, weight_source=None, weight_formula=None,
                     weight_found=None, unit_count=None, weight_note=None)

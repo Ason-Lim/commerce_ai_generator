@@ -98,7 +98,7 @@ def test_size_variants_and_option_line(sqlite_db):
     assert size_variants("부라타 치즈", [{"weight_g": 100}, {"weight_g": 125}]) == ["부라타 치즈 200g", "부라타 치즈 500g"]
     assert size_variants("사과 2kg") == [] and size_variants("딸기") == []
     line = options_line({"same_name_options": {"count": 7, "price_min": 6900, "price_max": 29580}})
-    assert "같은 이름 옵션 7개 (6,900~29,580원)" in line["text"] and line["basis"] == "mall"
+    assert "같은 상품 페이지에서 확인된 판매 항목 7개 · 6,900~29,580원" in line["text"] and line["basis"] == "mall"   # 2026-12-08
 
 
 def test_coupang_search_cache(monkeypatch):
