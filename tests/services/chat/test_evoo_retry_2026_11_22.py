@@ -89,7 +89,7 @@ def test_chat_retries_when_coupang_returns_nothing(sqlite_db):
     assert BASE[2]["product_name"] in got and BASE[3]["product_name"] in got
     assert not any("포마스" in t for t in got) and "해표 압착 올리브유" not in got
     text = md(res)
-    assert "'올리브유'로 다시 찾았어요" in text and "엑스트라버진 표기가 있는 상품 2개" in text
+    assert "'올리브유'로도 찾았어요" in text and "엑스트라버진 표기가 있는 상품 2개" in text
     assert "찾지 못했어요" not in text
 
 
@@ -134,7 +134,7 @@ def test_unrelated_results_also_trigger_retry(sqlite_db):
     assert shop.calls == ["엑스트라버진 올리브유", "엑스트라버진 올리브유 500ml", "엑스트라버진 올리브유 1L", "올리브유"]
     got = titles(res)
     assert BASE[2]["product_name"] in got and not any("건전지" in t or "아쿠아리움" in t for t in got)
-    assert "'올리브유'로 다시 찾았어요" in md(res)
+    assert "'올리브유'로도 찾았어요" in md(res)
 
 
 def test_coupang_search_link_block_when_nothing_usable(sqlite_db, tmp_path, monkeypatch):

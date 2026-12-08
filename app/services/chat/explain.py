@@ -1006,6 +1006,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             pool = [c for c in pool if c["key"] not in attr_keys]
         else:
             attr_keys = {}
+    # 2026-12-08 GPT 검토: '후보 4개 중 2개' 와 '후보 3개 중 최저'가 어긋나 보였다 — 조건으로 좁힌 범위를 밝힌다
+    scope = f"'{'·'.join(attrs)}' 표기가 있는 " if attr_keys else ""
     n = len(pool)
     picks: list[dict] = []
 
@@ -1055,7 +1057,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             h = house_w[0]
             take(h, "house", f"가정용 양({_wtext(_house_limits(ask, h.get('title'))[0])} 이하) 후보예요 "
                              f"({_wtext(h['weight_g'])}, {U}당 {won(wper(h['per100g'], kg))})", "calc")
-        value = take(best, "value", f"후보 {len(weighed)}개 중 {U}당 가장 저렴해요 "
+        value = take(best, "value", f"{scope}후보 {len(weighed)}개 중 {U}당 가장 저렴해요 "
                                     f"({_amount_basis(best)}{won(wper(best['per100g'], kg))}/{U})",
                      "calc")
     elif len(house_v) >= 2 and len(house_v) < len(volumed):
@@ -1071,7 +1073,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         value = take(best, "value", f"후보 {len(counted)}개 중 개당 가격이 가장 낮아요 (개당 {won(best['per_unit'])})", "calc")
     elif pool:
         best = min(pool, key=_basis)
-        value = take(best, "lowest", (f"후보 {n}개 중 표시 상품가가 가장 낮아요" + (" — 중량·구성은 상품명에 없어 판매처에서 확인해 주세요"
+        value = take(best, "lowest", (f"{scope}후보 {n}개 중 표시 상품가가 가장 낮아요" + (" — 중량·구성은 상품명에 없어 판매처에서 확인해 주세요"
                                                                          if not (best.get("weight_g") or best.get("volume_ml")) else ""))
                      if n > 1 else "조건에 맞는 후보가 이 상품 하나예요", "calc")
 

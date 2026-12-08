@@ -624,6 +624,15 @@ def grade_filter(query: str, cards: list[dict]) -> tuple[list[dict], dict | None
                     "dropped": dropped + len(others) - len(unknown)}
 
 
+def _ro(word: str) -> str:
+    """받침에 맞는 '로/으로' ('포켓빵으로' · '사과로' · '귤로')."""
+    ch = (word or " ").strip()[-1:] or " "
+    if not ("가" <= ch <= "힣"):
+        return "로"
+    jong = (ord(ch) - 0xAC00) % 28
+    return "로" if jong in (0, 8) else "으로"
+
+
 def search_note(query: str, searched_as: str | None, grade: dict | None) -> str | None:
     """다시 찾았거나 등급으로 거른 경우 고객에게 한 줄."""
     from app.services.commerce import coupang_gaps
@@ -639,7 +648,8 @@ def search_note(query: str, searched_as: str | None, grade: dict | None) -> str 
         parts.append(f"쿠팡에서 '{pair[0]}'로는 상품이 나오지 않아 비슷한 말 **'{pair[1]}'**(으)로 보고 찾았어요 "
                      "— 찾으시던 상품이 맞는지 확인해 주세요")
     elif searched_as:
-        parts.append(f"쿠팡이 '{query}'로는 맞는 상품을 주지 않아 '{searched_as}'로 다시 찾았어요")
+        # 2026-12-08 GPT 검토: '쿠팡이 맞는 상품을 주지 않아'는 탓하는 말 — 확보하지 못한 사실만, 조사도 받침에 맞게
+        parts.append(f"'{query}' 검색에서 맞는 후보를 확보하지 못해 '{searched_as}'{_ro(searched_as)}도 찾았어요")
     if grade and grade["stated"]:
         parts.append(f"상품명에 엑스트라버진 표기가 있는 상품 {grade['stated']}개만 견줬어요")
     elif grade:

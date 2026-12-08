@@ -384,6 +384,13 @@ class ChatService:
             # 2026-12-08 GPT 검토: '그래도 상품 하나 추천해 주세요' — 보여 준 상품 중 하나 (새 검색 '그래' 아님)
             if ref_intent.pick_one(text) and state.get("last_items") and state.get("mode") == "shopping":
                 return self._pick_one_turn(sid, text, state, revision, persist)
+            # 2026-12-08 GPT 검토: '가장 인기있는 통밀 주머니빵을 소개해줘' — 같은 목록(가격 기준)을 다시 보여 줬다.
+            #   인기 정보는 없다고 먼저 밝히고, 앞 후보 하나를 근거와 함께 소개한다 (새 검색 없음)
+            from app.services.chat import popular as popular_mod
+
+            if (state.get("last_items") and state.get("mode") == "shopping" and (state.get("seen") or [])
+                    and popular_mod.follows_shown(text, _label((state.get("seen") or [{}])[-1].get("query") or ""))):
+                return self._pick_one_turn(sid, text, state, revision, persist, popular=True)
             # 2026-12-07 (GPT 검토 점검 질문): '아까 예산 그대로, 살치살로 바꿔줘' — 앞서 말한 예산을 붙여 새 품목으로 찾는다
             if (keep := _KEEP_BUDGET.search(text)) and (prev_budget := _last_budget(state)):
                 rest = (text[:keep.start()] + text[keep.end():]).strip(" ,.")
@@ -1218,7 +1225,7 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "product_ref", blocks)
 
-    def _pick_one_turn(self, sid, text, state, revision, persist):
+    def _pick_one_turn(self, sid, text, state, revision, persist, popular: bool = False):
         """보여 준 상품 중 하나만 — 1번(카드에 적은 기준으로 고른 첫 상품)을 그 기준과 함께. 맛을 물은 뒤라면 맛이 확인된
         상품은 아니라고 밝히고, 단맛을 우선할 때 확인할 당도 표기 상품 번호를 덧붙인다 (2026-12-08). 새 검색 없음."""
         from app.services.chat import ref_intent
@@ -1229,10 +1236,18 @@ class ChatService:
         card = found[1] if found else {}
         why = next((w.get("text") for w in card.get("why") or [] if w.get("text")), None)
         label = card.get("role_label")
-        lines = [f"하나만 고르면 **{ref_intent.circled(1)} {it['title']}** 상품을 추천드려요"
-                 + (f" — {label} 상품이에요" if label else "") + "."]
-        if why:
-            lines.append(f"고른 이유: {why}.")
+        if popular:
+            from app.services.chat import popular as popular_mod
+
+            lines = [popular_mod.LIMIT, f"대신 앞서 찾은 후보 중 하나를 소개하면 **{ref_intent.circled(1)} {it['title']}**이에요."]
+            if why:
+                lines.append(f"고른 이유: {why}.")
+            lines.append("인기 1위라는 뜻은 아니에요.")
+        else:
+            lines = [f"하나만 고르면 **{ref_intent.circled(1)} {it['title']}** 상품을 추천드려요"
+                     + (f" — {label} 상품이에요" if label else "") + "."]
+            if why:
+                lines.append(f"고른 이유: {why}.")
         tasted = state.get("last_ask_kind") in ("taste", "sweet") and (state.get("turns") or [{}])[-1].get("stage") == "card_question"
         if tasted:
             sweet = [ref_intent.circled(i) for i, x in enumerate(items[:20], start=1)
@@ -1244,6 +1259,8 @@ class ChatService:
         if found:
             blocks.append(B.product_list([dict(_public(card, go=f"/go/{sid}/k/{it['key']}"), no=1)]))
         blocks.append(B.notice(CHECK_AT_MALL))
+        if popular and (seen := (state.get("seen") or [])):
+            blocks.append(B.chips([f"{_label(seen[-1].get('query') or '')} 상품 다시 보기"]))
         state = _log_turn(dict(state, pending=None), text, "product_pick_one")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "product_pick_one", blocks)
@@ -2060,6 +2077,10 @@ class ChatService:
                 blocks.append(B.notice(got["fresh_miss"] + "."))
             if got.get("search_note"):
                 blocks.append(B.notice(got["search_note"] + "."))
+            from app.services.chat import popular as popular_mod
+
+            if popular_mod.asks_popular(text):      # 2026-12-08: 인기 순이 아님을 먼저 밝힌다
+                blocks.append(B.notice(popular_mod.SEARCH_NOTE + "."))
             if guide:   # 2026-11-30: 고르는 법 ↔ 후보 연결 (후보의 품종 구성·중량 표기·다른 품종 칩) — 상품 카드 바로 앞
                 from app.services.ai import guides as _guides
 
@@ -2753,7 +2774,7 @@ def _shown_link(state: dict, food: str) -> str | None:
     if not cards:
         return None
     attrs = _ex.required_attrs(food)
-    head = f"앞에서 보여 드린 상품 {len(cards)}개는 **{_label(food)}**(으)로 찾은 상품이에요."
+    head = f"앞에서 보여 드린 상품 {len(cards)}개는 '{_label(food)}' 검색 결과예요."
     if not attrs:
         return head + " 상품마다 원재료·모양·구성이 달라요. 상세페이지에서 확인해 주세요."
     circ = lambda c, i: chr(0x2460 + (c.get("rank") or i) - 1) if (c.get("rank") or i) <= 20 else str(c.get("rank") or i)  # noqa: E731
@@ -2878,6 +2899,9 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
         # 한 줄과 같은 말을 펼친 곳에서 되풀이하지 않는다 — 가격 기준(상품가·배송비)만 남긴다
         rest = re.sub(r"^포장 크기가 달라 .*?견줬어요 \(배송비가 확인되지 않은 상품은 배송비 별도\)\.",
                       "단가는 상품가 기준이에요 (배송비가 확인되지 않은 상품은 배송비 별도).", rest, count=1)
+    elif word := next((c["attr_miss"] for c in picked.get("others") or [] if c.get("attr_miss")), None):
+        # 2026-12-08 GPT 검토: '후보 4개 중 2개'·'후보 3개 중 최저'가 어긋나 보였다 — 조건으로 좁힌 범위부터
+        short = f"'{query}' 전체 {found}개 중 상품명에 '{word}' 표기가 있는 {len(cards)}개를 우선 검토해 {n_picks}개를 골랐어요."
     else:
         short = base
     return short, rest

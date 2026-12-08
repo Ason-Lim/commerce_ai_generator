@@ -127,3 +127,39 @@ def test_page_items_reason_is_split_and_said_once():
     # 2026-12-08 16:35 GPT 검토: 더 짧게 — 가격 범위는 괄호, 중량 옵션이라고 부르지 않음
     assert "판매 항목 2개가 있지만 (가격 12,510~24,740원) 항목별 중량을 확인하지 못해 단가 비교에서 뺐어요" in text
     assert "중량 옵션(" not in text
+
+
+# ── 16:43 GPT 검토: '가장 인기있는 통밀 주머니빵을 소개해줘' ─────────────────────────────
+
+
+def test_popular_followup_says_unknown_and_introduces_one(sqlite_db):
+    shop = FakeShopping(items=_items(POCKET))
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
+    first = svc.handle(None, message="통밀주머니빵 추천해줘")
+    n_calls = len(getattr(shop, "calls", []) or [])
+    res = svc.handle(first["session_id"], message="가장 인기있는 통밀 주머니빵을 소개해줘")
+    text = _blocks_text(res)
+    assert "판매량이나 후기 수가 없어" in text and "인기 1위라는 뜻은 아니에요" in text
+    lists = _lists(res)
+    assert len(lists) == 1 and len(lists[0]["items"]) == 1                 # 하나만 소개
+    assert "통밀" in lists[0]["items"][0]["title"]
+    assert len(getattr(shop, "calls", []) or []) == n_calls                # 새 검색 없음
+    assert "상품 다시 보기" in str(res["blocks"])
+
+
+def test_popular_new_search_says_not_ranked_by_popularity(sqlite_db):
+    svc = ChatService(sqlite_db, shopping=FakeShopping(items=_items(POCKET)), recipe_chat=RecipeChat(statement_factory=str))
+    res = svc.handle(None, message="인기 많은 통밀 포켓빵 추천해줘")
+    assert "인기 순으로 고르지 못했어요" in _blocks_text(res)
+
+
+def test_scope_words_and_particles():
+    from app.services.commerce.search import _ro, search_note
+
+    assert _ro("통밀 포켓빵") == "으로" and _ro("사과") == "로" and _ro("귤") == "로"
+    note = search_note("통밀주머니빵", "통밀 포켓빵", None)
+    assert note == "'통밀주머니빵' 검색에서 맞는 후보를 확보하지 못해 '통밀 포켓빵'으로도 찾았어요"
+    cards = [explain.enrich({"key": str(i), "title": t, "price": p}, {}) for i, (t, p) in
+             enumerate([("통밀 포켓빵", 9000), ("100% 통밀 피타", 8000), ("피타브레드", 5000)])]
+    picked = explain.choose(cards, ask="통밀 포켓빵")
+    assert picked["picks"][0]["why"][0]["text"].startswith("'통밀' 표기가 있는 후보 2개 중")

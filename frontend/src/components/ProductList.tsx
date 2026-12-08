@@ -197,8 +197,13 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
               </span>
             )}
             {/* 2026-12-08 GPT 검토: 상품명 대괄호 문구(한정특가·최고17brix)는 서비스 보증처럼 보이지 않게 출처를 붙인다 */}
-            {tags.map((t) => <span key={t} className="tag bg-chip text-ink2" title="판매자가 상품명에 적은 문구예요 — 확인되지 않았어요">
-              <span className="text-ink3">판매자 표기 · </span>{t}</span>)}
+            {/* 2026-12-08 GPT 검토: [로켓프레시]·[로켓배송]은 쿠팡이 붙이는 표시 — 본문('쿠팡 표시')과 출처를 맞춘다 */}
+            {tags.map((t) => {
+              const mall = /로켓|쿠팡/.test(t);
+              return <span key={t} className="tag bg-chip text-ink2"
+                title={mall ? "쿠팡이 상품명에 붙인 표시예요 — 도착일은 판매처에서 확인해 주세요" : "판매자가 상품명에 적은 문구예요 — 확인되지 않았어요"}>
+                <span className="text-ink3">{mall ? "쿠팡 표시 · " : "판매자 표기 · "}</span>{t}</span>;
+            })}
             <WeightNoteTag note={c.weightNote} withDetail={!c.pageItems?.length} />
             <VarietyMixTag mix={c.varietyMix} />
             {!sponsored && <span className="ml-auto"><SaveButton c={c} /></span>}
