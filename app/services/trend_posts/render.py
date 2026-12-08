@@ -16,7 +16,7 @@ import re
 from urllib.parse import quote
 
 from app.services.trend_posts import frame, policy
-from app.services.trend_posts.model import KST, VALID_IMAGE, Post, PostProduct, main_products, parse_time
+from app.services.trend_posts.model import KST, VALID_IMAGE, Post, PostProduct, kind_products, main_products, parse_time
 
 CHECK_AT_MALL = "가격은 판매처에서 확인해 주세요"
 SITE = "AI 식품 추천"
@@ -228,6 +228,8 @@ def cover(post: Post) -> dict | None:
     from app.services.cs import blocked as cs_blocked
 
     for n, p in enumerate(post.products, start=1):
+        if p.pairing:      # 2026-12-08: 대표 사진은 본 상품만 (다른 종류·함께 볼 재료 사진으로 대신하지 않음)
+            continue
         if p.image_url and policy.coupang_image(p.image_url) and not cs_blocked.is_blocked({"url": p.url}):
             return {"src": p.image_url, "kind": "product",
                     "caption": f"쿠팡 상품 사진 · 아래 상품 목록 {n}번 (판매처 이미지)"}
@@ -474,7 +476,8 @@ def _template_sections(post: Post) -> list[tuple[str, list[str]]]:
     from app.services.trend_posts import templates
     try:
         return [(h, ls) for h, ls in templates.sections(post.template, post.topic, post.topic_kind or "general",
-                                                        [{"title": p.title, "rocket": p.rocket} for p in post.products],
+                                                        [{"title": p.title, "rocket": p.rocket}
+                                                         for p in kind_products(post.products)],
                                                         post.recipe, "site") if ls]
     except Exception:  # noqa: BLE001 — 절을 못 만들면 본문은 그대로
         return []
@@ -667,7 +670,21 @@ def _report_body(post: Post, now: datetime) -> list[str]:
             sections()
         if not labels:
             return
-        out.append("<h3>직접 만들거나 곁들일 때 — 함께 볼 재료</h3>")
+        from app.services.trend_posts.draft import ALT_KIND
+
+        alt = [x for x in labels if x.startswith(ALT_KIND)]
+        labels = [x for x in labels if not x.startswith(ALT_KIND)]
+        if labels:
+            out.append("<h3>직접 만들거나 곁들일 때 — 함께 볼 재료</h3>")
+        group(labels)
+        if alt:   # 2026-12-08 GPT 검토(머랭롤): 다른 종류는 접어서 — 그 종류를 찾는 분만 펼쳐 본다
+            n_alt = sum(1 for p in post.products if (p.pairing or "").startswith(ALT_KIND))
+            names = "·".join(x.split("—", 1)[-1].strip() for x in alt)
+            out.append(f"<details class=alt><summary><b>함께 검색된 다른 종류 — {e(names)} {n_alt}개 보기</b></summary>")
+            group(alt)
+            out.append("</details>")
+
+    def group(labels: list[str]) -> None:
         for label in labels:
             grp = [(n, p) for n, p in enumerate(post.products, start=1) if p.pairing == label]
             why = grp[0][1].pairing_why

@@ -16,7 +16,7 @@ from __future__ import annotations
 import os
 
 from app.services.trend_posts import frame
-from app.services.trend_posts.model import Post, PostProduct
+from app.services.trend_posts.model import Post, PostProduct, kind_products
 
 FORMAT = "report"
 RULES_VERSION = "report v1.1"
@@ -378,12 +378,13 @@ def apply_conclusion(post: Post, conclusion: str) -> Post:
     # 다른 점 있는 두 상품이 없음 등) choose 가 다음 후보로 내려간다 — 제목과 본문 절을 같은 틀로.
     keep = post.template if post.template in templates.NAMES and post.template not in templates.HOLD_NAMES else None
     ch = templates.choose(topic, status=status, recipe=post.recipe, channel="site", override=keep,
-                          products=[{"title": p.title, "rocket": p.rocket} for p in post.products])
+                          products=[{"title": p.title, "rocket": p.rocket} for p in kind_products(post.products)])
     tid = ch.id
     return post.model_copy(update={
         "conclusion": "buy", "title": title(topic, hold=False, has_events=has_events, template=tid, kind=kind,
-                                            recipe=post.recipe, post_type=post.post_type, products=post.products,
+                                            recipe=post.recipe, post_type=post.post_type,
+                                            products=kind_products(post.products),
                                             ratio=_ratio_of(post.summary_lines)), "topic_kind": kind,
         "template": tid, "question": None, "answer": [], "sections": _sections(ch.sections),
-        "criteria": look_for(topic, kind, post.products), "constraints": own_constraints(topic, kind),
+        "criteria": look_for(topic, kind, kind_products(post.products)), "constraints": own_constraints(topic, kind),
         "checklist": frame.checklist(topic, "site") if post.products else None})

@@ -37,6 +37,11 @@ class PostProduct(_M):
     pairing_why: Optional[str] = None
 
 
+def kind_products(products: list["PostProduct"]) -> list["PostProduct"]:
+    """2026-12-08: 키워드와 같은 종류의 상품 (함께 볼 재료는 남기고 '다른 종류 — …' 묶음만 뺌) — 글 틀·볼 기준·제목용."""
+    return [p for p in products if not (p.pairing or "").startswith("다른 종류")]
+
+
 def main_products(products: list["PostProduct"]) -> list["PostProduct"]:
     """본 상품만 (함께 볼 재료 빼고)."""
     return [p for p in products if not p.pairing]

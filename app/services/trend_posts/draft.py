@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from app.services.commerce.nonfood import is_non_food_item
 from app.services.trend_posts import frame, policy
 from app.services.trend_posts.model import (HistoryEntry, Post, PostProduct, PostRecipe, PostSection, PostSource,
-                                            now_iso, post_id)
+                                            kind_products, now_iso, post_id)
 
 MAX_PRODUCTS = 5   # 2026-12-07 사용자: 2개뿐이면 고를 정보가 적다 — 다른 후보까지 5개, 다른 점을 함께
 SOURCE_LABEL = {"naver_datalab": ("네이버 데이터랩 검색어 트렌드", "https://datalab.naver.com/"),
@@ -109,10 +109,44 @@ def products_from_result(result: dict | None, now: datetime | None = None, keywo
         if m := _COUNT_NOTE.search(metrics[i]["title"]):
             out[i].facts = list(out[i].facts) + [
                 f"수량 표기: '{m.group(0).strip()}' — 무엇을 세는 말인지(원물 마릿수·살 조각 수)는 판매자 확인이 필요해요"]
-    for i, note in enumerate(compare_notes(metrics, forms)):
+    # 2026-12-08: 다른 종류(머랭롤 글의 머랭쿠키)는 '다른 점'(가장 싸요·가장 커요) 비교에서 뺀다 — 본 상품끼리만
+    from app.services.chat import explain
+
+    fm = explain.asked_form(keyword or "")
+    same = [i for i, m in enumerate(metrics) if not (fm and explain.form_mismatch(m["title"], *fm))]
+    notes = compare_notes([metrics[i] for i in same], [forms[i] for i in same])
+    for i, note in zip(same, notes):
         if note:
             out[i].facts = list(out[i].facts) + [f"다른 점: {note}"]
-    return out
+    return kind_split(out, keyword)
+
+
+ALT_KIND = "다른 종류"     # pairing 이름 앞말 — '다른 종류 — 머랭쿠키'
+
+
+def kind_split(products: list[PostProduct], keyword: str | None) -> list[PostProduct]:
+    """2026-12-08 GPT 검토(머랭롤 리포트): '머랭롤' 글의 대표 사진·추천·비교가 머랭쿠키 중심이었다.
+    키워드가 재료+형태(머랭+롤)이고 상품명이 같은 재료의 다른 형태(머랭쿠키)면 본 상품에서 빼 '다른 종류' 묶음으로 —
+    같은 순위·단가 비교에 넣지 않고, 대표 사진·본문 사실에도 쓰지 않는다. 맞는 상품이 하나뿐이면 하나만 본 상품."""
+    from app.services.chat import explain
+
+    fm = explain.asked_form(keyword or "")
+    if not fm:
+        return products
+    mains, alts = [], []
+    for p in products:
+        if p.pairing:
+            mains.append(p)
+            continue
+        other = explain.form_mismatch(p.title, *fm)
+        if other:
+            alts.append(p.model_copy(update={
+                "pairing": f"{ALT_KIND} — {other}",
+                "pairing_why": f"'{keyword}'로 찾다 함께 나온 상품이에요. {keyword}{explain.wa(keyword)} 다른 종류라 위 후보와 "
+                               "같은 순위·단가로 견주지 않았어요 — 이 종류를 찾으시는 분만 참고하세요."}))
+        else:
+            mains.append(p)
+    return mains + alts
 
 
 # 껍질이 있는 수산물·건어물 — 상품명 표기로 '깐 것·순살' / '껍질째' 를 나눈다.
@@ -235,7 +269,7 @@ def apply_conclusion(post: Post, conclusion: str) -> Post:
             "question": ch.question, "answer": ch.answer, "criteria": ch.criteria,
             "constraints": [], "checklist": None,
             "sections": [PostSection(heading=h, items=lines) for h, lines in ch.sections]})
-    prods = [p for p in post.products]
+    prods = kind_products(post.products)       # 2026-12-08: 다른 종류(머랭롤 글의 머랭쿠키)는 글 틀·제목 근거에서 뺀다
     ch = templates.choose(post.topic, status=status, recipe=post.recipe, channel="site",
                           products=[{"title": p.title, "rocket": p.rocket} for p in prods])
     return post.model_copy(update={

@@ -152,7 +152,7 @@ class TrendPosts:
         # 2026-12-03 함께 볼 재료는 그 재료 검색어로 다시 찾아 같은 묶음으로 붙인다
         groups: dict[str, list] = {}
         for p in post.products:
-            if p.pairing:
+            if p.pairing and not p.pairing.startswith(draft.ALT_KIND):   # 다른 종류는 위 검색에서 다시 나눈다
                 groups.setdefault(p.pairing, []).append(p)
         for label, olds in groups.items():
             q = olds[0].keyword or label
