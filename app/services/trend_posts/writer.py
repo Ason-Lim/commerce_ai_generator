@@ -110,7 +110,7 @@ def facts(post: Post) -> dict:
     events = [re.sub(r"\s*\(출처: [^)]*\)\s*$", "", x) for x in post.data_events]
     out = {
         "주제": post.topic,
-        "글 유형": report.POST_TYPES.get(post.post_type or "", post.post_type or ""),
+        "글 유형": report.type_label(post.post_type, post.type_mode),
         "중심 질문 후보": HOLD_QUESTION if post.conclusion == "hold" else QUESTIONS.get(post.post_type or "", DEFAULT_QUESTION),
         "결론": "구매 보류 — 지금 새로 살 필요가 없을 수 있다는 글" if post.conclusion == "hold" else "상품 안내",
         "검색 관심 (숫자는 본문에 쓰지 말 것)": post.data_change,

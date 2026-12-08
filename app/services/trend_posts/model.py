@@ -140,6 +140,9 @@ class Post(_M):
     # 2026-12-03 구매 상황 유형(purchase.py: size·gift·scene)과 두 축 — post_type 은 글의 중심(구매 질문이 먼저),
     # trend_angle 은 트렌드 관점(cause·contrast·scope·change)으로 요약·데이터 절의 말투를 정한다. purpose = 구매 유형 본문 머리 절.
     trend_angle: Optional[str] = None
+    # 2026-12-08 사용자 결정: 유형은 그대로 두고 '전개 방식'을 붙인다 — 선택 도움형 · 구분 안내(distinguish) / 용도 선택(purpose)
+    #   / 고를 축(options). report.TYPE_MODES
+    type_mode: Optional[str] = None
     purpose: Optional[PostSection] = None
     search_series: list[list] = Field(default_factory=list)
     search_onset: Optional[str] = None

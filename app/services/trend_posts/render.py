@@ -486,24 +486,27 @@ def _template_sections(post: Post) -> list[tuple[str, list[str]]]:
 # 2026-12-01 글 유형별 본문 순서 (claude/trend_post_types_design_2026-12-01.md 4단계). 번호(①②③…)는 나온 순서대로.
 _ORDER = {
     "compare": ("sections", "products", "criteria", "data", "recipe"),     # 비교표·차이가 먼저, 변화는 뒤에 짧게
-    "choose": ("criteria", "products", "data", "recipe"),                  # 선택지 구분 → 상품 → 변화
+    "choose": ("brief", "criteria", "products", "data", "recipe"),         # 2026-12-08: 핵심 변화 → 선택지 구분 → 상품 → 데이터(접힘)
     "scope": ("data", "products", "criteria", "recipe"),                   # 확인된 것/안 된 것이 중심 — 짧게
     # 2026-12-03 구매 상황 유형 — 구매 질문에 답하는 절이 먼저, 트렌드(변화)는 뒤에 짧게
     "size": ("purpose", "products", "criteria", "data", "recipe"),
     "gift": ("purpose", "products", "criteria", "data", "recipe"),
     "scene": ("purpose", "recipe", "products", "criteria", "data"),
 }
-_DEFAULT_ORDER = ("data", "criteria", "products", "recipe")
+# 2026-12-08 사용자 결정(기본 순서): 어떤 음식인가(도입) → 무엇이 달라졌나(핵심 1~2줄) → 어떻게 고르나 → 살 만한 후보,
+#   자세한 데이터는 뒤에 접어 둔다. 신호 대조형·확인 범위형은 데이터가 글의 중심이라 데이터부터(펼친 채).
+_DEFAULT_ORDER = ("brief", "criteria", "products", "data", "recipe")
+_ORDER["contrast"] = ("data", "criteria", "products", "recipe")
 # 2026-12-03 관심 변화형인데 제목이 '고르는 법'(글 틀 01·03·05·14·26·32 제목: "처음 고를 때 정할 세 가지" 등)이면
 # 제목이 약속한 기준을 먼저 — 데이터(변화)는 요약 3줄로 이미 나왔으니 뒤에 (파라타 12-03 글: 제목은 기준, 본문은 데이터부터)
 _CHOOSE_TITLE_TEMPLATES = {"01", "03", "05", "14", "26", "32"}
-_CRITERIA_FIRST = ("criteria", "products", "data", "recipe")
+_CRITERIA_FIRST = ("brief", "criteria", "products", "data", "recipe")
 # 기준 목록 끝의 상품명 사실 줄(report.look_for) — 기준이 아니라 번호를 매기지 않는다 ('세 가지'인데 4번까지 보였음)
 _FACT_PREFIX = ("이번에 확인한 상품", "이번 상품의 상품명에 적힌 것", "이번에 찾은 상품", "상품명에 적힌 양")   # 12-07 문구 추가
 
 
 # 2026-12-03 도입 문단이 있는 글(사람·Claude 가 다듬은 글): 이 음식 소개 → 고를 기준(상품별 답) → 고르는 법 → 상품 → 변화
-_GUIDE_ORDER = ("howto", "criteria", "purpose", "products", "data", "recipe")
+_GUIDE_ORDER = ("brief", "howto", "criteria", "purpose", "products", "data", "recipe")
 
 
 def body_order(post: Post) -> tuple[str, ...]:
@@ -568,14 +571,35 @@ def _report_body(post: Post, now: datetime) -> list[str]:
         out.append(figure_html(f))
     # 2026-12-07 AI 사람 글: 규칙의 숫자 요약은 맨 위에 두지 않고, AI 가 쓴 안내 줄(lead — 파라타 본보기처럼)만 보여 준다
     ai_plain = bool(post.writer) and not post.writer.get("lead")
-    if post.summary_lines and not ai_plain:
+    summary_shown = bool(post.summary_lines and not ai_plain)
+    if summary_shown:
         out.append(_ul(post.summary_lines, cls="sum"))
     elif post.summary and not post.writer:
         out.append(f"<p>{e(post.summary)}</p>")
     body_unknown, note_unknown = _unknown_split(post) if not hold else (list(post.data_unknown), [])
 
+    order = body_order(post) if not hold else ()
+    folded = "brief" in order and bool(post.data_change)
+
+    def brief() -> None:
+        """2026-12-08 '무엇이 달라졌나' — 핵심 변화 1~2줄만 (자세한 숫자·추이·해석은 아래 접힌 데이터 절)."""
+        if not post.data_change or summary_shown:   # 맨 위 요약 줄이 이미 변화를 말했으면 되풀이하지 않는다
+            return
+        lines = list(post.data_change[:2])
+        if post.data_events:
+            lines.append(re.sub(r"\s*\(출처: [^)]*\)\s*$", "", post.data_events[0]) + " (출처는 아래 데이터 절)")
+        out.append(f"<h2>{next(num)} 무엇이 달라졌나</h2>" + _ul(lines))
+
     def data() -> None:
+        if folded:
+            out.append(f"<details class=data><summary><b>{next(num)} 데이터로 본 변화 — 검색 추이와 기준 펼치기</b></summary>")
+            _data_body()
+            out.append("</details>")
+            return
         out.append(f"<h2>{next(num)} 데이터로 본 변화</h2>")
+        _data_body()
+
+    def _data_body() -> None:
         if post.data_change:
             out.append(f"<h3>{report.HEADS['change']}</h3>" + _ul(post.data_change))
             if post.search_series:
@@ -731,7 +755,7 @@ def _report_body(post: Post, now: datetime) -> list[str]:
         recipe()
     else:
         blocks = {"data": data, "criteria": criteria, "products": products, "recipe": recipe, "sections": compare_head,
-                  "purpose": purpose, "howto": howto}
+                  "purpose": purpose, "howto": howto, "brief": brief}
         for name in body_order(post):
             blocks[name]()
     # 공통 안내 — 접어 둠(사용자 결정 2026-12-01). 광고·AI 기본법 고지는 post_page 맨 위 그대로.

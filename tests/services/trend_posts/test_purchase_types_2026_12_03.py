@@ -94,5 +94,6 @@ def test_choose_title_puts_criteria_first_and_facts_unnumbered():
     html = render.post_page(Post(**base, post_type="change", template="01"), NOW)
     assert html.index("① 이번에 볼 기준") < html.index("② 상품") < html.index("데이터로 본 변화")
     assert html.count("<li>") >= 3 and "<li>이번에 확인한 상품 구성" not in html and "<p class=muted>이번에 확인한 상품 구성" in html
-    html = render.post_page(Post(**base, post_type="change", template="28"), NOW)    # 행사 준비 일정 제목은 데이터부터
-    assert html.index("데이터로 본 변화") < html.index("이번에 볼 기준")
+    # 2026-12-08 사용자 결정: 기본 순서는 요약(변화) → 볼 기준 → 상품 → 데이터(접힘) — 글 틀과 관계없이
+    html = render.post_page(Post(**base, post_type="change", template="28"), NOW)
+    assert html.index("class=sum") < html.index("이번에 볼 기준") < html.index("<details class=data>")

@@ -320,7 +320,7 @@ def build(item: dict, data_until: str | None, *, products: list[PostProduct] = (
             topic_kind=kind, created_at=stamp, updated_at=stamp, **rf,
             history=[HistoryEntry(at=stamp, action="create",
                                   note=f"급상승 리포트 {data_until or ''} · 보고서형 {report.RULES_VERSION}"
-                                       f" · {report.POST_TYPES.get(ptype, ptype)}")])
+                                       f" · {report.type_label(ptype, report.type_mode(ptype, products))}")])
     return Post(
         id=post_id(day, topic), topic=topic, data_until=data_until,
         title=(policy.AD_PREFIX + " " + title) if affiliate else title,

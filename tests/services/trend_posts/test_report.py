@@ -131,9 +131,10 @@ def test_page_order_follows_report(tmp_path):
     _, post = _make(tmp_path, item(cause=PUBLIC_CAUSE), recipe=True)
     post = post.model_copy(update={"post_type": "change"})
     html = _page(post)
-    marks = [policy.COUPANG_DISCLOSURE, "<h1>", "class=sum", "① 데이터로 본 변화", "관심 변화", "가능한 해석",
-             R.UNKNOWN_GUESS, "② 이번에 볼 기준", "③ 상품", "class=pt", "결제 전 확인", "구매 전에 알아 둘 것",
-             "④ 레시피", "<details class=notes>", R.UNKNOWN_SALES, "가격 참고", frame.experience_line("대방어", "site"),
+    # 2026-12-08 사용자 결정(기본 순서): 요약(무엇이 달라졌나) → 볼 기준 → 상품 → 데이터(접힘) → 레시피
+    marks = [policy.COUPANG_DISCLOSURE, "<h1>", "class=sum", "① 이번에 볼 기준", "② 상품", "class=pt", "결제 전 확인",
+             "구매 전에 알아 둘 것", "<details class=data>", "③ 데이터로 본 변화", "관심 변화", "가능한 해석",
+             R.UNKNOWN_GUESS, "④ 레시피", "<details class=notes>", R.UNKNOWN_SALES, "가격 참고", frame.experience_line("대방어", "site"),
              "확인한 곳"]
     pos = [html.index(m) for m in marks]
     assert pos == sorted(pos), list(zip(marks, pos))

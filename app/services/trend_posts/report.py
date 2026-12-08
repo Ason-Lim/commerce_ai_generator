@@ -52,6 +52,28 @@ POST_TYPES = {"cause": "원인 탐색형", "compare": "상품 비교형", "choos
               "scope": "확인 범위형", "change": "관심 변화형",
               # 2026-12-03 구매 상황 유형 (purchase.py, claude/trend_post_purchase_types_2026-12-03.md)
               "size": "소량·대용량 판단형", "gift": "선물 맞춤형", "scene": "먹는 장면형"}
+# 2026-12-08 사용자 결정(머랭롤): 새 유형을 만들지 않고 기존 유형에 '전개 방식'을 붙인다 — 관리자 화면 '선택 도움형 · 구분 안내'
+TYPE_MODES = {"distinguish": "구분 안내", "purpose": "용도 선택", "options": "고를 축"}
+
+
+def type_label(post_type: str | None, mode: str | None = None) -> str:
+    base = POST_TYPES.get(post_type or "", post_type or "")
+    return f"{base} · {TYPE_MODES[mode]}" if mode in TYPE_MODES and base else base
+
+
+def _alts(products) -> list:
+    from app.services.trend_posts.draft import ALT_KIND
+
+    return [p for p in products if (p.pairing or "").startswith(ALT_KIND)]
+
+
+def type_mode(post_type: str | None, products) -> str | None:
+    """선택 도움형의 전개 방식 — 종류 혼동(다른 종류 묶음)이 있으면 구분 안내, 아니면 고를 축."""
+    if post_type != "choose":
+        return None
+    return "distinguish" if _alts(products) else "options"
+
+
 # 2026-12-03 외부 검토: 고객의 구매 질문에 답하는 유형이 먼저, 트렌드 관점 유형은 뒤 (근거가 있는 것만 후보)
 BUY_TYPES = ("compare", "size", "choose", "gift", "scene")
 TREND_TYPES = ("cause", "contrast", "scope", "change")
@@ -205,9 +227,15 @@ def qualifying_types(item: dict, products: list[PostProduct], events: list[str],
     구매 질문 유형(비교·소량대용량·선택·선물·먹는 장면), 트렌드 관점 유형(대조·확인 범위·관심 변화)은 뒤 — 관심 변화형은 늘 마지막."""
     from app.services.trend_posts import buying, purchase, templates
 
+    # 2026-12-08 사용자 결정: 선택 도움형 조건을 넓힌다 — 종류·형태를 구분할 필요가 있으면(머랭롤 ↔ 머랭쿠키, 근거: 상품명)
+    #   구분 안내로. 다른 종류는 비교·고를 축 계산에서 뺀다 (같은 종류끼리만)
+    alts = _alts(products)
+    products = kind_products(products)
     titles = [p.title for p in products]
     # 출처로 확인된 행사·보도가 있으면 원인 탐색형이 먼저 (드물고 확인된 소식 — 12-01 결정 유지). 그 밖엔 구매 질문 유형이 먼저.
     out = ["cause"] if events else []
+    if alts:
+        out.append("choose")
     got = buying.kind_of(item.get("keyword") or "", titles)
     pair = templates.compare_pair([{"title": p.title, "rocket": p.rocket} for p in products])
     if pair and sum(1 for t in titles if frame.grams_total(t)) >= 2 and \
@@ -216,7 +244,7 @@ def qualifying_types(item: dict, products: list[PostProduct], events: list[str],
     buy = purchase.qualifying(item.get("keyword") or "", products, recipe)
     if "size" in buy:
         out.append("size")
-    if got and buying.has_choices(got["kind"], titles):
+    if got and buying.has_choices(got["kind"], titles) and "choose" not in out:
         out.append("choose")
     out += [t for t in ("gift", "scene") if t in buy]
     return out + [t for t in trend_types(item, events, reading) if t not in out]
@@ -245,8 +273,15 @@ def type_title(post_type: str | None, topic: str, products: list[PostProduct], r
     bank = TITLES_TYPE.get(post_type or "")
     if not bank:
         return None
+    if post_type == "choose" and (alts := _alts(products)):
+        # 2026-12-08 구분 안내: '머랭롤 찾고 있다면, 머랭쿠키와 먼저 구분해 보세요' ('이유·왜' 제목은 쓰지 않음)
+        from app.services.chat.explain import wa
+
+        other = alts[0].pairing.split("—", 1)[-1].strip()
+        bank = [f"{topic} 찾고 있다면, {other}{wa(other)} 먼저 구분해 보세요", f"{topic}{wa(topic)} {other}, 사기 전에 종류부터 구분하기"]
+        return frame.pick(bank, topic, "rtype")
     if post_type == "choose":
-        titles = [p.title for p in products]
+        titles = [p.title for p in kind_products(products)]
         got = buying.kind_of(topic, titles)
         phr = buying.choice_phrase(got["kind"], titles) if got else None
         if not phr:
@@ -340,6 +375,7 @@ def fields(item: dict, data_until: str | None, products: list[PostProduct], kind
     from app.services.trend_posts import purchase
 
     return {"format": FORMAT, "rules_version": RULES_VERSION, "post_type": post_type, "trend_angle": angle,
+            "type_mode": type_mode(post_type, products),
             "purpose": purchase.section(post_type, topic, products, recipe),
             "search_series": series, "search_onset": item.get("onset"),
             "title": title(topic, hold=hold, has_events=bool(events), template=template, kind=kind, recipe=recipe,
@@ -386,5 +422,6 @@ def apply_conclusion(post: Post, conclusion: str) -> Post:
                                             products=kind_products(post.products),
                                             ratio=_ratio_of(post.summary_lines)), "topic_kind": kind,
         "template": tid, "question": None, "answer": [], "sections": _sections(ch.sections),
+        "type_mode": type_mode(post.post_type, post.products),
         "criteria": look_for(topic, kind, kind_products(post.products)), "constraints": own_constraints(topic, kind),
         "checklist": frame.checklist(topic, "site") if post.products else None})
