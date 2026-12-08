@@ -61,6 +61,8 @@ THINKING_BY_TASK: dict[str, bool] = {
     "kimchi_plan": True,
     # 2026-12-08: 12/07 트렌드 관리자 작업 — 원인 후보 정리(짧은 JSON)·트렌드 글 AI 초안(운영자가 고쳐 승인) 둘 다 끔
     "keyword_event_refine": False, "trend_post_write": False,
+    # 2026-12-08 전통음식 레시피 조사 — 출처 글 정리(작성)·공공 레시피 검토: 짧은 JSON, 서버가 출처와 대조
+    "trad_recipe_answer": False, "trad_recipe_review": False,
 }
 
 

@@ -1079,6 +1079,10 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                 extra.append({"text": f"상품가 기준 예산 {budget['label']} 안이에요 · {ship}", "basis": "you"})
         if amount_fits(p, asked):
             extra.append({"text": f"말씀하신 {asked['text']}에 맞는 양이에요 (상품명 표기 기준)", "basis": "you"})
+        elif asked and not p.get(asked["field"]):
+            # 2026-12-08 GPT 검토(절임배추 20kg): 중량 모르는 '빠른 배송' 상품이 20kg 상품과 나란히 — 조건 충족을 모른다고 밝힌다
+            extra.insert(0, {"text": f"말씀하신 {asked['text']}인지 확인하지 못했어요 — 상품명에 양 표기가 없어요 (판매처에서 확인)",
+                             "basis": "you"})
         if p.get("weight_g") and p["role"] not in ("value", "ample", "house"):
             per = f", 100g당 {won(p['per100g'])}" if p.get("per100g") else ""
             basis_note = (f"상품명 표기 {p['weight_formula']} 계산" if p.get("weight_formula") else "상품명 표기 기준")
@@ -1123,7 +1127,12 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         if not why and by_amount and value:
             unit = "100g" if value.get("per100g") else "100ml"
             per = c.get("per100g") if unit == "100g" else c.get("per100ml")
-            if per is None:
+            note = c.get("weight_note") or {}
+            if per is None and note.get("kind") == "options":
+                # 2026-12-08 GPT 검토: '10kg / 20kg' 이 적힌 상품에 '상품명에 중량이 없다' — 옵션은 있으나 표시 가격의 옵션을 모른다
+                why = [{"text": f"상품명에 중량 옵션({note.get('detail') or '여러 개'})은 있으나 표시 가격이 어느 옵션의 가격인지 "
+                                "확인하지 못해 같은 양 기준으로 견주지 않았어요 (판매처에서 옵션별 가격 확인)", "basis": "calc"}]
+            elif per is None:
                 cheaper = _basis(c) is not None and picks and _basis(picks[0]) is not None and _basis(c) < _basis(picks[0])
                 why = [{"text": ("상품가는 1번보다 낮지만 " if cheaper else "") +
                                 f"상품명에 {'중량' if unit == '100g' else '용량'}이 없어 같은 양 기준으로 값을 견줄 수 없었어요 — "

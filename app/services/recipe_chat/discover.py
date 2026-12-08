@@ -240,6 +240,9 @@ class Hit:
     # 2026-11-09: thumbnail the provider itself returns (YouTube snippet.thumbnails, i.ytimg.com only).
     # NAVER blog/café search gives no image, and post pages are never scraped for one → None.
     thumb: str | None = None
+    # 2026-12-08: 네이버 검색 API 가 주는 짧은 요약(description) — 레시피 조사 요약의 근거. 유튜브 검색 결과에는 넣지 않는다
+    #   (제목만 — 레시피 조사는 YouTubeSearch.descriptions 로 따로 읽는다)
+    desc: str | None = None
 
 
 class SearchError(Exception):
@@ -322,7 +325,7 @@ class NaverSearch:
             except (TypeError, ValueError):
                 pass
             source = urlparse(link).netloc.removeprefix("www.").removeprefix("m.")
-        return Hit(title=title, link=link, source=source, date=date, kind=kind)
+        return Hit(title=title, link=link, source=source, date=date, kind=kind, desc=clean(it.get("description")) or None)
 
 
 def youtube_thumb(thumbs) -> str | None:
@@ -406,6 +409,38 @@ class YouTubeSearch:
         with self._lock:
             self._cache[key] = (self.clock(), hits, total)
         return list(hits), total
+
+    VIDEOS = "https://www.googleapis.com/youtube/v3/videos"
+
+    def descriptions(self, video_ids: list[str]) -> dict[str, str]:
+        """2026-12-08 레시피 조사: videos.list(part=snippet) 의 영상 설명란 전문 — 요리 채널은 재료·분량을 적어 둔다.
+        쿼터 1단위. 실패하면 빈 dict (검색 결과의 짧은 요약만 쓴다). 6시간 보관."""
+        ids = [v for v in video_ids if re.fullmatch(r"[\w-]{6,20}", v or "")][:10]
+        if not ids:
+            return {}
+        key = ("desc", tuple(ids))
+        with self._lock:
+            got = self._cache.get(key)
+            if got and self.clock() - got[0] < self.ttl:
+                return dict(got[1])
+        params = {"part": "snippet", "id": ",".join(ids), "key": self.key, "maxResults": len(ids)}
+        try:
+            if self.http_get is not None:
+                status, data = self.http_get(self.VIDEOS, params=params, headers={})
+            else:
+                import requests
+
+                r = requests.get(self.VIDEOS, params=params, timeout=8)
+                status, data = r.status_code, (r.json() if r.status_code == 200 else None)
+        except Exception:  # noqa: BLE001
+            return {}
+        if status != 200 or not isinstance(data, dict):
+            return {}
+        out = {str(it.get("id")): str((it.get("snippet") or {}).get("description") or "")[:4000]
+               for it in data.get("items") or [] if it.get("id")}
+        with self._lock:
+            self._cache[key] = (self.clock(), out, None)
+        return out
 
 
 # ── provider: Instagram Graph API hashtag search (2026-11-01) ─────────────────────────

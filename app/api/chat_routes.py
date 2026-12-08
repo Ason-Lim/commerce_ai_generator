@@ -159,7 +159,40 @@ def build_default_service() -> ChatService:
         kimchi_reader = lambda text: kimchi_client.chat_json(text, temperature=0)  # noqa: E731
     return ChatService(db, nlu_loader=load_food_nlu, recipe_chat=recipe, keyword_extractor=keyword_extractor,
                        food_tips=food_tips, food_review=food_review, domain_reader=domain_reader,
-                       kimchi_reader=kimchi_reader)
+                       kimchi_reader=kimchi_reader, recipe_research=_recipe_research(ready))
+
+
+def _recipe_research(ready: bool):
+    """2026-12-08 사용자 결정: 전통음식 레시피 조사 — 블로그(네이버 검색 API)·유튜브(Data API) 후보 정리는 작성 AI,
+    공공데이터 레시피 검토는 Claude(없으면 작성 AI). 키가 하나도 없으면 None (예전 답). RECIPE_RESEARCH=0 으로 끔."""
+    import os
+
+    if (os.environ.get("RECIPE_RESEARCH") or "1").strip() == "0":
+        return None
+    from app.services.recipe_chat import discover, recipe_research as rr
+
+    cid, secret = (os.environ.get("NAVER_CLIENT_ID") or "").strip(), (os.environ.get("NAVER_CLIENT_SECRET") or "").strip()
+    blog = discover.NaverSearch(cid, secret, ttl=6 * 3600.0) if cid and secret else None
+    yt = (os.environ.get("YOUTUBE_API_KEY") or "").strip()
+    video = discover.YouTubeSearch(yt) if yt else None
+    writer = reviewer = None
+    if ready:
+        from app.services.nlu.llm_client import LLMClient
+
+        w = LLMClient(rr.ANSWER_PROMPT, provider="deepseek", timeout=40.0, cache="trad_recipe_answer", cache_days=7,
+                      task="trad_recipe_answer", thinking=False)
+        writer = lambda t: w.chat_json(t, temperature=0)  # noqa: E731
+        rprov = "anthropic" if (os.environ.get("ANTHROPIC_API_KEY") or "").strip() else "deepseek"
+        r = LLMClient(rr.REVIEW_PROMPT, provider=rprov, timeout=40.0, cache="trad_recipe_review", cache_days=180,
+                      task="trad_recipe_review", thinking=False)
+        reviewer = lambda t: r.chat_json(t, temperature=0)  # noqa: E731
+    if blog is None and video is None and reviewer is None:
+        return None
+
+    def run(dish: str, region: str, amount: str | None):
+        return rr.research(dish, region, blog=blog, video=video, writer=writer, reviewer=reviewer, amount=amount)
+
+    return run
 
 
 def get_chat_service() -> ChatService:

@@ -107,6 +107,9 @@ def item_to_card(item: dict, rank: int) -> dict:
     title = item.get("product_name") or item.get("name") or item.get("title") or ""
     mall = item.get("platform_name") or item.get("platform") or item.get("mall_name") or item.get("seller_name") or ""
     reason = item.get("recommendation_reason") or item.get("reason") or ""
+    # 2026-12-08 GPT 검토: 절임배추 카드에 '과일 품질 신호는 제한적입니다' — 과일 엔진의 빈칸 문구는 어느 품목에도 쓰지 않는다
+    if str(reason).strip() in _EMPTY_REASONS:
+        reason = ""
     card = {
         "rank": rank,
         "mall": str(mall),
@@ -204,8 +207,12 @@ class ChatService:
                  domain_reader: Callable | None = None,
                  food_review: Callable | None = None,
                  trend_report: Callable | None = None, trend_posts: Callable | None = None,
-                 answer_feedback=None, kimchi_reader: Callable | None = None):
+                 answer_feedback=None, kimchi_reader: Callable | None = None,
+                 recipe_research: Callable | None = None):
         self.db = db
+        # 2026-12-08 사용자 결정: 전통음식 레시피 조사 — (dish, region_text, amount) -> recipe_research.research 결과.
+        #   블로그·유튜브 후보가 먼저, 공공데이터 레시피는 AI 검토를 통과한 참고만. 없으면 조사 없이 예전 답
+        self.recipe_research = recipe_research
         # 2026-11-21 대화 답 피드백 저장소 (없으면 처음 쓸 때 기본 파일) — 순위에는 쓰지 않는다
         self._answer_feedback = answer_feedback
         # trend_posts() -> 게시(승인)된 트렌드 글 목록 (2026-11-16, 2단계 Q&A) — 없으면 TREND_POSTS_DIR 의 게시 글
@@ -297,6 +304,10 @@ class ChatService:
         if text and (use_now := dessert_use(text)):   # 2026-12-07: 이어지는 '금실 장희가 적합해?' 에 쓰려고 쓰임새를 기억
             state = dict(state, last_use=use_now)
         state = _remember_wrap(state, text)
+        # 2026-12-08 GPT 검토(김장): '김장용 절임배추20kg …' 의 20kg 이 다음 차례에서 빠졌다 (차례 기록에는 검색어만 남음) —
+        #   김치 주재료와 함께 말한 양을 대화 동안 기억한다
+        if text and (said_kg := _said_main_kg(text)):
+            state = dict(state, said_kg={**(state.get("said_kg") or {}), **said_kg})
 
         if not text and not answers:
             return self._response(sid, "empty", [B.text("무엇을 도와드릴까요?")])
@@ -476,6 +487,9 @@ class ChatService:
 
             if plan := kimchi_plan.detect(text):
                 return self._kimchi_turn(sid, text, plan, state, revision, persist)
+            # 2026-12-08 GPT 검토(김장): '김치 속재료도 추천해 줘' 가 완성 김치양념 10kg 한 개로 — 직접 담그는 맥락이면 낱개 재료로
+            if (ctx := state.get("kimchi_ctx")) and kimchi_plan.stuffing_request(text):
+                return self._kimchi_stuffing_turn(sid, text, ctx, state, revision, persist)
         if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe") \
                 and food_tips_mod.is_food_question(text):
             return self._food_question_turn(sid, text, state, revision, persist)
@@ -1530,7 +1544,9 @@ class ChatService:
                 if not items:
                     continue          # the caller says so (and looks elsewhere)
             if not items:
-                blocks.append(B.text(f"'{q}' 조건에 맞는 상품을 찾지 못했어요."))
+                # 2026-12-08 GPT 검토: 재료 하나가 0건이어도 준비 안내가 끊기지 않게 — 재료 칸 안의 한 줄로
+                blocks.append(B.text(f"**{q}** — 이번 검색에서 구매 후보를 확보하지 못했어요." if must and len(queries) > 1
+                                     else f"'{q}' 조건에 맞는 상품을 찾지 못했어요."))
                 continue
             for card in items:
                 cards.append(card)
@@ -1607,17 +1623,62 @@ class ChatService:
         from app.services.chat import kimchi_plan
         from app.services.commerce.search import CHECK_AT_MALL
 
-        got = kimchi_plan.ask(self.kimchi_reader, plan)
+        # 2026-12-08 GPT 검토(김장): 앞서 말한 '절임배추 20kg'·'전라도식'을 다음 답에서 놓쳤다 — 이어 온 조건을 먼저 정한다
+        from app.services.recipe_chat import recipe_research as rr
+
+        ctx = state.get("kimchi_ctx") or {}
+        plan = dict(plan)
+        kg = kimchi_plan.amount_kg(text)
+        if kg is None:
+            kg = ctx.get("main_kg") if ctx.get("kimchi") == plan["kimchi"] else None
+            if kg is None:
+                said_kg = state.get("said_kg") or {}
+                kg = said_kg.get(plan["main"]) or said_kg.get(plan["main"].replace("절임", ""))
+                # 앞 차례 기록(검색어)에도 양이 있으면
+                said = [] if kg else [t_.get("text") or "" for t_ in state.get("turns") or []] + [s_.get("query") or "" for s_ in state.get("seen") or []]
+                for t_ in reversed(said):
+                    if plan["main"].replace("절임", "") in t_ and (kg := kimchi_plan.amount_kg(t_)):
+                        break
+            plan["carried"] = kg is not None
+        plan["main_kg"] = kg
+        reg = rr.region_of(text) or (rr.region_of(ctx.get("region") or "") if ctx.get("kimchi") == plan["kimchi"] else None)
+        plan["region"] = reg[0] if reg else None
+        plan["carried"] = plan.get("carried") or bool(reg and not rr.region_of(text))
+        main_seen = any(plan["main"] in (s_.get("query") or "") for s_ in state.get("seen") or [])   # 앞서 상품을 보여 줌
+        plan["skip_main"] = kimchi_plan.main_bought(text) or main_seen
         blocks: list = []
         # 2026-11-28 (사용자 요청): 설명 앞에 그 김치 사진 — 공공 레시피 사진, 없으면 AI 예시 이미지(표시)
         if img := kimchi_plan.dish_image(self.recipe, self.db, plan["kimchi"]):
             blocks.append(B.dish_image(img["src"], f"{plan['kimchi']} 사진", kind=img["kind"], caption=img["caption"]))
-        blocks.append(B.text(kimchi_plan.answer_text(plan, got)))
-        blocks.append(B.notice(kimchi_plan.LABEL if (got.get("main_amount") or got.get("amounts"))
-                               else "양념 이름은 김치마다 흔히 쓰는 재료예요. 양은 지금 정리하지 못했어요."))
+        if line := kimchi_plan.context_line(plan):
+            blocks.append(B.text(line))
+        research = None
+        if plan.get("region") and self.recipe_research is not None:
+            # 2026-12-08 사용자 결정: 전통음식 레시피는 후보 조사 — 블로그·유튜브 먼저, 공공데이터는 AI 검토 뒤 참고로만
+            try:
+                research = self.recipe_research(plan["kimchi"], plan["region"],
+                                                f"{plan['main']} {kg:g}kg" if kg else None)
+            except Exception:  # noqa: BLE001 — 조사가 안 돼도 재료·상품은 보여 준다
+                log.warning("recipe research failed")
+        if research and (research.get("features") or research.get("recipes") or research.get("public")
+                         or research.get("sources")):
+            blocks.append(B.text(rr.render_md(research, main_kg=kg)))
+            blocks.append(B.notice(rr.NOTE))
+            names = [n for n, _q, _m in kimchi_plan.all_ingredients(plan)]
+            blocks.append(B.text("**준비할 재료** " + "·".join(names)
+                                 + " — 분량은 위 레시피 후보 중 고르신 배합을 따라 주세요."))
+        else:
+            got = kimchi_plan.ask(self.kimchi_reader, plan)
+            blocks.append(B.text(kimchi_plan.answer_text(plan, got)))
+            blocks.append(B.notice(kimchi_plan.LABEL if (got.get("main_amount") or got.get("amounts"))
+                                   else "양념 이름은 김치마다 흔히 쓰는 재료예요. 양은 지금 정리하지 못했어요."))
         queries, must, rest = kimchi_plan.shopping(plan)
-        blocks.append(B.text(f"**{plan['kimchi']} 재료 상품** — 주재료와 양념 {len(queries) - 1}가지를 쿠팡에서 찾아봤어요. "
-                             "재료마다 앞의 3개만 보이고 나머지는 접어 두었어요."))
+        if plan.get("skip_main"):
+            head_txt = (f"**{plan['kimchi']} 추가 재료 상품** — {plan['main']}는 앞서 보신 후보로 두고, 더 필요한 재료 "
+                        f"{len(queries)}가지를 쿠팡에서 찾아봤어요. ")
+        else:
+            head_txt = (f"**{plan['kimchi']} 재료 상품** — 주재료와 양념 {len(queries) - 1}가지를 쿠팡에서 찾아봤어요. ")
+        blocks.append(B.text(head_txt + "재료마다 앞의 3개만 보이고 나머지는 접어 두었어요."))
         product_blocks, items, cards = self._products(queries, sid, priority="ranking", must=must)
         blocks += _shortlist(product_blocks, 3)
         # 2026-11-28 (사용자 요청): 재료마다 상품 비교 칩 — 후보가 2개 이상인 재료만 ('○○ 상품 비교' → 새 검색 없이 비교 표)
@@ -1626,8 +1687,13 @@ class ChatService:
             blocks.append(B.text("**재료별 상품 비교** — 누르면 위에서 찾은 상품을 가격·100g당 가격으로 한 표에 견줘 드려요."))
             blocks.append(B.chips(compare))
         blocks.append(B.notice(CHECK_AT_MALL))
-        blocks.append(B.chips([f"{plan['kimchi']} 만드는 법"] + [f"{r} 추천해 줘" for r in rest[:3]]))
-        state = dict(state, mode="shopping", last_items=items, pending=None)
+        blocks.append(B.chips([f"{plan['kimchi']} 만드는 법"] + [f"{r} 추천해 줘" for r in rest[:3]]
+                              + (["김치 속재료도 추천해 줘"] if rest else [])))
+        shown_q = sorted(set(ctx.get("shown") or []) | {q for q in queries if any(c.get("_q") == q for c in cards)})
+        state = dict(state, mode="shopping", last_items=items, pending=None,
+                     kimchi_ctx={"kimchi": plan["kimchi"], "main": plan["main"], "main_kg": kg, "region": plan.get("region"),
+                                 "shown": shown_q + ([plan["query"]] if plan.get("skip_main") else []),
+                                 "tried": sorted(set(ctx.get("tried") or []) | set(queries))})
         for q in queries:
             q_cards = [c for c in cards if c.get("_q") == q]
             if q_cards:
@@ -1638,6 +1704,41 @@ class ChatService:
         except Exception:  # noqa: BLE001 — 답은 보여 준다
             log.warning("chat state not saved for kimchi turn")
         return self._response(sid, "kimchi_plan", blocks)
+
+    def _kimchi_stuffing_turn(self, sid, text, ctx, state, revision, persist):
+        """'김치 속재료도 추천해 줘' (김장 대화 중) — 아직 안 보여 준 낱개 재료(지역 방식 재료 포함)를 찾는다.
+        완성 김치양념은 따로 고를 수 있게 칩으로만 (무게만 보고 배추 양에 맞는다고 하지 않는다)."""
+        from app.services.chat import kimchi_plan
+        from app.services.commerce.search import CHECK_AT_MALL
+
+        plan = {"kimchi": ctx["kimchi"], "main": ctx.get("main") or "", "query": ctx.get("main") or "", "must": "",
+                "region": ctx.get("region"), "main_kg": ctx.get("main_kg"), "skip_main": True}
+        done = set(ctx.get("tried") or []) | set(ctx.get("shown") or [])
+        queries, must, rest = kimchi_plan.shopping(plan, shown=done)
+        base = " ".join(b for b in (f"{plan['main']} {plan['main_kg']:g}kg" if plan.get("main_kg") else "",
+                                    f"{plan['region']}식" if plan.get("region") else "") if b)
+        blocks = [B.text((f"앞서 말씀하신 {base} 김장을 직접 담그는 기준으로, " if base else "직접 담그는 기준으로, ")
+                         + "완성 양념 대신 직접 배합할 속재료를 나눠 찾아봤어요.")]
+        if not queries:
+            blocks.append(B.text("앞서 재료를 모두 찾아 드렸어요. 위 재료 칸에서 골라 주세요."))
+            product_blocks, items, cards = [], [], []
+        else:
+            product_blocks, items, cards = self._products(queries, sid, priority="ranking", must=must)
+            blocks += _shortlist(product_blocks, 3)
+        blocks.append(B.notice(CHECK_AT_MALL))
+        blocks.append(B.text("완성 김치양념을 원하시면 따로 보여 드려요 — 양념 무게만으로 배추 양에 맞는지 알 수 없어, "
+                             "판매처가 안내한 배추 사용량을 꼭 확인해 주세요."))
+        blocks.append(B.chips(["완성 김치양념 보기"] + [f"{r} 추천해 줘" for r in rest[:3]]))
+        new_ctx = dict(ctx, tried=sorted(done | set(queries)),
+                       shown=sorted(set(ctx.get("shown") or []) | {q for q in queries if any(c.get("_q") == q for c in cards)}))
+        state = dict(state, mode="shopping", last_items=items or state.get("last_items"), pending=None, kimchi_ctx=new_ctx)
+        for q in queries:
+            q_cards = [c for c in cards if c.get("_q") == q]
+            if q_cards:
+                state = saved_mod.push_seen(state, q, q_cards)
+        state = _log_turn(state, text, "kimchi_stuffing")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "kimchi_stuffing", blocks)
 
     def _food_question_turn(self, sid, text, state, revision, persist):
         """식품 상담: 일반 정보(AI 정리, 표시) + 그 식품의 상품 후보 (평소 쇼핑 답변과 같은 순위·고지)."""
@@ -2459,6 +2560,19 @@ def _wrap_varieties(food: str, sweet: bool) -> list[dict]:
                     "note": f"{plain} _(근거:{ev} {f.get('source_name') or '확인된 자료'})_"})
     out.sort(key=lambda v: (not v["sweet"]) if sweet else 0)
     return out[:3]
+
+
+_MAIN_KG = re.compile(r"(절임\s*배추|배추|쪽파|총각무|알타리|열무|갓|부추|무)\s*(\d{1,3}(?:\.\d)?)\s*(?:kg|킬로|키로)", re.I)
+
+
+def _said_main_kg(text: str) -> dict[str, float]:
+    """'절임배추20kg' → {'절임배추': 20.0} (김치 주재료 + 양만)."""
+    out = {}
+    for m in _MAIN_KG.finditer(text or ""):
+        v = float(m.group(2))
+        if 0.5 <= v <= 200:
+            out[re.sub(r"\s+", "", m.group(1))] = v
+    return out
 
 
 def _remember_wrap(state: dict, text: str | None) -> dict:
@@ -3395,6 +3509,8 @@ def _safe_url(url) -> str | None:
         return None
     return url
 
+
+_EMPTY_REASONS = frozenset({"과일 품질 신호는 제한적입니다."})
 
 PRIVATE_CARD_KEYS = frozenset({"_q", "weight_source", "weight_formula", "weight_found", "weight_verified", "volume_formula",
                                "category", "same_name_options", "grade_note"})  # 2026-11-21: 화면에는 weight_note 로만 알림   # 서버 기록용 (화면 응답에서 뺌)
