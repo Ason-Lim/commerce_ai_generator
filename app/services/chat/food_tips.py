@@ -89,9 +89,14 @@ def is_food_question(text: str) -> bool:
         and not RECIPE_WORDS_RE.search(t)
 
 
+# 2026-12-08 GPT 검토(머랭롤): '머랭룰은 어떤 상품인가요?' — 무엇인지 묻는 말인데 '상품'이 들어 있어 소개 질문에서 빠졌다
+KIND_RE = re.compile(r"^\s*[가-힣A-Za-z]{2,12}\s*(?:은|는|이|가|이란|란)\s*(?:어떤|무슨)\s*(?:상품|제품|음식|빵|과자|디저트|간식|요리|떡|것|거)"
+                     r"\s*(?:인가요|이에요|예요|이야|야|이죠|일까요|인지)")
+
+
 def asks_about(text: str) -> bool:
     t = (text or "").strip()
-    return bool(ABOUT_RE.search(t)) and not NOT_ABOUT_RE.search(t)
+    return bool(KIND_RE.search(t)) or (bool(ABOUT_RE.search(t)) and not NOT_ABOUT_RE.search(t))
 
 
 def asks_season(text: str) -> bool:

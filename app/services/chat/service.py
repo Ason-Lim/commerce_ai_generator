@@ -1483,6 +1483,12 @@ class ChatService:
         head, head_more = ((f"예산 **{budget['label']}** 에 맞춰 앞서 찾은 '{query}' 후보 {found}개를 다시 견줬어요.", None)
                            if rechecked else _head_split(query, found, len(picks), picked))
         blocks = [B.text(head, more=head_more)]
+        if fm := picked.get("form_miss"):
+            # 2026-12-08 GPT 검토(머랭롤): 머랭쿠키만 나왔는데 머랭롤 추천처럼 보였다 — 다른 종류라고 먼저 밝힌다
+            found_names = "·".join(f"'{x}'" for x in fm["found"][:3])
+            blocks.insert(0, B.notice(f"이번 검색에서 상품명에 **'{fm['asked']}'** 표기가 있는 상품은 찾지 못했어요. 아래는 상품명이 "
+                                      f"{found_names}인 **다른 종류**라 {fm['asked']} 추천이 아니에요 — 비슷한 디저트로 참고만 해 주세요.",
+                                      "warn"))
         if picked.get("bulk_held"):
             # 2026-11-12: 대용량은 요청할 때만 — 뒤로 둔 것을 숨기지 않고 알린다
             blocks.append(B.notice(f"대용량 상품 {picked['bulk_held']}개는 업소·대가족용으로 보고 다른 후보 맨 뒤에 두었어요. "
@@ -2116,6 +2122,11 @@ class ChatService:
                 return turn
         if subject:
             # 2026-12-08: 앞 상품을 두고 물었다 — 상품 목록을 다시 붙이거나 새로 찾지 않고, 앞 상품과 이어 준다
+            if subject.get("typo"):              # '머랭룰' → 앞서 말한 '머랭롤'
+                from app.services.chat.purpose import _eul
+
+                fd = _label(subject["food"])
+                lead.insert(0, B.text(f"'{subject['typo']}'는 앞서 말씀하신 **{fd}**{_eul(fd)} 물으신 거로 보고 답할게요."))
             if link := _shown_link(state, subject["food"]):
                 lead.append(B.text(link))
             lead.append(B.chips([f"{_label(query)} 상품 다시 보기"]))
@@ -2934,6 +2945,11 @@ def _about_shown(text: str, state: dict) -> dict | None:
     # 식품 이름을 쓴 설명 질문 — 앞에서 찾은 이름과 같을 때만 ('통밀 주머니빵이 머에요?' ↔ '통밀주머니빵')
     if food_tips_mod.asks_about(text) and flat(food) in flat(text):
         return {"food": food, "text": text, "asked": text}
+    # 2026-12-08 GPT 검토(머랭롤): '머랭룰은 어떤 상품인가요?' — 앞에서 찾은 이름과 한 글자만 다르면 오타로 보고 잇는다
+    if food_tips_mod.asks_about(text) and (m := re.match(r"^\s*([가-힣A-Za-z]{2,12})\s*(?:은|는|이|가|이란|란)", text or "")):
+        said = flat(m.group(1))
+        if _one_off(said, flat(food)):
+            return {"food": food, "text": f"{food}가 뭐예요? 어떤 음식인가요?", "asked": text, "typo": said}
     # 2026-12-08 예시 점검: '포켓빵은 어떻게 먹어?' — 앞 상품명에 있는 이름으로 묻는 먹는 법·설명
     m = re.match(r"^\s*([가-힣A-Za-z]{2,10})\s*(?:은|는|이|가)\s*(?:어떻게\s*(?:먹|드시)|[뭐머](?:야|예요|에요)|뭔가요)", text or "")
     if m and len(text) <= 25 and any(flat(m.group(1)) in flat(c.get("title")) for c in seen[-1].get("cards") or []):
@@ -2941,6 +2957,11 @@ def _about_shown(text: str, state: dict) -> dict | None:
         ask = f"{name} 먹는 법" if "먹" in text or "드시" in text else f"{name}가 뭐예요?"
         return {"food": food, "text": ask, "asked": text}
     return None
+
+
+def _one_off(a: str, b: str) -> bool:
+    """같은 길이(3글자 이상)에서 한 글자만 다른가 — '머랭룰' ↔ '머랭롤'."""
+    return len(a) == len(b) >= 3 and a != b and sum(x != y for x, y in zip(a, b)) == 1
 
 
 def _shown_link(state: dict, food: str) -> str | None:
@@ -2953,6 +2974,15 @@ def _shown_link(state: dict, food: str) -> str | None:
         return None
     attrs = _ex.required_attrs(food)
     head = f"앞에서 보여 드린 상품 {len(cards)}개는 '{_label(food)}' 검색 결과예요."
+    # 2026-12-08 GPT 검토(머랭롤): 앞 상품이 다른 형태(머랭쿠키)였으면 정정한다
+    if fm := _ex.asked_form(food):
+        other = [(c.get("rank") or i, o) for i, c in enumerate(cards, 1) if (o := _ex.form_mismatch(c.get("title") or "", *fm))]
+        if other:
+            nums = "·".join(chr(0x2460 + n - 1) if n <= 20 else str(n) for n, _o in other[:10])
+            names = "·".join(sorted({o for _n, o in other}))
+            line = (head + f" 그런데 {nums}은 상품명이 '{names}'라 {_label(food)}{_ex.wa(_label(food))} **다른 종류**였어요 — 그 추천은 정정할게요."
+                    + ("" if len(other) < len(cards) else f" 이번 검색에서는 상품명에 '{_label(food)}' 표기가 있는 상품이 없었어요."))
+            return line
     if not attrs:
         return head + " 상품마다 원재료·모양·구성이 달라요. 상세페이지에서 확인해 주세요."
     circ = lambda c, i: chr(0x2460 + (c.get("rank") or i) - 1) if (c.get("rank") or i) <= 20 else str(c.get("rank") or i)  # noqa: E731

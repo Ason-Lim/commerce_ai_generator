@@ -916,6 +916,40 @@ KEEP_FROZEN_ASK = re.compile(r"빵|브레드|피타|베이글|또띠아|토르�
                              r"도넛|파이|번\b|바게트|치아바타|포카치아")
 
 
+# 2026-12-08 GPT 검토(머랭롤): '머랭롤 추천해줘'에 머랭쿠키만 — 같은 재료 말('머랭')에 제품 형태가 다르면 다른 상품이다.
+#   찾은 말이 '재료 + 형태'('머랭롤'·'소금빵'·'치즈케이크')이고, 상품명에 같은 재료의 **다른 형태**('머랭쿠키')만 있으면 다른 종류.
+FORMS = ("롤케이크", "롤케익", "케이크", "케익", "쿠키", "타르트", "파이", "마카롱", "크래커", "푸딩", "무스", "젤리",
+         "스콘", "머핀", "와플", "도넛", "브레드", "식빵", "빵", "롤", "칩", "스틱", "바")
+_FORM_RE = re.compile(r"([가-힣]{2,6}?)(" + "|".join(FORMS) + r")(?![가-힣])")
+_FORM_SAME = {"롤": ("롤",), "롤케이크": ("롤",), "롤케익": ("롤",), "케이크": ("케이크", "케익"), "케익": ("케이크", "케익"),
+              "브레드": ("브레드", "빵"), "식빵": ("식빵", "빵"), "빵": ("빵", "브레드")}
+
+
+def wa(word: str) -> str:
+    """받침에 맞는 '와/과' ('머랭롤과' · '쿠키와')."""
+    ch = (word or " ")[-1]
+    return "과" if "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 else "와"
+
+
+def asked_form(ask: str) -> tuple[str, str] | None:
+    """'머랭롤 추천해줘' → ('머랭', '롤'). 형태 말이 없으면 None."""
+    for tok in re.findall(r"[가-힣]+", ask or ""):
+        if m := _FORM_RE.fullmatch(tok):
+            return m.group(1), m.group(2)
+    return None
+
+
+def form_mismatch(title: str, stem: str, form: str) -> str | None:
+    """상품명이 같은 재료의 다른 형태면 그 이름('머랭쿠키'), 아니면 None (형태를 알 수 없으면 None)."""
+    flat = re.sub(r"\s+", "", title or "")
+    if stem not in flat or any(f in flat for f in _FORM_SAME.get(form, (form,))):
+        return None
+    for f in FORMS:
+        if f != form and re.search(re.escape(stem) + r"\S{0,2}?" + re.escape(f), flat) and f not in _FORM_SAME.get(form, ()):
+            return stem + f
+    return None
+
+
 def required_attrs(ask: str) -> list[str]:
     flat = re.sub(r"\s+", "", ask or "")
     return list(dict.fromkeys(re.sub(r"\s+", "", m.group(0)) for m in REQUIRED_ATTR.finditer(flat)))
@@ -1006,6 +1040,17 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             pool = [c for c in pool if c["key"] not in attr_keys]
         else:
             attr_keys = {}
+    form_keys: dict[str, str] = {}
+    form_miss = None
+    if fm_ := asked_form(ask):
+        stem, form = fm_
+        form_keys = {c["key"]: other for c in pool if (other := form_mismatch(c.get("title") or "", stem, form))}
+        if form_keys and len(form_keys) < len(pool):
+            pool = [c for c in pool if c["key"] not in form_keys]
+        elif form_keys:
+            # 모두 다른 형태 — 후보는 남기되(고객이 볼 수 있게) 찾은 상품이 아니라고 화면에서 먼저 밝힌다
+            form_miss = {"asked": stem + form, "found": sorted(set(form_keys.values()))}
+            form_keys = {}
     # 2026-12-08 GPT 검토: '후보 4개 중 2개' 와 '후보 3개 중 최저'가 어긋나 보였다 — 조건으로 좁힌 범위를 밝힌다
     scope = f"'{'·'.join(attrs)}' 표기가 있는 " if attr_keys else ""
     n = len(pool)
@@ -1105,7 +1150,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         bigger = [c for c in weighed if free_(c) and c["weight_g"] >= value["weight_g"] * 1.3]
         if bigger:
             best = max(bigger, key=lambda c: (c["weight_g"], -c["per100g"]))
-            take(best, "ample", f"후보 중 양이 가장 많아요 ({_weight_text(best['weight_g'])}, "
+            # 2026-12-08 GPT 검토: '가장 많다'는 견준 후보 안에서 — 범위를 밝힌다
+            take(best, "ample", f"{scope}중량을 견준 후보 {len(weighed)}개 중 양이 가장 많아요 ({_weight_text(best['weight_g'])}, "
                                 f"{U}당 {won(wper(best['per100g'], kg))})", "calc")
     elif value and value.get("volume_ml") and value.get("per100ml"):
         bigger = [c for c in volumed if free_(c) and c["volume_ml"] >= value["volume_ml"] * 1.3]
@@ -1186,6 +1232,10 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             why = why + [{"text": "선물을 찾으셔서 흠과·못난이 표기 상품은 먼저 고르지 않았어요 (판매자 표기)", "basis": "you"}]
         if c["key"] in combo_keys:
             why = why + [{"text": combo_keys[c["key"]] + " (상품명 표기 기준)", "basis": "note"}]
+        if c["key"] in form_keys:
+            why = why + [{"text": f"상품명이 '{form_keys[c['key']]}'예요 — 찾으신 {''.join(asked_form(ask))}{wa(''.join(asked_form(ask)))} "
+                                  "다른 종류일 수 있어 뒤에 두었어요 (상품명 표기 기준)", "basis": "you"}]
+            c = dict(c, form_other=form_keys[c["key"]])
         if c["key"] in attr_keys:
             why = why + [{"text": attr_keys[c["key"]], "basis": "you"}]
             c = dict(c, attr_miss="·".join(a for a in attrs if a not in re.sub(r"\s+", "", c.get("title") or "")))
@@ -1233,7 +1283,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         others.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[],
                            **({"held": "processed"} if c["key"] in processed_keys else {})))
     others.sort(key=lambda c: (c["key"] in blemish_keys or c["key"] in sliced_keys or c["key"] in processed_keys
-                               or c["key"] in combo_keys or c["key"] in attr_keys,
+                               or c["key"] in combo_keys or c["key"] in attr_keys or c["key"] in form_keys,
                                c["key"] in bulk_keys))   # 흠과(선물)·썬 회(필렛)·대용량은 맨 뒤로
     for rank, c in enumerate(picks + others, 1):
         c["rank"] = rank
@@ -1247,7 +1297,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                        "in_others": sum(1 for c in others if amount_fits(c, asked))}
     return {"picks": picks, "others": others, "pool": n, "total": len(priced), "budget_miss": budget_miss,
             "bulk_held": len(bulk_keys), "amount_miss": amount_miss, "unit": U,
-            "attr": "·".join(attrs) if attr_keys else None}
+            "attr": "·".join(attrs) if attr_keys else None, "form_miss": form_miss}
 
 
 def criteria_line(picks: list[dict], budget: dict | None, unit: str = "100g", attr: str | None = None) -> str:
