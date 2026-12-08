@@ -2367,6 +2367,9 @@ class ChatService:
             nav = naver_search_block(label, text)
             if nav:
                 blocks.append(nav)
+            dbk = direct_buy_block(label, text)   # 2026-12-08: 쿠팡을 못 불러와도 해외 직구 칸은 (Shopify 는 따로 조회)
+            if dbk:
+                blocks.append(dbk)
             if text and text.strip():
                 blocks.append(B.chips([text.strip()[:60]]))
         elif grade_unknown and got["error"] is None:
@@ -2384,6 +2387,11 @@ class ChatService:
             nav = naver_search_block(label, text)
             if nav:
                 blocks.append(nav)
+            # 2026-12-08 (사용자 PDF '올리브유 → 엑스트라 버진'): 해외 직구가 되는 품목은 이 경우에도 Shopify 칸 —
+            # 직구 칸의 올리브유는 대부분 엑스트라버진이라 이 차례에 가장 필요했다
+            dbk = direct_buy_block(label, text)
+            if dbk:
+                blocks.append(dbk)
             blocks.append(B.notice(CHECK_AT_MALL))
         elif terms or connect or more_list:
             blocks.append(B.text(f"쿠팡에서 **{query}** 관련 상품을 찾지 못했어요. 관련 없는 상품은 보여 드리지 않았어요."))

@@ -247,3 +247,17 @@ def test_unlabelled_only_everywhere_keeps_grade_check_box(sqlite_db):
     lists_ = [b["data"] for b in res["blocks"] if b["type"] == "product_list"]
     assert any((d.get("title") or "").startswith("등급 확인 필요") for d in lists_)
     assert "해표 압착 올리브유" in str(lists_)
+
+
+def test_grade_check_only_turn_still_shows_direct_buy(sqlite_db, monkeypatch):
+    """2026-12-08 사용자 PDF: '올리브유'에는 해외 직구 칸이 있었는데 '엑스트라 버진'(등급 확인 필요만)에는 빠졌다."""
+    monkeypatch.setenv("DIRECT_IN_CHAT", "1")
+    monkeypatch.setenv("SHOPIFY_CATALOG", "1")
+    shop = ByQuery({"올리브유": [BASE[0], BASE[4]], "엑스트라버진 올리브유": [BASE[0]]})
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
+    first = svc.handle(None, message="올리브유")
+    res = svc.handle(first["session_id"], message="엑스트라 버진")
+    kinds = [b["type"] for b in res["blocks"]]
+    assert any(b["type"] == "product_list" and (b["data"].get("title") or "").startswith("등급 확인 필요") for b in res["blocks"])
+    assert "direct_buy" in kinds
+    assert [b for b in res["blocks"] if b["type"] == "direct_buy"][0]["data"]["key"] == "olive_oil"
