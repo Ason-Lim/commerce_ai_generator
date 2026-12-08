@@ -648,6 +648,15 @@ def same_unit_diffs(picks: list[dict]) -> dict[str, dict]:
     return out
 
 
+def _amount_basis(c: dict) -> str:
+    """2026-12-08 GPT 검토(그래놀라 400g×3 → 1,736원/100g 을 1kg당으로 오해): 100g당 값 앞에 계산에 쓴 총중량을 밝힌다."""
+    w = c.get("weight_g")
+    if not w:
+        return ""
+    f = c.get("weight_formula")
+    return f"{_weight_text(w)}" + (f"({f})" if f else "") + " 기준 "
+
+
 def _weight_text(g: float) -> str:
     return f"{g / 1000:g}kg" if g >= 1000 else f"{g:g}g"
 
@@ -986,7 +995,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         lim = _wtext(max(_house_limits(ask, c.get("title"))[0] for c in house_w))
         best = min(house_w, key=lambda c: c["per100g"])
         value = take(best, "value", f"가정용 양({lim} 이하) 후보 {len(house_w)}개 중 100g당 가장 저렴해요 "
-                                    f"({won(best['per100g'])}/100g)", "calc")
+                                    f"({_amount_basis(best)}{won(best['per100g'])}/100g)", "calc")
     elif len(weighed) >= 2:
         best = min(weighed, key=lambda c: c["per100g"])
         if len(house_w) == 1 and house_w[0]["key"] != best["key"]:
@@ -994,7 +1003,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             h = house_w[0]
             take(h, "house", f"가정용 양({_wtext(_house_limits(ask, h.get('title'))[0])} 이하) 후보예요 "
                              f"({_wtext(h['weight_g'])}, 100g당 {won(h['per100g'])})", "calc")
-        value = take(best, "value", f"후보 {len(weighed)}개 중 100g당 가장 저렴해요 ({won(best['per100g'])}/100g)", "calc")
+        value = take(best, "value", f"후보 {len(weighed)}개 중 100g당 가장 저렴해요 ({_amount_basis(best)}{won(best['per100g'])}/100g)",
+                     "calc")
     elif len(house_v) >= 2 and len(house_v) < len(volumed):
         lim = _vtext(max(_house_limits(ask, c.get("title"))[1] for c in house_v))
         best = min(house_v, key=lambda c: c["per100ml"])

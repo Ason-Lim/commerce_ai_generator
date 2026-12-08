@@ -144,3 +144,31 @@ def test_other_candidates_reasons_are_split():
     line = _head_line("단감", 8, 4, {"picks": picks, "others": others})
     assert "**다른 후보 중 ⑤·⑥·⑦은** 중량 표기가 없어" in line
     assert "**⑧은** 중량은 확인됐지만 100g당 가격이 추천 상품보다 높아 뒤에 두었어요" in line
+
+
+# ── 2026-12-08 GPT 검토(단감 3차): '그래도 상품 하나 추천해 주세요' 가 '그래' 검색(그래놀라) ───────────────────────
+
+def test_pick_one_after_taste_question(sqlite_db):
+    from app.services.chat.ref_intent import pick_one
+
+    svc, shop = _svc(sqlite_db)
+    sid = svc.handle(None, message="단감 추천해 줘")["session_id"]
+    svc.handle(sid, message="이중 맛있는 감은?")
+    calls = len(shop.calls)
+    res = svc.handle(sid, message="그래도 상품 하나 추천해 주세요")
+    text = _md(res)
+    items = [i for b in res["blocks"] if b["type"] == "product_list" for i in b["data"]["items"]]
+    assert res["stage"] == "product_pick_one" and len(shop.calls) == calls and len(items) == 1
+    assert "하나만 고르면 **①" in text and "맛이 가장 좋다고 확인된 상품은 아니에요" in text and "당도 수치가 적힌" in text
+    assert "그래" not in [c[0] for c in shop.calls]
+    assert pick_one("하나만 골라줘") and not pick_one("사과 하나만 추천해줘") and not pick_one("그래놀라 하나 추천해줘")
+
+
+def test_value_line_shows_weight_basis():
+    from app.services.chat import explain
+
+    cards = [explain.enrich({"key": k, "title": t, "price": p}, {"product_name": t, "price": p})
+             for k, t, p in (("a", "켈로그 리얼 그래놀라 오리지널, 400g, 3개", 20830), ("b", "크놀라 그래놀라, 200g, 1개", 10500))]
+    got = explain.choose(cards, ask="그래놀라")
+    v = next(p for p in got["picks"] if p["role"] == "value")
+    assert v["why"][0]["text"] == "후보 2개 중 100g당 가장 저렴해요 (1.2kg(400g×3) 기준 1,736원/100g)"

@@ -84,7 +84,7 @@ function Row({ r, sid, hasNeed, hasPrep, hasMeat, bestTotal, bestPer }: {
                 className="h-12 w-12 shrink-0 rounded-lg border border-line bg-white object-cover" />
             : <span className="h-12 w-12 shrink-0 rounded-lg bg-chip" aria-hidden />}
           <div className="min-w-0">
-            {r.affiliate && <div className="mb-0.5 text-[11px] text-ink3">제휴 링크 · 수수료 제공</div>}
+            {r.affiliate && <div className="mb-0.5 text-[11px] text-ink3">제휴</div>}
             {href ? (
               <a href={href} target="_blank" rel={r.affiliate ? "sponsored noopener" : "noopener"}
                 onClick={() => logDirectClick({ direct: r.direct, url: r.url, rank: r.rank ?? 0 }, sid)}
@@ -189,7 +189,7 @@ function MobileCard({ r, n, total, sid, hasNeed, hasPrep, hasMeat, bestTotal, be
     <article role="listitem" aria-label={`${n}/${total} ${name}`}
       className="card w-[82%] shrink-0 snap-start p-4 text-sm">
       <div className="flex items-center justify-between text-[11px] text-ink3">
-        <span>{r.affiliate ? "제휴 링크 · 수수료 제공" : "일반 링크"}</span>
+        <span>{r.affiliate ? "제휴 링크" : "일반 링크"}</span>
         <span>{n} / {total}</span>
       </div>
       <div className="mt-2 flex gap-3">

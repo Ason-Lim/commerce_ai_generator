@@ -381,6 +381,9 @@ class ChatService:
             # 2026-12-08 GPT 검토: '아까 17브릭스짜리 보여줘' — 보여 준 상품에서 상품명 표기로 찾아 다시 (새 검색 없음)
             if (term := ref_intent.recall(text)) is not None and state.get("last_items") and state.get("mode") == "shopping":
                 return self._recall_turn(sid, text, term, state, revision, persist)
+            # 2026-12-08 GPT 검토: '그래도 상품 하나 추천해 주세요' — 보여 준 상품 중 하나 (새 검색 '그래' 아님)
+            if ref_intent.pick_one(text) and state.get("last_items") and state.get("mode") == "shopping":
+                return self._pick_one_turn(sid, text, state, revision, persist)
             # 2026-12-07 (GPT 검토 점검 질문): '아까 예산 그대로, 살치살로 바꿔줘' — 앞서 말한 예산을 붙여 새 품목으로 찾는다
             if (keep := _KEEP_BUDGET.search(text)) and (prev_budget := _last_budget(state)):
                 rest = (text[:keep.start()] + text[keep.end():]).strip(" ,.")
@@ -1202,6 +1205,36 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "product_ref", blocks)
 
+    def _pick_one_turn(self, sid, text, state, revision, persist):
+        """보여 준 상품 중 하나만 — 1번(카드에 적은 기준으로 고른 첫 상품)을 그 기준과 함께. 맛을 물은 뒤라면 맛이 확인된
+        상품은 아니라고 밝히고, 단맛을 우선할 때 확인할 당도 표기 상품 번호를 덧붙인다 (2026-12-08). 새 검색 없음."""
+        from app.services.chat import ref_intent
+
+        items = list(state.get("last_items") or [])
+        it = items[0]
+        found = saved_mod.find_seen(state, it.get("key")) if it.get("key") else None
+        card = found[1] if found else {}
+        why = next((w.get("text") for w in card.get("why") or [] if w.get("text")), None)
+        label = card.get("role_label")
+        lines = [f"하나만 고르면 **{ref_intent.circled(1)} {it['title']}** 상품을 추천드려요"
+                 + (f" — {label} 상품이에요" if label else "") + "."]
+        if why:
+            lines.append(f"고른 이유: {why}.")
+        tasted = state.get("last_ask_kind") in ("taste", "sweet") and (state.get("turns") or [{}])[-1].get("stage") == "card_question"
+        if tasted:
+            sweet = [ref_intent.circled(i) for i, x in enumerate(items[:20], start=1)
+                     if re.search(r"brix|브릭스", x.get("title") or "", re.I)]
+            lines.append("다만 맛이 가장 좋다고 확인된 상품은 아니에요."
+                         + (f" 단맛을 우선하신다면 상품명에 당도 수치가 적힌 {'·'.join(sweet)} 상품을 판매처에서 "
+                            "확인해 보세요 (판매자 표기)." if sweet else ""))
+        blocks = [B.text(" ".join(lines))]
+        if found:
+            blocks.append(B.product_list([dict(_public(card, go=f"/go/{sid}/k/{it['key']}"), no=1)]))
+        blocks.append(B.notice(CHECK_AT_MALL))
+        state = _log_turn(dict(state, pending=None), text, "product_pick_one")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "product_pick_one", blocks)
+
     def _recall_turn(self, sid, text, term, state, revision, persist):
         """앞서 보여 준 상품 중 상품명에 그 표기가 있는 것을 다시 보여 준다 (2026-12-08). 없으면 새로 찾지 않고 물어본다."""
         from app.services.chat import ref_intent
@@ -1337,7 +1370,7 @@ class ChatService:
                           + "\n\n맛은 품종·숙성·보관 상태에 따라서도 달라요. 판매처의 최근 사진 후기와 품종·산지 표기를 함께 확인해 보세요.")
             more = (taste_more if ask["kind"] == "taste" else "") if n or sweetish or len(items) <= 3 else f"\n\n다른 상품은 '{ref_intent.circled(4)} 상품 배송비'처럼 번호로 물어봐 주세요."
             blocks = [B.text(lead + "\n\n" + "\n".join("- " + x for x in lines) + more), B.notice(CHECK_AT_MALL)]
-        state = _log_turn(dict(state, pending=None), text, "card_question")
+        state = _log_turn(dict(state, pending=None, last_ask_kind=ask["kind"]), text, "card_question")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "card_question", blocks)
 
@@ -2930,7 +2963,7 @@ _REFINE_TAIL = re.compile(r"(?:으로|로|은|는|이요|요|도|만)?\s*(?:있�
                           r"은요|는요|으로요|로요)?\s*[?.!~]*$")
 
 
-_LEAD_FILLER = re.compile(r"^(?:그럼|그러면|그럼요|그렇다면|음+|아+|그래서|그래)\s*[,.]?\s*")
+_LEAD_FILLER = re.compile(r"^(?:그래도|그럼|그러면|그럼요|그렇다면|음+|아+|그래서|그래)\s*[,.]?\s*")
 _SWEETER = re.compile(r"(?:(?:좀|조금|훨씬)\s*)?(?:더\s*)?(?:단|달달한|달콤한|더\s*단|단맛\s*(?:강한|센|진한)|당도\s*(?:높은|센|더\s*높은))"
                       r"\s*(?:걸로|거로|것으로|게|거|걸|것|상품|상품으로|제품|제품으로)?\s*"
                       r"(?:찾아\s*(?:줘|주세요|줄래|봐\s*줘)|보여\s*(?:줘|주세요)|추천\s*해\s*(?:줘|주세요)|있어(?:요)?|없어(?:요)?|으로|로)?\s*[?.!~]*")
@@ -3111,7 +3144,7 @@ def with_affiliate_notice(blocks: list) -> list:
     parts = ["**광고** · " + COUPANG_DISCLOSURE] if "쿠팡 파트너스" in programs else ["**광고**"]
     if CONNECT_PROGRAM in programs:
         parts.append(CONNECT_TOP_DISCLOSURE)
-    parts.append("수수료는 사이트 무료 운영에 쓰이며, 추천 순서에는 반영하지 않아요.")
+    # 2026-12-08 GPT 검토(모바일 피로감): 상단은 필수 고지만 — '무료 운영·추천 순서 미반영' 설명은 화면 하단 안내에 한 번
     return [B.affiliate_notice(" ".join(parts))] + list(blocks)
 
 

@@ -112,3 +112,19 @@ def recall_matches(term: str, cards: list[dict]) -> list[int]:
         return []
     pat = re.compile(("(?<!\\d)" if key[0].isdigit() else "") + re.escape(key))
     return [i for i, c in enumerate(cards) if pat.search(_norm(c.get("title") or ""))]
+
+
+# ── 2026-12-08 GPT 검토(단감): '그래도 상품 하나 추천해 주세요' 가 '그래' 검색(그래놀라)으로 갔다 ───────────────────────
+#   보여 준 상품 중 하나를 골라 달라는 말 — 문장에 짚는 말·이음말만 있고 새 품목이 없을 때만.
+_ONE = re.compile(r"하나(?:만)?|한\s*개(?:만)?|한\s*가지(?:만)?|딱\s*하나|1개(?:만)?")
+_ONE_ASK = re.compile(r"추천|골라|고르|찍어|정해|뭐\s*살|살\s*만한|사야")
+_ONE_FILLER = re.compile(r"그래도|그럼|그러면|그냥|그래서|그중에?서?|이\s*중에?서?|위에서|여기서|앞에서|보여\s*준|추천한|상품|제품|"
+                         r"것|거|걸|딱|좀|만|중에|중|에서|하나|한\s*개|한\s*가지|1개|추천|골라|고르|찍어|정해|"
+                         r"해\s*주세요|해\s*줘|해\s*줄래|주세요|줘|줄래요?|해요|할래|요|뭐\s*살까|뭐\s*사야|살\s*만한|사야\s*해|[?.!~,\s]")
+
+
+def pick_one(text: str) -> bool:
+    t = " ".join((text or "").split())
+    if not t or len(t) > 30 or not _ONE.search(t) or not _ONE_ASK.search(t):
+        return False
+    return not _ONE_FILLER.sub("", t).strip()

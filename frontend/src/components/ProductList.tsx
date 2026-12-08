@@ -193,7 +193,7 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
             {sponsored && <span className="tag bg-sponsorSoft text-sponsor">유료 소개</span>}
             {!sponsored && c.affiliate && (
               <span className="tag bg-chip text-ink2" title={`${c.affiliateProgram ?? "제휴"} 링크 — 구매 시 일정액의 수수료를 제공받습니다`}>
-                제휴 링크 · 수수료 제공
+                제휴
               </span>
             )}
             {/* 2026-12-08 GPT 검토: 상품명 대괄호 문구(한정특가·최고17brix)는 서비스 보증처럼 보이지 않게 출처를 붙인다 */}
