@@ -1207,9 +1207,9 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                 # 2026-12-08 GPT 검토(통밀 포켓빵): 가격 범위를 '중량 옵션' 괄호 안에 넣었다 — 판매 항목·가격·중량을 나눠 말한다
                 opts = c.get("same_name_options") or {}
                 lo, hi = opts.get("price_min"), opts.get("price_max")
-                span = f" 가격은 {lo:,}~{hi:,}원이며," if lo and hi and lo != hi else ""
-                why = [{"text": f"같은 상품 페이지의 판매 항목 {opts.get('count') or '여러'}개가 확인됐어요.{span} 항목별 중량은 "
-                                "확인하지 못해 단가 비교에서 뺐어요 (판매처에서 항목별 구성 확인)", "basis": "calc"}]
+                span = f" (가격 {lo:,}~{hi:,}원)" if lo and hi and lo != hi else ""
+                why = [{"text": f"판매 항목 {opts.get('count') or '여러'}개가 있지만{span} 항목별 중량을 확인하지 못해 "
+                                "단가 비교에서 뺐어요", "basis": "calc"}]
             elif per is None and note.get("kind") == "options":
                 # 2026-12-08 GPT 검토: '10kg / 20kg' 이 적힌 상품에 '상품명에 중량이 없다' — 옵션은 있으나 표시 가격의 옵션을 모른다
                 why = [{"text": f"상품명에 중량 옵션({note.get('detail') or '여러 개'})은 있으나 표시 가격이 어느 옵션의 가격인지 "

@@ -332,7 +332,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 c["why"] = (c.get("why") or []) + [c["partner_note"]]
             # 2026-12-08: 같은 판매 항목 안내를 이유 줄에서 이미 했으면 되풀이하지 않는다
             if ((line := options_line(c)) and line not in (c.get("why") or [])
-                    and not any("같은 상품 페이지의 판매 항목" in ((w.get("text") or "") if isinstance(w, dict) else str(w))
+                    and not any("항목별 중량을 확인하지 못해" in ((w.get("text") or "") if isinstance(w, dict) else str(w))
                             for w in c.get("why") or [])):
                 c["why"] = (c.get("why") or []) + [line]
         start = max([c["rank"] for c in picked["picks"] + picked["others"]] or [0])

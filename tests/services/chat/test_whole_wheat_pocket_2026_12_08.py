@@ -124,5 +124,6 @@ def test_page_items_reason_is_split_and_said_once():
     picked = explain.choose([other, other2, card], ask="통밀 포켓빵")
     c = next(o for o in picked["picks"] + picked["others"] if o["title"] == "새싹발아통밀 포켓빵")
     text = " ".join(w["text"] for w in c["why"])
-    assert "같은 상품 페이지의 판매 항목 2개가 확인됐어요. 가격은 12,510~24,740원이며, 항목별 중량은" in text
+    # 2026-12-08 16:35 GPT 검토: 더 짧게 — 가격 범위는 괄호, 중량 옵션이라고 부르지 않음
+    assert "판매 항목 2개가 있지만 (가격 12,510~24,740원) 항목별 중량을 확인하지 못해 단가 비교에서 뺐어요" in text
     assert "중량 옵션(" not in text

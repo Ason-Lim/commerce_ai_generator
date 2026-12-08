@@ -493,6 +493,14 @@ class ChatService:
             # 2026-12-08 GPT 검토(김장): '김치 속재료도 추천해 줘' 가 완성 김치양념 10kg 한 개로 — 직접 담그는 맥락이면 낱개 재료로
             if (ctx := state.get("kimchi_ctx")) and kimchi_plan.stuffing_request(text):
                 return self._kimchi_stuffing_turn(sid, text, ctx, state, revision, persist)
+        # 2026-12-08 GPT 검토(단감 → '샐러드할때 넣을 단감 추천해 주세요'): 같은 목록을 같은 순서로 다시 보여 줬다 —
+        #   용도를 덧붙인 이어지는 질문은 용도 기준·앞 후보 표기·필요한 양으로 답하고, 앞 목록은 다시 붙이지 않는다
+        if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe") \
+                and state.get("mode") == "shopping" and (seen_last := (state.get("seen") or [None])[-1]):
+            from app.services.chat import purpose as purpose_mod
+
+            if got_purpose := purpose_mod.detect(text, _label(seen_last.get("query") or "")):
+                return self._purpose_turn(sid, text, got_purpose, seen_last, state, revision, persist)
         # 2026-12-08 GPT 검토(통밀 주머니빵): 바로 앞 상품 목록을 두고 묻는 설명 질문('그게 뭐야?'·'통밀 주머니빵이 머에요?'·
         #   '어떻게 먹는 거야?'·'식빵이랑 달라?')은 새로 검색하지 않고, 앞 상품의 식품 이름으로 설명한다
         if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe") \
@@ -1780,6 +1788,16 @@ class ChatService:
         state = _log_turn(state, text, "kimchi_stuffing")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "kimchi_stuffing", blocks)
+
+    def _purpose_turn(self, sid, text, got, seen_last, state, revision, persist):
+        """용도를 덧붙인 이어지는 질문 (purpose.py) — 새로 검색하지 않고 앞 후보를 용도 쪽에서 다시 본다."""
+        from app.services.chat import purpose as purpose_mod
+
+        food = _label(seen_last.get("query") or "")
+        md, chips = purpose_mod.render(food, got, seen_last)
+        state = _log_turn(dict(state, pending=None, purpose={"food": food, "purpose": got["purpose"]}), text, "purpose")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "purpose", [B.text(md), B.chips(chips)])
 
     def _food_question_turn(self, sid, text, state, revision, persist, subject: dict | None = None):
         """식품 상담: 일반 정보(AI 정리, 표시) + 그 식품의 상품 후보 (평소 쇼핑 답변과 같은 순위·고지).
