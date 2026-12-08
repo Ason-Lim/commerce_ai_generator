@@ -1112,6 +1112,16 @@ class ChatService:
         resp = self._shopping_turn(sid, text, state, revision, persist, memo or {},
                                    lead_blocks=[B.text(line)] if line else None)
         blocks = list(resp.get("blocks") or [])
+        # 2026-12-08 사용자 결정(머랭롤): 찾은 이름의 상품이 하나도 없으면 '요즘 ○○ 검색이 늘었어요 · 상품을 모아 봤어요'
+        #   다음에 경고가 붙어 앞뒤가 어긋났다 → 첫 문장을 '○○ 검색이 늘었지만 지금은 ○○ 상품을 찾지 못했어요'로 바꾼다
+        miss = next(((i, b["data"]["form_miss"]) for i, b in enumerate(blocks) if (b.get("data") or {}).get("form_miss")), None)
+        if miss and line:
+            at = next((i for i, b in enumerate(blocks) if b.get("type") == "text" and (b.get("data") or {}).get("md") == line), None)
+            if at is not None:
+                blocks[at] = B.text(trend_lead.miss_line(name, item))
+                i, fm = miss
+                blocks[i] = B.notice(fm["rest"], "warn")
+                resp = dict(resp, blocks=blocks)
         if not any(b.get("type") == "product_list" for b in blocks):
             return resp
         more = trend_lead.chips(name, post, dish=dish)
@@ -1489,6 +1499,9 @@ class ChatService:
             blocks.insert(0, B.notice(f"이번 검색에서 상품명에 **'{fm['asked']}'** 표기가 있는 상품은 찾지 못했어요. 아래는 상품명이 "
                                       f"{found_names}인 **다른 종류**라 {fm['asked']} 추천이 아니에요 — 비슷한 디저트로 참고만 해 주세요.",
                                       "warn"))
+            # 트렌드 첫 문장과 합칠 때 쓰는 뒷부분 (_shopping_with_trend)
+            blocks[0]["data"]["form_miss"] = {"asked": fm["asked"], "rest": f"아래는 상품명이 {found_names}인 **다른 종류**라 "
+                                              f"{fm['asked']} 추천이 아니에요 — 비슷한 디저트로 참고만 해 주세요."}
         if picked.get("bulk_held"):
             # 2026-11-12: 대용량은 요청할 때만 — 뒤로 둔 것을 숨기지 않고 알린다
             blocks.append(B.notice(f"대용량 상품 {picked['bulk_held']}개는 업소·대가족용으로 보고 다른 후보 맨 뒤에 두었어요. "
@@ -1539,7 +1552,7 @@ class ChatService:
         if len(picks) + len(others) >= 2:
             from app.services.chat import product_compare
 
-            blocks.append(product_compare.cta(query, len(picks) + len(others), None))
+            blocks.append(product_compare.cta(query, len(picks) + len(others), None, extra=len(more or [])))
         blocks.append(B.notice(CHECK_AT_MALL))
         return blocks
 
@@ -2784,7 +2797,14 @@ def _number_cards(blocks: list) -> list:
                 else:
                     n += 1
                     items.append(dict(it, no=n))
-            b = dict(b, data=dict(b["data"], items=items))
+            data = dict(b["data"], items=items)
+            # 2026-12-08 GPT 검토(머랭롤): 추천 ①~④ 다음 추가 후보가 ⑥부터 보였다(⑤는 접힌 '다른 후보') — 칸 제목에 번호 범위를
+            #   붙여 번호가 끊긴 것처럼 보이지 않게 ('⑥번 보여줘'로 짚을 수 있음)
+            nos = [it["no"] for it in items if isinstance(it.get("no"), int)]
+            if data.get("title") and nos and not data.get("range"):
+                circ = lambda k: chr(0x2460 + k - 1) if 1 <= k <= 20 else f"{k}번"   # noqa: E731
+                data["range"] = circ(nos[0]) if len(nos) == 1 else f"{circ(nos[0])}~{circ(nos[-1])}"
+            b = dict(b, data=data)
         out.append(b)
     return out
 

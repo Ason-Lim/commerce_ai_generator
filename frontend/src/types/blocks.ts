@@ -171,7 +171,7 @@ export interface ComparisonPairBlock { type: "comparison_pair"; data: { pairs: C
 export interface ProductListBlock {
   type: "product_list";
   /** title/note: 목록 머리말 · collapsed: 처음에는 접어 둠 (예: '다른 후보 6개') */
-  data: { items: ApiCard[]; compare?: boolean; title?: string; note?: string; collapsed?: boolean };
+  data: { items: ApiCard[]; compare?: boolean; title?: string; note?: string; collapsed?: boolean; /** 2026-12-08: 칸 번호 범위 (⑤ · ⑥~⑧) */ range?: string };
 }
 
 export interface ShippingEstimate {

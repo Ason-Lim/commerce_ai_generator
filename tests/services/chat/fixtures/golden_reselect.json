@@ -253,6 +253,7 @@
        ]
       }
      ],
+     "range": "③~⑤",
      "title": "다른 후보 3개"
     },
     "type": "product_list"
@@ -537,6 +538,7 @@
        ]
       }
      ],
+     "range": "⑤",
      "title": "다른 후보 1개"
     },
     "type": "product_list"
@@ -818,6 +820,7 @@
        ]
       }
      ],
+     "range": "②~⑤",
      "title": "다른 후보 4개"
     },
     "type": "product_list"
@@ -1004,6 +1007,7 @@
       }
      ],
      "note": "가격은 <MM/DD hh:mm>에 확인한 값이에요. 지금은 다를 수 있어요.",
+     "range": "①~③",
      "title": "'소고기 등심' 관심 상품 3개 비교"
     },
     "type": "product_list"
@@ -1060,6 +1064,7 @@
       }
      ],
      "note": "같은 검색에서 하나만 담은 상품이에요.",
+     "range": "④",
      "title": "함께 비교할 같은 종류가 없는 관심 상품"
     },
     "type": "product_list"

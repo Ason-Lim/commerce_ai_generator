@@ -257,14 +257,15 @@ export function ProductList({ block }: { block: ProductListBlock }) {
       <a href="/#/me" className="underline underline-offset-2">설정에서 다시 보이게 하기</a></p>
   ) : null;
   const reference = items.every((c) => c.rankable === false);
-  const { title, note, collapsed } = block.data;
+  const { title, note, collapsed, range } = block.data;
   const cards = items.map((it) => <ProductCard key={`${it.key ?? it.rank}-${it.title}`} c={cardToCandidate(it)} prefHit={hits.get(it)} />);
   if (collapsed) {
     return (
       <details className="my-3 rounded-2xl border border-line bg-surface/60 px-4 py-2">
         <summary className="cursor-pointer select-none py-1.5 text-sm font-semibold text-ink2">
           {/* 2026-11-11: '냉동 상품 N개 따로 보기'처럼 제목이 이미 '보기'로 끝나면 '펼치기'를 붙이지 않는다 */}
-          {title?.endsWith("보기") ? title : `${title ?? "다른 후보"} 펼치기`}
+          {/* 2026-12-08: 칸 번호 범위(⑤·⑥~⑧) — 접힌 칸 때문에 번호가 끊겨 보이지 않게 */}
+          {title?.endsWith("보기") ? title : `${title ?? "다른 후보"}${range ? ` (${range})` : ""} 펼치기`}
         </summary>
         {note && <p className="mb-2 text-xs text-ink3">{note}</p>}
         <div className="mb-2 mt-2 flex flex-col gap-3">{cards}</div>
@@ -274,7 +275,7 @@ export function ProductList({ block }: { block: ProductListBlock }) {
   return (
     <section className="my-3 flex flex-col gap-3">
       {/* 자세한 사유·가격 기준 안내는 서버가 notice 블록으로 함께 내려준다 */}
-      {title && <h3 className="text-[15px] font-bold">{title}</h3>}
+      {title && <h3 className="text-[15px] font-bold">{title}{range && <span className="ml-1 font-normal text-ink3">{range}</span>}</h3>}
       {note && <p className="-mt-2 text-xs text-ink3">{note}</p>}
       {reference && <p className="text-xs font-semibold text-warn">참고용 후보</p>}
       {cards}

@@ -45,7 +45,8 @@ def test_other_form_goes_back_when_right_form_exists():
 
 
 def test_all_other_form_warns_first(sqlite_db):
-    svc = ChatService(sqlite_db, shopping=FakeShopping(items=_items(COOKIES)), recipe_chat=RecipeChat(statement_factory=str))
+    svc = ChatService(sqlite_db, shopping=FakeShopping(items=_items(COOKIES)), recipe_chat=RecipeChat(statement_factory=str),
+                      trend_report=lambda: None)          # 급상승 자료가 없을 때 — 경고 문장 전체
     res = svc.handle(None, message="머랭롤 추천해줘")
     md = _md(res)
     assert "상품명에 **'머랭롤'** 표기가 있는 상품은 찾지 못했어요" in md and "'머랭쿠키'인 **다른 종류**라 머랭롤 추천이 아니에요" in md
@@ -64,3 +65,32 @@ def test_kind_question_with_typo_explains_and_corrects(sqlite_db):
     assert "'머랭룰'는 앞서 말씀하신 **머랭롤**을 물으신 거로 보고 답할게요" in md
     assert "상품명이 '머랭쿠키'라 머랭롤과 **다른 종류**였어요 — 그 추천은 정정할게요" in md
     assert not [b for b in res["blocks"] if b.get("type") == "product_list"]
+
+
+# ── 17:32 사용자 결정: 맞는 상품이 하나도 없으면 첫 문장을 '검색이 늘었지만 지금은 ○○ 상품을 찾지 못했어요'로 ──────────
+
+
+def test_trend_lead_becomes_miss_line(sqlite_db):
+    report = {"items": [{"keyword": "머랭롤", "status": "surging", "ratio_recent": 22.0}]}
+    svc = ChatService(sqlite_db, shopping=FakeShopping(items=_items(COOKIES)), recipe_chat=RecipeChat(statement_factory=str),
+                      trend_report=lambda: report)
+    res = svc.handle(None, message="머랭롤 추천해줘")
+    md = _md(res)
+    assert "요즘 **머랭롤** 검색이 늘었지만(평소의 약 22배) 지금은 **머랭롤** 상품을 찾지 못했어요." in md
+    assert "검색이 평소보다" not in md and "상품을 모아 봤어요" not in md
+    assert "아래는 상품명이 '머랭쿠키'인 **다른 종류**라 머랭롤 추천이 아니에요" in md
+    assert md.count("찾지 못했어요") == 1                     # 같은 말을 두 번 하지 않음
+
+
+def test_list_ranges_and_compare_count():
+    from app.services.chat import blocks as B
+    from app.services.chat import product_compare
+    from app.services.chat.service import _number_cards
+
+    out = _number_cards([B.product_list([{"title": "a"}, {"title": "b"}]),
+                         B.product_list([{"title": "c"}], title="다른 후보 1개", collapsed=True),
+                         B.product_list([{"title": "d"}, {"title": "e"}], title="다른 검색어로 찾은 추가 후보")])
+    assert "range" not in out[0]["data"] and out[1]["data"]["range"] == "③" and out[2]["data"]["range"] == "④~⑤"
+    cta = product_compare.cta("머랭롤", 5, None, extra=3)
+    assert "추천 후보 5개" in str(cta) and "추가 후보 3개는 제외" in str(cta)
+    assert "추가 후보" not in str(product_compare.cta("머랭롤", 5, None))

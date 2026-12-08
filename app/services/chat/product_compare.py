@@ -35,7 +35,7 @@ PREP_MARKS = {
 PREP_CTA = {"굴": "깐굴 표기"}  # 비교 카드 한 줄 설명에 넣는 손질 표기 이름
 
 
-def cta(name: str, count: int, need: dict | None) -> dict:
+def cta(name: str, count: int, need: dict | None, extra: int = 0) -> dict:
     """목록 끝 비교 카드 (A안) — 무엇을 비교하는지 한 줄로."""
     from app.services.chat import blocks as B
 
@@ -45,6 +45,9 @@ def cta(name: str, count: int, need: dict | None) -> dict:
         parts.append(f"필요량 {need['display']} 대비")
     if key in PREP_CTA:
         parts.append(PREP_CTA[key])
+    if extra:   # 2026-12-08 GPT 검토(머랭롤): '추가 후보 3개'가 있는데 비교 카드는 5개 — 무엇을 견주는지 밝힌다
+        return B.compare_cta(f"{name} 추천 후보 {count}개, 한눈에 비교하기", " · ".join(parts) + f" · 추가 후보 {extra}개는 제외",
+                             f"{name} 상품 비교")
     return B.compare_cta(f"{name} 상품 {count}개, 한눈에 비교하기", " · ".join(parts), f"{name} 상품 비교")
 
 
