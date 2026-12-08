@@ -2723,7 +2723,9 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
         p_unknown = [i for i, c in enumerate(picks, 1) if not c.get("per100g")]
         o_unknown = sum(1 for c in others if not c.get("per100g"))
         # 2026-12-08 GPT 검토(단감 2차): '다른 후보 4개' 중 ⑤~⑦은 중량 미확인, ⑧은 중량은 확인됐지만 단가가 높은 상품 — 이유를 나눈다
-        o_nums_unknown = [len(picks) + j for j, c in enumerate(others, 1) if not c.get("per100g")]
+        _opt = lambda c: (c.get("weight_note") or {}).get("kind") == "options"   # noqa: E731
+        o_nums_unknown = [len(picks) + j for j, c in enumerate(others, 1) if not c.get("per100g") and not _opt(c)]
+        o_nums_option = [len(picks) + j for j, c in enumerate(others, 1) if not c.get("per100g") and _opt(c)]
         o_nums_pricier = [len(picks) + j for j, c in enumerate(others, 1) if c.get("per100g")]
         if p_unknown or o_unknown:
             # 2026-12-07 사용자(해각포)·GPT 검토(딸기): 왜 이 상품만 추천했는지 — 추천 목록과 맞게 (중량 없는 '빠른 배송' 자리는 따로 밝힌다)
@@ -2733,10 +2735,19 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
                 line += (f"**{circ(p_unknown)} 상품은** 중량 표기가 없어 단가 비교에는 넣지 않고, 다른 이유(로켓배송 표시 등)로 "
                          "함께 보여 드려요. ")
             if o_unknown:
-                who = (f"다른 후보 중 {circ(o_nums_unknown)}" if o_nums_unknown and o_nums_unknown[-1] <= 20
-                       else f"다른 후보 {o_unknown}개")
-                line += (f"**{who}은** 중량 표기가 없어 상품가가 더 낮아 보여도 실제로 더 싼지 알 수 없어서 "
-                         "추천 자리에 넣지 않았어요. 마음에 드는 상품이 있으면 판매처에서 중량을 확인해 보세요.")
+                # 2026-12-08 GPT 검토: ⑥(10kg/20kg 옵션)을 '중량 표기가 없다'에 묶어 카드 설명과 어긋났다 — 따로 말한다
+                numbered = (o_nums_unknown or o_nums_option) and max(o_nums_unknown + o_nums_option) <= 20
+                if not numbered:
+                    line += (f"**다른 후보 {o_unknown}개는** 중량 표기가 없거나 표시 가격의 중량 옵션을 알 수 없어 단가 비교에서 "
+                             "뺐어요. 마음에 드는 상품이 있으면 판매처에서 중량을 확인해 보세요.")
+                else:
+                    if o_nums_unknown:
+                        line += (f"**다른 후보 중 {circ(o_nums_unknown)}은** 중량 표기가 없어 상품가가 더 낮아 보여도 실제로 더 싼지 "
+                                 "알 수 없어서 추천 자리에 넣지 않았어요. ")
+                    if o_nums_option:
+                        line += (f"**{circ(o_nums_option)}은** 상품명에 중량 옵션은 있지만 표시 가격이 어느 옵션의 가격인지 "
+                                 "확인하지 못해 단가 비교에서 뺐어요. ")
+                    line += "마음에 드는 상품이 있으면 판매처에서 중량을 확인해 보세요."
                 if o_nums_pricier and o_nums_pricier[-1] <= 20:
                     line += f" **{circ(o_nums_pricier)}은** 중량은 확인됐지만 100g당 가격이 추천 상품보다 높아 뒤에 두었어요."
     if held:

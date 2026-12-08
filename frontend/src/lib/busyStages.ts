@@ -58,7 +58,7 @@ export const BUSY_TIMEOUT_MS: Record<BusyKind, number> = { recipe: 120_000, menu
 export const TIMEOUT_MESSAGE: Record<BusyKind, string> = {
   recipe: "레시피를 만드는 데 시간이 오래 걸리고 있어요. 잠시 뒤 같은 질문을 다시 보내 주세요 — 다 만들어진 레시피는 저장돼 바로 보여 드려요.",
   menu: "메뉴를 짜는 데 시간이 오래 걸리고 있어요. 잠시 뒤 다시 보내 주세요.",
-  shopping: "응답 시간이 초과됐어요.",
+  shopping: "응답이 늦어지고 있어요.",
   research: "레시피 후보를 찾는 데 시간이 오래 걸리고 있어요. 잠시 뒤 같은 질문을 다시 보내 주세요 — 찾은 결과는 저장돼 더 빨리 보여 드려요.",
 };
 

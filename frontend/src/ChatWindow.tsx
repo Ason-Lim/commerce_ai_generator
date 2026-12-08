@@ -145,6 +145,8 @@ export default function ChatWindow() {
     const [basket, setBasket] = useBasket();
     // 2026-11-20: 첫 화면 '오늘의 트렌드' 줄은 뺐다 — 트렌드 글은 위쪽 '트렌드 글' 메뉴에서 본다.
     const [error, setError] = useState('');
+    // 2026-12-08 GPT 검토: 실패해도 대화 조건(서버 세션)은 그대로 — 같은 질문을 말풍선 없이 다시 보내는 '다시 시도'
+    const [failed, setFailed] = useState<{ payload: SendPayload; text?: string } | null>(null);
     const [detail, setDetail] = useState<Candidate | null>(null);
     const [trendPost, setTrendPost] = useState<TrendPostRef | null>(null);
     const [purchasing, setPurchasing] = useState(false);
@@ -272,16 +274,17 @@ export default function ChatWindow() {
     }, [messages, detail, purchasing]);
 
     // 자연어 메시지 · 칩 · 조건 선택(answers) 모두 이 함수로 서버에 보낸다
-    async function send(payload: SendPayload, userText?: string) {
+    async function send(payload: SendPayload, userText?: string, retry = false) {
         if (locked.current) return;
         if (!payload.message?.trim() && !payload.chip && !payload.answers) return;
         locked.current = true;
         setBusy(true);
         setError('');
+        setFailed(null);
         // 첫 화면에서 보낸 질문은 손님이 볼 수 없는 지난 레시피에 이어 읽히지 않게 (2026-11-12 '4인분' → 지난 레시피 인분 답변)
         const fresh = messages.length === 0;
         const shown = userText ?? payload.message?.trim();
-        if (shown) setMessages(prev => [...prev, { id: newId(), role: 'user', text: shown }]);
+        if (shown && !retry) setMessages(prev => [...prev, { id: newId(), role: 'user', text: shown }]);
         // 2026-11-12: 레시피는 작성 + 다른 AI 검토로 30초를 넘길 수 있다 — 종류별 안내 문구와 기다리는 시간
         // 2026-12-07: 레시피 확인 질문('딸기를 감싼 떡인가요?')에 답하면 서버가 레시피를 새로 만든다 — 쇼핑(30초)이 아니라 레시피만큼 기다린다
         const kind = lastStage === 'recipe_ai_question' || lastStage === 'recipe_clarify'
@@ -296,8 +299,10 @@ export default function ChatWindow() {
             setSessionId(response.session_id);
             setMessages(prev => [...prev, { id: newId(), role: 'assistant', blocks: response.blocks, stage: response.stage }]);
         } catch (e) {
-            if (current.signal.reason !== 'cancelled')
+            if (current.signal.reason !== 'cancelled') {
                 setError(current.signal.aborted ? TIMEOUT_MESSAGE[kind] : e instanceof Error ? e.message : '응답 오류');
+                setFailed({ payload, text: shown });
+            }
         } finally {
             clearTimeout(timeout);
             locked.current = false;
@@ -473,7 +478,16 @@ export default function ChatWindow() {
                         <div role="status">{busy && <BusyStatus kind={waitKind} />}</div>
                     </div>
                 )}
-                {error && <div role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</div>}
+                {error && <div role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+                    {error}
+                    {failed && <>
+                        <p className="mt-1 text-xs text-red-600">앞서 말씀하신 조건은 그대로 있어요. 같은 질문을 다시 보낼게요.</p>
+                        <button type="button" disabled={busy} onClick={() => send(failed.payload, failed.text, true)}
+                            className="mt-2 rounded-full border border-red-300 bg-white px-3.5 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-100">
+                            다시 시도
+                        </button>
+                    </>}
+                </div>}
             </main>
 
             {/* 모바일: 입력창을 아래 탭 바 위에 둔다 (2026-11-17) */}

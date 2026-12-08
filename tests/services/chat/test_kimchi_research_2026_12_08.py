@@ -214,3 +214,30 @@ def test_research_runs_searches_and_review_together():
     got = rr.research("배추김치", "전라도", blog=SlowBlog(), video=SlowVideo(), writer=writer, reviewer=slow_review, rows=PUBLIC)
     assert _t.monotonic() - t0 < 0.8                       # 차례로면 0.9초 이상
     assert [s["n"] for s in got["sources"]] == [1, 2] and got["public"]
+
+
+# ── 2026-12-08 15:26 GPT 검토: 요약·카드 일치 · 말한 양 모르는 로켓 상품 · 실패 시 다시 시도 ──────────────────────
+
+def test_head_line_separates_option_cards():
+    from app.services.chat.service import _head_line
+
+    picks = [{"key": k, "role": "value" if k == "a" else "alt", "per100g": p} for k, p in (("a", 174), ("b", 178))]
+    others = [{"key": "e"}, {"key": "f", "weight_note": {"kind": "options", "detail": "10kg · 20kg"}}, {"key": "g"}]
+    line = _head_line("절임배추 20kg", 5, 2, {"picks": picks, "others": others})
+    assert "**다른 후보 중 ③·⑤은** 중량 표기가 없어" in line
+    assert "**④은** 상품명에 중량 옵션은 있지만 표시 가격이 어느 옵션의 가격인지 확인하지 못해" in line
+
+
+def test_rocket_without_asked_amount_is_not_the_fast_pick():
+    from app.services.chat import explain
+
+    def card(k, t, p, rocket=False):
+        return dict(explain.enrich({"key": k, "title": t, "price": p}, {"product_name": t, "price": p}), rocket=rocket)
+
+    cards = [card("a", "해남 절임배추 20kg 국내산 김장용 GAP인증 산지직송", 34880), card("b", "해남 땅끝산들 절임배추", 35900, rocket=True),
+             card("c", "해남외갓집 절임배추, 20kg, 1박스", 35500)]
+    got = explain.choose(cards, ask="김장용 절임배추20kg, 뭘 보고 고르고 얼마나 사야 해?")
+    keys = {p["title"] for p in got["picks"]}
+    assert "해남 땅끝산들 절임배추" not in keys and "b" not in {p["key"] for p in got["picks"]} and "fast" not in {p["role"] for p in got["picks"]}
+    roomy = explain.choose(cards, ask="절임배추")                  # 양을 말하지 않았으면 예전처럼
+    assert any(p["role"] == "fast" and p["title"] == "해남 땅끝산들 절임배추" for p in roomy["picks"])

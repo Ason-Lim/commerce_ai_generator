@@ -872,8 +872,10 @@ class RecipeChat:
             context.update(question=answer_to, answer=text)
         r = self.consultant.answer(text, context or None)
         if r["status"] != "ok":
-            return RecipeTurn([B.notice("질문을 정리하는 AI가 응답하지 않아 재료를 조사하지 못했어요. 상품은 찾지 않았어요. "
-                                        "잠시 후 다시 물어봐 주세요.", "warn")], state, "recipe_consult_failed")
+            # 2026-12-08 GPT 검토: 내부 처리 설명 대신 무엇이 안 됐는지와 다시 시도할 수단 (대화 조건은 세션에 그대로)
+            return RecipeTurn([B.notice("재료를 정리하는 중 응답이 늦어져 이번에는 답하지 못했어요. 상품은 찾지 않았어요. "
+                                        "앞서 말씀하신 조건은 그대로 있어요 — 아래 질문을 눌러 다시 시도해 주세요.", "warn"),
+                               B.chips([(text or "").strip()[:60]])], state, "recipe_consult_failed")
         rd = r["read"]
         state["consult"] = {"dish": rd["dish"], "goal": rd["goal"], "base": rd["base"]}
         goal = f" · {rd['goal']}" if rd.get("goal") else ""

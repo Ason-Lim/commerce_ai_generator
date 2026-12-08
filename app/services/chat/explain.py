@@ -1033,6 +1033,11 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
 
     # 2) 빠른 배송 — 판매처의 '로켓배송' 표시 (도착일 약속은 아님)
     rockets = [c for c in pool if c.get("rocket") and free_(c)]
+    # 2026-12-08 GPT 검토(절임배추 20kg): 말한 양을 확인하지 못한 로켓 상품이 '빠른 배송' 추천 자리에 — 양을 말했으면
+    #   그 양인지 상품명으로 확인되는 로켓 상품만 (모르면 다른 후보에 '중량 확인 필요'로 남는다)
+    asked_early = asked_amount(ask)
+    if asked_early:
+        rockets = [c for c in rockets if amount_fits(c, asked_early)]
     if rockets:
         best = min(rockets, key=_basis)
         all_rockets = [c for c in pool if c.get("rocket")]
