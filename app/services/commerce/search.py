@@ -144,7 +144,12 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     def usable(cs: list[dict], q: str) -> bool:
         """걸러도 남을 상품이 하나라도 있나 — 관련성(검색어 묶음 + 이번에 찾은 말)·식품 분류."""
         keep = list(terms or []) + [q]
+        # 2026-12-08 (사용자 PDF '엑스트라 버진'): 쿠팡이 '엑스트라버진 올리브유'에 **등급 표기 없는 해표 압착**만 주기 시작했다
+        # — 관련 상품이라 다시 찾기가 돌지 않았고, 등급 거르기 뒤 견줄 후보가 0이었다(11-22에는 0건·무관한 상품이라 다시 찾았음).
+        # 등급 말을 찾으면 상품명에 그 등급이 적힌 상품이 있어야 '쓸 결과'로 본다.
+        need_grade = bool(_GRADE.search(query or ""))
         return any((not terms or relevant(c["title"], keep)) and not is_non_food_category(c.get("category"))
+                   and (not need_grade or _GRADE.search(c.get("title") or ""))
                    for c in cs)
 
     gap_logged = False

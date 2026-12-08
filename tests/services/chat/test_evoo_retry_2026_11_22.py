@@ -222,3 +222,28 @@ def test_generic_word_from_ai_is_ignored(monkeypatch):
     text = "돌잔치 하객 답례품으로 1만 원대에 받는 사람이 좋아할 만한 먹거리 추천해 줘"
     assert S.shopping_terms(text, lambda t: {"keyword": "먹거리"})[0] == "답례품"
     assert S.shopping_terms("제철 해남절임배추로 4인분 저녁 메뉴 만들려면 뭐 사야 해?")[0] == "해남절임배추"
+
+
+def test_unlabelled_only_result_still_retries_for_grade(sqlite_db):
+    """2026-12-08 사용자 PDF: 쿠팡이 '엑스트라버진 올리브유'에 등급 표기 없는 해표 압착만 줬다 — 관련 상품이라 다시 찾기가
+    돌지 않아 견줄 후보 0 + '등급 확인 필요' 1개였다. 등급 표기 상품이 없으면 용량 붙인 말로 다시 찾는다."""
+    evoo = _cp("오뚜기 엑스트라버진 올리브유", 10950, 70)
+    shop = ByQuery({"올리브유": [BASE[0], BASE[4]], "엑스트라버진 올리브유": [BASE[0]],
+                    "엑스트라버진 올리브유 500ml": [evoo, BASE[0]]})
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
+    first = svc.handle(None, message="올리브유")
+    res = svc.handle(first["session_id"], message="엑스트라 버진")
+    assert shop.calls[1:3] == ["엑스트라버진 올리브유", "엑스트라버진 올리브유 500ml"]
+    lists_ = [b["data"] for b in res["blocks"] if b["type"] == "product_list"]
+    assert [c["title"] for c in lists_[0]["items"]] == ["오뚜기 엑스트라버진 올리브유"]
+
+
+def test_unlabelled_only_everywhere_keeps_grade_check_box(sqlite_db):
+    """다시 찾아도 등급 표기 상품이 없으면 처음 결과를 '등급 확인 필요' 칸으로 (지금과 같은 화면, 호출만 늘어남)."""
+    shop = ByQuery({"엑스트라버진 올리브유": [BASE[0]], "올리브유": [BASE[0]]})
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
+    res = svc.handle(None, message="엑스트라버진 올리브유")
+    assert len(shop.calls) == 4
+    lists_ = [b["data"] for b in res["blocks"] if b["type"] == "product_list"]
+    assert any((d.get("title") or "").startswith("등급 확인 필요") for d in lists_)
+    assert "해표 압착 올리브유" in str(lists_)
