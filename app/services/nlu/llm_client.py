@@ -59,6 +59,8 @@ THINKING_BY_TASK: dict[str, bool] = {
     "seller_shop": False,  # 2026-11-25 미니숍 디자인 도우미 — 템플릿·문구·상품 배치 JSON
     # 2026-11-28 김치 담그기 분량 — 김치 이름·주재료·가족 수·양념 목록만 보낸다(손님 문장 없음). 저장해 다시 쓰는 답이라 켬
     "kimchi_plan": True,
+    # 2026-12-08: 12/07 트렌드 관리자 작업 — 원인 후보 정리(짧은 JSON)·트렌드 글 AI 초안(운영자가 고쳐 승인) 둘 다 끔
+    "keyword_event_refine": False, "trend_post_write": False,
 }
 
 
