@@ -1991,6 +1991,11 @@ class ChatService:
         alts = retry_queries(base, purpose="few")   # '추가 후보' 칸 (broaden 포함)
         if info.get("origin_search") and info.get("origin_search") != info.get("search"):
             alts += retry_queries(info["origin_search"], purpose="few")
+        # 2026-12-08 GPT 검토: '더 보여줘' — 'ㅇㅇ빵'이면 아직 안 해 본 띄어 쓴 'ㅇㅇ 빵'을 먼저 (빵을 뗀 이름은 쓰지 않음)
+        from app.services.commerce.search import BREAD_QUERY
+
+        if bm := BREAD_QUERY.fullmatch(re.sub(r"\s+", "", base)):
+            alts = [f"{bm.group(1)} 빵"] + [a for a in alts if a != bm.group(1)]
         # 2026-12-07: '더 보기'에도 다른 제품군(함박 등 가공 제품)은 섞지 않는다 — 그 칩으로 따로
         return [a for a in dict.fromkeys(alts) if a not in used and not other_kind(base, a)]
 

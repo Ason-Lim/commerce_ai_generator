@@ -197,9 +197,15 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     # '빵'을 뗀 이름('소금'·'크림')으로는 찾지 않는다 (소금·화장품이 나왔다).
     if error is None and not searched_as and (bm := BREAD_QUERY.fullmatch(query or "")):
         name = bm.group(1)
-        hits = sum(1 for c in cards if name in re.sub(r"\s+", "", c.get("title") or "")
-                   and not is_non_food_category(c.get("category")))
-        if hits < BREAD_MIN_HITS:
+        # 2026-12-08 GPT 검토: '이름이 든 상품 수'가 아니라 '고를 수 있는 후보 수' — 같은 상품의 옵션은 하나로,
+        # 예산을 말했으면 예산에 맞는 것만 센다
+        from app.services.chat.budget import fits as _fits
+
+        usable_titles = {_title_key(c["title"]) for c in cards
+                         if name in re.sub(r"\s+", "", c.get("title") or "")
+                         and not is_non_food_category(c.get("category"))
+                         and (not budget or budget.get("none") or _fits(c.get("total") or c.get("price") or 0, budget))}
+        if len(usable_titles) < BREAD_MIN_HITS:
             try:
                 have = {c["key"] for c in cards} | {_title_key(c["title"]) for c in cards}
                 more = [c for c in fetch(f"{name} 빵") if c["key"] not in have and _title_key(c["title"]) not in have]

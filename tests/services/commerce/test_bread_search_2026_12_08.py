@@ -77,3 +77,23 @@ def test_one_letter_names_are_left_alone():
     shop = Shop({"호빵": [_item("삼립 호빵", 5000, 1)]})
     _collect(shop, "호빵 추천해 줘")
     assert shop.calls == ["호빵"]
+
+
+def test_count_is_distinct_products_within_budget():
+    """GPT 검토: '이름이 든 상품 수'가 아니라 고를 수 있는 후보 수 — 같은 상품 옵션은 하나, 예산 밖은 세지 않는다."""
+    same = [_item("크림빵 10개입", 9000 + i, i) for i in range(1, 8)]  # 같은 상품 옵션 7개
+    shop = Shop({"크림빵": same, "크림 빵": [_item("우유 크림빵 6개", 8000, 20)]})
+    _collect(shop, "크림빵 추천해 줘")
+    assert shop.calls == ["크림빵", "크림 빵"]
+    pricey = [_item(f"크림빵 {i}호 세트", 50000 + i, i) for i in range(1, 8)]
+    shop = Shop({"크림빵": pricey, "크림 빵": []})
+    _collect(shop, "크림빵 2만원 이하 추천해 줘")
+    assert shop.calls == ["크림빵", "크림 빵"]
+
+
+def test_more_tries_the_spaced_bread_name_first():
+    from app.services.chat.service import ChatService
+
+    alts = ChatService._more_left({"search": "소금빵"})
+    assert alts and alts[0] == "소금 빵" and "소금" not in alts
+    assert "소금 빵" not in ChatService._more_left({"search": "소금빵", "used": ["소금 빵"]})
