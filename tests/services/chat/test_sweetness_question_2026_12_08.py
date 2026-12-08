@@ -53,3 +53,31 @@ def test_bulk_is_not_held_when_the_rest_have_no_weight(sqlite_db):
     assert "업소·대가족용으로 보고 다른 후보 맨 뒤" not in text
     picks = [it["title"] for b in res["blocks"] if b["type"] == "product_list" for it in b["data"]["items"]][:4]
     assert any("10kg" in t for t in picks)
+
+
+# ── 2026-12-08 오후 사용자(단감 PDF): '맛있는 감은 위의 추천 중 어느 것인가요?' 가 새 검색('맛있 감은 위의')으로 갔다 ──
+
+def test_taste_question_is_a_card_question():
+    from app.services.chat.ref_intent import card_question
+
+    for q in ["맛있는 감은 위의 추천 중 어느 것인가요?", "어느 게 제일 맛있어?", "이 중에 뭐가 제일 맛있어요?",
+              "추천한 것 중 맛있는 거 골라 줄래?"]:
+        assert card_question(q) == {"kind": "taste", "n": None}, q
+    assert card_question("3번이 더 맛있어?") == {"kind": "taste", "n": 3}
+    for q in ["맛있는 단감 추천해줘", "맛있는 단감 뭐 있어?", "맛있는 단감 중 제일 싼 거", "맛있는 감 찾아줘",
+              "단감 맛있게 먹는 법", "어떤 단감이 맛있어?"]:
+        assert card_question(q) is None, q
+
+
+def test_taste_question_answers_from_all_shown_cards(sqlite_db):
+    svc, shop = _svc(sqlite_db)
+    sid = svc.handle(None, message="단감 추천해 줘")["session_id"]
+    calls = len(shop.calls)
+    res = svc.handle(sid, message="맛있는 감은 위의 추천 중 어느 것인가요?")
+    assert res["stage"] == "card_question" and len(shop.calls) == calls          # 새 검색 없음
+    text = _md(res)
+    assert "어느 상품이 더 맛있다고 정할 수 없어요" in text and "맛있 감은" not in text
+    # 당도 표기는 앞 3개가 아니라 보여 준 상품 전부에서 — 표기 없는 상품은 번호만 한 줄
+    assert "'최고 17brix' 표기" in text and "'최대 16brix' 표기" in text and "'고당도' 표현만" in text
+    assert "①·② — 상품명에 당도 표기가 없어요" in text
+    assert not [b for b in res["blocks"] if b["type"] == "product_list"]

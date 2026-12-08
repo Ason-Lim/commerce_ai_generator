@@ -1240,12 +1240,20 @@ class ChatService:
             blocks = [B.text(f"방금 보여 드린 상품은 {len(items)}개예요. 몇 번째 상품인지 다시 알려 주세요.")]
         else:
             picks = [(n, items[n - 1])] if n else list(enumerate(items[:3], start=1))
+            sweetish = ask["kind"] in ("sweet", "taste")
+            plain: list[int] = []
+            if sweetish and not n:
+                # 2026-12-08 단감: 당도 표기가 ④~⑧(다른 후보)에 몰려 있었다 — 보여 준 상품 전부에서 표기 있는 것만 줄로,
+                #   표기 없는 상품은 번호만 모아 한 줄로
+                every = list(enumerate(items[:20], start=1))
+                picks = [(i, it) for i, it in every if _sweet_line(it.get("title") or "") != _NO_SWEET]
+                plain = [i for i, it in every if _sweet_line(it.get("title") or "") == _NO_SWEET]
             lines = []
             for i, it in picks:
                 found = saved_mod.find_seen(state, it.get("key")) if it.get("key") else None
                 card = found[1] if found else {}
                 head = f"**{ref_intent.circled(i)} {it['title']}**"
-                if ask["kind"] == "sweet":
+                if sweetish:
                     lines.append(f"{head} — {_sweet_line(it.get('title') or card.get('title') or '')}")
                 elif ask["kind"] == "why":
                     whys = [w.get("text") for w in card.get("why") or [] if w.get("text")]
@@ -1262,12 +1270,19 @@ class ChatService:
                     else:
                         ship = "배송비는 확인하지 못했어요 — 판매처에서 최종 금액을 확인해 주세요"
                     lines.append(f"{head} — {ship}")
+            if plain:
+                lines.append("·".join(ref_intent.circled(i) for i in plain) + " — 상품명에 당도 표기가 없어요")
             lead = ("추천 카드에 적은 근거 그대로예요. 판매처 순서·광고 여부는 반영하지 않았어요." if ask["kind"] == "why"
+                    else "맛을 직접 확인한 자료가 없어 어느 상품이 더 맛있다고 정할 수 없어요 — 추천 순서도 맛이 아니라 "
+                         "카드에 적은 기준(가격 등)으로 정했어요. 대신 판매자가 상품명에 적은 **당도 표기**를 모았어요. "
+                         "확인되지 않은 판매자 표기이고, '최고'·'최대'처럼 표기 방식이 달라 숫자끼리 순위를 매기지 않았어요."
+                    if ask["kind"] == "taste"
                     else "앞서 보여 드린 상품의 **판매자 당도 표기**예요. 실제 받는 과일의 당도를 확인한 자료는 없어 어느 상품이 "
                          "더 달다고 정할 수 없어요 — '최고'·'최대'·'평균'처럼 표기 방식이 달라 숫자끼리 순위를 매기지 않았어요."
                     if ask["kind"] == "sweet"
                     else "카드에 보이는 가격은 상품가예요. 배송비는 판매처 표시를 그대로 옮겼어요.")
-            more = "" if n or len(items) <= 3 else f"\n\n다른 상품은 '{ref_intent.circled(4)} 상품 배송비'처럼 번호로 물어봐 주세요."
+            more = ("\n\n맛은 품종·숙성·보관 상태에 따라 달라요. 판매처의 최근 사진 후기와 품종·산지 표기를 함께 확인해 보세요."
+                    if ask["kind"] == "taste" else "") if n or sweetish or len(items) <= 3 else f"\n\n다른 상품은 '{ref_intent.circled(4)} 상품 배송비'처럼 번호로 물어봐 주세요."
             blocks = [B.text(lead + "\n\n" + "\n".join("- " + x for x in lines) + more), B.notice(CHECK_AT_MALL)]
         state = _log_turn(dict(state, pending=None), text, "card_question")
         self._try_commit(sid, state, revision, persist)
@@ -2458,6 +2473,9 @@ _BRIX = re.compile(r"(?P<cap>최대|최고|평균|최소|이상)?\s*(?P<a>\d{1,2
 _SWEET_WORD = re.compile(r"고당도|당도\s*선별|꿀\s*(?:맛|단감|사과|배|수박)?|초고당도|달달|달콤")
 
 
+_NO_SWEET = "상품명에 당도 표기가 없어요"
+
+
 def _sweet_line(title: str) -> str:
     """상품명의 당도 표기 한 줄 — 숫자가 무엇(최고·최대·범위)인지 그대로 밝히고, 보장으로 읽히지 않게."""
     m = _BRIX.search(title or "")
@@ -2473,7 +2491,7 @@ def _sweet_line(title: str) -> str:
         return f"상품명에 '{num}brix' 표기 (평균인지 최고인지 상품명만으로는 알 수 없어요 · 판매자 표기)"
     if w := _SWEET_WORD.search(title or ""):
         return f"상품명에 '{w.group(0)}' 표현만 있어요 — 당도 수치와 측정 기준은 없어요"
-    return "상품명에 당도 표기가 없어요"
+    return _NO_SWEET
 
 
 def _just_shown(state: dict, food: str) -> bool:

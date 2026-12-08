@@ -51,15 +51,23 @@ _WHY = re.compile(r"왜\s*(?:이|그|저|이런|그런)?\s*(?:상품|제품|거|
                   r"|(?:추천|고른|선택한)\s*이유|이유가\s*(?:뭐|뭔)")
 # 2026-12-08 GPT 검토: '추천해 주신 단감 당도는 어떤가요?' 를 가격 목록 다시 보기로 처리했다 — 보여 준 상품의 당도 표기로 답한다
 _SWEET = re.compile(r"당도|brix|브릭스|얼마나\s*달|단맛|달(?:아|까|나|은가|죠|지)\s*(?:요)?\s*\?", re.I)
+# 2026-12-08 사용자(단감): '맛있는 감은 위의 추천 중 어느 것인가요?' 를 새 검색('맛있 감은 위의')으로 처리했다.
+#   맛을 견주는 말 + (어느 것·뭐가·제일·이 중…) 일 때만 — '맛있는 단감 중 제일 싼 거'·'맛있는 단감 찾아줘'·
+#   '어떤 단감이 맛있어?'(품종 일반 질문일 수 있음)는 잡지 않는다.
+_TASTE = re.compile(r"(?:(?:어느|어떤)\s*(?:게|것이|거|것|걸|상품이|제품이)|뭐가|무엇이).{0,12}맛(?:있|좋|나|난)"
+                    r"|맛(?:있|좋|나|난)\S*\s*(?:\S+\s*){0,4}?(?:(?:어느|어떤)\s*(?:것|거|게|걸|상품|제품)|뭐가|무엇이)"
+                    r"|(?:제일|가장|더)\s*맛(?:있|좋|나|난)"
+                    r"|(?:위의?|위에|이\s*중|그\s*중|이\s*가운데|추천\s*(?:한|해\s*준|하신|해\s*주신)).{0,15}맛(?:있|좋|나|난)")
 _SHIP = re.compile(r"배송비\s*(?:포함|있|없|얼마|붙|나와|드|별도|무료|따로|도\s*내)|무료\s*배송\s*(?:이야|인가|맞|이에요|돼)|배송비는")
 
 
 def card_question(text: str) -> dict | None:
-    """{'kind': 'why'|'shipping', 'n': 2|None} 또는 None — 40자 안의 짧은 질문만 (새 검색 문장은 잡지 않는다)."""
+    """{'kind': 'why'|'shipping'|'sweet'|'taste', 'n': 2|None} 또는 None — 40자 안의 짧은 질문만 (새 검색 문장은 잡지 않는다)."""
     t = " ".join((text or "").split())
     if not t or len(t) > 40 or re.search(r"추천\s*해\s*(?:줘|주세요)", t):
         return None
-    kind = "why" if _WHY.search(t) else "shipping" if _SHIP.search(t) else "sweet" if _SWEET.search(t) else None
+    kind = ("why" if _WHY.search(t) else "shipping" if _SHIP.search(t) else "sweet" if _SWEET.search(t)
+            else "taste" if _TASTE.search(t) else None)
     if not kind:
         return None
     m = _ORD_ANY.search(t)
