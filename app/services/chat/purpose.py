@@ -96,20 +96,23 @@ def circ(n: int) -> str:
     return chr(0x2460 + n - 1) if 1 <= n <= 20 else f"{n}번"
 
 
-def render(food: str, got: dict, seen: dict) -> tuple[str, list[str]]:
-    """(본문, 칩).  앞 목록은 다시 붙이지 않는다."""
+def render(food: str, got: dict, seen: dict, first: bool = False) -> tuple[str, list[str]]:
+    """(본문, 칩).  앞 목록은 다시 붙이지 않는다.  first: 2026-12-08 — 처음 질문부터 용도를 말한 경우(아래 상품 목록과 함께)."""
     purpose = got["purpose"]
     cards = seen.get("cards") or []
     r = review(cards, got)
-    lines = [f"**{purpose}용 {food}**{_eul(food)} 찾으시는군요. 앞선 목록은 단가(같은 양 기준 가격)로 고른 것이라, "
-             f"{purpose}에 맞는지까지 확인한 추천은 아니었어요.",
+    head = (f"**{purpose}용 {food}**{_eul(food)} 찾으셨어요. 상품명만으로는 {purpose}에 맞는지 확인할 수 없어, 아래 후보는 "
+            "단가(같은 양 기준 가격)로 고르고 용도에 관련된 표기만 짚었어요." if first else
+            f"**{purpose}용 {food}**{_eul(food)} 찾으시는군요. 앞선 목록은 단가(같은 양 기준 가격)로 고른 것이라, "
+            f"{purpose}에 맞는지까지 확인한 추천은 아니었어요.")
+    lines = [head,
              f"**{purpose}용으로 고를 때 볼 점** (일반 정보)\n" + "\n".join(f"- {t}" for t in got["tips"])]
     if r["marked"]:
         shown = " · ".join(f"{circ(n)} '{'·'.join(w)}'" for n, w in r["marked"][:4])
-        lines.append(f"**앞 후보에서 상품명으로 볼 수 있는 것** {shown} — 판매자 표기라 실제 식감·상태는 확인하지 못했어요. "
+        lines.append(f"**{'후보' if first else '앞 후보'}에서 상품명으로 볼 수 있는 것** {shown} — 판매자 표기라 실제 식감·상태는 확인하지 못했어요. "
                      "그래서 이 표기만으로 더 맞는 상품이라고 정하지는 않았어요.")
     else:
-        lines.append(f"**앞 후보 {len(cards)}개**의 상품명에는 {purpose}용으로 판단할 표기가 없어요 — 용도 적합성은 확인하지 못했어요.")
+        lines.append(f"**{'후보' if first else '앞 후보'} {len(cards)}개**의 상품명에는 {purpose}용으로 판단할 표기가 없어요 — 용도 적합성은 확인하지 못했어요.")
     chips: list[str] = []
     if got.get("few") and r["all_big"]:
         lines.append(f"몇 번만 쓰신다면 앞 후보({min(r['weights']) / 1000:g}kg 이상)는 많아요 — 대용량 단가보다 필요한 만큼 사는 쪽이 "

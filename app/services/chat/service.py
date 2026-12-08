@@ -504,8 +504,16 @@ class ChatService:
             if plan := kimchi_plan.detect(text):
                 return self._kimchi_turn(sid, text, plan, state, revision, persist)
             # 2026-12-08 GPT 검토(김장): '김치 속재료도 추천해 줘' 가 완성 김치양념 10kg 한 개로 — 직접 담그는 맥락이면 낱개 재료로
-            if (ctx := state.get("kimchi_ctx")) and kimchi_plan.stuffing_request(text):
+            # 2026-12-08 (대화 기억 통합): 쇼핑으로 시작한 김장('김장용 절임배추 20kg 추천해줘')도 김장 맥락으로 이어 받는다
+            from app.services.chat import convo_ctx
+
+            if (ctx := convo_ctx.kimchi_ctx(state)) and kimchi_plan.stuffing_request(text):
                 return self._kimchi_stuffing_turn(sid, text, ctx, state, revision, persist)
+            if ctx and (ki := convo_ctx.kimchi_intent(text)):
+                return self._kimchi_ctx_turn(sid, text, ctx, ki, state, revision, persist)
+            # 떡에 감싸는 과일: '딸기는 단 게 좋아'(용도 유지 + 선호) · '잼은 안 넣을 거야'(빼기)
+            if wi := convo_ctx.wrap_intent(text, state.get("wrap_dish")):
+                return self._wrap_ctx_turn(sid, text, wi, state, revision, persist)
         # 2026-12-08 GPT 검토(단감 → '샐러드할때 넣을 단감 추천해 주세요'): 같은 목록을 같은 순서로 다시 보여 줬다 —
         #   용도를 덧붙인 이어지는 질문은 용도 기준·앞 후보 표기·필요한 양으로 답하고, 앞 목록은 다시 붙이지 않는다
         if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe") \
@@ -1701,7 +1709,7 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "season_picks", blocks)
 
-    def _kimchi_turn(self, sid, text, plan, state, revision, persist):
+    def _kimchi_turn(self, sid, text, plan, state, revision, persist, lead_note: str | None = None):
         """김치 담그기: 양·양념 설명(AI 정리, 표시) → 재료별 상품 (주재료 + 양념 3개) → 나머지 양념·만드는 법 칩."""
         from app.services.chat import kimchi_plan
         from app.services.commerce.search import CHECK_AT_MALL
@@ -1733,7 +1741,9 @@ class ChatService:
         # 2026-11-28 (사용자 요청): 설명 앞에 그 김치 사진 — 공공 레시피 사진, 없으면 AI 예시 이미지(표시)
         if img := kimchi_plan.dish_image(self.recipe, self.db, plan["kimchi"]):
             blocks.append(B.dish_image(img["src"], f"{plan['kimchi']} 사진", kind=img["kind"], caption=img["caption"]))
-        if line := kimchi_plan.context_line(plan):
+        if lead_note:
+            blocks.append(B.text(lead_note))
+        elif line := kimchi_plan.context_line(plan):
             blocks.append(B.text(line))
         research = None
         if plan.get("region") and self.recipe_research is not None:
@@ -1787,6 +1797,88 @@ class ChatService:
         except Exception:  # noqa: BLE001 — 답은 보여 준다
             log.warning("chat state not saved for kimchi turn")
         return self._response(sid, "kimchi_plan", blocks)
+
+    def _kimchi_ctx_turn(self, sid, text, ctx, ki, state, revision, persist):
+        """김장 대화의 이어지는 말 (convo_ctx.kimchi_intent) — 보유·빼기·양 바꾸기·선호·완성 양념."""
+        from app.services.chat import convo_ctx, kimchi_plan
+
+        kind = ki["kind"]
+        plan = {"kimchi": ctx["kimchi"], "main": ctx.get("main") or "절임배추", "query": ctx.get("main") or "절임배추",
+                "must": "", "region": ctx.get("region"), "main_kg": ctx.get("main_kg"), "skip_main": True}
+        kg = ctx.get("main_kg")
+        base = " ".join(b for b in (f"{plan['main']} {kg:g}kg" if kg else "", f"{plan['region']}식" if plan.get("region") else "")
+                        if b) or plan["kimchi"]
+        if kind == "kg":
+            new_ctx = dict(ctx, main_kg=ki["kg"], derived=False)
+            row = next(m for m in kimchi_plan.MAIN if m[0] == "절임배추")
+            kplan = {"kimchi": ctx["kimchi"], "main": row[2], "query": row[2], "must": row[3], "people": None}
+            was = f"앞의 {ki['was']:g}kg" if ki.get("was") else (f"앞의 {kg:g}kg" if kg else "앞의")
+            note = (f"기준을 **{plan['main']} {ki['kg']:g}kg**으로 바꿨어요. 재료량을 다시 정리하고, {was} 기준과 섞지 않을게요."
+                    + (f" ({plan['region']}식 그대로)" if plan.get("region") else ""))
+            ask = f"{plan.get('region') or ''} 김장 절임배추 {ki['kg']:g}kg 재료".strip()
+            return self._kimchi_turn(sid, ask, kplan, dict(state, kimchi_ctx=new_ctx, said_kg={**(state.get("said_kg") or {}),
+                                                                                             "절임배추": ki["kg"]}),
+                                     revision, persist, lead_note=note)
+        if kind == "ready_made":
+            lead = [B.text(f"{base} 김장에 직접 배합하는 대신 **완성 김장양념**으로 바꿔 볼게요. 양념 무게만으로는 배추 "
+                           f"{kg:g}kg에 맞는지 알 수 없어, 판매처가 안내한 **배추 사용량**을 꼭 확인해 주세요." if kg else
+                           "직접 배합하는 대신 **완성 김장양념**으로 바꿔 볼게요. 판매처가 안내한 배추 사용량을 꼭 확인해 주세요.")]
+            state = dict(state, kimchi_ctx=dict(ctx, ready_made=True))
+            return self._shopping_turn(sid, "김장양념", state, revision, persist, {}, lead_blocks=lead)
+        if kind == "pref":
+            prefs = list(dict.fromkeys(list(ctx.get("prefs") or []) + [ki["text"]]))
+            md = (f"{base} 방향은 유지하고 **{ki['what']} 맛을 덜 진하게** 하실 거라고 기억해 둘게요. 앞에서 보여 드린 레시피 "
+                  f"후보의 분량은 출처 그대로라, {ki['what']}{convo_ctx.eun(ki['what'])} 그 분량보다 줄여서 시작하고 버무릴 때 간을 보며 더하는 방법이 "
+                  "일반적이에요 (일반 정보 — 줄일 양은 출처마다 달라 정해 드리지 않아요).")
+            blocks = [B.text(md), B.chips(["김치 속재료도 추천해 줘"])]
+            new_ctx = dict(ctx, prefs=prefs)
+            stage = "kimchi_pref"
+        else:                                   # have · skip
+            queries, main = convo_ctx.match_queries(ki["items"], plan)
+            said = "·".join(ki["items"])
+            have = kind == "have"
+            lines = [f"**{said}**{convo_ctx.eun(said)} " + ("있는 재료로 표시할게요." if have else "구매 목록에서 뺄게요.")]
+            if main:
+                lines.append(f"{plan['main']}는 구매 목록에서 뺐어요 — "
+                             + (f"앞서 말씀하신 {kg:g}kg 기준으로 " if kg else "") + "나머지 재료만 준비할게요.")
+            done = set(ctx.get("shown") or []) | set(ctx.get("have") or []) | set(queries)
+            left = [n for n, q, _m in kimchi_plan.all_ingredients(plan) if q not in done]
+            if left:
+                lines.append("**남은 재료** " + "·".join(left))
+            if have:
+                lines.append("양까지 알려 주시면 레시피 필요량과 견줘 부족한 만큼만 구매 목록에 남길게요.")
+            unknown = [i for i in ki["items"] if "배추" not in i and not convo_ctx.match_queries([i], plan)[0]]
+            if unknown:
+                lines.append(f"{'·'.join(unknown)}{convo_ctx.eun(unknown[-1])} 이 김치 재료 목록에 없어 기억만 해 둘게요.")
+            blocks = [B.text(" ".join(lines)), B.chips(["김치 속재료도 추천해 줘"] if left else [])]
+            new_ctx = dict(ctx, have=sorted(set(ctx.get("have") or []) | set(queries)),
+                           shown=sorted(set(ctx.get("shown") or []) | set(queries) | ({plan["main"]} if main else set())),
+                           main_bought=bool(ctx.get("main_bought") or main))
+            stage = "kimchi_have" if have else "kimchi_skip"
+        state = _log_turn(dict(state, pending=None, kimchi_ctx=new_ctx), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, [b for b in blocks if b["type"] != "chips" or b["data"]["items"]])
+
+    def _wrap_ctx_turn(self, sid, text, wi, state, revision, persist):
+        """떡에 감싸는 과일 대화의 이어지는 말 — 용도(인절미 등)는 그대로, 선호·빼기만 반영."""
+        wrap = dict(state.get("wrap_dish") or {})
+        food, use = wrap.get("food") or "딸기", wrap.get("use")
+        if wi["kind"] == "sweet":
+            wrap["taste"] = "신맛이 적고 달콤한 " + food
+            pre = [B.text(f"**{use}**에 넣을 {food}라는 목적은 유지하고 **단맛 선호**를 반영할게요. 품종 특성은 일반 정보이고, "
+                          "실제 상품의 당도는 판매자 표기라 구분해서 보여 드려요.")]
+            state = dict(state, wrap_dish=wrap)
+            return self._food_question_turn(sid, f"{use}에 넣을 단맛이 강하고 신맛이 적은 {food} 품종", state, revision, persist,
+                                            food=food, pre_lead=pre)
+        no = sorted(set(wrap.get("no") or []) | {wi["what"]})
+        wrap["no"] = no
+        from app.services.chat import convo_ctx
+
+        blocks = [B.text(f"**{food}{wi['what']}**{convo_ctx.eun(wi['what'])} 재료와 구매 목록에서 뺄게요. 생{food}를 {use}에 넣는 방식은 그대로예요."),
+                  B.chips([f"{food} {use} 만드는 법", f"{use}에 넣을 {food} 추천해 줘"])]
+        state = _log_turn(dict(state, pending=None, wrap_dish=wrap), text, "wrap_skip")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "wrap_skip", blocks)
 
     def _kimchi_stuffing_turn(self, sid, text, ctx, state, revision, persist):
         """'김치 속재료도 추천해 줘' (김장 대화 중) — 아직 안 보여 준 낱개 재료(지역 방식 재료 포함)를 찾는다.
@@ -1869,12 +1961,13 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "purpose", [B.text(md), B.chips(chips)])
 
-    def _food_question_turn(self, sid, text, state, revision, persist, subject: dict | None = None):
+    def _food_question_turn(self, sid, text, state, revision, persist, subject: dict | None = None,
+                            food: str | None = None, pre_lead: list | None = None):
         """식품 상담: 일반 정보(AI 정리, 표시) + 그 식품의 상품 후보 (평소 쇼핑 답변과 같은 순위·고지).
         subject: 2026-12-08 — 앞 상품 목록을 가리키는 설명 질문 ({'food', 'text', 'asked'}) — 새로 검색하지 않는다."""
         # 2026-12-07 사용자 PDF: '밀가루 종류와 사용용도'(세 낱말)를 문장 그대로 쿠팡에서 찾아 0건 — 묻는 말은 떼고 찾는다
-        if subject:
-            query = subject["food"]
+        if subject or food:                   # 2026-12-08: food — 대화가 정한 식품 이름 (떡에 감싸는 딸기 등)
+            query = subject["food"] if subject else food
         else:
             query, _terms = shopping_terms(_ASK_WORDS.sub(" ", text or "").strip() or text, self.keyword_extractor)
         # 2026-11-11: 저장된 식품 지식이 있으면 AI 를 부르지 않고 다시 쓴다. 새로 만든 답은 Claude 가 검토(교차 확인)해 저장.
@@ -1918,7 +2011,7 @@ class ChatService:
             log.warning("food tips unavailable")
             know = {"got": food_tips_mod.validated(None, text), "food": query, "review": None,
                     "saved_at": None, "from_cache": False}
-        query = subject["food"] if subject else (know["food"] or query)
+        query = subject["food"] if subject else food or (know["food"] or query)
         # 2026-11-11: 출처로 확인한 사실(app/services/ai/verified_facts.json)이 있으면 AI 답 대신 그 내용을 쓴다
         from app.services.ai import facts as facts_mod
 
@@ -1952,7 +2045,7 @@ class ChatService:
             if not held(kind, i):
                 return f"{head}{body}{warn(kind, i)}"
             return None if unreviewed else f"{head}_({SAFETY_HOLD})_"
-        lead: list = list(guide_lead)
+        lead: list = list(pre_lead or []) + list(guide_lead)
         # 2026-11-11: 제철·품종을 물었으면 그 답을 먼저 (일반 정보 · AI 정리 표시는 같다)
         answer: list[str] = []
         if got.get("season") and (row := line("season", 0, "**언제 맛있나요 (제철)** ", got["season"])):
@@ -2134,6 +2227,13 @@ class ChatService:
 
             if popular_mod.asks_popular(text):      # 2026-12-08: 인기 순이 아님을 먼저 밝힌다
                 blocks.append(B.notice(popular_mod.SEARCH_NOTE + "."))
+            from app.services.chat import purpose as purpose_mod
+
+            pg = purpose_mod.detect(text, label)
+            if pg and not re.search(purpose_mod.PURPOSES[pg["purpose"]]["rx"], label or ""):
+                # 2026-12-08: 처음부터 용도를 말함 — 용도 기준·표기를 목록 앞에 (검색어가 용도 말 자체면 건너뜀)
+                p_md, _p_chips = purpose_mod.render(label, pg, {"cards": picked["picks"] + picked["others"]}, first=True)
+                blocks.append(B.text(p_md))
             if guide:   # 2026-11-30: 고르는 법 ↔ 후보 연결 (후보의 품종 구성·중량 표기·다른 품종 칩) — 상품 카드 바로 앞
                 from app.services.ai import guides as _guides
 
