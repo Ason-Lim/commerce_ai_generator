@@ -493,6 +493,11 @@ class ChatService:
             # 2026-12-08 GPT 검토(김장): '김치 속재료도 추천해 줘' 가 완성 김치양념 10kg 한 개로 — 직접 담그는 맥락이면 낱개 재료로
             if (ctx := state.get("kimchi_ctx")) and kimchi_plan.stuffing_request(text):
                 return self._kimchi_stuffing_turn(sid, text, ctx, state, revision, persist)
+        # 2026-12-08 GPT 검토(통밀 주머니빵): 바로 앞 상품 목록을 두고 묻는 설명 질문('그게 뭐야?'·'통밀 주머니빵이 머에요?'·
+        #   '어떻게 먹는 거야?'·'식빵이랑 달라?')은 새로 검색하지 않고, 앞 상품의 식품 이름으로 설명한다
+        if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe") \
+                and (about := _about_shown(text, state)):
+            return self._food_question_turn(sid, about["text"], state, revision, persist, subject=about)
         if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe") \
                 and food_tips_mod.is_food_question(text):
             return self._food_question_turn(sid, text, state, revision, persist)
@@ -1449,7 +1454,8 @@ class ChatService:
 
         for warning in audit_cards(picks + others):
             blocks.append(B.notice(warning, "warn"))
-        line = explain.criteria_line(picks, budget if not picked["budget_miss"] else None, picked.get("unit") or "100g")
+        line = explain.criteria_line(picks, budget if not picked["budget_miss"] else None, picked.get("unit") or "100g",
+                                     attr=picked.get("attr"))
         from app.services.commerce.price_claims import criteria_note
 
         if line and (note := criteria_note(picks)):        # 2026-11-10: 과거 확인 가격이면 기준 줄에도 알린다
@@ -1775,10 +1781,14 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "kimchi_stuffing", blocks)
 
-    def _food_question_turn(self, sid, text, state, revision, persist):
-        """식품 상담: 일반 정보(AI 정리, 표시) + 그 식품의 상품 후보 (평소 쇼핑 답변과 같은 순위·고지)."""
+    def _food_question_turn(self, sid, text, state, revision, persist, subject: dict | None = None):
+        """식품 상담: 일반 정보(AI 정리, 표시) + 그 식품의 상품 후보 (평소 쇼핑 답변과 같은 순위·고지).
+        subject: 2026-12-08 — 앞 상품 목록을 가리키는 설명 질문 ({'food', 'text', 'asked'}) — 새로 검색하지 않는다."""
         # 2026-12-07 사용자 PDF: '밀가루 종류와 사용용도'(세 낱말)를 문장 그대로 쿠팡에서 찾아 0건 — 묻는 말은 떼고 찾는다
-        query, _terms = shopping_terms(_ASK_WORDS.sub(" ", text or "").strip() or text, self.keyword_extractor)
+        if subject:
+            query = subject["food"]
+        else:
+            query, _terms = shopping_terms(_ASK_WORDS.sub(" ", text or "").strip() or text, self.keyword_extractor)
         # 2026-11-11: 저장된 식품 지식이 있으면 AI 를 부르지 않고 다시 쓴다. 새로 만든 답은 Claude 가 검토(교차 확인)해 저장.
         from app.services.chat import food_knowledge
 
@@ -1810,7 +1820,7 @@ class ChatService:
             guide_lead = [B.text(f"{name_md}{lead}.\n\n" + g_md),
                           B.notice(guides.source_note(g, g_srcs))]  # fmt: skip
             covered = ("고르기", "보관", "일반", "품종", "소개") + tuple(g.get("covers") or ())
-            if not [t for t in tps if t not in covered] and ("보관" not in tps or g.get("storage") or about):
+            if not subject and not [t for t in tps if t not in covered] and ("보관" not in tps or g.get("storage") or about):
                 return self._shopping_turn(sid, query, state, revision, persist, {}, lead_blocks=guide_lead,
                                            guide=g_hit, market=bool(_ASK_MARKET.search(text or "")))
 
@@ -1820,7 +1830,7 @@ class ChatService:
             log.warning("food tips unavailable")
             know = {"got": food_tips_mod.validated(None, text), "food": query, "review": None,
                     "saved_at": None, "from_cache": False}
-        query = know["food"] or query
+        query = subject["food"] if subject else (know["food"] or query)
         # 2026-11-11: 출처로 확인한 사실(app/services/ai/verified_facts.json)이 있으면 AI 답 대신 그 내용을 쓴다
         from app.services.ai import facts as facts_mod
 
@@ -1900,10 +1910,18 @@ class ChatService:
         if got["buy_with"]:
             lead.append(B.text("**같이 사면 좋은 것** (일반 정보 · AI 정리)"))
             lead.append(B.chips([f"{b} 추천해줘" for b in got["buy_with"]]))
-        if got.get("varieties"):
+        if got.get("varieties") and not subject:
             turn = self._variety_turn(sid, query, got["varieties"], lead, state, revision, persist)
             if turn is not None:
                 return turn
+        if subject:
+            # 2026-12-08: 앞 상품을 두고 물었다 — 상품 목록을 다시 붙이거나 새로 찾지 않고, 앞 상품과 이어 준다
+            if link := _shown_link(state, subject["food"]):
+                lead.append(B.text(link))
+            lead.append(B.chips([f"{_label(query)} 상품 다시 보기"]))
+            state = _log_turn(dict(state, pending=None), subject.get("asked") or text, "food_info")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "food_info", lead)
         if answer and _just_shown(state, query):
             # 2026-12-07 GPT 검토: '딸기 과육에 대해서 설명해줘' — 바로 앞에 보여 준 같은 상품 목록을 다시 길게 붙였다.
             # 정보 질문에는 답만, 상품은 칩으로 다시 부른다
@@ -2686,6 +2704,52 @@ def _sweet_line(title: str) -> str:
     return _NO_SWEET
 
 
+def _about_shown(text: str, state: dict) -> dict | None:
+    """2026-12-08 GPT 검토(통밀 주머니빵): 바로 앞에 상품 목록을 보여 줬고, 그 상품을 두고 묻는 설명 질문이면
+    {'food': 앞 검색 이름, 'text': AI 에 넘길 질문(식품 이름을 넣은 꼴), 'asked': 고객 원문}. 아니면 None."""
+    seen = state.get("seen") or []
+    if state.get("mode") != "shopping" or not seen:
+        return None
+    food = _label(seen[-1].get("query") or "")
+    if not food:
+        return None
+    flat = lambda s: re.sub(r"\s+", "", s or "")   # noqa: E731
+    if (q := food_tips_mod.shown_question(text)) is not None:
+        if q["kind"] == "what":
+            return {"food": food, "text": f"{food}가 뭐예요?", "asked": text}
+        if q["kind"] == "eat":
+            return {"food": food, "text": f"{food} 먹는 법", "asked": text}
+        return {"food": food, "text": f"{food}와 {q['other']} 차이가 뭐예요?", "asked": text}
+    # 식품 이름을 쓴 설명 질문 — 앞에서 찾은 이름과 같을 때만 ('통밀 주머니빵이 머에요?' ↔ '통밀주머니빵')
+    if food_tips_mod.asks_about(text) and flat(food) in flat(text):
+        return {"food": food, "text": text, "asked": text}
+    return None
+
+
+def _shown_link(state: dict, food: str) -> str | None:
+    """앞에서 보여 준 상품과 설명을 잇는 한 줄 — 고객이 말한 조건(통밀 등)이 상품명에 적힌 상품 번호를 밝힌다."""
+    from app.services.chat import explain as _ex
+
+    seen = (state.get("seen") or [])[-1:]
+    cards = [c for c in (seen[0].get("cards") or [])] if seen else []
+    if not cards:
+        return None
+    attrs = _ex.required_attrs(food)
+    head = f"앞에서 보여 드린 상품 {len(cards)}개는 **{_label(food)}**(으)로 찾은 상품이에요."
+    if not attrs:
+        return head + " 상품마다 원재료·모양·구성이 달라요. 상세페이지에서 확인해 주세요."
+    circ = lambda c, i: chr(0x2460 + (c.get("rank") or i) - 1) if (c.get("rank") or i) <= 20 else str(c.get("rank") or i)  # noqa: E731
+    word = "·".join(attrs)
+    has = [circ(c, i) for i, c in enumerate(cards, 1) if all(a in re.sub(r"\s+", "", c.get("title") or "") for a in attrs)]
+    miss = [circ(c, i) for i, c in enumerate(cards, 1) if not all(a in re.sub(r"\s+", "", c.get("title") or "") for a in attrs)]
+    line = head
+    if has:
+        line += f" 상품명에 '{word}' 표기가 있는 상품은 {'·'.join(has)}이에요."
+    if miss:
+        line += f" {'·'.join(miss)}은 상품명만으로는 {word} 제품인지 확인되지 않아요 — 상세페이지의 원재료를 확인해 주세요."
+    return line
+
+
 def _just_shown(state: dict, food: str) -> bool:
     """바로 앞 차례에 같은 식품 상품 목록을 보여 줬나 (정보 질문에 같은 목록을 다시 붙이지 않으려고)."""
     seen = state.get("seen") or []
@@ -2714,7 +2778,9 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
     line = f"'{query}' 후보 {found}개를 같은 기준으로 견줘서 {n_picks}개를 골랐어요."
     # 2026-12-07 GPT 검토: '후보 8개'와 '후보 5개 중 100g당 가장 저렴'이 이어지지 않았다 — 단가로 견준 범위를 밝힌다
     held = sum(1 for c in picked.get("others") or [] if c.get("held"))
-    cards = [c for c in list(picked.get("picks") or []) + list(picked.get("others") or []) if not c.get("held")]
+    # 2026-12-08: 고객이 말한 조건(통밀 등) 표기가 없어 뒤로 둔 상품은 단가 비교 범위·이유에서 따로 말한다
+    cards = [c for c in list(picked.get("picks") or []) + list(picked.get("others") or [])
+             if not c.get("held") and not c.get("attr_miss")]
     weighed = sum(1 for c in cards if c.get("per100g"))
     unit = picked.get("unit") or "100g"       # 2026-12-08: 3kg 이상끼리면 '1kg당' (explain.kg_unit)
     if any(c.get("role") == "value" and c.get("per100g") for c in picked.get("picks") or []) and 1 < weighed < len(cards):
@@ -2724,12 +2790,13 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
         others = [c for c in picked.get("others") or [] if not c.get("held")]
         p_known = [i for i, c in enumerate(picks, 1) if c.get("per100g")]
         p_unknown = [i for i, c in enumerate(picks, 1) if not c.get("per100g")]
-        o_unknown = sum(1 for c in others if not c.get("per100g"))
+        o_unknown = sum(1 for c in others if not c.get("per100g") and not c.get("attr_miss"))
         # 2026-12-08 GPT 검토(단감 2차): '다른 후보 4개' 중 ⑤~⑦은 중량 미확인, ⑧은 중량은 확인됐지만 단가가 높은 상품 — 이유를 나눈다
         _opt = lambda c: (c.get("weight_note") or {}).get("kind") == "options"   # noqa: E731
-        o_nums_unknown = [len(picks) + j for j, c in enumerate(others, 1) if not c.get("per100g") and not _opt(c)]
-        o_nums_option = [len(picks) + j for j, c in enumerate(others, 1) if not c.get("per100g") and _opt(c)]
-        o_nums_pricier = [len(picks) + j for j, c in enumerate(others, 1) if c.get("per100g")]
+        _ok = lambda c: not c.get("attr_miss")   # noqa: E731
+        o_nums_unknown = [len(picks) + j for j, c in enumerate(others, 1) if not c.get("per100g") and not _opt(c) and _ok(c)]
+        o_nums_option = [len(picks) + j for j, c in enumerate(others, 1) if not c.get("per100g") and _opt(c) and _ok(c)]
+        o_nums_pricier = [len(picks) + j for j, c in enumerate(others, 1) if c.get("per100g") and _ok(c)]
         if p_unknown or o_unknown:
             # 2026-12-07 사용자(해각포)·GPT 검토(딸기): 왜 이 상품만 추천했는지 — 추천 목록과 맞게 (중량 없는 '빠른 배송' 자리는 따로 밝힌다)
             circ = lambda ns: "·".join(chr(0x2460 + n - 1) for n in ns)   # noqa: E731
@@ -2745,14 +2812,27 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
                              "뺐어요. 마음에 드는 상품이 있으면 판매처에서 중량을 확인해 보세요.")
                 else:
                     if o_nums_unknown:
-                        line += (f"**다른 후보 중 {circ(o_nums_unknown)}은** 중량 표기가 없어 상품가가 더 낮아 보여도 실제로 더 싼지 "
-                                 "알 수 없어서 추천 자리에 넣지 않았어요. ")
+                        # 2026-12-08: 상품가가 실제로 1번보다 낮은 상품이 있을 때만 '더 낮아 보여도'
+                        base = (picks[0].get("total") or picks[0].get("price")) if picks else None
+                        cheaper = any((c.get("total") or c.get("price") or 0) < (base or 0)
+                                      for j, c in enumerate(others, 1) if len(picks) + j in o_nums_unknown)
+                        line += (f"**다른 후보 중 {circ(o_nums_unknown)}은** 중량 표기가 없어 "
+                                 + ("상품가가 더 낮아 보여도 실제로 더 싼지 알 수 없어서 " if cheaper else "같은 양 기준으로 견줄 수 없어 ")
+                                 + "추천 자리에 넣지 않았어요. ")
                     if o_nums_option:
                         line += (f"**{circ(o_nums_option)}은** 상품명에 중량 옵션은 있지만 표시 가격이 어느 옵션의 가격인지 "
                                  "확인하지 못해 단가 비교에서 뺐어요. ")
                     line += "마음에 드는 상품이 있으면 판매처에서 중량을 확인해 보세요."
                 if o_nums_pricier and o_nums_pricier[-1] <= 20:
                     line += f" **{circ(o_nums_pricier)}은** 중량은 확인됐지만 {unit}당 가격이 추천 상품보다 높아 뒤에 두었어요."
+    n_picks_shown = len([c for c in picked.get("picks") or [] if not c.get("held")])
+    o_attr = [n_picks_shown + j for j, c in enumerate([c for c in picked.get("others") or [] if not c.get("held")], 1)
+              if c.get("attr_miss")]
+    if o_attr and o_attr[-1] <= 20:
+        word = next(c["attr_miss"] for c in picked.get("others") or [] if c.get("attr_miss"))
+        nums = "·".join(chr(0x2460 + n - 1) for n in o_attr)
+        line += ("\n\n" if "\n\n" not in line else " ") + (f"**{nums}은** 상품명에 '{word}' 표기가 없어 찾으신 조건({word})에 "
+                                                          "맞는지 확인하지 못해 가격과 관계없이 뒤에 두었어요.")
     if held:
         line += (f"\n\n밀키트·조리·양념 맛 표시가 있는 {held}개는 직접 굽는 원육과 따로 보고 맨 뒤에 두었어요. "
                  "간편 조리 제품을 찾으시면 '스테이크 밀키트'처럼 말씀해 주세요.")
@@ -2767,11 +2847,16 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
     if not full.startswith(base) or full == base:
         return full, None
     rest = full[len(base):].strip()
-    cards = [c for c in list(picked.get("picks") or []) + list(picked.get("others") or []) if not c.get("held")]
+    cards = [c for c in list(picked.get("picks") or []) + list(picked.get("others") or [])
+             if not c.get("held") and not c.get("attr_miss")]
     weighed = sum(1 for c in cards if c.get("per100g"))
     if rest.startswith("포장 크기가 달라") and weighed:
         unit = picked.get("unit") or "100g"
         short = f"'{query}' 후보 {found}개 중 중량이 확인된 {weighed}개를 {unit}당 가격으로 견주고, {n_picks}개를 골랐어요."
+        if word := next((c["attr_miss"] for c in picked.get("others") or [] if c.get("attr_miss")), None):
+            # 2026-12-08 GPT 검토(통밀 포켓빵): 조건 확인 → 중량 확인 → 가격 순서를 한 줄에 그대로
+            short = (f"'{query}' 후보 {found}개 중 상품명에 '{word}' 표기가 있는 {len(cards)}개를 먼저 보고, 그중 중량이 확인된 "
+                     f"{weighed}개를 {unit}당 가격으로 견줘 {n_picks}개를 골랐어요.")
         # 한 줄과 같은 말을 펼친 곳에서 되풀이하지 않는다 — 가격 기준(상품가·배송비)만 남긴다
         rest = re.sub(r"^포장 크기가 달라 .*?견줬어요 \(배송비가 확인되지 않은 상품은 배송비 별도\)\.",
                       "단가는 상품가 기준이에요 (배송비가 확인되지 않은 상품은 배송비 별도).", rest, count=1)
@@ -2863,7 +2948,8 @@ def _context_word(tok: str, tokens: list[str]) -> bool:
 
 # 식품 상담 질문에서 상품 검색어가 아닌 묻는 말 (2026-12-07) — '밀가루 종류와 사용용도' → '밀가루'
 _ASK_WORDS = re.compile(r"(?:의\s*)?(?:종류|용도|쓰임새?|차이점?|분류|구분법?|유래|어원|설명)(?:와|과|랑|하고|및|별로?|는|은|이|가|를|을)?|"
-                       r"(?:사용|사용\s*하는)\s*(?=용도)|(?:이|가|은|는|란)?\s*(?:뭐(?:야|예요|에요|지|임|니|냐)|무엇(?:인가요?|이야|이에요|인지))[?？]?|"
+                       r"(?:사용|사용\s*하는)\s*(?=용도)|(?:이|가|은|는|란)?\s*(?:[뭐머](?:야|예요|에요|여요|지|임|니|냐)|뭔가요|뭔데|뭡니까|"
+                       r"무엇(?:인가요?|이야|이에요|인지))[?？]?|"
                        r"무슨\s*맛(?:으로|이야|이에요)?|어떤\s*(?:맛|음식|생선)(?:이야|이에요|인가요?)?|에\s*대해(?:서)?|"
                        r"알려\s*(?:줘|주세요|줄래)|해\s*(?:줘|주세요)|먹어[?？]?|[?？]|"
                        # 2026-12-07: '구운 대구 슬라이스 맛있게 먹는 법' → '구운' 으로 찾았다 — 방법을 묻는 말도 뗀다

@@ -349,6 +349,9 @@ def page_options_unclear(card: dict) -> bool:
             and (opts.get("price_min") or 0) != (opts.get("price_max") or 0))
 
 
+PAGE_ITEMS_LABEL = "판매 항목이 여러 개예요"
+
+
 def card_weight_note(card: dict) -> dict | None:
     """weight_note + (2026-11-21) 같은 상품명으로 합친 용량·수량 옵션 — '해표 압착 올리브유' 250ml·500ml·900ml 가
     상품명에 용량 없이 같은 이름으로 와서 하나로 합쳐졌다. 고른 가격이 어느 옵션인지 상품명으로는 알 수 없음을 알린다.
@@ -357,7 +360,7 @@ def card_weight_note(card: dict) -> dict | None:
     note = None if page_options_unclear(card) else weight_note(card.get("title") or "")
     if note or not isinstance(opts, dict) or (opts.get("count") or 0) < 2:
         return note
-    return {"kind": "options", "label": "판매 항목이 여러 개예요", "detail": page_options_text(opts)}
+    return {"kind": "options", "label": PAGE_ITEMS_LABEL, "detail": page_options_text(opts)}
 
 
 # 2026-11-11: 냉동 상품 — 생과·생물과 쓰임새가 달라 같은 기준(100g당·가성비)으로 견주지 않는다.
@@ -904,6 +907,18 @@ MEAT_PROCESSED = re.compile(r"밀키트|직화|함박|떡갈비|완제품|조리
 COMBO_DESSERT = re.compile(r"인절미|모찌|찹쌀떡|탕후루|크레페|타르트|설기|경단|화과자")
 COMBO_FRUIT = re.compile(r"딸기|샤인머스캣|청포도|귤|감귤|키위|블루베리|망고|무화과|밤")
 COMBO_SNACK = re.compile(r"과자|스낵|쿠키|크런치|칩스?|젤리|사탕|캔디|빼빼로|웨하스")
+# 2026-12-08 GPT 검토(통밀 주머니빵): 상품명에 '통밀' 표기가 없는 피타브레드가 단가 최저로 1위 — 고객이 말한 원재료·제조
+#   조건은 가격보다 먼저 본다. 조건 표기가 있는 상품이 하나라도 있으면, 표기 없는 상품은 '조건 확인 필요'로 다른 후보 뒤에.
+#   (모두 표기가 없으면 거르지 않는다 — 상품명에 안 적었을 뿐일 수 있음)
+REQUIRED_ATTR = re.compile(r"통밀|호밀|현미|귀리|통곡물|유기농|무농약|무설탕|무가당|저당|글루텐\s*프리|비건|무첨가|무항생제")
+# 냉동이 보관 상태일 뿐인 품목 — 빵·떡·만두처럼 냉동으로도 흔히 파는 가공식품은 냉동이라는 이유로 따로 나누지 않는다
+KEEP_FROZEN_ASK = re.compile(r"빵|브레드|피타|베이글|또띠아|토르티야|난\b|떡|만두|피자|케이크|와플|크루아상|스콘|머핀|"
+                             r"도넛|파이|번\b|바게트|치아바타|포카치아")
+
+
+def required_attrs(ask: str) -> list[str]:
+    flat = re.sub(r"\s+", "", ask or "")
+    return list(dict.fromkeys(re.sub(r"\s+", "", m.group(0)) for m in REQUIRED_ATTR.finditer(flat)))
 
 
 def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> dict:
@@ -979,6 +994,18 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             pool = [c for c in pool if c["key"] not in combo_keys]
         else:
             combo_keys = {}
+    attr_keys: dict[str, str] = {}
+    if attrs := required_attrs(ask):
+        for c in pool:
+            flat = re.sub(r"\s+", "", c.get("title") or "")
+            if miss := [a for a in attrs if a not in flat]:
+                said = "·".join(miss)
+                attr_keys[c["key"]] = (f"상품명에 '{said}' 표기가 없어 찾으신 조건({said})에 맞는지 확인하지 못했어요 — "
+                                       "판매처에서 원재료를 확인해 보세요 (상품명 표기 기준)")
+        if attr_keys and len(attr_keys) < len(pool):
+            pool = [c for c in pool if c["key"] not in attr_keys]
+        else:
+            attr_keys = {}
     n = len(pool)
     picks: list[dict] = []
 
@@ -1135,6 +1162,9 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             extra.append({"text": f"{_vtext(p['volume_ml'])}{per} ({basis_note})", "basis": "calc"})
         if p.get("rocket") and p["role"] != "fast":
             extra.append({"text": "쿠팡 로켓배송 표시 상품", "basis": "mall"})
+        if is_frozen(p.get("title") or "") and KEEP_FROZEN_ASK.search(ask or "") and not wants_frozen(ask):
+            # 2026-12-08: 빵·떡 등은 냉동도 같은 후보 — 냉동은 보관·해동 조건으로 알린다
+            extra.insert(0, {"text": "상품명에 냉동 표기 — 보관·해동 방법은 판매처에서 확인해 주세요", "basis": "mall"})
         if p.get("free_shipping") and not p.get("rocket"):
             extra.append({"text": "무료배송 표시 상품 (조건은 판매처에서 확인)", "basis": "mall"})
         p["why"] = (p["why"] + extra)[:3]
@@ -1154,6 +1184,9 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             why = why + [{"text": "선물을 찾으셔서 흠과·못난이 표기 상품은 먼저 고르지 않았어요 (판매자 표기)", "basis": "you"}]
         if c["key"] in combo_keys:
             why = why + [{"text": combo_keys[c["key"]] + " (상품명 표기 기준)", "basis": "note"}]
+        if c["key"] in attr_keys:
+            why = why + [{"text": attr_keys[c["key"]], "basis": "you"}]
+            c = dict(c, attr_miss="·".join(a for a in attrs if a not in re.sub(r"\s+", "", c.get("title") or "")))
         if c["key"] in processed_keys:
             why = why + [{"text": "상품명에 밀키트·조리·양념 맛 표시가 있어 직접 굽는 원육과 따로 봤어요 (판매자 표기)",
                           "basis": "note"}]
@@ -1170,7 +1203,14 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             unit = U if value.get("per100g") else "100ml"
             per = c.get("per100g") if value.get("per100g") else c.get("per100ml")
             note = c.get("weight_note") or {}
-            if per is None and note.get("kind") == "options":
+            if per is None and note.get("kind") == "options" and note.get("label") == PAGE_ITEMS_LABEL:
+                # 2026-12-08 GPT 검토(통밀 포켓빵): 가격 범위를 '중량 옵션' 괄호 안에 넣었다 — 판매 항목·가격·중량을 나눠 말한다
+                opts = c.get("same_name_options") or {}
+                lo, hi = opts.get("price_min"), opts.get("price_max")
+                span = f" 가격은 {lo:,}~{hi:,}원이며," if lo and hi and lo != hi else ""
+                why = [{"text": f"같은 상품 페이지의 판매 항목 {opts.get('count') or '여러'}개가 확인됐어요.{span} 항목별 중량은 "
+                                "확인하지 못해 단가 비교에서 뺐어요 (판매처에서 항목별 구성 확인)", "basis": "calc"}]
+            elif per is None and note.get("kind") == "options":
                 # 2026-12-08 GPT 검토: '10kg / 20kg' 이 적힌 상품에 '상품명에 중량이 없다' — 옵션은 있으나 표시 가격의 옵션을 모른다
                 why = [{"text": f"상품명에 중량 옵션({note.get('detail') or '여러 개'})은 있으나 표시 가격이 어느 옵션의 가격인지 "
                                 "확인하지 못해 같은 양 기준으로 견주지 않았어요 (판매처에서 옵션별 가격 확인)", "basis": "calc"}]
@@ -1186,10 +1226,12 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                     if value.get("per100g"):
                         per, best = wper(per, kg), wper(best, kg)
                     why = [{"text": f"{unit}당 {won(per)}으로 1번보다 {unit}당 {won(per - best)} 비싸요", "basis": "calc"}]
+        if is_frozen(c.get("title") or "") and KEEP_FROZEN_ASK.search(ask or "") and not wants_frozen(ask):
+            why = why + [{"text": "상품명에 냉동 표기 — 보관·해동 방법은 판매처에서 확인해 주세요", "basis": "mall"}]
         others.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[],
                            **({"held": "processed"} if c["key"] in processed_keys else {})))
     others.sort(key=lambda c: (c["key"] in blemish_keys or c["key"] in sliced_keys or c["key"] in processed_keys
-                               or c["key"] in combo_keys,
+                               or c["key"] in combo_keys or c["key"] in attr_keys,
                                c["key"] in bulk_keys))   # 흠과(선물)·썬 회(필렛)·대용량은 맨 뒤로
     for rank, c in enumerate(picks + others, 1):
         c["rank"] = rank
@@ -1202,11 +1244,12 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                                    if near else None),
                        "in_others": sum(1 for c in others if amount_fits(c, asked))}
     return {"picks": picks, "others": others, "pool": n, "total": len(priced), "budget_miss": budget_miss,
-            "bulk_held": len(bulk_keys), "amount_miss": amount_miss, "unit": U}
+            "bulk_held": len(bulk_keys), "amount_miss": amount_miss, "unit": U,
+            "attr": "·".join(attrs) if attr_keys else None}
 
 
-def criteria_line(picks: list[dict], budget: dict | None, unit: str = "100g") -> str:
-    used = []
+def criteria_line(picks: list[dict], budget: dict | None, unit: str = "100g", attr: str | None = None) -> str:
+    used = [f"'{attr}' 표기"] if attr else []
     roles = {p["role"] for p in picks}
     if "house" in roles:
         used.append("가정용 양")

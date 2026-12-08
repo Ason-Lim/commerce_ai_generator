@@ -250,7 +250,9 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     if (not explain.wants_frozen(text) and any(not explain.is_frozen(c["title"]) for c in cards)
             and not explain.frozen_by_nature(cards)
             # 2026-12-07 GPT 검토: 냉동은 보관 상태 — 고기(스테이크·한우 등)는 냉동 원육도 같은 후보로 견준다
-            and not explain.MEAT_ASK.search(query or "")):
+            and not explain.MEAT_ASK.search(query or "")
+            # 2026-12-08 GPT 검토(통밀 포켓빵): 빵·떡·만두는 냉동도 같은 제품 — '생과·생물' 기준을 쓰지 않는다
+            and not explain.KEEP_FROZEN_ASK.search(f"{query or ''} {text or ''}")):
         # 붙여 넣은 상품명과 같은 상품은 냉동이어도 추천 후보에 둔다 (고객이 그 상품을 찾음)
         frozen_list = [dict(c, frozen=True) for c in cards if explain.is_frozen(c["title"]) and c["key"] not in exact_keys]
         cards = [c for c in cards if not explain.is_frozen(c["title"]) or c["key"] in exact_keys]
@@ -328,7 +330,10 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         for c in picked["picks"] + picked["others"]:
             if c.get("partner_note") and c["partner_note"] not in (c.get("why") or []):
                 c["why"] = (c.get("why") or []) + [c["partner_note"]]
-            if (line := options_line(c)) and line not in (c.get("why") or []):
+            # 2026-12-08: 같은 판매 항목 안내를 이유 줄에서 이미 했으면 되풀이하지 않는다
+            if ((line := options_line(c)) and line not in (c.get("why") or [])
+                    and not any("같은 상품 페이지의 판매 항목" in ((w.get("text") or "") if isinstance(w, dict) else str(w))
+                            for w in c.get("why") or [])):
                 c["why"] = (c.get("why") or []) + [line]
         start = max([c["rank"] for c in picked["picks"] + picked["others"]] or [0])
         partner_list = [dict(c, rank=start + n, why=[c["partner_note"]]) for n, c in enumerate(partner_list, 1)]
