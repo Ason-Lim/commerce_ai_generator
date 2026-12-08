@@ -199,7 +199,8 @@ def test_size_variant_finds_labelled_evoo(sqlite_db):
     lists_ = [b["data"] for b in res["blocks"] if b["type"] == "product_list"]
     assert [c["title"] for c in lists_[0]["items"]] == ["오뚜기 엑스트라버진 올리브유"]
     assert any((d.get("title") or "").startswith("등급 확인 필요") for d in lists_)
-    assert "용량을 붙인 '엑스트라버진 올리브유 500ml'로 다시 찾았어요" in md(res)
+    assert "검색에서 맞는 후보를 확보하지 못해 용량을 붙인 '엑스트라버진 올리브유 500ml'로도 찾았어요" in md(res)
+    assert "주지 않아" not in md(res)
 
 
 def test_typo_name_searches_similar_word(sqlite_db):
