@@ -32,6 +32,18 @@ export function BlockRenderer({ blocks }: { blocks: Block[] }) {
 function BlockView({ block }: { block: Block }) {
   switch (block.type) {
     case "text":
+      // 2026-12-08: 추천 위 설명은 한 줄 + '자세히' (후보 번호별 이유는 접어 둔다 — 모바일에서 길어짐)
+      if (block.data.more) {
+        return (
+          <div className="my-1.5">
+            <Markdown text={block.data.md ?? block.data.text ?? ""} className="space-y-1 text-[16.5px] leading-relaxed" />
+            <details className="mt-1">
+              <summary className="cursor-pointer select-none text-sm font-medium text-ink3 underline underline-offset-2">자세히</summary>
+              <Markdown text={block.data.more} className="mt-1.5 space-y-1 text-[15px] leading-relaxed text-ink2" />
+            </details>
+          </div>
+        );
+      }
       return <Markdown text={block.data.md ?? block.data.text ?? ""} className="my-1.5 space-y-1 text-[16.5px] leading-relaxed" />;
     case "notice":
       return (

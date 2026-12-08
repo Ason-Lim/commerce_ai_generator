@@ -895,7 +895,7 @@ class ChatService:
                 f"비교할 **{name}** 상품 후보가 없어요. 먼저 상품을 찾아 주세요.")])
         # 2026-12-07 GPT 검토: 무엇을 견줬는지(범위)를 먼저 — 원래 후보만, 추가 후보는 따로 보기
         what = "다른 검색어로 찾은 추가 후보" if shown.get("group") else "후보"
-        head = (f"**방금 본 {name} {what} {len(data['rows'])}개를 비교했어요** — 같은 기준(상품가·포장 용량·100g당 가격"
+        head = (f"**방금 본 {name} {what} {len(data['rows'])}개를 비교했어요** — 같은 기준(상품가·포장 용량·{data.get('per_unit') or '100g'}당 가격"
                 + ("·필요량" if need else "") + ("·제품 형태·부위·원산지·등급" if any(r.get("meat") for r in data["rows"]) else "")
                 + ")으로 견줬어요. 새로 검색하지 않았어요.")
         blocks = [B.text(head), {"type": "product_compare", "data": data}]
@@ -1425,9 +1425,9 @@ class ChatService:
                        more: list | None = None, more_as: list | None = None, more_few: bool = True):
         picks, others = picked["picks"], picked["others"]
         go = lambda c: f"/go/{sid}/k/{c['key']}"  # noqa: E731
-        head = (f"예산 **{budget['label']}** 에 맞춰 앞서 찾은 '{query}' 후보 {found}개를 다시 견줬어요."
-                if rechecked else _head_line(query, found, len(picks), picked))
-        blocks = [B.text(head)]
+        head, head_more = ((f"예산 **{budget['label']}** 에 맞춰 앞서 찾은 '{query}' 후보 {found}개를 다시 견줬어요.", None)
+                           if rechecked else _head_split(query, found, len(picks), picked))
+        blocks = [B.text(head, more=head_more)]
         if picked.get("bulk_held"):
             # 2026-11-12: 대용량은 요청할 때만 — 뒤로 둔 것을 숨기지 않고 알린다
             blocks.append(B.notice(f"대용량 상품 {picked['bulk_held']}개는 업소·대가족용으로 보고 다른 후보 맨 뒤에 두었어요. "
@@ -1449,7 +1449,7 @@ class ChatService:
 
         for warning in audit_cards(picks + others):
             blocks.append(B.notice(warning, "warn"))
-        line = explain.criteria_line(picks, budget if not picked["budget_miss"] else None)
+        line = explain.criteria_line(picks, budget if not picked["budget_miss"] else None, picked.get("unit") or "100g")
         from app.services.commerce.price_claims import criteria_note
 
         if line and (note := criteria_note(picks)):        # 2026-11-10: 과거 확인 가격이면 기준 줄에도 알린다
@@ -1458,8 +1458,10 @@ class ChatService:
             blocks.append(B.text(f"**고른 기준** {line}"))
         blocks.append(B.product_list([_public(c, go=go(c)) for c in picks]))
         if others:
-            # 2026-11-22 사용자: 쿠팡이 준 상품은 접지 않고 다 보여 준다 (순서는 우리 규칙 그대로 — 고른 상품 뒤 추천 순)
-            blocks.append(B.product_list([_public(c, go=go(c)) for c in others], title=f"다른 후보 {len(others)}개"))
+            # 2026-11-22 사용자: 쿠팡이 준 상품은 다 보여 준다 (순서는 우리 규칙 그대로 — 고른 상품 뒤 추천 순)
+            # 2026-12-08 사용자(GPT 검토 15:26): 모바일에서 길어져 '다른 후보'는 기본으로 접는다 — 눌러서 펼침
+            blocks.append(B.product_list([_public(c, go=go(c)) for c in others],
+                                         title=f"다른 후보 {len(others)}개", collapsed=True))
         if frozen:                              # 2026-11-11: 냉동 상품은 따로 보기 (같은 기준으로 견주지 않음)
             blocks.append(B.product_list([_public(c, go=go(c)) for c in frozen], title=f"냉동 상품 {len(frozen)}개",
                                          note="생과·생물과 쓰임새가 달라 위 후보와 같은 기준(100g당 가격·가성비)으로 "
@@ -2714,8 +2716,9 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
     held = sum(1 for c in picked.get("others") or [] if c.get("held"))
     cards = [c for c in list(picked.get("picks") or []) + list(picked.get("others") or []) if not c.get("held")]
     weighed = sum(1 for c in cards if c.get("per100g"))
+    unit = picked.get("unit") or "100g"       # 2026-12-08: 3kg 이상끼리면 '1kg당' (explain.kg_unit)
     if any(c.get("role") == "value" and c.get("per100g") for c in picked.get("picks") or []) and 1 < weighed < len(cards):
-        line += (f" 포장 크기가 달라 {'원육 후보' if held else '전체'} {len(cards)}개 중 중량이 확인된 {weighed}개를 상품가 기준 100g당 가격으로 견줬어요"
+        line += (f" 포장 크기가 달라 {'원육 후보' if held else '전체'} {len(cards)}개 중 중량이 확인된 {weighed}개를 상품가 기준 {unit}당 가격으로 견줬어요"
                  " (배송비가 확인되지 않은 상품은 배송비 별도).")
         picks = [c for c in picked.get("picks") or [] if not c.get("held")]
         others = [c for c in picked.get("others") or [] if not c.get("held")]
@@ -2749,11 +2752,32 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
                                  "확인하지 못해 단가 비교에서 뺐어요. ")
                     line += "마음에 드는 상품이 있으면 판매처에서 중량을 확인해 보세요."
                 if o_nums_pricier and o_nums_pricier[-1] <= 20:
-                    line += f" **{circ(o_nums_pricier)}은** 중량은 확인됐지만 100g당 가격이 추천 상품보다 높아 뒤에 두었어요."
+                    line += f" **{circ(o_nums_pricier)}은** 중량은 확인됐지만 {unit}당 가격이 추천 상품보다 높아 뒤에 두었어요."
     if held:
         line += (f"\n\n밀키트·조리·양념 맛 표시가 있는 {held}개는 직접 굽는 원육과 따로 보고 맨 뒤에 두었어요. "
                  "간편 조리 제품을 찾으시면 '스테이크 밀키트'처럼 말씀해 주세요.")
     return line
+
+
+def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str, str | None]:
+    """2026-12-08 사용자 결정(GPT 검토 15:26 모바일): 추천 위 설명은 한 줄로, 후보 번호별 이유는 '자세히'로 접는다.
+    (한 줄, 접힌 내용) — 덧붙일 내용이 없으면 접힌 내용은 None."""
+    full = _head_line(query, found, n_picks, picked)
+    base = f"'{query}' 후보 {found}개를 같은 기준으로 견줘서 {n_picks}개를 골랐어요."
+    if not full.startswith(base) or full == base:
+        return full, None
+    rest = full[len(base):].strip()
+    cards = [c for c in list(picked.get("picks") or []) + list(picked.get("others") or []) if not c.get("held")]
+    weighed = sum(1 for c in cards if c.get("per100g"))
+    if rest.startswith("포장 크기가 달라") and weighed:
+        unit = picked.get("unit") or "100g"
+        short = f"'{query}' 후보 {found}개 중 중량이 확인된 {weighed}개를 {unit}당 가격으로 견주고, {n_picks}개를 골랐어요."
+        # 한 줄과 같은 말을 펼친 곳에서 되풀이하지 않는다 — 가격 기준(상품가·배송비)만 남긴다
+        rest = re.sub(r"^포장 크기가 달라 .*?견줬어요 \(배송비가 확인되지 않은 상품은 배송비 별도\)\.",
+                      "단가는 상품가 기준이에요 (배송비가 확인되지 않은 상품은 배송비 별도).", rest, count=1)
+    else:
+        short = base
+    return short, rest
 
 
 class _NoDb:

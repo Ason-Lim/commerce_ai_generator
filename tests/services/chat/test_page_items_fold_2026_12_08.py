@@ -71,3 +71,20 @@ def test_chat_card_carries_page_items_and_route_redirects(sqlite_db, monkeypatch
     finally:
         app.dependency_overrides.clear()
     assert clicks[0][0] == "chat_option" and clicks[1] == ("chat_option", None)
+
+
+def test_head_line_is_one_line_with_details_folded():
+    """2026-12-08 사용자 결정(GPT 검토 15:26 모바일): 추천 위 설명은 한 줄, 후보 번호별 이유는 '자세히'로."""
+    from app.services.chat import blocks as B
+    from app.services.chat.service import _head_split
+
+    picked = {"picks": [{"role": "value", "per100g": 175, "weight_g": 20000}, {"role": "alt", "per100g": 190, "weight_g": 20000},
+                        {"role": "fast"}],
+              "others": [{"per100g": None}, {"per100g": 200, "weight_g": 20000}], "unit": "1kg"}
+    short, more = _head_split("절임배추 20kg", 5, 3, picked)
+    assert "\n" not in short and "1kg당 가격으로 견주고" in short and "중량이 확인된 3개" in short
+    assert "**③ 상품은** 중량 표기가 없어" in more and "포장 크기가 달라" not in more and "1kg당 가격이 추천 상품보다 높아" in more
+    assert B.text(short, more=more)["data"]["more"] == more and "more" not in B.text(short)["data"]
+    # 덧붙일 이유가 없으면 한 줄만
+    plain = {"picks": [{"role": "lowest"}], "others": [{}], "unit": "100g"}
+    assert _head_split("소금", 2, 1, plain)[1] is None

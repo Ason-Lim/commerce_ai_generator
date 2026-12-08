@@ -215,6 +215,10 @@ def build(name: str, seen_set: dict, need: dict | None, go_for) -> dict:
     best_total = min(pool, key=lambda r: r["total"])["key"] if len(pool) > 1 else None
     per_pool = [r for r in rows if r["per100g"] is not None]
     best_per = min(per_pool, key=lambda r: r["per100g"])["key"] if len(per_pool) > 1 else None
+    # 2026-12-08 사용자 결정: 단가를 견준 상품이 모두 3kg 이상이면 화면에서 '1kg당'으로 (값은 per100g 그대로 내려 보냄)
+    sizes = [pack_fit.package(c.get("title") or "") for c in cards]
+    per_g = [p["total"] for p, r in zip(sizes, rows) if p and r["per100g"] is not None and p["unit"] == "g"]
+    per_unit = "1kg" if per_g and min(per_g) >= explain.BIG_UNIT_G else "100g"
     notes = []
     unknown = sum(1 for r in rows if r["pack"] is None and not r["weight_note"])
     options = sum(1 for r in rows if r["pack"] is None and (r["weight_note"] or {}).get("kind") == "options")
@@ -254,6 +258,7 @@ def build(name: str, seen_set: dict, need: dict | None, go_for) -> dict:
         "rows": rows,
         "best_total": best_total,
         "best_per100g": best_per,
+        "per_unit": per_unit,
         "notes": notes,
         "extra_groups": list(dict.fromkeys(c["more_as"] for c in extra)),
     }

@@ -20,7 +20,7 @@ export interface ChipItem {
 
 /* ───────── 기존 블록 ───────── */
 
-export interface TextBlock { type: "text"; data: { md?: string; text?: string } }
+export interface TextBlock { type: "text"; data: { md?: string; text?: string; /** 2026-12-08: 접어 둔 자세한 설명 */ more?: string } }
 export interface NoticeBlock { type: "notice"; data: { md: string; tone?: "info" | "warn"; affiliate?: boolean } }
 export interface VerdictBlock { type: "verdict"; data: { md: string } }
 /** 네이버쇼핑 검색 링크 (2026-11-04) — 고객 편의용, 제휴 아님 · 수수료 없음. 상품이 아니라 검색 화면으로만 연결 */
@@ -358,6 +358,8 @@ export interface ProductCompareRow {
   /** 제목에 적힌 포장 용량 ('1kg', '1kg×2 (총 2kg)') — 없으면 null */
   pack: string | null;
   per100g: number | null;
+  /** 2026-12-08: 표시 단위 ('1kg'이면 per100g 칸에 1kg당 값을 담아 보여 준다 — 화면 안에서만) */
+  per100g_unit?: "100g" | "1kg" | null;
   /** 2026-11-11: 포장 용량 대신 — 중량 옵션이 있어요 · 증정분이 있어요 */
   weight_note?: WeightNote | null;
   variety_mix?: VarietyMix | null;
@@ -378,6 +380,8 @@ export interface ProductCompareBlock {
     rows: ProductCompareRow[];
     best_total?: string | null;
     best_per100g?: string | null;
+    /** 2026-12-08: 3kg 이상끼리면 "1kg" — 표시만 바꾸고 값은 per100g×10 */
+    per_unit?: "100g" | "1kg";
     notes: string[];
     extra_groups?: string[];
   };

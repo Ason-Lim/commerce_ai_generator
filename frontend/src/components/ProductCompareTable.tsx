@@ -16,7 +16,12 @@ const cleanTitle = (t: string) => t.replace(/^\s*(\[[^\]]*\]\s*)+/, "").trim() |
  */
 export function ProductCompareTable({ block }: { block: ProductCompareBlock }) {
   const { sessionId } = useChatActions();
-  const { rows, need, notes, seen_at, best_total, best_per100g, title } = block.data;
+  const { need, notes, seen_at, best_total, best_per100g, title } = block.data;
+  // 2026-12-08 사용자 결정: 3kg 이상끼리 견주면 '1kg당'으로 보여 준다 (값은 서버의 100g당 × 10 · 순위·최저 표시는 그대로)
+  const unit = block.data.per_unit ?? "100g";
+  const rows = block.data.rows.map((r) => ({
+    ...r, per100g: r.per100g != null && unit === "1kg" ? r.per100g * 10 : r.per100g, per100g_unit: unit,
+  }));
   if (!rows.length) return null;
   const hasPrep = rows.some((r) => r.prep);
   const hasNeed = !!need;
@@ -40,7 +45,7 @@ export function ProductCompareTable({ block }: { block: ProductCompareBlock }) {
               {hasMeat && <th scope="col" className="px-3 py-2 font-medium">부위 · 원산지 · 등급</th>}
               <th scope="col" className="px-3 py-2 font-medium">상품가</th>
               <th scope="col" className="px-3 py-2 font-medium">포장 용량</th>
-              <th scope="col" className="px-3 py-2 font-medium">100g당</th>
+              <th scope="col" className="px-3 py-2 font-medium">{unit}당</th>
               {hasNeed && <th scope="col" className="px-3 py-2 font-medium">필요량 대비</th>}
               {hasPrep && <th scope="col" className="px-3 py-2 font-medium">손질 표기</th>}
               <th scope="col" className="px-3 py-2 font-medium">판매자 표기</th>
@@ -56,7 +61,7 @@ export function ProductCompareTable({ block }: { block: ProductCompareBlock }) {
       </div>
       <ul className="mt-2 space-y-0.5 text-xs leading-snug text-ink3">
         {seen_at && <li>· 가격은 {seen_at}에 확인한 값이에요. 지금은 다를 수 있어요.</li>}
-        <li>· '표시 상품가 최저'·'100g당 최저'는 이 표 안에서 같은 기준끼리 견준 결과예요{hasNeed ? " (가격은 필요량을 채우는 상품끼리)" : ""}. 제휴 여부는 반영하지 않았어요.</li>
+        <li>· '표시 상품가 최저'·'{unit}당 최저'는 이 표 안에서 같은 기준끼리 견준 결과예요{hasNeed ? " (가격은 필요량을 채우는 상품끼리)" : ""}. 제휴 여부는 반영하지 않았어요.</li>
         {notes.map((n) => <li key={n}>· {n}</li>)}
       </ul>
     </section>
@@ -106,7 +111,7 @@ function Row({ r, sid, hasNeed, hasPrep, hasMeat, bestTotal, bestPer }: {
       <td className="whitespace-nowrap px-3 py-2.5">
         {r.per100g != null
           ? <><span className={cx(bestPer && "font-semibold text-accent")}>{won(r.per100g)}</span>
-              {bestPer && <span className="tag ml-1 bg-accentSoft text-accent">100g당 최저</span>}</>
+              {bestPer && <span className="tag ml-1 bg-accentSoft text-accent">{r.per100g_unit ?? "100g"}당 최저</span>}</>
           : <span className="text-ink3">계산 안 함</span>}
       </td>
       {hasNeed && (
@@ -209,9 +214,9 @@ function MobileCard({ r, n, total, sid, hasNeed, hasPrep, hasMeat, bestTotal, be
           <div className="text-[11px] text-ink3">{shipNote(r)}</div>
         </>)}
         {line("포장 용량", r.pack ?? (r.weight_note ? <WeightNoteTag note={r.weight_note} /> : <span className="text-warn">용량 미확인</span>))}
-        {line("100g당", r.per100g != null
+        {line(`${r.per100g_unit ?? "100g"}당`, r.per100g != null
           ? <><span className={cx(bestPer && "font-semibold text-accent")}>{won(r.per100g)}</span>
-              {bestPer && <span className="tag ml-1 bg-accentSoft text-accent">100g당 최저</span>}</>
+              {bestPer && <span className="tag ml-1 bg-accentSoft text-accent">{r.per100g_unit ?? "100g"}당 최저</span>}</>
           : <span className="text-ink3">계산 안 함</span>)}
         {hasNeed && line("필요량 대비", <span className={cx(r.fit === "fits" ? "text-accent" : r.fit === "unknown" || r.fit === "bulk" ? "text-warn" : "")}>{r.fit_text ?? "—"}</span>)}
         {hasPrep && line("손질 표기", <span className={cx(r.prep !== "깐굴 표기" && "text-warn")}>{r.prep ?? "—"}</span>)}

@@ -128,6 +128,7 @@
    },
    {
     "data": {
+     "collapsed": true,
      "items": [
       {
        "affiliate": true,
@@ -491,6 +492,7 @@
    },
    {
     "data": {
+     "collapsed": true,
      "items": [
       {
        "affiliate": true,
@@ -651,6 +653,7 @@
    },
    {
     "data": {
+     "collapsed": true,
      "items": [
       {
        "affiliate": true,
@@ -1026,7 +1029,7 @@
        "price": 21000,
        "query": "사과",
        "rank": 1,
-       "reason": "가정용 양(3kg 이하) 후보예요 (3kg, 100g당 700원)",
+       "reason": "가정용 양(3kg 이하) 후보예요 (3kg, 1kg당 7,000원)",
        "rocket": true,
        "role": "house",
        "role_label": "가정용 양",
@@ -1047,7 +1050,7 @@
        "why": [
         {
          "basis": "calc",
-         "text": "가정용 양(3kg 이하) 후보예요 (3kg, 100g당 700원)"
+         "text": "가정용 양(3kg 이하) 후보예요 (3kg, 1kg당 7,000원)"
         },
         {
          "basis": "mall",

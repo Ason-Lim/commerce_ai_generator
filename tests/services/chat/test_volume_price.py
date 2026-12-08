@@ -46,7 +46,27 @@ def test_value_role_compares_volume_only_among_liquids():
 def test_weight_comparison_unchanged_when_weights_exist():
     cards = [_card("사과 5kg", 25000), _card("사과 3kg", 17000), _card("사과즙 1L, 2개", 9000)]
     value = next(p for p in explain.choose(cards, ask="사과")["picks"] if p["role"] == "value")
-    assert "100g당" in value["why"][0]["text"]                     # 액체(사과즙)와 섞지 않고 중량끼리
+    # 액체(사과즙)와 섞지 않고 중량끼리 · 2026-12-08: 3kg 이상끼리라 '1kg당'으로 보여 준다 (5kg 25,000원 → 1kg당 5,000원)
+    assert "1kg당 가장 저렴" in value["why"][0]["text"] and "5,000원/1kg" in value["why"][0]["text"]
+
+
+def test_small_weights_keep_100g_unit():
+    """2026-12-08 사용자 결정: 3kg 미만이 섞이면 단위를 섞지 않고 100g당 그대로."""
+    cards = [_card("사과 5kg", 25000), _card("사과 1.5kg", 9000)]
+    picked = explain.choose(cards, ask="사과")
+    value = next(p for p in picked["picks"] if p["role"] == "value")
+    assert "100g당 가장 저렴" in value["why"][0]["text"] and picked["unit"] == "100g"
+    assert all("1kg당" not in w["text"] for p in picked["picks"] for w in p["why"])
+
+
+def test_asked_big_amount_uses_kg_unit():
+    """'절임배추 20kg' — 고객이 3kg 이상을 말했으면 1kg당. 다른 후보의 '비싸요' 줄도 같은 단위."""
+    cards = [_card("절임배추 20kg", 35000), _card("해남 절임배추 20kg", 39000), _card("절임배추 10kg", 21000)]
+    picked = explain.choose(cards, ask="절임배추 20kg")
+    assert picked["unit"] == "1kg"
+    texts = [w["text"] for p in picked["picks"] + picked["others"] for w in p["why"]]
+    assert any("1kg당" in t for t in texts) and not any("100g당" in t for t in texts)
+    assert "1kg당 가격" in explain.criteria_line(picked["picks"], None, picked["unit"])
 
 
 def test_blocked_cards_drop_volume():

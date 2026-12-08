@@ -626,7 +626,7 @@ def spec_bits(title: str) -> list[str]:
     return out
 
 
-def same_unit_diffs(picks: list[dict]) -> dict[str, dict]:
+def same_unit_diffs(picks: list[dict], kg: bool = False) -> dict[str, dict]:
     """100g당(100ml당) 값이 같은 추천 상품끼리 — 상품명 표기의 다른 점 한 줄. {key: why 줄}"""
     out: dict[str, dict] = {}
     groups: dict[tuple, list[int]] = {}
@@ -643,7 +643,8 @@ def same_unit_diffs(picks: list[dict]) -> dict[str, dict]:
         for i in idx:
             others = "·".join(chr(0x2460 + j) for j in idx if j != i)
             mine = " · ".join(bits[i]) or "과수·크기 표기 없음"
-            out[picks[i]["key"]] = {"text": f"{others} 상품과 같은 {'100g' if _u == 'g' else '100ml'}당 {won(per)} — "
+            shown = f"{wunit(kg)}당 {won(wper(per, kg))}" if _u == "g" else f"100ml당 {won(per)}"
+            out[picks[i]["key"]] = {"text": f"{others} 상품과 같은 {shown} — "
                                             f"이 상품 표기: {mine} (판매자 표기)", "basis": "mall"}
     return out
 
@@ -661,17 +662,39 @@ def _weight_text(g: float) -> str:
     return f"{g / 1000:g}kg" if g >= 1000 else f"{g:g}g"
 
 
-def _alt_text(c: dict, ref: dict | None) -> str:
+# 2026-12-08 사용자 결정(GPT 검토 15:26 '20kg 절임배추에 100g당 1,750원'): 3kg 이상끼리 견줄 때는 '1kg당'으로 보여 준다.
+#   계산·순위는 그대로 100g당 값(per100g)을 쓰고, 보여 주는 단위만 바꾼다. 한 답변 안에서는 단위를 섞지 않는다.
+BIG_UNIT_G = 3000
+
+
+def kg_unit(cards: list[dict], asked: dict | None = None) -> bool:
+    """견주는 상품의 중량이 모두 3kg 이상이거나, 고객이 3kg 이상을 말했으면 True (→ '1kg당')."""
+    if asked and asked.get("field") == "weight_g" and (asked.get("value") or 0) >= BIG_UNIT_G:
+        return True
+    ws = [c["weight_g"] for c in cards if c.get("per100g") and c.get("weight_g")]
+    return bool(ws) and min(ws) >= BIG_UNIT_G
+
+
+def wunit(kg: bool) -> str:
+    return "1kg" if kg else "100g"
+
+
+def wper(per100g: int | float, kg: bool) -> int:
+    return round(per100g * 10) if kg else per100g
+
+
+def _alt_text(c: dict, ref: dict | None, kg: bool = False) -> str:
     """'다른 선택'의 사유 (2026-11-04): 양이 다른 상품끼리 총액만 견주면 '10kg보다 56,100원 저렴'처럼 오해가 생긴다.
     둘 다 중량 표기가 있으면 100g당으로, 같은 중량이면 총액으로, 아니면 견줄 수 없다고 말한다."""
     if ref is None:
         return "다른 구성으로 비교해 볼 만한 후보예요"
     label = ROLE_LABEL[ref["role"]]
     if c.get("per100g") and ref.get("per100g"):
-        diff = c["per100g"] - ref["per100g"]
+        u, mine = wunit(kg), wper(c["per100g"], kg)
+        diff = mine - wper(ref["per100g"], kg)
         if not diff:
-            return f"{label} 상품과 100g당 가격이 같아요 ({won(c['per100g'])}/100g)"
-        return f"100g당 {won(c['per100g'])}으로 {label} 상품보다 100g당 {won(abs(diff))} {'비싸요' if diff > 0 else '저렴해요'}"
+            return f"{label} 상품과 {u}당 가격이 같아요 ({won(mine)}/{u})"
+        return f"{u}당 {won(mine)}으로 {label} 상품보다 {u}당 {won(abs(diff))} {'비싸요' if diff > 0 else '저렴해요'}"
     if c.get("per100ml") and ref.get("per100ml"):
         diff = c["per100ml"] - ref["per100ml"]
         if not diff:
@@ -976,6 +999,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     # 1) 가성비 — 100g당 비교가 가능한 후보가 2개 이상일 때만 '가성비'라고 부른다
     # p45: 가격 비교 금지 카드는 가성비·넉넉한 양·개당 비교에서 뺀다 (값이 남아 있어도)
     weighed = [c for c in pool if c.get("per100g") and not c.get("price_compare_blocked")]
+    kg = kg_unit(weighed, asked_amount(ask))
+    U = wunit(kg)
     counted = [c for c in pool if c.get("per_unit") and not c.get("price_compare_blocked")]
     # 2026-11-13 (e2 사람 평가 '우유'): 180ml 18개와 1L 묶음을 개당 가격으로 견주면 작은 것이 늘 '가성비'가 된다 —
     # 한 개 크기가 서로 다르거나, 크기를 아는 상품과 모르는 상품이 섞이면 개당 비교를 하지 않는다
@@ -994,16 +1019,17 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     if len(house_w) >= 2 and len(house_w) < len(weighed):   # 가정용 양 밖 후보가 있을 때만 범위를 나눠 말한다
         lim = _wtext(max(_house_limits(ask, c.get("title"))[0] for c in house_w))
         best = min(house_w, key=lambda c: c["per100g"])
-        value = take(best, "value", f"가정용 양({lim} 이하) 후보 {len(house_w)}개 중 100g당 가장 저렴해요 "
-                                    f"({_amount_basis(best)}{won(best['per100g'])}/100g)", "calc")
+        value = take(best, "value", f"가정용 양({lim} 이하) 후보 {len(house_w)}개 중 {U}당 가장 저렴해요 "
+                                    f"({_amount_basis(best)}{won(wper(best['per100g'], kg))}/{U})", "calc")
     elif len(weighed) >= 2:
         best = min(weighed, key=lambda c: c["per100g"])
         if len(house_w) == 1 and house_w[0]["key"] != best["key"]:
             # 가정용 양 상품이 하나뿐 — 그 상품을 먼저 보이고, 가성비(전체 100g당 최저)는 그다음
             h = house_w[0]
             take(h, "house", f"가정용 양({_wtext(_house_limits(ask, h.get('title'))[0])} 이하) 후보예요 "
-                             f"({_wtext(h['weight_g'])}, 100g당 {won(h['per100g'])})", "calc")
-        value = take(best, "value", f"후보 {len(weighed)}개 중 100g당 가장 저렴해요 ({_amount_basis(best)}{won(best['per100g'])}/100g)",
+                             f"({_wtext(h['weight_g'])}, {U}당 {won(wper(h['per100g'], kg))})", "calc")
+        value = take(best, "value", f"후보 {len(weighed)}개 중 {U}당 가장 저렴해요 "
+                                    f"({_amount_basis(best)}{won(wper(best['per100g'], kg))}/{U})",
                      "calc")
     elif len(house_v) >= 2 and len(house_v) < len(volumed):
         lim = _vtext(max(_house_limits(ask, c.get("title"))[1] for c in house_v))
@@ -1050,7 +1076,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         bigger = [c for c in weighed if free_(c) and c["weight_g"] >= value["weight_g"] * 1.3]
         if bigger:
             best = max(bigger, key=lambda c: (c["weight_g"], -c["per100g"]))
-            take(best, "ample", f"후보 중 양이 가장 많아요 ({_weight_text(best['weight_g'])}, 100g당 {won(best['per100g'])})", "calc")
+            take(best, "ample", f"후보 중 양이 가장 많아요 ({_weight_text(best['weight_g'])}, "
+                                f"{U}당 {won(wper(best['per100g'], kg))})", "calc")
     elif value and value.get("volume_ml") and value.get("per100ml"):
         bigger = [c for c in volumed if free_(c) and c["volume_ml"] >= value["volume_ml"] * 1.3]
         if bigger:
@@ -1076,12 +1103,12 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         if by_amount and not (c.get("per100g") or c.get("per100ml")):
             continue
         if free_(c):
-            text = _alt_text(c, picks[0] if picks else None)
+            text = _alt_text(c, picks[0] if picks else None, kg)
             take(c, "alt", text, "calc")
 
     picks = picks[:MAX_PICKS]
     asked = asked_amount(ask)
-    same_unit = same_unit_diffs(picks)
+    same_unit = same_unit_diffs(picks, kg)
     for p in picks:
         extra = [same_unit[p["key"]]] if p["key"] in same_unit else []
         if budget and not budget.get("none") and not budget_miss and fits(_basis(p), budget):
@@ -1099,7 +1126,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             extra.insert(0, {"text": f"말씀하신 {asked['text']}인지 확인하지 못했어요 — 상품명에 양 표기가 없어요 (판매처에서 확인)",
                              "basis": "you"})
         if p.get("weight_g") and p["role"] not in ("value", "ample", "house"):
-            per = f", 100g당 {won(p['per100g'])}" if p.get("per100g") else ""
+            per = f", {U}당 {won(wper(p['per100g'], kg))}" if p.get("per100g") else ""
             basis_note = (f"상품명 표기 {p['weight_formula']} 계산" if p.get("weight_formula") else "상품명 표기 기준")
             extra.append({"text": f"{_weight_text(p['weight_g'])}{per} ({basis_note})", "basis": "calc"})
         if p.get("volume_ml") and p["role"] not in ("value", "ample"):
@@ -1140,8 +1167,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                                   "'대용량'이라고 하시면 함께 견줘요", "basis": "calc"}]
         # 2026-12-07 사용자(해각포): 다른 후보가 상품가는 더 낮은데 왜 추천하지 않았는지 — 고객이 알 수 있는 말로
         if not why and by_amount and value:
-            unit = "100g" if value.get("per100g") else "100ml"
-            per = c.get("per100g") if unit == "100g" else c.get("per100ml")
+            unit = U if value.get("per100g") else "100ml"
+            per = c.get("per100g") if value.get("per100g") else c.get("per100ml")
             note = c.get("weight_note") or {}
             if per is None and note.get("kind") == "options":
                 # 2026-12-08 GPT 검토: '10kg / 20kg' 이 적힌 상품에 '상품명에 중량이 없다' — 옵션은 있으나 표시 가격의 옵션을 모른다
@@ -1150,12 +1177,14 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             elif per is None:
                 cheaper = _basis(c) is not None and picks and _basis(picks[0]) is not None and _basis(c) < _basis(picks[0])
                 why = [{"text": ("상품가는 1번보다 낮지만 " if cheaper else "") +
-                                f"상품명에 {'중량' if unit == '100g' else '용량'}이 없어 같은 양 기준으로 값을 견줄 수 없었어요 — "
+                                f"상품명에 {'중량' if unit != '100ml' else '용량'}이 없어 같은 양 기준으로 값을 견줄 수 없었어요 — "
                                 "양을 모르면 실제로 더 싼지 알 수 없어 추천 자리에는 넣지 않았어요. 판매처에서 "
-                                f"{'중량' if unit == '100g' else '용량'}을 확인해 보세요", "basis": "calc"}]
+                                f"{'중량' if unit != '100ml' else '용량'}을 확인해 보세요", "basis": "calc"}]
             else:
-                best = value.get("per100g") if unit == "100g" else value.get("per100ml")
+                best = value.get("per100g") if value.get("per100g") else value.get("per100ml")
                 if best and per > best:
+                    if value.get("per100g"):
+                        per, best = wper(per, kg), wper(best, kg)
                     why = [{"text": f"{unit}당 {won(per)}으로 1번보다 {unit}당 {won(per - best)} 비싸요", "basis": "calc"}]
         others.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[],
                            **({"held": "processed"} if c["key"] in processed_keys else {})))
@@ -1173,17 +1202,17 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                                    if near else None),
                        "in_others": sum(1 for c in others if amount_fits(c, asked))}
     return {"picks": picks, "others": others, "pool": n, "total": len(priced), "budget_miss": budget_miss,
-            "bulk_held": len(bulk_keys), "amount_miss": amount_miss}
+            "bulk_held": len(bulk_keys), "amount_miss": amount_miss, "unit": U}
 
 
-def criteria_line(picks: list[dict], budget: dict | None) -> str:
+def criteria_line(picks: list[dict], budget: dict | None, unit: str = "100g") -> str:
     used = []
     roles = {p["role"] for p in picks}
     if "house" in roles:
         used.append("가정용 양")
     if "value" in roles:
         value = next(p for p in picks if p["role"] == "value")
-        used.append("100ml당 가격" if value.get("per100ml") and not value.get("per100g") else "100g당 가격")
+        used.append("100ml당 가격" if value.get("per100ml") and not value.get("per100g") else f"{unit}당 가격")
     elif "lowest" in roles:
         used.append("가격")
     if "fast" in roles:

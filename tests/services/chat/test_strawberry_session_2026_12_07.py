@@ -133,7 +133,7 @@ def test_why_others_were_not_picked(sqlite_db):
     ]
     svc = ChatService(sqlite_db, shopping=FakeShopping(items=items), recipe_chat=RecipeChat(statement_factory=str))
     res = svc.handle(None, message="해각포 추천해 줘")
-    text = "\n".join(str((b.get("data") or {}).get("md", "")) for b in res["blocks"] if isinstance(b.get("data"), dict))
+    text = "\n".join((str((b.get("data") or {}).get("md", "")) + "\n" + str((b.get("data") or {}).get("more", ""))) for b in res["blocks"] if isinstance(b.get("data"), dict))
     assert "**①·② 상품은** 상품명에 중량이 적혀 있어" in text and "**다른 후보 중 ③·④은** 중량 표기가 없어" in text   # 2026-12-08: 번호로
     others = [it for b in res["blocks"] if b["type"] == "product_list" for it in b["data"]["items"]][2:]
     whys = [w["text"] for it in others for w in it.get("why") or []]
@@ -167,7 +167,7 @@ def test_other_products_leave_out_the_first_picks(sqlite_db):
     assert res["stage"] == "shopping_other" and len(shop.calls) == calls  # 새 검색 없음
     shown = [it["title"] for b in res["blocks"] if b["type"] == "product_list" for it in b["data"]["items"]]
     assert shown and not first_picks & set(shown)
-    text = "\n".join(str((b.get("data") or {}).get("md", "")) for b in res["blocks"] if isinstance(b.get("data"), dict))
+    text = "\n".join((str((b.get("data") or {}).get("md", "")) + "\n" + str((b.get("data") or {}).get("more", ""))) for b in res["blocks"] if isinstance(b.get("data"), dict))
     assert (
         "앞서 추천한 2개" in text and "나머지 후보 2개 중에서 다시 골랐어요" in text
     )  # 상품명에 해각포가 없는 상품은 처음부터 빠짐
@@ -201,7 +201,7 @@ def test_variety_suitability_is_answered_not_searched(sqlite_db, monkeypatch):
     calls = len(shop.calls)
     res = svc.handle(sid, message="금실, 장희 딸기가 적합한가요")
     assert res["stage"] == "food_suitability" and len(shop.calls) == calls
-    text = "\n".join(str((b.get("data") or {}).get("md", "")) for b in res["blocks"] if isinstance(b.get("data"), dict))
+    text = "\n".join((str((b.get("data") or {}).get("md", "")) + "\n" + str((b.get("data") or {}).get("more", ""))) for b in res["blocks"] if isinstance(b.get("data"), dict))
     assert "금실 · 장희 — 딸기 인절미에 맞을까요?" in text and "모두 후보로 검토할 수 있어요" in text
     assert "- **금실**: 달고 단단하며" in text and "- **장희**: 아직 출처로 확인한 특징이 없어" in text
     chips = [c for b in res["blocks"] if b["type"] == "chips" for c in b["data"]["items"]]
@@ -254,7 +254,7 @@ def test_fruit_request_in_wrap_context_keeps_purpose(sqlite_db):
     svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
     sid = svc.handle(None, message="딸기를 감싼 인절미를 만들 거예요. 신 딸기는 싫어요")["session_id"]
     res = svc.handle(sid, message="딸기 추천해 줘")
-    text = "\n".join(str((b.get("data") or {}).get("md", "")) for b in res["blocks"] if isinstance(b.get("data"), dict))
+    text = "\n".join((str((b.get("data") or {}).get("md", "")) + "\n" + str((b.get("data") or {}).get("more", ""))) for b in res["blocks"] if isinstance(b.get("data"), dict))
     assert "인절미 속에 넣을 딸기를 찾으시는 거죠" in text and "신맛이 적고 달콤한 딸기" in text
     assert [b for b in res["blocks"] if b["type"] == "product_list"]
 
@@ -279,7 +279,7 @@ def test_wrap_fruit_request_introduces_varieties_then_searches_them(sqlite_db, m
     svc = ChatService(sqlite_db, shopping=FakeShopping(items=items), recipe_chat=RecipeChat(statement_factory=str))
     sid = svc.handle(None, message="딸기를 감싼 인절미를 만들 거예요. 신 딸기는 싫어요")["session_id"]
     res = svc.handle(sid, message="딸기 추천해 줘")
-    text = "\n".join(str((b.get("data") or {}).get("md", "")) for b in res["blocks"] if isinstance(b.get("data"), dict))
+    text = "\n".join((str((b.get("data") or {}).get("md", "")) + "\n" + str((b.get("data") or {}).get("more", ""))) for b in res["blocks"] if isinstance(b.get("data"), dict))
     assert "인절미에 맞춰 먼저 볼 품종" in text and text.index("**금실**") < text.index("**매향**")
     assert "**설향**" not in text
     titles = [(b["data"].get("title") or "") for b in res["blocks"] if b["type"] == "product_list"]

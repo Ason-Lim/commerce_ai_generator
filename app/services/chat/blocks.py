@@ -7,8 +7,12 @@ text · notice · verdict · chips · clarify_form · product_list, plus recipe_
 from __future__ import annotations
 
 
-def text(md: str) -> dict:
-    return {"type": "text", "data": {"md": md}}
+def text(md: str, more: str | None = None) -> dict:
+    """more: 2026-12-08 — 처음에는 접어 두는 자세한 설명 ('자세히' 눌러 펼침). 없으면 키를 넣지 않는다."""
+    data = {"md": md}
+    if more:
+        data["more"] = more
+    return {"type": "text", "data": data}
 
 
 def dish_image(src: str, alt: str, *, kind: str, caption: str | None = None) -> dict:
