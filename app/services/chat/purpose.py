@@ -52,7 +52,7 @@ PURPOSES: dict[str, dict] = {
 _RECIPE = re.compile(r"레시피|만드는\s*(?:법|방법)|어떻게\s*만들|요리법|조리법")
 # 이어지는 질문 표시 — 앞 목록을 가리키는 말
 _REF = re.compile(r"(?:그|이|위|앞)\s*(?:중|중에서|중에|목록|상품)|여기서|이\s*중")
-_USE_TAIL = r"\s*(?:용|에\s*(?:넣|쓸|쓰|올|곁들)|할\s*때|하려|하는\s*데|할\s*거|만들|으로\s*(?:쓸|먹|만들)|로\s*(?:쓸|먹|만들)|해\s*먹)"
+_USE_TAIL = r"\s*(?:용|에\s*(?:\S{1,4}\s*){0,2}?(?:넣|쓸|쓰|올|곁들)|할\s*때|하려|하는\s*데|할\s*거|만들|으로\s*(?:쓸|먹|만들)|로\s*(?:쓸|먹|만들)|해\s*먹)"
 SMALL_G = 5000      # 앞 후보의 확인된 중량이 모두 이 이상이면 '적은 양 용도'에 많을 수 있다고 알린다
 
 
@@ -63,12 +63,15 @@ def detect(text: str, shown_food: str | None) -> dict | None:
     if not shown_food or _RECIPE.search(t):
         return None
     flat, food = re.sub(r"\s+", "", t), re.sub(r"\s+", "", shown_food)
-    if food not in flat and not _REF.search(t):
+    # 2026-12-08 예시 점검: '샐러드에 몇 번만 쓸 거야.' — 식품 이름 없이 용도만 말한 짧은 이어지는 말도 (새로 찾는 말이 없을 때)
+    bare = len(t) <= 25 and not re.search(r"추천|찾아|보여|골라", t)
+    if food not in flat and not _REF.search(t) and not bare:
         return None
     for name, p in PURPOSES.items():
         # '단감 주스 추천'(완제품 상품)과 '주스용 단감'(용도)을 가른다 — 용도 말 뒤에 쓰임을 말하는 말이 올 때만
         if re.search(f"(?:{p['rx']}){_USE_TAIL}", t):
-            return {"purpose": name, **{k: v for k, v in p.items() if k != "rx"}}
+            few = bool(re.search(r"몇\s*번(?:만)?|한두\s*번|조금(?:만)?|소량|적게|한\s*번만", t))
+            return {"purpose": name, "few": few, **{k: v for k, v in p.items() if k != "rx"}}
     return None
 
 
@@ -98,7 +101,7 @@ def render(food: str, got: dict, seen: dict) -> tuple[str, list[str]]:
     purpose = got["purpose"]
     cards = seen.get("cards") or []
     r = review(cards, got)
-    lines = [f"**{purpose}용 {food}**{_eul(food)} 찾으시는군요. 앞선 목록은 100g당 가격으로 고른 것이라, "
+    lines = [f"**{purpose}용 {food}**{_eul(food)} 찾으시는군요. 앞선 목록은 단가(같은 양 기준 가격)로 고른 것이라, "
              f"{purpose}에 맞는지까지 확인한 추천은 아니었어요.",
              f"**{purpose}용으로 고를 때 볼 점** (일반 정보)\n" + "\n".join(f"- {t}" for t in got["tips"])]
     if r["marked"]:
@@ -108,7 +111,11 @@ def render(food: str, got: dict, seen: dict) -> tuple[str, list[str]]:
     else:
         lines.append(f"**앞 후보 {len(cards)}개**의 상품명에는 {purpose}용으로 판단할 표기가 없어요 — 용도 적합성은 확인하지 못했어요.")
     chips: list[str] = []
-    if got.get("small") and r["all_big"]:
+    if got.get("few") and r["all_big"]:
+        lines.append(f"몇 번만 쓰신다면 앞 후보({min(r['weights']) / 1000:g}kg 이상)는 많아요 — 대용량 단가보다 필요한 만큼 사는 쪽이 "
+                     "나아요. 소포장 후보부터 찾아 드릴게요.")
+        chips += [f"{food} 소포장 추천해줘", f"{food} 2kg 추천해줘"]
+    elif got.get("small") and r["all_big"]:
         big = max(r["weights"])
         lines.append(f"앞 후보 중 중량이 확인된 상품은 모두 {min(r['weights']) / 1000:g}kg 이상"
                      + (f"(가장 큰 것 {big / 1000:g}kg)" if big != min(r["weights"]) else "")

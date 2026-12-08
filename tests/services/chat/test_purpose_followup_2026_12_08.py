@@ -49,7 +49,7 @@ def test_salad_followup_changes_the_answer_without_relisting(sqlite_db):
     assert not [b for b in res["blocks"] if b.get("type") == "product_list"]       # 같은 목록을 다시 붙이지 않음
     assert len(getattr(shop, "calls", []) or []) == n_calls                       # 새로 찾지 않음
     md = _md(res)
-    assert "샐러드용 단감" in md and "100g당 가격으로 고른 것이라" in md
+    assert "샐러드용 단감" in md and "단가(같은 양 기준 가격)로 고른 것이라" in md
     assert "과육이 단단하고 무르지 않은 것" in md
     assert "'아삭'" in md and "판매자 표기라 실제 식감·상태는 확인하지 못했어요" in md   # ② 아삭달콤
     assert "모두 10kg 이상" in md and "몇 번(몇 인분)" in md and "'가정용'" not in md   # 필요한 양

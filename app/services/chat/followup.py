@@ -36,7 +36,9 @@ RESEARCH_KINDS = ("size", "count", "gift", "more")
 _END = r"\s*(?:(?:으로|로)?\s*(?:보여\s*(?:줘|주세요|줄래요?)|찾아\s*(?:줘|주세요|봐(?:요|줘)?)|해\s*(?:줘|주세요)|"\
        r"할게요?|볼게요?|요|은요|는요|있어요?|없어요?|부탁해요?)?)?\s*[?.!~]*$"
 
-_SORT_PRICE = re.compile(r"^(?:(?:가격\s*)?(?:싼|저렴한|낮은|가격\s*낮은|가격)\s*순(?:서)?|더\s*(?:싼|저렴한)\s*(?:거|것|상품)?|"
+_SORT_PRICE = re.compile(r"^(?:(?:가격\s*)?(?:싼|저렴한|낮은|가격\s*낮은|가격)\s*순(?:서)?|"
+                         # 2026-12-08 예시 점검: '더 저렴한 걸로.' 가 '걸로' 검색으로 갔다
+                         r"(?:더\s*)?(?:싼|저렴한|값싼)\s*(?:걸로|거로|것으로|상품으로)|더\s*(?:싼|저렴한)\s*(?:거|것|상품)?|"
                          r"싼\s*(?:거|것)\s*(?:부터|먼저)|가격\s*순)" + _END)
 _SORT_PER100G = re.compile(r"^(?:100\s*g\s*당|그램\s*당|백\s*그램\s*당)\s*(?:가격\s*)?(?:싼|저렴한|낮은)?\s*순(?:서)?" + _END)
 _SORT_CACAO = re.compile(r"^(?:카카오\s*|코코아\s*)?(?:함량|비율|%)\s*(?:이|가)?\s*(?P<dir>낮은|높은)\s*(?:순(?:서)?|거|것)?(?:부터|으로|로)?" + _END)
@@ -47,10 +49,15 @@ _SIZE = re.compile(r"^(?P<num>\d+(?:\.\d+)?)\s*(?P<unit>kg|킬로(?:그램)?|g|�
                    re.IGNORECASE)
 _COUNT = re.compile(r"^(?P<num>\d{1,3})\s*(?P<unit>개|팩|봉|병|입|박스|세트)\s*(?:짜리|들이|묶음)?" + _END)
 _GIFT = re.compile(r"^선물\s*(?:용|세트)" + _END)
-_MORE = re.compile(r"^(?:더\s*찾아\s*(?:보기|봐(?:요|줘)?|줘|주세요)|다른\s*(?:상품|거|것)\s*(?:더|도)?\s*(?:있어요?|없어요?|보여\s*줘|찾아\s*줘)?|"
+_MORE = re.compile(r"^(?:더\s*찾아\s*(?:보기|봐(?:요|줘)?|줘|주세요)|"
+                   # 2026-12-08 예시 점검: '아까 건 빼고 다른 거.' — 보여 준 상품은 빼고 다른 후보
+                   r"(?:아까|앞에|위에|방금)\s*(?:건|거|것|꺼|상품)?\s*(?:은|는)?\s*(?:빼고|말고|제외하고)\s*다른\s*(?:거|것|상품|걸로)?\s*"
+                   r"(?:보여\s*(?:줘|주세요)|찾아\s*(?:줘|주세요)|추천\s*(?:해\s*)?(?:줘|주세요))?|다른\s*(?:상품|거|것)\s*(?:더|도)?\s*(?:있어요?|없어요?|보여\s*줘|찾아\s*줘)?|"
                    r"더\s*(?:보여\s*(?:줘|주세요)|있어요?|없어요?)|후보\s*더)\s*[?.!~]*$")
 # 2026-12-04: 상품 목록 아래 '[귤 상품 더 보기]' 버튼 — 품목을 함께 받아, 지금 목록과 다른 품목이면 그 품목을 새로 찾는다
 _MORE_ITEM = re.compile(r"^(?:(?P<item>\S(?:.{0,18}?\S)?)\s+)?상품\s*더\s*보기\s*[?.!~]*$")
+# 2026-12-08 예시 점검: '국산으로만.' — 상품명에 국산·국내산 표기가 있는 후보만 (원산지 확인은 아님)
+_ORIGIN = re.compile(r"^(?:국산|국내산)\s*(?:으로만|만|제품만|상품만|으로)" + _END)
 _RESET = re.compile(r"^(?:처음\s*(?:조건|추천|순서)?\s*(?:으로|대로)?|원래\s*(?:대로|조건으로|순서로)|추천\s*순\s*(?:으로|서로)?)" + _END)
 
 _UNIT = {"킬로": "kg", "킬로그램": "kg", "그램": "g", "리터": "L", "l": "L", "미리": "ml", "미리리터": "ml"}
@@ -122,6 +129,8 @@ def parse(text: str) -> dict | None:
         return {"kind": "size", "value": f"{m['num']}{unit}"}
     if m := _COUNT.match(t):
         return {"kind": "count", "value": f"{m['num']}{m['unit']}"}
+    if _ORIGIN.match(t):
+        return {"kind": "include", "words": ["국산", "국내산"]}
     if m := _EXCLUDE.match(t):
         word = m["word"]
         if word in ("그거", "그것", "이거", "이것", "저거", "전부", "다"):
@@ -167,6 +176,11 @@ def filter_view(cards: list[dict], field: str) -> list[dict]:
     return [c for c in cards if c.get(field)]
 
 
+def include_view(cards: list[dict], words: list[str]) -> list[dict]:
+    """상품명에 그 표기가 있는 것만 (2026-12-08 '국산으로만' — 원산지 확인이 아니라 상품명 표기)."""
+    return [c for c in cards if any(w in re.sub(r"\s+", "", c.get("title") or "") for w in words)]
+
+
 def exclude_view(cards: list[dict], word: str) -> list[dict]:
     flat = re.sub(r"\s+", "", word)
     return [c for c in cards if flat not in re.sub(r"\s+", "", c.get("title") or "")]
@@ -193,6 +207,8 @@ def describe(intent: dict) -> str:
         return f"{_DELIVERY_LABEL[intent['field']]} 표시 상품만"
     if kind == "exclude":
         return f"'{intent['word']}' 빼고"
+    if kind == "include":
+        return f"상품명에 '{'·'.join(intent['words'])}' 표기가 있는 상품만"
     if kind in ("size", "count"):
         return intent["value"]
     if kind == "gift":
@@ -202,7 +218,7 @@ def describe(intent: dict) -> str:
     return "처음 조건"
 
 
-VIEW_KINDS = ("sort", "filter", "exclude")
+VIEW_KINDS = ("sort", "filter", "exclude", "include")
 
 
 def merge_cond(conds: list[dict], intent: dict) -> list[dict]:
@@ -210,7 +226,8 @@ def merge_cond(conds: list[dict], intent: dict) -> list[dict]:
     out = [c for c in conds or [] if not (
         (intent["kind"] == "sort" and c["kind"] == "sort")
         or (intent["kind"] == "filter" and c["kind"] == "filter" and c["field"] == intent["field"])
-        or (intent["kind"] == "exclude" and c["kind"] == "exclude" and c["word"] == intent["word"]))]
+        or (intent["kind"] == "exclude" and c["kind"] == "exclude" and c["word"] == intent["word"])
+        or (intent["kind"] == "include" and c["kind"] == "include"))]
     return out + [intent]
 
 
@@ -223,6 +240,8 @@ def apply_conds(cards: list[dict], conds: list[dict]) -> tuple[list[dict], int, 
             view = filter_view(view, c["field"])
         elif c["kind"] == "exclude":
             view = exclude_view(view, c["word"])
+        elif c["kind"] == "include":
+            view = include_view(view, c["words"])
         elif c["kind"] == "sort":
             sort = c
     unknown = 0

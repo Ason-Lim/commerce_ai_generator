@@ -359,6 +359,12 @@ class ChatService:
                 return self._response(sid, "method_question",
                                       [B.text(scope_intent.topic_answer(topic, self._hot_data_until()))])
 
+        # 2026-12-08 GPT 예시 50개 점검: 새 검색으로 새던 이어지는 말 — 비교 방법 질문은 정해진 답, 보여 준 목록은 그 목록으로
+        if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe"):
+            turn = self._shop_followup_extra(sid, text, state, revision, persist)
+            if turn is not None:
+                return turn
+
         # 2026-11-22 대화 이어 묻기 1단계: 방금 추천에 이어 '싼 순으로'·'로켓배송만'·'2kg으로'·'더 찾아보기'·'처음 조건으로'
         if text and not answers:
             from app.services.chat import followup as fu_mod
@@ -1367,6 +1373,15 @@ class ChatService:
                 head = f"**{ref_intent.circled(i)} {it['title']}**"
                 if sweetish:
                     lines.append(f"{head} — {_sweet_line(it.get('title') or card.get('title') or '')}")
+                elif ask["kind"] == "weight":
+                    if card.get("weight_g"):
+                        w = card["weight_g"]
+                        wt = f"{w / 1000:g}kg" if w >= 1000 else f"{w:g}g"
+                        how = f"상품명 표기 {card['weight_formula']} 계산" if card.get("weight_formula") else "상품명 표기"
+                        per = f", 100g당 {card['per100g']:,}원" if card.get("per100g") else ""
+                        lines.append(f"{head} — **{wt}**{per} ({how})")
+                    else:
+                        lines.append(f"{head} — 상품명에 중량 표기가 없어 확인하지 못했어요 (판매처 옵션에서 확인)")
                 elif ask["kind"] == "why":
                     whys = [w.get("text") for w in card.get("why") or [] if w.get("text")]
                     lines.append(head + (" — " + " · ".join(whys[:3]) if whys else " — 카드에 적은 추천 이유가 없어요."))
@@ -1385,6 +1400,8 @@ class ChatService:
             if plain:
                 lines.append("·".join(ref_intent.circled(i) for i in plain) + " — 상품명에 당도 표기가 없어요")
             lead = ("추천 카드에 적은 근거 그대로예요. 판매처 순서·광고 여부는 반영하지 않았어요." if ask["kind"] == "why"
+                    else "상품명에 적힌 중량이에요. 표시 가격이 그 구성의 가격인지는 판매처 옵션에서 확인해 주세요."
+                    if ask["kind"] == "weight"
                     else "맛을 직접 확인한 자료가 없어 어느 상품이 더 맛있다고 정할 수 없어요 — 추천 순서도 맛이 아니라 "
                          "카드에 적은 기준(가격 등)으로 정했어요. 대신 판매자가 상품명에 적은 **당도 표기**를 모았어요. "
                          "확인되지 않은 판매자 표기이고, '최고'·'최대'처럼 표기 방식이 달라 숫자끼리 순위를 매기지 않았어요."
@@ -1805,6 +1822,42 @@ class ChatService:
         state = _log_turn(state, text, "kimchi_stuffing")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "kimchi_stuffing", blocks)
+
+    def _shop_followup_extra(self, sid, text, state, revision, persist):
+        """shop_faq.py — 비교 방법 질문(정해진 답) · '둘이 뭐가 달라?' · '작은 걸로' · '다시 해줘' · '왜 상품이 안 나와?'.
+        해당하지 않으면 None (평소 흐름)."""
+        from app.services.chat import product_compare, shop_faq
+
+        if answer := shop_faq.faq(text):
+            state = _log_turn(dict(state, pending=None), text, "method_question")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "method_question", [B.text(answer)])
+        seen = (state.get("seen") or [])
+        if state.get("mode") != "shopping" or not seen:
+            return None
+        food = _label(seen[-1].get("query") or "")
+        if shop_faq.COMPARE_ASK.search(text) and (shown := product_compare.find_set(state, food)):
+            return self._compare_shown_turn(sid, food, shown, state, revision, persist, text)
+        if shop_faq.SMALL_ASK.search(text):
+            blocks = [B.text(f"**{food}** 중에서 **포장량(중량)이 적은 상품**을 찾으시나요, **한 개 크기가 작은 상품**을 찾으시나요? "
+                             "골라 주시면 그 기준으로 다시 찾아 드릴게요."),
+                      B.chips([f"{food} 소포장 추천해줘", f"{food} 소과 추천해줘"])]
+            state = _log_turn(dict(state, pending=None), text, "clarify_small")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "clarify_small", blocks)
+        if shop_faq.RETRY_ASK.search(text):
+            last = next((t.get("text") for t in reversed(state.get("turns") or [])
+                         if t.get("text") and not shop_faq.RETRY_ASK.search(t.get("text") or "")), None)
+            return self.handle(sid, message=last or f"{food} 추천해줘") if last else None
+        if shop_faq.WHY_EMPTY.search(text):
+            n = len(seen[-1].get("cards") or [])
+            msg = (f"앞서 '{food}' 검색에서 상품 {n}개를 보여 드렸어요. 위 목록이 안 보이면 '{food} 상품 다시 보기'를 눌러 주세요."
+                   if n else f"'{food}' 검색에서 조건에 맞는 상품을 확보하지 못했어요. 검색어를 조금 바꾸거나 조건을 줄여 보시겠어요?")
+            blocks = [B.text(msg), B.chips([f"{food} 상품 다시 보기"] if n else [f"{food} 추천해줘"])]
+            state = _log_turn(dict(state, pending=None), text, "why_empty")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "why_empty", blocks)
+        return None
 
     def _purpose_turn(self, sid, text, got, seen_last, state, revision, persist):
         """용도를 덧붙인 이어지는 질문 (purpose.py) — 새로 검색하지 않고 앞 후보를 용도 쪽에서 다시 본다."""
@@ -2762,6 +2815,12 @@ def _about_shown(text: str, state: dict) -> dict | None:
     # 식품 이름을 쓴 설명 질문 — 앞에서 찾은 이름과 같을 때만 ('통밀 주머니빵이 머에요?' ↔ '통밀주머니빵')
     if food_tips_mod.asks_about(text) and flat(food) in flat(text):
         return {"food": food, "text": text, "asked": text}
+    # 2026-12-08 예시 점검: '포켓빵은 어떻게 먹어?' — 앞 상품명에 있는 이름으로 묻는 먹는 법·설명
+    m = re.match(r"^\s*([가-힣A-Za-z]{2,10})\s*(?:은|는|이|가)\s*(?:어떻게\s*(?:먹|드시)|[뭐머](?:야|예요|에요)|뭔가요)", text or "")
+    if m and len(text) <= 25 and any(flat(m.group(1)) in flat(c.get("title")) for c in seen[-1].get("cards") or []):
+        name = m.group(1)
+        ask = f"{name} 먹는 법" if "먹" in text or "드시" in text else f"{name}가 뭐예요?"
+        return {"food": food, "text": ask, "asked": text}
     return None
 
 
@@ -2925,7 +2984,9 @@ _SHOP_STOP = {"추천", "추천해", "추천해줘", "추천해주세요", "검�
               "부모님", "엄마", "아빠", "어머니", "아버지",
               # 2026-12-07: 홈 카드 문장 '요즘 뜨는 칸쵸초코호빵, 맛있게 먹는 법' → '요즘' 으로 찾았다 (규칙 경로)
               "요즘", "요새", "뜨는", "유행하는", "많이", "찾는", "핫한", "맛있게", "먹는",
-              "아까", "방금", "바꿔", "바꿔줘", "바꿔서", "바꿔주세요", "그대로", "대신", "예산"}
+              "아까", "방금", "바꿔", "바꿔줘", "바꿔서", "바꿔주세요", "그대로", "대신", "예산",
+              # 2026-12-08 예시 점검: '절임배추 20kg 골라줘' → 문장째 검색
+              "골라", "골라줘", "골라주세요", "골라줄래", "비교해", "비교해줘", "비교해주세요", "소개해줘", "소개해주세요"}
 _ONE_CHAR_FOODS = {"귤", "배", "굴", "김", "무", "파", "쌀", "콩", "팥", "떡", "꿀", "잣", "밤", "감", "게"}
 _PARTICLE = re.compile(r"(으로|에게|한테|에서|이랑|하고|에는|에|을|를|은|는|이|가|와|과|도|만|의)$")
 # 2026-12-07: '복숭아사과'의 '과'를 조사로 떼어 '복숭아사'가 되어 '쿨피스 복숭아맛'이 관련 상품으로 남았다 — 끝이 품목 이름이면 떼지 않는다
