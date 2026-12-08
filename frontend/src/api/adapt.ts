@@ -91,6 +91,8 @@ export function cardToCandidate(c: ApiCard): Candidate {
     followUp: c.follow_up,
     cardKey: c.key ?? null,
     goPath: c.go ?? null,
+    // 2026-12-08: 판매처 이동은 서버 /go 경로만 (원문 주소로 바로 보내지 않음)
+    pageItems: (c.page_items ?? []).filter((r) => r && /^\/go\//.test(r.go)),
     role: c.role ?? null,
     roleLabel: c.role_label ?? null,
     why: c.why ?? [],

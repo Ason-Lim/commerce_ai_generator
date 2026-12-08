@@ -1,5 +1,5 @@
 import { Calculator, ExternalLink, Heart, Landmark, Lightbulb, MessageCircle, Store, TrendingUp, type LucideIcon } from "lucide-react";
-import type { Candidate, ProductListBlock, SponsoredListBlock, WhyBasis, WhyLine } from "../types/blocks";
+import type { Candidate, PageItem, ProductListBlock, SponsoredListBlock, WhyBasis, WhyLine } from "../types/blocks";
 import { cardToCandidate } from "../api/adapt";
 import { goHref, logDirectClick } from "../api/client";
 import { cx } from "../lib/format";
@@ -131,6 +131,39 @@ function uniqueByTitle<T extends { title: string }>(items: T[]): T[] {
   });
 }
 
+/** 2026-12-08 같은 상품 페이지로 묶인 판매 항목 — 접어 두고, 펼치면 항목마다 구성(상품명 표기 그대로)·가격·판매처 링크.
+ *  옵션 관계·판매자는 확인하지 않았으므로 '옵션'이라 부르지 않는다. 가격은 카드와 같은 확인 시각의 값. */
+function PageItems({ items, affiliate }: { items?: PageItem[]; affiliate?: boolean }) {
+  if (!items || items.length < 2) return null;
+  const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+  return (
+    <details className="rounded-lg border border-line bg-chip/40 px-3 py-1.5 text-sm">
+      <summary className="cursor-pointer select-none py-0.5 text-xs font-semibold text-ink2">
+        같은 상품 페이지의 판매 항목 {items.length}개 보기
+      </summary>
+      <ul className="mt-1.5 divide-y divide-line">
+        {items.map((r) => (
+          <li key={r.go} className="flex items-center gap-2 py-1.5">
+            <span className={cx("min-w-0 flex-1 truncate", r.label ? "text-ink" : "text-ink3")}>
+              {r.label ?? "구성 표기 없음"}
+              {r.current && <span className="ml-1.5 rounded bg-accent/10 px-1 py-px text-[11px] text-accent">이 카드</span>}
+            </span>
+            <span className="shrink-0 tabular-nums font-semibold">{r.price != null ? won(r.price) : "가격 확인 필요"}</span>
+            <a href={r.go} target="_blank" rel={affiliate ? "sponsored noopener" : "noopener"}
+              aria-label={`${r.label ?? "구성 표기 없는 항목"} 판매처에서 보기 (새 창)`}
+              className="inline-flex shrink-0 items-center gap-0.5 text-xs text-ink2 hover:text-accent">
+              보기 <ExternalLink size={12} aria-hidden />
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className="pb-1 pt-1 text-[11px] text-ink3">
+        구성은 상품명 표기 그대로예요(계산하지 않음) · 가격은 이 카드와 같은 확인 시각 기준 · 옵션 관계·판매자는 판매처에서 확인해 주세요
+      </p>
+    </details>
+  );
+}
+
 const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳".split("");
 
 /** 세로로 쌓이는 개별 상품 카드 — 썸네일 왼쪽, 정보 오른쪽 */
@@ -164,7 +197,7 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
               </span>
             )}
             {tags.map((t) => <span key={t} className="tag bg-chip text-ink2">{t}</span>)}
-            <WeightNoteTag note={c.weightNote} />
+            <WeightNoteTag note={c.weightNote} withDetail={!c.pageItems?.length} />
             <VarietyMixTag mix={c.varietyMix} />
             {!sponsored && <span className="ml-auto"><SaveButton c={c} /></span>}
           </div>
@@ -189,6 +222,7 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
         {!sponsored && <SellerClaims c={c} />}
         {c.seenAt && <p className="text-[11px] text-ink3">{c.seenAt} 확인 가격 · 지금은 다를 수 있어요</p>}
         {unverified.length > 0 && <UnverifiedTags items={unverified} compact />}
+        {!sponsored && <PageItems items={c.pageItems} affiliate={c.affiliate} />}
         <MallCheckNote c={c} />
         <SourceMeta c={c} />
         {href && (

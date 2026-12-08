@@ -132,6 +132,8 @@ export interface ApiCard {
   key?: string;
   /** 서버가 정한 판매처 이동 경로 (/go/{sid}/k/{key} · 관심 상품은 /go/s/{owner}/{key}) */
   go?: string | null;
+  /** 2026-12-08: 같은 상품 페이지로 묶인 판매 항목 — 카드 안 접힌 목록 (구성은 상품명 표기 그대로, 링크는 /go/…/o/{n}) */
+  page_items?: PageItem[] | null;
   /** 역할: value 가성비 · lowest 최저가 · fast 빠른 배송 · ample 넉넉한 양 · gift 선물용 · alt 다른 선택 */
   role?: "value" | "lowest" | "fast" | "ample" | "gift" | "sweet" | "house" | "alt" | "exact" | null;
   role_label?: string | null;
@@ -153,6 +155,8 @@ export interface ApiCard {
   seen_at?: string | null;
   saved_at?: string | null;
 }
+
+export interface PageItem { label: string | null; price: number | null; current: boolean; go: string }
 
 export type WhyBasis = "calc" | "mall" | "you" | "public" | "trend" | "note";
 export interface WhyLine { text: string; basis: WhyBasis }
@@ -501,6 +505,7 @@ export interface Candidate {
   /* 2026-11-01 */
   cardKey?: string | null;     // 서버 카드 키 (관심 상품)
   goPath?: string | null;      // 서버가 정한 판매처 이동 경로
+  pageItems?: PageItem[];      // 2026-12-08 같은 상품 페이지의 판매 항목 (접힌 목록)
   role?: ApiCard["role"];
   roleLabel?: string | null;
   why?: WhyLine[];

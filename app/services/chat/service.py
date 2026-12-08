@@ -648,6 +648,23 @@ class ChatService:
         found = saved_mod.find_seen(state, key)
         return dict(found[1]) if found else None
 
+    def seen_option(self, session_id: str, key: str, idx: int) -> tuple[dict | None, str | None]:
+        """/go/{sid}/k/{key}/o/{idx} — 보여 준 카드에 묶인 판매 항목의 링크 (2026-12-08)."""
+        card = self.seen_card(session_id, key)
+        return card, page_item_url(card, idx)
+
+    def saved_option(self, owner: str, key: str, idx: int) -> tuple[dict | None, str | None]:
+        """/go/s/{owner}/{key}/o/{idx} — 관심 상품에 담긴 카드의 묶인 판매 항목 링크."""
+        if not SESSION_RE.fullmatch(owner or "") or not re.fullmatch(r"[0-9a-f]{12}", key or "") or self.db is None:
+            return None, None
+        try:
+            with self.db.read() as conn:
+                items, _ = saved_mod.SavedStore(conn, self.db.sql).load(owner)
+        except Exception:  # noqa: BLE001
+            return None, None
+        card = next((c for c in items if c.get("key") == key), None)
+        return card, page_item_url(card, idx)
+
     def resolve_saved_go(self, owner: str, key: str) -> str | None:
         """/go/s/{owner}/{key} — 관심 상품 보관함에 담긴 상품의 링크."""
         if not SESSION_RE.fullmatch(owner or "") or not re.fullmatch(r"[0-9a-f]{12}", key or "") or self.db is None:
@@ -3304,11 +3321,46 @@ PRIVATE_CARD_KEYS = frozenset({"_q", "weight_source", "weight_formula", "weight_
                                "category", "same_name_options", "grade_note"})  # 2026-11-21: 화면에는 weight_note 로만 알림   # 서버 기록용 (화면 응답에서 뺌)
 
 
+MAX_PAGE_ITEMS = 12
+
+
+def page_items(card: dict, go: str) -> list[dict] | None:
+    """2026-12-08 같은 상품 페이지로 묶인 판매 항목 — 카드 안 접힌 목록용. 링크는 원문 주소가 아니라 /go/…/o/{번호}
+    (클릭 기록·제휴 링크 그대로). 구성은 상품명 끝 표기 그대로(없으면 None), 가격은 카드와 같은 확인 시각의 값."""
+    opts = card.get("same_name_options")
+    if not (isinstance(opts, dict) and opts.get("basis") == "page" and go.startswith("/go/")):
+        return None
+    rows = [r for r in (opts.get("items") or []) if isinstance(r, dict)]
+    if len(rows) < 2:
+        return None
+    rep = opts.get("rep_item_id")
+    return [{"label": r.get("option") or None, "price": r.get("price"), "current": bool(rep and r.get("item_id") == rep),
+             "go": f"{go}/o/{i}"} for i, r in enumerate(rows[:MAX_PAGE_ITEMS])]
+
+
+def page_item_url(card: dict | None, idx: int) -> str | None:
+    """/go/…/o/{번호} — 그 카드에 묶인 항목의 링크. 카드와 같은 상품 페이지(pageKey)일 때만 (다른 상품으로 보내지 않음)."""
+    from app.services.recommendation.deduplication import extract_url_identity
+
+    opts = (card or {}).get("same_name_options")
+    if not isinstance(opts, dict) or opts.get("basis") != "page" or not 0 <= idx < MAX_PAGE_ITEMS:
+        return None
+    rows = [r for r in (opts.get("items") or []) if isinstance(r, dict)]
+    if idx >= len(rows):
+        return None
+    url = _safe_url(rows[idx].get("url"))
+    page = extract_url_identity(url or "").get("pageKey")
+    return url if page and page == extract_url_identity(str(card.get("url") or "")).get("pageKey") else None
+
+
 def _public(card: dict, *, go: str | None = None, saved: bool = False) -> dict:
     """화면으로 보내는 카드: 판매처 이동은 서버가 아는 링크로만 (/go/...).  url 은 상세 화면 표시용으로 남긴다."""
     out = {k: v for k, v in card.items() if k not in PRIVATE_CARD_KEYS}
     if go:
         out["go"] = go
+        items = page_items(card, go)
+        if items:
+            out["page_items"] = items
     if saved:
         out["saved"] = True
     return out

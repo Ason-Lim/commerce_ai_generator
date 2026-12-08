@@ -317,6 +317,7 @@ def deduplicate_market_items(
             "count": len(rows), "price_min": int(min(prices)), "price_max": int(max(prices)),
             "basis": "page",                       # 같은 상품 페이지에서 확인된 항목 (옵션 관계·판매자는 미확인)
             "rep_option": by_id.get(rep_id, {}).get("option") if rep_id else None,
+            "rep_item_id": rep_id if rep_id in by_id else None,   # 2026-12-08: 화면 접힌 목록에서 '지금 카드' 표시
             "items": rows})
 
     return unique

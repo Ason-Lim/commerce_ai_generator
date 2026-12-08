@@ -435,6 +435,22 @@ def go_search_link(sid: str, lid: int, request: Request):
                      shown={"url": link["url"], "title": f"쿠팡 검색: {link['query']}", "mall": "쿠팡"})
 
 
+@router.get("/go/s/{owner}/{key}/o/{idx}")
+def go_saved_option(owner: str, key: str, idx: int, request: Request, service: ChatService = Depends(get_chat_service)):
+    """2026-12-08 관심 상품 카드의 '같은 상품 페이지 판매 항목' 링크."""
+    card, url = service.saved_option(owner, key, idx)
+    return _redirect(owner, url, section="saved_option", request=request,
+                     shown=dict(card, url=url) if card and url else None)
+
+
+@router.get("/go/{sid}/k/{key}/o/{idx}")
+def go_key_option(sid: str, key: str, idx: int, request: Request, service: ChatService = Depends(get_chat_service)):
+    """2026-12-08 대화 카드 안 접힌 목록 '같은 상품 페이지 판매 항목' — 항목마다 제 링크로 (클릭 기록 후)."""
+    card, url = service.seen_option(sid, key, idx)
+    return _redirect(sid, url, section="chat_option", request=request,
+                     shown=dict(card, url=url) if card and url else None)
+
+
 @router.get("/go/{sid}/k/{key}")
 def go_key(sid: str, key: str, request: Request, service: ChatService = Depends(get_chat_service)):
     shown = service.seen_card(sid, key)
