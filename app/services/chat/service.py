@@ -2576,12 +2576,28 @@ def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, l
     n_words = len((text or "").split())
     # 2026-11-23: '절임배추10kg' — 붙은 양 표기는 떼어 낸다 (양은 크기 확인 단계가 따로 본다; 상품명에 '10kg' 이 없다고 거르지 않게)
     text = _QTY_GLUE.sub(r"\1 \2", text or "")
+    text = _join_bread(text)                  # 2026-12-08 '소금 빵' 을 '소금'으로 찾던 문제 — '소금빵'으로
     text = fillet_mod.spelling(text)          # 2026-12-04 '대방어 필레 1kg' 0건 — 쿠팡 상품명은 대부분 '필렛'
     tokens = _content_tokens(text)
     if not tokens:
         return text, None
     query, terms = _shopping_terms(text, tokens, n_words, extractor)
     return _with_head_noun(query, terms, tokens)
+
+
+# 2026-12-08 (빵 이름 30번 검색 비교): '빵'은 한 글자라 검색어에서 빠져 '소금 빵'→'소금'(소금), '크림 빵'→'크림'(화장품),
+# '포켓 빵'→'포켓'(게임기·수납함)으로 찾았다 — 앞 낱말이 꾸밈말·요청말이 아니면 붙여 '소금빵'으로
+_BREAD_SPACE = re.compile(r"([가-힣A-Za-z]{1,10})\s+빵(?=$|[\s,.!?~]|[을를은는이가도과와랑]|으로|로)")
+_NOT_BREAD_NAME = re.compile(r"(?:는|은|운|한|던|의|고|게|요|해|줘|좀|같은|맛있|요즘|뜨는|인기|추천|빵집)$")
+
+
+def _join_bread(text: str) -> str:
+    def join(m):
+        word = m.group(1)
+        if word in _SHOP_STOP or word in GENERIC_WORDS or _NOT_BREAD_NAME.search(word):
+            return m.group(0)
+        return f"{word}빵"
+    return _BREAD_SPACE.sub(join, text or "")
 
 
 _QTY_GLUE = re.compile(r"([가-힣])(\d+(?:\.\d+)?\s*(?:kg|KG|Kg|g|ml|mL|ML|l|L|개입|개|입|팩|봉|박스|포기|키로|킬로))")

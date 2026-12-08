@@ -192,6 +192,24 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                                 key=lambda c: -explain.title_match(text, c["title"]))[:1]
             except Exception:  # noqa: BLE001 — 더 찾기 실패는 처음 결과 그대로
                 log.exception("exact title refetch failed")
+    # 2026-12-08 (사용자 결정, 빵 이름 10개 × 붙임·띄움·뗌 30번 비교): 'ㅇㅇ빵'으로 찾은 결과에 그 이름이 들어간 상품이
+    # 적으면 띄어 쓴 'ㅇㅇ 빵'으로 한 번 더 찾아 합친다 — 두 결과에 겹치지 않는 빵이 2~5개씩 있었다 (쿠팡 호출 최대 1번 더).
+    # '빵'을 뗀 이름('소금'·'크림')으로는 찾지 않는다 (소금·화장품이 나왔다).
+    if error is None and not searched_as and (bm := BREAD_QUERY.fullmatch(query or "")):
+        name = bm.group(1)
+        hits = sum(1 for c in cards if name in re.sub(r"\s+", "", c.get("title") or "")
+                   and not is_non_food_category(c.get("category")))
+        if hits < BREAD_MIN_HITS:
+            try:
+                have = {c["key"] for c in cards} | {_title_key(c["title"]) for c in cards}
+                more = [c for c in fetch(f"{name} 빵") if c["key"] not in have and _title_key(c["title"]) not in have]
+                cards += more
+                from app.services.chat import turn_metrics
+
+                turn_metrics.flag("bread_spaced_tried")
+                turn_metrics.flag("bread_spaced_found", bool(more))
+            except Exception:  # noqa: BLE001 — 더 찾기 실패는 처음 결과 그대로
+                log.exception("bread spaced refetch failed")
     exact_keys = {c["key"] for c in cards if title_ask and explain.title_match(text, c["title"])}
     received = len(cards)                       # 2026-11-22: 걸러지기 전 받은 수 ('쿠팡 빈칸' filtered 판정)
     if terms:
@@ -409,6 +427,10 @@ _KIND_SHIFT = re.compile(r"함박|떡갈비|미트볼|돈까스|돈가스|까스
 def other_kind(query: str, alt: str) -> bool:
     """alt 가 query 와 다른 제품군(가공·조리 제품)인가 — '스테이크'→'함박스테이크' True, '스테이크'→'소고기 스테이크' False."""
     return bool(_KIND_SHIFT.search(alt or "")) and not _KIND_SHIFT.search(query or "")
+
+
+BREAD_QUERY = re.compile(r"([가-힣A-Za-z]{2,10})빵")     # '소금빵'·'파라타빵' (호빵·찐빵·식빵처럼 한 글자 이름은 제외)
+BREAD_MIN_HITS = 6
 
 
 def keeps_head(query: str, alt: str) -> bool:
