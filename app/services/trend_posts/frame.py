@@ -614,6 +614,8 @@ def soften_guess(text: str | None) -> str | None:
     if not t or _GUESS_SALES.search(t):
         return None
     t = _GUESS_REVIEW.sub("블로그 글", t)
+    # 2026-12-08 (머랭롤): '직접 먹어본 블로그 글' — 블로거 이야기인데 글 정책의 사용 후기 표현(직접 먹어 본)에 걸려 승인이 막혔다
+    t = re.sub(r"직접\s*(?=(?:먹어|써|사용해|구매해|사서)\s*(?:봤|보니|본))", "", t)
     for a, b in _JOSA_AFTER_GEUL:
         t = t.replace(a, b)
     return t
