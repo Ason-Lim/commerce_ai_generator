@@ -158,3 +158,12 @@ def test_youtube_descriptions_call():
     assert yt.descriptions(["abcdef12", "bad id!"]) == {"abcdef12": VIDEO_DESC}
     assert seen["url"].endswith("/youtube/v3/videos") and seen["params"]["id"] == "abcdef12"
     assert YouTubeSearch("k", http_get=lambda *a, **k: (403, None)).descriptions(["abcdef12"]) == {}
+
+
+def test_base_word_not_doubled():
+    got = {"dish": "배추김치", "region": None, "sources": [{"n": 1, "kind": "video", "title": "t", "link": "https://y/1",
+                                                          "source": "s", "date": None}],
+           "features": [], "recipes": [{"src": 1, "base": "절임배추 20kg 기준", "items": [{"name": "무", "amount": "1개"}] * 5}],
+           "public": []}
+    md = rr.render_md(got, main_kg=20)
+    assert "절임배추 20kg 기준," in md and "기준 기준" not in md
