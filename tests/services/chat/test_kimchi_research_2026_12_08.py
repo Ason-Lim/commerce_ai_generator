@@ -167,3 +167,50 @@ def test_base_word_not_doubled():
            "public": []}
     md = rr.render_md(got, main_kg=20)
     assert "절임배추 20kg 기준," in md and "기준 기준" not in md
+
+
+# ── 2026-12-08 15:22 사용자 PDF: '전라도식 김장 김치 속재료' — 레시피 상담으로 가서 AI 무응답·30초 초과 ─────────────
+
+def test_regional_kimjang_stuffing_question_is_a_kimchi_turn(sqlite_db):
+    from app.services.chat import kimchi_plan
+
+    for q in ("전라도식 김장 김치 속재료", "전라도식 김장김치 속재료 추천"):
+        assert kimchi_plan.detect(q)["kimchi"] == "배추김치", q
+    for q in ("김장김치 추천해줘", "김장김치 10kg 얼마야"):           # 완제품 구매는 평소 쇼핑
+        assert kimchi_plan.detect(q) is None, q
+    shop = MapShopping()
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str), recipe_research=research)
+    sid = svc.handle(None, message="김장용 절임배추20kg, 뭘 보고 고르고 얼마나 사야 해?")["session_id"]
+    n = len(shop.calls)
+    res = svc.handle(sid, message="전라도식 김장 김치 속재료")
+    text = _md(res)
+    assert res["stage"] == "kimchi_plan" and "전라도식 배추김치 레시피 후보" in text
+    assert "절임배추 20kg으로 전라도식 김장" in text and "절임배추" not in shop.calls[n:]
+
+
+def test_research_runs_searches_and_review_together():
+    import threading
+    import time as _t
+
+    seen = []
+
+    class SlowBlog(FakeBlog):
+        def search(self, q, **kw):
+            seen.append(("blog", threading.get_ident()))
+            _t.sleep(0.3)
+            return super().search(q, **kw)
+
+    class SlowVideo(FakeVideo):
+        def search(self, q, **kw):
+            seen.append(("video", threading.get_ident()))
+            _t.sleep(0.3)
+            return super().search(q, **kw)
+
+    def slow_review(p):
+        _t.sleep(0.3)
+        return reviewer(p)
+
+    t0 = _t.monotonic()
+    got = rr.research("배추김치", "전라도", blog=SlowBlog(), video=SlowVideo(), writer=writer, reviewer=slow_review, rows=PUBLIC)
+    assert _t.monotonic() - t0 < 0.8                       # 차례로면 0.9초 이상
+    assert [s["n"] for s in got["sources"]] == [1, 2] and got["public"]

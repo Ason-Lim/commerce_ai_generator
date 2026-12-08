@@ -234,23 +234,38 @@ def research(dish: str, region_text: str, *, blog=None, video=None, writer: Call
              reviewer: Callable[[str], dict] | None = None, rows: list[dict] | None = None,
              amount: str | None = None) -> dict:
     """{'region', 'sources', 'failed', 'features', 'recipes', 'public': [{…, 'issues'}]} — 아무것도 못 찾으면 빈 목록들."""
+    # 2026-12-08 사용자 PDF('응답 시간이 초과됐어요'): 블로그·유튜브 검색, 출처 정리 AI, 공공 레시피 검토를 차례로 하면
+    #   30초를 넘는다 — 서로 기다릴 필요가 없는 일은 동시에 (블로그 ‖ 유튜브 ‖ 공공 검토 → 출처 정리)
+    from concurrent.futures import ThreadPoolExecutor
+
     region = region_of(region_text)
-    sources, failed = web_sources(dish, region[0] if region else None, blog, video)
-    got = {"features": [], "recipes": []}
-    if sources and writer is not None:
-        try:
-            got = validated(writer(json.dumps({"음식": dish, "지역": region[0] if region else "", "고객이 만들 양": amount or "",
-                                               "출처": [{k: s[k] for k in ("n", "kind", "title", "text")} for s in sources]},
-                                              ensure_ascii=False)), sources)
-        except Exception as exc:  # noqa: BLE001
-            log.warning("recipe research writer failed: %s", type(exc).__name__)
-    public = []
-    for p in public_candidates(dish, region, rows):
-        ok = review(reviewer, dish, p)
-        if ok is not None:
-            public.append({**p, **ok})
-        if public:
-            break                                   # 참고는 한 건만 (검토를 통과한 첫 건)
+    rname = region[0] if region else None
+
+    def public_part() -> list[dict]:
+        for p in public_candidates(dish, region, rows):
+            ok = review(reviewer, dish, p)
+            if ok is not None:
+                return [{**p, **ok}]                # 참고는 한 건만 (검토를 통과한 첫 건)
+        return []
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        f_blog = pool.submit(web_sources, dish, rname, blog, None)
+        f_video = pool.submit(web_sources, dish, rname, None, video)
+        f_public = pool.submit(public_part)
+        b_src, b_fail = f_blog.result()
+        v_src, v_fail = f_video.result()
+        sources, failed = b_src + v_src, b_fail + v_fail
+        for i, o in enumerate(sources, 1):
+            o["n"] = i
+        got = {"features": [], "recipes": []}
+        if sources and writer is not None:
+            try:
+                got = validated(writer(json.dumps({"음식": dish, "지역": rname or "", "고객이 만들 양": amount or "",
+                                                   "출처": [{k: s[k] for k in ("n", "kind", "title", "text")} for s in sources]},
+                                                  ensure_ascii=False)), sources)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("recipe research writer failed: %s", type(exc).__name__)
+        public = f_public.result()
     return {"dish": dish, "region": region[0] if region else None, "sources": sources, "failed": failed,
             "features": got["features"], "recipes": got["recipes"], "public": public}
 
