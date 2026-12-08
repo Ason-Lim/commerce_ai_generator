@@ -49,6 +49,8 @@ _ORD_ANY = re.compile(r"(?:(?P<ko>첫|두|세|네|다섯|여섯|일곱|여덟|�
                       r"(?P<num>\d{1,2})\s*번(?:\s*째)?|(?P<c>[①-⑳]))")
 _WHY = re.compile(r"왜\s*(?:이|그|저|이런|그런)?\s*(?:상품|제품|거|걸|것|애|놈)?\s*(?:을|를)?\s*(?:골랐|고른|추천|뽑|선택|1등|첫\s*번째)"
                   r"|(?:추천|고른|선택한)\s*이유|이유가\s*(?:뭐|뭔)")
+# 2026-12-08 GPT 검토: '추천해 주신 단감 당도는 어떤가요?' 를 가격 목록 다시 보기로 처리했다 — 보여 준 상품의 당도 표기로 답한다
+_SWEET = re.compile(r"당도|brix|브릭스|얼마나\s*달|단맛|달(?:아|까|나|은가|죠|지)\s*(?:요)?\s*\?", re.I)
 _SHIP = re.compile(r"배송비\s*(?:포함|있|없|얼마|붙|나와|드|별도|무료|따로|도\s*내)|무료\s*배송\s*(?:이야|인가|맞|이에요|돼)|배송비는")
 
 
@@ -57,7 +59,7 @@ def card_question(text: str) -> dict | None:
     t = " ".join((text or "").split())
     if not t or len(t) > 40 or re.search(r"추천\s*해\s*(?:줘|주세요)", t):
         return None
-    kind = "why" if _WHY.search(t) else "shipping" if _SHIP.search(t) else None
+    kind = "why" if _WHY.search(t) else "shipping" if _SHIP.search(t) else "sweet" if _SWEET.search(t) else None
     if not kind:
         return None
     m = _ORD_ANY.search(t)

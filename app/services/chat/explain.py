@@ -825,7 +825,10 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     bulk_ok = wants_bulk(ask)
     if not bulk_ok:
         bulk_keys = {c["key"]: s for c in pool if (s := bulk_size(c, ask))}
-        if bulk_keys and len(bulk_keys) < len(pool):
+        # 2026-12-08 GPT 검토(단감): 남는 후보가 모두 중량 미확인이면 '소포장'이라고 볼 근거가 없다 — 그때는 대용량을
+        # 뒤로 빼지 않고 같이 견준다 ('중량 미확인'을 '소용량'으로 취급하지 않음)
+        rest_known = any(c.get("weight_g") or c.get("volume_ml") for c in pool if c["key"] not in bulk_keys)
+        if bulk_keys and len(bulk_keys) < len(pool) and rest_known:
             pool = [c for c in pool if c["key"] not in bulk_keys]
         else:
             bulk_keys = {}   # 전부 대용량이면 빼지 않는다 (보여 줄 것이 없어지지 않게)
@@ -932,7 +935,9 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         value = take(best, "value", f"후보 {len(counted)}개 중 개당 가격이 가장 낮아요 (개당 {won(best['per_unit'])})", "calc")
     elif pool:
         best = min(pool, key=_basis)
-        value = take(best, "lowest", f"후보 {n}개 중 가격이 가장 낮아요" if n > 1 else "조건에 맞는 후보가 이 상품 하나예요", "calc")
+        value = take(best, "lowest", (f"후보 {n}개 중 표시 상품가가 가장 낮아요" + (" — 중량·구성은 상품명에 없어 판매처에서 확인해 주세요"
+                                                                         if not (best.get("weight_g") or best.get("volume_ml")) else ""))
+                     if n > 1 else "조건에 맞는 후보가 이 상품 하나예요", "calc")
 
     # 1-2) 당도 표기 — 판매자가 당도 숫자를 적은 상품 (가정용 양 안에서 먼저, 100g당 → 가격 순)
     sweet = [c for c in pool if free_(c) and brix_stated(c.get("title") or "")]

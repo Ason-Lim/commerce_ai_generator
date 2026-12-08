@@ -1228,7 +1228,9 @@ class ChatService:
                 found = saved_mod.find_seen(state, it.get("key")) if it.get("key") else None
                 card = found[1] if found else {}
                 head = f"**{ref_intent.circled(i)} {it['title']}**"
-                if ask["kind"] == "why":
+                if ask["kind"] == "sweet":
+                    lines.append(f"{head} — {_sweet_line(it.get('title') or card.get('title') or '')}")
+                elif ask["kind"] == "why":
                     whys = [w.get("text") for w in card.get("why") or [] if w.get("text")]
                     lines.append(head + (" — " + " · ".join(whys[:3]) if whys else " — 카드에 적은 추천 이유가 없어요."))
                 else:
@@ -1244,6 +1246,9 @@ class ChatService:
                         ship = "배송비는 확인하지 못했어요 — 판매처에서 최종 금액을 확인해 주세요"
                     lines.append(f"{head} — {ship}")
             lead = ("추천 카드에 적은 근거 그대로예요. 판매처 순서·광고 여부는 반영하지 않았어요." if ask["kind"] == "why"
+                    else "앞서 보여 드린 상품의 **판매자 당도 표기**예요. 실제 받는 과일의 당도를 확인한 자료는 없어 어느 상품이 "
+                         "더 달다고 정할 수 없어요 — '최고'·'최대'·'평균'처럼 표기 방식이 달라 숫자끼리 순위를 매기지 않았어요."
+                    if ask["kind"] == "sweet"
                     else "카드에 보이는 가격은 상품가예요. 배송비는 판매처 표시를 그대로 옮겼어요.")
             more = "" if n or len(items) <= 3 else f"\n\n다른 상품은 '{ref_intent.circled(4)} 상품 배송비'처럼 번호로 물어봐 주세요."
             blocks = [B.text(lead + "\n\n" + "\n".join("- " + x for x in lines) + more), B.notice(CHECK_AT_MALL)]
@@ -2429,6 +2434,29 @@ def _seen_for(state: dict, item: str | None) -> dict | None:
 def _short_title(title: str) -> str:
     t = re.sub(r"\[[^\]]*\]|\([^)]*\)", "", title or "").strip()
     return t[:14] + ("…" if len(t) > 14 else "")
+
+
+_BRIX = re.compile(r"(?P<cap>최대|최고|평균|최소|이상)?\s*(?P<a>\d{1,2}(?:\.\d)?)\s*(?:[~\-]\s*(?P<b>\d{1,2}(?:\.\d)?)\s*)?"
+                   r"(?:brix|브릭스|bx)(?:\s*(?P<cap2>이상|내외))?|(?:brix|당도)\s*(?P<c>\d{1,2})\s*[~\-]\s*(?P<d>\d{1,2})", re.I)
+_SWEET_WORD = re.compile(r"고당도|당도\s*선별|꿀\s*(?:맛|단감|사과|배|수박)?|초고당도|달달|달콤")
+
+
+def _sweet_line(title: str) -> str:
+    """상품명의 당도 표기 한 줄 — 숫자가 무엇(최고·최대·범위)인지 그대로 밝히고, 보장으로 읽히지 않게."""
+    m = _BRIX.search(title or "")
+    if m:
+        cap = m.group("cap") or m.group("cap2")
+        if m.group("c"):
+            return f"상품명에 '당도 {m.group('c')}~{m.group('d')}brix' 범위 표기 (판매자 표기 · 측정 기준 미확인)"
+        num = f"{m.group('a')}~{m.group('b')}" if m.group("b") else m.group("a")
+        if cap in ("최대", "최고"):
+            return (f"상품명에 '{cap} {num}brix' 표기 — {cap}값이라 평균이나 최저 보장은 아니에요 (판매자 표기)")
+        if cap in ("이상", "최소"):
+            return f"상품명에 '{num}brix {cap}' 표기 — 판매자가 내건 최저 기준이에요 (측정 방법·보장 여부는 판매처에서 확인)"
+        return f"상품명에 '{num}brix' 표기 (평균인지 최고인지 상품명만으로는 알 수 없어요 · 판매자 표기)"
+    if w := _SWEET_WORD.search(title or ""):
+        return f"상품명에 '{w.group(0)}' 표현만 있어요 — 당도 수치와 측정 기준은 없어요"
+    return "상품명에 당도 표기가 없어요"
 
 
 def _just_shown(state: dict, food: str) -> bool:

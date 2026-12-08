@@ -67,6 +67,8 @@ def test_alt_reason_says_why_it_is_shown():
 def test_wholesale_line_warns_about_grade_when_not_graded():
     base = {"cls": "도매", "item": "사과", "kinds": ["후지"], "measure": "g", "step": 100,
             "ref": 545, "own": 432, "pct": -21, "day": "2026-11-20"}
-    assert "품종·등급이 달라 참고용" in kamis.line(dict(base, graded=False))
+    loose = kamis.line(dict(base, graded=False))
+    # 2026-12-08 GPT 검토: 품종·등급이 같다고 확인되지 않으면 할인율(21% 낮아요)을 쓰지 않고 값만 나란히
+    assert "할인율로 견주지 않았어요" in loose and "21%" not in loose and "545원" in loose and "432원" in loose
     graded = kamis.line(dict(base, graded=True))
     assert "도매가라" in graded and "품종·등급" not in graded

@@ -1,0 +1,55 @@
+"""2026-12-08 GPT 검토(단감): '추천해 주신 단감 당도는 어떤가요?' 에 가격 목록을 다시 보여 줬다 — 보여 준 상품의 당도 표기로 답한다.
+같이: 남은 후보가 모두 중량 미확인이면 대용량을 뒤로 빼지 않음 · 중량 모르는 '상품가 최저'는 구성 확인 안내."""
+
+from __future__ import annotations
+
+from app.services.chat.service import ChatService, _sweet_line
+from app.services.recipe_chat.service import RecipeChat
+from tests.services.chat.conftest import FakeShopping
+
+ITEMS = [
+    ("[100박스한정] 고당도 햇 단감", 9900),
+    ("[최고17brix] 쫀득달콤 국내산 단감 산지직송", 10900),
+    ("[타임특가] 최대16brix 고당도 꿀 단감", 14900),
+    ("농가직송 진영 햇 단감, 1박스, 10kg (혼합)", 15000),
+    ("경남 단감 가정용, 단감 10kg 랜덤, 1박스", 17900),
+]
+
+
+def _svc(sqlite_db):
+    items = [
+        {"product_name": t, "price": p, "product_url": f"https://www.coupang.com/{i}", "is_coupang": True}
+        for i, (t, p) in enumerate(ITEMS)
+    ]
+    shop = FakeShopping(items=items)
+    return ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str)), shop
+
+
+def _md(res):
+    return "\n".join(str((b.get("data") or {}).get("md", "")) for b in res["blocks"] if isinstance(b.get("data"), dict))
+
+
+def test_sweet_line_reads_what_the_number_is():
+    assert "'최고 17brix' 표기 — 최고값이라 평균이나 최저 보장은 아니에요" in _sweet_line(ITEMS[1][0])
+    assert "'고당도' 표현만 있어요" in _sweet_line(ITEMS[0][0])
+    assert _sweet_line("경남 단감 10kg") == "상품명에 당도 표기가 없어요"
+
+
+def test_sweetness_question_answers_from_shown_cards(sqlite_db):
+    svc, shop = _svc(sqlite_db)
+    sid = svc.handle(None, message="단감 추천해 줘")["session_id"]
+    calls = len(shop.calls)
+    res = svc.handle(sid, message="추천해 주신 단감 당도는 어떤가요?")
+    assert res["stage"] == "card_question" and len(shop.calls) == calls
+    text = _md(res)
+    assert "판매자 당도 표기" in text and "숫자끼리 순위를 매기지 않았어요" in text
+    assert not [b for b in res["blocks"] if b["type"] == "product_list"]
+
+
+def test_bulk_is_not_held_when_the_rest_have_no_weight(sqlite_db):
+    svc, _ = _svc(sqlite_db)
+    res = svc.handle(None, message="단감 추천해 줘")
+    text = _md(res)
+    assert "업소·대가족용으로 보고 다른 후보 맨 뒤" not in text
+    picks = [it["title"] for b in res["blocks"] if b["type"] == "product_list" for it in b["data"]["items"]][:4]
+    assert any("10kg" in t for t in picks)

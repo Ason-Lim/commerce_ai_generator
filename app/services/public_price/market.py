@@ -461,8 +461,11 @@ def flow(series: list[list], today: dt.date, *, basis: str = "", cal: list | Non
             bits = []
             if ly:
                 p = _pct(now, ly)
+                # 2026-12-08 GPT 검토(단감): 위 줄의 오늘 값(6,555원)과 견준 값(시세 이력의 마지막 값)이 달라 5%·6.5%가 엇갈렸다 —
+                # 무엇과 견줬는지(기준일·값)를 함께 적는다
+                base = f"{last_day.month}/{last_day.day} {now:,}원은 " if last_day != today else ""
                 bits.append(
-                    f"작년 이맘때({_name(ev)} {gap}일 전) {ly:,}원"
+                    f"{base}작년 이맘때({_name(ev)} {gap}일 전) {ly:,}원"
                     + ("과 비슷해요" if abs(p) < 3 else f"보다 {abs(p)}% {'높아요' if p > 0 else '낮아요'}")
                 )
             if near and ly:

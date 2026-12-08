@@ -315,6 +315,12 @@ def line(ref: dict) -> str:
     day = ref["day"][5:].replace("-", "/") if ref.get("day") else ""
     what = ref["item"] + (f" {ref['kinds'][0]}" if len(ref["kinds"]) == 1 and ref["kinds"][0] else "")
     per = _per(ref["step"], ref["measure"])
+    if not ref["graded"]:
+        # 2026-12-08 GPT 검토(단감): 품종·등급·크기·거래 조건이 같다고 확인되지 않았는데 '58% 낮아요'라고 하면 같은 품질이 크게
+        # 싸다고 읽힌다 — 값만 나란히 두고 할인율은 쓰지 않는다
+        return (f"참고 KAMIS {ref['cls']} 시세({day}, {what}) {per} {ref['ref']:,}원 · 이 상품 {per} {ref['own']:,}원 — "
+                "품종·등급·크기와 거래 조건이 같다고 확인되지 않아 할인율로 견주지 않았어요"
+                + (" (도매가는 소매가보다 낮게 나와요)" if ref["cls"] == "도매" else ""))
     if abs(ref["pct"]) < 3:
         cmp = "비슷해요"
     else:
