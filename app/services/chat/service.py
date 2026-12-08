@@ -1783,8 +1783,12 @@ class ChatService:
         blocks.append(B.chips([f"{plan['kimchi']} 만드는 법"] + [f"{r} 추천해 줘" for r in rest[:3]]
                               + (["김치 속재료도 추천해 줘"] if rest else [])))
         shown_q = sorted(set(ctx.get("shown") or []) | {q for q in queries if any(c.get("_q") == q for c in cards)})
+        same = ctx.get("kimchi") == plan["kimchi"]      # 2026-12-08: 같은 김치면 보유·선호·완성 양념 기억을 이어 간다
         state = dict(state, mode="shopping", last_items=items, pending=None,
-                     kimchi_ctx={"kimchi": plan["kimchi"], "main": plan["main"], "main_kg": kg, "region": plan.get("region"),
+                     kimchi_ctx={**({k: ctx[k] for k in ("have", "skip", "have_said", "skip_said", "prefs", "main_bought",
+                                                          "ready_made") if k in ctx}
+                                    if same else {}),
+                                 "kimchi": plan["kimchi"], "main": plan["main"], "main_kg": kg, "region": plan.get("region"),
                                  "shown": shown_q + ([plan["query"]] if plan.get("skip_main") else []),
                                  "tried": sorted(set(ctx.get("tried") or []) | set(queries))})
         for q in queries:
@@ -1792,6 +1796,10 @@ class ChatService:
             if q_cards:
                 state = saved_mod.push_seen(state, q, q_cards)
         state = _log_turn(state, text, "kimchi_plan")
+        from app.services.chat import convo_ctx
+
+        if conds := convo_ctx.kimchi_conditions(state.get("kimchi_ctx")):   # 2026-12-08 사용자: 기억하는 조건을 화면에도
+            blocks.insert(0, B.conditions(conds, convo_ctx.HINT))
         try:
             self._commit(sid, state, revision, [], persist)
         except Exception:  # noqa: BLE001 — 답은 보여 준다
@@ -1824,6 +1832,7 @@ class ChatService:
                            f"{kg:g}kg에 맞는지 알 수 없어, 판매처가 안내한 **배추 사용량**을 꼭 확인해 주세요." if kg else
                            "직접 배합하는 대신 **완성 김장양념**으로 바꿔 볼게요. 판매처가 안내한 배추 사용량을 꼭 확인해 주세요.")]
             state = dict(state, kimchi_ctx=dict(ctx, ready_made=True))
+            lead.insert(0, B.conditions(convo_ctx.kimchi_conditions(state["kimchi_ctx"]), convo_ctx.HINT))
             return self._shopping_turn(sid, "김장양념", state, revision, persist, {}, lead_blocks=lead)
         if kind == "pref":
             prefs = list(dict.fromkeys(list(ctx.get("prefs") or []) + [ki["text"]]))
@@ -1851,16 +1860,22 @@ class ChatService:
             if unknown:
                 lines.append(f"{'·'.join(unknown)}{convo_ctx.eun(unknown[-1])} 이 김치 재료 목록에 없어 기억만 해 둘게요.")
             blocks = [B.text(" ".join(lines)), B.chips(["김치 속재료도 추천해 줘"] if left else [])]
-            new_ctx = dict(ctx, have=sorted(set(ctx.get("have") or []) | set(queries)),
+            field = "have" if have else "skip"
+            said_items = [i for i in ki["items"] if "배추" not in i]       # 화면 '지금 조건'에는 고객이 말한 이름 그대로
+            new_ctx = dict(ctx, **{field: sorted(set(ctx.get(field) or []) | set(queries)),
+                                   f"{field}_said": list(dict.fromkeys(list(ctx.get(f"{field}_said") or []) + said_items))},
                            shown=sorted(set(ctx.get("shown") or []) | set(queries) | ({plan["main"]} if main else set())),
-                           main_bought=bool(ctx.get("main_bought") or main))
+                           main_bought=bool(ctx.get("main_bought") or (main and have)))
             stage = "kimchi_have" if have else "kimchi_skip"
         state = _log_turn(dict(state, pending=None, kimchi_ctx=new_ctx), text, stage)
         self._try_commit(sid, state, revision, persist)
+        blocks = [B.conditions(convo_ctx.kimchi_conditions(new_ctx), convo_ctx.HINT)] + blocks
         return self._response(sid, stage, [b for b in blocks if b["type"] != "chips" or b["data"]["items"]])
 
     def _wrap_ctx_turn(self, sid, text, wi, state, revision, persist):
         """떡에 감싸는 과일 대화의 이어지는 말 — 용도(인절미 등)는 그대로, 선호·빼기만 반영."""
+        from app.services.chat import convo_ctx
+
         wrap = dict(state.get("wrap_dish") or {})
         food, use = wrap.get("food") or "딸기", wrap.get("use")
         if wi["kind"] == "sweet":
@@ -1868,13 +1883,12 @@ class ChatService:
             pre = [B.text(f"**{use}**에 넣을 {food}라는 목적은 유지하고 **단맛 선호**를 반영할게요. 품종 특성은 일반 정보이고, "
                           "실제 상품의 당도는 판매자 표기라 구분해서 보여 드려요.")]
             state = dict(state, wrap_dish=wrap)
+            pre.insert(0, B.conditions(convo_ctx.wrap_conditions(wrap)))
             return self._food_question_turn(sid, f"{use}에 넣을 단맛이 강하고 신맛이 적은 {food} 품종", state, revision, persist,
                                             food=food, pre_lead=pre)
         no = sorted(set(wrap.get("no") or []) | {wi["what"]})
         wrap["no"] = no
-        from app.services.chat import convo_ctx
-
-        blocks = [B.text(f"**{food}{wi['what']}**{convo_ctx.eun(wi['what'])} 재료와 구매 목록에서 뺄게요. 생{food}를 {use}에 넣는 방식은 그대로예요."),
+        blocks = [B.conditions(convo_ctx.wrap_conditions(wrap)), B.text(f"**{food}{wi['what']}**{convo_ctx.eun(wi['what'])} 재료와 구매 목록에서 뺄게요. 생{food}를 {use}에 넣는 방식은 그대로예요."),
                   B.chips([f"{food} {use} 만드는 법", f"{use}에 넣을 {food} 추천해 줘"])]
         state = _log_turn(dict(state, pending=None, wrap_dish=wrap), text, "wrap_skip")
         self._try_commit(sid, state, revision, persist)
@@ -1913,6 +1927,10 @@ class ChatService:
                 state = saved_mod.push_seen(state, q, q_cards)
         state = _log_turn(state, text, "kimchi_stuffing")
         self._try_commit(sid, state, revision, persist)
+        from app.services.chat import convo_ctx
+
+        if conds := convo_ctx.kimchi_conditions(new_ctx):
+            blocks.insert(0, B.conditions(conds, convo_ctx.HINT))
         return self._response(sid, "kimchi_stuffing", blocks)
 
     def _shop_followup_extra(self, sid, text, state, revision, persist):
@@ -1959,7 +1977,8 @@ class ChatService:
         md, chips = purpose_mod.render(food, got, seen_last)
         state = _log_turn(dict(state, pending=None, purpose={"food": food, "purpose": got["purpose"]}), text, "purpose")
         self._try_commit(sid, state, revision, persist)
-        return self._response(sid, "purpose", [B.text(md), B.chips(chips)])
+        conds = [f"{got['purpose']}용 {food}"] + (["적은 양(몇 번만)"] if got.get("few") else [])
+        return self._response(sid, "purpose", [B.conditions(conds), B.text(md), B.chips(chips)])
 
     def _food_question_turn(self, sid, text, state, revision, persist, subject: dict | None = None,
                             food: str | None = None, pre_lead: list | None = None):

@@ -45,6 +45,17 @@ function BlockView({ block }: { block: Block }) {
         );
       }
       return <Markdown text={block.data.md ?? block.data.text ?? ""} className="my-1.5 space-y-1 text-[16.5px] leading-relaxed" />;
+    case "conditions":
+      // 2026-12-08 사용자: 대화가 기억하는 조건을 화면에도 — 바꾸려면 말로 (버튼 없이 읽기 전용)
+      return block.data.items.length ? (
+        <div className="my-2 flex flex-wrap items-center gap-1.5 text-[13px]" aria-label="지금 조건">
+          <span className="font-semibold text-ink2">지금 조건</span>
+          {block.data.items.map((it) => (
+            <span key={it} className="rounded-full border border-line bg-chip px-2.5 py-0.5 text-ink">{it}</span>
+          ))}
+          {block.data.hint && <span className="w-full text-xs text-ink3">{block.data.hint}</span>}
+        </div>
+      ) : null;
     case "notice":
       return (
         <Markdown text={block.data.md}

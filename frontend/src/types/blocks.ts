@@ -400,7 +400,13 @@ export type Block =
   | TextBlock | NoticeBlock | VerdictBlock | ChipsBlock | ClarifyFormBlock
   | ComparisonPairBlock | ProductListBlock | ShippingOptionsBlock
   | CandidateCompareBlock | SponsoredListBlock | RecipeCardBlock | SearchLinksBlock | DirectBuyBlock | ProductCompareBlock
-  | TrendListBlock | CompareCtaBlock | TrendPostBlock | AnswerFeedbackBlock | DishImageBlock;
+  | TrendListBlock | CompareCtaBlock | TrendPostBlock | AnswerFeedbackBlock | DishImageBlock | ConditionsBlock;
+
+/** 2026-12-08: 대화가 기억하는 조건 — '지금 조건' 한 줄 (절임배추 10kg · 전라도식 · 마늘·액젓 있음) */
+export interface ConditionsBlock {
+  type: "conditions";
+  data: { items: string[]; hint?: string | null };
+}
 
 /** 2026-11-28: 요리 사진 한 장 — source = 공공 레시피 사진(출처 캡션), ai = AI 생성 예시(표시) */
 export interface DishImageBlock {

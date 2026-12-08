@@ -114,3 +114,39 @@ def wrap_intent(text: str, wrap: dict | None) -> dict | None:
     if _WRAP_SWEET.search(t):
         return {"kind": "sweet"}
     return None
+
+
+# ── 화면 '지금 조건' (2026-12-08 사용자: 화면에서도 보여 주세요) ─────────────────────────────
+HINT = "바꾸려면 말씀해 주세요 — 예: '10kg로 바꿔줘'·'마늘은 집에 있어'"
+
+
+def kimchi_conditions(ctx: dict | None) -> list[str]:
+    if not ctx:
+        return []
+    out = []
+    if ctx.get("main_kg"):
+        out.append(f"{ctx.get('main') or '절임배추'} {ctx['main_kg']:g}kg")
+    if ctx.get("region"):
+        out.append(f"{ctx['region']}식")
+    out.append("완성 양념" if ctx.get("ready_made") else "직접 담그기")
+    if ctx.get("main_bought"):
+        out.append(f"{ctx.get('main') or '배추'} 구매 완료")
+    if have := ctx.get("have_said") or ctx.get("have"):
+        out.append("·".join(have[:4]) + " 있음")
+    if skip := ctx.get("skip_said") or ctx.get("skip"):
+        out.append("·".join(skip[:4]) + " 빼기")
+    for p in ctx.get("prefs") or []:
+        if m := _PREF.search(p):
+            out.append(f"{m['what']} 맛 덜 진하게")
+    return list(dict.fromkeys(out))
+
+
+def wrap_conditions(wrap: dict | None) -> list[str]:
+    if not wrap or not wrap.get("use"):
+        return []
+    out = [f"{wrap['use']}용 {wrap.get('food') or '과일'}", f"생{wrap.get('food') or '과일'} 그대로"]
+    if wrap.get("taste"):
+        out.append("단맛 선호 · 신맛 적게")
+    if wrap.get("no"):
+        out.append("·".join(wrap["no"]) + " 빼기")
+    return out

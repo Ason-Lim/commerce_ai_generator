@@ -91,3 +91,39 @@ def test_first_turn_purpose_lead():
     got = purpose.detect("샐러드에 넣을 단감 추천해 줘", "단감")
     md, _chips = purpose.render("단감", got, {"cards": [{"title": "아삭 단감 3kg", "weight_g": 3000, "rank": 1}]}, first=True)
     assert md.startswith("**샐러드용 단감**을 찾으셨어요") and "**후보에서 상품명으로 볼 수 있는 것** ① '아삭'" in md
+
+
+# ── 2026-12-08 사용자: '지금 조건'을 화면에도 ─────────────────────────────────────────
+
+
+def _conds(res):
+    got = [b["data"]["items"] for b in res["blocks"] if b.get("type") == "conditions"]
+    return got[0] if got else None
+
+
+def test_conditions_block_follows_kimchi_conversation(sqlite_db):
+    svc, _shop = _svc(sqlite_db, BAECHU)
+    sid = svc.handle(None, message="김장용 절임배추 20kg 추천해줘")["session_id"]
+    assert _conds(svc.handle(sid, message="김치 속재료도 추천해 줘")) == ["절임배추 20kg", "직접 담그기"]
+    svc.handle(sid, message="배추는 이미 샀어.")
+    res = svc.handle(sid, message="마늘이랑 액젓은 집에 있어.")
+    assert _conds(res) == ["절임배추 20kg", "직접 담그기", "절임배추 구매 완료", "마늘·액젓 있음"]
+    res = svc.handle(sid, message="젓갈 맛은 너무 강하지 않게.")
+    assert "젓갈 맛 덜 진하게" in _conds(res)
+    res = svc.handle(sid, message="20kg 말고 10kg만 할래.")
+    c = _conds(res)
+    assert c[0] == "절임배추 10kg" and "마늘·액젓 있음" in c and "젓갈 맛 덜 진하게" in c   # 바꾼 것만 바뀜
+    res = svc.handle(sid, message="양념은 만들어진 걸 사고 싶어.")
+    assert "완성 양념" in _conds(res) and "직접 담그기" not in _conds(res)
+
+
+def test_conditions_block_for_wrap_and_purpose(sqlite_db):
+    svc, _shop = _svc(sqlite_db, STRAW)
+    sid = svc.handle(None, message="인절미에 넣을 딸기 추천해 줘")["session_id"]
+    assert _conds(svc.handle(sid, message="딸기는 단 게 좋아.")) == ["인절미용 딸기", "생딸기 그대로", "단맛 선호 · 신맛 적게"]
+    assert _conds(svc.handle(sid, message="잼은 안 넣을 거야."))[-1] == "잼 빼기"
+
+
+def test_plain_shopping_has_no_conditions(sqlite_db):
+    svc, _shop = _svc(sqlite_db, STRAW)
+    assert _conds(svc.handle(None, message="딸기 추천해줘")) is None
