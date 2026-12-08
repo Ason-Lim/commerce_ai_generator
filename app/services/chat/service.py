@@ -367,6 +367,9 @@ class ChatService:
             nth = ref_intent.parse(text)
             if nth and state.get("last_items") and state.get("mode") == "shopping":   # 레시피 고르기의 '첫 번째'는 아님
                 return self._ref_turn(sid, text, nth, state, revision, persist)
+            # 2026-12-08 GPT 검토: '아까 17브릭스짜리 보여줘' — 보여 준 상품에서 상품명 표기로 찾아 다시 (새 검색 없음)
+            if (term := ref_intent.recall(text)) is not None and state.get("last_items") and state.get("mode") == "shopping":
+                return self._recall_turn(sid, text, term, state, revision, persist)
             # 2026-12-07 (GPT 검토 점검 질문): '아까 예산 그대로, 살치살로 바꿔줘' — 앞서 말한 예산을 붙여 새 품목으로 찾는다
             if (keep := _KEEP_BUDGET.search(text)) and (prev_budget := _last_budget(state)):
                 rest = (text[:keep.start()] + text[keep.end():]).strip(" ,.")
@@ -1185,6 +1188,38 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "product_ref", blocks)
 
+    def _recall_turn(self, sid, text, term, state, revision, persist):
+        """앞서 보여 준 상품 중 상품명에 그 표기가 있는 것을 다시 보여 준다 (2026-12-08). 없으면 새로 찾지 않고 물어본다."""
+        from app.services.chat import ref_intent
+
+        items = list(state.get("last_items") or [])
+        hits = ref_intent.recall_matches(term, items) if term else []
+        blocks: list = []
+        if not term:
+            blocks.append(B.text(f"앞서 보여 드린 상품 {len(items)}개 중 어느 상품인지 알려 주세요. "
+                                 "'2번 보여줘'처럼 번호나, '아까 17브릭스짜리 보여줘'처럼 상품명에 적힌 말로 짚어 주시면 다시 보여 드릴게요."))
+        elif hits:
+            cards = []
+            for i in hits[:5]:
+                it = items[i]
+                found = saved_mod.find_seen(state, it.get("key")) if it.get("key") else None
+                if found:
+                    cards.append(dict(_public(found[1], go=f"/go/{sid}/k/{it['key']}"), no=i + 1))
+            nums = "·".join(ref_intent.circled(i + 1) for i in hits[:5])
+            blocks.append(B.text(f"앞서 보여 드린 상품 중 상품명에 **'{term}'** 표기가 있는 {nums} 상품이에요. "
+                                 "가격은 그때 확인한 값이라 지금은 다를 수 있어요."
+                                 + (" 당도 표기는 판매자가 적은 내용이라 확인되지 않았어요." if "brix" in ref_intent._norm(term) else "")))
+            if cards:
+                blocks.append(B.product_list(cards))     # 제휴 고지는 응답 머리에 붙는다 (_response)
+            blocks.append(B.notice(CHECK_AT_MALL))
+        else:
+            blocks.append(B.text(f"앞서 보여 드린 상품 {len(items)}개 중에는 상품명에 '{term}' 표기가 있는 상품이 없어요. "
+                                 "새로 찾아볼까요?"))
+            blocks.append(B.chips([f"{term} {(state.get('seen') or [{}])[-1].get('query') or ''}".strip()[:40]]))
+        state = _log_turn(dict(state, pending=None), text, "product_recall")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "product_recall", blocks)
+
     def _meat_grade_turn(self, sid, text, mg, state, revision, persist):
         """고기 등급: ① 앞서 보여 준 상품의 상품명 등급 표기 ② (있으면) 등급·근내지방도·부위를 지킨 추가 검색 + 조건별 나눔.
         레시피·보관함 경로로 보내지 않는다 ('추가로'를 재료로 읽던 문제 — 2026-12-07)."""
@@ -1281,8 +1316,12 @@ class ChatService:
                          "더 달다고 정할 수 없어요 — '최고'·'최대'·'평균'처럼 표기 방식이 달라 숫자끼리 순위를 매기지 않았어요."
                     if ask["kind"] == "sweet"
                     else "카드에 보이는 가격은 상품가예요. 배송비는 판매처 표시를 그대로 옮겼어요.")
-            more = ("\n\n맛은 품종·숙성·보관 상태에 따라 달라요. 판매처의 최근 사진 후기와 품종·산지 표기를 함께 확인해 보세요."
-                    if ask["kind"] == "taste" else "") if n or sweetish or len(items) <= 3 else f"\n\n다른 상품은 '{ref_intent.circled(4)} 상품 배송비'처럼 번호로 물어봐 주세요."
+            labeled = "·".join(ref_intent.circled(i) for i, it in picks
+                               if _sweet_line(it.get("title") or "") != _NO_SWEET)
+            taste_more = ((f"\n\n맛을 우선한다면 {labeled} 상품의 판매처 상세페이지에서 당도 보장 여부와 선별 기준을 더 확인해 보세요 "
+                           "— 맛이 확인된 상품이라는 뜻은 아니에요." if labeled else "")
+                          + "\n\n맛은 품종·숙성·보관 상태에 따라서도 달라요. 판매처의 최근 사진 후기와 품종·산지 표기를 함께 확인해 보세요.")
+            more = (taste_more if ask["kind"] == "taste" else "") if n or sweetish or len(items) <= 3 else f"\n\n다른 상품은 '{ref_intent.circled(4)} 상품 배송비'처럼 번호로 물어봐 주세요."
             blocks = [B.text(lead + "\n\n" + "\n".join("- " + x for x in lines) + more), B.notice(CHECK_AT_MALL)]
         state = _log_turn(dict(state, pending=None), text, "card_question")
         self._try_commit(sid, state, revision, persist)
@@ -1352,7 +1391,9 @@ class ChatService:
             blocks.append(B.notice(f"예산 {budget['label']} 안에 드는 후보가 없어요. 가격이 낮은 순으로 보여 드려요. "
                                    f"새로 찾아볼까요? 예: '{budget['label']} {query}'", "warn"))
         # 2026-11-02: 고른 뒤에 KAMIS 공공 시세 참고 한 줄을 붙인다 (순위·역할에는 쓰지 않음)
-        kamis.annotate(picks + others)
+        kamis.annotate(picks + others, compact=True)
+        if any((c.get("market_ref") or {}).get("graded") is False for c in picks + others):
+            blocks.append(B.notice(kamis.UNGRADED_NOTE))        # 2026-12-08: 카드마다 되풀이하지 않고 한 번
         for c in picks + others:              # 업체 제공 상품: 출처·가격 기준 시각을 근거 줄에 밝힌다
             if c.get("partner_note") and c["partner_note"] not in (c.get("why") or []):
                 c["why"] = (c.get("why") or []) + [c["partner_note"]]
@@ -1815,7 +1856,9 @@ class ChatService:
         refined = refine_followup(text, state)
         if refined:
             lead_blocks = list(lead_blocks or []) + [B.text(
-                f"앞서 찾은 '{refined['previous']}'에 이어서 **{refined['text']}** 로 찾아봤어요.")]
+                f"앞서 찾은 '{refined['previous']}'에 이어서 **{refined['text']}** 로 찾아봤어요."
+                + (" 상품명의 당도는 판매자 표기라, 실제로 더 단지는 확인하지 못해요."
+                   if refined.get("sweet") else ""))]
             text = refined["text"]
         priority = self._priority(text, memo)
         meter = _CallMeter(self.shopping)       # 2026-11-22: 실제 쿠팡 호출 수 · 같은 차례 같은 말 한 번만
@@ -2532,6 +2575,9 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
         p_known = [i for i, c in enumerate(picks, 1) if c.get("per100g")]
         p_unknown = [i for i, c in enumerate(picks, 1) if not c.get("per100g")]
         o_unknown = sum(1 for c in others if not c.get("per100g"))
+        # 2026-12-08 GPT 검토(단감 2차): '다른 후보 4개' 중 ⑤~⑦은 중량 미확인, ⑧은 중량은 확인됐지만 단가가 높은 상품 — 이유를 나눈다
+        o_nums_unknown = [len(picks) + j for j, c in enumerate(others, 1) if not c.get("per100g")]
+        o_nums_pricier = [len(picks) + j for j, c in enumerate(others, 1) if c.get("per100g")]
         if p_unknown or o_unknown:
             # 2026-12-07 사용자(해각포)·GPT 검토(딸기): 왜 이 상품만 추천했는지 — 추천 목록과 맞게 (중량 없는 '빠른 배송' 자리는 따로 밝힌다)
             circ = lambda ns: "·".join(chr(0x2460 + n - 1) for n in ns)   # noqa: E731
@@ -2540,8 +2586,12 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
                 line += (f"**{circ(p_unknown)} 상품은** 중량 표기가 없어 단가 비교에는 넣지 않고, 다른 이유(로켓배송 표시 등)로 "
                          "함께 보여 드려요. ")
             if o_unknown:
-                line += (f"**다른 후보 {o_unknown}개는** 중량 표기가 없어 상품가가 더 낮아 보여도 실제로 더 싼지 알 수 없어서 "
+                who = (f"다른 후보 중 {circ(o_nums_unknown)}" if o_nums_unknown and o_nums_unknown[-1] <= 20
+                       else f"다른 후보 {o_unknown}개")
+                line += (f"**{who}은** 중량 표기가 없어 상품가가 더 낮아 보여도 실제로 더 싼지 알 수 없어서 "
                          "추천 자리에 넣지 않았어요. 마음에 드는 상품이 있으면 판매처에서 중량을 확인해 보세요.")
+                if o_nums_pricier and o_nums_pricier[-1] <= 20:
+                    line += f" **{circ(o_nums_pricier)}은** 중량은 확인됐지만 100g당 가격이 추천 상품보다 높아 뒤에 두었어요."
     if held:
         line += (f"\n\n밀키트·조리·양념 맛 표시가 있는 {held}개는 직접 굽는 원육과 따로 보고 맨 뒤에 두었어요. "
                  "간편 조리 제품을 찾으시면 '스테이크 밀키트'처럼 말씀해 주세요.")
@@ -2766,6 +2816,12 @@ _REFINE_TAIL = re.compile(r"(?:으로|로|은|는|이요|요|도|만)?\s*(?:있�
                           r"은요|는요|으로요|로요)?\s*[?.!~]*$")
 
 
+_LEAD_FILLER = re.compile(r"^(?:그럼|그러면|그럼요|그렇다면|음+|아+|그래서|그래)\s*[,.]?\s*")
+_SWEETER = re.compile(r"(?:(?:좀|조금|훨씬)\s*)?(?:더\s*)?(?:단|달달한|달콤한|더\s*단|단맛\s*(?:강한|센|진한)|당도\s*(?:높은|센|더\s*높은))"
+                      r"\s*(?:걸로|거로|것으로|게|거|걸|것|상품|상품으로|제품|제품으로)?\s*"
+                      r"(?:찾아\s*(?:줘|주세요|줄래|봐\s*줘)|보여\s*(?:줘|주세요)|추천\s*해\s*(?:줘|주세요)|있어(?:요)?|없어(?:요)?|으로|로)?\s*[?.!~]*")
+
+
 def refine_followup(text: str, state: dict) -> dict | None:
     """{'text': '엑스트라버진 올리브유', 'previous': '올리브유'} 또는 None. 직전이 쇼핑 답일 때만."""
     from app.services.commerce.search import fix_typos
@@ -2779,7 +2835,12 @@ def refine_followup(text: str, state: dict) -> dict | None:
         previous = seen[-1].get("query") if seen else None
     if not previous:
         return None
-    words = [w for w in re.split(r"\s+", fix_typos(text or "").strip()) if w]
+    # 2026-12-08 GPT 검토(단감): '그럼 더 단 걸로 찾아줘' 가 '그럼' 으로 검색됐다 — 앞머리 이음말은 떼고,
+    #   단맛을 더 원하는 말은 앞 품목 + '고당도' 로 다시 찾는다 (당도는 판매자 표기 — 답 머리에서 알림)
+    text = _LEAD_FILLER.sub("", fix_typos(text or "").strip())
+    if _SWEETER.fullmatch(text) and "고당도" not in previous:
+        return {"text": f"고당도 {previous}", "previous": previous, "sweet": True}
+    words = [w for w in re.split(r"\s+", text) if w]
     if not words or len(words) > 3:
         return None
     core = []

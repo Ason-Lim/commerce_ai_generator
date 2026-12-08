@@ -66,6 +66,9 @@ def card_question(text: str) -> dict | None:
     t = " ".join((text or "").split())
     if not t or len(t) > 40 or re.search(r"추천\s*해\s*(?:줘|주세요)", t):
         return None
+    # 2026-12-08: '당도 높은 걸로'·'더 단 걸로 찾아줘' 는 보여 준 카드 질문이 아니라 조건을 바꿔 다시 찾는 말
+    if re.search(r"찾아|(?:높은|센|강한|단|달달한|달콤한)\s*(?:걸로|거로|것으로|상품으로)", t):
+        return None
     kind = ("why" if _WHY.search(t) else "shipping" if _SHIP.search(t) else "sweet" if _SWEET.search(t)
             else "taste" if _TASTE.search(t) else None)
     if not kind:
@@ -76,3 +79,36 @@ def card_question(text: str) -> dict | None:
         n = (_KO.get(m["ko"] or "") or _KO.get(m["ko2"] or "") or (int(m["num"]) if m["num"] else 0)
              or (_CIRCLED.index(m["c"]) + 1 if m["c"] else 0)) or None
     return {"kind": kind, "n": n}
+
+
+# ── 2026-12-08 GPT 검토(단감): '아까 17브릭스짜리 보여줘' 가 '17브릭스짜리' 새 검색으로 갔다 ─────────────────────────
+#   앞서 보여 준 상품을 상품명 표기로 짚는 말 — 보여 준 카드에서 찾아 다시 보여 준다 (새 검색 없음).
+_RECALL = re.compile(r"^(?:아까|앞에서|앞서|위에서?|방금|좀\s*전에?)\s*(?:본|보여\s*준|추천한|나온)?\s*(?P<x>.+?)\s*"
+                     r"(?:짜리|인\s*거|인\s*것|인\s*상품|적힌\s*거|이라고\s*적힌\s*거|라는\s*거|상품|거|것|걸)?\s*"
+                     r"(?:다시\s*)?(?:보여\s*(?:줘|주세요|줄래|줄\s*수\s*있어\??)|뭐였(?:지|어|죠)?|어디\s*있어)\s*[?.!~]*$")
+
+
+def _norm(t: str) -> str:
+    t = re.sub(r"\s+", "", (t or "").lower())
+    return re.sub(r"브릭스|bx(?![a-z])", "brix", t)
+
+
+def recall(text: str) -> str | None:
+    """'아까 17브릭스짜리 보여줘' → '17브릭스'. '아까 그거 보여줘' → '' (무엇인지 되묻기). 짚는 말이 없거나 너무 길면 None."""
+    t = " ".join((text or "").split())
+    m = _RECALL.match(t) if t and len(t) <= 30 else None
+    if not m:
+        return None
+    x = re.sub(r"(?:짜리|인|이라는|라는)$", "", m["x"].strip()).strip()
+    if re.fullmatch(r"(?:그|이|저)(?:거|것|걸|상품)?|그\s*중|그때", x):     # '아까 그거 보여줘' — 무엇인지 모름 → 되묻기
+        return ""
+    return x if 1 <= len(_norm(x)) <= 15 else None
+
+
+def recall_matches(term: str, cards: list[dict]) -> list[int]:
+    """상품명에 그 표기가 있는 카드 번호(0부터). '17brix' 는 '최고17brix'·'17 Brix' 와 맞고 '170g'·'117brix' 와는 안 맞는다."""
+    key = _norm(term)
+    if not key:
+        return []
+    pat = re.compile(("(?<!\\d)" if key[0].isdigit() else "") + re.escape(key))
+    return [i for i, c in enumerate(cards) if pat.search(_norm(c.get("title") or ""))]

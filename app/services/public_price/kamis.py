@@ -311,16 +311,23 @@ def _per(step: int, measure: str) -> str:
     return {"g": "100g당", "ml": "100ml당", "구": "1구당"}[measure] if step else ""
 
 
-def line(ref: dict) -> str:
+# 2026-12-08 GPT 검토(단감 2차): 카드마다 긴 설명을 되풀이하지 말고 답 머리에 한 번 — '도매가는 소매가보다 낮게 나와요' 같은
+#   단정은 빼고 거래 단계·조건이 다르다고만 밝힌다. 대화 카드(compact)는 값만, 이 안내는 대화 답에 한 번 붙는다.
+UNGRADED_NOTE = ("공공 시세(KAMIS)는 품종·등급·크기와 거래 단계(도매·소매)·조건이 이 상품들과 같다고 확인되지 않아, "
+                 "할인율로 견주지 않고 값만 나란히 적었어요.")
+
+
+def line(ref: dict, compact: bool = False) -> str:
     day = ref["day"][5:].replace("-", "/") if ref.get("day") else ""
     what = ref["item"] + (f" {ref['kinds'][0]}" if len(ref["kinds"]) == 1 and ref["kinds"][0] else "")
     per = _per(ref["step"], ref["measure"])
     if not ref["graded"]:
         # 2026-12-08 GPT 검토(단감): 품종·등급·크기·거래 조건이 같다고 확인되지 않았는데 '58% 낮아요'라고 하면 같은 품질이 크게
         # 싸다고 읽힌다 — 값만 나란히 두고 할인율은 쓰지 않는다
-        return (f"참고 KAMIS {ref['cls']} 시세({day}, {what}) {per} {ref['ref']:,}원 · 이 상품 {per} {ref['own']:,}원 — "
-                "품종·등급·크기와 거래 조건이 같다고 확인되지 않아 할인율로 견주지 않았어요"
-                + (" (도매가는 소매가보다 낮게 나와요)" if ref["cls"] == "도매" else ""))
+        base = f"참고 KAMIS {ref['cls']} 시세({day}, {what}) {per} {ref['ref']:,}원 · 이 상품 {per} {ref['own']:,}원"
+        if compact:
+            return base
+        return base + " — 품종·등급·크기와 거래 단계·조건이 같다고 확인되지 않아 할인율로 견주지 않았어요"
     if abs(ref["pct"]) < 3:
         cmp = "비슷해요"
     else:
@@ -328,15 +335,16 @@ def line(ref: dict) -> str:
     text = f"KAMIS {ref['cls']} 시세({day}, {what}) {per} {ref['ref']:,}원 · 이 상품 {per} {ref['own']:,}원으로 {cmp}"
     if ref["cls"] == "도매":
         # 2026-11-21: 도매 비교에도 품종·등급 차이를 밝힌다 (못난이 소과를 일반 후지 시세와 견줘 '21% 낮아요'로 보이던 문제)
-        text += (" (도매가라 소매가보다 낮게 나와요)" if ref["graded"]
-                 else " (도매가라 소매가보다 낮게 나오고, 품종·등급이 달라 참고용)")
+        text += (" (도매 시세 — 거래 단계가 달라 참고용)" if ref["graded"]
+                 else " (도매 시세 — 거래 단계와 품종·등급이 달라 참고용)")
     elif not ref["graded"]:
         text += " (품종·등급이 달라 참고용)"
     return text
 
 
-def annotate(cards: list[dict], rows: list[dict] | None = None) -> None:
-    """choose 가 고른 카드에 시세 참고 한 줄을 덧붙인다 (순위·역할은 그대로)."""
+def annotate(cards: list[dict], rows: list[dict] | None = None, compact: bool = False) -> None:
+    """choose 가 고른 카드에 시세 참고 한 줄을 덧붙인다 (순위·역할은 그대로).
+    compact: 대화 답 — 조건이 다른 시세는 카드에 값만, 설명은 UNGRADED_NOTE 로 답에 한 번."""
     if not enabled():
         return
     try:
@@ -352,7 +360,7 @@ def annotate(cards: list[dict], rows: list[dict] | None = None) -> None:
             continue
         c["market_ref"] = ref
         why = [w for w in (c.get("why") or []) if w.get("basis") != "public"]
-        c["why"] = why + [{"text": line(ref), "basis": "public"}]
+        c["why"] = why + [{"text": line(ref, compact), "basis": "public"}]
 
 
 # ── 검색어 시세 요약 (2026-12-02) ─────────────────────────

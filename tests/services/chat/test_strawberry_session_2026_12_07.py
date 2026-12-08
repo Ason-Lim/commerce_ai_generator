@@ -134,7 +134,7 @@ def test_why_others_were_not_picked(sqlite_db):
     svc = ChatService(sqlite_db, shopping=FakeShopping(items=items), recipe_chat=RecipeChat(statement_factory=str))
     res = svc.handle(None, message="해각포 추천해 줘")
     text = "\n".join(str((b.get("data") or {}).get("md", "")) for b in res["blocks"] if isinstance(b.get("data"), dict))
-    assert "**①·② 상품은** 상품명에 중량이 적혀 있어" in text and "**다른 후보 2개는** 중량 표기가 없어" in text
+    assert "**①·② 상품은** 상품명에 중량이 적혀 있어" in text and "**다른 후보 중 ③·④은** 중량 표기가 없어" in text   # 2026-12-08: 번호로
     others = [it for b in res["blocks"] if b["type"] == "product_list" for it in b["data"]["items"]][2:]
     whys = [w["text"] for it in others for w in it.get("why") or []]
     assert any(

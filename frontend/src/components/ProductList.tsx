@@ -196,7 +196,9 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
                 제휴 링크 · 수수료 제공
               </span>
             )}
-            {tags.map((t) => <span key={t} className="tag bg-chip text-ink2">{t}</span>)}
+            {/* 2026-12-08 GPT 검토: 상품명 대괄호 문구(한정특가·최고17brix)는 서비스 보증처럼 보이지 않게 출처를 붙인다 */}
+            {tags.map((t) => <span key={t} className="tag bg-chip text-ink2" title="판매자가 상품명에 적은 문구예요 — 확인되지 않았어요">
+              <span className="text-ink3">판매자 표기 · </span>{t}</span>)}
             <WeightNoteTag note={c.weightNote} withDetail={!c.pageItems?.length} />
             <VarietyMixTag mix={c.varietyMix} />
             {!sponsored && <span className="ml-auto"><SaveButton c={c} /></span>}

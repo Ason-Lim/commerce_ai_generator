@@ -610,6 +610,44 @@ def reweigh(card: dict) -> dict:
     return _blocked(out)
 
 
+# 2026-12-08 GPT 검토(단감 2차): ②·③이 모두 100g당 179원인데 '최저보다 29원 비싸요'만 되풀이했다 — 같은 단가 상품끼리는
+#   상품명에 적힌 과수·크기·구성 차이를 보여 준다 (판매자 표기 그대로, 무엇이 낫다고 하지 않음).
+_SPEC = re.compile(r"\d+\s*[-~]\s*\d+\s*과(?:\s*내외)?|\d+\s*과(?:\s*내외)?|\d+\s*(?:구|미|수)(?![가-힣])|"
+                   r"특대과|중대과|대과|중과|소과|로얄과|꼬마|혼합|랜덤|가정용|선물용|못난이|흠과|실속|특품|정품|"
+                   r"[1-3]\s*등급|1\+\+?|무농약|유기농|저농약")
+
+
+def spec_bits(title: str) -> list[str]:
+    out: list[str] = []
+    for m in _SPEC.finditer(title or ""):
+        t = re.sub(r"\s+", "", m.group(0))
+        if t not in out:
+            out.append(t)
+    return out
+
+
+def same_unit_diffs(picks: list[dict]) -> dict[str, dict]:
+    """100g당(100ml당) 값이 같은 추천 상품끼리 — 상품명 표기의 다른 점 한 줄. {key: why 줄}"""
+    out: dict[str, dict] = {}
+    groups: dict[tuple, list[int]] = {}
+    for i, p in enumerate(picks):
+        unit = ("g", p["per100g"]) if p.get("per100g") else ("ml", p["per100ml"]) if p.get("per100ml") else None
+        if unit:
+            groups.setdefault(unit, []).append(i)
+    for (_u, per), idx in groups.items():
+        if len(idx) < 2:
+            continue
+        bits = {i: spec_bits(picks[i].get("title") or "") for i in idx}
+        if len({tuple(b) for b in bits.values()}) < 2:
+            continue                                    # 상품명으로는 다른 점을 알 수 없음 — 줄을 만들지 않는다
+        for i in idx:
+            others = "·".join(chr(0x2460 + j) for j in idx if j != i)
+            mine = " · ".join(bits[i]) or "과수·크기 표기 없음"
+            out[picks[i]["key"]] = {"text": f"{others} 상품과 같은 {'100g' if _u == 'g' else '100ml'}당 {won(per)} — "
+                                            f"이 상품 표기: {mine} (판매자 표기)", "basis": "mall"}
+    return out
+
+
 def _weight_text(g: float) -> str:
     return f"{g / 1000:g}kg" if g >= 1000 else f"{g:g}g"
 
@@ -1028,8 +1066,9 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
 
     picks = picks[:MAX_PICKS]
     asked = asked_amount(ask)
+    same_unit = same_unit_diffs(picks)
     for p in picks:
-        extra = []
+        extra = [same_unit[p["key"]]] if p["key"] in same_unit else []
         if budget and not budget.get("none") and not budget_miss and fits(_basis(p), budget):
             if p.get("shipping_status") == "confirmed" and p.get("total") is not None:
                 extra.append({"text": f"예산 {budget['label']} 안이에요 (배송비 포함 {won(p['total'])})", "basis": "you"})

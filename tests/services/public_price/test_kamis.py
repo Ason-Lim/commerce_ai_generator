@@ -48,7 +48,7 @@ def test_beef_without_a_cut_or_processed_goods_get_no_reference():
 def test_unknown_variety_never_mixes_different_varieties():
     assert ref("영주사과 홍로 2kg", 22900, 2000) is None           # 도매에 홍로 없음, 후지·시나노골드를 섞지 않음
     r = ref("세척사과 햇 부사 2kg", 11900, 2000)                    # 부사 = 후지
-    assert r["cls"] == "도매" and r["kinds"] == ["후지"] and "도매가라" in kamis.line(r)
+    assert r["cls"] == "도매" and r["kinds"] == ["후지"] and "도매 시세 — 거래 단계가 달라" in kamis.line(r)   # 2026-12-08 단정 뺌
 
 
 def test_egg_pack_size_is_matched():
