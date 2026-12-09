@@ -74,9 +74,54 @@ YES_RE = re.compile(r"^\s*(?:네|예|응|어|좋아요?|그래요?|보여\s*줘|
 # 2026-11-12 실제 화면: 요리 확인 질문 뒤 '가성비 생새우'가 요리 설명으로 읽혀 레시피가 만들어졌다
 _SHOPPING_WORDS = re.compile(r"가성비|최저가|싼\s|저렴|가격|할인|무료배송|상품|구매|주문|추천해")
 # 2026-11-12: 레시피와 상품을 함께 물으면('김치찌개 레시피와 상품을 추천해 주세요') 레시피 아래에 주재료 상품도 보인다
-WANTS_PRODUCTS_RE = re.compile(r"상품|재료\s*(?:도|를|랑)?\s*(?:사|구매|주문|추천|같이|함께)|장보기|사야|구매|주문|살\s*(?:수|게|거)")
+WANTS_PRODUCTS_RE = re.compile(r"상품|재료\s*(?:도|를|랑)?\s*(?:사|구매|주문|추천|같이|함께)|장보기|사야|구매|주문|살\s*(?:수|게|거)"
+                               r"|(?:소스|양념장|양념)\s*(?:를|을|도|랑|는)?\s*(?:추천|사|구매)")
+# 2026-12-09 ('LA갈비 요리법과 소스를 추천해 주세요'): 소스·양념을 상품으로 찾는 말 — 상품 검색어는 그 말 (표에 있으면 시판 양념으로)
+_SAUCE_ASK = re.compile(r"(?:시판\s*)?(소스|양념장|양념)\s*(?:를|을|도|랑|는)?\s*(?:추천|사|구매|알려)")
 # 분량을 묻는 말 — 레시피 카드 위에 짧은 답(비율·분량 표)을 먼저 둔다 (2026-11-13 유자청: GPT 답 + 우리 레시피)
 AMOUNT_Q_RE = re.compile(r"몇\s*(?:kg|킬로|g|그램|개|근|봉|병|컵|리터|L)|얼마나|분량|비율|몇\s*배")
+_SAUCE_ONLY = re.compile(r"(?:시판\s*)?(?:소스|양념(?:장)?|양념\s*소스)")
+
+
+_LIQUID = re.compile(r"간장|맛술|미림|식초|참기름|들기름|식용유|올리브유|포도씨유|카놀라유|액젓|물엿|올리고당|조청|매실청|청주|소주|"
+                     r"우유|생크림|육수|레몬즙|굴소스|요리술")
+_SPOON = {"큰술": (15, "계량스푼 1큰술 15mL 기준"), "작은술": (5, "계량스푼 1작은술 5mL 기준"), "컵": (200, "1컵 200mL 기준")}
+
+
+def _spoon_ml(name: str, amount) -> tuple[int, str] | None:
+    """액체 재료의 '6큰술'·'1/2컵' → (mL, 기준). 가루·장류는 부피와 무게가 달라 바꾸지 않는다."""
+    if not _LIQUID.search(name or ""):
+        return None
+    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?|\d+/\d+)\s*(큰술|작은술|컵)\s*", str(amount or ""))
+    if not m:
+        return None
+    a, b = (m.group(1).split("/") + ["1"])[:2]
+    v = float(a) / float(b) * _SPOON[m.group(2)][0]
+    return (int(round(v)), _SPOON[m.group(2)][1]) if v > 0 else None
+
+
+def _recipe_shop_rule(dish: str) -> dict:
+    from app.services.chat import prep_plan
+
+    flat = re.sub(r"\s+", "", dish or "")
+    for name, rule in ((prep_plan.rules().get("_recipe_shop") or {}).items()):
+        if re.sub(r"\s+", "", name) == flat:
+            return rule or {}
+    return {}
+
+
+def _seasoned_seen(state: dict, dish: str) -> str | None:
+    """앞서 보여 준 이 요리 상품 중 이미 양념된 제품의 이름 하나 (없으면 None)."""
+    flat = re.sub(r"\s+", "", dish or "")
+    for s in reversed((state or {}).get("seen") or []):
+        if flat and flat in re.sub(r"\s+", "", s.get("query") or ""):
+            for c in s.get("cards") or []:
+                t = c.get("title") or ""
+                if re.search(r"양념\s*" + re.escape(dish), t) or re.search(r"양념" + re.escape(flat), re.sub(r"\s+", "", t)):
+                    return re.sub(r"\s*,.*$", "", t)[:40]
+    return None
+
+
 RECIPE_PANTRY = {"물", "소금", "설탕", "후추", "후춧가루", "간장", "국간장", "진간장", "식용유", "참기름", "들기름", "식초",
                  "다진마늘", "마늘", "고춧가루", "깨", "통깨", "맛술", "올리고당", "물엿", "밀가루", "부침가루"}
 # 요리 이름 끝이 동사·질문인지 — '오이지'·'바나나' 같은 요리 이름은 걸리지 않게 동사 끝만 (2026-11-12)
@@ -372,7 +417,8 @@ class RecipeChat:
                 shopping_q = shop_first.is_shopping_question(text)
                 if wants or shopping_q:
                     # 손님이 '○○으로'라고 짚은 재료(능이버섯)를 상품 맨 앞에 — 말한 상품 검색어가 있으면 그것이 먼저
-                    query = (intent or {}).get("product_query") or shop_first.named_ingredient(text)
+                    query = (intent or {}).get("product_query") or shop_first.named_ingredient(text) or (
+                        m.group(1) if (m := _SAUCE_ASK.search(text)) else None)
                     turn = self._with_ingredient_products(turn, query)
                 if shopping_q:
                     # 2026-11-23 (지인 의견·사용자 채택): 장보기 질문이면 재료 먼저 · 만드는 순서는 접어 둔다
@@ -1162,14 +1208,52 @@ class RecipeChat:
         # 재료 이름을 요리에 맞는 검색어로 ('돼지고기' → '찌개용 돼지고기 앞다리살') — 손님이 말한 검색어는 그대로
         from app.services.recipe_chat import intent as intent_mod
 
+        # 2026-12-09 GPT 검토('LA갈비 요리법과 소스'): '소스'를 그대로 찾아 갈릭마요·케첩이 나왔고 주재료는 'LA갈비용 갈비'로 0건 —
+        #   사람이 검토하는 표(dish_rules.yaml _recipe_shop)에 있는 요리는 시판 양념·원육 검색어와 상품명 조건을 쓴다
+        rule = _recipe_shop_rule(card.get("title") or "")
+        must: dict[str, str] = {}
+        sauce_mode = bool(query and _SAUCE_ONLY.fullmatch(query))
+        fixed: dict[str, str] = {}
+        if sauce_mode and rule.get("sauce"):
+            sc = rule["sauce"]
+            fixed[query] = sc["query"]
+            must[sc["query"]] = sc["must"]
+            names = [query] + [n for n in names[1:] if rule.get("raw") and n == rule["raw"]["ingredient"]]   # 시판 양념이면 양념 재료는 빼고
+        elif sauce_mode:
+            fixed[query] = f"{card.get('title') or ''} {query}".strip()     # 표에 없는 요리 — 적어도 요리 이름과 함께
+        if rule.get("raw"):
+            rw = rule["raw"]
+            for n in names:
+                if n == rw["ingredient"]:
+                    fixed[n] = rw["query"]
+                    must[rw["query"]] = rw["must"]
         terms = intent_mod.shop_terms(getattr(self, "shop_terms", None), card.get("title") or "",
-                                      [n for n in names if n != query])
+                                      [n for n in names if n != query and n not in fixed])
+        terms.update(fixed)
         names = [terms.get(n, n) for n in names]
-        needs = {terms.get(k, k): dict(v, name=terms.get(k, k)) for k, v in needs.items()}
-        rest = [n for n in names if n != query]
-        lead = (f"찾으신 **{query}** 상품" + (f"과 레시피 주재료 **{'·'.join(rest)}** 상품도" if rest else "도")
-                if query else f"레시피에 들어가는 주재료 **{'·'.join(names)}** 상품도")
-        turn.blocks.append(B.text(f"{lead} 함께 보여 드려요. 기본양념(소금·간장·식용유 등)은 집에 있다고 보고 뺐어요."))
+        # 표로 정한 검색어(LA갈비 생갈비)는 재료 이름(LA갈비)으로 상품명을 맞춰 본다
+        needs = {terms.get(k, k): dict(v, name=k if k in fixed else terms.get(k, k)) for k, v in needs.items()}
+        q2 = terms.get(query, query) if query else None
+        rest = [n for n in names if n != q2]
+        if sauce_mode and rule.get("sauce"):
+            dish = card.get("title") or ""
+            turn.blocks.append(B.text(
+                f"{dish}를 재울 **시판 양념**(상품명에 갈비 양념이라고 적힌 상품만)"
+                + (f"과 **{rule['raw']['label']}**" if rest else "") + " 상품을 보여 드려요. "
+                "위 레시피처럼 **직접 양념하실 거면 시판 양념은 필요 없고**, 시판 양념을 쓰시면 레시피의 양념 재료(진간장·배·물엿 등)는 "
+                "사지 않아도 돼요 — 둘 중 하나만 준비하세요. 시판 양념의 양은 제품 라벨의 고기 무게별 사용량을 따라 주세요."))
+        else:
+            lead = (f"찾으신 **{q2}** 상품" + (f"과 레시피 주재료 **{'·'.join(rest)}** 상품도" if rest else "도")
+                    if query else f"레시피에 들어가는 주재료 **{'·'.join(names)}** 상품도")
+            # 2026-12-09 GPT 검토: '집에 있다고 보고 뺐다'면서 진간장을 '구매 필요'로 보여 줬다 — 고객 표시가 먼저
+            turn.blocks.append(B.text(f"{lead} 함께 보여 드려요. 기본양념(소금·간장·식용유 등)은 이 목록에서 뺐어요 — 사셔야 하면 "
+                                      "재료 목록에서 '구매해야 돼요'를 눌러 주세요."))
+        if rule.get("raw") and (seasoned := _seasoned_seen(turn.state, card.get("title") or "")):
+            # 2026-12-09 GPT 검토: 앞 답의 상위 상품이 '양념 LA갈비' — 양념 제품에 생고기용 양념을 다시 하지 않게
+            turn.blocks.insert(0, B.notice(
+                f"앞서 보신 상품 중 **이미 양념된 제품**이 있어요(예: {seasoned}). 양념 제품은 그 제품의 조리 안내를 따르시고, "
+                "아래 레시피는 **양념하지 않은 원육** 기준이에요."))
+        turn.shopping_must = must
         turn.shopping = names
         # 검색어마다 한 칸씩(순서대로) — 필요량이 없는 검색어는 그대로 두라는 표시 (다른 재료 머리말이 붙지 않게)
         turn.shopping_needs = ({n: needs.get(n) or {"name": n, "skip": True} for n in names}
@@ -1441,6 +1525,10 @@ class RecipeChat:
                            servings_target=servings)
         if recipe.source_level == "ai_suggestion":
             card["generated"] = generated
+            # 2026-12-09 GPT 검토(LA갈비): 색·육즙으로 익힘 판정 금지 · 담금·재움은 냉장 — AI 단계에만 (원문은 그대로)
+            from app.services.recipe_chat import food_safety
+
+            card = food_safety.apply(card)
         return card
 
     def _show_recipe(self, recipe, state, alternatives, db=None, recipe_sid=None, *, stage="recipe_guide"):
@@ -2024,6 +2112,10 @@ class RecipeChat:
             # 2026-12-07 GPT 검토: '생딸기 8개' 는 필요량이 있다 — 무게로 바꾸지 않고 개수 그대로 (pack_fit 이 과수 확인을 안내)
             return word, {"name": material["name"], "amount": m.group(1), "unit": m.group(2),
                           "display": f"{m.group(1)}{m.group(2)}", "basis": basis}
+        if not req and material.get("quantity_known") and (ml := _spoon_ml(word, need["amount"])):
+            # 2026-12-09 GPT 검토: 진간장 6큰술인데 '필요량이 없어요' — 액체는 계량 기준(1큰술 15mL)으로 mL 로 견준다
+            return word, {"name": material["name"], "amount": str(ml[0]), "unit": "mL",
+                          "display": f"{need['amount']}(약 {ml[0]}mL · {ml[1]})", "basis": basis}
         return word, {"name": material["name"], "amount": req[0] if req else None, "unit": req[1] if req else None,
                       "display": need["amount"] if req else None, "basis": basis}
 

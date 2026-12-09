@@ -226,13 +226,19 @@ def apply(blocks: list[dict], needs: dict | None) -> list[dict]:
     keys = list(needs)
     # the chat service adds exactly one block per search word, in order (a list, a 'not found' line or a warning)
     by_order = len(blocks) == len(keys)
+    heading = None
     for n, block in enumerate(blocks):
         if block.get("type") != "product_list" or not isinstance(block.get("data"), dict):
+            # 2026-12-09: 상품명 조건(must)이 있는 여러 재료는 칸 앞에 '**검색어**' 머리말이 붙는다 — 그 칸의 재료로 쓴다
+            m = re.fullmatch(r"\*\*(.+?)\*\*", str((block.get("data") or {}).get("md") or "").strip()) \
+                if block.get("type") == "text" else None
+            heading = m.group(1) if m and m.group(1) in needs else heading
             out.append(block)
             continue
         items = block["data"].get("items") or []
-        if by_order:
-            key = keys[n]
+        if by_order or heading:
+            key = keys[n] if by_order else heading
+            heading = None
             if needs[key].get("skip"):     # 2026-11-12: 필요량이 없는 검색어(손님이 말한 상품)는 그대로 — 다른 재료 머리말이 붙지 않게
                 out.append(block)
                 continue
