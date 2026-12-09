@@ -1552,7 +1552,8 @@ class ChatService:
         if len(picks) + len(others) >= 2:
             from app.services.chat import product_compare
 
-            blocks.append(product_compare.cta(query, len(picks) + len(others), None, extra=len(more or [])))
+            blocks.append(product_compare.cta(query, len(picks) + len(others), None, extra=len(more or []),
+                                              cards=picks + others))
         blocks.append(B.notice(CHECK_AT_MALL))
         return blocks
 
@@ -2206,7 +2207,7 @@ class ChatService:
             from app.services.chat import product_compare
 
             state = saved_mod.push_seen(state, label, shown, None)
-            blocks.append(product_compare.cta(label, len(shown), None))
+            blocks.append(product_compare.cta(label, len(shown), None, cards=shown))
         if missing:
             blocks.append(B.notice(f"{', '.join(missing)} 품종은 상품명에 품종이 적힌 상품을 찾지 못해 보여 드리지 않았어요."))
         blocks.append(B.notice(CHECK_AT_MALL))
@@ -2376,22 +2377,27 @@ class ChatService:
             # 2026-11-22 외부 검토 2: 엑스트라버진 표기 상품이 없고 표기 없는 상품만 — 추천 후보가 아니라 '등급 확인 필요' 칸만
             if got.get("search_note"):
                 blocks.append(B.notice(got["search_note"] + "."))
-            blocks.append(B.text(f"쿠팡에서 상품명에 **엑스트라버진** 표기가 있는 '{query}' 상품은 찾지 못했어요. "
-                                 "아래는 등급 표기가 없는 상품이라 추천 후보로 견주지 않았어요."))
+            # 2026-12-09 GPT 검토: '찾지 못했어요'는 넓은 말 — 이번에 받은 쿠팡 결과·상품명 범위로 한정하고, 국내·해외를 나눠 안내
+            dbk = direct_buy_block(label, text)
+            overseas = bool(dbk and dbk["data"]["status"] != "blocked")
+            blocks.append(B.text(
+                "이번에 받은 쿠팡 검색 결과에서는 상품명으로 **엑스트라버진** 등급을 확인할 수 있는 국내 후보를 얻지 못했어요. "
+                "아래 국내 상품은 상품명에 등급 표기가 없어 추천 후보로 견주지 않았어요."
+                + (" 그 아래 **해외 직구** 칸은 'extra virgin olive oil'로 찾은 해외 상점 상품이에요 — 상품명의 'Extra Virgin'은 "
+                   "판매자 표기이고, 한국 배송 여부·배송비·총액은 판매처 결제 화면에서 확인해 주세요." if overseas else "")))
             blocks.append(self._grade_unknown_block(sid, grade_unknown))
             state = saved_mod.push_seen(state, label, grade_unknown)
             items = [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")} for c in grade_unknown]
+            # 2026-12-08 (사용자 PDF '올리브유 → 엑스트라 버진'): 해외 직구가 되는 품목은 이 경우에도 Shopify 칸 —
+            # 2026-12-09: 등급 표기 상품이 있는 칸이라 국내 '등급 확인 필요' 바로 아래 (검색 링크보다 먼저)
+            if dbk:
+                blocks.append(dbk)
             cps = coupang_search_block(sid, query)
             if cps:
                 blocks.append(cps)
             nav = naver_search_block(label, text)
             if nav:
                 blocks.append(nav)
-            # 2026-12-08 (사용자 PDF '올리브유 → 엑스트라 버진'): 해외 직구가 되는 품목은 이 경우에도 Shopify 칸 —
-            # 직구 칸의 올리브유는 대부분 엑스트라버진이라 이 차례에 가장 필요했다
-            dbk = direct_buy_block(label, text)
-            if dbk:
-                blocks.append(dbk)
             blocks.append(B.notice(CHECK_AT_MALL))
         elif terms or connect or more_list:
             blocks.append(B.text(f"쿠팡에서 **{query}** 관련 상품을 찾지 못했어요. 관련 없는 상품은 보여 드리지 않았어요."))

@@ -266,5 +266,5 @@ def test_only_unlabelled_shows_grade_section_not_picks(sqlite_db):
 
     svc, shop = chat(sqlite_db, {"엑스트라버진 올리브유": [BASE[0], BASE[4]]})
     res = svc.handle(None, message="엑스트라버진 올리브유")
-    assert "**엑스트라버진** 표기가 있는 '엑스트라버진 올리브유' 상품은 찾지 못했어요" in md(res)
+    assert "이번에 받은 쿠팡 검색 결과에서는 상품명으로 **엑스트라버진** 등급을 확인할 수 있는 국내 후보를 얻지 못했어요" in md(res)
     assert [d["title"] for d in lists(res)] == ["등급 확인 필요 2개 · 엑스트라버진 표기 없음"]

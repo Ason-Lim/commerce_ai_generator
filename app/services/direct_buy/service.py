@@ -12,8 +12,8 @@ from dataclasses import asdict
 from app.services.direct_buy import catalog, items, rules, savings
 from app.services.public_price import fx
 
-NOTICE = ("해외 판매처(Shopify 상점) 상품이에요. trendguide는 판매 당사자가 아니며 주문·결제·배송·환불은 판매처가 맡아요. "
-          "가격은 방금 조회한 값이고, 배송비·세금은 결제 화면에서 확인해 주세요.")
+NOTICE = ("해외 판매처(Shopify 상점) 상품이에요. 카탈로그에 한국 배송 가능으로 표시된 상점만 보여 드리지만, 실제 배송 가능 여부·"
+          "배송비·세금·총액은 판매처 결제 화면에서 확인해 주세요. trendguide는 판매 당사자가 아니며 주문·결제·배송·환불은 판매처가 맡아요.")
 
 
 # 통화별 소수 자리 (Shopify 금액은 최소 단위 정수) — ISO 4217 에서 소수 없는 통화
@@ -64,8 +64,16 @@ def _card(o: catalog.Offer, item_status: str, rate: dict | None) -> dict:
     return d
 
 
-def _public_fx(rate: dict | None) -> dict | None:
-    return {k: v for k, v in rate.items() if k != "table"} if rate else None
+def _public_fx(rate: dict | None, products: list[dict] | None = None) -> dict | None:
+    """화면에 보일 환율 — 2026-12-09 GPT 검토: EUR·GBP 상품도 원화로 바꿨는데 1달러 환율만 적혀 있었다 →
+    보여 준 상품의 다른 통화도 같은 표(관세청 과세환율)의 값을 함께 (others)."""
+    if not rate:
+        return None
+    out = {k: v for k, v in rate.items() if k != "table"}
+    table = rate.get("table") or {}
+    curs = sorted({(p.get("currency") or "").upper() for p in products or []} - {"", "USD", "KRW"})
+    out["others"] = [{"currency": c, "rate": table[c]} for c in curs if table.get(c)]
+    return out
 
 
 def _section(item: dict, *, limit: int, http, rate: dict | None = None) -> dict:
@@ -100,7 +108,7 @@ def search(q: str, *, limit: int = 12, http=None) -> dict:
     if blocked and not rules.show_quarantine():
         products = []
     return {"enabled": catalog.enabled(), "query": q, "ok": res.ok, "error": res.error, "notice": NOTICE,
-            "checked_at": int(time.time()), "products": products, "fx": _public_fx(rate),
+            "checked_at": int(time.time()), "products": products, "fx": _public_fx(rate, products),
             "quarantine_note": ("축산물·생과일 같은 검역 품목은 직구로 들여오기 어려워 상품을 보여 드리지 않아요."
                                 if blocked and not rules.show_quarantine() else None),
             "checklist": rules.checklist("quarantine" if blocked else "ok")}
@@ -151,7 +159,7 @@ def search_item(key: str, *, limit: int = 6, http=None, ref: dict | None = None,
         compare = {"ref": ref, "best": best,
                    "basis": savings.BASIS.format(n=ref["n"], unit="100g" if ref["unit"] == "g" else "100ml")}
     ok = res.ok or bool(products)
-    return {**base, "ok": ok, "error": None if ok else res.error, "products": products, "fx": _public_fx(rate), "compare": compare,
+    return {**base, "ok": ok, "error": None if ok else res.error, "products": products, "fx": _public_fx(rate, products), "compare": compare,
             "checked_at": int(time.time())}
 
 

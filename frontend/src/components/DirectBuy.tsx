@@ -14,7 +14,8 @@ import { MobileTabBar, MOBILE_TAB_H, ShelfLink, SiteFooter, SiteNav } from "./Si
 export const DIRECT_HASH = "#/direct";
 
 const DUTY_TONE: Record<string, string> = { in: "bg-accentSoft text-accent", us_only: "bg-amber-50 text-amber-800", over: "bg-rose-50 text-rose-700", unknown: "bg-chip text-ink2" };
-const DUTY_LABEL: Record<string, string> = { in: "면세 한도 안", us_only: "미국 발송만 면세", over: "관부가세 대상", unknown: "세금 결제 화면에서" };
+// 2026-12-09 GPT 검토: '면세 한도 안'이 확정처럼 보였다 — 판매가만 본 참고 표시임을 배지에 (배송비·같은 날 여러 건이면 달라짐, 자세한 말은 title)
+const DUTY_LABEL: Record<string, string> = { in: "판매가 기준 면세 한도 안", us_only: "판매가 기준 미국 발송만 면세", over: "판매가 기준 관부가세 대상", unknown: "세금 결제 화면에서" };
 
 /** 판매자 이름이 없으면 상품 주소의 사이트 이름 (2026-11-27 '판매자: 확인 필요' 줄이기) */
 function sellerOf(p: { seller: string | null; seller_domain: string | null; url: string }) {
@@ -29,12 +30,20 @@ function money(p: { price: number | null; currency: string | null; krw_estimate?
   return p.krw_estimate ? `${v} · 약 ${p.krw_estimate.toLocaleString()}원` : v;
 }
 
+function checkedAt(sec?: number | null) {
+  if (!sec) return "방금";
+  const d = new Date(sec * 1000);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 /** 원화 환산 기준 — 출처·기준일과 함께, 참고용임을 밝힘 (2026-11-26 관세청 관세환율). */
 function FxNote({ fx }: { fx?: DirectFx | null }) {
   if (!fx) return null;
   return (
     <p className="mt-2 text-[11px] leading-4 text-ink3">
-      원화는 {fx.source} 1달러 {fx.rate.toLocaleString()}원{fx.date ? ` (${fx.date} 기준)` : ""}로 바꾼 참고 금액이에요{fx.stale ? " · 최근 받은 값" : ""}. 결제 환율·실제 세액과 다를 수 있어요.
+      {/* 2026-12-09 GPT 검토: EUR·GBP 상품도 있는데 달러 환율만 적혀 있었다 — 보여 준 상품의 통화별 환율을 함께 */}
+      원화는 {fx.source} 1달러 {fx.rate.toLocaleString()}원{(fx.others ?? []).map((o) => ` · 1${o.currency} ${Math.round(o.rate).toLocaleString()}원`).join("")}{fx.date ? ` (${fx.date} 기준)` : ""}로 바꾼 참고 금액이에요{fx.stale ? " · 최근 받은 값" : ""}. 결제 환율·실제 세액과 다를 수 있어요.
     </p>
   );
 }
@@ -114,7 +123,7 @@ function ProductGrid({ items, steps, compact = false, open: openProp, onOpen }: 
                   <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px]">
                     <span className="font-semibold tabular-nums">{money(p)}</span>
                     {p.featured && <span className="tag bg-accentSoft text-accent" title="국제 올리브유 대회 수상 이력을 확인한 브랜드라 먼저 보여 드려요(2026-12-04 확인). 맛·품질을 보장하지 않고, 수수료와는 관계없어요.">{p.featured}</span>}
-                    <span className={`tag ${DUTY_TONE[p.duty.kind]}`}>{DUTY_LABEL[p.duty.kind]}</span>
+                    <span className={`tag ${DUTY_TONE[p.duty.kind]}`} title={p.duty.text}>{DUTY_LABEL[p.duty.kind]}</span>
                     {p.saving && <span className="tag bg-emerald-50 text-emerald-700" title={`도착 추정 ${p.saving.per100.toLocaleString()}원/100${p.saving.unit} · 국내 ${p.saving.domestic_per100.toLocaleString()}원/100${p.saving.unit}`}>직구 추정 약 {p.saving.pct}% 저렴</span>}
                     <span className="truncate text-ink3">{sellerOf(p)}</span>
                   </span>
@@ -147,7 +156,7 @@ function ProductGrid({ items, steps, compact = false, open: openProp, onOpen }: 
                 <span className="text-xs font-semibold tabular-nums">{money(p)}</span>
                 <span className="flex flex-wrap items-center gap-1">
                   {p.featured && <span className="tag bg-accentSoft text-accent" title="국제 올리브유 대회 수상 이력을 확인한 브랜드라 먼저 보여 드려요(2026-12-04 확인). 맛·품질을 보장하지 않고, 수수료와는 관계없어요.">{p.featured}</span>}
-                  <span className={`tag ${DUTY_TONE[p.duty.kind]}`}>{DUTY_LABEL[p.duty.kind]}</span>
+                  <span className={`tag ${DUTY_TONE[p.duty.kind]}`} title={p.duty.text}>{DUTY_LABEL[p.duty.kind]}</span>
                 </span>
                 <span className="truncate text-[11px] text-ink3">{sellerOf(p)}</span>
               </span>
@@ -187,7 +196,8 @@ export function DirectBuyInline({ block }: { block: DirectBuyBlock }) {
     <section className="my-4 rounded-2xl border border-line bg-surface/70 px-4 py-3" aria-label={`해외 직구 ${label}`}>
       <header className="flex flex-wrap items-center gap-2">
         <Globe2 size={15} className="text-accent" aria-hidden />
-        <h3 className="text-[13.5px] font-semibold text-ink2">해외 직구로도 살 수 있어요 · {label}</h3>
+        {/* 2026-12-09 GPT 검토: '살 수 있어요'는 확인 전 단정 — 카탈로그의 '한국 배송 가능' 표시까지만 말한다 */}
+        <h3 className="text-[13.5px] font-semibold text-ink2">해외 직구 · 한국 배송 표시 상점 · {label}</h3>
         <span className="rounded-md bg-chip px-1.5 py-px text-[11px] text-ink3">해외 판매처 · 추천 후보 아님</span>
       </header>
       <p className="mt-1 text-[11.5px] leading-4 text-ink3">{data.notice}</p>
@@ -202,7 +212,8 @@ export function DirectBuyInline({ block }: { block: DirectBuyBlock }) {
       <ProductGrid items={data.products} steps={data.checklist} compact open={openUrl} onOpen={setOpenUrl} />
       {compare && compare.length > 0 && <MixedCompare label={label} domestic={compare} overseas={data.products} onOpen={setOpenUrl} />}
       <FxNote fx={data.fx} />
-      <p className="mt-1 text-right text-[11px] text-ink3">출처 {data.source} · 방금 조회 · 저장하지 않음 · 상품을 누르면 직구 도우미</p>
+      {/* 2026-12-09 GPT 검토: 저장한 화면에서도 '방금'이 남았다 — 실제 조회 시각 */}
+      <p className="mt-1 text-right text-[11px] text-ink3">출처 {data.source} · {checkedAt(data.checked_at)} 조회 · 저장하지 않음 · 상품을 누르면 직구 도우미</p>
     </section>
   );
 }
@@ -224,8 +235,9 @@ function MixedCompare({ label, domestic, overseas, onOpen }: {
         per100: p.landed!.per100, unit: p.landed!.unit, priceLabel: "도착 추정 약 ",
         sub: `판매가 약 ${(p.landed!.landed_krw - p.landed!.ship_krw - p.landed!.tax_krw).toLocaleString()}원 + 국제 배송 추정 ${p.landed!.ship_krw.toLocaleString()}원`
           + (p.landed!.taxed ? ` + 관부가세 추정 ${p.landed!.tax_krw.toLocaleString()}원` : "") }))
-    : overseas.filter((p) => p.sale || p.krw_estimate != null).map((p) => ({ kind: "overseas", title: p.title, url: p.url,
-        price: p.sale?.krw ?? p.krw_estimate!, per100: p.sale?.per100 ?? null, unit: p.sale?.unit ?? null,
+    // 2026-12-09 GPT 검토: 화면엔 9개인데 '직구 6' — 원화(KRW)로 파는 상점은 환산값이 없어 빠졌다 → 판매가 그대로 넣는다
+    : overseas.filter((p) => p.sale || p.krw_estimate != null || (p.currency === "KRW" && p.price != null)).map((p) => ({ kind: "overseas", title: p.title, url: p.url,
+        price: p.sale?.krw ?? p.krw_estimate ?? p.price!, per100: p.sale?.per100 ?? null, unit: p.sale?.unit ?? null,
         priceLabel: "판매가 약 ", per100Note: " (판매가만)",
         sub: "국제 배송비·관부가세 미포함 — 판매처 결제 화면에서 확인" }));
   if (!over.length) return null;
@@ -243,7 +255,7 @@ function MixedCompare({ label, domestic, overseas, onOpen }: {
     <div className="mt-3">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
         className="rounded-full border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink2">
-        {open ? "비교 닫기" : `국내 상품과 함께 보기 (국내 ${dom.length} · 직구 ${over.length})`}
+        {open ? "비교 닫기" : `국내 상품과 함께 보기 (국내 ${dom.length} · 직구 ${over.length}${over.length < overseas.length ? ` / 직구 ${overseas.length}개 중 가격 확인된 것` : ""})`}
       </button>
       {open && (
         <div className="mt-2 overflow-x-auto">

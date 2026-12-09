@@ -353,7 +353,9 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         grade_unknown = [dict(c, rank=start + n, why=[c["grade_note"]]) for n, c in enumerate(grade_unknown, 1)]
         start = max([start] + [c["rank"] for c in grade_unknown])
         connect = [dict(c, rank=start + n) for n, c in enumerate(connect, 1)]
+        grade_mix = olive_grades(query, picked["picks"] + picked["others"] + more_list)
     else:
+        grade_mix = None
         partner_list = []                       # 웹도 쿠팡 결과가 없으면 업체 목록을 보여 주지 않는다
         frozen_list = []
         # 2026-11-25: 0건일 때 넓힌 말로 찾은 '추가 후보'만 남긴다(추천 후보 아님, 안내 줄 필수)
@@ -371,7 +373,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 recommendation_path=recommendation_path, non_food=non_food,
                 fresh_miss=fresh_note(fresh_item) if fresh_miss else None,
                 search_note=_join_notes(search_note(query, searched_as, grade_info) if (picked or grade_unknown) else None,
-                                        cacao.note(cacao_info) if cacao_info else None),
+                                        cacao.note(cacao_info) if cacao_info else None, grade_mix),
                 searched_as=searched_as, cacao=cacao_info)
 
 
@@ -582,8 +584,9 @@ def fix_typos(text: str) -> str:
 # ── 2026-11-22 대화 확인(올리브유 → 엑스트라 버전 → 쿠팡 0건) ─────────────────
 # 등급 말: 고객이 엑스트라버진을 찾으면 다른 등급(포마스·퓨어·정제)이라고 적힌 상품은 빼고,
 # 등급 표기가 없는 상품은 엑스트라버진 표기 상품이 모자랄 때만 '판매처에서 등급 확인' 말을 붙여 남긴다.
-_GRADE = re.compile(r"엑스트라\s*버진|extra\s*virgin|\bEVOO\b", re.IGNORECASE)
-_OTHER_GRADE = re.compile(r"포마스|pomace|퓨어|pure|정제|라이트|light", re.IGNORECASE)
+# 2026-12-09 GPT 검토: 표기 변형(엑스트라 버진·Extra Virgin·이탈리아어 Extravergine·스페인어 Virgen Extra)을 같은 등급으로 · '포머스'도 포마스
+_GRADE = re.compile(r"엑스트라\s*버진|extra\s*virgin|extra\s*vergine|extravergine|virgen\s*extra|\bEVOO\b", re.IGNORECASE)
+_OTHER_GRADE = re.compile(r"포마스|포머스|pomace|퓨어|pure|정제|라이트|light", re.IGNORECASE)
 GRADE_WORD = "엑스트라버진"
 GRADE_UNKNOWN_NOTE = {"text": "상품명에 '엑스트라버진' 표기가 없어요 — 등급은 판매처에서 확인해 주세요", "basis": "mall"}
 
@@ -629,6 +632,43 @@ def grade_filter(query: str, cards: list[dict]) -> tuple[list[dict], dict | None
                     "dropped": dropped + len(others) - len(unknown)}
 
 
+# 2026-12-09 GPT 검토(올리브유 첫 목록): 압착·퓨어·포마스가 같은 조건 상품처럼 가격순으로 섞였다 — 등급을 말하지 않은
+# '올리브유' 검색이면 카드마다 상품명의 등급 표기를 한 줄로, 섞였으면 머리 안내 한 줄. 후보·순서는 그대로.
+_OLIVE_OIL = re.compile(r"올리브\s*(?:유|오일)")
+_GRADE_LINES = (
+    (_GRADE, "엑스트라버진", "상품명 등급 표기 **엑스트라버진** (판매자 표기)"),
+    (re.compile(r"포마스|포머스|pomace", re.IGNORECASE), "포마스",
+     "상품명 등급 표기 **포마스** — 올리브를 짜고 남은 찌꺼기에서 뽑아 정제한 기름이 바탕이라 엑스트라버진과 다른 등급이에요"),
+    (re.compile(r"퓨어|pure", re.IGNORECASE), "퓨어",
+     "상품명 등급 표기 **퓨어** — 정제 올리브유에 버진 올리브유를 섞은 등급이라 엑스트라버진과 달라요"),
+)
+
+
+def olive_grade(title: str) -> tuple[str, str]:
+    for rx, name, line in _GRADE_LINES:
+        if rx.search(title or ""):
+            return name, line
+    return "표기 없음", "상품명에 등급(엑스트라버진·퓨어·포마스) 표기가 없어요 — 등급은 판매처에서 확인해 주세요"
+
+
+def olive_grades(query: str, cards: list[dict]) -> str | None:
+    """올리브유 검색(등급 말 없음)이면 카드 why 에 등급 표기 줄을 붙이고, 등급이 섞였으면 머리 안내 문장을 돌려준다."""
+    if not _OLIVE_OIL.search(query or "") or _GRADE.search(query or "") or _OTHER_GRADE.search(query or ""):
+        return None
+    counts: dict[str, int] = {}
+    for c in cards:
+        name, line = olive_grade(c.get("title") or "")
+        counts[name] = counts.get(name, 0) + 1
+        if not any(line == (w.get("text") if isinstance(w, dict) else w) for w in c.get("why") or []):
+            c["why"] = (c.get("why") or []) + [{"text": line, "basis": "mall"}]
+    if len(counts) < 2:
+        return None
+    order = ["엑스트라버진", "퓨어", "포마스", "표기 없음"]
+    mix = " · ".join(f"{k} {counts[k]}" for k in order if counts.get(k))
+    return (f"올리브유 후보에 등급이 섞여 있어요 (상품명 표기: {mix}) — 등급마다 원료·가공이 달라 같은 조건의 상품이 아니에요. "
+            "'엑스트라 버진'처럼 등급을 말씀하시면 그 등급만 다시 골라 드려요")
+
+
 def _ro(word: str) -> str:
     """받침에 맞는 '로/으로' ('포켓빵으로' · '사과로' · '귤로')."""
     ch = (word or " ").strip()[-1:] or " "
@@ -659,7 +699,7 @@ def search_note(query: str, searched_as: str | None, grade: dict | None) -> str 
     if grade and grade["stated"]:
         parts.append(f"상품명에 엑스트라버진 표기가 있는 상품 {grade['stated']}개만 견줬어요")
     elif grade:
-        parts.append("상품명에 엑스트라버진 표기가 있는 상품은 찾지 못했어요")
+        parts.append("이번에 받은 쿠팡 검색 결과에서는 상품명으로 엑스트라버진 등급을 확인할 후보를 얻지 못했어요")
     if grade and grade.get("unknown"):
         parts.append(f"표기가 없는 상품 {grade['unknown']}개는 '등급 확인 필요' 칸에 따로 두었어요")
     if grade and grade["dropped"]:

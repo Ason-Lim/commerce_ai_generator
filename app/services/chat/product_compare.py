@@ -35,12 +35,20 @@ PREP_MARKS = {
 PREP_CTA = {"굴": "깐굴 표기"}  # 비교 카드 한 줄 설명에 넣는 손질 표기 이름
 
 
-def cta(name: str, count: int, need: dict | None, extra: int = 0) -> dict:
-    """목록 끝 비교 카드 (A안) — 무엇을 비교하는지 한 줄로."""
+def _basis_unit(cards: list[dict]) -> str:
+    """표에서 견줄 단위 — 상품명 용량이 mL 인 상품이 g 보다 많으면 'mL', 아니면 'g'."""
+    units = [p["unit"] for p in (pack_fit.package(c.get("title") or "") for c in cards or []) if p]
+    return "mL" if units.count("mL") > units.count("g") else "g"
+
+
+def cta(name: str, count: int, need: dict | None, extra: int = 0, cards: list[dict] | None = None) -> dict:
+    """목록 끝 비교 카드 (A안) — 무엇을 비교하는지 한 줄로. cards 를 주면 단위(100g·100ml)를 그 후보에 맞춘다."""
     from app.services.chat import blocks as B
 
     key = re.sub(r"\s+", "", name)
-    parts = ["가격", "100g당 가격"]  # 2026-11-13: 배송비가 확정되지 않아 '총가격'이라 하지 않음
+    # 2026-11-13: 배송비가 확정되지 않아 '총가격'이라 하지 않음 · 2026-12-09 GPT 검토: 올리브유에 '100g당' → 액체면 '100ml당'
+    unit = "100ml" if cards and _basis_unit(cards) == "mL" else "100g"
+    parts = ["가격", f"{unit}당 가격"]
     if need and need.get("display"):
         parts.append(f"필요량 {need['display']} 대비")
     if key in PREP_CTA:
@@ -162,6 +170,8 @@ def build(name: str, seen_set: dict, need: dict | None, go_for) -> dict:
     want = None
     if need and need.get("amount") and need.get("unit") in ("g", "mL"):
         want = Decimal(str(need["amount"]))
+    # 2026-12-09 GPT 검토(올리브유): 액체(mL)끼리면 '100ml당'으로 — 표에서 더 많은 단위 하나로만 견준다 (g·mL 섞어 견주지 않음)
+    basis = _basis_unit(cards)
     rows = []
     for c in cards:
         # 2026-11-11: 옵션 목록·증정분('500g 1+1' 등)은 채팅 카드와 같게 용량·100g당을 쓰지 않고 그 사실을 알린다
@@ -169,7 +179,7 @@ def build(name: str, seen_set: dict, need: dict | None, go_for) -> dict:
         pack = None if note else pack_fit.package(c.get("title") or "")
         price = _price(c)
         per100 = None
-        if pack and price and pack["unit"] == "g" and pack["total"] > 0:
+        if pack and price and pack["unit"] == basis and pack["total"] > 0:
             per100 = int((Decimal(price) * 100 / pack["total"]).quantize(Decimal(1)))
         fit = c.get("fit")
         if fit == "partial" and pack and want:
@@ -203,7 +213,7 @@ def build(name: str, seen_set: dict, need: dict | None, go_for) -> dict:
                 "weight_note": note,
                 "variety_mix": c.get("variety_mix"),  # 2026-11-11: 여러 품종 구성
                 "per100g": per100,
-                "per100g_unit": "100g" if per100 is not None else None,
+                "per100g_unit": ("100ml" if basis == "mL" else "100g") if per100 is not None else None,
                 "fit": fit,
                 "fit_text": fit_text,
                 "prep": _prep(name, c.get("title") or ""),
@@ -221,15 +231,16 @@ def build(name: str, seen_set: dict, need: dict | None, go_for) -> dict:
     # 2026-12-08 사용자 결정: 단가를 견준 상품이 모두 3kg 이상이면 화면에서 '1kg당'으로 (값은 per100g 그대로 내려 보냄)
     sizes = [pack_fit.package(c.get("title") or "") for c in cards]
     per_g = [p["total"] for p, r in zip(sizes, rows) if p and r["per100g"] is not None and p["unit"] == "g"]
-    per_unit = "1kg" if per_g and min(per_g) >= explain.BIG_UNIT_G else "100g"
+    per_unit = "100ml" if basis == "mL" else "1kg" if per_g and min(per_g) >= explain.BIG_UNIT_G else "100g"
+    u = per_unit if per_unit != "1kg" else "100g"
     notes = []
     unknown = sum(1 for r in rows if r["pack"] is None and not r["weight_note"])
     options = sum(1 for r in rows if r["pack"] is None and (r["weight_note"] or {}).get("kind") == "options")
     bonus = sum(1 for r in rows if r["pack"] is None and (r["weight_note"] or {}).get("kind") == "bonus")
     if unknown:
-        notes.append(f"제목에 용량이 없는 {unknown}개는 100g당 가격을 계산하지 않았어요.")
+        notes.append(f"제목에 용량이 없는 {unknown}개는 {u}당 가격을 계산하지 않았어요.")
     if options:
-        notes.append(f"중량 옵션이 있는 {options}개는 고르는 옵션에 따라 가격이 달라 100g당 가격을 계산하지 않았어요.")
+        notes.append(f"중량 옵션이 있는 {options}개는 고르는 옵션에 따라 가격이 달라 {u}당 가격을 계산하지 않았어요.")
     if bonus:
         notes.append(
             f"증정분이 있는 {bonus}개는 증정 조건(선착순·기간 등)을 상품명만으로 알 수 없어 100g당 가격을 계산하지 않았어요. 판매처에서 확인해 주세요."

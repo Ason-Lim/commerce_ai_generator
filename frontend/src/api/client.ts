@@ -282,7 +282,9 @@ export async function fetchDirectRecheck(p: { variant_id?: string | null; price:
 }
 export type DirectSaving = { pct: number; per100: number; unit: "g" | "ml"; domestic_per100: number; landed_krw: number; taxed: boolean };
 export type DirectRef = { per100: number; unit: "g" | "ml"; n: number };
-export type DirectFx = { rate: number; source: string; date: string; kind: "customs" | "reference" | "manual"; stale: boolean };
+export type DirectFx = { rate: number; source: string; date: string; kind: "customs" | "reference" | "manual"; stale: boolean;
+  /** 2026-12-09: 보여 준 상품의 달러 밖 통화 환율 (같은 관세청 표) */
+  others?: { currency: string; rate: number }[] };
 export type DirectStep = { key: string; title: string; text: string; url?: string };
 export type DirectSection = { key: string; label: string; status: "ok" | "quarantine" | "blocked"; note?: string | null; products: DirectProduct[]; error: string | null };
 export type DirectHome = { enabled: boolean; notice: string; checked_at: number; sections: DirectSection[]; checklist: DirectStep[]; source: string; fx?: DirectFx | null };

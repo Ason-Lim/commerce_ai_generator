@@ -359,7 +359,7 @@ export interface ProductCompareRow {
   pack: string | null;
   per100g: number | null;
   /** 2026-12-08: 표시 단위 ('1kg'이면 per100g 칸에 1kg당 값을 담아 보여 준다 — 화면 안에서만) */
-  per100g_unit?: "100g" | "1kg" | null;
+  per100g_unit?: "100g" | "1kg" | "100ml" | null;
   /** 2026-11-11: 포장 용량 대신 — 중량 옵션이 있어요 · 증정분이 있어요 */
   weight_note?: WeightNote | null;
   variety_mix?: VarietyMix | null;
@@ -381,7 +381,7 @@ export interface ProductCompareBlock {
     best_total?: string | null;
     best_per100g?: string | null;
     /** 2026-12-08: 3kg 이상끼리면 "1kg" — 표시만 바꾸고 값은 per100g×10 */
-    per_unit?: "100g" | "1kg";
+    per_unit?: "100g" | "1kg" | "100ml";
     notes: string[];
     extra_groups?: string[];
   };
