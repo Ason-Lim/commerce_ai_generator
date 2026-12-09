@@ -135,10 +135,10 @@ def go_highlight(key: str, request: Request):
     if not _re.fullmatch(r"[0-9a-f]{12}", key or ""):
         return RedirectResponse("/", status_code=303)
     url, affiliate = hl.target(key)
-    if url == "/":                  # 2026-12-09: 최근 본 상품에서 눌렀는데 서버가 잊은 상품 → 홈 대신 그 이름으로 쿠팡 검색
+    if url == "/":                  # 2026-12-09: 최근 본 상품에서 눌렀는데 서버가 잊은 상품 → 홈 대신 파트너스 상세 링크(번호 없으면 검색)
         from app.services.commerce import recent_fallback
 
-        url = recent_fallback.search_url(request.query_params.get("t")) or "/"
+        url = recent_fallback.target(request.query_params.get("t"), request.query_params.get("p")) or "/"
     if affiliate:
         try:
             from app.admin.auth import request_ok
@@ -169,8 +169,10 @@ def go_coupang_best(product_id: str, request: Request):
     item = cb.find(product_id)
     if item is None:
         # 2026-11-23 '최근 본 상품'(브라우저에 7일)에서 누를 때 — 지금 랭킹에서 빠진 상품은 쿠팡 상품 페이지로 바로 보낸다
-        # (우리 서버에 그 상품 정보를 남기지 않으므로 제휴 링크를 만들 수 없음 — 수수료 없는 일반 링크).
-        return RedirectResponse(f"https://www.coupang.com/vp/products/{product_id}", status_code=302)
+        # 2026-12-09 사용자 요청: 일반 링크 대신 그 상품 상세로 가는 파트너스 링크(딥링크 API, 받지 못하면 일반 주소).
+        from app.services.commerce import recent_fallback
+
+        return RedirectResponse(recent_fallback.target(None, product_id), status_code=302)
     try:
         from app.admin.auth import request_ok
         from app.services.analytics_logger import log_product_click

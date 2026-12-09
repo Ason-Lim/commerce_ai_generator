@@ -73,7 +73,7 @@ function ProductStrip({ items, resetKey }: { items: HighlightItem[]; resetKey: s
         {shown.map((item) => (
           <li key={item.go_url} className="min-w-0">
             <a href={item.go_url} target="_blank" rel="sponsored nofollow noopener" aria-label={`${item.title} — 쿠팡에서 보기 (새 창)`}
-              onClick={() => rememberViewed({ key: `hl:${item.go_url}`, title: item.title, image: item.image, href: item.go_url })}
+              onClick={() => rememberViewed({ key: `hl:${item.go_url}`, title: item.title, image: item.image, href: item.go_url, pid: item.pid })}
               className="flex h-full flex-col overflow-hidden rounded-xl border border-stone-200 bg-white sm:flex-row">
               <span className="block aspect-square w-full shrink-0 bg-chip sm:w-24">{item.image && <img src={item.image} alt="" loading="lazy" className="h-full w-full object-cover" />}</span>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5 p-2">
@@ -242,7 +242,7 @@ function TogetherPanel({ view }: { view: "home" | "full" }) {
           {fold.shown.map((c: TogetherCard) => (
             <ProductTile key={c.product_id} title={c.title} image={c.image} rocket={c.rocket} href={c.go_url} why={c.why}
               price={priceOf(c.price_krw, c.price_hidden, data.fetched_at ? `${hm(data.fetched_at)} 확인` : "")}
-              onOpen={() => { rememberInterest(c.seed); rememberViewed({ key: `cp:${c.product_id}`, title: c.title, image: c.image, href: c.go_url }); }} />
+              onOpen={() => { rememberInterest(c.seed); rememberViewed({ key: `cp:${c.product_id}`, title: c.title, image: c.image, href: c.go_url, pid: String(c.product_id) }); }} />
           ))}
         </ul>
       )}
@@ -419,7 +419,7 @@ export function HomeRankings({ view, onAsk, busy, surgeFull }: {
                   {cpFold.shown.map((it) => (
                     <ProductTile key={it.product_id} title={it.title} image={it.image} rocket={it.rocket} href={it.go_url}
                       price={priceOf(it.price_krw, it.price_hidden, cp.fetched_at ? `${hm(cp.fetched_at)} 확인` : "")}
-                      onOpen={() => { rememberInterest(it.seed); rememberViewed({ key: `cp:${it.product_id}`, title: it.title, image: it.image, href: it.go_url }); }}
+                      onOpen={() => { rememberInterest(it.seed); rememberViewed({ key: `cp:${it.product_id}`, title: it.title, image: it.image, href: it.go_url, pid: String(it.product_id) }); }}
                       top={<span className="absolute left-2 top-2 flex items-center gap-1 rounded-md bg-white/90 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-ink">
                         {it.rank}<CoupangChange it={it} /></span>} />
                   ))}

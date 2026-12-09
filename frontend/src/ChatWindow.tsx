@@ -368,7 +368,7 @@ export default function ChatWindow() {
         openDetail: c => {
             setDetail(c); setPurchasing(false);
             // 2026-11-23 최근 본 상품 — 서버가 정한 고정 이동 주소(/go/{세션}/k/{키})가 있을 때만 (이 브라우저에만)
-            if (c.goPath && /^\/go\/[^/]+\/k\//.test(c.goPath)) rememberViewed({ key: c.goPath, title: c.title, image: c.image, href: c.goPath });
+            if (c.goPath && /^\/go\/[^/]+\/k\//.test(c.goPath)) rememberViewed({ key: c.goPath, title: c.title, image: c.image, href: c.goPath, pid: /쿠팡|coupang/i.test(c.mall || '') ? c.pid : null });
         },
         openTrendPost: p => setTrendPost(p),
         busy,
