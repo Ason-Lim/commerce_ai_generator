@@ -149,13 +149,45 @@ def prefer_lead(plan: dict, it: dict, asked_must: bool) -> str | None:
 
 def record_shown(plan: dict, it: dict, turn: int, items: list[dict], cards_by_key: dict) -> None:
     """보여 준 목록을 차례·목록 번호·당시 순서·상품·가격·확인 시각과 함께 남긴다."""
+    from app.services.chat import must_check
+
     rows = []
+    musts = it.get("must") or []
     for order, x in enumerate(items, 1):
         c = cards_by_key.get(x.get("key")) or {}
-        rows.append({"no": order, "key": x.get("key"), "title": x.get("title"), "price": c.get("price"),
-                     "option": c.get("option"), "seen_at": c.get("seen_at") or c.get("price_checked_at")})
+        row = {"no": order, "key": x.get("key"), "title": x.get("title"), "price": c.get("price"),
+               "option": c.get("option"), "seen_at": c.get("seen_at") or c.get("price_checked_at")}
+        if musts:       # 2026-12-09 2단계: 필수 조건 판정 3상태 + 근거·시각
+            row["check"] = must_check.check({"key": x.get("key"), "title": x.get("title")}, musts)
+        rows.append(row)
     it["shown"] = (it.get("shown") or [])[-(MAX_SHOWN - 1):] + [
         {"turn": turn, "list_id": f"t{turn}", "at": int(time.time()), "rows": rows}]
+
+
+_RELAX = re.compile(r"아무거나|상관\s*없|무관|괜찮아(?:요)?$|다른\s*(?:등급|것|거)도|조건\s*(?:풀|빼)|등급\s*안\s*따")
+_NO_PREFER = re.compile(r"권장\s*(?:없이|빼|말고)|추천\s*기준\s*없이")
+
+
+def relax_kind(text: str) -> str | None:
+    """2단계 '아무 올리브유나 괜찮아' — 'must'(고객 제한만 풀기) · 'all'(요리 권장도 끄기) · None."""
+    t = (text or "").strip()
+    if len(t) > 30:
+        return None
+    if _NO_PREFER.search(t):
+        return "all"
+    return "must" if _RELAX.search(t) else None
+
+
+def relax(plan: dict, ingredient: str, kind: str) -> dict:
+    """고객 must 를 지우고(요리 권장 prefer 는 남김) · 'all' 이면 prefer 도 끔. 새 plan 을 돌려준다."""
+    items = []
+    for x in plan["items"]:
+        if x["ingredient"] == ingredient:
+            x = dict(x, must=[], relaxed=True)
+            if kind == "all":
+                x["prefer"] = []
+        items.append(x)
+    return {**plan, "items": items}
 
 
 def use_question(text: str) -> str | None:

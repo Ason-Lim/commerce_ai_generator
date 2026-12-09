@@ -347,8 +347,25 @@ class ChatService:
             # 추천을 보여 주기 전의 '고마워' — 쿠팡에서 '고마워'를 찾지 않는다
             return self._response(sid, "closing", [B.text("천만에요. 다른 식품도 편하게 물어보세요.")])
         pending = state.get("pending") or {}
-        if text and not answers and pending.get("kind") == "budget" and is_budget_answer(text):
+        if text and not answers and pending.get("kind") == "budget" and is_budget_answer(text) \
+                and not _plan_relax_target(text, state):     # '아무거나 괜찮아'가 준비 목록의 조건을 푸는 말이면 예산이 아님
             return self._budget_turn(sid, text, state, revision, persist, pending)
+        # 2026-12-09 2단계: '아무거나 괜찮아'·'등급 상관없어' — 고객 제한(must)만 풀고 요리 권장(prefer)은 남긴다
+        #   (이어 묻기 보기 조건보다 먼저 — '권장 빼고'를 상품명 빼기로 읽었다)
+        if text and not answers and _plan_relax_target(text, state):
+            from app.services.chat import prep_plan
+
+            rk = prep_plan.relax_kind(text)
+            plan = state["plan"]
+            pi = prep_plan.item(plan, state["seen"][-1].get("query"))
+            was = "·".join(str(m.get("value")) for m in pi.get("must") or [])
+            plan = prep_plan.relax(plan, pi["ingredient"], rk)
+            state = dict(state, plan=plan, pending=None)
+            note = (f"말씀하신 대로 **{was}** 조건을 풀었어요. " if was else "") + (
+                f"{plan['dish']['name']}용 권장(일반 정보)도 빼고 찾았어요." if rk == "all" else
+                f"{plan['dish']['name']}용 권장은 그대로라 권하는 칸을 먼저 보여 드려요 — 권장도 빼려면 '권장 없이'라고 말씀해 주세요.")
+            return self._shopping_turn(sid, f"{pi['ingredient']} 등급 상관없이" if rk != "all" else pi["ingredient"],
+                                       state, revision, persist, {}, lead_blocks=[B.notice(note)], no_dish=(rk == "all"))
         # 2026-12-04 사용자(첨부안): 급상승 '더 보여줘'는 남은 항목 먼저(다 보여 줬으면 데이터랩 안내),
         # 계산·출처·추천 기준 질문은 확인된 기준을 짧게 답한다 (scope_intent)
         if text and not answers:
@@ -2439,7 +2456,8 @@ class ChatService:
         return self._response(sid, "plan_use", [B.text(md), B.chips([f"{use}용 {ing_name} 추천해 줘"])])
 
     def _shopping_turn(self, sid, text, state, revision, persist, memo, lead_blocks: list | None = None,
-                       changed: dict | None = None, guide: tuple | None = None, market: bool = False):
+                       changed: dict | None = None, guide: tuple | None = None, market: bool = False,
+                       no_dish: bool = False):
         # 2026-11-02 (3단계): 검색·선택은 공통 서비스(services/commerce/search.collect)가 하고, 여기서는 화면 블록·상태만 만든다.
         # collect 는 이전 이 함수와 같은 함수를 같은 순서로 부른다 — 예산은 말에서 읽어 검색어에서 빼고(2026-11-01),
         # 문장은 상품어로 검색해 관련 상품만 남기고(2026-10-31), 업체 제공 상품(2026-11-02)·쇼핑커넥트 등록부(주류 질문 제외)를
@@ -2463,8 +2481,8 @@ class ChatService:
         plan = state.get("plan")
         plan_item = prep_plan.item(plan, text) if plan else None
         prev_q = ((state.get("seen") or [{}])[-1] or {}).get("query") or ""
-        oil = olive_guide.detect(text, dish=(plan["dish"]["name"] if plan_item else None),
-                                 kept_grade=olive_guide.kept_grade(prev_q, text)) if not changed else None
+        oil = olive_guide.detect(text, dish=(plan["dish"]["name"] if plan_item and not no_dish else None),
+                                 kept_grade=(not no_dish) and olive_guide.kept_grade(prev_q, text)) if not changed else None
         _DIRECT_TERM.text = f"{oil['origin']} 올리브유" if oil and oil.get("origin") else None
         oil_lead = None
         if oil:
@@ -3976,6 +3994,18 @@ def _fresh_produce(label: str) -> bool:
     words = re.split(r"\s+", (label or "").strip())
     produce = set(_KIND_WORDS["과일"]) | set(_VEGETABLES) | {"과일", "채소", "야채"}
     return any(w in produce for w in words)
+
+
+def _plan_relax_target(text: str, state: dict) -> bool:
+    """준비 목록 재료에 고객 제한(must)이 있고, 방금 그 재료를 보여 줬고, 조건을 푸는 말인지 (2026-12-09 2단계)."""
+    from app.services.chat import prep_plan
+
+    plan = state.get("plan")
+    seen_last = (state.get("seen") or [None])[-1]
+    if not (plan and seen_last and prep_plan.relax_kind(text)):
+        return False
+    pi = prep_plan.item(plan, seen_last.get("query"))
+    return bool(pi and (pi.get("must") or prep_plan.relax_kind(text) == "all"))
 
 
 def _kept_purpose(state: dict, label: str | None) -> str | None:

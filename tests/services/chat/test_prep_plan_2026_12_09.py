@@ -90,3 +90,60 @@ def test_dish_in_one_sentence_without_plan(sqlite_db):
     svc2, shop2 = _svc(sqlite_db)
     r = svc2.handle(None, message="알리오 올리오에 사용하는 엑스트라 버진 올리브유를 추천해 주세요")
     assert shop2.calls == ["엑스트라버진 올리브유"] and "엑스트라버진**으로 제한해 찾았어요" in _md(r)
+
+
+# ── 2단계: 필수 조건 3상태 판정 기록 · '아무거나 괜찮아' 완화 ──────────────────────────
+def test_must_check_three_states():
+    from app.services.chat import must_check as M
+
+    evoo = [{"kind": "grade", "value": "엑스트라버진", "source": "user"}]
+    assert M.check({"title": "올리타리아 엑스트라 버진 올리브유"}, evoo)["result"] == "충족"
+    assert M.check({"title": "해표 압착 올리브유"}, evoo)["result"] == "미확인"          # 표기 없음 ≠ 불일치
+    assert M.check({"title": "Basso 포마스 올리브오일"}, evoo)["result"] == "불일치"
+    r = M.check({"title": "딸기잼 생딸기 500g"}, [{"kind": "exclude", "value": "잼"}])
+    assert r["result"] == "불일치" and r["conds"][0]["source"] == "상품명" and r["conds"][0]["checked_at"]
+    assert M.summary([{"result": "충족"}, {"result": "미확인"}, {"result": "충족"}]) == "충족 2 · 미확인 1"
+
+
+def test_shown_rows_carry_check_records(sqlite_db):
+    svc, _shop = _svc(sqlite_db)
+    sid = svc.handle(None, message="알리오 올리오 만들고 싶어")["session_id"]
+    svc.handle(sid, message="올리브유 추천해 줘")
+    svc.handle(sid, message="엑스트라 버진으로")
+    state, _rev, _ok = svc._load(sid)
+    rows = prep_plan.item(state["plan"], "올리브유")["shown"][-1]["rows"]
+    assert all(r["check"]["result"] == "충족" for r in rows)
+    assert rows[0]["check"]["conds"][0]["reason"] == "상품명에 엑스트라버진 표기"
+
+
+def test_relax_keeps_dish_prefer(sqlite_db):
+    svc, shop = _svc(sqlite_db)
+    sid = svc.handle(None, message="알리오 올리오 만들고 싶어")["session_id"]
+    svc.handle(sid, message="올리브유 추천해 줘")
+    svc.handle(sid, message="엑스트라 버진으로")
+    r = svc.handle(sid, message="아무거나 괜찮아")
+    md_ = _md(r)
+    assert shop.calls[-1] == "올리브유"                                            # 고객 제한을 풀고 다시 찾음
+    assert "**엑스트라버진** 조건을 풀었어요" in md_ and "권하는 칸을 먼저" in md_
+    assert "**알리오 올리오용 올리브유**" in md_                                       # 요리 권장은 남음
+    state, _rev, _ok = svc._load(sid)
+    oil = prep_plan.item(state["plan"], "올리브유")
+    assert oil["must"] == [] and oil["prefer"] and oil.get("relaxed")
+
+
+def test_relax_all_drops_prefer_too(sqlite_db):
+    svc, shop = _svc(sqlite_db)
+    sid = svc.handle(None, message="알리오 올리오 만들고 싶어")["session_id"]
+    svc.handle(sid, message="올리브유 추천해 줘")
+    svc.handle(sid, message="엑스트라 버진으로")
+    r = svc.handle(sid, message="권장 없이 보여 줘")
+    assert shop.calls[-1] == "올리브유" and "권장(일반 정보)도 빼고" in _md(r)
+    assert "엑스트라버진을 권해요" not in _md(r)
+    state, _rev, _ok = svc._load(sid)
+    assert prep_plan.item(state["plan"], "올리브유")["prefer"] == []
+
+
+def test_grade_relax_is_not_a_budget_answer():
+    from app.services.chat.budget import is_budget_answer
+
+    assert is_budget_answer("예산 상관없어") and not is_budget_answer("등급 상관없어")
