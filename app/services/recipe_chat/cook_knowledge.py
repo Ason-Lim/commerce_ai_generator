@@ -186,7 +186,27 @@ def _hot_taste(r: dict) -> str | None:
     return None if TASTE.search(text) else "매운 재료의 양을 취향대로 조절하라는 안내가 없음"
 
 
+DRESSING = re.compile(r"드레싱|소스")
+DRESS_LATE = re.compile(r"먹기\s*(?:직전|바로\s*전)|내기\s*직전|조금씩")
+
+
+def _salad_dressing(r: dict) -> str | None:
+    text = " ".join(_steps(r) + list(r.get("tips") or []))
+    if not DRESSING.search(text):
+        return "샐러드 드레싱(소스) 안내가 없음"
+    return None if DRESS_LATE.search(text) else "드레싱을 먹기 직전에 조금씩 넣으라는 안내가 없음"
+
+
 RULES = [
+    # 2026-12-09 사용자 PDF·GPT 검토(레드향 샐러드): 소스를 묻는 손님이 많다 — 두 가지 드레싱을 분량과 함께, 먹기 직전에 조금씩
+    Rule("salad_dressing", lambda d, i, s: "샐러드" in re.sub(r"\s+", "", d),
+         "샐러드는 잎채소를 씻어 물기를 충분히 뺀다. 드레싱은 먹기 직전에 조금씩 넣어 버무린다(한 번에 다 붓지 않기). "
+         "드레싱 두 가지를 분량과 함께 제안한다 — 산뜻한 오일 드레싱(예: 올리브유·레몬즙·꿀·소금)은 재료와 단계에 넣고 "
+         "(볼에 섞어 만드는 단계), 부드러운 요거트 드레싱(무가당 플레인 요거트·꿀·소금, 레몬즙은 맛보며)은 팁에 다른 선택으로 "
+         "분량과 함께 쓴다. 과일의 단맛·신맛에 따라 꿀·레몬즙을 "
+         "조절하라고 쓴다. 치즈·견과류는 생략 가능하다고 쓰고, 치즈 분량은 g 으로 쓴다. 귤·오렌지류의 흰 속껍질은 "
+         "식감에 따라 제거하는 선택이다. '가장 좋다'·'가장 잘 살린다' 같은 단정 대신 '잘 어울린다'로 쓴다.",
+         _salad_dressing),
     Rule("instant_ramyeon_soup", _instant_ramyeon,
          "봉지라면 요리는 재료를 '봉지라면 1봉지(면·분말스프·건더기스프 포함)'처럼 쓴다. '라면 사리'와 '스프'를 따로 적지 않는다. "
          "특정 상품 이름(신라면·진라면 등)을 정하지 않되, 사리면만 쓰는 경우에는 '라면 스프(사용하는 라면의 스프)'처럼 무슨 스프인지 "

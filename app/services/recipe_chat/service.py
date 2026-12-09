@@ -167,6 +167,10 @@ def title_features(title: str) -> list[str]:
 _FOOD_NAME_ONLY = re.compile(r"[가-힣A-Za-z]{1,12}(?:\s+[가-힣A-Za-z]{1,12}){0,2}")      # 1~3 words, no numbers
 _PREDICATE_END = re.compile(r"(요|다|나|까|죠|줘|해|어|아|네|지|래|게|자|고|면|서|는|은|을|를|도|만)$")
 _NOT_DISH_WORD = re.compile(r"^(?:거|것|게|뭐|무엇|처음|며칠|어떻게|같이|그리고)$|(?:해|해요|하나요|려면|는데|줘|주세요|까요|나요|던데|하고|두고|없이)$")
+# 2026-12-09 사용자 PDF('레드향으로 셀러드를 만들는 방법'): 흔한 오타 · 재료 + 조합 요리
+_TYPO_FIX = {"셀러드": "샐러드", "쌜러드": "샐러드", "샐럿": "샐러드", "셀러리드": "샐러드"}
+_TYPO = re.compile("|".join(sorted(_TYPO_FIX, key=len, reverse=True)))
+_COMBO = re.compile(r"^(?P<ing>[가-힣A-Za-z]{1,10})\s*(?P<kind>샐러드|스무디|주스|에이드|요거트볼|화채)$")
 _DISH_KIND = re.compile(r"(찌개|국|탕|전골|구이|찜|볶음|조림|무침|전|부침개|말이|튀김|나물|밥|죽|면|국수|파스타|샐러드|"
                         r"수프|스프|덮밥|비빔밥|김치|장아찌|떡|빵|케이크|요리)$")
 
@@ -261,7 +265,8 @@ class RecipeChat:
     def _handle(self, text: str | None, answers: dict | None, state: dict, recipe_sid: str,
                 db, *, force_recipe: bool = False) -> RecipeTurn | None:
         state = deepcopy(state)
-        text = (text or "").strip()
+        # 2026-12-09 사용자 PDF '레드향으로 셀러드를 만들는 방법': 흔한 오타는 요리 이름 찾기 전에 고친다
+        text = _TYPO.sub(lambda m: _TYPO_FIX[m.group(0)], (text or "").strip())
 
         if answers and "recipe" in answers:
             return self._answer_recipe_choice(answers["recipe"], state, db, recipe_sid)
@@ -1309,27 +1314,33 @@ class RecipeChat:
             # 2026-11-12 (사용자): 결과를 먼저 — AI 가 아는 요리면 묻지 않고 바로 만든다. 제목으로 확인 못 한 재료는
             # 'AI가 짐작한 재료'로 레시피 아래에 밝힌다. AI 도 모르는 요리(또는 고객 설명이 맞지 않을 때)만 묻는다.
             guessed_ok = known.get("known") and not detail and not known.get("confirmed")
-            if guessed_ok:
+            combo = _COMBO.match(re.sub(r"\s+", " ", dish).strip())
+            if combo and not detail and not known.get("confirmed") and not guessed_ok:
+                # 2026-12-09 사용자 PDF·GPT 검토(레드향 샐러드): 재료 + 샐러드·스무디처럼 조합으로 만드는 요리는 검색 제목에서
+                #   다른 재료를 확인하지 못했다고 묻고 멈추지 않는다 — 일반 조리 지식의 **제안**임을 밝히고 바로 만든다
+                ing = combo.group("ing")
+                basis = dict(known.get("basis") or {})
+                basis["core"] = [ing] + [c for c in basis.get("core") or [] if c != ing]
+                basis["core_from"] = basis.get("core_from") or "요리 이름"
+                basis["guessed"] = [c for c in known.get("core") or [] if c not in basis["core"]]
+                basis["combo"] = True
+                known = dict(known, basis=basis, what=known.get("what") or f"{ing}을(를) 주재료로 한 {combo.group('kind')}")
+                guessed_ok = True
+            if guessed_ok and not (known.get("basis") or {}).get("combo"):
                 basis = dict(known.get("basis") or {})
                 basis["guessed"] = basis.get("unconfirmed") or []
                 known = dict(known, basis=basis)
             if not known.get("confirmed") and not guessed_ok:
                 state["pending"] = {"type": "ai_recipe_detail", "dish": dish}
-                guess = known.get("core") or []
                 if detail:
                     # the one question was asked already: say what is missing, never generate on a guess
                     return RecipeTurn([B.text(f"알려 주신 설명에서 **{dish}**의 주재료를 확인하지 못해 아직 만들지 않았어요. "
                                               "주재료와 만드는 방식을 함께 알려 주세요. 예: **피스타치오와 카다이프를 넣고 "
                                               "굽지 않고 굳혀서 만드는 쿠키예요**")], state, "recipe_ai_question")
                 question = known.get("question") or "어떤 재료로 만들고, 굽나요 아니면 굳혀서 만드나요?"
-                basis = known.get("basis") or {}
-                seen_ = basis.get("core") or []
-                missing = basis.get("unconfirmed") or [g for g in guess if g not in seen_]
+                # 2026-12-09 GPT 검토: '검색 결과 제목에서 확인된 재료는 …뿐이고, AI가 짐작한 …은 확인되지 않았어요'는
+                #   고객이 내부 사정을 해석해야 하는 말이라 뺀다 (질문 하나만)
                 note = ""
-                if missing:
-                    note = (f" (검색 결과 제목에서 확인된 재료는 {', '.join(seen_)}뿐이고, "
-                            if seen_ else " (") + \
-                        f"AI가 짐작한 {advice._josa(', '.join(missing[:3]), ('은', '는'))} 확인되지 않았어요.)"
                 return RecipeTurn([B.text(f"**{dish}** AI 제안 레시피를 만들기 전에 하나만 여쭤볼게요. {question}{note}"),
                                    B.notice("알려 주신 설명으로 일반 조리 지식에 맞춰 만들어요. 특정 블로그·유명인의 레시피를 "
                                             "재현하지는 않아요.")], state, "recipe_ai_question")
@@ -1358,7 +1369,14 @@ class RecipeChat:
                      for i in (getattr(recipe, "ingredients", None) or [])]
         guessed = [g for g in basis.get("guessed") or []
                    if any(re.sub(r"\s+", "", g) in n or (n and n in re.sub(r"\s+", "", g)) for n in in_recipe)]
-        if guessed:
+        if basis.get("combo"):
+            # 2026-12-09 GPT 검토(레드향 샐러드): 조합 요리는 기본 조합의 제안 — 바꿔도 되는 재료·소스 조절을 쉬운 말로
+            lead = (f"**{dish}** 제안 레시피예요(AI 작성 · 일반 조리 지식의 기본 조합).{checked}"
+                    + (f"\n기본 조합으로 넣은 재료: {', '.join(guessed[:4])} — 집에 있는 재료로 바꾸거나 빼도 돼요." if guessed else "")
+                    + ("\n소스(드레싱)는 카드의 팁을 보세요 — 재료의 단맛·신맛에 따라 꿀·레몬즙을 조절하면 돼요."
+                       if _COMBO.match(dish) and _COMBO.match(dish).group("kind") == "샐러드" else "")
+                    + "\n집에 있는 채소나 치즈를 알려 주시면 그 재료에 맞춰 드릴게요.")
+        elif guessed:
             # 2026-12-07 GPT 검토: 인절미의 찹쌀처럼 핵심 재료를 '짐작'이라 하면 재료가 불확실하게 읽힌다 — 제목에 없었다는 사실만
             lead += f"\n검색 결과 제목에는 없던 재료: {', '.join(guessed[:4])} — 일반 조리 지식으로 넣었어요."
         # 2026-11-25: 참고한 공개 레시피(참고본)는 출처를 밝힌다 — AI 가 가정용 분량·문장으로 다시 편집한 것
