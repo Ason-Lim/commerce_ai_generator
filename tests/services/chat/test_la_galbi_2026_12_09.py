@@ -128,3 +128,26 @@ def test_basic_seasoning_line_no_longer_contradicts():
 
     src = inspect.getsource(service.RecipeChat._with_ingredient_products)
     assert "집에 있다고 보고 뺐어요" not in src and "'구매해야 돼요'를 눌러 주세요" in src
+
+
+# ── 2차 검토 ('LA갈비 소스를 추천해 주세요' — 쇼핑 경로) ──────────────────────────
+def test_shopping_sauce_keeps_only_la_galbi_marinade(sqlite_db):
+    from app.services.chat.service import ChatService
+    from app.services.recipe_chat.service import RecipeChat
+
+    shop = ByQuery()
+    shop.table["LA갈비 소스"] = [
+        _it("청정원 LA갈비양념", 3760), _it("샘표 조선LA갈비 양념", 9980),
+        _it("송돈델리 돼지갈비양념소스 업소용 대용량 돼지갈비소스 식자재 고기양념, 1개, 5L", 22900),
+        _it("특제 비법소스의 풍부한 감칠맛 양념LA한입갈비 800g x 2팩", 33050)]
+    shop.table["LA갈비 소스 1L"] = [_it("특제 비법소스의 풍부한 감칠맛 양념LA한입갈비 800g x 2팩", 33050)]
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
+    sid = svc.handle(None, message="LA갈비")["session_id"]                  # 앞 답: 양념 LA갈비가 섞인 목록
+    res = svc.handle(sid, message="LA갈비 소스를 추천해 주세요")
+    titles = _titles(res)
+    assert set(titles) == {"청정원 LA갈비양념", "샘표 조선LA갈비 양념"}
+    text = md(res)
+    assert "LA갈비용으로 표시된 양념만 추천 후보로 두었어요" in text
+    assert "다른 용도 양념·소스 1개" in text and "소스 단품이 아닌 상품 1개" in text
+    assert "더 경제적인지는 비교하지 못했어요" in str(res["blocks"])
+    assert "직접 양념할 **LA갈비용 양념** 기준으로 찾았어요" in text

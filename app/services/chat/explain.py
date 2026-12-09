@@ -670,6 +670,20 @@ def _weight_text(g: float) -> str:
 BIG_UNIT_G = 3000
 
 
+# 2026-12-09 GPT 검토(사과 품종별): 품종 칸마다 1kg당·100g당이 섞였다 — 한 화면의 여러 칸은 같은 단위로 (None 이면 칸마다 판단)
+import contextvars as _cv
+
+FORCE_KG: _cv.ContextVar = _cv.ContextVar("explain_force_kg", default=None)
+
+
+def choose_in_unit(cards: list[dict], kg: bool, **kw) -> dict:
+    token = FORCE_KG.set(kg)
+    try:
+        return choose(cards, **kw)
+    finally:
+        FORCE_KG.reset(token)
+
+
 def kg_unit(cards: list[dict], asked: dict | None = None) -> bool:
     """견주는 상품의 중량이 모두 3kg 이상이거나, 고객이 3kg 이상을 말했으면 True (→ '1kg당')."""
     if asked and asked.get("field") == "weight_g" and (asked.get("value") or 0) >= BIG_UNIT_G:
@@ -1073,7 +1087,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     # 1) 가성비 — 100g당 비교가 가능한 후보가 2개 이상일 때만 '가성비'라고 부른다
     # p45: 가격 비교 금지 카드는 가성비·넉넉한 양·개당 비교에서 뺀다 (값이 남아 있어도)
     weighed = [c for c in pool if c.get("per100g") and not c.get("price_compare_blocked")]
-    kg = kg_unit(weighed, asked_amount(ask))
+    kg = FORCE_KG.get() if FORCE_KG.get() is not None else kg_unit(weighed, asked_amount(ask))
     U = wunit(kg)
     counted = [c for c in pool if c.get("per_unit") and not c.get("price_compare_blocked")]
     # 2026-11-13 (e2 사람 평가 '우유'): 180ml 18개와 1L 묶음을 개당 가격으로 견주면 작은 것이 늘 '가성비'가 된다 —
@@ -1118,7 +1132,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         value = take(best, "value", f"후보 {len(counted)}개 중 개당 가격이 가장 낮아요 (개당 {won(best['per_unit'])})", "calc")
     elif pool:
         best = min(pool, key=_basis)
-        value = take(best, "lowest", (f"{scope}후보 {n}개 중 표시 상품가가 가장 낮아요" + (" — 중량·구성은 상품명에 없어 판매처에서 확인해 주세요"
+        value = take(best, "lowest", (f"{scope}후보 {n}개 중 표시 상품가가 가장 낮아요" + (" — 중량·구성은 상품명에 없어 판매처에서 확인해 주세요 (양을 몰라 더 경제적인지는 비교하지 못했어요)"
                                                                          if not (best.get("weight_g") or best.get("volume_ml")) else ""))
                      if n > 1 else "조건에 맞는 후보가 이 상품 하나예요", "calc")
         if n == 1:   # 2026-12-09 GPT 검토: 후보가 하나뿐인데 '상품가 최저'는 견준 것처럼 보인다

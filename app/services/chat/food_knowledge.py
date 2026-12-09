@@ -148,4 +148,5 @@ def variety_mix(title: str, names: list[str]) -> dict | None:
     found = sorted({n for n in names if n and n in flat and n not in compared}, key=flat.index)
     if len(found) < 2:
         return None
-    return {"label": "여러 품종 구성", "detail": " · ".join(found)}
+    # 2026-12-09 GPT 검토: 섞어 담은 것인지 옵션 나열인지 모른다 — '구성'이라 단정하지 않는다
+    return {"label": "품종 여러 개 표기", "detail": " · ".join(found)}

@@ -116,6 +116,10 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
 
     if (said := brands_mod.find(search_text)) and not brands_mod.in_title(said, query):
         query = f"{said['name']} {query}"
+    from app.services.commerce import sauce as sauce_mod
+
+    if (sq := sauce_mod.asked(search_text)) and not sauce_mod.rule_for(query):
+        query = sq                              # 'LA갈비 소스를 추천해 주세요' → 'LA갈비 소스' (고기가 아니라 양념)
     fresh_item = fresh_request(search_text, query)
     if fresh_item and not re.search(r"(?:^|\s)생\s*" + re.escape(fresh_item), query):
         query = f"생 {query}"                   # 2026-11-21: '생 올리브'의 '생'이 검색어에서 빠져 '올리브'와 같은 답이 나왔다
@@ -263,6 +267,12 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 coupang_gaps.record(query, "filtered")   # 받았지만 그 브랜드 상품이 없음
                 gap_logged = True
         cards = hit
+    # 2026-12-09 GPT 검토 2차('LA갈비 소스'): 구매 대상은 그 요리용 양념 단품 — 돼지갈비 양념·양념된 고기는 추천 후보에서 뺀다
+    sauce_rule = sauce_mod.rule_for(query) if error is None else None
+    sauce_counts = [0, 0]
+    if sauce_rule:
+        cards, n_other, n_not = sauce_mod.split(cards, sauce_rule[1]["must"])
+        sauce_counts = [n_other, n_not]
     cards = processed_seafood_filter(query, cards)
     cards, grade_info = grade_filter(query, cards)
     grade_unknown = list((grade_info or {}).get("unknown_cards") or [])
@@ -337,6 +347,9 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         if more_list:
             coupang_gaps.record(query, "partial", "·".join(dict.fromkeys(c["more_as"] for c in more_list)))
 
+    if more_list and sauce_rule:                 # 추가 후보에도 같은 기준 (양념LA한입갈비가 '추가 후보'로 나왔다)
+        more_list, n_other, n_not = sauce_mod.split(more_list, sauce_rule[1]["must"])
+        sauce_counts = [sauce_counts[0] + n_other, sauce_counts[1] + n_not]
     if more_list and _OLIVE_OIL.search(query or ""):
         # 2026-12-09 실검색('스페인 올리브유'): 추가 후보에 '스페인산 해바라기씨유 선물세트'가 섞였다 — 올리브유 검색이면 올리브 상품만
         more_list = [c for c in more_list if re.search(r"올리브|olive", c.get("title") or "", re.IGNORECASE)]
@@ -410,7 +423,8 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 recommendation_path=recommendation_path, non_food=non_food,
                 fresh_miss=fresh_note(fresh_item) if fresh_miss else None,
                 search_note=_join_notes(search_note(query, searched_as, grade_info) if (picked or grade_unknown) else None,
-                                        cacao.note(cacao_info) if cacao_info else None, grade_mix),
+                                        cacao.note(cacao_info) if cacao_info else None, grade_mix,
+                                        sauce_mod.note(sauce_rule[0], len(cards), *sauce_counts) if sauce_rule else None),
                 searched_as=searched_as, cacao=cacao_info, brand_miss=brand_miss)
 
 
