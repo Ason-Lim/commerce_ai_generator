@@ -103,11 +103,32 @@ def test_overseas_price_question_says_what_direct_box_is(sqlite_db, monkeypatch)
     monkeypatch.setenv("DIRECT_IN_CHAT", "1")
     monkeypatch.setenv("SHOPIFY_CATALOG", "1")
     name = "린돌리바 이바라 포머스 올리브 오일"
-    shop = ByQuery({name: [_cp(name, 27160, 1)], "린돌리바": [_cp(name, 27160, 1)]})   # 규칙 검색어는 '린돌리바'(운영은 AI 가 전체 이름)
-    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
+    shop = ByQuery({name: [_cp(name, 27160, 1)]})
+    # 운영처럼 긴 문장의 상품어는 AI 가 뽑는다 (전체 상품 이름)
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str),
+                      keyword_extractor=lambda t: {"keyword": name})
     res = svc.handle(None, message=f"{name} 해외 직구 가격은 얼마인가요?")
     md = _md(res)
     assert "관련 트렌드 글이 아직 없어요" not in md
-    assert "**올리브유** 품목으로 찾은 해외 상점 상품이에요" in md and "직구 가격은 확인하지 못했어요" in md, md
-    kinds = [b["type"] for b in res["blocks"]]
-    assert kinds.index("direct_buy") < kinds.index("search_links")
+    # 2026-12-09 GPT 검토(두 번째): 다른 브랜드 해외 목록으로 조용히 바꾸지 않는다 — 확인 못 했다고 먼저, 직구 칸은 칩으로
+    assert f"요청하신 **{name}**의 해외 판매 가격은 확인하지 못했어요" in md, md
+    assert "27,160원은 쿠팡 **국내** 판매가이며 해외 직구 가격이 아니에요" in md
+    at = 1 if (res["blocks"][0].get("data") or {}).get("affiliate") else 0
+    assert "해외 판매 가격은 확인하지 못했어요" in (res["blocks"][at]["data"].get("md") or "")     # 답이 맨 앞
+    assert "direct_buy" not in [b["type"] for b in res["blocks"]]
+    chips = [i for b in res["blocks"] if b["type"] == "chips" for i in b["data"]["items"]]
+    assert "해외직구" in chips
+    items = [i for b in res["blocks"] if b["type"] == "product_list" for i in b["data"]["items"]]
+    assert items[0].get("role_label") in (None, "확인된 판매가") or "확인된 판매가" in str(items[0])
+    nxt = svc.handle(res["session_id"], message="해외직구")
+    nmd = _md(nxt)
+    assert "**올리브유** 품목으로 찾은 상품이에요" in nmd and "그 상품은 아니에요" in nmd, nmd
+
+
+def test_grade_followup_phrasings_all_link():
+    from app.services.chat.service import refine_followup
+
+    state = {"mode": "shopping", "seen": [{"query": "올리브유"}]}
+    for t in ("엑스트라 버진", "엑스트라 버진을 추천해 주세요", "그중 엑스트라 버진만", "올리브유는 엑스트라 버진으로"):
+        got = refine_followup(t, state)
+        assert got and got["text"] == "엑스트라버진 올리브유", t

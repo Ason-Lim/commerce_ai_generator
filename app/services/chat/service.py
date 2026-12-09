@@ -2343,14 +2343,21 @@ class ChatService:
             nav = naver_search_block(label, text, picked["picks"])
             dbk = direct_buy_block(label, text, picked["picks"] + picked["others"], sid)   # 2026-11-27 품목표에 맞으면 해외 직구 칸 (순위·후보와 별개)
             if dbk and dbk["data"]["status"] != "blocked" and _DIRECT_PRICE.search(text or ""):
-                # 2026-12-09 (사용자 PDF '린돌리바 이바라 포머스 올리브 오일 해외 직구 가격은 얼마인가요?'): 직구 칸은 상품 이름이
-                #   아니라 품목(올리브유)으로 찾는다 — 그 상품의 해외 가격처럼 보이지 않게 먼저 밝히고, 직구 칸을 검색 링크보다 앞에
+                # 2026-12-09 (사용자 PDF·GPT 검토 '린돌리바 … 해외 직구 가격은 얼마인가요?'): 직구 칸은 상품 이름이 아니라 품목
+                #   (올리브유)으로만 찾는다 — 다른 브랜드 목록으로 조용히 바꾸지 않는다. 그 상품의 해외 가격은 확인하지 못했다고
+                #   먼저 답하고, 다른 해외 상품은 고객이 원할 때만(칩)
                 item = dbk["data"].get("label") or label
-                blocks.append(B.text(
-                    f"해외 직구 칸은 상품 이름이 아니라 **{item}** 품목으로 찾은 해외 상점 상품이에요. "
-                    f"'{label}' 그 상품을 해외 상점에서 파는지와 직구 가격은 확인하지 못했어요 — 위 카드 가격은 쿠팡 국내 판매가예요."))
-                blocks.append(dbk)
-                dbk = None
+                one = picked["picks"][0] if len(picked["picks"]) == 1 and not picked["others"] else None
+                won_ = f"{int(one.get('price') or 0):,}원" if one and one.get("price") else None
+                sized = bool(one and (one.get("weight_g") or one.get("volume_ml")))
+                at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0   # 답을 맨 앞에 (광고 고지 다음)
+                blocks.insert(at, B.text(
+                    f"요청하신 **{label}**의 해외 판매 가격은 확인하지 못했어요 — 해외 상점(Shopify) 검색은 상품 이름이 아니라 "
+                    f"'{item}' 같은 품목 단위로만 하고 있어서, 이 상품 이름으로는 찾아보지 않았어요. "
+                    + (f"아래 {won_}은 쿠팡 **국내** 판매가이며 해외 직구 가격이 아니에요." if won_ else
+                       "아래 가격은 쿠팡 **국내** 판매가이며 해외 직구 가격이 아니에요.")
+                    + ("" if sized else " 용량·수량 구성도 상품명에 없어 같은 구성의 국내외 가격 비교는 아직 어려워요.")))
+                dbk = None                     # 다른 해외 상품은 아래 '해외직구' 칩을 누를 때만
             if nav:
                 blocks.append(nav)
             if dbk:
@@ -2582,8 +2589,12 @@ class ChatService:
             cards = list(base.get("cards") or [])
             blk = direct_buy_block(label, f"직구 {label}", fu.compared(cards), sid)
             if blk and blk["data"]["status"] != "blocked":
-                blocks = [B.text(f"'{label}'을(를) 해외 판매처(Shopify)에서도 찾아봤어요. 추천 후보와 따로 보여 드리며, "
-                                 "주문·결제는 해외 판매처에서 해요."), blk]
+                item = blk["data"].get("label") or label
+                # 2026-12-09 GPT 검토: 특정 상품('린돌리바 …')을 보던 중이면 그 상품을 찾은 것처럼 말하지 않는다 — 품목으로 찾음
+                same = re.sub(r"\s+", "", item) in re.sub(r"\s+", "", label) and len(label) <= len(item) + 4
+                blocks = [B.text((f"'{label}'을(를) 해외 판매처(Shopify)에서도 찾아봤어요. " if same else
+                                  f"해외 판매처(Shopify)에서 **{item}** 품목으로 찾은 상품이에요 — '{label}' 그 상품은 아니에요. ")
+                                 + "추천 후보와 따로 보여 드리며, 주문·결제는 해외 판매처에서 해요."), blk]
             elif blk:
                 blocks = [blk]
             else:
@@ -3386,7 +3397,7 @@ _DIRECT_PRICE = re.compile(r"직구.{0,12}(?:가격|얼마|비용|금액)|해외
 _REQUEST_TAIL = re.compile(r"\s*(?:을|를|으로|로)?\s*(?:추천\s*해\s*(?:줘|주세요|주실래요|줄래요?)|추천\s*부탁\s*(?:해요|드려요|합니다)|"
                            r"찾아\s*(?:줘|주세요|줄래요?|봐\s*(?:줘|주세요))|보여\s*(?:줘|주세요)|골라\s*(?:줘|주세요)|"
                            r"원해요|주세요|사고\s*싶어요?)\s*[?.!~]*$")
-_LEAD_FILLER = re.compile(r"^(?:그래도|그럼|그러면|그럼요|그렇다면|음+|아+|그래서|그래)\s*[,.]?\s*")
+_LEAD_FILLER = re.compile(r"^(?:그래도|그럼|그러면|그럼요|그렇다면|음+|아+|그래서|그래|그\s*중(?:에서?)?|이\s*중(?:에서?)?|거기서)\s*[,.]?\s*")
 _SWEETER = re.compile(r"(?:(?:좀|조금|훨씬)\s*)?(?:더\s*)?(?:단|달달한|달콤한|더\s*단|단맛\s*(?:강한|센|진한)|당도\s*(?:높은|센|더\s*높은))"
                       r"\s*(?:걸로|거로|것으로|게|거|걸|것|상품|상품으로|제품|제품으로)?\s*"
                       r"(?:찾아\s*(?:줘|주세요|줄래|봐\s*줘)|보여\s*(?:줘|주세요)|추천\s*해\s*(?:줘|주세요)|있어(?:요)?|없어(?:요)?|으로|로)?\s*[?.!~]*")
@@ -3417,10 +3428,12 @@ def refine_followup(text: str, state: dict) -> dict | None:
     if not words or len(words) > 3:
         return None
     core = []
-    for w in words:
-        w = _REFINE_TAIL.sub("", w)
+    for raw in words:
+        w = _REFINE_TAIL.sub("", raw)
         if not w:
             continue
+        if w != raw and (w in previous.split() or w == re.sub(r"\s+", "", previous)):
+            continue                       # 2026-12-09 GPT 검토: '올리브유는 엑스트라 버진으로' — 조사 붙은 앞 품목 이름은 건너뜀
         if w not in _REFINE_WORDS:
             return None
         core.append(w)

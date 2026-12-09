@@ -13,9 +13,10 @@ import { MobileTabBar, MOBILE_TAB_H, ShelfLink, SiteFooter, SiteNav } from "./Si
  */
 export const DIRECT_HASH = "#/direct";
 
-const DUTY_TONE: Record<string, string> = { in: "bg-accentSoft text-accent", us_only: "bg-amber-50 text-amber-800", over: "bg-rose-50 text-rose-700", unknown: "bg-chip text-ink2" };
-// 2026-12-09 GPT 검토: '면세 한도 안'이 확정처럼 보였다 — 판매가만 본 참고 표시임을 배지에 (배송비·같은 날 여러 건이면 달라짐, 자세한 말은 title)
-const DUTY_LABEL: Record<string, string> = { in: "판매가 기준 면세 한도 안", us_only: "판매가 기준 미국 발송만 면세", over: "판매가 기준 관부가세 대상", unknown: "세금 결제 화면에서" };
+// 2026-12-09 GPT 검토(두 번째): '판매가 기준 면세 한도 안'도 면세를 판정한 것처럼 보인다 — 판정 대신 판매가 구간 사실만,
+//   색도 '통과'처럼 보이지 않게 회색. 면세 여부는 통관 때 정해진다(자세한 말은 title · 직구 도우미).
+const DUTY_TONE: Record<string, string> = { in: "bg-chip text-ink2", us_only: "bg-chip text-ink2", over: "bg-amber-50 text-amber-800", unknown: "bg-chip text-ink2" };
+const DUTY_LABEL: Record<string, string> = { in: "판매가 150달러 이하", us_only: "판매가 150~200달러", over: "판매가 200달러 초과", unknown: "판매가 달러 환산 못 함" };
 
 /** 판매자 이름이 없으면 상품 주소의 사이트 이름 (2026-11-27 '판매자: 확인 필요' 줄이기) */
 function sellerOf(p: { seller: string | null; seller_domain: string | null; url: string }) {
@@ -122,6 +123,8 @@ function ProductGrid({ items, steps, compact = false, open: openProp, onOpen }: 
                   <span className="line-clamp-2 text-[13px] font-medium leading-snug">{p.title}</span>
                   <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px]">
                     <span className="font-semibold tabular-nums">{money(p)}</span>
+                    {/* 2026-12-09 GPT 검토: 상품가와 총액을 나눈다 — 모르는 비용을 0원처럼 보이지 않게 */}
+                    <span className="text-ink3">상품가만 · 배송비·세금 미확인</span>
                     {p.featured && <span className="tag bg-accentSoft text-accent" title="국제 올리브유 대회 수상 이력을 확인한 브랜드라 먼저 보여 드려요(2026-12-04 확인). 맛·품질을 보장하지 않고, 수수료와는 관계없어요.">{p.featured}</span>}
                     <span className={`tag ${DUTY_TONE[p.duty.kind]}`} title={p.duty.text}>{DUTY_LABEL[p.duty.kind]}</span>
                     {p.saving && <span className="tag bg-emerald-50 text-emerald-700" title={`도착 추정 ${p.saving.per100.toLocaleString()}원/100${p.saving.unit} · 국내 ${p.saving.domestic_per100.toLocaleString()}원/100${p.saving.unit}`}>직구 추정 약 {p.saving.pct}% 저렴</span>}

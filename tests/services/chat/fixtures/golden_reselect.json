@@ -620,7 +620,7 @@
        "reason": "조건에 맞는 후보가 이 상품 하나예요",
        "rocket": null,
        "role": "lowest",
-       "role_label": "상품가 최저",
+       "role_label": "확인된 판매가",
        "seller_claims": [
         "선물용·세트 표기"
        ],
