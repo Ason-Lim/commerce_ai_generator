@@ -170,3 +170,45 @@ def test_wrap_variety_list_drops_excluded_and_records_checks(sqlite_db):
     if any("딸기잼" in r for r, _p in rows) and "**잼** 표기 상품" in _md(res):
         assert shown and all(r["check"]["result"] == "충족" for r in shown[-1]["rows"])
     assert shown and shown[-1]["rows"][0]["check"]["conds"][0]["source"] == "상품명"
+
+
+# ── 3단계 나머지: 김장 비추기 · 두 경로 비교 기록 ──────────────────────────────────
+def test_kimchi_mirrors_into_plan_and_shadow_agrees(sqlite_db):
+    import json
+
+    from app.services.chat import plan_shadow, prep_plan
+
+    svc, shop = _svc(sqlite_db, [("절임배추 20kg", 59000), ("고춧가루 1kg", 30000)])
+    sid = svc.handle(None, message="절임배추 20kg 사서 김장하려고 해")["session_id"]
+    svc.handle(sid, message="전라도식으로 할게")
+    svc.handle(sid, message="마늘은 집에 있어")
+    state, _rev, _ok = svc._load(sid)
+    ctx = state.get("kimchi_ctx") or {}
+    plan = state.get("plan")
+    assert plan and plan.get("mirror") and plan["dish"]["name"] == "김장"
+    assert plan["basis"]["value"] == ctx.get("main_kg") == 20
+    assert (plan.get("style") or {}).get("region") == ctx.get("region")
+    assert prep_plan.item(plan, "마늘")["status"] == "have_unknown"
+    rows = [json.loads(x) for x in plan_shadow.PATH.read_text(encoding="utf-8").splitlines()]
+    assert rows and all(r["dish"] == "김장" for r in rows) and rows[-1]["same"] is True
+    dumped = json.dumps(rows, ensure_ascii=False)
+    assert "김장하려고" not in dumped and "절임배추 20kg" not in dumped                  # 문장·상품명은 남기지 않음
+
+
+def test_user_started_plan_is_not_overwritten_by_mirror(sqlite_db):
+    from app.services.chat import prep_plan
+
+    st = {"plan": prep_plan.new_plan("알리오 올리오", 1), "wrap_dish": {"food": "딸기", "use": "인절미", "no": ["잼"]}}
+    assert prep_plan.mirror(st)["plan"]["dish"]["name"] == "알리오 올리오"
+
+
+def test_shadow_report_summary():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("rep", Path("scripts/plan_shadow_report.py"))
+    rep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rep)
+    rows = [{"dish": "김장", "same": True, "checks": {}}] * 30 + [{"dish": "딸기 인절미", "same": False, "old": {}, "plan": {}}]
+    s = rep.summarize(rows)
+    assert s["김장"]["ready"] is True and s["딸기 인절미"]["ready"] is False

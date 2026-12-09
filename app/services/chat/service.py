@@ -1651,6 +1651,14 @@ class ChatService:
     def _commit(self, sid, state, revision, writes, persist):
         if not persist:
             return
+        # 2026-12-09 3단계: 이전 중인 요리(생딸기 인절미·김장)의 조건을 준비 목록에 맞추고, 두 경로 비교를 기록
+        from app.services.chat import plan_shadow, prep_plan
+
+        synced = prep_plan.mirror(state)
+        if synced is not state:
+            state.clear()
+            state.update(synced)
+        plan_shadow.record(state)
         with self.db.write() as conn:
             for write in writes:
                 write(conn)

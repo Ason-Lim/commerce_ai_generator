@@ -48,6 +48,23 @@
     - {ingredient: 콩고물, role: main}
     - {ingredient: 팥앙금, role: optional}
 
+# 2026-12-09 3단계: 김장(convo_ctx kimchi_ctx)을 준비 목록에 비춤 — 옛 경로가 답, 준비 목록은 기준량·방식·있음/빼기·산 것을 기록
+김장:
+  aliases: [김장김치, 배추김치 담그기]
+  mirror_only: true
+  basis: weight          # 절임배추 kg 이 기준량 (인분으로 바꾸지 않음)
+  items:
+    - {ingredient: 절임배추, role: main}
+    - {ingredient: 고춧가루, role: main}
+    - {ingredient: 새우젓, role: main}
+    - {ingredient: 멸치액젓, role: main}
+    - {ingredient: 무, role: main}
+    - {ingredient: 쪽파, role: main}
+    - {ingredient: 마늘, role: main}
+    - {ingredient: 생강, role: main}
+    - {ingredient: 찹쌀가루, role: optional}
+    - {ingredient: 갓, role: optional}
+
 # 요리 묶음 — 이름만 말한 경우('오일 파스타')도 같은 묶음으로 본다
 _groups:
   오일_베이스_파스타: {label: 오일 파스타, aliases: [오일 파스타, 오일파스타, 페페론치노 파스타]}

@@ -203,6 +203,8 @@ def from_wrap(state: dict) -> dict:
     if not dish:
         return state
     plan = state.get("plan")
+    if plan and not plan.get("mirror") and plan["dish"]["name"] != dish:
+        return state                    # 손님이 시작한 다른 준비 목록이 있으면 덮어쓰지 않는다
     if not plan or plan["dish"]["name"] != dish:
         plan = dict(new_plan(dish, len(state.get("turns") or []) + 1), mirror=True)
     items = []
@@ -215,6 +217,46 @@ def from_wrap(state: dict) -> dict:
             x = dict(x, must=must, prefer=prefer)
         items.append(x)
     return dict(state, plan={**plan, "items": items})
+
+
+def from_kimchi(state: dict) -> dict:
+    """3단계: 김장 대화(kimchi_ctx)를 준비 목록에 비춘다 — 기준량(절임배추 kg)·방식(지역·완성 양념)·있음/빼기/산 것.
+    옛 경로가 답을 만들고, 준비 목록은 기록만 (plan.mirror)."""
+    ctx = state.get("kimchi_ctx") or {}
+    if not ctx or ctx.get("derived") and not ctx.get("main_kg"):
+        return state
+    if "김장" not in dishes():
+        return state
+    plan = state.get("plan")
+    if not plan or plan["dish"]["name"] != "김장":
+        plan = dict(new_plan("김장", len(state.get("turns") or []) + 1), mirror=True)
+    plan = {**plan, "basis": {"kind": "weight", "value": ctx.get("main_kg"), "unit": "kg",
+                              "source": "user" if ctx.get("main_kg") else None},
+            "style": {"region": ctx.get("region"), "ready_made": bool(ctx.get("ready_made"))}}
+    have = set(ctx.get("have") or []) | set(ctx.get("have_said") or [])
+    skip = set(ctx.get("skip") or []) | set(ctx.get("skip_said") or [])
+    main = ctx.get("main") or "절임배추"
+    items = []
+    for x in plan["items"]:
+        name = x["ingredient"]
+        status = ("chosen" if name == main and ctx.get("main_bought") else
+                  "skipped" if any(w in name or name in w for w in skip) else
+                  "have_unknown" if any(w in name or name in w for w in have) else
+                  "to_buy" if x["role"] == "main" else "optional")
+        items.append(dict(x, status=status))
+    return dict(state, plan={**plan, "items": items})
+
+
+def mirror(state: dict) -> dict:
+    """저장 직전 — 이전 중인 요리(옛 경로)의 조건을 준비 목록에 맞춘다. 사용자가 시작한 준비 목록(mirror 아님)은 건드리지 않는다."""
+    plan = state.get("plan")
+    if plan and not plan.get("mirror"):
+        return state
+    if state.get("kimchi_ctx"):
+        return from_kimchi(state)
+    if (state.get("wrap_dish") or {}).get("use"):
+        return from_wrap(state)
+    return state
 
 
 def use_question(text: str) -> str | None:

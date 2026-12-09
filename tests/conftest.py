@@ -86,3 +86,11 @@ _os.environ.setdefault("COUPANG_GAPS", "off")      # 2026-11-22: 테스트가 va
 _os.environ.setdefault("COUPANG_SEARCH_LINK", "off")
 _os.environ.setdefault("COUPANG_MORE_ON_FEW", "off")   # 2026-11-22: 기존 테스트의 쿠팡 호출 수·화면이 그대로이게   # 2026-11-22: 테스트가 딥링크 API·링크 저장소를 건드리지 않게
 _os.environ.setdefault("TREND_WRITER", "off")       # 2026-12-07: 트렌드 글 초안 테스트가 실제 글쓰기 AI(Claude)를 부르지 않게
+
+
+@_pytest.fixture(autouse=True)
+def _plan_shadow_in_tmp(monkeypatch, tmp_path):
+    """2026-12-09 준비 목록 3단계: 두 경로 비교 기록(data/plan_shadow.jsonl)은 시험마다 임시 폴더에."""
+    from app.services.chat import plan_shadow
+
+    monkeypatch.setattr(plan_shadow, "PATH", tmp_path / "plan_shadow.jsonl")
