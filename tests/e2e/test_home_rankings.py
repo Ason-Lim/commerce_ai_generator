@@ -10,6 +10,7 @@ import json
 import os
 import threading
 import time
+from urllib.parse import quote
 
 import pytest
 
@@ -252,7 +253,7 @@ def test_recent_viewed_and_policy_page(site, browser):
     pop.value.close()
     row = page.get_by_role("region", name="최근 본 상품")
     row.wait_for()
-    assert row.get_by_role("link", name="신선한 대란 — 판매처에서 보기 (새 창)").get_attribute("href") == "/home/go/7230779632"
+    assert row.get_by_role("link", name="신선한 대란 — 판매처에서 보기 (새 창)").get_attribute("href") == "/home/go/7230779632?t=" + quote("신선한 대란")
     stored = page.evaluate("localStorage.getItem('ai-food-viewed')")
     assert "7230779632" in stored and "7880" not in stored                    # 가격은 남기지 않음
     page.goto(site + "/#/me")
@@ -285,6 +286,14 @@ def test_recent_viewed_slides_past_seven(site, browser):
     row.get_by_role("button", name="최근 본 상품 뒤로 넘기기").click()
     page.wait_for_function("el => el.scrollLeft > 100", arg=rail.element_handle())
     row.get_by_role("button", name="최근 본 상품 앞으로 넘기기").wait_for()
+    page.wait_for_timeout(600)                                               # 부드럽게 넘기기가 끝날 때까지
+    before = rail.evaluate("el => el.scrollLeft")
+    ctx.route("**/home/go/**", lambda r: r.fulfill(status=200, body="ok"))   # 판매처로 나가지 않게
+    with ctx.expect_page() as pop:
+        row.get_by_role("link", name="본상품9 — 판매처에서 보기 (새 창)").click()
+    pop.value.close()
+    page.wait_for_timeout(600)
+    assert rail.evaluate("el => el.scrollLeft") == before                   # 2026-12-09: 누른 뒤 첫 칸으로 돌아가지 않음
     if os.environ.get("SHOT_DIR"):
         row.screenshot(path=os.path.join(os.environ["SHOT_DIR"], "recent_slider.png"))
     assert page.evaluate(NAMELESS_JS) == []
