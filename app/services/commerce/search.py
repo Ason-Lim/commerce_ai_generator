@@ -335,7 +335,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     found = len(cards)                          # 견준 후보 수 (화면 머리말 '후보 n개를 같은 기준으로…')
     picked = None
     if cards:
-        picked = explain.choose(cards, budget=budget, ask=text)
+        picked = grade_choose(query, cards, budget, text) or explain.choose(cards, budget=budget, ask=text)
         if cacao_cond:                          # 2026-11-24 사용자 결정: 함량 높은 순이 기본 ('함량 낮은 순으로' 칩)
             picked = cacao.order_picked(picked, high_first=True)
         # 2026-11-10: 오래된·확인 시각 없는 가격으로는 가격 우위 문구를 내지 않는다 (선택·순서는 그대로)
@@ -366,7 +366,8 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         start = max([start] + [c["rank"] for c in grade_unknown])
         connect = [dict(c, rank=start + n) for n, c in enumerate(connect, 1)]
         # 2026-12-09: 머리 안내의 개수는 견준 후보(머리말 '후보 n개')와 같게 — 추가 후보 칸에도 등급 줄은 붙인다
-        grade_mix = olive_grades(query, picked["picks"] + picked["others"])
+        # 등급별 칸이면 칸 제목·설명이 등급을 말하므로 카드마다 되풀이하지 않는다
+        grade_mix = olive_grades(query, picked["picks"] + picked["others"], annotate=not picked.get("grade_groups"))
         olive_grades(query, more_list)
     else:
         grade_mix = None
@@ -672,7 +673,41 @@ def olive_grade(title: str) -> tuple[str, str]:
     return "표기 없음", "상품명에 등급(엑스트라버진·퓨어·포마스) 표기가 없어요 — 등급은 판매처에서 확인해 주세요"
 
 
-def olive_grades(query: str, cards: list[dict]) -> str | None:
+GRADE_ORDER = ("엑스트라버진", "퓨어", "포마스", "표기 없음")
+
+
+def grade_choose(query: str, cards: list[dict], budget, text: str) -> dict | None:
+    """2026-12-09 사용자 결정(GPT 검토 '등급이 섞인 올리브유를 한 가격순으로 묶음'): 등급을 말하지 않은 올리브유 검색에서
+    상품명 등급 표기가 둘 이상 섞이면 **등급별로 따로 견준다** — 역할(상품가 최저 등)·순서는 같은 등급 안에서만.
+    칸 순서는 엑스트라버진 → 퓨어 → 포마스 → 표기 없음. 하나뿐이면 None (기존 그대로)."""
+    from app.services.chat import explain
+
+    if not _OLIVE_OIL.search(query or "") or _GRADE.search(query or "") or _OTHER_GRADE.search(query or ""):
+        return None
+    by: dict[str, list[dict]] = {}
+    for c in cards:
+        by.setdefault(olive_grade(c.get("title") or "")[0], []).append(c)
+    if len(by) < 2:
+        return None
+    groups, picks, others, parts = [], [], [], []
+    for g in GRADE_ORDER:
+        if g not in by:
+            continue
+        part = explain.choose(by[g], budget=budget, ask=text)
+        parts.append(part)
+        picks += part["picks"]
+        others += part["others"]
+        groups.append({"grade": g, "picks": [c["key"] for c in part["picks"]], "others": [c["key"] for c in part["others"]]})
+    for rank, c in enumerate([c for g in groups for k in g["picks"] + g["others"]
+                              for c in picks + others if c["key"] == k], 1):
+        c["rank"] = rank
+    first = parts[0]
+    return dict(first, picks=picks, others=others, pool=len(cards), total=sum(p.get("total") or 0 for p in parts),
+                budget_miss=all(p.get("budget_miss") for p in parts),
+                bulk_held=sum(p.get("bulk_held") or 0 for p in parts), amount_miss=None, grade_groups=groups)
+
+
+def olive_grades(query: str, cards: list[dict], *, annotate: bool = True) -> str | None:
     """올리브유 검색(등급 말 없음)이면 카드 why 에 등급 표기 줄을 붙이고, 등급이 섞였으면 머리 안내 문장을 돌려준다."""
     if not _OLIVE_OIL.search(query or "") or _GRADE.search(query or "") or _OTHER_GRADE.search(query or ""):
         return None
@@ -680,14 +715,14 @@ def olive_grades(query: str, cards: list[dict]) -> str | None:
     for c in cards:
         name, line = olive_grade(c.get("title") or "")
         counts[name] = counts.get(name, 0) + 1
-        if not any(line == (w.get("text") if isinstance(w, dict) else w) for w in c.get("why") or []):
+        if annotate and not any(line == (w.get("text") if isinstance(w, dict) else w) for w in c.get("why") or []):
             c["why"] = (c.get("why") or []) + [{"text": line, "basis": "mall"}]
     if len(counts) < 2:
         return None
     order = ["엑스트라버진", "퓨어", "포마스", "표기 없음"]
     mix = " · ".join(f"{k} {counts[k]}" for k in order if counts.get(k))
-    return (f"올리브유 후보에 등급이 섞여 있어요 (상품명 표기: {mix}) — 등급마다 원료·가공이 달라 같은 조건의 상품이 아니에요. "
-            "'엑스트라 버진'처럼 등급을 말씀하시면 그 등급만 다시 골라 드려요")
+    return (f"올리브유 후보에 등급이 섞여 있어 **등급별로 나눠** 각각 견줬어요 (상품명 표기: {mix}) — 등급마다 원료·가공이 달라 "
+            "서로 다른 칸끼리는 가격을 견주지 않았어요. '엑스트라 버진'처럼 등급을 말씀하시면 그 등급만 다시 골라 드려요")
 
 
 def _ro(word: str) -> str:

@@ -1534,8 +1534,21 @@ class ChatService:
             line = f"{line} · {note}"
         if line:
             blocks.append(B.text(f"**고른 기준** {line}"))
-        blocks.append(B.product_list([_public(c, go=go(c)) for c in picks]))
-        if others:
+        if groups := picked.get("grade_groups"):
+            # 2026-12-09 사용자 결정: 등급이 섞인 올리브유는 등급별 칸 — 칸마다 따로 견준 결과(역할·순서는 칸 안에서만)
+            by_key = {c["key"]: c for c in picks + others}
+            for g in groups:
+                gp = [by_key[k] for k in g["picks"] if k in by_key]
+                go_ = [by_key[k] for k in g["others"] if k in by_key]
+                label = "등급 표기 없음" if g["grade"] == "표기 없음" else f"{g['grade']} 표기"
+                blocks.append(B.product_list([_public(c, go=go(c)) for c in gp], title=f"{label} · {len(gp) + len(go_)}개",
+                                             note=(GRADE_BOX_NOTE.get(g["grade"]) or "") + "이 칸 안에서만 견줬어요."))
+                if go_:
+                    blocks.append(B.product_list([_public(c, go=go(c)) for c in go_],
+                                                 title=f"{label} 다른 후보 {len(go_)}개", collapsed=True))
+        else:
+            blocks.append(B.product_list([_public(c, go=go(c)) for c in picks]))
+        if others and not picked.get("grade_groups"):
             # 2026-11-22 사용자: 쿠팡이 준 상품은 다 보여 준다 (순서는 우리 규칙 그대로 — 고른 상품 뒤 추천 순)
             # 2026-12-08 사용자(GPT 검토 15:26): 모바일에서 길어져 '다른 후보'는 기본으로 접는다 — 눌러서 펼침
             blocks.append(B.product_list([_public(c, go=go(c)) for c in others],
@@ -3079,6 +3092,8 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
         return f"'{query}' 조건에 맞는 후보가 1개뿐이에요."
     if picked.get("cacao_sort") == "high":
         return f"'{query}' 후보 {found}개를 카카오 함량이 높은 순으로 보여 드려요. 낮은 순으로 다시 보여 드릴까요?"
+    if groups := picked.get("grade_groups"):   # 2026-12-09 사용자 결정: 등급별 칸 — '같은 기준으로 견줘서'라고 하지 않는다
+        return (f"'{query}' 후보 {found}개를 상품명 등급 표기에 따라 {len(groups)}개 칸으로 나눠, 칸마다 따로 견줬어요.")
     line = f"'{query}' 후보 {found}개를 같은 기준으로 견줘서 {n_picks}개를 골랐어요."
     # 2026-12-07 GPT 검토: '후보 8개'와 '후보 5개 중 100g당 가장 저렴'이 이어지지 않았다 — 단가로 견준 범위를 밝힌다
     held = sum(1 for c in picked.get("others") or [] if c.get("held"))
@@ -3393,6 +3408,12 @@ _REFINE_TAIL = re.compile(r"(?:으로|로|은|는|이요|요|도|만)?\s*(?:있�
                           r"은요|는요|으로요|로요)?\s*[?.!~]*$")
 
 
+GRADE_BOX_NOTE = {
+    "엑스트라버진": "상품명에 엑스트라버진 표기가 있는 상품이에요(판매자 표기). ",
+    "퓨어": "정제 올리브유에 버진 올리브유를 섞은 등급이에요. ",
+    "포마스": "올리브를 짜고 남은 찌꺼기에서 뽑아 정제한 기름이 바탕인 등급이에요. ",
+    "표기 없음": "상품명에 등급 표기가 없어 등급은 판매처에서 확인해 주세요. ",
+}
 _DIRECT_PRICE = re.compile(r"직구.{0,12}(?:가격|얼마|비용|금액)|해외(?:에서|로)?.{0,8}(?:가격|얼마)")
 _REQUEST_TAIL = re.compile(r"\s*(?:을|를|으로|로)?\s*(?:추천\s*해\s*(?:줘|주세요|주실래요|줄래요?)|추천\s*부탁\s*(?:해요|드려요|합니다)|"
                            r"찾아\s*(?:줘|주세요|줄래요?|봐\s*(?:줘|주세요))|보여\s*(?:줘|주세요)|골라\s*(?:줘|주세요)|"

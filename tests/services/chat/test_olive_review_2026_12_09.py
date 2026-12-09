@@ -26,20 +26,38 @@ def test_olive_grade_lines():
     assert olive_grade("해표 압착 올리브유")[0] == "표기 없음"
     cards = [{"title": "해표 압착 올리브유", "why": []}, {"title": "Basso 포마스 올리브오일 1L", "why": []}]
     note = olive_grades("올리브유", cards)
-    assert "등급이 섞여 있어요" in note and "포마스 1" in note and "표기 없음 1" in note
+    assert "등급이 섞여 있어" in note and "포마스 1" in note and "표기 없음 1" in note
     assert "포마스" in cards[1]["why"][0]["text"]
     assert olive_grades("엑스트라버진 올리브유", [{"title": "x", "why": []}]) is None     # 등급을 말했으면 그대로
     assert olive_grades("올리브 절임", [{"title": "x", "why": []}]) is None
 
 
-def test_first_olive_list_tells_grade_mix(sqlite_db):
+def test_first_olive_list_groups_by_grade(sqlite_db):
+    """2026-12-09 사용자 결정: 등급이 섞이면 등급별 칸으로 나눠 칸마다 따로 견준다 (엑스트라버진 → 퓨어 → 포마스 → 표기 없음)."""
     shop = ByQuery({"올리브유": [_cp("해표 압착 올리브유", 6900, 1), _cp("Basso 도나파올라 포마스 올리브오일, 1L, 1개", 11990, 2),
-                                _cp("만토바 퓨어 올리브오일, 1개, 500ml", 13800, 3)]})
+                                _cp("만토바 퓨어 올리브오일, 1개, 500ml", 13800, 3),
+                                _cp("린돌리바 이바라 포머스 올리브 오일", 27160, 4),
+                                _cp("올리타리아 엑스트라 버진 올리브유, 1L, 1개", 15900, 5)]})
     svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
     res = svc.handle(None, message="올리브유")
-    assert "올리브유 후보에 등급이 섞여 있어요" in _md(res)
-    whys = str([b["data"]["items"] for b in res["blocks"] if b["type"] == "product_list"])
-    assert "상품명 등급 표기 '포마스'" in whys and "상품명 등급 표기 '퓨어'" in whys
+    md = _md(res)
+    assert "**등급별로 나눠** 각각 견줬어요" in md and "같은 기준으로 견줘서" not in md
+    assert "4개 칸으로 나눠, 칸마다 따로 견줬어요" in md
+    titles = [b["data"].get("title") or "" for b in res["blocks"] if b["type"] == "product_list"
+              and "다른 후보" not in (b["data"].get("title") or "")]
+    assert titles[:4] == ["엑스트라버진 표기 · 1개", "퓨어 표기 · 1개", "포마스 표기 · 2개", "등급 표기 없음 · 1개"], titles
+    items = [i for b in res["blocks"] if b["type"] == "product_list" for i in b["data"]["items"]]
+    assert items[0]["title"].startswith("올리타리아")              # 엑스트라버진 칸이 먼저
+    assert sum(1 for i in items if i.get("role_label") == "상품가 최저") == 1   # 포마스 칸(2개) 안에서만 견줌
+    assert "상품명 등급 표기" not in str(items)                  # 칸 제목이 등급을 말하므로 카드마다 되풀이하지 않음
+
+
+def test_one_grade_keeps_single_list(sqlite_db):
+    shop = ByQuery({"올리브유": [_cp("해표 압착 올리브유", 6900, 1), _cp("피에트로코리첼리 올리브유", 9160, 2)]})
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
+    res = svc.handle(None, message="올리브유")
+    assert "등급별로 나눠" not in _md(res)
+    assert not any("표기 · " in (b["data"].get("title") or "") for b in res["blocks"] if b["type"] == "product_list")
 
 
 def test_grade_check_only_wording_is_scoped(sqlite_db, monkeypatch):
