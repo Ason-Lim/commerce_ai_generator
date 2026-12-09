@@ -1118,7 +1118,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         value = take(best, "value", f"후보 {len(counted)}개 중 개당 가격이 가장 낮아요 (개당 {won(best['per_unit'])})", "calc")
     elif pool:
         best = min(pool, key=_basis)
-        value = take(best, "lowest", (f"{scope}후보 {n}개 중 표시 상품가가 가장 낮아요" + (" — 중량·구성은 상품명에 없어 판매처에서 확인해 주세요"
+        value = take(best, "lowest", (f"{scope}후보 {n}개 중 표시 상품가가 가장 낮아요" + (" — 중량·구성은 상품명에 없어 판매처에서 확인해 주세요 (양을 몰라 더 경제적인지는 비교하지 못했어요)"
                                                                          if not (best.get("weight_g") or best.get("volume_ml")) else ""))
                      if n > 1 else "조건에 맞는 후보가 이 상품 하나예요", "calc")
         if n == 1:   # 2026-12-09 GPT 검토: 후보가 하나뿐인데 '상품가 최저'는 견준 것처럼 보인다

@@ -2433,6 +2433,16 @@ class ChatService:
                 olive_guide._GRADE.search(c.get("title") or "") for c in (picked["picks"] + picked["others"] if picked else []))
             oil_lead["data"]["md"] = olive_guide.fit_lead(oil_lead["data"]["md"], oil, has_evoo)
         blocks: list = list(lead_blocks or [])
+        from app.services.commerce import sauce as sauce_mod
+
+        if (sr := sauce_mod.rule_for(query)):
+            # 2026-12-09 GPT 검토 2차: 앞서 양념 갈비를 보여 줬으면 — 직접 양념할 소스 기준이라고 먼저
+            from app.services.recipe_chat.service import _seasoned_seen
+
+            if (seasoned := _seasoned_seen(state, sr[0])):
+                blocks.append(B.notice(
+                    f"직접 양념할 **{sr[0]}용 양념** 기준으로 찾았어요. 앞서 보신 양념된 제품(예: {seasoned})을 사셨다면 "
+                    "추가 양념이 필요한지 그 제품 안내를 먼저 확인해 주세요."))
         if oil and (o_line := olive_guide.mark_origin(oil, (picked["picks"] + picked["others"] if picked else []) + grade_unknown)):
             blocks.append(B.notice(o_line))
         party_q = None
