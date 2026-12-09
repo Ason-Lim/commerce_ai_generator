@@ -60,10 +60,26 @@ def _items(raw: str) -> list[str]:
     return [w for w in (x.strip() for x in _SPLIT.split(raw)) if 1 <= len(w) <= 8]
 
 
-def kimchi_intent(text: str) -> dict | None:
+_STYLE = re.compile(r"(?:식|식으로|방식으로|스타일로)\s*(?:할게|할래|하려고|할\s*거|담글게|담글래|담그려고|해\s*줘|"
+                    r"갈게|가자|하자)?\s*요?\s*[.!~]*$")
+_AMOUNT = re.compile(r"^(?:(?P<item>[가-힣]{1,6})\s*(?:은|는|이|가|도)?\s*)?(?:약|대략|한)?\s*(?P<n>\d{1,4}(?:\.\d)?)\s*"
+                     r"(?P<u>g|kg|킬로|키로|쪽|통|접|컵|개|봉지?|병)\s*(?:정도|쯤|가량)?\s*(?:있어요?|있음|있습니다|정도|쯤)?\s*[.!~]*$", re.I)
+
+
+def kimchi_intent(text: str, ctx: dict | None = None) -> dict | None:
     t = " ".join((text or "").split())
     if not t or len(t) > 40:
         return None
+    # 2026-12-09 GPT 검토: '전라도식으로 할게' — 담그는 방식 바꾸기 (상품 검색 아님)
+    if len(t) <= 25 and _STYLE.search(t) and not re.search(r"김치\s*(?:추천|사|살)|추천|찾아", t):
+        from app.services.recipe_chat import recipe_research as rr
+
+        if reg := rr.region_of(t):
+            return {"kind": "region", "region": reg[0]}
+    # '마늘은 대략 얼마나 있으세요?'의 답 — '500g 정도' · '마늘 1kg 있어'
+    if (m := _AMOUNT.match(t)) and ((ctx or {}).get("ask_amount") or m["item"]):
+        unit = {"킬로": "kg", "키로": "kg"}.get(m["u"], m["u"])
+        return {"kind": "amount", "item": m["item"], "n": float(m["n"]), "unit": unit}
     if _READY.search(t):
         return {"kind": "ready_made"}
     if m := _KG_CHANGE.search(t):

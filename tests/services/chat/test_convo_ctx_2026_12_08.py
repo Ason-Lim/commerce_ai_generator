@@ -65,7 +65,7 @@ def test_kimchi_conversation_started_by_shopping(sqlite_db):
     res = svc.handle(sid, message="마늘이랑 액젓은 집에 있어.")
     md = _md(res)
     assert res["stage"] == "kimchi_have" and len(shop.calls) == n
-    assert "**마늘·액젓**은 있는 재료로" in md and "부족한 만큼만" in md
+    assert "**마늘·액젓**은 있는 재료로" in md and "**마늘은 대략 얼마나 있으세요?**" in md   # 2026-12-09 GPT 검토
     res = svc.handle(sid, message="젓갈 맛은 너무 강하지 않게.")
     assert res["stage"] == "kimchi_pref" and "젓갈은 그 분량보다 줄여서" in _md(res)
     res = svc.handle(sid, message="20kg 말고 10kg만 할래.")
