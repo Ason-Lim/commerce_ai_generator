@@ -9,6 +9,7 @@ import { ComparisonCard } from "./ComparisonCard";
 import { ProductCompareTable } from "./ProductCompareTable";
 import { ProductList, SponsoredList } from "./ProductList";
 import { DishImage } from "./DishImage";
+import { PrepCard, PrepPick } from "./PrepPlan";
 import { RecipeCard } from "./RecipeCard";
 import { SearchLinks } from "./SearchLinks";
 import { DirectBuyInline } from "./DirectBuy";
@@ -95,6 +96,10 @@ function BlockView({ block }: { block: Block }) {
       return <TrendPostCard block={block} />;
     case "answer_feedback":
       return <AnswerFeedback block={block} />;
+    case "prep_card":
+      return <PrepCard block={block} />;
+    case "prep_pick":
+      return <PrepPick block={block} />;
     default:
       return null;
   }

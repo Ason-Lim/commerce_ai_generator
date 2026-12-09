@@ -366,6 +366,9 @@ class ChatService:
                 f"{plan['dish']['name']}용 권장은 그대로라 권하는 칸을 먼저 보여 드려요 — 권장도 빼려면 '권장 없이'라고 말씀해 주세요.")
             return self._shopping_turn(sid, f"{pi['ingredient']} 등급 상관없이" if rk != "all" else pi["ingredient"],
                                        state, revision, persist, {}, lead_blocks=[B.notice(note)], no_dish=(rk == "all"))
+        # 2026-12-09 5단계: '2번으로 할게' ([이 상품으로]) — 준비 목록에 고른 상품 표시 (주문·바구니 아님)
+        if text and not answers and (pk := _plan_pick_target(text, state)):
+            return self._plan_pick_turn(sid, text, pk, state, revision, persist)
         # 2026-12-04 사용자(첨부안): 급상승 '더 보여줘'는 남은 항목 먼저(다 보여 줬으면 데이터랩 안내),
         # 계산·출처·추천 기준 질문은 확인된 기준을 짧게 답한다 (scope_intent)
         if text and not answers:
@@ -2455,13 +2458,14 @@ class ChatService:
         turn = len(state.get("turns") or []) + 1
         plan = prep_plan.new_plan(dish, turn)
         md, chips = prep_plan.start_md(plan)
+        card_block = B.prep_card(prep_plan.card_data(plan))
         state = dict(state, plan=plan, mode="plan", pending={"kind": "plan_servings"})
         state = _log_turn(state, text, "plan")
         try:
             self._commit(sid, state, revision, [], persist)
         except Exception:  # noqa: BLE001
             log.warning("chat state not saved for plan start")
-        return self._response(sid, "plan", [B.text(md), B.chips(chips)])
+        return self._response(sid, "plan", [B.text(md), card_block, B.chips(chips)])
 
     def _plan_servings_turn(self, sid, n, state, revision, persist):
         from app.services.chat import prep_plan
@@ -2482,7 +2486,29 @@ class ChatService:
         except Exception:  # noqa: BLE001
             log.warning("chat state not saved for plan servings")
         chips = [f"{first} 추천해 줘"] if first and not extra else []
-        return self._response(sid, "plan", [B.text(md)] + extra + ([B.chips(chips)] if chips else []))
+        return self._response(sid, "plan", [B.text(md), B.prep_card(prep_plan.card_data(plan))] + extra
+                              + ([B.chips(chips)] if chips else []))
+
+    def _plan_pick_turn(self, sid, text, target, state, revision, persist):
+        from app.services.chat import prep_plan
+
+        ing, n = target
+        got = prep_plan.choose(state["plan"], ing, n, len(state.get("turns") or []) + 1)
+        if got is None:
+            blocks = [B.text(f"앞서 보여 드린 **{ing}** 목록에 {n}번이 없어요. 목록의 번호로 말씀해 주세요.")]
+            return self._response(sid, "plan_pick", blocks)
+        plan, row = got
+        warn = {"불일치": " — 다만 말씀하신 조건과 상품명 표기가 달라요. 판매처에서 꼭 확인해 주세요.",
+                "미확인": " — 말씀하신 조건은 상품명으로 확인되지 않아 판매처에서 확인해 주세요."}.get(row.get("check") or "", "")
+        md = (f"**{ing}**은(는) **{n}번 {row.get('title') or ''}**(으)로 준비 목록에 표시했어요{warn}\n\n"
+              "준비 목록 표시일 뿐 주문이 아니에요 — 구매는 판매처에서 하시고, 장보기 목록(바구니)에는 따로 담기지 않아요.")
+        nxt = next((x["ingredient"] for x in plan["items"] if x["role"] == "main" and x.get("status") == "to_buy"), None)
+        blocks = [B.text(md), B.prep_card(prep_plan.card_data(plan))]
+        if nxt:
+            blocks.append(B.chips([f"{nxt} 추천해 줘"]))
+        state = _log_turn(dict(state, plan=plan, pending=None), text, "plan_pick")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "plan_pick", blocks)
 
     def _plan_use_turn(self, sid, text, use, ing_name, ans, seen_last, state, revision, persist):
         """'이건 샐러드에도 쓸 수 있어?' — 앞서 보여 준 상품의 다른 쓰임. 새로 찾지 않고 선택·조건은 그대로."""
@@ -2846,6 +2872,11 @@ class ChatService:
             cards = {c["key"]: c for c in (picked["picks"] + picked["others"] if picked else []) + grade_unknown + more_list}
             prep_plan.record_shown(plan, pi, len(state.get("turns") or []) + 1, items, cards)
             state["plan"] = plan
+            if not plan.get("mirror") and (pr := prep_plan.pick_rows(pi)):
+                # 2026-12-09 5단계: 조건 판정(충족·확인 필요·불일치)과 [이 상품으로] — 직구·검색 링크 앞
+                at = next((i for i, b in enumerate(blocks) if b.get("type") in ("direct_buy", "search_links", "chips")),
+                          len(blocks))
+                blocks.insert(at, B.prep_pick(pi["ingredient"], pr, note="준비 목록에 표시만 해요 — 주문·결제는 판매처에서"))
             if not plan.get("mirror") and (nmd := prep_plan.need_md(plan, pi, pi["shown"][-1]["rows"])):
                 # 2026-12-09 4단계: 인분을 알면 필요량 → 보여 준 상품의 포장 수·남는 양 (단위가 같을 때만)
                 at = next((i for i, b in enumerate(blocks) if b.get("type") in ("direct_buy", "search_links", "chips")),
@@ -4075,6 +4106,25 @@ def _plan_relax_target(text: str, state: dict) -> bool:
         return False
     pi = prep_plan.item(plan, seen_last.get("query"))
     return bool(pi and (pi.get("must") or prep_plan.relax_kind(text) == "all"))
+
+
+def _plan_pick_target(text: str, state: dict) -> tuple[str, int] | None:
+    """('올리브유', 2) — 손님이 시작한 준비 목록에서 방금 보여 준 재료 목록의 번호를 고를 때."""
+    from app.services.chat import prep_plan
+
+    plan = state.get("plan")
+    got = prep_plan.pick_intent(text)
+    if not (plan and not plan.get("mirror") and got):
+        return None
+    n, ing = got
+    if ing:
+        it = prep_plan.item(plan, ing)
+    else:
+        seen_last = (state.get("seen") or [None])[-1]
+        it = prep_plan.item(plan, (seen_last or {}).get("query"))
+    if not (it and it.get("shown")):
+        return None
+    return it["ingredient"], n
 
 
 def _kept_purpose(state: dict, label: str | None) -> str | None:

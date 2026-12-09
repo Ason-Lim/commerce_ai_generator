@@ -404,7 +404,16 @@ export type Block =
   | TextBlock | NoticeBlock | VerdictBlock | ChipsBlock | ClarifyFormBlock
   | ComparisonPairBlock | ProductListBlock | ShippingOptionsBlock
   | CandidateCompareBlock | SponsoredListBlock | RecipeCardBlock | SearchLinksBlock | DirectBuyBlock | ProductCompareBlock
-  | TrendListBlock | CompareCtaBlock | TrendPostBlock | AnswerFeedbackBlock | DishImageBlock | ConditionsBlock;
+  | TrendListBlock | CompareCtaBlock | TrendPostBlock | AnswerFeedbackBlock | DishImageBlock | ConditionsBlock
+  | PrepCardBlock | PrepPickBlock;
+
+/** 2026-12-09 요리 준비 목록 5단계: 준비 카드 — 요리·기준량·재료 줄 (읽기 전용, 바꾸려면 말로) */
+export interface PrepCardItem { name: string; role?: string | null; status: string; must: string[]; prefer: string[];
+  need?: string | null; chosen?: string | null }
+export interface PrepCardBlock { type: "prep_card"; data: { dish: string; basis?: string | null; items: PrepCardItem[]; hint?: string } }
+/** 5단계: 보여 준 상품의 조건 판정과 [이 상품으로] — 준비 목록 표시일 뿐 주문 아님 */
+export interface PrepPickRow { no: number; title: string; check?: string | null; reason?: string | null; send: string }
+export interface PrepPickBlock { type: "prep_pick"; data: { ingredient: string; rows: PrepPickRow[]; note?: string | null } }
 
 /** 2026-12-08: 대화가 기억하는 조건 — '지금 조건' 한 줄 (절임배추 10kg · 전라도식 · 마늘·액젓 있음) */
 export interface ConditionsBlock {

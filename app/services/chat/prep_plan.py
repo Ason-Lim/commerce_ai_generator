@@ -315,6 +315,74 @@ def need_md(plan: dict, it: dict, rows: list[dict], limit: int = 3) -> str | Non
     return "\n".join(lines)
 
 
+# ── 5단계: 화면 — 준비 카드 · 상품 고르기 (설계 7절) ─────────────────────────────────
+STATUS_LABEL = {"to_buy": "살 것", "have_unknown": "있음(양 미확인)", "enough": "충분", "chosen": "고름",
+                "skipped": "빼기", "optional": "선택 재료"}
+CHECK_LABEL = {"충족": "조건 충족", "미확인": "확인 필요", "불일치": "조건과 다름"}
+_PICK = re.compile(r"^\s*(?P<n>\d{1,2})\s*번\s*(?:상품|거|걸)?\s*(?:으로|로)?\s*(?:할게요?|정할게요?|고를게요?|선택|살게요?)"
+                   r"(?:\s*\((?P<ing>[^)]{1,12})\))?\s*[.!~]*\s*$")
+
+
+def _cond_label(c: dict) -> str:
+    v = str(c.get("value") or "")
+    return {"grade": v, "exclude": f"{v} 빼기", "include": f"{v} 포함", "size": v, "state": v,
+            "taste": "맛 선호"}.get(c.get("kind"), v)
+
+
+def card_data(plan: dict) -> dict:
+    """준비 카드 데이터 — 화면은 읽기만 (바꾸려면 말로)."""
+    basis = plan.get("basis") or {}
+    if basis.get("value"):
+        b = (f"{basis['value']:g}{basis.get('unit') or 'kg'}" if basis.get("kind") == "weight" else
+             f"{basis['value']}인분" if basis.get("kind", "servings") == "servings" else f"{basis['value']}개")
+    else:
+        b = None
+    rows = []
+    for it in plan.get("items") or []:
+        nd = need(plan, it)
+        ch = it.get("chosen") or {}
+        rows.append({"name": it["ingredient"], "role": it.get("role"), "status": STATUS_LABEL.get(it.get("status"), ""),
+                     "must": [_cond_label(m) for m in it.get("must") or []],
+                     "prefer": [_cond_label(p) for p in it.get("prefer") or [] if p.get("source") == "dish_rule"],
+                     "need": (f"약 {nd['amount']:g}{nd['unit']}" + (f" ({nd['note']})" if nd.get("note") else "")) if nd else None,
+                     "chosen": (f"{ch.get('no')}번 {ch.get('title')}"[:40] if ch else None)})
+    return {"dish": plan["dish"]["name"], "basis": b, "items": rows,
+            "hint": "바꾸려면 말씀해 주세요 — 예: '4인분으로'·'마늘은 집에 있어'·'엑스트라 버진으로'"}
+
+
+def pick_rows(it: dict, limit: int = 4) -> list[dict]:
+    last = (it.get("shown") or [{}])[-1]
+    out = []
+    for r in (last.get("rows") or [])[:limit]:
+        chk = r.get("check") or {}
+        out.append({"no": r["no"], "title": (r.get("title") or "")[:40],
+                    "check": CHECK_LABEL.get(chk.get("result")) if chk else None,
+                    "reason": "; ".join(c.get("reason", "") for c in chk.get("conds") or []) or None,
+                    "send": f"{r['no']}번으로 할게 ({it['ingredient']})"})
+    return out
+
+
+def pick_intent(text: str) -> tuple[int, str | None] | None:
+    m = _PICK.match(text or "")
+    return (int(m.group("n")), m.group("ing")) if m else None
+
+
+def choose(plan: dict, ingredient: str, no: int, turn: int) -> tuple[dict, dict] | None:
+    """보여 준 마지막 목록의 no 번을 그 재료의 '고른 상품'으로 (주문 아님). (새 plan, 고른 줄) 또는 None."""
+    items, picked = [], None
+    for x in plan["items"]:
+        if x["ingredient"] == ingredient:
+            row = next((r for r in ((x.get("shown") or [{}])[-1].get("rows") or []) if r.get("no") == no), None)
+            if row is None:
+                return None
+            picked = {"no": no, "key": row.get("key"), "title": row.get("title"), "price": row.get("price"),
+                      "option": row.get("option"), "seen_at": row.get("seen_at"), "turn": turn,
+                      "check": (row.get("check") or {}).get("result")}
+            x = dict(x, chosen=picked, status="chosen")
+        items.append(x)
+    return ({**plan, "items": items}, picked) if picked else None
+
+
 def use_question(text: str) -> str | None:
     """'이건 샐러드에도 쓸 수 있어?' — 앞 상품의 다른 쓰임 (쓰임 말)."""
     t = (text or "").strip()

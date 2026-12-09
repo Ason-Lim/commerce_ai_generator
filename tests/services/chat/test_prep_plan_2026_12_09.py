@@ -183,3 +183,48 @@ def test_unknown_size_says_so():
     plan["basis"]["value"] = 2
     md = prep_plan.need_md(plan, prep_plan.item(plan, "올리브유"), [{"no": 4, "title": "해표 압착 올리브유", "size": None}])
     assert "상품명에 용량이 없어" in md
+
+
+# ── 5단계: 준비 카드 · 조건 판정 · [이 상품으로] ────────────────────────────────────
+def _blocks(res, kind):
+    return [b["data"] for b in res["blocks"] if b["type"] == kind]
+
+
+def test_prep_card_and_pick_flow(sqlite_db):
+    svc, shop = _svc(sqlite_db)
+    r = svc.handle(None, message="알리오 올리오 만들고 싶어")
+    card = _blocks(r, "prep_card")[0]
+    assert card["dish"] == "알리오 올리오" and [i["name"] for i in card["items"]][:3] == ["스파게티면", "마늘", "올리브유"]
+    sid = r["session_id"]
+    r = svc.handle(sid, message="2인분")
+    card = _blocks(r, "prep_card")[0]
+    assert card["basis"] == "2인분" and next(i for i in card["items"] if i["name"] == "올리브유")["need"] == "약 90mL (약 6큰술)"
+    svc.handle(sid, message="올리브유 추천해 줘")
+    r = svc.handle(sid, message="엑스트라 버진으로")
+    pick = _blocks(r, "prep_pick")[0]
+    assert pick["ingredient"] == "올리브유" and pick["rows"][0]["check"] == "조건 충족"
+    assert pick["rows"][0]["send"] == "1번으로 할게 (올리브유)" and "주문" in pick["note"]
+    n_calls = len(shop.calls)
+    r = svc.handle(sid, message=pick["rows"][1]["send"])
+    assert r["stage"] == "plan_pick" and len(shop.calls) == n_calls             # 다시 찾지 않음
+    md = _md(r)
+    assert "**올리브유**은(는) **2번" in md and "주문이 아니에요" in md and "바구니" in md
+    oil = next(i for i in _blocks(r, "prep_card")[0]["items"] if i["name"] == "올리브유")
+    assert oil["status"] == "고름" and oil["chosen"].startswith("2번") and oil["must"] == ["엑스트라버진"]
+    state, _rev, _ok = svc._load(sid)
+    chosen = prep_plan.item(state["plan"], "올리브유")["chosen"]
+    assert chosen["no"] == 2 and chosen["check"] == "충족" and chosen["key"]
+
+
+def test_pick_unknown_number(sqlite_db):
+    svc, shop = _svc(sqlite_db)
+    sid = svc.handle(None, message="알리오 올리오 만들고 싶어")["session_id"]
+    svc.handle(sid, message="올리브유 추천해 줘")
+    r = svc.handle(sid, message="9번으로 할게")
+    assert r["stage"] == "plan_pick" and "9번이 없어요" in _md(r)
+
+
+def test_pick_without_plan_is_not_captured():
+    from app.services.chat.service import _plan_pick_target
+
+    assert _plan_pick_target("2번으로 할게", {"seen": [{"query": "올리브유"}]}) is None

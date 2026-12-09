@@ -20,6 +20,16 @@ def conditions(items: list[str], hint: str | None = None) -> dict:
     return {"type": "conditions", "data": {"items": [str(x) for x in items if x], "hint": hint}}
 
 
+def prep_card(data: dict) -> dict:
+    """2026-12-09 준비 목록 5단계: 준비 카드 — 요리·기준량·재료 줄(역할·상태·조건·필요량·고른 상품). 읽기 전용."""
+    return {"type": "prep_card", "data": data}
+
+
+def prep_pick(ingredient: str, rows: list[dict], note: str | None = None) -> dict:
+    """2026-12-09 5단계: 보여 준 상품의 조건 판정(충족·확인 필요·불일치)과 [이 상품으로] (준비 목록 표시일 뿐 — 주문 아님)."""
+    return {"type": "prep_pick", "data": {"ingredient": ingredient, "rows": rows, "note": note}}
+
+
 def dish_image(src: str, alt: str, *, kind: str, caption: str | None = None) -> dict:
     """2026-11-28: 요리 사진 한 장 (kind='source' 공공 레시피 사진 · 'ai' AI 생성 예시 — caption 에 표시)."""
     return {"type": "dish_image", "data": {"src": src, "alt": alt, "kind": kind, "caption": caption}}
