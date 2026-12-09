@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+import json
+import os
 import threading
 import time
 
@@ -264,6 +266,29 @@ def test_recent_viewed_and_policy_page(site, browser):
     assert page.evaluate(NAMELESS_JS) == []
     ctx.close()
 
+
+
+def test_recent_viewed_slides_past_seven(site, browser):
+    """2026-12-09 사용자 요청: 최근 본 상품이 7개에서 멈추지 않고, 많아지면 좌우로 넘겨 볼 수 있게."""
+    now = int(time.time() * 1000)
+    items = [{"key": f"cp:{i}", "title": f"본상품{i}", "image": None, "href": f"/home/go/{i}", "at": now - i * 1000} for i in range(12)]
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="ko-KR")
+    ctx.add_init_script(f"localStorage.setItem('ai-food-viewed', {json.dumps(json.dumps(items))})")
+    page = ctx.new_page()
+    page.goto(site + "/#")
+    row = page.get_by_role("region", name="최근 본 상품")
+    row.wait_for()
+    assert row.get_by_role("listitem").count() == 12                         # 7개·10개에서 잘리지 않음
+    assert "12개" in row.get_by_role("heading").inner_text()
+    assert row.get_by_role("button", name="최근 본 상품 앞으로 넘기기").count() == 0   # 맨 앞에서는 앞으로 버튼 없음
+    rail = row.get_by_role("list", name="최근 본 상품 목록")
+    row.get_by_role("button", name="최근 본 상품 뒤로 넘기기").click()
+    page.wait_for_function("el => el.scrollLeft > 100", arg=rail.element_handle())
+    row.get_by_role("button", name="최근 본 상품 앞으로 넘기기").wait_for()
+    if os.environ.get("SHOT_DIR"):
+        row.screenshot(path=os.path.join(os.environ["SHOT_DIR"], "recent_slider.png"))
+    assert page.evaluate(NAMELESS_JS) == []
+    ctx.close()
 
 
 def test_home_category_shows_six_then_more(site, browser):
