@@ -197,8 +197,9 @@ def robots():
 
 
 @router.get("/trends")
-def trends_index(posts: Posts):
-    return _html(render.index_page(posts.published()))
+def trends_index(posts: Posts, tag: str | None = Query(None, max_length=20, pattern=r"^[0-9A-Za-z가-힣]+$")):
+    """글 목록 · 2026-12-04 ?tag= 해시태그별 목록."""
+    return _html(render.index_page(posts.published(), tag))
 
 
 @router.get("/trends/img/{name}")
@@ -212,7 +213,7 @@ def trends_image(name: str):
     path = image_dir() / name
     if not VALID_IMAGE.match(name or "") or not path.is_file():
         return Response(status_code=404)
-    media = "image/webp" if name.endswith(".webp") else "image/png"
+    media = {"webp": "image/webp", "jpg": "image/jpeg"}.get(name.rsplit(".", 1)[-1], "image/png")   # 12-03 본문 사진 jpg
     return FileResponse(path, media_type=media, headers={"Cache-Control": "public, max-age=86400"})
 
 

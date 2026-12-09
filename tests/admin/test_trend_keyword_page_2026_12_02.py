@@ -57,7 +57,7 @@ def test_pages_and_shared_static(admin_client):
 def test_trends_page_routes_every_keyword_click_to_detail():
     html = (WEB / "trends.html").read_text(encoding="utf-8")
     assert 'id="detail"' not in html and 'id="khist"' not in html and "khist(" not in html   # 예전 두 칸은 없앰
-    assert html.count("goKw(kwUrl(") == 3                     # 급상승 · 기간 표 · 행사 표
+    assert html.count("goKw(kwUrl(") == 4                     # 급상승(날짜별·기간별) · 기간 표 · 행사 표
     assert "function saveState()" in html and "history.replaceState" in html and "sessionStorage" in html
     common = (WEB / "trends_common.js").read_text(encoding="utf-8")
     for name in ("const $=", "const esc=", "async function api(", "function spark(", "function priceChart("):

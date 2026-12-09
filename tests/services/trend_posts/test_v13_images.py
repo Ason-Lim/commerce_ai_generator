@@ -158,7 +158,8 @@ def test_site_buy_cover_is_first_coupang_photo_and_hold_never_uses_product_photo
 
 def test_image_name_rule():
     assert VALID_IMAGE.match("2026-11-19-페레로로쉐.png") and VALID_IMAGE.match("2026-11-19-천수무-2.png")
-    for bad in ("../x.png", "2026-11-19-a.jpg", "a.png", "2026-11-19-a/../b.png"):
+    assert VALID_IMAGE.match("2026-12-02-파라타-1.jpg")          # 2026-12-03 본문 사진(위키미디어 공용 원본 jpg)
+    for bad in ("../x.png", "2026-11-19-a.gif", "a.png", "2026-11-19-a/../b.png", "2026-11-19-a.jpeg"):
         assert not VALID_IMAGE.match(bad)
 
 

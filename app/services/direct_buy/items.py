@@ -33,11 +33,17 @@ class Item:
     note: str = ""
     must: str = ""             # 상품명에 있어야 하는 말(정규식, 대소문자 무시) — 엉뚱한 상품 거르기 (2026-11-27)
     allow: str = ""            # 가공식품 재료로 흔한 검역 낱말(butter·milk·honey…)은 이 품목에서 걸러 내지 않음 (2026-11-27)
+    # 2026-12-04 사용자: 품질을 확인한 브랜드를 먼저 — (Shopify 검색어, 상품명에 있어야 하는 말(정규식), 화면 이름)
+    featured: tuple[tuple[str, str, str], ...] = ()
 
 
 ITEMS: tuple[Item, ...] = (
     # ── ok: 일반 가공식품
-    Item("olive_oil", "올리브유", ("올리브유", "올리브 오일", "올리브오일", "엑스트라버진", "엑스트라 버진"), "extra virgin olive oil", "ok"),
+    # featured: 매장(OLIVE TABLE)에서 본 브랜드 — 국제 대회 수상 이력 확인 (claude/olivetable_partner_2026-12-04.md)
+    Item("olive_oil", "올리브유", ("올리브유", "올리브 오일", "올리브오일", "엑스트라버진", "엑스트라 버진"), "extra virgin olive oil", "ok",
+         featured=(("Oro Bailen", r"oro\s*bail[eé]n", "오로 바일렌"),
+                   ("Oro del Desierto", r"oro\s*del\s*desierto", "오로 델 데시에르토"),
+                   ("Giusti olive oil", r"giusti.*(?:olive|oliva|olio)|(?:olive|oliva|olio).*giusti", "주세페 주스티"))),
     Item("olives", "올리브 절임", ("올리브 절임", "올리브절임", "블랙 올리브", "블랙올리브", "그린 올리브", "그린올리브", "칼라마타",
                                  "올리브 병조림", "올리브"),
          "kalamata olives jar", "ok", "병·캔으로 가공한 제품만 찾았어요. 생올리브는 들여올 수 없어요."),
@@ -64,6 +70,16 @@ ITEMS: tuple[Item, ...] = (
          must=r"cookie|biscuit|shortbread|cracker|wafer|biscotti|sabl[eé]", allow="butter|milk|egg|honey"),
     Item("bar", "에너지바·프로틴바", ("에너지바", "프로틴바", "단백질바", "그래놀라바", "시리얼바"), "protein bar", "ok",
          allow="butter|milk|honey"),
+    # 2026-12-06 사용자: 피자 질문에 이탈리아 밀가루(카푸토)를 늘 함께 — 제분한 가공품(생곡물 아님). 무거워(1kg) 배송비가 커서
+    # 국내가와 견줘 보도록 caution 으로 둠 (claude/pizza_flour_2026-12-06.md)
+    Item("italian_flour", "이탈리아 티포 00(Tipo 00) 밀가루", ("이탈리아 밀가루", "피자 밀가루", "피자용 밀가루", "00 밀가루", "00밀가루",
+                                               "티포00", "티포 00", "tipo 00", "카푸토", "caputo"),
+         "caputo 00 flour", "caution",
+         "제분한 밀가루(가공품)라 일반 식품으로 들여오는 편이지만, 1kg씩 무거워 배송비가 커요. 국내 판매가와 꼭 견줘 보세요. "
+         "생밀(통곡물)은 들여올 수 없어요.",
+         must=r"flour|farina|caputo",
+         featured=(("Caputo Pizzeria flour", r"caputo.*pizzeria|pizzeria.*caputo", "카푸토 피제리아"),
+                   ("Caputo Cuoco flour", r"caputo.*cuoco|cuoco.*caputo", "카푸토 쿠오코"))),
     Item("sweetener", "감미료", ("감미료", "스테비아", "알룰로스", "에리스리톨", "몽크푸르트", "나한과"), "stevia sweetener", "ok"),
     # ── caution: 조건 있음
     Item("coffee", "커피 원두", ("원두", "커피콩", "드립백"), "roasted coffee beans", "caution",

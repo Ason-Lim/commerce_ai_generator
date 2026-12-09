@@ -107,7 +107,8 @@ def chips(res):
 def test_shopping_answer_offers_followup_chips(sqlite_db):
     svc, _ = chat(sqlite_db, {"올리브유": OLIVE})
     res = svc.handle(None, message="올리브유")
-    assert "가격 낮은 순으로" in chips(res) and "더 찾아보기" in chips(res)   # 바꿔 쓸 말 '올리브오일'이 남음
+    # 바꿔 쓸 말 '올리브오일'이 남음 · 2026-12-04: 버튼 이름에 품목을 넣음 ('더 찾아보기' → '올리브유 상품 더 보기')
+    assert "가격 낮은 순으로" in chips(res) and "올리브유 상품 더 보기" in chips(res)
 
 
 def test_sort_view_uses_shown_candidates_without_new_search(sqlite_db):
@@ -265,5 +266,5 @@ def test_only_unlabelled_shows_grade_section_not_picks(sqlite_db):
 
     svc, shop = chat(sqlite_db, {"엑스트라버진 올리브유": [BASE[0], BASE[4]]})
     res = svc.handle(None, message="엑스트라버진 올리브유")
-    assert "**엑스트라버진** 표기가 있는 '엑스트라버진 올리브유' 상품은 찾지 못했어요" in md(res)
+    assert "이번에 받은 쿠팡 검색 결과에서는 상품명으로 **엑스트라버진** 등급을 확인할 수 있는 국내 후보를 얻지 못했어요" in md(res)
     assert [d["title"] for d in lists(res)] == ["등급 확인 필요 2개 · 엑스트라버진 표기 없음"]

@@ -145,6 +145,8 @@ export default function ChatWindow() {
     const [basket, setBasket] = useBasket();
     // 2026-11-20: 첫 화면 '오늘의 트렌드' 줄은 뺐다 — 트렌드 글은 위쪽 '트렌드 글' 메뉴에서 본다.
     const [error, setError] = useState('');
+    // 2026-12-08 GPT 검토: 실패해도 대화 조건(서버 세션)은 그대로 — 같은 질문을 말풍선 없이 다시 보내는 '다시 시도'
+    const [failed, setFailed] = useState<{ payload: SendPayload; text?: string } | null>(null);
     const [detail, setDetail] = useState<Candidate | null>(null);
     const [trendPost, setTrendPost] = useState<TrendPostRef | null>(null);
     const [purchasing, setPurchasing] = useState(false);
@@ -155,8 +157,17 @@ export default function ChatWindow() {
     const inRecipe = lastStage.startsWith('recipe');
     // 2026-11-23 운영: 닭백숙에서 담은 '닭'이 같은 대화의 절임배추 질문 아래에도 펼쳐졌다 →
     // 상품째 펼치는 건 이 대화에서 담았고 지금 레시피 이야기 중일 때만. 그 밖에는 재료 이름과 보관함 링크 한 줄.
-    const thisBasket = inRecipe ? basket.filter(e => !e.sessionId || e.sessionId === sessionId) : [];
-    const restBasket = basket.filter(e => !thisBasket.includes(e));
+    // 2026-12-07 GPT 검토: 인절미 딸기 레시피 화면에 앞서 담은 '장어 통조림'을 펼치고 상품까지 찾았다 —
+    // 이 대화에서 담았고(대화 표시 없는 옛 기록은 제외) 지금 보이는 레시피의 재료일 때만 펼친다
+    const recipeNames = (() => {
+        const last = [...messages].reverse().find(m => m.role === 'assistant' && (m.blocks ?? []).some(b => b.type === 'recipe_card'));
+        const card = last?.blocks?.find(b => b.type === 'recipe_card');
+        if (!card || card.type !== 'recipe_card') return new Set<string>();
+        return new Set([...card.data.ingredients.map(i => i.name), ...card.data.extra_ingredients.map(i => i.name)].map(n => n.replace(/\s+/g, '')));
+    })();
+    const thisBasket = inRecipe
+        ? basket.filter(e => e.sessionId === sessionId && recipeNames.has(e.ingredient.replace(/\s+/g, '')))
+        : [];
     const header = useRef<HTMLElement>(null);
     const footer = useRef<HTMLElement>(null);
     const answer = useRef<HTMLElement>(null);
@@ -244,8 +255,11 @@ export default function ChatWindow() {
             const url = new URL(window.location.href);
             const ask = (url.searchParams.get('ask') || '').trim().slice(0, 80);
             if (!ask) return;
-            setInput(ask);
+            // 2026-12-03 질문 칩·직접 입력(send=1)은 고객이 고른 질문이라 바로 보낸다. 그 밖엔 입력창에만 채워 둔다
+            if (url.searchParams.get('send') === '1') void send({ message: ask });
+            else setInput(ask);
             url.searchParams.delete('ask');
+            url.searchParams.delete('send');
             window.history.replaceState(null, '', url.pathname + url.search + url.hash);
         } catch { /* 주소를 못 읽으면 그대로 */ }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -260,18 +274,21 @@ export default function ChatWindow() {
     }, [messages, detail, purchasing]);
 
     // 자연어 메시지 · 칩 · 조건 선택(answers) 모두 이 함수로 서버에 보낸다
-    async function send(payload: SendPayload, userText?: string) {
+    async function send(payload: SendPayload, userText?: string, retry = false) {
         if (locked.current) return;
         if (!payload.message?.trim() && !payload.chip && !payload.answers) return;
         locked.current = true;
         setBusy(true);
         setError('');
+        setFailed(null);
         // 첫 화면에서 보낸 질문은 손님이 볼 수 없는 지난 레시피에 이어 읽히지 않게 (2026-11-12 '4인분' → 지난 레시피 인분 답변)
         const fresh = messages.length === 0;
         const shown = userText ?? payload.message?.trim();
-        if (shown) setMessages(prev => [...prev, { id: newId(), role: 'user', text: shown }]);
+        if (shown && !retry) setMessages(prev => [...prev, { id: newId(), role: 'user', text: shown }]);
         // 2026-11-12: 레시피는 작성 + 다른 AI 검토로 30초를 넘길 수 있다 — 종류별 안내 문구와 기다리는 시간
-        const kind = busyKind(shown ?? payload.message ?? payload.chip);
+        // 2026-12-07: 레시피 확인 질문('딸기를 감싼 떡인가요?')에 답하면 서버가 레시피를 새로 만든다 — 쇼핑(30초)이 아니라 레시피만큼 기다린다
+        const kind = lastStage === 'recipe_ai_question' || lastStage === 'recipe_clarify'
+            ? 'recipe' : busyKind(shown ?? payload.message ?? payload.chip);
         setWaitKind(kind);
         const current = new AbortController();
         controller.current = current;
@@ -282,8 +299,10 @@ export default function ChatWindow() {
             setSessionId(response.session_id);
             setMessages(prev => [...prev, { id: newId(), role: 'assistant', blocks: response.blocks, stage: response.stage }]);
         } catch (e) {
-            if (current.signal.reason !== 'cancelled')
+            if (current.signal.reason !== 'cancelled') {
                 setError(current.signal.aborted ? TIMEOUT_MESSAGE[kind] : e instanceof Error ? e.message : '응답 오류');
+                setFailed({ payload, text: shown });
+            }
         } finally {
             clearTimeout(timeout);
             locked.current = false;
@@ -452,20 +471,23 @@ export default function ChatWindow() {
                                 )}
                             </section>
                         ))}
-                        {/* 2026-11-23: 다른 대화(예: 닭백숙)에서 담은 재료 상품은 이 대화(배추속댓국)에 펼치지 않는다 — 보관함 안내 한 줄만 */}
-                        {restBasket.length > 0 && (
-                            <p role="note" aria-label="담아 둔 부족한 재료" className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-xs text-ink2">
-                                앞서 담아 둔 부족한 재료: <b className="font-semibold text-ink">{restBasket.slice(0, 3).map(e => e.ingredient).join(', ')}{restBasket.length > 3 ? ` 외 ${restBasket.length - 3}개` : ''}</b>.{' '}
-                                <a href="/#/me" className="font-semibold text-ink underline underline-offset-2">내 보관함에서 보기</a>
-                            </p>
-                        )}
+                        {/* 2026-12-07 사용자: 지금 요리와 관계없는 보관함 재료(장어 통조림 등)는 대화에 한 줄도 보이지 않는다 — 내 보관함에서만 */}
                         <ShoppingPanel entries={thisBasket} busy={busy}
                             onDrop={name => setBasket(prev => prev.filter(e => e.ingredient !== name))}
                             onHave={name => void shop({ message: `${name} 충분해요` }, name, true)} />
                         <div role="status">{busy && <BusyStatus kind={waitKind} />}</div>
                     </div>
                 )}
-                {error && <div role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</div>}
+                {error && <div role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+                    {error}
+                    {failed && <>
+                        <p className="mt-1 text-xs text-red-600">앞서 말씀하신 조건은 그대로 있어요. 같은 질문을 다시 보낼게요.</p>
+                        <button type="button" disabled={busy} onClick={() => send(failed.payload, failed.text, true)}
+                            className="mt-2 rounded-full border border-red-300 bg-white px-3.5 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-100">
+                            다시 시도
+                        </button>
+                    </>}
+                </div>}
             </main>
 
             {/* 모바일: 입력창을 아래 탭 바 위에 둔다 (2026-11-17) */}
@@ -483,7 +505,7 @@ export default function ChatWindow() {
                     </div>
                 </form>
                 {/* 첫 화면은 위쪽 '광고 · 제휴 링크 안내' 상자가 있으므로 생략. 대화 중에는 상품 링크가 보이므로 남긴다 (2026-11-18) */}
-                {messages.length > 0 && <p className="mt-3 text-center text-[10px] text-stone-400">쿠팡 파트너스 활동의 일환으로 일정액의 수수료를 제공받습니다.{hasConnect && ' 네이버 쇼핑커넥트 링크로 구매하셔도 수수료를 제공받습니다.'} 수수료는 본 사이트 운영에 도움이 됩니다. 가격·배송·리뷰는 확인 시점에 따라 달라질 수 있어요.</p>}
+                {messages.length > 0 && <p className="mt-3 text-center text-[10px] text-stone-400">쿠팡 파트너스 활동의 일환으로 일정액의 수수료를 제공받습니다.{hasConnect && ' 네이버 쇼핑커넥트 링크로 구매하셔도 수수료를 제공받습니다.'} 수수료는 본 사이트 무료 운영에 쓰이며, 추천 순서에는 반영하지 않아요. 가격·배송·리뷰는 확인 시점에 따라 달라질 수 있어요.</p>}
             </footer>
 
             <MobileTabBar current="chat" />

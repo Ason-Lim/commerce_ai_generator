@@ -71,7 +71,7 @@ def apply(food: str, got: dict) -> tuple[dict, dict]:
     for i, v in enumerate(got.get("varieties") or []):
         f = find(food, v["name"], "특성")
         if f:
-            v = dict(v, note=f["statement"], verified=True)
+            v = dict(v, note=f.get("plain") or f["statement"], verified=True)   # 2026-12-03 화면엔 쉬운 말
             used[("variety", i)] = f
         kinds.append(v)
     if kinds:
@@ -79,6 +79,6 @@ def apply(food: str, got: dict) -> tuple[dict, dict]:
     if got.get("season"):
         f = find(food, "", "제철")
         if f:
-            out["season"] = f["statement"]
+            out["season"] = f.get("plain") or f["statement"]
             used[("season", 0)] = f
     return out, used

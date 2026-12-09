@@ -24,7 +24,8 @@ class PostError(ValueError):
 EDIT_FIELDS = {"title", "summary", "why", "price_note", "products", "recipe",
                "question", "answer", "criteria", "constraints", "checklist", "sections", "conclusion",
                "summary_lines", "data_change", "data_events", "data_reading", "data_unknown",
-               "post_type", "search_series", "search_onset", "template"}   # 11-20 프레임 0.4·템플릿 칸 · 11-21 보고서형 · 12-01 글 유형·검색량 흐름
+               "post_type", "search_series", "search_onset", "template",
+               "trend_angle", "purpose", "intro", "figures", "sources", "howto", "asks", "tags", "writer"}   # 12-03 구매 상황 유형 — refresh 스크립트가 다시 계산해 넣는다   # 11-20 프레임 0.4·템플릿 칸 · 11-21 보고서형 · 12-01 글 유형·검색량 흐름
 
 
 class TrendPosts:
@@ -61,11 +62,15 @@ class TrendPosts:
 
     def create_from_surge(self, report: dict, keyword: str, *, find_products: Callable[[str], dict] | None = None,
                           find_recipe: Callable[[str], dict] | None = None,
-                          template: str | None = None) -> tuple[Post, bool]:
-        """(글, 새로 만들었는지).  리포트에 없는 단어는 만들지 않는다."""
+                          template: str | None = None, write: Callable[[str], dict] | None = None,
+                          example: str | None = None) -> tuple[Post, bool]:
+        """(글, 새로 만들었는지).  리포트에 없는 단어는 만들지 않는다.
+        write = 사람 글로 쓰는 AI (writer.ask_from_env) — 주면 규칙 초안을 AI 가 다시 쓴다 (실패하면 규칙 초안 그대로)."""
         item = next((it for it in report.get("items") or [] if it.get("keyword") == keyword), None)
         if item is None:
             raise PostError("리포트에 없는 단어예요.", "not_in_report")
+        from app.services.trend_posts import keyword_events
+        item = keyword_events.with_events(item)                   # 2026-12-03 함께 확인한 원인 출처 (data/keyword_events.csv)
         same = self.recent_same_topic(keyword)
         if same is not None:
             return same, False
@@ -76,7 +81,38 @@ class TrendPosts:
                            sources=_used_sources(report), template=template, recent_types=self.recent_types())
         if self.store.get(post.id) is not None:                 # 같은 날짜·주제 id (내린 글) → 덮어쓰지 않음
             raise PostError(f"같은 주소의 글({post.id})이 이미 있어요. 그 글을 고쳐 다시 검토 요청해 주세요.", "exists")
+        if write is not None:                                    # 2026-12-07 사람 글로 (writer.py)
+            from app.services.trend_posts import writer
+            post = writer.write(post, write, self.store.all(), example=example)
         return self.store.save(post), True
+
+    def rewrite(self, post_id: str, write: Callable[[str], dict] | None, example: str | None = None) -> Post:
+        """2026-12-07 'AI로 사람 글 다시 쓰기' — 규칙 문장으로 되돌린 뒤 다시 쓴다. 실패하면 PostError."""
+        from app.services.trend_posts import writer
+
+        post = self.get(post_id)
+        if post.status not in EDITABLE:
+            raise PostError("초안·반려 글만 다시 쓸 수 있어요.", "not_editable")
+        if write is None:
+            raise PostError("글쓰기 AI 설정(ANTHROPIC_API_KEY)이 없어요.", "no_writer")
+        if post.intro and not post.writer:
+            raise PostError("사람·Claude 가 다듬은 글(도입 문단 있음)이라 AI 로 다시 쓰지 않아요.", "hand_written")
+        base = writer.revert(post)
+        new = writer.write(base, write, [p for p in self.store.all() if p.id != post_id], example=example)
+        if new is base:
+            raise PostError("AI 글이 검사(숫자·글 정책)를 통과하지 못했어요. 다시 눌러 보거나 규칙 글을 그대로 쓰세요.", "writer_failed")
+        return self.store.save(self._log(new.model_copy(update={"status": "draft"}), "rewrite", "AI 사람 글"))
+
+    def use_rules(self, post_id: str) -> Post:
+        """AI 글 → 규칙 글로 되돌리기."""
+        from app.services.trend_posts import writer
+
+        post = self.get(post_id)
+        if post.status not in EDITABLE:
+            raise PostError("초안·반려 글만 되돌릴 수 있어요.", "not_editable")
+        if not post.writer:
+            raise PostError("AI 가 쓴 글이 아니에요.", "not_ai")
+        return self.store.save(self._log(writer.revert(post).model_copy(update={"status": "draft"}), "rules", "규칙 글로"))
 
     def recent_types(self, n: int = 2) -> list[str]:
         """최근 게시한 보고서형 글의 유형 (게시 시각 최근 순) — 2026-12-01 같은 유형이 이어지지 않게."""
@@ -113,6 +149,15 @@ class TrendPosts:
         if post.status not in EDITABLE:
             raise PostError("초안·반려 글만 가격을 다시 확인할 수 있어요.", "not_editable")
         products = draft.products_from_result(find_products(post.topic), self.clock(), post.topic)
+        # 2026-12-03 함께 볼 재료는 그 재료 검색어로 다시 찾아 같은 묶음으로 붙인다
+        groups: dict[str, list] = {}
+        for p in post.products:
+            if p.pairing and not p.pairing.startswith(draft.ALT_KIND):   # 다른 종류는 위 검색에서 다시 나눈다
+                groups.setdefault(p.pairing, []).append(p)
+        for label, olds in groups.items():
+            q = olds[0].keyword or label
+            fresh = draft.products_from_result(find_products(q), self.clock(), q, limit=len(olds))
+            products += [x.model_copy(update={"pairing": label, "pairing_why": olds[0].pairing_why}) for x in fresh]
         return self.update(post_id, {"products": [p.model_dump(mode="json") for p in products]})
 
     # ── 상태 ──

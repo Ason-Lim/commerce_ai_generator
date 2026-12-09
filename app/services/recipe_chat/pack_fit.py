@@ -26,7 +26,7 @@ FORMS = {
 }
 _FORM_RX = {k: re.compile(v, re.I) for k, v in FORMS.items()}
 BULK_RE = re.compile(r"업소용|대용량|벌크|식자재|업장용|도매|대포장|박스\s*단위")
-_SIZE_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(kg|킬로그램|킬로|g|그램|ml|mL|ML|리터|L|l)(?![a-zA-Z])")
+_SIZE_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(kg|킬로그램|킬로|g|그램|ml|mL|ML|리터|L|l)(?![a-zA-Z])", re.I)   # 12-04 '1.6KG' 비교표 용량 미확인
 _COUNT_RE = re.compile(r"(?:[x×X*]\s*(\d{1,3})(?!\s*(?:g|kg|ml|l)))|(\d{1,3})\s*(?:개입|팩|봉|병|통|입|ea|EA)(?![가-힣])")
 _TO_BASE = {"kg": ("g", 1000), "킬로그램": ("g", 1000), "킬로": ("g", 1000), "g": ("g", 1), "그램": ("g", 1),
             "ml": ("mL", 1), "리터": ("mL", 1000), "l": ("mL", 1000)}
@@ -92,6 +92,10 @@ SPELLINGS = {"모짜렐라": "모차렐라", "모짜렐라치즈": "모차렐라
              "마시멜로우": "마시멜로", "머랭": "머랭", "꾸스꾸스": "쿠스쿠스", "퀴노와": "퀴노아", "올리브오일": "올리브유"}
 
 
+# 포장을 부르는 말이 판매처마다 다르다 — 레시피 '장어 통조림'에 '장어캔'·'장어 캔' 상품이 모두 빠졌다 (2026-12-04)
+_SAME_WORDS = {"통조림": ("통조림", "캔", "can", "CAN", "Can"), "캔": ("캔", "통조림", "can", "CAN", "Can")}
+
+
 def _spell(text: str) -> str:
     out = text or ""
     for a, b in SPELLINGS.items():
@@ -106,7 +110,7 @@ def same_ingredient(ingredient: str, title: str) -> tuple[bool, str | None]:
     flat_t = re.sub(r"\s+", "", _spell(title or ""))
     forms = set(FORMS) | {"페이스트", "스프레드"}
     words = [w for w in re.split(r"\s+", core) if len(w) >= 2 and w not in forms] or [re.sub(r"\s+", "", core)]
-    if not all(w in flat_t for w in words):
+    if not all(any(alt in flat_t for alt in _SAME_WORDS.get(w, (w,))) for w in words):
         return False, None
     if len(re.sub(r"\s+", "", core)) == 1:
         # one-letter names ('굴'): '생굴·깐굴·대굴·굴(…' yes, '굴비·굴소스' no (2026-11-06)
@@ -122,6 +126,9 @@ def same_ingredient(ingredient: str, title: str) -> tuple[bool, str | None]:
     return True, None
 
 
+_COUNT_UNITS = ("개", "알", "구", "과", "마리", "장", "쪽", "톨")
+
+
 def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
     """Cards re-ordered and labelled for one ingredient; and one line saying what was checked.
 
@@ -134,8 +141,10 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
         except InvalidOperation:
             want = None
     kept, other_forms, other_items = [], {}, 0
+    # 2026-12-07: '생딸기' 재료의 상품명은 보통 '딸기' — 과일 앞 '생'은 떼고 견준다 ('생크림'·'생강'은 그대로)
+    match_name = re.sub(r"^생\s*(?=(?:딸기|블루베리|체리|망고|키위|복숭아|귤|포도|샤인머스캣|청포도|라즈베리)$)", "", name)
     for card in cards:
-        same, form = same_ingredient(name, card.get("title") or "")
+        same, form = same_ingredient(match_name, card.get("title") or "")
         if not same:
             if form:
                 other_forms[form] = other_forms.get(form, 0) + 1
@@ -183,13 +192,17 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
     basis = f"{need['basis']} 기준 " if need.get("basis") else ""
     head = (f"**{name}** — {basis}필요량 **{need['display']}**. 포장 용량을 확인해 필요량을 채우는 가정용 소포장부터 보여 드려요."
             if want is not None else
+            # 2026-12-07 GPT 검토: '생딸기 8개' 처럼 개수로 적힌 필요량은 '없다'가 아니다 — 무게로 바꾸지 않고 개수 확인을 안내
+            f"**{name}** — 레시피에는 **{need['display']}**가 필요해요. 상품은 중량으로 표시돼 {need['display']}가 들어 있는지는 "
+            "알기 어려워요 — 상품 상세에서 과수·개수를 확인해 주세요."
+            if need.get("amount") and need.get("unit") in _COUNT_UNITS and need.get("display") else
             f"**{name}** — 레시피에 비교할 수 있는 필요량이 없어(예: 약간·컵), 포장 용량만 표시했어요.")
     fits = sum(1 for c in kept if c["fit"] == "fits")
     unknown = sum(1 for c in kept if c["fit"] == "unknown")
     notes = []
     if want is not None and not fits:
         notes.append("필요량에 맞는 가정용 포장은 찾지 못했어요")
-    if unknown:
+    if unknown and not (want is None and need.get("unit") in _COUNT_UNITS):   # 개수 필요량은 위 머리말이 이미 안내
         notes.append(f"용량이 제목에 없는 {unknown}개는 적합 여부를 판단하지 않았어요")
     if other_forms:
         forms = ", ".join(f"{f} {n}개" for f, n in other_forms.items())
@@ -213,13 +226,19 @@ def apply(blocks: list[dict], needs: dict | None) -> list[dict]:
     keys = list(needs)
     # the chat service adds exactly one block per search word, in order (a list, a 'not found' line or a warning)
     by_order = len(blocks) == len(keys)
+    heading = None
     for n, block in enumerate(blocks):
         if block.get("type") != "product_list" or not isinstance(block.get("data"), dict):
+            # 2026-12-09: 상품명 조건(must)이 있는 여러 재료는 칸 앞에 '**검색어**' 머리말이 붙는다 — 그 칸의 재료로 쓴다
+            m = re.fullmatch(r"\*\*(.+?)\*\*", str((block.get("data") or {}).get("md") or "").strip()) \
+                if block.get("type") == "text" else None
+            heading = m.group(1) if m and m.group(1) in needs else heading
             out.append(block)
             continue
         items = block["data"].get("items") or []
-        if by_order:
-            key = keys[n]
+        if by_order or heading:
+            key = keys[n] if by_order else heading
+            heading = None
             if needs[key].get("skip"):     # 2026-11-12: 필요량이 없는 검색어(손님이 말한 상품)는 그대로 — 다른 재료 머리말이 붙지 않게
                 out.append(block)
                 continue

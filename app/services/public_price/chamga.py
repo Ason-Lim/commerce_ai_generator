@@ -242,15 +242,117 @@ def compare(name: str, price: int, *, http=None, env=None, today: dt.date | None
             "why": "" if g["score"] >= 0.8 else "이름이 일부만 같아요 — 같은 상품인지 확인해 주세요"}  # fmt: skip
 
 
+# ── 신선식품 소매 시세 이력 (2026-12-03 사용자: 시세에서 KAMIS 소매·도매와 참가격을 함께) ─────────────
+# 참가격은 격주 금요일에 조사한다 (2025-11-07 · 11-21 · 12-05 … 2026-11-06 · 11-20 확인). 1년 = 조사 26번.
+SURVEY_STEP_DAYS = 14
+YEAR_SURVEYS = 26
+# 브랜드 없는 신선식품만 (참가격 분류 03010) — (검색어에 있으면 찾을 말, 참가격 상품명 앞부분)
+FRESH: list[tuple[str, str]] = [
+    ("양배추", "양배추"), ("배추", "배추("), ("무", "무("), ("갈치", "갈치("), ("고등어", "고등어("),
+    ("오징어", "오징어("), ("시금치", "시금치("), ("당근", "당근("), ("감자", "감자("), ("고구마", "고구마("),
+    ("양송이", "양송이버섯"), ("풋고추", "풋고추"), ("애호박", "애호박"), ("대파", "대파("), ("양파", "양파("),
+    ("마늘", "마늘("), ("느타리", "느타리버섯"), ("깻잎", "깻잎"), ("쪽파", "쪽파("), ("조기", "참조기("),
+    ("상추", "적상추("), ("오이", "오이("), ("삼겹살", "돼지고기 삼겹살"), ("목살", "돼지고기 목살"),
+    ("돼지고기", "돼지고기 삼겹살"), ("소고기", "쇠고기 등심"), ("쇠고기", "쇠고기 등심"), ("불고기", "쇠고기 불고기"),
+    ("새우", "흰다리새우"), ("대하", "대하("), ("부세", "부세("), ("현미", "현미("),
+]  # fmt: skip
+
+
+_DISH = r"(?:젓|장|즙|칩|깡|볶음|튀김|김치|말랭이|가루|국|탕|찜|전|스낵|만두|지)"
+
+
+def fresh_goods(keyword: str, gs: list[dict] | None = None) -> list[dict]:
+    """검색어에 맞는 참가격 신선식품 (냉동·생물은 검색어를 따른다). 없으면 []."""
+    kw = (keyword or "").replace(" ", "")
+
+    def ok(word: str) -> bool:
+        if word not in kw or re.search(re.escape(word) + _DISH, kw):  # 새우젓·감자칩·무말랭이는 원물이 아니다
+            return False
+        return len(word) > 1 or kw == word or (len(kw) <= 4 and kw.endswith(word))  # '무'는 '단무지'가 아니게
+
+    hit = next((pre for word, pre in FRESH if ok(word)), None)
+    if not hit:
+        return []
+    gs = goods() if gs is None else gs
+    cands = [g for g in gs if g["name"].startswith(hit)]
+    if "냉동" in kw:
+        cands = [g for g in cands if "냉동" in g["name"]] or cands
+    else:
+        cands = [g for g in cands if "냉동" not in g["name"]] or cands
+    return cands[:3]
+
+
+def cached_goods() -> list[dict]:
+    """받아 둔 상품 목록만 (인증키·네트워크 없이) — 채팅 답에서 쓴다."""
+    return _read("goods.json", 10 * 365 * 86400) or []
+
+
+def cached_days() -> list[str]:
+    """가격을 받아 둔 조사일 (YYYYMMDD, 오래된 순)."""
+    return sorted(p.stem[len("prices_"):] for p in cache_dir().glob("prices_*.json"))
+
+
+def survey_days(n: int, *, latest: str | None = None, http=None, env=None, today: dt.date | None = None) -> list[str]:
+    """최근 조사일부터 거꾸로 최대 n번 (최근 것이 먼저). 조사는 대개 격주 금요일이지만 명절·여름에 한 주씩 밀려서
+    (2026-01-30 · 06-12 · 08-07 처럼) 날짜를 계산하지 않고, 그동안의 금요일을 기준 상품으로 확인해 probe.json 에 적어 둔다.
+    지난 날짜의 결과는 바뀌지 않으니 한 번만 묻는다 (최근 2주 안의 '없음'만 다시 묻는다)."""
+    latest = latest or survey_day(http=http, env=env, today=today)
+    if not latest:
+        return []
+    d0 = dt.datetime.strptime(latest, "%Y%m%d").date()
+    probe = _read("probe.json", 10 * 365 * 86400) or {}
+    gs = goods(http=http, env=env)
+    ref = gs[0]["id"] if gs else None
+    today = today or dt.datetime.now(KST).date()
+    out, d = [latest], d0 - dt.timedelta(days=7)
+    oldest = d0 - dt.timedelta(days=SURVEY_STEP_DAYS * n + 14)
+    changed = False
+    while len(out) < n and d >= oldest and ref:
+        key = d.strftime("%Y%m%d")
+        if key not in probe or (not probe[key] and (today - d).days < 14):
+            probe[key] = bool(_get("getProductPriceInfoSvc", {"goodInspectDay": key, "goodId": ref, "numOfRows": 3},
+                                   http=http, env=env))  # fmt: skip
+            changed = True
+        if probe[key]:
+            out.append(key)
+        d -= dt.timedelta(days=7)
+    if changed:
+        _write("probe.json", probe)
+    return out
+
+
+def history(good_id: str, *, days: list[str] | None = None, fetch: bool = False, http=None, env=None) -> list[list]:
+    """[[YYYY-MM-DD, 업소 가격 중앙값, 업소 수], …] 오래된 순. fetch=False 면 받아 둔 조사일만 (API 를 부르지 않음)."""
+    out = []
+    for day in days if days is not None else cached_days():
+        name = f"prices_{day}.json"
+        book = _mem.get(name) or _read(name, 400 * 86400) or {}
+        ps = book.get(good_id)
+        if ps is None and fetch:
+            try:
+                ps = prices(good_id, day, http=http, env=env)
+            except ChamgaError:
+                ps = None
+        vals = [p["price"] for p in ps or [] if p["price"] > 0]
+        if vals:
+            out.append([f"{day[:4]}-{day[4:6]}-{day[6:]}", round(median(vals)), len(vals)])
+    return sorted(out)
+
+
 __all__ = [
     "ChamgaError",
     "amount",
+    "cached_days",
+    "cached_goods",
     "compare",
+    "fresh_goods",
     "goods",
+    "history",
     "match",
     "prices",
     "service_key",
     "stores",
     "survey_day",
+    "survey_days",
     "tokens",
 ]

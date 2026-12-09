@@ -336,14 +336,14 @@ export function MyShelf() {
             {basket.length ? (
               <div className="space-y-4">
                 <p className="text-xs leading-relaxed text-ink3">
-                  레시피에서 '부족해요'·'없어요'를 누른 재료예요. '목록에서 빼기'는 이 목록에서만, '가지고 있어요'는 레시피 대화에도 알려요.
+                  레시피에서 '구매해야 돼요'를 누른 재료예요. '목록에서 빼기'는 이 목록에서만, '가지고 있어요'는 레시피 대화에도 알려요.
                   도착일은 판매처에서 확인해 주세요.
                 </p>
                 {basket.map((e) => (
                   <div key={e.ingredient} className="rounded-2xl bg-stone-50 p-3">
                     <div className="mb-2 flex items-center gap-2">
                       <span className="text-sm font-bold">{e.ingredient}</span>
-                      <span className="tag bg-chip text-ink2">{e.mode === "absent" ? "없음" : "부족"}</span>
+                      <span className="tag bg-chip text-ink2">구매 필요</span>
                       <BasketControls name={e.ingredient} busy={busyName === e.ingredient}
                         onDrop={() => setBasket((prev) => prev.filter((x) => x.ingredient !== e.ingredient))}
                         onHave={e.sessionId ? () => void have(e.ingredient, e.sessionId) : undefined} />
@@ -352,7 +352,7 @@ export function MyShelf() {
                   </div>
                 ))}
               </div>
-            ) : <p className="py-3 text-sm text-ink3">레시피 대화에서 부족한 재료를 고르면 여기에 모여요.</p>}
+            ) : <p className="py-3 text-sm text-ink3">레시피 대화에서 구매할 재료를 고르면 여기에 모여요.</p>}
           </Section>
 
           <Section id="shelf-transfer" icon={ArrowLeftRight} title="다른 기기로 옮기기">

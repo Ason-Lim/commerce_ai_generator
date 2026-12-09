@@ -16,7 +16,7 @@ import re
 from urllib.parse import quote
 
 from app.services.trend_posts import frame, policy
-from app.services.trend_posts.model import KST, Post, PostProduct, parse_time
+from app.services.trend_posts.model import KST, VALID_IMAGE, Post, PostProduct, kind_products, main_products, parse_time
 
 CHECK_AT_MALL = "가격은 판매처에서 확인해 주세요"
 SITE = "AI 식품 추천"
@@ -40,12 +40,27 @@ h1{font-size:24px;line-height:1.35;margin:6px 0 8px}h2{font-size:18px;margin:28p
 .list .card{display:flex;gap:12px;align-items:flex-start}.list .lthumb{width:72px;height:72px;flex:0 0 72px;border-radius:10px;object-fit:cover;background:#eef0ea;border:1px solid #e3e5df}
 .list .ltext{min-width:0;flex:1}
 .sum{background:#fff;border:1px solid #e3e5df;border-radius:12px;padding:10px 14px 10px 32px;margin:10px 0}
+.intro{line-height:1.75;margin:10px 0}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.tags a{font-size:13px;color:#1f6f43;background:#eef5ee;border-radius:999px;padding:3px 10px;text-decoration:none}
+.ask{margin-top:28px;border:1px solid #e3e5df;border-radius:12px;padding:12px 14px;background:#fff}.ask h3{margin:0 0 8px}
+.askchips{display:flex;flex-wrap:wrap;gap:8px}.askchip{border:1px solid #cfd8cc;border-radius:999px;padding:6px 12px;font-size:14px;text-decoration:none;color:#1d211d;background:#f6f8f4}
+.hotcta{display:flex;align-items:center;gap:10px;margin-top:12px;padding:14px 16px;border-radius:12px;background:#fff4e5;
+ border:1px solid #f5c98a;color:#7a3e00;text-decoration:none}.hotcta b{flex:1;font-size:15.5px}.hotk{font-size:13px;font-weight:600}
+.hotcta .hotgo{font-size:20px;font-weight:700}.hotcta:hover{background:#ffe9cc}
+.askform{display:flex;gap:8px;margin-top:10px;align-items:flex-end}
+.askform textarea{flex:1;min-width:0;min-height:44px;max-height:160px;box-sizing:border-box;border:1px solid #d9dcd5;border-radius:12px;padding:11px 12px;font:inherit;line-height:1.4;resize:vertical;background:#fff}
+.askform .go{margin-top:0;height:44px;padding:0 16px;flex-shrink:0;display:inline-flex;align-items:center;border:0;cursor:pointer}
+.fig{margin:12px 0}.fig img{width:100%;max-width:640px;height:auto;border-radius:12px;display:block}
+.fig figcaption{font-size:12.5px;margin-top:4px}
 h3{font-size:15px;margin:16px 0 4px;color:#3b403a}.tbl{overflow-x:auto}
 table.pt{border-collapse:collapse;width:100%;font-size:14px;background:#fff}
 table.pt th,table.pt td{border-bottom:1px solid #e3e5df;padding:8px 6px;text-align:left;vertical-align:top}
-table.pt .tthumb{float:left;width:48px;height:48px;margin:0 8px 2px 0;border-radius:8px;object-fit:cover;border:1px solid #e3e5df}
+table.pt .tthumb{flex:0 0 48px;width:48px;height:48px;border-radius:8px;object-fit:cover;border:1px solid #e3e5df}
+table.pt .tc{display:flex;gap:10px;align-items:flex-start}table.pt .tx{min-width:0;flex:1;line-height:1.45}
 table.pt th{font-size:13px;color:#5d635c;font-weight:600}table.pt .go{margin-top:0;padding:5px 10px;font-size:13px;white-space:nowrap}
-table.pt td[data-k="배송 표시"],table.pt td.price,table.pt .unit{white-space:nowrap}
+table.pt td.price{min-width:110px}table.pt td.price .unit{white-space:nowrap}table.pt td[data-k="중량·수량"]{min-width:72px}
+table.pt td.t{min-width:200px}table.pt td[data-k="배송 표시"]{min-width:140px;max-width:230px}
+table.pt td[data-k="배송 표시"] .unit{display:block;white-space:normal;line-height:1.4;margin-top:2px}
 table.pt .pos{font-weight:400;color:#1f6f43;font-size:12.5px}
 .spark{margin:6px 0 10px}.spark svg{max-width:100%;height:auto;background:#f7f8f5;border-radius:8px}.spark figcaption{font-size:12.5px;color:#6b706a}
 details.notes{margin:18px 0;border-top:1px solid #e3e5df;padding-top:8px}details.notes summary{cursor:pointer;color:#5d635c;font-weight:600}
@@ -79,6 +94,15 @@ def _kst(v, with_time: bool = False) -> str:
         return ""
     t = t.astimezone(KST)
     return f"{t.year}년 {t.month}월 {t.day}일" + (f" {t.hour}시" if with_time else "")
+
+
+def _md_hm(v) -> str | None:
+    """'12/3 17시' — 배송비 확인 시각 (표 칸용)."""
+    t = parse_time(v)
+    if t is None:
+        return None
+    t = t.astimezone(KST)
+    return f"{t.month}/{t.day} {t.hour}시"
 
 
 def price_line(p: PostProduct, now: datetime | None = None) -> str:
@@ -153,6 +177,8 @@ def article_ld(post: Post) -> dict:
         ld["datePublished"] = post.approved_at
     if post.updated_at:
         ld["dateModified"] = post.updated_at
+    if post.tags:
+        ld["keywords"] = ", ".join(post.tags)
     return ld
 
 
@@ -202,6 +228,8 @@ def cover(post: Post) -> dict | None:
     from app.services.cs import blocked as cs_blocked
 
     for n, p in enumerate(post.products, start=1):
+        if p.pairing:      # 2026-12-08: 대표 사진은 본 상품만 (다른 종류·함께 볼 재료 사진으로 대신하지 않음)
+            continue
         if p.image_url and policy.coupang_image(p.image_url) and not cs_blocked.is_blocked({"url": p.url}):
             return {"src": p.image_url, "kind": "product",
                     "caption": f"쿠팡 상품 사진 · 아래 상품 목록 {n}번 (판매처 이미지)"}
@@ -217,10 +245,12 @@ def post_page(post: Post, now: datetime | None = None) -> str:
         parts.append(f'<p class=ad role=note>{e(post.disclosure)}</p>')
     parts.append(f"<h1>{e(post.title)}</h1>")
     parts.append(f'<p class=meta>게시 {e(_kst(post.approved_at))}'
-                 + (f" · 데이터 기준 {e(_kst(post.data_until))}까지" if post.data_until else "")
+                 + (f" · 데이터 {e(_kst(post.data_until))} 기준" if post.data_until else "")   # 12-03 '…까지'가 어색하다는 의견
                  # 2026-11-26 AI 기본법 — 긴 문구 대신 고지 화면 링크(운영정책처럼)
                  + ' · <a href="/#/ai-notice">AI 기본법에 따른 고지</a></p>')
-    hero = cover(post)
+    if post.tags:                                # 2026-12-04 해시태그 — 누르면 같은 태그 글 목록
+        parts.append(tags_html(post.tags))
+    hero = None if post.figures else cover(post)   # 2026-12-03 본문 사진이 있는 글은 상품 사진을 맨 위에 두지 않는다
     if hero:
         ref = " referrerpolicy=no-referrer" if hero["kind"] == "product" else ""
         parts.append(f'<figure class=hero><img src="{e(hero["src"])}" alt="{e(post.topic)} 관련 그림" loading=lazy{ref}>'
@@ -281,7 +311,7 @@ def post_page(post: Post, now: datetime | None = None) -> str:
                 parts.append(f'<div class="card pcard"><div class=info><div class=muted>{n}번 상품은 {e(cs_blocked.HIDDEN_NOTE)}'
                              '</div></div></div>')
                 continue
-            badge = " · 로켓배송" if p.rocket else ""
+            badge = " · " + frame.delivery_label(p.title, p.rocket)[0] if frame.delivery_kind(p.title, p.rocket) else ""
             img = (f'<img class=thumb src="{e(p.image_url)}" alt="" loading=lazy referrerpolicy=no-referrer '
                    f'width=84 height=84>' if p.image_url and policy.coupang_image(p.image_url) else "")
             facts = ("<ul class=muted style=\"margin:4px 0\">" + "".join(f"<li>{e(f)}</li>" for f in p.facts) + "</ul>"
@@ -295,14 +325,9 @@ def post_page(post: Post, now: datetime | None = None) -> str:
     if post.products and not hold:
         parts.append(f"<h2>가격 참고</h2><p class=muted>{e(post.price_note)}</p>")
     if post.sources:
-        items = "".join(
-            f'<li><a href="{e(s.url)}" rel="nofollow noopener" target=_blank>{e(s.label)}</a></li>' if s.url
-            else f"<li>{e(s.label)}</li>" for s in post.sources)
-        parts.append(f"<h2>확인한 곳</h2><ul class=muted>{items}</ul>")
+        parts.append(f"<h2>확인한 곳</h2>{sources_html(post)}")
     parts.append(feedback_block(post))
-    ask = f"요즘 {post.topic} 왜 유행해?"
-    parts.append(f'<p style="margin-top:28px"><a class=go href="/?ask={quote(ask)}">이 주제 더 물어보기</a> '
-                 f'<a class=go style="background:#fff;color:#1d211d;border:1px solid #d9dcd5" href="/#/hot">지금 뜨는 식품 전체 보기</a></p>')
+    parts.append(ask_block(post))
     parts.append("</article>")
     return _page(post.title, "".join(parts), post.summary,
                  head=_canonical(post_url(post)) + _ld_script(article_ld(post)))
@@ -359,6 +384,68 @@ def _event_li(line: str) -> str:
     return f'<li>{escape(text)} (<a href="{escape(m.group(1))}" rel="nofollow noopener" target=_blank>출처</a>)</li>'
 
 
+_MDLINK = re.compile(r"\[([^\]\n]{1,60})\]\((https://[^\s()<>\"']{1,300})\)")
+
+
+def linkify(text: str) -> str:
+    """2026-12-03 도입·만드는 법 문장의 '[레이디경향 보도](https://…)' 만 링크로 (https 만, 나머지는 그대로 escape)."""
+    out, last = [], 0
+    for m in _MDLINK.finditer(text or ""):
+        out.append(escape(text[last:m.start()]))
+        out.append(f'<a href="{escape(m.group(2))}" rel="nofollow noopener" target=_blank>{escape(m.group(1))}</a>')
+        last = m.end()
+    out.append(escape((text or "")[last:]))
+    return "".join(out)
+
+
+# 2026-12-03 사용자: 검색·순위·블로그·유튜브 자료 목록은 우리 핵심 데이터라 하나하나 밝히지 않는다 — 한 줄로 묶고,
+# 글 내용의 근거가 된 외부 자료(위키백과·보도 등)와 검색량 그래프 출처(네이버 데이터랩)만 남긴다.
+_DATA_LABELS = ("네이버 데이터랩", "네이버 식품 검색어 순위", "네이버 블로그 검색", "유튜브 영상", "구글 트렌드", "네이버 쇼핑")
+DATA_LINE = "네이버 데이터랩"   # 12-03 사용자: 분석 방식은 밝히지 않고 이름만
+
+
+def sources_html(post: Post) -> str:
+    refs = [x for x in post.sources if not x.label.startswith(_DATA_LABELS)]
+    lis = [f"<li>{escape(DATA_LINE)}</li>"] if len(refs) < len(post.sources) else []   # 12-03 사용자: 링크 없이 이름만
+    for x in refs:
+        lis.append(f'<li><a href="{escape(x.url)}" rel="nofollow noopener" target=_blank>{escape(x.label)}</a></li>'
+                   if x.url and x.url.startswith(("https://", "http://")) else f"<li>{escape(x.label)}</li>")
+    return "<ul class=muted>" + "".join(lis) + "</ul>" if lis else ""
+
+
+def default_asks(topic: str) -> list[str]:
+    return [f"요즘 {topic} 왜 유행해?", f"{topic} 어떻게 먹으면 맛있어?", f"{topic} 고를 때 뭘 봐야 해?"]
+
+
+def ask_block(post: Post) -> str:
+    """2026-12-03 '이 주제 더 물어보기' — 질문 칩(누르면 대화 화면에서 바로 물어봄) + 직접 묻기 칸."""
+    e = escape
+    asks = [a for a in (post.asks or default_asks(post.topic)) if a.strip()][:4]
+    chips = "".join(f'<a class=askchip href="/?ask={quote(a[:80])}&amp;send=1">{e(a)}</a>' for a in asks)
+    return ('<section class=ask><h3>이 주제 더 물어보기</h3>'
+            f'<div class=askchips>{chips}</div>'
+            '<form class=askform method=get action="/"><input type=hidden name=send value=1>'
+            f'<textarea name=ask rows=1 maxlength=80 required aria-label="AI 식품 추천에 물어볼 질문" '
+            f'placeholder="{e(post.topic)}에 대해 궁금한 것을 적어 주세요"></textarea>'
+            '<button class=go type=submit>물어보기</button></form>'
+            '</section><a class=hotcta href="/#/hot"><span class=hotk>🔥 지금 뜨는 식품</span>'
+            '<b>오늘 검색이 늘어난 식품 전체 보기</b><span class=hotgo aria-hidden=true>→</span></a>')
+
+
+def figure_html(f) -> str:
+    """본문 사진 — 저작자·라이선스·원본 링크를 사진 바로 아래에 (CC BY·BY-SA 표시 조건)."""
+    e = escape
+    if not VALID_IMAGE.match(f.file or ""):
+        return ""
+    lic = (f'<a href="{e(f.license_url)}" rel="license noopener nofollow" target=_blank>{e(f.license)}</a>'
+           if f.license_url.startswith("https://") else e(f.license))
+    src = (f' · <a href="{e(f.source_url)}" rel="noopener nofollow" target=_blank>원본</a>'
+           if f.source_url.startswith("https://") else "")
+    cap = (e(f.caption) + " · ") if f.caption else ""
+    return (f'<figure class=fig><img src="{e(image_url(f.file))}" alt="{e(f.alt)}" loading=lazy>'
+            f"<figcaption class=muted>{cap}사진: {e(f.author)} ({lic}){src}</figcaption></figure>")
+
+
 def product_notes(products: list[PostProduct], now: datetime | None = None) -> list[list[str]]:
     """2026-12-01 상품마다 '이 상품은' — 계산되는 사실만, 평가어 없음([가성비 1위] 같은 말 쓰지 않음).
     100g당 가장 낮음(살아 있는 가격 2개 이상일 때) · 가장 작은/큰 구성(총중량 2개 이상 다를 때) · N개 묶음."""
@@ -389,7 +476,8 @@ def _template_sections(post: Post) -> list[tuple[str, list[str]]]:
     from app.services.trend_posts import templates
     try:
         return [(h, ls) for h, ls in templates.sections(post.template, post.topic, post.topic_kind or "general",
-                                                        [{"title": p.title, "rocket": p.rocket} for p in post.products],
+                                                        [{"title": p.title, "rocket": p.rocket}
+                                                         for p in kind_products(post.products)],
                                                         post.recipe, "site") if ls]
     except Exception:  # noqa: BLE001 — 절을 못 만들면 본문은 그대로
         return []
@@ -398,10 +486,37 @@ def _template_sections(post: Post) -> list[tuple[str, list[str]]]:
 # 2026-12-01 글 유형별 본문 순서 (claude/trend_post_types_design_2026-12-01.md 4단계). 번호(①②③…)는 나온 순서대로.
 _ORDER = {
     "compare": ("sections", "products", "criteria", "data", "recipe"),     # 비교표·차이가 먼저, 변화는 뒤에 짧게
-    "choose": ("criteria", "products", "data", "recipe"),                  # 선택지 구분 → 상품 → 변화
+    "choose": ("brief", "criteria", "products", "data", "recipe"),         # 2026-12-08: 핵심 변화 → 선택지 구분 → 상품 → 데이터(접힘)
     "scope": ("data", "products", "criteria", "recipe"),                   # 확인된 것/안 된 것이 중심 — 짧게
+    # 2026-12-03 구매 상황 유형 — 구매 질문에 답하는 절이 먼저, 트렌드(변화)는 뒤에 짧게
+    "size": ("purpose", "products", "criteria", "data", "recipe"),
+    "gift": ("purpose", "products", "criteria", "data", "recipe"),
+    "scene": ("purpose", "recipe", "products", "criteria", "data"),
 }
-_DEFAULT_ORDER = ("data", "criteria", "products", "recipe")
+# 2026-12-08 사용자 결정(기본 순서): 어떤 음식인가(도입) → 무엇이 달라졌나(핵심 1~2줄) → 어떻게 고르나 → 살 만한 후보,
+#   자세한 데이터는 뒤에 접어 둔다. 신호 대조형·확인 범위형은 데이터가 글의 중심이라 데이터부터(펼친 채).
+_DEFAULT_ORDER = ("brief", "criteria", "products", "data", "recipe")
+_ORDER["contrast"] = ("data", "criteria", "products", "recipe")
+# 2026-12-03 관심 변화형인데 제목이 '고르는 법'(글 틀 01·03·05·14·26·32 제목: "처음 고를 때 정할 세 가지" 등)이면
+# 제목이 약속한 기준을 먼저 — 데이터(변화)는 요약 3줄로 이미 나왔으니 뒤에 (파라타 12-03 글: 제목은 기준, 본문은 데이터부터)
+_CHOOSE_TITLE_TEMPLATES = {"01", "03", "05", "14", "26", "32"}
+_CRITERIA_FIRST = ("brief", "criteria", "products", "data", "recipe")
+# 기준 목록 끝의 상품명 사실 줄(report.look_for) — 기준이 아니라 번호를 매기지 않는다 ('세 가지'인데 4번까지 보였음)
+_FACT_PREFIX = ("이번에 확인한 상품", "이번 상품의 상품명에 적힌 것", "이번에 찾은 상품", "상품명에 적힌 양")   # 12-07 문구 추가
+
+
+# 2026-12-03 도입 문단이 있는 글(사람·Claude 가 다듬은 글): 이 음식 소개 → 고를 기준(상품별 답) → 고르는 법 → 상품 → 변화
+_GUIDE_ORDER = ("brief", "howto", "criteria", "purpose", "products", "data", "recipe")
+
+
+def body_order(post: Post) -> tuple[str, ...]:
+    if post.intro:
+        return _GUIDE_ORDER
+    if post.post_type in _ORDER:
+        return _ORDER[post.post_type]
+    if post.post_type == "change" and post.template in _CHOOSE_TITLE_TEMPLATES:
+        return _CRITERIA_FIRST
+    return _DEFAULT_ORDER
 _NUMS = "①②③④⑤⑥"
 
 
@@ -450,14 +565,41 @@ def _report_body(post: Post, now: datetime) -> list[str]:
     hold = post.conclusion == "hold"
     out = []
     num = iter(_NUMS)
-    if post.summary_lines:
+    for para in post.intro:                       # 2026-12-03 도입 문단 · 본문 사진 (요약보다 먼저)
+        out.append(f"<p class=intro>{linkify(para)}</p>")
+    for f in post.figures:
+        out.append(figure_html(f))
+    # 2026-12-07 AI 사람 글: 규칙의 숫자 요약은 맨 위에 두지 않고, AI 가 쓴 안내 줄(lead — 파라타 본보기처럼)만 보여 준다
+    ai_plain = bool(post.writer) and not post.writer.get("lead")
+    summary_shown = bool(post.summary_lines and not ai_plain)
+    if summary_shown:
         out.append(_ul(post.summary_lines, cls="sum"))
-    elif post.summary:
+    elif post.summary and not post.writer:
         out.append(f"<p>{e(post.summary)}</p>")
     body_unknown, note_unknown = _unknown_split(post) if not hold else (list(post.data_unknown), [])
 
+    order = body_order(post) if not hold else ()
+    folded = "brief" in order and bool(post.data_change)
+
+    def brief() -> None:
+        """2026-12-08 '무엇이 달라졌나' — 핵심 변화 1~2줄만 (자세한 숫자·추이·해석은 아래 접힌 데이터 절)."""
+        if not post.data_change or summary_shown:   # 맨 위 요약 줄이 이미 변화를 말했으면 되풀이하지 않는다
+            return
+        lines = list(post.data_change[:2])
+        if post.data_events:
+            lines.append(re.sub(r"\s*\(출처: [^)]*\)\s*$", "", post.data_events[0]) + " (출처는 아래 데이터 절)")
+        out.append(f"<h2>{next(num)} 무엇이 달라졌나</h2>" + _ul(lines))
+
     def data() -> None:
+        if folded:
+            out.append(f"<details class=data><summary><b>{next(num)} 데이터로 본 변화 — 검색 추이와 기준 펼치기</b></summary>")
+            _data_body()
+            out.append("</details>")
+            return
         out.append(f"<h2>{next(num)} 데이터로 본 변화</h2>")
+        _data_body()
+
+    def _data_body() -> None:
         if post.data_change:
             out.append(f"<h3>{report.HEADS['change']}</h3>" + _ul(post.data_change))
             if post.search_series:
@@ -474,9 +616,11 @@ def _report_body(post: Post, now: datetime) -> list[str]:
 
     def criteria() -> None:
         if post.criteria:
+            rules = [c for c in post.criteria if not c.startswith(_FACT_PREFIX)]
+            facts = [c for c in post.criteria if c.startswith(_FACT_PREFIX)]
             out.append(f"<h2>{next(num)} " + ("필요해지면 볼 기준" if hold else "이번에 볼 기준") + "</h2>"
-                       + _ul(post.criteria, "ol"))
-        if not hold and post.post_type != "compare":   # 글 틀 절 (양 정하기·받는 날…) — 비교형은 맨 앞에 따로
+                       + (_ul(rules, "ol") if rules else "") + "".join(f"<p class=muted>{e(f)}</p>" for f in facts))
+        if not hold and post.post_type != "compare" and not post.intro:   # 글 틀 절 — 비교형은 맨 앞, 다듬은 글은 재료 앞
             sections()
 
     def sections() -> None:
@@ -490,34 +634,100 @@ def _report_body(post: Post, now: datetime) -> list[str]:
             for h, ls in secs:
                 out.append(f"<h3>{e(h)}</h3>" + _ul(ls))
 
+    def howto() -> None:     # 2026-12-03 만드는 법 (단계 번호)
+        if post.howto and post.howto.items:
+            prep = [x for x in post.howto.items if x.startswith("준비할 것")]      # 재료 줄은 번호 없이 위에
+            steps = [x for x in post.howto.items if not x.startswith("준비할 것")]
+            out.append(f"<h2 id=howto>{next(num)} {e(post.howto.heading)}</h2>"
+                       + "".join(f"<p class=prep>{linkify(x)}</p>" for x in prep)
+                       + "<ol>" + "".join(f"<li>{linkify(x)}</li>" for x in steps) + "</ol>")
+
+    def purpose() -> None:   # 2026-12-03 구매 상황 유형의 머리 절 (purchase.py — 상품명·가격·출처 레시피로 확인되는 것만)
+        if post.purpose and post.purpose.items:
+            out.append(f"<h2>{next(num)} {e(post.purpose.heading)}</h2>" + _ul(post.purpose.items))
+
+    THEAD = ("<div class=tbl><table class=pt><thead><tr><th>#</th><th>상품</th>"
+             "<th>중량·수량</th><th>배송 표시</th><th>가격(확인 시각)</th><th></th></tr></thead><tbody>")
+
     def products() -> None:
-        if not post.products:
+        mains = main_products(post.products)
+        if not mains:
             return
-        out.append(f"<h2>{next(num)} 상품</h2><div class=tbl><table class=pt><thead><tr><th>#</th><th>상품</th>"
-                   "<th>중량·수량</th><th>배송 표시</th><th>가격(확인 시각)</th><th></th></tr></thead><tbody>")
+        out.append(f"<h2 id=products>{next(num)} 상품</h2>" + THEAD)
         unit_any = False
-        notes = product_notes(post.products, now)
-        for n, p in enumerate(post.products, start=1):
+        notes = product_notes(mains, now)
+        for n, p in enumerate(post.products, start=1):   # 번호 = /go/{n} (전체 목록 기준)
+            if p.pairing:
+                continue
             amount = frame.amount_label(p.title)   # 2026-12-01: 낱개×수량 근거 · 모호하면 확인 안내 · 부속품 따로
             unit = per_100g_of(p, now)             # 2026-11-21 report v1.1: 100g당 값 (가격이 살아 있고 계산될 때만)
             unit_any = unit_any or bool(unit)
-            ship = f"{e(p.platform)} · 로켓배송" if p.rocket else e(p.platform)
+            kind, fee = frame.delivery_label(p.title, p.rocket, p.free_shipping, p.shipping_krw,
+                                             _md_hm(p.price_checked_at))     # 2026-12-03 배송 종류 · 배송비 안내
+            ship = f"{e(p.platform)} · {e(kind)}<br><small class=unit>{e(fee)}</small>"
             img = (f'<img class=tthumb src="{e(p.image_url)}" alt="" loading=lazy referrerpolicy=no-referrer '
                    f'width=48 height=48>' if p.image_url and policy.coupang_image(p.image_url) else "")
-            pos = (f"<br><small class=pos>이 상품은: {e(' · '.join(notes[n - 1]))}</small>" if notes[n - 1] else "")
-            out.append(f"<tr><td class=n>{n}</td><td class=t>{img}{e(p.title)}{pos}</td>"
+            note = notes[mains.index(p)]
+            pos = (f"<br><small class=pos>이 상품은: {e(' · '.join(note))}</small>" if note else "")
+            out.append(f"<tr><td class=n>{n}</td><td class=t><div class=tc>{img}<div class=tx>{e(p.title)}{pos}</div></div></td>"
                        f"<td data-k=\"중량·수량\">{e(amount)}</td><td data-k=\"배송 표시\">{ship}</td>"
                        f"<td class=price data-k=\"가격\">{e(price_short(p, now))}"
                        + (f"<br><small class=unit>{e(unit)}</small>" if unit else "") + "</td>"
                        f'<td class=g><a class=go href="{post_url(post)}/go/{n}" rel="sponsored nofollow noopener" '
                        f"target=_blank>판매처에서 보기</a></td></tr>")
         out.append("</tbody></table></div><p class=muted>중량·수량은 상품명 표기, 배송은 확인한 시점의 검색 결과 표시 기준이에요."
+                   " 로켓배송·판매자로켓은 와우 회원이면 무료, 비회원은 실결제 금액이 기준을 넘어야 무료예요."
                    + (" 100g당 값은 상품명에 적힌 중량(낱개 중량 × 수량)으로 계산했고, 총중량이 분명하지 않은 상품은 계산하지 않았어요."
                       if unit_any else "") + "</p>")
+        pairings()
         if post.checklist:
             out.append(f"<p><b>결제 전 확인</b> — {e(post.checklist)}</p>")
         if post.constraints:
             out.append("<h3>구매 전에 알아 둘 것</h3>" + _ul(post.constraints))
+
+    def pairings() -> None:   # 2026-12-03 함께 볼 재료 — 묶음마다 이유 한 줄 + 작은 표 (번호는 전체 목록 기준)
+        labels: list[str] = []
+        for p in post.products:
+            if p.pairing and p.pairing not in labels:
+                labels.append(p.pairing)
+        if post.intro and not hold:   # 2026-12-03 다듬은 글: 직접 만들기 안내 절(예: 밀가루 고르기)을 재료 묶음 바로 위에
+            sections()
+        if not labels:
+            return
+        from app.services.trend_posts.draft import ALT_KIND
+
+        alt = [x for x in labels if x.startswith(ALT_KIND)]
+        labels = [x for x in labels if not x.startswith(ALT_KIND)]
+        if labels:
+            out.append("<h3>직접 만들거나 곁들일 때 — 함께 볼 재료</h3>")
+        group(labels)
+        if alt:   # 2026-12-08 GPT 검토(머랭롤): 다른 종류는 접어서 — 그 종류를 찾는 분만 펼쳐 본다
+            n_alt = sum(1 for p in post.products if (p.pairing or "").startswith(ALT_KIND))
+            names = "·".join(x.split("—", 1)[-1].strip() for x in alt)
+            out.append(f"<details class=alt><summary><b>함께 검색된 다른 종류 — {e(names)} {n_alt}개 보기</b></summary>")
+            group(alt)
+            out.append("</details>")
+
+    def group(labels: list[str]) -> None:
+        for label in labels:
+            grp = [(n, p) for n, p in enumerate(post.products, start=1) if p.pairing == label]
+            why = grp[0][1].pairing_why
+            from app.services.trend_posts.keyword_links import pair_id
+
+            out.append(f"<p id={pair_id(label)}><b>{e(label)}</b>" + (f" — {e(why)}" if why else "") + "</p>" + THEAD)
+            for n, p in grp:
+                kind, fee = frame.delivery_label(p.title, p.rocket, p.free_shipping, p.shipping_krw, _md_hm(p.price_checked_at))
+                unit = per_100g_of(p, now)
+                img = (f'<img class=tthumb src="{e(p.image_url)}" alt="" loading=lazy referrerpolicy=no-referrer '
+                       f'width=48 height=48>' if p.image_url and policy.coupang_image(p.image_url) else "")
+                out.append(f"<tr><td class=n>{n}</td><td class=t><div class=tc>{img}<div class=tx>{e(p.title)}</div></div></td>"
+                           f"<td data-k=\"중량·수량\">{e(frame.amount_label(p.title))}</td>"
+                           f"<td data-k=\"배송 표시\">{e(p.platform)} · {e(kind)}<br><small class=unit>{e(fee)}</small></td>"
+                           f"<td class=price data-k=\"가격\">{e(price_short(p, now))}"
+                           + (f"<br><small class=unit>{e(unit)}</small>" if unit else "") + "</td>"
+                           f'<td class=g><a class=go href="{post_url(post)}/go/{n}" rel="sponsored nofollow noopener" '
+                           f"target=_blank>판매처에서 보기</a></td></tr>")
+            out.append("</tbody></table></div>")
 
     def recipe() -> None:
         if not post.recipe:
@@ -544,8 +754,9 @@ def _report_body(post: Post, now: datetime) -> list[str]:
         out.append(f"<p>{e(templates.HOLD_LINE['site'])}</p>")
         recipe()
     else:
-        blocks = {"data": data, "criteria": criteria, "products": products, "recipe": recipe, "sections": compare_head}
-        for name in _ORDER.get(post.post_type or "", _DEFAULT_ORDER):
+        blocks = {"data": data, "criteria": criteria, "products": products, "recipe": recipe, "sections": compare_head,
+                  "purpose": purpose, "howto": howto, "brief": brief}
+        for name in body_order(post):
             blocks[name]()
     # 공통 안내 — 접어 둠(사용자 결정 2026-12-01). 광고·AI 기본법 고지는 post_page 맨 위 그대로.
     out.append("<details class=notes><summary>데이터 기준 및 안내</summary>")
@@ -557,29 +768,35 @@ def _report_body(post: Post, now: datetime) -> list[str]:
         out.append(f"<p class=muted>{e(frame.experience_line(post.topic, 'site', hold or not post.products))}</p>")
     out.append("<h3>확인한 곳</h3>")
     if post.sources:
-        out.append("<ul class=muted>" + "".join(
-            f'<li><a href="{e(s.url)}" rel="nofollow noopener" target=_blank>{e(s.label)}</a></li>' if s.url
-            else f"<li>{e(s.label)}</li>" for s in post.sources) + "</ul>")
+        out.append(sources_html(post))
     out.append("</details>")
     out.append(feedback_block(post))
-    ask = f"요즘 {post.topic} 왜 유행해?"
-    out.append(f'<p style="margin-top:28px"><a class=go href="/?ask={quote(ask)}">이 주제 더 물어보기</a> '
-               f'<a class=go style="background:#fff;color:#1d211d;border:1px solid #d9dcd5" href="/#/hot">지금 뜨는 식품 전체 보기</a></p>')
+    out.append(ask_block(post))
     return out
 
 
-def index_page(posts: list[Post]) -> str:
+def tags_html(tags: list[str]) -> str:
+    return ("<p class=tags>" + "".join(f'<a href="/trends?tag={quote(t)}">#{escape(t)}</a>' for t in tags) + "</p>")
+
+
+def index_page(posts: list[Post], tag: str | None = None) -> str:
     e = escape
-    body = ['<h1>트렌드 글</h1>'
-            '<p class=meta>검색이 갑자기 늘어난 식품을 데이터로 살펴본 글이에요. 운영자가 확인한 글만 올려요.</p>']
+    if tag:                                       # 2026-12-04 태그별 글 목록
+        posts = [p for p in posts if tag in p.tags]
+        body = [f"<h1>#{e(tag)}</h1><p class=meta>'{e(tag)}' 태그가 달린 트렌드 글이에요. "
+                '<a href="/trends">전체 글 보기</a></p>']
+    else:
+        body = ['<h1>트렌드 글</h1>'
+                '<p class=meta>검색이 갑자기 늘어난 식품을 데이터로 살펴본 글이에요. 운영자가 확인한 글만 올려요.</p>']
     if not posts:
-        body.append("<p>아직 게시된 글이 없어요.</p>")
+        body.append("<p>이 태그가 달린 글이 아직 없어요.</p>" if tag else "<p>아직 게시된 글이 없어요.</p>")
     body.append("<div class=list>")
     for p in posts:
         hero = cover(p)
         thumb = (f'<img class=lthumb src="{e(hero["src"])}" alt="" loading=lazy'
                  + (" referrerpolicy=no-referrer" if hero["kind"] == "product" else "") + ">") if hero else ""
         body.append(f'<div class=card>{thumb}<div class=ltext><a class=t href="{post_url(p)}">{e(p.title)}</a>'
-                    f'<div class=meta>{e(_kst(p.approved_at))}</div><div>{e(p.summary)}</div></div></div>')
+                    f'<div class=meta>{e(_kst(p.approved_at))}</div><div>{e(p.summary)}</div>'
+                    + (tags_html(p.tags[:4]) if p.tags else "") + '</div></div>')
     body.append("</div>")
     return _page("트렌드 글", "".join(body), "검색이 갑자기 늘어난 식품 트렌드 글", head=_canonical("/trends"))

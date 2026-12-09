@@ -10,6 +10,25 @@
 .back{display:inline-block;margin-bottom:6px;color:var(--acc);text-decoration:none;font-size:13.5px}
 .dates{font-size:12.5px;color:var(--ink3);margin:4px 0 0}
 .chips a{text-decoration:none}
+.cform{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:10px;display:grid;gap:10px}
+.cform h3{margin:0;font-size:14px}
+.cform label{display:grid;gap:4px;font-size:12.5px;font-weight:650;color:var(--ink2);min-width:0}
+.cform label small{font-weight:400;color:var(--ink3)}
+.cform input,.cform select{height:38px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font:inherit;background:#fff;width:100%}
+.crow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px;align-items:end}  /* 12-03 작은 안내가 두 줄인 칸이 있어도 입력칸 아랫줄을 맞춘다 */
+.crow .wide{grid-column:span 2}
+.cbtns{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.clist{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.clist li{border:1px solid var(--line);border-radius:10px;padding:9px 12px;display:grid;gap:4px}
+.clist .meta{font-size:12px;color:var(--ink3)}
+.clist .acts{display:flex;gap:6px}
+@media (max-width:900px){.crow{grid-template-columns:1fr}.crow .wide{grid-column:auto}}
+#ov svg.chart{cursor:crosshair}
+.zoombox{border:1px solid #e4e8ee;border-radius:12px;padding:4px 14px 10px;margin-top:10px;background:#fcfdfe}
+#zoom svg [data-zday]{cursor:pointer}
+#zoom svg [data-zday]:hover{fill:rgba(29,95,168,.06)}
+.adsig{border:1px solid #f0d58a;background:#fffaeb;border-radius:12px;padding:10px 14px;margin:0 0 12px}
+.adsig p{margin:6px 0}
 </style>
 </head>
 <body data-view="keyword">
@@ -20,7 +39,7 @@
   <nav aria-label="트렌드 메뉴">
     <div class="grp">탐색</div><a href="/admin/trends#summary">리포트 요약</a><a href="/admin/trends#period">기간별 순위 변화</a><a href="/admin/trends#surge">급상승 키워드 목록</a><a href="/admin/trends/compare">키워드 비교</a>
     <div class="grp">예보·검증</div><a href="/admin/trends/forecast#next4w">다음 4주 예보</a><a href="/admin/trends/forecast#evcurve">행사 선행 곡선</a><a href="/admin/trends/forecast#rcard">행사별 리포트카드</a><a href="/admin/trends/forecast#tshift">트렌드 변화(가설)</a><a href="/admin/trends/forecast#askai">AI에게 묻기</a><a href="/admin/trends/forecast#backtest">예측 백테스트</a>
-    <div class="grp">시세</div><a href="/admin/trends/prices#pricefc">가격 전망·매수 시점</a>
+    <div class="grp">시세</div><a href="/admin/trends/prices#plookup">시세 조회 <small>소매·도매·참가격</small></a><a href="/admin/trends/prices#pricefc">가격 전망·매수 시점</a>
     <div class="grp" id="grp-naver">콘텐츠·링크 <small>네이버 블로그</small></div><a href="/admin/trends/content#blog" id="nav-blog">블로그 초안</a><a href="/admin/trends/content#requests" id="nav-req">발급 요청</a><a href="/admin/trends/content#bc" id="nav-bc">브랜드커넥트 상품 찾기</a><a href="/admin/trends/content#links" id="nav-links">등록된 링크</a>
     <div class="grp">쿠팡 <small>사이트 글</small></div><a href="/admin/trend-posts">글 검토 대기열</a></nav>
   <div class="railnote">네이버 데이터랩 검색량이 평소보다 크게 늘어난 식품을 찾고, 블로그·식품 순위·구글 트렌드가 함께 움직였는지 확인해요.
@@ -40,9 +59,57 @@
     <h2 id="kw-surge-h">급상승 근거</h2>
     <div id="surge-out"><p class="note">불러오는 중…</p></div>
   </section>
+  <section id="kw-cause" aria-labelledby="kw-cause-h">
+    <h2 id="kw-cause-h">확인된 원인 출처</h2>
+    <p class="lede">찾아보기 링크로 검색해서, 출처가 확인된 보도·SNS 흐름·유튜브·행사·방송만 적어요. 설명은 대충 적어도 AI 가 고객용 문장으로 다듬어요 (고객에게는 그 문장만 보여요). 적은 줄은 트렌드 글을 만들 때 '확인된 관련 행사·보도'로 붙고 원인 탐색형 글이 먼저 고려돼요. 저장 파일: <code>data/keyword_events.csv</code> (Claude 와 대화하며 고쳐도 이 화면에 그대로 보여요).</p>
+    <p class="chips" id="cause-search"></p>
+    <div id="cause-list"><p class="note">불러오는 중…</p></div>
+    <form id="cause-form" class="cform" autocomplete="off">
+      <h3 id="cause-form-h">출처 적기</h3>
+      <div class="crow">
+        <label>날짜 <small>(보도·행사 날)</small><input type="date" id="c-date"></label>
+        <label>종류<select id="c-kind"><option value="press">보도</option><option value="sns">SNS 흐름</option><option value="youtube">유튜브</option><option value="event">행사</option><option value="broadcast">방송</option><option value="ad">광고</option></select></label>
+        <label class="wide">출처 주소 <small>(링크가 없으면 비우고 아래 '확인한 곳'을 적어요)</small><input id="c-url" type="url" maxlength="500" placeholder="https://… 기사·영상 주소"></label>
+        <label class="wide">확인한 곳 <small>(링크가 없을 때 — 링크 없는 출처는 관리자 화면에만, 글·고객 화면에는 안 나가요)</small><input id="c-where" maxlength="150" placeholder="예: Google 광고 투명성 센터 — 광고주 HONGKONG GOBLIN DIGITAL"></label>
+      </div>
+      <label>설명 <small>(대충 적어도 돼요 — 저장하면 AI 가 고객용 문장으로 다듬어요. 이 칸은 우리만 봐요)</small><input id="c-label" maxlength="300" placeholder="예: 레이디경향 기사, 냉동 파라타로 호떡 만드는 레시피 SNS에서 유행" required></label>
+      <label>고객용 문장 <small>(비워 두면 AI 가 다듬어요 · 직접 적으면 그대로 써요 — 가격·용량 숫자, 쿠팡·수수료, '최저가·극강' 같은 말 없이)</small><input id="c-public" maxlength="100" placeholder="예: 레이디경향이 냉동 파라타로 호떡을 만드는 레시피가 SNS에서 퍼지고 있다고 소개했어요"></label>
+      <div class="crow">
+        <label class="wide">함께 붙일 키워드 <small>(쉼표로 — 같은 원인인 비슷한 키워드)</small><input id="c-kws" maxlength="200"></label>
+        <label class="wide">메모 <small>(우리만 봐요 — 글에 안 나감)</small><input id="c-note" maxlength="500" placeholder="예: 검색은 11-25부터, 기사는 그 뒤"></label>
+      </div>
+      <p class="note" id="c-timing"></p>
+      <div class="cbtns"><button class="btn primary" id="c-save" type="submit">저장</button><button class="btn" id="c-cancel" type="button" hidden>고치기 취소</button><span class="note" id="c-msg" role="status"></span></div>
+    </form>
+  </section>
+  <section id="kw-link" aria-labelledby="kw-link-h">
+    <h2 id="kw-link-h">글 연결</h2>
+    <p class="lede">이 키워드를 어느 트렌드 글로 안내할지 정해요. <b>글로 안내</b>는 그 글이 이 검색에 답할 때, <b>연관 상품</b>은 글은 따로 쓰지 않고 글 안 상품 묶음으로 보낼 때, <b>별도 의도</b>는 연결하지 않을 때(기록용)예요.
+      <b>승인</b>한 연결만 '지금 뜨는 식품' 카드에 나오고, 목적지(만드는 법·상품·재료 묶음)가 비면 저절로 숨어요. 저장 파일: <code>data/keyword_links.csv</code></p>
+    <div id="link-list"><p class="note">불러오는 중…</p></div>
+    <div id="link-cands"></div>
+    <form id="link-form" class="cform" autocomplete="off">
+      <h3 id="link-form-h">연결 적기</h3>
+      <div class="crow">
+        <label class="wide">글<select id="l-post"></select></label>
+        <label>관계<select id="l-rel"><option value="guide">글로 안내</option><option value="products">연관 상품</option><option value="separate">별도 의도</option></select></label>
+        <label>목적지<select id="l-target"></select></label>
+      </div>
+      <div class="crow">
+        <label class="wide">카드에 보일 이유 한 줄 <small>(승인할 때 필요 — 가격 숫자·과장 없이)</small><input id="l-reason" maxlength="80" placeholder="예: 냉동 파라타 상품의 구성과 조리 안내를 함께 봐요"></label>
+        <label>상태<select id="l-status"><option value="candidate">후보</option><option value="approved">승인</option><option value="hold">보류</option></select></label>
+        <label>연결 근거 <small>(우리만 봐요)</small><input id="l-ev" maxlength="300" placeholder="예: 글의 상품 표가 생지 검색에 답함"></label>
+      </div>
+      <div class="cbtns"><button class="btn primary" type="submit" id="l-save">저장</button><span class="note" id="l-msg" role="status"></span></div>
+    </form>
+  </section>
   <section id="kw-hist" aria-labelledby="kw-hist-h">
-    <h2 id="kw-hist-h">관심 이력 · 시세</h2>
+    <h2 id="kw-hist-h">관심 이력 · 가격 흐름 겹쳐 보기</h2>
     <div id="hist-out"><p class="note">불러오는 중…</p></div>
+  </section>
+  <section id="kw-price" aria-labelledby="kw-price-h">
+    <h2 id="kw-price-h">공공 시세 <small class="note" style="font-weight:400">KAMIS 소매·도매 · 참가격 · 수산물 — 트렌드 › 시세 › 시세 조회와 같은 칸</small></h2>
+    <div id="price-out"><p class="note">불러오는 중…</p></div>
   </section>
 </main>
 </div>
@@ -54,11 +121,11 @@ const keep={start:Q.get("start")||"",end:Q.get("end")||""};
 {const r=document.referrer;let same=false;try{same=new URL(r).origin===location.origin&&/^\/admin\/trends(\/(forecast|prices|content))?$/.test(new URL(r).pathname)}catch(e){}
   $("#back").onclick=e=>{if(same&&history.length>1){e.preventDefault();history.back()}}}
 async function main(){
-  if(!KW){$("#kw-h").textContent="키워드 상세";$("#surge-out").innerHTML=$("#hist-out").innerHTML='<p class="note">주소에 키워드(kw)가 없어요. 트렌드 탐색 화면의 표에서 키워드를 눌러 주세요.</p>';return}
+  if(!KW){$("#kw-h").textContent="키워드 상세";$("#surge-out").innerHTML=$("#hist-out").innerHTML='<p class="note">주소에 키워드(kw)가 없어요. 트렌드 탐색 화면의 표에서 키워드를 눌러 주세요.</p>';$("#kw-cause").hidden=true;$("#kw-link").hidden=true;return}
   document.title=KW+" | 키워드 상세 | 관리자"; $("#kw-h").innerHTML=esc(KW)+cmpBtn(KW);
   const q=new URLSearchParams({keyword:KW}); ["start","end","date"].forEach(k=>{if(Q.get(k))q.set(k,Q.get(k))});
   let h; try{h=await api("/admin/api/trends/keyword?"+q.toString())}
-  catch(e){$("#surge-out").innerHTML=$("#hist-out").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
+  catch(e){$("#surge-out").innerHTML=$("#hist-out").innerHTML=`<div class="err">${esc(e.message)}</div>`;renderCause();return}
   const sd=h.surge_detail, it=sd&&sd.item, last=(h.series||[]).length?h.series[h.series.length-1][0]:null;
   const pr=h.price||{}, plast=pr.status==="ok"&&pr.series.length?pr.series[pr.series.length-1][0]:null;
   $("#kpis").innerHTML=[["기준일",esc(h.end||"최신")],["조회 기간",h.period?`${esc(h.period.start)} ~ ${esc(h.period.end)}`:"전체"],
@@ -71,15 +138,188 @@ async function main(){
   $("#surge-out").innerHTML=it?`<p><b>${esc(sd.date)} 리포트</b> · ${pill(SURGE_ST,it.status)} 평소의 ${it.ratio_recent}배 (최고 ${it.ratio_peak}배)${it.onset?` · 추정 시작 ${esc(it.onset)}`:""} <small class="note">추정 시작일은 나중에 되짚은 날짜, 리포트 날짜가 처음 감지한 날이에요.</small></p>
       ${days?`<p class="chips"><span class="note">다른 날 리포트:</span> ${days}</p>`:""}${surgeDetailHtml(it)}`
     :`<p class="note">${sd?`${esc(sd.date)} 급상승 리포트에는 이 키워드가 없어요.`:"이 키워드는 (기준일 이하) 급상승 목록에 든 날이 없어요."} 아래 순위 이력은 볼 수 있어요.</p>${days?`<p class="chips">${days}</p>`:""}`;
+  // 2026-12-07 광고·쇼핑몰 노출 가능성 (블로그·유튜브는 그대로인데 검색·순위만 꾸준히 오름)
+  if(h.ad_signal){const a=h.ad_signal;$("#surge-out").insertAdjacentHTML("afterbegin",`<div class="adsig" role="note"><b>광고·쇼핑몰 노출로 오른 것일 수 있어요</b>
+    <p>${esc(a.reason)}${a.youtube_known?"":" <small class=\"note\">(이 리포트에는 유튜브 확인 자료가 없어요)</small>"}</p><p class="note">${esc(a.how)}</p>
+    <p class="chips">${a.links.map(l=>`<a class="pill p-hold" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} ↗</a>`).join(" ")}</p></div>`)}
+  CAUSE={rows:h.cause_sources||[],onset:it&&it.onset||null}; renderCause();
+  LINK={rows:h.post_links||[],cands:h.link_candidates||[],posts:h.link_posts||[]}; renderLinks();
   // 관심 이력 · 시세
   const st=(h.stages||[]).map(s=>`<span class="pill ${s.stage==="정점"?"p-err":s.stage==="하락"?"p-off":"p-ok"}">${esc(s.stage)} ${esc(s.date.slice(5))}${s.rank?` · ${s.rank}위`:""}</span>`).join(" ");
   const comp=(h.companions||[]).map(c=>`<a class="pill ${c.related?"p-hold":"p-off"}" href="${esc(kwUrl(c.keyword,keep))}">${esc(c.keyword)}${c.change!=null?` ${c.change>0?"+":""}${c.change}`:""}</a>`).join(" ");
-  $("#hist-out").innerHTML=`${(h.series||[]).length?rankChart(h.series,h.surge_days):'<p class="note">순위 자료가 없어요.</p>'}
-    ${(h.series||[]).length?priceChart(h.series,h.price):""}
+  ZOOM={series:h.series||[],marks:h.surge_days||[],price:h.price&&h.price.status==="ok"?h.price:null,
+    ds:it&&it.series?it.series:[],onset:it&&it.onset||null,center:null,half:Number(Q.get("zw"))||14,pick:null};
+  $("#hist-out").innerHTML=`${(h.series||[]).length?`<div id="ov" title="누르면 그 날짜 근처를 자세히 봐요">${rankChart(h.series,h.surge_days)}${priceChart(h.series,h.price)}</div>
+    <p class="note"><b>그래프를 누르면</b> 그 날짜 앞뒤를 하루 단위로 자세히 봐요 (순위·데이터랩 검색량·시세).</p><div id="zoom"></div>`:'<p class="note">순위 자료가 없어요.</p>'}
     <p><b>흐름 단계</b> ${st||'<span class="note">자료가 짧아 단계를 나누지 못했어요.</span>'} <small class="note">주 단위 평균 순위로 나눈 규칙 기반 표시예요.</small></p>
     <p><b>같은 기간 함께 움직인 키워드</b> ${comp||`<span class="note">${h.period?"없음":"조회 기간이 있을 때만 계산해요 (기간 표에서 들어오면 보여요)."}</span>`}</p>`;
+  if(Q.get("zc")&&ZOOM.series.length)drawZoom(Q.get("zc"));
+  else if(ZOOM.series.length){const s=ZOOM.series,idx=s.map((x,i)=>x[1]!=null?i:-1).filter(i=>i>=0);
+    if(idx.length&&(idx[idx.length-1]-idx[0]+1)<=s.length/5)zoomCluster(idx[idx.length-1])}
 }
+// ── 2026-12-07 사용자: 관심 이력 그래프를 누르면 그 날짜 앞뒤를 하루 단위로 자세히 (구운대구슬라이스 11-17 상승) ──
+let ZOOM=null;
+// 2026-12-07 사용자: 3년 축에 최근 3주만 찍혀 오른쪽 끝에 몰린다 — 누른 곳에서 가장 가까운 '순위가 찍힌 구간' 전체를 넓혀 본다
+const CLUSTER_GAP=30;   // 이 날 수보다 길게 비면 다른 구간
+function clusterAt(i){const s=ZOOM.series,has=k=>s[k]&&s[k][1]!=null;let j=-1;
+  for(let d=0;d<s.length;d++){if(has(i-d)){j=i-d;break}if(has(i+d)){j=i+d;break}}
+  if(j<0)return null;let a=j,b=j,gap=0;
+  for(let k=j-1;k>=0;k--){if(has(k)){a=k;gap=0}else if(++gap>CLUSTER_GAP)break}gap=0;
+  for(let k=j+1;k<s.length;k++){if(has(k)){b=k;gap=0}else if(++gap>CLUSTER_GAP)break}
+  return {a:s[a][0],b:s[b][0],near:s[j][0]}}
+function zoomCluster(i){const c=clusterAt(i);if(!c)return false;
+  const from=dAdd(c.a,-7),to=dAdd(c.b,3),days=Math.round((Date.parse(to)-Date.parse(from))/864e5);
+  ZOOM.half=Math.max(7,Math.ceil(days/2));ZOOM.pick=c.near;drawZoom(dAdd(from,ZOOM.half));return true}
+const dAdd=(d,n)=>new Date(Date.parse(d+"T00:00:00Z")+n*864e5).toISOString().slice(0,10);
+function drawZoom(center){
+  const Z=ZOOM; if(!Z||!Z.series.length)return;
+  const first=Z.series[0][0], last=Z.series[Z.series.length-1][0];
+  center=center<first?first:center>last?last:center; Z.center=center; if(!Z.pick)Z.pick=center;
+  let a=dAdd(center,-Z.half), b=dAdd(center,Z.half); if(a<first)a=first; if(b>last)b=last;
+  const days=[]; for(let d=a;d<=b;d=dAdd(d,1))days.push(d);
+  const rk=Object.fromEntries(Z.series.map(s=>[s[0],s[1]])), miss=Object.fromEntries(Z.series.map(s=>[s[0],s[2]==="missing"]));
+  const ds=Object.fromEntries((Z.ds||[]).map(s=>[s.date,s.value])), pr=Z.price?Object.fromEntries(Z.price.series):{};
+  const marks=Object.fromEntries((Z.marks||[]).map(m=>[m.date,m]));
+  const w=760,h=260,p=36,n=days.length,x=i=>p+i*(w-2*p)/Math.max(n-1,1);
+  const rv=days.map(d=>rk[d]).filter(v=>v!=null); const lo=rv.length?Math.min(...rv):1, hi=rv.length?Math.max(...rv):500;
+  const span=Math.max(hi-lo,10), rlo=Math.max(1,lo-span*.1), rhi=hi+span*.1;
+  const yR=r=>p+(r-rlo)*(h-2*p)/((rhi-rlo)||1), yD=v=>h-p-v*(h-2*p)/100;
+  const pv=days.map(d=>pr[d]).filter(v=>v!=null), plo=pv.length?Math.min(...pv):0, phi=pv.length?Math.max(...pv):1;
+  const yP=v=>h-p-(v-plo)*(h-2*p)/((phi-plo)||1);
+  const line=(get,y,attrs)=>{let d="",open=false;days.forEach((day,i)=>{const v=get(day);if(v==null){open=false;return}d+=(open?" L":" M")+`${x(i).toFixed(1)},${y(v).toFixed(1)}`;open=true});return d?`<path d="${d.trim()}" fill="none" ${attrs}/>`:""};
+  const step=n>70?14:n>35?7:n>15?3:1;
+  const ticks=days.map((d,i)=>i%step===0||(i===n-1&&(n-1)%step>=Math.max(2,step/2))?`<line x1="${x(i)}" x2="${x(i)}" y1="${p}" y2="${h-p}" stroke="#f1f3f6"/><text x="${x(i)}" y="${h-p+14}" font-size="10" fill="#8494a5" text-anchor="middle">${d.slice(5)}</text>`:"").join("");
+  const gridR=rv.length?[lo,Math.round((lo+hi)/2),hi].filter((v,i,a)=>a.indexOf(v)===i).map(r=>`<text x="2" y="${yR(r)+4}" font-size="10" fill="#1d5fa8">${Math.round(r)}위</text>`).join(""):"";
+  const gridD=Object.keys(ds).length?[0,50,100].map(v=>`<text x="${w-2}" y="${yD(v)+4}" font-size="10" fill="#1f7a4a" text-anchor="end">${v}</text>`).join(""):"";
+  const vline=(d,color,dash,label)=>{const i=days.indexOf(d);return i<0?"":`<line x1="${x(i)}" x2="${x(i)}" y1="${p-6}" y2="${h-p}" stroke="${color}" stroke-dasharray="${dash}"/>${label?`<text x="${x(i)+3}" y="${p-8}" font-size="10" fill="${color}">${label}</text>`:""}`};
+  const gaps=days.map((d,i)=>miss[d]?`<rect x="${x(i)-2}" y="${p}" width="4" height="${h-2*p}" fill="#f1c0bb"/>`:"").join("");
+  const hits=days.map((d,i)=>{const t=[d,rk[d]!=null?`순위 ${rk[d]}위`:"순위 500위 밖·없음",ds[d]!=null?`검색 ${Math.round(ds[d])}`:"",pr[d]!=null?`시세 ${pr[d].toLocaleString()}원`:"",marks[d]?`급상승 ${marks[d].ratio_peak}배`:""].filter(Boolean).join(" · ");
+    return `<rect data-zday="${d}" x="${x(i)-(w-2*p)/Math.max(n-1,1)/2}" y="${p}" width="${(w-2*p)/Math.max(n-1,1)}" height="${h-2*p}" fill="transparent"><title>${esc(t)}</title></rect>`}).join("");
+  const dots=days.map((d,i)=>(rk[d]!=null?`<circle cx="${x(i)}" cy="${yR(rk[d])}" r="${marks[d]?4:2.5}" fill="${marks[d]?"#b42318":"#1d5fa8"}"/>`:"")+(ds[d]!=null?`<circle cx="${x(i)}" cy="${yD(ds[d])}" r="2" fill="#1f7a4a"/>`:"")).join("");
+  const pk=Z.pick, pv1=[pk&&rk[pk]!=null?`순위 <b>${rk[pk]}위</b>`:"순위 500위 밖·없음",pk&&ds[pk]!=null?`데이터랩 검색 <b>${Math.round(ds[pk])}</b>`:"",pk&&pr[pk]!=null?`시세 <b>${pr[pk].toLocaleString()}원</b>`:"",pk&&marks[pk]?`급상승 ${marks[pk].ratio_peak}배`:""].filter(Boolean).join(" · ");
+  $("#zoom").innerHTML=`<div class="zoombox"><h4 style="margin:14px 0 6px">자세히 보기 · ${esc(a)} ~ ${esc(b)}</h4>
+    <p class="chips"><button class="btn" type="button" data-zmove="-7">◀ 1주</button><button class="btn" type="button" data-zmove="-1">◀ 하루</button>
+      <button class="btn" type="button" data-zmove="1">하루 ▶</button><button class="btn" type="button" data-zmove="7">1주 ▶</button>
+      <span class="note">앞뒤${[7,14,30,60].includes(Z.half)?"":` ±${Z.half}일`}</span>${[7,14,30,60].map(k=>`<button class="pill ${Z.half===k?"p-ok":"p-off"}" type="button" data-zhalf="${k}">±${k}일</button>`).join(" ")}
+      ${Z.onset?`<button class="btn" type="button" data-zgo="${esc(Z.onset)}">추정 시작일(${esc(Z.onset.slice(5))})로</button>`:""}
+      <button class="btn" type="button" data-zcluster>순위가 찍힌 구간 전체</button><button class="btn" type="button" data-zclose>닫기</button></p>
+    <svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(a)}부터 ${esc(b)}까지 하루 단위 흐름">${ticks}${gaps}${gridR}${gridD}
+      ${line(d=>pr[d],yP,'stroke="#b45309" stroke-width="1.4" stroke-dasharray="4 3"')}
+      ${line(d=>ds[d],yD,'stroke="#1f7a4a" stroke-width="1.8"')}${line(d=>rk[d],yR,'stroke="#1d5fa8" stroke-width="2"')}${dots}
+      ${Z.onset?vline(Z.onset,"#9a6200","5 3","추정 시작"):""}${vline(pk,"#111827","2 2","")}${hits}</svg>
+    <p class="note">파란 선·점 = 그날 순위 (위가 높은 순위, 이 구간에 맞춰 늘림) · 초록 = 데이터랩 검색량 지수 0~100 (오른쪽 눈금${Object.keys(ds).length?"":" — 이 키워드 급상승 리포트가 없어 없음"}) ${Z.price?"· 주황 점선 = 시세 (높낮이만)":""} · 빨간 점 = 급상승 목록에 든 날 · 갈색 점선 = 추정 시작일 · 연한 빨간 띠 = 파일 없는 날. 날짜 칸을 누르면 그날 값을 봐요.</p>
+    <p id="zpick">${pk?`<b>${esc(pk)}</b> · ${pv1} <button class="btn" type="button" data-zdate="${esc(pk)}">이 날을 출처 날짜에 넣기</button>`:""}</p></div>`;
+  const u=new URL(location.href);u.searchParams.set("zc",Z.center);u.searchParams.set("zw",String(Z.half));history.replaceState(null,"",u);
+}
+document.addEventListener("click",e=>{
+  if(!ZOOM)return;
+  const ov=e.target.closest("#ov svg.chart");
+  if(ov){const r=ov.getBoundingClientRect(),vx=(e.clientX-r.left)/r.width*760,n=ZOOM.series.length;
+    const i=Math.max(0,Math.min(n-1,Math.round((vx-30)*(n-1)/700)));
+    if(!zoomCluster(i)){ZOOM.pick=ZOOM.series[i][0];drawZoom(ZOOM.series[i][0])}
+    $("#zoom").scrollIntoView({behavior:"smooth",block:"nearest"});return}
+  const t=e.target.closest("[data-zday],[data-zmove],[data-zhalf],[data-zgo],[data-zclose],[data-zdate],[data-zcluster]"); if(!t)return;
+  if(t.hasAttribute("data-zcluster")){const i=ZOOM.series.findIndex(s=>s[0]===(ZOOM.pick||ZOOM.center));zoomCluster(i<0?ZOOM.series.length-1:i);return}
+  if(t.dataset.zday){ZOOM.pick=t.dataset.zday;drawZoom(ZOOM.center)}
+  else if(t.dataset.zmove){ZOOM.pick=null;drawZoom(dAdd(ZOOM.center,Number(t.dataset.zmove)))}
+  else if(t.dataset.zhalf){ZOOM.half=Number(t.dataset.zhalf);drawZoom(ZOOM.center)}
+  else if(t.dataset.zgo){ZOOM.pick=t.dataset.zgo;drawZoom(t.dataset.zgo)}
+  else if(t.dataset.zdate){$("#c-date").value=t.dataset.zdate;timing();$("#cause-form").scrollIntoView({behavior:"smooth",block:"start"});$("#c-date").focus()}
+  else if(t.hasAttribute("data-zclose")){$("#zoom").innerHTML="";const u=new URL(location.href);u.searchParams.delete("zc");u.searchParams.delete("zw");history.replaceState(null,"",u)}
+});
+// 2026-12-03 원인 출처 — 찾아보기 링크 · 목록 · 적기/고치기/지우기 (data/keyword_events.csv)
+let CAUSE={rows:[],onset:null}, EDIT=null, EDIT_PUB="";
+const CKIND={press:"보도",sns:"SNS 흐름",youtube:"유튜브",event:"행사",broadcast:"방송",ad:"광고"};
+function renderCause(){
+  const q=encodeURIComponent(KW);
+  $("#cause-search").innerHTML='<span class="note">찾아보기:</span> '+[["네이버 뉴스",`https://search.naver.com/search.naver?where=news&sort=1&query=${q}`],
+    ["네이버 블로그",`https://search.naver.com/search.naver?where=blog&query=${q}`],["유튜브",`https://www.youtube.com/results?search_query=${q}`],
+    ["구글 뉴스",`https://news.google.com/search?q=${q}&hl=ko&gl=KR&ceid=KR:ko`],["인스타그램",`https://www.instagram.com/explore/search/keyword/?q=${q}`]]
+    .map(([n,u])=>`<a class="pill p-off" href="${esc(u)}" target="_blank" rel="noopener">${n} ↗</a>`).join(" ");
+  const rows=CAUSE.rows;
+  $("#cause-list").innerHTML=rows.length?`<ul class="clist">${rows.map(r=>`<li>
+      <div>${r.date?esc(r.date)+" · ":""}<span class="pill p-ok">${esc(CKIND[r.kind]||r.kind)}</span> ${r.public?`<b>${esc(r.public)}</b> <small class="note">고객에게 보이는 문장</small>`:'<span class="pill p-hold">고객용 문장 없음</span> <small class="note">글·고객 화면·계기 칸에 안 나가요 — \'AI로 다시 다듬기\'를 누르거나 고객용 문장을 직접 적어 주세요</small>'} ${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener">출처 ↗</a>`:`<span class="pill p-off">링크 없음</span> <small class="note">확인한 곳: ${esc(r.where||"")} · 관리자 화면에만 — 글·고객 화면에는 안 나가요</small>`}</div>
+      <div class="meta">적은 설명: ${esc(r.label)}</div>
+      <div class="meta">붙는 키워드: ${r.keywords.map(esc).join(" · ")}${r.note?` · 메모: ${esc(r.note)}`:""}${r.added?` · 적은 날 ${esc(r.added)}`:""}</div>
+      <div class="acts"><button class="btn" type="button" data-crefine="${esc(r.id)}">AI로 다시 다듬기</button><button class="btn" type="button" data-cedit="${esc(r.id)}">고치기</button><button class="btn" type="button" data-cdel="${esc(r.id)}" aria-label="${esc(r.label)} 지우기">지우기</button></div></li>`).join("")}</ul>`
+    :`<p class="note">아직 확인된 원인이 없어요. 위 찾아보기 링크로 검색해 출처를 아래에 적거나, Claude 에게 "'${esc(KW)}' 왜 떴는지 같이 찾아 줘"라고 하세요 — Claude 가 찾은 출처는 같은 파일에 적혀 여기 바로 보여요.</p>`;
+  if(!EDIT)resetForm();
+}
+function resetForm(){EDIT=null;EDIT_PUB="";["c-date","c-url","c-where","c-label","c-public","c-note"].forEach(i=>$("#"+i).value="");$("#c-kind").value="press";$("#c-kws").value=KW;
+  $("#cause-form-h").textContent="출처 적기";$("#c-cancel").hidden=true;timing()}
+function timing(){const d=$("#c-date").value,o=CAUSE.onset;
+  $("#c-timing").textContent=o?(d?(d>o?`검색은 ${o} 무렵부터 늘었어요 — 이 출처는 그 뒤의 것이라 '계기'보다 흐름을 확인해 준 출처예요. 메모에 남겨 두세요.`:`검색이 늘기 시작한 때(${o}) 전후의 출처예요.`):`검색이 늘기 시작한 때: ${o} 무렵 — 날짜를 넣으면 앞뒤를 알려 드려요.`):""}
+$("#c-date").addEventListener("input",timing);
+// 고치는 중에 설명을 바꾸면, 손대지 않은 예전 고객용 문장은 비워서 AI 가 새로 다듬게 한다
+$("#c-label").addEventListener("input",()=>{if(EDIT&&$("#c-public").value===EDIT_PUB)$("#c-public").value=""});
+$("#c-cancel").onclick=resetForm;
+$("#cause-list").addEventListener("click",async e=>{
+  const ed=e.target.closest("[data-cedit]"),del=e.target.closest("[data-cdel]"),rf=e.target.closest("[data-crefine]");
+  if(rf){rf.disabled=true;$("#c-msg").textContent="AI 가 다듬는 중…";
+    try{const d=await api(`/admin/api/trends/keyword-events/${encodeURIComponent(rf.dataset.crefine)}/refine`,{method:"POST"});
+      CAUSE.rows=CAUSE.rows.map(x=>x.id===d.row.id?d.row:x);renderCause();$("#c-msg").textContent="고객용 문장: "+d.row.public}
+    catch(err){$("#c-msg").textContent=err.message;rf.disabled=false}return}
+  if(ed){const r=CAUSE.rows.find(x=>x.id===ed.dataset.cedit);if(!r)return;EDIT=r.id;
+    $("#c-date").value=r.date||"";$("#c-kind").value=r.kind;$("#c-url").value=r.url||"";$("#c-where").value=r.where||"";$("#c-label").value=r.label;EDIT_PUB=r.public_label||"";$("#c-public").value=EDIT_PUB;$("#c-kws").value=r.keywords.join(", ");$("#c-note").value=r.note||"";
+    $("#cause-form-h").textContent="출처 고치기";$("#c-cancel").hidden=false;timing();$("#c-label").focus()}
+  if(del){if(!confirm("이 출처를 지울까요? 이미 만든 글에는 남아 있어요."))return;
+    try{await api(`/admin/api/trends/keyword-events/${encodeURIComponent(del.dataset.cdel)}/delete`,{method:"POST"});
+      CAUSE.rows=CAUSE.rows.filter(x=>x.id!==del.dataset.cdel);if(EDIT===del.dataset.cdel)EDIT=null;renderCause();$("#c-msg").textContent="지웠어요."}
+    catch(err){$("#c-msg").textContent=err.message}}
+});
+$("#cause-form").addEventListener("submit",async e=>{e.preventDefault();
+  const body={id:EDIT,date:$("#c-date").value,kind:$("#c-kind").value,url:$("#c-url").value.trim(),where:$("#c-where").value.trim(),label:$("#c-label").value.trim(),
+    public_label:$("#c-public").value.trim(),keywords:$("#c-kws").value,note:$("#c-note").value.trim()};
+  if(!body.url&&!body.where){$("#c-msg").textContent="출처 주소나 확인한 곳 중 하나는 적어 주세요.";$("#c-where").focus();return}
+  if(!body.keywords.split(/[,|]/).map(x=>x.trim()).includes(KW))body.keywords=KW+", "+body.keywords;
+  $("#c-save").disabled=true;$("#c-msg").textContent=$("#c-public").value.trim()?"저장 중…":"저장 중… (AI 가 고객용 문장을 다듬어요)";
+  try{const d=await api("/admin/api/trends/keyword-events",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    CAUSE.rows=CAUSE.rows.filter(x=>x.id!==d.row.id&&x.id!==EDIT).concat([d.row]).sort((a,b)=>(a.date||"").localeCompare(b.date||""));
+    EDIT=null;renderCause();$("#c-msg").textContent=d.row.public?`저장했어요. 고객용 문장: ${d.row.public}`:"저장했어요. 다만 고객용 문장을 만들지 못해 글·고객 화면에는 안 나가요 — 고객용 문장을 직접 적어 주세요."}
+  catch(err){$("#c-msg").textContent=err.message}
+  finally{$("#c-save").disabled=false}
+});
+// 2026-12-04 키워드 → 트렌드 글 연결 (data/keyword_links.csv)
+const LREL={guide:"글로 안내",products:"연관 상품",separate:"별도 의도"},LST={candidate:"후보",approved:"승인",hold:"보류"};
+let LINK={rows:[],cands:[],posts:[]};
+function tgtLabel(t){return t==="howto"?"만드는 법":t==="products"?"상품 표":t&&t.startsWith("pair:")?"재료 묶음 · "+t.slice(5):"글 처음"}
+function fillTargets(pid,keep){const p=LINK.posts.find(x=>x.post_id===pid)||LINK.cands.find(x=>x.post_id===pid);
+  const opts=[["post","글 처음"]].concat(p&&p.has_howto?[["howto","만드는 법"]]:[]).concat([["products","상품 표"]]).concat(((p&&p.pairings)||[]).map(x=>["pair:"+x,"재료 묶음 · "+x]));
+  $("#l-target").innerHTML=opts.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join("");if(keep)$("#l-target").value=keep}
+function renderLinks(){
+  const r=LINK.rows;
+  $("#link-list").innerHTML=r.length?`<ul class="clist">${r.map(x=>{const p=LINK.posts.find(q=>q.post_id===x.post_id);return `<li>
+    <div><span class="pill ${x.status==="approved"?"p-ok":x.status==="hold"?"p-off":"p-hold"}">${esc(LST[x.status]||x.status)}</span> <b>${esc(LREL[x.relation]||x.relation)}</b> → ${esc(p?p.title:x.post_id)} · ${esc(tgtLabel(x.target))}</div>
+    <div class="meta">${x.reason?"카드 문구: "+esc(x.reason)+" · ":""}${x.evidence?"근거: "+esc(x.evidence)+" · ":""}확인일 ${esc(x.checked||"-")}</div>
+    <div class="acts"><button class="btn" type="button" data-ledit="${esc(x.post_id)}">고치기</button><button class="btn" type="button" data-ldel="${esc(x.post_id)}">지우기</button></div></li>`}).join("")}</ul>`
+    :'<p class="note">아직 연결이 없어요.</p>';
+  const c=LINK.cands.filter(x=>!r.some(y=>y.post_id===x.post_id));
+  $("#link-cands").innerHTML=c.length?`<p><b>연결 후보</b> <small class="note">자동으로 연결하지 않아요 — 이 글이 이 검색에 답하는지 보고 정해 주세요.</small></p><ul class="clist">${c.map(x=>`<li><div>${esc(x.title)} <small class="note">(${esc(x.why)} · ${esc(x.status)})</small></div>
+    <div class="acts"><button class="btn" type="button" data-lpick="${esc(x.post_id)}">이 글로 적기</button></div></li>`).join("")}</ul>`:"";
+  const all=[...LINK.cands.map(x=>({post_id:x.post_id,title:x.title})),...LINK.posts.filter(p=>!LINK.cands.some(c=>c.post_id===p.post_id))];
+  const cur=$("#l-post").value;$("#l-post").innerHTML=all.map(p=>`<option value="${esc(p.post_id)}">${esc(p.title)}</option>`).join("");
+  if(cur)$("#l-post").value=cur;fillTargets($("#l-post").value,$("#l-target").value);
+}
+$("#l-post").addEventListener("change",()=>fillTargets($("#l-post").value));
+$("#kw-link").addEventListener("click",async e=>{
+  const ed=e.target.closest("[data-ledit]"),del=e.target.closest("[data-ldel]"),pk=e.target.closest("[data-lpick]");
+  if(pk){$("#l-post").value=pk.dataset.lpick;fillTargets(pk.dataset.lpick);$("#l-reason").focus()}
+  if(ed){const x=LINK.rows.find(y=>y.post_id===ed.dataset.ledit);$("#l-post").value=x.post_id;fillTargets(x.post_id,x.target);
+    $("#l-rel").value=x.relation;$("#l-status").value=x.status;$("#l-reason").value=x.reason||"";$("#l-ev").value=x.evidence||"";$("#l-reason").focus()}
+  if(del){if(!confirm("이 연결을 지울까요?"))return;
+    try{await api("/admin/api/trends/keyword-links/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({keyword:KW,post_id:del.dataset.ldel})});
+      LINK.rows=LINK.rows.filter(y=>y.post_id!==del.dataset.ldel);renderLinks();$("#l-msg").textContent="지웠어요."}catch(err){$("#l-msg").textContent=err.message}}
+});
+$("#link-form").addEventListener("submit",async e=>{e.preventDefault();
+  const body={keyword:KW,post_id:$("#l-post").value,relation:$("#l-rel").value,target:$("#l-target").value,status:$("#l-status").value,reason:$("#l-reason").value.trim(),evidence:$("#l-ev").value.trim()};
+  $("#l-save").disabled=true;$("#l-msg").textContent="저장 중…";
+  try{const d=await api("/admin/api/trends/keyword-links",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    LINK.rows=LINK.rows.filter(y=>y.post_id!==d.row.post_id).concat([d.row]);renderLinks();
+    $("#l-msg").textContent=d.row.status==="approved"?"저장했어요. 글이 게시돼 있으면 '지금 뜨는 식품' 카드에 나와요.":"저장했어요 (아직 카드에는 안 나와요)."}
+  catch(err){$("#l-msg").textContent=err.message}finally{$("#l-save").disabled=false}
+});
 main();
+if(KW)mountPriceLookup($("#price-out"),KW);else $("#price-out").innerHTML='<p class="note">주소에 키워드(kw)가 없어요.</p>';
 </script>
 </body>
 </html>

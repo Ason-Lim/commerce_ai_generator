@@ -530,6 +530,12 @@ def blog_hook(item: dict) -> str | None:
 
 
 # ── 데이터 문장 (2026-11-20 v1.3) ───────────────────────────────────────
+_NOT_MOVED = {"블로그 글": "블로그 글은 전부터 있던 만큼이라 최근에 더 늘지는 않았어요",
+              "식품 순위": "식품 순위는 크게 오르지 않았어요",
+              "유튜브 영상": "유튜브 영상은 최근에 더 늘지 않았어요",
+              "구글 트렌드": "구글 트렌드는 움직이지 않았어요"}
+
+
 def signals_line(cross: dict | None) -> str | None:
     """'함께 확인된 신호 2/3개 (블로그 · 순위 · 구글)' 대신 — 무엇이 함께 움직였고 무엇은 아닌지 이름으로."""
     parts = (cross or {}).get("parts") or {}
@@ -540,12 +546,13 @@ def signals_line(cross: dict | None) -> str | None:
     plain = lambda k: re.sub(r"\s*(증가|상승)$", "", k)    # noqa: E731 — '늘지 않음: 식품 순위 상승' 처럼 읽히지 않게
     no = [plain(k) for k, v in parts.items() if v is False]
     unknown = [plain(k) for k, v in parts.items() if v is None]
-    tail = [f"확인했지만 늘지 않음: {'·'.join(no)}"] if no else []
+    # 2026-12-07 (해각포): '확인했지만 늘지 않음: 블로그 글'이 바로 위 '블로그 글 49건'과 어긋나 보였다 — 왜 '안 늘었다'인지 말로
+    tail = [_NOT_MOVED.get(k, f"{k}{_j(k, '은', '는')} 늘지 않았어요") for k in no]
     tail += [f"판단할 자료 부족: {'·'.join(unknown)}"] if unknown else []
     if yes:
-        return f"함께 움직인 신호: {'·'.join(yes)}" + (f" ({' / '.join(tail)})" if tail else "")
+        return f"함께 움직인 신호: {'·'.join(yes)}" + (f" ({' · '.join(tail)})" if tail else "")
     if no:
-        return f"검색량 말고 함께 움직인 신호는 아직 없어요 ({' / '.join(tail)})."
+        return f"검색량 말고 함께 움직인 신호는 아직 없어요 ({' · '.join(tail)})."
     return f"검색량 말고 다른 신호는 판단할 자료가 부족해요 ({'·'.join(unknown)})." if unknown else None
 
 
@@ -558,14 +565,20 @@ def clue_phrase(clues: dict | None, limit: int = 2) -> str:
 # ── 상품 근거 (변경 없음) ─────────────────────────────────────────────
 # 상품명에서 중량·수량 표기만 뽑는다 (예: 500g, 1kg, 2개, 3-5포기). 가격·평점은 뽑지 않는다.
 # 2026-12-01: p·pcs·포·스틱·매 단위 추가 ('허니스틱 밤꿀 15p' 수량을 못 읽었다 — 외부 검토)
-_AMOUNT = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?(?:\s*[-~]\s*\d+(?:[.,]\d+)?)?)\s*(kg|㎏|g|그램|ml|㎖|L|l|리터|개입|개|입|봉|팩|포기|마리|미|과|구|병|캔|박스|세트|pcs|p|P|포|스틱|매)"
-                     r"(?![가-힣a-zA-Z])")
+# 2026-12-03: 대문자 'KG'(예: '1.6KG/20장')를 못 읽어 표에는 '표기 없음', 배지에는 '총 1.6kg'으로 어긋났다 → 대소문자 무시 · '장' 추가
+_AMOUNT = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?(?:\s*[-~]\s*\d+(?:[.,]\d+)?)?)\s*(kg|㎏|g|그램|ml|㎖|L|l|리터|개입|개|입|봉|팩|포기|마리|미|과|구|병|캔|박스|세트|pcs|p|P|포|스틱|매|장)"
+                     r"(?![가-힣a-zA-Z])", re.I)
 # 2026-12-01: 부속품 중량 — '초장 120g 포함' 의 120g 은 방어 중량이 아니다(외부 검토). 바로 앞 낱말이 이것이면 본품 표기에서 뺀다.
 _ACCESSORY = re.compile(r"(초장|소스|양념장|양념|쌈장|간장|와사비|고추냉이|드레싱|타레|증정|사은품|덤)\s*$")
 
 
-def _is_accessory(title: str, start: int) -> bool:
-    return bool(_ACCESSORY.search((title or "")[max(0, start - 10):start]))
+# 2026-12-07: '홍게다리 마요네즈12g 증정' — 증정이 숫자 **뒤**에 오면 놓쳐서 12g 을 본품 무게로 읽었다(100g당 16만 원대·'1팩 vs 12g' 비교)
+_ACCESSORY_AFTER = re.compile(r"^\s*(증정|사은품|덤|서비스)")
+
+
+def _is_accessory(title: str, start: int, end: int | None = None) -> bool:
+    t = title or ""
+    return bool(_ACCESSORY.search(t[max(0, start - 10):start])) or (end is not None and bool(_ACCESSORY_AFTER.match(t[end:end + 8])))
 
 
 def rank_sentence(first_day: str, first_rank: int, last_day: str, last_rank: int) -> str:
@@ -582,7 +595,8 @@ def rank_sentence(first_day: str, first_rank: int, last_day: str, last_rank: int
 def rank_direction(first_rank: int, last_rank: int) -> str:
     """'up'·'flat'·'down' — 처음 순위의 5%(최소 10계단) 안이면 flat. 순위 문장과 '함께 움직인 신호'가 같은 기준을 쓴다(2026-12-01)."""
     a, b = int(first_rank), int(last_rank)
-    if abs(a - b) <= max(10, a * 0.05):
+    # 2026-12-07: 4위→1위를 '거의 그대로'라고 썼다(해각포) — 10위 안에서 움직이면 한 계단도 변화, 그 밖은 허용 폭을 처음 순위의 절반까지
+    if a == b or (min(a, b) > 10 and abs(a - b) <= min(max(10, a * 0.05), a * 0.5)):
         return "flat"
     return "up" if b < a else "down"
 
@@ -600,6 +614,8 @@ def soften_guess(text: str | None) -> str | None:
     if not t or _GUESS_SALES.search(t):
         return None
     t = _GUESS_REVIEW.sub("블로그 글", t)
+    # 2026-12-08 (머랭롤): '직접 먹어본 블로그 글' — 블로거 이야기인데 글 정책의 사용 후기 표현(직접 먹어 본)에 걸려 승인이 막혔다
+    t = re.sub(r"직접\s*(?=(?:먹어|써|사용해|구매해|사서)\s*(?:봤|보니|본))", "", t)
     for a, b in _JOSA_AFTER_GEUL:
         t = t.replace(a, b)
     return t
@@ -625,18 +641,18 @@ def weight_count(title: str) -> dict:
         return out
     head, _, tail = t.partition(",")
     if tail:                                        # 쿠팡 옵션 꼬리: '상품명, 6개, 400g' · '…, 500g, 3개, 500g'
-        ws = {_grams(m) for m in _WEIGHT.finditer(tail) if not _is_accessory(tail, m.start())}
+        ws = {_grams(m) for m in _WEIGHT.finditer(tail) if not _is_accessory(tail, m.start(), m.end())}
         cs = {int(m.group(1)) for m in _COUNT.finditer(tail)}
         if len(ws) == 1 and len(cs) <= 1:
             w, c = next(iter(ws)), (next(iter(cs)) if cs else 1)
             out.update(unit_g=w, count=c, total_g=w * c if w * c > 0 else None, basis="option")
             return out
-        hw = {_grams(m) for m in _WEIGHT.finditer(head) if not _is_accessory(head, m.start())}
+        hw = {_grams(m) for m in _WEIGHT.finditer(head) if not _is_accessory(head, m.start(), m.end())}
         if not ws and len(cs) == 1 and len(hw) == 1 and not _COUNT.search(head):   # '대방어 필렛 500g, 2개'
             w, c = next(iter(hw)), next(iter(cs))
             out.update(unit_g=w, count=c, total_g=w * c if w * c > 0 else None, basis="option")
             return out
-    ws = {_grams(m) for m in _WEIGHT.finditer(t) if not _is_accessory(t, m.start())}
+    ws = {_grams(m) for m in _WEIGHT.finditer(t) if not _is_accessory(t, m.start(), m.end())}
     if len(ws) != 1:
         return out
     w = next(iter(ws))
@@ -670,7 +686,7 @@ def amounts(title: str) -> list[str]:
     """본품 중량·수량 표기 (부속품 '초장 120g' 은 뺌 — accessory_amounts)."""
     seen, out = set(), []
     for m in _AMOUNT.finditer(title or ""):
-        if _is_accessory(title, m.start()):
+        if _is_accessory(title, m.start(), m.end()):
             continue
         token = (m.group(1) + m.group(2)).replace(" ", "")
         if token not in seen:
@@ -684,10 +700,11 @@ def accessory_amounts(title: str) -> list[str]:
     out = []
     for m in _AMOUNT.finditer(title or ""):
         acc = _ACCESSORY.search((title or "")[max(0, m.start() - 10):m.start()])
-        if acc:
-            item = f"{acc.group(1)} {(m.group(1) + m.group(2)).replace(' ', '')}"
-            if item not in out:
-                out.append(item)
+        after = _ACCESSORY_AFTER.match((title or "")[m.end():m.end() + 8])
+        amount = (m.group(1) + m.group(2)).replace(" ", "")
+        item = f"{acc.group(1)} {amount}" if acc else f"{amount} {after.group(1)}" if after else None
+        if item and item not in out:
+            out.append(item)
     return out
 
 
@@ -711,6 +728,40 @@ def amount_label(title: str) -> str:
     if acc:
         text += " · " + ", ".join(acc) + " 포함(부속)"
     return text
+
+
+# 2026-12-03 사용자: 배송 종류를 구분해 적는다 — 로켓배송·판매자로켓(로켓그로스)은 같은 기준(와우 무료, 비회원은 실결제
+# 1만9,800원 이상 무료·미만이면 배송비), 로켓프레시는 와우 회원 혜택, 그 밖은 판매자 배송(배송비는 판매자마다 다름).
+# 쿠팡 파트너스 검색이 주는 것: isRocket · isFreeShipping. 로켓프레시는 상품명 '[로켓프레시]' 로만 알 수 있다.
+ROCKET_FREE_RULE = "와우 회원 무료 · 비회원은 실결제 19,800원 이상 무료 (미만이면 배송비 발생)"
+
+
+def delivery_kind(title: str, rocket: bool | None) -> str | None:
+    """'rocket_fresh' · 'rocket'(판매자로켓 포함) · 'seller' · None(모름)."""
+    if re.search(r"로켓\s*프레시", title or ""):
+        return "rocket_fresh"
+    if rocket is True:
+        return "rocket"
+    if rocket is False:
+        return "seller"
+    return None
+
+
+def delivery_label(title: str, rocket: bool | None, free_shipping: bool | None = None,
+                   shipping_krw: int | None = None, checked: str | None = None) -> tuple[str, str]:
+    """상품 표 '배송 표시' 칸 — (배송 종류, 배송비 안내). 금액은 표 칸에만 (글 문장에는 넣지 않는 규칙)."""
+    kind = delivery_kind(title, rocket)
+    if kind == "rocket_fresh":
+        return "로켓프레시", "와우 회원 혜택 · 주문 조건은 판매 페이지에서 확인"
+    if kind == "rocket":
+        return "로켓배송", ROCKET_FREE_RULE
+    if kind == "seller":
+        if shipping_krw and shipping_krw > 0:
+            return "판매자 배송", f"배송비 {shipping_krw:,}원" + (f" ({checked} 확인)" if checked else "")
+        if free_shipping is True:
+            return "판매자 배송", "무료배송 표시 (조건은 판매 페이지에서 확인)"
+        return "판매자 배송", "배송비가 추가될 수 있어요 (판매 페이지에서 확인)"
+    return "배송 표시 확인 못 함", "배송비는 판매 페이지에서 확인"
 
 
 def product_facts(title: str, rocket: bool | None = None) -> list[str]:

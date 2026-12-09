@@ -1,6 +1,4 @@
-import os
 from dotenv import load_dotenv
-from sqlalchemy import text
 
 from app.services.recommendation.models import (
     RecommendationContext,
@@ -117,10 +115,17 @@ def normalize_priority(priority: str) -> tuple[str, bool]:
     return priority_to_mode.get(base_priority, "ranking"), use_adaptive
 
 
+_INTERNAL_REASON_RE = re.compile(r"\s*(?:식품 카테고리 신호가 제한적입니다\.|\S+ 카테고리로 분류되었습니다\.|인증 정보는 아직 확인되지 않았습니다\."
+                                 r"|속성: [^.]*?(?=\s*(?:인증 신호:|$))|인증 신호: [^.]*$)")
+
+
 def present_recommendation_reason(value, item=None):
     """Keep unlinked review claims and unverified sweetness out of public copy."""
     if not isinstance(value, str):
         return value
+    # 2026-12-04 (GPT 검토): 내부 점검 문구는 고객 카드에 쓰지 않는다 — '식품 카테고리 신호가 제한적입니다.'·
+    # '○○ 카테고리로 분류되었습니다.'·'인증 정보는 아직 확인되지 않았습니다.' 는 상품에 문제가 있다는 인상만 준다.
+    value = _INTERNAL_REASON_RE.sub("", value).strip()
     if any(token in value for token in ("리뷰", "평점", "만족도", "사용자 반응", "구매자 반응", "구매 반응")):
         return "가격·품질 계산 지표를 반영한 추천 후보입니다. 구매자 반응 근거는 확인되지 않았습니다."
     if ("brix" in value.lower() or "고당도" in value) and any(

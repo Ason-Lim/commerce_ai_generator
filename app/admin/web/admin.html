@@ -109,8 +109,10 @@ $("#mgo").onclick=async()=>{const q=$("#mq").value.trim();if(!q)return;$("#merr"
   $("#mrows").innerHTML=`<tr><td colspan=5 class=note>점검 중…</td></tr>`;
   try{const d=await api("/admin/api/markets?q="+encodeURIComponent(q));
     $("#mrows").innerHTML=d.markets.map(m=>{const st=!m.enabled?`<span class="pill p-off">꺼짐</span>`:m.error?`<span class="pill p-err">오류</span>`:`<span class="pill p-ok">정상</span>`;
-      const body=m.error?`<span style="color:var(--ex)">${esc(m.error)}</span><small>${esc(m.body)}</small>`:(m.sample||[]).map(s=>`${esc(s.title)}<small>${won(s.price)} · 배송비 ${s.shipping_fee==null?"미확인":won(s.shipping_fee)}</small>`).join("")||esc(m.note||"");
-      return `<tr><td><b>${esc(m.code)}</b></td><td>${st}</td><td>${m.count??"—"}</td><td>${m.ms!=null?m.ms+"ms":"—"}</td><td>${body}</td></tr>`}).join("");
+      const body=m.error?`<span style="color:var(--ex)">${esc(m.error)}</span><small>${esc(m.body)}</small>`
+        :((m.sample||[]).map(s=>`${esc(s.title)}<small>${won(s.price)} · 배송비 ${s.shipping_fee==null?"미확인":won(s.shipping_fee)}${s.mall?" · "+esc(s.mall):""}${s.extra?" · "+esc(s.extra):""}</small>`).join("")
+          +(m.note&&(m.sample||[]).length?`<small class="note">${esc(m.note)}</small>`:""))||esc(m.note||"");
+      return `<tr><td><b>${esc(m.label||m.code)}</b>${m.kind?`<small>${esc(m.kind)}</small>`:""}</td><td>${st}</td><td>${m.count??"—"}</td><td>${m.ms!=null?m.ms+"ms":"—"}</td><td>${body}</td></tr>`}).join("");
   }catch(e){showErr($("#merr"),e);$("#mrows").innerHTML=""}finally{$("#mgo").disabled=false}};
 
 async function loadConv(){$("#cerr").hidden=true;

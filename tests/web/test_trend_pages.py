@@ -99,8 +99,9 @@ def test_pages_share_the_app_menu_and_link_back(env):
         assert '<a href="/trends" aria-current=page>트렌드 글</a>' in html
         assert '<a href="/#/hot">지금 뜨는 식품</a>' in html and '<a href="/#">대화</a>' in html
     page = client.get(f"/trends/{post.id}").text
-    assert 'href="/?ask=%EC%9A%94%EC%A6%98%20%EB%8C%80%EB%B0%A9%EC%96%B4%20%EC%99%9C%20%EC%9C%A0%ED%96%89%ED%95%B4%3F"' in page
-    assert 'href="/#/hot">지금 뜨는 식품 전체 보기' in page
+    # 2026-12-03 질문 칩(누르면 바로 물어봄 send=1) · '지금 뜨는 식품' 띠 버튼
+    assert 'href="/?ask=%EC%9A%94%EC%A6%98%20%EB%8C%80%EB%B0%A9%EC%96%B4%20%EC%99%9C%20%EC%9C%A0%ED%96%89%ED%95%B4%3F&amp;send=1"' in page
+    assert 'class=hotcta href="/#/hot"' in page and "오늘 검색이 늘어난 식품 전체 보기" in page
     assert page.count("<script") == 2 and '<script type="application/ld+json">' in page   # 구조화 데이터 + 글 끝 피드백(11-21)만
 
 

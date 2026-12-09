@@ -29,19 +29,16 @@ function dateTicks(series,x,p,h){ // 2026-12-01 매달 옅은 세로선 · 분�
   return tick}
 function priceChart(series,pr){ // 2026-12-02 도매가 흐름 — 순위 그래프와 같은 날짜 축 (가격 관측일만 이어 그림)
   if(!pr)return"";
-  if(pr.status!=="ok")return `<p class="note"><b>시세</b> ${esc(pr.why||"자료 없음")}</p>`;
+  if(pr.status!=="ok")return"";   // 2026-12-03 시세 숫자·없음 안내는 아래 '공공 시세' 칸 한 곳에서
   const w=760,h=150,p=30,n=series.length; if(!n)return"";
   const at=Object.fromEntries(pr.series);const vals=pr.series.map(v=>v[1]);const lo=Math.min(...vals),hi=Math.max(...vals);
   const x=i=>p+i*(w-2*p)/Math.max(n-1,1), y=v=>h-p-(v-lo)*(h-2*p)/((hi-lo)||1);
   let path="",cnt=0;series.forEach((s,i)=>{const v=at[s[0]];if(v==null)return;path+=(cnt?" L":" M")+`${x(i).toFixed(1)},${y(v).toFixed(1)}`;cnt++});
-  if(!cnt)return `<p class="note"><b>시세</b> 이 기간에는 ${esc(pr.item)} 시세 관측이 없어요.</p>`;
-  const inRange=pr.series.filter(v=>v[0]>=series[0][0]&&v[0]<=series[n-1][0]);const f=inRange[0],l=inRange[inRange.length-1];
-  const pct=f&&l&&f[1]?((l[1]-f[1])*100/f[1]).toFixed(1):null;
-  const won=v=>Number(v).toLocaleString()+"원";
+  if(!cnt)return"";
   const grid=[hi,lo].map(v=>`<line x1="${p}" x2="${w-p}" y1="${y(v)}" y2="${y(v)}" stroke="#eef1f5"/><text x="2" y="${y(v)+4}" font-size="10" fill="#8494a5">${(v/1000).toFixed(v>=10000?0:1)}천</text>`).join("");
   return `<h4 style="margin:14px 0 4px">${esc(pr.cls_label)}가 흐름 <small class="note">${esc(pr.item)} ${esc(pr.kind)} ${esc(pr.rank)} (${esc(pr.unit)}) · ${esc(pr.source)}${pr.via?` · ${esc(pr.via)}로 연결`:""}</small></h4>
    <svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(pr.cls_label)}가 흐름">${grid}${dateTicks(series,x,p,h)}<path d="${path.trim()}" fill="none" stroke="#b45309" stroke-width="1.8"/></svg>
-   <p class="note">주황 선 = 그날 ${esc(pr.cls_label)}가(관측일만 — 거래 없는 날은 건너뜀). ${f&&l?`이 기간 ${esc(f[0])} ${won(f[1])} → ${esc(l[0])} ${won(l[1])} (${pct>0?"+":""}${pct}%)`:""}. 위 순위 그래프와 날짜 축이 같아요 — 함께 움직여도 원인이라고 단정하지 않아요.${pr.note?` <b>${esc(pr.note)}</b>`:""}</p>`}
+   <p class="note">주황 선 = 그날 ${esc(pr.cls_label)}가(관측일만 — 거래 없는 날은 건너뜀). 위 순위 그래프와 날짜 축이 같아요 — 함께 움직여도 원인이라고 단정하지 않아요. 값과 4주 전·1년 전 대비, 참가격은 아래 <a href="#kw-price">공공 시세</a> 칸에서 봐요.${pr.note?` <b>${esc(pr.note)}</b>`:""}</p>`}
 function rankChart(series,marks){ // 전체 기간 순위 (1위가 위) + 급상승 감지일 점
   const w=760,h=220,p=30,n=series.length; if(!n) return '<p class="note">순위 자료가 없어요.</p>';
   const x=i=>p+i*(w-2*p)/Math.max(n-1,1), y=r=>p+(Math.min(r,501)-1)*(h-2*p)/500;
@@ -114,3 +111,42 @@ function multiChart(axis,lines,{kind,label}){ // lines: [{name, points:{date:val
     return `<path d="${d.trim()}" fill="none" stroke="${CMP_COLORS[j%CMP_COLORS.length]}" stroke-width="1.8"><title>${esc(l.name)}</title></path>`}).join("");
   const legend=lines.map((l,j)=>`<span style="display:inline-flex;align-items:center;gap:4px;margin-right:12px"><i style="width:14px;height:3px;background:${CMP_COLORS[j%CMP_COLORS.length]};display:inline-block"></i>${esc(l.name)}</span>`).join("");
   return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${grid}${dateTicks(axis,x,p,h)}${paths}</svg><p class="note">${legend}</p>`}
+
+// ── 시세 조회 (2026-12-03) — KAMIS 소매·도매 · 참가격 · 수산물을 한 칸에. 트렌드 › 시세 · 키워드 상세가 같이 쓴다 ──
+const plWon=v=>v==null?"—":Math.round(v).toLocaleString("ko-KR")+"원";
+const plPct=v=>v==null?'<span class="note">—</span>':`<b style="color:${v>0?"#b42318":v<0?"#1d5fa8":"inherit"}">${v>0?"+":""}${v}%</b>`;
+function plSpark(series,w=180,h=30){
+  const vals=(series||[]).map(s=>s[1]); if(vals.length<2) return '<span class="note">점 부족</span>';
+  const lo=Math.min(...vals),hi=Math.max(...vals),n=vals.length,x=i=>2+i*(w-4)/(n-1),y=v=>hi===lo?h/2:2+(hi-v)*(h-4)/(hi-lo);
+  const p=vals.map((v,i)=>`${i?"L":"M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="1년 시세 곡선"><path d="${p}" fill="none" stroke="#1d5fa8" stroke-width="1.5"/></svg>`}
+function plTable(title,src,blk,{rank=true,extra=""}={}){
+  const gs=(blk&&blk.groups)||[];
+  const head=`<h3 style="margin:14px 0 6px">${title} <small class="note" style="font-weight:400">${esc(src)}${blk&&blk.item?` · 품목 ${esc(blk.item)}`:""}</small></h3>${extra}`;
+  if(blk&&blk.error) return head+`<p class="note" style="color:#b42318">${esc(blk.error)}</p>`;
+  if(!gs.length) return head+`<p class="note">${esc((blk&&blk.note)||"이 검색어에 맞는 자료가 없어요.")}</p>`;
+  return head+`<div class="scroll"><table><thead><tr><th>품종·규격</th>${rank?"<th>등급</th>":""}<th>최근</th><th>4주 전 대비</th><th>1년 전 대비</th><th>1년 흐름</th><th>관측</th></tr></thead><tbody>${
+    gs.map(g=>`<tr><td><b>${esc(g.kind)}</b>${g.source?`<br><small class="note">${esc(g.source)}</small>`:""}${g.unit?` <small class="note">${esc(g.unit)}</small>`:""}</td>${rank?`<td>${esc(g.rank||"")}</td>`:""}
+      <td>${g.price==null?'<span class="note">받아 둔 값 없음</span>':`${plWon(g.price)}<br><small class="note">${esc(g.last)}${g.stores?` · 업소 ${g.stores}곳 중앙값`:""}</small>${g.dropped?`<br><small style="color:#b42318">${esc(g.dropped)}</small>`:""}`}</td>
+      <td>${plPct(g.vs_m1)}${g.m1?`<br><small class="note">${plWon(g.m1)}</small>`:""}</td><td>${plPct(g.vs_y1)}${g.y1?`<br><small class="note">${plWon(g.y1)}</small>`:""}</td>
+      <td>${plSpark(g.series)}</td><td><small class="note">${g.n||0}점${g.first?`<br>${esc(g.first)}~`:""}</small></td></tr>`).join("")}</tbody></table></div>${blk.more?`<p class="note">그 밖 ${blk.more}개 묶음은 줄였어요.</p>`:""}`}
+function plCustomer(c){
+  if(!c) return '<p class="note">고객 답에는 시세 칸이 붙지 않아요 (시세가 있는 품목이 아니거나 자료가 오래됐어요).</p>';
+  const md=esc(c.md||"").replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").split("\n").filter(Boolean).map(l=>l.startsWith("- ")?`<li>${l.slice(2)}</li>`:`<p style="margin:4px 0">${l}</p>`).join("").replace(/(<li>.*<\/li>)/s,"<ul style='margin:4px 0 4px 18px'>$1</ul>");
+  return `<div style="border:1px solid #d0d7e2;border-radius:10px;padding:10px 14px;background:#fafbfd">${md}${(c.notes||[]).length?`<p class="note" style="margin-top:6px">${c.notes.map(esc).join(" ")}</p>`:""}</div>`}
+function plHtml(r){
+  const cg=r.chamga||{};
+  const cgBtns=`<p class="row" style="gap:6px"><button type="button" class="btn" data-pl-fetch="1">참가격 최근 조사 받기</button><button type="button" class="btn" data-pl-fetch="2">참가격 1년 받기 (조금 걸려요)</button><small class="note">격주 금요일 조사 · 받아 둔 조사일 ${cg.days??0}개 · ${cg.fresh?"신선식품":"이름이 겹치는 생필품"}</small></p>`;
+  return `<h3 style="margin:6px 0">고객 답에 붙는 '요즘 시세'</h3>${plCustomer(r.customer)}
+    ${plTable("KAMIS 소매","농산물유통정보 · 일별 소매 조사",r.kamis_retail)}
+    ${plTable("KAMIS 도매","농산물유통정보 · 일별 도매 경락",r.kamis_wholesale)}
+    ${plTable("참가격 소매","한국소비자원 · 업소별 조사 가격 중앙값",cg,{rank:false,extra:cgBtns})}
+    ${(r.fish&&r.fish.groups||[]).length?plTable("수산물","해수부 산지 위판 · 노량진 경락",r.fish,{rank:false}):""}`}
+async function mountPriceLookup(el,kw,fetch=0,asOf=""){
+  if(!kw){el.innerHTML='<p class="note">검색어를 넣어 주세요.</p>';return}
+  el.innerHTML=`<p class="note">${fetch?"참가격을 받는 중… (1년은 1분쯤 걸려요)":"불러오는 중…"}</p>`;
+  const qs=new URLSearchParams({q:kw,fetch:String(fetch)}); if(asOf) qs.set("as_of",asOf);
+  try{const r=await api("/admin/api/trends/prices/lookup?"+qs.toString());
+    el.innerHTML=plHtml(r);
+    el.querySelectorAll("[data-pl-fetch]").forEach(b=>b.addEventListener("click",()=>mountPriceLookup(el,kw,+b.dataset.plFetch,asOf)))}
+  catch(e){el.innerHTML=`<div class="err">${esc(e.message)}</div>`}}

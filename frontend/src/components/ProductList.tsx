@@ -1,6 +1,7 @@
-import { Calculator, Heart, Landmark, Lightbulb, MessageCircle, Store, TrendingUp, type LucideIcon } from "lucide-react";
-import type { Candidate, ProductListBlock, SponsoredListBlock, WhyBasis, WhyLine } from "../types/blocks";
+import { Calculator, ExternalLink, Heart, Landmark, Lightbulb, MessageCircle, Store, TrendingUp, type LucideIcon } from "lucide-react";
+import type { Candidate, PageItem, ProductListBlock, SponsoredListBlock, WhyBasis, WhyLine } from "../types/blocks";
 import { cardToCandidate } from "../api/adapt";
+import { goHref, logDirectClick } from "../api/client";
 import { cx } from "../lib/format";
 import { useSaved } from "../state/saved";
 import { prefHits, usePrefs } from "../state/shelf";
@@ -13,6 +14,7 @@ export const BASIS: Record<WhyBasis, { label: string; title: string }> = {
   mall: { label: "판매처 표시", title: "판매처 검색 결과에 표시된 내용이에요" },
   you: { label: "말씀하신 조건", title: "대화에서 알려 주신 조건이에요" },
   public: { label: "공공 시세", title: "KAMIS(농산물유통정보) 공개 시세와 견줘 본 참고값이에요. 추천 순서에는 쓰지 않았어요" },
+  note: { label: "안내", title: "이 상품이 어떤 칸에 있는지 알려 드리는 말이에요 (계산 아님)" },
   trend: { label: "검색 트렌드", title: "네이버 데이터랩에서 그 식품의 검색량을 평소(약 한 달 전)와 견준 값이에요. 맛·품질을 뜻하지는 않아요" },
 };
 
@@ -37,6 +39,7 @@ const BASIS_LOOK: Record<WhyBasis, { icon: LucideIcon; dot: string; pill: string
   you: { icon: MessageCircle, dot: "bg-reviewSoft text-review", pill: "bg-reviewSoft text-review" },
   public: { icon: Landmark, dot: "bg-warnSoft text-warn", pill: "bg-warnSoft text-warn" },
   trend: { icon: TrendingUp, dot: "bg-sponsorSoft text-sponsor", pill: "bg-sponsorSoft text-sponsor" },
+  note: { icon: Store, dot: "bg-chip text-ink3", pill: "bg-chip text-ink3" },
 };
 
 /** 사유 속 숫자(가격·100g당·%·kg)를 굵게 — 근거가 되는 값이 먼저 보이게 */
@@ -61,10 +64,13 @@ export function WhyList({ c }: { c: Candidate }) {
           <Icon size={main ? 15 : 13} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className={cx("leading-snug", main ? "text-[15px] text-ink" : "text-[14px] text-ink2")}><Emph text={w.text} /></p>
-          <span className={cx("mt-0.5 inline-block rounded-md px-1.5 py-px text-[10.5px] font-medium", pill)} title={BASIS[w.basis]?.title}>
-            {BASIS[w.basis]?.label ?? "근거"}
-          </span>
+          {/* 2026-12-07 GPT 검토: 라벨이 문장 아래에 있어 다음 줄의 라벨로 읽혔다('말씀하신 조건'이 로켓배송 줄에 붙은 것처럼) — 문장 앞에 */}
+          <p className={cx("leading-snug", main ? "text-[15px] text-ink" : "text-[14px] text-ink2")}>
+            <span className={cx("mr-1.5 inline-block rounded-md px-1.5 py-px align-[1px] text-[10.5px] font-medium", pill)} title={BASIS[w.basis]?.title}>
+              {BASIS[w.basis]?.label ?? "근거"}
+            </span>
+            <Emph text={w.text} />
+          </p>
         </div>
       </li>
     );
@@ -125,9 +131,46 @@ function uniqueByTitle<T extends { title: string }>(items: T[]): T[] {
   });
 }
 
+/** 2026-12-08 같은 상품 페이지로 묶인 판매 항목 — 접어 두고, 펼치면 항목마다 구성(상품명 표기 그대로)·가격·판매처 링크.
+ *  옵션 관계·판매자는 확인하지 않았으므로 '옵션'이라 부르지 않는다. 가격은 카드와 같은 확인 시각의 값. */
+function PageItems({ items, affiliate }: { items?: PageItem[]; affiliate?: boolean }) {
+  if (!items || items.length < 2) return null;
+  const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+  return (
+    <details className="rounded-lg border border-line bg-chip/40 px-3 py-1.5 text-sm">
+      <summary className="cursor-pointer select-none py-0.5 text-xs font-semibold text-ink2">
+        같은 상품 페이지의 판매 항목 {items.length}개 보기
+      </summary>
+      <ul className="mt-1.5 divide-y divide-line">
+        {items.map((r) => (
+          <li key={r.go} className="flex items-center gap-2 py-1.5">
+            <span className={cx("min-w-0 flex-1 truncate", r.label ? "text-ink" : "text-ink3")}>
+              {r.label ?? "구성 표기 없음"}
+              {r.current && <span className="ml-1.5 rounded bg-accent/10 px-1 py-px text-[11px] text-accent">이 카드</span>}
+            </span>
+            <span className="shrink-0 tabular-nums font-semibold">{r.price != null ? won(r.price) : "가격 확인 필요"}</span>
+            <a href={r.go} target="_blank" rel={affiliate ? "sponsored noopener" : "noopener"}
+              aria-label={`${r.label ?? "구성 표기 없는 항목"} 판매처에서 보기 (새 창)`}
+              className="inline-flex shrink-0 items-center gap-0.5 text-xs text-ink2 hover:text-accent">
+              보기 <ExternalLink size={12} aria-hidden />
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className="pb-1 pt-1 text-[11px] text-ink3">
+        구성은 상품명 표기 그대로예요(계산하지 않음) · 가격은 이 카드와 같은 확인 시각 기준 · 옵션 관계·판매자는 판매처에서 확인해 주세요
+      </p>
+    </details>
+  );
+}
+
+const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳".split("");
+
 /** 세로로 쌓이는 개별 상품 카드 — 썸네일 왼쪽, 정보 오른쪽 */
 function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: boolean; prefHit?: string[] }) {
-  const { openDetail } = useChatActions();
+  const { openDetail, sessionId } = useChatActions();
+  // 2026-12-04: 카드마다 판매처 이동 — 구매·결제는 판매처에서 (구매 완료처럼 보이지 않게 '판매처에서 보기')
+  const href = goHref({ goPath: c.goPath, url: c.url, rank: c.rank, direct: c.direct }, sessionId);
   const { tags, name } = splitTitle(c.title);
   // 미확인 태그는 실제 데이터(c.unverified)에서만, 중복 없이 표시.
   // 2026-11-24: 가격 줄에 이미 '배송비 미확인'이 보이면 '? 배송비' 태그는 뺀다 (같은 말이 두 번 보였다)
@@ -150,18 +193,29 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
             {sponsored && <span className="tag bg-sponsorSoft text-sponsor">유료 소개</span>}
             {!sponsored && c.affiliate && (
               <span className="tag bg-chip text-ink2" title={`${c.affiliateProgram ?? "제휴"} 링크 — 구매 시 일정액의 수수료를 제공받습니다`}>
-                제휴 링크 · 수수료 제공
+                제휴
               </span>
             )}
-            {tags.map((t) => <span key={t} className="tag bg-chip text-ink2">{t}</span>)}
-            <WeightNoteTag note={c.weightNote} />
+            {/* 2026-12-08 GPT 검토: 상품명 대괄호 문구(한정특가·최고17brix)는 서비스 보증처럼 보이지 않게 출처를 붙인다 */}
+            {/* 2026-12-08 GPT 검토: [로켓프레시]·[로켓배송]은 쿠팡이 붙이는 표시 — 본문('쿠팡 표시')과 출처를 맞춘다 */}
+            {tags.map((t) => {
+              const mall = /로켓|쿠팡/.test(t);
+              return <span key={t} className="tag bg-chip text-ink2"
+                title={mall ? "쿠팡이 상품명에 붙인 표시예요 — 도착일은 판매처에서 확인해 주세요" : "판매자가 상품명에 적은 문구예요 — 확인되지 않았어요"}>
+                <span className="text-ink3">{mall ? "쿠팡 표시 · " : "판매자 표기 · "}</span>{t}</span>;
+            })}
+            <WeightNoteTag note={c.weightNote} withDetail={!c.pageItems?.length} />
             <VarietyMixTag mix={c.varietyMix} />
             {!sponsored && <span className="ml-auto"><SaveButton c={c} /></span>}
           </div>
         )}
         <button type="button" onClick={() => openDetail(c)}
           className="line-clamp-2 block text-left text-base font-bold leading-snug hover:underline">
+          {/* 2026-12-04 ①②③ — '두 번째 거 살래'처럼 짚어 말할 수 있게 (한 답 안의 화면 순서) */}
+          {c.no != null && !sponsored && <span className="mr-1.5 text-accent" aria-label={`${c.no}번`}>{CIRCLED[c.no - 1] ?? `${c.no}.`}</span>}
           {name}
+          {c.sliced && <span className="ml-1.5 inline-block rounded-md bg-chip px-1.5 py-px align-middle text-[11px] font-medium text-ink2"
+            title="상품명에 썰어서 판다는 표시가 있어요 (덩어리 필렛이 아닐 수 있어요)">썬 회</span>}
         </button>
         {prefHit && prefHit.length > 0 && (
           <p className="rounded-lg bg-warnSoft px-2.5 py-1.5 text-xs text-warn">
@@ -175,8 +229,16 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
         {!sponsored && <SellerClaims c={c} />}
         {c.seenAt && <p className="text-[11px] text-ink3">{c.seenAt} 확인 가격 · 지금은 다를 수 있어요</p>}
         {unverified.length > 0 && <UnverifiedTags items={unverified} compact />}
+        {!sponsored && <PageItems items={c.pageItems} affiliate={c.affiliate} />}
         <MallCheckNote c={c} />
         <SourceMeta c={c} />
+        {href && (
+          <a href={href} target="_blank" rel={c.affiliate || sponsored ? "sponsored noopener" : "noopener"}
+            onClick={() => logDirectClick({ direct: c.direct, url: c.url, rank: c.rank }, sessionId)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm font-semibold transition hover:border-accent hover:text-accent">
+            판매처에서 보기 <ExternalLink size={14} aria-hidden />
+          </a>
+        )}
       </div>
     </article>
   );
@@ -195,14 +257,15 @@ export function ProductList({ block }: { block: ProductListBlock }) {
       <a href="/#/me" className="underline underline-offset-2">설정에서 다시 보이게 하기</a></p>
   ) : null;
   const reference = items.every((c) => c.rankable === false);
-  const { title, note, collapsed } = block.data;
+  const { title, note, collapsed, range } = block.data;
   const cards = items.map((it) => <ProductCard key={`${it.key ?? it.rank}-${it.title}`} c={cardToCandidate(it)} prefHit={hits.get(it)} />);
   if (collapsed) {
     return (
       <details className="my-3 rounded-2xl border border-line bg-surface/60 px-4 py-2">
         <summary className="cursor-pointer select-none py-1.5 text-sm font-semibold text-ink2">
           {/* 2026-11-11: '냉동 상품 N개 따로 보기'처럼 제목이 이미 '보기'로 끝나면 '펼치기'를 붙이지 않는다 */}
-          {title?.endsWith("보기") ? title : `${title ?? "다른 후보"} 펼치기`}
+          {/* 2026-12-08: 칸 번호 범위(⑤·⑥~⑧) — 접힌 칸 때문에 번호가 끊겨 보이지 않게 */}
+          {title?.endsWith("보기") ? title : `${title ?? "다른 후보"}${range ? ` (${range})` : ""} 펼치기`}
         </summary>
         {note && <p className="mb-2 text-xs text-ink3">{note}</p>}
         <div className="mb-2 mt-2 flex flex-col gap-3">{cards}</div>
@@ -212,7 +275,7 @@ export function ProductList({ block }: { block: ProductListBlock }) {
   return (
     <section className="my-3 flex flex-col gap-3">
       {/* 자세한 사유·가격 기준 안내는 서버가 notice 블록으로 함께 내려준다 */}
-      {title && <h3 className="text-[15px] font-bold">{title}</h3>}
+      {title && <h3 className="text-[15px] font-bold">{title}{range && <span className="ml-1 font-normal text-ink3">{range}</span>}</h3>}
       {note && <p className="-mt-2 text-xs text-ink3">{note}</p>}
       {reference && <p className="text-xs font-semibold text-warn">참고용 후보</p>}
       {cards}

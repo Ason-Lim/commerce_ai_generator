@@ -294,7 +294,7 @@ def keyword_history(keyword: str, rank_dir: str | Path, *, end: str | None = Non
             if end and day > end:
                 continue
             try:
-                rep = json.loads(p.read_text(encoding="utf-8"))
+                rep = _with_confirmed(json.loads(p.read_text(encoding="utf-8")))   # 12-07 확인된 출처
             except (OSError, json.JSONDecodeError):
                 continue
             for it in rep.get("items") or []:
@@ -359,6 +359,12 @@ def _clues(blog: dict | None) -> dict | None:
     if not blog or blog.get("status") != "ok":
         return None
     return {"last7": blog.get("last7"), "posts": blog.get("posts"), "clues": dict(list((blog.get("clues") or {}).items())[:5])}
+
+
+def _with_confirmed(rep: dict) -> dict:
+    from app.services.trends import surge as surge_mod   # 함수 안에서 — surge 가 period 를 부르는 순환을 피함
+
+    return surge_mod.with_confirmed_causes(rep)
 
 
 def _public_cause(cause: dict | None) -> dict | None:

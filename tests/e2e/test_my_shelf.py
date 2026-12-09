@@ -28,6 +28,17 @@ BASKET = [{"ingredient": "대파", "mode": "short", "sessionId": None, "blocks":
                                                   "source": "쿠팡", "key": "aaaaaaaaaaaa"}]}}]}]
 
 
+def _recipe_block(title: str, names: list[str]) -> dict:
+    """화면 시험용 레시피 카드 — 2026-12-07부터 장보기 칸은 '지금 보이는 레시피의 재료'일 때만 펼친다."""
+    return {"type": "recipe_card", "data": {
+        "recipe_id": f"r-{title}", "title": title, "summary": f"{title} 레시피예요.", "image": None,
+        "source": {"level": "source", "label": "원문", "name": "시험", "ref": ""}, "meta": [],
+        "ingredients": [{"id": f"i{n}", "name": name, "amount": "1개", "raw": f"{name} 1개", "reference": None}
+                        for n, name in enumerate(names)],
+        "extra_ingredients": [], "steps": [{"no": 1, "text": "끓여요.", "image": None}], "tips": [], "notes": [],
+        "basis": {"cup_ml": None}}}
+
+
 @pytest.fixture(scope="module")
 def shelf_site(tmp_path_factory):
     if not (DIST / "index.html").is_file():
@@ -97,8 +108,10 @@ def test_my_shelf_scenario(shelf_site, browser):
     page.get_by_role("button", name="질문 보내기").click()
     page.get_by_role("button", name="관심 상품에 담기").first.click()
     page.get_by_role("button", name="관심 상품에서 빼기").first.wait_for()
-    # 2026-11-23: 레시피 이야기가 아닌 차례(사과 검색)에서는 담아 둔 재료를 이름 한 줄로만 (상품은 보관함)
-    assert page.get_by_role("note", name="담아 둔 부족한 재료").get_by_text("대파").is_visible()   # 대화 칸
+    # 2026-12-07 사용자 결정(cd7c86a): 지금 요리와 관계없는 보관함 재료는 대화에 한 줄도 보이지 않는다 — 내 보관함에서만
+    #   (2026-11-23 '이름 한 줄' 안내는 이때 없앴다 · 이 화면 시험만 고치지 않아 12-09 맥 전체 실행에서 실패)
+    assert page.get_by_role("region", name="구매할 재료 장보기").count() == 0
+    assert page.get_by_role("note", name="담아 둔 구매할 재료").count() == 0
 
     # 2) 새 대화 → 보관함: 관심·장보기·최근 검색이 남아 있음
     page.get_by_role("button", name="새 대화").click()
@@ -195,7 +208,7 @@ def test_basket_opens_only_during_its_recipe_talk(shelf_site, browser):
 
     ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="ko-KR")
     page = ctx.new_page()
-    turns = iter([{"session_id": "s-recipe-1", "stage": "recipe_card", "blocks": [{"type": "text", "data": {"md": "닭백숙 레시피예요."}}]},
+    turns = iter([{"session_id": "s-recipe-1", "stage": "recipe_card", "blocks": [_recipe_block("닭백숙", ["닭", "마늘"])]},
                   {"session_id": "s-recipe-1", "stage": "shopping", "blocks": [{"type": "text", "data": {"md": "절임배추 후보예요."}}]}])
     page.route("**/api/chat", lambda route: route.fulfill(status=200, content_type="application/json",
                                                          body=_json.dumps(next(turns), ensure_ascii=False)))
@@ -205,24 +218,23 @@ def test_basket_opens_only_during_its_recipe_talk(shelf_site, browser):
     page.reload()
     page.get_by_label("쇼핑 질문").fill("닭백숙 레시피")
     page.get_by_role("button", name="질문 보내기").click()
-    page.get_by_role("region", name="부족한 재료 장보기").get_by_text("닭", exact=True).wait_for()      # 레시피 이야기 중 — 펼침
+    page.get_by_role("region", name="구매할 재료 장보기").get_by_text("닭", exact=True).wait_for()      # 이 레시피 재료 — 펼침
     page.get_by_label("쇼핑 질문").fill("김장용 절임배추10kg 추천")
     page.get_by_role("button", name="질문 보내기").click()
     page.get_by_text("절임배추 후보예요.").wait_for()
-    assert page.get_by_role("region", name="부족한 재료 장보기").count() == 0                            # 다른 이야기 — 접음
-    note = page.get_by_role("note", name="담아 둔 부족한 재료")
-    assert note.get_by_text("닭").is_visible() and note.get_by_role("link", name="내 보관함에서 보기").is_visible()
+    assert page.get_by_role("region", name="구매할 재료 장보기").count() == 0                            # 다른 이야기 — 접음
+    assert page.get_by_role("note", name="담아 둔 구매할 재료").count() == 0      # 2026-12-07: 한 줄 안내도 없음 (보관함에서만)
     ctx.close()
 
 
-def test_basket_from_another_conversation_is_one_line(shelf_site, browser):
-    """다른 대화에서 담은 재료는 레시피 대화 중이어도 펼치지 않는다."""
+def test_basket_from_another_conversation_is_hidden(shelf_site, browser):
+    """다른 대화에서 담은 재료는 레시피 대화 중이어도 펼치지 않는다 — 2026-12-07부터 한 줄 안내도 없이 보관함에서만."""
     import json as _json
 
     ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="ko-KR")
     page = ctx.new_page()
     page.route("**/api/chat", lambda route: route.fulfill(status=200, content_type="application/json", body=_json.dumps(
-        {"session_id": "s-new-2", "stage": "recipe_card", "blocks": [{"type": "text", "data": {"md": "배추속댓국 레시피예요."}}]},
+        {"session_id": "s-new-2", "stage": "recipe_card", "blocks": [_recipe_block("배추속댓국", ["닭", "배추"])]},
         ensure_ascii=False)))
     page.goto(shelf_site + "/")
     other = [dict(BASKET[0], ingredient="닭", sessionId="old-session-1234")]
@@ -230,8 +242,9 @@ def test_basket_from_another_conversation_is_one_line(shelf_site, browser):
     page.reload()
     page.get_by_label("쇼핑 질문").fill("배추속댓국 레시피 알려줘")
     page.get_by_role("button", name="질문 보내기").click()
-    page.get_by_role("note", name="담아 둔 부족한 재료").get_by_text("닭").wait_for()
-    assert page.get_by_role("region", name="부족한 재료 장보기").count() == 0
+    page.get_by_text("배추속댓국 레시피예요.").first.wait_for()
+    assert page.get_by_role("region", name="구매할 재료 장보기").count() == 0       # 레시피 재료(닭)여도 다른 대화에서 담음
+    assert page.get_by_role("note", name="담아 둔 구매할 재료").count() == 0
     ctx.close()
 
 

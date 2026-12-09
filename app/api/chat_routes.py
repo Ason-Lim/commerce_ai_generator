@@ -159,7 +159,57 @@ def build_default_service() -> ChatService:
         kimchi_reader = lambda text: kimchi_client.chat_json(text, temperature=0)  # noqa: E731
     return ChatService(db, nlu_loader=load_food_nlu, recipe_chat=recipe, keyword_extractor=keyword_extractor,
                        food_tips=food_tips, food_review=food_review, domain_reader=domain_reader,
-                       kimchi_reader=kimchi_reader)
+                       kimchi_reader=kimchi_reader, recipe_research=_recipe_research(ready),
+                       product_research=_product_research())
+
+
+def _product_research():
+    """2026-12-09 사용자: 블로그·유튜브에서 자주 언급된 제품 (검색 API 요약·영상 설명란, 브랜드 표 이름만 셈).
+    키가 없으면 None. PRODUCT_RESEARCH=0 으로 끔."""
+    import os
+
+    if (os.environ.get("PRODUCT_RESEARCH") or "1").strip() == "0":
+        return None
+    from app.services.chat import product_research
+    from app.services.recipe_chat import discover
+
+    cid, secret = (os.environ.get("NAVER_CLIENT_ID") or "").strip(), (os.environ.get("NAVER_CLIENT_SECRET") or "").strip()
+    blog = discover.NaverSearch(cid, secret, ttl=6 * 3600.0) if cid and secret else None
+    yt = (os.environ.get("YOUTUBE_API_KEY") or "").strip()
+    return product_research.make(blog, discover.YouTubeSearch(yt) if yt else None)
+
+
+def _recipe_research(ready: bool):
+    """2026-12-08 사용자 결정: 전통음식 레시피 조사 — 블로그(네이버 검색 API)·유튜브(Data API) 후보 정리는 작성 AI,
+    공공데이터 레시피 검토는 Claude(없으면 작성 AI). 키가 하나도 없으면 None (예전 답). RECIPE_RESEARCH=0 으로 끔."""
+    import os
+
+    if (os.environ.get("RECIPE_RESEARCH") or "1").strip() == "0":
+        return None
+    from app.services.recipe_chat import discover, recipe_research as rr
+
+    cid, secret = (os.environ.get("NAVER_CLIENT_ID") or "").strip(), (os.environ.get("NAVER_CLIENT_SECRET") or "").strip()
+    blog = discover.NaverSearch(cid, secret, ttl=6 * 3600.0) if cid and secret else None
+    yt = (os.environ.get("YOUTUBE_API_KEY") or "").strip()
+    video = discover.YouTubeSearch(yt) if yt else None
+    writer = reviewer = None
+    if ready:
+        from app.services.nlu.llm_client import LLMClient
+
+        w = LLMClient(rr.ANSWER_PROMPT, provider="deepseek", timeout=40.0, cache="trad_recipe_answer", cache_days=7,
+                      task="trad_recipe_answer", thinking=False)
+        writer = lambda t: w.chat_json(t, temperature=0)  # noqa: E731
+        rprov = "anthropic" if (os.environ.get("ANTHROPIC_API_KEY") or "").strip() else "deepseek"
+        r = LLMClient(rr.REVIEW_PROMPT, provider=rprov, timeout=40.0, cache="trad_recipe_review", cache_days=180,
+                      task="trad_recipe_review", thinking=False)
+        reviewer = lambda t: r.chat_json(t, temperature=0)  # noqa: E731
+    if blog is None and video is None and reviewer is None:
+        return None
+
+    def run(dish: str, region: str, amount: str | None):
+        return rr.research(dish, region, blog=blog, video=video, writer=writer, reviewer=reviewer, amount=amount)
+
+    return run
 
 
 def get_chat_service() -> ChatService:
@@ -334,7 +384,19 @@ def trends_surge():
     """'지금 뜨는 식품' (customer tab): today's surge report in short — no search terms, API names or call logs."""
     from app.services.trends import surge
 
-    return surge.public_view(surge.load())
+    view = surge.public_view(surge.load())
+    try:                                   # 2026-12-04 승인된 키워드 → 트렌드 글 연결 (data/keyword_links.csv)
+        from app.services.trend_posts import keyword_links
+        from app.services.trend_posts.service import TrendPosts
+
+        posts = TrendPosts()
+        for it in view.get("items") or []:
+            link = keyword_links.active_for(it["keyword"], posts.public)
+            if link:
+                it["link"] = link
+    except Exception:  # noqa: BLE001 — 연결은 덤: 실패해도 목록은 그대로
+        log.warning("keyword links failed", exc_info=True)
+    return view
 
 
 @router.get("/api/trend-examples")
@@ -421,6 +483,22 @@ def go_search_link(sid: str, lid: int, request: Request):
         return RedirectResponse("/")
     return _redirect(sid, link["url"], section="search_link", request=request,
                      shown={"url": link["url"], "title": f"쿠팡 검색: {link['query']}", "mall": "쿠팡"})
+
+
+@router.get("/go/s/{owner}/{key}/o/{idx}")
+def go_saved_option(owner: str, key: str, idx: int, request: Request, service: ChatService = Depends(get_chat_service)):
+    """2026-12-08 관심 상품 카드의 '같은 상품 페이지 판매 항목' 링크."""
+    card, url = service.saved_option(owner, key, idx)
+    return _redirect(owner, url, section="saved_option", request=request,
+                     shown=dict(card, url=url) if card and url else None)
+
+
+@router.get("/go/{sid}/k/{key}/o/{idx}")
+def go_key_option(sid: str, key: str, idx: int, request: Request, service: ChatService = Depends(get_chat_service)):
+    """2026-12-08 대화 카드 안 접힌 목록 '같은 상품 페이지 판매 항목' — 항목마다 제 링크로 (클릭 기록 후)."""
+    card, url = service.seen_option(sid, key, idx)
+    return _redirect(sid, url, section="chat_option", request=request,
+                     shown=dict(card, url=url) if card and url else None)
 
 
 @router.get("/go/{sid}/k/{key}")

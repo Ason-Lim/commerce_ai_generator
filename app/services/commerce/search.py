@@ -111,6 +111,11 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     if cacao_cond:
         search_text = cacao.strip_condition(search_text, cacao_cond)
     query, terms = shopping_terms(search_text, keyword_extractor)
+    # 2026-12-09 사용자('퓨도토 올리브유'): 문장이 길면 검색어가 품목 이름('올리브유')만 남아 브랜드가 빠졌다 — 표에 있는 브랜드는 붙인다
+    from app.services.commerce import brands as brands_mod
+
+    if (said := brands_mod.find(search_text)) and not brands_mod.in_title(said, query):
+        query = f"{said['name']} {query}"
     fresh_item = fresh_request(search_text, query)
     if fresh_item and not re.search(r"(?:^|\s)생\s*" + re.escape(fresh_item), query):
         query = f"생 {query}"                   # 2026-11-21: '생 올리브'의 '생'이 검색어에서 빠져 '올리브'와 같은 답이 나왔다
@@ -141,10 +146,17 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
 
     from app.services.commerce.nonfood import is_non_food_category
 
-    def usable(cs: list[dict], q: str) -> bool:
+    def usable(cs: list[dict], q: str, *, grade: bool = True) -> bool:
         """걸러도 남을 상품이 하나라도 있나 — 관련성(검색어 묶음 + 이번에 찾은 말)·식품 분류."""
         keep = list(terms or []) + [q]
+        if not grade and (base := _item_base(q)) and base != q:
+            keep.append(base)                    # 등급 말을 뗀 품목 이름('올리브유 500ml')으로도 관련성을 본다
+        # 2026-12-08 (사용자 PDF '엑스트라 버진'): 쿠팡이 '엑스트라버진 올리브유'에 **등급 표기 없는 해표 압착**만 주기 시작했다
+        # — 관련 상품이라 다시 찾기가 돌지 않았고, 등급 거르기 뒤 견줄 후보가 0이었다(11-22에는 0건·무관한 상품이라 다시 찾았음).
+        # 등급 말을 찾으면 상품명에 그 등급이 적힌 상품이 있어야 '쓸 결과'로 본다.
+        need_grade = grade and bool(_GRADE.search(query or ""))
         return any((not terms or relevant(c["title"], keep)) and not is_non_food_category(c.get("category"))
+                   and (not need_grade or _GRADE.search(c.get("title") or ""))
                    for c in cs)
 
     gap_logged = False
@@ -161,6 +173,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
             gap_logged = True
             from app.services.chat import turn_metrics   # 2026-11-23 3-D ②: 자동 다시 찾기 시도·성공
 
+            fallback = None
             for alt in retry_queries(query):
                 turn_metrics.flag("refetch_tried")
                 alt_cards = fetch(alt)
@@ -169,6 +182,13 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                     coupang_gaps.record(query, "retry_found", alt)
                     turn_metrics.flag("refetch_found")
                     break
+                if fallback is None and usable(alt_cards, alt, grade=False):
+                    fallback = (alt_cards, alt)
+            else:
+                # 2026-12-09 (사용자 PDF '엑스트라 버진을 추천해 주세요'): 다시 찾아도 등급 표기 상품이 없으면, 처음 결과가
+                # 관련 없을 때 관련 있는 다시 찾은 결과(등급 표기 없는 올리브유)를 '등급 확인 필요' 칸으로 — "찾지 못했어요"만 남지 않게
+                if fallback and not usable(cards, query, grade=False):
+                    cards, searched_as = fallback
     except Exception:  # noqa: BLE001 — 같은 상황에서 웹은 '불러오지 못했어요' 안내
         log.exception("shopping provider failed")
         cards, error = [], CommerceError(code="source_unavailable", message=f"'{query}' 상품을 불러오지 못했어요.",
@@ -192,12 +212,38 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                                 key=lambda c: -explain.title_match(text, c["title"]))[:1]
             except Exception:  # noqa: BLE001 — 더 찾기 실패는 처음 결과 그대로
                 log.exception("exact title refetch failed")
+    # 2026-12-08 (사용자 결정, 빵 이름 10개 × 붙임·띄움·뗌 30번 비교): 'ㅇㅇ빵'으로 찾은 결과에 그 이름이 들어간 상품이
+    # 적으면 띄어 쓴 'ㅇㅇ 빵'으로 한 번 더 찾아 합친다 — 두 결과에 겹치지 않는 빵이 2~5개씩 있었다 (쿠팡 호출 최대 1번 더).
+    # '빵'을 뗀 이름('소금'·'크림')으로는 찾지 않는다 (소금·화장품이 나왔다).
+    if error is None and not searched_as and (bm := BREAD_QUERY.fullmatch(query or "")):
+        name = bm.group(1)
+        # 2026-12-08 GPT 검토: '이름이 든 상품 수'가 아니라 '고를 수 있는 후보 수' — 같은 상품의 옵션은 하나로,
+        # 예산을 말했으면 예산에 맞는 것만 센다
+        from app.services.chat.budget import fits as _fits
+
+        usable_titles = {_title_key(c["title"]) for c in cards
+                         if name in re.sub(r"\s+", "", c.get("title") or "")
+                         and not is_non_food_category(c.get("category"))
+                         and (not budget or budget.get("none") or _fits(c.get("total") or c.get("price") or 0, budget))}
+        if len(usable_titles) < BREAD_MIN_HITS:
+            try:
+                have = {c["key"] for c in cards} | {_title_key(c["title"]) for c in cards}
+                more = [c for c in fetch(f"{name} 빵") if c["key"] not in have and _title_key(c["title"]) not in have]
+                cards += more
+                from app.services.chat import turn_metrics
+
+                turn_metrics.flag("bread_spaced_tried")
+                turn_metrics.flag("bread_spaced_found", bool(more))
+            except Exception:  # noqa: BLE001 — 더 찾기 실패는 처음 결과 그대로
+                log.exception("bread spaced refetch failed")
     exact_keys = {c["key"] for c in cards if title_ask and explain.title_match(text, c["title"])}
     received = len(cards)                       # 2026-11-22: 걸러지기 전 받은 수 ('쿠팡 빈칸' filtered 판정)
     if terms:
         # 다시 찾았으면 그 말도 관련성 기준에 넣는다 — '올리브유'로 받은 상품이 '엑스트라버진 올리브유' 묶음과
         # 글자 겹침이 모자라 빠지지 않게 (등급은 grade_filter 가 거름)
         keep_terms = list(terms) + ([searched_as] if searched_as else [])
+        if searched_as and (base := _item_base(searched_as)) and base != searched_as:
+            keep_terms.append(base)              # 2026-12-09: 등급 표기 없는 상품은 아래 grade_filter 가 '등급 확인 필요'로
         # 2026-11-24: 함량 조건이 있으면 '드림카카오 82%'처럼 상품명에 '다크초콜릿'이 없어도 함량 표기 초콜릿은 관련 상품
         cards = [c for c in cards if relevant(c["title"], keep_terms) or c["key"] in exact_keys
                  or (cacao_cond and cacao.is_cacao_product(c["title"]))]
@@ -205,6 +251,19 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         from app.services.commerce import relevance_assist
 
         cards = relevance_assist.apply(query, cards)
+    # 2026-12-09 사용자: '퓨도토 올리브유'에 해표 압착을 '조건에 맞는 후보 하나'로 보여 줬다 — 손님이 말한 브랜드(표에 있는 것)
+    # 상품이 없으면 다른 브랜드로 바꾸지 않는다. 그 브랜드 상품이 있으면 그것만 견준다.
+    brand = brands_mod.find(text) if error is None else None
+    brand_miss = None
+    if brand:
+        hit = [c for c in cards if brands_mod.in_title(brand, c["title"]) or c["key"] in exact_keys]
+        if not hit:
+            brand_miss = {"brand": brand["name"], "en": brand.get("en"), "dropped": len(cards)}
+            if not gap_logged:
+                coupang_gaps.record(query, "filtered")   # 받았지만 그 브랜드 상품이 없음
+                gap_logged = True
+        cards = hit
+    cards = processed_seafood_filter(query, cards)
     cards, grade_info = grade_filter(query, cards)
     grade_unknown = list((grade_info or {}).get("unknown_cards") or [])
     # 2026-11-21: 쿠팡 분류가 분명히 식품 밖(신발·가전·문구…)이면 뺀다 — '엑스트라 버전'에 신발·커팅기가 추천됐다
@@ -222,7 +281,12 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     # 2026-11-11: 냉동 상품은 고객이 냉동을 찾지 않았으면 따로 보기로 나눈다 (생과와 같은 기준으로 견주지 않음).
     # 냉동이 아닌 후보가 하나도 없으면 나누지 않는다.
     frozen_list: list[dict] = []
-    if not explain.wants_frozen(text) and any(not explain.is_frozen(c["title"]) for c in cards):
+    if (not explain.wants_frozen(text) and any(not explain.is_frozen(c["title"]) for c in cards)
+            and not explain.frozen_by_nature(cards)
+            # 2026-12-07 GPT 검토: 냉동은 보관 상태 — 고기(스테이크·한우 등)는 냉동 원육도 같은 후보로 견준다
+            and not explain.MEAT_ASK.search(query or "")
+            # 2026-12-08 GPT 검토(통밀 포켓빵): 빵·떡·만두는 냉동도 같은 제품 — '생과·생물' 기준을 쓰지 않는다
+            and not explain.KEEP_FROZEN_ASK.search(f"{query or ''} {text or ''}")):
         # 붙여 넣은 상품명과 같은 상품은 냉동이어도 추천 후보에 둔다 (고객이 그 상품을 찾음)
         frozen_list = [dict(c, frozen=True) for c in cards if explain.is_frozen(c["title"]) and c["key"] not in exact_keys]
         cards = [c for c in cards if not explain.is_frozen(c["title"]) or c["key"] in exact_keys]
@@ -232,12 +296,17 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     more_list: list[dict] = []
     more_as: list[str] = []
     more_tried: list[str] = []
+    kind_alts: list[str] = []
     if error is None and cards and len(cards) <= FEW_RESULTS and more_on_few_on():
+        few_alts = [a for a in dict.fromkeys(retry_queries(searched_as or query, purpose="few")
+                                             + size_variants(searched_as or query, cards)
+                                             + coupang_gaps_siblings(searched_as or query))
+                    if a not in (query, searched_as) and keeps_head(searched_as or query, a)]
+        # 2026-12-07 GPT 검토: '스테이크'가 적다고 '함박스테이크'(가공 제품)를 6개 자동으로 붙였다 — 다른 제품군은
+        # 찾지 않고 '함박스테이크도 보기' 칩으로만 (kind_alts)
+        kind_alts = [a for a in few_alts if other_kind(searched_as or query, a)]
         more_list, more_as = search_more(
-            query, terms, [a for a in dict.fromkeys(retry_queries(searched_as or query, purpose="few")
-                                                    + size_variants(searched_as or query, cards)
-                                                    + coupang_gaps_siblings(searched_as or query))
-                           if a not in (query, searched_as)],
+            query, terms, [a for a in few_alts if a not in kind_alts],
             fetch, {c["key"] for c in cards} | {_title_key(c["title"]) for c in cards + frozen_list},
             text=text, searched_as=searched_as, tried=more_tried)
         from app.services.chat import turn_metrics       # 2026-11-23 3-D ②: 후보 적을 때 더 찾기 시도·성공
@@ -248,10 +317,10 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
 
     # 2026-11-25 (3-D 남은 항목): 쿠팡 0건 — 다시 찾기까지 했는데 추천 후보가 없으면, 범위를 넓힌 말(broaden)로 찾은 상품을
     # **추천 후보가 아닌 '추가 후보' 칸에만** 보인다(안내 문구 필수). 추천 후보·순서는 그대로 0. 끄기: COUPANG_BROADEN_ON_ZERO=off.
-    if error is None and not cards and not grade_unknown and broaden_on_zero_on():
+    if error is None and not cards and not grade_unknown and not brand_miss and broaden_on_zero_on():
         broad_alts = [a for a in retry_queries(searched_as or query, purpose="few")
-                      if a not in (query, searched_as) and (coupang_gaps.is_broaden(searched_as or query, a)
-                                                            or coupang_gaps.is_broaden(query, a))]
+                      if a not in (query, searched_as) and keeps_head(searched_as or query, a)
+                      and (coupang_gaps.is_broaden(searched_as or query, a) or coupang_gaps.is_broaden(query, a))]
         if broad_alts:
             more_list, more_as = search_more(query, terms, broad_alts, fetch, {_title_key(c["title"]) for c in frozen_list},
                                              text=text, searched_as=searched_as, tried=more_tried)
@@ -261,17 +330,22 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
 
     # 2026-11-30 (검색어를 스스로 바꾸기 1단계): 그래도 비었으면 **처음 받은 상품** 중 검색어 조각만 맞는 것을 '추가 후보'
     # 칸에만(추천 후보 아님, 안내 줄 필수). 쿠팡을 다시 부르지 않는다. 끄기: COUPANG_PARTIAL_ON_ZERO=off.
-    if error is None and not cards and not grade_unknown and not more_list and coupang_gaps.partial_on():
+    if error is None and not cards and not grade_unknown and not more_list and not brand_miss and coupang_gaps.partial_on():
         more_list = partial_cards(query, first_cards, text=text)
         if cacao_cond:
             more_list, _ = cacao.filter_cards(more_list, cacao_cond)
         if more_list:
             coupang_gaps.record(query, "partial", "·".join(dict.fromkeys(c["more_as"] for c in more_list)))
 
+    if more_list and _OLIVE_OIL.search(query or ""):
+        # 2026-12-09 실검색('스페인 올리브유'): 추가 후보에 '스페인산 해바라기씨유 선물세트'가 섞였다 — 올리브유 검색이면 올리브 상품만
+        more_list = [c for c in more_list if re.search(r"올리브|olive", c.get("title") or "", re.IGNORECASE)]
     partner_terms = terms or _content_tokens(label)
     partner_cards = [ChatService._partner_card(it, query) for it in
                      (partner_feed.offers(lambda t: partner_match(t, partner_terms), preview=allow_preview)
                       if partner_terms else [])]
+    if brand:                                   # 업체 제공 상품도 손님이 말한 브랜드만
+        partner_cards = [c for c in partner_cards if brands_mod.in_title(brand, c["title"])]
     cards = cards + [c for c in partner_cards if c["partner_mode"] == "compare"]
     partner_list = [c for c in partner_cards if c["partner_mode"] == "list"]
     preview = any(c.get("partner_preview") for c in partner_cards)
@@ -283,7 +357,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     found = len(cards)                          # 견준 후보 수 (화면 머리말 '후보 n개를 같은 기준으로…')
     picked = None
     if cards:
-        picked = explain.choose(cards, budget=budget, ask=text)
+        picked = grade_choose(query, cards, budget, text) or explain.choose(cards, budget=budget, ask=text)
         if cacao_cond:                          # 2026-11-24 사용자 결정: 함량 높은 순이 기본 ('함량 낮은 순으로' 칩)
             picked = cacao.order_picked(picked, high_first=True)
         # 2026-11-10: 오래된·확인 시각 없는 가격으로는 가격 우위 문구를 내지 않는다 (선택·순서는 그대로)
@@ -295,7 +369,10 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         for c in picked["picks"] + picked["others"]:
             if c.get("partner_note") and c["partner_note"] not in (c.get("why") or []):
                 c["why"] = (c.get("why") or []) + [c["partner_note"]]
-            if (line := options_line(c)) and line not in (c.get("why") or []):
+            # 2026-12-08: 같은 판매 항목 안내를 이유 줄에서 이미 했으면 되풀이하지 않는다
+            if ((line := options_line(c)) and line not in (c.get("why") or [])
+                    and not any("항목별 중량을 확인하지 못해" in ((w.get("text") or "") if isinstance(w, dict) else str(w))
+                            for w in c.get("why") or [])):
                 c["why"] = (c.get("why") or []) + [line]
         start = max([c["rank"] for c in picked["picks"] + picked["others"]] or [0])
         partner_list = [dict(c, rank=start + n, why=[c["partner_note"]]) for n, c in enumerate(partner_list, 1)]
@@ -304,18 +381,23 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         frozen_list = [dict(c, rank=start + n, why=[{"text": FROZEN_NOTE, "basis": "calc"}])
                        for n, c in enumerate(frozen_list, 1)]
         start = max([start] + [c["rank"] for c in frozen_list])
-        more_list = [dict(c, rank=start + n, why=[{"text": more_note(c["more_as"], c.get("more_broad")), "basis": "calc"}])
+        more_list = [dict(c, rank=start + n, why=[{"text": more_note(c["more_as"], c.get("more_broad")), "basis": "note"}])
                      for n, c in enumerate(more_list, 1)]
         start = max([start] + [c["rank"] for c in more_list])
         grade_unknown = [dict(c, rank=start + n, why=[c["grade_note"]]) for n, c in enumerate(grade_unknown, 1)]
         start = max([start] + [c["rank"] for c in grade_unknown])
         connect = [dict(c, rank=start + n) for n, c in enumerate(connect, 1)]
+        # 2026-12-09: 머리 안내의 개수는 견준 후보(머리말 '후보 n개')와 같게 — 추가 후보 칸에도 등급 줄은 붙인다
+        # 등급별 칸이면 칸 제목·설명이 등급을 말하므로 카드마다 되풀이하지 않는다
+        grade_mix = olive_grades(query, picked["picks"] + picked["others"], annotate=not picked.get("grade_groups"))
+        olive_grades(query, more_list)
     else:
+        grade_mix = None
         partner_list = []                       # 웹도 쿠팡 결과가 없으면 업체 목록을 보여 주지 않는다
         frozen_list = []
         # 2026-11-25: 0건일 때 넓힌 말로 찾은 '추가 후보'만 남긴다(추천 후보 아님, 안내 줄 필수)
         more_list = [dict(c, rank=n, why=[{"text": partial_note(c["more_as"], query) if c.get("more_partial")
-                                           else more_note(c["more_as"], True), "basis": "calc"}])
+                                           else more_note(c["more_as"], True), "basis": "note"}])
                      for n, c in enumerate(more_list, 1) if c.get("more_broad")]
         more_as = list(dict.fromkeys(c["more_as"] for c in more_list))
         # 표기 상품이 없고 표기 없는 상품만 있으면 그 칸만 (추천 후보 아님)
@@ -323,13 +405,13 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         connect = [dict(c, rank=len(grade_unknown) + n) for n, c in enumerate(connect, 1)]
     return dict(query=query, label=label, terms=terms, priority=priority, budget=budget, picked=picked,
                 partner_list=partner_list, frozen_list=frozen_list, more_list=more_list, more_as=more_as,
-                grade_unknown=grade_unknown, more_tried=more_tried,
+                kind_alts=kind_alts, grade_unknown=grade_unknown, more_tried=more_tried,
                 connect=connect, raw=raw, error=error, preview=preview, found=found,
                 recommendation_path=recommendation_path, non_food=non_food,
                 fresh_miss=fresh_note(fresh_item) if fresh_miss else None,
                 search_note=_join_notes(search_note(query, searched_as, grade_info) if (picked or grade_unknown) else None,
-                                        cacao.note(cacao_info) if cacao_info else None),
-                searched_as=searched_as, cacao=cacao_info)
+                                        cacao.note(cacao_info) if cacao_info else None, grade_mix),
+                searched_as=searched_as, cacao=cacao_info, brand_miss=brand_miss)
 
 
 def _join_notes(*notes: str | None) -> str | None:
@@ -369,14 +451,46 @@ def size_variants(query: str, cards: list[dict] | None = None) -> list[str]:
 
 
 def options_line(card: dict) -> dict | None:
-    """같은 이름으로 합친 옵션을 근거 줄로 — 카드 표시(weight_note)보다 잘 보이게 (2026-11-22 사용자: 묶음 유지·표시 개선)."""
+    """같은 상품 페이지로 묶은 항목을 근거 줄로 — 카드 표시(weight_note)보다 잘 보이게 (2026-11-22 사용자: 묶음 유지·표시 개선).
+    2026-12-08: '같은 이름 옵션' → '같은 상품 페이지의 판매 항목' (옵션 관계·판매자는 확인하지 않았다)."""
+    from app.services.chat import explain
+
     opts = card.get("same_name_options")
     if not isinstance(opts, dict) or (opts.get("count") or 0) < 2:
         return None
-    lo, hi = opts.get("price_min"), opts.get("price_max")
-    span = f" ({lo:,}~{hi:,}원)" if lo and hi and lo != hi else ""
-    return {"text": f"같은 이름 옵션 {opts['count']}개{span}를 한 장으로 묶었어요 — 보이는 가격은 그중 하나예요. "
-                    "용량·수량은 판매처에서 골라 주세요", "basis": "mall"}
+    return {"text": f"{explain.page_options_text(opts)} — 보이는 가격은 그중 한 항목이에요", "basis": "mall"}
+
+
+# 2026-12-03 '파라타생지' → '소금빵생지'를 더 찾아 붙였다. 끝말이 상태·형태를 말하는 말(생지·반죽·세트…)이면
+# 그 끝말은 품목이 아니다 — 더 찾을 때도 앞쪽 품목 이름('파라타')을 지킨다. (효소처럼 끝말이 품목이면 그대로)
+FORM_TAILS = ("선물세트", "생지", "반죽", "냉동", "세트", "대용량", "소포장", "가정용", "업소용", "밀키트")
+
+
+def item_core(query: str) -> str | None:
+    """'파라타생지' → '파라타'. 끝말이 FORM_TAILS 가 아니면 None."""
+    q = re.sub(r"\s+", "", query or "")
+    for t in FORM_TAILS:
+        if q.endswith(t) and len(q) - len(t) >= 2:
+            return q[: -len(t)]
+    return None
+
+
+# 가공·조리 제품 형태 — 찾은 말에 없는데 바꿔 쓸 말에만 붙으면 다른 제품군 (스테이크 → 함박스테이크)
+_KIND_SHIFT = re.compile(r"함박|떡갈비|미트볼|돈까스|돈가스|까스|커틀릿|패티|너겟|동그랑땡|소시지|밀키트|도시락")
+
+
+def other_kind(query: str, alt: str) -> bool:
+    """alt 가 query 와 다른 제품군(가공·조리 제품)인가 — '스테이크'→'함박스테이크' True, '스테이크'→'소고기 스테이크' False."""
+    return bool(_KIND_SHIFT.search(alt or "")) and not _KIND_SHIFT.search(query or "")
+
+
+BREAD_QUERY = re.compile(r"([가-힣A-Za-z]{2,10})빵")     # '소금빵'·'파라타빵' (호빵·찐빵·식빵처럼 한 글자 이름은 제외)
+BREAD_MIN_HITS = 6
+
+
+def keeps_head(query: str, alt: str) -> bool:
+    core = item_core(query)
+    return core is None or core in re.sub(r"\s+", "", alt or "")
 
 
 def coupang_gaps_siblings(query: str) -> list[str]:
@@ -507,10 +621,27 @@ def fix_typos(text: str) -> str:
 # ── 2026-11-22 대화 확인(올리브유 → 엑스트라 버전 → 쿠팡 0건) ─────────────────
 # 등급 말: 고객이 엑스트라버진을 찾으면 다른 등급(포마스·퓨어·정제)이라고 적힌 상품은 빼고,
 # 등급 표기가 없는 상품은 엑스트라버진 표기 상품이 모자랄 때만 '판매처에서 등급 확인' 말을 붙여 남긴다.
-_GRADE = re.compile(r"엑스트라\s*버진|extra\s*virgin|\bEVOO\b", re.IGNORECASE)
-_OTHER_GRADE = re.compile(r"포마스|pomace|퓨어|pure|정제|라이트|light", re.IGNORECASE)
+# 2026-12-09 GPT 검토: 표기 변형(엑스트라 버진·Extra Virgin·이탈리아어 Extravergine·스페인어 Virgen Extra)을 같은 등급으로 · '포머스'도 포마스
+_GRADE = re.compile(r"엑스트라\s*버진|extra\s*virgin|extra\s*vergine|extravergine|virgen\s*extra|\bEVOO\b", re.IGNORECASE)
+_OTHER_GRADE = re.compile(r"포마스|포머스|pomace|퓨어|pure|정제|라이트|light", re.IGNORECASE)
 GRADE_WORD = "엑스트라버진"
 GRADE_UNKNOWN_NOTE = {"text": "상품명에 '엑스트라버진' 표기가 없어요 — 등급은 판매처에서 확인해 주세요", "basis": "mall"}
+
+
+# 2026-12-07 (사용자 메모 '구운 대구 슬라이스' — 어포 간식과 생선 필렛은 상품명이 비슷하다): 검색어가 수산물의 가공 형태
+#   ('구운 대구 슬라이스'·'오징어채'·'고등어 통조림')면 상품명에 가공 형태 표기가 없는 상품(원물 필렛·생물)은 뺀다.
+#   검색어에 가공 표기가 없으면('대구 필렛') 그대로 — 원물을 찾는 손님에게 간식을 빼는 일은 하지 않는다.
+def processed_seafood_filter(query: str, cards: list[dict]) -> list[dict]:
+    from app.services.trends.forecast import fish_price
+
+    q = query or ""
+    if not fish_price.is_processed(q) or not any(w in q.replace(" ", "") for w, *_ in fish_price.FISH + SEAFOOD_EXTRA):
+        return cards
+    kept = [c for c in cards if fish_price.is_processed(c.get("title") or "")]
+    return kept if kept else cards           # 모두 빠지면 원래대로 (0건보다 낫고, 관련성 거르기는 이미 지남)
+
+
+SEAFOOD_EXTRA = [(w,) for w in ("명태", "황태", "먹태", "노가리", "쥐치", "연어", "참치", "새우", "한치", "꼴뚜기", "멸치", "가자미")]
 
 
 def retry_queries(query: str, *, purpose: str = "zero") -> list[str]:
@@ -538,6 +669,97 @@ def grade_filter(query: str, cards: list[dict]) -> tuple[list[dict], dict | None
                     "dropped": dropped + len(others) - len(unknown)}
 
 
+# 2026-12-09 GPT 검토(올리브유 첫 목록): 압착·퓨어·포마스가 같은 조건 상품처럼 가격순으로 섞였다 — 등급을 말하지 않은
+# '올리브유' 검색이면 카드마다 상품명의 등급 표기를 한 줄로, 섞였으면 머리 안내 한 줄. 후보·순서는 그대로.
+_OLIVE_OIL = re.compile(r"올리브\s*(?:유|오일)")
+_GRADE_LINES = (
+    (_GRADE, "엑스트라버진", "상품명 등급 표기 '엑스트라버진' (판매자 표기)"),
+    (re.compile(r"포마스|포머스|pomace", re.IGNORECASE), "포마스",
+     "상품명 등급 표기 '포마스' — 올리브를 짜고 남은 찌꺼기에서 뽑아 정제한 기름이 바탕이라 엑스트라버진과 다른 등급이에요"),
+    (re.compile(r"퓨어|pure", re.IGNORECASE), "퓨어",
+     "상품명 등급 표기 '퓨어' — 정제 올리브유에 버진 올리브유를 섞은 등급이라 엑스트라버진과 달라요"),
+)
+
+
+def _item_base(q: str) -> str:
+    """등급 말·용량을 뗀 품목 이름 ('엑스트라버진 올리브유 500ml' → '올리브유')."""
+    q = _GRADE.sub(" ", q or "")
+    q = re.sub(r"\d+(?:\.\d+)?\s*(?:ml|mL|L|l|g|kg)\b", " ", q)
+    return " ".join(q.split())
+
+
+def olive_grade(title: str) -> tuple[str, str]:
+    for rx, name, line in _GRADE_LINES:
+        if rx.search(title or ""):
+            return name, line
+    return "표기 없음", "상품명에 등급(엑스트라버진·퓨어·포마스) 표기가 없어요 — 등급은 판매처에서 확인해 주세요"
+
+
+GRADE_ORDER = ("엑스트라버진", "퓨어", "포마스", "표기 없음")
+
+
+def grade_choose(query: str, cards: list[dict], budget, text: str) -> dict | None:
+    """2026-12-09 사용자 결정(GPT 검토 '등급이 섞인 올리브유를 한 가격순으로 묶음'): 등급을 말하지 않은 올리브유 검색에서
+    상품명 등급 표기가 둘 이상 섞이면 **등급별로 따로 견준다** — 역할(상품가 최저 등)·순서는 같은 등급 안에서만.
+    칸 순서는 엑스트라버진 → 퓨어 → 포마스 → 표기 없음. 하나뿐이면 None (기존 그대로)."""
+    from app.services.chat import explain
+
+    if not _OLIVE_OIL.search(query or "") or _GRADE.search(query or "") or _OTHER_GRADE.search(query or ""):
+        return None
+    by: dict[str, list[dict]] = {}
+    for c in cards:
+        by.setdefault(olive_grade(c.get("title") or "")[0], []).append(c)
+    if len(by) < 2:
+        return None
+    groups, picks, others, parts = [], [], [], []
+    for g in GRADE_ORDER:
+        if g not in by:
+            continue
+        part = explain.choose(by[g], budget=budget, ask=text)
+        for c in part["picks"]:                 # 2026-12-09 사용자 PDF: 칸 안에 하나뿐인데 '조건에 맞는 후보가 이 상품 하나'
+            for w in c.get("why") or []:
+                if isinstance(w, dict) and w.get("text") == "조건에 맞는 후보가 이 상품 하나예요":
+                    w["text"] = f"이 칸({'등급 표기 없음' if g == '표기 없음' else g + ' 표기'})의 후보가 이 상품 하나예요 — 다른 칸과는 견주지 않았어요"
+        parts.append(part)
+        picks += part["picks"]
+        others += part["others"]
+        groups.append({"grade": g, "picks": [c["key"] for c in part["picks"]], "others": [c["key"] for c in part["others"]]})
+    for rank, c in enumerate([c for g in groups for k in g["picks"] + g["others"]
+                              for c in picks + others if c["key"] == k], 1):
+        c["rank"] = rank
+    first = parts[0]
+    return dict(first, picks=picks, others=others, pool=len(cards), total=sum(p.get("total") or 0 for p in parts),
+                budget_miss=all(p.get("budget_miss") for p in parts),
+                bulk_held=sum(p.get("bulk_held") or 0 for p in parts), amount_miss=None, grade_groups=groups)
+
+
+def olive_grades(query: str, cards: list[dict], *, annotate: bool = True) -> str | None:
+    """올리브유 검색(등급 말 없음)이면 카드 why 에 등급 표기 줄을 붙이고, 등급이 섞였으면 머리 안내 문장을 돌려준다."""
+    if not _OLIVE_OIL.search(query or "") or _GRADE.search(query or "") or _OTHER_GRADE.search(query or ""):
+        return None
+    counts: dict[str, int] = {}
+    for c in cards:
+        name, line = olive_grade(c.get("title") or "")
+        counts[name] = counts.get(name, 0) + 1
+        if annotate and not any(line == (w.get("text") if isinstance(w, dict) else w) for w in c.get("why") or []):
+            c["why"] = (c.get("why") or []) + [{"text": line, "basis": "mall"}]
+    if len(counts) < 2:
+        return None
+    order = ["엑스트라버진", "퓨어", "포마스", "표기 없음"]
+    mix = " · ".join(f"{k} {counts[k]}" for k in order if counts.get(k))
+    return (f"올리브유 후보에 등급이 섞여 있어 **등급별로 나눠** 각각 견줬어요 (상품명 표기: {mix}) — 등급마다 원료·가공이 달라 "
+            "서로 다른 칸끼리는 가격을 견주지 않았어요. '엑스트라 버진'처럼 등급을 말씀하시면 그 등급만 다시 골라 드려요")
+
+
+def _ro(word: str) -> str:
+    """받침에 맞는 '로/으로' ('포켓빵으로' · '사과로' · '귤로')."""
+    ch = (word or " ").strip()[-1:] or " "
+    if not ("가" <= ch <= "힣"):
+        return "로"
+    jong = (ord(ch) - 0xAC00) % 28
+    return "로" if jong in (0, 8) else "으로"
+
+
 def search_note(query: str, searched_as: str | None, grade: dict | None) -> str | None:
     """다시 찾았거나 등급으로 거른 경우 고객에게 한 줄."""
     from app.services.commerce import coupang_gaps
@@ -547,17 +769,19 @@ def search_note(query: str, searched_as: str | None, grade: dict | None) -> str 
         # 2026-11-22 외부 검토 2: 품목 없이 등급 말만 — 어떻게 해석했는지 밝힌다
         parts.append(f"'{query}'만 말씀하셔서 **엑스트라버진 올리브유**를 찾는 것으로 보고 '{searched_as}'로 찾았어요")
     elif searched_as and re.search(r"\d\s*(?:ml|L)$", searched_as) and not re.search(r"\d\s*(?:ml|L)", query or ""):
-        parts.append(f"쿠팡이 '{query}'로는 맞는 상품을 주지 않아 용량을 붙인 '{searched_as}'로 다시 찾았어요 "
+        # 2026-12-08 (사용자): '쿠팡이 ~주지 않아'는 탓하는 말 — 다른 안내 줄과 같이 확보하지 못한 사실만
+        parts.append(f"'{query}' 검색에서 맞는 후보를 확보하지 못해 용량을 붙인 '{searched_as}'{_ro(searched_as)}도 찾았어요 "
                      "(용량은 상품마다 달라요)")
     elif searched_as and (pair := coupang_gaps.similar_pair(query, searched_as)):
         parts.append(f"쿠팡에서 '{pair[0]}'로는 상품이 나오지 않아 비슷한 말 **'{pair[1]}'**(으)로 보고 찾았어요 "
                      "— 찾으시던 상품이 맞는지 확인해 주세요")
     elif searched_as:
-        parts.append(f"쿠팡이 '{query}'로는 맞는 상품을 주지 않아 '{searched_as}'로 다시 찾았어요")
+        # 2026-12-08 GPT 검토: '쿠팡이 맞는 상품을 주지 않아'는 탓하는 말 — 확보하지 못한 사실만, 조사도 받침에 맞게
+        parts.append(f"'{query}' 검색에서 맞는 후보를 확보하지 못해 '{searched_as}'{_ro(searched_as)}도 찾았어요")
     if grade and grade["stated"]:
         parts.append(f"상품명에 엑스트라버진 표기가 있는 상품 {grade['stated']}개만 견줬어요")
     elif grade:
-        parts.append("상품명에 엑스트라버진 표기가 있는 상품은 찾지 못했어요")
+        parts.append("이번에 받은 쿠팡 검색 결과에서는 상품명으로 엑스트라버진 등급을 확인할 후보를 얻지 못했어요")
     if grade and grade.get("unknown"):
         parts.append(f"표기가 없는 상품 {grade['unknown']}개는 '등급 확인 필요' 칸에 따로 두었어요")
     if grade and grade["dropped"]:
@@ -633,6 +857,9 @@ def _evidence(card: dict, item: dict | None) -> list[Evidence]:
         raw = None
         if src == "title":
             method, source = "title_parse", "상품명 표기"
+        elif src == "title_bonus_paid":       # 2026-12-06: '400g 사면 100g 증정 총 500g' → 산 양 400g
+            method, source = "title_parse", "상품명 표기 (산 양 — 증정분은 조건 확인 필요라 빼고 계산)"
+            raw = ", ".join(card.get("weight_found") or []) or None
         elif src == "title_multiplied":       # p32: '500g x 2' → 1000g (계산식을 원문으로 남김)
             method, source, raw = "title_parse", f"상품명 표기 {card.get('weight_formula')} 계산", card.get("weight_formula")
         elif src == "upstream":
@@ -656,6 +883,15 @@ def _evidence(card: dict, item: dict | None) -> list[Evidence]:
         ev.append(Evidence(field="weight_g", value=None, unit="g", method="title_parse", status="conflict",
                            source="상품명에 증정분 표기 (증정 조건 확인 필요 — 100g당 계산 안 함)",
                            raw_text=", ".join(card.get("weight_found") or []) or None))
+    elif src == "title_yield":
+        # 2026-12-04: '원물 1kg → 손질 후 350g' — 옵션이 아니라 수율. 받는 양이 '약'이라 100g당 계산 안 함
+        ev.append(Evidence(field="weight_g", value=None, unit="g", method="title_parse", status="conflict",
+                           source="원물(손질 전) 무게와 손질 후 받는 양 표기 (받는 양이 약 — 100g당 계산 안 함)",
+                           raw_text=", ".join(card.get("weight_found") or []) or None))
+    elif src == "page_options_unclear":
+        # 2026-12-08: 같은 상품 페이지에 같은 상품명·다른 가격 항목 — 상품명의 중량이 어느 가격의 것인지 모른다
+        ev.append(Evidence(field="weight_g", value=None, unit="g", method="title_parse", status="conflict",
+                           source="같은 상품명으로 가격이 다른 항목이 있어 상품명 중량이 이 가격의 것인지 모름 (100g당 계산 안 함)"))
     elif src == "title_ambiguous":
         # p32: 상품명에 서로 다른 중량이 여러 개(옵션 목록) → 어느 옵션 가격인지 몰라 중량을 쓰지 않는다
         found = card.get("weight_found") or []
@@ -845,7 +1081,9 @@ def search_products(req: SearchRequest, *, shopping: Callable, keyword_extractor
     programs = [i.offer.affiliate_program for i in items if i.offer.link_type == "affiliate"]
     return CommerceResult(
         request_id=request_id or str(uuid.uuid4()), status=status, items=items, followup=followup,
-        warnings=warnings if items else [], disclosure=policies.disclosure_for(programs),
+        warnings=warnings if items else ([f"{got['brand_miss']['brand']} 상품은 쿠팡 검색에서 찾지 못했어요. "
+                                          "다른 브랜드 상품으로 바꿔 보여 드리지 않았어요."] if got.get("brand_miss") else []),
+        disclosure=policies.disclosure_for(programs),
         provenance=Provenance(sources=sorted({i.offer.platform for i in items if i.offer.platform}), engine=ENGINE,
                               recommendation_path=got["recommendation_path"], preview_data=bool(got["preview"]),
                               query=got["query"], terms=got["terms"]),

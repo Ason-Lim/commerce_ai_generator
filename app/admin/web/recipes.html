@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>레시피 모으기 | 관리자</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<style>
+:root{--bg:#f3f5f8;--panel:#fff;--ink:#14212e;--ink2:#46576a;--ink3:#8494a5;--line:#dde3ea;--rail:#0f1a24;--rail2:#18293a;
+ --ok:#1f7a4a;--ok-s:#e3f4ea;--hold:#9a6200;--hold-s:#fff1d1;--ex:#b42318;--ex-s:#fde8e6;--acc:#1d5fa8;--acc-s:#e7f0fb}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Pretendard Variable",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14.5px;line-height:1.6}
+button,select,input,textarea{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:280px 1fr;min-height:100vh}
+aside{background:var(--rail);color:#d6e0ea;padding:18px 16px;position:sticky;top:0;height:100vh;overflow:auto}
+aside h1{font-size:16px;margin:0 0 2px;color:#fff} aside .sub{font-size:12px;color:#7f93a8;margin-bottom:18px}
+nav a{display:block;color:#c3d1de;text-decoration:none;padding:8px 11px;border-radius:10px;margin:2px 0}
+nav a[aria-current=page]{background:var(--rail2);color:#fff;font-weight:650} nav a:hover{background:#15222f}
+.tabs-top{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}.tabs-top a{flex:1 0 auto;text-align:center;padding:7px 8px;white-space:nowrap;border-radius:10px;border:1px solid #23364a;color:#c3d1de;text-decoration:none;font-size:13px;margin:0}
+.tabs-top a[aria-current=page]{background:#e8edf2;color:#0f1a24;font-weight:700;border-color:#e8edf2}
+.railnote{font-size:12.5px;color:#a9bccf;margin-top:18px;line-height:1.55}
+.logout{margin-top:18px;background:transparent;border:1px solid #23364a;color:#c3d1de;border-radius:10px;padding:7px 11px;cursor:pointer;width:100%}
+main{padding:22px 26px;min-width:0;display:grid;gap:22px;align-content:start}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;min-width:0}
+h2{font-size:17px;margin:0 0 2px} .lede{color:var(--ink2);margin:0 0 12px;font-size:13.5px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+input,select,textarea{border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:#fff}
+textarea{width:100%;min-height:90px;font-family:ui-monospace,monospace;font-size:12.5px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 12px;cursor:pointer}
+.btn.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn:disabled{opacity:.5;cursor:default}
+.scroll{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:13.5px} th,td{border-bottom:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--ink3);font-weight:600;white-space:nowrap;background:#fafbfc;position:sticky;top:0}
+td small{display:block;color:var(--ink3);font-size:12px}
+tr.click{cursor:pointer} tr.click:hover td{background:#f7f9fb} tr.sel td{background:var(--acc-s)}
+.pill{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.p-ok{background:var(--ok-s);color:var(--ok)} .p-off{background:#eef1f4;color:var(--ink3)} .p-err{background:var(--ex-s);color:var(--ex)} .p-hold{background:var(--hold-s);color:var(--hold)}
+.detail{margin-top:14px;display:grid;gap:12px}
+.turns{display:grid;gap:6px;font-size:13.5px} .turn{display:flex;gap:10px} .turn span{color:var(--ink3);font-size:12px;min-width:120px}
+.k{font-size:12px;color:var(--ink3);font-weight:600;margin:0 0 4px}
+.err{background:var(--ex-s);color:var(--ex);border-radius:10px;padding:10px 12px}
+.note{font-size:12.5px;color:var(--ink3)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+@media (max-width:760px){.app{grid-template-columns:1fr}aside{position:static;height:auto}main{padding:14px 12px}}
+
+
+.form{display:grid;gap:14px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.field{display:grid;gap:4px;min-width:0}
+.field label{font-size:12.5px;color:var(--ink2);font-weight:650}
+.field small{color:var(--ink3);font-size:12px}
+.field input,.field select,.field textarea{width:100%}
+.field textarea{font-family:inherit;font-size:13.5px;min-height:120px}
+.field textarea.mono{font-family:ui-monospace,monospace;font-size:12.5px}
+fieldset{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:0;display:grid;gap:10px}
+legend{font-size:13px;font-weight:700;padding:0 6px}
+.checks{display:grid;gap:6px}
+.chk{border-radius:10px;padding:7px 10px;font-size:13px}
+.chk.need{background:var(--ex-s);color:var(--ex)} .chk.tip{background:var(--hold-s);color:var(--hold)} .chk.ok{background:var(--ok-s);color:var(--ok)}
+.radios{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.radios label{display:inline-flex;gap:5px;align-items:center;font-weight:400}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+details.paste summary{cursor:pointer;font-weight:650}
+/* 2026-12-03 칸 맞추기: 칸 안 줄이 늘어나지 않게(위에서부터) · 한 줄 입력칸은 같은 높이 · 라디오 글자 안 꺾임 */
+.field{align-content:start}
+.field input:not([type=radio]):not([type=file]),.field select{height:40px}
+.field label{line-height:1.4}
+.radios{min-height:40px}.radios label{white-space:nowrap}
+.refgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px}
+.refgrid .field textarea{min-height:96px}
+@media (max-width:900px){.refgrid{grid-template-columns:1fr}}
+.sub-label{font-size:12.5px;color:var(--ink2);font-weight:650;margin-top:4px}
+/* 참고 사진 */
+.imgs{display:flex;flex-wrap:wrap;gap:10px}
+.imgs figure{margin:0;width:150px;border:1px solid var(--line);border-radius:10px;padding:6px;display:grid;gap:4px;background:#fafbfc}
+.imgs img{width:100%;height:110px;object-fit:cover;border-radius:6px;background:#eef1f4}
+.imgs figcaption{font-size:12px;color:var(--ink2);word-break:break-all}
+.imgs .btn{padding:3px 8px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <h1>관리자</h1><div class="sub">AI 식품 추천 · 내부 전용</div>
+  <nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs">CS</a><a href="/admin/seller">셀러</a><a href="/admin/b2b">B2B</a></nav>
+  <!-- 2026-12-03 사용자: 레시피 적기·모은 레시피가 한 화면에 다 보여 왼쪽 하위 목록은 두지 않는다 -->
+  <div class="railnote">마음에 든 레시피를 <b>우리 말로 다시 써서</b> 저장해요. 책·블로그·영상의 문장과 사진은 옮기지 않고, 비율과 방법만 참고해요.<br><br>
+  참고 사진은 <code>var/recipe_drafts/images/&lt;번호&gt;/</code> 에 저장돼요 — Claude 가 반영할 때만 봐요.<br><br>
+  상태가 <b>넣어 주세요</b>인 레시피를 Claude 가 받아 '우리 레시피 원칙'대로 다듬어 채팅 AI 의 참고 레시피(우리 기본 레시피)에 넣어요. 넣으면 <b>반영됨</b>으로 바뀌어요.<br><br>
+  저장 파일은 운영 맥의 <code>var/recipe_drafts/drafts.json</code> 이에요 (git 에 올리지 않아요).</div>
+  <form method="post" action="/admin/logout"><button class="logout">로그아웃</button></form>
+</aside>
+<main>
+<div id="err" class="err" hidden></div>
+
+<section id="write" aria-labelledby="write-h">
+  <h2 id="write-h">레시피 적기 <small class="note" id="editing"></small></h2>
+  <p class="lede">'레시피 적는 양식'과 같은 칸이에요. 빈칸이 있어도 저장돼요. 아래 <b>점검</b>은 우리 레시피 원칙에 맞는지 알려 주기만 해요.</p>
+  <details class="paste"><summary>양식 통째로 붙여넣기</summary>
+    <div class="field" style="margin-top:8px"><label for="paste">문서의 양식(### 요리 이름: … 부터 끝까지)을 붙이면 칸을 채워요</label>
+      <textarea id="paste" class="mono" placeholder="### 요리 이름: 딸기 모찌&#10;- 다른 이름: 딸기찹쌀떡&#10;…"></textarea></div>
+    <div class="actions" style="margin-top:6px"><button type="button" class="btn" id="paste-go">칸 채우기</button><small class="note">채운 뒤 확인하고 저장해 주세요.</small></div>
+  </details>
+  <form class="form" id="f" novalidate>
+    <fieldset><legend>기본</legend>
+      <div class="fgrid">
+        <div class="field"><label for="title">요리 이름 *</label><input id="title" required maxlength="80" placeholder="딸기 모찌"></div>
+        <div class="field"><label for="aliases">다른 이름</label><input id="aliases" placeholder="딸기찹쌀떡, 딸기모찌"><small>손님이 부를 만한 이름, 쉼표로</small></div>
+        <div class="field"><label for="category">분류</label><select id="category"></select></div>
+        <div class="field"><label for="servings">몇 인분 / 몇 개</label><input id="servings" placeholder="2인분 또는 6개"></div>
+        <div class="field"><label for="time">걸리는 시간</label><input id="time" placeholder="40분"></div>
+        <div class="field"><label for="level">난이도</label><select id="level"></select></div>
+        <div class="field" style="grid-column:1/-1"><label for="tools">필요한 도구</label><input id="tools" placeholder="전자레인지, 전자레인지용 볼, 주걱"></div>
+      </div>
+    </fieldset>
+    <div class="fgrid">
+      <div class="field"><label for="ingredients">재료와 분량 *</label>
+        <textarea id="ingredients" class="mono" placeholder="[재료]&#10;- 딸기(중소과) — 6개&#10;- 흰앙금 — 180g&#10;[찹쌀 반죽]&#10;- 찹쌀가루(건식) — 150g"></textarea>
+        <small>한 줄에 하나, '재료 — 분량' 또는 '강력분 582g'. 묶음은 [반죽]처럼 대괄호로 · '수분율 76%' 같은 설명 줄은 ※ 메모로 둬요</small></div>
+      <div class="field"><label for="steps">만드는 순서 *</label>
+        <textarea id="steps" placeholder="딸기를 짧게 씻고 물기를 완전히 닦아요.&#10;전자레인지(700W)에 2분 돌려요."></textarea>
+        <small>한 줄에 한 단계. 불·전자레인지·오븐은 시간과 온도(W)를 함께</small></div>
+    </div>
+    <fieldset><legend>팁 · 보관</legend>
+      <div class="fgrid">
+        <div class="field"><label for="tips">실패하기 쉬운 곳</label><textarea id="tips" style="min-height:70px" placeholder="딸기에 물기가 남으면 반죽이 질척해져요."></textarea></div>
+        <div class="field"><label for="twist">이렇게도 해 보세요 (우리만의 변형)</label><textarea id="twist" style="min-height:70px" placeholder="앙금 대신 단단하게 휘핑한 생크림"></textarea></div>
+        <div class="field"><label for="season_note">어울리는 제철 재료·품종</label><textarea id="season_note" style="min-height:70px" placeholder="금실·매향처럼 단단한 중소과"></textarea></div>
+        <div class="field"><label for="storage">보관 방법과 먹을 기한</label><textarea id="storage" style="min-height:70px" placeholder="냉장하면 피가 굳어요. 하나씩 랩에 싸서 냉동"></textarea></div>
+      </div>
+    </fieldset>
+    <fieldset><legend>참고 · 확인</legend>
+      <!-- 2026-12-03 사용자: 오른쪽이 비지 않게 — 1줄 짧은 선택 3개, 2줄 글칸 3개를 같은 너비로, 3줄 참고 사진 -->
+      <div class="refgrid">
+        <div class="field"><label>직접 만들어 봤나요?</label>
+          <div class="radios"><label><input type="radio" name="tried" value="yes"> 예</label><label><input type="radio" name="tried" value="no" checked> 아니요</label></div></div>
+        <div class="field"><label for="tried_on">만든 날짜</label><input id="tried_on" type="date"></div>
+        <div class="field"><label for="status">상태</label><select id="status">
+          <option value="draft">적는 중</option><option value="ready">넣어 주세요</option><option value="added">반영됨</option></select>
+          <small>다 적었으면 '넣어 주세요'로 저장해요</small></div>
+        <div class="field"><label for="refs">참고한 자료 (우리 기록용 — 화면에 안 나와요)</label><textarea id="refs" placeholder="책·블로그·영상 이름과 링크"></textarea></div>
+        <div class="field"><label for="tried_fix">만들어 보고 고친 점</label><textarea id="tried_fix" placeholder="예: 반죽 물을 10g 줄였어요"></textarea></div>
+        <div class="field"><label for="memo">Claude 에게 남길 말</label><textarea id="memo" placeholder="예: 1인분 버전도 만들어 주세요"></textarea></div>
+        <div class="field" style="grid-column:1/-1"><label for="img-file">참고 사진 (Claude 확인용 — 화면·레시피에는 쓰지 않아요)</label>
+          <div class="imgs" id="imgs"></div>
+          <div class="actions"><input type="file" id="img-file" accept="image/jpeg,image/png,image/gif,image/webp" multiple>
+            <input id="img-note" maxlength="200" placeholder="사진 메모 (예: 반죽 농도는 이 정도)" style="flex:1;min-width:220px;height:40px">
+            <button type="button" class="btn" id="img-up">사진 올리기</button></div>
+          <small id="img-hint">완성 모양·반죽 농도·자르는 법처럼 글로 설명하기 어려운 것을 Claude 가 보고 이해하도록 올려요. 레시피마다 6장, 한 장 5MB까지 (JPG·PNG·GIF·WEBP). 책·블로그 사진은 우리 기록용으로만 둬요.</small></div>
+      </div>
+    </fieldset>
+    <div id="checks" class="checks" aria-live="polite"></div>
+    <div class="actions"><button class="btn primary" id="save">저장</button><button type="button" class="btn" id="new">새로 적기</button><span class="note" id="saved"></span></div>
+  </form>
+</section>
+
+<section id="list" aria-labelledby="list-h">
+  <h2 id="list-h">모은 레시피</h2>
+  <p class="lede" id="list-lede">불러오는 중…</p>
+  <div class="scroll" style="max-height:560px"><table><thead><tr><th>요리</th><th>분류 · 분량</th><th>상태</th><th>직접 만들어 봄</th><th>점검</th><th>고친 때</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+</main>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(url,opt){const r=await fetch(url,opt);if(r.status===401){location.href="/admin/login?next=/admin/recipes";throw new Error("auth")}
+  if(!r.ok){let m=r.statusText;try{const j=await r.json();m=typeof j.detail==="string"?j.detail:JSON.stringify(j.detail)}catch{}throw new Error(m)}return r.json()}
+const post=(url,body)=>api(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});
+function showErr(e){if(e.message==="auth")return;const b=$("#err");b.hidden=false;b.textContent="문제가 생겼어요: "+e.message}
+const ST={draft:["적는 중","p-off"],ready:["넣어 주세요","p-hold"],added:["반영됨","p-ok"]};
+let DRAFTS=[],CUR=null;
+const TXT=["title","aliases","category","servings","time","level","tools","ingredients","steps","tips","twist","season_note","storage","refs","tried_on","tried_fix","memo","status"];
+function ingText(gs){return (gs||[]).map(g=>[`[${g.name||"재료"}]`,...(g.items||[]).map(i=>`- ${i.name}${i.amount?" — "+i.amount:""}`),...(g.notes||[]).map(n=>`※ ${n}`)].join("\n")).join("\n")}
+function fill(d){
+  for(const k of TXT){const el=$("#"+k);if(!el)continue;let v=d[k]??"";
+    if(k==="aliases"&&Array.isArray(v))v=v.join(", ");
+    if(k==="ingredients")v=d.ingredients_text??ingText(d.ingredients);
+    if((k==="steps"||k==="tips")&&Array.isArray(v))v=v.join("\n");
+    el.value=v}
+  document.querySelectorAll('input[name=tried]').forEach(r=>r.checked=r.value===(d.tried||"no"));
+  if(!d.status)$("#status").value="draft";
+  showChecks(d.checks);renderImgs(d)}
+// 참고 사진 (2026-12-03) — 사진은 저장된 레시피 번호에 붙는다.
+// 2026-12-05 사용자: 저장 전에도 고를 수 있게 — '사진 올리기'를 누르면 아직 저장 안 한 레시피는 먼저 저장하고 올린다.
+function renderImgs(d){const box=$("#imgs"),id=d&&d.id;
+  $("#img-up").disabled=false;$("#img-file").disabled=false;
+  $("#img-hint").dataset.state="on";
+  box.innerHTML=id?(d.images||[]).map(i=>`<figure><a href="/admin/api/recipe-drafts/${id}/images/${esc(i.name)}" target="_blank" rel="noopener"><img src="/admin/api/recipe-drafts/${id}/images/${esc(i.name)}" alt="${esc(i.note||i.original||"참고 사진")}" loading="lazy"></a>
+      <figcaption>${esc(i.note||i.original||i.name)}</figcaption><button type="button" class="btn" data-imgdel="${esc(i.name)}">지우기</button></figure>`).join("")
+    :'<span class="note">사진을 고르고 \'사진 올리기\'를 누르면 레시피를 먼저 저장한 뒤 올려요 (요리 이름은 적어 주세요).</span>'}
+async function saveForm(){const r=await post(CUR?`/admin/api/recipe-drafts/${CUR}`:"/admin/api/recipe-drafts",read());
+  setEditing(r);showChecks(r.checks);return r}
+$("#img-up").addEventListener("click",async()=>{const files=[...$("#img-file").files];$("#err").hidden=true;
+  if(!files.length){showErr(new Error("올릴 사진을 먼저 골라 주세요."));return}
+  if(!CUR&&!$("#title").value.trim()){showErr(new Error("요리 이름을 먼저 적어 주세요 — 사진은 레시피를 저장한 뒤 그 레시피에 붙여요."));$("#title").focus();return}
+  try{if(!CUR)await saveForm();
+    for(const f of files){const fd=new FormData();fd.append("file",f);fd.append("note",$("#img-note").value.trim());
+      await api(`/admin/api/recipe-drafts/${CUR}/images`,{method:"POST",body:fd})}
+    $("#img-file").value="";$("#img-note").value="";await load();renderImgs(DRAFTS.find(x=>x.id===CUR));$("#saved").textContent=`사진 ${files.length}장 올렸어요`}
+  catch(err){showErr(err);await load();renderImgs(DRAFTS.find(x=>x.id===CUR))}});
+$("#imgs").addEventListener("click",async e=>{const b=e.target.closest("[data-imgdel]");if(!b||!CUR)return;
+  if(!confirm("이 참고 사진을 지울까요?"))return;
+  try{await post(`/admin/api/recipe-drafts/${CUR}/images/${b.dataset.imgdel}/delete`);await load();renderImgs(DRAFTS.find(x=>x.id===CUR))}catch(err){showErr(err)}});
+function read(){const d={};for(const k of TXT){const el=$("#"+k);if(el)d[k]=el.value}
+  d.tried=(document.querySelector('input[name=tried]:checked')||{}).value||"no";return d}
+function showChecks(cs){const box=$("#checks");if(!cs){box.innerHTML="";return}
+  box.innerHTML=cs.length?cs.map(c=>`<div class="chk ${c.level}">${c.level==="need"?"꼭 채워 주세요 · ":"원칙 · "}${esc(c.msg)}</div>`).join(""):'<div class="chk ok">점검 통과 — 우리 레시피 원칙에 맞아요.</div>'}
+function setEditing(d){CUR=d?d.id:null;$("#editing").textContent=d?`· #${d.id} 고치는 중`:"";$("#saved").textContent="";renderImgs(d||{})}
+async function load(){
+  try{const r=await api("/admin/api/recipe-drafts");DRAFTS=r.drafts;
+    if(!$("#category").options.length){$("#category").innerHTML='<option value="">고르기</option>'+r.categories.map(c=>`<option>${esc(c)}</option>`).join("");
+      $("#level").innerHTML='<option value="">고르기</option>'+r.levels.map(c=>`<option>${esc(c)}</option>`).join("")}
+    const n=s=>DRAFTS.filter(d=>d.status===s).length;
+    $("#list-lede").textContent=`모두 ${DRAFTS.length}개 · 적는 중 ${n("draft")} · 넣어 주세요 ${n("ready")} · 반영됨 ${n("added")}`;
+    $("#rows").innerHTML=DRAFTS.map(d=>{const need=(d.checks||[]).filter(c=>c.level==="need").length,tip=(d.checks||[]).filter(c=>c.level==="tip").length;
+      const st=ST[d.status]||ST.draft;
+      return `<tr class="click" data-id="${d.id}"><td><b>${esc(d.title)}</b>${(d.aliases||[]).length?`<small>${esc(d.aliases.join(", "))}</small>`:""}</td>
+        <td>${esc(d.category||"—")}<small>${esc(d.servings||"")}${d.time?" · "+esc(d.time):""}</small></td>
+        <td><span class="pill ${st[1]}">${st[0]}</span></td><td>${d.tried==="yes"?`예<small>${esc(d.tried_on||"")}</small>`:'<span class="note">아직</span>'}</td>
+        <td>${need?`<span class="pill p-err">채울 것 ${need}</span> `:""}${tip?`<span class="pill p-hold">원칙 ${tip}</span>`:(need?"":'<span class="pill p-ok">통과</span>')}</td>
+        <td><small>${esc((d.updated_at||"").slice(0,16).replace("T"," "))}</small></td>
+        <td><button type="button" class="btn" data-del="${d.id}" aria-label="${esc(d.title)} 지우기">지우기</button></td></tr>`}).join("")||'<tr><td colspan="7" class="note">아직 모은 레시피가 없어요. 위에서 적어 저장해 보세요.</td></tr>';
+  }catch(e){showErr(e)}}
+$("#rows").addEventListener("click",async e=>{
+  const del=e.target.closest("[data-del]");
+  if(del){e.stopPropagation();const d=DRAFTS.find(x=>x.id===+del.dataset.del);
+    if(!confirm(`'${d.title}' 레시피를 지울까요? 되돌릴 수 없어요.`))return;
+    try{await post(`/admin/api/recipe-drafts/${d.id}/delete`);if(CUR===d.id){fill({});setEditing(null)}load()}catch(err){showErr(err)}return}
+  const tr=e.target.closest("tr[data-id]");if(!tr)return;const d=DRAFTS.find(x=>x.id===+tr.dataset.id);
+  fill(d);setEditing(d);location.hash="write"});
+$("#f").addEventListener("submit",async e=>{e.preventDefault();$("#err").hidden=true;
+  try{const r=await saveForm();$("#saved").textContent=`저장했어요 · #${r.id}`;load()}catch(err){showErr(err)}});
+$("#new").addEventListener("click",()=>{fill({});setEditing(null);$("#title").focus()});
+$("#paste-go").addEventListener("click",async()=>{$("#err").hidden=true;
+  try{const r=await post("/admin/api/recipe-drafts/parse",{text:$("#paste").value});const keep=CUR;fill(Object.assign(r.draft,{checks:r.checks}));CUR=keep;
+    $("#saved").textContent="붙여 넣은 양식으로 칸을 채웠어요 — 확인하고 저장해 주세요."}catch(err){showErr(err)}});
+fill({});load();
+</script>
+</body>
+</html>

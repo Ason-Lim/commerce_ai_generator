@@ -95,7 +95,7 @@ def test_answer_then_products_per_ingredient(sqlite_db):
     first_amount = next(i for i, b in enumerate(res["blocks"]) if "쪽파 2~3kg" in str(b.get("data")))
     assert first_amount < first_list
     assert "**파김치**를 4인 가족 기준으로" in text and "고춧가루 · 1.5컵" in text and "- 마늘" in text
-    assert "AI 정리" in text and "쪽파는 액젓에 30분쯤 절여요" in text
+    assert "양은 AI 가 정리했어요" in text and "쪽파는 액젓에 30분쯤 절여요" in text
     titles = [i["title"] for b in _lists(res) for i in b["data"]["items"]]
     assert "국산 고춧가루 500g" in titles and "고추장 500g" not in titles  # 상품명에 재료 이름이 있어야
     assert "하선정 멸치액젓 800g" in titles and "국산 깐마늘 1kg" in titles

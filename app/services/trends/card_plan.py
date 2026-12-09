@@ -34,6 +34,7 @@ SLOT_RISING, SLOT_EVENT, SLOT_LIFE, SLOT_FIND = "지금 오르는", "때·행사
 FRESH = frozenset({"fruit", "seafood", "meat", "cook"})
 _OIL = re.compile(r"오일|올리브유|들기름|참기름|식용유|간장|된장|고추장|소금|식초|액젓")
 _CUT = re.compile(r"한우|소고기|돼지고기|삼겹살|목살|등심|갈비|안심|양고기|오리")
+_MOCHI = re.compile(r"딸기|귤|샤인머스(?:캣|켓)|키위|청포도|망고|블루베리")   # 과일 모찌에 흔히 넣는 생과일 (2026-12-03)
 # 말리거나 가공한 것 — 생물용 틀(산지·흠과·생물/냉동·고르는 법·시세)을 붙이지 않는다 ('해각포 말고 지금 제철인 수산물' 방지)
 _PROCESSED = re.compile(r"포$|채$|말랭이|말린|^건|건조|훈제|진미|어묵|맛살|통조림|캔$|젓$|젓갈|장$|즙$|청$|칩$|과자|빵$|떡$|잼$|분말|가루")
 
@@ -94,8 +95,8 @@ TEMPLATES: tuple[Tpl, ...] = (
         "레시피", "recipe", kind="recipe"),
     Tpl("l_one", SLOT_LIFE, "오늘의 식탁", "ChefHat", "{kw} 1인분 레시피랑 살 재료 알려줘", "{wd}요일 · 1인분 요리",
         "1인분", "recipe", kind="recipe"),
-    Tpl("l_steps", SLOT_LIFE, "오늘의 식탁", "ChefHat", "{kw} 레시피, 손질부터 순서대로 알려줘",
-        "{wd}요일 · 손질과 조리", "손질·조리", "recipe", kind="recipe"),
+    Tpl("l_steps", SLOT_LIFE, "오늘의 식탁", "ChefHat", "{kw} 레시피, 재료 준비부터 순서대로 알려줘",
+        "{wd}요일 · 재료 준비와 조리", "준비·조리", "recipe", kind="recipe"),
     Tpl("l_weekend", SLOT_LIFE, "주말 식탁", "Coffee", "주말에 여유 있게 {kw} 해 먹으려는데 레시피랑 살 재료 알려줘",
         "{wd}요일 · 주말 요리", "주말 요리", "recipe", when="weekend", kind="recipe"),
     # ④ 고르는 법 · 알뜰 장보기 · 보관·활용 · 꿀조합 · 해외 직구
@@ -111,8 +112,8 @@ TEMPLATES: tuple[Tpl, ...] = (
     Tpl("f_100g", SLOT_FIND, "알뜰 장보기", "Wallet",
         "{kw} 용량이 제각각인데 100g당 가격으로 비교해서 추천해 줘", "알뜰 장보기 · 100g당", "비교", "shop"),
     Tpl("f_kamis", SLOT_FIND, "알뜰 장보기", "Wallet",
-        "{kw} 요즘 시세랑 같이 가격 보여줘", "알뜰 장보기 · 공공 시세", "시세", "shop", _k("fruit", "cook"),
-        avoid=_k("processed")),
+        "{kw} 요즘 시세랑 같이 가격 보여줘", "알뜰 장보기 · 공공 시세", "시세", "shop", _k("market"),
+        avoid=_k("processed")),   # 2026-12-02: KAMIS 시세가 있는 식품에만 (kinds_of 의 market)
     Tpl("f_budget", SLOT_FIND, "알뜰 장보기", "Wallet",
         "{kw} 2만 원 안쪽으로 추천해 줘", "알뜰 장보기 · 예산", "예산", "shop", _k("snack", "gift", "fruit")),
     Tpl("f_store", SLOT_FIND, "보관·활용", "Package",
@@ -124,6 +125,10 @@ TEMPLATES: tuple[Tpl, ...] = (
     Tpl("f_pair", SLOT_FIND, "꿀조합", "Sparkles",
         "{kw}{rang} 같이 먹기 좋은 거 알려줘", "꿀조합 · 곁들임", "곁들임", "food",
         _k("snack", "processed", "meat", "seafood", "cook")),
+    # 2026-12-03 사용자: 과일 모찌가 유행 — 모찌에 흔히 넣는 생과일이면 만드는 법·재료로 (레시피 참고본 house_dessert)
+    Tpl("f_mochi", SLOT_FIND, "요즘 디저트", "Sparkles",
+        "{kw} 모찌 만드는 법이랑 필요한 재료 알려줘", "요즘 디저트 · 과일 모찌", "디저트", "recipe", _k("mochi"),
+        avoid=_k("processed")),
     Tpl("f_direct", SLOT_FIND, "해외 직구", "Globe",
         "{kw} 해외 직구 상품이랑 국내 상품 같이 보여줘", "해외 직구 · 국내와 비교", "직구", "shop", _k("direct")),
 )
@@ -255,7 +260,24 @@ def kinds_of(kw: str, tags: list[str] | None = None) -> frozenset:
         out.add("oil")
     if _CUT.search(kw):
         out.add("cut")
+    if "fruit" in out and _MOCHI.search(kw):
+        out.add("mochi")
+    if has_market(kw):
+        out.add("market")
     return frozenset(out)
+
+
+def has_market(kw: str) -> bool:
+    """'요즘 시세'를 보여 줄 수 있는 식품인가 — '시세' 문구 카드는 이때만 쓴다 (2026-12-02 사용자).
+    '냉동블루베리'처럼 냉동·냉장이 붙은 이름에는 쓰지 않는다 (사용자: 시세는 '블루베리'처럼 원물 이름에만)."""
+    if re.search(r"냉동|냉장", kw):
+        return False
+    try:
+        from app.services.public_price import market
+
+        return market.summary(kw, with_flow=False) is not None
+    except Exception:  # noqa: BLE001 — 시세 자료를 못 읽으면 시세 카드를 쓰지 않는다
+        return False
 
 
 # ── 같은 식품 묶기 ──────────────────────────────────────────────────────────

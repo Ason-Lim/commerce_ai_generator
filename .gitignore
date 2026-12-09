@@ -7,6 +7,14 @@ data/*
 !data/sports_calendar.csv
 # 2026-11-22: 태그 규칙표 — data/* 에 걸려 PR #61 에 들어가지 못했다 (운영 맥에도 없음 → 홈 카테고리 탭이 빔)
 !data/keyword_tags.csv
+# 2026-12-03: 급상승 키워드 원인 출처 (운영자·Claude 가 함께 확인한 보도·행사)
+!data/keyword_events.csv
+# 2026-12-04: 급상승 키워드 → 트렌드 글 연결표 (사람이 승인)
+!data/keyword_links.csv
+# 2026-12-04 제철 추천 목록 (사람이 정리한 표 — 코드가 읽음)
+!data/season_picks.csv
+# 2026-12-09 요리 → 재료 구매 조건 표 (사람이 검토 — chat/prep_plan.py 가 읽음)
+!data/dish_rules.yaml
 
 # Python
 __pycache__/
@@ -77,3 +85,6 @@ var/forecast/
 # 2026-11-25 셀러 도우미 학습 자료 내보내기 결과 (scripts/export_seller_help_dataset.py) — 다시 만들 수 있음
 var/datasets/
 var/load_test/
+
+# 2026-12-03 레시피 모으기 — 운영 맥에만 (Claude 가 받아 우리 기본 레시피로 넣음)
+var/recipe_drafts/

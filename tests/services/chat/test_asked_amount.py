@@ -53,15 +53,24 @@ def test_no_amount_asked_means_no_note():
 
 
 def test_alt_reason_says_why_it_is_shown():
+    # 2026-12-06 사용자 결정: 1위를 100g당으로 골랐으면 중량 모르는 상품은 추천 자리에 넣지 않고 '다른 후보'로만
     got = explain.choose(_apples(), ask="사과")
-    alts = [p for p in got["picks"] if p["role"] == "alt" and not p.get("weight_g")]   # 양을 견줄 수 없는 대안
-    assert alts and all(p["why"][0]["text"].startswith("검색 결과 앞쪽 상품이라 함께 보여 드려요") for p in alts)
+    assert not [p for p in got["picks"] if not p.get("weight_g")]
+    assert {"고당도 부사사과", "청송 부사 사과"} <= {c["title"] for c in got["others"]}
+    # 모두 중량을 모르면(100g당으로 고르지 못함) 예전처럼 남은 자리를 검색 순서로 채우고 이유를 밝힌다
+    got = explain.choose([_card("고당도 부사사과", 11900), _card("청송 부사 사과", 16800), _card("꿀사과 한박스", 19800)], ask="사과")
+    alts = [p for p in got["picks"] if p["role"] == "alt"]
+    assert alts and all(p["why"][0]["text"].startswith("추가 검색 결과 · 중량 미확인") for p in alts)
     assert "상품명에 중량·용량 표기가 없어" in alts[0]["why"][0]["text"]
 
 
 def test_wholesale_line_warns_about_grade_when_not_graded():
     base = {"cls": "도매", "item": "사과", "kinds": ["후지"], "measure": "g", "step": 100,
             "ref": 545, "own": 432, "pct": -21, "day": "2026-11-20"}
-    assert "품종·등급이 달라 참고용" in kamis.line(dict(base, graded=False))
+    loose = kamis.line(dict(base, graded=False))
+    # 2026-12-08 GPT 검토: 품종·등급이 같다고 확인되지 않으면 할인율(21% 낮아요)을 쓰지 않고 값만 나란히
+    assert "할인율로 견주지 않았어요" in loose and "21%" not in loose and "545원" in loose and "432원" in loose
     graded = kamis.line(dict(base, graded=True))
-    assert "도매가라" in graded and "품종·등급" not in graded
+    assert "도매 시세" in graded and "품종·등급" not in graded and "소매가보다 낮게" not in graded   # 2026-12-08 단정 뺌
+    short = kamis.line(dict(base, graded=False), compact=True)       # 대화 카드: 값만, 설명은 답에 한 번(UNGRADED_NOTE)
+    assert short.endswith("432원") and "할인율" not in short and "할인율로 견주지 않고" in kamis.UNGRADED_NOTE

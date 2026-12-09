@@ -217,8 +217,20 @@ def trends_report(request: Request, date: str | None = Query(None, pattern=r"^\d
     admin = request_ok(request)
     if not admin and not guest_trends_on():
         raise HTTPException(401, "관리자 로그인이 필요해요")
-    return {"report": surge.load(date), "dates": surge.history_dates()[-30:], "job": dict(_TREND_JOB),
+    return {"report": surge.load(date), "dates": surge.history_dates()[-120:], "job": dict(_TREND_JOB),   # 12-04 30→120일
             "guest": not admin}
+
+
+@router.get("/admin/api/trends/surge-range", dependencies=[api])
+def trends_surge_range(start: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                       end: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$")):
+    """2026-12-04 급상승 키워드 기간 모아 보기 — 그 기간 리포트에 든 키워드 (파일만 읽음)."""
+    from app.services.trends import surge
+
+    try:
+        return surge.range_view(start, end)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 # ── 급상승 키워드 기간 조회 · 키워드 관심 이력 (2026-11-19 설계 1·2절) — 파일만 읽음, 외부 호출 없음 ─────────
@@ -308,7 +320,95 @@ def trends_keyword(request: Request, keyword: str = Query(..., min_length=1, max
     # 2026-12-02 화면 나누기: 급상승 리포트의 근거(데이터랩 60일·블로그·구글·교차 확인·계기)도 함께 —
     # date(리포트 날짜)가 오면 그 리포트, 없으면 종료일 이하 가장 최근에 이 키워드가 든 리포트. 기준일 뒤 리포트는 읽지 않는다.
     h["surge_detail"] = _surge_detail(kw, date or (h.get("latest_surge") or {}).get("date"), end)
+    from app.services.trend_posts import keyword_events            # 2026-12-03 함께 확인한 원인 출처
+    h["cause_sources"] = keyword_events.rows_for(kw)
+    from app.services.trends import ad_signal                      # 2026-12-07 광고·쇼핑몰 노출로 오른 것일 수 있음 (관리자용)
+    h["ad_signal"] = ad_signal.check((h.get("surge_detail") or {}).get("item"), has_cause=bool(h["cause_sources"]))
+    # 2026-12-04 키워드 → 트렌드 글 연결표 (후보는 자동, 연결은 사람이 승인)
+    from app.services.trend_posts import keyword_links
+
+    svc = _trend_posts()
+    posts = [p for p in svc.store.all() if p.status != "withdrawn"]
+    h["post_links"] = keyword_links.rows_for(kw)
+    h["link_candidates"] = keyword_links.suggest(kw, posts)
+    h["link_posts"] = [{"post_id": p.id, "title": p.title, "status": p.status,
+                        "pairings": sorted({x.pairing for x in p.products if x.pairing}),
+                        "has_howto": bool(p.howto and p.howto.items)}
+                       for p in sorted(posts, key=lambda p: p.created_at, reverse=True)[:60]]
     return h
+
+
+# 2026-12-03 사용자: 원인 출처를 엑셀 없이 키워드 상세 화면에서 바로 적고 고치고 지운다 (data/keyword_events.csv)
+@router.post("/admin/api/trends/keyword-events", dependencies=[api])
+async def trends_keyword_event_save(request: Request):
+    from app.services.trend_posts import keyword_events
+
+    try:
+        body = await request.json()
+    except ValueError as exc:
+        raise HTTPException(400, "보낸 내용을 읽지 못했어요.") from exc
+    if not isinstance(body, dict):
+        raise HTTPException(400, "보낸 내용을 읽지 못했어요.")
+    try:
+        # 2026-12-07: 적은 설명을 AI 가 고객용 문장으로 다듬어 함께 저장 (AI 설정이 없으면 다듬지 않음)
+        return {"ok": True, "row": keyword_events.save(body, (body.get("id") or None), ask=keyword_events.ask_from_env())}
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/admin/api/trends/keyword-links", dependencies=[api])
+async def trends_keyword_link_save(request: Request):
+    """2026-12-04 키워드 → 트렌드 글 연결 저장 (같은 키워드·같은 글이면 고침). 승인은 그 글에 목적지가 있을 때만."""
+    from app.services.trend_posts import keyword_links
+
+    try:
+        body = await request.json()
+    except ValueError as exc:
+        raise HTTPException(400, "보낸 내용을 읽지 못했어요.") from exc
+    if not isinstance(body, dict):
+        raise HTTPException(400, "보낸 내용을 읽지 못했어요.")
+    svc = _trend_posts()
+    try:
+        return {"ok": True, "row": keyword_links.save(body, get_post=svc.store.get)}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/admin/api/trends/keyword-links/delete", dependencies=[api])
+async def trends_keyword_link_delete(request: Request):
+    from app.services.trend_posts import keyword_links
+
+    try:
+        body = await request.json()
+    except ValueError as exc:
+        raise HTTPException(400, "보낸 내용을 읽지 못했어요.") from exc
+    if not isinstance(body, dict) or not keyword_links.delete(str(body.get("keyword") or ""), str(body.get("post_id") or "")):
+        raise HTTPException(404, "지울 연결을 찾지 못했어요.")
+    return {"ok": True}
+
+
+@router.post("/admin/api/trends/keyword-events/{rid}/refine", dependencies=[api])
+def trends_keyword_event_refine(rid: str):
+    """2026-12-07 'AI로 다시 다듬기' — 적은 설명으로 고객용 문장을 새로 만든다."""
+    from app.services.trend_posts import keyword_events
+
+    try:
+        return {"ok": True, "row": keyword_events.refine_row(rid, keyword_events.ask_from_env())}
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/admin/api/trends/keyword-events/{rid}/delete", dependencies=[api])
+def trends_keyword_event_delete(rid: str):
+    from app.services.trend_posts import keyword_events
+
+    if not keyword_events.delete(rid):
+        raise HTTPException(404, "지울 줄을 찾지 못했어요.")
+    return {"ok": True}
 
 
 def _surge_detail(kw: str, day: str | None, end: str | None) -> dict | None:
@@ -723,6 +823,20 @@ def trends_forecast_prices(request: Request, as_of: str | None = Query(None, pat
             "thresholds": {"low_pct": pr.LOW_PCT, "high_pct": pr.HIGH_PCT, "up": pr.UP, "down": pr.DOWN,
                            "min_years": pr.MIN_YEARS, "min_obs_52w": pr.MIN_OBS_52W},
             "guest": not request_ok(request)}
+
+
+# 2026-12-03 시세 조회 — KAMIS 소매·도매 · 참가격 · 수산물을 함께 (트렌드 › 시세 · 키워드 상세가 같은 결과를 쓴다)
+@router.get("/admin/api/trends/prices/lookup")
+def trends_prices_lookup(request: Request, q: str = Query(..., min_length=1, max_length=40),
+                         as_of: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                         fetch: int = Query(0, ge=0, le=2)):
+    """fetch=1: 참가격 최근 조사 3번을 받는다 · fetch=2: 1년(26번). 0 은 받아 둔 자료만 — 관리자만 받을 수 있다."""
+    from app.services.public_price import lookup
+
+    if not request_ok(request) and not (guest_trends_on() and not fetch):
+        raise HTTPException(401, "관리자 로그인이 필요해요")
+    today = date.fromisoformat(as_of) if as_of else None
+    return lookup.lookup(q, today, fetch=fetch)
 
 
 @router.get("/admin/api/trends/forecast/price")
@@ -2274,6 +2388,133 @@ def b2b_supplier_update(supplier_id: str, body: _SupplierIn):
         raise HTTPException(400, str(e)) from e
 
 
+# ── 도매꾹 공급업체(판매자)별 상품 조회 (2026-12-04) — '공급 거래처' 화면, 링크로 상품을 미리 조사 (도매가 = 견적 아님) ──
+class _DgSellersIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(..., min_length=1, max_length=20000)
+
+
+class _DgSellerEditIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    key: str = Field(..., min_length=3, max_length=50)
+    label: str | None = Field(None, max_length=40)
+    memo: str | None = Field(None, max_length=200)
+    supplier_id: str | None = Field("", max_length=12)
+
+
+class _DgKeyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    key: str = Field(..., min_length=3, max_length=50)
+
+
+@router.get("/admin/api/b2b-domeggook/sellers", dependencies=[api])
+def dg_sellers_list():
+    from app.admin.b2b import domeggook, domeggook_sellers
+    from app.services.corpmall import store as cstore
+    from app.services.corpmall import suppliers as sup
+
+    try:
+        sups = [{"supplier_id": x["supplier_id"], "name": x["name"]} for x in sup.list_all(cstore.engine())]
+    except Exception:  # noqa: BLE001 — 거래처 DB 를 못 읽어도 판매자 목록은 보인다
+        sups = []
+    return {"sellers": domeggook_sellers.list_all(), "suppliers": sups, "enabled": bool(domeggook.api_key()),
+            "sorts": domeggook.SORTS}
+
+
+@router.post("/admin/api/b2b-domeggook/sellers", dependencies=[api])
+def dg_sellers_add(body: _DgSellersIn):
+    from app.admin.b2b import domeggook_sellers
+
+    return domeggook_sellers.add_text(body.text)
+
+
+class _DgCheckIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(..., min_length=1, max_length=4000)
+
+
+class _DgPickIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    seller_id: str = Field(..., min_length=2, max_length=40)
+    label: str = Field("", max_length=40)
+    memo: str = Field("", max_length=200)
+    nick: str = Field("", max_length=40)
+
+
+class _DgAddIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[_DgPickIn] = Field(..., min_length=1, max_length=40)
+
+
+@router.post("/admin/api/b2b-domeggook/sellers/check", dependencies=[api])
+def dg_sellers_check(body: _DgCheckIn):
+    """넣기 전에 도매꾹에서 판매자 확인 (줄마다 API 한 번 · 20줄까지). 상품명이 판매자로 들어가는 것을 막는다."""
+    from app.admin.b2b import domeggook, domeggook_sellers
+
+    if not domeggook.api_key():
+        raise HTTPException(400, "DOMEGGOOK_API_KEY 가 .env 에 없어요.")
+    return {"results": domeggook_sellers.check_text(body.text)}
+
+
+@router.post("/admin/api/b2b-domeggook/sellers/add", dependencies=[api])
+def dg_sellers_add_checked(body: _DgAddIn):
+    from app.admin.b2b import domeggook_sellers
+
+    return domeggook_sellers.add_items([i.model_dump() for i in body.items])
+
+
+@router.post("/admin/api/b2b-domeggook/sellers/edit", dependencies=[api])
+def dg_sellers_edit(body: _DgSellerEditIn):
+    from app.admin.b2b import domeggook_sellers
+
+    try:
+        return {"ok": True, "seller": domeggook_sellers.update(body.key, label=body.label, memo=body.memo,
+                                                               supplier_id=body.supplier_id)}
+    except KeyError as e:
+        raise HTTPException(404, "목록에 없는 판매자예요") from e
+
+
+@router.post("/admin/api/b2b-domeggook/sellers/remove", dependencies=[api])
+def dg_sellers_remove(body: _DgKeyIn):
+    from app.admin.b2b import domeggook_sellers
+
+    if not domeggook_sellers.remove(body.key):
+        raise HTTPException(404, "목록에 없는 판매자예요")
+    return {"ok": True}
+
+
+@router.get("/admin/api/b2b-domeggook/items", dependencies=[api])
+def dg_items(key: str | None = Query(None, max_length=50), kw: str | None = Query(None, max_length=40),
+             seller_id: str | None = Query(None, max_length=40),
+             market: str = Query("dome", pattern="^(dome|supply)$"), page: int = Query(1, ge=1, le=100),
+             size: int = Query(50, ge=10, le=100), sort: str | None = Query(None, max_length=2)):
+    """판매자(목록의 key) 상품 또는 키워드 검색. 도매가 — 견적 아님. 키 값은 응답·로그에 넣지 않는다."""
+    from app.admin.b2b import domeggook, domeggook_sellers
+
+    seller = None
+    if key:
+        seller = domeggook_sellers.get(key)
+        if seller is None:
+            raise HTTPException(404, "목록에 없는 판매자예요")
+    elif seller_id:                          # 상품 검색 결과의 판매자를 저장하지 않고 바로 보기 (2026-12-04)
+        sid = seller_id.strip()
+        if not domeggook_sellers.VALUE_RX.fullmatch(sid):
+            raise HTTPException(400, "판매자 아이디 형식을 확인해 주세요")
+        seller = domeggook_sellers.get(domeggook_sellers.key_of("id", sid)) or {"kind": "id", "value": sid, "label": "", "key": None}
+    try:
+        got = domeggook.items(kw=kw, market=market, page=page, size=size, sort=sort,
+                              seller_id=seller["value"] if seller and seller["kind"] == "id" else None,
+                              nick=seller["value"] if seller and seller["kind"] == "nick" else None)
+    except domeggook.DomeggookError as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:  # noqa: BLE001 — 네트워크·응답 형식 문제
+        raise HTTPException(502, f"도매꾹 응답을 받지 못했어요 ({type(e).__name__})") from e
+    known = {(s["kind"], s["value"]) for s in domeggook_sellers.list_all()}
+    for it in got["items"]:
+        it["in_list"] = ("id", it["seller_id"]) in known or ("nick", it["seller"]) in known
+    return {**got, "seller": seller, "market_label": "도매꾹 (도매가)" if market == "dome" else "도매매 (위탁 공급가)"}
+
+
 class _PoAckIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     note: str = Field(..., min_length=1, max_length=300)
@@ -3391,6 +3632,19 @@ class _PostDraftIn(BaseModel):
     keyword: str = Field(..., min_length=1, max_length=40)
     with_products: bool = True
     template: str | None = Field(None, pattern=r"^\d{2}$")    # 2026-11-20 글 틀 번호 (없으면 주제별 기본)
+    example: str | None = Field(None, max_length=80)          # 2026-12-07 AI 글쓰기 본보기 id (없으면 같은 유형 자동)
+
+
+@router.get("/admin/api/trend-post-templates", dependencies=[api])
+def trend_posts_templates():
+    """2026-12-07 초안 만들 때 고르는 글 틀(구매 템플릿)과 본보기(AI 글쓰기 참고 글) 목록."""
+    from app.services.trend_posts import report, templates, writer
+
+    return {"templates": [{"id": k, "name": v} for k, v in templates.NAMES.items()],
+            "examples": [{"id": e["id"], "topic": e.get("topic"), "title": e.get("title"),
+                          "type": report.POST_TYPES.get(e.get("post_type") or "", e.get("post_type") or ""),
+                          "note": e.get("note") or ""} for e in writer.examples()],
+            "writer_on": writer.ask_from_env() is not None}
 
 
 @router.post("/admin/api/trend-posts/draft", dependencies=[api])
@@ -3404,7 +3658,7 @@ def trend_posts_draft(body: _PostDraftIn):
     svc = _trend_posts()
     post, created = _post_call(lambda: svc.create_from_surge(
         report, body.keyword, find_products=wiring.find_products if body.with_products else None,
-        find_recipe=wiring.find_recipe, template=body.template))
+        find_recipe=wiring.find_recipe, template=body.template, write=_trend_writer(), example=body.example))
     return {**_post_out(svc, post), "created": created}
 
 
@@ -3436,6 +3690,43 @@ def trend_posts_refresh(post_id: str):
 
     svc = _trend_posts()
     return _post_out(svc, _post_call(svc.refresh_products, post_id, wiring.find_products))
+
+
+def _trend_writer():
+    """2026-12-07 트렌드 글을 사람 글로 (writer.py) — 설정이 없거나 TREND_WRITER=off 면 None (규칙 글)."""
+    from app.services.trend_posts import writer
+
+    return writer.ask_from_env()
+
+
+class _RewriteIn(BaseModel):
+    example: str | None = Field(None, max_length=80)
+
+
+@router.post("/admin/api/trend-posts/{post_id}/rewrite", dependencies=[api])
+def trend_posts_rewrite(post_id: str, body: _RewriteIn | None = None):
+    svc = _trend_posts()
+    return _post_out(svc, _post_call(svc.rewrite, post_id, _trend_writer(), (body.example if body else None)))
+
+
+@router.post("/admin/api/trend-posts/{post_id}/example", dependencies=[api])
+def trend_posts_save_example(post_id: str, body: _PostNoteIn | None = None):
+    """2026-12-07 '본보기로 저장' — 잘 쓴 글을 AI 글쓰기의 흐름·말투 본보기로 (data/trend_post_examples)."""
+    from app.services.trend_posts import writer
+
+    svc = _trend_posts()
+    post = _post_call(svc.get, post_id)
+    try:
+        ex = writer.save_example(post, (body.note if body else None) or "")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True, "id": ex["id"], "count": len(writer.examples())}
+
+
+@router.post("/admin/api/trend-posts/{post_id}/rules", dependencies=[api])
+def trend_posts_use_rules(post_id: str):
+    svc = _trend_posts()
+    return _post_out(svc, _post_call(svc.use_rules, post_id))
 
 
 @router.post("/admin/api/trend-posts/{post_id}/{action}", dependencies=[api])
@@ -4238,3 +4529,91 @@ def seller_invoice_mark(invoice_id: str, body: _InvMarkIn):
 
     return {"ok": True, "invoice": _seller_call(store, lambda: billing.mark(billing.engine(), invoice_id, body.to, by="operator",
                                                                             note=body.note, tax_invoice_no=body.tax_invoice_no))}  # fmt: skip
+
+
+# ── 레시피 모으기 (2026-12-03) — 마음에 든 레시피를 '레시피 적는 양식'대로 적어 저장 → Claude 가 우리 기본 레시피로 넣는다 ──
+@router.get("/admin/recipes")
+def admin_recipes(request: Request):
+    return _page(request, WEB / "recipes.html")
+
+
+@router.get("/admin/api/recipe-drafts", dependencies=[api])
+def recipe_drafts_list():
+    from app.admin.ops import recipe_drafts as RD
+
+    return {"drafts": RD.list_all(), "categories": RD.CATEGORIES, "levels": RD.LEVELS, "file": str(RD.drafts_file())}
+
+
+@router.post("/admin/api/recipe-drafts/parse", dependencies=[api])
+async def recipe_drafts_parse(request: Request):
+    """문서의 마크다운 양식을 통째로 붙이면 칸으로 나눠 돌려준다 (저장하지 않음)."""
+    from app.admin.ops import recipe_drafts as RD
+
+    body = await request.json()
+    d = RD.clean(RD.parse_form(str((body or {}).get("text") or "")[:20000]))
+    return {"draft": dict(d, ingredients_text=RD.ingredients_text(d["ingredients"])), "checks": RD.check(d)}
+
+
+@router.post("/admin/api/recipe-drafts", dependencies=[api])
+async def recipe_drafts_add(request: Request):
+    from app.admin.ops import recipe_drafts as RD
+
+    try:
+        return RD.save(await request.json())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/admin/api/recipe-drafts/{did}", dependencies=[api])
+async def recipe_drafts_update(did: int, request: Request):
+    from app.admin.ops import recipe_drafts as RD
+
+    try:
+        return RD.save(await request.json(), did)
+    except KeyError as exc:
+        raise HTTPException(404, "그 레시피가 없어요") from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/admin/api/recipe-drafts/{did}/delete", dependencies=[api])
+def recipe_drafts_delete(did: int):
+    from app.admin.ops import recipe_drafts as RD
+
+    if not RD.delete(did):
+        raise HTTPException(404, "그 레시피가 없어요")
+    return {"ok": True}
+
+
+# 2026-12-03 참고 사진 — 화면·레시피에는 쓰지 않고, Claude 가 '넣어 주세요' 레시피를 반영할 때 보는 자료
+@router.post("/admin/api/recipe-drafts/{did}/images", dependencies=[api])
+async def recipe_drafts_image_add(did: int, file: Annotated[UploadFile, File()], note: Annotated[str, Form()] = ""):
+    from app.admin.ops import recipe_drafts as RD
+
+    data = await file.read(RD.MAX_IMAGE_BYTES + 1)
+    try:
+        return RD.add_image(did, data, file.filename or "", note)
+    except KeyError as exc:
+        raise HTTPException(404, "그 레시피가 없어요 — 먼저 저장해 주세요") from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.get("/admin/api/recipe-drafts/{did}/images/{name}", dependencies=[api])
+def recipe_drafts_image(did: int, name: str):
+    from app.admin.ops import recipe_drafts as RD
+
+    p = RD.image_path(did, name)
+    if not p:
+        raise HTTPException(404, "그 사진이 없어요")
+    return FileResponse(p, media_type=RD.MEDIA.get(p.suffix, "application/octet-stream"),
+                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.post("/admin/api/recipe-drafts/{did}/images/{name}/delete", dependencies=[api])
+def recipe_drafts_image_delete(did: int, name: str):
+    from app.admin.ops import recipe_drafts as RD
+
+    if not RD.delete_image(did, name):
+        raise HTTPException(404, "그 사진이 없어요")
+    return {"ok": True}

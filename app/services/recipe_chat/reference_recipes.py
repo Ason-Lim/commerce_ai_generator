@@ -58,7 +58,8 @@ def _score(dish: str, r: dict) -> int:
     if len(d) < 2:
         return 0
     best = 0
-    for n in _names(r.get("title") or ""):
+    names = _names(r.get("title") or "") + [_flat(a) for a in r.get("aliases") or []]   # 2026-12-03 다른 이름
+    for n in dict.fromkeys(names):
         core = SAUCE_WORDS.sub("", n) or n
         if d in (n, core):
             s = 100
@@ -121,4 +122,11 @@ def brief(r: dict) -> dict:
 
 def cite(refs: list[dict]) -> list[dict]:
     """카드·기록에 남기는 출처 — [{'id', 'title', 'source'}]."""
-    return [{"id": r.get("id"), "title": r.get("title"), "source": source_name(r, short=True)} for r in refs]
+    srcs = data().get("sources") or {}
+    out = []
+    for r in refs:
+        c = {"id": r.get("id"), "title": r.get("title"), "source": source_name(r, short=True)}
+        if (srcs.get(r.get("src") or "") or {}).get("public", True) is False:
+            c["public"] = False  # 2026-12-03 자체 기본 레시피 — 카드에 '공개 레시피'라 하지 않는다
+        out.append(c)
+    return out

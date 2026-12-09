@@ -27,7 +27,6 @@ import datetime as dt
 import glob
 import json
 import logging
-import math
 import os
 import re
 import statistics
@@ -374,7 +373,10 @@ CAUSE_PROMPT = """너는 블로그 '제목' 목록만 보고 검색량이 늘어
 - kind 는 제목 근거와 맞는 것 하나. 맞는 것이 없으면 불명."""
 
 # shown to customers only when none of these appear (prices change; health/safety claims from titles are unverified)
-NOT_PUBLIC_RE = re.compile(r"\d[\d,]*\s*원|%|암|질병|질환|효능|효과|예방|치료|바이러스|식중독|세균|검출|리콜|사고|위험|사망")
+# 2026-12-04 사용자: 건강기능식품도 추천 — 고객 화면에는 상품 정보만, 효능 문구는 쓰지 않는다 (숙면·면역·피로 등 추가)
+NOT_PUBLIC_RE = re.compile(r"\d[\d,]*\s*원|%|암|질병|질환|효능|효과|예방|치료|바이러스|식중독|세균|검출|리콜|사고|위험|사망"
+                           r"|숙면|불면|수면\s*(?:개선|도움|유도|질)|잠\s*(?:이\s*)?잘\s*[오와온올]|면역|피로\s*(?:회복|개선)|스트레스\s*(?:해소|완화)"
+                           r"|다이어트|체중|혈당|혈압|콜레스테롤|항산화|해독|디톡스|에\s*좋(?:은|다|아)")
 
 
 def ai_cause(keyword: str, blog: dict, ask: Callable[[str], dict] | None) -> dict | None:
@@ -472,7 +474,7 @@ def save(report: dict, env=None) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"surge_{report['generated_at'][:10]}.json"
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.write_text(json.dumps(without_confirmed_causes(report), ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(path)
     return path
 
@@ -486,11 +488,90 @@ def load(date: str | None = None, env=None) -> dict | None:
         path = files[-1] if files else None
     if not path or not path.exists():
         return None
-    return json.loads(path.read_text(encoding="utf-8"))
+    return with_confirmed_causes(json.loads(path.read_text(encoding="utf-8")))
+
+
+# 2026-12-07 사용자: '확인된 원인 출처'를 적었는데 목록의 계기 칸이 AI 추정('제목에서 계기를 찾지 못했어요') 그대로였다.
+# 읽을 때 data/keyword_events.csv 의 출처를 계기로 덧씌운다 (리포트 날짜 이후에 생긴 출처는 붙이지 않음).
+# 리포트 파일에는 AI 추정만 남는다 — save() 가 걷어낸다. AI 추정은 cause_ai 로 함께 둔다.
+CONFIRMED_LABEL = "확인된 원인 출처"
+
+
+def with_confirmed_causes(report: dict | None, events_for: Callable[[str], list[dict]] | None = None) -> dict | None:
+    if not isinstance(report, dict) or not report.get("items"):
+        return report
+    if events_for is None:
+        try:
+            from app.services.trend_posts import keyword_events
+        except Exception:  # noqa: BLE001
+            return report
+        events_for, kinds = keyword_events.for_keyword, keyword_events.KINDS
+    else:
+        kinds = {}
+    until = report.get("data_until") or (report.get("generated_at") or "")[:10]
+    for it in report["items"]:
+        try:
+            evs = events_for(it.get("keyword") or "")
+        except Exception:  # noqa: BLE001 — 출처 파일이 깨져도 리포트는 그대로
+            evs = []
+        evs = [e for e in evs if not e.get("date") or not until or e["date"] <= until]
+        if not evs:
+            continue
+        e = evs[-1]
+        if (it.get("cause") or {}).get("label") != CONFIRMED_LABEL:
+            it["cause_ai"] = it.get("cause")
+        it["cause"] = {"cause": e["label"], "kind": kinds.get(e.get("kind"), e.get("kind") or "출처"),
+                       "confidence": "확인" + (f" {e['date'][5:]}" if e.get("date") else ""),
+                       "label": CONFIRMED_LABEL, "public": True, "url": e["url"], "date": e.get("date")}
+    return report
+
+
+def without_confirmed_causes(report: dict) -> dict:
+    """save 용 — 덧씌운 계기를 빼고 AI 추정으로 되돌린 사본."""
+    items = report.get("items") or []
+    if not any((it.get("cause") or {}).get("label") == CONFIRMED_LABEL for it in items):
+        return report
+    out = {**report, "items": []}
+    for it in items:
+        if (it.get("cause") or {}).get("label") == CONFIRMED_LABEL:
+            it = {k: v for k, v in it.items() if k != "cause_ai"} | {"cause": it.get("cause_ai")}
+        out["items"].append(it)
+    return out
 
 
 def history_dates(env=None) -> list[str]:
     return [p.stem[6:] for p in sorted(report_dir(env).glob("surge_????-??-??.json"))]
+
+
+def range_view(start: str, end: str, env=None, max_days: int = 92) -> dict:
+    """2026-12-04 사용자: 급상승 목록을 기간으로 — 그 기간 리포트들(목록)에 든 키워드를 모아 처음 든 날·든 날 수·최고 배수·마지막 상태.
+    파일만 읽는다(외부 호출 없음). 기간은 최대 max_days 일."""
+    from datetime import date as _d
+
+    a, b = _d.fromisoformat(start), _d.fromisoformat(end)
+    if a > b:
+        a, b = b, a
+    if (b - a).days > max_days:
+        raise ValueError(f"기간은 {max_days}일까지 볼 수 있어요.")
+    dates = [x for x in history_dates(env) if a.isoformat() <= x <= b.isoformat()]
+    acc: dict[str, dict] = {}
+    for day in dates:
+        rep = load(day, env) or {}
+        for it in rep.get("items") or []:
+            kw = it.get("keyword")
+            if not kw:   # 목록에 실린 그대로 (급상승·상승·신규)
+                continue
+            r = it.get("ratio_recent")
+            row = acc.setdefault(kw, {"keyword": kw, "first": day, "last": day, "days": 0, "peak": None, "peak_day": None,
+                                      "status": it.get("status"), "ratio": r, "onset": it.get("onset"),
+                                      "rank": ((it.get("rank_trend") or {}).get("last") or {}).get("rank")})
+            row["days"] += 1
+            row.update(last=day, status=it.get("status"), ratio=r,
+                       rank=((it.get("rank_trend") or {}).get("last") or {}).get("rank") or row["rank"])
+            if r is not None and (row["peak"] is None or r > row["peak"]):
+                row["peak"], row["peak_day"] = r, day
+    rows = sorted(acc.values(), key=lambda x: (-x["days"], -(x["peak"] or 0)))
+    return {"start": a.isoformat(), "end": b.isoformat(), "dates": dates, "items": rows}
 
 
 # ── customer view (short, no internal details) ───────────────────────────────
@@ -522,7 +603,7 @@ def youtube_from_env(source: dict):
 
     return search
 
-def public_view(report: dict | None, limit: int = 8) -> dict:
+def public_view(report: dict | None, limit: int = 20) -> dict:   # 12-04 사용자: 적어도 15~20개 (전 8개)
     if not report:
         return {"status": "empty", "items": []}
     out = []

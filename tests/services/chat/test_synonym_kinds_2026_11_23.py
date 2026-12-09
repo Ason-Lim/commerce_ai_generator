@@ -62,7 +62,10 @@ def test_real_table_keeps_old_behavior():
             assert r["to"] not in cg.retry_queries(r["from"]) and r["to"] in cg.retry_queries(r["from"], purpose="few")
     old = [(r["from"], r["to"]) for r in rows]
     for a, _ in old:
-        assert cg.retry_queries(a) == cg.retry_queries(a, old) == cg.retry_queries(a, purpose="few")
+        zero = cg.retry_queries(a)
+        assert zero == cg.retry_queries(a, old)
+        # 2026-12-07: '칸쵸초코호빵'처럼 broaden 줄('초코호빵')을 품은 말은 추가 후보 칸에 넓힌 말이 뒤에 더 붙는다 — 앞은 같아야
+        assert cg.retry_queries(a, purpose="few")[: len(zero)] == zero
 
 
 def _items(res):

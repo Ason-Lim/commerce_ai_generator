@@ -1,0 +1,171 @@
+"""요리 준비 목록 1단계 (2026-12-09 설계 claude/prep_plan_design_2026-12-09.md · 사용자 결정 '작게 시작' · GPT 검토 반영).
+
+대화 상태 `plan` 하나에 요리·기준량·재료별 조건·보여 준 목록을 둔다. 1단계는 알리오 올리오·올리브유만.
+  - 요리 규칙(data/dish_rules.yaml)의 권장은 prefer(먼저 보여 주되 빼지 않음), 고객이 말한 제한만 must.
+  - 재료 역할(main·optional)과 준비 상태(to_buy·have_unknown·enough·chosen·skipped)는 따로.
+  - 보여 준 목록은 차례·목록 번호·당시 순서·상품 키·가격·확인 시각까지 남긴다 ('아까 두 번째' 복원용).
+  - 인분은 레시피·구매량 계산에 필요할 때만 묻는다 (기준량은 인분 말고 개수·무게도 — basis).
+기존 김장·떡 과일·용도 규칙(convo_ctx·purpose)은 그 요리를 옮길 때까지 그대로 — 같은 조건을 두 경로가 고치지 않게
+이 모듈은 dish_rules 표에 있는 요리만 다룬다.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from functools import lru_cache
+from pathlib import Path
+
+RULES_PATH = Path(__file__).resolve().parents[3] / "data" / "dish_rules.yaml"
+MAX_SHOWN = 4            # 재료마다 기억하는 목록 수 (오래된 것부터 버림)
+
+_MAKE = re.compile(r"만들(?:고|어|래|려|거|게|ㄹ)|만들어\s*(?:볼|먹)|해\s*먹|할\s*(?:거|래|게)|하려(?:고)?|요리할|준비할|준비하려")
+_NOT_MAKE = re.compile(r"레시피|만드는\s*(?:법|방법)|어떻게|방법|뭐야|뭔가요|무엇|뜻|칼로리|열량")
+_SERVINGS = re.compile(r"^\s*(?P<n>\d{1,2})\s*인분\s*(?:이에요|이요|요|이야|입니다|만들|할|으로|해)?\S*\s*[.!~]*$")
+_USE_Q = re.compile(r"(?P<use>샐러드|드레싱|빵|볶음|구이|튀김|파스타)\S{0,3}?\s*(?:에도|에|으로도|로도|용으로도|용으로)?\s*"
+                    r"(?:써도|쓸\s*수|사용해도|사용할\s*수|넣어도|넣을\s*수|괜찮|돼|되나|될까)")
+_THIS = re.compile(r"^(?:이거|이건|이걸|그거|그건|그걸|이\s*상품|이\s*제품|이\s*올리브유|그\s*올리브유)")
+
+
+@lru_cache(maxsize=1)
+def rules() -> dict:
+    import yaml
+
+    try:
+        return yaml.safe_load(RULES_PATH.read_text(encoding="utf-8")) or {}
+    except OSError:
+        return {}
+
+
+def dishes() -> dict:
+    return {k: v for k, v in rules().items() if not k.startswith("_")}
+
+
+def find_dish(text: str) -> str | None:
+    """문장에 표에 있는 요리 이름(또는 별칭)이 있으면 그 요리."""
+    flat = re.sub(r"\s+", "", (text or "").lower())
+    for name, d in dishes().items():
+        for alias in [name] + list(d.get("aliases") or []):
+            if re.sub(r"\s+", "", alias.lower()) in flat:
+                return name
+    return None
+
+
+def groups_of(name: str) -> set[str]:
+    """요리(또는 묶음 이름)가 속한 묶음 — '봉골레' → {오일_베이스_파스타}, '오일 파스타' → {오일_베이스_파스타}."""
+    d = dishes().get(name)
+    if d:
+        return set(d.get("purpose_groups") or [])
+    flat = re.sub(r"\s+", "", name or "")
+    return {g for g, v in (rules().get("_groups") or {}).items()
+            if any(re.sub(r"\s+", "", a) == flat for a in [v.get("label", "")] + list(v.get("aliases") or []))}
+
+
+def same_group(name: str, others: list[str]) -> bool:
+    """준비 중인 요리와 새로 말한 요리들이 모두 같은 묶음인지 (봉골레·알리오 올리오 → 오일 베이스 파스타)."""
+    mine = set().union(*(groups_of(n) for n in name.split("·")))
+    return bool(others) and all(mine & groups_of(o) for o in others)
+
+
+def switch_dish(plan: dict, names: list[str]) -> dict:
+    """같은 묶음 요리로 바꿀 때 — 요리 이름만 바꾸고, 기존 재료 상태(must·보여 준 목록)는 그대로,
+    새 요리에만 있는 재료(봉골레의 바지락 등)를 덧붙인다."""
+    have = {i["ingredient"] for i in plan["items"]}
+    extra = []
+    for n in names:
+        for it in (dishes().get(n) or {}).get("items") or []:
+            if it["ingredient"] not in have:
+                have.add(it["ingredient"])
+                extra.append({"ingredient": it["ingredient"], "role": it.get("role", "main"), "must": [],
+                              "prefer": [dict(p, source="dish_rule") for p in it.get("prefer") or []],
+                              "status": "to_buy" if it.get("role", "main") == "main" else "optional",
+                              "shown": [], "chosen": None})
+    return {**plan, "dish": dict(plan["dish"], name="·".join(names)), "items": plan["items"] + extra}
+
+
+def wants_to_make(text: str) -> str | None:
+    """'알리오 올리오 만들고 싶어' — 만들 생각을 말한 요리 (레시피·설명 질문은 아님)."""
+    dish = find_dish(text)
+    if dish and _MAKE.search(text or "") and not _NOT_MAKE.search(text or ""):
+        return dish
+    return None
+
+
+def new_plan(dish: str, turn: int) -> dict:
+    d = dishes()[dish]
+    items = []
+    for it in d.get("items") or []:
+        items.append({"ingredient": it["ingredient"], "role": it.get("role", "main"),
+                      "must": [], "prefer": [dict(p, source="dish_rule") for p in it.get("prefer") or []],
+                      "status": "to_buy" if it.get("role", "main") == "main" else "optional",
+                      "shown": [], "chosen": None})
+    return {"dish": {"name": dish, "source": "user"}, "basis": {"kind": d.get("basis", "servings"), "value": None,
+                                                                  "source": None},
+            "items": items, "scope_turn": turn}
+
+
+def item(plan: dict | None, name: str | None) -> dict | None:
+    """준비 목록에서 이 재료 (검색어·상품 이름에 재료 이름이 들어 있으면)."""
+    if not plan or not name:
+        return None
+    flat = re.sub(r"\s+", "", name)
+    for it in plan.get("items") or []:
+        if re.sub(r"\s+", "", it["ingredient"]) in flat:
+            return it
+    return None
+
+
+def start_md(plan: dict) -> tuple[str, list[str]]:
+    """준비 시작 답 — 재료(필수·선택), 요리 권장(일반 정보), 필요할 때만 인분 질문."""
+    dish = plan["dish"]["name"]
+    main = [i["ingredient"] for i in plan["items"] if i["role"] == "main"]
+    opt = [i["ingredient"] for i in plan["items"] if i["role"] == "optional"]
+    bullets = [f"- {it['ingredient']}: {p['why']} (일반 정보 — 다른 종류도 빼지 않고 함께 보여 드려요)"
+               for it in plan["items"] for p in it.get("prefer") or []]
+    md = (f"**{dish} 준비**를 시작할게요.\n\n**재료** " + " · ".join(main) + (f" (선택: {' · '.join(opt)})" if opt else "")
+          + ("\n" + "\n".join(bullets) if bullets else "")
+          + "\n\n몇 인분 만드시나요? 재료 양을 계산할 때 써요 — 바로 재료 상품을 보셔도 돼요.")
+    first_buy = next((i["ingredient"] for i in plan["items"] if i.get("prefer")), main[0] if main else dish)
+    return md, ["2인분", f"{first_buy} 추천해 줘", f"{dish} 레시피"]
+
+
+def servings(text: str) -> int | None:
+    m = _SERVINGS.match(text or "")
+    return int(m.group("n")) if m and 0 < int(m.group("n")) <= 20 else None
+
+
+def prefer_lead(plan: dict, it: dict, asked_must: bool) -> str | None:
+    """재료 검색 답 맨 앞 — 요리 목적은 유지하고, 요리 권장(prefer)인지 고객 제한(must)인지 밝힌다."""
+    dish = plan["dish"]["name"]
+    pref = (it.get("prefer") or [None])[0]
+    if asked_must:
+        return f"**{dish}용 {it['ingredient']}** — 말씀하신 조건으로 제한하고, {dish}용이라는 목적은 그대로 둘게요."
+    if pref:
+        tips = "".join(f"\n- {t}" for t in pref.get("tips") or [])
+        return (f"**{dish}용 {it['ingredient']}**로 찾아볼게요. {pref['why']} — 권장일 뿐이라 다른 종류도 빼지 않고 "
+                f"등급별 칸으로 보여 드려요(권하는 칸이 먼저).{tips}")
+    return f"**{dish}용 {it['ingredient']}**로 찾아볼게요."
+
+
+def record_shown(plan: dict, it: dict, turn: int, items: list[dict], cards_by_key: dict) -> None:
+    """보여 준 목록을 차례·목록 번호·당시 순서·상품·가격·확인 시각과 함께 남긴다."""
+    rows = []
+    for order, x in enumerate(items, 1):
+        c = cards_by_key.get(x.get("key")) or {}
+        rows.append({"no": order, "key": x.get("key"), "title": x.get("title"), "price": c.get("price"),
+                     "option": c.get("option"), "seen_at": c.get("seen_at") or c.get("price_checked_at")})
+    it["shown"] = (it.get("shown") or [])[-(MAX_SHOWN - 1):] + [
+        {"turn": turn, "list_id": f"t{turn}", "at": int(time.time()), "rows": rows}]
+
+
+def use_question(text: str) -> str | None:
+    """'이건 샐러드에도 쓸 수 있어?' — 앞 상품의 다른 쓰임 (쓰임 말)."""
+    t = (text or "").strip()
+    m = _USE_Q.search(t)
+    if not m or not (_THIS.search(t) or len(t) <= 22):
+        return None
+    return m.group("use")
+
+
+def use_answer(ingredient: str, use: str) -> str | None:
+    return ((rules().get("_uses") or {}).get(ingredient) or {}).get(use)

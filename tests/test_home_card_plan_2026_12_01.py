@@ -79,7 +79,9 @@ def test_recent_templates_rest_for_seven_days():
     assert cp.choose(cp.SLOT_FIND, kinds, day, recent=every) is not None     # 다 썼으면 쓴 틀이라도
 
 
-def test_find_slot_uses_different_templates_per_candidate():
+def test_find_slot_uses_different_templates_per_candidate(monkeypatch):
+    # 맥에는 KAMIS 시세 파일이 있어 귤·단감·사과는 '시세' 카드를 쓸 수 있다 (12-02 — 시세 있는 식품에만)
+    monkeypatch.setattr(cp, "has_market", lambda kw: kw in ("귤", "단감", "사과"))
     rows = _slots(dt.date(2026, 12, 2))[hc.SLOT_FIND]
     assert len({r["tpl"] for r in rows}) == len(rows)
 
@@ -158,7 +160,7 @@ def test_recent_history_reads_tpl_and_foods(tmp_path):
 
 # ── 검토 2차 (2026-12-01): 카드가 약속한 기능 · 질문 목적 · 소재 · 완화 순서 · 근거 유효기간 ──────────────
 SAMPLE = {"fruit": "딸기", "seafood": "굴", "meat": "한우", "snack": "약과", "cook": "쪽파", "variety": "사과",
-          "oil": "올리브유", "cut": "한우", "direct": "올리브유", "gift": "곶감", "processed": "어묵"}
+          "oil": "올리브유", "cut": "한우", "direct": "올리브유", "gift": "곶감", "processed": "어묵", "market": "냉동블루베리", "mochi": "딸기"}
 
 
 def _all_texts():

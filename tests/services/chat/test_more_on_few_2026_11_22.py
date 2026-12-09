@@ -74,21 +74,22 @@ def test_more_search_failure_keeps_first_results(sqlite_db):
     assert "불러오지 못했어요" not in md(res)
 
 
-def test_few_others_are_not_collapsed(sqlite_db):
+def test_few_others_are_collapsed(sqlite_db):
+    """2026-12-08 사용자 결정 변경: 11-22 '접지 않기' → '다른 후보'는 기본으로 접는다 (상품은 그대로 다 실음)."""
     shop = ByQuery({"참기름": [_cp(f"참기름 {n}호 300ml", 6900 + n * 700, n) for n in range(1, 6)]})
     svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
     res = svc.handle(None, message="참기름")
     other = [d for t, d in lists(res).items() if t and t.startswith("다른 후보")]
-    assert other and not other[0].get("collapsed")
+    assert other and other[0].get("collapsed")
 
 
-def test_many_others_also_shown_open(sqlite_db):
-    """2026-11-22 사용자: 쿠팡이 준 상품은 많아도 접지 않는다."""
+def test_many_others_all_kept_but_collapsed(sqlite_db):
+    """2026-11-22 사용자: 쿠팡이 준 상품은 많아도 다 싣는다. 2026-12-08: 대신 기본으로 접는다."""
     shop = ByQuery({"참기름": [_cp(f"참기름 {n}호 300ml", 6900 + n * 700, n) for n in range(1, 9)]})
     svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
     res = svc.handle(None, message="참기름")
     other = [d for t, d in lists(res).items() if t and t.startswith("다른 후보")]
-    assert other and not other[0].get("collapsed")
+    assert other and other[0].get("collapsed")
 
 
 def test_size_variants_and_option_line(sqlite_db):
@@ -98,7 +99,7 @@ def test_size_variants_and_option_line(sqlite_db):
     assert size_variants("부라타 치즈", [{"weight_g": 100}, {"weight_g": 125}]) == ["부라타 치즈 200g", "부라타 치즈 500g"]
     assert size_variants("사과 2kg") == [] and size_variants("딸기") == []
     line = options_line({"same_name_options": {"count": 7, "price_min": 6900, "price_max": 29580}})
-    assert "같은 이름 옵션 7개 (6,900~29,580원)" in line["text"] and line["basis"] == "mall"
+    assert "같은 상품 페이지에서 확인된 판매 항목 7개 · 6,900~29,580원" in line["text"] and line["basis"] == "mall"   # 2026-12-08
 
 
 def test_coupang_search_cache(monkeypatch):

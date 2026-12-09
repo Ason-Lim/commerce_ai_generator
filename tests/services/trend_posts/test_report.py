@@ -70,7 +70,7 @@ def test_criteria_are_two_to_three_and_carry_a_keyword_fact(tmp_path):
     # 2026-12-01: 품목 사전에 있는 품목(대방어 → 회·필렛)은 품목 기준 3줄 + 이번 상품 사실 1줄
     assert 2 <= len(post.criteria) <= 4
     assert post.criteria[0].startswith("손질 상태")
-    assert post.criteria[-1].startswith("이번에 확인한 상품 구성: 500g·1kg")
+    assert post.criteria[-1].startswith("상품명에 적힌 양: 500g·1kg")   # 12-07 문구 (상품마다 다름을 밝힘)
     _, none = _make(tmp_path / "b", products=False)
     assert none.criteria == frame.criteria("대방어", "site")[:3] and none.checklist is None
 
@@ -131,15 +131,16 @@ def test_page_order_follows_report(tmp_path):
     _, post = _make(tmp_path, item(cause=PUBLIC_CAUSE), recipe=True)
     post = post.model_copy(update={"post_type": "change"})
     html = _page(post)
-    marks = [policy.COUPANG_DISCLOSURE, "<h1>", "class=sum", "① 데이터로 본 변화", "관심 변화", "가능한 해석",
-             R.UNKNOWN_GUESS, "② 이번에 볼 기준", "③ 상품", "class=pt", "결제 전 확인", "구매 전에 알아 둘 것",
-             "④ 레시피", "<details class=notes>", R.UNKNOWN_SALES, "가격 참고", frame.experience_line("대방어", "site"),
+    # 2026-12-08 사용자 결정(기본 순서): 요약(무엇이 달라졌나) → 볼 기준 → 상품 → 데이터(접힘) → 레시피
+    marks = [policy.COUPANG_DISCLOSURE, "<h1>", "class=sum", "① 이번에 볼 기준", "② 상품", "class=pt", "결제 전 확인",
+             "구매 전에 알아 둘 것", "<details class=data>", "③ 데이터로 본 변화", "관심 변화", "가능한 해석",
+             R.UNKNOWN_GUESS, "④ 레시피", "<details class=notes>", R.UNKNOWN_SALES, "가격 참고", frame.experience_line("대방어", "site"),
              "확인한 곳"]
     pos = [html.index(m) for m in marks]
     assert pos == sorted(pos), list(zip(marks, pos))
     assert "먼저 답부터" not in html and "왜 뜨고 있을까" not in html and "고르기 전에 볼 것" not in html
     assert html.count("다를 수 있") == 1                       # 가격이 바뀔 수 있다는 말은 가격 참고 한 곳에만
-    assert html.count("/go/") == 2 and 'rel="sponsored nofollow noopener"' in html
+    assert html.count("/go/") == 3 and 'rel="sponsored nofollow noopener"' in html
 
 
 def test_table_thumbnails_only_from_coupang(tmp_path):
@@ -172,7 +173,7 @@ def test_hold_report_drops_every_buy_element_and_keeps_data(tmp_path):
               "결제", "판매 페이지에서", policy.COUPANG_DISCLOSURE, "sponsored", "class=tthumb"):
         assert m not in html, m
     assert "① 데이터로 본 변화" in html and "② 필요해지면 볼 기준" in html
-    assert templates.HOLD_LINE["site"] in html and "datalab.naver.com" in html
+    assert templates.HOLD_LINE["site"] in html and "<li>네이버 데이터랩</li>" in html
     assert frame.experience_line("대방어", "site", True) in html
     back = svc.update(post.id, {"conclusion": "buy"})
     assert back.title == post.title and back.checklist and back.criteria == post.criteria

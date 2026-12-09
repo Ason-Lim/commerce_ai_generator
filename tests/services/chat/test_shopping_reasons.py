@@ -73,8 +73,8 @@ def test_picks_have_roles_and_grounded_reasons(sqlite_db):
     # 평점·후기를 지어내지 않는다
     assert not any(c.get("badges") for c in main)
     assert "평점·후기·도착일은 판매처 페이지에서 확인해 주세요" in md(res)
-    # 나머지 후보 — 2026-11-22 사용자: 쿠팡이 준 상품은 접지 않고 다 보여 준다
-    assert not lists(res)[1]["data"].get("collapsed")
+    # 나머지 후보 — 2026-11-22 사용자: 쿠팡이 준 상품은 다 싣는다 · 2026-12-08 사용자: 대신 기본으로 접는다
+    assert lists(res)[1]["data"].get("collapsed") and lists(res)[1]["data"]["items"]
 
 
 def test_gift_role_only_when_the_customer_asks_for_a_gift(sqlite_db):
@@ -166,7 +166,7 @@ def test_ample_role_when_a_bigger_pack_exists(sqlite_db):
 def test_without_comparable_amounts_it_is_called_lowest_price_not_value(sqlite_db):
     items = [cp("휘태커스 초콜릿 선물", 12000), cp("휘태커스 초콜릿 세트", 9000)]
     main = lists(svc(sqlite_db, items).handle(None, message="휘태커스 초콜릿"))[0]["data"]["items"]
-    assert main[0]["role"] == "lowest" and main[0]["role_label"] == "최저가"
+    assert main[0]["role"] == "lowest" and main[0]["role_label"] == "상품가 최저"
 
 
 # ── 2026-11-01: 쿠팡 제휴(수수료) 상품에 가점을 주지 않는다 ──────────────────────────────

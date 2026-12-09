@@ -87,9 +87,16 @@ def entries(allow_fetch: bool = True) -> list[dict]:
                 log.warning("KAMIS fetch failed: %s", e)
         if not path.exists():
             path = _latest_file()
-        out = parse(json.loads(path.read_text(encoding="utf-8"))) if path else []
-        _mem.update(day=today, entries=out)
+        data = json.loads(path.read_text(encoding="utf-8")) if path else {}
+        out = parse(data)
+        _mem.update(day=today, entries=out, all=parse(data, keep_counts=True))
         return out
+
+
+def all_entries(allow_fetch: bool = False) -> list[dict]:
+    """entries() 와 같은 날 시세 — 개수 단위(사과 10개·고등어 1마리) 소매까지 (2026-12-03 시세 요약)."""
+    entries(allow_fetch=allow_fetch)
+    return _mem.get("all") or []
 
 
 # ── 시세 정리 ─────────────────────────────────────────────
@@ -112,18 +119,23 @@ def _int(v) -> int | None:
         return None
 
 
-def parse(data: dict) -> list[dict]:
+def parse(data: dict, *, keep_counts: bool = False) -> list[dict]:
+    """keep_counts: '10개'·'1마리' 같은 개수 단위도 남긴다 (amount·measure None) — 시세 요약의 소매 흐름용."""
     out = []
     for it in data.get("price") or []:
         name = it.get("productName") or it.get("item_name") or ""
         item, _, kind = name.partition("/")
         price = _int(it.get("dpr1"))
         amount = unit_amount(it.get("unit") or "")
-        if not price or not amount:
+        if not price or (not amount and not keep_counts):
             continue
+        amount = amount or (None, None)
         out.append({"cls": "소매" if it.get("product_cls_code") == "01" else "도매", "item": item.strip(),
                     "kind": kind.strip(), "unit": it.get("unit"), "price": price, "amount": amount[0],
-                    "measure": amount[1], "day": it.get("lastest_day") or "", "category": it.get("category_name")})
+                    "measure": amount[1], "day": it.get("lastest_day") or "", "category": it.get("category_name"),
+                    # 2026-12-02: 시세 요약용 — 1일 전·1개월 전·1년 전 (없으면 None)
+                    "prev_day": _int(it.get("dpr2")), "month_ago": _int(it.get("dpr3")),
+                    "year_ago": _int(it.get("dpr4"))})
     return out
 
 
@@ -299,10 +311,23 @@ def _per(step: int, measure: str) -> str:
     return {"g": "100g당", "ml": "100ml당", "구": "1구당"}[measure] if step else ""
 
 
-def line(ref: dict) -> str:
+# 2026-12-08 GPT 검토(단감 2차): 카드마다 긴 설명을 되풀이하지 말고 답 머리에 한 번 — '도매가는 소매가보다 낮게 나와요' 같은
+#   단정은 빼고 거래 단계·조건이 다르다고만 밝힌다. 대화 카드(compact)는 값만, 이 안내는 대화 답에 한 번 붙는다.
+UNGRADED_NOTE = ("공공 시세(KAMIS)는 품종·등급·크기와 거래 단계(도매·소매)·조건이 이 상품들과 같다고 확인되지 않아, "
+                 "할인율로 견주지 않고 값만 나란히 적었어요.")
+
+
+def line(ref: dict, compact: bool = False) -> str:
     day = ref["day"][5:].replace("-", "/") if ref.get("day") else ""
     what = ref["item"] + (f" {ref['kinds'][0]}" if len(ref["kinds"]) == 1 and ref["kinds"][0] else "")
     per = _per(ref["step"], ref["measure"])
+    if not ref["graded"]:
+        # 2026-12-08 GPT 검토(단감): 품종·등급·크기·거래 조건이 같다고 확인되지 않았는데 '58% 낮아요'라고 하면 같은 품질이 크게
+        # 싸다고 읽힌다 — 값만 나란히 두고 할인율은 쓰지 않는다
+        base = f"참고 KAMIS {ref['cls']} 시세({day}, {what}) {per} {ref['ref']:,}원 · 이 상품 {per} {ref['own']:,}원"
+        if compact:
+            return base
+        return base + " — 품종·등급·크기와 거래 단계·조건이 같다고 확인되지 않아 할인율로 견주지 않았어요"
     if abs(ref["pct"]) < 3:
         cmp = "비슷해요"
     else:
@@ -310,15 +335,16 @@ def line(ref: dict) -> str:
     text = f"KAMIS {ref['cls']} 시세({day}, {what}) {per} {ref['ref']:,}원 · 이 상품 {per} {ref['own']:,}원으로 {cmp}"
     if ref["cls"] == "도매":
         # 2026-11-21: 도매 비교에도 품종·등급 차이를 밝힌다 (못난이 소과를 일반 후지 시세와 견줘 '21% 낮아요'로 보이던 문제)
-        text += (" (도매가라 소매가보다 낮게 나와요)" if ref["graded"]
-                 else " (도매가라 소매가보다 낮게 나오고, 품종·등급이 달라 참고용)")
+        text += (" (도매 시세 — 거래 단계가 달라 참고용)" if ref["graded"]
+                 else " (도매 시세 — 거래 단계와 품종·등급이 달라 참고용)")
     elif not ref["graded"]:
         text += " (품종·등급이 달라 참고용)"
     return text
 
 
-def annotate(cards: list[dict], rows: list[dict] | None = None) -> None:
-    """choose 가 고른 카드에 시세 참고 한 줄을 덧붙인다 (순위·역할은 그대로)."""
+def annotate(cards: list[dict], rows: list[dict] | None = None, compact: bool = False) -> None:
+    """choose 가 고른 카드에 시세 참고 한 줄을 덧붙인다 (순위·역할은 그대로).
+    compact: 대화 답 — 조건이 다른 시세는 카드에 값만, 설명은 UNGRADED_NOTE 로 답에 한 번."""
     if not enabled():
         return
     try:
@@ -334,4 +360,44 @@ def annotate(cards: list[dict], rows: list[dict] | None = None) -> None:
             continue
         c["market_ref"] = ref
         why = [w for w in (c.get("why") or []) if w.get("basis") != "public"]
-        c["why"] = why + [{"text": line(ref), "basis": "public"}]
+        c["why"] = why + [{"text": line(ref, compact), "basis": "public"}]
+
+
+# ── 검색어 시세 요약 (2026-12-02) ─────────────────────────
+# 오늘 파일의 품목 시세 — public_price.market.summary 가 맨 먼저 쓴다 (없으면 시세 이력·수산물 시세).
+MAX_SUMMARY_KINDS = 3
+
+
+def summary(keyword: str, rows: list[dict] | None = None) -> dict | None:
+    """검색어 하나의 공공 시세 — 소매와 도매를 함께 (2026-12-03 사용자: 소매가 어떻게 변하는지도).
+    소매는 개수 단위(사과 10개)도 쓴다 — 오르내림은 단위와 상관없이 견줄 수 있다.
+    소매·도매가 다 있으면 같은 품종 한 줄씩, 한쪽만 있으면 그쪽 최대 MAX_SUMMARY_KINDS 줄. 품목을 모르면 None."""
+    kw = (keyword or "").strip()
+    if not kw or _PROCESSED.search(kw):
+        return None
+    item = _item_of(kw)
+    if not item:
+        return None
+    rows = all_entries() if rows is None else rows
+    same = [r for r in rows if r["item"] == item]
+    if not same:
+        return None
+    top = max(_kind_score(r["kind"], kw) for r in same)
+    if top > 0:                                       # 검색어에 품종·부위·냉동 같은 말이 있으면 그 시세만
+        same = [r for r in same if _kind_score(r["kind"], kw) == top]
+    retail = [r for r in same if r["cls"] == "소매"]
+    whole = [r for r in same if r["cls"] == "도매" and r["amount"]]
+
+    def price_key(r):
+        return -(r["price"] / r["amount"]) if r["amount"] else -r["price"]
+
+    if retail and whole:
+        both = [r for r in retail if any(_base(w["kind"]) == _base(r["kind"]) for w in whole)]
+        r1 = sorted(both or retail, key=price_key)[0]
+        w1 = next((w for w in whole if _base(w["kind"]) == _base(r1["kind"])), sorted(whole, key=price_key)[0])
+        picked = [r1, w1]
+    else:
+        picked = sorted(retail or whole, key=price_key)[:MAX_SUMMARY_KINDS]
+    if not picked:
+        return None
+    return {"item": item, "cls": picked[0]["cls"], "day": max(r["day"] for r in picked), "rows": picked}

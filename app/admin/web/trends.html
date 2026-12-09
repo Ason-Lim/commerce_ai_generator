@@ -15,7 +15,7 @@
   <nav aria-label="트렌드 메뉴">
     <div class="grp">탐색</div><a href="/admin/trends#summary">리포트 요약</a><a href="/admin/trends#period">기간별 순위 변화</a><a href="/admin/trends#surge">급상승 키워드 목록</a><a href="/admin/trends/compare">키워드 비교</a>
     <div class="grp">예보·검증</div><a href="/admin/trends/forecast#next4w">다음 4주 예보</a><a href="/admin/trends/forecast#evcurve">행사 선행 곡선</a><a href="/admin/trends/forecast#rcard">행사별 리포트카드</a><a href="/admin/trends/forecast#tshift">트렌드 변화(가설)</a><a href="/admin/trends/forecast#askai">AI에게 묻기</a><a href="/admin/trends/forecast#backtest">예측 백테스트</a>
-    <div class="grp">시세</div><a href="/admin/trends/prices#pricefc">가격 전망·매수 시점</a>
+    <div class="grp">시세</div><a href="/admin/trends/prices#plookup">시세 조회 <small>소매·도매·참가격</small></a><a href="/admin/trends/prices#pricefc">가격 전망·매수 시점</a>
     <div class="grp" id="grp-naver">콘텐츠·링크 <small>네이버 블로그</small></div><a href="/admin/trends/content#blog" id="nav-blog">블로그 초안</a><a href="/admin/trends/content#requests" id="nav-req">발급 요청</a><a href="/admin/trends/content#bc" id="nav-bc">브랜드커넥트 상품 찾기</a><a href="/admin/trends/content#links" id="nav-links">등록된 링크</a>
     <div class="grp">쿠팡 <small>사이트 글</small></div><a href="/admin/trend-posts">글 검토 대기열</a></nav>
   <div class="railnote">네이버 데이터랩 검색량이 평소보다 크게 늘어난 식품을 찾고, 블로그·식품 순위·구글 트렌드가 함께 움직였는지 확인해요.
@@ -146,7 +146,18 @@
   <section id="surge" aria-labelledby="surge-h">
     <h2 id="surge-h">급상승 키워드 목록</h2>
     <p class="lede">배수는 각 키워드의 평소(35~8일 전 중앙값) 대비예요. 키워드끼리의 검색량 크기 비교가 아니에요. 행을 누르면 키워드 상세 화면으로 가요 (돌아오면 지금 화면 그대로).</p>
-    <div class="scroll"><table><thead><tr><th></th><th>키워드</th><th>상태</th><th>평소 대비</th><th>시작</th><th>식품 순위</th><th>블로그</th><th>구글</th><th>교차 확인</th><th>계기 (AI 추정)</th></tr></thead>
+    <div class="row" id="sr-ctl" role="group" aria-label="조회 방식">
+      <button type="button" class="btn primary" data-sr="day">날짜별</button><button type="button" class="btn" data-sr="range">기간별</button>
+      <span id="sr-day"><span class="note">리포트 날짜</span> <select id="sr-date" aria-label="급상승 리포트 날짜"></select>
+        <button type="button" class="btn" id="sr-prev" aria-label="전날 리포트">◀</button><button type="button" class="btn" id="sr-next" aria-label="다음날 리포트">▶</button></span>
+      <span id="sr-range" hidden><input type="date" id="sr-start" aria-label="시작일"> ~ <input type="date" id="sr-end" aria-label="종료일">
+        <button type="button" class="btn" data-sr-days="7">최근 7일</button><button type="button" class="btn" data-sr-days="14">14일</button><button type="button" class="btn" data-sr-days="30">30일</button>
+        <button type="button" class="btn primary" id="sr-go">조회</button></span>
+      <span class="note" id="sr-note"></span>
+    </div>
+    <div class="scroll" id="sr-range-box" hidden><table><thead><tr><th>키워드</th><th>목록에 든 날</th><th>처음 · 마지막</th><th>최고 배수</th><th>마지막 상태</th><th>마지막 배수</th><th>시작</th><th>식품 순위</th></tr></thead>
+    <tbody id="sr-rows"></tbody></table></div>
+    <div class="scroll" id="sr-day-box"><table><thead><tr><th></th><th>키워드</th><th>상태</th><th>평소 대비</th><th>시작</th><th>식품 순위</th><th>블로그</th><th>구글</th><th>교차 확인</th><th>계기 (확인된 출처 · 없으면 AI 추정)</th></tr></thead>
     <tbody id="rows"><tr><td colspan="10" class="note">불러오는 중…</td></tr></tbody></table></div>
   </section>
   <section id="evcurve" aria-labelledby="evcurve-h">
@@ -219,6 +230,12 @@
     <tbody id="bt-rows"><tr><td colspan="15" class="note">범위를 고르고 '계산'을 눌러 주세요. 1년치 매주는 몇십 초 걸릴 수 있어요.</td></tr></tbody></table></div>
     <p class="note" id="bt-notes"></p>
   </section>
+  <section id="plookup" aria-labelledby="plookup-h">
+    <h2 id="plookup-h">시세 조회 <small class="note" style="font-weight:400">KAMIS 소매·도매 · 한국소비자원 참가격 · 수산물을 한 번에</small></h2>
+    <p class="lede">검색어 하나로 공공 시세를 모두 봐요 — 품종·등급·규격마다 <b>최근 값</b>, <b>4주 전·1년 전 대비</b>, 1년 흐름. 맨 위는 고객 채팅 답에 실제로 붙는 '요즘 시세' 칸이에요. 키워드 상세 화면도 같은 칸을 보여 줘요. 우리 판매가를 공공 시세와 견주는 판정은 <a href="/admin/b2b/market">B2B › 시장가 비교</a>에 있어요.</p>
+    <form class="row" id="pl-form"><input id="pl-q" placeholder="예: 사과, 갈치, 배추, 삼겹살, 신라면" aria-label="시세 검색어" style="min-width:260px"><button class="btn primary">조회</button></form>
+    <div id="pl-out"><p class="note">검색어를 넣고 조회를 눌러 주세요.</p></div>
+  </section>
   <section id="pricefc" aria-labelledby="pricefc-h">
     <h2 id="pricefc-h">가격 전망·매수 시점 <small class="note" style="font-weight:400">예측 모델 — 가격 레이어 (공공 시세 KAMIS · 동인은 가설 · 임계값은 첫 값)</small></h2>
     <p class="lede">감시 품목(김장 재료·곡물·축산·수입식품·과일·수산)의 <b>공공 소매 시세</b>가 지금 52주 분포의 어디에 있고, <b>전년 같은 시기</b>엔 4주 뒤 얼마나 움직였는지로 <b>지금 / 기다리기 / 분할 / 보류</b>를 내요. 해마다 따로 보고 중앙값·범위를 함께 적어요. 기준일 뒤 자료는 읽지 않아요. 엘니뇨·곡물·사료·AI·김장·환율 같은 <b>동인은 가설표</b>이고 켜짐 상태는 사람이 적어요(data/driver_signals.csv) — 판정 수치엔 들어가지 않고 이유로만 붙어요. 올리브유·커피·양고기처럼 공공 시세가 없는 품목은 <b>국내 상품(쿠팡)</b>과 <b>해외 UCP(Shopify) 직구 견적</b>으로 100g당을 견줘요 — 견적은 추정이고, 육류·계란·유제품·생과·수산물은 검역 때문에 직구 견적을 내지 않아요.</p>
@@ -230,7 +247,7 @@
     <div class="kpis" id="pf-kpis"></div>
     <div class="scroll"><table><thead><tr><th>품목</th><th>군</th><th>판정</th><th>최근 시세</th><th>52주 위치</th><th>1개월 / 1년 대비</th><th>4주 전망(전년)</th><th>켜진 동인</th><th>직구</th></tr></thead>
     <tbody id="pf-rows"><tr><td colspan="9" class="note">불러오는 중…</td></tr></tbody></table></div>
-    <div id="pf-detail"><p class="note">위 표에서 품목을 고르면 1년 시세·행사 상대일 곡선·이유·동인·상품 비교가 나와요.</p></div>
+    <div id="pf-detail"><p class="note">위 표에서 품목을 고르면 판정 이유·행사 상대일 곡선·동인·상품 비교와 공공 시세(소매·도매·참가격)가 나와요.</p></div>
   </section>
 
 </main>
@@ -240,7 +257,7 @@
 // ── 화면 나누기 2단계 (2026-12-02): 주소별 네 화면 — 서버가 <body data-view> 를 넣는다 ─────────────
 const VIEW=document.body.dataset.view||"explore";
 const VIEW_OF={"#naver":"content","#blog":"content","#requests":"content","#bc":"content","#links":"content",
-  "#evcurve":"forecast","#rcard":"forecast","#next4w":"forecast","#tshift":"forecast","#askai":"forecast","#backtest":"forecast","#pricefc":"prices"};
+  "#evcurve":"forecast","#rcard":"forecast","#next4w":"forecast","#tshift":"forecast","#askai":"forecast","#backtest":"forecast","#pricefc":"prices","#plookup":"prices"};
 const VIEW_PATH={explore:"/admin/trends",forecast:"/admin/trends/forecast",prices:"/admin/trends/prices",content:"/admin/trends/content"};
 // 예전 주소(트렌드 화면의 #blog · #naver 같은 칸 주소, ?bc=…)로 들어오면 새 화면으로 옮긴다 — 옮기는 동안은 아무 자료도 읽지 않음
 const MOVE_TO=(()=>{const w=VIEW_OF[location.hash]||(new URLSearchParams(location.search).get("bc")?"content":null);return w&&w!==VIEW?w:null})();
@@ -254,7 +271,9 @@ const ON=v=>!MOVE_TO&&VIEW===v;
   if(location.hash){const t=document.querySelector(location.hash);if(t)setTimeout(()=>t.scrollIntoView(),0)}
 })();
 
-function rankText(r){return r&&r.status==="ok"?`${r.first.rank}→${r.last.rank}위<small>${esc(r.first.date.slice(5))}→${esc(r.last.date.slice(5))}</small>`:"순위 밖"}
+// 2026-12-07 사용자: '163→341위'가 오른 것처럼 읽혔다 — '163위→341위(▼178)'. 순위는 숫자가 작을수록 높다 (▲ 올라감 빨강 · ▼ 내려감 파랑 — 주식 표기처럼)
+function rankMove(f,l,sameDay){const d=f-l;return d>0?`<span style="color:var(--ex)">(▲${d})</span>`:d<0?`<span style="color:var(--acc)">(▼${-d})</span>`:sameDay?"(처음 진입)":"(변동 없음)"}
+function rankText(r){return r&&r.status==="ok"?`${r.first.rank}위→${r.last.rank}위${rankMove(r.first.rank,r.last.rank,r.first.date===r.last.date)}<small>${esc(r.first.date.slice(5))}→${esc(r.last.date.slice(5))}</small>`:"순위 밖"}
 function blogText(b){if(!b||b.status!=="ok")return b&&b.status==="none"?"글 없음":"—";
   const clue=Object.entries(b.clues||{}).slice(0,2).map(([k,v])=>`${k} ${v}`).join(" · ");
   return `최근 7일 ${b.last7}건${b.rising?' <span class="pill p-ok">증가</span>':""}<small>${clue||"단서 없음"}</small>`}
@@ -280,7 +299,7 @@ function render(){
 async function load(date){
   const d=await api("/admin/api/trends"+(date?`?date=${encodeURIComponent(date)}`:""));
   REPORT=d.report; $("#date").innerHTML=d.dates.slice().reverse().map(x=>`<option ${REPORT&&REPORT.generated_at.startsWith(x)?"selected":""}>${esc(x)}</option>`).join("")||"<option>리포트 없음</option>";
-  reqTrendsLabel();
+  reqTrendsLabel(); if(typeof srSync==="function") srSync();
   job(d.job); render(); if(d.guest) guest(); else if(ON("content")) {loadLinks().catch(()=>{});loadSaved().catch(()=>{});}
   if(!d.guest&&ON("content")) loadReq().catch(e=>{$("#req-rows").innerHTML=`<tr><td colspan="6"><div class="err">${esc(e.message)}</div></td></tr>`});
 }
@@ -311,6 +330,34 @@ function guest(){["#run",".logout","#blog","#saved-drafts","#requests","#nav-req
   const n=$(".railnote");if(n&&!$("#gnote"))n.insertAdjacentHTML("beforebegin",'<div class="railnote" id="gnote"><b>둘러보기 모드</b> — 읽기 전용이에요. 리포트 실행과 블로그 초안은 관리자만 할 수 있어요.</div>')}
 function job(j){$("#job").textContent=j.running?"만드는 중… (1~3분)":j.error?"실패: "+j.error:j.finished?`마지막 실행 ${j.finished}`:"";$("#run").disabled=!!j.running}
 $("#date").onchange=e=>{load(e.target.value);reqTrendsLabel()};
+// ── 급상승 목록 날짜별·기간별 조회 (2026-12-04 사용자 요청) ─────────────────────────
+let SRDATES=[];
+function srSync(){const sel=$("#sr-date");if(!sel)return;SRDATES=[...$("#date").options].map(o=>o.value).filter(v=>/^\d{4}-/.test(v));
+  sel.innerHTML=$("#date").innerHTML; sel.value=$("#date").value;
+  if(SRDATES.length&&!$("#sr-end").value){$("#sr-end").value=SRDATES[0];const i=Math.min(6,SRDATES.length-1);$("#sr-start").value=SRDATES[i]}}
+function srPick(v){if(!v)return;$("#date").value=v;load(v).then(srSync);reqTrendsLabel()}
+$("#sr-date").onchange=e=>srPick(e.target.value);
+$("#sr-prev").onclick=()=>{const i=SRDATES.indexOf($("#sr-date").value);if(i>=0&&i<SRDATES.length-1)srPick(SRDATES[i+1])};
+$("#sr-next").onclick=()=>{const i=SRDATES.indexOf($("#sr-date").value);if(i>0)srPick(SRDATES[i-1])};
+function srMode(m){document.querySelectorAll("#sr-ctl [data-sr]").forEach(b=>b.classList.toggle("primary",b.dataset.sr===m));
+  $("#sr-day").hidden=m!=="day";$("#sr-day-box").hidden=m!=="day";$("#sr-range").hidden=m!=="range";$("#sr-range-box").hidden=m!=="range";$("#sr-note").textContent="";
+  if(m==="range"&&!$("#sr-rows").innerHTML)srRange()}
+document.querySelectorAll("#sr-ctl [data-sr]").forEach(b=>b.onclick=()=>srMode(b.dataset.sr));
+document.querySelectorAll("#sr-ctl [data-sr-days]").forEach(b=>b.onclick=()=>{const end=$("#sr-end").value||SRDATES[0];if(!end)return;
+  const d=new Date(end+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-(+b.dataset.srDays-1));$("#sr-start").value=d.toISOString().slice(0,10);srRange()});
+$("#sr-go").onclick=()=>srRange();
+async function srRange(){const a=$("#sr-start").value,b=$("#sr-end").value,tb=$("#sr-rows");
+  if(!a||!b){$("#sr-note").textContent="시작일과 종료일을 넣어 주세요.";return}
+  tb.innerHTML=`<tr><td colspan="8" class="note">불러오는 중…</td></tr>`;
+  try{const d=await api(`/admin/api/trends/surge-range?start=${a}&end=${b}`);
+    $("#sr-note").textContent=`${d.start} ~ ${d.end} · 리포트 ${d.dates.length}일 · 키워드 ${d.items.length}개 (목록에 오래 든 순)`;
+    tb.innerHTML=d.items.length?d.items.map(r=>{const s=STATUS[r.status]||[r.status||"-","p-off"];
+      return `<tr class="click" tabindex="0" data-kw="${esc(r.keyword)}" data-end="${esc(r.last)}"><td><b>${esc(r.keyword)}</b></td><td>${r.days}/${d.dates.length}일</td>
+      <td>${esc(r.first.slice(5))} · ${esc(r.last.slice(5))}</td><td>${r.peak??"-"}배<small>${esc((r.peak_day||"").slice(5))}</small></td>
+      <td><span class="pill ${s[1]}">${s[0]}</span></td><td>${r.ratio??"-"}배</td><td>${esc(r.onset||"-")}</td><td>${r.rank?r.rank+"위":"-"}</td></tr>`}).join("")
+      :`<tr><td colspan="8" class="note">이 기간엔 리포트가 없거나 급상승 키워드가 없어요.</td></tr>`;
+    tb.querySelectorAll("tr[data-kw]").forEach(tr=>{const go=()=>goKw(kwUrl(tr.dataset.kw,{start:a,end:tr.dataset.end}));tr.onclick=go;tr.onkeydown=e=>{if(e.key==="Enter")go()}});
+  }catch(e){tb.innerHTML=`<tr><td colspan="8"><div class="err">${esc(e.message)}</div></td></tr>`}}
 // '급상승 키워드 쇼핑 링크 달기' 버튼에 쓰이는 날짜를 보여 준다 (날짜 칸은 '급상승 키워드' 탭에만 보임)
 function reqTrendsLabel(){const b=$("#req-trends"),v=$("#date").value;if(b)b.textContent=v&&v!=="리포트 없음"?`급상승 키워드 쇼핑 링크 달기 (${v})`:"급상승 키워드 쇼핑 링크 달기"}
 $("#run").onclick=async()=>{const d=await api("/admin/api/trends/run",{method:"POST"});job(d.job);
@@ -755,11 +802,6 @@ $("#ev-go").onclick=()=>loadEvent(false); $("#ev-cp").onclick=()=>loadEvent(true
 const VD={"지금":"p-ok","기다리기":"p-hold","분할":"p-hold","보류":"p-off"};
 const won=v=>v==null?"—":Math.round(v).toLocaleString("ko-KR")+"원";
 const pctTxt=v=>v==null?"—":(v>0?"+":"")+v+"%";
-function priceSpark(series,w=260,h=36){ // [[date,price]] → 선. 값이 없으면 빈칸
-  const vals=series.map(s=>s[1]).filter(v=>typeof v==="number"); if(!vals.length) return '<span class="note">자료 없음</span>';
-  const lo=Math.min(...vals),hi=Math.max(...vals),n=series.length,x=i=>2+i*(w-4)/Math.max(n-1,1),y=v=>hi===lo?h/2:2+(hi-v)*(h-4)/(hi-lo);
-  let p="",open=false; series.forEach(([d,v],i)=>{if(typeof v==="number"){p+=(open?" L":" M")+`${x(i).toFixed(1)},${y(v).toFixed(1)}`;open=true}else open=false});
-  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="시세 곡선"><path d="${p.trim()}" fill="none" stroke="#1d5fa8" stroke-width="1.5"/></svg><small class="note">${won(lo)}~${won(hi)}</small>`}
 function relPriceSpark(points,w=260,h=36){ // [[rel,price,ratio]] — 비율(기준 구간=1.0) 선, 상대일 0 에 빨간 점선
   const rs=points.map(p=>p[2]).filter(v=>typeof v==="number"); if(!rs.length) return '<span class="note">기준 구간 자료 부족 (가격만 ' +points.length+'점)</span>';
   const lo=Math.min(1,...rs),hi=Math.max(1,...rs),ks=points.map(p=>p[0]),k0=Math.min(...ks),k1=Math.max(...ks),x=k=>2+(k-k0)*(w-4)/Math.max(k1-k0,1),y=v=>hi===lo?h/2:2+(hi-v)*(h-4)/(hi-lo);
@@ -800,16 +842,21 @@ async function loadPrice(item,withCoupang,withUcp){
     const cmp=d.compare&&(d.compare.domestic_best||d.compare.overseas_best)?`<p><b>100g당 비교</b> 국내 최저 ${d.compare.domestic_best?won(d.compare.domestic_best.per100g):"—"} · 직구 최저 ${d.compare.overseas_best?won(d.compare.overseas_best.per100g):"—"}${d.compare.diff_pct!=null?` → 직구가 ${pctTxt(d.compare.diff_pct)} (${esc(d.compare.cheaper)} 쪽이 싸요)`:""} <small class="note">${esc(d.compare.note)}</small></p>`:"";
     box.innerHTML=`<h3>${esc(d.item)} <span class="pill ${VD[t.verdict]||"p-off"}">${esc(t.verdict)}</span> <small class="note">${esc(d.group||"")} · 기준일 ${esc(d.as_of)} · ${esc(d.source||"")}</small></h3>
       <ul>${t.reasons.map(r=>`<li>${esc(r)}</li>`).join("")}</ul>
-      ${d.kamis?`<p><b>공공 시세</b> KAMIS ${esc(d.kamis.item)}${d.kamis.kind?" / "+esc(d.kamis.kind):""} · 관측 ${d.kamis.n}일 (${esc(d.kamis.first||"—")}~${esc(d.kamis.last||"—")})</p><div>${priceSpark(d.series_1y||[])}</div>`:`<p class="note">${esc(d.note||"")}</p>`}
+      ${d.kamis?`<p><small class="note">판정 근거: KAMIS ${esc(d.kamis.item)}${d.kamis.kind?" / "+esc(d.kamis.kind):""} 소매 · 관측 ${d.kamis.n}일 (${esc(d.kamis.first||"—")}~${esc(d.kamis.last||"—")})</small></p>`:`<p class="note">${esc(d.note||"")}</p>`}
       ${olRows?`<table><thead><tr><th>지평</th><th>중앙값</th><th>해별(전년 같은 날짜 → 그 뒤)</th><th>방향 일치</th></tr></thead><tbody>${olRows}</tbody></table>`:""}
       ${curves?`<p><b>${esc(d.curves.event)} 상대일 곡선</b> <small class="note">−42…+28일, 기준 구간(−42…−29) 중앙값 = 1.0, 해마다 한 줄</small></p>${curves}`:""}
       <p><b>동인(가설)</b></p>${drv?`<ul>${drv}</ul>`:'<p class="note">연결된 동인 없음</p>'}
       <div class="row"><button class="btn" id="pf-cp">국내 상품(쿠팡) 가격</button>${d.overseas==="quote"?'<button class="btn" id="pf-ucp">해외 직구 견적(UCP)</button>':`<span class="note">직구: ${esc(d.overseas_note||"대상 아님")}</span>`}</div>
-      ${dom?`<p><b>국내 상품</b></p>${dom}`:""}${ovs?`<p><b>해외 직구 견적</b></p>${ovs}`:""}${cmp}`;
+      ${dom?`<p><b>국내 상품</b></p>${dom}`:""}${ovs?`<p><b>해외 직구 견적</b></p>${ovs}`:""}${cmp}
+      <h3 style="margin-top:18px">공공 시세 <small class="note" style="font-weight:400">KAMIS 소매·도매 · 참가격 · 수산물 — 위 '시세 조회'와 같은 칸</small></h3><div id="pf-lookup"></div>`;
+    mountPriceLookup($("#pf-lookup"),d.item,0,$("#pf-asof").value||"");
     const cpb=$("#pf-cp"); if(cpb) cpb.onclick=()=>loadPrice(item,true,false); const ub=$("#pf-ucp"); if(ub) ub.onclick=()=>loadPrice(item,true,true);
   }catch(e){box.innerHTML=`<div class="err">${esc(e.message)}</div>`}}
 $("#pf-go").onclick=loadPrices;
 if(ON("prices"))loadPrices().catch(()=>{});
+if(ON("prices")){const go=q=>{const u=new URL(location.href);u.searchParams.set("q",q);history.replaceState(null,"",u.pathname+u.search+location.hash);mountPriceLookup($("#pl-out"),q)};
+  $("#pl-form").addEventListener("submit",e=>{e.preventDefault();go($("#pl-q").value.trim())});
+  const q0=new URLSearchParams(location.search).get("q");if(q0){$("#pl-q").value=q0;go(q0)}}
 // ── 상세 화면으로 갔다 돌아와도 그대로 (2026-12-02 화면 나누기 1단계) ─────────────────────
 // 주소에 리포트 날짜(date)·기간(p 또는 ps·pe)·행사(ev·evasof·evseeds)를 남기고, 스크롤은 이 탭의 sessionStorage 에.
 const SCROLL_KEY=()=>"trends:scroll:"+location.search;

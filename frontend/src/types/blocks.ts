@@ -20,7 +20,7 @@ export interface ChipItem {
 
 /* ───────── 기존 블록 ───────── */
 
-export interface TextBlock { type: "text"; data: { md?: string; text?: string } }
+export interface TextBlock { type: "text"; data: { md?: string; text?: string; /** 2026-12-08: 접어 둔 자세한 설명 */ more?: string } }
 export interface NoticeBlock { type: "notice"; data: { md: string; tone?: "info" | "warn"; affiliate?: boolean } }
 export interface VerdictBlock { type: "verdict"; data: { md: string } }
 /** 네이버쇼핑 검색 링크 (2026-11-04) — 고객 편의용, 제휴 아님 · 수수료 없음. 상품이 아니라 검색 화면으로만 연결 */
@@ -32,7 +32,11 @@ export interface DirectBuyBlock { type: "direct_buy"; data: { key: string; label
   /** 같은 답의 국내 추천 후보 — 국내·직구 함께 비교 표 */
   compare?: DomesticRow[];
   /** 손님 검색어 ('버터 쿠키') — 꾸밈말을 해외 검색어에 반영 */
-  term?: string } }
+  term?: string;
+  /** 2026-12-09 GPT 검토(모바일): 같은 대화에서 이미 보여 준 직구 목록 — 접어 두고 누를 때만 조회 */
+  collapsed?: boolean;
+  /** 2026-12-09 사용자: 손님이 말한 브랜드 — 해외 상점에서도 그 브랜드 상품만 (없으면 없다고 한 줄) */
+  brand?: { name: string; en: string; aliases: string[] } } }
 export interface DomesticRow { title: string; price: number; total_known: boolean; per100: number | null; unit: "g" | "ml" | null;
   rocket: boolean; mall?: string | null; go?: string | null }
 export interface SearchLinksBlock { type: "search_links"; data: { title: string; badge?: string; links: SearchLink[]; note?: string } }
@@ -76,6 +80,10 @@ export interface ClarifyFormBlock {
 /** presenter.card() 가 만드는 카드 (필드 일부) */
 export interface ApiCard {
   rank: number;
+  /** 2026-12-04 한 답 안의 화면 순서 번호 (①②…) — '두 번째 거 살래' */
+  no?: number;
+  /** 2026-12-04 '필렛' 검색에서 상품명에 썰어 판다는 말이 있는 상품 — 이름 옆 '썬 회' */
+  sliced?: boolean;
   mall?: string;
   pid?: string | null;
   title: string;
@@ -128,6 +136,8 @@ export interface ApiCard {
   key?: string;
   /** 서버가 정한 판매처 이동 경로 (/go/{sid}/k/{key} · 관심 상품은 /go/s/{owner}/{key}) */
   go?: string | null;
+  /** 2026-12-08: 같은 상품 페이지로 묶인 판매 항목 — 카드 안 접힌 목록 (구성은 상품명 표기 그대로, 링크는 /go/…/o/{n}) */
+  page_items?: PageItem[] | null;
   /** 역할: value 가성비 · lowest 최저가 · fast 빠른 배송 · ample 넉넉한 양 · gift 선물용 · alt 다른 선택 */
   role?: "value" | "lowest" | "fast" | "ample" | "gift" | "sweet" | "house" | "alt" | "exact" | null;
   role_label?: string | null;
@@ -150,7 +160,9 @@ export interface ApiCard {
   saved_at?: string | null;
 }
 
-export type WhyBasis = "calc" | "mall" | "you" | "public" | "trend";
+export interface PageItem { label: string | null; price: number | null; current: boolean; go: string }
+
+export type WhyBasis = "calc" | "mall" | "you" | "public" | "trend" | "note";
 export interface WhyLine { text: string; basis: WhyBasis }
 
 export interface ComparisonPair {
@@ -163,7 +175,7 @@ export interface ComparisonPairBlock { type: "comparison_pair"; data: { pairs: C
 export interface ProductListBlock {
   type: "product_list";
   /** title/note: 목록 머리말 · collapsed: 처음에는 접어 둠 (예: '다른 후보 6개') */
-  data: { items: ApiCard[]; compare?: boolean; title?: string; note?: string; collapsed?: boolean };
+  data: { items: ApiCard[]; compare?: boolean; title?: string; note?: string; collapsed?: boolean; /** 2026-12-08: 칸 번호 범위 (⑤ · ⑥~⑧) */ range?: string };
 }
 
 export interface ShippingEstimate {
@@ -350,6 +362,8 @@ export interface ProductCompareRow {
   /** 제목에 적힌 포장 용량 ('1kg', '1kg×2 (총 2kg)') — 없으면 null */
   pack: string | null;
   per100g: number | null;
+  /** 2026-12-08: 표시 단위 ('1kg'이면 per100g 칸에 1kg당 값을 담아 보여 준다 — 화면 안에서만) */
+  per100g_unit?: "100g" | "1kg" | "100ml" | null;
   /** 2026-11-11: 포장 용량 대신 — 중량 옵션이 있어요 · 증정분이 있어요 */
   weight_note?: WeightNote | null;
   variety_mix?: VarietyMix | null;
@@ -358,6 +372,8 @@ export interface ProductCompareRow {
   /** 손질 상태 표기 (굴: 깐굴 표기 · 껍질째 표기 · 손질 상태 미표기) */
   prep?: string | null;
   seller_claims: string[];
+  /** 2026-12-07: 고기 상품 — 제품 형태(원육·시즈닝·양념육·가공 제품)·부위·원산지·등급 (상품명 표기만) */
+  meat?: { form: string; cut?: string | null; origin?: string | null; grade?: string | null } | null;
 }
 export interface ProductCompareBlock {
   type: "product_compare";
@@ -368,12 +384,15 @@ export interface ProductCompareBlock {
     rows: ProductCompareRow[];
     best_total?: string | null;
     best_per100g?: string | null;
+    /** 2026-12-08: 3kg 이상끼리면 "1kg" — 표시만 바꾸고 값은 per100g×10 */
+    per_unit?: "100g" | "1kg" | "100ml";
     notes: string[];
+    extra_groups?: string[];
   };
 }
 
 /** 상품 목록 끝 비교 카드 (2026-11-09 A안) — 누르면 data.send 를 메시지로 보낸다 */
-export interface CompareCtaBlock { type: "compare_cta"; data: { label: string; sub?: string; send: string } }
+export interface CompareCtaBlock { type: "compare_cta"; data: { label: string; sub?: string; send: string; thumbs?: string[] } }
 
 /** 2026-11-21 대화 답 피드백 — 결정 신호(판매처 이동·♡·마무리 말) 뒤 대화당 한 번 */
 export interface AnswerFeedbackBlock {
@@ -385,7 +404,13 @@ export type Block =
   | TextBlock | NoticeBlock | VerdictBlock | ChipsBlock | ClarifyFormBlock
   | ComparisonPairBlock | ProductListBlock | ShippingOptionsBlock
   | CandidateCompareBlock | SponsoredListBlock | RecipeCardBlock | SearchLinksBlock | DirectBuyBlock | ProductCompareBlock
-  | TrendListBlock | CompareCtaBlock | TrendPostBlock | AnswerFeedbackBlock | DishImageBlock;
+  | TrendListBlock | CompareCtaBlock | TrendPostBlock | AnswerFeedbackBlock | DishImageBlock | ConditionsBlock;
+
+/** 2026-12-08: 대화가 기억하는 조건 — '지금 조건' 한 줄 (절임배추 10kg · 전라도식 · 마늘·액젓 있음) */
+export interface ConditionsBlock {
+  type: "conditions";
+  data: { items: string[]; hint?: string | null };
+}
 
 /** 2026-11-28: 요리 사진 한 장 — source = 공공 레시피 사진(출처 캡션), ai = AI 생성 예시(표시) */
 export interface DishImageBlock {
@@ -441,7 +466,7 @@ export interface ChatRequest {
 
 /** 2026-11-11: 상품명에 중량이 여러 개(옵션 목록)이거나 증정분이 적힌 경우 — 100g당 가격은 계산하지 않는다 */
 export interface WeightNote {
-  kind: "options" | "bonus";
+  kind: "options" | "bonus" | "yield";
   label: string;     // "중량 옵션이 있어요" · "증정분이 있어요"
   detail: string;    // "2kg · 5kg · 10kg" · "3kg + 1kg 증정" · "1+1 구성"
 }
@@ -456,6 +481,8 @@ export interface VarietyMix {
 
 export interface Candidate {
   rank: number;
+  no?: number;
+  sliced?: boolean;
   key: string;
   title: string;
   image?: string | null;
@@ -492,6 +519,7 @@ export interface Candidate {
   /* 2026-11-01 */
   cardKey?: string | null;     // 서버 카드 키 (관심 상품)
   goPath?: string | null;      // 서버가 정한 판매처 이동 경로
+  pageItems?: PageItem[];      // 2026-12-08 같은 상품 페이지의 판매 항목 (접힌 목록)
   role?: ApiCard["role"];
   roleLabel?: string | null;
   why?: WhyLine[];

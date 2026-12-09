@@ -66,11 +66,13 @@ def test_chat_shows_review_notes_and_where_the_answer_came_from(sqlite_db):
     svc = ChatService(sqlite_db, shopping=FakeShopping(items=items), recipe_chat=RecipeChat(statement_factory=str),
                       food_tips=gen, food_review=review_flagging_geumsil)
     text = md(svc.handle(None, message="딸기 언제부터 맛있어? 품종별 차이 알려줘"))
-    assert "- **금실**: 과육이 부드러워요 _(검토 AI 의견: 금실은 과육이 단단한 편이에요)_" in text
+    # 2026-12-07 GPT 검토: 두 AI 의견이 다른 줄은 의견을 나란히 보이지 않고 최종 답에서 뺀다
+    assert "금실**: 과육이 부드러워요" not in text and "검토 AI 의견" not in text
     assert "- **설향**: 과즙이 많고 부드러워요\n" in text
-    assert "AI 가 정리하고 다른 AI 가 한 번 더 검토했어요 — 두 AI 의 생각이 다른 1곳은 그 줄에 검토 AI 의견을 함께 적었어요" in text
+    assert "AI 가 정리하고 다른 AI 가 한 번 더 검토했어요 — 검토에서 맞지 않는다고 본 1곳은 뺐어요" in text
     text2 = md(svc.handle(None, message="딸기 제철 언제야? 품종 차이도 알려줘"))
-    assert gen.calls == 1 and "에 정리해 저장한 정보예요" in text2
+    # 2026-12-02 사용자: 저장한 날짜는 화면에 쓰지 않는다 (저장본을 다시 쓰는지만 확인)
+    assert gen.calls == 1 and "에 정리해 저장한 정보예요" not in text2 and "AI 가 정리하고" in text2
 
 
 def test_answers_reviewed_by_an_older_rule_are_reviewed_again_once():
@@ -107,7 +109,7 @@ def test_verified_facts_replace_ai_lines_and_show_their_source(sqlite_db, tmp_pa
                       food_tips=Gen(), food_review=review_flagging_geumsil)
     res = svc.handle(None, message="딸기 언제부터 맛있어? 품종별 차이 알려줘")
     text = md(res)
-    assert "- **금실**: 과육이 단단하고 저장성이 좋아요. _(출처 확인 · 경남도농업기술원)_" in text
+    assert "- **금실**: 과육이 단단하고 저장성이 좋아요. _(근거: 경남도농업기술원)_" in text
     assert "Claude 의견" not in text                          # 확인된 줄에는 Claude 의견 대신 출처
     assert "1곳은 출처로 확인한 내용이라 출처를 함께 적었어요" in text and "보통 12월부터" in text
     notes = [b["data"].get("note") or "" for b in res["blocks"] if b["type"] == "product_list"]

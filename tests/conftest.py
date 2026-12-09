@@ -85,3 +85,4 @@ _os.environ.setdefault("DATASET_CAPTURE", "0")
 _os.environ.setdefault("COUPANG_GAPS", "off")      # 2026-11-22: 테스트가 var/commerce 에 쿠팡 빈칸 기록을 남기지 않게
 _os.environ.setdefault("COUPANG_SEARCH_LINK", "off")
 _os.environ.setdefault("COUPANG_MORE_ON_FEW", "off")   # 2026-11-22: 기존 테스트의 쿠팡 호출 수·화면이 그대로이게   # 2026-11-22: 테스트가 딥링크 API·링크 저장소를 건드리지 않게
+_os.environ.setdefault("TREND_WRITER", "off")       # 2026-12-07: 트렌드 글 초안 테스트가 실제 글쓰기 AI(Claude)를 부르지 않게

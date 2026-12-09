@@ -63,7 +63,8 @@ def test_partial_products_only_in_extra_slot_without_new_calls(no_table, sqlite_
     shop = ByQuery({"초코호빵": REAL})
     svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
     res = svc.handle(None, message="초코호빵 추천해줘")
-    assert shop.calls == ["초코호빵"]                                       # 쿠팡을 다시 부르지 않음
+    # 2026-12-08: 'ㅇㅇ빵' 결과에 이름이 든 상품이 적으면 띄어 쓴 말로 한 번 더 (실제로 칸쵸 초코호빵은 '초코호 빵'에서만 나왔다)
+    assert shop.calls == ["초코호빵", "초코호 빵"]                           # 조각 후보를 위해서는 다시 부르지 않음
     lists = _lists(res)
     extra = {k: v for k, v in lists.items() if k and "추가 후보" in k}
     # 2026-12-01 조각별 칸 (섞지 않음) — 냉동을 뺀 뒤 '호빵' 4개·'초코' 2개라 많이 나온 '호빵' 칸이 먼저

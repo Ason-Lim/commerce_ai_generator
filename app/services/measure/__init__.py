@@ -4,7 +4,7 @@
 
 무엇을 남기나 (쿠팡 약관 제5조 ③: 상품명·가격은 남기지 않음)
 * 노출(impression): 대화 답에 보여 준 상품 — 날짜·시각, 세션(가명 해시), 채널, 자리(main·collapsed·extra), 순위, 상품 번호, 판매처 종류.
-* 클릭(click): /go 로 판매처에 보낸 클릭 — 같은 칸 + 자리(chat·chat_extra·saved·search_link·trend·home_*).
+* 클릭(click): /go 로 판매처에 보낸 클릭 — 같은 칸 + 자리(chat·chat_extra·chat_option·saved·saved_option·search_link·trend·home_*).
 * 채널: ``site``(손님) · ``test``(가족·지인 시험 — 브라우저에 /test-mode/on 쿠키) · ``internal``(관리자로 로그인한 브라우저).
   주간 보고는 site 만 기본으로 세고 test·internal 은 따로 보여 준다.
 * 상품 번호는 쿠팡 리포트의 ``ctag`` 와 맞출 열쇠다(리포트는 상품 단위). 사람 단위 연결은 하지 않는다.

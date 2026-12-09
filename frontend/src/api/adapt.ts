@@ -49,6 +49,8 @@ export function cardToCandidate(c: ApiCard): Candidate {
   const reasons = c.why?.length ? c.why.map((w) => w.text) : [c.reasoning || c.reason].filter((x): x is string => !!x);
   return {
     rank: c.rank,
+    no: c.no,
+    sliced: c.sliced,
     key: c.key ? `k:${c.key}` : `${c.mall ?? "m"}:${c.pid ?? c.title}`,
     title: c.title,
     image: c.image ?? c.image_url ?? null,
@@ -89,6 +91,8 @@ export function cardToCandidate(c: ApiCard): Candidate {
     followUp: c.follow_up,
     cardKey: c.key ?? null,
     goPath: c.go ?? null,
+    // 2026-12-08: 판매처 이동은 서버 /go 경로만 (원문 주소로 바로 보내지 않음)
+    pageItems: (c.page_items ?? []).filter((r) => r && /^\/go\//.test(r.go)),
     role: c.role ?? null,
     roleLabel: c.role_label ?? null,
     why: c.why ?? [],

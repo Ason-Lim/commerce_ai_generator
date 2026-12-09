@@ -43,34 +43,53 @@ def _surge_item(surge_dir: Path, data_until: str | None, keyword: str) -> dict |
 
 def proposed(post, surge_dir: Path) -> dict:
     """바뀌는 칸만 {칸: 새 값}."""
-    from app.services.trend_posts import report, templates
+    from app.services.trend_posts import purchase, report, templates
     from app.services.trend_posts.draft import frame04_summary
 
-    prods = [{"title": p.title, "rocket": p.rocket} for p in post.products]
+    from app.services.trend_posts.model import main_products
+
+    mains = main_products(post.products)                    # 2026-12-03 함께 볼 재료는 비교·기준 계산에서 뺀다
+    prods = [{"title": p.title, "rocket": p.rocket} for p in mains]
     new: dict = {}
     if post.format == "report":
         item = _surge_item(surge_dir, post.data_until, post.topic)
         if item:
             events = list(post.data_events)                      # 사람이 채운 행사·보도는 그대로
+            # 2026-12-03 함께 확인한 원인 출처(data/keyword_events.csv) 중 글에 아직 없는 것을 더한다
+            from app.services.trend_posts import keyword_events
+            added = [x for x in report.events_of({"events": keyword_events.for_keyword(post.topic)})
+                     if not any(x.split(" (출처: ")[-1] in e for e in events)]
+            if added:
+                events += added
+                new["data_events"] = events
             reading = report.reading_lines(item)
             # 2026-12-01 3·4단계: 글 유형 · 검색량 흐름 · 품목 기준 (유형은 근거에 맞는 첫 번째 — 예전 글은 반복 막기 안 함)
-            ptype = post.post_type or report.pick_type(report.qualifying_types(item, post.products, events, reading))
+            # 2026-12-03: 저장된 유형이 지금 규칙으로 더는 맞지 않으면(예: 같은 상품 1개·6개를 '두 상품 비교') 다시 고른다
+            #             원인 출처가 새로 붙으면 원인 탐색형부터 다시 고른다
+            q = report.qualifying_types(item, mains, events, reading, post.recipe)
+            ptype = post.post_type if post.post_type in q and not added else report.pick_type(q)
             new["post_type"] = ptype
+            new["trend_angle"] = report.trend_angle(item, events, reading)
+            pur = purchase.section(ptype, post.topic, mains, post.recipe)
+            new["purpose"] = pur.model_dump(mode="json") if pur else None
+            if ptype != "compare" and post.template == "06":   # 비교가 아니게 되면 글 틀도 기본으로
+                new["template"] = templates.choose(post.topic, status=item.get("status"), recipe=post.recipe,
+                                                   products=prods).id
             new["data_change"] = report.change_lines(item, post.data_until)
             new["data_reading"] = reading
             new["data_unknown"] = report.unknown_lines(item, events, reading)
-            new["summary_lines"] = report.summary_lines(item, post.data_until, events, reading, ptype)
+            new["summary_lines"] = report.summary_lines(item, post.data_until, events, reading, new["trend_angle"])
             new["search_series"] = [[x.get("date"), x.get("value")] for x in (item.get("series") or [])
                                     if isinstance(x, dict)][-60:]
             new["search_onset"] = item.get("onset")
             if ptype == "compare" and post.template != "06":      # 상품 비교형이면 글 틀도 06 (제목·비교 절이 맞게)
                 new["template"] = "06"
             if post.conclusion != "hold":
-                new["criteria"] = report.look_for(post.topic, post.topic_kind or "general", post.products)
+                new["criteria"] = report.look_for(post.topic, post.topic_kind or "general", mains)
                 ratio = f"{item['ratio_recent']:.1f}" if item.get("ratio_recent") else None
                 t = report.title(post.topic, hold=False, has_events=bool(events), template=new.get("template", post.template),
                                  kind=post.topic_kind or "general", recipe=post.recipe, post_type=ptype,
-                                 products=post.products, ratio=ratio)
+                                 products=mains, ratio=ratio)
                 new["title"] = f"[광고] {t}" if post.title.startswith("[광고]") else t
     elif post.conclusion != "hold":
         new["summary"] = frame04_summary(post.topic, post.recipe, bool(post.products))
@@ -78,6 +97,9 @@ def proposed(post, surge_dir: Path) -> dict:
     if post.conclusion != "hold" and tid and tid not in templates.HOLD_NAMES:
         secs = templates.sections(tid, post.topic, post.topic_kind or "general", prods, post.recipe, "site")
         new["sections"] = [{"heading": h, "items": list(ls)} for h, ls in secs if ls]
+    if post.intro:     # 2026-12-03 도입 문단이 있는 글 = 사람·Claude 가 다듬은 글 — 문장 칸은 두고 데이터 칸만 다시 계산
+        for k in ("title", "criteria", "purpose", "summary_lines", "summary", "sections", "template", "data_unknown", "post_type"):
+            new.pop(k, None)
     cur = post.model_dump(mode="json")
     return {k: v for k, v in new.items() if cur.get(k) != v}
 

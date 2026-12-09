@@ -45,7 +45,21 @@ FISH: list[tuple[str, str, tuple[str, ...], str | None, str]] = [
 EXACT_ONLY = {"대구": {"대구", "생대구", "대구탕", "대구지리", "대구회"}}
 
 
+# 2026-12-07 (사용자 메모 '구운 대구 슬라이스'): 가공·조리 상품에 원물(활어·선어) 위판가를 붙이면 오해를 산다 —
+#   '오징어채'·'고등어 통조림'·'갈치조림 밀키트'·'구운 오징어'에 원물 시세가 붙었다. 가공 형태 말이 있으면 수산물 시세를 찾지 않는다.
+#   탕·지리·회(생물을 사서 끓이거나 써는 말)는 그대로 원물.
+PROCESSED_RE = re.compile(
+    r"구운|구이|슬라이스|어포|쥐포|육포|진미|통조림|캔(?![디들])|훈제|반건조|말린|건조|조림|밀키트|튀김|까스|가스|스낵|칩|"
+    r"젓갈|볶음|양념|무침|게장|어묵|맛살|스틱|포(?=$|\s|\d|[,\])/])|(?<![야생])채(?=$|\s|\d|[,\])/])")
+
+
+def is_processed(text: str) -> bool:
+    return bool(PROCESSED_RE.search(text or ""))
+
+
 def fish_for(keyword: str) -> dict | None:
+    if is_processed(keyword):
+        return None
     kw = (keyword or "").replace(" ", "")
     if not kw:
         return None

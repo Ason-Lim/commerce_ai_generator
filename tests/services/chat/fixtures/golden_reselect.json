@@ -4,7 +4,7 @@
    {
     "data": {
      "affiliate": true,
-     "md": "**광고** · 이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다. 수수료는 사이트 무료 운영에 쓰이며, 추천 순서에는 반영하지 않아요.",
+     "md": "**광고** · 이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.",
      "tone": "info"
     },
     "type": "notice"
@@ -36,15 +36,16 @@
        "image": null,
        "key": "86cb7f559c5e",
        "mall": "쿠팡",
+       "no": 1,
        "partner": null,
        "per100g": 4500,
        "per_unit": null,
        "price": 45000,
        "rank": 1,
-       "reason": "후보 2개 중 100g당 가장 저렴해요 (4,500원/100g)",
+       "reason": "후보 2개 중 100g당 가장 저렴해요 (1kg 기준 4,500원/100g)",
        "rocket": null,
        "role": "value",
-       "role_label": "가성비",
+       "role_label": "단가 최저",
        "seller_claims": [],
        "shipping_fee": null,
        "shipping_status": "free_label",
@@ -59,7 +60,7 @@
        "why": [
         {
          "basis": "calc",
-         "text": "후보 2개 중 100g당 가장 저렴해요 (4,500원/100g)"
+         "text": "후보 2개 중 100g당 가장 저렴해요 (1kg 기준 4,500원/100g)"
         },
         {
          "basis": "you",
@@ -83,6 +84,7 @@
        "image": null,
        "key": "84a3cc348350",
        "mall": "쿠팡",
+       "no": 2,
        "partner": null,
        "per100g": 13000,
        "per_unit": null,
@@ -126,6 +128,7 @@
    },
    {
     "data": {
+     "collapsed": true,
      "items": [
       {
        "affiliate": true,
@@ -139,6 +142,7 @@
        "image": null,
        "key": "c98a51819f1e",
        "mall": "쿠팡",
+       "no": 3,
        "partner": null,
        "per100g": 2950,
        "per_unit": null,
@@ -178,6 +182,7 @@
        "image": null,
        "key": "821c6704660c",
        "mall": "쿠팡",
+       "no": 4,
        "partner": null,
        "per100g": 10400,
        "per_unit": null,
@@ -217,6 +222,7 @@
        "image": null,
        "key": "bfb151ded597",
        "mall": "쿠팡",
+       "no": 5,
        "partner": null,
        "per100g": 10750,
        "per_unit": null,
@@ -247,6 +253,7 @@
        ]
       }
      ],
+     "range": "③~⑤",
      "title": "다른 후보 3개"
     },
     "type": "product_list"
@@ -275,7 +282,7 @@
    {
     "data": {
      "affiliate": true,
-     "md": "**광고** · 이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다. 수수료는 사이트 무료 운영에 쓰이며, 추천 순서에는 반영하지 않아요.",
+     "md": "**광고** · 이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.",
      "tone": "info"
     },
     "type": "notice"
@@ -314,15 +321,16 @@
        "image": null,
        "key": "c98a51819f1e",
        "mall": "쿠팡",
+       "no": 1,
        "partner": null,
        "per100g": 2950,
        "per_unit": null,
        "price": 59000,
        "rank": 1,
-       "reason": "후보 5개 중 100g당 가장 저렴해요 (2,950원/100g)",
+       "reason": "후보 5개 중 100g당 가장 저렴해요 (2kg 기준 2,950원/100g)",
        "rocket": null,
        "role": "value",
-       "role_label": "가성비",
+       "role_label": "단가 최저",
        "seller_claims": [],
        "shipping_fee": null,
        "shipping_status": "unknown",
@@ -337,7 +345,7 @@
        "why": [
         {
          "basis": "calc",
-         "text": "후보 5개 중 100g당 가장 저렴해요 (2,950원/100g)"
+         "text": "후보 5개 중 100g당 가장 저렴해요 (2kg 기준 2,950원/100g)"
         }
        ]
       },
@@ -353,6 +361,7 @@
        "image": null,
        "key": "84a3cc348350",
        "mall": "쿠팡",
+       "no": 2,
        "partner": null,
        "per100g": 13000,
        "per_unit": null,
@@ -398,12 +407,13 @@
        "image": null,
        "key": "86cb7f559c5e",
        "mall": "쿠팡",
+       "no": 3,
        "partner": null,
        "per100g": 4500,
        "per_unit": null,
        "price": 45000,
        "rank": 3,
-       "reason": "100g당 4,500원으로 가성비 상품보다 100g당 1,550원 비싸요",
+       "reason": "100g당 4,500원으로 단가 최저 상품보다 100g당 1,550원 비싸요",
        "rocket": null,
        "role": "alt",
        "role_label": "다른 선택",
@@ -421,7 +431,7 @@
        "why": [
         {
          "basis": "calc",
-         "text": "100g당 4,500원으로 가성비 상품보다 100g당 1,550원 비싸요"
+         "text": "100g당 4,500원으로 단가 최저 상품보다 100g당 1,550원 비싸요"
         },
         {
          "basis": "calc",
@@ -445,12 +455,13 @@
        "image": null,
        "key": "821c6704660c",
        "mall": "쿠팡",
+       "no": 4,
        "partner": null,
        "per100g": 10400,
        "per_unit": null,
        "price": 52000,
        "rank": 4,
-       "reason": "100g당 10,400원으로 가성비 상품보다 100g당 7,450원 비싸요",
+       "reason": "100g당 10,400원으로 단가 최저 상품보다 100g당 7,450원 비싸요",
        "rocket": null,
        "role": "alt",
        "role_label": "다른 선택",
@@ -468,7 +479,7 @@
        "why": [
         {
          "basis": "calc",
-         "text": "100g당 10,400원으로 가성비 상품보다 100g당 7,450원 비싸요"
+         "text": "100g당 10,400원으로 단가 최저 상품보다 100g당 7,450원 비싸요"
         },
         {
          "basis": "calc",
@@ -482,6 +493,7 @@
    },
    {
     "data": {
+     "collapsed": true,
      "items": [
       {
        "affiliate": true,
@@ -495,12 +507,13 @@
        "image": null,
        "key": "bfb151ded597",
        "mall": "쿠팡",
+       "no": 5,
        "partner": null,
        "per100g": 10750,
        "per_unit": null,
        "price": 129000,
        "rank": 5,
-       "reason": "",
+       "reason": "100g당 10,750원으로 1번보다 100g당 7,800원 비싸요",
        "rocket": null,
        "role": null,
        "role_label": null,
@@ -517,9 +530,15 @@
        "variety_mix": null,
        "weight_g": 1200.0,
        "weight_note": null,
-       "why": []
+       "why": [
+        {
+         "basis": "calc",
+         "text": "100g당 10,750원으로 1번보다 100g당 7,800원 비싸요"
+        }
+       ]
       }
      ],
+     "range": "⑤",
      "title": "다른 후보 1개"
     },
     "type": "product_list"
@@ -560,7 +579,7 @@
    {
     "data": {
      "affiliate": true,
-     "md": "**광고** · 이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다. 수수료는 사이트 무료 운영에 쓰이며, 추천 순서에는 반영하지 않아요.",
+     "md": "**광고** · 이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.",
      "tone": "info"
     },
     "type": "notice"
@@ -592,6 +611,7 @@
        "image": null,
        "key": "bfb151ded597",
        "mall": "쿠팡",
+       "no": 1,
        "partner": null,
        "per100g": 10750,
        "per_unit": null,
@@ -600,7 +620,7 @@
        "reason": "조건에 맞는 후보가 이 상품 하나예요",
        "rocket": null,
        "role": "lowest",
-       "role_label": "최저가",
+       "role_label": "확인된 판매가",
        "seller_claims": [
         "선물용·세트 표기"
        ],
@@ -621,7 +641,7 @@
         },
         {
          "basis": "you",
-         "text": "상품가 기준 예산 10만원대 안이에요 · 배송비는 미확인"
+         "text": "상품가 기준 예산 10만원대 안이에요 · 배송비 별도 확인 (총액은 판매처에서)"
         },
         {
          "basis": "calc",
@@ -635,6 +655,7 @@
    },
    {
     "data": {
+     "collapsed": true,
      "items": [
       {
        "affiliate": true,
@@ -648,6 +669,7 @@
        "image": null,
        "key": "c98a51819f1e",
        "mall": "쿠팡",
+       "no": 2,
        "partner": null,
        "per100g": 2950,
        "per_unit": null,
@@ -687,6 +709,7 @@
        "image": null,
        "key": "84a3cc348350",
        "mall": "쿠팡",
+       "no": 3,
        "partner": null,
        "per100g": 13000,
        "per_unit": null,
@@ -728,6 +751,7 @@
        "image": null,
        "key": "821c6704660c",
        "mall": "쿠팡",
+       "no": 4,
        "partner": null,
        "per100g": 10400,
        "per_unit": null,
@@ -767,6 +791,7 @@
        "image": null,
        "key": "86cb7f559c5e",
        "mall": "쿠팡",
+       "no": 5,
        "partner": null,
        "per100g": 4500,
        "per_unit": null,
@@ -795,6 +820,7 @@
        ]
       }
      ],
+     "range": "②~⑤",
      "title": "다른 후보 4개"
     },
     "type": "product_list"
@@ -823,7 +849,7 @@
    {
     "data": {
      "affiliate": true,
-     "md": "**광고** · 이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다. 수수료는 사이트 무료 운영에 쓰이며, 추천 순서에는 반영하지 않아요.",
+     "md": "**광고** · 이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.",
      "tone": "info"
     },
     "type": "notice"
@@ -849,16 +875,17 @@
        "image": null,
        "key": "c98a51819f1e",
        "mall": "쿠팡",
+       "no": 1,
        "partner": null,
        "per100g": 2950,
        "per_unit": null,
        "price": 59000,
        "query": "소고기 등심",
        "rank": 1,
-       "reason": "후보 3개 중 100g당 가장 저렴해요 (2,950원/100g)",
+       "reason": "후보 3개 중 100g당 가장 저렴해요 (2kg 기준 2,950원/100g)",
        "rocket": null,
        "role": "value",
-       "role_label": "가성비",
+       "role_label": "단가 최저",
        "saved": true,
        "saved_at": "<MM/DD hh:mm>",
        "seen_at": "<MM/DD hh:mm>",
@@ -876,7 +903,7 @@
        "why": [
         {
          "basis": "calc",
-         "text": "후보 3개 중 100g당 가장 저렴해요 (2,950원/100g)"
+         "text": "후보 3개 중 100g당 가장 저렴해요 (2kg 기준 2,950원/100g)"
         }
        ]
       },
@@ -892,6 +919,7 @@
        "image": null,
        "key": "84a3cc348350",
        "mall": "쿠팡",
+       "no": 2,
        "partner": null,
        "per100g": 13000,
        "per_unit": null,
@@ -941,13 +969,14 @@
        "image": null,
        "key": "821c6704660c",
        "mall": "쿠팡",
+       "no": 3,
        "partner": null,
        "per100g": 10400,
        "per_unit": null,
        "price": 52000,
        "query": "소고기 등심",
        "rank": 3,
-       "reason": "100g당 10,400원으로 가성비 상품보다 100g당 7,450원 비싸요",
+       "reason": "100g당 10,400원으로 단가 최저 상품보다 100g당 7,450원 비싸요",
        "rocket": null,
        "role": "alt",
        "role_label": "다른 선택",
@@ -968,7 +997,7 @@
        "why": [
         {
          "basis": "calc",
-         "text": "100g당 10,400원으로 가성비 상품보다 100g당 7,450원 비싸요"
+         "text": "100g당 10,400원으로 단가 최저 상품보다 100g당 7,450원 비싸요"
         },
         {
          "basis": "calc",
@@ -978,6 +1007,7 @@
       }
      ],
      "note": "가격은 <MM/DD hh:mm>에 확인한 값이에요. 지금은 다를 수 있어요.",
+     "range": "①~③",
      "title": "'소고기 등심' 관심 상품 3개 비교"
     },
     "type": "product_list"
@@ -996,13 +1026,14 @@
        "image": null,
        "key": "288f1fb47ee3",
        "mall": "쿠팡",
+       "no": 4,
        "partner": null,
        "per100g": 700,
        "per_unit": null,
        "price": 21000,
        "query": "사과",
        "rank": 1,
-       "reason": "가정용 양(3kg 이하) 후보예요 (3kg, 100g당 700원)",
+       "reason": "가정용 양(3kg 이하) 후보예요 (3kg, 1kg당 7,000원)",
        "rocket": true,
        "role": "house",
        "role_label": "가정용 양",
@@ -1023,7 +1054,7 @@
        "why": [
         {
          "basis": "calc",
-         "text": "가정용 양(3kg 이하) 후보예요 (3kg, 100g당 700원)"
+         "text": "가정용 양(3kg 이하) 후보예요 (3kg, 1kg당 7,000원)"
         },
         {
          "basis": "mall",
@@ -1033,6 +1064,7 @@
       }
      ],
      "note": "같은 검색에서 하나만 담은 상품이에요.",
+     "range": "④",
      "title": "함께 비교할 같은 종류가 없는 관심 상품"
     },
     "type": "product_list"

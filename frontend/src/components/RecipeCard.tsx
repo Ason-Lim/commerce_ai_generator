@@ -115,6 +115,11 @@ function EasyStep({ s, last }: { s: RecipeEasyStep; last: boolean }) {
   );
 }
 
+
+/** 2026-12-07 GPT 검토: 물은 상품 장보기 대상이 아니다 (불림용·반죽용 물 모두) */
+/** 2026-12-07 GPT 검토: 선택 재료(딸기잼 등)는 구매 버튼 대신 '선택 · 없어도 만들 수 있어요' */
+const OPTIONAL = /\(선택\)|선택\s*재료|(?:^|\s)선택(?:\s|$)|생략\s*가능|없어도|취향껏|기호에\s*따라|옵션/;
+const NOT_SHOPPED = /^(?:물|찬물|뜨거운물|따뜻한물|미지근한물|끓는물|얼음물)$/;
 export function RecipeCard({ block }: { block: RecipeCardBlock }) {
   const d = block.data;
   const { send, shop, basket, busy } = useChatActions();
@@ -319,8 +324,9 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
               const key = keyOf(i);
               const on = checked.has(key);
               const st = statusOf(i);
-              const label = marked[key] ? (marked[key] === "absent" ? "없음" : "부족") : i.status_label;
-              const ask = i.quantity_known ? "부족해요" : "없어요";
+              // 2026-12-04 (사용자): 화면 말은 '구매해야 돼요' — 보내는 메시지('부족해요'·'없어요')는 서버 해석용으로 그대로
+              const label = st === "short" || st === "absent" ? "구매 필요" : (marked[key] ? "충분" : i.status_label);
+              const ask = "구매해야 돼요";
               return (
                 <li key={key} className="flex items-center gap-2 pr-3">
                   <button type="button" role="checkbox" aria-checked={on} onClick={() => toggle(key)}
@@ -351,17 +357,23 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
 
                     </span>
                   </button>
-                  {(!(st === "short" || st === "absent") || staleOf(i)) ? (
+                  {OPTIONAL.test(`${i.name} ${i.amount ?? ""} ${i.raw ?? ""}`) && !(st === "short" || st === "absent") ? (
+                    <span className="shrink-0 rounded-full bg-chip px-2.5 py-1 text-[11px] text-ink2" title="필요하면 '구매해야 돼요'라고 말씀해 주세요">
+                      선택 · 없어도 만들 수 있어요
+                    </span>
+                  ) : NOT_SHOPPED.test(i.name.replace(/\s+/g, "")) ? (
+                    <span className="shrink-0 px-2.5 py-1 text-[11px] text-ink3">장보기 대상 아님</span>
+                  ) : (!(st === "short" || st === "absent") || staleOf(i)) ? (
                     <button type="button" disabled={busy} onClick={() => markShort(i)}
-                      aria-label={`${i.name} ${ask}라고 알리고 상품 담기`}
+                      aria-label={`${i.name} 구매해야 한다고 알리고 상품 담기`}
                       className="shrink-0 rounded-full border border-line px-2.5 py-1 text-xs text-ink2 transition hover:border-ink3 hover:text-ink disabled:opacity-40">
                       {ask}
                     </button>
                   ) : (
                     <button type="button" disabled={busy} onClick={() => unmark(i)} aria-pressed="true"
-                      aria-label={`${i.name} ${st === "absent" ? "없음" : "부족"} 취소${basket.includes(i.name) ? " · 장보기에서 빼기" : ""}`}
+                      aria-label={`${i.name} 구매 필요 취소${basket.includes(i.name) ? " · 장보기에서 빼기" : ""}`}
                       className="shrink-0 rounded-full border border-warn/40 bg-warnSoft px-2.5 py-1 text-xs font-semibold text-warn transition hover:opacity-80 disabled:opacity-40">
-                      {st === "absent" ? "없음" : "부족"} ✕
+                      구매 필요 ✕
                     </button>
                   )}
                 </li>
@@ -432,13 +444,13 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
           </>
         )}
 
-        <section aria-label="부족한 재료" className={cx("rounded-2xl px-4 py-3", shortage.length ? "bg-warnSoft/50" : "bg-chip/50")}>
+        <section aria-label="구매할 재료" className={cx("rounded-2xl px-4 py-3", shortage.length ? "bg-warnSoft/50" : "bg-chip/50")}>
           <h4 className="flex items-center gap-1.5 text-sm font-bold">
-            <ShoppingBasket size={15} aria-hidden />부족한 재료{shortage.length > 0 && <span className="text-warn">{shortage.length}</span>}
+            <ShoppingBasket size={15} aria-hidden />구매할 재료{shortage.length > 0 && <span className="text-warn">{shortage.length}</span>}
           </h4>
           {recheck.length > 0 && (
             <p className="mt-1 text-xs leading-relaxed text-ink2">
-              다시 확인: {recheck.join(", ")} — 다른 인분일 때 '부족'이라고 하셨어요. 지금 인분에서도 부족하면 '부족해요'를 눌러 주세요.
+              다시 확인: {recheck.join(", ")} — 다른 인분일 때 '부족'이라고 하셨어요. 지금 인분에서도 사야 하면 '구매해야 돼요'를 눌러 주세요.
             </p>
           )}
           {shortage.length > 0 ? (
@@ -447,13 +459,13 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
               {/* 장보기 칸에 이미 다 담겼으면 따로 찾는 버튼은 숨긴다 (예전 답변으로 부족한 재료만 남았을 때만 보임) */}
               {shortage.some((n) => !basket.includes(n)) && <button type="button" disabled={busy} onClick={() => send({ message: "부족한 재료 상품 보여줘" }, "부족한 재료 상품 보여줘")}
                 className="ml-auto rounded-full bg-ink px-3.5 py-1.5 text-sm font-semibold text-surface transition hover:opacity-90 disabled:opacity-30">
-                부족한 재료 상품 보기
+                구매할 재료 상품 보기
               </button>}
             </div>
           ) : (
             <p className="mt-1 text-xs leading-relaxed text-ink3">
-              모자라거나 없는 재료만 오른쪽 '부족해요'·'없어요'를 눌러 알려 주세요. 누르면 그 재료 상품이 아래 '부족한 재료 장보기' 칸에
-              바로 담기고, 다시 누르면 빠져요. 누르지 않은 재료는 부족으로 보지 않아요.
+              사야 하는 재료만 오른쪽 '구매해야 돼요'를 눌러 알려 주세요. 누르면 그 재료 상품이 아래 '구매할 재료 장보기' 칸에
+              바로 담기고, 다시 누르면 빠져요. 누르지 않은 재료는 아직 확인 전이에요 (집에 있다고 보지 않아요). 물은 장보기 대상에서 뺐어요.
               왼쪽 동그라미는 준비 체크(저장 안 함)이고, 남은 양은 "생크림 100mL 있어요"처럼 말씀해 주시면 기록해요.
             </p>
           )}

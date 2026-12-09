@@ -191,15 +191,40 @@ def _short(title: str, n: int = 28) -> str:
     return t if len(t) <= n else t[: n - 1].rstrip() + "…"
 
 
+_QTY_WORD = re.compile(r"\d[\d.,]*\s*(?:kg|g|ml|l|개입|개|팩|봉지|봉|입|매|구|박스|세트|병|캔|포|장|ea|미)(?![가-힣a-z])", re.I)
+
+
+def _stem(title: str) -> list[str]:
+    """상품명에서 [태그]·(괄호)·중량·수량을 뺀 낱말들 — 같은 상품의 다른 구성을 알아보려고."""
+    t = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", title or "")
+    t = _QTY_WORD.sub(" ", t)
+    return [w for w in re.split(r"[\s,·/+]+", t) if w]
+
+
+def same_product(a: str, b: str) -> bool:
+    """같은 회사의 같은 상품(구성·옵션만 다름)인가 — 쿠팡은 '이름, 수량, 중량' 꼴이라 낱말이 거의 겹친다.
+    2026-12-02 사용자: 파라타빵 글의 '두 상품 비교'가 새마원 같은 상품 1개·6개였다 → 상품 비교가 아님."""
+    sa, sb = _stem(a), _stem(b)
+    if not sa or not sb:
+        return False
+    if sa == sb or sa[:len(sb)] == sb or sb[:len(sa)] == sa:
+        return True
+    A, B = set(sa), set(sb)
+    return sa[0] == sb[0] and len(A & B) / min(len(A), len(B)) >= 0.75
+
+
 def compare_pair(products: list[dict]) -> tuple[int, int, list[str]] | None:
     """두 상품 비교(06)에 쓸 두 상품 — (i, j, 다른 점들). 둘 다 상품명에 중량·수량이 있고, 구성(중량·수량)이나
-    배송 표시가 실제로 다를 때만. 이름이 같은 상품(같은 상품의 다른 옵션)은 '단품 vs 묶음'으로 오히려 좋은 비교라 허용."""
+    배송 표시가 실제로 다를 때만. 2026-12-02: **같은 상품의 다른 구성(1개·6개)은 상품 비교가 아니라 빼요** —
+    구성 차이는 상품 표의 '이 상품은'(100g당·가장 작은/큰 구성)이 이미 보여 줘요."""
     info = [(frame.weight_count(p.get("title") or ""), tuple(frame.amounts(p.get("title") or "")), bool(p.get("rocket")))
             for p in products]
     for i in range(len(products)):
         for j in range(i + 1, len(products)):
             (wa, aa, ra), (wb, ab, rb) = info[i], info[j]
             if not aa or not ab:
+                continue
+            if same_product(products[i].get("title") or "", products[j].get("title") or ""):
                 continue
             diffs = []
             ta, tb = wa.get("total_g"), wb.get("total_g")
