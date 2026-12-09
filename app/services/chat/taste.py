@@ -60,3 +60,15 @@ def lead(keys: list[str], hits: list[str]) -> str:
 def ask_md() -> str:
     return ("**어떤 맛을 좋아하세요?** 단맛·새콤함·식감 중 고르시면 그 입맛에 맞는 품종을 먼저 보여 드릴게요. "
             "(아래 칸은 지금은 품종 설명 순서예요 — 가격은 품종 칸 안에서만 견줬어요.)")
+
+
+_TITLE_WORDS = {"sweet": r"꿀사과|꿀당도|달콤|고당도|당도", "sour": r"새콤달콤|새콤|상큼", "crisp": r"아삭",
+                "soft": r"부드러운|과즙\s*(?:가득|풍부)"}
+
+
+def title_note(title: str | None, keys: list[str]) -> str | None:
+    """상품명에 손님 입맛과 같은 판매자 표현이 있으면 한 줄 (순서는 바꾸지 않는다 — 판매자 주장일 뿐)."""
+    for k in keys:
+        if (m := re.search(_TITLE_WORDS.get(k, r"$^"), title or "")):
+            return f"상품명에 '{m.group(0)}' 표현이 있어요 — 말씀하신 입맛과 같은 말이지만 판매자 표기라 맛을 확인한 건 아니에요"
+    return None

@@ -541,7 +541,7 @@ class ChatService:
             if taste.short_answer(text) and (prefs := taste.detect(text)):
                 ordered, hits = taste.order(list(vctx["varieties"]), prefs)
                 return self._variety_turn(sid, vctx["food"], ordered, [B.text(taste.lead(prefs, hits))],
-                                          state, revision, persist)
+                                          state, revision, persist, prefs=prefs)
         # 2026-12-08 GPT 검토(단감 → '샐러드할때 넣을 단감 추천해 주세요'): 같은 목록을 같은 순서로 다시 보여 줬다 —
         #   용도를 덧붙인 이어지는 질문은 용도 기준·앞 후보 표기·필요한 양으로 답하고, 앞 목록은 다시 붙이지 않는다
         if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe") \
@@ -555,6 +555,17 @@ class ChatService:
         if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe") \
                 and (about := _about_shown(text, state)):
             return self._food_question_turn(sid, about["text"], state, revision, persist, subject=about)
+        # 2026-12-09 GPT 검토(사과): 품종 산지 질문은 확인된 공식 자료 표로만 답한다 (AI 정리 아님 · 검색하지 않음)
+        if text and not answers:
+            from app.services.chat import variety_facts
+
+            if (vf := variety_facts.find(text)):
+                food, name, fact = vf
+                blocks = [B.text(variety_facts.render(food, name, fact)), B.chips([f"{name} {food} 추천해 줘"])]
+                state = _log_turn(dict(state, mentioned=list(dict.fromkeys([name] + (state.get("mentioned") or [])))[:10]),
+                                  text, "food_info")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, "food_info", blocks)
         if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe") \
                 and food_tips_mod.is_food_question(text):
             return self._food_question_turn(sid, text, state, revision, persist)
@@ -2189,7 +2200,8 @@ class ChatService:
                 lead = list(lead) + [B.text(taste.lead(prefs, hits))]
             elif taste.ASK.search(text or ""):
                 ask_taste = True
-            turn = self._variety_turn(sid, query, shown_varieties, lead, state, revision, persist, ask_taste=ask_taste)
+            turn = self._variety_turn(sid, query, shown_varieties, lead, state, revision, persist, ask_taste=ask_taste,
+                                      prefs=prefs or None)
             if turn is not None:
                 return turn
         if subject:
@@ -2215,7 +2227,8 @@ class ChatService:
         return self._shopping_turn(sid, query, state, revision, persist, {}, lead_blocks=lead, guide=g_hit,
                                    market=bool(_ASK_MARKET.search(text or "")))
 
-    def _variety_turn(self, sid, food, varieties, lead, state, revision, persist, ask_taste: bool = False):
+    def _variety_turn(self, sid, food, varieties, lead, state, revision, persist, ask_taste: bool = False,
+                      prefs: list[str] | None = None):
         """2026-11-11: 품종별 상품 — 품종마다 '품종 식품'으로 따로 찾고, 상품명에 그 품종 이름이 실제로 있는 상품만 보여 준다.
         (AI가 말한 품종이라도 상품이 없으면 묶음을 만들지 않는다.)  찾은 품종이 하나도 없으면 None → 평소 상품 목록."""
         from app.domain.commerce.requests import SearchRequest
@@ -2264,6 +2277,11 @@ class ChatService:
             # 2026-12-09 GPT 검토: '홍로 부사'가 함께 적힌 상품을 홍로 칸에 — 섞어 담은 것인지 옵션 나열인지 모른다 → 따로
             unsure += [c for c in cards if c.get("variety_mix")]
             cards = [c for c in cards if not c.get("variety_mix")][:VARIETY_PER]
+            if prefs:                # 2026-12-09: 칸 안 순서는 그대로 — 상품명의 같은 표현은 판매자 표기라고 한 줄만
+                from app.services.chat import taste as taste_mod
+
+                cards = [dict(c, why=list(c.get("why") or []) + [{"text": n, "basis": "mall"}])
+                         if (n := taste_mod.title_note(c.get("title"), prefs)) else c for c in cards]
             if not cards:
                 missing.append(name)
                 continue

@@ -95,3 +95,29 @@ def test_taste_in_first_message_orders_immediately(sqlite_db):
     boxes = [k for k in _titles(res) if not k.startswith("품종 확인")]
     assert "어떤 맛을 좋아하세요" not in md(res)
     assert boxes and boxes[0].startswith("부사")
+
+
+# ── 산지 질문 · 칸 안 판매자 표현 (다음 작업) ─────────────────────────────────────
+def test_origin_question_answers_from_official_table(sqlite_db):
+    shop = _shop()
+    calls = []
+    from app.services.chat.service import ChatService
+    from app.services.recipe_chat.service import RecipeChat
+
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str),
+                      food_tips=lambda t: calls.append(t) or TIPS)
+    res = svc.handle(None, message="감홍은 어디서 나와?")
+    text = md(res)
+    assert "경북 문경" in text and "2022년 400ha" in text and "보도자료" in text and "(2023.9.13)" in text
+    assert "전국 최대" not in text and "생산량 대부분" not in text
+    assert shop.calls == [] and calls == []                                       # 검색·AI 없이 표로만
+    chips = [c for b in res["blocks"] if b["type"] == "chips" for c in b["data"]["items"]]
+    assert chips == ["감홍 사과 추천해 줘"]
+
+
+def test_seller_taste_words_noted_without_reordering(sqlite_db):
+    svc = _svc(sqlite_db, _shop(), tips=TIPS)
+    res = svc.handle(None, message="사과 품종별로 단맛 강한 거 추천해줘")
+    whys = [w["text"] for b in res["blocks"] if b["type"] == "product_list" for i in b["data"]["items"]
+            for w in i.get("why") or []]
+    assert any("'꿀당도' 표현이 있어요" in w and "판매자 표기" in w for w in whys)
