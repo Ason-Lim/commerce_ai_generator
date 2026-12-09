@@ -135,6 +135,10 @@ def go_highlight(key: str, request: Request):
     if not _re.fullmatch(r"[0-9a-f]{12}", key or ""):
         return RedirectResponse("/", status_code=303)
     url, affiliate = hl.target(key)
+    if url == "/":                  # 2026-12-09: 최근 본 상품에서 눌렀는데 서버가 잊은 상품 → 홈 대신 그 이름으로 쿠팡 검색
+        from app.services.commerce import recent_fallback
+
+        url = recent_fallback.search_url(request.query_params.get("t")) or "/"
     if affiliate:
         try:
             from app.admin.auth import request_ok
