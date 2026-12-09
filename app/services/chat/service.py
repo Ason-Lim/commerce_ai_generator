@@ -366,6 +366,15 @@ class ChatService:
                 f"{plan['dish']['name']}용 권장은 그대로라 권하는 칸을 먼저 보여 드려요 — 권장도 빼려면 '권장 없이'라고 말씀해 주세요.")
             return self._shopping_turn(sid, f"{pi['ingredient']} 등급 상관없이" if rk != "all" else pi["ingredient"],
                                        state, revision, persist, {}, lead_blocks=[B.notice(note)], no_dish=(rk == "all"))
+        # 2026-12-09 GPT 검토: '수제비와 칼국수 차이' — 상품 검색이 아니라 조리 일반 정보로 답한다 (성형 방식이 가장 분명한 차이)
+        if text and not answers:
+            from app.services.recipe_chat import dough_guide
+
+            if dough_guide.asks_difference(text):
+                state = _log_turn(dict(state, mode="recipe", pending=None), text, "recipe_dough")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, "recipe_dough", [B.text(dough_guide.difference()),
+                                                            B.chips(["수제비 반죽 만드는 법", "칼국수 반죽 만드는 법"])])
         # 2026-12-09 5단계: '2번으로 할게' ([이 상품으로]) — 준비 목록에 고른 상품 표시 (주문·바구니 아님)
         if text and not answers and (pk := _plan_pick_target(text, state)):
             return self._plan_pick_turn(sid, text, pk, state, revision, persist)
@@ -2673,6 +2682,27 @@ class ChatService:
                 variety_unsure = unsure_p
                 picked = explain_mod.choose(kept_v, budget=got["budget"], ask=text)
                 got = dict(got, picked=picked, found=len(kept_v))
+        # 2026-12-09 GPT 검토('수제비 밀키트 추천'): 생수제비 단품(반죽만)과 들깨수제비(국물 양념 포함)를 100g당으로 함께 견줬다 —
+        #   면·반죽류 밀키트를 물으면 국물·소스가 든 상품만 견주고, 반죽·면 단품은 따로 (다른 물건이라 단가를 섞지 않음)
+        plain_list: list[dict] = []
+        if picked and _MEALKIT_ASK.search(text or "") and _NOODLE_KIT.search(query or text or ""):
+            from app.services.chat import explain as explain_mod
+
+            pool = picked["picks"] + picked["others"]
+            kits = [c for c in pool if _KIT_WORD.search(c.get("title") or "")]
+            plain = [c for c in pool if c not in kits]
+            if kits and plain:
+                picked = explain_mod.choose(kits, budget=got["budget"], ask=text)
+                got = dict(got, picked=picked, found=len(kits))
+                again = explain_mod.choose(plain, budget=got["budget"], ask=text)
+                plain_list = again["picks"] + again["others"]
+                lead_blocks = list(lead_blocks or []) + [B.notice(
+                    f"국물·양념이 함께 든 상품 {len(kits)}개끼리만 견줬어요. 반죽·면만 든 단품 {len(plain)}개는 국물을 따로 "
+                    "준비해야 하는 다른 상품이라 아래에 따로 두었어요.")]
+            elif plain and not kits:
+                lead_blocks = list(lead_blocks or []) + [B.notice(
+                    "상품명으로는 국물·양념이 함께 든 밀키트를 찾지 못했어요 — 아래는 반죽·면 단품이라 육수·양념은 따로 "
+                    "준비해야 해요. 구성은 판매처에서 확인해 주세요.")]
         frozen_list = got.get("frozen_list") or []
         more_list = got.get("more_list") or []
         if oil_lead is not None:
@@ -2770,6 +2800,17 @@ class ChatService:
                                             + list(more_list) + grade_unknown, budget["label"] if budget else None)
                 items += [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")}
                           for c in grade_unknown]
+            if plain_list:
+                blocks.append(B.product_list(
+                    [_public(c, go=f"/go/{sid}/k/{c['key']}") for c in plain_list],
+                    title=f"반죽·면 단품 {len(plain_list)}개 · 국물·양념 별도",
+                    note="국물·양념이 들어 있지 않은 상품이에요 — 위 밀키트와 함께 견주지 않고, 이 칸 안에서만 견줬어요.",
+                    collapsed=True))
+                state = saved_mod.push_seen(state, label, all_cards + list(partner_list or []) + list(frozen_list)
+                                            + list(more_list) + grade_unknown + plain_list,
+                                            budget["label"] if budget else None)
+                items += [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")}
+                          for c in plain_list]
             if variety_unsure:
                 blocks.append(B.product_list(
                     [_public(_unranked(c), go=f"/go/{sid}/k/{c['key']}") for c in variety_unsure],
@@ -2777,7 +2818,7 @@ class ChatService:
                     note=f"상품명에 {asked_v[1]} 말고 다른 품종도 적혀 있어요 — 섞어 담은 상품인지, 옵션에서 하나를 고르는 "
                          "상품인지 판매처에서 확인해 주세요. 위 추천 후보와 함께 견주지 않았어요.", collapsed=True))
                 state = saved_mod.push_seen(state, label, all_cards + list(partner_list or []) + list(frozen_list)
-                                            + list(more_list) + grade_unknown + variety_unsure,
+                                            + list(more_list) + grade_unknown + plain_list + variety_unsure,
                                             budget["label"] if budget else None)
                 items += [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")}
                           for c in variety_unsure]
@@ -4202,6 +4243,11 @@ def _plan_pick_target(text: str, state: dict) -> tuple[str, int] | None:
     if not (it and it.get("shown")):
         return None
     return it["ingredient"], n
+
+
+_MEALKIT_ASK = re.compile(r"밀\s*키트|키트|간편\s*식|끓여\s*먹을")
+_NOODLE_KIT = re.compile(r"수제비|칼국수|칼제비|우동|국수|냉면|쌀국수")
+_KIT_WORD = re.compile(r"밀\s*키트|키트|세트|육수|스프|소스|양념|국물|들깨|김치|해물|얼큰|장칼|바지락|멸치|사골|닭|비빔|물냉|짬뽕")
 
 
 def _unranked(c: dict) -> dict:

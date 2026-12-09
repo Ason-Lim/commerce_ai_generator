@@ -321,6 +321,19 @@ class RecipeChat:
             if m and self.ai_recipes is not None:
                 return self._ai_recipe(m.group(1).strip(), state, db, recipe_sid)
 
+        # 2026-12-09 사용자 PDF·GPT 검토('수제비 반죽 만드는 법'): 좁은 질문에 감자수제비 전체 레시피·장보기 카드를 다시
+        #   만들었다 — 반죽(재료·물 조절·휴지·성형)만 답한다. 앞서 연 레시피의 반죽 배합이 있으면 그 배합으로
+        from app.services.recipe_chat import dough_guide
+
+        if text and (d_dish := dough_guide.asks(text)):
+            state.update(mode="recipe", pending=None)
+            other = "칼국수" if d_dish == "수제비" else "수제비"
+            return RecipeTurn([B.text(dough_guide.answer(d_dish, entry)),
+                               B.chips([f"{d_dish} 만드는 법", f"{other} 반죽 만드는 법"])], state, "recipe_dough")
+        if text and dough_guide.asks_difference(text):
+            state.update(mode="recipe", pending=None)
+            return RecipeTurn([B.text(dough_guide.difference()),
+                               B.chips(["수제비 반죽 만드는 법", "칼국수 반죽 만드는 법"])], state, "recipe_dough")
         # 2026-11-06: "굴로 굴전이랑 굴국밥 하려면 몇 kg 사야 해?" — the recipes' amounts and the products, together
         if text and not discover_mod.find_url(text):
             from app.services.recipe_chat import dish_shopping as dish_mod
@@ -1386,9 +1399,17 @@ class RecipeChat:
             kind = "공개 레시피" if all(r.get("public", True) for r in refs[:2]) else "레시피"
             lead += (f"\n참고한 {kind}: " + ", ".join(f"「{r['title']}」({r['source']})" for r in refs[:2])
                      + " — 그대로 옮기지 않고 AI가 가정용 분량·순서로 다시 정리했어요.")
+        flat_dish = re.sub(r"\s+", "", dish)
+        both = "수제비" in flat_dish and "칼국수" in flat_dish
+        if both:
+            # 2026-12-09 GPT 검토('수제비 칼국수 만드는 법'): 두 가지를 합친 칼제비로 읽었다고 밝힌다
+            lead = ("수제비와 칼국수 면을 **함께 끓이는 칼제비** 기준으로 만들었어요. 하나만 원하시면 아래를 눌러 주세요.\n"
+                    + lead)
         # 결과(카드)가 먼저, 설명은 그 아래 (2026-11-12 사용자: 결과를 먼저 보고 싶어 한다)
         at = next((i + 1 for i, b in enumerate(turn.blocks) if b.get("type") == "recipe_card"), 0)
         turn.blocks.insert(at, B.notice(lead))
+        if both:
+            turn.blocks.insert(at + 1, B.chips(["수제비 만드는 법", "칼국수 만드는 법", "수제비 반죽 만드는 법"]))
         return turn
 
     @staticmethod
