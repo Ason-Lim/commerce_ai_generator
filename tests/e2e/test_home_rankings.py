@@ -253,7 +253,7 @@ def test_recent_viewed_and_policy_page(site, browser):
     pop.value.close()
     row = page.get_by_role("region", name="최근 본 상품")
     row.wait_for()
-    assert row.get_by_role("link", name="신선한 대란 — 판매처에서 보기 (새 창)").get_attribute("href") == "/home/go/7230779632?t=" + quote("신선한 대란")
+    assert row.get_by_role("link", name="신선한 대란 — 판매처에서 보기 (새 창)").get_attribute("href") == "/home/go/7230779632?p=7230779632&t=" + quote("신선한 대란")
     stored = page.evaluate("localStorage.getItem('ai-food-viewed')")
     assert "7230779632" in stored and "7880" not in stored                    # 가격은 남기지 않음
     page.goto(site + "/#/me")

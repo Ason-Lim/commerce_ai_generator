@@ -511,7 +511,7 @@ def go_key(sid: str, key: str, request: Request, service: ChatService = Depends(
 
         synonym_learn.clicked(shown)
     url = service.resolve_go_key(sid, key)
-    if url is None:                 # 2026-12-09: 최근 본 상품에서 눌렀는데 대화가 이미 잊은 상품 → 홈 대신 쿠팡 검색
+    if url is None:                 # 2026-12-09: 최근 본 상품에서 눌렀는데 대화가 이미 잊은 상품 → 홈 대신 파트너스 상세 링크(번호 없으면 검색)
         fallback = _recent_fallback(request)
         if fallback:
             return RedirectResponse(fallback, status_code=302)
@@ -521,7 +521,7 @@ def go_key(sid: str, key: str, request: Request, service: ChatService = Depends(
 def _recent_fallback(request: Request) -> str | None:
     from app.services.commerce import recent_fallback
 
-    return recent_fallback.search_url(request.query_params.get("t"))
+    return recent_fallback.target(request.query_params.get("t"), request.query_params.get("p"))
 
 
 @router.get("/go/s/{owner}/{key}")

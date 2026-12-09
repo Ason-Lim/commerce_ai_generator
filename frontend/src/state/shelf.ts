@@ -94,18 +94,21 @@ export const useRecoOff = () => useStored<boolean>(KEYS.recoOff, false);
 /** 최근 본 상품 (2026-11-23 사용자 채택 — 홈 '지금 순위' 위 가로 줄 · 내 보관함 칸).
  *  **이 브라우저에만**(서버로 보내지 않음 · 서버 저장 없음 — 쿠팡 약관 제5조 ③), 최대 30개(2026-12-09 10→30, 홈은 좌우로 넘기는 줄), 7일 뒤 사라짐.
  *  가격은 남기지 않는다(오래된 가격을 보여 주지 않게) — 이름·그림 주소·우리 이동 주소(/go…·/home/go…)만. */
-export interface ViewedItem { key: string; title: string; image?: string | null; href: string; at: number }
+export interface ViewedItem { key: string; title: string; image?: string | null; href: string; at: number;
+  /** 2026-12-09 쿠팡 상품 번호(숫자) — 서버가 잊은 뒤에도 상세 파트너스 링크로 열기 위해 (이 브라우저에만) */
+  pid?: string | null }
 const VIEWED_MAX = 30;
 const VIEWED_DAYS = 7;
 const freshViewed = (list: ViewedItem[]) => list.filter((v) => Date.now() - v.at < VIEWED_DAYS * 86400_000).slice(0, VIEWED_MAX);
 
-export function rememberViewed(item: { key: string; title: string; image?: string | null; href: string | null | undefined }): void {
+export function rememberViewed(item: { key: string; title: string; image?: string | null; href: string | null | undefined; pid?: string | null }): void {
   const title = (item.title || "").trim().slice(0, 80);
   // 우리 이동 주소만 (서버가 클릭을 기록하고 판매처로 보냄) — 외부 주소·자바스크립트 주소는 담지 않는다
   if (!item.key || !title || !item.href || !/^\/(go|home\/go|home\/hgo|trends)\//.test(item.href)) return;
   const image = item.image && /^https:\/\//.test(item.image) ? item.image : null;
+  const pid = item.pid && /^\d{1,20}$/.test(String(item.pid)) ? String(item.pid) : null;
   const list = read<ViewedItem[]>(KEYS.viewed, []).filter((v) => v.key !== item.key);
-  write(KEYS.viewed, freshViewed([{ key: item.key, title, image, href: item.href, at: Date.now() }, ...list]));
+  write(KEYS.viewed, freshViewed([{ key: item.key, title, image, href: item.href, at: Date.now(), pid }, ...list]));
 }
 
 export function useViewed(): [ViewedItem[], (key?: string) => void] {
