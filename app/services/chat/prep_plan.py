@@ -97,7 +97,7 @@ def new_plan(dish: str, turn: int) -> dict:
     d = dishes()[dish]
     items = []
     for it in d.get("items") or []:
-        items.append({"ingredient": it["ingredient"], "role": it.get("role", "main"),
+        items.append({"ingredient": it["ingredient"], "role": it.get("role", "main"), "per": it.get("per"),
                       "must": [], "prefer": [dict(p, source="dish_rule") for p in it.get("prefer") or []],
                       "status": "to_buy" if it.get("role", "main") == "main" else "optional",
                       "shown": [], "chosen": None})
@@ -158,7 +158,10 @@ def record_shown(plan: dict, it: dict, turn: int, items: list[dict], cards_by_ke
     for order, x in enumerate(items, 1):
         c = cards_by_key.get(x.get("key")) or {}
         row = {"no": order, "key": x.get("key"), "title": x.get("title"), "price": c.get("price"),
-               "option": c.get("option"), "seen_at": c.get("seen_at") or c.get("price_checked_at")}
+               "option": c.get("option"), "seen_at": c.get("seen_at") or c.get("price_checked_at"),
+               # 4단계: 포장 용량(상품명 표기) — 인분이 바뀌면 다시 찾지 않고 이 값으로 다시 계산
+               "size": ({"value": c["volume_ml"], "unit": "mL"} if c.get("volume_ml") else
+                        {"value": c["weight_g"], "unit": "g"} if c.get("weight_g") else None)}
         if musts:       # 2026-12-09 2단계: 필수 조건 판정 3상태 + 근거·시각
             row["check"] = must_check.check({"key": x.get("key"), "title": x.get("title")}, musts)
         rows.append(row)
@@ -257,6 +260,59 @@ def mirror(state: dict) -> dict:
     if (state.get("wrap_dish") or {}).get("use"):
         return from_wrap(state)
     return state
+
+
+# ── 4단계: 구매량 — 포장 단위까지 (설계 6절) ─────────────────────────────────────────
+def per_of(plan: dict, it: dict) -> dict | None:
+    """1인분 기준 일반 분량 — 상태에 없으면(1단계에 만든 준비 목록) 표에서 찾는다."""
+    if it.get("per"):
+        return it["per"]
+    for x in (dishes().get(plan["dish"]["name"].split("·")[0]) or {}).get("items") or []:
+        if x["ingredient"] == it["ingredient"]:
+            return x.get("per")
+    return None
+
+
+def need(plan: dict, it: dict) -> dict | None:
+    """{'amount','unit','note','servings'} — 인분(기준량)과 1인분 분량을 알 때만."""
+    n = (plan.get("basis") or {}).get("value")
+    per = per_of(plan, it)
+    if not (n and per and (plan.get("basis") or {}).get("kind", "servings") == "servings"):
+        return None
+    note = (f"약 {per['count'] * n:g}{per.get('count_unit') or ''}" if per.get("count") else per.get("note"))
+    return {"amount": per["amount"] * n, "unit": per["unit"], "note": note, "servings": n}
+
+
+def packs(need_: dict, size: dict | None) -> dict | None:
+    """포장 수 = 올림(필요량 ÷ 포장 용량) · 남는 양. 단위가 다르면(g ↔ mL) 계산하지 않는다(임의 환산 금지)."""
+    if not (need_ and size and size.get("value") and size.get("unit") == need_["unit"]):
+        return None
+    import math
+
+    k = max(1, math.ceil(need_["amount"] / size["value"]))
+    return {"packs": k, "left": round(k * size["value"] - need_["amount"]), "unit": need_["unit"]}
+
+
+def need_md(plan: dict, it: dict, rows: list[dict], limit: int = 3) -> str | None:
+    """'알리오 올리오 2인분 기준 올리브유 약 90mL (일반 분량)' + 보여 준 상품별 포장 수·남는 양."""
+    nd = need(plan, it)
+    if not nd:
+        return None
+    unit = nd["unit"]
+    lines = [f"**{plan['dish']['name']} {nd['servings']}인분 기준 {it['ingredient']} 약 {nd['amount']:g}{unit}**"
+             + (f" ({nd['note']})" if nd.get("note") else "")
+             + " — 일반 분량(예시)이라 레시피·입맛에 따라 달라요."]
+    for r in rows[:limit]:
+        pk = packs(nd, r.get("size"))
+        name = (r.get("title") or "")[:28]
+        if pk:
+            lines.append(f"- {r['no']}번 {name}: {pk['packs']}개면 돼요"
+                         + (f" (약 {pk['left']:g}{unit} 남아요)" if pk["left"] else ""))
+        elif r.get("size"):
+            lines.append(f"- {r['no']}번 {name}: 용량 단위({r['size']['unit']})가 달라 계산하지 않았어요")
+        else:
+            lines.append(f"- {r['no']}번 {name}: 상품명에 용량이 없어 몇 개가 필요한지 판매처에서 확인해 주세요")
+    return "\n".join(lines)
 
 
 def use_question(text: str) -> str | None:

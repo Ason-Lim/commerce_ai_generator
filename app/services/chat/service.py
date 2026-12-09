@@ -541,7 +541,10 @@ class ChatService:
 
             plan = state.get("plan")
             plan = None if plan and plan.get("mirror") else plan     # 3단계 이전 중인 요리는 옛 경로가 답
-            if plan and (state.get("pending") or {}).get("kind") == "plan_servings" and (n := prep_plan.servings(text)):
+            if plan and (n := prep_plan.servings(text)) and (
+                    (state.get("pending") or {}).get("kind") == "plan_servings"
+                    or (plan.get("basis") or {}).get("kind", "servings") == "servings"):
+                # 4단계: 준비 중에는 언제든 '4인분'으로 바꿀 수 있고, 보여 준 상품으로 다시 계산한다 (다시 찾지 않음)
                 return self._plan_servings_turn(sid, n, state, revision, persist)
             if dish := prep_plan.wants_to_make(text):
                 return self._plan_start_turn(sid, text, dish, state, revision, persist)
@@ -2461,19 +2464,25 @@ class ChatService:
         return self._response(sid, "plan", [B.text(md), B.chips(chips)])
 
     def _plan_servings_turn(self, sid, n, state, revision, persist):
+        from app.services.chat import prep_plan
+
         plan = dict(state["plan"], basis=dict(state["plan"]["basis"], value=n, source="user"))
         dish = plan["dish"]["name"]
         first = next((i["ingredient"] for i in plan["items"] if i.get("prefer")), None)
+        before = (state["plan"].get("basis") or {}).get("value")
         md = (f"**{dish} {n}인분** 기준으로 준비할게요. 집에 있는 재료는 '마늘은 집에 있어'처럼 말씀해 주세요 — "
-              "재료 양을 계산할 때 쓸게요.")
+              "재료 양을 계산할 때 쓸게요." if not before or before == n else
+              f"**{dish} {before}인분 → {n}인분**으로 바꿨어요. 앞서 보여 드린 상품으로 다시 계산했어요 — 새로 찾지는 않았어요.")
+        extra = [B.text(m) for it in plan["items"] if it.get("shown")
+                 if (m := prep_plan.need_md(plan, it, it["shown"][-1]["rows"]))]
         state = dict(state, plan=plan, pending=None)
         state = _log_turn(state, f"{n}인분", "plan")
         try:
             self._commit(sid, state, revision, [], persist)
         except Exception:  # noqa: BLE001
             log.warning("chat state not saved for plan servings")
-        chips = [f"{first} 추천해 줘"] if first else []
-        return self._response(sid, "plan", [B.text(md)] + ([B.chips(chips)] if chips else []))
+        chips = [f"{first} 추천해 줘"] if first and not extra else []
+        return self._response(sid, "plan", [B.text(md)] + extra + ([B.chips(chips)] if chips else []))
 
     def _plan_use_turn(self, sid, text, use, ing_name, ans, seen_last, state, revision, persist):
         """'이건 샐러드에도 쓸 수 있어?' — 앞서 보여 준 상품의 다른 쓰임. 새로 찾지 않고 선택·조건은 그대로."""
@@ -2837,6 +2846,11 @@ class ChatService:
             cards = {c["key"]: c for c in (picked["picks"] + picked["others"] if picked else []) + grade_unknown + more_list}
             prep_plan.record_shown(plan, pi, len(state.get("turns") or []) + 1, items, cards)
             state["plan"] = plan
+            if not plan.get("mirror") and (nmd := prep_plan.need_md(plan, pi, pi["shown"][-1]["rows"])):
+                # 2026-12-09 4단계: 인분을 알면 필요량 → 보여 준 상품의 포장 수·남는 양 (단위가 같을 때만)
+                at = next((i for i, b in enumerate(blocks) if b.get("type") in ("direct_buy", "search_links", "chips")),
+                          len(blocks))
+                blocks.insert(at, B.text(nmd))
         if picked:
             state["followup"] = followup_info
         state = _log_turn(state, text, "shopping", path=got.get("recommendation_path"), calls=meter.calls)

@@ -147,3 +147,39 @@ def test_grade_relax_is_not_a_budget_answer():
     from app.services.chat.budget import is_budget_answer
 
     assert is_budget_answer("예산 상관없어") and not is_budget_answer("등급 상관없어")
+
+
+# ── 4단계: 구매량·포장 수 · 인분 바꾸면 다시 계산(다시 찾지 않음) ─────────────────────────
+def test_need_and_packs_math():
+    plan = prep_plan.new_plan("알리오 올리오", 1)
+    plan["basis"]["value"] = 2
+    oil = prep_plan.item(plan, "올리브유")
+    nd = prep_plan.need(plan, oil)
+    assert nd["amount"] == 90 and nd["unit"] == "mL" and nd["note"] == "약 6큰술"
+    assert prep_plan.packs(nd, {"value": 500, "unit": "mL"}) == {"packs": 1, "left": 410, "unit": "mL"}
+    assert prep_plan.packs(nd, {"value": 500, "unit": "g"}) is None             # 단위가 다르면 바꾸지 않음
+    pasta = prep_plan.need(plan, prep_plan.item(plan, "스파게티면"))
+    assert prep_plan.packs(dict(pasta, amount=1200), {"value": 500, "unit": "g"})["packs"] == 3
+
+
+def test_servings_then_products_then_change_servings(sqlite_db):
+    svc, shop = _svc(sqlite_db)
+    sid = svc.handle(None, message="알리오 올리오 만들고 싶어")["session_id"]
+    svc.handle(sid, message="2인분")
+    r = svc.handle(sid, message="올리브유 추천해 줘")
+    md = _md(r)
+    assert "**알리오 올리오 2인분 기준 올리브유 약 90mL** (약 6큰술)" in md
+    assert "1개면 돼요 (약 910mL 남아요)" in md or "1개면 돼요 (약 410mL 남아요)" in md
+    assert "- 2번 폰타나 엑스트라버진 올리브유 500ml: 1개면 돼요 (약 410mL 남아요)" in md
+    n_calls = len(shop.calls)
+    r = svc.handle(sid, message="4인분으로")
+    md = _md(r)
+    assert len(shop.calls) == n_calls                                              # 다시 찾지 않음
+    assert "**알리오 올리오 2인분 → 4인분**으로 바꿨어요" in md and "올리브유 약 180mL" in md
+
+
+def test_unknown_size_says_so():
+    plan = prep_plan.new_plan("알리오 올리오", 1)
+    plan["basis"]["value"] = 2
+    md = prep_plan.need_md(plan, prep_plan.item(plan, "올리브유"), [{"no": 4, "title": "해표 압착 올리브유", "size": None}])
+    assert "상품명에 용량이 없어" in md

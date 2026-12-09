@@ -7,10 +7,11 @@
   aliases: [알리오올리오, 알리오 에 올리오, 알리오에올리오, aglio e olio, aglio olio]
   purpose_groups: [오일_베이스_파스타]
   basis: servings
+  # 4단계(2026-12-09): per = 1인분 기준 일반 분량(예시 · 일반 조리 정보 — 레시피마다 다름). 구매량·포장 수 계산에만 쓴다.
   items:
-    - {ingredient: 스파게티면, role: main}
-    - {ingredient: 마늘, role: main}
-    - {ingredient: 올리브유, role: main,
+    - {ingredient: 스파게티면, role: main, per: {amount: 100, unit: g}}
+    - {ingredient: 마늘, role: main, per: {amount: 15, unit: g, count: 3, count_unit: 쪽}}
+    - {ingredient: 올리브유, role: main, per: {amount: 45, unit: mL, count: 3, count_unit: 큰술},
        prefer: [{kind: grade, value: 엑스트라버진,
                  why: "올리브유 맛이 그대로 드러나는 요리라 엑스트라버진을 권해요",
                  tips: ["한 병으로도 충분해요. 원하시면 볶는 데 쓰는 무난한 엑스트라버진과 다 만든 뒤 두르는 향 좋은 엑스트라버진을 나눠 쓰기도 해요(선택)"]}]}
@@ -23,10 +24,10 @@
   purpose_groups: [오일_베이스_파스타]
   basis: servings
   items:
-    - {ingredient: 스파게티면, role: main}
-    - {ingredient: 바지락, role: main}
-    - {ingredient: 마늘, role: main}
-    - {ingredient: 올리브유, role: main,
+    - {ingredient: 스파게티면, role: main, per: {amount: 100, unit: g}}
+    - {ingredient: 바지락, role: main, per: {amount: 200, unit: g, note: "껍데기 포함"}}
+    - {ingredient: 마늘, role: main, per: {amount: 15, unit: g, count: 3, count_unit: 쪽}}
+    - {ingredient: 올리브유, role: main, per: {amount: 45, unit: mL, count: 3, count_unit: 큰술},
        prefer: [{kind: grade, value: 엑스트라버진,
                  why: "올리브유 맛이 그대로 드러나는 요리라 엑스트라버진을 권해요",
                  tips: ["조개의 은은한 맛을 살리려고 쓴맛·매운맛이 강하지 않은 부드러운 맛을 고르기도 해요 — 맛 표현은 판매처 설명으로 확인해 주세요"]}]}
