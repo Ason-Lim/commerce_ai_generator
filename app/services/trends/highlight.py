@@ -81,7 +81,9 @@ def picks(keyword: str, search=None, limit: int = MAX_ITEMS) -> list[dict]:
         price = it.get("price")
         out.append({"keyword": keyword, "title": title[:120], "image": _https(it.get("image_url"), IMAGE_HOSTS),
                     "price_krw": int(price) if isinstance(price, (int, float)) and price > 0 else None,
-                    "rocket": bool(it.get("is_rocket")), "go_url": f"/home/hgo/{key}", "fetched_at": fetched})
+                    "rocket": bool(it.get("is_rocket")), "go_url": f"/home/hgo/{key}", "fetched_at": fetched,
+                    # 2026-12-09: 최근 본 상품(브라우저)이 서버가 잊은 뒤에도 상세 파트너스 링크로 열 수 있게 상품 번호
+                    "pid": str(it.get("product_id") or "") if str(it.get("product_id") or "").isdigit() else None})
         if len(out) >= limit:
             break
     return out

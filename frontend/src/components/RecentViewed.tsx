@@ -7,9 +7,11 @@ import { useViewed } from "../state/shelf";
  * 홈(가로 줄, 있을 때만) · 내 보관함(칸). 가격은 보여 주지 않는다 — 판매처에서 확인.
  * 2026-12-09 사용자 요청: 홈 줄은 개수가 늘어도 좌우로 넘겨 볼 수 있게(밀기·화살표 버튼·칸 맞춤).
  */
-/** 2026-12-09: 서버가 그 상품을 잊었을 때(대화 최근 검색 5번·'이번 주 주목' 10분이 지남) 홈으로 돌아오지 않고
- *  그 이름으로 쿠팡 검색에 가도록 상품명을 ?t= 로 붙인다(서버는 이동에만 쓰고 저장하지 않음). */
-const recentHref = (href: string, title: string) => `${href}${href.includes("?") ? "&" : "?"}t=${encodeURIComponent(title.slice(0, 60))}`;
+/** 2026-12-09: 서버가 그 상품을 잊었을 때(대화 최근 검색 5번·'이번 주 주목' 10분이 지남) 홈으로 돌아오지 않게
+ *  쿠팡 상품 번호(?p=)·상품명(?t=)을 붙인다 — 번호가 있으면 상세 파트너스 링크, 없으면 이름으로 검색.
+ *  서버는 이동에만 쓰고 저장하지 않는다. */
+const recentHref = (href: string, title: string, pid?: string | null) =>
+  `${href}${href.includes("?") ? "&" : "?"}${pid ? `p=${pid}&` : ""}t=${encodeURIComponent(title.slice(0, 60))}`;
 
 export function RecentViewed({ variant }: { variant: "home" | "shelf" }) {
   const [items, remove] = useViewed();
@@ -42,7 +44,7 @@ export function RecentViewed({ variant }: { variant: "home" | "shelf" }) {
       className={home ? "-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-1 pb-2" : "grid grid-cols-3 gap-3 sm:grid-cols-5"}>
       {items.map((v) => (
         <li key={v.key} className={home ? "relative w-28 shrink-0 snap-start" : "relative"}>
-          <a href={recentHref(v.href, v.title)} target="_blank" rel="sponsored nofollow noopener" className="block" aria-label={`${v.title} — 판매처에서 보기 (새 창)`}>
+          <a href={recentHref(v.href, v.title, v.pid)} target="_blank" rel="sponsored nofollow noopener" className="block" aria-label={`${v.title} — 판매처에서 보기 (새 창)`}>
             <span className="block aspect-square overflow-hidden rounded-2xl border border-stone-200 bg-chip">
               {v.image && <img src={v.image} alt="" loading="lazy" className="h-full w-full object-cover" />}
             </span>

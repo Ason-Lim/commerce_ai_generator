@@ -519,6 +519,7 @@ export interface Candidate {
   /* 2026-11-01 */
   cardKey?: string | null;     // 서버 카드 키 (관심 상품)
   goPath?: string | null;      // 서버가 정한 판매처 이동 경로
+  pid?: string | null;         // 2026-12-09 판매처 상품 번호 (쿠팡이면 최근 본 상품의 상세 파트너스 링크에 씀)
   pageItems?: PageItem[];      // 2026-12-08 같은 상품 페이지의 판매 항목 (접힌 목록)
   role?: ApiCard["role"];
   roleLabel?: string | null;

@@ -114,13 +114,32 @@ def coupang_search_page(keyword: str) -> str:
 def search_deeplink(keyword: str, timeout: float = 5.0) -> str | None:
     """쿠팡 검색 결과 화면으로 가는 파트너스 링크 (2026-11-22 확인: 딥링크 API 가 검색 주소를 받아
     link.coupang.com/a/… 를 줌, subid 반영). 키가 없거나 실패하면 None — 호출하는 쪽이 저장해 두고 다시 쓴다."""
-    if not is_coupang_available() or not (keyword or "").strip():
+    if not (keyword or "").strip():
+        return None
+    return _deeplink(coupang_search_page(keyword), timeout)
+
+
+def coupang_product_page(product_id: str) -> str:
+    """쿠팡 상품 상세 주소 (파트너스 링크로 바꾸기 전)."""
+    return f"https://www.coupang.com/vp/products/{product_id}"
+
+
+def product_deeplink(product_id: str, timeout: float = 5.0) -> str | None:
+    """쿠팡 상품 상세로 가는 파트너스 링크 (2026-12-09 — 최근 본 상품에서 서버가 잊은 상품을 다시 열 때).
+    상품 번호는 숫자만. 키가 없거나 실패하면 None."""
+    if not (product_id or "").isdigit() or len(product_id) > 20:
+        return None
+    return _deeplink(coupang_product_page(product_id), timeout)
+
+
+def _deeplink(coupang_url: str, timeout: float) -> str | None:
+    if not is_coupang_available():
         return None
     from app.services import coupang_rate
 
     if not coupang_rate.acquire():
         return None
-    body = {"coupangUrls": [coupang_search_page(keyword)]}
+    body = {"coupangUrls": [coupang_url]}
     sub = coupang_sub_id()
     if sub:
         body["subId"] = sub

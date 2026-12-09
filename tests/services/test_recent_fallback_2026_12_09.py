@@ -50,3 +50,47 @@ def test_highlight_link_forgotten_goes_to_search_not_home():
     r = c.get("/home/hgo/0123456789ab", params={"t": "곶감 선물세트"})
     assert r.status_code == 302 and unquote(r.headers["location"]).endswith("q=곶감 선물세트")
     assert c.get("/home/hgo/0123456789ab").headers["location"] == "/"
+
+
+# ── 2026-12-09 17:04 사용자: 쿠팡 상품은 검색 화면이 아니라 상세페이지로, 쿠팡 파트너스 링크로 ──
+
+
+def test_target_prefers_partner_deeplink_to_product_detail():
+    asked = []
+    link = "https://link.coupang.com/a/abc123"
+    assert recent_fallback.target("베트남 커피", "112882627", deeplink=lambda p: asked.append(p) or link) == link
+    assert asked == ["112882627"]
+    # 딥링크를 못 받아도 검색이 아니라 그 상품 상세
+    assert recent_fallback.target("베트남 커피", "112882627", deeplink=lambda p: None) == \
+        "https://www.coupang.com/vp/products/112882627"
+    # 번호가 숫자가 아니면 쓰지 않고 이름 검색 (다른 판매처·이상한 값)
+    assert recent_fallback.target("베트남 커피", "12a; x", deeplink=lambda p: link).startswith("https://www.coupang.com/np/search")
+    assert recent_fallback.target(None, None) is None
+
+
+def test_routes_use_partner_link_when_forgotten(monkeypatch):
+    from app.services import coupang_api
+    from app.services.trends import coupang_best as cb
+
+    link = "https://link.coupang.com/a/xyz789"
+    monkeypatch.setattr(coupang_api, "product_deeplink", lambda pid, timeout=5.0: link if pid == "112882627" else None)
+    monkeypatch.setattr(cb, "find", lambda pid: None)
+    app = FastAPI()
+    app.include_router(chat_routes.router)
+    app.include_router(trend_routes.router)
+    app.dependency_overrides[chat_routes.get_chat_service] = lambda: _ForgotService()
+    c = TestClient(app, follow_redirects=False)
+    q = {"p": "112882627", "t": "콩볶는사람들 베트남 로부스타 G1 원두커피 1kg"}
+    assert c.get("/go/" + "a" * 32 + "/k/0123456789ab", params=q).headers["location"] == link
+    assert c.get("/home/hgo/0123456789ab", params=q).headers["location"] == link
+    assert c.get("/home/go/112882627").headers["location"] == link           # 랭킹에서 빠진 쿠팡 상품도 파트너스 링크
+
+
+def test_product_deeplink_rejects_non_numeric(monkeypatch):
+    from app.services import coupang_api
+
+    called = []
+    monkeypatch.setattr(coupang_api, "_deeplink", lambda url, timeout: called.append(url) or None)
+    assert coupang_api.product_deeplink("abc") is None and coupang_api.product_deeplink("1" * 21) is None and not called
+    coupang_api.product_deeplink("112882627")
+    assert called == ["https://www.coupang.com/vp/products/112882627"]

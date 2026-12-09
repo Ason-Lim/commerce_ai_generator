@@ -201,7 +201,7 @@ export interface RankTab {
   highlight?: RankHighlight | null;
 }
 /** '이번 주 주목' 대표 상품 (쿠팡 검색 1번, 메모리 10분 — 저장 없음) */
-export interface HighlightItem { keyword: string; title: string; image: string | null; price_krw: number | null; rocket: boolean; go_url: string; fetched_at: string }
+export interface HighlightItem { keyword: string; title: string; image: string | null; price_krw: number | null; rocket: boolean; go_url: string; fetched_at: string; pid?: string | null }
 export interface PickCard {
   product_id: string; title: string; mall: string; price_krw: number | null; price_checked_at: string | null; price_hidden: boolean;
   image: string | null; rocket: boolean; why: string; post_title: string; post_url: string; go_url: string;
