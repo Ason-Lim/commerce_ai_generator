@@ -92,10 +92,10 @@ export const recentInterests = (): string[] => read<string[]>(KEYS.interests, []
 export const useRecoOff = () => useStored<boolean>(KEYS.recoOff, false);
 
 /** 최근 본 상품 (2026-11-23 사용자 채택 — 홈 '지금 순위' 위 가로 줄 · 내 보관함 칸).
- *  **이 브라우저에만**(서버로 보내지 않음 · 서버 저장 없음 — 쿠팡 약관 제5조 ③), 최대 10개, 7일 뒤 사라짐.
+ *  **이 브라우저에만**(서버로 보내지 않음 · 서버 저장 없음 — 쿠팡 약관 제5조 ③), 최대 30개(2026-12-09 10→30, 홈은 좌우로 넘기는 줄), 7일 뒤 사라짐.
  *  가격은 남기지 않는다(오래된 가격을 보여 주지 않게) — 이름·그림 주소·우리 이동 주소(/go…·/home/go…)만. */
 export interface ViewedItem { key: string; title: string; image?: string | null; href: string; at: number }
-const VIEWED_MAX = 10;
+const VIEWED_MAX = 30;
 const VIEWED_DAYS = 7;
 const freshViewed = (list: ViewedItem[]) => list.filter((v) => Date.now() - v.at < VIEWED_DAYS * 86400_000).slice(0, VIEWED_MAX);
 
