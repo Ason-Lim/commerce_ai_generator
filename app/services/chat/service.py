@@ -47,7 +47,7 @@ COMPARE_SAVED_RE = re.compile(r"(관심|찜)\s*(상품|목록|한\s*(거|것|상
 SESSION_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 MAX_TURNS = 12
 MAX_PRODUCTS = 10
-VARIETY_MAX = 3          # 2026-11-11: 품종별 상품 — 품종 수(검색 횟수) 한도
+VARIETY_MAX = 4          # 2026-11-11: 품종별 상품 — 품종 수(검색 횟수) 한도 (12-09: 3 → 4, 설명한 품종을 모두 찾게)
 VARIETY_PER = 3          # 품종마다 보여 줄 상품 수
 
 PRIORITY_RULES = (
@@ -2187,6 +2187,8 @@ class ChatService:
             # 2026-11-11: 품종 이름을 국립종자원 품종코드 목록과 맞춰 본다 (목록 파일이 없으면 표시 없이 예전처럼)
             from app.services.reference import seed_varieties
 
+            from app.services.chat import variety_names
+
             lines, checked = [], False
             for vi, v in enumerate(got["varieties"]):
                 hit = seed_varieties.known(v["name"])
@@ -2196,6 +2198,14 @@ class ChatService:
                 if row := line("variety", vi, f"- **{v['name']}**: ", f"{v['note']}{mark}"):
                     lines.append(row)
                     shown_variety[vi] = SAFETY_HOLD not in row      # 보류(안전 질문 검토 전) 줄은 보여 준 품종이 아니다
+                elif (not safety and ("variety", vi) in flags and ("variety", vi) not in verified
+                      and (hit is True or v["name"] in variety_names.names(_label(query)))):
+                    # 2026-12-09 사용자('시나노골드 사과가 사라졌네요'): 검토에서 맞지 않다고 본 것은 **맛 설명**이지 품종이
+                    #   아니다 — 실제 품종(국립종자원 목록·품종 표)이면 설명만 빼고 품종과 상품 칸은 남긴다
+                    lines.append(f"- **{v['name']}**: _(맛 설명은 다른 AI 검토에서 맞지 않다고 봐서 뺐어요)_")
+                    got["varieties"][vi] = dict(v, note="맛 설명은 검토에서 뺐어요 — 판매처 상품 안내를 확인해 주세요",
+                                                no_note=True)
+                    shown_variety[vi] = True
             tail = f"\n\n품종 이름은 {seed_varieties.SOURCE} 목록과 맞춰 봤어요." if checked else ""
             if lines:
                 answer.append("**품종별 차이**\n" + "\n".join(lines) + tail)
@@ -2338,14 +2348,14 @@ class ChatService:
             state = saved_mod.push_seen(state, f"{label} {name}", cards, None)
             sections.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in cards],
                                            title=f"{name} 상품 {len(cards)}개",
-                                           note=f"{v['note']} (일반 정보 · AI 정리)"
+                                           note=(v["note"] if v.get("no_note") else f"{v['note']} (일반 정보 · AI 정리)")
                                                 + (" · 국립종자원 등록 품종" if v.get("registered") else "")))
             items += [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")} for c in cards]
         if unsure and sections:
             unsure = unsure[:VARIETY_PER]
             shown += unsure
             sections.append(B.product_list(
-                [_public(dict(c, role=None, role_label=None, why=[]), go=f"/go/{sid}/k/{c['key']}") for c in unsure],
+                [_public(_unranked(c), go=f"/go/{sid}/k/{c['key']}") for c in unsure],
                 title=f"품종 확인 필요 {len(unsure)}개",
                 note="상품명에 품종이 여러 개 적혀 있어요 — 섞어 담은 상품인지, 옵션에서 하나를 고르는 상품인지 판매처에서 "
                      "확인해 주세요. 위 품종 칸과 함께 견주지 않았어요."))
@@ -2645,6 +2655,24 @@ class ChatService:
                     f"빼 달라고 하신 **{words}** 표기 상품 {len(pool) - len(kept_pool)}개는 상품명 기준으로 뺐어요.")]
                 picked = explain_mod.choose(kept_pool, budget=got["budget"], ask=text) if kept_pool else None
                 got = dict(got, picked=picked, found=len(kept_pool))
+        # 2026-12-09 사용자 PDF·구글 답 2차('감홍 사과'): 품종 하나를 물었는데 '홍로감홍부사'처럼 품종이 여럿 적힌 상품이
+        #   '넉넉한 양' 추천에 들었다 — 감홍만 담긴 상품인지 모른다. 추천에서 빼 '품종 확인 필요' 칸으로 (견주지 않음)
+        from app.services.chat import variety_names
+
+        variety_unsure: list[dict] = []
+        asked_v = variety_names.asked(query or text)
+        if picked and asked_v:
+            from app.services.chat import explain as explain_mod
+
+            pool = picked["picks"] + picked["others"]
+            mix = {c.get("key"): variety_names.mixed(c.get("title") or "", asked_v[0]) for c in pool}
+            unsure_p = [dict(c, variety_mix={"label": "품종 여러 개 표기", "detail": " · ".join(mix[c.get("key")])})
+                        for c in pool if mix.get(c.get("key")) and asked_v[1] in mix[c.get("key")]]
+            kept_v = [c for c in pool if not (mix.get(c.get("key")) and asked_v[1] in mix[c.get("key")])]
+            if unsure_p and kept_v:
+                variety_unsure = unsure_p
+                picked = explain_mod.choose(kept_v, budget=got["budget"], ask=text)
+                got = dict(got, picked=picked, found=len(kept_v))
         frozen_list = got.get("frozen_list") or []
         more_list = got.get("more_list") or []
         if oil_lead is not None:
@@ -2742,6 +2770,21 @@ class ChatService:
                                             + list(more_list) + grade_unknown, budget["label"] if budget else None)
                 items += [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")}
                           for c in grade_unknown]
+            if variety_unsure:
+                blocks.append(B.product_list(
+                    [_public(_unranked(c), go=f"/go/{sid}/k/{c['key']}") for c in variety_unsure],
+                    title=f"품종 확인 필요 {len(variety_unsure)}개 · {asked_v[1]} 외 품종도 적힘",
+                    note=f"상품명에 {asked_v[1]} 말고 다른 품종도 적혀 있어요 — 섞어 담은 상품인지, 옵션에서 하나를 고르는 "
+                         "상품인지 판매처에서 확인해 주세요. 위 추천 후보와 함께 견주지 않았어요.", collapsed=True))
+                state = saved_mod.push_seen(state, label, all_cards + list(partner_list or []) + list(frozen_list)
+                                            + list(more_list) + grade_unknown + variety_unsure,
+                                            budget["label"] if budget else None)
+                items += [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")}
+                          for c in variety_unsure]
+            if asked_v and (sn := variety_names.season_note(asked_v[0], asked_v[1], _month_now())):
+                # 같은 공식 자료(농진청)의 출하 시기·겉모양 — 상품 보장이 아니라 고를 때 볼 점
+                blocks.insert(next((i for i, b in enumerate(blocks) if b.get("type") == "product_list"), len(blocks)),
+                              B.notice(sn))
             if connect:
                 # 2026-11-02: 쇼핑커넥트 등록 링크는 쿠팡 결과가 있어도 별도 목록으로 함께 보여 준다 (순위 비교에는 넣지 않음)
                 blocks.append(B.product_list(connect, title=f"네이버 쇼핑커넥트 등록 상품 {len(connect)}개",
@@ -2835,6 +2878,10 @@ class ChatService:
             blocks.append(B.notice(CHECK_AT_MALL))
         elif terms or connect or more_list:
             blocks.append(B.text(f"쿠팡에서 **{query}** 관련 상품을 찾지 못했어요. 관련 없는 상품은 보여 드리지 않았어요."))
+            if (sg := variety_names.suggest(text)):
+                # 2026-12-09 사용자 PDF('강홈 사과'): 앞 답에 없던 이름이면 고쳐 찾지 않고 묻는다 (다른 이름일 수 있음)
+                blocks.append(B.notice(f"혹시 **{sg[1]} {sg[2]}**를 찾으셨나요? '{sg[0]}'(이)라는 이름으로는 찾지 못했어요. 맞으면 아래를 눌러 주세요."))
+                blocks.append(B.chips([f"{sg[1]} {sg[2]} 추천해 줘"]))
             if market or _ASK_MARKET.search(text or "") or _is_fish(label):   # 2026-12-04 상품이 없어도 가격 지표는
                 blocks += _market_block(label, [])
             if more_list:   # 2026-11-25: 넓힌 말로 찾은 '추가 후보' — 추천 후보가 아님(견주지 않음), 안내 줄 필수
@@ -4155,6 +4202,18 @@ def _plan_pick_target(text: str, state: dict) -> tuple[str, int] | None:
     if not (it and it.get("shown")):
         return None
     return it["ingredient"], n
+
+
+def _unranked(c: dict) -> dict:
+    """2026-12-09 사용자 PDF: '품종 확인 필요' 칸 카드에 다른 칸에서 견준 사유('단가 최저 상품보다 2,830원 저렴해요'·
+    '후보 4개 중 양이 가장 많아요')가 남았다 — 견주지 않은 칸이라 역할·사유를 모두 비운다."""
+    return dict(c, role=None, role_label=None, why=[], reason=None, reasoning=None)
+
+
+def _month_now() -> int:
+    import datetime as _dt
+
+    return _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=9))).month
 
 
 def _plan_cancel_target(text: str, state: dict) -> tuple[str | None] | None:

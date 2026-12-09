@@ -1,0 +1,79 @@
+"""품종 이름 표 (data/variety_facts.yaml `_names`) — 2026-12-09 사용자 PDF '강홈 사과를 추천해줘' + 구글 답 2차.
+
+* asked(text)       : 고객이 품종 하나를 물었나 ('감홍 사과 추천') → (식품, 품종)
+* mixed(title, food): 상품명에 품종이 둘 이상 적혔나 ('홍로감홍부사') — 감홍만 담긴 상품인지 모른다
+* suggest(text)     : 첫 말 오타 제안 ('강홈' → '감홍') — 결과가 없을 때 고쳐 찾지 않고 **물어본다**
+* season_note(...)  : 출하 달이 확인된 품종이면, 철이 지난 달에는 저장 물량이라고 짚는다
+"""
+
+from __future__ import annotations
+
+import re
+
+from app.services.chat import variety_facts
+
+
+def table() -> dict[str, list[str]]:
+    return {k: list(v or []) for k, v in (variety_facts.table().get("_names") or {}).items()}
+
+
+def names(food: str | None) -> list[str]:
+    return table().get(food or "", [])
+
+
+def asked(text: str | None) -> tuple[str, str] | None:
+    """품종 이름이 정확히 하나 나온 말 — 식품 이름이 같이 있거나 품종 이름만 있을 때."""
+    from app.services.chat import name_typo
+
+    words = re.findall(r"[가-힣A-Za-z]+", text or "")
+    flat = "".join(w for w in words if w not in name_typo._PLACES and w.rstrip("산") not in name_typo._PLACES)
+    hits = [(food, n) for food, ns in table().items() for n in ns if n in flat]
+    # '시나노골드' 안의 짧은 이름이 따로 잡히지 않게 (긴 이름 우선)
+    hits = [h for h in hits if not any(h[1] != o[1] and h[1] in o[1] for o in hits)]
+    if len(hits) != 1:
+        return None
+    return hits[0]
+
+
+def mixed(title: str, food: str) -> list[str] | None:
+    from app.services.chat import food_knowledge
+
+    got = food_knowledge.variety_mix(title, names(food))
+    return got["detail"].split(" · ") if got else None
+
+
+def suggest(text: str | None) -> tuple[str, str, str] | None:
+    """(틀린 말, 품종, 식품) — 표의 품종과 자모 2개 이내·같은 글자 수인 말이 **하나뿐**일 때만."""
+    from app.services.chat import name_typo
+
+    flat = text or ""
+    words = set(re.findall(r"[가-힣]{2,6}", flat))
+    hits = set()
+    for food, ns in table().items():
+        for n in ns:
+            if n in flat:
+                return None                      # 이미 실제 품종 이름이 있다
+            for w in words:
+                if len(w) == len(n) and w != n and name_typo._dist(name_typo.jamo(w), name_typo.jamo(n)) <= 2 \
+                        and not name_typo._real_name(w):
+                    hits.add((w, n, food))
+    return next(iter(hits)) if len(hits) == 1 else None
+
+
+def _eun(word: str) -> str:
+    code = ord(word[-1]) - 0xAC00
+    return word + ("은" if 0 <= code < 11172 and code % 28 else "는")
+
+
+def season_note(food: str, name: str, month: int) -> str | None:
+    fact = (variety_facts.table().get(food) or {}).get(name) or {}
+    hm = fact.get("harvest_month")
+    parts = []
+    if isinstance(hm, int):
+        gap = (month - hm) % 12
+        if 2 <= gap <= 7:
+            parts.append(f"{_eun(name)} {hm}월에 나오는 품종이라(농촌진흥청 자료) 지금({month}월) 파는 것은 수확 뒤 저장해 둔 "
+                         "물량이에요 — 입고·보관 상태는 판매처에서 확인해 주세요")
+    if fact.get("look"):
+        parts.append(fact["look"] + " — 겉모양보다 상품 상태 안내를 보고 고르세요")
+    return " · ".join(parts) + "." if parts else None

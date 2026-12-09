@@ -301,9 +301,17 @@ def reference(card: dict, rows: list[dict] | None = None) -> dict | None:
         kinds = sorted({r["kind"] for r in cands})
         if len(kinds) > 1 and len({_base(k) for k in kinds}) == 1:
             kinds = [_base(kinds[0]) + "(등급·산지 평균)"]
+        # 2026-12-09 사용자 PDF('감홍 사과'): '홍로감홍부사'처럼 품종이 여럿 적힌 상품을 상품명의 '부사'만 보고 후지 시세와
+        #   '102% 높아요'로 견줬다 — 품종이 여럿 적혔으면 같은 품종이라 볼 수 없어 할인율을 쓰지 않는다
+        try:
+            from app.services.chat import variety_names
+
+            mixed = bool(variety_names.mixed(title, item))
+        except Exception:  # noqa: BLE001
+            mixed = False
         return {"cls": cls, "item": item, "kinds": kinds, "measure": r0["measure"], "step": step,
                 "ref": round(ref), "own": round(own), "pct": round((ratio - 1) * 100), "day": r0["day"],
-                "graded": best > 0}
+                "graded": best > 0 and not mixed}
     return None
 
 
