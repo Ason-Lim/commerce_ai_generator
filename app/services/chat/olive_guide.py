@@ -32,28 +32,37 @@ ORIGIN_TITLE = {"이탈리아": r"이탈리아|이태리|ital(?:y|ia|iano|ian)",
 _PDO = re.compile(r"\bD\.?O\.?P\b|\bI\.?G\.?P\b|\bPDO\b|\bPGI\b", re.IGNORECASE)
 
 
-def detect(text: str) -> dict | None:
-    """{'dish', 'origin', 'common', 'query'} 또는 None (요리·원산지·'흔히'가 없으면 평소 검색)."""
+def detect(text: str, dish: str | None = None) -> dict | None:
+    """{'dish', 'origin', 'common', 'asked_grade', 'query'} 또는 None (요리·원산지·'흔히'가 없으면 평소 검색).
+    dish: 대화의 준비 목록 요리 (2026-12-09 prep_plan — '올리브유 추천해 줘'만 말해도 알리오 올리오용).
+    2026-12-09 GPT 검토(설계안): 요리 규칙의 권장은 **선호** — 고객이 엑스트라버진을 말했을 때만 등급으로 거른다(필수).
+    말하지 않았으면 '올리브유'로 찾고 등급별 칸(엑스트라버진 칸 먼저)으로 보여 준다."""
     t = text or ""
-    if not _OIL.search(t) or _RECIPE.search(t) or _OTHER.search(t):
+    if not (_OIL.search(t) or dish) or _RECIPE.search(t) or _OTHER.search(t):
         return None
-    dish = next((name for name, rx in DISHES if re.search(rx, t, re.IGNORECASE)), None)
+    if not _OIL.search(t) and dish:
+        return None                                  # 준비 목록 요리여도 올리브유 질문일 때만
+    dish = dish or next((name for name, rx in DISHES if re.search(rx, t, re.IGNORECASE)), None)
     origin = next((name for name, rx in ORIGINS if re.search(rx, t, re.IGNORECASE)), None)
     common = bool(_COMMON.search(t))
     if not (dish or origin or common):
         return None
-    return {"dish": dish, "origin": origin, "common": common, "asked_grade": bool(_GRADE.search(t)),
-            "query": "엑스트라버진 올리브유"}
+    asked = bool(_GRADE.search(t))
+    return {"dish": dish, "origin": origin, "common": common, "asked_grade": asked,
+            "query": "엑스트라버진 올리브유" if asked else "올리브유"}
 
 
 def lead(ctx: dict) -> str:
-    """답 맨 앞 — 요리·원산지를 어떤 조건으로 바꿨는지 + 고를 때 볼 점(일반 정보)."""
-    dish, origin = ctx.get("dish"), ctx.get("origin")
-    if dish:
-        head = (f"**{dish}용 올리브유**는 올리브유 맛이 그대로 드러나는 쓰임이라 "
-                + ("말씀하신 대로 **엑스트라버진**으로 찾았어요." if ctx.get("asked_grade") else "**엑스트라버진** 기준으로 찾았어요."))
+    """답 맨 앞 — 요리·원산지를 어떤 조건으로 바꿨는지(필수인지 권장인지) + 고를 때 볼 점(일반 정보)."""
+    dish, origin, asked = ctx.get("dish"), ctx.get("origin"), ctx.get("asked_grade")
+    what = f"{dish}용 올리브유" if dish else f"{origin or '현지'} 요리에 흔히 쓰는 올리브유"
+    why = ("올리브유 맛이 그대로 드러나는 쓰임이라 엑스트라버진을 권해요" if dish
+           else "흔히 쓰는 건 엑스트라버진이에요")
+    if asked:
+        head = f"**{what}** — 말씀하신 대로 **엑스트라버진**으로 제한해 찾았어요" + (f" ({dish}용이라는 목적은 그대로)." if dish else ".")
     else:
-        head = (f"**{origin or '현지'} 요리에 흔히 쓰는 올리브유**는 엑스트라버진이라 **엑스트라버진** 기준으로 찾았어요.")
+        head = (f"**{what}**를 찾았어요. {why} — 권장일 뿐이라 다른 등급도 빼지 않고 **등급별 칸**으로 보여 드려요"
+                "(엑스트라버진 칸이 먼저). 엑스트라버진만 보시려면 '엑스트라 버진으로'라고 말씀해 주세요.")
     if origin:
         head += f" '{origin}' 원산지는 상품명 표기로만 짚어 드려요 (검색 결과를 원산지로 거르지는 않았어요)."
     tips = ["등급: 엑스트라버진은 국제올리브협회(IOC) 기준 산도 0.8% 이하인 가장 높은 등급이에요. 퓨어·포마스는 정제한 기름이 "

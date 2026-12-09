@@ -516,6 +516,22 @@ class ChatService:
             # 떡에 감싸는 과일: '딸기는 단 게 좋아'(용도 유지 + 선호) · '잼은 안 넣을 거야'(빼기)
             if wi := convo_ctx.wrap_intent(text, state.get("wrap_dish")):
                 return self._wrap_ctx_turn(sid, text, wi, state, revision, persist)
+        # 2026-12-09 요리 준비 목록 1단계 (claude/prep_plan_design_2026-12-09.md): 알리오 올리오만 — 표(dish_rules.yaml)에 있는 요리
+        if text and not answers:
+            from app.services.chat import prep_plan
+
+            plan = state.get("plan")
+            if plan and (state.get("pending") or {}).get("kind") == "plan_servings" and (n := prep_plan.servings(text)):
+                return self._plan_servings_turn(sid, n, state, revision, persist)
+            if dish := prep_plan.wants_to_make(text):
+                return self._plan_start_turn(sid, text, dish, state, revision, persist)
+            if state.get("mode") in ("shopping", "shopping_followup") and (use := prep_plan.use_question(text)) \
+                    and (seen_last := (state.get("seen") or [None])[-1]):
+                ing = prep_plan.item(plan, seen_last.get("query"))
+                ing_name = ing["ingredient"] if ing else next(
+                    (k for k in (prep_plan.rules().get("_uses") or {}) if k in (seen_last.get("query") or "")), None)
+                if ing_name and (ans := prep_plan.use_answer(ing_name, use)):
+                    return self._plan_use_turn(sid, text, use, ing_name, ans, seen_last, state, revision, persist)
         # 2026-12-08 GPT 검토(단감 → '샐러드할때 넣을 단감 추천해 주세요'): 같은 목록을 같은 순서로 다시 보여 줬다 —
         #   용도를 덧붙인 이어지는 질문은 용도 기준·앞 후보 표기·필요한 양으로 답하고, 앞 목록은 다시 붙이지 않는다
         if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe") \
@@ -2240,6 +2256,50 @@ class ChatService:
             log.warning("chat state not saved for variety turn")
         return self._response(sid, "shopping", blocks)
 
+    # ── 2026-12-09 요리 준비 목록 1단계 ─────────────────────────────────────────────
+    def _plan_start_turn(self, sid, text, dish, state, revision, persist):
+        from app.services.chat import prep_plan
+
+        turn = len(state.get("turns") or []) + 1
+        plan = prep_plan.new_plan(dish, turn)
+        md, chips = prep_plan.start_md(plan)
+        state = dict(state, plan=plan, mode="plan", pending={"kind": "plan_servings"})
+        state = _log_turn(state, text, "plan")
+        try:
+            self._commit(sid, state, revision, [], persist)
+        except Exception:  # noqa: BLE001
+            log.warning("chat state not saved for plan start")
+        return self._response(sid, "plan", [B.text(md), B.chips(chips)])
+
+    def _plan_servings_turn(self, sid, n, state, revision, persist):
+        plan = dict(state["plan"], basis=dict(state["plan"]["basis"], value=n, source="user"))
+        dish = plan["dish"]["name"]
+        first = next((i["ingredient"] for i in plan["items"] if i.get("prefer")), None)
+        md = (f"**{dish} {n}인분** 기준으로 준비할게요. 집에 있는 재료는 '마늘은 집에 있어'처럼 말씀해 주세요 — "
+              "재료 양을 계산할 때 쓸게요.")
+        state = dict(state, plan=plan, pending=None)
+        state = _log_turn(state, f"{n}인분", "plan")
+        try:
+            self._commit(sid, state, revision, [], persist)
+        except Exception:  # noqa: BLE001
+            log.warning("chat state not saved for plan servings")
+        chips = [f"{first} 추천해 줘"] if first else []
+        return self._response(sid, "plan", [B.text(md)] + ([B.chips(chips)] if chips else []))
+
+    def _plan_use_turn(self, sid, text, use, ing_name, ans, seen_last, state, revision, persist):
+        """'이건 샐러드에도 쓸 수 있어?' — 앞서 보여 준 상품의 다른 쓰임. 새로 찾지 않고 선택·조건은 그대로."""
+        plan = state.get("plan")
+        keep = f"{plan['dish']['name']}용 " if plan else ""
+        label = _label(seen_last.get("query") or ing_name)
+        md = (f"{ans} (일반 정보 — 앞서 보신 상품을 확인한 말은 아니에요.)\n\n"
+              f"앞서 보신 **{keep}{label}** 후보와 조건은 그대로예요 — {use}용으로 다시 찾지는 않았어요.")
+        state = _log_turn(state, text, "plan_use")
+        try:
+            self._commit(sid, state, revision, [], persist)
+        except Exception:  # noqa: BLE001
+            log.warning("chat state not saved for plan use")
+        return self._response(sid, "plan_use", [B.text(md), B.chips([f"{use}용 {ing_name} 추천해 줘"])])
+
     def _shopping_turn(self, sid, text, state, revision, persist, memo, lead_blocks: list | None = None,
                        changed: dict | None = None, guide: tuple | None = None, market: bool = False):
         # 2026-11-02 (3단계): 검색·선택은 공통 서비스(services/commerce/search.collect)가 하고, 여기서는 화면 블록·상태만 만든다.
@@ -2253,7 +2313,11 @@ class ChatService:
         #   요리·원산지를 버리고 일반 검색과 같은 답이었다 — 요리를 재료 조건(엑스트라버진)으로, 원산지는 표기로 짚는다
         from app.services.chat import olive_guide
 
-        oil = olive_guide.detect(text) if not changed else None
+        from app.services.chat import prep_plan
+
+        plan = state.get("plan")
+        plan_item = prep_plan.item(plan, text) if plan else None
+        oil = olive_guide.detect(text, dish=(plan["dish"]["name"] if plan_item else None)) if not changed else None
         _DIRECT_TERM.text = f"{oil['origin']} 올리브유" if oil and oil.get("origin") else None
         if oil:
             lead_blocks = list(lead_blocks or []) + [B.text(olive_guide.lead(oil))]
@@ -2266,6 +2330,14 @@ class ChatService:
                 + (" 상품명의 당도는 판매자 표기라, 실제로 더 단지는 확인하지 못해요."
                    if refined.get("sweet") else ""))]
             text = refined["text"]
+            if plan and (pi := prep_plan.item(plan, text)) is not None:
+                # 2026-12-09 준비 목록: 고객이 말한 제한은 필수(must) — 요리 목적은 유지한다고 밝힌다
+                asked = bool(olive_guide._GRADE.search(text))
+                lead_blocks.append(B.text(prep_plan.prefer_lead(plan, pi, asked_must=asked)))
+                if asked:
+                    plan = {**plan, "items": [dict(x, must=[{"kind": "grade", "value": "엑스트라버진", "source": "user"}])
+                                              if x["ingredient"] == pi["ingredient"] else x for x in plan["items"]]}
+                    state = dict(state, plan=plan)
         priority = self._priority(text, memo)
         meter = _CallMeter(self.shopping)       # 2026-11-22: 실제 쿠팡 호출 수 · 같은 차례 같은 말 한 번만
         got = collect(SearchRequest(text=(text or " ")[:500], priority=priority, session_id=sid, limit=MAX_PRODUCTS),
@@ -2487,6 +2559,13 @@ class ChatService:
         state, items = self._pizza_flour(sid, text, label, blocks, state, items)
         state = dict(state, mode="shopping", last_items=items, pending=pending, party=party_q,
                      api_calls=int(state.get("api_calls") or 0) + meter.calls)
+        if plan and (pi := prep_plan.item(plan, label)) is not None:
+            # 2026-12-09 준비 목록: 이 재료로 보여 준 목록을 당시 순서·가격·확인 시각과 함께 ('아까 두 번째' 복원용)
+            plan = {**plan, "items": [dict(x) for x in plan["items"]]}
+            pi = prep_plan.item(plan, label)
+            cards = {c["key"]: c for c in (picked["picks"] + picked["others"] if picked else []) + grade_unknown + more_list}
+            prep_plan.record_shown(plan, pi, len(state.get("turns") or []) + 1, items, cards)
+            state["plan"] = plan
         if picked:
             state["followup"] = followup_info
         state = _log_turn(state, text, "shopping", path=got.get("recommendation_path"), calls=meter.calls)

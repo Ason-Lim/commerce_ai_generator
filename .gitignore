@@ -13,6 +13,8 @@ data/*
 !data/keyword_links.csv
 # 2026-12-04 제철 추천 목록 (사람이 정리한 표 — 코드가 읽음)
 !data/season_picks.csv
+# 2026-12-09 요리 → 재료 구매 조건 표 (사람이 검토 — chat/prep_plan.py 가 읽음)
+!data/dish_rules.yaml
 
 # Python
 __pycache__/
