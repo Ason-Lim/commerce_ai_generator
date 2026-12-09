@@ -337,6 +337,9 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         if more_list:
             coupang_gaps.record(query, "partial", "·".join(dict.fromkeys(c["more_as"] for c in more_list)))
 
+    if more_list and _OLIVE_OIL.search(query or ""):
+        # 2026-12-09 실검색('스페인 올리브유'): 추가 후보에 '스페인산 해바라기씨유 선물세트'가 섞였다 — 올리브유 검색이면 올리브 상품만
+        more_list = [c for c in more_list if re.search(r"올리브|olive", c.get("title") or "", re.IGNORECASE)]
     partner_terms = terms or _content_tokens(label)
     partner_cards = [ChatService._partner_card(it, query) for it in
                      (partner_feed.offers(lambda t: partner_match(t, partner_terms), preview=allow_preview)
@@ -713,6 +716,10 @@ def grade_choose(query: str, cards: list[dict], budget, text: str) -> dict | Non
         if g not in by:
             continue
         part = explain.choose(by[g], budget=budget, ask=text)
+        for c in part["picks"]:                 # 2026-12-09 사용자 PDF: 칸 안에 하나뿐인데 '조건에 맞는 후보가 이 상품 하나'
+            for w in c.get("why") or []:
+                if isinstance(w, dict) and w.get("text") == "조건에 맞는 후보가 이 상품 하나예요":
+                    w["text"] = f"이 칸({'등급 표기 없음' if g == '표기 없음' else g + ' 표기'})의 후보가 이 상품 하나예요 — 다른 칸과는 견주지 않았어요"
         parts.append(part)
         picks += part["picks"]
         others += part["others"]

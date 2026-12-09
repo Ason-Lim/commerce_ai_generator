@@ -64,6 +64,10 @@ def detect(text: str, dish: str | None = None, kept_grade: bool = False) -> dict
 
     brand = brands_mod.find(t)                 # 2026-12-09: '퓨도토 올리브유' — 말한 브랜드는 검색어에 남긴다
     query = ("엑스트라버진 올리브유" if grade else "올리브유")
+    # 2026-12-09 사용자 PDF('스페인산 올리브유'): 원산지를 검색어에서 빼고 '올리브유'로 찾아 스페인산 상품(소르반 등)이 빠졌다 —
+    #   쿠팡 파트너스 사이트·검색 API 모두 '스페인 올리브유'에 스페인산 상품을 준다(12-09 확인). 원산지는 검색어에 남긴다.
+    if origin:
+        query = f"{origin} {query}"
     return {"dish": "·".join(dishes) or None, "dishes": dishes, "origin": origin, "common": common,
             "asked_grade": grade, "kept": kept_grade and not asked, "brand": brand["name"] if brand else None,
             "query": f"{brand['name']} {query}" if brand else query}
@@ -77,20 +81,26 @@ def lead(ctx: dict, tips: bool | str = True) -> str:
     dish, dishes, origin, asked = ctx.get("dish"), ctx.get("dishes") or [], ctx.get("origin"), ctx.get("asked_grade")
     if dish:
         what = f"{dish} 공용 올리브유" if len(dishes) > 1 else f"{dish}용 올리브유"
-    elif origin or ctx.get("common"):
+    elif ctx.get("common"):
         what = f"{origin or '현지'} 요리에 흔히 쓰는 올리브유"
+    elif origin:                # '스페인산 올리브유' — 원산지를 물었지 요리 쓰임을 물은 게 아니다 (12-09 사용자 PDF)
+        what = f"{origin}산 올리브유"
     else:
         what = "올리브유"
-    why = ("올리브유 맛이 그대로 드러나는 쓰임이라 엑스트라버진을 권해요" if dish else "흔히 쓰는 건 엑스트라버진이에요")
+    why = ("올리브유 맛이 그대로 드러나는 쓰임이라 엑스트라버진을 권해요" if dish else
+           "흔히 쓰는 건 엑스트라버진이에요" if ctx.get("common") else "")
     if ctx.get("kept"):
         head = f"**{what}**로 볼게요. 앞서 말씀하신 **엑스트라버진** 조건은 그대로 유지했어요."
     elif asked:
         head = f"**{what}** — 말씀하신 대로 **엑스트라버진**으로 제한해 찾았어요" + (f" ({dish}용이라는 목적은 그대로)." if dish else ".")
     else:
-        head = (f"**{what}**를 찾았어요. {why} — 권장일 뿐이라 다른 등급도 빼지 않고 **등급별 칸**으로 보여 드려요"
-                f"{_EVOO_FIRST}. 엑스트라버진만 보시려면 '엑스트라 버진으로'라고 말씀해 주세요.")
+        head = ((f"**{what}**를 찾았어요. {why} — 권장일 뿐이라 다른 등급도 빼지 않고 **등급별 칸**으로 보여 드려요"
+                 if why else f"**{what}**를 찾았어요. 등급이 섞여 있으면 **등급별 칸**으로 나눠 보여 드려요")
+                + f"{_EVOO_FIRST}. 엑스트라버진만 보시려면 '엑스트라 버진으로'라고 말씀해 주세요.")
     if origin:
-        head += f" '{origin}' 원산지는 상품명 표기로만 짚어 드려요 (검색 결과를 원산지로 거르지는 않았어요)."
+        obj = "을" if (ord(origin[-1]) - 0xAC00) % 28 else "를"     # 스페인을 · 이탈리아를
+        head += (f" '{origin}'{obj} 검색어에 넣어 찾았고, 원산지는 상품명 표기로 짚어 드려요 "
+                 "(상품명에 표기가 없는 상품도 빼지 않았어요 — 원산지는 판매처 상세·라벨에서 확인해 주세요).")
     if not tips:
         return head
     if tips == "dish":          # 일반 팁은 이미 보여 드렸고, 새로 말한 요리만의 팁 (모바일 — 같은 설명 반복 줄이기)

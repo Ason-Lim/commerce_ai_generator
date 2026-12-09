@@ -243,3 +243,34 @@ def test_mcp_warning_on_brand_miss():
     shop = ByQuery({"퓨도토 올리브유": [_cp("해표 압착 올리브유", 6900, 1)]})
     res = search.search_products(SearchRequest(text="퓨도토 올리브유"), shopping=shop)
     assert res.status == "empty" and "퓨도토 상품은 쿠팡 검색에서 찾지 못했어요" in res.warnings[0]
+
+
+# ── 원산지를 검색어에 남긴다 (2026-12-09 사용자 PDF '스페인산 올리브유' · 쿠팡 파트너스 사이트에 소르반 스페인산) ──────
+SPAIN = [_cp("[소르반] 스페인산 올리브오일 가열조리용 포마스 (PET) 튀김용, 1개, 1L", 13710, 1),
+         _cp("스페인산 피쿠알 포마스 올리브오일 올리브유", 9480, 2), _cp("해표 압착 올리브유", 7950, 3)]
+
+
+def test_spanish_origin_kept_in_query(sqlite_db):
+    shop = ByQuery({"스페인 올리브유": SPAIN})
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
+    r = svc.handle(None, message="스페인산 올리브유")
+    md = _md(r)
+    assert shop.calls[0] == "스페인 올리브유"
+    assert "**스페인산 올리브유**를 찾았어요" in md and "흔히" not in md.split("\n")[1]   # 원산지를 물음 — 요리 쓰임 아님
+    assert "'스페인'을 검색어에 넣어 찾았고" in md
+    assert "상품명에 '스페인' 원산지 표기가 있는 상품은 2개예요" in md
+    whys = [w["text"] for b in r["blocks"] if b["type"] == "product_list" for i in b["data"]["items"]
+            for w in i.get("why") or [] if isinstance(w, dict)]
+    assert "조건에 맞는 후보가 이 상품 하나예요" not in whys
+    assert any(w.startswith("이 칸(등급 표기 없음)의 후보가 이 상품 하나예요") for w in whys)
+    cta = [b for b in r["blocks"] if b["type"] == "compare_cta"]
+    assert cta and "등급이 다른 후보는 참고로만 나란히" in str(cta[0]["data"])
+
+
+def test_origin_query_falls_back_when_empty(sqlite_db):
+    shop = ByQuery({"올리브유": SPAIN[2:]})
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
+    md = _md(svc.handle(None, message="그리스산 올리브유"))
+    assert shop.calls[0] == "그리스 올리브유" and shop.calls[-1] == "올리브유"
+    assert "'그리스 올리브유'로는 쿠팡 검색에서 쓸 상품을 찾지 못해 '올리브유'로 다시 찾았어요" in md
+

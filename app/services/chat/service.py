@@ -1589,7 +1589,7 @@ class ChatService:
             from app.services.chat import product_compare
 
             blocks.append(product_compare.cta(query, len(picks) + len(others), None, extra=len(more or []),
-                                              cards=picks + others))
+                                              cards=picks + others, mixed_grades=bool(picked.get("grade_groups"))))
         blocks.append(B.notice(CHECK_AT_MALL))
         return blocks
 
@@ -2413,6 +2413,14 @@ class ChatService:
         got = collect(SearchRequest(text=(text or " ")[:500], priority=priority, session_id=sid, limit=MAX_PRODUCTS),
                       shopping=meter, keyword_extractor=self.keyword_extractor,
                       annotate_prices=False)      # 시세 참고 한 줄은 _result_blocks 가 붙인다 (기존 순서)
+        if oil and oil.get("origin") and got["error"] is None and not got["picked"] and not got.get("grade_unknown") \
+                and not got.get("brand_miss"):
+            # 2026-12-09: 원산지를 넣은 검색어('스페인 올리브유')로 쓸 상품이 없으면 원산지를 뺀 말로 한 번 더 — 그렇다고 밝힌다
+            plain = re.sub(rf"^{re.escape(oil['origin'])}\s+", "", text)
+            got = collect(SearchRequest(text=plain[:500], priority=priority, session_id=sid, limit=MAX_PRODUCTS),
+                          shopping=meter, keyword_extractor=self.keyword_extractor, annotate_prices=False)
+            lead_blocks = list(lead_blocks or []) + [B.notice(
+                f"'{text}'로는 쿠팡 검색에서 쓸 상품을 찾지 못해 '{plain}'로 다시 찾았어요 — 아래는 원산지를 거르지 않은 결과예요.")]
         grade_unknown = got.get("grade_unknown") or []
         query, terms, label, budget = got["query"], got["terms"], got["label"], got["budget"]
         picked, partner_list, connect = got["picked"], got["partner_list"], got["connect"]
