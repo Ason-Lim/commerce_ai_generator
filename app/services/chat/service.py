@@ -369,6 +369,8 @@ class ChatService:
         # 2026-12-09 5단계: '2번으로 할게' ([이 상품으로]) — 준비 목록에 고른 상품 표시 (주문·바구니 아님)
         if text and not answers and (pk := _plan_pick_target(text, state)):
             return self._plan_pick_turn(sid, text, pk, state, revision, persist)
+        if text and not answers and (ck := _plan_cancel_target(text, state)):
+            return self._plan_cancel_turn(sid, text, ck[0], state, revision, persist)
         # 2026-12-04 사용자(첨부안): 급상승 '더 보여줘'는 남은 항목 먼저(다 보여 줬으면 데이터랩 안내),
         # 계산·출처·추천 기준 질문은 확인된 기준을 짧게 답한다 (scope_intent)
         if text and not answers:
@@ -2458,7 +2460,7 @@ class ChatService:
         turn = len(state.get("turns") or []) + 1
         plan = prep_plan.new_plan(dish, turn)
         md, chips = prep_plan.start_md(plan)
-        card_block = B.prep_card(prep_plan.card_data(plan))
+        card_block = B.prep_card(prep_plan.card_data(plan, sid))
         state = dict(state, plan=plan, mode="plan", pending={"kind": "plan_servings"})
         state = _log_turn(state, text, "plan")
         try:
@@ -2486,7 +2488,7 @@ class ChatService:
         except Exception:  # noqa: BLE001
             log.warning("chat state not saved for plan servings")
         chips = [f"{first} 추천해 줘"] if first and not extra else []
-        return self._response(sid, "plan", [B.text(md), B.prep_card(prep_plan.card_data(plan))] + extra
+        return self._response(sid, "plan", [B.text(md), B.prep_card(prep_plan.card_data(plan, sid))] + extra
                               + ([B.chips(chips)] if chips else []))
 
     def _plan_pick_turn(self, sid, text, target, state, revision, persist):
@@ -2500,15 +2502,44 @@ class ChatService:
         plan, row = got
         warn = {"불일치": " — 다만 말씀하신 조건과 상품명 표기가 달라요. 판매처에서 꼭 확인해 주세요.",
                 "미확인": " — 말씀하신 조건은 상품명으로 확인되지 않아 판매처에서 확인해 주세요."}.get(row.get("check") or "", "")
-        md = (f"**{ing}**은(는) **{n}번 {row.get('title') or ''}**(으)로 준비 목록에 표시했어요{warn}\n\n"
-              "준비 목록 표시일 뿐 주문이 아니에요 — 구매는 판매처에서 하시고, 장보기 목록(바구니)에는 따로 담기지 않아요.")
+        before = ((prep_plan.item(state["plan"], ing) or {}).get("chosen") or {})
+        changed = before.get("key") and before.get("key") != row.get("key")
+        head = (f"**{ing}**은(는) {before.get('no')}번에서 **{n}번 {row.get('title') or ''}**(으)로 바꿨어요" if changed else
+                f"**{ing}**은(는) **{n}번 {row.get('title') or ''}**(으)로 준비 목록에 표시했어요")
+        md = (f"{head}{warn}\n\n"
+              "준비 목록 표시일 뿐 주문이 아니에요 — 장보기 목록(바구니)에 넣으려면 준비 카드 아래 "
+              "**[선택한 상품 담기]**를 눌러 주세요. 구매는 판매처에서 해요.")
         nxt = next((x["ingredient"] for x in plan["items"] if x["role"] == "main" and x.get("status") == "to_buy"), None)
-        blocks = [B.text(md), B.prep_card(prep_plan.card_data(plan))]
+        blocks = [B.text(md), B.prep_card(prep_plan.card_data(plan, sid))]
         if nxt:
             blocks.append(B.chips([f"{nxt} 추천해 줘"]))
         state = _log_turn(dict(state, plan=plan, pending=None), text, "plan_pick")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "plan_pick", blocks)
+
+    def _plan_cancel_turn(self, sid, text, ing, state, revision, persist):
+        """'올리브유 선택 취소' — 고른 상품 표시만 지운다 (바구니에 이미 담은 것은 그대로)."""
+        from app.services.chat import prep_plan
+
+        plan = state["plan"]
+        if ing is None:
+            chosen = [x["ingredient"] for x in plan["items"] if x.get("chosen")]
+            if not chosen:
+                return self._response(sid, "plan_cancel", [B.text("준비 목록에서 고른 상품이 아직 없어요."),
+                                                           B.prep_card(prep_plan.card_data(plan, sid))])
+            return self._response(sid, "plan_cancel", [
+                B.text("어느 재료의 선택을 취소할까요?"), B.chips([f"{c} 선택 취소" for c in chosen])])
+        got = prep_plan.unchoose(plan, ing)
+        if got is None:
+            return self._response(sid, "plan_cancel", [B.text(f"**{ing}**은(는) 고른 상품이 없어요."),
+                                                       B.prep_card(prep_plan.card_data(plan, sid))])
+        plan, was = got
+        md = (f"**{ing}** 선택({was.get('no')}번 {was.get('title') or ''})을 취소했어요 — 다시 '살 것'으로 돌려 두었어요."
+              "\n\n이미 장보기 목록(바구니)에 담은 상품은 그대로예요. 빼려면 장보기 목록에서 빼 주세요.")
+        state = _log_turn(dict(state, plan=plan, pending=None), text, "plan_cancel")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "plan_cancel", [B.text(md), B.prep_card(prep_plan.card_data(plan, sid)),
+                                                   B.chips([f"{ing} 추천해 줘"])])
 
     def _plan_use_turn(self, sid, text, use, ing_name, ans, seen_last, state, revision, persist):
         """'이건 샐러드에도 쓸 수 있어?' — 앞서 보여 준 상품의 다른 쓰임. 새로 찾지 않고 선택·조건은 그대로."""
@@ -2872,11 +2903,10 @@ class ChatService:
             cards = {c["key"]: c for c in (picked["picks"] + picked["others"] if picked else []) + grade_unknown + more_list}
             prep_plan.record_shown(plan, pi, len(state.get("turns") or []) + 1, items, cards)
             state["plan"] = plan
-            if not plan.get("mirror") and (pr := prep_plan.pick_rows(pi)):
-                # 2026-12-09 5단계: 조건 판정(충족·확인 필요·불일치)과 [이 상품으로] — 직구·검색 링크 앞
-                at = next((i for i, b in enumerate(blocks) if b.get("type") in ("direct_buy", "search_links", "chips")),
-                          len(blocks))
-                blocks.insert(at, B.prep_pick(pi["ingredient"], pr, note="준비 목록에 표시만 해요 — 주문·결제는 판매처에서"))
+            if not plan.get("mirror"):
+                # 2026-12-09 사용자: [이 상품으로]는 상품 카드 안에 (조건 판정 배지와 함께), 재료당 1개만 먼저 보이고
+                #   나머지는 [다른 후보 N개 보기] — 준비 목록 표시일 뿐 주문·바구니 아님
+                blocks = _plan_pick_cards(blocks, pi)
             if not plan.get("mirror") and (nmd := prep_plan.need_md(plan, pi, pi["shown"][-1]["rows"])):
                 # 2026-12-09 4단계: 인분을 알면 필요량 → 보여 준 상품의 포장 수·남는 양 (단위가 같을 때만)
                 at = next((i for i, b in enumerate(blocks) if b.get("type") in ("direct_buy", "search_links", "chips")),
@@ -4125,6 +4155,52 @@ def _plan_pick_target(text: str, state: dict) -> tuple[str, int] | None:
     if not (it and it.get("shown")):
         return None
     return it["ingredient"], n
+
+
+def _plan_cancel_target(text: str, state: dict) -> tuple[str | None] | None:
+    """('올리브유',) · (None,) 고를 재료 모름 — 손님이 시작한 준비 목록이 있을 때 '선택 취소'."""
+    from app.services.chat import prep_plan
+
+    plan = state.get("plan")
+    got = prep_plan.cancel_intent(text)
+    if not (plan and not plan.get("mirror") and got):
+        return None
+    (ing,) = got
+    if ing:
+        it = prep_plan.item(plan, ing)
+        return (it["ingredient"],) if it else None     # 표에 없는 재료 이름이면 다른 길로
+    chosen = [x for x in plan["items"] if x.get("chosen")]
+    if len(chosen) == 1:
+        return (chosen[0]["ingredient"],)
+    seen_last = (state.get("seen") or [None])[-1]
+    it = prep_plan.item(plan, (seen_last or {}).get("query"))
+    return ((it["ingredient"],) if it and it.get("chosen") else (None,))
+
+
+def _plan_pick_cards(blocks: list, pi: dict) -> list:
+    """2026-12-09 준비 목록 재료의 상품 카드 — 카드 안 [이 상품으로]/[선택됨 ✓] · 재료당 1개 먼저(나머지는 접기)."""
+    from app.services.chat import prep_plan
+
+    marks = prep_plan.plan_pick_marks(pi)
+    if not marks:
+        return blocks
+    lead = prep_plan.lead_key(pi)
+    out, first = [], True
+    for b in blocks:
+        if b.get("type") == "product_list":
+            items = (b.get("data") or {}).get("items") or []
+            if any(it.get("key") in marks for it in items):
+                data = dict(b["data"], items=[dict(it, plan_pick=marks[it["key"]]) if it.get("key") in marks else it
+                                              for it in items])
+                if first and not data.get("collapsed"):
+                    data["plan_lead"] = lead if any(it.get("key") == lead for it in items) else items[0].get("key")
+                    data["plan_note"] = "[이 상품으로]는 준비 목록 표시예요 — 주문·결제는 판매처에서 해요."
+                    first = False
+                elif not first:
+                    data["collapsed"] = True
+                b = dict(b, data=data)
+        out.append(b)
+    return out
 
 
 def _kept_purpose(state: dict, label: str | None) -> str | None:

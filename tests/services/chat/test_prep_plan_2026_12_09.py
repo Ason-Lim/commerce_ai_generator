@@ -201,11 +201,18 @@ def test_prep_card_and_pick_flow(sqlite_db):
     assert card["basis"] == "2인분" and next(i for i in card["items"] if i["name"] == "올리브유")["need"] == "약 90mL (약 6큰술)"
     svc.handle(sid, message="올리브유 추천해 줘")
     r = svc.handle(sid, message="엑스트라 버진으로")
-    pick = _blocks(r, "prep_pick")[0]
-    assert pick["ingredient"] == "올리브유" and pick["rows"][0]["check"] == "조건 충족"
-    assert pick["rows"][0]["send"] == "1번으로 할게 (올리브유)" and "주문" in pick["note"]
+    assert not _blocks(r, "prep_pick")                       # 따로 칸 대신 상품 카드 안 버튼
+    lists = _blocks(r, "product_list")
+    cards = [c for d in lists for c in d["items"] if c.get("plan_pick")]
+    assert cards and all(c["plan_pick"]["no"] == c["no"] for c in cards)     # 카드 번호 = 보내는 번호
+    first = cards[0]["plan_pick"]
+    assert first["ingredient"] == "올리브유" and first["check"] == "조건 충족" and not first["selected"]
+    assert first["send"] == "1번으로 할게 (올리브유)" and first["cancel"] == "올리브유 선택 취소"
+    lead_list = next(d for d in lists if d.get("plan_lead"))
+    assert lead_list["plan_lead"] == cards[0]["key"] and "주문" in lead_list["plan_note"]
+    assert all(d.get("collapsed") for d in lists if d is not lead_list and any(c.get("plan_pick") for c in d["items"]))
     n_calls = len(shop.calls)
-    r = svc.handle(sid, message=pick["rows"][1]["send"])
+    r = svc.handle(sid, message=cards[1]["plan_pick"]["send"])
     assert r["stage"] == "plan_pick" and len(shop.calls) == n_calls             # 다시 찾지 않음
     md = _md(r)
     assert "**올리브유**은(는) **2번" in md and "주문이 아니에요" in md and "바구니" in md
@@ -214,6 +221,37 @@ def test_prep_card_and_pick_flow(sqlite_db):
     state, _rev, _ok = svc._load(sid)
     chosen = prep_plan.item(state["plan"], "올리브유")["chosen"]
     assert chosen["no"] == 2 and chosen["check"] == "충족" and chosen["key"]
+    assert oil["chosen_key"] == chosen["key"] and oil["chosen_card"]["go"] == f"/go/{sid}/k/{chosen['key']}"
+    # 바꾸기 — '첫 번째 상품으로 바꿔줘' (다시 찾지 않음)
+    r = svc.handle(sid, message="첫 번째 상품으로 바꿔줘")
+    assert r["stage"] == "plan_pick" and len(shop.calls) == n_calls and "2번에서 **1번" in _md(r)
+    oil = next(i for i in _blocks(r, "prep_card")[0]["items"] if i["name"] == "올리브유")
+    assert oil["chosen"].startswith("1번")
+    # 취소 — 대화로
+    r = svc.handle(sid, message="올리브유 선택 취소")
+    assert r["stage"] == "plan_cancel" and "취소했어요" in _md(r) and "바구니" in _md(r)
+    oil = next(i for i in _blocks(r, "prep_card")[0]["items"] if i["name"] == "올리브유")
+    assert oil["status"] == "살 것" and oil["chosen"] is None and oil["chosen_key"] is None
+    r = svc.handle(sid, message="선택 취소")
+    assert r["stage"] == "plan_cancel" and "고른 상품이 아직 없어요" in _md(r)
+
+
+def test_pick_and_cancel_intents():
+    assert prep_plan.pick_intent("두 번째 상품으로 바꿔줘") == (2, None)
+    assert prep_plan.pick_intent("2번으로 바꿔줘") == (2, None)
+    assert prep_plan.pick_intent("3번 걸로 바꿀게") == (3, None)
+    assert prep_plan.pick_intent("첫 번째 걸로 할게 (마늘)") == (1, "마늘")
+    assert prep_plan.pick_intent("2번째 거 살래") is None
+    assert prep_plan.cancel_intent("올리브유 선택 취소") == ("올리브유",)
+    assert prep_plan.cancel_intent("선택 취소") == (None,)
+    assert prep_plan.cancel_intent("올리브유는 고른 거 취소해줘") == ("올리브유",)
+    assert prep_plan.cancel_intent("주문 취소하고 싶어") is None
+
+
+def test_cancel_without_plan_is_not_captured():
+    from app.services.chat.service import _plan_cancel_target
+
+    assert _plan_cancel_target("선택 취소", {"seen": [{"query": "올리브유"}]}) is None
 
 
 def test_pick_unknown_number(sqlite_db):

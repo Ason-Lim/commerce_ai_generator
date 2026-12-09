@@ -157,6 +157,8 @@ export interface ApiCard {
   saved?: boolean;
   query?: string | null;
   seen_at?: string | null;
+  /** 2026-12-09 요리 준비 목록 재료 카드 — 카드 안 [이 상품으로]/[선택됨 ✓] (준비 목록 표시, 주문·바구니 아님) */
+  plan_pick?: PlanPick | null;
   saved_at?: string | null;
 }
 
@@ -175,7 +177,9 @@ export interface ComparisonPairBlock { type: "comparison_pair"; data: { pairs: C
 export interface ProductListBlock {
   type: "product_list";
   /** title/note: 목록 머리말 · collapsed: 처음에는 접어 둠 (예: '다른 후보 6개') */
-  data: { items: ApiCard[]; compare?: boolean; title?: string; note?: string; collapsed?: boolean; /** 2026-12-08: 칸 번호 범위 (⑤ · ⑥~⑧) */ range?: string };
+  data: { items: ApiCard[]; compare?: boolean; title?: string; note?: string; collapsed?: boolean; /** 2026-12-08: 칸 번호 범위 (⑤ · ⑥~⑧) */ range?: string;
+    /** 2026-12-09 준비 목록 재료: 먼저 보일 상품 1개(key) — 나머지는 [다른 후보 N개 보기] */
+    plan_lead?: string | null; plan_note?: string | null };
 }
 
 export interface ShippingEstimate {
@@ -409,7 +413,12 @@ export type Block =
 
 /** 2026-12-09 요리 준비 목록 5단계: 준비 카드 — 요리·기준량·재료 줄 (읽기 전용, 바꾸려면 말로) */
 export interface PrepCardItem { name: string; role?: string | null; status: string; must: string[]; prefer: string[];
-  need?: string | null; chosen?: string | null }
+  need?: string | null; chosen?: string | null;
+  /** [선택한 상품 담기] — 고른 상품 key·바구니에 넣을 카드 */
+  chosen_key?: string | null; chosen_card?: ApiCard | null }
+/** 상품 카드 안 [이 상품으로] — send/cancel 은 대화로 보내는 말 */
+export interface PlanPick { ingredient: string; no: number; send: string; cancel: string; check?: string | null;
+  reason?: string | null; selected?: boolean }
 export interface PrepCardBlock { type: "prep_card"; data: { dish: string; basis?: string | null; items: PrepCardItem[]; hint?: string } }
 /** 5단계: 보여 준 상품의 조건 판정과 [이 상품으로] — 준비 목록 표시일 뿐 주문 아님 */
 export interface PrepPickRow { no: number; title: string; check?: string | null; reason?: string | null; send: string }
@@ -536,6 +545,7 @@ export interface Candidate {
   sellerClaims?: string[];
   saved?: boolean;
   seenAt?: string | null;
+  planPick?: PlanPick | null;
 }
 
 /** ④ 상품 판단 — 판매자 표기와 리뷰 근거를 분리 */

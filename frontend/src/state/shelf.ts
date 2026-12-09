@@ -5,7 +5,7 @@
  * - 대화 세션 목록: 최근 검색을 여러 대화에서 모으고 '기록 지우기' 때 서버 기록을 지우려고, 이 브라우저가 쓴 세션 값만 기억한다.
  */
 import { useEffect, useState } from "react";
-import type { Block } from "../types/blocks";
+import type { ApiCard, Block } from "../types/blocks";
 
 export interface BasketEntry {
   ingredient: string;
@@ -67,6 +67,37 @@ function useStored<T>(key: string, fallback: T): [T, (v: T | ((p: T) => T)) => v
 }
 
 export const useBasket = () => useStored<BasketEntry[]>(KEYS.basket, []);
+
+/** 장보기 목록에 이미 있는 상품 key (상품 카드 key 기준). */
+export function basketKeys(basket: BasketEntry[]): Set<string> {
+  const out = new Set<string>();
+  for (const e of basket)
+    for (const b of e.blocks)
+      if (b.type === "product_list") for (const c of b.data.items) if (c.key) out.add(c.key);
+  return out;
+}
+
+/**
+ * 2026-12-09 [선택한 상품 담기] — 기존 장보기 목록에 **덧붙이기만** 한다.
+ * 덮어쓰지 않고, 이미 있는 상품은 수량을 늘리지 않고 건너뛴다(already).
+ * 같은 재료 칸이 있으면 그 칸에 상품 줄을 더하고, 없으면 새 칸을 만든다.
+ */
+export function appendChosen(prev: BasketEntry[], picks: { ingredient: string; card: ApiCard }[], sessionId?: string | null):
+  { next: BasketEntry[]; added: string[]; already: string[] } {
+  const have = basketKeys(prev);
+  const next = prev.map((e) => ({ ...e, blocks: [...e.blocks] }));
+  const added: string[] = [], already: string[] = [];
+  for (const { ingredient, card } of picks) {
+    if (have.has(card.key ?? "")) { already.push(ingredient); continue; }
+    const block: Block = { type: "product_list", data: { items: [card] } };
+    const at = next.findIndex((e) => e.ingredient === ingredient);
+    if (at >= 0) next[at].blocks.push(block);
+    else next.push({ ingredient, mode: "absent", blocks: [block], sessionId: sessionId ?? null, at: new Date().toISOString() });
+    have.add(card.key ?? "");
+    added.push(ingredient);
+  }
+  return { next, added, already };
+}
 export const usePrefs = () => useStored<Prefs>(KEYS.prefs, DEFAULT_PREFS);
 
 /** 이 브라우저가 쓴 대화 세션 (최근 5개). */

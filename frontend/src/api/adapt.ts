@@ -100,6 +100,7 @@ export function cardToCandidate(c: ApiCard): Candidate {
     sellerClaims: c.seller_claims ?? [],
     saved: c.saved,
     seenAt: seenLabel(c.seen_at),
+    planPick: c.plan_pick ?? null,
     detail: c.detail ?? {
       sellerFacts: [
         ...(c.spec ? [{ label: "규격", value: c.spec, source: { label: c.source ?? "판매처", url: srcUrl } }] : []),

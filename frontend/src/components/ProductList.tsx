@@ -5,6 +5,7 @@ import { goHref, logDirectClick } from "../api/client";
 import { cx } from "../lib/format";
 import { useSaved } from "../state/saved";
 import { prefHits, usePrefs } from "../state/shelf";
+import { setPlanPick, usePlanPick } from "../state/planSelection";
 import { useChatActions } from "./ChatActions";
 import { MallCheckNote, SourceMeta, Thumb, TotalPrice, UnverifiedTags, VarietyMixTag, WeightNoteTag } from "./ui";
 
@@ -232,6 +233,7 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
         {!sponsored && <PageItems items={c.pageItems} affiliate={c.affiliate} />}
         <MallCheckNote c={c} />
         <SourceMeta c={c} />
+        {!sponsored && c.planPick && <PlanPickRow c={c} />}
         {href && (
           <a href={href} target="_blank" rel={c.affiliate || sponsored ? "sponsored noopener" : "noopener"}
             onClick={() => logDirectClick({ direct: c.direct, url: c.url, rank: c.rank }, sessionId)}
@@ -241,6 +243,37 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
         )}
       </div>
     </article>
+  );
+}
+
+const CHECK_TONE: Record<string, string> = {
+  "조건 충족": "bg-emerald-50 text-emerald-800", "확인 필요": "bg-amber-50 text-amber-800", "조건과 다름": "bg-rose-50 text-rose-700",
+};
+
+/** 2026-12-09 요리 준비 목록 재료 카드 — [이 상품으로] → [선택됨 ✓] (준비 목록 표시일 뿐, 바구니·주문 아님) */
+function PlanPickRow({ c }: { c: Candidate }) {
+  const { send, busy } = useChatActions();
+  const p = c.planPick!;
+  const cardKey = c.key.replace(/^k:/, "");
+  const known = usePlanPick(p.ingredient);
+  const selected = known === undefined ? !!p.selected : known === cardKey;
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-chip/60 px-2.5 py-2">
+      {p.check && <span title={p.reason ? `상품명 기준 · ${p.reason}` : "상품명 기준 판정"}
+        className={cx("rounded-md px-1.5 py-px text-[11.5px]", CHECK_TONE[p.check] ?? "bg-chip text-ink2")}>{p.check}</span>}
+      {selected ? (
+        <>
+          <span className="inline-flex items-center rounded-full bg-emerald-700 px-3 py-1 text-[12.5px] font-semibold text-white"
+            aria-label={`${p.ingredient} 준비 목록에 선택됨`}>선택됨 ✓</span>
+          <button type="button" disabled={busy} className="text-[12px] text-ink3 underline underline-offset-2 disabled:opacity-50"
+            onClick={() => { setPlanPick(p.ingredient, null); send({ message: p.cancel }, p.cancel); }}>선택 취소</button>
+        </>
+      ) : (
+        <button type="button" disabled={busy} className="chip-btn px-3 py-1 text-[12.5px] disabled:opacity-50"
+          onClick={() => { setPlanPick(p.ingredient, cardKey); send({ message: p.send }, p.send); }}>이 상품으로</button>
+      )}
+      <span className="text-[11px] text-ink3">{p.ingredient} 준비 목록 표시 · 바구니는 준비 카드에서 담아요</span>
+    </div>
   );
 }
 
@@ -257,8 +290,25 @@ export function ProductList({ block }: { block: ProductListBlock }) {
       <a href="/#/me" className="underline underline-offset-2">설정에서 다시 보이게 하기</a></p>
   ) : null;
   const reference = items.every((c) => c.rankable === false);
-  const { title, note, collapsed, range } = block.data;
+  const { title, note, collapsed, range, plan_lead: lead, plan_note: planNote } = block.data;
   const cards = items.map((it) => <ProductCard key={`${it.key ?? it.rank}-${it.title}`} c={cardToCandidate(it)} prefHit={hits.get(it)} />);
+  // 2026-12-09 준비 목록 재료: 추천 가능한 1개만 먼저, 나머지는 [다른 후보 N개 보기]
+  const leadAt = lead ? items.findIndex((it) => it.key === lead) : -1;
+  if (leadAt >= 0 && !collapsed && items.length > 1) {
+    const rest = cards.filter((_, i) => i !== leadAt);
+    return (
+      <section className="my-3 flex flex-col gap-3">
+        {title && <h3 className="text-[15px] font-bold">{title}{range && <span className="ml-1 font-normal text-ink3">{range}</span>}</h3>}
+        {note && <p className="-mt-2 text-xs text-ink3">{note}</p>}
+        {cards[leadAt]}
+        {planNote && <p className="-mt-1 text-[11.5px] text-ink3">{planNote}</p>}
+        <details className="rounded-2xl border border-line bg-surface/60 px-4 py-2">
+          <summary className="cursor-pointer select-none py-1.5 text-sm font-semibold text-ink2">다른 후보 {rest.length}개 보기</summary>
+          <div className="mb-2 mt-2 flex flex-col gap-3">{rest}</div>
+        </details>
+      </section>
+    );
+  }
   if (collapsed) {
     return (
       <details className="my-3 rounded-2xl border border-line bg-surface/60 px-4 py-2">
