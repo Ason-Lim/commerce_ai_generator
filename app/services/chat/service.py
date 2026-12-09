@@ -177,6 +177,7 @@ def close_context(state: dict) -> dict:
 
 
 _QA_MISSING = threading.local()   # 2026-11-16: 이 요청 스레드에서 '근거 트렌드 글 없음'이었던 질문
+_DIRECT_TERM = threading.local()  # 2026-12-09: 이 차례 해외 직구 칸 검색 꾸밈말 ('이탈리아 올리브유' — 쿠팡 검색어와 따로)
 
 
 
@@ -269,6 +270,7 @@ class ChatService:
             at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
             response = dict(response, blocks=blocks[:at] + [B.notice(trend_qa.NO_POST)] + blocks[at:])
         _QA_MISSING.text = None
+        _DIRECT_TERM.text = None
         # 2026-11-16: 실수 신호 모으기 — 약한 일치·0건·다시 찾기·남은 검토 의견 (대화 결과는 바꾸지 않는다)
         from app.services.chat import miss_signals
 
@@ -2247,8 +2249,17 @@ class ChatService:
         from app.domain.commerce.requests import SearchRequest
         from app.services.commerce.search import collect
 
+        # 2026-12-09 (사용자 PDF '알리오 올리오에 사용하는 엑스트라 버진 올리브유' · '이탈리아에서 흔히 사용하는 올리브유'):
+        #   요리·원산지를 버리고 일반 검색과 같은 답이었다 — 요리를 재료 조건(엑스트라버진)으로, 원산지는 표기로 짚는다
+        from app.services.chat import olive_guide
+
+        oil = olive_guide.detect(text) if not changed else None
+        _DIRECT_TERM.text = f"{oil['origin']} 올리브유" if oil and oil.get("origin") else None
+        if oil:
+            lead_blocks = list(lead_blocks or []) + [B.text(olive_guide.lead(oil))]
+            text = oil["query"]
         # 2026-11-21: '올리브유' 다음 '엑스트라 버전' — 꾸밈말만 말하면 앞서 찾은 상품에 이어 붙여 찾는다
-        refined = refine_followup(text, state)
+        refined = refine_followup(text, state) if not oil else None
         if refined:
             lead_blocks = list(lead_blocks or []) + [B.text(
                 f"앞서 찾은 '{refined['previous']}'에 이어서 **{refined['text']}** 로 찾아봤어요."
@@ -2266,6 +2277,8 @@ class ChatService:
         frozen_list = got.get("frozen_list") or []
         more_list = got.get("more_list") or []
         blocks: list = list(lead_blocks or [])
+        if oil and (o_line := olive_guide.mark_origin(oil, (picked["picks"] + picked["others"] if picked else []) + grade_unknown)):
+            blocks.append(B.notice(o_line))
         party_q = None
         if got["error"] is not None:
             blocks.append(B.notice(f"'{query}' 상품을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", "warn"))
@@ -2415,7 +2428,7 @@ class ChatService:
             blocks.append(B.text(
                 "이번에 받은 쿠팡 검색 결과에서는 상품명으로 **엑스트라버진** 등급을 확인할 수 있는 국내 후보를 얻지 못했어요. "
                 "아래 국내 상품은 상품명에 등급 표기가 없어 추천 후보로 견주지 않았어요."
-                + (" 그 아래 **해외 직구** 칸은 'extra virgin olive oil'로 찾은 해외 상점 상품이에요 — 상품명의 'Extra Virgin'은 "
+                + (f" 그 아래 **해외 직구** 칸은 '{_direct_query(dbk)}'로 찾은 해외 상점 상품이에요 — 상품명의 'Extra Virgin'은 "
                    "판매자 표기이고, 한국 배송 여부·배송비·총액은 판매처 결제 화면에서 확인해 주세요." if overseas else "")))
             blocks.append(self._grade_unknown_block(sid, grade_unknown))
             state = saved_mod.push_seen(state, label, grade_unknown)
@@ -3679,6 +3692,14 @@ def _fresh_produce(label: str) -> bool:
     return any(w in produce for w in words)
 
 
+def _direct_query(blk: dict) -> str:
+    """직구 칸이 실제로 쓰는 영어 검색어 ('italian extra virgin olive oil')."""
+    from app.services.direct_buy import items as direct_items
+
+    it = direct_items.by_key(blk["data"].get("key"))
+    return direct_items.query_for(it, blk["data"].get("term")) if it else (blk["data"].get("label") or "")
+
+
 def direct_buy_block(label: str | None, text: str | None, picks: list[dict] | None = None,
                      sid: str | None = None) -> dict | None:
     """해외 직구 칸 (2026-11-27 사용자 요청: 식품을 검색하면 Shopify 에도 있으면 함께). 품목표(direct_buy/items.py)에 맞을 때만.
@@ -3697,7 +3718,8 @@ def direct_buy_block(label: str | None, text: str | None, picks: list[dict] | No
     ref = savings.domestic_ref(picks) if it.status != "blocked" else None
     rows = savings.domestic_rows([dict(c, go=f"/go/{sid}/k/{c.get('key')}") if sid and c.get("key") else c
                                   for c in picks or []]) if it.status != "blocked" else None
-    return B.direct_buy(it.key, it.label, it.status, it.note or None, ref, rows, (label or "").strip()[:40] or None)
+    term = getattr(_DIRECT_TERM, "text", None) or (label or "").strip()[:40] or None
+    return B.direct_buy(it.key, it.label, it.status, it.note or None, ref, rows, term)
 
 
 def naver_search_links(label: str, text: str, picks: list[dict] | None = None) -> list[tuple[str, str]]:
