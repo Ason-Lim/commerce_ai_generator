@@ -188,14 +188,14 @@ export function DirectBuyInline({ block }: { block: DirectBuyBlock }) {
 }
 
 function DirectBuyList({ block }: { block: DirectBuyBlock }) {
-  const { key, label, status, note, domestic, compare, term } = block.data;
+  const { key, label, status, note, domestic, compare, term, brand } = block.data;
   const [data, setData] = useState<DirectItem | null>(null);
   const [state, setState] = useState<"loading" | "done" | "error">(status === "blocked" ? "done" : "loading");
   const [openUrl, setOpenUrl] = useState<string | null>(null);   // 직구 도우미 — 목록·비교 표 링크가 함께 씀
   useEffect(() => {
     if (status === "blocked") return;
     const ctl = new AbortController();
-    fetchDirectItem(key, ctl.signal, domestic, term).then((d) => { setData(d); setState(d ? "done" : "error"); })
+    fetchDirectItem(key, ctl.signal, domestic, term, brand?.name).then((d) => { setData(d); setState(d ? "done" : "error"); })
       .catch(() => { if (!ctl.signal.aborted) setState("error"); });
     return () => ctl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 블록 값은 한 번 정해지면 바뀌지 않음
@@ -207,14 +207,19 @@ function DirectBuyList({ block }: { block: DirectBuyBlock }) {
       </p>
     ) : null;
   }
-  if (state === "loading") return <p className="my-3 text-[12.5px] text-ink3">해외 상점에서도 {label}을(를) 찾는 중…</p>;
+  if (state === "loading") return <p className="my-3 text-[12.5px] text-ink3">해외 상점에서도 {brand ? `${brand.name} ` : ""}{label}을(를) 찾는 중…</p>;
+  if (brand && data && data.enabled && data.ok && !data.products.length) {
+    // 2026-12-09 사용자: 브랜드 상품이 해외 상점에도 없으면 다른 브랜드로 채우지 않고 없다고 한 줄
+    return <p className="my-3 flex gap-1.5 text-[12.5px] text-ink3"><Globe2 size={14} className="mt-0.5 shrink-0" aria-hidden />
+      해외 직구 상점(Shopify)에서도 {brand.name} 상품은 찾지 못했어요.</p>;
+  }
   if (!data || !data.enabled || !data.ok || !data.products.length) return null;
   return (
     <section className="my-4 rounded-2xl border border-line bg-surface/70 px-4 py-3" aria-label={`해외 직구 ${label}`}>
       <header className="flex flex-wrap items-center gap-2">
         <Globe2 size={15} className="text-accent" aria-hidden />
         {/* 2026-12-09 GPT 검토: '살 수 있어요'는 확인 전 단정 — 카탈로그의 '한국 배송 가능' 표시까지만 말한다 */}
-        <h3 className="text-[13.5px] font-semibold text-ink2">해외 직구 · 한국 배송 표시 상점 · {label}</h3>
+        <h3 className="text-[13.5px] font-semibold text-ink2">해외 직구 · 한국 배송 표시 상점 · {brand ? `${brand.name} ${label}` : label}</h3>
         <span className="rounded-md bg-chip px-1.5 py-px text-[11px] text-ink3">해외 판매처 · 추천 후보 아님</span>
       </header>
       <p className="mt-1 text-[11.5px] leading-4 text-ink3">{data.notice}</p>

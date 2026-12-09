@@ -60,9 +60,13 @@ def detect(text: str, dish: str | None = None, kept_grade: bool = False) -> dict
     if not (dishes or origin or common or (kept_grade and _OIL.search(t) and not asked)):
         return None
     grade = asked or kept_grade
+    from app.services.commerce import brands as brands_mod
+
+    brand = brands_mod.find(t)                 # 2026-12-09: '퓨도토 올리브유' — 말한 브랜드는 검색어에 남긴다
+    query = ("엑스트라버진 올리브유" if grade else "올리브유")
     return {"dish": "·".join(dishes) or None, "dishes": dishes, "origin": origin, "common": common,
-            "asked_grade": grade, "kept": kept_grade and not asked,
-            "query": "엑스트라버진 올리브유" if grade else "올리브유"}
+            "asked_grade": grade, "kept": kept_grade and not asked, "brand": brand["name"] if brand else None,
+            "query": f"{brand['name']} {query}" if brand else query}
 
 
 _EVOO_FIRST = "(엑스트라버진 칸이 먼저)"

@@ -34,7 +34,9 @@ export interface DirectBuyBlock { type: "direct_buy"; data: { key: string; label
   /** 손님 검색어 ('버터 쿠키') — 꾸밈말을 해외 검색어에 반영 */
   term?: string;
   /** 2026-12-09 GPT 검토(모바일): 같은 대화에서 이미 보여 준 직구 목록 — 접어 두고 누를 때만 조회 */
-  collapsed?: boolean } }
+  collapsed?: boolean;
+  /** 2026-12-09 사용자: 손님이 말한 브랜드 — 해외 상점에서도 그 브랜드 상품만 (없으면 없다고 한 줄) */
+  brand?: { name: string; en: string; aliases: string[] } } }
 export interface DomesticRow { title: string; price: number; total_known: boolean; per100: number | null; unit: "g" | "ml" | null;
   rocket: boolean; mall?: string | null; go?: string | null }
 export interface SearchLinksBlock { type: "search_links"; data: { title: string; badge?: string; links: SearchLink[]; note?: string } }

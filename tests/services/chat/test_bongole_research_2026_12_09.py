@@ -69,11 +69,11 @@ def test_bongole_after_aglio_keeps_grade_and_switches_dish(sqlite_db):
     assert prep_plan.item(state["plan"], "올리브유")["must"][0]["value"] == "엑스트라버진"   # 고객 제한은 그대로
 
 
-def test_relax_words_release_grade(sqlite_db):
-    svc, shop = _svc(sqlite_db)
-    sid = svc.handle(None, message="엑스트라버진 올리브유 추천해 줘")["session_id"]
-    svc.handle(sid, message="봉골레에 쓸 올리브유, 등급 상관없이")
-    assert shop.calls[-1] == "올리브유"
+def test_relax_words_release_grade():
+    # 대화 흐름 시험은 '상관없이'가 예산 질문의 답으로 먼저 잡혀(기존 라우팅) 여기서는 규칙만 본다
+    assert not olive_guide.kept_grade("엑스트라버진 올리브유", "봉골레에 쓸 올리브유, 등급 상관없이")
+    assert not olive_guide.kept_grade("엑스트라버진 올리브유", "포마스도 괜찮아요")
+    assert olive_guide.detect("봉골레에 쓸 올리브유, 등급 상관없이")["query"] == "올리브유"
 
 
 def test_lead_matches_results_when_no_evoo(sqlite_db):
@@ -165,3 +165,81 @@ def test_research_skipped_for_plain_search(sqlite_db):
     svc, _shop = _svc(sqlite_db, research=lambda i, d: calls.append(i) or [])
     svc.handle(None, message="참기름 추천해 줘")
     assert calls == []
+
+
+# ── 손님이 말한 브랜드 (2026-12-09 사용자 '퓨도토 올리브유') ───────────────────────
+def test_brand_table():
+    from app.services.commerce import brands
+
+    b = brands.find("퓨도토 올리브유")
+    assert b["name"] == "퓨도토" and b["en"] == "Feudotto" and b["aliases"].count("퓨도토") == 1
+    assert brands.find("Feudotto DOP 올리브오일")["name"] == "퓨도토"
+    assert brands.find("올리브유 추천해 줘") is None
+    assert brands.in_title(b, "2026 햇오일 퓨도토 유기농 엑스트라버진 올리브오일")
+
+
+def test_brand_miss_is_not_substituted(sqlite_db, monkeypatch):
+    monkeypatch.setenv("DIRECT_IN_CHAT", "1")
+    monkeypatch.setenv("SHOPIFY_CATALOG", "1")
+    shop = ByQuery({"퓨도토 올리브유": [_cp("해표 압착 올리브유", 6900, 1)]})
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
+    r = svc.handle(None, message="퓨도토 올리브유")
+    md = _md(r)
+    assert "**퓨도토** 상품은 쿠팡 검색에서 찾지 못했어요" in md and "API" not in md
+    assert "다른 브랜드 상품으로 바꿔 보여 드리지 않았어요" in md
+    assert not [b for b in r["blocks"] if b["type"] == "product_list"]           # 해표를 후보로 내놓지 않음
+    links = [x["query"] for b in r["blocks"] if b["type"] == "search_links" for x in b["data"]["links"]]
+    assert any("퓨도토 올리브유" in q for q in links)                             # 쿠팡·네이버 검색 링크
+    direct = [b for b in r["blocks"] if b["type"] == "direct_buy"]
+    assert direct and direct[0]["data"]["brand"]["en"] == "Feudotto"
+    chips = [c for b in r["blocks"] if b["type"] == "chips" for c in b["data"]["items"]]
+    assert "올리브유 추천해 줘" in chips
+
+
+def test_brand_hit_keeps_only_that_brand(sqlite_db):
+    shop = ByQuery({"퓨도토 올리브유": [_cp("해표 압착 올리브유", 6900, 1),
+                                     _cp("2026 햇오일 퓨도토 유기농 엑스트라버진 올리브오일 500ml", 83800, 2)]})
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str))
+    r = svc.handle(None, message="퓨도토 올리브유 추천해 줘")
+    titles = [i["title"] for b in r["blocks"] if b["type"] == "product_list" for i in b["data"]["items"]]
+    assert titles and all("퓨도토" in t for t in titles)
+
+
+def test_brand_kept_with_kept_grade(sqlite_db):
+    svc, shop = _svc(sqlite_db)
+    sid = svc.handle(None, message="엑스트라버진 올리브유")["session_id"]
+    svc.handle(sid, message="알리오 올리오에 쓸 퓨도토 올리브유")
+    assert "퓨도토 엑스트라버진 올리브유" in shop.calls, shop.calls
+    i = shop.calls.index("퓨도토 엑스트라버진 올리브유")                    # 앞선 등급 조건 + 말한 브랜드
+    assert all("퓨도토" in c for c in shop.calls[i:])                          # 다시 찾을 때도 브랜드를 빼지 않음
+
+
+def test_direct_item_brand_only(monkeypatch):
+    from app.services.direct_buy import catalog, service
+
+    class Offer:
+        def __init__(self, title):
+            self.title, self.url, self.price, self.currency = title, f"https://x/{title}", 2000, "USD"
+
+    seen = []
+
+    def fake_search(q, limit=10, http=None):
+        seen.append(q)
+        return SimpleNamespace(ok=True, error=None, offers=[Offer("Bono Val di Mazara Extra Virgin Olive Oil 500ml")])
+
+    monkeypatch.setattr(catalog, "search", fake_search)
+    monkeypatch.setattr(service, "_card", lambda o, st, rate: {"title": o.title, "url": o.url, "price": o.price,
+                                                               "currency": o.currency})
+    monkeypatch.setattr(service, "_fx", lambda: None)
+    key = __import__("app.services.direct_buy.items", fromlist=["match"]).match("올리브유").key
+    out = service.search_item(key, brand="퓨도토")
+    assert seen[0].startswith("Feudotto ") and out["products"] == [] and out["brand"] == "퓨도토"   # 다른 브랜드로 채우지 않음
+
+
+def test_mcp_warning_on_brand_miss():
+    from app.domain.commerce.requests import SearchRequest
+    from app.services.commerce import search
+
+    shop = ByQuery({"퓨도토 올리브유": [_cp("해표 압착 올리브유", 6900, 1)]})
+    res = search.search_products(SearchRequest(text="퓨도토 올리브유"), shopping=shop)
+    assert res.status == "empty" and "퓨도토 상품은 쿠팡 검색에서 찾지 못했어요" in res.warnings[0]

@@ -111,6 +111,11 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     if cacao_cond:
         search_text = cacao.strip_condition(search_text, cacao_cond)
     query, terms = shopping_terms(search_text, keyword_extractor)
+    # 2026-12-09 사용자('퓨도토 올리브유'): 문장이 길면 검색어가 품목 이름('올리브유')만 남아 브랜드가 빠졌다 — 표에 있는 브랜드는 붙인다
+    from app.services.commerce import brands as brands_mod
+
+    if (said := brands_mod.find(search_text)) and not brands_mod.in_title(said, query):
+        query = f"{said['name']} {query}"
     fresh_item = fresh_request(search_text, query)
     if fresh_item and not re.search(r"(?:^|\s)생\s*" + re.escape(fresh_item), query):
         query = f"생 {query}"                   # 2026-11-21: '생 올리브'의 '생'이 검색어에서 빠져 '올리브'와 같은 답이 나왔다
@@ -246,6 +251,18 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         from app.services.commerce import relevance_assist
 
         cards = relevance_assist.apply(query, cards)
+    # 2026-12-09 사용자: '퓨도토 올리브유'에 해표 압착을 '조건에 맞는 후보 하나'로 보여 줬다 — 손님이 말한 브랜드(표에 있는 것)
+    # 상품이 없으면 다른 브랜드로 바꾸지 않는다. 그 브랜드 상품이 있으면 그것만 견준다.
+    brand = brands_mod.find(text) if error is None else None
+    brand_miss = None
+    if brand:
+        hit = [c for c in cards if brands_mod.in_title(brand, c["title"]) or c["key"] in exact_keys]
+        if not hit:
+            brand_miss = {"brand": brand["name"], "en": brand.get("en"), "dropped": len(cards)}
+            if not gap_logged:
+                coupang_gaps.record(query, "filtered")   # 받았지만 그 브랜드 상품이 없음
+                gap_logged = True
+        cards = hit
     cards = processed_seafood_filter(query, cards)
     cards, grade_info = grade_filter(query, cards)
     grade_unknown = list((grade_info or {}).get("unknown_cards") or [])
@@ -300,7 +317,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
 
     # 2026-11-25 (3-D 남은 항목): 쿠팡 0건 — 다시 찾기까지 했는데 추천 후보가 없으면, 범위를 넓힌 말(broaden)로 찾은 상품을
     # **추천 후보가 아닌 '추가 후보' 칸에만** 보인다(안내 문구 필수). 추천 후보·순서는 그대로 0. 끄기: COUPANG_BROADEN_ON_ZERO=off.
-    if error is None and not cards and not grade_unknown and broaden_on_zero_on():
+    if error is None and not cards and not grade_unknown and not brand_miss and broaden_on_zero_on():
         broad_alts = [a for a in retry_queries(searched_as or query, purpose="few")
                       if a not in (query, searched_as) and keeps_head(searched_as or query, a)
                       and (coupang_gaps.is_broaden(searched_as or query, a) or coupang_gaps.is_broaden(query, a))]
@@ -313,7 +330,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
 
     # 2026-11-30 (검색어를 스스로 바꾸기 1단계): 그래도 비었으면 **처음 받은 상품** 중 검색어 조각만 맞는 것을 '추가 후보'
     # 칸에만(추천 후보 아님, 안내 줄 필수). 쿠팡을 다시 부르지 않는다. 끄기: COUPANG_PARTIAL_ON_ZERO=off.
-    if error is None and not cards and not grade_unknown and not more_list and coupang_gaps.partial_on():
+    if error is None and not cards and not grade_unknown and not more_list and not brand_miss and coupang_gaps.partial_on():
         more_list = partial_cards(query, first_cards, text=text)
         if cacao_cond:
             more_list, _ = cacao.filter_cards(more_list, cacao_cond)
@@ -324,6 +341,8 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     partner_cards = [ChatService._partner_card(it, query) for it in
                      (partner_feed.offers(lambda t: partner_match(t, partner_terms), preview=allow_preview)
                       if partner_terms else [])]
+    if brand:                                   # 업체 제공 상품도 손님이 말한 브랜드만
+        partner_cards = [c for c in partner_cards if brands_mod.in_title(brand, c["title"])]
     cards = cards + [c for c in partner_cards if c["partner_mode"] == "compare"]
     partner_list = [c for c in partner_cards if c["partner_mode"] == "list"]
     preview = any(c.get("partner_preview") for c in partner_cards)
@@ -389,7 +408,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 fresh_miss=fresh_note(fresh_item) if fresh_miss else None,
                 search_note=_join_notes(search_note(query, searched_as, grade_info) if (picked or grade_unknown) else None,
                                         cacao.note(cacao_info) if cacao_info else None, grade_mix),
-                searched_as=searched_as, cacao=cacao_info)
+                searched_as=searched_as, cacao=cacao_info, brand_miss=brand_miss)
 
 
 def _join_notes(*notes: str | None) -> str | None:
@@ -1055,7 +1074,9 @@ def search_products(req: SearchRequest, *, shopping: Callable, keyword_extractor
     programs = [i.offer.affiliate_program for i in items if i.offer.link_type == "affiliate"]
     return CommerceResult(
         request_id=request_id or str(uuid.uuid4()), status=status, items=items, followup=followup,
-        warnings=warnings if items else [], disclosure=policies.disclosure_for(programs),
+        warnings=warnings if items else ([f"{got['brand_miss']['brand']} 상품은 쿠팡 검색에서 찾지 못했어요. "
+                                          "다른 브랜드 상품으로 바꿔 보여 드리지 않았어요."] if got.get("brand_miss") else []),
+        disclosure=policies.disclosure_for(programs),
         provenance=Provenance(sources=sorted({i.offer.platform for i in items if i.offer.platform}), engine=ENGINE,
                               recommendation_path=got["recommendation_path"], preview_data=bool(got["preview"]),
                               query=got["query"], terms=got["terms"]),

@@ -114,7 +114,8 @@ def search(q: str, *, limit: int = 12, http=None) -> dict:
             "checklist": rules.checklist("quarantine" if blocked else "ok")}
 
 
-def search_item(key: str, *, limit: int = 6, http=None, ref: dict | None = None, term: str | None = None) -> dict:
+def search_item(key: str, *, limit: int = 6, http=None, ref: dict | None = None, term: str | None = None,
+                brand: str | None = None) -> dict:
     """대화 결과 아래 칸 (2026-11-27) — 품목표의 영어 검색어로 찾는다. blocked 는 부르지 않고 안내만.
     ref: 이번 대화 쿠팡 후보의 100g(ml)당 중간값(savings.parse_ref) — 있으면 '직구 추정 약 n% 저렴'을 붙인다(15% 이상일 때만)."""
     it = items.by_key(key)
@@ -128,6 +129,16 @@ def search_item(key: str, *, limit: int = 6, http=None, ref: dict | None = None,
     http = http or catalog.requests
     q = items.query_for(it, term)              # 2026-11-27 '버터 쿠키' → 'butter cookies'
     featured = it.featured if q == it.query else ()   # 꾸밈말('스페인 올리브유'→'spanish …')이 붙으면 브랜드 칸은 생략
+    # 2026-12-09 사용자: '퓨도토 올리브유'가 Shopify 에 있으면 제시 — 브랜드 영어 이름으로 찾고 그 브랜드 상품만 (다른 브랜드로 바꾸지 않음)
+    from app.services.commerce import brands as brands_mod
+
+    bd = brands_mod.find(brand) if brand else None
+    if bd and bd.get("en"):
+        q, featured = f"{bd['en']} {it.query}", ()
+        base["brand"] = bd["name"]
+    elif brand:
+        return {**base, "ok": True, "error": None, "products": [], "fx": None, "checked_at": int(time.time()),
+                "brand": brand}
     with ThreadPoolExecutor(max_workers=1 + len(featured)) as pool:   # 브랜드 검색은 같이 (저장 없음 — 응답 뒤 버림)
         main = pool.submit(catalog.search, q, limit=limit + 4, http=http)
         picks = [(label, must, pool.submit(catalog.search, fq, limit=6, http=http)) for fq, must, label in featured]
@@ -144,6 +155,8 @@ def search_item(key: str, *, limit: int = 6, http=None, ref: dict | None = None,
     seen = {p["url"] for p in products}
     general = [_card(o, it.status, rate) for o in res.offers if o.url not in seen
                and rules.keep(o.title, item_status="ok", allow=it.allow) and items.relevant(it, o.title)] if res.ok else []
+    if bd:
+        general = [p for p in general if brands_mod.in_title(bd, p.get("title"))]
     products = (products + general)[:max(limit, len(products)) + 3] if products else general[:limit]
     usd_rate = (rate or {}).get("rate")
     for p in products:

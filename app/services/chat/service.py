@@ -2288,6 +2288,31 @@ class ChatService:
                                       note="쿠팡 검색 결과 화면으로 연결돼요. 등급·용량·가격은 상품마다 확인해 주세요."))
         return out
 
+    def _brand_miss_blocks(self, sid, query, label, text, miss) -> list:
+        """2026-12-09 사용자: 말한 브랜드 상품이 없으면 다른 브랜드로 바꾸지 않는다 — 못 찾았다고 먼저, 검색 링크, Shopify 에
+        그 브랜드가 있을 때만 해외 직구 상품 (화면이 브랜드 이름이 든 상품만 보임)."""
+        brand = miss["brand"]
+        item_word = re.sub(r"\s+", " ", re.sub("|".join(re.escape(a) for a in [brand] + ([miss["en"]] if miss.get("en") else [])),
+                                                " ", label or "", flags=re.IGNORECASE)).strip()
+        out = [B.text(f"**{brand}** 상품은 쿠팡 검색에서 찾지 못했어요. 다른 브랜드 상품으로 바꿔 보여 드리지 않았어요 — "
+                      "아래 검색 링크에서 직접 확인해 보세요.")]
+        cps = coupang_search_block(sid, query)
+        if cps:
+            out += [B.notice("**광고** · " + COUPANG_DISCLOSURE), cps]
+        nav = naver_search_block(label, text)
+        if nav:
+            out.append(nav)
+        dbk = direct_buy_block(label, text)
+        if dbk and dbk["data"]["status"] != "blocked" and miss.get("en"):
+            from app.services.commerce import brands as brands_mod
+
+            b = brands_mod.find(brand)
+            dbk["data"]["brand"] = {"name": brand, "en": miss["en"], "aliases": (b or {}).get("aliases") or [brand]}
+            out.append(dbk)
+        if item_word:
+            out.append(B.chips([f"{item_word} 추천해 줘"]))   # 다른 브랜드는 손님이 원할 때만
+        return out
+
     # ── 2026-12-09 요리 준비 목록 1단계 ─────────────────────────────────────────────
     def _plan_start_turn(self, sid, text, dish, state, revision, persist):
         from app.services.chat import prep_plan
@@ -2541,6 +2566,8 @@ class ChatService:
                 blocks.append(dbk)
             if text and text.strip():
                 blocks.append(B.chips([text.strip()[:60]]))
+        elif got.get("brand_miss") and got["error"] is None:
+            blocks += self._brand_miss_blocks(sid, query, label, text, got["brand_miss"])
         elif grade_unknown and got["error"] is None:
             # 2026-11-22 외부 검토 2: 엑스트라버진 표기 상품이 없고 표기 없는 상품만 — 추천 후보가 아니라 '등급 확인 필요' 칸만
             if got.get("search_note"):
@@ -2618,7 +2645,7 @@ class ChatService:
         shown_direct = list(state.get("direct_shown") or [])
         for b in blocks:
             if b.get("type") == "direct_buy" and b["data"].get("status") != "blocked":
-                k = _direct_query(b)            # 실제 해외 검색어가 같으면 같은 목록
+                k = _direct_query(b) + "|" + ((b["data"].get("brand") or {}).get("name") or "")   # 같은 해외 검색어·브랜드면 같은 목록
                 if k in shown_direct:
                     b["data"]["collapsed"] = True
                 else:
