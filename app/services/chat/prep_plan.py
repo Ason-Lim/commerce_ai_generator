@@ -86,6 +86,8 @@ def switch_dish(plan: dict, names: list[str]) -> dict:
 def wants_to_make(text: str) -> str | None:
     """'알리오 올리오 만들고 싶어' — 만들 생각을 말한 요리 (레시피·설명 질문은 아님)."""
     dish = find_dish(text)
+    if dish and dishes()[dish].get("mirror_only"):
+        return None                     # 3단계 이전 중 — 옛 경로가 처리
     if dish and _MAKE.search(text or "") and not _NOT_MAKE.search(text or ""):
         return dish
     return None
@@ -188,6 +190,31 @@ def relax(plan: dict, ingredient: str, kind: str) -> dict:
                 x["prefer"] = []
         items.append(x)
     return {**plan, "items": items}
+
+
+def from_wrap(state: dict) -> dict:
+    """3단계: 떡에 감싸는 과일 대화(wrap_dish)를 준비 목록에 비춘다 — 표에 있는 요리일 때만, 옛 경로는 그대로.
+    wrap['no'] → 과일 재료 must exclude, wrap['taste'] → 고객 선호(prefer, source user)."""
+    wrap = state.get("wrap_dish") or {}
+    food, use = wrap.get("food"), wrap.get("use")
+    if not (food and use):
+        return state
+    dish = find_dish(f"{food} {use}")
+    if not dish:
+        return state
+    plan = state.get("plan")
+    if not plan or plan["dish"]["name"] != dish:
+        plan = dict(new_plan(dish, len(state.get("turns") or []) + 1), mirror=True)
+    items = []
+    for x in plan["items"]:
+        if x["ingredient"] == food:
+            must = [m for m in x.get("must") or [] if m.get("kind") != "exclude"] + [
+                {"kind": "exclude", "value": w, "source": "user"} for w in wrap.get("no") or []]
+            prefer = [p for p in x.get("prefer") or [] if p.get("source") != "user"] + (
+                [{"kind": "taste", "value": wrap["taste"], "source": "user"}] if wrap.get("taste") else [])
+            x = dict(x, must=must, prefer=prefer)
+        items.append(x)
+    return dict(state, plan={**plan, "items": items})
 
 
 def use_question(text: str) -> str | None:

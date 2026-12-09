@@ -127,3 +127,46 @@ def test_conditions_block_for_wrap_and_purpose(sqlite_db):
 def test_plain_shopping_has_no_conditions(sqlite_db):
     svc, _shop = _svc(sqlite_db, STRAW)
     assert _conds(svc.handle(None, message="딸기 추천해줘")) is None
+
+
+# ── 2026-12-09 준비 목록 3단계: 생딸기 인절미를 준비 목록에 비춘다 (옛 경로 답은 그대로) ─────────────
+def test_wrap_mirrors_into_plan_and_filters_excluded(sqlite_db):
+    from app.services.chat import prep_plan
+
+    svc, shop = _svc(sqlite_db, STRAW)
+    sid = svc.handle(None, message="인절미에 넣을 딸기 추천해 줘")["session_id"]
+    svc.handle(sid, message="딸기는 단 게 좋아.")
+    res = svc.handle(sid, message="잼은 안 넣을 거야.")
+    assert res["stage"] == "wrap_skip"                                             # 옛 경로 답 그대로
+    state, _rev, _ok = svc._load(sid)
+    plan = state["plan"]
+    assert plan["dish"]["name"] == "딸기 인절미" and plan.get("mirror")
+    straw = prep_plan.item(plan, "딸기")
+    assert {"kind": "exclude", "value": "잼", "source": "user"} in straw["must"]
+    assert any(p["kind"] == "taste" and p["source"] == "user" for p in straw["prefer"])   # 맛 선호는 필수 아님
+    assert any(p["source"] == "dish_rule" and p["value"] == "한입 크기" for p in straw["prefer"])
+    assert prep_plan.wants_to_make("딸기 인절미 만들고 싶어") is None               # 이전 중 — 준비 시작은 옛 경로
+
+
+def test_wrap_plan_does_not_change_other_answers(sqlite_db):
+    svc, shop = _svc(sqlite_db, STRAW)
+    sid = svc.handle(None, message="인절미에 넣을 딸기 추천해 줘")["session_id"]
+    res = svc.handle(sid, message="더 저렴한 걸로")
+    assert "딸기 인절미용" not in _md(res)                                       # 미러 준비 목록은 첫 줄을 바꾸지 않음
+
+
+def test_wrap_variety_list_drops_excluded_and_records_checks(sqlite_db):
+    from app.services.chat import prep_plan
+
+    rows = STRAW + [("설향 딸기잼 500g", 6900), ("금실 딸기잼 수제", 8900)]
+    svc, shop = _svc(sqlite_db, rows)
+    sid = svc.handle(None, message="인절미에 넣을 딸기 추천해 줘")["session_id"]
+    svc.handle(sid, message="잼은 안 넣을 거야.")
+    res = svc.handle(sid, message="딸기 추천해 줘")
+    titles = [i["title"] for b in res["blocks"] if b["type"] == "product_list" for i in b["data"]["items"]]
+    assert titles and not any("잼" in t for t in titles)
+    state, _rev, _ok = svc._load(sid)
+    shown = prep_plan.item(state["plan"], "딸기")["shown"]
+    if any("딸기잼" in r for r, _p in rows) and "**잼** 표기 상품" in _md(res):
+        assert shown and all(r["check"]["result"] == "충족" for r in shown[-1]["rows"])
+    assert shown and shown[-1]["rows"][0]["check"]["conds"][0]["source"] == "상품명"

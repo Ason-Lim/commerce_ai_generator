@@ -540,6 +540,7 @@ class ChatService:
             from app.services.chat import prep_plan
 
             plan = state.get("plan")
+            plan = None if plan and plan.get("mirror") else plan     # 3단계 이전 중인 요리는 옛 경로가 답
             if plan and (state.get("pending") or {}).get("kind") == "plan_servings" and (n := prep_plan.servings(text)):
                 return self._plan_servings_turn(sid, n, state, revision, persist)
             if dish := prep_plan.wants_to_make(text):
@@ -1974,7 +1975,9 @@ class ChatService:
             wrap["taste"] = "신맛이 적고 달콤한 " + food
             pre = [B.text(f"**{use}**에 넣을 {food}라는 목적은 유지하고 **단맛 선호**를 반영할게요. 품종 특성은 일반 정보이고, "
                           "실제 상품의 당도는 판매자 표기라 구분해서 보여 드려요.")]
-            state = dict(state, wrap_dish=wrap)
+            from app.services.chat import prep_plan
+
+            state = prep_plan.from_wrap(dict(state, wrap_dish=wrap))
             pre.insert(0, B.conditions(convo_ctx.wrap_conditions(wrap)))
             return self._food_question_turn(sid, f"{use}에 넣을 단맛이 강하고 신맛이 적은 {food} 품종", state, revision, persist,
                                             food=food, pre_lead=pre)
@@ -1982,7 +1985,9 @@ class ChatService:
         wrap["no"] = no
         blocks = [B.conditions(convo_ctx.wrap_conditions(wrap)), B.text(f"**{food}{wi['what']}**{convo_ctx.eun(wi['what'])} 재료와 구매 목록에서 뺄게요. 생{food}를 {use}에 넣는 방식은 그대로예요."),
                   B.chips([f"{food} {use} 만드는 법", f"{use}에 넣을 {food} 추천해 줘"])]
-        state = _log_turn(dict(state, pending=None, wrap_dish=wrap), text, "wrap_skip")
+        from app.services.chat import prep_plan
+
+        state = _log_turn(prep_plan.from_wrap(dict(state, pending=None, wrap_dish=wrap)), text, "wrap_skip")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "wrap_skip", blocks)
 
@@ -2278,6 +2283,12 @@ class ChatService:
         # 2026-12-09 GPT 검토(사과 품종별): 칸마다 1kg당·100g당이 섞였다 — 모든 칸을 같은 단위로 다시 견준다
         from app.services.chat import explain as explain_mod
 
+        from app.services.chat import must_check, prep_plan
+
+        plan_v = state.get("plan")
+        pi_v = prep_plan.item(plan_v, food) if plan_v else None
+        pi_must = (pi_v or {}).get("must") or []
+        must_dropped = 0
         weighed = [c for _v, cs in found for c in cs if c.get("per100g")]
         kg_all = explain_mod.kg_unit(weighed)
         unsure: list[dict] = []
@@ -2293,7 +2304,12 @@ class ChatService:
             cards = [dict(c, variety_mix=food_knowledge.variety_mix(c.get("title") or "", known_names)) for c in cards]
             # 2026-12-09 GPT 검토: '홍로 부사'가 함께 적힌 상품을 홍로 칸에 — 섞어 담은 것인지 옵션 나열인지 모른다 → 따로
             unsure += [c for c in cards if c.get("variety_mix")]
-            cards = [c for c in cards if not c.get("variety_mix")][:VARIETY_PER]
+            cards = [c for c in cards if not c.get("variety_mix")]
+            if pi_must:              # 2026-12-09 3단계: 준비 목록의 고객 제한 — 상품명 기준 '불일치'는 빼고 수를 밝힌다
+                kept_c = [c for c in cards if must_check.check(c, pi_must)["result"] != "불일치"]
+                must_dropped += len(cards) - len(kept_c)
+                cards = kept_c
+            cards = cards[:VARIETY_PER]
             if prefs:                # 2026-12-09: 칸 안 순서는 그대로 — 상품명의 같은 표현은 판매자 표기라고 한 줄만
                 from app.services.chat import taste as taste_mod
 
@@ -2336,6 +2352,16 @@ class ChatService:
             blocks.append(product_compare.cta(label, len(shown), None, cards=shown))
         if missing:
             blocks.append(B.notice(f"{', '.join(missing)} 품종은 상품명에 품종이 적힌 상품을 찾지 못해 보여 드리지 않았어요."))
+        if must_dropped:
+            words = "·".join(str(m.get("value")) for m in pi_must if m.get("kind") == "exclude")
+            blocks.append(B.notice(f"빼 달라고 하신 **{words}** 표기 상품 {must_dropped}개는 상품명 기준으로 뺐어요."
+                                   if words else f"말씀하신 조건과 맞지 않는 상품 {must_dropped}개는 상품명 기준으로 뺐어요."))
+        if pi_v is not None and shown:
+            plan_v = {**plan_v, "items": [dict(x) for x in plan_v["items"]]}
+            pi_rec = prep_plan.item(plan_v, food)
+            prep_plan.record_shown(plan_v, pi_rec, len(state.get("turns") or []) + 1,
+                                   [{"key": c.get("key"), "title": c.get("title")} for c in shown], {c["key"]: c for c in shown})
+            state = dict(state, plan=plan_v)
         if ask_taste:
             from app.services.chat import taste
 
@@ -2479,6 +2505,8 @@ class ChatService:
         from app.services.chat import prep_plan
 
         plan = state.get("plan")
+        if plan and plan.get("mirror"):
+            plan = None                 # 3단계 이전 중인 요리(옛 경로가 답) — 기록만, 검색어·첫 줄은 바꾸지 않음
         plan_item = prep_plan.item(plan, text) if plan else None
         prev_q = ((state.get("seen") or [{}])[-1] or {}).get("query") or ""
         oil = olive_guide.detect(text, dish=(plan["dish"]["name"] if plan_item and not no_dish else None),
@@ -2530,6 +2558,19 @@ class ChatService:
         grade_unknown = got.get("grade_unknown") or []
         query, terms, label, budget = got["query"], got["terms"], got["label"], got["budget"]
         picked, partner_list, connect = got["picked"], got["partner_list"], got["connect"]
+        mirror = state.get("plan") if (state.get("plan") or {}).get("mirror") else None
+        if picked and mirror and (mi := prep_plan.item(mirror, label)) and (mi_must := mi.get("must")):
+            # 2026-12-09 3단계: 이전 중인 요리(생딸기 인절미)의 고객 제한 — 상품명 기준 '불일치'(딸기잼)는 빼고 다시 견준다
+            from app.services.chat import explain as explain_mod, must_check
+
+            pool = picked["picks"] + picked["others"]
+            kept_pool = [c for c in pool if must_check.check(c, mi_must)["result"] != "불일치"]
+            if len(kept_pool) < len(pool):
+                words = "·".join(str(m.get("value")) for m in mi_must if m.get("kind") == "exclude")
+                lead_blocks = list(lead_blocks or []) + [B.notice(
+                    f"빼 달라고 하신 **{words}** 표기 상품 {len(pool) - len(kept_pool)}개는 상품명 기준으로 뺐어요.")]
+                picked = explain_mod.choose(kept_pool, budget=got["budget"], ask=text) if kept_pool else None
+                got = dict(got, picked=picked, found=len(kept_pool))
         frozen_list = got.get("frozen_list") or []
         more_list = got.get("more_list") or []
         if oil_lead is not None:
@@ -2779,6 +2820,8 @@ class ChatService:
             # 2026-12-09 사용자: 블로그·유튜브에서 자주 언급된 제품 — 국내 결과 뒤, 해외 직구·검색 링크 앞에
             at = next((i for i, b in enumerate(blocks) if b.get("type") in ("direct_buy", "search_links", "chips")), len(blocks))
             blocks[at:at] = rblocks
+        if not plan and mirror and prep_plan.item(mirror, label) is not None:
+            plan = mirror                # 3단계 이전 중인 요리도 보여 준 목록·판정은 기록 (답은 옛 경로)
         if plan and (pi := prep_plan.item(plan, label)) is not None:
             # 2026-12-09 준비 목록: 이 재료로 보여 준 목록을 당시 순서·가격·확인 시각과 함께 ('아까 두 번째' 복원용)
             plan = {**plan, "items": [dict(x) for x in plan["items"]]}
@@ -3250,7 +3293,11 @@ def _remember_wrap(state: dict, text: str | None) -> dict:
         wrap = {}                                    # '잼만 넣을래' — 생과일 형태가 아니다
     if wrap and _SWEET_PREF.search(t):
         wrap["taste"] = "신맛이 적고 달콤한 " + wrap.get("food", "과일")
-    return dict(state, wrap_dish=wrap) if wrap != (state.get("wrap_dish") or {}) else state
+    if wrap == (state.get("wrap_dish") or {}):
+        return state
+    from app.services.chat import prep_plan
+
+    return prep_plan.from_wrap(dict(state, wrap_dish=wrap))     # 2026-12-09 3단계: 준비 목록에도 같은 조건
 
 
 _SUIT_Q = re.compile(r"적합|어울리|알맞|맞나요|맞을까|맞아\?|괜찮(?:나요|을까|아\?|은가)|좋나요|좋을까|써도\s*(?:되|돼)|쓸\s*수\s*있")
@@ -4002,7 +4049,7 @@ def _plan_relax_target(text: str, state: dict) -> bool:
 
     plan = state.get("plan")
     seen_last = (state.get("seen") or [None])[-1]
-    if not (plan and seen_last and prep_plan.relax_kind(text)):
+    if not (plan and not plan.get("mirror") and seen_last and prep_plan.relax_kind(text)):
         return False
     pi = prep_plan.item(plan, seen_last.get("query"))
     return bool(pi and (pi.get("must") or prep_plan.relax_kind(text) == "all"))
@@ -4014,7 +4061,7 @@ def _kept_purpose(state: dict, label: str | None) -> str | None:
 
     parts = []
     plan = state.get("plan")
-    if plan and prep_plan.item(plan, label):
+    if plan and not plan.get("mirror") and prep_plan.item(plan, label):
         parts.append(f"{plan['dish']['name']}용")
     if re.search(r"엑스트라\s*버진", label or ""):
         parts.append("엑스트라버진")

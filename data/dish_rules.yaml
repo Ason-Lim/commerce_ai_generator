@@ -34,6 +34,20 @@
     - {ingredient: 페페론치노, role: optional}
     - {ingredient: 파슬리, role: optional}
 
+# 2026-12-09 3단계: 떡에 감싸는 과일 디저트(convo_ctx wrap_dish)를 준비 목록으로 — 옛 경로(wrap_dish)는 그대로 두고 같은 조건을 비춤.
+#   고객 '잼은 안 넣을 거야' → 딸기 must exclude 잼 · '단 게 좋아' → 고객 선호(맛은 상품명으로 확인할 수 없어 필수로 두지 않음)
+딸기 인절미:
+  aliases: [생딸기 인절미, 생딸기인절미, 딸기인절미]
+  mirror_only: true      # 옛 경로(wrap_dish)가 답을 만들고, 준비 목록은 조건·보여 준 목록만 기록 (이전 검증 뒤 옛 경로를 끔)
+  basis: count
+  items:
+    - {ingredient: 딸기, role: main,
+       prefer: [{kind: size, value: 한입 크기, why: "통째로 떡에 감싸기 편한 한입 크기가 좋아요"},
+                {kind: state, value: 무르지 않은 것, why: "무르면 떡 안에서 물이 생겨요"}]}
+    - {ingredient: 찹쌀가루, role: main}
+    - {ingredient: 콩고물, role: main}
+    - {ingredient: 팥앙금, role: optional}
+
 # 요리 묶음 — 이름만 말한 경우('오일 파스타')도 같은 묶음으로 본다
 _groups:
   오일_베이스_파스타: {label: 오일 파스타, aliases: [오일 파스타, 오일파스타, 페페론치노 파스타]}
