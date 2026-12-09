@@ -141,13 +141,15 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
 
     from app.services.commerce.nonfood import is_non_food_category
 
-    def usable(cs: list[dict], q: str) -> bool:
+    def usable(cs: list[dict], q: str, *, grade: bool = True) -> bool:
         """걸러도 남을 상품이 하나라도 있나 — 관련성(검색어 묶음 + 이번에 찾은 말)·식품 분류."""
         keep = list(terms or []) + [q]
+        if not grade and (base := _item_base(q)) and base != q:
+            keep.append(base)                    # 등급 말을 뗀 품목 이름('올리브유 500ml')으로도 관련성을 본다
         # 2026-12-08 (사용자 PDF '엑스트라 버진'): 쿠팡이 '엑스트라버진 올리브유'에 **등급 표기 없는 해표 압착**만 주기 시작했다
         # — 관련 상품이라 다시 찾기가 돌지 않았고, 등급 거르기 뒤 견줄 후보가 0이었다(11-22에는 0건·무관한 상품이라 다시 찾았음).
         # 등급 말을 찾으면 상품명에 그 등급이 적힌 상품이 있어야 '쓸 결과'로 본다.
-        need_grade = bool(_GRADE.search(query or ""))
+        need_grade = grade and bool(_GRADE.search(query or ""))
         return any((not terms or relevant(c["title"], keep)) and not is_non_food_category(c.get("category"))
                    and (not need_grade or _GRADE.search(c.get("title") or ""))
                    for c in cs)
@@ -166,6 +168,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
             gap_logged = True
             from app.services.chat import turn_metrics   # 2026-11-23 3-D ②: 자동 다시 찾기 시도·성공
 
+            fallback = None
             for alt in retry_queries(query):
                 turn_metrics.flag("refetch_tried")
                 alt_cards = fetch(alt)
@@ -174,6 +177,13 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                     coupang_gaps.record(query, "retry_found", alt)
                     turn_metrics.flag("refetch_found")
                     break
+                if fallback is None and usable(alt_cards, alt, grade=False):
+                    fallback = (alt_cards, alt)
+            else:
+                # 2026-12-09 (사용자 PDF '엑스트라 버진을 추천해 주세요'): 다시 찾아도 등급 표기 상품이 없으면, 처음 결과가
+                # 관련 없을 때 관련 있는 다시 찾은 결과(등급 표기 없는 올리브유)를 '등급 확인 필요' 칸으로 — "찾지 못했어요"만 남지 않게
+                if fallback and not usable(cards, query, grade=False):
+                    cards, searched_as = fallback
     except Exception:  # noqa: BLE001 — 같은 상황에서 웹은 '불러오지 못했어요' 안내
         log.exception("shopping provider failed")
         cards, error = [], CommerceError(code="source_unavailable", message=f"'{query}' 상품을 불러오지 못했어요.",
@@ -227,6 +237,8 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         # 다시 찾았으면 그 말도 관련성 기준에 넣는다 — '올리브유'로 받은 상품이 '엑스트라버진 올리브유' 묶음과
         # 글자 겹침이 모자라 빠지지 않게 (등급은 grade_filter 가 거름)
         keep_terms = list(terms) + ([searched_as] if searched_as else [])
+        if searched_as and (base := _item_base(searched_as)) and base != searched_as:
+            keep_terms.append(base)              # 2026-12-09: 등급 표기 없는 상품은 아래 grade_filter 가 '등급 확인 필요'로
         # 2026-11-24: 함량 조건이 있으면 '드림카카오 82%'처럼 상품명에 '다크초콜릿'이 없어도 함량 표기 초콜릿은 관련 상품
         cards = [c for c in cards if relevant(c["title"], keep_terms) or c["key"] in exact_keys
                  or (cacao_cond and cacao.is_cacao_product(c["title"]))]
@@ -353,7 +365,9 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         grade_unknown = [dict(c, rank=start + n, why=[c["grade_note"]]) for n, c in enumerate(grade_unknown, 1)]
         start = max([start] + [c["rank"] for c in grade_unknown])
         connect = [dict(c, rank=start + n) for n, c in enumerate(connect, 1)]
-        grade_mix = olive_grades(query, picked["picks"] + picked["others"] + more_list)
+        # 2026-12-09: 머리 안내의 개수는 견준 후보(머리말 '후보 n개')와 같게 — 추가 후보 칸에도 등급 줄은 붙인다
+        grade_mix = olive_grades(query, picked["picks"] + picked["others"])
+        olive_grades(query, more_list)
     else:
         grade_mix = None
         partner_list = []                       # 웹도 쿠팡 결과가 없으면 업체 목록을 보여 주지 않는다
@@ -636,12 +650,19 @@ def grade_filter(query: str, cards: list[dict]) -> tuple[list[dict], dict | None
 # '올리브유' 검색이면 카드마다 상품명의 등급 표기를 한 줄로, 섞였으면 머리 안내 한 줄. 후보·순서는 그대로.
 _OLIVE_OIL = re.compile(r"올리브\s*(?:유|오일)")
 _GRADE_LINES = (
-    (_GRADE, "엑스트라버진", "상품명 등급 표기 **엑스트라버진** (판매자 표기)"),
+    (_GRADE, "엑스트라버진", "상품명 등급 표기 '엑스트라버진' (판매자 표기)"),
     (re.compile(r"포마스|포머스|pomace", re.IGNORECASE), "포마스",
-     "상품명 등급 표기 **포마스** — 올리브를 짜고 남은 찌꺼기에서 뽑아 정제한 기름이 바탕이라 엑스트라버진과 다른 등급이에요"),
+     "상품명 등급 표기 '포마스' — 올리브를 짜고 남은 찌꺼기에서 뽑아 정제한 기름이 바탕이라 엑스트라버진과 다른 등급이에요"),
     (re.compile(r"퓨어|pure", re.IGNORECASE), "퓨어",
-     "상품명 등급 표기 **퓨어** — 정제 올리브유에 버진 올리브유를 섞은 등급이라 엑스트라버진과 달라요"),
+     "상품명 등급 표기 '퓨어' — 정제 올리브유에 버진 올리브유를 섞은 등급이라 엑스트라버진과 달라요"),
 )
+
+
+def _item_base(q: str) -> str:
+    """등급 말·용량을 뗀 품목 이름 ('엑스트라버진 올리브유 500ml' → '올리브유')."""
+    q = _GRADE.sub(" ", q or "")
+    q = re.sub(r"\d+(?:\.\d+)?\s*(?:ml|mL|L|l|g|kg)\b", " ", q)
+    return " ".join(q.split())
 
 
 def olive_grade(title: str) -> tuple[str, str]:

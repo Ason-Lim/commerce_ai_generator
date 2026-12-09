@@ -1146,7 +1146,10 @@ class ChatService:
             return None
         post = trend_qa.find(text, self._published_trend_posts())
         if post is None:
-            _QA_MISSING.text = text                 # handle() 이 평소 답 위에 '관련 글 없음'을 붙인다 (요청 스레드별)
+            # 2026-12-09 (사용자 PDF '…해외 직구 가격은 얼마인가요?'): 가격 질문에 '관련 트렌드 글이 아직 없어요'가 붙었다 —
+            #   가격은 아래 상품 답이 이미 보여 준다. '왜 뜨나' 같은 트렌드 질문에만 글이 없다고 알린다
+            if kind == "why":
+                _QA_MISSING.text = text             # handle() 이 평소 답 위에 '관련 글 없음'을 붙인다 (요청 스레드별)
             return None
         from datetime import datetime, timezone
 
@@ -2338,9 +2341,18 @@ class ChatService:
                 if cps:
                     blocks.append(cps)
             nav = naver_search_block(label, text, picked["picks"])
+            dbk = direct_buy_block(label, text, picked["picks"] + picked["others"], sid)   # 2026-11-27 품목표에 맞으면 해외 직구 칸 (순위·후보와 별개)
+            if dbk and dbk["data"]["status"] != "blocked" and _DIRECT_PRICE.search(text or ""):
+                # 2026-12-09 (사용자 PDF '린돌리바 이바라 포머스 올리브 오일 해외 직구 가격은 얼마인가요?'): 직구 칸은 상품 이름이
+                #   아니라 품목(올리브유)으로 찾는다 — 그 상품의 해외 가격처럼 보이지 않게 먼저 밝히고, 직구 칸을 검색 링크보다 앞에
+                item = dbk["data"].get("label") or label
+                blocks.append(B.text(
+                    f"해외 직구 칸은 상품 이름이 아니라 **{item}** 품목으로 찾은 해외 상점 상품이에요. "
+                    f"'{label}' 그 상품을 해외 상점에서 파는지와 직구 가격은 확인하지 못했어요 — 위 카드 가격은 쿠팡 국내 판매가예요."))
+                blocks.append(dbk)
+                dbk = None
             if nav:
                 blocks.append(nav)
-            dbk = direct_buy_block(label, text, picked["picks"] + picked["others"], sid)   # 2026-11-27 품목표에 맞으면 해외 직구 칸 (순위·후보와 별개)
             if dbk:
                 blocks.append(dbk)
             if not budget:
@@ -3370,6 +3382,10 @@ _REFINE_TAIL = re.compile(r"(?:으로|로|은|는|이요|요|도|만)?\s*(?:있�
                           r"은요|는요|으로요|로요)?\s*[?.!~]*$")
 
 
+_DIRECT_PRICE = re.compile(r"직구.{0,12}(?:가격|얼마|비용|금액)|해외(?:에서|로)?.{0,8}(?:가격|얼마)")
+_REQUEST_TAIL = re.compile(r"\s*(?:을|를|으로|로)?\s*(?:추천\s*해\s*(?:줘|주세요|주실래요|줄래요?)|추천\s*부탁\s*(?:해요|드려요|합니다)|"
+                           r"찾아\s*(?:줘|주세요|줄래요?|봐\s*(?:줘|주세요))|보여\s*(?:줘|주세요)|골라\s*(?:줘|주세요)|"
+                           r"원해요|주세요|사고\s*싶어요?)\s*[?.!~]*$")
 _LEAD_FILLER = re.compile(r"^(?:그래도|그럼|그러면|그럼요|그렇다면|음+|아+|그래서|그래)\s*[,.]?\s*")
 _SWEETER = re.compile(r"(?:(?:좀|조금|훨씬)\s*)?(?:더\s*)?(?:단|달달한|달콤한|더\s*단|단맛\s*(?:강한|센|진한)|당도\s*(?:높은|센|더\s*높은))"
                       r"\s*(?:걸로|거로|것으로|게|거|걸|것|상품|상품으로|제품|제품으로)?\s*"
@@ -3392,6 +3408,9 @@ def refine_followup(text: str, state: dict) -> dict | None:
     # 2026-12-08 GPT 검토(단감): '그럼 더 단 걸로 찾아줘' 가 '그럼' 으로 검색됐다 — 앞머리 이음말은 떼고,
     #   단맛을 더 원하는 말은 앞 품목 + '고당도' 로 다시 찾는다 (당도는 판매자 표기 — 답 머리에서 알림)
     text = _LEAD_FILLER.sub("", fix_typos(text or "").strip())
+    # 2026-12-09 (사용자 PDF): '엑스트라 버진을 추천해 주세요'가 앞 '올리브유'와 이어지지 않고 '엑스트라버진'만으로 찾았다 —
+    #   문장 끝 부탁 말('…을 추천해 주세요'·'…로 찾아 주세요')은 떼고 본다
+    text = _REQUEST_TAIL.sub("", text).strip() or text
     if _SWEETER.fullmatch(text) and "고당도" not in previous:
         return {"text": f"고당도 {previous}", "previous": previous, "sweet": True}
     words = [w for w in re.split(r"\s+", text) if w]
