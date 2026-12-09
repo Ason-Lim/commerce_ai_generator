@@ -2123,6 +2123,7 @@ class ChatService:
         lead: list = list(pre_lead or []) + list(guide_lead)
         # 2026-11-11: 제철·품종을 물었으면 그 답을 먼저 (일반 정보 · AI 정리 표시는 같다)
         answer: list[str] = []
+        shown_variety: dict[int, bool] = {}
         if got.get("season") and (row := line("season", 0, "**언제 맛있나요 (제철)** ", got["season"])):
             answer.append(row)
         if got.get("varieties"):
@@ -2137,6 +2138,7 @@ class ChatService:
                 mark = " _(국립종자원 품종 목록에서 확인되지 않은 이름)_" if hit is False else ""
                 if row := line("variety", vi, f"- **{v['name']}**: ", f"{v['note']}{mark}"):
                     lines.append(row)
+                    shown_variety[vi] = SAFETY_HOLD not in row      # 보류(안전 질문 검토 전) 줄은 보여 준 품종이 아니다
             tail = f"\n\n품종 이름은 {seed_varieties.SOURCE} 목록과 맞춰 봤어요." if checked else ""
             if lines:
                 answer.append("**품종별 차이**\n" + "\n".join(lines) + tail)
@@ -2167,7 +2169,10 @@ class ChatService:
             lead.append(B.text("**같이 사면 좋은 것** (일반 정보 · AI 정리)"))
             lead.append(B.chips([f"{b} 추천해줘" for b in got["buy_with"]]))
         if got.get("varieties") and not subject:
-            turn = self._variety_turn(sid, query, got["varieties"], lead, state, revision, persist)
+            # 2026-12-09 GPT 검토(사과): 설명은 부사·홍로·감홍인데 상품은 부사·홍로·시나노골드 — 검토에서 뺀 품종이 상품 칸에 남고
+            #   설명한 감홍은 찾지 않았다. 답에 보여 준 품종만, 보여 준 순서로 찾는다
+            shown_varieties = [v for vi, v in enumerate(got["varieties"]) if shown_variety.get(vi)]
+            turn = self._variety_turn(sid, query, shown_varieties or got["varieties"], lead, state, revision, persist)
             if turn is not None:
                 return turn
         if subject:
@@ -2201,6 +2206,7 @@ class ChatService:
 
         label = _label(food)
         sections, missing, items, shown = [], [], [], []
+        state = dict(state, mentioned=[v["name"] for v in varieties][:10])   # 다음 말의 오타 고치기 (name_typo)
         # 2026-11-11: 여러 품종을 섞어 파는 상품 표시용 품종 이름 — 이 답의 품종 + 확인된 사실의 품종
         from app.services.ai import facts as facts_mod
         from app.services.chat import food_knowledge
@@ -2208,6 +2214,7 @@ class ChatService:
         known_names = list(dict.fromkeys([v["name"] for v in varieties] + [
             f["subject"] for f in facts_mod.all_facts()
             if f.get("subject") and re.sub(r"\s+", "", f["food"]) == re.sub(r"\s+", "", food)]))
+        found = []
         for v in varieties[:VARIETY_MAX]:
             name = v["name"]
             try:
@@ -2218,11 +2225,26 @@ class ChatService:
                 missing.append(name)
                 continue
             picked = got["picked"]
-            cards = [c for c in (picked["picks"] + picked["others"] if picked else [])
+            found.append((v, picked["picks"] + picked["others"] if picked else []))
+        # 2026-12-09 GPT 검토(사과 품종별): 칸마다 1kg당·100g당이 섞였다 — 모든 칸을 같은 단위로 다시 견준다
+        from app.services.chat import explain as explain_mod
+
+        weighed = [c for _v, cs in found for c in cs if c.get("per100g")]
+        kg_all = explain_mod.kg_unit(weighed)
+        unsure: list[dict] = []
+        for v, pool in found:
+            name = v["name"]
+            if pool and explain_mod.kg_unit([c for c in pool if c.get("per100g")]) != kg_all:
+                again = explain_mod.choose_in_unit(pool, kg_all, ask=f"{name} {food}")
+                pool = again["picks"] + again["others"]
+            cards = [c for c in pool
                      if name in re.sub(r"\s+", "", c.get("title") or "") and not c.get("partner")
                      and _option_variety_ok(c.get("title") or "", name, known_names)]
-            cards = [c for c in cards if c.get("key") not in {k.get("key") for k in shown}][:VARIETY_PER]
+            cards = [c for c in cards if c.get("key") not in {k.get("key") for k in shown + unsure}]
             cards = [dict(c, variety_mix=food_knowledge.variety_mix(c.get("title") or "", known_names)) for c in cards]
+            # 2026-12-09 GPT 검토: '홍로 부사'가 함께 적힌 상품을 홍로 칸에 — 섞어 담은 것인지 옵션 나열인지 모른다 → 따로
+            unsure += [c for c in cards if c.get("variety_mix")]
+            cards = [c for c in cards if not c.get("variety_mix")][:VARIETY_PER]
             if not cards:
                 missing.append(name)
                 continue
@@ -2233,6 +2255,20 @@ class ChatService:
                                            note=f"{v['note']} (일반 정보 · AI 정리)"
                                                 + (" · 국립종자원 등록 품종" if v.get("registered") else "")))
             items += [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")} for c in cards]
+        if unsure and sections:
+            unsure = unsure[:VARIETY_PER]
+            shown += unsure
+            sections.append(B.product_list(
+                [_public(dict(c, role=None, role_label=None, why=[]), go=f"/go/{sid}/k/{c['key']}") for c in unsure],
+                title=f"품종 확인 필요 {len(unsure)}개",
+                note="상품명에 품종이 여러 개 적혀 있어요 — 섞어 담은 상품인지, 옵션에서 하나를 고르는 상품인지 판매처에서 "
+                     "확인해 주세요. 위 품종 칸과 함께 견주지 않았어요."))
+            items += [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")}
+                      for c in unsure]
+        if len(varieties) > VARIETY_MAX:
+            missing_more = [v["name"] for v in varieties[VARIETY_MAX:]]
+        else:
+            missing_more = []
         if not sections:
             return None
         blocks = list(lead)
@@ -2246,6 +2282,9 @@ class ChatService:
             blocks.append(product_compare.cta(label, len(shown), None, cards=shown))
         if missing:
             blocks.append(B.notice(f"{', '.join(missing)} 품종은 상품명에 품종이 적힌 상품을 찾지 못해 보여 드리지 않았어요."))
+        if missing_more:
+            blocks.append(B.notice(f"{', '.join(missing_more)} 품종 상품은 이번에 찾지 않았어요 — '{missing_more[0]} {food} 추천해 줘'라고 "
+                                   "말씀해 주시면 찾아 드려요."))
         blocks.append(B.notice(CHECK_AT_MALL))
         nav = naver_search_block(label, label, shown)
         if nav:
@@ -2368,6 +2407,13 @@ class ChatService:
 
         # 2026-12-09 (사용자 PDF '알리오 올리오에 사용하는 엑스트라 버진 올리브유' · '이탈리아에서 흔히 사용하는 올리브유'):
         #   요리·원산지를 버리고 일반 검색과 같은 답이었다 — 요리를 재료 조건(엑스트라버진)으로, 원산지는 표기로 짚는다
+        # 2026-12-09 GPT 검토('강홈 사과를 추천해줘' — 앞 답에서 감홍을 소개): 앞서 보여 준 이름의 오타면 고쳐 찾고 밝힌다
+        from app.services.chat import name_typo
+
+        if (ty := name_typo.fix(text, state.get("mentioned") or [])):
+            text = text.replace(ty[0], ty[1])
+            lead_blocks = list(lead_blocks or []) + [B.notice(
+                f"앞서 소개한 **{ty[1]}**을(를) 말씀하신 것으로 보고 찾았어요 ('{ty[0]}'). 다른 이름을 뜻하셨다면 알려 주세요.")]
         from app.services.chat import olive_guide
 
         from app.services.chat import prep_plan

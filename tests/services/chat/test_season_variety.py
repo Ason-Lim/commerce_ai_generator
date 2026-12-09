@@ -132,7 +132,7 @@ def test_mixed_variety_products_get_a_tag():
     from app.services.chat import food_knowledge as K
 
     names = ["설향", "금실", "킹스베리", "매향"]
-    assert K.variety_mix("설향딸기 금실딸기 킹스베리딸기", names) == {"label": "여러 품종 구성", "detail": "설향 · 금실 · 킹스베리"}
+    assert K.variety_mix("설향딸기 금실딸기 킹스베리딸기", names) == {"label": "품종 여러 개 표기", "detail": "설향 · 금실 · 킹스베리"}
     assert K.variety_mix("맛가득 프리미엄 금실, 죽향 킹스베리 500g", names)["detail"] == "금실 · 킹스베리"
     assert K.variety_mix("논산 설향 딸기 500g", names) is None
 
@@ -148,4 +148,4 @@ def test_variety_sections_and_compare_table_show_the_mix_tag(sqlite_db):
     cta = [b for b in res["blocks"] if b["type"] == "compare_cta"][0]
     table = _svc(sqlite_db, shop).handle(res["session_id"], chip=cta["data"]["send"])
     rows = {r["title"]: r for b in table["blocks"] if b["type"] == "product_compare" for r in b["data"]["rows"]}
-    assert rows["설향딸기 금실딸기 킹스베리딸기"]["variety_mix"]["label"] == "여러 품종 구성"
+    assert rows["설향딸기 금실딸기 킹스베리딸기"]["variety_mix"]["label"] == "품종 여러 개 표기"
