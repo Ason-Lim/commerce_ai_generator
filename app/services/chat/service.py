@@ -534,6 +534,14 @@ class ChatService:
                     (k for k in (prep_plan.rules().get("_uses") or {}) if k in (seen_last.get("query") or "")), None)
                 if ing_name and (ans := prep_plan.use_answer(ing_name, use)):
                     return self._plan_use_turn(sid, text, use, ing_name, ans, seen_last, state, revision, persist)
+        # 2026-12-09 GPT 검토(사과): 품종 답 뒤의 입맛 말('단맛 위주로') — 같은 품종을 입맛에 맞는 순서로 다시 (AI 다시 안 부름)
+        if text and not answers and (vctx := state.get("variety_ctx")) and state.get("mode") == "shopping":
+            from app.services.chat import taste
+
+            if taste.short_answer(text) and (prefs := taste.detect(text)):
+                ordered, hits = taste.order(list(vctx["varieties"]), prefs)
+                return self._variety_turn(sid, vctx["food"], ordered, [B.text(taste.lead(prefs, hits))],
+                                          state, revision, persist)
         # 2026-12-08 GPT 검토(단감 → '샐러드할때 넣을 단감 추천해 주세요'): 같은 목록을 같은 순서로 다시 보여 줬다 —
         #   용도를 덧붙인 이어지는 질문은 용도 기준·앞 후보 표기·필요한 양으로 답하고, 앞 목록은 다시 붙이지 않는다
         if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe") \
@@ -2171,8 +2179,17 @@ class ChatService:
         if got.get("varieties") and not subject:
             # 2026-12-09 GPT 검토(사과): 설명은 부사·홍로·감홍인데 상품은 부사·홍로·시나노골드 — 검토에서 뺀 품종이 상품 칸에 남고
             #   설명한 감홍은 찾지 않았다. 답에 보여 준 품종만, 보여 준 순서로 찾는다
-            shown_varieties = [v for vi, v in enumerate(got["varieties"]) if shown_variety.get(vi)]
-            turn = self._variety_turn(sid, query, shown_varieties or got["varieties"], lead, state, revision, persist)
+            shown_varieties = [v for vi, v in enumerate(got["varieties"]) if shown_variety.get(vi)] or got["varieties"]
+            # 2026-12-09 GPT 검토('맛있는 사과'에 단가만): 입맛을 말했으면 맞는 품종 먼저, 아니면 한 번 묻는다
+            from app.services.chat import taste
+
+            ask_taste = False
+            if (prefs := taste.detect(text)):
+                shown_varieties, hits = taste.order(shown_varieties, prefs)
+                lead = list(lead) + [B.text(taste.lead(prefs, hits))]
+            elif taste.ASK.search(text or ""):
+                ask_taste = True
+            turn = self._variety_turn(sid, query, shown_varieties, lead, state, revision, persist, ask_taste=ask_taste)
             if turn is not None:
                 return turn
         if subject:
@@ -2198,7 +2215,7 @@ class ChatService:
         return self._shopping_turn(sid, query, state, revision, persist, {}, lead_blocks=lead, guide=g_hit,
                                    market=bool(_ASK_MARKET.search(text or "")))
 
-    def _variety_turn(self, sid, food, varieties, lead, state, revision, persist):
+    def _variety_turn(self, sid, food, varieties, lead, state, revision, persist, ask_taste: bool = False):
         """2026-11-11: 품종별 상품 — 품종마다 '품종 식품'으로 따로 찾고, 상품명에 그 품종 이름이 실제로 있는 상품만 보여 준다.
         (AI가 말한 품종이라도 상품이 없으면 묶음을 만들지 않는다.)  찾은 품종이 하나도 없으면 None → 평소 상품 목록."""
         from app.domain.commerce.requests import SearchRequest
@@ -2206,7 +2223,9 @@ class ChatService:
 
         label = _label(food)
         sections, missing, items, shown = [], [], [], []
-        state = dict(state, mentioned=[v["name"] for v in varieties][:10])   # 다음 말의 오타 고치기 (name_typo)
+        state = dict(state, mentioned=[v["name"] for v in varieties][:10],   # 다음 말의 오타 고치기 (name_typo)
+                     variety_ctx={"food": food, "varieties": [{k: v.get(k) for k in ("name", "note", "registered")}
+                                                              for v in varieties][:VARIETY_MAX + 2]})
         # 2026-11-11: 여러 품종을 섞어 파는 상품 표시용 품종 이름 — 이 답의 품종 + 확인된 사실의 품종
         from app.services.ai import facts as facts_mod
         from app.services.chat import food_knowledge
@@ -2282,6 +2301,11 @@ class ChatService:
             blocks.append(product_compare.cta(label, len(shown), None, cards=shown))
         if missing:
             blocks.append(B.notice(f"{', '.join(missing)} 품종은 상품명에 품종이 적힌 상품을 찾지 못해 보여 드리지 않았어요."))
+        if ask_taste:
+            from app.services.chat import taste
+
+            blocks.append(B.text(taste.ask_md()))
+            blocks.append(B.chips(taste.CHIPS))
         if missing_more:
             blocks.append(B.notice(f"{', '.join(missing_more)} 품종 상품은 이번에 찾지 않았어요 — '{missing_more[0]} {food} 추천해 줘'라고 "
                                    "말씀해 주시면 찾아 드려요."))

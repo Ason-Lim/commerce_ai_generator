@@ -54,3 +54,44 @@ def test_variety_sections_match_explained_varieties_and_mixed_title_separated(sq
     assert "앞서 소개한 **감홍**을(를) 말씀하신 것으로 보고 찾았어요 ('강홈')" in md(res2)
     assert any("감홍" in q for q in shop.calls[-3:])
     assert any("감홍" in t for ts in _titles(res2).values() for t in ts)
+
+
+# ── 입맛 선호 (GPT 검토 3-5: '맛있는 사과'에 단가만 견줌) ─────────────────────────
+def test_taste_detect_and_order():
+    from app.services.chat import taste
+
+    assert taste.detect("단맛 위주로") == ["sweet"] and taste.detect("새콤달콤한 거") == ["sour"]
+    assert taste.detect("아삭한 식감") == ["crisp"]
+    vs, hits = taste.order(TIPS["varieties"], ["sour"])
+    assert vs[0]["name"] == "홍로" and hits == ["홍로"]
+
+
+def test_ask_taste_then_reorder_without_new_ai_call(sqlite_db):
+    shop = _shop()
+    calls = []
+
+    def tips(t):
+        calls.append(t)
+        return TIPS
+    from app.services.chat.service import ChatService
+    from app.services.recipe_chat.service import RecipeChat
+
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=RecipeChat(statement_factory=str), food_tips=tips)
+    res = svc.handle(None, message="사과 품종마다 맛이 어떻게 달라? 입맛에 맞는 걸 고르고 싶어")
+    assert "**어떤 맛을 좋아하세요?**" in md(res)
+    chips = [c for b in res["blocks"] if b["type"] == "chips" for c in b["data"]["items"]]
+    assert "새콤달콤한 거" in chips
+    n_ai = len(calls)
+    res2 = svc.handle(res["session_id"], message="새콤달콤한 거")
+    assert len(calls) == n_ai                                                      # 품종 설명 AI 를 다시 부르지 않음
+    assert "말씀하신 **새콤달콤** 기준으로 **홍로**를 먼저" in md(res2)
+    boxes = [k for k in _titles(res2) if not k.startswith("품종 확인")]
+    assert boxes[0].startswith("홍로")
+
+
+def test_taste_in_first_message_orders_immediately(sqlite_db):
+    svc = _svc(sqlite_db, _shop(), tips=TIPS)
+    res = svc.handle(None, message="사과 품종별로 단맛 강한 거 추천해줘")
+    boxes = [k for k in _titles(res) if not k.startswith("품종 확인")]
+    assert "어떤 맛을 좋아하세요" not in md(res)
+    assert boxes and boxes[0].startswith("부사")
