@@ -159,7 +159,24 @@ def build_default_service() -> ChatService:
         kimchi_reader = lambda text: kimchi_client.chat_json(text, temperature=0)  # noqa: E731
     return ChatService(db, nlu_loader=load_food_nlu, recipe_chat=recipe, keyword_extractor=keyword_extractor,
                        food_tips=food_tips, food_review=food_review, domain_reader=domain_reader,
-                       kimchi_reader=kimchi_reader, recipe_research=_recipe_research(ready))
+                       kimchi_reader=kimchi_reader, recipe_research=_recipe_research(ready),
+                       product_research=_product_research())
+
+
+def _product_research():
+    """2026-12-09 사용자: 블로그·유튜브에서 자주 언급된 제품 (검색 API 요약·영상 설명란, 브랜드 표 이름만 셈).
+    키가 없으면 None. PRODUCT_RESEARCH=0 으로 끔."""
+    import os
+
+    if (os.environ.get("PRODUCT_RESEARCH") or "1").strip() == "0":
+        return None
+    from app.services.chat import product_research
+    from app.services.recipe_chat import discover
+
+    cid, secret = (os.environ.get("NAVER_CLIENT_ID") or "").strip(), (os.environ.get("NAVER_CLIENT_SECRET") or "").strip()
+    blog = discover.NaverSearch(cid, secret, ttl=6 * 3600.0) if cid and secret else None
+    yt = (os.environ.get("YOUTUBE_API_KEY") or "").strip()
+    return product_research.make(blog, discover.YouTubeSearch(yt) if yt else None)
 
 
 def _recipe_research(ready: bool):

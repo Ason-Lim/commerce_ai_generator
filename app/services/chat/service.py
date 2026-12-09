@@ -209,11 +209,13 @@ class ChatService:
                  food_review: Callable | None = None,
                  trend_report: Callable | None = None, trend_posts: Callable | None = None,
                  answer_feedback=None, kimchi_reader: Callable | None = None,
-                 recipe_research: Callable | None = None):
+                 recipe_research: Callable | None = None, product_research: Callable | None = None):
         self.db = db
         # 2026-12-08 사용자 결정: 전통음식 레시피 조사 — (dish, region_text, amount) -> recipe_research.research 결과.
         #   블로그·유튜브 후보가 먼저, 공공데이터 레시피는 AI 검토를 통과한 참고만. 없으면 조사 없이 예전 답
         self.recipe_research = recipe_research
+        # 2026-12-09 사용자: 블로그·유튜브에서 자주 언급된 제품 — (재료, 요리) -> [{brand, blogs, videos, sources}] (product_research)
+        self.product_research = product_research
         # 2026-11-21 대화 답 피드백 저장소 (없으면 처음 쓸 때 기본 파일) — 순위에는 쓰지 않는다
         self._answer_feedback = answer_feedback
         # trend_posts() -> 게시(승인)된 트렌드 글 목록 (2026-11-16, 2단계 Q&A) — 없으면 TREND_POSTS_DIR 의 게시 글
@@ -2256,6 +2258,36 @@ class ChatService:
             log.warning("chat state not saved for variety turn")
         return self._response(sid, "shopping", blocks)
 
+    def _research_blocks(self, sid, label, query, oil, plan) -> list:
+        """올리브유를 요리·등급·원산지와 함께 물으면 블로그·유튜브에서 자주 언급된 브랜드(출처) + 검색 링크."""
+        if self.product_research is None or not re.search(r"올리브", label or ""):
+            return []
+        from app.services.chat import olive_guide, product_research
+
+        dish = (oil or {}).get("dish") or ((plan or {}).get("dish") or {}).get("name")
+        if not (oil or olive_guide._GRADE.search(query or "") or dish):
+            return []
+        try:
+            found = self.product_research("올리브유", dish)
+        except Exception:  # noqa: BLE001 — 조사가 실패해도 상품 답은 그대로
+            log.exception("product research failed")
+            return []
+        if not found:
+            return []
+        out = [B.text(product_research.render_md("올리브유", dish, found))]
+        from app.services.commerce import coupang_gaps
+
+        links = []
+        for b in found[:3]:
+            q = f"{b['brand']} 엑스트라버진 올리브유"
+            if sid and (lk := coupang_gaps.search_link(q)):
+                links.append({"query": f"쿠팡에서 '{lk['query']}' 검색 결과 보기", "url": f"/go/q/{sid}/{lk['id']}",
+                              "check": "쿠팡 검색 순서 그대로예요 — 우리가 고르거나 견준 상품이 아니에요."})
+        if links:
+            out.append(B.search_links(links, title="자주 언급된 브랜드 쿠팡에서 찾아보기", badge="제휴 링크 · 수수료를 받을 수 있어요",
+                                      note="쿠팡 검색 결과 화면으로 연결돼요. 등급·용량·가격은 상품마다 확인해 주세요."))
+        return out
+
     # ── 2026-12-09 요리 준비 목록 1단계 ─────────────────────────────────────────────
     def _plan_start_turn(self, sid, text, dish, state, revision, persist):
         from app.services.chat import prep_plan
@@ -2317,10 +2349,23 @@ class ChatService:
 
         plan = state.get("plan")
         plan_item = prep_plan.item(plan, text) if plan else None
-        oil = olive_guide.detect(text, dish=(plan["dish"]["name"] if plan_item else None)) if not changed else None
+        prev_q = ((state.get("seen") or [{}])[-1] or {}).get("query") or ""
+        oil = olive_guide.detect(text, dish=(plan["dish"]["name"] if plan_item else None),
+                                 kept_grade=olive_guide.kept_grade(prev_q, text)) if not changed else None
         _DIRECT_TERM.text = f"{oil['origin']} 올리브유" if oil and oil.get("origin") else None
+        oil_lead = None
         if oil:
-            lead_blocks = list(lead_blocks or []) + [B.text(olive_guide.lead(oil))]
+            if plan and oil.get("dishes") and plan["dish"]["name"] not in oil["dishes"] \
+                    and prep_plan.same_group(plan["dish"]["name"], oil["dishes"]):
+                # 2026-12-09 GPT 검토(봉골레): 같은 묶음(오일 베이스 파스타) 요리로 좁히면 준비 목록의 요리만 바꾸고 조건은 유지
+                plan = prep_plan.switch_dish(plan, oil["dishes"])
+                state = dict(state, plan=plan)
+            # 2026-12-09 GPT 검토(모바일): '고를 때 볼 점'은 대화에서 한 번 — 다음부터는 새로 말한 요리만의 팁만
+            seen_tips = state.get("oil_tips_shown")
+            seen_tips = [] if not seen_tips else (seen_tips if isinstance(seen_tips, list) else [""])
+            oil_lead = B.text(olive_guide.lead(
+                oil, tips=True if not seen_tips else ("dish" if (oil.get("dish") or "") not in seen_tips else False)))
+            lead_blocks = list(lead_blocks or []) + [oil_lead]
             text = oil["query"]
         # 2026-11-21: '올리브유' 다음 '엑스트라 버전' — 꾸밈말만 말하면 앞서 찾은 상품에 이어 붙여 찾는다
         refined = refine_followup(text, state) if not oil else None
@@ -2348,6 +2393,12 @@ class ChatService:
         picked, partner_list, connect = got["picked"], got["partner_list"], got["connect"]
         frozen_list = got.get("frozen_list") or []
         more_list = got.get("more_list") or []
+        if oil_lead is not None:
+            # 2026-12-09 GPT 검토(봉골레): '엑스트라버진 칸이 먼저'라고 했는데 국내 결과에 엑스트라버진이 없었다 — 실제 결과대로
+            groups = (picked or {}).get("grade_groups") or []
+            has_evoo = any(g["grade"] == "엑스트라버진" for g in groups) or any(
+                olive_guide._GRADE.search(c.get("title") or "") for c in (picked["picks"] + picked["others"] if picked else []))
+            oil_lead["data"]["md"] = olive_guide.fit_lead(oil_lead["data"]["md"], oil, has_evoo)
         blocks: list = list(lead_blocks or [])
         if oil and (o_line := olive_guide.mark_origin(oil, (picked["picks"] + picked["others"] if picked else []) + grade_unknown)):
             blocks.append(B.notice(o_line))
@@ -2559,6 +2610,24 @@ class ChatService:
         state, items = self._pizza_flour(sid, text, label, blocks, state, items)
         state = dict(state, mode="shopping", last_items=items, pending=pending, party=party_q,
                      api_calls=int(state.get("api_calls") or 0) + meter.calls)
+        if oil:
+            prev_tips = state.get("oil_tips_shown")
+            prev_tips = prev_tips if isinstance(prev_tips, list) else ([""] if prev_tips else [])
+            state["oil_tips_shown"] = (prev_tips + [oil.get("dish") or ""])[-10:]
+        # 2026-12-09 GPT 검토(봉골레 PDF 17쪽): 같은 대화에서 이미 보여 준 해외 직구 칸은 접어서 (눌러서 펼침)
+        shown_direct = list(state.get("direct_shown") or [])
+        for b in blocks:
+            if b.get("type") == "direct_buy" and b["data"].get("status") != "blocked":
+                k = _direct_query(b)            # 실제 해외 검색어가 같으면 같은 목록
+                if k in shown_direct:
+                    b["data"]["collapsed"] = True
+                else:
+                    shown_direct.append(k)
+        state["direct_shown"] = shown_direct[-10:]
+        if (rblocks := self._research_blocks(sid, label, query, oil, plan)):
+            # 2026-12-09 사용자: 블로그·유튜브에서 자주 언급된 제품 — 국내 결과 뒤, 해외 직구·검색 링크 앞에
+            at = next((i for i, b in enumerate(blocks) if b.get("type") in ("direct_buy", "search_links", "chips")), len(blocks))
+            blocks[at:at] = rblocks
         if plan and (pi := prep_plan.item(plan, label)) is not None:
             # 2026-12-09 준비 목록: 이 재료로 보여 준 목록을 당시 순서·가격·확인 시각과 함께 ('아까 두 번째' 복원용)
             plan = {**plan, "items": [dict(x) for x in plan["items"]]}
@@ -2709,7 +2778,12 @@ class ChatService:
             return self._followup_done(sid, text, dict(state, followup=info), revision, persist, blocks)
         cards = fu.compared(list(base.get("cards") or []))
         info["conds"] = fu.merge_cond(info["conds"], intent)
-        blocks = self._cond_view_blocks(sid, label, cards, info["conds"])
+        lead = None
+        if (keep := _kept_purpose(state, label)):
+            # 2026-12-09 (설계 남은 일): 보기 조건을 바꿔도 요리·등급 조건은 그대로라고 첫 줄에
+            lead = (f"앞서 찾은 '{label}' 후보에 **지금 조건: {fu.describe_conds(info['conds'])}** 을 적용했어요 "
+                    f"({keep} 조건은 그대로). 새로 찾지는 않았어요.")
+        blocks = self._cond_view_blocks(sid, label, cards, info["conds"], lead=lead)
         blocks.append(B.notice(CHECK_AT_MALL))
         chips = ["처음 조건으로"] + [c for c in self._followup_chips(base.get("cards") or [], info, state, changed=False)
                                     if fu.parse(c) not in info["conds"]]       # 이미 적용한 조건 칩은 빼고
@@ -3769,6 +3843,19 @@ def _fresh_produce(label: str) -> bool:
     words = re.split(r"\s+", (label or "").strip())
     produce = set(_KIND_WORDS["과일"]) | set(_VEGETABLES) | {"과일", "채소", "야채"}
     return any(w in produce for w in words)
+
+
+def _kept_purpose(state: dict, label: str | None) -> str | None:
+    """보기 조건 화면 첫 줄에 붙일 '알리오 올리오용·엑스트라버진' (요리 준비 목록·검색어의 등급)."""
+    from app.services.chat import prep_plan
+
+    parts = []
+    plan = state.get("plan")
+    if plan and prep_plan.item(plan, label):
+        parts.append(f"{plan['dish']['name']}용")
+    if re.search(r"엑스트라\s*버진", label or ""):
+        parts.append("엑스트라버진")
+    return "·".join(parts) or None
 
 
 def _direct_query(blk: dict) -> str:

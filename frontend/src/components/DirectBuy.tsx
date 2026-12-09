@@ -174,6 +174,20 @@ function ProductGrid({ items, steps, compact = false, open: openProp, onOpen }: 
 
 /** 대화 결과 아래 '해외 직구' 칸 (2026-11-27) — 품목표에 맞는 검색에만, 그려질 때 한 번 조회, 찾은 게 없으면 아무것도 안 그림. */
 export function DirectBuyInline({ block }: { block: DirectBuyBlock }) {
+  // 2026-12-09 GPT 검토(모바일): 같은 목록을 차례마다 다시 펼치면 화면이 길어진다 — 두 번째부터는 접고, 펼칠 때 조회
+  const [shown, setShown] = useState(!block.data.collapsed || block.data.status === "blocked");
+  if (!shown) {
+    return (
+      <button type="button" onClick={() => setShown(true)} aria-expanded={false}
+        className="my-3 flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink2">
+        <Globe2 size={14} className="text-accent" aria-hidden />앞서 보여 드린 해외 직구 {block.data.label} 다시 보기
+      </button>
+    );
+  }
+  return <DirectBuyList block={block} />;
+}
+
+function DirectBuyList({ block }: { block: DirectBuyBlock }) {
   const { key, label, status, note, domestic, compare, term } = block.data;
   const [data, setData] = useState<DirectItem | null>(null);
   const [state, setState] = useState<"loading" | "done" | "error">(status === "blocked" ? "done" : "loading");

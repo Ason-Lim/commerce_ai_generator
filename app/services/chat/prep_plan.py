@@ -51,6 +51,38 @@ def find_dish(text: str) -> str | None:
     return None
 
 
+def groups_of(name: str) -> set[str]:
+    """요리(또는 묶음 이름)가 속한 묶음 — '봉골레' → {오일_베이스_파스타}, '오일 파스타' → {오일_베이스_파스타}."""
+    d = dishes().get(name)
+    if d:
+        return set(d.get("purpose_groups") or [])
+    flat = re.sub(r"\s+", "", name or "")
+    return {g for g, v in (rules().get("_groups") or {}).items()
+            if any(re.sub(r"\s+", "", a) == flat for a in [v.get("label", "")] + list(v.get("aliases") or []))}
+
+
+def same_group(name: str, others: list[str]) -> bool:
+    """준비 중인 요리와 새로 말한 요리들이 모두 같은 묶음인지 (봉골레·알리오 올리오 → 오일 베이스 파스타)."""
+    mine = set().union(*(groups_of(n) for n in name.split("·")))
+    return bool(others) and all(mine & groups_of(o) for o in others)
+
+
+def switch_dish(plan: dict, names: list[str]) -> dict:
+    """같은 묶음 요리로 바꿀 때 — 요리 이름만 바꾸고, 기존 재료 상태(must·보여 준 목록)는 그대로,
+    새 요리에만 있는 재료(봉골레의 바지락 등)를 덧붙인다."""
+    have = {i["ingredient"] for i in plan["items"]}
+    extra = []
+    for n in names:
+        for it in (dishes().get(n) or {}).get("items") or []:
+            if it["ingredient"] not in have:
+                have.add(it["ingredient"])
+                extra.append({"ingredient": it["ingredient"], "role": it.get("role", "main"), "must": [],
+                              "prefer": [dict(p, source="dish_rule") for p in it.get("prefer") or []],
+                              "status": "to_buy" if it.get("role", "main") == "main" else "optional",
+                              "shown": [], "chosen": None})
+    return {**plan, "dish": dict(plan["dish"], name="·".join(names)), "items": plan["items"] + extra}
+
+
 def wants_to_make(text: str) -> str | None:
     """'알리오 올리오 만들고 싶어' — 만들 생각을 말한 요리 (레시피·설명 질문은 아님)."""
     dish = find_dish(text)

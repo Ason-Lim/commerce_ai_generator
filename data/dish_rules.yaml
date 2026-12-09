@@ -4,7 +4,8 @@
 # - role:   main(필수 재료) · optional(선택 재료)  — 준비 상태(구매 필요·있음·고름·제외)는 대화 상태에서 따로
 # - basis:  servings(인분) · count(완성 개수) · weight(주재료 무게) — 인분으로 억지 환산하지 않는다
 알리오 올리오:
-  aliases: [알리오올리오, 알리오 에 올리오, 알리오에올리오, aglio e olio, aglio olio, 오일 파스타]
+  aliases: [알리오올리오, 알리오 에 올리오, 알리오에올리오, aglio e olio, aglio olio]
+  purpose_groups: [오일_베이스_파스타]
   basis: servings
   items:
     - {ingredient: 스파게티면, role: main}
@@ -12,9 +13,30 @@
     - {ingredient: 올리브유, role: main,
        prefer: [{kind: grade, value: 엑스트라버진,
                  why: "올리브유 맛이 그대로 드러나는 요리라 엑스트라버진을 권해요",
-                 tips: ["마늘을 약불에 볶을 때는 무난한 엑스트라버진을 넉넉히, 다 만든 뒤 두르는 마무리용은 향이 진한 냉압착 제품을 따로 쓰기도 해요"]}]}
+                 tips: ["한 병으로도 충분해요. 원하시면 볶는 데 쓰는 무난한 엑스트라버진과 다 만든 뒤 두르는 향 좋은 엑스트라버진을 나눠 쓰기도 해요(선택)"]}]}
     - {ingredient: 페페론치노, role: optional}
     - {ingredient: 파슬리, role: optional}
+
+# 2026-12-09 GPT 검토(봉골레): 알리오 올리오의 별칭이 아니라 따로 — 같은 묶음(오일 베이스 파스타)의 공통 기준(올리브유 권장)을 함께 쓴다
+봉골레:
+  aliases: [봉골레 파스타, 봉골레파스타, vongole, 봉골레 비앙코]
+  purpose_groups: [오일_베이스_파스타]
+  basis: servings
+  items:
+    - {ingredient: 스파게티면, role: main}
+    - {ingredient: 바지락, role: main}
+    - {ingredient: 마늘, role: main}
+    - {ingredient: 올리브유, role: main,
+       prefer: [{kind: grade, value: 엑스트라버진,
+                 why: "올리브유 맛이 그대로 드러나는 요리라 엑스트라버진을 권해요",
+                 tips: ["조개의 은은한 맛을 살리려고 쓴맛·매운맛이 강하지 않은 부드러운 맛을 고르기도 해요 — 맛 표현은 판매처 설명으로 확인해 주세요"]}]}
+    - {ingredient: 화이트와인, role: optional}
+    - {ingredient: 페페론치노, role: optional}
+    - {ingredient: 파슬리, role: optional}
+
+# 요리 묶음 — 이름만 말한 경우('오일 파스타')도 같은 묶음으로 본다
+_groups:
+  오일_베이스_파스타: {label: 오일 파스타, aliases: [오일 파스타, 오일파스타, 페페론치노 파스타]}
 
 # 재료를 다른 쓰임에 써도 되는지 (선택 상품의 다른 용도 질문 — 일반 정보, 상품을 확인한 말 아님)
 _uses:
@@ -26,3 +48,25 @@ _uses:
     구이: "구이에 발라 쓰기도 해요. 센 불에 오래 가열하면 향이 날아가고 연기가 날 수 있어요."
     튀김: "튀김에도 쓸 수 있지만 기름이 많이 들어 값이 부담될 수 있어요. 튀김에는 정제한 올리브유(퓨어·포마스)나 다른 식용유를 쓰기도 해요."
     파스타: "파스타에 흔히 써요 — 조리용과 마무리용으로 나눠 쓰기도 해요."
+
+# 블로그·유튜브 언급을 셀 브랜드 (표시 이름: 별칭들) — 2026-12-09 사용자: '구글·GPT 는 블로그·유튜브를 찾아 제품을 추천했는데 우리는 사라졌다'.
+# 글 본문은 긁지 않는다(검색 API 의 제목·요약 · 영상 설명란만). 언급 수는 '많이 이야기된다'는 뜻일 뿐 맛·품질 보장이 아니다.
+_brands:
+  올리브유:
+    올리타리아: [올리타리아, Olitalia]
+    모니니: [모니니, Monini]
+    데체코: [데체코, 데 체코, De Cecco]
+    필리포 베리오: [필리포베리오, 필리포 베리오, Filippo Berio]
+    리탈리아노: [리탈리아노, L'Italiano]
+    콜라비타: [콜라비타, Colavita]
+    바르베라: [바르베라, Barbera]
+    프란토이아: [프란토이아, Frantoia]
+    카라펠리: [카라펠리, Carapelli]
+    보르게스: [보르게스, Borges]
+    카르보넬: [카르보넬, Carbonell]
+    오로 바일렌: [오로바일렌, 오로 바일렌, Oro Bailen]
+    오로 델 데시에르토: [오로델데시에르토, 오로 델 데시에르토, Oro del Desierto]
+    주세페 주스티: [주세페주스티, 주세페 주스티, Giusti]
+    파르타나: [파르타나, Partanna]
+    프라테피에트로: [프라테피에트로, Frate Pietro]
+    오뚜기: [오뚜기 엑스트라, 오뚜기 올리브]

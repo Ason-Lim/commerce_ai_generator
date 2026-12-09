@@ -34,7 +34,8 @@ def test_dish_turns_into_grade_condition(sqlite_db, monkeypatch):
     md = _md(res)
     assert shop.calls[0] == "올리브유"                     # 요리 권장은 선호 — 등급으로 거르지 않고 등급별 칸
     assert "**알리오 올리오용 올리브유**" in md and "엑스트라버진을 권해요" in md
-    assert "조리용·마무리용" in md and "산도 0.8% 이하" in md
+    # 2026-12-09 GPT 검토(봉골레): 나눠 쓰기는 선택 · IOC 는 산도와 맛·향 평가를 함께
+    assert "한 병으로도 충분해요" in md and "(선택)" in md and "산도(0.8% 이하)" in md and "맛·향 평가" in md
     items = [i["title"] for b in res["blocks"] if b["type"] == "product_list" for i in b["data"]["items"]]
     assert items[0].startswith("올리타리아")
 
