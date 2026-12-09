@@ -136,6 +136,15 @@ def _no_kamis_network(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_trend_files(monkeypatch):
+    """2026-12-09 (맥 전체 실행에서만 4개 실패): 맥 .env 의 네이버 식품 순위·구글 폴더(NAVER_DAILY_RANK_DIR ·
+    NAVER_DAILY_DIR · GOOGLE_DATA_DIR)가 대화 테스트에 섞여, 그날 순위에 따라 다시 찾을 말·급상승 문장이 달라졌다
+    (작업 공간에는 그 폴더가 없어 통과). 대화 테스트는 실제 순위 파일에 기대지 않는다 — 필요한 테스트만 직접 setenv."""
+    for key in ("NAVER_DAILY_RANK_DIR", "NAVER_DAILY_DIR", "GOOGLE_DATA_DIR"):
+        monkeypatch.delenv(key, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _no_seed_registry(monkeypatch, tmp_path):
     """대화 테스트는 실제 내려받은 국립종자원 품종 목록(data/reference)에 기대지 않는다 — 필요한 테스트만 따로 지정."""
     monkeypatch.setenv("SEED_VARIETY_FILE", str(tmp_path / "no_seed_varieties.json"))
