@@ -36,6 +36,7 @@ assert len([x for x in srcs if x.startswith("J-")]) == 15
 assert len([x for x in srcs if x.startswith("K-")]) == 36
 assert len([x for x in srcs if x.startswith("L-")]) == 2
 assert len([x for x in srcs if x.startswith("M-")]) == 26
+assert len([x for x in srcs if x.startswith("N-")]) == 17
 for s_ in S:
     for t_ in s_["turns"]:
         assert not t_["safe"] or t_["safe"] in SAFETY, t_

@@ -44,7 +44,11 @@ _SORT_PER100G = re.compile(r"^(?:100\s*g\s*당|그램\s*당|백\s*그램\s*당)\
 _SORT_CACAO = re.compile(r"^(?:카카오\s*|코코아\s*)?(?:함량|비율|%)\s*(?:이|가)?\s*(?P<dir>낮은|높은)\s*(?:순(?:서)?|거|것)?(?:부터|으로|로)?" + _END)
 _ROCKET = re.compile(r"^로켓\s*(?:배송|프레시|와우)?\s*(?:만|으로|상품만)" + _END)
 _FREE_SHIP = re.compile(r"^무료\s*배송\s*(?:만|상품만|으로)" + _END)
-_EXCLUDE = re.compile(r"^(?P<word>[가-힣A-Za-z0-9]{1,15}?)\s*(?:은|는|이|가)?\s*(?:빼고|말고|제외(?:하고)?|없이|빼\s*줘)" + _END)
+_EXCLUDE = re.compile(r"^(?P<word>[가-힣A-Za-z0-9]{1,15}?)\s*(?:은|는|이|가|도)?\s*(?:빼고|말고|제외(?:하고)?|없이|빼\s*줘)" + _END)
+# 2026-12-10 사용자 PDF(해물파전 부침가루): '이건 반쎄오 가루잖아. 파전용 찾았는데.' — 보여 준 상품이 용도와 다르다는 정정 → 그 표기 빼기
+_CORRECT = re.compile(r"^(?:이건|이거|그건|그거|이것|그것|이게|그게)\s*(?P<word>[가-힣A-Za-z]{2,10}?)\s*(?:가루|믹스|분말|제품|상품)?\s*"
+                      r"(?:이)?(?:잖아|인데|아니야)")
+_CORRECT_WHY = re.compile(r"찾았|찾는|원했|원한|필요했|용\s*(?:인데|으로|이라|찾)|용이\s*아니|[가-힣]+용(?:\s|[.,!?]|$)")
 _SIZE = re.compile(r"^(?P<num>\d+(?:\.\d+)?)\s*(?P<unit>kg|킬로(?:그램)?|g|그램|l|리터|ml|미리(?:리터)?)\s*(?:짜리|정도|용량)?" + _END,
                    re.IGNORECASE)
 _COUNT = re.compile(r"^(?P<num>\d{1,3})\s*(?P<unit>개|팩|봉|병|입|박스|세트)\s*(?:짜리|들이|묶음)?" + _END)
@@ -131,6 +135,8 @@ def parse(text: str) -> dict | None:
         return {"kind": "count", "value": f"{m['num']}{m['unit']}"}
     if _ORIGIN.match(t):
         return {"kind": "include", "words": ["국산", "국내산"]}
+    if (m := _CORRECT.match(t)) and _CORRECT_WHY.search(t[m.end():]):
+        return {"kind": "exclude", "word": m["word"], "correction": True}
     if m := _EXCLUDE.match(t):
         word = m["word"]
         if word in ("그거", "그것", "이거", "이것", "저거", "전부", "다"):
@@ -181,9 +187,15 @@ def include_view(cards: list[dict], words: list[str]) -> list[dict]:
     return [c for c in cards if any(w in re.sub(r"\s+", "", c.get("title") or "") for w in words)]
 
 
+def _spell(s: str) -> str:
+    """같은 말의 다른 표기를 맞춤 (2026-12-10 '반쎄오'↔'반세오'·'Banh Xeo')."""
+    t = re.sub(r"\s+", "", s or "").lower().replace("쎄", "세").replace("께", "케").replace("끼", "키")
+    return t.replace("banhxeo", "반세오")
+
+
 def exclude_view(cards: list[dict], word: str) -> list[dict]:
-    flat = re.sub(r"\s+", "", word)
-    return [c for c in cards if flat not in re.sub(r"\s+", "", c.get("title") or "")]
+    flat = _spell(word)
+    return [c for c in cards if flat not in _spell(c.get("title") or "")]
 
 
 def research_text(kind: str, query: str, value: str | None = None) -> str:

@@ -6,12 +6,13 @@
 
 지키는 것
 - 저장 없음: 사진·페이지·읽은 글·추출값을 디스크·DB·대화 상태에 남기지 않는다 (Tesseract 가 파일을 요구해 잘라 읽는
-  조각만 임시 폴더에 두고 바로 지운다 — seller/detail_ocr 와 같은 방식). 기록에는 개수만.
-- 엔진: commerce_ai_local_ocr (이 서버의 Tesseract, 외부 AI·외부 OCR 전송 없음 — API_CALLS=0).
+  조각만 임시 폴더에 두고 바로 지운다 — app/services/image_ocr). 기록에는 개수만.
+- 엔진: commerce_ai_local_ocr (이 서버의 Tesseract, 외부 AI·외부 OCR 전송 없음 — API_CALLS=0). 도구는 app/services/image_ocr.py (셀러 영역과 분리).
 - 추출값은 '사진에서 읽은 값'(판매자 표기를 글자로 읽은 것)일 뿐 — 확인된 사실로 쓰지 않고, 순위·거르기에 쓰지 않는다.
   읽지 못한 값은 '없음'이 아니라 '확인 필요'.
-- 쿠팡: 제휴 링크(/go·link.coupang.com)를 서버가 열지 않는다(가짜 클릭 방지) — 상품 번호로 만든 일반 상품 주소만.
-  `OCR_COUPANG_DETAIL=off` 면 끈다. 쿠팡 약관(자동 접근 제한)·11-23 파트너스 회신(복제·저장 불가)의 위험은 설계 문서에 기록.
+- 쿠팡: **기본은 꺼 둔다**(14:29 결정 — 기능만 보유, 손님이 묻지 않으면 드러내지 않음). 손님이 쿠팡 상품 상세를 물으면 먼저
+  "쿠팡 승인 없이 자동접근은 되지 않습니다." 라고 알리고 원본 페이지로 안내. 쿠팡 승인 뒤 `OCR_COUPANG_DETAIL=on` 으로 켠다.
+  켜도 제휴 링크(/go·link.coupang.com)는 서버가 열지 않는다(가짜 클릭 방지) — 상품 번호로 만든 일반 상품 주소만. 쿠팡 약관(자동 접근 제한)·11-23 파트너스 회신(복제·저장 불가)의 위험은 설계 문서에 기록.
 - 주소는 https·공인 IP 만, 크기·이미지 수 제한, 리다이렉트는 매번 같은 검사.
 """
 
@@ -23,7 +24,7 @@ import re
 from urllib.parse import urljoin
 
 from app.services.chat import blocks as B
-from app.services.seller import detail_ocr
+from app.services import image_ocr as detail_ocr
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +38,7 @@ SOURCE_LABEL = {
     "coupang": "쿠팡 상품 상세 이미지",
 }
 
-# 칸 이름 (seller/detail_ocr LABELS 키 → 화면 이름)
+# 칸 이름 (image_ocr LABELS 키 → 화면 이름)
 FIELD_LABEL = {
     "product_name": "제품명",
     "item_name": "품명",
@@ -79,8 +80,24 @@ class ReadError(Exception):
     pass
 
 
+COUPANG_BLOCKED = "쿠팡 승인 없이 자동접근은 되지 않습니다."
+
+
 def coupang_on() -> bool:
-    return (os.getenv("OCR_COUPANG_DETAIL") or "on").strip().lower() not in ("0", "off", "false", "no")
+    """2026-12-10 14:29 사용자 결정: 기능은 갖고 있되 기본은 끔 — 쿠팡 승인을 받은 뒤 `OCR_COUPANG_DETAIL=on` 으로 켠다."""
+    return (os.getenv("OCR_COUPANG_DETAIL") or "off").strip().lower() in ("1", "on", "true", "yes")
+
+
+def is_coupang(item: dict) -> bool:
+    return "coupang" in (item.get("url") or "") or (item.get("mall") or "").strip() in ("쿠팡", "coupang")
+
+
+def coupang_blocked(go: str | None = None) -> list[dict]:
+    """쿠팡 상세를 물었는데 승인 전(스위치 끔) — 먼저 자동 접근이 안 된다고 알리고 원본 페이지로."""
+    out = [B.notice(COUPANG_BLOCKED), B.text(NOTE)]
+    if go:
+        out.append(B.text(f"[원본 페이지에서 보기]({go})"))
+    return out
 
 
 def ask(text: str | None) -> dict | None:
@@ -95,8 +112,7 @@ def ask(text: str | None) -> dict | None:
 def source_of(item: dict) -> str | None:
     """'coupang' · 'partner'(허락 기록부 OCR=허용) · None(읽지 않음)."""
     mall = (item.get("mall") or "").strip()
-    url = item.get("url") or ""
-    if "coupang" in url or mall in ("쿠팡", "coupang"):
+    if is_coupang(item):
         return "coupang" if coupang_on() else None
     if not mall:
         return None
@@ -183,7 +199,7 @@ def read_text(raws: list[bytes], ocr=None) -> str:
 def extract(text: str) -> list[tuple[str, str]]:
     """읽은 글 → [(칸 이름, 값)] — 이름표 칸 + 포장 수량·껍데기·알레르기·조리 안내. 값은 읽은 그대로(고치지 않음)."""
     out: list[tuple[str, str]] = []
-    for key, v in detail_ocr.parse(text, None).items():
+    for key, v in detail_ocr.parse(text).items():
         if key in FIELD_LABEL:
             out.append((FIELD_LABEL[key], v["value"][:80]))
     flat = detail_ocr.tidy(text or "")

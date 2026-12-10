@@ -50,7 +50,7 @@ def _ocr_text(text):
 def _public(monkeypatch):
     monkeypatch.setattr(D.detail_ocr, "_public_https", lambda u: u.startswith("https://"))
     monkeypatch.setattr(D.detail_ocr, "_ocr_bytes", lambda raw, ocr: ocr(None))
-    monkeypatch.delenv("OCR_COUPANG_DETAIL", raising=False)
+    monkeypatch.setenv("OCR_COUPANG_DETAIL", "on")
 
 
 def test_ask_parses_number_and_field():
@@ -185,3 +185,26 @@ def test_upload_route_reads_and_returns_blocks(monkeypatch):
     r = c.post("/api/chat/ocr", files={"file": ("a.jpg", b"img", "image/jpeg")})
     assert r.status_code == 200 and D.NOTE in r.text and "통영" in r.text
     assert c.post("/api/chat/ocr", files={"file": ("a.txt", b"x", "text/plain")}).status_code == 415
+
+
+def test_coupang_off_by_default_says_no_auto_access(monkeypatch):
+    """14:29 결정: 기능만 보유 · 기본 끔 — 묻으면 먼저 '쿠팡 승인 없이 자동접근은 되지 않습니다.'"""
+    from app.services.chat import service as S
+
+    monkeypatch.delenv("OCR_COUPANG_DETAIL")
+    assert D.coupang_on() is False
+    svc = S.ChatService.__new__(S.ChatService)
+    svc._try_commit = lambda *a: None
+    http = FakeHttp({})
+    svc._detail_http = http
+    svc._detail_ocr = _ocr_text(LABEL_TEXT)
+    state = {
+        "mode": "shopping",
+        "last_items": [
+            {"rank": 1, "url": "https://link.coupang.com/a/1", "title": "생굴", "mall": "쿠팡", "key": "k1"}
+        ],
+    }
+    out = svc._detail_turn("sid", "1번 상세 확인해 줘", D.ask("1번 상세 확인해 줘"), state, 0, False)
+    flat = json.dumps(out, ensure_ascii=False)
+    assert flat.index(D.COUPANG_BLOCKED) < flat.index(D.NOTE) and "/go/sid/k/k1" in flat
+    assert http.got == []

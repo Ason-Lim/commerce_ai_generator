@@ -43,6 +43,8 @@ class ChatIn(BaseModel):
     owner: str | None = Field(None, max_length=64)
     # 2026-11-12: 첫 화면(지난 메시지가 안 보임)에서 보낸 질문 — 이전 레시피·되묻기 맥락을 닫는다
     fresh: bool = False
+    # 2026-12-10: 화면이 보낼 때마다 만드는 요청 번호 — [다시 시도]는 같은 번호 (app/api/request_once.py)
+    message_id: str | None = Field(None, max_length=64, pattern=r"^[A-Za-z0-9_-]{8,64}$")
 
 
 class ClickIn(BaseModel):
@@ -261,10 +263,17 @@ def chat(body: ChatIn, request: Request, service: ChatService = Depends(get_chat
 
     token = turn_metrics.INTERNAL.set(_click_query(request) == "chat_internal")
     try:
-        response = service.handle(body.session_id, message=body.message, answers=body.answers, chip=body.chip,
-                                  owner=body.owner, fresh=body.fresh)
+        from app.api import request_once
+
+        response, repeated = request_once.run(
+            f"{body.session_id or '-'}:{body.message_id}" if body.message_id else None,
+            lambda: service.handle(body.session_id, message=body.message, answers=body.answers, chip=body.chip,
+                                   owner=body.owner, fresh=body.fresh))
+        response = {"session_id": body.session_id, **response}
     finally:
         turn_metrics.INTERNAL.reset(token)
+    if repeated:          # 같은 요청의 답을 다시 돌려줄 때는 노출 기록을 두 번 남기지 않는다
+        return public(response)
     try:  # 2026-11-24 클릭·구매 연결: 노출 기록(상품 번호·자리·채널 — 상품명·가격 없음, 순위에 안 씀)
         from app.services import measure
 

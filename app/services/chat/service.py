@@ -570,6 +570,16 @@ class ChatService:
             if dish_back := plan_archive.resume_target(text, state):
                 return self._plan_resume_turn(sid, text, dish_back, state, revision, persist)
 
+        # 2026-12-10 사용자 PDF('파전을 과자처럼 빠삭하게 구울 수 있는 팁을 주세요' → 응답 지연): 좁은 조리 팁·문제 진단은
+        #   상품 검색·레시피 생성 없이 바로 (외부 호출 0회 · app/services/chat/cooking_tip.py)
+        if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe"):
+            from app.services.chat import cooking_tip
+
+            last_stage = ((state.get("turns") or [{}])[-1] or {}).get("stage")
+            tip_ctx = state.get("cook_tip") if last_stage == "cooking_tip" else None
+            if found_tip := cooking_tip.detect(text, tip_ctx):
+                return self._cooking_tip_turn(sid, text, found_tip, state, revision, persist)
+
         # 2026-12-10 사용자 PDF('찐빵 만드는 밀가루는?' → '찐빵 만드 밀가루' 검색·쌀가루·완제품 섞임): 요리→재료 질문은
         #   어떤 가루를 쓰는지 먼저 답하고, 그 가루로만 찾는다 (claude/jjinppang_flour_2026-12-10.md)
         if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe"):
@@ -1408,6 +1418,18 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "shopping_hot", blocks)
 
+    def _cooking_tip_turn(self, sid, text, found, state, revision, persist):
+        """조리 팁·문제 진단 (2026-12-10). 상태에는 요리 이름과 손님이 말한 조리 조건만 — 보여 준 상품·바구니·계획은 그대로."""
+        from app.services.chat import cooking_tip
+
+        prev = state.get("cook_tip") or {}
+        cond = prev.get("cond") if prev.get("dish") == found["dish"] else {}
+        blocks, cond = cooking_tip.answer(found, cond)
+        state = dict(state, pending=None, cook_tip={"dish": found["dish"], "cond": cond})
+        state = _log_turn(state, text, "cooking_tip")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "cooking_tip", blocks)
+
     def _detail_turn(self, sid, text, dq, state, revision, persist):
         """보여 준 n번째 상품의 상세 이미지 글자 읽기 (2026-12-10 사용자 결정). 읽은 글·추출값은 응답 블록에만 —
         대화 상태·기록·캐시에 넣지 않는다. 기록에는 'detail_read' 단계 이름만."""
@@ -1426,6 +1448,11 @@ class ChatService:
             if found:
                 it = {**found[1], **it, "pid": found[1].get("pid")}
             go = f"/go/{sid}/k/{it['key']}" if it.get("key") else (f"/go/{sid}/{n}" if it.get("url") else None)
+            if detail_read.is_coupang(it) and not detail_read.coupang_on():
+                blocks = detail_read.coupang_blocked(go)
+                state = _log_turn(dict(state, pending=None), text, "detail_read")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, "detail_read", blocks)
             try:
                 source, got = detail_read.read_item(it, http=self._detail_http, ocr=self._detail_ocr)
                 blocks = detail_read.render(got, source, title=f"{ref_intent.circled(n)} {it.get('title') or ''}", go=go)
@@ -2936,6 +2963,15 @@ class ChatService:
                 lead_blocks = list(lead_blocks or []) + [B.notice(pk_note)]
                 picked = explain_mod.choose(kinds["keep"], budget=got["budget"], ask=text) if kinds["keep"] else None
                 got = dict(got, picked=picked, found=len(kinds["keep"]))
+        elif picked and product_kind.buchim_request(text):
+            # 2026-12-10 사용자 PDF(해물파전 부침가루): 반쎄오 믹스·메밀·찹쌀감자 가루를 일반 부침가루와 단가로 견주지 않는다
+            from app.services.chat import explain as explain_mod
+
+            kinds = product_kind.split_buchim(picked["picks"] + picked["others"])
+            if kinds["keep"] and (pk_note := product_kind.note_buchim(kinds)):
+                lead_blocks = list(lead_blocks or []) + [B.notice(pk_note)]
+                picked = explain_mod.choose(kinds["keep"], budget=got["budget"], ask=text)
+                got = dict(got, picked=picked, found=len(kinds["keep"]))
         region_unsure: list[dict] = []
         if picked and region_cond:
             from app.services.chat import explain as explain_mod
@@ -3463,9 +3499,16 @@ class ChatService:
                                                     if c != "해외직구"]))
             return self._followup_done(sid, text, dict(state, followup=info), revision, persist, blocks)
         cards = fu.compared(list(base.get("cards") or []))
+        correction = intent.pop("correction", False)
         info["conds"] = fu.merge_cond(info["conds"], intent)
         lead = None
-        if (keep := _kept_purpose(state, label)):
+        if correction:
+            # 2026-12-10 사용자 PDF: '이건 반쎄오 가루잖아. 파전용 찾았는데.' — 잘못을 인정하고 그 상품과 관련 비교를 빼고 다시
+            gone = len(cards) - len(fu.exclude_view(cards, intent["word"]))
+            lead = (f"맞아요 — '{intent['word']}' 상품은 찾으신 용도와 달라 기본 후보에 넣지 말았어야 했어요. "
+                    + (f"{gone}개를 빼고 남은 후보끼리 다시 견줬어요." if gone else "지금 보여 드린 후보에는 그 표기가 없어요.")
+                    + " 새로 찾지는 않았어요.")
+        elif (keep := _kept_purpose(state, label)):
             # 2026-12-09 (설계 남은 일): 보기 조건을 바꿔도 요리·등급 조건은 그대로라고 첫 줄에
             lead = (f"앞서 찾은 '{label}' 후보에 **지금 조건: {fu.describe_conds(info['conds'])}** 을 적용했어요 "
                     f"({keep} 조건은 그대로). 새로 찾지는 않았어요.")
@@ -4025,6 +4068,9 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
     cards = [c for c in list(picked.get("picks") or []) + list(picked.get("others") or [])
              if not c.get("held") and not c.get("attr_miss")]
     weighed = sum(1 for c in cards if c.get("per100g"))
+    # 2026-12-10 GPT 검토(해물파전 부침가루): 한 줄은 '중량 확인 4개', 카드는 '후보 3개 중' — 대용량으로 따로 둔 상품은
+    # 단가 비교에 들어가지 않으므로 한 줄의 수에서도 뺀다 (비교 모집단을 카드와 같게)
+    weighed = max(weighed - int(picked.get("bulk_held") or 0), 0)
     if rest.startswith("포장 크기가 달라") and weighed:
         unit = picked.get("unit") or "100g"
         short = f"'{query}' 후보 {found}개 중 중량이 확인된 {weighed}개를 {unit}당 가격으로 견주고, {n_picks}개를 골랐어요."

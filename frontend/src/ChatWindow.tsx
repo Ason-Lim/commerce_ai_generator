@@ -281,6 +281,8 @@ export default function ChatWindow() {
         setBusy(true);
         setError('');
         setFailed(null);
+        // 2026-12-10: 요청 번호 — 다시 시도는 앞 번호 그대로 (서버가 같은 요청을 한 번만 처리하고 같은 답을 돌려줌)
+        const req: SendPayload = retry && payload.message_id ? payload : { ...payload, message_id: newId() };
         // 첫 화면에서 보낸 질문은 손님이 볼 수 없는 지난 레시피에 이어 읽히지 않게 (2026-11-12 '4인분' → 지난 레시피 인분 답변)
         const fresh = messages.length === 0;
         const shown = userText ?? payload.message?.trim();
@@ -294,14 +296,14 @@ export default function ChatWindow() {
         controller.current = current;
         const timeout = window.setTimeout(() => current.abort('timeout'), BUSY_TIMEOUT_MS[kind]);
         try {
-            const response = await sendChat({ session_id: sessionId, ...payload, ...(fresh ? { fresh: true } : {}) }, current.signal);
+            const response = await sendChat({ session_id: sessionId, ...req, ...(fresh ? { fresh: true } : {}) }, current.signal);
             if (current.signal.aborted) return;
             setSessionId(response.session_id);
             setMessages(prev => [...prev, { id: newId(), role: 'assistant', blocks: response.blocks, stage: response.stage }]);
         } catch (e) {
             if (current.signal.reason !== 'cancelled') {
                 setError(current.signal.aborted ? TIMEOUT_MESSAGE[kind] : e instanceof Error ? e.message : '응답 오류');
-                setFailed({ payload, text: shown });
+                setFailed({ payload: req, text: shown });
             }
         } finally {
             clearTimeout(timeout);
@@ -481,7 +483,7 @@ export default function ChatWindow() {
                 {error && <div role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">
                     {error}
                     {failed && <>
-                        <p className="mt-1 text-xs text-red-600">앞서 말씀하신 조건은 그대로 있어요. 같은 질문을 다시 보낼게요.</p>
+                        <p className="mt-1 text-xs text-red-600">자동으로 다시 보내지 않아요. [다시 시도]를 누르면 같은 질문을 다시 보내요 — 앞 요청이 이미 끝났으면 그 답을 보여 드리고, 두 번 처리하지 않아요.</p>
                         <button type="button" disabled={busy} onClick={() => send(failed.payload, failed.text, true)}
                             className="mt-2 rounded-full border border-red-300 bg-white px-3.5 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-100">
                             다시 시도

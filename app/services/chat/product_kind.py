@@ -18,12 +18,21 @@ _ASKED_OTHER = re.compile(r"쌀\s*가루|믹스|프리믹스|부침|튀김|글�
 _EQUIPMENT = re.compile(r"기계|성형기|분할기|반죽기|제조기|제면기|튀김기|찜기|밀대|스크래퍼|몰드|틀\b|저울|체\b")
 _RICE = re.compile(r"쌀\s*가루|쌀가루|쌀\s*분|미분|글루텐\s*프리|gluten\s*free", re.I)
 _MIX = re.compile(r"믹스|프리믹스|premix|mix\b", re.I)
-_OTHER_POWDER = re.compile(r"부침\s*가루|튀김\s*가루|빵\s*가루|전분|감자\s*가루|옥수수\s*가루|메밀|호밀|통밀|아몬드\s*가루")
-_FLOUR_WORD = re.compile(r"밀가루|중력분|강력분|박력분|중력\s*밀|강력\s*밀|박력\s*밀|다목적\s*(?:용\s*)?(?:밀|가루)|flour", re.I)
+_OTHER_POWDER = re.compile(
+    r"부침\s*가루|튀김\s*가루|빵\s*가루|전분|감자\s*가루|옥수수\s*가루|메밀|호밀|통밀|아몬드\s*가루"
+)
+_FLOUR_WORD = re.compile(
+    r"밀가루|중력분|강력분|박력분|중력\s*밀|강력\s*밀|박력\s*밀|다목적\s*(?:용\s*)?(?:밀|가루)|flour", re.I
+)
 _KINDS = re.compile(r"(강력|중력|박력)")
 
-LABEL = {"equipment": "반죽 기계·도구", "finished": "완제품(찐빵 등)", "rice": "쌀가루", "mix": "배합 믹스",
-         "other_powder": "다른 가루(부침·튀김가루 등)"}
+LABEL = {
+    "equipment": "반죽 기계·도구",
+    "finished": "완제품(찐빵 등)",
+    "rice": "쌀가루",
+    "mix": "배합 믹스",
+    "other_powder": "다른 가루(부침·튀김가루 등)",
+}
 
 
 def flour_request(text: str | None) -> bool:
@@ -37,15 +46,15 @@ def classify(title: str) -> str:
     if _EQUIPMENT.search(t):
         return "equipment"
     if _RICE.search(t):
-        return "rice"                  # '쌀가루 (중력분)'도 쌀가루 — '중력분' 한 낱말로 밀가루로 보지 않음
+        return "rice"  # '쌀가루 (중력분)'도 쌀가루 — '중력분' 한 낱말로 밀가루로 보지 않음
     if _MIX.search(t):
         return "mix"
     if _OTHER_POWDER.search(t) and not re.search(r"밀가루", t):
         return "other_powder"
     if not _FLOUR_WORD.search(t):
-        return "finished"              # '우리밀 찐빵 1.3kg' — 가루 표기가 없으면 재료가 아니라 완제품
+        return "finished"  # '우리밀 찐빵 1.3kg' — 가루 표기가 없으면 재료가 아니라 완제품
     if len(set(_KINDS.findall(t))) >= 2:
-        return "flour_kind_unknown"    # '강력분…중력분…박력분' 나열 — 어느 옵션인지 상품명으로 모름
+        return "flour_kind_unknown"  # '강력분…중력분…박력분' 나열 — 어느 옵션인지 상품명으로 모름
     return "plain_flour"
 
 
@@ -57,8 +66,18 @@ def split(cards: list[dict]) -> dict:
         if k == "plain_flour":
             keep.append(c)
         elif k == "flour_kind_unknown":
-            keep.append(dict(c, why=list(c.get("why") or []) + [
-                {"text": "상품명에 강력·중력·박력분이 함께 적혀 있어 어떤 가루인지 옵션에서 확인이 필요해요", "basis": "mall"}]))
+            keep.append(
+                dict(
+                    c,
+                    why=list(c.get("why") or [])
+                    + [
+                        {
+                            "text": "상품명에 강력·중력·박력분이 함께 적혀 있어 어떤 가루인지 옵션에서 확인이 필요해요",
+                            "basis": "mall",
+                        }
+                    ],
+                )
+            )
         elif k in ("rice", "mix", "other_powder"):
             other[k] = other.get(k, 0) + 1
         else:
@@ -70,5 +89,86 @@ def note(groups: dict) -> str | None:
     parts = [f"{LABEL[k]} {n}개" for k, n in {**groups["drop"], **groups["other"]}.items()]
     if not parts:
         return None
-    return ("밀가루끼리만 견줬어요 — " + " · ".join(parts) + "는 종류가 달라 가격 비교에서 뺐어요."
-            + (" 쌀가루·믹스는 밀가루와 같은 양으로 바꿔 쓰지 않아요." if groups["other"] else ""))
+    return (
+        "밀가루끼리만 견줬어요 — "
+        + " · ".join(parts)
+        + "는 종류가 달라 가격 비교에서 뺐어요."
+        + (" 쌀가루·믹스는 밀가루와 같은 양으로 바꿔 쓰지 않아요." if groups["other"] else "")
+    )
+
+
+# ── 부침가루 (2026-12-10 사용자 PDF '해물파전 부침가루' · GPT 검토) ─────────────────────────────────────────────
+# 문제: '해물파전용 부침가루'에 반쎄오(베트남 쌀 팬케이크) 믹스가 '단가 최저' 1위, 찹쌀감자·메밀 부침가루도 같은 단가 비교.
+# → 일반 부침가루끼리만 견주고, 다른 요리용 믹스는 비교에서 빼고, 변형 가루(메밀·찹쌀·감자·녹두…)는 '변형'으로 수만 밝힘
+#   (+ 손님이 원하면 칩으로 따로 보기). 반쎄오 믹스를 '못 쓴다'는 뜻이 아니라, 파전용 근거 없이 가격으로 기본 추천하지 않는다.
+BUCHIM_ASK = re.compile(r"부침\s*가루|부침개\s*가루|전\s*가루|파전\s*가루|지짐\s*가루")
+_BUCHIM_ASKED_VARIANT = re.compile(r"메밀|찹쌀|감자|녹두|도토리|쌀|글루텐\s*프리|튀김|반쎄오|반세오|오코노미")
+_OTHER_DISH_MIX = re.compile(
+    r"반\s*쎄오|반\s*세오|bot\s*banh|banh\s*xeo|오코노미\s*야[끼키]|타코\s*야[끼키]|호떡|핫\s*케이크|"
+    r"팬\s*케이크|와플|크레페|붕어빵|떡볶이|부각",
+    re.I,
+)
+_BUCHIM_VARIANT = re.compile(
+    r"메밀|찹쌀|감자|녹두|도토리|쌀\s*부침|쌀\s*가루|글루텐\s*프리|통밀|우리밀|저당|단백질", re.I
+)
+_BUCHIM_WORD = re.compile(r"부침\s*가루|부침개\s*가루|전\s*가루|부침\s*믹스")
+_TEMPURA_ONLY = re.compile(r"튀김\s*가루")
+BUCHIM_LABEL = {
+    "other_dish": "다른 요리용 믹스(반쎄오·오코노미야키 등)",
+    "variant": "변형 부침가루(메밀·찹쌀·감자 등)",
+    "tempura": "튀김가루",
+    "equipment": "도구",
+    "finished": "완제품 전",
+}
+
+
+def buchim_request(text: str | None) -> bool:
+    """일반 부침가루를 찾는 말인가 — 메밀·찹쌀·튀김·반쎄오 등을 직접 말했으면 아님."""
+    return bool(text and BUCHIM_ASK.search(text) and not _BUCHIM_ASKED_VARIANT.search(text))
+
+
+def classify_buchim(title: str) -> str:
+    """plain · variant · other_dish · tempura · equipment · finished."""
+    t = title or ""
+    if _EQUIPMENT.search(t) and not _BUCHIM_WORD.search(t):
+        return "equipment"
+    if _OTHER_DISH_MIX.search(t):
+        return "other_dish"  # '봇반세오 부침가루'도 반쎄오 믹스 — '부침가루' 낱말로 일반 부침가루로 보지 않음
+    if not _BUCHIM_WORD.search(t):
+        return "tempura" if _TEMPURA_ONLY.search(t) else "finished"
+    if _BUCHIM_VARIANT.search(t):
+        return "variant"
+    return "plain"
+
+
+def split_buchim(cards: list[dict]) -> dict:
+    keep, other, drop, variants = [], {}, {}, []
+    for c in cards or []:
+        k = classify_buchim(c.get("title") or "")
+        if k == "plain":
+            keep.append(c)
+        elif k == "variant":
+            variants.append(c)
+            other[k] = other.get(k, 0) + 1
+        elif k in ("other_dish", "tempura"):
+            other[k] = other.get(k, 0) + 1
+        else:
+            drop[k] = drop.get(k, 0) + 1
+    return {"keep": keep, "other": other, "drop": drop, "variants": variants}
+
+
+def note_buchim(groups: dict) -> str | None:
+    parts = [f"{BUCHIM_LABEL[k]} {n}개" for k, n in {**groups["drop"], **groups["other"]}.items()]
+    if not parts:
+        return None
+    return (
+        "일반 부침가루끼리만 가격을 견줬어요 — "
+        + " · ".join(parts)
+        + "는 용도·원료가 달라 같은 단가 비교에 넣지 않았어요."
+        + (" 다른 요리용 믹스는 파전용으로 확인된 상품이 아니에요." if groups["other"].get("other_dish") else "")
+        + (
+            " 메밀·찹쌀 부침가루를 원하시면 '메밀 부침가루'처럼 말씀해 주세요."
+            if groups["other"].get("variant")
+            else ""
+        )
+    )
