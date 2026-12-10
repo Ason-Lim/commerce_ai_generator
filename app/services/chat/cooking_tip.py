@@ -66,7 +66,7 @@ _SYMPTOMS: list[tuple[str, re.Pattern, str, str, list[str]]] = [
     ),
     (
         "soggy_start",
-        re.compile(r"(처음부터|구울\s*때부터|부칠\s*때부터|아예)\s*.*(눅눅|축축|안\s*바삭)"),
+        re.compile(r"(처음\s*부터|첨\s*부터|구울\s*때\s*부터|부칠\s*때\s*부터|아예)\s*.*(눅눅|축축|안\s*바삭)"),
         "처음부터 눅눅하면 반죽이 두껍거나 팬·기름 온도가 낮았을 수 있어요.",
         "팬을 충분히 **예열**하고, 반죽을 **얇게** 펴서 기름이 전 아래에 고르게 닿게 해 보세요.",
         ["기름은 거의 안 쓰고 싶어"],
@@ -214,3 +214,189 @@ def answer(d: dict, cond: dict | None = None) -> tuple[list[dict], dict]:
 
 def flour_only(text: str) -> bool:
     return bool(re.search(r"부침\s*가루\s*만\s*(?:으로|쓸|할)", text or ""))
+
+
+# ── 직전 질문의 답 (2026-12-10 사용자 PDF '처음 부터 눅눅해요' · GPT 검토) ─────────────────────────────────────
+# AI 가 "처음부터 눅눅한가요, 구운 뒤 금방 눅눅해지나요?"라고 물은 뒤 손님이 "처음 부터 눅눅해요"라고 답했는데, 띄어쓰기로
+# 증상 규칙을 비껴가 쇼핑으로 넘어갔고 오타 고치기가 '부터'를 '부사'(앞서 소개한 사과 품종)로 바꿔 검색했다.
+# → AI 가 질문을 하면 답을 받을 틀(pending: kind=cook_q)을 대화 상태에 두고, 다음 말을 **먼저** 그 질문의 답으로 읽는다.
+#   분명한 새 요청('됐고 부침가루 다시 보여줘')이면 질문을 닫고 넘긴다. 관련은 있는데 모호하면 상품 검색으로 보내지 않고 되묻는다.
+QUESTIONS: dict[str, dict] = {
+    "sogginess_stage": {
+        "ask": "처음부터 눅눅한가요, 구운 뒤 금방 눅눅해지나요?",
+        "options": ["from_start", "after_plating", "wet_center"],
+        "chips": ["처음부터 눅눅해", "접시에 놓으면 눅눅해", "겉은 바삭한데 가운데가 축축해"],
+    },
+    "sizzle": {
+        "ask": "반죽을 올렸을 때 바로 지글지글했나요, 한동안 조용했나요?",
+        "options": ["sizzled", "quiet"],
+        "chips": ["바로 지글지글했어", "한동안 조용했어", "잘 모르겠어"],
+    },
+    "center_cause": {
+        "ask": "해물을 많이 넣었나요, 반죽이 묽은 편인가요?",
+        "options": ["much_filling", "thin_batter"],
+        "chips": ["해물을 많이 넣었어", "반죽이 묽은 것 같아", "잘 모르겠어"],
+    },
+    "pan_sound": {
+        "ask": "다 구운 전을 팬에서 꺼내기 직전, 뒤집개로 두드리면 바삭한 소리가 났나요?",
+        "options": ["crisp_in_pan", "soft_in_pan"],
+        "chips": ["팬에선 바삭했어", "팬에서도 눅눅했어"],
+    },
+}
+_ANS: dict[str, list[tuple[str, re.Pattern]]] = {
+    "sogginess_stage": [
+        ("both", re.compile(r"둘\s*다|다\s*그래|모두|전부|두\s*개\s*다")),
+        ("wet_center", re.compile(r"가운데|속|안쪽|중간|세\s*번째|3\s*번")),
+        (
+            "after_plating",
+            re.compile(
+                r"접시|놓으면|놓고|두면|식으면|지나면|나중|구운\s*(?:뒤|다음|후)|다\s*굽고|"
+                r"두\s*번째|2\s*번|뒤에\s*(?:거|것)|금방|조금\s*있다"
+            ),
+        ),
+        (
+            "from_start",
+            re.compile(
+                r"처음|첨|시작|부칠\s*때|구울\s*때|굽는\s*(?:동안|중)|팬에서|첫\s*번째|1\s*번|앞에\s*(?:거|것)|"
+                r"처음\s*부터|아예|원래"
+            ),
+        ),
+    ],
+    "sizzle": [
+        ("quiet", re.compile(r"조용|안\s*났|소리\s*(?:가\s*)?없|안\s*지글|두\s*번째|2\s*번|뒤에\s*(?:거|것)")),
+        ("sizzled", re.compile(r"지글|치익|바로|소리\s*났|첫\s*번째|1\s*번|앞에\s*(?:거|것)")),
+    ],
+    "center_cause": [
+        ("both", re.compile(r"둘\s*다|다\s*그래|모두")),
+        ("much_filling", re.compile(r"해물|오징어|새우|재료|많이|듬뿍|첫\s*번째|1\s*번")),
+        ("thin_batter", re.compile(r"묽|물이\s*많|물을\s*많이|반죽|두\s*번째|2\s*번")),
+    ],
+    "pan_sound": [
+        ("soft_in_pan", re.compile(r"팬에서도|안\s*났|눅눅|소리\s*(?:가\s*)?없|두\s*번째|2\s*번")),
+        ("crisp_in_pan", re.compile(r"났|바삭|첫\s*번째|1\s*번|팬에선")),
+    ],
+}
+_UNSURE = re.compile(r"모르|몰라|글쎄|헷갈|기억\s*(?:이\s*)?안|확인\s*(?:을\s*)?못|애매")
+# 분명한 새 요청 — 질문을 닫고 다른 경로로 (상품을 찾는 말·다른 일)
+_NEW_REQ = re.compile(
+    r"됐고|됐어\s*그냥|그만|말고\s*\S+\s*(?:추천|찾아|보여)|(?:추천|찾아|검색|보여)\s*(?:해\s*)?(?:줘|주세요|줄래)|"
+    r"레시피|만드는\s*(?:법|방법)|가격|얼마|살래|살게|살\s*거|사고\s*싶|담아|담기|구매|주문|링크|판매처|상세|"
+    r"\S+\s*(?:은|는)\s*(?:집에\s*)?있어|빼고|빼\s*줘"
+)
+_BUY_WORD = re.compile(r"추천|찾아|검색|사고|살래|주문|최저가|가격")
+_STATE_WORD = re.compile(
+    r"눅눅|축축|질척|물컹|떡\s*(?:졌|져)|탔|타\s*(?:버|서|요)|찢어|부서|달라붙|안\s*익|덜\s*익|퍽퍽|딱딱|질겨|기름져|느끼|"
+    r"바삭(?:하지|하지가)?\s*않|안\s*바삭|흐물"
+)
+
+
+def pending(qid: str, dish: str) -> dict:
+    return {"kind": "cook_q", "id": qid, "dish": dish}
+
+
+def match_answer(text: str | None, pq: dict) -> tuple[str, str | None]:
+    """('answer', 값) · ('unsure', None) · ('new', None) · ('clarify', None) · ('none', None)."""
+    t = " ".join((text or "").split())
+    if not t:
+        return "none", None
+    qid = pq.get("id")
+    if _NEW_REQ.search(t) and not _UNSURE.search(t):
+        return "new", None
+    for val, rx in _ANS.get(qid, []):
+        if rx.search(t):
+            return "answer", val
+    if _UNSURE.search(t):
+        return "unsure", None
+    if len(t) <= 20 and (_STATE_WORD.search(t) or re.fullmatch(r"[가-힣\s.,!?~]+", t)):
+        return "clarify", None
+    return "none", None
+
+
+def ask_blocks(qid: str, lead: str | None = None) -> list[dict]:
+    q = QUESTIONS[qid]
+    md = (lead + "\n\n" if lead else "") + f"**{q['ask']}**"
+    return [B.text(md), B.chips(q["chips"])]
+
+
+def answer_pending(pq: dict, kind: str, val: str | None) -> tuple[list[dict], dict | None]:
+    """(블록, 다음 pending). 원인을 단정하지 않고 쉬운 조정 하나 + 다음 판단에 필요한 질문 하나."""
+    dish = pq.get("dish") or "전"
+    qid = pq.get("id")
+    tail = B.notice("조리 상담만 했어요 — 상품을 새로 찾거나 재료를 바꾸지 않았어요.")
+    if kind == "clarify":
+        return ask_blocks(qid, "앞서 여쭌 질문의 답으로 들었는데 어느 쪽인지 잘 모르겠어요."), pq
+    if kind == "unsure":
+        if qid == "sogginess_stage":
+            return ask_blocks("pan_sound", "괜찮아요, 관찰하기 쉬운 것부터 볼게요."), pending("pan_sound", dish)
+        if qid == "sizzle":
+            md = (
+                "다음 장을 부칠 때 반죽을 **조금만 먼저** 팬에 떨어뜨려 보세요. 바로 지글거리면 팬이 준비된 거예요 — "
+                "그때 나머지 반죽을 얇게 펴 올리세요."
+            )
+            return [B.text(md), tail], None
+        if qid == "center_cause":
+            md = (
+                "다음 장은 해물을 **한곳에 몰지 말고 나눠** 올리고, 반죽은 재료를 겨우 붙일 정도로 **얇게** 펴 보세요. "
+                "그래도 가운데가 축축하면 다시 알려 주세요."
+            )
+            return [B.text(md), tail], None
+        return ask_blocks(qid, "괜찮아요."), pq
+    if qid == "sogginess_stage":
+        if val in ("from_start", "both"):
+            md = (
+                "처음부터 눅눅하다면 **굽는 초반 상태**를 먼저 살펴보면 좋아요. 다음 장은 **작고 얇게** 펴고, 팬을 충분히 "
+                "**예열**한 뒤 부쳐 보세요. 구운 뒤 김을 빼는 것보다 먼저 볼 부분이에요."
+            )
+            if val == "both":
+                md = (
+                    "둘 다라면 굽는 초반부터 먼저 잡아요. "
+                    + md
+                    + " 완성한 전은 포개지 말고 철망에 잠깐 올려 김도 빼 주세요."
+                )
+            return ask_blocks("sizzle", md), pending("sizzle", dish)
+        if val == "after_plating":
+            md = (
+                "팬에서는 괜찮은데 접시에서 눅눅해지면 **수증기**가 빠지지 못한 경우가 많아요. 완성한 전은 **포개지 말고** "
+                "철망 같은 데 잠깐 올려 김을 빼 주세요. 여러 장이면 한 장씩 놓을 자리를 먼저 마련해 두세요."
+            )
+            return [B.text(md), B.chips(["여러 장 미리 만들어야 해"]), tail], None
+        if val == "wet_center":
+            md = (
+                "겉은 바삭한데 가운데가 축축하면 가운데에 반죽이나 재료가 **두껍게 몰렸을** 수 있어요. 다음 장은 더 작고 "
+                "얇게 펴 보세요."
+            )
+            return ask_blocks("center_cause", md), pending("center_cause", dish)
+    if qid == "sizzle":
+        if val == "quiet":
+            md = (
+                "팬이 덜 달궈졌을 가능성이 커요. 다음 장은 팬을 충분히 **예열**하고 기름을 두른 뒤, 반죽을 조금 떨어뜨려 "
+                "**바로 지글거릴 때** 올려 보세요. 한 번에 너무 많이 올리면 팬 온도가 다시 떨어져요."
+            )
+        else:
+            md = (
+                "팬 온도는 괜찮았던 것 같아요 — 이번엔 **두께와 물기**를 볼 차례예요. 해물 물기를 키친타월로 닦고, "
+                "반죽을 더 **얇게** 펴 보세요. 반죽에 가루를 무작정 더 넣는 방법은 권하지 않아요."
+            )
+        return [B.text(md), tail], None
+    if qid == "center_cause":
+        if val == "much_filling":
+            md = "해물이 한곳에 겹치면 그 부분에서 물이 나와 축축해지기 쉬워요. 해물을 **나누어** 펼치고 물기를 닦아 주세요."
+        elif val == "thin_batter":
+            md = (
+                "반죽이 묽으면 가운데가 늦게 익어요. 비율을 짐작해 바꾸기보다, 쓰시는 **가루 포장의 조리법**에 적힌 물 양을 "
+                "먼저 확인해 보세요. 그리고 더 얇게 펴 주세요."
+            )
+        else:
+            md = "해물을 나누어 펼치고 물기를 닦은 뒤, 반죽을 더 얇게 펴 보세요. 가루 포장 조리법의 물 양도 확인해 보세요."
+        return [B.text(md), tail], None
+    if qid == "pan_sound":
+        if val == "crisp_in_pan":
+            return answer_pending(dict(pq, id="sogginess_stage"), "answer", "after_plating")
+        return answer_pending(dict(pq, id="sogginess_stage"), "answer", "from_start")
+    return ask_blocks(qid), pq
+
+
+def state_only(text: str | None) -> bool:
+    """상품 이름 없이 조리 상태만 말한 문장('처음 부터 눅눅해요') — 상품 검색으로 보내지 않는다."""
+    t = text or ""
+    return bool(_STATE_WORD.search(t)) and not _BUY_WORD.search(t) and len(t) <= 40

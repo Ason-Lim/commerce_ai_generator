@@ -119,7 +119,10 @@ def start(state: dict, dish: str, turn: int) -> tuple[dict, str | None]:
     elif state.get("kimchi_ctx") is None and _kimchi_talk(state):
         state = dict(state, kimchi_parked=True)  # 저장되지 않은(앞 말에서 만든) 김장 기억도 새 요리에 번지지 않게
         parked = "김장"
-    return dict(state, dish_ctx={"dish": dish, "have": [], "exclude": [], "only": [], "turn": turn}), parked
+    # 다른 요리로 넘어가면 앞 대화에서 소개한 이름(사과 품종 등)으로 오타를 고치지 않는다 (mentioned 비움)
+    return dict(
+        state, mentioned=[], dish_ctx={"dish": dish, "have": [], "exclude": [], "only": [], "turn": turn}
+    ), parked
 
 
 def _kimchi_talk(state: dict) -> bool:
@@ -146,7 +149,7 @@ def add(ctx: dict, key: str, names: list[str]) -> dict:
 
 def plan_view(ctx: dict) -> dict:
     """재료별 상태 — have(있음, 추천 보류) · exclude(뺌) · open(보유 확인 전)."""
-    have, ex = set(ctx.get("have") or []), set(ctx.get("exclude") or [])
+    have, ex = list(ctx.get("have") or []), list(ctx.get("exclude") or [])
     rows = []
     for ing in ingredients(ctx["dish"]):
         st = (
@@ -157,6 +160,10 @@ def plan_view(ctx: dict) -> dict:
             else "open"
         )
         rows.append((ing, st))
+    # 표에 없는 재료도 손님이 말했으면 그대로 보인다 (GPT 검토: 식용유 '있음'이 저장됐는데 요약에 쪽파만 보였다)
+    listed = {r[0] for r in rows}
+    rows += [(h, "have") for h in have if not any(h in x or x in h for x in listed)]
+    rows += [(e, "exclude") for e in ex if not any(e in x or x in e for x in listed)]
     return {"rows": rows}
 
 
@@ -195,7 +202,7 @@ def related_md(ctx: dict, parked: str | None = None) -> tuple[str, list[str]]:
 def have_md(ctx: dict, names: list[str]) -> str:
     dish = ctx["dish"]
     return (
-        f"**{'·'.join(names)}**은(는) 있음으로 표시하고 추가 구매 추천은 보류했어요. **{dish}** 계획은 그대로예요 "
+        f"있음으로 표시했어요: **{'·'.join(names)}** — 추가 구매 추천은 보류해요. **{dish}** 계획은 그대로예요 "
         "(양이 충분한지는 확인하지 않았어요)."
     )
 

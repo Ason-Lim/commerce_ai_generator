@@ -1067,6 +1067,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                     c.update(per100g=None, oyster_form_note=form_off[c["key"]])
     # 2026-11-12: 대용량은 요청할 때만 — 가정용 후보가 하나라도 있으면 대용량은 고르지 않는다
     bulk_keys: dict[str, str] = {}
+    bulk_kept: dict[str, str] = {}      # 2026-12-10 GPT 검토(부침가루 1kg×10): 같이 견주게 둔 대용량도 큰 포장이라고는 밝힌다
     bulk_ok = wants_bulk(ask)
     if not bulk_ok:
         bulk_keys = {c["key"]: s for c in pool if (s := bulk_size(c, ask))}
@@ -1076,6 +1077,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         if bulk_keys and len(bulk_keys) < len(pool) and rest_known:
             pool = [c for c in pool if c["key"] not in bulk_keys]
         else:
+            bulk_kept = dict(bulk_keys) if len(bulk_keys) < len(pool) else {}
             bulk_keys = {}   # 전부 대용량이면 빼지 않는다 (보여 줄 것이 없어지지 않게)
     # 2026-11-13 (e2 사람 평가 '부모님 선물 사과'): 선물을 찾는데 '못난이 사과'가 가성비 1위였다 —
     # 선물 질의에서는 흠과·못난이 표기(판매자 표기) 상품을 고르지 않고 다른 후보 뒤에 둔다. 전부 그렇다면 빼지 않는다.
@@ -1309,6 +1311,9 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             per = f", 100ml당 {won(p['per100ml'])}" if p.get("per100ml") else ""
             basis_note = (f"상품명 표기 {p['volume_formula']} 계산" if p.get("volume_formula") else "상품명 표기 기준")
             extra.append({"text": f"{_vtext(p['volume_ml'])}{per} ({basis_note})", "basis": "calc"})
+        if p["key"] in bulk_kept:
+            extra.insert(0, {"text": f"대용량({bulk_kept[p['key']]}) 포장이에요 — 다른 후보의 양을 몰라 함께 두었지만 가정용으로는 큰 포장이에요",
+                             "basis": "calc"})
         if p.get("rocket") and p["role"] != "fast":
             extra.append({"text": "쿠팡 로켓배송 표시 상품", "basis": "mall"})
         if is_frozen(p.get("title") or "") and KEEP_FROZEN_ASK.search(ask or "") and not wants_frozen(ask):
@@ -1352,6 +1357,9 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         if c["key"] in sliced_keys:
             why = why + [{"text": "필렛을 찾으셔서 상품명에 썰어 판다는 표시가 있는 상품은 먼저 고르지 않았어요 (판매자 표기)",
                           "basis": "you"}]
+        if c["key"] in bulk_kept:
+            why = why + [{"text": f"대용량({bulk_kept[c['key']]}) 포장이에요 — 다른 후보의 양을 몰라 함께 두었지만 가정용으로는 큰 포장이에요",
+                          "basis": "calc"}]
         if c["key"] in bulk_keys:
             size = bulk_keys[c["key"]]
             head = f"상품명에 {size}가 있어" if size.endswith("표기") else f"대용량({size})이라"

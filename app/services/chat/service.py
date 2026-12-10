@@ -347,6 +347,18 @@ class ChatService:
             # 추천을 보여 주기 전의 '고마워' — 쿠팡에서 '고마워'를 찾지 않는다
             return self._response(sid, "closing", [B.text("천만에요. 다른 식품도 편하게 물어보세요.")])
         pending = state.get("pending") or {}
+        # 2026-12-10 사용자 PDF('처음 부터 눅눅해요' → '처음 부사 눅눅해요' 검색) · GPT 검토: AI 가 한 질문의 답을 먼저 읽는다.
+        #   번호·오타 고치기·상품 검색보다 앞. 분명한 새 요청이면 질문을 닫고 넘기고, 모호하면 검색하지 않고 되묻는다.
+        if text and not answers and pending.get("kind") == "cook_q":
+            from app.services.chat import cooking_tip
+
+            kind, val = cooking_tip.match_answer(text, pending)
+            if kind in ("answer", "unsure", "clarify"):
+                return self._cook_answer_turn(sid, text, pending, kind, val, state, revision, persist)
+            state = dict(state, pending=None)
+            pending = {}
+            if kind == "new":
+                text = re.sub(r"^\s*(?:됐고|됐어\s*그냥|그만\s*하고)\s*[,.]?\s*", "", text) or text
         if text and not answers and pending.get("kind") == "budget" and is_budget_answer(text) \
                 and not _plan_relax_target(text, state):     # '아무거나 괜찮아'가 준비 목록의 조건을 푸는 말이면 예산이 아님
             return self._budget_turn(sid, text, state, revision, persist, pending)
@@ -590,6 +602,15 @@ class ChatService:
                 return self._dish_have_turn(sid, text, dctx, names, state, revision, persist)
             if dctx and (eo := dish_ctx.exclude_only(text)):
                 return self._dish_only_turn(sid, text, dctx, eo, state, revision, persist)
+            from app.services.chat import cooking_tip
+
+            last_stage = ((state.get("turns") or [{}])[-1] or {}).get("stage")
+            tip_dish = (dctx or state.get("cook_tip") or {}).get("dish") or "전"
+            if (dctx or last_stage == "cooking_tip") and cooking_tip.state_only(text) \
+                    and not cooking_tip.detect(text, {"dish": tip_dish}):
+                # 2026-12-10 GPT 검토: 요리 중 상품 이름 없이 상태만 말한 문장은 상품 검색으로 보내지 않는다 — 어떤 상태인지 묻기
+                pq = cooking_tip.pending("sogginess_stage", tip_dish)
+                return self._cook_answer_turn(sid, text, pq, "clarify", None, state, revision, persist)
 
         # 2026-12-10 사용자 PDF('파전을 과자처럼 빠삭하게 구울 수 있는 팁을 주세요' → 응답 지연): 좁은 조리 팁·문제 진단은
         #   상품 검색·레시피 생성 없이 바로 (외부 호출 0회 · app/services/chat/cooking_tip.py)
@@ -1487,9 +1508,22 @@ class ChatService:
         dctx = dish_ctx.add(dish_ctx.add(dctx, "exclude", eo["exclude"]), "only", eo["only"])
         state = dict(state, dish_ctx=dctx)
         target = eo["only"][0]
-        lead = [B.text(f"**{'·'.join(eo['exclude'])}**은(는) 빼고 **{'·'.join(eo['only'])}**만 쓰는 것으로 바꿨어요 "
-                       f"({dctx['dish']} 기준). {target} 상품은 {dctx['dish']}에 쓰는 **조리용**으로 찾았어요.")]
+        lead = [B.text(f"바꿨어요({dctx['dish']} 기준) — 빼기: **{'·'.join(eo['exclude'])}** · 쓰기: **{'·'.join(eo['only'])}**만. "
+                       f"{target} 상품은 {dctx['dish']}에 쓰는 **조리용**으로 찾았어요.")]
         return self._shopping_turn(sid, f"{target} 추천해 줘", state, revision, persist, {}, lead_blocks=lead, no_dish=True)
+
+    def _cook_answer_turn(self, sid, text, pq, kind, val, state, revision, persist):
+        """AI 가 물은 조리 질문의 답 — 상품 검색 없이 상담을 이어 간다. 기억에는 질문 번호와 고른 값만."""
+        from app.services.chat import cooking_tip
+
+        blocks, nxt = cooking_tip.answer_pending(pq, kind, val)
+        tip = dict(state.get("cook_tip") or {"dish": pq.get("dish")})
+        if kind == "answer":
+            tip["answers"] = dict(tip.get("answers") or {}, **{pq["id"]: val})
+        state = dict(state, pending=nxt, cook_tip=tip)
+        state = _log_turn(state, text, "cooking_tip")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "cooking_tip", blocks)
 
     def _cooking_tip_turn(self, sid, text, found, state, revision, persist):
         """조리 팁·문제 진단 (2026-12-10). 상태에는 요리 이름과 손님이 말한 조리 조건만 — 보여 준 상품·바구니·계획은 그대로."""
@@ -1498,12 +1532,19 @@ class ChatService:
         prev = state.get("cook_tip") or {}
         cond = prev.get("cond") if prev.get("dish") == found["dish"] else {}
         blocks, cond = cooking_tip.answer(found, cond)
+        # AI 가 질문으로 끝낸 답이면 답을 받을 틀을 둔다 (다음 말을 먼저 그 질문의 답으로 읽음).
+        #   눅눅함 증상을 질문 없이 바로 말한 경우도 같은 상담 흐름(처음부터·접시에서·가운데)으로 이어 간다.
+        new_pending = cooking_tip.pending("sogginess_stage", found["dish"]) if found["kind"] == "tip" else None
+        stage_of = {"soggy_start": "from_start", "soggy_after": "after_plating", "soggy_center": "wet_center"}
+        if found["kind"] == "symptom" and found.get("code") in stage_of:
+            blocks, new_pending = cooking_tip.answer_pending(
+                cooking_tip.pending("sogginess_stage", found["dish"]), "answer", stage_of[found["code"]])
         from app.services.chat import dish_ctx
 
         if dish_ctx.known(found["dish"]) and not (dish_ctx.current(state) or {}).get("dish", "").endswith(found["dish"]):
             state, parked = dish_ctx.start(state, found["dish"], len(state.get("turns") or []) + 1)
             state = dict(state, park_next=bool(parked))
-        state = dict(state, pending=None, cook_tip={"dish": found["dish"], "cond": cond})
+        state = dict(state, pending=new_pending, cook_tip={"dish": found["dish"], "cond": cond})
         state = _log_turn(state, text, "cooking_tip")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "cooking_tip", blocks)
@@ -1691,6 +1732,7 @@ class ChatService:
 
         items = list(state.get("last_items") or [])
         n = ask.get("n")
+        why_dish = ""
         dctx = dish_ctx.current(state)
         if ask["kind"] == "why" and dctx and items:
             # 2026-12-10 GPT 검토: '왜 추천했어?'는 다시 확인할 기회 — 지금 요리와 이어지지 않는 상품(예: '함께'로 찾은 방어회)은
@@ -1701,6 +1743,13 @@ class ChatService:
                 words += [w for w in q.split() if len(w) >= 2]
             targets = [(i, it) for i, it in enumerate(items, start=1) if not n or i == n]
             off = [(i, it) for i, it in targets if not dish_ctx.relevant(it.get("title") or "", words)]
+            why_dish = ""
+            if not off:
+                # 이어지는 상품이면 가격·배송 문구보다 요리와의 연결을 먼저 (GPT 검토)
+                q_word = next((w for w in q.split() if len(w) >= 2), "") or "재료"
+                why_dish = (f"**{dctx['dish']}**에 쓸 **{q_word}**로 찾은 상품이에요"
+                            + (f" ({'·'.join(dctx['exclude'])}는 빼고 {'·'.join(dctx['only'])}만 쓰기로 하셔서)"
+                               if dctx.get("exclude") and dctx.get("only") else "") + ". 그 안에서 고른 기준은 아래와 같아요.\n\n")
             if off:
                 names = " · ".join(f"**{ref_intent.circled(i)} {it['title']}**" for i, it in off)
                 md = (f"{names}은(는) 지금 준비 중인 **{dctx['dish']}**과 이어지지 않는 상품이에요 — 잘못 추천했어요. "
@@ -1758,7 +1807,7 @@ class ChatService:
                     lines.append(f"{head} — {ship}")
             if plain:
                 lines.append("·".join(ref_intent.circled(i) for i in plain) + " — 상품명에 당도 표기가 없어요")
-            lead = ("추천 카드에 적은 근거 그대로예요. 판매처 순서·광고 여부는 반영하지 않았어요." if ask["kind"] == "why"
+            lead = (why_dish + "추천 카드에 적은 근거 그대로예요. 판매처 순서·광고 여부는 반영하지 않았어요." if ask["kind"] == "why"
                     else "상품명에 적힌 중량이에요. 표시 가격이 그 구성의 가격인지는 판매처 옵션에서 확인해 주세요."
                     if ask["kind"] == "weight"
                     else "맛을 직접 확인한 자료가 없어 어느 상품이 더 맛있다고 정할 수 없어요 — 추천 순서도 맛이 아니라 "
@@ -3007,7 +3056,9 @@ class ChatService:
         # 2026-12-09 GPT 검토('강홈 사과를 추천해줘' — 앞 답에서 감홍을 소개): 앞서 보여 준 이름의 오타면 고쳐 찾고 밝힌다
         from app.services.chat import name_typo
 
-        if (ty := name_typo.fix(text, state.get("mentioned") or [])):
+        from app.services.chat import cooking_tip as _ct
+
+        if not _ct.state_only(text) and (ty := name_typo.fix(text, state.get("mentioned") or [])):
             text = text.replace(ty[0], ty[1])
             lead_blocks = list(lead_blocks or []) + [B.notice(
                 f"앞서 소개한 **{ty[1]}**을(를) 말씀하신 것으로 보고 찾았어요 ('{ty[0]}'). 다른 이름을 뜻하셨다면 알려 주세요.")]
@@ -3120,8 +3171,13 @@ class ChatService:
             # 2026-12-10 사용자 PDF(해물파전 → 오징어만): 요리 재료로 찾는데 마른오징어 스틱·숏바디 간식이 섞였다
             from app.services.chat import explain as explain_mod
 
-            sq = product_kind.split_squid(picked["picks"] + picked["others"])
+            # 냉동은 검색 결과를 모을 때(collect) 이미 '냉동 칸'으로 떨어져 있다 — 조리 적합성은 같으니 다시 합쳐 견준다
+            #   (조리용인지와 가격을 같은 기준으로 견줄 수 있는지는 다른 판단 — GPT 검토)
+            thawed = [{k: v for k, v in c.items() if k not in ("frozen", "why", "rank")} for c in got.get("frozen_list") or []]
+            sq = product_kind.split_squid(picked["picks"] + picked["others"] + thawed,
+                                          asked=re.sub(r"\s*(?:추천|찾아|보여).*$", "", text))
             if sq["keep"]:
+                got = dict(got, frozen_list=[])
                 # 요리에 넣을 오징어는 냉동 손질 상품도 조리용 — 생물과 따로 나누지 않고 함께 견준다 (ask 에 '냉동' 포함)
                 lead_blocks = list(lead_blocks or []) + [B.notice(product_kind.note_squid(sq) or
                                                                   "요리에 넣을 **조리용** 오징어로 견줬어요 — 냉동 손질 오징어도 함께 견줬어요.")]

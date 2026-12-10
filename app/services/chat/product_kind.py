@@ -180,7 +180,7 @@ def note_buchim(groups: dict) -> str | None:
 SQUID_ASK = re.compile(r"오징어|한치|갑오징어|주꾸미|쭈꾸미|낙지")
 _SNACK_ASKED = re.compile(r"마른|건\s*오징어|건조|진미|숏\s*다리|숏\s*바디|간식|안주|버터\s*구이|조미|쥐포|스낵|과자")
 _SQUID_SNACK = re.compile(
-    r"마른\s*오징어|건\s*오징어|반\s*건조|건조|진미|숏\s*다리|숏\s*바디|오징어\s*스틱|스틱|버터\s*구이|"
+    r"쫄쫄이|피데기|반\s*건|마른\s*오징어|건\s*오징어|반\s*건조|건조|진미|숏\s*다리|숏\s*바디|오징어\s*스틱|스틱|버터\s*구이|"
     r"조미|구운\s*오징어|오징어\s*구이|쥐포|땅콩|칩|스낵|과자|맥반석|훈제|오징어\s*집|몸통\s*포|오징어\s*포"
 )
 
@@ -189,18 +189,39 @@ def squid_cooking_request(text: str | None) -> bool:
     return bool(text and SQUID_ASK.search(text) and not _SNACK_ASKED.search(text))
 
 
-def split_squid(cards: list[dict]) -> dict:
-    keep, snack = [], []
+_SQUID_OTHER = re.compile(r"갑\s*오징어|무늬\s*오징어|한치|주꾸미|쭈꾸미|낙지|꼴뚜기|문어")
+
+
+def split_squid(cards: list[dict], asked: str = "오징어") -> dict:
+    """keep(조리용 오징어) · snack(건조·조미 간식) · other(갑오징어·한치 등 다른 종류 — 손님이 그 종류를 말하지 않았을 때)."""
+    keep, snack, other = [], [], []
     for c in cards or []:
-        (snack if _SQUID_SNACK.search(c.get("title") or "") else keep).append(c)
-    return {"keep": keep, "snack": snack}
+        t = c.get("title") or ""
+        if _SQUID_SNACK.search(t):
+            snack.append(c)
+        elif _SQUID_OTHER.search(t) and not _SQUID_OTHER.search(asked or ""):
+            other.append(c)
+        else:
+            keep.append(c)
+    return {"keep": keep, "snack": snack, "other": other}
 
 
 def note_squid(groups: dict) -> str | None:
     n = len(groups["snack"])
-    if not n:
+    other = groups.get("other") or []
+    if not n and not other:
         return None
+    if not n:
+        return (
+            f"요리에 넣을 **조리용** 오징어로 견줬어요 — 갑오징어·한치 등 **다른 종류** {len(other)}개는 따로 뺐어요 "
+            "(대신 쓸 수는 있지만 같은 오징어가 아니에요 · 원하시면 '갑오징어'처럼 말씀해 주세요)."
+        )
     return (
         f"요리에 넣을 **조리용** 오징어만 견줬어요 — 마른오징어·조미 간식 등 {n}개는 조리용 후보에서 뺐어요 "
-        "(상품명 기준). 냉동 손질 오징어도 조리용이에요."
+        "(상품명 기준). 냉동 손질 오징어도 조리용이라 함께 견줬어요."
+        + (
+            f" 갑오징어·한치 등 다른 종류 {len(other)}개도 따로 뺐어요 — 원하시면 '갑오징어'처럼 말씀해 주세요."
+            if other
+            else ""
+        )
     )

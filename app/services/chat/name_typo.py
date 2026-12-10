@@ -66,11 +66,17 @@ def _real_name(word: str) -> bool:
         return False
 
 
+# 2026-12-10 사용자 PDF('처음 부터 눅눅해요' → '처음 부사 눅눅해요'): 조사·때·정도를 나타내는 말은 상품 이름이 아니다 — 고치지 않는다
+GRAMMAR = set("""부터 까지 처음 첨에 말고 없이 정도 그냥 조금 너무 아주 다시 먼저 나중 지금 오늘 내일 어제 같이 함께 이거 그거 저거
+이건 그건 이게 그게 여기 거기 뭐가 어떤 어떻게 왜요 맞아 아니 아니요 네네 좋아 싫어 처럼 보다 만큼 마다 에서 으로 한테 에게 이랑
+하고 그리고 근데 그런데 그래서 아까 방금 계속 자꾸 별로 정말 진짜 완전 약간 대충 거의 전부 모두 둘다 우선 일단""".split())
+
+
 def fix(text: str, names: list[str]) -> tuple[str, str] | None:
     """(틀린 말, 고친 이름) — 후보가 정확히 하나일 때만."""
     if not text or not names:
         return None
-    words = set(re.findall(r"[가-힣]{2,6}", text))
+    words = {w for w in re.findall(r"[가-힣]{2,6}", text) if w not in GRAMMAR}
     hits = set()
     for w in words:
         for n in names:
