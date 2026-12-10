@@ -165,3 +165,22 @@ def test_correction_sentence_excludes_shown_kind(make_service, shopping):
     body = flat(res2["blocks"])
     assert "맞아요" in body and "새로 찾지는 않았어요" in body
     assert "반세오" not in flat([b for b in res2["blocks"] if b.get("type") == "product_list"])
+
+
+def test_dish_then_powder_searches_powder_not_dish(make_service, shopping):
+    """15:22 사용자 화면: '집에서 해물파전 만들려고 해. 부침가루 추천해 줘.' → '해물파전'으로 검색하던 것을 부침가루로."""
+    from app.services.chat import dish_ingredient as di
+
+    f = di.detect("집에서 해물파전 만들려고 해. 부침가루 추천해 줘.")
+    assert f["kind"] == "powder" and di.query(f) == "부침가루" and f["dish"] == "해물파전"
+    assert di.detect("돈가스 하려는데 빵가루 추천")["ingredient"] == "빵가루"
+    assert di.detect("튀김가루 추천해 줘") is None and di.detect("해물파전 부침가루 종류만 궁금해") is None
+    shopping.items = _items()
+    svc = make_service()
+    res = svc.handle(None, message="집에서 해물파전 만들려고 해. 부침가루 추천해 줘.")
+    assert shopping.calls and shopping.calls[0][0].startswith("부침가루")
+    body = flat(res["blocks"])
+    assert "해물파전" in body and "일반 부침가루끼리만" in body and "해물파전 바삭하게 굽는 팁" in body
+    assert "반세오" not in flat([b for b in res["blocks"] if b.get("type") == "product_list"])
+    res2 = svc.handle(res["session_id"], chip="해물파전 바삭하게 굽는 팁")
+    assert res2["stage"] == "cooking_tip"
