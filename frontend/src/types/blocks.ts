@@ -409,7 +409,14 @@ export type Block =
   | ComparisonPairBlock | ProductListBlock | ShippingOptionsBlock
   | CandidateCompareBlock | SponsoredListBlock | RecipeCardBlock | SearchLinksBlock | DirectBuyBlock | ProductCompareBlock
   | TrendListBlock | CompareCtaBlock | TrendPostBlock | AnswerFeedbackBlock | DishImageBlock | ConditionsBlock
-  | PrepCardBlock | PrepPickBlock;
+  | PrepCardBlock | PrepPickBlock | IngredientActionsBlock;
+
+/** 2026-12-10 요리에 곁들일 재료 — 재료별 행동 (버튼은 그 말을 대화로 보냄 · 상태는 손님이 말한 것만) */
+export interface IngredientRow { name: string; state: "open" | "have" | "exclude"; label: string; optional?: boolean;
+  actions: { label: string; send: string }[] }
+export interface IngredientActionsBlock { type: "ingredient_actions"; data: { dish: string; title: string; lead?: string | null;
+  changed?: string | null; rows: IngredientRow[]; summary?: string | null; status: { label: string; items: string[] }[];
+  alts?: { title: string; items: string[]; note: string } | null; parked?: string | null; tip?: string | null } }
 
 /** 2026-12-09 요리 준비 목록 5단계: 준비 카드 — 요리·기준량·재료 줄 (읽기 전용, 바꾸려면 말로) */
 export interface PrepCardItem { name: string; role?: string | null; status: string; must: string[]; prefer: string[];

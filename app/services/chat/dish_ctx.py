@@ -76,6 +76,21 @@ def have_items(text: str | None) -> list[str] | None:
     return names or None
 
 
+_EXCL = re.compile(
+    r"^(?P<items>[가-힣A-Za-z ,·]{1,20}?)\s*(?:은|는|도)?\s*(?:빼\s*(?:줘|주세요|고\s*싶어|자|요)?|빼줘|안\s*넣을\S*|"
+    r"안\s*쓸\S*|필요\s*없어\S*|제외\S*)\s*[.!~]*$"
+)
+
+
+def exclude_items(text: str | None) -> list[str] | None:
+    """'새우는 빼 줘' · '계란은 안 넣을래' — 이 요리에서 빼기 (재료 목록의 [빼기] 버튼이 보내는 말)."""
+    m = _EXCL.search((text or "").strip())
+    if not m:
+        return None
+    names = _names(m["items"])
+    return names or None
+
+
 def exclude_only(text: str | None) -> dict | None:
     m = _EXCL_ONLY.search((text or "").strip())
     if not m:
@@ -139,17 +154,29 @@ def mark_park(state: dict) -> dict:
     return dict(state, turns=turns)
 
 
-def add(ctx: dict, key: str, names: list[str]) -> dict:
+def add(ctx: dict, key: str, names: list[str], turn: int | None = None) -> dict:
+    """있음·뺌·만 쓰기 — 손님이 말한 차례 번호(src)를 함께 남긴다 (2026-12-10 GPT 검토: 근거 없는 보유 표시 금지)."""
     vals = list(dict.fromkeys(list(ctx.get(key) or []) + names))
-    out = dict(ctx, **{key: vals})
+    src = dict(ctx.get("src") or {})
+    for n in names:
+        src[f"{key}:{n}"] = turn
+    out = dict(ctx, **{key: vals}, src=src)
     if key == "have":
         out["exclude"] = [x for x in out.get("exclude") or [] if x not in names]
+    if key == "exclude":
+        out["have"] = [x for x in out.get("have") or [] if x not in names]
     return out
+
+
+def said(ctx: dict, key: str) -> list[str]:
+    """근거(손님이 말한 차례)가 기록된 것만 — 근거 없는 옛 기록은 '확인 전'으로 돌린다."""
+    src = ctx.get("src") or {}
+    return [n for n in ctx.get(key) or [] if src.get(f"{key}:{n}") is not None]
 
 
 def plan_view(ctx: dict) -> dict:
     """재료별 상태 — have(있음, 추천 보류) · exclude(뺌) · open(보유 확인 전)."""
-    have, ex = list(ctx.get("have") or []), list(ctx.get("exclude") or [])
+    have, ex = said(ctx, "have"), said(ctx, "exclude")
     rows = []
     for ing in ingredients(ctx["dish"]):
         st = (
@@ -219,3 +246,66 @@ def find(text: str | None) -> str | None:
     flat = re.sub(r"\s+", "", text or "")
     names = sorted((together.relations().get("dishes") or {}), key=len, reverse=True)
     return next((n for n in names if re.sub(r"\s+", "", n) in flat), None)
+
+
+ROLE_OPTIONAL = {"계란", "달걀"}
+
+
+def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: str | None = None) -> dict:
+    """화면 블록(ingredient_actions) — 짧은 제목·재료별 행동·접힌 현황 (2026-12-10 사용자 '가독성이 낮아요' · GPT 검토).
+    mode=full: 재료 전체 · mode=compact: 있음·뺌을 말한 뒤 — 확인할 재료만 행동, 현황은 접어서."""
+    dish = ctx["dish"]
+    rows = plan_view(ctx)["rows"]
+    out_rows = []
+    for name, st in rows:
+        if mode == "compact" and st != "open":
+            continue
+        acts = []
+        if st == "open":
+            pt = "은" if "가" <= name[-1] <= "힣" and (ord(name[-1]) - 0xAC00) % 28 else "는"
+            acts = [
+                {"label": "상품 보기", "send": f"{name} 추천해 줘"},
+                {"label": "있어요", "send": f"{name}{pt} 집에 있어"},
+                {"label": "빼기", "send": f"{name}{pt} 빼 줘"},
+            ]
+        out_rows.append(
+            {
+                "name": name,
+                "state": st,
+                "optional": name in ROLE_OPTIONAL,
+                "label": {"open": "확인 전", "have": "있음", "exclude": "뺌"}[st],
+                "actions": acts,
+            }
+        )
+    have = [n for n, s_ in rows if s_ == "have"]
+    ex = [n for n, s_ in rows if s_ == "exclude"]
+    status = []
+    if have:
+        status.append({"label": "있음", "items": have})
+    if ex:
+        status.append({"label": "뺌", "items": ex})
+    if ctx.get("only"):
+        status.append({"label": "해물은", "items": [f"{'·'.join(ctx['only'])}만"]})
+    alts = alt_dishes(dish)
+    return {
+        "dish": dish,
+        "title": f"{dish}에 곁들일 재료" if mode == "full" else "확인할 재료",
+        "lead": (
+            "필요한 재료를 골라 보세요. 집에 있는 재료는 [있어요]로 알려 주시면 돼요." if mode == "full" else None
+        ),
+        "changed": changed,
+        "rows": out_rows,
+        "summary": " · ".join(f"{g['label']} {len(g['items'])}" for g in status if g["label"] != "해물은") or None,
+        "status": status,
+        "alts": (
+            {
+                "title": "다른 스타일로 만들어 보기",
+                "items": [a["dish"] for a in alts],
+                "note": "기본 재료와 따로 — 제품마다 재료·조리법이 달라요",
+            }
+            if alts and mode == "full"
+            else None
+        ),
+        "parked": (f"앞서 하던 {parked} 조건은 보관했어요 — '{parked} 이어서'라고 하면 돌아가요." if parked else None),
+        "tip": (f"{dish} 바삭하게 굽는 팁" if "전" in dish or "파전" in dish else None),
+    }

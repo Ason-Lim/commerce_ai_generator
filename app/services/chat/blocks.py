@@ -25,6 +25,11 @@ def prep_card(data: dict) -> dict:
     return {"type": "prep_card", "data": data}
 
 
+def ingredient_actions(data: dict) -> dict:
+    """2026-12-10 요리에 곁들일 재료 — 재료별 [상품 보기]·[있어요]·[빼기] (누르면 그 말을 대화로 보냄)."""
+    return {"type": "ingredient_actions", "data": data}
+
+
 def prep_pick(ingredient: str, rows: list[dict], note: str | None = None) -> dict:
     """2026-12-09 5단계: 보여 준 상품의 조건 판정(충족·확인 필요·불일치)과 [이 상품으로] (준비 목록 표시일 뿐 — 주문 아님)."""
     return {"type": "prep_pick", "data": {"ingredient": ingredient, "rows": rows, "note": note}}

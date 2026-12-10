@@ -10,6 +10,7 @@ import { ProductCompareTable } from "./ProductCompareTable";
 import { ProductList, SponsoredList } from "./ProductList";
 import { DishImage } from "./DishImage";
 import { PrepCard, PrepPick } from "./PrepPlan";
+import { IngredientActions } from "./IngredientActions";
 import { RecipeCard } from "./RecipeCard";
 import { SearchLinks } from "./SearchLinks";
 import { DirectBuyInline } from "./DirectBuy";
@@ -100,6 +101,8 @@ function BlockView({ block }: { block: Block }) {
       return <PrepCard block={block} />;
     case "prep_pick":
       return <PrepPick block={block} />;
+    case "ingredient_actions":
+      return <IngredientActions block={block} />;
     default:
       return null;
   }

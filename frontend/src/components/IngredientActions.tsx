@@ -1,0 +1,68 @@
+import type { IngredientActionsBlock } from "../types/blocks";
+import { useChatActions } from "./ChatActions";
+import { cx } from "../lib/format";
+
+/**
+ * 2026-12-10 사용자 '가독성이 낮아요' · GPT 검토 — 요리에 곁들일 재료를 문장 목록 대신
+ * 짧은 제목 + 재료별 행동([상품 보기]·[있어요]·[빼기]) + 접힌 현황 + 접힌 이색 대안으로.
+ * 버튼은 그 말을 대화로 보낼 뿐 — 서버가 손님이 말한 것만 '있음·뺌'으로 기록한다.
+ */
+export function IngredientActions({ block }: { block: IngredientActionsBlock }) {
+  const d = block.data;
+  const { send, busy } = useChatActions();
+  const STATE_STYLE: Record<string, string> = {
+    open: "bg-chip text-ink2", have: "bg-emerald-50 text-emerald-800", exclude: "bg-chip text-ink3 line-through",
+  };
+  return (
+    <section className="my-3 rounded-2xl border border-line bg-white px-4 py-3" aria-label={d.title}>
+      {d.changed && <p className="mb-2 text-[14px] font-semibold text-ink">{d.changed}</p>}
+      <h3 className="text-[15px] font-bold">{d.title}</h3>
+      {d.lead && <p className="mt-0.5 text-[13px] text-ink2">{d.lead}</p>}
+      {d.rows.length > 0 ? (
+        <ul className="mt-2 divide-y divide-line">
+          {d.rows.map((r) => (
+            <li key={r.name} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 py-2">
+              <span className={cx("min-w-[4.5rem] text-[15px] font-semibold", r.state !== "open" && "text-ink3")}>{r.name}</span>
+              <span className={cx("tag", STATE_STYLE[r.state] ?? STATE_STYLE.open)}>{r.label}{r.optional ? " · 선택" : ""}</span>
+              <span className="ml-auto flex flex-wrap gap-1.5">
+                {r.actions.map((a) => (
+                  <button key={a.label} type="button" disabled={busy} onClick={() => send({ message: a.send }, a.send)}
+                    className={cx("rounded-full border px-3 py-1 text-[13px] transition disabled:opacity-40",
+                      a.label === "상품 보기" ? "border-ink3 text-ink hover:bg-chip" : "border-line text-ink2 hover:border-ink3 hover:text-ink")}>
+                    {a.label}
+                  </button>
+                ))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-[13px] text-ink2">확인할 재료가 남아 있지 않아요.</p>
+      )}
+      {d.status.length > 0 && (
+        <details className="mt-2 rounded-xl bg-chip/60 px-3 py-2 text-[13px]">
+          <summary className="cursor-pointer text-ink2">{d.summary ? `${d.summary} · ` : ""}전체 현황 보기</summary>
+          <ul className="mt-1.5 space-y-0.5 text-ink2">
+            {d.status.map((g) => <li key={g.label}><b className="text-ink">{g.label}</b> {g.items.join(" · ")}</li>)}
+          </ul>
+        </details>
+      )}
+      {(d.tip || d.alts) && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {d.tip && (
+            <button type="button" disabled={busy} onClick={() => send({ message: d.tip! }, d.tip!)} className="chip-btn px-3 py-1 text-[13px]">
+              {d.tip}
+            </button>
+          )}
+        </div>
+      )}
+      {d.alts && (
+        <details className="mt-2 text-[13px]">
+          <summary className="cursor-pointer text-ink2">{d.alts.title} ▸</summary>
+          <p className="mt-1 text-ink2"><b className="text-ink">{d.alts.items.join(" · ")}</b> — {d.alts.note}</p>
+        </details>
+      )}
+      {d.parked && <p className="mt-2 text-[12px] text-ink3">{d.parked}</p>}
+    </section>
+  );
+}

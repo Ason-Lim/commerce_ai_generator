@@ -164,7 +164,9 @@ def _shortlist(blocks: list[dict], keep: int) -> list[dict]:
 # 2026-11-12: 첫 화면에서 보낸 질문 — 손님이 볼 수 없는 지난 맥락(열린 레시피·되묻기·직전 계산)은 닫는다.
 # 보유량 기록(recipe 세션 저장소)·관심 상품·지난 카드의 이동 링크(last_items)는 그대로 둔다.
 CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "servings", "dish_purchase", "menu_plan",
-                "consult", "discover")
+                "consult", "discover",
+                # 2026-12-10 사용자 PDF: 새 대화 첫 질문에 지난 시험의 '쪽파·식용유 있음·새우 뺌'이 보였다 — 요리 기억도 닫는다
+                "dish_ctx", "cook_tip")
 
 
 def close_context(state: dict) -> dict:
@@ -466,6 +468,16 @@ class ChatService:
             from app.services.chat import followup as fu_mod
 
             fu_intent = fu_mod.parse(text)
+            if fu_intent and fu_intent.get("kind") == "exclude" and not fu_intent.get("correction"):
+                # 2026-12-10: 지금 요리의 재료를 빼는 말('새우는 빼 줘' — 재료 목록 [빼기])은 보여 준 상품 거르기가 아니라
+                #   요리 기억(dish_ctx)의 빼기 — 마지막 검색어에 그 낱말이 없을 때만
+                from app.services.chat import dish_ctx as _dc
+
+                _d = _dc.current(state)
+                _q = ((state.get("seen") or [{}])[-1] or {}).get("query") or ""
+                if _d and fu_intent["word"] not in _q and any(
+                        fu_intent["word"] in i or i in fu_intent["word"] for i in _dc.ingredients(_d["dish"])):
+                    fu_intent = None
             base_now = fu_mod.base_set(state)
             item = (fu_intent or {}).get("item")
             if item and not (base_now and _same_item(item, base_now.get("query") or "")):
@@ -602,6 +614,9 @@ class ChatService:
                 return self._dish_have_turn(sid, text, dctx, names, state, revision, persist)
             if dctx and (eo := dish_ctx.exclude_only(text)):
                 return self._dish_only_turn(sid, text, dctx, eo, state, revision, persist)
+            if dctx and (ex_names := dish_ctx.exclude_items(text)) \
+                    and any(any(n in i or i in n for i in dish_ctx.ingredients(dctx["dish"])) for n in ex_names):
+                return self._dish_exclude_turn(sid, text, dctx, ex_names, state, revision, persist)
             from app.services.chat import cooking_tip
 
             last_stage = ((state.get("turns") or [{}])[-1] or {}).get("stage")
@@ -1484,8 +1499,8 @@ class ChatService:
             state, parked = dish_ctx.start(state, anchor, len(state.get("turns") or []) + 1)
             state = dict(state, park_next=bool(parked))
             dctx = dish_ctx.current(state)
-        md, chips = dish_ctx.related_md(dctx, parked)
-        blocks = [B.text(md), B.chips(chips + ["조리 팁도 알려 줘" if "전" in dctx["dish"] else "만드는 방법"])]
+        # 2026-12-10 사용자(가독성) · GPT 검토: 문장 목록 대신 짧은 제목 + 재료별 행동 + 접힌 현황 (ingredient_actions)
+        blocks = [B.ingredient_actions(dish_ctx.card(dctx, mode="full", parked=parked))]
         state = _log_turn(dict(state, pending=None), text, "dish_related")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "dish_related", blocks)
@@ -1494,18 +1509,30 @@ class ChatService:
         """'쪽파랑 식용유는 집에 있어' — 지금 요리에만 있음 표시 (보관한 김장 조건은 그대로)."""
         from app.services.chat import dish_ctx
 
-        dctx = dish_ctx.add(dctx, "have", names)
-        md, chips = dish_ctx.related_md(dctx)
-        blocks = [B.text(dish_ctx.have_md(dctx, names)), B.text(md), B.chips(chips)]
+        dctx = dish_ctx.add(dctx, "have", names, turn=len(state.get("turns") or []) + 1)
+        changed = f"{'·'.join(names)}{_eun_neun(names[-1])} 있음으로 반영했어요 — 추가 구매 추천은 보류해요 (양이 충분한지는 확인하지 않았어요)."
+        blocks = [B.ingredient_actions(dish_ctx.card(dctx, mode="compact", changed=changed))]
         state = _log_turn(dict(state, dish_ctx=dctx, pending=None), text, "dish_have")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "dish_have", blocks)
+
+    def _dish_exclude_turn(self, sid, text, dctx, names, state, revision, persist):
+        """'새우는 빼 줘' — 이 요리에서 빼기 (재료 목록 [빼기] 버튼). 상품 검색 없음."""
+        from app.services.chat import dish_ctx
+
+        dctx = dish_ctx.add(dctx, "exclude", names, turn=len(state.get("turns") or []) + 1)
+        changed = f"{'·'.join(names)}{_eun_neun(names[-1])} 이번 {dctx['dish']}에서 뺐어요."
+        blocks = [B.ingredient_actions(dish_ctx.card(dctx, mode="compact", changed=changed))]
+        state = _log_turn(dict(state, dish_ctx=dctx, pending=None), text, "dish_exclude")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "dish_exclude", blocks)
 
     def _dish_only_turn(self, sid, text, dctx, eo, state, revision, persist):
         """'새우는 빼고 오징어만 넣을래' — 빼기는 이 요리에만 기록하고, 남긴 재료를 조리용으로 찾는다."""
         from app.services.chat import dish_ctx
 
-        dctx = dish_ctx.add(dish_ctx.add(dctx, "exclude", eo["exclude"]), "only", eo["only"])
+        t_no = len(state.get("turns") or []) + 1
+        dctx = dish_ctx.add(dish_ctx.add(dctx, "exclude", eo["exclude"], turn=t_no), "only", eo["only"], turn=t_no)
         state = dict(state, dish_ctx=dctx)
         target = eo["only"][0]
         lead = [B.text(f"바꿨어요({dctx['dish']} 기준) — 빼기: **{'·'.join(eo['exclude'])}** · 쓰기: **{'·'.join(eo['only'])}**만. "
@@ -1757,8 +1784,7 @@ class ChatService:
                 if len(off) < len(targets):
                     md += " 나머지 상품은 카드에 적은 근거 그대로예요."
                 keep = [it for i, it in enumerate(items, start=1) if (i, it) not in off]
-                rel_md, chips = dish_ctx.related_md(dctx)
-                blocks = [B.text(md), B.text(rel_md), B.chips(chips)]
+                blocks = [B.text(md), B.ingredient_actions(dish_ctx.card(dctx, mode="compact"))]
                 state = _log_turn(dict(state, pending=None, last_items=keep, last_ask_kind="why"), text, "card_question")
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "card_question", blocks)
@@ -2936,7 +2962,7 @@ class ChatService:
                                          f"'{parked} 이어서'라고 하면 돌아가요."))
         resp = self._shopping_turn(sid, f"{dish_ingredient.query(found)} 추천해 줘", state, revision, persist, {},
                                    lead_blocks=lead, no_dish=True)
-        return dict(resp, blocks=list(resp.get("blocks") or []) + [B.chips(chips)])
+        return dict(resp, blocks=list(resp.get("blocks") or []) + ([B.chips(chips)] if chips else []))
 
     def _plan_resume_turn(self, sid, text, dish, state, revision, persist):
         """2026-12-10 보관한 준비 목록으로 돌아가기 — 다시 찾지 않음, 지금 목록은 보관."""
@@ -5235,6 +5261,11 @@ def _same_item(item: str, query: str) -> bool:
     """'[귤 상품 더 보기]' 의 품목이 지금 목록의 검색어와 같은 품목인가 (띄어쓰기 무시, 한쪽이 다른 쪽을 품으면 같음)."""
     a, b = re.sub(r"\s+", "", item or ""), re.sub(r"\s+", "", query or "")
     return bool(a and b and (a in b or b in a))
+
+
+def _eun_neun(word: str) -> str:
+    ch = (word or " ")[-1]
+    return "은" if "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 else "는"
 
 
 def _log_turn(state: dict, text: str, stage: str, path: str | None = None, calls: int | None = None) -> dict:

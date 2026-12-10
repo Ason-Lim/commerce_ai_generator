@@ -106,9 +106,40 @@ def test_flat_answer_without_pending_still_works(make_service, shopping):
 def test_have_summary_lists_all_said_items():
     from app.services.chat import dish_ctx as D
 
-    ctx = D.add({"dish": "해물파전", "have": [], "exclude": [], "only": []}, "have", ["쪽파", "식용유"])
-    md, _ = D.related_md(ctx)
-    assert "있음: 쪽파 · 식용유" in md and "은(는)" not in D.have_md(ctx, ["쪽파", "식용유"])
+    ctx = D.add({"dish": "해물파전", "have": [], "exclude": [], "only": []}, "have", ["쪽파", "식용유"], turn=3)
+    card = D.card(ctx, mode="compact")
+    assert card["status"][0] == {"label": "있음", "items": ["쪽파", "식용유"]}
+    assert [r["name"] for r in card["rows"]] == ["오징어", "새우", "부침가루", "계란"]  # 확인할 재료만
+    # 근거(손님이 말한 차례)가 없는 옛 기록은 '있음'으로 보이지 않는다
+    old = {"dish": "해물파전", "have": ["쪽파", "식용유"], "exclude": ["새우"], "only": []}
+    assert not D.card(old)["status"] and all(r["state"] == "open" for r in D.card(old)["rows"])
+
+
+def test_fresh_conversation_does_not_inherit_dish_memory(make_service, shopping):
+    """16:44 사용자 PDF: 새 대화 첫 답에 지난 시험의 '쪽파·식용유 있음·새우 뺌'이 보였다."""
+    svc = make_service()
+    shopping.items = [
+        {
+            "product_name": "백설 부침가루, 1kg",
+            "price": 5000,
+            "product_url": "https://s.example.com/1",
+            "platform_name": "coupang",
+        }
+    ]
+    sid = svc.handle(None, message="집에서 해물파전 만들려고 해. 부침가루 추천해 줘.")["session_id"]
+    svc.handle(sid, message="쪽파랑 식용유는 집에 있어.")
+    svc.handle(sid, message="새우는 빼 줘")
+    svc.handle(sid, message="집에서 해물파전 만들려고 해. 부침가루 추천해 줘.", fresh=True)  # 새 대화
+    r = svc.handle(sid, message="함께 준비하면 좋은 재료도 보여줘.")
+    card = next(b["data"] for b in r["blocks"] if b["type"] == "ingredient_actions")
+    assert not card["status"] and all(x["state"] == "open" for x in card["rows"])
+
+
+def test_exclude_button_message():
+    from app.services.chat import dish_ctx as D
+
+    assert D.exclude_items("새우는 빼 줘") == ["새우"] and D.exclude_items("계란은 안 넣을래") == ["계란"]
+    assert D.exclude_items("새우는 빼고 오징어만 넣을래") is None
 
 
 def test_bulk_kept_is_labelled():
@@ -128,3 +159,36 @@ def test_bulk_kept_is_labelled():
     out = explain.choose(cards, ask="부침가루 추천해 줘")
     b = next(c for c in out["picks"] + out["others"] if c["key"] == "b")
     assert any("큰 포장" in (w.get("text") or "") for w in b.get("why") or [])
+
+
+def test_card_buttons_round_trip(make_service, shopping):
+    """재료 목록 버튼이 보내는 말이 그대로 있음·뺌으로 기록된다 (그 차례 근거와 함께)."""
+    from app.services.chat import dish_ctx as D
+
+    svc = make_service()
+    shopping.items = [
+        {
+            "product_name": "백설 부침가루, 1kg",
+            "price": 5000,
+            "product_url": "https://s.example.com/1",
+            "platform_name": "coupang",
+        }
+    ]
+    sid = svc.handle(None, message="집에서 해물파전 만들려고 해. 부침가루 추천해 줘.")["session_id"]
+    card = next(
+        b["data"]
+        for b in svc.handle(sid, message="함께 준비하면 좋은 재료도 보여줘.")["blocks"]
+        if b["type"] == "ingredient_actions"
+    )
+    row = {r["name"]: r for r in card["rows"]}
+    have_msg = next(a["send"] for a in row["계란"]["actions"] if a["label"] == "있어요")
+    ex_msg = next(a["send"] for a in row["새우"]["actions"] if a["label"] == "빼기")
+    assert have_msg == "계란은 집에 있어" and ex_msg == "새우는 빼 줘"
+    n = len(shopping.calls)
+    r1 = svc.handle(sid, message=have_msg)
+    r2 = svc.handle(sid, message=ex_msg)
+    assert r1["stage"] == "dish_have" and r2["stage"] == "dish_exclude" and len(shopping.calls) == n
+    c2 = next(b["data"] for b in r2["blocks"] if b["type"] == "ingredient_actions")
+    assert c2["summary"] == "있음 1 · 뺌 1" and "새우" not in [r["name"] for r in c2["rows"]]
+    state, _, _ = svc._load(sid)
+    assert D.said(state["dish_ctx"], "have") == ["계란"]

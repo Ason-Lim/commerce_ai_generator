@@ -78,7 +78,9 @@ def test_six_sentences(make_service, shopping):
     r2 = svc.handle(sid, message="함께 준비하면 좋은 재료도 보여줘.")
     b2 = flat(r2["blocks"])
     assert r2["stage"] == "dish_related" and len(shopping.calls) == n  # '함께'로 검색하지 않음
-    assert "오징어" in b2 and "쪽파" in b2 and "아직 몰라요" in b2 and "반쎄오" in b2
+    card2 = next(b["data"] for b in r2["blocks"] if b["type"] == "ingredient_actions")
+    assert {r["name"]: r["state"] for r in card2["rows"]}["쪽파"] == "open"  # 말하기 전엔 '있음'이 아님
+    assert "오징어" in b2 and "상품 보기" in b2 and "반쎄오" in b2 and not card2["status"]
 
     r3 = svc.handle(sid, message="쪽파랑 식용유는 집에 있어.")
     b3 = flat(r3["blocks"])
@@ -95,7 +97,10 @@ def test_six_sentences(make_service, shopping):
     r5 = svc.handle(sid, message="함께 보면 좋은 상품 다시 보여줘.")
     b5 = flat(r5["blocks"])
     assert r5["stage"] == "dish_related" and len(shopping.calls) == n
-    assert "뺌: 새우" in b5 and "있음: 쪽파" in b5 and "오징어만" in b5
+    card5 = next(b["data"] for b in r5["blocks"] if b["type"] == "ingredient_actions")
+    st = {g["label"]: g["items"] for g in card5["status"]}
+    assert st["뺌"] == ["새우"] and "쪽파" in st["있음"] and "식용유" in st["있음"] and st["해물은"] == ["오징어만"]
+    assert card5["summary"] == "있음 2 · 뺌 1"
 
 
 def test_why_rechecks_unrelated_card(make_service, shopping):

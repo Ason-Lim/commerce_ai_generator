@@ -112,8 +112,8 @@ def answer_md(found: dict) -> str:
 def chips(found: dict) -> list[str]:
     dish = found["dish"]
     if found.get("kind") == "powder":
-        crisp = [f"{dish} 바삭하게 굽는 팁"] if found["ingredient"] == "부침가루" else []
-        return crisp + ["가격 낮은 순으로", "로켓배송만"]
+        # 2026-12-10 GPT 검토: '가격 낮은 순·로켓배송만'은 상품 목록 칩에 이미 있다 — 한 번만
+        return [f"{dish} 바삭하게 굽는 팁"] if found["ingredient"] == "부침가루" else []
     q = query(found)
     out = [f"{q} 1kg 추천해 줘", f"{dish} 믹스 추천해 줘", f"{dish} 만드는 방법"]
     return out if found["mode"] == "info_only" else out[1:]
