@@ -223,12 +223,18 @@ export interface HomeRankings {
 /** 함께 보면 좋은 상품 (2026-11-23) — POST 본문으로 이 브라우저의 최근 관심 품목만 보냄(주소·서버 기록에 남지 않게). */
 export interface TogetherCard {
   product_id: string; title: string; image: string | null; price_krw: number | null; price_hidden: boolean; rocket: boolean;
-  go_url: string; seed: string; source: "coupang_best" | "trend_post"; kind: "recipe" | "tag" | "explore"; why: string;
+  go_url: string; seed: string; source: "coupang_best" | "trend_post" | "coupang_search";
+  /** 2026-12-10 관계: 함께 쓰는 재료 · 이색 요리 대안 · 비교해 볼 상품 · 같은 종류 · 새로 둘러보기 */
+  kind: "recipe" | "alt_dish" | "compare" | "tag" | "explore"; why: string;
+  dish?: string; ingredient?: string; relation?: string; from_dish?: string; note?: string;
+  asks?: { label: string; text: string }[];
 }
-export interface Together { status: "ok" | "none"; personal: boolean; items: TogetherCard[]; disclosure: string; note: string; fetched_at?: string | null }
-export async function fetchTogether(seeds: string[], view: "home" | "full", signal?: AbortSignal): Promise<Together | null> {
+export interface Together { status: "ok" | "none"; personal: boolean; items: TogetherCard[]; disclosure: string; note: string; fetched_at?: string | null; plan_dish?: string | null }
+/** sessionId: 지금 대화(준비 중인 요리·빼기 조건)를 클릭보다 먼저 — 맞춤 추천을 꺼도 보낸다(고객이 직접 한 요청). */
+export async function fetchTogether(seeds: string[], view: "home" | "full", signal?: AbortSignal, sessionId?: string | null): Promise<Together | null> {
   if (API_MODE === "mock") return null;
-  const r = await fetch("/api/home/together", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seeds, view }), signal });
+  const r = await fetch("/api/home/together", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ seeds, view, ...(sessionId ? { session_id: sessionId } : {}) }), signal });
   if (!r.ok) throw new Error(`together ${r.status}`);
   return (await r.json()) as Together;
 }

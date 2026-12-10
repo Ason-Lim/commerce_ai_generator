@@ -163,25 +163,25 @@ def test_has_ingredient():
 
 
 def test_recipe_then_tag_then_explore():
+    """2026-12-10: 재료만 눌렀으면 관계 표의 요리로 '만든다면' (요리를 정했다고 단정하지 않음)."""
     out = build(["굴"])
     assert out["status"] == "ok" and out["personal"] is True and out["note"].startswith("맞춤 추천")
     kinds = [it["kind"] for it in out["items"]]
-    assert kinds[:2] == ["recipe", "recipe"] and kinds[-1] == "explore"
-    assert [it["title"] for it in out["items"][:2]] == ["국내산 무", "풀무원 찌개두부"]   # 쿠팡 순위 순
-    assert out["items"][0]["why"] == "굴 요리(두부굴찌개)에 함께 쓰는 재료 · 무"
+    assert kinds[0] == "recipe" and kinds[-1] == "explore"
+    assert [(it["title"], it["why"]) for it in out["items"][:2]] == [
+        ("신선한 대란", "굴전을 만든다면 함께 볼 계란"), ("국내산 무", "굴국밥을 만든다면 함께 볼 무")]
     assert any(it["kind"] == "tag" and it["why"] == "최근 본 굴과 같은 수산" for it in out["items"])
     assert all(it["go_url"].endswith("?from=together") for it in out["items"])
     assert len({it["product_id"] for it in out["items"]}) == len(out["items"]) <= tg.LIMITS["home"]
 
 
-def test_trivial_ingredients_and_seed_itself_skipped():
-    RECIPES["대란"] = ("달걀말이", ("대란", "소금", "대파"))
-    try:
-        out = build(["대란"])
-    finally:
-        RECIPES.pop("대란")
-    assert all(it["seed"] != "대란" for it in out["items"])
-    assert not any(it["kind"] == "recipe" for it in out["items"])
+def test_seed_item_itself_only_as_compare():
+    """출발 품목과 같은 품목의 상품은 '함께 쓰는 재료'·'같은 종류'가 아니라 '비교해 볼 상품'으로만 (2026-12-10)."""
+    out = build(["대란"])
+    same = [it for it in out["items"] if it["seed"] == "대란"]
+    assert same and all(it["kind"] == "compare" and it["why"] == "최근 본 대란과 비교해 볼 다른 상품" for it in same)
+    # 계란을 봤다고 우삼겹이 '같은 종류'가 되지 않음 (정육/계란 태그를 나눔)
+    assert not any(it["kind"] == "tag" and "우삼겹" in it["title"] for it in out["items"])
 
 
 def test_no_seeds_uses_rank_1_and_says_so():

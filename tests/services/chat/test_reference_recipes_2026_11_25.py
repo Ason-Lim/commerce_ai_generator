@@ -46,12 +46,12 @@ JJIMDAK = {
 def test_the_file_holds_the_four_sources_with_their_terms():
     d = R.data()
     recipes = d["recipes"]
-    assert len(recipes) == 172  # 2026-12-03 자체 디저트 기본 레시피 8개(house_dessert) 추가
+    assert len(recipes) == 173  # 2026-12-03 자체 디저트 8개(house_dessert) · 2026-12-10 반쎄오(house_dish)
     counts = {s: sum(r["src"] == s for r in recipes) for s in d["sources"]}
     assert counts == {"recipekorea_free77": 77, "lkk_korean50": 50, "kobe_korean20": 20, "textualchef_italian17": 17,
-                      "house_dessert": 8}
+                      "house_dessert": 8, "house_dish": 1}
     assert all(d["sources"][s].get("short") and d["sources"][s].get("terms") for s in d["sources"])
-    assert len({r["id"] for r in recipes}) == 172
+    assert len({r["id"] for r in recipes}) == 173
     for r in recipes:
         assert r["title"] and r["groups"] and r["scale"] in ("가정용", "업소용")
         assert all(i["name"] for g in r["groups"] for i in g["items"])

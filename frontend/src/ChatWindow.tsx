@@ -456,7 +456,7 @@ export default function ChatWindow() {
                         {examplesDate && <p className="mt-3 text-right text-[11px] text-stone-400">예시 질문 기준일 {examplesDate} · 네이버 식품 키워드 순위</p>}
                         {/* 창 3-C (2026-11-22): 지금 순위 — 예시 질문 아래 */}
                         <RecentViewed variant="home" />
-                        <HomeRankings view="home" busy={busy} onAsk={submit} />
+                        <HomeRankings view="home" busy={busy} onAsk={submit} sessionId={sessionId} />
                         <SiteFooter />
                     </section>
                 ) : (
