@@ -101,7 +101,28 @@ def kimchi_intent(text: str, ctx: dict | None = None) -> dict | None:
         return {"kind": "pref", "what": m["what"], "text": t}
     if m := _HAVE.match(t):
         if items := _items(m["items"]):
-            return {"kind": "have", "items": items}
+            # 2026-12-10 GPT 검토: '서산 마늘은 집에 있어' — 보유 + 고객이 말한 산지 ('서산'을 모르는 재료로 보지 않는다)
+            from app.services.region import engine
+
+            clean, origins, place = [], {}, None
+            for w in items:
+                ms = engine.find(w)
+                if ms and ms[0].start == 0 and ms[0].end == len(w) and ms[0].place and ms[0].place.level in ("시", "군", "광역"):
+                    place = ms[0].place.short
+                    continue
+                if ms and ms[0].start == 0 and ms[0].place and ms[0].place.level in ("시", "군") and w[ms[0].end:] == "산":
+                    place = ms[0].place.short                                         # '의성산 마늘'
+                    continue
+                if ms and ms[0].start == 0 and ms[0].place and ms[0].place.level in ("시", "군") and len(w) > ms[0].end:
+                    origins[w[ms[0].end:].lstrip("산 ")] = ms[0].place.short      # '서산마늘'
+                    clean.append(w[ms[0].end:].lstrip("산 "))
+                    continue
+                if place:
+                    origins[w] = place
+                    place = None
+                clean.append(w)
+            if clean:
+                return {"kind": "have", "items": clean, **({"origins": origins} if origins else {})}
     if m := _SKIP.match(t):
         if items := _items(m["items"]):
             return {"kind": "skip", "items": items}

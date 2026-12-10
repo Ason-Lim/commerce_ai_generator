@@ -1743,7 +1743,8 @@ class ChatService:
         card = dict(explain.enrich(item_to_card(item, 0), item), _q=q)
         card.update(partner=item["partner"], partner_mode=item["partner_mode"],
                     partner_preview=bool(item.get("partner_preview")), partner_note=partner_feed.note_line(item),
-                    seen_at=item.get("partner_seen_at") or None)
+                    seen_at=item.get("partner_seen_at") or None, origin_declared=item.get("partner_origin"),
+                    pid=card.get("pid") or item.get("product_id"))
         return card
 
     def _fetch(self, q, sid, priority):
@@ -2053,7 +2054,12 @@ class ChatService:
                 lines.append(f"{'·'.join(unknown)}{convo_ctx.eun(unknown[-1])} 이 김치 재료 목록에 없어 기억만 해 둘게요.")
             blocks = [B.text(" ".join(lines)), B.chips(["김치 속재료도 추천해 줘"] if left else [])]
             field = "have" if have else "skip"
-            said_items = [i for i in ki["items"] if "배추" not in i]       # 화면 '지금 조건'에는 고객이 말한 이름 그대로
+            origins = ki.get("origins") or {}
+            said_items = [(f"{origins[i]} {i}" if i in origins else i) for i in ki["items"] if "배추" not in i]   # 고객이 말한 이름 그대로
+            if origins:
+                lines.insert(1, "·".join(f"{i} {p}산" for i, p in origins.items()) + "은 말씀하신 산지로 기억만 해 둘게요 "
+                             "(산지를 따로 확인한 건 아니에요).")
+                blocks = [B.text(" ".join(lines))] + blocks[1:]
             if have and asked_items:
                 ctx = dict(ctx, ask_amount=asked_items[:1])
             new_ctx = dict(ctx, **{field: sorted(set(ctx.get(field) or []) | set(queries)),
@@ -2767,17 +2773,29 @@ class ChatService:
             from app.services.chat import explain as explain_mod
 
             pool = picked["picks"] + picked["others"]
-            marks = {c.get("key"): region_engine.check_card(c.get("title"), region_cond) for c in pool}
-            labeled = [c for c in pool if marks[c.get("key")][0] == "표기"]
-            unknown = [dict(c, region_check=marks[c.get("key")][1]) for c in pool if marks[c.get("key")][0] != "표기"]
+            marks = {c.get("key"): region_engine.check_card(c.get("title"), region_cond, c) for c in pool}
+            ok_levels = ("확인됨", "고시", "표기")
+            labeled = [c for c in pool if marks[c.get("key")][0] in ok_levels]
+            unknown = [dict(c, region_check=marks[c.get("key")][1]) for c in pool if marks[c.get("key")][0] == "확인 필요"]
+            wrong = [c for c in pool if marks[c.get("key")][0] == "불일치"]
             lead_blocks = list(lead_blocks or []) + [B.notice(region_engine.condition_note(region_cond))]
-            if labeled and unknown:
-                picked = explain_mod.choose(labeled, budget=got["budget"], ask=text)
-                got = dict(got, picked=picked, found=len(labeled))
+            if wrong:
+                # GPT 검토: 조건 불일치(산지 칸·확인 기록이 다른 지역)는 그 요청의 추천에서 뺀다
+                lead_blocks.append(B.notice(f"판매처가 적은 산지가 '{region_cond['place']}'와 다른 상품 {len(wrong)}개는 뺐어요."))
+            if labeled:
+                if unknown or wrong:
+                    picked = explain_mod.choose(labeled, budget=got["budget"], ask=text)
+                    got = dict(got, picked=picked, found=len(labeled))
                 region_unsure = unknown
-            elif not labeled:
-                lead_blocks.append(B.notice(f"상품명에 '{region_cond['place']}' 표기가 있는 상품을 찾지 못했어요 — 아래 상품은 "
-                                            "산지·제조지를 판매처에서 확인해야 해요.", "warn"))
+                for c in picked["picks"] + picked["others"]:       # 어떤 근거로 지역 조건을 봤는지 카드마다
+                    if (mk := marks.get(c.get("key"))) and mk[0] in ok_levels:
+                        c["why"] = list(c.get("why") or []) + [{"text": mk[1], "basis": "mall"}]
+            else:
+                if wrong:
+                    picked = explain_mod.choose(unknown, budget=got["budget"], ask=text) if unknown else None
+                    got = dict(got, picked=picked, found=len(unknown))
+                lead_blocks.append(B.notice(f"상품명·판매처 표기로 '{region_cond['place']}' 산지를 확인할 수 있는 상품을 찾지 "
+                                            "못했어요 — 아래 상품은 산지·제조지를 판매처에서 확인해야 해요.", "warn"))
         # 2026-12-09 사용자 PDF·구글 답 2차('감홍 사과'): 품종 하나를 물었는데 '홍로감홍부사'처럼 품종이 여럿 적힌 상품이
         #   '넉넉한 양' 추천에 들었다 — 감홍만 담긴 상품인지 모른다. 추천에서 빼 '품종 확인 필요' 칸으로 (견주지 않음)
         from app.services.chat import variety_names

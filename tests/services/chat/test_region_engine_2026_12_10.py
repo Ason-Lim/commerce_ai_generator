@@ -29,7 +29,7 @@ def test_answers():
     assert engine.answer("전북 순창 어디야?")["md"].startswith("**순창군**")
     sp = engine.answer("순창 특산물 알려줘")["md"]
     assert "고추장·전통 장류" in sp and "언론 보도" in sp and "원산지·제조지를 확인한 건 아니라서" in sp
-    assert "지자체가 특산물로 소개" in sp and "복분자" in sp and "공공데이터포털" in sp       # 2단계: 공공데이터로 확인됨
+    assert "특산물로 소개" in sp and "복분자" in sp and "공공데이터포털" in sp       # 2단계: 공공데이터로 확인됨
     assert "감홍 사과 — 품종 전문 생산단지 (공공·연구 자료" in engine.answer("문경 특산물 뭐가 유명해?")["md"]
     amb = engine.answer("고성 특산물 알려줘")
     assert amb["kind"] == "ask" and "강원 고성군" in amb["md"] and "경남 고성군" in amb["md"]
@@ -105,6 +105,6 @@ def test_chat_region_condition_splits_cards(sqlite_db):
     unsure = next(d for d in lists if (d.get("title") or "").startswith("산지 확인 필요"))
     assert unsure.get("collapsed") and [i["title"] for i in unsure["items"]] == ["자연산 송이버섯 500g"]
     assert all("봉화" in i["title"] for d in lists if d is not unsure for i in d["items"])
-    assert "상품명의 지역 표기는 판매자 표기라" in _md(res)
+    assert "상품명의 지역 표기(판매자 표기)" in _md(res) and "상세 원산지 표시를 받지 못해" in _md(res)
     res = vsvc(sqlite_db, ByQuery({"순창": [it("순창 포기김치 3kg", 30000), it("포기김치 5kg", 40000)]})).handle(None, message="순창에서 만든 김치 찾아줘")
     assert "재료(배추·고춧가루 등)의 원산지는 따로 확인" in _md(res)

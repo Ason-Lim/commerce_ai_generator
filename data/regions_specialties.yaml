@@ -1,5 +1,286 @@
 # 자동 생성 — scripts/build_specialties.py (원본: data/reference/specialty_raw, 공공데이터포털 지자체 파일데이터)
 # 손으로 고치지 말고 SPEC 표를 고쳐 다시 만든다.
+강릉:
+- food: 꽁치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가자미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 청어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 임연수어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복 홍합
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 오징어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 홍게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+강진:
+- food: 겟장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 숭어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 쏙
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 석화
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 황가오리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+강화:
+- food: 밴댕이
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 젓새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 병어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꽃게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 왕새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 숭어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꽃새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+거제:
+- food: 대구
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 감성돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 도다리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 뱅어돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 쥐치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 숭어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멸치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멍게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 참돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 농어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 돌돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 볼락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 고등어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 우럭
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 자리돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전갱이
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해조류
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 보리새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 벵에돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 무늬오징어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가자미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 왕소라조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 코끼리조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 붕장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 홍합
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 돌미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+경주:
+- food: 해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 돌미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 성게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 고동
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 소라
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 참전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가자미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 대개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
 계룡:
 - food: 계룡산 쌀엿
   rel: specialty
@@ -28,6 +309,87 @@
 - food: 엿
   rel: specialty
   source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+고성:
+- food: 방어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 도루묵
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가리비
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 오징어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꽁치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가자미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 미더덕
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 오만둥이
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 도다리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 대구
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 노랑가오리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 갯장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 피조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가무락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
   status: verified
 고창:
 - food: 풍천장어
@@ -69,6 +431,186 @@
 - food: 고구마
   rel: specialty
   source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 젓새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 실뱀장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 우럭
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 광어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 쭈꾸미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 동죽
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 노랑조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 떡조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꽃게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가무락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 백합
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+고흥:
+- food: 고흥굴
+  gi_no: 제22호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 고흥김
+  gi_no: 제21호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 고흥다시마
+  gi_no: 제15호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 고흥미역
+  gi_no: 제14호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 고흥 마늘
+  gi_no: 제99호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 고흥 석류
+  gi_no: 제94호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 고흥 한우
+  gi_no: 제83호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 고흥 유자
+  gi_no: 제14호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 피조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 개체굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 맛조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 열치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 감숭어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 숭어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 붕장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 도미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 학꽁치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 키조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멸치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꽃게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 농어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+곡성:
+- food: 곡성 멜론
+  gi_no: 제112호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 곡성 토란
+  gi_no: 제108호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
   status: verified
 공주:
 - food: 계룡산건조누에가루
@@ -180,6 +722,11 @@
   source: 공공데이터포털 「충청남도_먹거리특산물」
   status: verified
 광양:
+- food: 광양 매실
+  gi_no: 제36호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
 - food: 고로쇠
   rel: production
   source: 공공데이터포털 「전남광주통합특별시_광양시_농특산물 재배 현황」
@@ -189,10 +736,6 @@
   source: 공공데이터포털 「전남광주통합특별시_광양시_농특산물 재배 현황」
   status: verified
 - food: 쌀
-  rel: production
-  source: 공공데이터포털 「전남광주통합특별시_광양시_농특산물 재배 현황」
-  status: verified
-- food: 매실
   rel: production
   source: 공공데이터포털 「전남광주통합특별시_광양시_농특산물 재배 현황」
   status: verified
@@ -211,6 +754,38 @@
 - food: 양상추
   rel: production
   source: 공공데이터포털 「전남광주통합특별시_광양시_농특산물 재배 현황」
+  status: verified
+- food: 전어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 감성돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 도다리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 민물장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바다장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
   status: verified
 괴산:
 - food: 괴산청결고추
@@ -290,6 +865,90 @@
   rel: specialty
   source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
   status: verified
+- food: 해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멸치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 돌게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 생합
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 조기
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 까나리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 우럭
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 농어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 맛
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 칠게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꽃게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 갑오징어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 주꾸미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새우젓
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 곤쟁이
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 갈치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
 금산:
 - food: 고향
   rel: specialty
@@ -363,6 +1022,19 @@
   rel: specialty
   source: 공공데이터포털 「충청남도_먹거리특산물」
   status: verified
+기장:
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 다시마
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
 김제:
 - food: 광활감자
   rel: specialty
@@ -413,6 +1085,40 @@
   rel: specialty
   source: 공공데이터포털 「경기도 김포시_특산품」
   status: verified
+- food: 꽂게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 주꾸미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 밴댕이
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 삼식이
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 농어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 광어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+나주:
+- food: 나주 배
+  gi_no: 제81호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
 남원:
 - food: 쌀
   rel: specialty
@@ -453,6 +1159,103 @@
 - food: 허브
   rel: specialty
   source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+남해:
+- food: 흰다리새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멸치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 고등어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 감성돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 참돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 돌멍게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 홍합
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 피조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 개조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 개불
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 백어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 학꽁치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 병어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 볼락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멍게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
   status: verified
 논산:
 - food: 가시오갈피
@@ -578,6 +1381,12 @@
 - food: 곶감
   rel: specialty
   source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+담양:
+- food: 담양 딸기
+  gi_no: 제70호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
   status: verified
 당진:
 - food: 당진국화
@@ -784,6 +1593,54 @@
   rel: specialty
   source: 공공데이터포털 「충청남도_먹거리특산물」
   status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 쭈꾸미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 오징어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 소라
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멍게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해삼 가리비
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 갑오징어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어 박하지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 넙치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 우럭
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
 동두천:
 - food: 열무
   rel: specialty
@@ -812,6 +1669,130 @@
 - food: 고사리
   rel: specialty
   source: 공공데이터포털 「경기도 동두천시_농특산물 현황」
+  status: verified
+동해:
+- food: 가리비
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 청어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 임연수어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 넙치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 잡어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+목포:
+- food: 김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 민어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 농어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 실뱀장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 파래
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 세발낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 웅어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+무안:
+- food: 무안 양파
+  gi_no: 제31호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 농어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 숭어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 주꾸미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가리 맛조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 감태
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꽃게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
   status: verified
 무주:
 - food: 반딧불고추
@@ -1100,6 +2081,111 @@
   rel: specialty
   source: 공공데이터포털 「충청남도_먹거리특산물」
   status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멸치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 주꾸미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 소라
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 활어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 까나리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 광어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 도다리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+보성:
+- food: 보성벌교꼬막
+  gi_no: 제1호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 보성 키위
+  gi_no: 제111호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 보성 웅치올벼쌀
+  gi_no: 제71호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 보성 녹차
+  gi_no: 제1호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 낚지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 짱뚱어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 맛조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
 부안:
 - food: 주꾸미
   rel: specialty
@@ -1164,6 +2250,86 @@
 - food: 곰소젓갈
   rel: specialty
   source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 농어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 조기
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 키조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 갈치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 고노리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 눈타리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 딤핑이
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 홍합
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가무락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 젓새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해풍멸치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꽃새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
   status: verified
 부여:
 - food: 고향식품
@@ -1282,6 +2448,59 @@
   rel: specialty
   source: 공공데이터포털 「충청남도_먹거리특산물」
   status: verified
+사천:
+- food: 석화
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 죽방멸치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꽃게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 쭈꾸미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 갑오징어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 서포굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
 산청:
 - food: 산청친환경쌀
   rel: specialty
@@ -1362,6 +2581,112 @@
 - food: 벌꿀
   rel: specialty
   source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+삼척:
+- food: 자연산 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 다시마
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 성게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 오징어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 골뱅이
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가자미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+서귀포:
+- food: 멍게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 소라
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 광어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 복어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 참조기
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 농어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 오분자기
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 옥돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 보구치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 우럭
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 옥두어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해조류
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 홍해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 성게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 보말
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 넙치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 돌돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 뿔소라
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 갈치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
   status: verified
 서산:
 - food: 서산 간월도 어리굴젓
@@ -1444,6 +2769,54 @@
   rel: specialty
   source: 공공데이터포털 「충청남도_먹거리특산물」
   status: verified
+- food: 감태
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 쭈꾸미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가무락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 곰피
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 주꾸미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 숭어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멸치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
 서천:
 - food: 까나리 액젓
   rel: specialty
@@ -1488,6 +2861,79 @@
 - food: 갈꽃비
   rel: specialty
   source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 물김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 주먹소라
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 백합
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 동죽
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 소라
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 항만박대
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 대하
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+속초:
+- food: 해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 성게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멍게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 잡어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 다시마
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 방어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 송어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 고등어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
   status: verified
 순창:
 - food: 순창전통고추장
@@ -1553,6 +2999,168 @@
 - food: 친환경쌀
   rel: specialty
   source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+순천:
+- food: 순천가리맛조개
+  gi_no: 제25호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 칠게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+시흥:
+- food: 백합
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 동죽
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+신안:
+- food: 신안 전복
+  gi_no: 제26호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 신안김
+  gi_no: 제17호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 참조기
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 우럭
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 열기
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 홍합
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 감성돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 민어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 광어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 숭어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 농어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 노래미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 붕장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 감성동
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 우럭 광어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 톳
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가시리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 물김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 서대
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 병어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새우젓
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꽃게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 갑오징어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 강달어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 소금
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 밴댕이
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
   status: verified
 아산:
 - food: '''최씨네'' 어리굴젓'
@@ -1776,6 +3384,176 @@
   rel: specialty
   source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
   status: verified
+양양:
+- food: 꼼치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가자미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 도루묵
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 민들조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 떡조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 대구
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 삼치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 고등어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 성게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+여수:
+- food: 여자만새고막
+  gi_no: 제20호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 여수굴
+  gi_no: 제12호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 여수 거문도쑥
+  gi_no: 제85호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 여수 돌산갓김치
+  gi_no: 제68호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 홍합
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 다시마
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가리비
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 우럭
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 갈치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 갑오징어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 서대
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 양태
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 물메기
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 참돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 감성돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 붕장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 톳
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 삼치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 방어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멸치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 다금바리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멍게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해조류
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
 연천:
 - food: 연천율무
   rel: specialty
@@ -1824,6 +3602,135 @@
 - food: 미금치율무 보쌈김치
   rel: specialty
   source: 공공데이터포털 「경기도_연천군_농특산물 현황」
+  status: verified
+영광:
+- food: 영광 모싯잎송편
+  gi_no: 제104호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 영광 고춧가루
+  gi_no: 제91호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 영광 고추
+  gi_no: 제90호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 영광 한우
+  gi_no: 제80호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 영광 찰쌀보리쌀
+  gi_no: 제65호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 굴비
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 백합
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 덕자
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 민어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 농어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꽃게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 동죽
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 숭어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 병어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 노랑가오리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 서대
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+영덕:
+- food: 돌김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 돌미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멍게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 성게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 물미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가자미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 아귀
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+영암:
+- food: 영암 무화과
+  gi_no: 제43호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
   status: verified
 예산:
 - food: 삽다리잼
@@ -1914,6 +3821,105 @@
   rel: specialty
   source: 공공데이터포털 「충청남도_먹거리특산물」
   status: verified
+옹진:
+- food: 꽃게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 조기
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 홍어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 까나리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 소라
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 피조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 우럭
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+완도:
+- food: 완도넙치
+  gi_no: 제9호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 완도김
+  gi_no: 제8호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 완도다시마
+  gi_no: 제4호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 완도미역
+  gi_no: 제3호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 완도전복
+  gi_no: 제2호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 톳
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 청각
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 물김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 파래
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 다시다
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
 완주:
 - food: 표고버섯
   rel: specialty
@@ -1938,6 +3944,88 @@
 - food: 당조고추
   rel: specialty
   source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+울릉:
+- food: 오징어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꽁치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 명태
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+울진:
+- food: 감성돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가자미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 농어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 광어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 도다리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멍게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 보라성게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 말똥성게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 강섭
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 성게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 붕장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 주꾸미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
   status: verified
 익산:
 - food: 순수미
@@ -2090,6 +4178,66 @@
   rel: specialty
   source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
   status: verified
+장흥:
+- food: 장흥매생이
+  gi_no: 제11호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 장흥김
+  gi_no: 제10호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 장흥키조개
+  gi_no: 제7호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 세꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 다시마
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 감태
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 감성돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 파래
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
 전주:
 - food: 전통모주
   rel: specialty
@@ -2139,6 +4287,165 @@
 - food: 구절초
   rel: specialty
   source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+제주:
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 톳
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 소라
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 오분자기
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 성게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 보말
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멍게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 천초
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 갈치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 참돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 부시리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 방어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 쥐치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 한치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 모자반
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 감태
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+진도:
+- food: 진도전복
+  gi_no: 제23호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 진도 울금
+  gi_no: 제95호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 진도 검정쌀
+  gi_no: 제84호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 진도 대파
+  gi_no: 제61호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 진도 홍주
+  gi_no: 제26호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 돌김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 몇치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 돌미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 톳
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 홍새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멸치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 다시마
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가시리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복종자
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 광어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 숭어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
   status: verified
 진안:
 - food: 마늘
@@ -2217,6 +4524,51 @@
 - food: 전통 장류
   rel: specialty
   source: 공공데이터포털 「충청북도 진천군_농특산물 정보」
+  status: verified
+창원:
+- food: 미더덕
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멸치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 도다리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 홍합
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 대구
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 햇홍합
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 물메기
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
   status: verified
 천안:
 - food: 거봉포도식초
@@ -2521,6 +4873,199 @@
   rel: specialty
   source: 공공데이터포털 「충청남도_먹거리특산물」
   status: verified
+- food: 조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 뻘낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 우럭
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 광어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 놀래미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 소라
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 천일염
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 까나리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 대하
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 농어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 실치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 쭈꾸미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 오징어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가무락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+통영:
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 톳
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해초
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해조류
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 볼락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 넙치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 홍합
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 우럭
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 참돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 뽈락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 감성돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 삼치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 광어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 망상어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 갈치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멍게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 솔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 파래
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 미더덕
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 노래미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
 파주:
 - food: 평화 복숭아
   rel: specialty
@@ -2646,7 +5191,188 @@
   rel: specialty
   source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
   status: verified
+평택:
+- food: 망둥어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 칠게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 쭈꾸미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+포항:
+- food: 돌미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 돌장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가자미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해삼
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 전복
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+하동:
+- food: 전어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 피조개
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 감성돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 농어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 멸치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 파래
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 매생이
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 홍합
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 길게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 방게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 갑오징어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 쏙
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 동죽
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 가오리
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 보리새우
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+함평:
+- food: 함평 한우
+  gi_no: 제57호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 다시마
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 석화
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 뻘낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꽃게
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 숭어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
 해남:
+- food: 해남전복
+  gi_no: 제19호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 해남김
+  gi_no: 제18호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_수산물지리적표시현황_20250614」
+  status: verified
+- food: 해남 고구마
+  gi_no: 제42호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
+- food: 해남 겨울배추
+  gi_no: 제11호
+  rel: geographical_indication
+  source: 공공데이터포털 「전남광주통합특별시_지리적 표시 농축산물_20250908」
+  status: verified
 - food: 명품 해남쌀
   rel: specialty
   source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
@@ -2656,10 +5382,6 @@
   source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
   status: verified
 - food: 황토고구마
-  rel: specialty
-  source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
-  status: verified
-- food: 해남 겨울배추
   rel: specialty
   source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
   status: verified
@@ -2675,10 +5397,6 @@
   rel: specialty
   source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
   status: verified
-- food: 해남김
-  rel: specialty
-  source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
-  status: verified
 - food: 오색향미세트
   rel: specialty
   source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
@@ -2686,6 +5404,62 @@
 - food: 세발나물
   rel: specialty
   source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
+  status: verified
+- food: 물김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 해조류
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 패류
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 미역
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 다시마
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 문어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 농어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 감성돔
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 삼치
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 민어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 갯장어
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 참꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 새꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
   status: verified
 홍성:
 - food: 광천토굴새우젓
@@ -2780,6 +5554,22 @@
   rel: specialty
   source: 공공데이터포털 「충청남도_먹거리특산물」
   status: verified
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 쏙
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 주꾸미
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
 홍천:
 - food: 찰옥수수
   rel: specialty
@@ -2852,4 +5642,29 @@
 - food: 홍천메일총떡/홍총떡
   rel: specialty
   source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+화성:
+- food: 바지락
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 낙지
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 꼬막
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 굴
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 김
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
+  status: verified
+- food: 뱅어포
+  rel: specialty
+  source: 공공데이터포털 「해양수산부_어촌뉴딜300사업 대상지 일반현황(사업지 특산물)」
   status: verified

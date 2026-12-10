@@ -18,6 +18,7 @@ data/*
 !data/variety_facts.yaml
 !data/regions.yaml
 !data/regions_specialties.yaml
+!data/regions_codes.yaml
 
 # Python
 __pycache__/
