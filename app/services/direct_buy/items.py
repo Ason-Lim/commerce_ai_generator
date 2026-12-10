@@ -68,6 +68,15 @@ ITEMS: tuple[Item, ...] = (
     Item("candy", "사탕·캔디", ("사탕", "캔디", "목캔디", "젤리빈"), "hard candy", "ok", allow="butter|milk|honey"),
     Item("cookie", "쿠키·비스킷", ("쿠키", "비스킷", "크래커", "웨하스"), "cookies", "ok",
          must=r"cookie|biscuit|shortbread|cracker|wafer|biscotti|sabl[eé]", allow="butter|milk|egg|honey"),
+    # 2026-12-10 사용자: 일본 롯데 '生チョコパイ'(딸기·카페) 사진 — '초코파이'가 검색어에 있으면 직구 목록에. 상온 과자(가공식품)만.
+    # 일본 생(生) 초코파이는 냉장 편의점 상품이라 Shopify 에 같은 상품이 없었음(2026-12-10 검색) — 일반 롯데·오리온 초코파이를 보인다.
+    # must: 'Pie no Mi(パイの実)'·제과점 '초콜릿 크림 파이'는 다른 상품이라 거름
+    Item("choco_pie", "초코파이", ("초코파이", "초코 파이", "쵸코파이", "쵸코 파이", "생초코파이", "chocopie", "choco pie"),
+         "lotte choco pie", "ok",
+         "상온 보관 초코파이만 찾았어요. 일본 '생(生) 초코파이'처럼 냉장 보관 제품은 해외 배송이 어려워요. 국내 판매가와 꼭 견줘 보세요.",
+         must=r"^(?!.*(?:pa?ie?\s*no\s*mi|パイの実))(?=.*(?:lotte|ロッテ|orion|オリオン|choco[\s-]*pie|チョコパイ)).*"
+              r"(?:choco[\s-]*pie|chocolate\s+pie|チョコパイ)",
+         allow="milk|butter|egg|cream"),
     Item("bar", "에너지바·프로틴바", ("에너지바", "프로틴바", "단백질바", "그래놀라바", "시리얼바"), "protein bar", "ok",
          allow="butter|milk|honey"),
     # 2026-12-06 사용자: 피자 질문에 이탈리아 밀가루(카푸토)를 늘 함께 — 제분한 가공품(생곡물 아님). 무거워(1kg) 배송비가 커서
@@ -115,7 +124,7 @@ MODIFIERS: tuple[tuple[str, str], ...] = (
     ("버터", "butter"), ("초코칩", "chocolate chip"), ("초코", "chocolate"), ("초콜릿", "chocolate"), ("오트", "oat"),
     ("귀리", "oat"), ("말차", "matcha"), ("녹차", "green tea"), ("아몬드", "almond"), ("땅콩", "peanut"), ("피넛", "peanut"),
     ("생강", "ginger"), ("진저", "ginger"), ("쇼트브레드", "shortbread"), ("데니쉬", "danish"), ("덴마크", "danish"),
-    ("레몬", "lemon"), ("코코넛", "coconut"), ("시나몬", "cinnamon"), ("바닐라", "vanilla"), ("유기농", "organic"),
+    ("레몬", "lemon"), ("딸기", "strawberry"), ("코코넛", "coconut"), ("시나몬", "cinnamon"), ("바닐라", "vanilla"), ("유기농", "organic"),
     ("무설탕", "sugar free"), ("글루텐프리", "gluten free"), ("비건", "vegan"), ("마누카", "manuka"), ("다크", "dark"),
     ("밀크", "milk"), ("트러플", "truffle"), ("훈제", "smoked"), ("스페인", "spanish"), ("이탈리아", "italian"),
     ("그리스", "greek"), ("프랑스", "french"), ("일본", "japanese"),
