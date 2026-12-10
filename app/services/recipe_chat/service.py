@@ -396,6 +396,15 @@ class RecipeChat:
                 return self._servings_question(entry, serv, text, state, recipe_sid, db)
             # 2026-11-12: 추천 레시피(Claude 작성 · GPT 검토)가 먼저, 공공 레시피는 아래 참고로만
             dish = ((intent or {}).get("dish") or self._dish_from(text)) if self._claude_first() else None
+            # 2026-12-10 사용자 PDF(블루베리 샐러드 → '샐러드'만 남아 생굴 샐러드를 물었다): 종류만 남으면 고객이 말한 기준 재료를
+            #   붙이고, 그래도 종류뿐이면 AI에 묻지 않고 재료를 여쭙는다
+            from app.services.recipe_chat import dish_ideas
+
+            dish = dish_ideas.with_anchor(dish, text)
+            if dish and dish_ideas.is_bare(dish):
+                state.update(mode="recipe", pending=None)
+                return RecipeTurn([B.text(f"어떤 재료로 만든 **{dish}**를 원하세요? 재료를 알려 주시면 조합을 먼저 보여 드릴게요."),
+                                   B.chips([f"블루베리 활용한 {dish} 소개해 줘", f"닭가슴살 {dish} 만드는 법"])], state, "recipe_which_dish")
             named = (intent or {}).get("named_after")
             if dish and named and self.discovery is not None:
                 # 2026-11-16 '최강록 라면 레시피' → 기본 라면이 나왔다. 사람·가게 이름이 붙은 레시피는 그대로 옮기지 않고 원문을 보여 준다
@@ -1071,7 +1080,8 @@ class RecipeChat:
             alt = self._show_recipe(public, turn.state, [], db, recipe_sid)
             alt.blocks.insert(0, B.notice(f"**{dish}** 추천 레시피를 지금 만들지 못해, 참고용 공공 레시피를 대신 보여 드려요.", "warn"))
             return alt
-        turn.blocks.extend(ref)
+        if any(b["type"] == "recipe_card" for b in turn.blocks):
+            turn.blocks.extend(ref)          # 2026-12-10: 레시피를 보여 주지 않은 턴(질문)에 '위 추천 레시피와 …' 참고를 붙이지 않는다
         if any(b["type"] == "recipe_card" for b in turn.blocks) and self.discovery is not None:
             # 레시피 소개가 끝난 뒤 한 번 묻는다 — '네'만 답해도 이어진다
             turn.blocks += [B.text("네이버 블로그·카페·유튜브·인스타그램 레시피도 소개해 드릴까요?"),
@@ -1351,6 +1361,15 @@ class RecipeChat:
                                               "주재료와 만드는 방식을 함께 알려 주세요. 예: **피스타치오와 카다이프를 넣고 "
                                               "굽지 않고 굳혀서 만드는 쿠키예요**")], state, "recipe_ai_question")
                 question = known.get("question") or "어떤 재료로 만들고, 굽나요 아니면 굳혀서 만드나요?"
+                # 2026-12-10 사용자 PDF: '블루베리 샐러드'에 '생굴 샐러드인가요, 해산물 샐러드인가요?' — 요리 이름의 재료가
+                #   하나도 들어 있지 않은 질문은 이 요청과 관련 없는 질문이라 쓰지 않는다
+                from app.services.recipe_chat.dish_ideas import _BARE
+
+                kinds = [w for w in re.split(r"\s+", dish) if w in _BARE]
+                others = [q for k in kinds for q in re.findall(rf"([가-힣]{{2,8}})\s*{k}", question)
+                          if q not in ("이", "그", "어떤", "무슨") and q not in dish]
+                if known.get("question") and others:
+                    question = f"**{dish}**에 어떤 재료를 함께 넣고, 어떻게 만들고 싶으세요?"
                 # 2026-12-09 GPT 검토: '검색 결과 제목에서 확인된 재료는 …뿐이고, AI가 짐작한 …은 확인되지 않았어요'는
                 #   고객이 내부 사정을 해석해야 하는 말이라 뺀다 (질문 하나만)
                 note = ""

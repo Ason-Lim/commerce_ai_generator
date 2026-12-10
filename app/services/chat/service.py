@@ -383,6 +383,21 @@ class ChatService:
                 state = _log_turn(new, text, stage)
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, stage, [B.text(tr["md"])] + ([B.chips(tr["chips"])] if tr["chips"] else []))
+        # 2026-12-10 사용자 PDF(블루베리 샐러드) + GPT 검토: 메뉴 탐색('○○ 활용한 샐러드 소개해 줘')은 레시피를 바로 만들지 않고
+        #   조합 2~3개를 먼저 — 기준 재료 고정 · 앞서 보던 형태(냉동)만 이어받고 예산·보유는 이어받지 않음.
+        #   보여 준 메뉴(shown_menu)는 상품 목록과 따로 — 바로 뒤 '두 번째가 좋아'는 메뉴의 두 번째
+        if text and not answers:
+            from app.services.recipe_chat import dish_ideas
+
+            last_stage = ((state.get("turns") or [{}])[-1] or {}).get("stage")
+            if (ex := dish_ideas.detect(text)):
+                form, src = dish_ideas.form_from(state, ex["anchor"], text)
+                menu = dish_ideas.build(ex["anchor"], ex["kind"], form, src)
+                state = _log_turn(dict(state, pending=None, shown_menu=menu), text, "dish_ideas")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, "dish_ideas", [B.text(dish_ideas.render(menu)), B.chips(dish_ideas.chips(menu))])
+            if last_stage == "dish_ideas" and (it := dish_ideas.pick(text, state.get("shown_menu"))):
+                return self._dish_pick_turn(sid, text, it, state, recipe_sid, revision, persist)
         # 2026-12-10 지역 엔진: '순창은 전라도야?'·'봉화 특산물'·'순창 김치 특징이 있나요?' — 상품 검색 전에 지역으로 답한다
         if text and not answers:
             from app.services.region import engine as region_engine
@@ -675,6 +690,34 @@ class ChatService:
                                                  dish=self._would_be_recipe(subject), memo=memo)
             return self._shopping_turn(sid, text, state, revision, persist, memo)
 
+        return self._render_recipe_turn(sid, text, answers, turn, revision, persist)
+
+    def _dish_pick_turn(self, sid, text, it, state, recipe_sid, revision, persist):
+        """메뉴 고르기 — 고른 조합 그대로 레시피를 만든다 (다른 재료를 덧붙이지 않음 · 재료 상품을 고른 것은 아님)."""
+        from copy import deepcopy
+
+        from app.services.recipe_chat import dish_ideas
+
+        menu = dict(state.get("shown_menu") or {}, chosen=it["index"])
+        state = dict(state, shown_menu=menu)
+        lead = B.text(f"{it['index']}번 **{it['label']}**({'·'.join(it['items'])})로 정했어요. 아직 재료 상품을 고른 것은 아니에요.")
+        db = self.db or _NoDb()
+        turn = None
+        if getattr(self.recipe, "ai_recipes", None) is not None:
+            turn = self.recipe._ai_recipe(it["name"], deepcopy(state), db, recipe_sid,
+                                          detail=dish_ideas.detail_for(it, menu), menu=it["items"])
+        if turn is None:
+            turn = self.recipe.handle(f"{it['name']} 만드는 법", None, deepcopy(state), recipe_sid, db, force_recipe=True)
+        if turn is None:
+            state = _log_turn(state, text, "dish_pick")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "dish_pick", [lead, B.notice("지금은 이 조합의 레시피를 만들지 못했어요. 잠시 뒤 다시 골라 주세요.", "warn")])
+        turn.blocks.insert(0, lead)
+        turn.state["shown_menu"] = menu
+        return self._render_recipe_turn(sid, text, None, turn, revision, persist)
+
+    def _render_recipe_turn(self, sid, text, answers, turn, revision, persist):
+        """레시피 쪽 답(RecipeTurn) → 화면 응답 (상품·저장·기록) — 2026-12-10 메뉴 고르기에서도 쓴다."""
         blocks = list(turn.blocks)
         if turn.shopping:
             product_blocks, items, cards = self._products(turn.shopping, sid, priority="ranking",
