@@ -260,6 +260,10 @@ def _amount_of(card: dict, measure: str) -> float | None:
     return None
 
 
+# 껍데기째 파는 굴 — KAMIS 굴 시세(깐 굴 무게)와 같은 기준이 아니다 ('하프쉘'·'석화'·'각굴'·'5kg(12-15미)'처럼 개수로 파는 굴)
+_SHELL_ON = re.compile(r"하프\s*쉘|half\s*shell|껍데기|껍질\s*째|껍질째|각굴|석화|통굴|피굴|\d+\s*[-~]\s*\d+\s*미|\d+\s*미\b", re.I)
+
+
 def reference(card: dict, rows: list[dict] | None = None) -> dict | None:
     """카드 하나에 견줄 시세 (없으면 None)."""
     title = card.get("title") or ""
@@ -271,6 +275,8 @@ def reference(card: dict, rows: list[dict] | None = None) -> dict | None:
     item = _item_of(title)
     if not item:
         return None
+    if item == "굴" and _SHELL_ON.search(title):
+        return None            # 2026-12-10 사용자 PDF(삼배체굴 하프쉘): 껍데기째 무게를 깐 굴 시세와 견주지 않는다
     rows = entries() if rows is None else rows
     same = [r for r in rows if r["item"] == item]
     if item == "소":

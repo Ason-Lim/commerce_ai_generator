@@ -1,5 +1,6 @@
 """cases.py → dialog_cases_v2_2026_12_10.jsonl (평가용) + dialog_cases_v2_2026-12-10.md (읽기용)."""
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -20,7 +21,7 @@ srcs = []
 for s in S:
     for t in s["turns"]:
         a = t["act"]
-        assert a in ("reuse", "info", "ask") or a.startswith("search:"), (s["id"], a)
+        assert a in ("reuse", "info", "ask", "reuse_filter", "supplement_search", "recheck") or a.startswith("search:"), (s["id"], a)
         assert t["u"] and t["a"] and t["st"], s["id"]
         srcs.append(t["src"])
 orig = [str(n) for n in range(1, 51)]
@@ -29,10 +30,12 @@ assert not missing, missing
 fish = [x for x in srcs if x.startswith("F")]
 assert len(fish) == 45, len(fish)
 assert len([x for x in srcs if x.startswith("S")]) == 60
-assert len([x for x in srcs if x.startswith("M")]) == 69
+assert len([x for x in srcs if re.fullmatch(r"M\d+-\d", x)]) == 69
 assert len([x for x in srcs if x.startswith("D-")]) == 57
 assert len([x for x in srcs if x.startswith("J-")]) == 15
 assert len([x for x in srcs if x.startswith("K-")]) == 36
+assert len([x for x in srcs if x.startswith("L-")]) == 2
+assert len([x for x in srcs if x.startswith("M-")]) == 26
 for s_ in S:
     for t_ in s_["turns"]:
         assert not t_["safe"] or t_["safe"] in SAFETY, t_
@@ -73,7 +76,8 @@ JUDGE = {
 (OUT / "judge_rubric_2026_12_10.json").write_text(json.dumps({"judge": JUDGE, "safety_sources": SAFETY}, ensure_ascii=False, indent=2), encoding="utf-8")
 
 # ── Markdown
-ACT = {"reuse": "다시 찾지 않음", "info": "설명만", "ask": "되묻기(칩)"}
+ACT = {"reuse": "다시 찾지 않음", "info": "설명만", "ask": "되묻기(칩)", "reuse_filter": "보여 준 목록 거르기",
+       "supplement_search": "조건 유지·보충 검색", "recheck": "가격·재고 다시 확인"}   # search_plan.decide 행동과 같은 이름
 
 
 def act_txt(a):

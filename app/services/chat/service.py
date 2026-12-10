@@ -3235,6 +3235,10 @@ class ChatService:
                 at = next((i for i, b in enumerate(blocks) if b.get("type") in ("direct_buy", "search_links", "chips")),
                           len(blocks))
                 blocks.insert(at, B.text(nmd))
+        # 2026-12-10 GPT 검토(삼배체굴): 깐 굴과 껍데기째 굴은 쓰임이 달라 — 조리법을 묻는 질문 하나 (후보 선택이 실제로 바뀌는 질문)
+        if picked and (oq := _oyster_question(text, picked["picks"] + picked["others"])):
+            at = next((i for i, b in enumerate(blocks) if b.get("type") in ("direct_buy", "search_links", "chips")), len(blocks))
+            blocks[at:at] = oq
         if picked:
             state["followup"] = followup_info
         state = _log_turn(state, text, "shopping", path=got.get("recommendation_path"), calls=meter.calls)
@@ -4595,6 +4599,23 @@ def direct_buy_block(label: str | None, text: str | None, picks: list[dict] | No
     return B.direct_buy(it.key, it.label, it.status, it.note or None, ref, rows, term)
 
 
+_OYSTER_COOK = re.compile(r"굴전|전으로|볶음|찜|구이|구워|쪄|회로|생굴로|굴국|국밥|탕|무침|젓|밥|깐\s*굴|알\s*굴|알맹이|하프\s*쉘|껍데기|석화|각굴")
+
+
+def _oyster_question(text: str, cards: list[dict]) -> list[dict] | None:
+    """굴을 찾았는데 깐 굴·하프쉘·껍데기째가 섞였거나 껍데기째만 나왔고, 조리법을 말하지 않았으면 질문 하나 + 칩."""
+    from app.services.chat import explain as _ex
+
+    if not _ex._OYSTER_ASK.search(text or "") or _OYSTER_COOK.search(text or ""):
+        return None
+    forms = {_ex.oyster_form(c.get("title") or "") for c in cards} - {None}
+    if not forms & {"half", "whole"}:
+        return None
+    return [B.text("굴은 손질 형태에 따라 쓰임이 달라요 — **굴전·볶음·국처럼 알맹이를 쓰실 건가요, 껍데기째 찌거나 구우실 건가요?** "
+                   "알려 주시면 그 형태끼리 다시 견줘 드릴게요."),
+            B.chips(["깐 굴로 추천해 줘", "하프쉘 굴로 추천해 줘", "껍데기째 굴(석화)로 추천해 줘"])]
+
+
 def naver_search_links(label: str, text: str, picks: list[dict] | None = None) -> list[tuple[str, str]]:
     """조건별 네이버쇼핑 검색어 (최대 3개) — (검색어, 확인할 점).  상품을 고르지 않고 검색 화면으로만 보낸다.
     검색어는 고객이 쓴 상품어 + 고른 후보의 중량 · 선물/가정용 용도만 쓴다 (없는 말은 지어내지 않음)."""
@@ -4606,7 +4627,17 @@ def naver_search_links(label: str, text: str, picks: list[dict] | None = None) -
     roles = {c.get("role"): c for c in picks if c.get("role")}
     gift = bool(re.search(r"선물|명절|답례|세트", text or "")) or "gift" in roles
     ref = roles.get("value") or roles.get("ample") or (picks[0] if picks else None)
-    size = _kg(ref.get("weight_g")) if ref else None
+    # 2026-12-10 GPT 검토(삼배체굴 '5kg'): 손님이 말하지 않은 대용량 후보의 중량을 검색어로 쓰지 않는다 —
+    #   손님이 말한 중량이 먼저, 없으면 가정용 양 안의 후보 중량만
+    from app.services.chat import explain as _ex
+
+    said = _ex.parse_weight(text or "")["weight"]
+    if said:
+        size = _kg(said)
+    elif ref and ref.get("weight_g") and ref["weight_g"] <= _ex._house_limits(text or base, ref.get("title") or "")[0]:
+        size = _kg(ref.get("weight_g"))
+    else:
+        size = None
     if size and size not in base:
         out.append((f"{base} {size}", "같은 중량끼리 가격을 견주고, 실중량·개수 표시를 확인하세요"))
     if gift and "선물" not in base:

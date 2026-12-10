@@ -750,6 +750,64 @@ BULK_TITLE = re.compile(r"업소용|대용량|벌크|식자재|업장용|도매�
 BULK_ASK = re.compile(r"대용량|업소|식당|가게|매장|단체|대가족|행사|급식|도매|벌크|박스\s*단위|넉넉|많이|대량")
 
 
+# 2026-12-10 사용자 PDF('평일 저녁 반찬으로 삼배체굴'): 12월에 상품명 '여름 제철' 상품이 첫 추천이었다 —
+#   상품명에 지금과 다른 계절의 '제철'을 적은 상품은 먼저 고르지 않고 다른 후보 뒤에 (판매자 표기 · 전부 그렇다면 빼지 않음).
+#   '사계절'은 계절 주장이 아님. 고객이 그 계절을 말했으면('여름 제철 굴') 적용하지 않는다.
+_TITLE_SEASON = re.compile(r"(?<!사)(봄|여름|가을|겨울)\s*(?:철\s*)?제철|제철\s*(봄|여름|가을|겨울)(?!\s*내내)")
+
+
+# 2026-12-10 GPT 검토(삼배체굴): 하프쉘 1kg과 껍데기째 5kg(12-15미)을 100g당으로 견줘 '단가 최저'를 붙였다 — 껍데기 무게가
+#   들어 있는지가 다르면 먹는 양 기준으로 같은 비교가 아니다. 굴은 손질 형태(깐 굴 · 하프쉘 · 껍데기째)가 같은 것끼리만 견준다.
+_OYSTER_ASK = re.compile(r"굴(?!비|뚝|레|착|곡|러|림)")
+_OYSTER_HALF = re.compile(r"하프\s*쉘|half\s*shell|반각", re.I)
+_OYSTER_WHOLE = re.compile(r"각굴|석화|통굴|껍데기|껍질\s*째|\d+\s*[-~]\s*\d+\s*미|\d+\s*미\b")
+_OYSTER_SHUCKED = re.compile(r"깐\s*굴|알\s*굴|생굴\s*살|굴\s*살|탈각|봉지\s*굴|굴\s*\d+\s*g")
+OYSTER_FORM_LABEL = {"shucked": "깐 굴(알맹이)", "half": "하프쉘(반쪽 껍데기)", "whole": "껍데기째"}
+
+
+def oyster_form(title: str) -> str | None:
+    t = title or ""
+    if _OYSTER_HALF.search(t):
+        return "half"
+    if _OYSTER_WHOLE.search(t):
+        return "whole"
+    if _OYSTER_SHUCKED.search(t):
+        return "shucked"
+    return None
+
+
+# 2026-12-10 GPT 검토(삼배체굴): 상품명 '자연산 바위굴 … 삼배체굴' — 서로 맞지 않는 표기를 함께 적은 상품.
+#   삼배체굴은 종묘장에서 만든 양식 굴이라 '자연산'과 함께 맞을 수 없다 → 어느 쪽도 확정하지 않고 확인 필요를 알린다.
+_TITLE_CONFLICTS = (
+    (re.compile(r"자연산"), re.compile(r"삼배체"), "'자연산'과 '삼배체굴'(양식 품종)이 함께 적혀 있어 어느 표기가 맞는지 판매처에서 확인이 필요해요"),
+    (re.compile(r"자연산"), re.compile(r"(?<!비)양식"), "'자연산'과 '양식'이 함께 적혀 있어 생산 방식을 판매처에서 확인이 필요해요"),
+)
+
+
+def title_conflicts(title: str) -> list[str]:
+    t = title or ""
+    return [msg for a, b, msg in _TITLE_CONFLICTS if a.search(t) and b.search(t)]
+
+
+def season_now(month: int | None = None) -> str:
+    import datetime as _dt
+
+    m = month or _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=9))).month
+    return "봄" if m in (3, 4, 5) else "여름" if m in (6, 7, 8) else "가을" if m in (9, 10, 11) else "겨울"
+
+
+def season_mismatch(title: str, ask: str = "", month: int | None = None) -> str | None:
+    """상품명이 주장하는 제철 계절이 지금과 다르면 그 계절('여름'), 아니면 None."""
+    m = _TITLE_SEASON.search(title or "")
+    if not m:
+        return None
+    claimed = m.group(1) or m.group(2)
+    now = season_now(month)
+    if claimed == now or claimed in (ask or ""):
+        return None
+    return claimed
+
+
 # 2026-11-13 사용자 결정 — 1위(가성비)는 가정용 양(3kg·3L 이하)에서 고른다. 3~5kg 은 '넉넉한 양' 자리.
 #   고객이 양을 직접 말했거나('귤 5kg') 대용량을 찾으면 적용하지 않는다. 쌀·물은 대용량 기준의 절반.
 HOUSE_G = 3000
@@ -991,6 +1049,21 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     budget_miss = bool(budget and not budget.get("none") and priced and not pool)
     if budget_miss:          # 예산 안에 없으면: 예산에 가까운(싼) 순으로, 그렇다고 말한다
         pool = sorted(priced, key=_basis)
+    # 굴: 손질 형태가 다른 상품끼리는 100g당 값을 견주지 않는다 — 가장 많은 형태(같으면 깐 굴 > 하프쉘 > 껍데기째)만 견줌
+    form_off: dict[str, str] = {}
+    if _OYSTER_ASK.search(ask or ""):
+        forms = {c["key"]: oyster_form(c.get("title") or "") for c in pool if c.get("per100g")}
+        kinds = [f for f in forms.values() if f]
+        if len(set(kinds)) > 1 or (kinds and len(kinds) < len(forms)):
+            order = {"shucked": 0, "half": 1, "whole": 2}
+            main = min(set(kinds), key=lambda f: (-kinds.count(f), order[f]))
+            for c in pool:
+                f = forms.get(c["key"], "skip")
+                if f != "skip" and f != main:
+                    form_off[c["key"]] = OYSTER_FORM_LABEL.get(f, "손질 형태 미확인")
+            for c in priced:                      # 대용량으로 뒤에 둔 후보도 같은 값을 보이게 (카드 자체를 고침)
+                if c["key"] in form_off:
+                    c.update(per100g=None, oyster_form_note=form_off[c["key"]])
     # 2026-11-12: 대용량은 요청할 때만 — 가정용 후보가 하나라도 있으면 대용량은 고르지 않는다
     bulk_keys: dict[str, str] = {}
     bulk_ok = wants_bulk(ask)
@@ -1045,6 +1118,14 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             pool = [c for c in pool if c["key"] not in combo_keys]
         else:
             combo_keys = {}
+    season_keys: dict[str, str] = {}
+    for c in pool:
+        if claimed := season_mismatch(c.get("title") or "", ask):
+            season_keys[c["key"]] = claimed
+    if season_keys and len(season_keys) < len(pool):
+        pool = [c for c in pool if c["key"] not in season_keys]
+    else:
+        season_keys = {}
     attr_keys: dict[str, str] = {}
     if attrs := required_attrs(ask):
         for c in pool:
@@ -1261,6 +1342,12 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         if c["key"] in processed_keys:
             why = why + [{"text": "상품명에 밀키트·조리·양념 맛 표시가 있어 직접 굽는 원육과 따로 봤어요 (판매자 표기)",
                           "basis": "note"}]
+        if c.get("oyster_form_note"):
+            why = why + [{"text": f"손질 형태({c['oyster_form_note']})가 달라 껍데기 무게가 들어 있는지가 다른 상품과 같지 않아요 — "
+                                  "100g당 값은 같은 형태끼리만 견줬어요 (상품명 표기 기준)", "basis": "calc"}]
+        if c["key"] in season_keys:
+            why = why + [{"text": f"상품명에 '{season_keys[c['key']]} 제철' 표기가 있어요 — 지금({season_now()})과 계절이 달라 "
+                                  "먼저 고르지 않았어요. 입고 시기·신선도는 판매처에서 확인해 보세요 (판매자 표기)", "basis": "note"}]
         if c["key"] in sliced_keys:
             why = why + [{"text": "필렛을 찾으셔서 상품명에 썰어 판다는 표시가 있는 상품은 먼저 고르지 않았어요 (판매자 표기)",
                           "basis": "you"}]
@@ -1302,7 +1389,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         others.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[],
                            **({"held": "processed"} if c["key"] in processed_keys else {})))
     others.sort(key=lambda c: (c["key"] in blemish_keys or c["key"] in sliced_keys or c["key"] in processed_keys
-                               or c["key"] in combo_keys or c["key"] in attr_keys or c["key"] in form_keys,
+                               or c["key"] in combo_keys or c["key"] in attr_keys or c["key"] in form_keys
+                               or c["key"] in season_keys,
                                c["key"] in bulk_keys))   # 흠과(선물)·썬 회(필렛)·대용량은 맨 뒤로
     for rank, c in enumerate(picks + others, 1):
         c["rank"] = rank
@@ -1314,6 +1402,10 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                        "nearest": ((_wtext if asked["field"] == "weight_g" else _vtext)(near[asked["field"]])
                                    if near else None),
                        "in_others": sum(1 for c in others if amount_fits(c, asked))}
+    for c in picks + others:                 # 서로 맞지 않는 표기는 확정하지 않고 이유에 알린다 (판매자 표기)
+        for msg in title_conflicts(c.get("title") or ""):
+            if not any(msg in (w.get("text") or "") for w in c.get("why") or []):
+                c["why"] = list(c.get("why") or []) + [{"text": msg + " (판매자 표기)", "basis": "note"}]
     return {"picks": picks, "others": others, "pool": n, "total": len(priced), "budget_miss": budget_miss,
             "bulk_held": len(bulk_keys), "amount_miss": amount_miss, "unit": U,
             "attr": "·".join(attrs) if attr_keys else None, "form_miss": form_miss}
