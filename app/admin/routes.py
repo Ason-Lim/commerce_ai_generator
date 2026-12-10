@@ -1694,6 +1694,14 @@ def ai_cost(days: int = Query(30, ge=1, le=365)):
     return usage.report(days)
 
 
+@router.get("/admin/api/public-usage", dependencies=[api])
+def public_usage_report(days: int = Query(30, ge=1, le=365)):
+    """2026-12-10: 공공데이터 조회 수 (축산물 이력) — 하루 한도·경고선."""
+    from app.services import public_usage
+
+    return public_usage.report(days)
+
+
 @router.get("/admin/api/ai/knowledge", dependencies=[api])
 def ai_knowledge():
     from app.services.ai import cache as ai_cache

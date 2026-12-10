@@ -56,6 +56,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:#f7f9fb} tr.sel td{backgro
   <form method="post" action="/admin/logout"><button class="logout">로그아웃</button></form>
 </aside>
 <main>
+  <div id="pubalert" class="err" hidden></div>
   <section id="markets" aria-labelledby="markets-h">
     <h2 id="markets-h">판매처 API 점검</h2>
     <p class="lede">같은 검색어로 판매처마다 검색해 건수 · 응답 시간 · 오류를 확인해요. 키 값은 화면에 나오지 않아요.</p>
@@ -152,6 +153,10 @@ $("#cgo").onclick=async()=>{$("#perr").hidden=true;let items;try{items=JSON.pars
     $("#pout").innerHTML=`<div class="scroll" style="max-height:none;margin-top:10px"><table><thead><tr><th>지역</th><th>상품 수</th><th>금액</th><th>제공자</th><th>확인 필요</th></tr></thead><tbody>${d.groups.map(g=>`<tr><td>${g.region==="domestic"?"국내":"해외"}</td><td>${g.items}</td><td>${won(g.amount)}</td><td>${esc(g.provider.code||"—")} ${g.provider.enabled?`<span class="pill p-ok">설정됨</span>`:`<span class="pill p-off">미설정</span>`}</td><td>${g.shipping_unknown.length?`배송비 미확인: ${esc(g.shipping_unknown.join(", "))}`:"—"}</td></tr>`).join("")}</tbody></table></div><p class=note>${esc(d.note)}</p>`;
   }catch(e){showErr($("#perr"),e)}};
 loadConv();loadClicks();loadProviders();
+// 2026-12-10 공공데이터 하루 한도 경고 (자세한 수는 AI 비용 탭)
+api("/admin/api/public-usage?days=1").then(d=>{const w=d.apis.filter(a=>a.status!=="ok");if(!w.length)return;
+  const b=document.querySelector("#pubalert");b.hidden=false;
+  b.innerHTML=w.map(a=>`${a.label}: 오늘 ${Number(a.today.calls).toLocaleString("ko-KR")}회 / 하루 한도 ${Number(a.limit).toLocaleString("ko-KR")}회`+(a.status==="over"?" — 한도에 닿아 오늘은 더 조회하지 않아요.":" — 경고선을 넘었어요.")).join(" ")+' 운영계정 전환이 필요하면 <a href="/admin/ai#public">AI 비용 탭</a>에서 확인하세요.'}).catch(()=>{});
 </script>
 </body>
 </html>

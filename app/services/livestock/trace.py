@@ -113,12 +113,19 @@ _CACHE: dict[tuple[str, int], tuple[float, list[dict]]] = {}
 
 
 def _call(no: str, option: int, *, fetch=None, env=None) -> list[dict]:
+    from app.services import public_usage
+
     if (hit := _CACHE.get((no, option))) and time.time() - hit[0] < _TTL:
+        if fetch is None:
+            public_usage.record("mtrace", "cache_hit")
         return hit[1]
     if fetch is None:
         key = service_key(env)
         if not key:
             raise TraceUnavailable("인증키 없음")
+        if public_usage.over_limit("mtrace"):  # 하루 한도에 닿았으면 부르지 않음 (거절될 호출)
+            raise TraceUnavailable("하루 한도")
+        public_usage.record("mtrace", "call")
         import requests
 
         q = (
@@ -130,15 +137,21 @@ def _call(no: str, option: int, *, fetch=None, env=None) -> list[dict]:
         try:
             r = requests.get(f"{URL}?{q}", timeout=8, headers={"User-Agent": "trendguide/1"})
         except Exception as e:  # noqa: BLE001
+            public_usage.record("mtrace", "failure")
             raise TraceUnavailable(type(e).__name__) from e
         if r.status_code != 200:
+            public_usage.record("mtrace", "failure")
             raise TraceUnavailable(f"HTTP {r.status_code}")
         body = r.content
     else:
         body = fetch(no, option)
     try:
         rows = _items(body)
-    except ET.ParseError as e:
+    except (ET.ParseError, TraceUnavailable) as e:
+        if fetch is None:
+            public_usage.record("mtrace", "failure")
+        if isinstance(e, TraceUnavailable):
+            raise
         raise TraceUnavailable("응답 형식") from e
     rows = [
         {k: v for k, v in r.items() if k not in set(conf().get("private_fields") or [])} for r in rows
