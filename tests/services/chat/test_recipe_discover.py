@@ -744,7 +744,7 @@ def test_a_bulk_pack_is_a_caution_not_a_reason():
                                                 "display": "480g", "basis": "4인분"}})
     items = next(b for b in out if b["type"] == "product_list")["data"]["items"]
     bulk = next(i for i in items if "10kg" in i["title"])
-    assert bulk["why"] == [] and "가정에서 쓰기엔 많아요" in bulk["reason"] and "21배" in bulk["reason"]
+    assert bulk["why"] == [] and "큰 포장" in bulk["reason"] and "21배" in bulk["reason"] and "업소" not in bulk["reason"]  # 2026-12-10 업소용 단정 안 함
     small = next(i for i in items if "500g" in i["title"])
     assert small["why"] and small["fit"] == "fits"
 

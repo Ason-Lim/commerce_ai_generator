@@ -1,0 +1,214 @@
+"""지금 만드는 요리 기억 (2026-12-10 사용자 PDF '왜 이 상품을 추천했어?' · GPT 검토).
+
+문제(PDF, 해물파전 대화 6문장)
+1. '함께 준비하면 좋은 재료도 보여줘' · '함께 보면 좋은 상품 다시 보여줘' → '함께'로 쿠팡 검색 → 판매자 이름 '함께산지' 방어회.
+2. '쪽파랑 식용유는 집에 있어' → 같은 세션의 지난 김장 조건(절임배추 20kg·전라도식)에 반영.
+3. '새우는 빼고 오징어만 넣을래' → 오징어 검색에 마른오징어 스틱·숏바디 간식이 섞임.
+4. '왜 이 상품을 추천했어?' → 잘못된 추천을 다시 보지 않고 카드 문구만 되풀이.
+
+여기서 하는 일 — 요리 하나의 가벼운 기억 `state["dish_ctx"]`: {dish, have[], exclude[], only[], turn}
+- 시작: 요리 이름이 분명한 차례(요리+가루 상품 질문, 조리 팁, 레시피)에서. 다른 요리(김장 기억·준비 목록)를 하고 있었으면
+  plan_archive 로 보관하고 그 차례에 park 표시 → 김장 조건은 새 요리에 쓰지 않는다('김장 이어서'로 되돌림).
+- '함께 준비할 재료·함께 볼 상품' = 행동(관계 추천)이지 검색어가 아니다 — 지금 요리의 재료 표(data/together_relations.yaml)에서
+  있음·뺌을 빼고 재료별 칩. 집에 있는지 모르는 재료를 '구매 필요'로 확정하지 않는다.
+- 있음·빼기·'○○만'은 이 요리에만 — 기억에는 재료 이름만 (양·개인정보 없음).
+"""
+
+from __future__ import annotations
+
+import re
+
+_REL_ASK = re.compile(
+    r"(?:함께|같이|곁들여|곁들일)\s*(?:준비|사면|살|사야|볼|보면|봐야|쓸|쓰면|넣을|넣으면|필요|먹을|먹으면)\S*\s*"
+    r"(?:좋은|만한|할|하면\s*좋은|필요한)?\s*(?:재료|상품|거|것|것들|게|식재료|제품)"
+    r"|(?:또|더)\s*(?:뭐|무엇|뭘)\s*(?:가|이)?\s*(?:필요|사야|준비)"
+    r"|(?:나머지|다른)\s*재료\s*(?:도|는)?\s*(?:보여|알려|추천|뭐)"
+)
+_NOT_REL = re.compile(r"최저가|가격\s*비교")
+_HAVE = re.compile(
+    r"^(?P<items>[가-힣A-Za-z ,·]{1,30}?)\s*(?:은|는|도)\s*(?:집에|이미|벌써)?\s*(?:다\s*)?(?:있어|있어요|있음|있다|있습니다|있으니|있는데|충분)"
+)
+_EXCL_ONLY = re.compile(
+    r"^(?P<ex>[가-힣A-Za-z ,·]{1,20}?)\s*(?:은|는)?\s*(?:빼고|말고|없이|안\s*넣고)\s*"
+    r"(?P<only>[가-힣A-Za-z]{1,10}?)\s*(?:만|으로만|로만)\s*(?:넣을|넣고|쓸|할|살|넣어|쓰)\S*"
+)
+_SPLIT = re.compile(r"\s*(?:이랑|랑|하고|과|와|,|·|및|\s)\s*")
+_FILLER = {"집", "이미", "다", "그리고", "또"}
+# 쇼핑 검색어로 쓰면 안 되는 말 — 행동·꾸밈말만 남은 검색어 (GPT: '함께'를 금칙어로만 막지 말 것 → 위 의도 판정이 먼저, 이건 안전망)
+FUNCTION_WORDS = {
+    "함께",
+    "같이",
+    "좋은",
+    "재료",
+    "상품",
+    "거",
+    "것",
+    "것들",
+    "추천",
+    "다시",
+    "더",
+    "또",
+    "보여",
+    "준비",
+    "곁들일",
+}
+
+
+def related_ask(text: str | None) -> bool:
+    t = (text or "").strip()
+    return bool(t) and len(t) <= 40 and bool(_REL_ASK.search(t)) and not _NOT_REL.search(t)
+
+
+def function_only(query: str | None) -> bool:
+    words = [w for w in re.split(r"\s+", (query or "").strip()) if w]
+    return bool(words) and all(w in FUNCTION_WORDS for w in words)
+
+
+def _names(raw: str) -> list[str]:
+    return [w for w in _SPLIT.split(raw or "") if w and w not in _FILLER and len(w) <= 10]
+
+
+def have_items(text: str | None) -> list[str] | None:
+    m = _HAVE.search((text or "").strip())
+    if not m:
+        return None
+    names = _names(m["items"])
+    return names or None
+
+
+def exclude_only(text: str | None) -> dict | None:
+    m = _EXCL_ONLY.search((text or "").strip())
+    if not m:
+        return None
+    ex, only = _names(m["ex"]), _names(m["only"])
+    return {"exclude": ex, "only": only} if ex and only else None
+
+
+def ingredients(dish: str) -> list[str]:
+    from app.services.trends import together
+
+    return together.dish_ingredients(dish)
+
+
+def known(dish: str | None) -> bool:
+    return bool(dish) and bool(ingredients(dish))
+
+
+def alt_dishes(dish: str) -> list[dict]:
+    from app.services.trends import together
+
+    return list((together.relations().get("alt_dishes") or {}).get(dish) or [])
+
+
+def current(state: dict) -> dict | None:
+    ctx = state.get("dish_ctx")
+    return ctx if isinstance(ctx, dict) and ctx.get("dish") else None
+
+
+def start(state: dict, dish: str, turn: int) -> tuple[dict, str | None]:
+    """(새 state, 보관한 요리 이름). 같은 요리면 기억을 이어 간다."""
+    from app.services.chat import plan_archive
+
+    ctx = current(state)
+    if ctx and ctx["dish"] == dish:
+        return state, None
+    parked = plan_archive.active_dish(state)
+    parked = parked if parked and parked != dish else None
+    if parked:
+        state = plan_archive.stash(state, turn)
+    elif state.get("kimchi_ctx") is None and _kimchi_talk(state):
+        state = dict(state, kimchi_parked=True)  # 저장되지 않은(앞 말에서 만든) 김장 기억도 새 요리에 번지지 않게
+        parked = "김장"
+    return dict(state, dish_ctx={"dish": dish, "have": [], "exclude": [], "only": [], "turn": turn}), parked
+
+
+def _kimchi_talk(state: dict) -> bool:
+    from app.services.chat import convo_ctx
+
+    return convo_ctx.kimchi_ctx(state) is not None
+
+
+def mark_park(state: dict) -> dict:
+    """방금 기록한 차례에 park — 그 앞의 김장 말은 다시 읽지 않는다."""
+    turns = list(state.get("turns") or [])
+    if turns:
+        turns[-1] = dict(turns[-1], park=True)
+    return dict(state, turns=turns)
+
+
+def add(ctx: dict, key: str, names: list[str]) -> dict:
+    vals = list(dict.fromkeys(list(ctx.get(key) or []) + names))
+    out = dict(ctx, **{key: vals})
+    if key == "have":
+        out["exclude"] = [x for x in out.get("exclude") or [] if x not in names]
+    return out
+
+
+def plan_view(ctx: dict) -> dict:
+    """재료별 상태 — have(있음, 추천 보류) · exclude(뺌) · open(보유 확인 전)."""
+    have, ex = set(ctx.get("have") or []), set(ctx.get("exclude") or [])
+    rows = []
+    for ing in ingredients(ctx["dish"]):
+        st = (
+            "have"
+            if any(h in ing or ing in h for h in have)
+            else "exclude"
+            if any(e in ing or ing in e for e in ex)
+            else "open"
+        )
+        rows.append((ing, st))
+    return {"rows": rows}
+
+
+def related_md(ctx: dict, parked: str | None = None) -> tuple[str, list[str]]:
+    dish = ctx["dish"]
+    rows = plan_view(ctx)["rows"]
+    open_ = [i for i, s in rows if s == "open"]
+    have = [i for i, s in rows if s == "have"]
+    ex = [i for i, s in rows if s == "exclude"]
+    lines = [f"**{dish}**에 함께 준비하면 좋은 재료예요 (지금 대화의 {dish} 기준 · 일반 조리 정보)."]
+    if open_:
+        lines.append("- 준비 재료: " + " · ".join(open_) + " — 집에 있는지 아직 몰라요. 사야 하는 재료만 골라 보세요.")
+    if have:
+        lines.append("- 있음: " + " · ".join(have) + " — 추가 구매 추천은 보류했어요.")
+    if ex:
+        lines.append("- 뺌: " + " · ".join(ex))
+    if ctx.get("only"):
+        lines.append("- 해물은 " + "·".join(ctx["only"]) + "만 쓰기로 했어요.")
+    alts = alt_dishes(dish)
+    if alts:
+        lines.append(
+            "\n다른 스타일로 만들어 보고 싶다면(이색 대안 · 기본 재료와 따로): "
+            + " · ".join(a["dish"] for a in alts)
+            + " — 제품마다 재료·조리법이 달라요."
+        )
+    if parked:
+        lines.append(
+            f"\n앞서 하던 **{parked}** 조건은 이 요리에 쓰지 않고 보관했어요 — '{parked} 이어서'라고 하면 돌아가요."
+        )
+    chips = [f"{i} 추천해 줘" for i in open_[:4]]
+    if parked:
+        chips.append(f"{parked} 이어서")
+    return "\n".join(lines), chips
+
+
+def have_md(ctx: dict, names: list[str]) -> str:
+    dish = ctx["dish"]
+    return (
+        f"**{'·'.join(names)}**은(는) 있음으로 표시하고 추가 구매 추천은 보류했어요. **{dish}** 계획은 그대로예요 "
+        "(양이 충분한지는 확인하지 않았어요)."
+    )
+
+
+def relevant(title: str, words: list[str]) -> bool:
+    t = re.sub(r"\s+", "", title or "")
+    return any(re.sub(r"\s+", "", w) in t for w in words if w)
+
+
+def find(text: str | None) -> str | None:
+    """문장 속 요리 이름 — 관계 표의 요리(긴 이름 먼저). '해물파전'이 '파전'보다 먼저."""
+    from app.services.trends import together
+
+    flat = re.sub(r"\s+", "", text or "")
+    names = sorted((together.relations().get("dishes") or {}), key=len, reverse=True)
+    return next((n for n in names if re.sub(r"\s+", "", n) in flat), None)

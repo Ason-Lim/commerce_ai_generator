@@ -163,9 +163,10 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
             big = Decimal(2000) if want is None else max(Decimal(1000), want * 5)
             if bulk_word or total >= big:
                 group = 3
-                times = f"의 약 {(total / want).quantize(Decimal(1))}배라" if want else "라"
-                label = (f"대용량 {size_text(pack)} — 필요량 {need['display']}{times} 가정에서 쓰기엔 많아요(업소·대가족용)"
-                         if want else f"대용량 {size_text(pack)} — 업소·대가족용 포장")
+                # 2026-12-10 GPT 검토(해물파전 오징어 1kg): '업소용'으로 단정하지 않는다 — 이번 제안 필요량과의 차이만
+                label = (f"포장 {size_text(pack)} — 이번 제안 필요량({need['display']})의 약 {(total / want).quantize(Decimal(1))}배인 큰 포장이에요"
+                         if want else (f"대용량 {size_text(pack)} — 업소·대가족용 포장 표기" if bulk_word
+                                       else f"포장 {size_text(pack)} — 큰 포장이에요"))
             elif want is None:
                 group, label = 2, f"포장 {size_text(pack)} · 필요량이 정해지지 않아 비교하지 않았어요"
             elif want <= total <= max(want * 3, Decimal(500)):

@@ -570,6 +570,27 @@ class ChatService:
             if dish_back := plan_archive.resume_target(text, state):
                 return self._plan_resume_turn(sid, text, dish_back, state, revision, persist)
 
+        # 2026-12-10 사용자 PDF('왜 이 상품을 추천했어?' · GPT 검토): 지금 만드는 요리 기억(dish_ctx) —
+        #   '함께 준비할 재료'는 검색어가 아니라 관계 추천 · '쪽파랑 식용유는 집에 있어'는 이 요리에만(지난 김장에 쓰지 않음) ·
+        #   '새우는 빼고 오징어만 넣을래'는 빼기 + 그 재료 찾기 (app/services/chat/dish_ctx.py)
+        if text and not answers:
+            from app.services.chat import dish_ctx
+
+            dctx = dish_ctx.current(state)
+            plan_now = state.get("plan") if state.get("plan") and not state["plan"].get("mirror") else None
+            named = dish_ctx.find(text)
+            if dish_ctx.related_ask(text) and (named or dctx or plan_now):
+                # 요리를 모르면(예: '과메기 먹는 법이랑 같이 살 거') 여기서 받지 않는다 — 식품 상담이 맡는다
+                if named and (not dctx or dctx["dish"] != named):
+                    state, parked = dish_ctx.start(state, named, len(state.get("turns") or []) + 1)
+                    state = dict(state, park_next=bool(parked))
+                    dctx = dish_ctx.current(state)
+                return self._dish_related_turn(sid, text, dctx, state, revision, persist)
+            if dctx and (names := dish_ctx.have_items(text)):
+                return self._dish_have_turn(sid, text, dctx, names, state, revision, persist)
+            if dctx and (eo := dish_ctx.exclude_only(text)):
+                return self._dish_only_turn(sid, text, dctx, eo, state, revision, persist)
+
         # 2026-12-10 사용자 PDF('파전을 과자처럼 빠삭하게 구울 수 있는 팁을 주세요' → 응답 지연): 좁은 조리 팁·문제 진단은
         #   상품 검색·레시피 생성 없이 바로 (외부 호출 0회 · app/services/chat/cooking_tip.py)
         if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe"):
@@ -752,6 +773,12 @@ class ChatService:
                 q_cards = [c for c in cards if c.get("_q") == q]
                 if q_cards:
                     turn.state = saved_mod.push_seen(turn.state, q, q_cards)
+        if text and turn.stage and turn.stage.startswith("recipe"):
+            from app.services.chat import dish_ctx      # 2026-12-10: 레시피를 연 요리도 지금 요리로 (지난 김장 조건 보관)
+
+            if (rdish := dish_ctx.find(text)):
+                turn.state, parked = dish_ctx.start(turn.state, rdish, len(turn.state.get("turns") or []) + 1)
+                turn.state = dict(turn.state, park_next=bool(parked))
         turn.state = _log_turn(turn.state, text or str(answers), turn.stage)
         if turn.writes and not persist:
             return self._response(sid, "storage_error", [B.notice(
@@ -1418,6 +1445,52 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "shopping_hot", blocks)
 
+    def _dish_related_turn(self, sid, text, dctx, state, revision, persist):
+        """'함께 준비하면 좋은 재료도 보여줘' — 지금 요리의 재료 표에서 (검색 안 함). 요리를 모르면 묻는다."""
+        from app.services.chat import dish_ctx
+
+        parked = None
+        if not dctx:
+            plan = state.get("plan")
+            anchor = (plan or {}).get("dish", {}).get("name") if plan and not plan.get("mirror") else None
+            anchor = anchor if anchor and dish_ctx.known(anchor) else None
+            if anchor is None:
+                blocks = [B.text("어떤 요리에 함께 쓸 재료를 볼까요? 요리 이름을 알려 주시면 그 요리 기준으로 보여 드릴게요 "
+                                 "('해물파전에 같이 쓸 재료'처럼)."), B.notice("'함께'라는 말로는 상품을 찾지 않았어요.")]
+                state = _log_turn(dict(state, pending=None), text, "dish_related")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, "dish_related", blocks)
+            state, parked = dish_ctx.start(state, anchor, len(state.get("turns") or []) + 1)
+            state = dict(state, park_next=bool(parked))
+            dctx = dish_ctx.current(state)
+        md, chips = dish_ctx.related_md(dctx, parked)
+        blocks = [B.text(md), B.chips(chips + ["조리 팁도 알려 줘" if "전" in dctx["dish"] else "만드는 방법"])]
+        state = _log_turn(dict(state, pending=None), text, "dish_related")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "dish_related", blocks)
+
+    def _dish_have_turn(self, sid, text, dctx, names, state, revision, persist):
+        """'쪽파랑 식용유는 집에 있어' — 지금 요리에만 있음 표시 (보관한 김장 조건은 그대로)."""
+        from app.services.chat import dish_ctx
+
+        dctx = dish_ctx.add(dctx, "have", names)
+        md, chips = dish_ctx.related_md(dctx)
+        blocks = [B.text(dish_ctx.have_md(dctx, names)), B.text(md), B.chips(chips)]
+        state = _log_turn(dict(state, dish_ctx=dctx, pending=None), text, "dish_have")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "dish_have", blocks)
+
+    def _dish_only_turn(self, sid, text, dctx, eo, state, revision, persist):
+        """'새우는 빼고 오징어만 넣을래' — 빼기는 이 요리에만 기록하고, 남긴 재료를 조리용으로 찾는다."""
+        from app.services.chat import dish_ctx
+
+        dctx = dish_ctx.add(dish_ctx.add(dctx, "exclude", eo["exclude"]), "only", eo["only"])
+        state = dict(state, dish_ctx=dctx)
+        target = eo["only"][0]
+        lead = [B.text(f"**{'·'.join(eo['exclude'])}**은(는) 빼고 **{'·'.join(eo['only'])}**만 쓰는 것으로 바꿨어요 "
+                       f"({dctx['dish']} 기준). {target} 상품은 {dctx['dish']}에 쓰는 **조리용**으로 찾았어요.")]
+        return self._shopping_turn(sid, f"{target} 추천해 줘", state, revision, persist, {}, lead_blocks=lead, no_dish=True)
+
     def _cooking_tip_turn(self, sid, text, found, state, revision, persist):
         """조리 팁·문제 진단 (2026-12-10). 상태에는 요리 이름과 손님이 말한 조리 조건만 — 보여 준 상품·바구니·계획은 그대로."""
         from app.services.chat import cooking_tip
@@ -1425,6 +1498,11 @@ class ChatService:
         prev = state.get("cook_tip") or {}
         cond = prev.get("cond") if prev.get("dish") == found["dish"] else {}
         blocks, cond = cooking_tip.answer(found, cond)
+        from app.services.chat import dish_ctx
+
+        if dish_ctx.known(found["dish"]) and not (dish_ctx.current(state) or {}).get("dish", "").endswith(found["dish"]):
+            state, parked = dish_ctx.start(state, found["dish"], len(state.get("turns") or []) + 1)
+            state = dict(state, park_next=bool(parked))
         state = dict(state, pending=None, cook_tip={"dish": found["dish"], "cond": cond})
         state = _log_turn(state, text, "cooking_tip")
         self._try_commit(sid, state, revision, persist)
@@ -1609,10 +1687,32 @@ class ChatService:
 
     def _card_question_turn(self, sid, text, ask, state, revision, persist):
         """보여 준 상품 카드의 사실(추천 이유 줄 · 배송 표시)로만 답한다 — 새 검색·추정 없음 (2026-12-04 ③)."""
-        from app.services.chat import ref_intent
+        from app.services.chat import dish_ctx, ref_intent
 
         items = list(state.get("last_items") or [])
         n = ask.get("n")
+        dctx = dish_ctx.current(state)
+        if ask["kind"] == "why" and dctx and items:
+            # 2026-12-10 GPT 검토: '왜 추천했어?'는 다시 확인할 기회 — 지금 요리와 이어지지 않는 상품(예: '함께'로 찾은 방어회)은
+            #   카드 문구를 되풀이하지 않고 잘못을 밝히고 뺀다 (지금 요리의 재료·마지막 검색어 어느 것도 상품명에 없을 때)
+            words = dish_ctx.ingredients(dctx["dish"]) + [w for w in (dctx.get("only") or [])]
+            q = ((state.get("seen") or [{}])[-1] or {}).get("query") or ""
+            if not dish_ctx.function_only(q):
+                words += [w for w in q.split() if len(w) >= 2]
+            targets = [(i, it) for i, it in enumerate(items, start=1) if not n or i == n]
+            off = [(i, it) for i, it in targets if not dish_ctx.relevant(it.get("title") or "", words)]
+            if off:
+                names = " · ".join(f"**{ref_intent.circled(i)} {it['title']}**" for i, it in off)
+                md = (f"{names}은(는) 지금 준비 중인 **{dctx['dish']}**과 이어지지 않는 상품이에요 — 잘못 추천했어요. "
+                      "이 상품은 관련 추천에서 뺐어요.")
+                if len(off) < len(targets):
+                    md += " 나머지 상품은 카드에 적은 근거 그대로예요."
+                keep = [it for i, it in enumerate(items, start=1) if (i, it) not in off]
+                rel_md, chips = dish_ctx.related_md(dctx)
+                blocks = [B.text(md), B.text(rel_md), B.chips(chips)]
+                state = _log_turn(dict(state, pending=None, last_items=keep, last_ask_kind="why"), text, "card_question")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, "card_question", blocks)
         if n and n > len(items):
             blocks = [B.text(f"방금 보여 드린 상품은 {len(items)}개예요. 몇 번째 상품인지 다시 알려 주세요.")]
         else:
@@ -2775,8 +2875,18 @@ class ChatService:
             state = _log_turn(dict(state, pending=None), text, "dish_ingredient")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "dish_ingredient", [B.text(md), B.chips(chips)])
+        lead = [B.text(md)]
+        if found.get("kind") == "powder":
+            from app.services.chat import dish_ctx
+
+            if dish_ctx.known(found["dish"]):
+                state, parked = dish_ctx.start(state, found["dish"], len(state.get("turns") or []) + 1)
+                state = dict(state, park_next=bool(parked))
+                if parked:
+                    lead.append(B.notice(f"앞서 하던 **{parked}** 조건은 {found['dish']}에 쓰지 않고 보관했어요 — "
+                                         f"'{parked} 이어서'라고 하면 돌아가요."))
         resp = self._shopping_turn(sid, f"{dish_ingredient.query(found)} 추천해 줘", state, revision, persist, {},
-                                   lead_blocks=[B.text(md)], no_dish=True)
+                                   lead_blocks=lead, no_dish=True)
         return dict(resp, blocks=list(resp.get("blocks") or []) + [B.chips(chips)])
 
     def _plan_resume_turn(self, sid, text, dish, state, revision, persist):
@@ -2963,6 +3073,11 @@ class ChatService:
             lead_blocks = list(lead_blocks or []) + [B.notice(
                 f"'{text}'로는 쿠팡 검색에서 쓸 상품을 찾지 못해 '{plain}'로 다시 찾았어요 — 아래는 원산지를 거르지 않은 결과예요.")]
         grade_unknown = got.get("grade_unknown") or []
+        from app.services.chat import dish_ctx as _dctx
+
+        if _dctx.function_only(got.get("query")):
+            # 2026-12-10 안전망(GPT 검토): '함께'·'같이'처럼 행동·꾸밈말만 남은 검색어로는 상품을 보여 주지 않는다
+            return self._dish_related_turn(sid, text, _dctx.current(state), state, revision, persist)
         query, terms, label, budget = got["query"], got["terms"], got["label"], got["budget"]
         picked, partner_list, connect = got["picked"], got["partner_list"], got["connect"]
         mirror = state.get("plan") if (state.get("plan") or {}).get("mirror") else None
@@ -2998,6 +3113,20 @@ class ChatService:
                 lead_blocks = list(lead_blocks or []) + [B.notice(pk_note)]
                 picked = explain_mod.choose(kinds["keep"], budget=got["budget"], ask=text)
                 got = dict(got, picked=picked, found=len(kinds["keep"]))
+        from app.services.chat import dish_ctx as dish_ctx_mod
+
+        if picked and product_kind.squid_cooking_request(text) and (
+                dish_ctx_mod.current(state) or (state.get("plan") and not state["plan"].get("mirror"))):
+            # 2026-12-10 사용자 PDF(해물파전 → 오징어만): 요리 재료로 찾는데 마른오징어 스틱·숏바디 간식이 섞였다
+            from app.services.chat import explain as explain_mod
+
+            sq = product_kind.split_squid(picked["picks"] + picked["others"])
+            if sq["keep"]:
+                # 요리에 넣을 오징어는 냉동 손질 상품도 조리용 — 생물과 따로 나누지 않고 함께 견준다 (ask 에 '냉동' 포함)
+                lead_blocks = list(lead_blocks or []) + [B.notice(product_kind.note_squid(sq) or
+                                                                  "요리에 넣을 **조리용** 오징어로 견줬어요 — 냉동 손질 오징어도 함께 견줬어요.")]
+                picked = explain_mod.choose(sq["keep"], budget=got["budget"], ask=f"{text} 냉동 포함")
+                got = dict(got, picked=picked, found=len(sq["keep"]))
         region_unsure: list[dict] = []
         if picked and region_cond:
             from app.services.chat import explain as explain_mod
@@ -5056,6 +5185,8 @@ def _log_turn(state: dict, text: str, stage: str, path: str | None = None, calls
     state = dict(state)
     turns = list(state.get("turns") or [])
     turn = {"text": (text or "")[:200], "stage": stage}
+    if state.pop("park_next", False):   # 2026-12-10 dish_ctx: 다른 요리를 보관한 차례 — 그 앞 말은 다시 읽지 않는다
+        turn["park"] = True
     if calls:                   # 2026-11-22: 이 차례 실제 쿠팡 호출 수
         turn["calls"] = calls
     if path:                    # 2026-11-10 (R0): 쇼핑 대화의 추천 경로(canonical_provider / db_fallback)

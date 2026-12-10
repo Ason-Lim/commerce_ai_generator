@@ -119,7 +119,8 @@ function EasyStep({ s, last }: { s: RecipeEasyStep; last: boolean }) {
 /** 2026-12-07 GPT 검토: 물은 상품 장보기 대상이 아니다 (불림용·반죽용 물 모두) */
 /** 2026-12-07 GPT 검토: 선택 재료(딸기잼 등)는 구매 버튼 대신 '선택 · 없어도 만들 수 있어요' */
 const OPTIONAL = /\(선택\)|선택\s*재료|(?:^|\s)선택(?:\s|$)|생략\s*가능|없어도|취향껏|기호에\s*따라|옵션/;
-const NOT_SHOPPED = /^(?:물|찬물|뜨거운물|따뜻한물|미지근한물|끓는물|얼음물)$/;
+// 2026-12-10 GPT 검토(해물파전): '물(반죽용)'에 구매 버튼이 보였다 — 괄호 속 용도는 떼고 판정
+const NOT_SHOPPED = /^(?:물|찬물|뜨거운물|따뜻한물|미지근한물|끓는물|얼음물|반죽용물|생수\(반죽용\))$/;
 export function RecipeCard({ block }: { block: RecipeCardBlock }) {
   const d = block.data;
   const { send, shop, basket, busy } = useChatActions();
@@ -361,7 +362,7 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
                     <span className="shrink-0 rounded-full bg-chip px-2.5 py-1 text-[11px] text-ink2" title="필요하면 '구매해야 돼요'라고 말씀해 주세요">
                       선택 · 없어도 만들 수 있어요
                     </span>
-                  ) : NOT_SHOPPED.test(i.name.replace(/\s+/g, "")) ? (
+                  ) : NOT_SHOPPED.test(i.name.replace(/\([^)]*\)/g, "").replace(/\s+/g, "")) ? (
                     <span className="shrink-0 px-2.5 py-1 text-[11px] text-ink3">장보기 대상 아님</span>
                   ) : (!(st === "short" || st === "absent") || staleOf(i)) ? (
                     <button type="button" disabled={busy} onClick={() => markShort(i)}

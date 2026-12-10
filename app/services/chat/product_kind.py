@@ -172,3 +172,35 @@ def note_buchim(groups: dict) -> str | None:
             else ""
         )
     )
+
+
+# ── 조리용 오징어 (2026-12-10 사용자 PDF '해물파전 → 오징어만 넣을래' · GPT 검토) ───────────────────────────
+# 요리에 넣을 오징어를 찾는데 마른오징어 스틱·숏바디 같은 건조·조미 간식이 섞였다 → 조리용 후보에서 빼고 수만 밝힘.
+# 냉동은 다른 용도가 아니다(급냉·냉동 손질 오징어도 조리용). 상품명이 모호하면 그대로 두되 판정은 상품명 기준.
+SQUID_ASK = re.compile(r"오징어|한치|갑오징어|주꾸미|쭈꾸미|낙지")
+_SNACK_ASKED = re.compile(r"마른|건\s*오징어|건조|진미|숏\s*다리|숏\s*바디|간식|안주|버터\s*구이|조미|쥐포|스낵|과자")
+_SQUID_SNACK = re.compile(
+    r"마른\s*오징어|건\s*오징어|반\s*건조|건조|진미|숏\s*다리|숏\s*바디|오징어\s*스틱|스틱|버터\s*구이|"
+    r"조미|구운\s*오징어|오징어\s*구이|쥐포|땅콩|칩|스낵|과자|맥반석|훈제|오징어\s*집|몸통\s*포|오징어\s*포"
+)
+
+
+def squid_cooking_request(text: str | None) -> bool:
+    return bool(text and SQUID_ASK.search(text) and not _SNACK_ASKED.search(text))
+
+
+def split_squid(cards: list[dict]) -> dict:
+    keep, snack = [], []
+    for c in cards or []:
+        (snack if _SQUID_SNACK.search(c.get("title") or "") else keep).append(c)
+    return {"keep": keep, "snack": snack}
+
+
+def note_squid(groups: dict) -> str | None:
+    n = len(groups["snack"])
+    if not n:
+        return None
+    return (
+        f"요리에 넣을 **조리용** 오징어만 견줬어요 — 마른오징어·조미 간식 등 {n}개는 조리용 후보에서 뺐어요 "
+        "(상품명 기준). 냉동 손질 오징어도 조리용이에요."
+    )
