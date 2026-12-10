@@ -28,7 +28,8 @@ def test_answers():
     assert engine.answer("봉화는 경상도야?")["md"].startswith("네. **봉화군**은 경상북도")
     assert engine.answer("전북 순창 어디야?")["md"].startswith("**순창군**")
     sp = engine.answer("순창 특산물 알려줘")["md"]
-    assert "고추장·전통 장류" in sp and "언론 보도" in sp and "공식 확인 전" in sp and "원산지·제조지를 확인한 건 아니라서" in sp
+    assert "고추장·전통 장류" in sp and "언론 보도" in sp and "원산지·제조지를 확인한 건 아니라서" in sp
+    assert "지자체가 특산물로 소개" in sp and "복분자" in sp and "공공데이터포털" in sp       # 2단계: 공공데이터로 확인됨
     assert "감홍 사과 — 품종 전문 생산단지 (공공·연구 자료" in engine.answer("문경 특산물 뭐가 유명해?")["md"]
     amb = engine.answer("고성 특산물 알려줘")
     assert amb["kind"] == "ask" and "강원 고성군" in amb["md"] and "경남 고성군" in amb["md"]
@@ -68,3 +69,42 @@ def test_kimchi_style_by_county_and_origin(sqlite_db):
     assert "고춧가루 순창산 표기" in conds and "전라도식" in conds
     res = svc.handle(sid, message="김치 속재료도 추천해 줘")
     assert any(q[0] == "순창 고춧가루" for q in shop.calls) and "**순창 고춧가루**로 찾았어요" in _md(res)
+
+
+# ── 2단계 (2026-12-10): 공공데이터 특산물 · 상품 지역 조건 · 전남광주통합특별시 ─────────────────────────
+def test_stage2_public_data_and_merged_province():
+    assert "공식 확인 전" in engine.answer("봉화 특산물 알려줘")["md"]           # 봉화는 아직 공공데이터 없음
+    assert "재배 현황 상위 품목" in engine.answer("광양 특산물 알려줘")["md"]
+    assert engine.answer("해남은 전라도야?")["md"].startswith("네. **해남군**은 전남광주통합특별시에 속하고")
+    amb = engine.answer("광주 특산물")
+    assert amb["kind"] == "ask" and "경기 광주시" in amb["md"] and "전남광주통합특별시" in amb["md"]
+
+
+def test_product_conditions():
+    c = engine.product_condition("순창산 배추로 만든 김치 찾아줘")
+    assert c["kind"] == "ingredient_origin" and c["query"] == "순창 김치"
+    assert engine.check_card("순창 김치 3kg", c)[0] == "확인 필요"                 # 제조지만 순창이면 원재료 산지 충족 아님
+    assert engine.check_card("포기김치 3kg (배추 순창산)", c)[0] == "표기"
+    m = engine.product_condition("순창에서 만든 김치 찾아줘")
+    assert m["kind"] == "made_in" and "제조지인지 원산지인지" in engine.check_card("순창 포기김치", m)[1]
+    o = engine.product_condition("제주 감귤 추천")
+    assert engine.check_card("서귀포 노지감귤 5kg", o)[0] == "표기" and engine.check_card("노지 감귤", o)[0] == "확인 필요"
+    assert engine.product_condition("순창 특산물 알려줘") is None and engine.product_condition("예산이 3만원이야") is None
+    note = engine.condition_note(engine.product_condition("순창 고추장 추천해 줘"))
+    assert "**순창** 산지 표기가 있는 고추장을 찾으셨어요" in note and "순창은 고추장·전통 장류의 특산지로" in note
+
+
+def test_chat_region_condition_splits_cards(sqlite_db):
+    from tests.services.chat.test_season_variety import ByQuery, it
+    from tests.services.chat.test_season_variety import _svc as vsvc
+
+    shop = ByQuery({"송이": [it("봉화 자연산 송이버섯 500g", 89000), it("자연산 송이버섯 500g", 79000),
+                            it("봉화 송이 1kg 특품", 159000)]})
+    res = vsvc(sqlite_db, shop).handle(None, message="봉화 송이 찾아줘")
+    lists = [b["data"] for b in res["blocks"] if b["type"] == "product_list"]
+    unsure = next(d for d in lists if (d.get("title") or "").startswith("산지 확인 필요"))
+    assert unsure.get("collapsed") and [i["title"] for i in unsure["items"]] == ["자연산 송이버섯 500g"]
+    assert all("봉화" in i["title"] for d in lists if d is not unsure for i in d["items"])
+    assert "상품명의 지역 표기는 판매자 표기라" in _md(res)
+    res = vsvc(sqlite_db, ByQuery({"순창": [it("순창 포기김치 3kg", 30000), it("포기김치 5kg", 40000)]})).handle(None, message="순창에서 만든 김치 찾아줘")
+    assert "재료(배추·고춧가루 등)의 원산지는 따로 확인" in _md(res)

@@ -17,6 +17,7 @@ data/*
 !data/dish_rules.yaml
 !data/variety_facts.yaml
 !data/regions.yaml
+!data/regions_specialties.yaml
 
 # Python
 __pycache__/

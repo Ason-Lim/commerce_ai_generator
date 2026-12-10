@@ -2689,6 +2689,12 @@ class ChatService:
 
         from app.services.chat import prep_plan
 
+        # 2026-12-10 지역 엔진 2단계: '봉화 송이'(산지) · '순창에서 만든 김치'(제조지) · '순창산 배추로 만든 김치'(원재료 산지)
+        from app.services.region import engine as region_engine
+
+        region_cond = region_engine.product_condition(text) if not changed else None
+        if region_cond and region_cond.get("query"):
+            text = f"{region_cond['query']} 추천해 줘"
         plan = state.get("plan")
         if plan and plan.get("mirror"):
             plan = None                 # 3단계 이전 중인 요리(옛 경로가 답) — 기록만, 검색어·첫 줄은 바꾸지 않음
@@ -2756,6 +2762,22 @@ class ChatService:
                     f"빼 달라고 하신 **{words}** 표기 상품 {len(pool) - len(kept_pool)}개는 상품명 기준으로 뺐어요.")]
                 picked = explain_mod.choose(kept_pool, budget=got["budget"], ask=text) if kept_pool else None
                 got = dict(got, picked=picked, found=len(kept_pool))
+        region_unsure: list[dict] = []
+        if picked and region_cond:
+            from app.services.chat import explain as explain_mod
+
+            pool = picked["picks"] + picked["others"]
+            marks = {c.get("key"): region_engine.check_card(c.get("title"), region_cond) for c in pool}
+            labeled = [c for c in pool if marks[c.get("key")][0] == "표기"]
+            unknown = [dict(c, region_check=marks[c.get("key")][1]) for c in pool if marks[c.get("key")][0] != "표기"]
+            lead_blocks = list(lead_blocks or []) + [B.notice(region_engine.condition_note(region_cond))]
+            if labeled and unknown:
+                picked = explain_mod.choose(labeled, budget=got["budget"], ask=text)
+                got = dict(got, picked=picked, found=len(labeled))
+                region_unsure = unknown
+            elif not labeled:
+                lead_blocks.append(B.notice(f"상품명에 '{region_cond['place']}' 표기가 있는 상품을 찾지 못했어요 — 아래 상품은 "
+                                            "산지·제조지를 판매처에서 확인해야 해요.", "warn"))
         # 2026-12-09 사용자 PDF·구글 답 2차('감홍 사과'): 품종 하나를 물었는데 '홍로감홍부사'처럼 품종이 여럿 적힌 상품이
         #   '넉넉한 양' 추천에 들었다 — 감홍만 담긴 상품인지 모른다. 추천에서 빼 '품종 확인 필요' 칸으로 (견주지 않음)
         from app.services.chat import variety_names
@@ -2892,6 +2914,17 @@ class ChatService:
                                             + list(more_list) + grade_unknown, budget["label"] if budget else None)
                 items += [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")}
                           for c in grade_unknown]
+            if region_unsure:
+                blocks.append(B.product_list(
+                    [_public(_unranked(c), go=f"/go/{sid}/k/{c['key']}") for c in region_unsure],
+                    title=f"산지 확인 필요 {len(region_unsure)}개 · 상품명에 '{region_cond['place']}' 표기 없음",
+                    note="상품명에 지역 표기가 없거나 조건(원재료 산지)을 확인할 수 없는 상품이에요 — 위 상품과 함께 견주지 않았어요. "
+                         "산지·제조지는 판매처 표시에서 확인해 주세요.", collapsed=True))
+                state = saved_mod.push_seen(state, label, all_cards + list(partner_list or []) + list(frozen_list)
+                                            + list(more_list) + grade_unknown + region_unsure,
+                                            budget["label"] if budget else None)
+                items += [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")}
+                          for c in region_unsure]
             if plain_list:
                 blocks.append(B.product_list(
                     [_public(c, go=f"/go/{sid}/k/{c['key']}") for c in plain_list],
@@ -2899,7 +2932,7 @@ class ChatService:
                     note="국물·양념이 들어 있지 않은 상품이에요 — 위 밀키트와 함께 견주지 않고, 이 칸 안에서만 견줬어요.",
                     collapsed=True))
                 state = saved_mod.push_seen(state, label, all_cards + list(partner_list or []) + list(frozen_list)
-                                            + list(more_list) + grade_unknown + plain_list,
+                                            + list(more_list) + grade_unknown + region_unsure + plain_list,
                                             budget["label"] if budget else None)
                 items += [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")}
                           for c in plain_list]
@@ -2910,7 +2943,7 @@ class ChatService:
                     note=f"상품명에 {asked_v[1]} 말고 다른 품종도 적혀 있어요 — 섞어 담은 상품인지, 옵션에서 하나를 고르는 "
                          "상품인지 판매처에서 확인해 주세요. 위 추천 후보와 함께 견주지 않았어요.", collapsed=True))
                 state = saved_mod.push_seen(state, label, all_cards + list(partner_list or []) + list(frozen_list)
-                                            + list(more_list) + grade_unknown + plain_list + variety_unsure,
+                                            + list(more_list) + grade_unknown + region_unsure + plain_list + variety_unsure,
                                             budget["label"] if budget else None)
                 items += [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")}
                           for c in variety_unsure]

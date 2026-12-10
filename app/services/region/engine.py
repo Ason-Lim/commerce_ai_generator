@@ -42,6 +42,20 @@ def data() -> dict:
         return {}
 
 
+SPEC_PATH = PATH.with_name("regions_specialties.yaml")
+
+
+@lru_cache(maxsize=1)
+def public_specialties() -> dict:
+    """공공데이터포털 지자체 특산물 (scripts/build_specialties.py 가 만든 표)."""
+    import yaml
+
+    try:
+        return yaml.safe_load(SPEC_PATH.read_text(encoding="utf-8")) or {}
+    except OSError:
+        return {}
+
+
 @lru_cache(maxsize=1)
 def _index() -> tuple[dict[str, list[Place]], frozenset[str]]:
     """말 → 장소 후보들 (동명 지역은 여럿), 흔한 말 목록."""
@@ -141,7 +155,18 @@ def sub_place(text: str | None) -> Place | None:
 
 
 def relations(short: str) -> list[dict]:
-    return list((data().get("relations") or {}).get(short) or [])
+    """근거 있는 관계 — 손으로 정리한 표(regions.yaml) + 공공데이터 특산물 표."""
+    rows = list((data().get("relations") or {}).get(short) or [])
+    for r in public_specialties().get(short) or []:
+        if not any(r["food"] in x["food"] or x["food"] in r["food"] for x in rows):
+            rows.append(r)
+    return rows
+
+
+def has(short: str, food: str) -> dict | None:
+    """그 지역과 식품의 근거 있는 관계 ('봉화'·'송이') — 없으면 None."""
+    f = re.sub(r"\s+", "", food)
+    return next((r for r in relations(short) if f in re.sub(r"\s+", "", r["food"]) or re.sub(r"\s+", "", r["food"]) in f), None)
 
 
 def reference_specialties(p: Place) -> list[str]:
@@ -187,6 +212,11 @@ def _eun(w: str) -> str:
     return w + ("은" if 0 <= c < 11172 and c % 28 else "는")
 
 
+def _eul(w: str) -> str:
+    c = ord(w[-1]) - 0xAC00
+    return "을" if 0 <= c < 11172 and c % 28 else "를"
+
+
 def _ro(w: str) -> str:
     c = ord(w[-1]) - 0xAC00
     return w + ("으로" if 0 <= c < 11172 and c % 28 and c % 28 != 8 else "로")
@@ -201,7 +231,7 @@ def _where(p: Place) -> str:
 
 
 def _ask_which(mm: Mention) -> dict:
-    opts = [f"{p.province_short} {p.name}" for p in mm.places]
+    opts = [p.name if p.level == "광역" else f"{p.province_short} {p.name}" for p in mm.places]
     return {"md": f"**{mm.word}**{'은' if _eun(mm.word).endswith('은') else '는'} 여러 곳이에요 — " + " · ".join(opts)
             + ". 어느 곳을 말씀하시나요?", "chips": [f"{o} 특산물 알려줘" for o in opts], "shop": None, "kind": "ask"}
 
@@ -238,22 +268,32 @@ def answer(text: str) -> dict | None:
             return {"md": _where(p) + ". 특산물은 시·군 단위로 알려 주시면 근거와 함께 정리해 드릴게요 (예: '순창 특산물 알려줘').",
                     "chips": [], "shop": None, "kind": "specialty"}
         rel = relations(p.short)
-        ref = [x for x in reference_specialties(p) if not any(x in r_["food"] for r_ in rel)]
+        ref = [x for x in reference_specialties(p) if not any(x in r_["food"] or r_["food"] in x for r_ in rel)]
         lines = [_where(p) + "."]
+        hand = [r_ for r_ in rel if not str(r_.get("source", "")).startswith("공공데이터포털")]
+        pub = [r_ for r_ in rel if str(r_.get("source", "")).startswith("공공데이터포털")]
         if rel:
             lines.append("**근거가 있는 품목**")
-            for r_ in rel:
+            for r_ in hand:
                 tag = {"verified": "공공·연구 자료", "reported": "언론 보도"}.get(r_["status"], "참고")
                 what = "품종 전문 생산단지" if r_["rel"] == "variety_region" else "대표 품목"
                 lines.append(f"- {r_['food']} — {what} ({tag}: {source_name(r_.get('source'))})")
+            for kind, label in (("specialty", "지자체가 특산물로 소개"), ("production", "재배 현황 상위 품목")):
+                rows = [r_ for r_ in pub if r_["rel"] == kind]
+                if rows:
+                    srcs = sorted({r_["source"].replace("공공데이터포털 ", "") for r_ in rows})
+                    lines.append(f"- {label}: " + "·".join(r_["food"] for r_ in rows[:10])
+                                 + (f" 외 {len(rows) - 10}개" if len(rows) > 10 else "")
+                                 + f" (공공데이터포털 {', '.join(srcs)})")
         if ref:
             lines.append(("**소개 자료에 자주 나오는 품목** (공식 확인 전): " if rel else
                           "**소개 자료에 자주 나오는 품목** (공식 확인 전 — 근거 확인 중이에요): ") + "·".join(ref))
         if not rel and not ref:
             lines.append("아직 정리된 특산물 자료가 없어요.")
         lines.append("상품명에 지역 이름이 있어도 원산지·제조지를 확인한 건 아니라서, 상품을 볼 때는 판매처 표시를 함께 확인해 주세요.")
-        items = [r_["food"].split("·")[0] for r_ in rel][:2] + ref[:2]
-        return {"md": "\n".join(lines), "chips": [f"{p.short} {x} 추천해 줘" for x in items[:3]], "shop": None, "kind": "specialty"}
+        items = [r_["food"].split("·")[0] for r_ in hand + pub if len(r_["food"]) <= 8][:3] + ref[:1]
+        chips = [(x if x.startswith(p.short) else f"{p.short} {x}") + " 추천해 줘" for x in items[:3]]
+        return {"md": "\n".join(lines), "chips": chips, "shop": None, "kind": "specialty"}
     if r == "kimchi_info":
         region = p.food_region
         k = kimchi_of(region) if region else None
@@ -277,3 +317,79 @@ def answer(text: str) -> dict | None:
                 + ([f"{p.short} 특산물 알려줘"] if p.level in ("시", "군") else []),
                 "shop": shop, "shop_note": note, "kind": "kimchi_info"}
     return None
+
+
+# ── 2단계: 상품의 지역 조건 (산지 · 원재료 산지 · 제조지) ─────────────────────────────────
+_SHOP_ANY = re.compile(r"추천|찾아|사고|살래|살게|주문|구매|상품|골라|보여")
+_MADE = re.compile(r"^\s*에서\s*(?:만든|만드는|제조한|제조된|담근|담그는)\s*(?P<prod>[가-힣]{1,10})")
+_INGR = re.compile(r"^\s*(?:산|에서\s*(?:난|나는|생산한|생산된|재배한))\s*(?P<ing>[가-힣]{1,8}?)\s*(?:으로|로)\s*(?:만든|담근)\s*"
+                   r"(?P<prod>[가-힣]{1,10})")
+_ORIG = re.compile(r"^\s*(?:산\s*)?(?P<food>[가-힣]{1,10})")
+
+
+def accept_words(p: Place, word: str) -> list[str]:
+    """상품명에서 그 지역 표기로 볼 말 — 광역으로 말했으면('제주'·'경북') 그 안의 시·군 이름도."""
+    d = data()
+    words = {p.short, p.name, word}
+    prov = (d.get("provinces") or {}).get(p.province) or {}
+    said_province = word in [p.province, p.province_short, *(prov.get("aliases") or [])] or p.level == "광역"
+    if p.short == p.province_short or said_province:
+        words |= {p.province, p.province_short, *(prov.get("aliases") or [])}
+        for kind, names in (prov.get("units") or {}).items():
+            words |= set(names)
+    return sorted((w for w in words if w and len(w) >= 2), key=len, reverse=True)
+
+
+def product_condition(text: str | None) -> dict | None:
+    """'봉화 송이 찾아줘'(산지) · '순창에서 만든 김치'(제조지) · '순창산 배추로 만든 김치'(원재료 산지) — 아니면 None.
+    {'kind', 'place', 'words', 'food', 'ingredient', 'query'}"""
+    t = text or ""
+    ms = [m for m in find(t) if m.places and all(x.level != "권역" for x in m.places)]
+    if not ms or ms[0].ambiguous or not ms[0].place:
+        return None
+    m, p = ms[0], ms[0].place
+    rest = t[m.end:]
+    base = {"place": p.short if p.level != "광역" else m.word, "words": accept_words(p, m.word)}
+    if mm := _INGR.match(rest):
+        return {**base, "kind": "ingredient_origin", "ingredient": mm["ing"], "food": mm["prod"],
+                "query": f"{base['place']} {mm['prod']}"}
+    if mm := _MADE.match(rest):
+        return {**base, "kind": "made_in", "food": mm["prod"], "query": f"{base['place']} {mm['prod']}"}
+    if (mm := _ORIG.match(rest)) and _SHOP_ANY.search(t) and mm["food"] not in ("특산물", "특산품", "지역", "쪽", "식"):
+        return {**base, "kind": "origin", "food": mm["food"], "query": None}
+    return None
+
+
+def check_card(title: str | None, cond: dict) -> tuple[str, str]:
+    """('표기', 이유) 상품명에 그 지역 표기가 있음(판매자 표기) · ('확인 필요', 이유)."""
+    flat = re.sub(r"\s+", "", title or "")
+    words = cond["words"]
+    if cond["kind"] == "ingredient_origin":
+        ing = re.sub(r"\s+", "", cond["ingredient"])
+        if any(re.search(rf"{re.escape(w)}산?{re.escape(ing)}|{re.escape(ing)}\(?{re.escape(w)}", flat) for w in words):
+            return "표기", f"상품명에 '{cond['place']}산 {cond['ingredient']}' 표기 (판매자 표기)"
+        return "확인 필요", f"상품명으로 {cond['ingredient']} 산지를 확인할 수 없어요"
+    if any(w in flat for w in words):
+        what = "제조지인지 원산지인지는 상품명만으로 알 수 없어요" if cond["kind"] == "made_in" else "판매자 표기"
+        return "표기", f"상품명에 '{cond['place']}' 표기 ({what})"
+    return "확인 필요", f"상품명에 '{cond['place']}' 표기가 없어요"
+
+
+def condition_note(cond: dict) -> str:
+    place, food = cond["place"], cond.get("food") or ""
+    kind = {"origin": f"**{place}** 산지 표기가 있는 {food}",
+            "made_in": f"**{place}**에서 만든 {food}(제조지)",
+            "ingredient_origin": f"**{place}산 {cond.get('ingredient')}**로 만든 {food}"}[cond["kind"]]
+    lines = [f"{kind}{_eul(kind)} 찾으셨어요. 상품명의 지역 표기는 판매자 표기라 원산지·제조지는 판매처 표시에서 확인해 주세요 — "
+             "상품명에 표기가 없는 상품은 '확인 필요'로 따로 두고 함께 견주지 않았어요."]
+    if cond["kind"] == "ingredient_origin":
+        ing = cond.get("ingredient") or ""
+        lines.append(f"{place}에서 만들었다는 것만으로 {ing}{'이' if _eun(ing).endswith('은') else '가'} {place}산이라고 보지는 않아요.")
+    if cond["kind"] == "made_in":
+        lines.append(f"{place}에서 만들었어도 재료(배추·고춧가루 등)의 원산지는 따로 확인이 필요해요.")
+    p = next((m.place for m in find(place) if m.place), None)
+    if p and food and (r := has(p.short, food)):
+        tag = {"verified": "공공 자료", "reported": "언론 보도"}.get(r.get("status"), "참고")
+        lines.append(f"참고로 {_eun(place)} {r['food']}{'의 특산지로' if r['rel'] != 'production' else ' 재배 지역으로'} "
+                     f"소개된 곳이에요 ({tag}).")
+    return " ".join(lines)

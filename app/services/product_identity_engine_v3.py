@@ -142,6 +142,16 @@ def extract_origin(text):
     for origin in ORIGIN_KEYWORDS:
         if origin.lower() in normalized:
             found.append(origin)
+    # 2026-12-10 지역 엔진: 위 목록(사과 산지 위주) 밖의 시·군·광역 이름도 — 기존 목록이 먼저(이전 결과 유지), 흔한 말과 겹치는
+    #   지명('예산'·'장수')은 엔진 규칙대로 식품·'산' 등이 붙을 때만
+    try:
+        from app.services.region import engine
+
+        for m in engine.find(str(text or "")):
+            if m.place and m.place.level != "권역" and m.word not in found and not any(m.word in f for f in found):
+                found.append(m.word)
+    except Exception:  # noqa: BLE001
+        pass
     return found[:3]
 
 

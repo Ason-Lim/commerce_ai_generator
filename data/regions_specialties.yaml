@@ -1,0 +1,2855 @@
+# 자동 생성 — scripts/build_specialties.py (원본: data/reference/specialty_raw, 공공데이터포털 지자체 파일데이터)
+# 손으로 고치지 말고 SPEC 표를 고쳐 다시 만든다.
+계룡:
+- food: 계룡산 쌀엿
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 쌈채류
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 방울토마토
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 상추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 딸기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 꿀
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 엿
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+고창:
+- food: 풍천장어
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 무우
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 황토쌀
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 고창지주식김
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 해풍고추
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 죽염된장세트
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 명작 복분자
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 황토
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 수박
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 고구마
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+공주:
+- food: 계룡산건조누에가루
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 계룡산딸기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 공주감초
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 도태랑토마토
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 동해동 산수박
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 공주먹는꽃
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 신풍고추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 우성오이
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 웅진쌀
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 의당전통메주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 정안밤
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 통천포배
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 밤
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 고랭지 산수박
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 사과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 황금 신고배
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 수박
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 딸기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 포도
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 호두
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 배추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 감식초
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 한과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 의당 전통 메주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 된장
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 은행
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 백일주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+광양:
+- food: 고로쇠
+  rel: production
+  source: 공공데이터포털 「전남광주통합특별시_광양시_농특산물 재배 현황」
+  status: verified
+- food: 밤
+  rel: production
+  source: 공공데이터포털 「전남광주통합특별시_광양시_농특산물 재배 현황」
+  status: verified
+- food: 쌀
+  rel: production
+  source: 공공데이터포털 「전남광주통합특별시_광양시_농특산물 재배 현황」
+  status: verified
+- food: 매실
+  rel: production
+  source: 공공데이터포털 「전남광주통합특별시_광양시_농특산물 재배 현황」
+  status: verified
+- food: 고사리
+  rel: production
+  source: 공공데이터포털 「전남광주통합특별시_광양시_농특산물 재배 현황」
+  status: verified
+- food: 떫은감
+  rel: production
+  source: 공공데이터포털 「전남광주통합특별시_광양시_농특산물 재배 현황」
+  status: verified
+- food: 단감
+  rel: production
+  source: 공공데이터포털 「전남광주통합특별시_광양시_농특산물 재배 현황」
+  status: verified
+- food: 양상추
+  rel: production
+  source: 공공데이터포털 「전남광주통합특별시_광양시_농특산물 재배 현황」
+  status: verified
+괴산:
+- food: 괴산청결고추
+  rel: specialty
+  source: 공공데이터포털 「충청북도 괴산군_농특산물현황」
+  status: verified
+- food: 대학찰옥수수
+  rel: specialty
+  source: 공공데이터포털 「충청북도 괴산군_농특산물현황」
+  status: verified
+- food: 시골절임배추
+  rel: specialty
+  source: 공공데이터포털 「충청북도 괴산군_농특산물현황」
+  status: verified
+- food: 괴산인삼
+  rel: specialty
+  source: 공공데이터포털 「충청북도 괴산군_농특산물현황」
+  status: verified
+- food: 괴산사과
+  rel: specialty
+  source: 공공데이터포털 「충청북도 괴산군_농특산물현황」
+  status: verified
+- food: 자연의약속한우
+  rel: specialty
+  source: 공공데이터포털 「충청북도 괴산군_농특산물현황」
+  status: verified
+- food: 괴산연풍곶감
+  rel: specialty
+  source: 공공데이터포털 「충청북도 괴산군_농특산물현황」
+  status: verified
+- food: 괴산토종잡곡
+  rel: specialty
+  source: 공공데이터포털 「충청북도 괴산군_농특산물현황」
+  status: verified
+- food: 바이오씨감자
+  rel: specialty
+  source: 공공데이터포털 「충청북도 괴산군_농특산물현황」
+  status: verified
+- food: 올갱이
+  rel: specialty
+  source: 공공데이터포털 「충청북도 괴산군_농특산물현황」
+  status: verified
+- food: 천연벌꿀
+  rel: specialty
+  source: 공공데이터포털 「충청북도 괴산군_농특산물현황」
+  status: verified
+- food: 고추장
+  rel: specialty
+  source: 공공데이터포털 「충청북도 괴산군_농특산물현황」
+  status: verified
+- food: 된장
+  rel: specialty
+  source: 공공데이터포털 「충청북도 괴산군_농특산물현황」
+  status: verified
+- food: 청국장
+  rel: specialty
+  source: 공공데이터포털 「충청북도 괴산군_농특산물현황」
+  status: verified
+- food: 간강
+  rel: specialty
+  source: 공공데이터포털 「충청북도 괴산군_농특산물현황」
+  status: verified
+군산:
+- food: 군산 청정쌀
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 흰찰쌀보리
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 녹색통곡물
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 박대
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+금산:
+- food: 고향
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 고려태극삼
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 금산관상인삼
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 금산인삼주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 동초녹즙
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 인삼골한과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 인삼달걀
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 추부깻잎
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 민물고기 매운탕
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 도리뱅뱅이
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 사과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 추부 깻잎
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 금산 인삼
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 수삼
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 인삼
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 한과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 인삼계란
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 인삼막걸리
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+김제:
+- food: 광활감자
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 수박
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 황금보리
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 우리밀
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 로컬푸드
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+김포:
+- food: 김포금쌀
+  rel: specialty
+  source: 공공데이터포털 「경기도 김포시_특산품」
+  status: verified
+- food: 김포포도
+  rel: specialty
+  source: 공공데이터포털 「경기도 김포시_특산품」
+  status: verified
+- food: 김포금배
+  rel: specialty
+  source: 공공데이터포털 「경기도 김포시_특산품」
+  status: verified
+- food: 김포인삼
+  rel: specialty
+  source: 공공데이터포털 「경기도 김포시_특산품」
+  status: verified
+- food: 김포버섯
+  rel: specialty
+  source: 공공데이터포털 「경기도 김포시_특산품」
+  status: verified
+- food: 김포찰쌀보리
+  rel: specialty
+  source: 공공데이터포털 「경기도 김포시_특산품」
+  status: verified
+- food: 문배주
+  rel: specialty
+  source: 공공데이터포털 「경기도 김포시_특산품」
+  status: verified
+남원:
+- food: 쌀
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 버섯
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 감자
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 파프리카
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 상추
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 주몽 복분자
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 황진이 복분자
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 오디뽕
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 추어탕
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 허브
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+논산:
+- food: 가시오갈피
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 가야곡 왕주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 양촌감식초
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 강경전통맛깔젓
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 고향논산참기름
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 교자상
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 노성참게
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 논산 샘골 자두
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 맛가마
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 논산밤전,밤묵,밤냉면
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 상월누에
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 양촌곶감
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 연산 대추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 찰쌀보리
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 화학리오골계
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 오골계
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 딸기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 대추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 논산 사과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 논산배
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 메론
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 포도
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 산채류
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 메꽃청상추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 더덕
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 명품 고구마
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 강정
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 포도즙
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 가야곡왕주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 사과주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 곶감
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+당진:
+- food: 당진국화
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 당진쌀
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 당진 삼베
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 대포 메주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 당진 대호지 토종달래
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 면천 꽈리고추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 면천 두견주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 송악감자
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 당진 약용누에 분말가루
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 초락도 약쑥
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 학유주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 수박
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 사과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 두레배
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 배
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 당진 딸기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 당진 가화포도
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 꽈리 풋고추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 당진 쪽파
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 무화과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 대호지 달래
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 감자
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 누에가루
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 누에 동충하초
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 느타리버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 김
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 면천두견주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 상록토마토
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 매실
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 한진바지락
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 황토배
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 표고버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 호박고구마
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 석문사과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 왜목돌게
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 동충하초
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 송순주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 초략도약쑥
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 꽈리고추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 씀바귀
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 고사리
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 면천 아삽야콘
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 서리태
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 상추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 밤호박
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 황토감자
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 고구마
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 양파
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 블루베리
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 당진막걸리
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 개복숭아
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+동두천:
+- food: 열무
+  rel: specialty
+  source: 공공데이터포털 「경기도 동두천시_농특산물 현황」
+  status: verified
+- food: 꿀
+  rel: specialty
+  source: 공공데이터포털 「경기도 동두천시_농특산물 현황」
+  status: verified
+- food: 김치류
+  rel: specialty
+  source: 공공데이터포털 「경기도 동두천시_농특산물 현황」
+  status: verified
+- food: 호접난
+  rel: specialty
+  source: 공공데이터포털 「경기도 동두천시_농특산물 현황」
+  status: verified
+- food: 시클라멘
+  rel: specialty
+  source: 공공데이터포털 「경기도 동두천시_농특산물 현황」
+  status: verified
+- food: 전통주
+  rel: specialty
+  source: 공공데이터포털 「경기도 동두천시_농특산물 현황」
+  status: verified
+- food: 고사리
+  rel: specialty
+  source: 공공데이터포털 「경기도 동두천시_농특산물 현황」
+  status: verified
+무주:
+- food: 반딧불고추
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 반딧불느타리버섯
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 마늘
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 무/배추
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 반딧불쌀
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 붉은진주 머루와인
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 천마
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 호두
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+문경:
+- food: 사과
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 오미자
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 오미자가공
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 표고버섯
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 상황버섯
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 쌀
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 잡곡류
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 약돌한우
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 약돌돼지
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 돼지 관련 가공식품
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 토종환,오미자청 및 오미자 와인
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 메주, 된장, 간장
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 단무지
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 국화차
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 전통주류
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 호산춘
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 두루존 오미자 건강초
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 오미자청,오미자주스,사과주스 등
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 문경곶감
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 액상차
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 오미자찰보리빵
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 민들레차·김치
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 친환경사과, 사과쥬스
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 친환경사과칩·사과쥬스
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+- food: 양파
+  rel: specialty
+  source: 공공데이터포털 「경상북도 문경시_특산물」
+  status: verified
+보령:
+- food: 보령전복
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 버섯한우
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 느타리버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 표고버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 산채류
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 땅두릅
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 은행한과
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 고춧가루
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 김치
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 맛김
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 전어
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 대하
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 천북 굴
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 키조개
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 쭈꾸미
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 꽃게
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 딸기
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 배
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 방울토마토
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 한방사과
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 은행토종닭
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 까나리액젓
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 곰내골 잡곡
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 고내미 전통장
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 양송이 버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 남포 사현포도
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 푸른내음쌀
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 청전 오리쌀
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 만세보령 특미
+  rel: specialty
+  source: 공공데이터포털 「충청남도 보령시_특산물정보」
+  status: verified
+- food: 까나리 액젓
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 보령시 대천맛김
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 천북 굴구이
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 토마토
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 오이
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 포도
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 김
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 천년초
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 천북굴
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+부안:
+- food: 주꾸미
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 꽃게
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 대하
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 실치
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 갑오징어
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 중하
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 꼴뚜기
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 소라
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 전어
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 멸치
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 부안김
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 숭어
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 위도새우
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 동진감자
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 상서된장
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 곰소젓갈
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+부여:
+- food: 고향식품
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 백마강 수박
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 백마강 포크
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 사비인삼딸기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 세도 방울토마토
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 아미산 샘골메주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 부여 양송이
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 오리약탕
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 위어회
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 인동주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 정관장 홍삼
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 참실콩나물
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 메기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 위어
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 밤
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 수박
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 부여 사과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 부여 신고배
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 부여 딸기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 포도
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 고추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 취나물
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 무농약 콩나물
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 깻잎
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 홍삼
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 유과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 메주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 양송이버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+산청:
+- food: 산청친환경쌀
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 고구마
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 사과
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 배
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 단감
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 곶감
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 밤
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 딸기
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 수박
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 마늘
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 양파
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 취나물
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 느타리버섯
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 녹차
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 누에환+동충하초+뽕잎차
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 복분자
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 한우
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 양돈
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 양계
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+- food: 벌꿀
+  rel: specialty
+  source: 공공데이터포털 「경상남도 산청군_특산물」
+  status: verified
+서산:
+- food: 서산 간월도 어리굴젓
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 감천배
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 대호간척지쌀
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 밀국박속낙지탕
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 서산난
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 서산달래
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 서산생강
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 서산오이
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 서산6쪽마늘
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 사과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 딸기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 서산 포도
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 마늘
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 생강
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 서산 달래
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 서산 고구마
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 고추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 홍화씨
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 인삼
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 표고버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+서천:
+- food: 까나리 액젓
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 공작선
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 냉각쌀
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 서천김
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 서천꽃게장
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 서천단감
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 자하젓
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 한산소곡주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 꽃게
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 서천 재래김
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 갈꽃비
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+순창:
+- food: 순창전통고추장
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 오이
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 느타리버섯
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 고추
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 복분자
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 순창쌀
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 상추
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 밤
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 우렁눈쌀
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 순창 알밤
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 도라지고추장
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 도라지 정과
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 고추장소스
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 복분자즙
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 청정매실
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 친환경쌀
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+아산:
+- food: '''최씨네'' 어리굴젓'
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 녹용사슴육골즙
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 다라미 메주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 황토한약토종닭
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 포도밭에서
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 장어구이·장어죽
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 염작배
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 아산 연엽주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 금계
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 아람 포크
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 선장김치
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 텃골
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 탕정포도
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 토마토
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 아산 수박
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 사과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 배
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 팽이버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 도고 쪽파
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 배추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 무
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 녹용
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 맑은쌀
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 흑염소 엑기스
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 장류
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 동치미
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 유정란
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 생닭
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 연엽주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+안동:
+- food: 안동소주
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 상황버섯
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 고춧가루
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 간고등어
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 김치
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 마분말
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 새싹
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 산약
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 묵
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 쌀
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 된장, 고추장, 청국장, 간장
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 어린잎채소
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 안동식혜
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 두부류
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 국화차
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 사과즙
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 애호박
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 생강진액
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 표고버섯
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 안동찜닭
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 한우 부산물
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 조청
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 약주
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 탁주
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 안동참마돼지
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+- food: 안동포수의
+  rel: specialty
+  source: 공공데이터포털 「경상북도 안동시_대표홈페이지 특산품」
+  status: verified
+연천:
+- food: 연천율무
+  rel: specialty
+  source: 공공데이터포털 「경기도_연천군_농특산물 현황」
+  status: verified
+- food: 연천쌀
+  rel: specialty
+  source: 공공데이터포털 「경기도_연천군_농특산물 현황」
+  status: verified
+- food: 벌꿀
+  rel: specialty
+  source: 공공데이터포털 「경기도_연천군_농특산물 현황」
+  status: verified
+- food: 상황버섯
+  rel: specialty
+  source: 공공데이터포털 「경기도_연천군_농특산물 현황」
+  status: verified
+- food: 버섯
+  rel: specialty
+  source: 공공데이터포털 「경기도_연천군_농특산물 현황」
+  status: verified
+- food: 쌀밥같은 현미
+  rel: specialty
+  source: 공공데이터포털 「경기도_연천군_농특산물 현황」
+  status: verified
+- food: 연천콩
+  rel: specialty
+  source: 공공데이터포털 「경기도_연천군_농특산물 현황」
+  status: verified
+- food: 고궁한과
+  rel: specialty
+  source: 공공데이터포털 「경기도_연천군_농특산물 현황」
+  status: verified
+- food: 사과
+  rel: specialty
+  source: 공공데이터포털 「경기도_연천군_농특산물 현황」
+  status: verified
+- food: 연천오이
+  rel: specialty
+  source: 공공데이터포털 「경기도_연천군_농특산물 현황」
+  status: verified
+- food: 오색소반 포기김치
+  rel: specialty
+  source: 공공데이터포털 「경기도_연천군_농특산물 현황」
+  status: verified
+- food: 미금치율무 보쌈김치
+  rel: specialty
+  source: 공공데이터포털 「경기도_연천군_농특산물 현황」
+  status: verified
+예산:
+- food: 삽다리잼
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 예산황복
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 예왕배
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 예산 오가 꿀돼지
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 전통예산옹기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 전통창호
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 절화용 스프레이 국화
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 창소리 쪽파
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 산채정식
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 예산 사과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 수박
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 방울토마토
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 예산 딸기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 마늘파
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 예산 쪽파
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 더덕
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 예산 꽈리고추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 전통옹기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 전통한과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 한우고기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 돼지고기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 파프리카
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+완주:
+- food: 표고버섯
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 생강
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 봉동생강
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 이서관상어
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 소양철쭉
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 당조고추
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+익산:
+- food: 순수미
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 강과강사이
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 익산날씬이
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 황토우
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 서동마
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+임실:
+- food: 고추
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 오이
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 우리밀
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 쌀
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 땅두릅
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 느타리버섯
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 표고버섯
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 밤
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 한우고기
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 돼지고기
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 빙어
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 잉어
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 붕어
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 자라
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 치즈
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 양념채소
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 과수
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+장수:
+- food: 청정한우
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 토종돼지
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 전통고추장
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 전통장류
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 장수오미자
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 태양초고추
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 장수인삼
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 가시오가피
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 고사리
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 표고버섯
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 느타리버섯
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 장수 취나물/참나물
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 애기시래기
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 무우말랭이
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 오미자
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+전주:
+- food: 전통모주
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 한식
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+정읍:
+- food: 다마금쌀
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 단풍미인 쌀
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 새송이버섯
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 참농쌀
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 퍼펙트라이스
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 표고버섯
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 벌꿀발효식초
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 자생차
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 귀리
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+- food: 구절초
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_향토산업 육성사업 현황」
+  status: verified
+진안:
+- food: 마늘
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 더덕
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 토종흑염소
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 토종흑돼지
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 팽이, 세송이버섯
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 씨없는곳감
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 표고버섯
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 태양초 진안 고추
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+- food: 복분제국
+  rel: specialty
+  source: 공공데이터포털 「전북특별자치도_특산물」
+  status: verified
+진천:
+- food: 생거진천쌀
+  rel: specialty
+  source: 공공데이터포털 「충청북도 진천군_농특산물 정보」
+  status: verified
+- food: 특수미
+  rel: specialty
+  source: 공공데이터포털 「충청북도 진천군_농특산물 정보」
+  status: verified
+- food: 생거진천 꿀수박
+  rel: specialty
+  source: 공공데이터포털 「충청북도 진천군_농특산물 정보」
+  status: verified
+- food: 생거진천 오이
+  rel: specialty
+  source: 공공데이터포털 「충청북도 진천군_농특산물 정보」
+  status: verified
+- food: 생거진천 토마토
+  rel: specialty
+  source: 공공데이터포털 「충청북도 진천군_농특산물 정보」
+  status: verified
+- food: 생거진천 애호박
+  rel: specialty
+  source: 공공데이터포털 「충청북도 진천군_농특산물 정보」
+  status: verified
+- food: 생거진천 파프리카
+  rel: specialty
+  source: 공공데이터포털 「충청북도 진천군_농특산물 정보」
+  status: verified
+- food: 생거진천 멜론
+  rel: specialty
+  source: 공공데이터포털 「충청북도 진천군_농특산물 정보」
+  status: verified
+- food: 인삼
+  rel: specialty
+  source: 공공데이터포털 「충청북도 진천군_농특산물 정보」
+  status: verified
+- food: 전통 장류
+  rel: specialty
+  source: 공공데이터포털 「충청북도 진천군_농특산물 정보」
+  status: verified
+천안:
+- food: 거봉포도식초
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 광덕호도
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 삼거리참기름
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 성환신고배
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 성환개구리참외
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 병천 순대
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 입장거봉포도
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 학화호도과자
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 은행란
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 구기자한방차, 생맥산
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 순대
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 광덕호두
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 신고배
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 성환 개구리참외
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 천안 수신메론
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 표고버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 두릅
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 들깨
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 고추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 한과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 김장 상품
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 인진 쑥환
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 영지버섯 꿀
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 동치미
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 갓김치
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 김치
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 영지버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 계란
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+청양:
+- food: 구기자식초
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 금강참게
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 둔송구기주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 청양구기자
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 칠갑산 전통 메주
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 한울김치
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 청양표고버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 칠갑산구기자한과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 한우갈비
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 청남토마토
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 청양고추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 삼잎 국화
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 구기자
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 표고버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 생닭
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 밤
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 멜론
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 맥문동
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 쌀
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 산채류
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 왕대추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 수박
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 배
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 블루베리
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+태안:
+- food: 태안 밀국낙지탕
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 태안비단가리비종패
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 태안 실치회
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 안면 새우란초
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 안면 태양초 고추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 태안 원북 달래
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 태안 육쪽 마늘
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 태안까나리액젓
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 태안 국화
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 태안 꽃게
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 태안느타리버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 태안 대하
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 태안백합
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 할미손메주된장
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 태안 육쪽마늘
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 토종생강
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 호박고구마
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 안면도 고추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 꽃게
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 느타리버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 송화소금
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 해옥
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 까나리 액젓
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+파주:
+- food: 평화 복숭아
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 파주 분화
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 임진강 담수어
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 참게장
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 파주 DMZ꿀
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 천현 꿀포도
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 꿀참외
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 파주 자색감자
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 임진강 토마토
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 감악산 머루
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 파주 배
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 파주 버섯
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 파주 임진강쌀
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 파주 개성인삼
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 파주 장단콩
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 창하된장 - 창하 2종세트
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 류재은베이커리 - 허브와 마늘빵
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 어가행렬 - 장단흑콩차
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 한수위 모랑떡
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 장단콩 된장
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 장단콩 청국장
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 장단콩 고추장
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 고구려목장 치즈 요거트
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 장단콩 간장
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 심학산 연근차 연잎차
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 감홍로
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 산머루농원-머루와인
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 나담코스 - 장단 4종 핸드크림
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 다원 웰푸드 - 전통떡
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: DMZ 천년꽃차 - DMZ 목련꽃차
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+- food: 더 브래드 36.5° - 인삼파이
+  rel: specialty
+  source: 공공데이터포털 「경기도 파주시_대표홈페이지특산물정보」
+  status: verified
+해남:
+- food: 명품 해남쌀
+  rel: specialty
+  source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
+  status: verified
+- food: 미니 밤호박
+  rel: specialty
+  source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
+  status: verified
+- food: 황토고구마
+  rel: specialty
+  source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
+  status: verified
+- food: 해남 겨울배추
+  rel: specialty
+  source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
+  status: verified
+- food: 해남 활전복
+  rel: specialty
+  source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
+  status: verified
+- food: 진양주
+  rel: specialty
+  source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
+  status: verified
+- food: 해창막걸리
+  rel: specialty
+  source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
+  status: verified
+- food: 해남김
+  rel: specialty
+  source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
+  status: verified
+- food: 오색향미세트
+  rel: specialty
+  source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
+  status: verified
+- food: 세발나물
+  rel: specialty
+  source: 공공데이터포털 「전남광주통합특별시 해남군_특산물」
+  status: verified
+홍성:
+- food: 광천토굴새우젓
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 꺼꾸리 화분
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 누에가루
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 달팽이 엑기스
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 홍주읍성
+  rel: specialty
+  source: 공공데이터포털 「충청남도_향토특산물」
+  status: verified
+- food: 새조개
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 홍성 토마토
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 홍성 사과
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 복수박
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 홍성배
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 방울토마토
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 홍성 딸기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 홍성 배추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 무
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 홍주골 더덕
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 홍성 꽈리고추
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 영지버섯
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 대하
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 옹기
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 홍성한우
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 재래맛김
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 도라지
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+- food: 홍산마늘
+  rel: specialty
+  source: 공공데이터포털 「충청남도_먹거리특산물」
+  status: verified
+홍천:
+- food: 찰옥수수
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 산마늘
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 눈개승마
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 곰취
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 배
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 포도
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 사과
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 복숭아
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 오이
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 풋고추
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 애호박
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 단호박
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 가지
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 6년근 인삼
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 늘푸름 한우
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 오미자
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 구기자
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
+- food: 홍천메일총떡/홍총떡
+  rel: specialty
+  source: 공공데이터포털 「강원특별자치도 홍천군_주요 농특산물」
+  status: verified
