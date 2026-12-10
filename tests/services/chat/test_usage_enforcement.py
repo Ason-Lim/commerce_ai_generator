@@ -60,8 +60,19 @@ def _imports(path: Path) -> set[str]:
 def test_ocr_evidence_is_not_wired_into_any_app_path_yet():
     users = [p.relative_to(ROOT).as_posix() for p in (ROOT / "app").rglob("*.py")
              if p.name != "ocr_evidence.py" and any("ocr_evidence" in m for m in _imports(p))]
+    # 2026-12-10: detail_read 는 허락 확인(ocr_permission)만 쓰고, 읽은 값은 화면 표시뿐 — 근거(Evidence)로 만들거나
+    # 순위·거르기에 쓰지 않는다 (아래 test_detail_read_is_display_only 가 지킨다).
+    users = [u for u in users if u != "app/services/chat/detail_read.py"]
     assert users == [], ("OCR 근거를 쓰는 경로가 생겼어요. 그 경로가 policies.usable(…) 로 용도를 검사하는지 "
                          f"확인한 뒤 이 테스트를 갱신하세요: {users}")
+
+
+def test_detail_read_is_display_only():
+    src = (ROOT / "app/services/chat/detail_read.py").read_text(encoding="utf-8")
+    assert "ocr_evidence.ocr_permission" in src
+    assert "from_offer_result" not in src and "from_region_bundle" not in src and "Evidence" not in src
+    for mod in ("explain.py", "search_plan.py"):
+        assert not any("detail_read" in m for m in _imports(ROOT / "app/services/chat" / mod))
 
 
 def test_selection_code_does_not_read_evidence_usage():

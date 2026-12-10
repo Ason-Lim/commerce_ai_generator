@@ -10,6 +10,7 @@
     GET  /go/q/{sid}/{lid}   쿠팡 검색 결과 링크 (2026-11-22, 상품 아님 — selected_section=search_link)
     GET  /api/chat/saved     ?owner=&session_id= → 관심 상품 + 최근 본 상품
     POST /api/chat/saved     {owner, session_id, key, on} → ♡ 담기/빼기 (서버가 보여 준 후보에서만 복사)
+    POST /api/chat/ocr       사진 1장(multipart 'file') → 읽은 값 블록 (2026-12-10 · 저장하지 않음)
 
 No secret is sent to the browser: the DeepSeek key stays in the server
 environment and is only read by app.services.nlu.LLMClient.
@@ -20,7 +21,7 @@ import logging
 import os
 import threading
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -271,6 +272,24 @@ def chat(body: ChatIn, request: Request, service: ChatService = Depends(get_chat
     except Exception:  # noqa: BLE001
         log.warning("impression record failed")
     return public(response)
+
+
+@router.post("/api/chat/ocr")
+async def chat_ocr(file: UploadFile = File(...)):
+    """고객이 올린 상품 사진(라벨·상세 캡처)의 글자를 이 서버 Tesseract 로 읽어 화면 블록으로만 돌려준다 (2026-12-10 결정).
+    사진·읽은 글·추출값은 어디에도 저장하지 않는다 — 메모리에서 읽고 버림, 기록은 글자 수만. 외부 AI·외부 OCR 전송 없음."""
+    from app.services.chat import detail_read
+
+    if (file.content_type or "").split(";")[0] not in ("image/jpeg", "image/png", "image/webp"):
+        raise HTTPException(415, "JPG·PNG·WEBP 사진만 읽어요.")
+    raw = await file.read(detail_read.detail_ocr.MAX_BYTES + 1)
+    try:
+        got = detail_read.read_upload(raw)
+    except detail_read.ReadError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    finally:
+        raw = b""
+    return {"stage": "detail_read", "blocks": detail_read.render(got, "upload")}
 
 
 @router.get("/api/chat/saved")

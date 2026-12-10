@@ -450,6 +450,12 @@ class ChatService:
         if text and not answers:
             from app.services.chat import ref_intent
 
+            # 2026-12-10 OCR 결정: '2번 상세 확인해 줘' — 보여 준 상품의 상세 이미지를 읽어 이 차례에만 보여 준다 (저장 없음)
+            from app.services.chat import detail_read
+
+            dq = detail_read.ask(text)
+            if dq and state.get("last_items") and state.get("mode") == "shopping":
+                return self._detail_turn(sid, text, dq, state, revision, persist)
             nth = ref_intent.parse(text)
             if nth and state.get("last_items") and state.get("mode") == "shopping":   # 레시피 고르기의 '첫 번째'는 아님
                 return self._ref_turn(sid, text, nth, state, revision, persist)
@@ -1358,6 +1364,39 @@ class ChatService:
         state = _log_turn(state, text, "shopping_hot")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "shopping_hot", blocks)
+
+    def _detail_turn(self, sid, text, dq, state, revision, persist):
+        """보여 준 n번째 상품의 상세 이미지 글자 읽기 (2026-12-10 사용자 결정). 읽은 글·추출값은 응답 블록에만 —
+        대화 상태·기록·캐시에 넣지 않는다. 기록에는 'detail_read' 단계 이름만."""
+        from app.services.chat import detail_read, ref_intent
+
+        items = list(state.get("last_items") or [])
+        n = dq["n"] or (1 if len(items) == 1 else None)
+        if n is None:
+            blocks = [B.text("몇 번째 상품의 상세를 확인할까요?"),
+                      B.chips([f"{i}번 상세 확인해 줘" for i in range(1, min(len(items), 5) + 1)])]
+        elif n > len(items):
+            blocks = [B.text(f"방금 보여 드린 상품은 {len(items)}개예요. 몇 번째 상품인지 다시 알려 주세요.")]
+        else:
+            it = dict(items[n - 1])
+            found = saved_mod.find_seen(state, it.get("key")) if it.get("key") else None
+            if found:
+                it = {**found[1], **it, "pid": found[1].get("pid")}
+            go = f"/go/{sid}/k/{it['key']}" if it.get("key") else (f"/go/{sid}/{n}" if it.get("url") else None)
+            try:
+                source, got = detail_read.read_item(it, http=self._detail_http, ocr=self._detail_ocr)
+                blocks = detail_read.render(got, source, title=f"{ref_intent.circled(n)} {it.get('title') or ''}", go=go)
+            except detail_read.ReadError as e:
+                blocks = [B.text(f"**{ref_intent.circled(n)} {it.get('title') or ''}** 상세는 여기서 읽지 못했어요 ({e})."),
+                          B.notice(detail_read.NOTE)]
+                if go:
+                    blocks.append(B.text(f"[원본 페이지에서 보기]({go})"))
+        state = _log_turn(dict(state, pending=None), text, "detail_read")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "detail_read", blocks)
+
+    _detail_http = None   # 시험에서 가짜 http·글자 읽기로 바꿔 끼운다 (None = requests · 이 서버 Tesseract)
+    _detail_ocr = None
 
     def _ref_turn(self, sid, text, nth, state, revision, persist):
         """직전에 보여 준 n번째 상품 — 상품명을 짚고 판매처 이동 카드만 (2026-12-04). 새 검색·구매 처리 없음."""
