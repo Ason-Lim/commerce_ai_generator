@@ -366,6 +366,17 @@ class ChatService:
                 f"{plan['dish']['name']}용 권장은 그대로라 권하는 칸을 먼저 보여 드려요 — 권장도 빼려면 '권장 없이'라고 말씀해 주세요.")
             return self._shopping_turn(sid, f"{pi['ingredient']} 등급 상관없이" if rk != "all" else pi["ingredient"],
                                        state, revision, persist, {}, lead_blocks=[B.notice(note)], no_dish=(rk == "all"))
+        # 2026-12-10 지역 엔진: '순창은 전라도야?'·'봉화 특산물'·'순창 김치 특징이 있나요?' — 상품 검색 전에 지역으로 답한다
+        if text and not answers:
+            from app.services.region import engine as region_engine
+
+            if (ra := region_engine.answer(text)) is not None:
+                if ra.get("shop"):
+                    lead = [B.text(ra["md"])] + ([B.notice(ra["shop_note"])] if ra.get("shop_note") else [])
+                    return self._shopping_turn(sid, ra["shop"], state, revision, persist, {}, lead_blocks=lead)
+                state = _log_turn(dict(state, pending=None), text, "region_info")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, "region_info", [B.text(ra["md"])] + ([B.chips(ra["chips"])] if ra["chips"] else []))
         # 2026-12-09 GPT 검토: '수제비와 칼국수 차이' — 상품 검색이 아니라 조리 일반 정보로 답한다 (성형 방식이 가장 분명한 차이)
         if text and not answers:
             from app.services.recipe_chat import dough_guide
@@ -1961,6 +1972,10 @@ class ChatService:
             # 2026-12-09 GPT 검토(김장): '전라도식으로 할게'를 '전라도식 할게'로 검색해 완제품 김치를 보여 줬다 — 담그는 방식만 바꾼다
             new_ctx = dict(ctx, region=ki["region"], derived=False)
             size = f"{plan['main']} {kg:g}kg으로 " if kg else ""
+            if ki.get("place"):
+                # 2026-12-10 지역 엔진: '순창식' — 순창 고유 배합 근거가 없으면 권역 기준이라고 밝힌다
+                size += (f"{ki['place']}{'은' if (ord(ki['place'][-1]) - 0xAC00) % 28 else '는'} {ki['region']} 권역이라, "
+                         f"{ki['place']}만의 고유 배합을 확인한 자료가 없어 ")
             if ctx.get("ready_made"):
                 how = f"{size}**{ki['region']}식**으로 바꿀게요. 완성 양념을 쓰신다고 하셔서 그 방식은 그대로예요."
             else:
@@ -1972,6 +1987,17 @@ class ChatService:
             state = _log_turn(dict(state, pending=None, kimchi_ctx=new_ctx), text, stage)
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, stage, [B.conditions(convo_ctx.kimchi_conditions(new_ctx), convo_ctx.HINT)] + blocks)
+        if kind == "origin":
+            new_ctx = dict(ctx, origin={**(ctx.get("origin") or {}), ki["item"]: ki["place"]}, derived=False)
+            style = f"{ctx['region']}식 " if ctx.get("region") else ""
+            md = (f"**{ki['item']}**는 **{ki['place']}산** 표기 상품으로 찾을게요. {style}김장 방식과 다른 조건은 그대로이고, "
+                  f"{ki['place']} 특산물을 재료로 더하지는 않아요. 상품명의 지역 표기는 판매자 표기라 원산지는 판매처 표시에서 "
+                  "확인해 주세요.")
+            blocks = [B.text(md), B.chips([f"{ki['place']} {ki['item']} 추천해 줘", "김치 속재료도 추천해 줘"])]
+            state = _log_turn(dict(state, pending=None, kimchi_ctx=new_ctx), text, "kimchi_origin")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "kimchi_origin", [B.conditions(convo_ctx.kimchi_conditions(new_ctx), convo_ctx.HINT)]
+                                  + blocks)
         if kind == "amount":
             item = ki.get("item") or (ctx.get("ask_amount") or [None])[0]
             amounts = dict(ctx.get("have_amount") or {})
@@ -2084,7 +2110,18 @@ class ChatService:
             blocks.append(B.text("앞서 재료를 모두 찾아 드렸어요. 위 재료 칸에서 골라 주세요."))
             product_blocks, items, cards = [], [], []
         else:
-            product_blocks, items, cards = self._products(queries, sid, priority="ranking", must=must)
+            # 2026-12-10 지역 엔진: '순창 고춧가루로 할게' — 그 재료만 산지 표기로 찾는다
+            orig = ctx.get("origin") or {}
+            qmap = {q: (f"{orig[k]} {q}" if (k := next((i for i in orig if i in q or q in i), None)) else q) for q in queries}
+            searched = [qmap[q] for q in queries]
+            product_blocks, items, cards = self._products(searched, sid, priority="ranking",
+                                                          must={qmap.get(q, q): v for q, v in (must or {}).items()})
+            for q, q2 in qmap.items():
+                if q2 != q:
+                    blocks.append(B.notice(f"{q}는 말씀하신 대로 **{q2}**로 찾았어요 — 상품명의 지역 표기 기준이라 원산지는 "
+                                           "판매처 표시에서 확인해 주세요."))
+            for c in cards:                               # 다음 차례에 같은 재료를 다시 찾지 않게 원래 재료 이름으로
+                c["_q"] = next((q for q, q2 in qmap.items() if q2 == c.get("_q")), c.get("_q"))
             blocks += _shortlist(product_blocks, 3)
         blocks.append(B.notice(CHECK_AT_MALL))
         blocks.append(B.text("완성 김치양념을 원하시면 따로 보여 드려요 — 양념 무게만으로 배추 양에 맞는지 알 수 없어, "

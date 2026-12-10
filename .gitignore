@@ -16,6 +16,7 @@ data/*
 # 2026-12-09 요리 → 재료 구매 조건 표 (사람이 검토 — chat/prep_plan.py 가 읽음)
 !data/dish_rules.yaml
 !data/variety_facts.yaml
+!data/regions.yaml
 
 # Python
 __pycache__/

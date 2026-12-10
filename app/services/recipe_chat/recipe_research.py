@@ -46,7 +46,14 @@ def region_of(text: str) -> tuple[str, tuple[str, ...]] | None:
     for pat, name, prefixes in REGIONS:
         if pat.search(text or ""):
             return name, prefixes
-    return None
+    # 2026-12-10 지역 엔진: 시·군 이름('순창식으로' → 전라도 · '봉화' → 경상도)도 권역으로
+    try:
+        from app.services.region import engine
+
+        reg = engine.food_region_of(text)
+    except Exception:  # noqa: BLE001
+        reg = None
+    return next(((name, prefixes) for _pat, name, prefixes in REGIONS if name == reg), None) if reg else None
 
 
 # ── 공공데이터 레시피 (참고) ─────────────────────────────────────────

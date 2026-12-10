@@ -26,7 +26,10 @@ def asked(text: str | None) -> tuple[str, str] | None:
     from app.services.chat import name_typo
 
     words = re.findall(r"[가-힣A-Za-z]+", text or "")
-    flat = "".join(w for w in words if w not in name_typo._PLACES and w.rstrip("산") not in name_typo._PLACES)
+    from app.services.region import engine
+
+    places = name_typo._PLACES | engine.place_names()
+    flat = "".join(w for w in words if w not in places and w.rstrip("산") not in places)
     hits = [(food, n) for food, ns in table().items() for n in ns if n in flat]
     # '시나노골드' 안의 짧은 이름이 따로 잡히지 않게 (긴 이름 우선)
     hits = [h for h in hits if not any(h[1] != o[1] and h[1] in o[1] for o in hits)]

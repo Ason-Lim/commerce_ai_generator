@@ -44,6 +44,13 @@ _PLACES = set("""서울 부산 대구 인천 광주 대전 울산 세종 경기 
 def _real_name(word: str) -> bool:
     if word in _PLACES:
         return True
+    try:                                         # 2026-12-10 지역 엔진의 시·군 이름 전체
+        from app.services.region import engine
+
+        if word in engine.place_names():
+            return True
+    except Exception:  # noqa: BLE001
+        pass
     try:
         from app.services.commerce import brands
 

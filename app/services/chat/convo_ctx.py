@@ -66,6 +66,10 @@ _AMOUNT = re.compile(r"^(?:(?P<item>[가-힣]{1,6})\s*(?:은|는|이|가|도)?\s
                      r"(?P<u>g|kg|킬로|키로|쪽|통|접|컵|개|봉지?|병)\s*(?:정도|쯤|가량)?\s*(?:있어요?|있음|있습니다|정도|쯤)?\s*[.!~]*$", re.I)
 
 
+_ORIGIN = re.compile(r"^(?P<place>[가-힣]{2,6}?)(?:산|에서\s*난)?\s*(?P<item>고춧가루|고추가루|절임배추|배추|마늘|새우젓|멸치액젓|액젓|"
+                     r"천일염|소금|생강|쪽파|갓|무)\s*(?:으로|로|를|을|는)?\s*(?:할게|할래|쓸게|쓸래|살게|살래|쓸\s*거|할\s*거)\S*\s*[.!~]*$")
+
+
 def kimchi_intent(text: str, ctx: dict | None = None) -> dict | None:
     t = " ".join((text or "").split())
     if not t or len(t) > 40:
@@ -75,7 +79,16 @@ def kimchi_intent(text: str, ctx: dict | None = None) -> dict | None:
         from app.services.recipe_chat import recipe_research as rr
 
         if reg := rr.region_of(t):
-            return {"kind": "region", "region": reg[0]}
+            from app.services.region import engine
+
+            sub = engine.sub_place(t)
+            return {"kind": "region", "region": reg[0], **({"place": sub.short} if sub else {})}
+    # 2026-12-10 GPT 검토(지역 엔진): '순창 고춧가루로 할게' — 그 재료의 산지 조건만 (완제품 김치·특산물 재료 추가 아님)
+    if m := _ORIGIN.match(t):
+        from app.services.region import engine
+
+        if (ms := engine.find(m["place"])) and ms[0].place:
+            return {"kind": "origin", "item": m["item"].replace("고추가루", "고춧가루"), "place": ms[0].place.short}
     # '마늘은 대략 얼마나 있으세요?'의 답 — '500g 정도' · '마늘 1kg 있어'
     if (m := _AMOUNT.match(t)) and ((ctx or {}).get("ask_amount") or m["item"]):
         unit = {"킬로": "kg", "키로": "kg"}.get(m["u"], m["u"])
@@ -151,6 +164,8 @@ def kimchi_conditions(ctx: dict | None) -> list[str]:
         out.append("·".join(have[:4]) + " 있음")
     if skip := ctx.get("skip_said") or ctx.get("skip"):
         out.append("·".join(skip[:4]) + " 빼기")
+    for item, place in (ctx.get("origin") or {}).items():
+        out.append(f"{item} {place}산 표기")
     for p in ctx.get("prefs") or []:
         if m := _PREF.search(p):
             out.append(f"{m['what']} 맛 덜 진하게")
