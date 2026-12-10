@@ -72,12 +72,7 @@ def picks(keyword: str, search=None, limit: int = MAX_ITEMS) -> list[dict]:
                 or (is_non_food_category(cat) and not (_GIFT_CATEGORY.search(cat or "") and _FOOD_GIFT.search(title))):
             continue
         seen.add(url)
-        key = hashlib.sha1(url.encode()).hexdigest()[:12]
-        with _LOCK:
-            now = time.monotonic()
-            for k in [k for k, v in _GO.items() if now - v[0] > TTL]:
-                _GO.pop(k, None)
-            _GO[key] = (now, url, keyword)
+        key = register(url, keyword)
         price = it.get("price")
         out.append({"keyword": keyword, "title": title[:120], "image": _https(it.get("image_url"), IMAGE_HOSTS),
                     "price_krw": int(price) if isinstance(price, (int, float)) and price > 0 else None,
@@ -95,6 +90,18 @@ def pick(keyword: str, search=None) -> dict | None:
     return got[0] if got else None
 
 
+def register(url: str, keyword: str) -> str:
+    """제휴 링크를 이동용 메모리 표(10분)에 올리고 키를 돌려준다 — /home/hgo/{키}.
+    2026-12-10: '함께 보면 좋은 상품'의 이색 요리 대안(쿠팡 검색 상품)도 같은 표를 쓴다."""
+    key = hashlib.sha1(url.encode()).hexdigest()[:12]
+    with _LOCK:
+        now = time.monotonic()
+        for k in [k for k, v in _GO.items() if now - v[0] > TTL]:
+            _GO.pop(k, None)
+        _GO[key] = (now, url, keyword)
+    return key
+
+
 def target(key: str) -> tuple[str, bool]:
     """(이동 주소, 제휴 링크인지). 10분이 지났으면 쿠팡 검색 화면."""
     with _LOCK:
@@ -105,4 +112,4 @@ def target(key: str) -> tuple[str, bool]:
     return ("https://www.coupang.com/np/search?q=" + quote(kw)) if kw else "/", False
 
 
-__all__ = ["pick", "picks", "target", "TTL", "MAX_ITEMS"]
+__all__ = ["pick", "picks", "register", "target", "TTL", "MAX_ITEMS"]

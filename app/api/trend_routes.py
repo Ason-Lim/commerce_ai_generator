@@ -68,6 +68,8 @@ class _TogetherIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     seeds: list[str] = Field(default_factory=list, max_length=10)
     view: str = Field("home", pattern="^(home|full)$")
+    # 2026-12-10: 지금 대화(준비 목록) — 요리·재료 상태를 클릭보다 먼저. 맞춤 추천을 꺼도 보낸다(고객이 직접 한 요청).
+    session_id: str | None = Field(None, max_length=64)
 
 
 @router.post("/api/home/together")
@@ -77,7 +79,15 @@ def home_together(body: _TogetherIn):
     from app.services.trends import together
 
     try:
-        out = together.build(together.clean_seeds(body.seeds), body.view)
+        plan = None
+        if body.session_id:
+            try:
+                from app.api.chat_routes import get_chat_service
+
+                plan = get_chat_service().plan_context(body.session_id)
+            except Exception:  # noqa: BLE001 — 대화 상태를 못 읽어도 클릭·일반 추천으로
+                log.warning("home together plan context failed")
+        out = together.build(together.clean_seeds(body.seeds), body.view, plan=plan)
     except Exception:  # noqa: BLE001
         log.warning("home together failed")
         out = {"status": "none", "personal": False, "items": [], "disclosure": together.DISCLOSURE, "note": ""}

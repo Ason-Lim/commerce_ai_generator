@@ -1593,6 +1593,32 @@ class ChatService:
         blocks.append(B.notice(CHECK_AT_MALL))
         return blocks
 
+    def plan_context(self, sid: str | None) -> dict | None:
+        """홈 '함께 보면 좋은 상품'용 (2026-12-10) — 지금 대화 준비 목록의 요리·재료 상태·빼기 조건 요약. 읽기만 한다.
+        있음·고름·건너뜀 재료는 skip(추가 추천 보류 — 보유량을 확정한 것은 아님), 고객이 뺀 재료는 exclude."""
+        if not isinstance(sid, str) or not SESSION_RE.fullmatch(sid):
+            return None
+        state, _rev, _ok = self._load(sid)
+        plan = state.get("plan") or {}
+        dish = (plan.get("dish") or {}).get("name")
+        if not dish:
+            return None
+        ings, skip, exclude = [], [], set(plan.get("exclude") or [])
+        for it in plan.get("items") or []:
+            name = it.get("ingredient")
+            if not name:
+                continue
+            if it.get("status") in ("have_unknown", "enough", "chosen", "skipped"):
+                skip.append(name)
+            else:
+                ings.append(name)
+            for m in it.get("must") or []:
+                if isinstance(m, dict) and m.get("kind") == "exclude":
+                    word = m.get("value") or m.get("word")
+                    if isinstance(word, str) and word.strip():
+                        exclude.add(word.strip())
+        return {"dish": dish, "ingredients": ings, "skip": skip, "exclude": sorted(exclude)}
+
     # ── internals ─────────────────────────────────────────
     def _load(self, sid):
         if self.db is None:
