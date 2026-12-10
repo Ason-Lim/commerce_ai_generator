@@ -131,6 +131,7 @@ def offers(match: Callable[[str], bool], *, preview: bool | None = None) -> list
                 "partner_mode": "compare" if (is_preview or allowed(perm, "compare")) else "list",
                 "partner_seen_at": row.get("가격기준일시") or "",
                 "partner_origin": (row.get("산지") or row.get("원산지") or "").strip() or None,   # 2026-12-10 지역 엔진: 판매처 고시 산지
+                "partner_trace_no": (row.get("이력번호") or row.get("묶음번호") or "").strip() or None,   # 축산물 이력번호
                 "partner_claims": [f"당도 {row['당도(Brix)']}Brix" for _ in [0] if row.get("당도(Brix)")]
                                   + [f"등급 {row['등급']}" for _ in [0] if row.get("등급") and row.get("품목") in ("소", "돼지", "한우", "한돈")]
                                   + [f"산지 {row['산지']}" for _ in [0] if row.get("산지")],

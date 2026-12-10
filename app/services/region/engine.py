@@ -668,6 +668,9 @@ def check_card(title: str | None, cond: dict, card: dict | None = None) -> tuple
         if (v := _verified_origin(card)):
             ok = any(w in v for w in words)
             return ("확인됨" if ok else "불일치"), f"운영팀이 확인한 산지: {v}"
+        if (v := card.get("trace_region")):
+            ok = any(w in v for w in words)
+            return ("확인됨" if ok else "불일치"), f"축산물 이력 기록상 사육지: {v}"
         if (v := card.get("origin_declared")):
             ok = any(w in v for w in words)
             return ("고시" if ok else "불일치"), f"판매처가 적은 산지: {v} (판매자 고시)"

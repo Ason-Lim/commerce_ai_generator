@@ -366,6 +366,23 @@ class ChatService:
                 f"{plan['dish']['name']}용 권장은 그대로라 권하는 칸을 먼저 보여 드려요 — 권장도 빼려면 '권장 없이'라고 말씀해 주세요.")
             return self._shopping_turn(sid, f"{pi['ingredient']} 등급 상관없이" if rk != "all" else pi["ingredient"],
                                        state, revision, persist, {}, lead_blocks=[B.notice(note)], no_dish=(rk == "all"))
+        # 2026-12-10 사용자: 고객이 축산물 이력번호를 넣고 물으면 이력 기록으로 답한다 (번호 없이 물으면 번호를 묻고,
+        #   이어지는 '등급은?'은 앞 턴 기록으로) — 조회가 안 되면 그렇다고 말하고 축산물이력제 누리집 안내
+        if text and not answers:
+            from app.services.livestock import trace
+
+            last_stage = ((state.get("turns") or [{}])[-1] or {}).get("stage")
+            tr = trace.handle(text, prev=state.get("trace") if last_stage == "trace" else None,
+                              expecting=last_stage == "trace_ask",
+                              question=state.get("trace_q") if last_stage == "trace_ask" else None)
+            if tr is not None:
+                stage = "trace_ask" if tr["kind"] == "ask" else "trace"
+                new = dict(state, pending=None, trace_q=tr.get("question") if stage == "trace_ask" else None)
+                if tr.get("record") is not None:
+                    new["trace"] = tr["record"]
+                state = _log_turn(new, text, stage)
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, stage, [B.text(tr["md"])] + ([B.chips(tr["chips"])] if tr["chips"] else []))
         # 2026-12-10 지역 엔진: '순창은 전라도야?'·'봉화 특산물'·'순창 김치 특징이 있나요?' — 상품 검색 전에 지역으로 답한다
         if text and not answers:
             from app.services.region import engine as region_engine
@@ -1744,7 +1761,7 @@ class ChatService:
         card.update(partner=item["partner"], partner_mode=item["partner_mode"],
                     partner_preview=bool(item.get("partner_preview")), partner_note=partner_feed.note_line(item),
                     seen_at=item.get("partner_seen_at") or None, origin_declared=item.get("partner_origin"),
-                    pid=card.get("pid") or item.get("product_id"))
+                    trace_no=item.get("partner_trace_no"), pid=card.get("pid") or item.get("product_id"))
         return card
 
     def _fetch(self, q, sid, priority):
@@ -2773,6 +2790,12 @@ class ChatService:
             from app.services.chat import explain as explain_mod
 
             pool = picked["picks"] + picked["others"]
+            if region_cond["kind"] == "origin":
+                # 2026-12-10: 업체 상품에 축산물 이력번호가 있으면 기록상 사육지로 산지를 확인 (하루 캐시 · 5개까지)
+                from app.services.livestock import trace
+
+                for c in [c for c in pool if c.get("trace_no")][:5]:
+                    c["trace_region"] = trace.farm_region(c["trace_no"])
             marks = {c.get("key"): region_engine.check_card(c.get("title"), region_cond, c) for c in pool}
             ok_levels = ("확인됨", "고시", "표기")
             labeled = [c for c in pool if marks[c.get("key")][0] in ok_levels]
@@ -2781,7 +2804,7 @@ class ChatService:
             lead_blocks = list(lead_blocks or []) + [B.notice(region_engine.condition_note(region_cond))]
             if wrong:
                 # GPT 검토: 조건 불일치(산지 칸·확인 기록이 다른 지역)는 그 요청의 추천에서 뺀다
-                lead_blocks.append(B.notice(f"판매처가 적은 산지가 '{region_cond['place']}'와 다른 상품 {len(wrong)}개는 뺐어요."))
+                lead_blocks.append(B.notice(f"산지 근거(판매처가 적은 산지·축산물 이력 기록)가 '{region_cond['place']}'와 다른 상품 {len(wrong)}개는 뺐어요."))
             if labeled:
                 if unknown or wrong:
                     picked = explain_mod.choose(labeled, budget=got["budget"], ask=text)

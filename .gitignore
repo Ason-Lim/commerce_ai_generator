@@ -19,6 +19,7 @@ data/*
 !data/regions.yaml
 !data/regions_specialties.yaml
 !data/regions_codes.yaml
+!data/livestock_trace.yaml
 
 # Python
 __pycache__/
