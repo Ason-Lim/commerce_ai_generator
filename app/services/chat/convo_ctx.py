@@ -32,8 +32,13 @@ def kimchi_ctx(state: dict) -> dict | None:
     """김장 맥락 — 저장된 kimchi_ctx, 없으면 앞 대화(김장 말·절임배추 검색)에서 만든다."""
     if ctx := state.get("kimchi_ctx"):
         return ctx
-    texts = [t.get("text") or "" for t in state.get("turns") or []]
+    turns = list(state.get("turns") or [])
     seen = [s.get("query") or "" for s in state.get("seen") or []]
+    if state.get("kimchi_parked"):
+        # 2026-12-10: 김장 목록을 보관했으면 보관 뒤의 말만 읽는다 (보관한 조건이 새 요리에 번지지 않게)
+        cut = max((i for i, t in enumerate(turns) if t.get("park")), default=-1)
+        turns, seen = turns[cut + 1:], []
+    texts = [t.get("text") or "" for t in turns]
     if not any("김장" in t for t in texts) and not any("절임배추" in re.sub(r"\s+", "", q) for q in seen):
         return None
     from app.services.recipe_chat import recipe_research as rr

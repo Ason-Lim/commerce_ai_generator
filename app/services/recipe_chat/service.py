@@ -1360,8 +1360,19 @@ class RecipeChat:
             record, problems = self.ai_recipes.create(dish, what=known.get("what"), detail=detail, basis=known.get("basis"))
             if record is None:
                 reason = "AI 해석 기능이 꺼져 있어" if any("꺼짐" in p for p in problems) else "검증을 통과한 제안을 만들지 못해"
-                return RecipeTurn([B.notice(f"{reason} **{dish}** 추천 레시피를 보여 드리지 못했어요.", "warn")],
-                                  state, "recipe_ai_failed")
+                # 2026-12-10 사용자 PDF('찐빵 만드는 방법' → 이 안내 한 줄로 끝): 확인 못 한 분량은 만들지 않되,
+                #   확인된 부분(재료 고르는 기준)과 다음에 할 수 있는 것을 함께 준다
+                from app.services.chat import dish_ingredient
+
+                blocks = [B.notice(f"{reason} **{dish}** 추천 레시피를 보여 드리지 못했어요. 확인되지 않은 분량을 짐작해 "
+                                   "만들어 드리지는 않아요.", "warn")]
+                chips = [f"{dish} 레시피 다시 만들어 줘"]
+                if flour := dish_ingredient.flour_for(dish):
+                    blocks.append(B.text("대신 지금 확인된 부분이에요 — " + dish_ingredient.answer_md(
+                        {"dish": dish, "flour": flour, "ingredient": "밀가루", "mode": "ask"})))
+                    chips = [f"{dish} 만드는 밀가루 추천해 줘", f"{dish} 믹스 추천해 줘"] + chips
+                blocks.append(B.chips(chips))
+                return RecipeTurn(blocks, state, "recipe_ai_failed")
         recipe = self.resolver.get(record["id"])
         turn = self._show_recipe(recipe, state, [], db, recipe_sid)
         review = (record.get("generated") or {}).get("review") or {}

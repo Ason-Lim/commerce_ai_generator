@@ -542,6 +542,21 @@ class ChatService:
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "seller_join", blocks)
 
+        # 2026-12-10 준비 목록 보관·복원 (claude/dialog_algorithm_design_2026-12-10.md): '김장 이어서' — 다시 찾지 않고 보관본으로
+        if text and not answers and state.get("plan_archive"):
+            from app.services.chat import plan_archive
+
+            if dish_back := plan_archive.resume_target(text, state):
+                return self._plan_resume_turn(sid, text, dish_back, state, revision, persist)
+
+        # 2026-12-10 사용자 PDF('찐빵 만드는 밀가루는?' → '찐빵 만드 밀가루' 검색·쌀가루·완제품 섞임): 요리→재료 질문은
+        #   어떤 가루를 쓰는지 먼저 답하고, 그 가루로만 찾는다 (claude/jjinppang_flour_2026-12-10.md)
+        if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe"):
+            from app.services.chat import dish_ingredient
+
+            if found_di := dish_ingredient.detect(text):
+                return self._dish_ingredient_turn(sid, text, found_di, state, revision, persist)
+
         # 2026-12-04 사용자: '겨울철 제철 회' — 문장 그대로 검색하지 않고 제철 목록 "이런 상품은 어때요?" + 앞 3가지 상품
         if text and not answers and not state.get("pending"):
             from app.services.chat import season_picks
@@ -2591,17 +2606,60 @@ class ChatService:
     def _plan_start_turn(self, sid, text, dish, state, revision, persist):
         from app.services.chat import prep_plan
 
+        from app.services.chat import plan_archive
+
         turn = len(state.get("turns") or []) + 1
+        # 2026-12-10: 다른 요리를 하고 있었으면 그 목록(옛 경로 기억 포함)을 보관하고, 그 조건은 새 요리에 쓰지 않는다
+        parked = plan_archive.active_dish(state)
+        parked = parked if parked and parked != dish else None
+        if parked:
+            state = plan_archive.stash(state, turn)
         plan = prep_plan.new_plan(dish, turn)
         md, chips = prep_plan.start_md(plan)
+        if parked:
+            md = plan_archive.parked_md(parked) + "\n\n" + md
+            chips = chips + [f"{parked} 이어서"]
         card_block = B.prep_card(prep_plan.card_data(plan, sid))
         state = dict(state, plan=plan, mode="plan", pending={"kind": "plan_servings"})
         state = _log_turn(state, text, "plan")
+        if parked:
+            state["turns"][-1] = dict(state["turns"][-1], park=True)    # 보관한 요리의 말은 이 뒤로 다시 읽지 않는다
         try:
             self._commit(sid, state, revision, [], persist)
         except Exception:  # noqa: BLE001
             log.warning("chat state not saved for plan start")
         return self._response(sid, "plan", [B.text(md), card_block, B.chips(chips)])
+
+    def _dish_ingredient_turn(self, sid, text, found, state, revision, persist):
+        """2026-12-10 '찐빵 만드는 밀가루는?' — 가루 종류 안내 먼저, 상품은 그 가루로만 (종류만 궁금하면 찾지 않음)."""
+        from app.services.chat import dish_ingredient
+
+        md = dish_ingredient.answer_md(found)
+        chips = dish_ingredient.chips(found)
+        if found["mode"] == "info_only":
+            state = _log_turn(dict(state, pending=None), text, "dish_ingredient")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "dish_ingredient", [B.text(md), B.chips(chips)])
+        resp = self._shopping_turn(sid, f"{dish_ingredient.query(found)} 추천해 줘", state, revision, persist, {},
+                                   lead_blocks=[B.text(md)], no_dish=True)
+        return dict(resp, blocks=list(resp.get("blocks") or []) + [B.chips(chips)])
+
+    def _plan_resume_turn(self, sid, text, dish, state, revision, persist):
+        """2026-12-10 보관한 준비 목록으로 돌아가기 — 다시 찾지 않음, 지금 목록은 보관."""
+        from app.services.chat import plan_archive, prep_plan
+
+        turn = len(state.get("turns") or []) + 1
+        state, entry = plan_archive.resume(state, dish, turn)
+        others = plan_archive.quick(state)
+        blocks = [B.text(plan_archive.resume_md(entry, others))]
+        plan = state.get("plan")
+        if plan:
+            blocks.append(B.prep_card(prep_plan.card_data(plan, sid)))
+        blocks.append(B.chips(["지금까지 뭐 준비됐어?"] + [f"{d} 이어서" for d in others]))
+        mode = "plan" if plan and not plan.get("mirror") else (state.get("mode") if state.get("mode") != "plan" else "shopping")
+        state = _log_turn(dict(state, mode=mode, pending=None), text, "plan_resume")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "plan_resume", blocks)
 
     def _plan_servings_turn(self, sid, n, state, revision, persist):
         from app.services.chat import prep_plan
@@ -2785,6 +2843,17 @@ class ChatService:
                     f"빼 달라고 하신 **{words}** 표기 상품 {len(pool) - len(kept_pool)}개는 상품명 기준으로 뺐어요.")]
                 picked = explain_mod.choose(kept_pool, budget=got["budget"], ask=text) if kept_pool else None
                 got = dict(got, picked=picked, found=len(kept_pool))
+        from app.services.chat import product_kind
+
+        if picked and product_kind.flour_request(text):
+            # 2026-12-10 사용자 PDF(찐빵 밀가루): 쌀가루·완제품 찐빵·반죽 기계를 밀가루와 함께 단가로 견주지 않는다
+            from app.services.chat import explain as explain_mod
+
+            kinds = product_kind.split(picked["picks"] + picked["others"])
+            if pk_note := product_kind.note(kinds):
+                lead_blocks = list(lead_blocks or []) + [B.notice(pk_note)]
+                picked = explain_mod.choose(kinds["keep"], budget=got["budget"], ask=text) if kinds["keep"] else None
+                got = dict(got, picked=picked, found=len(kinds["keep"]))
         region_unsure: list[dict] = []
         if picked and region_cond:
             from app.services.chat import explain as explain_mod
@@ -3932,10 +4001,17 @@ def _unglue(tok: str) -> str:
     return rest if len(rest) >= 2 or rest in _ONE_CHAR_FOODS else tok
 
 
+# 2026-12-10 사용자 PDF: '찐빵 만드는 밀가루는?'의 '만드는'에서 조사만 떼여 검색어가 '찐빵 만드 밀가루'가 됐다 —
+#   요리에 붙는 동사 꾸밈말('만드는·만들 때·넣는·쓰는')은 상품어가 아니라 아예 뺀다
+_VERB_MOD = re.compile(r"^(?:만드는|만들|만들때|만들기|만들어|만들고|넣는|넣을|쓰는|쓸|사용하는|사용할|굽는|찌는|끓이는|빚는)$")
+
+
 def _content_tokens(text: str) -> list[str]:
     out = []
     for tok in re.split(r"[\s,.!?~]+", text or ""):
         tok = _unglue(tok)
+        if _VERB_MOD.match(tok):
+            continue
         tok = _PARTICLE.sub("", tok) if len(tok) > 2 and not _FOOD_TAIL.search(tok) else tok
         if (len(tok) >= 2 or tok in _ONE_CHAR_FOODS) and tok not in _SHOP_STOP and not re.fullmatch(r"\d+\w{0,2}", tok):
             out.append(tok)
@@ -3950,6 +4026,8 @@ def _query_words(text: str) -> str:
     out = []
     for tok in re.split(r"[\s,.!?~]+", text or ""):
         tok = _unglue(tok)
+        if _VERB_MOD.match(tok):            # 2026-12-10 '찐빵 만드는 밀가루' → '찐빵 밀가루' ('만드' 남지 않게)
+            continue
         tok = _QUERY_PARTICLE.sub("", tok) if len(tok) > 2 else tok
         if tok and tok not in _SHOP_STOP and (len(tok) >= 2 or tok in _ONE_CHAR_FOODS):
             out.append(tok)

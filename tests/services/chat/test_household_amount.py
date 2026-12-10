@@ -149,3 +149,14 @@ def test_tangerine_box_is_household_up_to_10kg():
     assert titles["value"] == "고당도 제주 감귤 5kg"            # 가정용 양(5kg 이하) 안 100g당 최저
     assert titles["ample"] == "서귀포 조생 감귤 10kg"           # 10kg 은 넉넉한 양으로 보인다
     assert got["bulk_held"] == 1 and "15kg" in got["others"][-1]["title"]
+
+
+def test_flour_has_rice_like_limits_2026_12_10():
+    """사용자 결정(12-10): 밀가루는 쌀·물처럼 대용량 예외 — 5kg(2.5kg×2)은 가정용 양으로 견주고, 20kg 넘어야 대용량."""
+    flour = [_card("곰표 밀가루 중력 다목적용, 2.5kg, 2개", 9520), _card("백설 중력밀가루 1kg", 2500),
+             _card("중력분 밀가루 20kg 업소용", 30000)]
+    assert explain.choose(flour, ask="중력분 밀가루")["bulk_held"] == 0
+    assert explain._house_limits("중력분 밀가루", "")[0] == 10000
+    assert not explain.wants_bulk("밀가루 5kg")
+    assert explain.bulk_size(_card("박력분 밀가루 25kg", 40000), "박력분") == "25kg"
+    assert explain._house_limits("쌀가루", "쌀가루 1kg")[0] == explain.HOUSE_G          # 쌀가루는 예외 아님
