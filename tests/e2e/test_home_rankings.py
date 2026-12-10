@@ -41,8 +41,14 @@ EXTRA_FRUIT: list[dict] = []
 HIGHLIGHT: list[dict] = []        # 11-23 저녁 B: '이번 주 주목' 시험에서만 채움      # 11-23 저녁: 카테고리 6개 + 더보기 시험에서만 채움
 
 
+TOGETHER_EXTRA: list[dict] = []     # 2026-12-10 관계별 묶음 시험에서만 채움
+
+
 def together(seeds):
     personal = bool(seeds)
+    if TOGETHER_EXTRA:
+        return {"status": "ok", "personal": personal, "disclosure": "쿠팡 파트너스 활동의 일환으로 수수료를 제공받습니다.",
+                "note": "준비 중인 해물파전 기준", "fetched_at": "2026-12-10T14:30+09:00", "items": TOGETHER_EXTRA}
     return {"status": "ok", "personal": personal, "disclosure": "쿠팡 파트너스 활동의 일환으로 수수료를 제공받습니다.",
             "note": "맞춤 추천 · 이 브라우저에서 최근 누른 품목 기준" if personal else "일반 추천 · 쿠팡 식품 랭킹 1위 '대란' 기준",
             "fetched_at": "2026-11-23T10:05+09:00", "items": [{
@@ -173,6 +179,47 @@ def test_home_rankings_flow(site, browser):
     page.get_by_text("좋아요").wait_for()
     assert len(chats) == 1 and "사과 추천해 줘" in chats[0]
     ctx.close()
+
+
+def test_together_groups_by_relation_and_alt_dish_asks(site, browser):
+    """2026-12-10: 함께 보면 좋은 상품을 관계별 묶음으로 — 이색 요리 대안은 따로, [만드는 법 보기]는 대화로 묻기만."""
+    base = {"image": None, "price_krw": 4870, "price_hidden": False, "rocket": False, "source": "coupang_best"}
+    TOGETHER_EXTRA[:] = [
+        dict(base, product_id="501", title="백설 해물파전 부침가루", go_url="/home/go/501?from=together", seed="부침가루",
+             kind="recipe", why="준비 중인 해물파전에 쓸 부침가루", relation="plan"),
+        dict(base, product_id="8424543409", title="베트남 미코 봇반세오 부침가루 라이스 팬케이크 믹스", seed="반쎄오",
+             go_url="/home/hgo/abcdef123456", source="coupang_search", kind="alt_dish",
+             why="다른 스타일의 해물 부침 요리를 만들어 보고 싶다면 · 반쎄오", dish="반쎄오",
+             note="제품마다 추가 재료와 조리 방법이 달라요 — 판매처 안내를 확인해 주세요.",
+             asks=[{"label": "만드는 법 보기", "text": "반쎄오 만드는 법이랑 필요한 재료 알려줘"},
+                   {"label": "이 요리로 준비하기", "text": "반쎄오 만들고 싶어"}]),
+        dict(base, product_id="502", title="곰곰 아삭한 콩나물", go_url="/home/go/502?from=together", seed="콩나물",
+             kind="explore", why="새로 둘러보기 · 채소류"),
+    ]
+    try:
+        ctx = browser.new_context(viewport={"width": 1280, "height": 1000}, locale="ko-KR")
+        page = ctx.new_page()
+        chats: list[str] = []
+        page.route("**/api/chat", lambda route: (chats.append(route.request.post_data or ""), route.fulfill(
+            status=200, content_type="application/json",
+            body='{"session_id":"s","blocks":[{"type":"text","data":{"text":"좋아요"}}]}'))[1])
+        page.goto(site + "/#")
+        sec = page.get_by_role("region", name="지금 순위")
+        sec.get_by_role("tab", name="함께 보면 좋은 상품").click()
+        sec.get_by_text("준비 중인 해물파전 기준").wait_for()
+        heads = [h.inner_text() for h in sec.get_by_role("heading", level=3).all()]
+        assert heads == ["함께 쓰는 재료", "다른 스타일로 만들어 볼까요?", "새로 둘러보기"]
+        alt = sec.get_by_role("region", name="다른 스타일로 만들어 볼까요?")
+        assert "판매처 안내를 확인해 주세요" in alt.inner_text() and "인기" not in alt.inner_text()
+        if os.environ.get("SHOT_DIR"):
+            page.get_by_role("region", name="지금 순위").screenshot(path=os.path.join(os.environ["SHOT_DIR"], "together.png"))
+        alt.get_by_role("button", name="만드는 법 보기").click()
+        page.get_by_text("좋아요").wait_for()
+        assert len(chats) == 1 and "반쎄오 만드는 법이랑 필요한 재료 알려줘" in chats[0]
+        assert page.evaluate(NAMELESS_JS) == []
+        ctx.close()
+    finally:
+        TOGETHER_EXTRA.clear()
 
 
 def test_hot_page_shows_only_surge_foods(site, browser):

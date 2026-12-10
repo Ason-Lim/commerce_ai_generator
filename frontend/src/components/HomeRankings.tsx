@@ -173,8 +173,9 @@ function HighlightCard({ h, onAsk, disabled }: { h: RankHighlight; onAsk: (t: st
   );
 }
 
-function ProductTile({ title, image, price, rocket, href, top, why, onOpen }: {
+function ProductTile({ title, image, price, rocket, href, top, why, onOpen, after }: {
   title: string; image: string | null; price: ReactNode; rocket: boolean; href: string; top?: ReactNode; why?: string; onOpen: () => void;
+  after?: ReactNode;
 }) {
   return (
     <li className="flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white">
@@ -191,6 +192,7 @@ function ProductTile({ title, image, price, rocket, href, top, why, onOpen }: {
           {why && <p className="mt-auto line-clamp-2 pt-1 text-xs text-stone-500">{why}</p>}
         </div>
       </a>
+      {after}
     </li>
   );
 }
@@ -211,8 +213,14 @@ const priceOf = (p: number | null, hidden: boolean, when: string) =>
   hidden || p == null ? <span className="text-ink2">가격은 쿠팡에서 확인해 주세요</span>
     : <><b className="font-semibold">{p.toLocaleString()}원</b> <span className="text-xs text-stone-500">{when}</span></>;
 
-/** 함께 보면 좋은 상품 — 이 브라우저의 최근 관심 품목(최대 5)을 출발점으로. '맞춤 끄기'면 일반 추천. */
-function TogetherPanel({ view }: { view: "home" | "full" }) {
+/** 2026-12-10 관계별 묶음 이름 — 서버가 정한 순서(재료 → 이색 대안 → 비교 → 같은 종류 → 둘러보기)대로 */
+const KIND_HEAD: Record<TogetherCard["kind"], string> = {
+  recipe: "함께 쓰는 재료", alt_dish: "다른 스타일로 만들어 볼까요?", compare: "비교해 볼 상품", tag: "같은 종류", explore: "새로 둘러보기",
+};
+
+/** 함께 보면 좋은 상품 — 지금 대화의 준비 목록 → 이 브라우저의 최근 관심 품목(최대 5) → 일반 추천 순.
+ *  '맞춤 끄기'는 클릭 기록만 끈다(대화에서 직접 말한 요리는 그대로). */
+function TogetherPanel({ view, sessionId, onAsk }: { view: "home" | "full"; sessionId?: string | null; onAsk?: (text: string) => void }) {
   const [off, setOff] = useRecoOff();
   const [data, setData] = useState<Together | null>(null);
   const [failed, setFailed] = useState(false);
@@ -220,9 +228,9 @@ function TogetherPanel({ view }: { view: "home" | "full" }) {
   useEffect(() => {
     const ctl = new AbortController();
     setData(null);
-    fetchTogether(off ? [] : recentInterests(), view, ctl.signal).then(setData).catch(() => { if (!ctl.signal.aborted) setFailed(true); });
+    fetchTogether(off ? [] : recentInterests(), view, ctl.signal, sessionId).then(setData).catch(() => { if (!ctl.signal.aborted) setFailed(true); });
     return () => ctl.abort();
-  }, [off, view]);
+  }, [off, view, sessionId]);
   if (failed) return <p className="mt-3 rounded-xl bg-chip px-4 py-3 text-sm text-ink2">지금은 추천 상품을 불러오지 못했어요.</p>;
   if (!data) return <p className="mt-3 text-sm text-stone-400" aria-live="polite">추천 상품을 고르는 중…</p>;
   return (
@@ -237,23 +245,58 @@ function TogetherPanel({ view }: { view: "home" | "full" }) {
           </button>
         </span>
       </div>
-      {data.items.length > 0 && (
-        <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {fold.shown.map((c: TogetherCard) => (
-            <ProductTile key={c.product_id} title={c.title} image={c.image} rocket={c.rocket} href={c.go_url} why={c.why}
-              price={priceOf(c.price_krw, c.price_hidden, data.fetched_at ? `${hm(data.fetched_at)} 확인` : "")}
-              onOpen={() => { rememberInterest(c.seed); rememberViewed({ key: `cp:${c.product_id}`, title: c.title, image: c.image, href: c.go_url, pid: String(c.product_id) }); }} />
-          ))}
-        </ul>
-      )}
+      {data.items.length > 0 && groupByKind(fold.shown).map(([kind, cards]) => (
+        <section key={kind} aria-label={KIND_HEAD[kind]} className="mt-3">
+          <h3 className="text-sm font-semibold text-ink2">{KIND_HEAD[kind]}</h3>
+          <ul className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {cards.map((c: TogetherCard) => (
+              <ProductTile key={c.product_id} title={c.title} image={c.image} rocket={c.rocket} href={c.go_url} why={c.why}
+                price={priceOf(c.price_krw, c.price_hidden, data.fetched_at ? `${hm(data.fetched_at)} 확인` : "")}
+                onOpen={() => {
+                  rememberInterest(c.seed);
+                  const pid = /^\d+$/.test(c.product_id) ? c.product_id : null;
+                  rememberViewed({ key: pid ? `cp:${pid}` : `tg:${c.go_url}`, title: c.title, image: c.image, href: c.go_url, pid });
+                }}
+                after={c.kind === "alt_dish" ? <AltDishFoot card={c} onAsk={onAsk} /> : undefined} />
+            ))}
+          </ul>
+        </section>
+      ))}
       {fold.button}
       <p className="mt-2 text-xs leading-5 text-stone-500">고르는 기준은 <PolicyLink />에 있어요. 수수료는 순서에 영향을 주지 않아요.</p>
     </div>
   );
 }
 
-export function HomeRankings({ view, onAsk, busy, surgeFull }: {
-  view: "home" | "full"; onAsk: (text: string) => void; busy?: boolean; surgeFull?: ReactNode;
+/** 화면에 보이는 칸을 관계별로 (처음 나온 순서 유지) */
+function groupByKind(cards: TogetherCard[]): [TogetherCard["kind"], TogetherCard[]][] {
+  const out: [TogetherCard["kind"], TogetherCard[]][] = [];
+  for (const c of cards) {
+    const last = out.find(([k]) => k === c.kind);
+    if (last) last[1].push(c); else out.push([c.kind, [c]]);
+  }
+  return out;
+}
+
+/** 이색 요리 대안 칸 아래 — 제품마다 다른 조리 안내 + [만드는 법 보기] [이 요리로 준비하기] (누르기 전에는 지금 요리를 바꾸지 않음) */
+function AltDishFoot({ card, onAsk }: { card: TogetherCard; onAsk?: (text: string) => void }) {
+  return (
+    <div className="border-t border-stone-100 px-3 pb-3 pt-2">
+      {card.note && <p className="text-[11px] leading-4 text-stone-500">{card.note}</p>}
+      {onAsk && card.asks?.length ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {card.asks.map((a) => (
+            <button key={a.label} type="button" onClick={() => onAsk(a.text)}
+              className="rounded-full bg-chip px-2.5 py-1 text-xs text-ink2 hover:text-ink">{a.label}</button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function HomeRankings({ view, onAsk, busy, surgeFull, sessionId }: {
+  view: "home" | "full"; onAsk: (text: string) => void; busy?: boolean; surgeFull?: ReactNode; sessionId?: string | null;
 }) {
   const [data, setData] = useState<Data | null>(null);
   const [failed, setFailed] = useState(false);
@@ -431,7 +474,7 @@ export function HomeRankings({ view, onAsk, busy, surgeFull }: {
         </div>
       )}
 
-      {pill === "together" && <TogetherPanel view={view} />}
+      {pill === "together" && <TogetherPanel view={view} sessionId={sessionId} onAsk={ask} />}
     </section>
   );
 }
