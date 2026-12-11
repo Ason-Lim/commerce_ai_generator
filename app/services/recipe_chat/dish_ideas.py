@@ -60,6 +60,23 @@ def detect(text: str | None) -> dict | None:
     return {"anchor": a, "kind": m["k"]}
 
 
+# 2026-12-11 사용자 '오렌지 셀러드 안주용'·'안주용 해산물 샐러드' — 쓰임 + 재료 + 종류 (말 순서·오타는 query_norm이 먼저 맞춘다)
+_OCC = re.compile(rf"^(?P<o>술안주용|안주용|안주로|술안주)\s+(?P<a>[가-힣]{{1,8}})\s+(?P<k>{KINDS})"
+                  rf"(?:\s*(?:추천(?:해\s*(?:줘|주세요))?|알려\s*(?:줘|주세요)|소개(?:해\s*(?:줘|주세요))?|뭐가\s*좋아|어때|좀))?\s*[?.!~]*$")
+
+
+def detect_occasion(text: str | None) -> dict | None:
+    """{'anchor', 'kind', 'occasion'} — 쓰임별 조합이 있는 재료·종류일 때만."""
+    from app.services.chat.query_norm import normalize
+
+    m = _OCC.match(" ".join((normalize(text) or "").split()))
+    if not m:
+        return None
+    a, k = m["a"], m["k"]
+    rows = ((((data().get("occasions") or {}).get("안주용") or {}).get(k) or {}).get(group_of(a) or "")) or []
+    return {"anchor": a, "kind": k, "occasion": "안주용"} if rows else None
+
+
 def form_from(state: dict, anchor: str, text: str = "") -> tuple[str | None, str | None]:
     """(형태, 출처) — 이번 말에 있으면 ('냉동블루베리 활용한' → 냉동, 'said'), 아니면 앞서 보던 상품 검색어
     ('냉동블루베리' 검색 → 냉동, 'seen') — 최근 상품 검색어 3개 안에서, 같은 재료일 때만."""
@@ -74,17 +91,37 @@ def form_from(state: dict, anchor: str, text: str = "") -> tuple[str | None, str
     return None, None
 
 
-def build(anchor: str, kind: str, form: str | None = None, form_src: str | None = None) -> dict:
-    rows = ((data().get("ideas") or {}).get(kind) or {}).get(group_of(anchor) or "") or []
+def build(anchor: str, kind: str, form: str | None = None, form_src: str | None = None, occasion: str | None = None) -> dict:
+    g = group_of(anchor) or ""
+    occ = ((data().get("occasions") or {}).get(occasion) or {}) if occasion else {}
+    rows = ((occ.get(kind) or {}).get(g) if occ else None) or ((data().get("ideas") or {}).get(kind) or {}).get(g) or []
     items = []
     for r in rows:
+        if r["name"].format(a=anchor).count(anchor) > 1:
+            continue                    # '새우 새우 샐러드'처럼 기준 재료와 겹치는 조합은 뺀다
         items.append({"name": r["name"].format(a=anchor), "label": r["label"],
-                      "items": [x.format(a=anchor) for x in r["items"]], "sauce": r.get("sauce"), "key": r.get("key") or []})
-    return {"anchor": anchor, "kind": kind, "form": form, "form_src": form_src, "items": items}
+                      "items": [x.format(a=anchor) for x in r["items"]], "sauce": r.get("sauce"), "key": r.get("key") or [],
+                      **({"pair": r["pair"]} if r.get("pair") else {})})
+    tip = ((occ.get("_tips") or {}).get(g)) if occ else None
+    return {"anchor": anchor, "kind": kind, "form": form, "form_src": form_src, "items": items,
+            **({"occasion": occasion, "tip": tip} if occasion else {})}
 
 
 def render(menu: dict) -> str:
     a, kind, form = menu["anchor"], menu["kind"], menu.get("form")
+    if menu.get("occasion"):
+        occ = menu["occasion"].removesuffix("용")
+        lines = [f"**{occ}**로 낼 **{a} {kind}**를 찾으시는군요. 이런 조합으로 만들 수 있어요.", "",
+                 "| | 조합 | 기본 재료 | 어울리는 소스 | 곁들이기 좋은 술 |", "|---|---|---|---|---|"]
+        for n, i in enumerate(menu["items"], 1):
+            lines.append(f"| {n} | {i['label']} | {'·'.join(i['items'])} | {i.get('sauce') or '—'} | {i.get('pair') or '—'} |")
+        lines.append("")
+        if menu.get("tip"):
+            lines.append(menu["tip"])
+        lines.append(f"{a} 말고 다른 재료는 고를 수 있는 **AI 제안**이에요 (일반 조리 조합 — 특정 레시피를 옮긴 것이 아니고, "
+                     "말씀하신 재료로 저장하지 않았어요). 조합을 고르시면 분량과 순서를 이어서 알려 드리고, "
+                     "완제품을 원하시면 아래 버튼으로 찾아 드려요.")
+        return "\n".join(lines)
     head = (f"앞서 보신 **{form}{a}**를 활용한다면, 이런 {kind}를 만들 수 있어요." if form and menu.get("form_src") == "seen"
             else f"**{form or ''}{a}**를 활용한 {kind}는 이런 조합이 있어요.")
     has_sauce = any(i.get("sauce") for i in menu["items"])
@@ -101,7 +138,10 @@ def render(menu: dict) -> str:
 
 
 def chips(menu: dict) -> list[str]:
-    return [f"{i['name']} 만드는 법" for i in menu["items"]]
+    out = [f"{i['name']} 만드는 법" for i in menu["items"]]
+    if menu.get("occasion"):
+        out = out[:3] + [f"{menu['anchor']} {menu['kind']} 완제품 추천해 줘"]
+    return out
 
 
 def pick(text: str | None, menu: dict | None) -> dict | None:

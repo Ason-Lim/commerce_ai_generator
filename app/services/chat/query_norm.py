@@ -1,0 +1,105 @@
+"""말 순서·흔한 오타를 한 모양으로 (2026-12-11 사용자: '오렌지 셀러드 안주용'은 못 찾고 '안주용 오렌지 셀러드'는 답함).
+
+같은 뜻이면 말 순서가 달라도 같은 길로 가게, 입구에서 한 번만 고친다:
+  - 흔한 오타: 셀러드·샐러디·셀러디·샐럿 → 샐러드 (셀러리(채소)는 건드리지 않는다)
+  - 쓰임 말(안주용·도시락용·캠핑용…)은 앞으로:   '오렌지 샐러드 안주용' → '안주용 오렌지 샐러드'
+  - 요리 말(샐러드·무침·볶음…)은 재료 뒤로:      '샐러드 오렌지' → '오렌지 샐러드', '샐러드 안주용 해산물' → '안주용 해산물 샐러드'
+  - 끝의 부탁 말(추천해 줘·만드는 법·레시피…)은 그대로 끝에 둔다.
+짧은 말(부탁 말을 뺀 낱말 5개 이하)에만 쓴다. '샐러드 드레싱'처럼 요리 말 뒤가 상품 종류면 순서를 바꾸지 않는다.
+"""
+
+from __future__ import annotations
+
+import re
+
+_TYPO = re.compile(r"셀러드|샐러디|셀러디|샐럿(?!트)|쌜러드|샐로드")
+
+# 쓰임 말 — 낱말 하나로 (띄어 쓴 '술 안주용'은 먼저 붙인다)
+_OCCASION = re.compile(
+    r"^(?:술안주용|안주용|안주로|술안주|안주|도시락용|캠핑용|파티용|홈파티용|손님상용|야식용|간식용|브런치용|피크닉용|"
+    r"다이어트용|아이간식용|집들이용)$"
+)
+_JOIN = [
+    (re.compile(r"술\s+안주"), "술안주"),
+    (re.compile(r"홈\s+파티"), "홈파티"),
+    (re.compile(r"손님\s*상\s*용"), "손님상용"),
+    (re.compile(r"아이\s+간식용"), "아이간식용"),
+    (re.compile(r"(안주|도시락|캠핑|파티|야식|간식|브런치|피크닉|다이어트|집들이)\s+용"), r"\1용"),
+]
+
+# 요리 말 — 이 낱말이 재료 앞에 오면 뒤로 보낸다
+_DISH = re.compile(r"^(?:샐러드|무침|볶음|구이|찌개|전골|파스타|샌드위치|덮밥|카나페|꼬치|튀김|조림|수프|스프)$")
+# 요리 말 뒤에 오면 '그 요리용 상품'이라 순서를 바꾸지 않는다 ('샐러드 드레싱'·'샐러드 소스'·'샐러드 키트')
+_PRODUCT_HEAD = re.compile(r"드레싱|소스|키트|믹스|용기|채소|야채|토핑|그릇|세트|팩|가루|양념|볼")
+
+# 끝의 부탁 말
+_TAIL = re.compile(
+    r"(?:\s*(?:만드는\s*(?:법|방법)|레시피|요리법|조리법|추천(?:해\s*(?:줘|주세요|줄래))?|알려\s*(?:줘|주세요)|보여\s*(?:줘|주세요)|"
+    r"찾아\s*(?:줘|주세요)|어때|있어|사고\s*싶어))+\s*[?.!~]*$"
+)
+# 낱말이 말끝(서술)이면 순서를 바꾸지 않는다 ('샌드위치 속이에요')
+_PRED = re.compile(r"(?:이에요|예요|에요|이야|이다|해요|해|줘|주세요|할래|했어|싶어|인가요|일까|는데|니까|어요|아요)$")
+
+
+def normalize(text: str | None) -> str | None:
+    """같은 뜻의 다른 순서·오타를 한 모양으로. 바꿀 게 없으면 받은 그대로."""
+    if not text:
+        return text
+    t = _TYPO.sub("샐러드", text)
+    m = _TAIL.search(t)
+    head, tail = (t[: m.start()], t[m.start() :]) if m else (t, "")
+    body = head.strip()
+    for rx, rep in _JOIN:
+        body = rx.sub(rep, body)
+    words = body.split()
+    if (
+        not (1 < len(words) <= 5)
+        or not all(re.fullmatch(r"[가-힣A-Za-z]+", w) for w in words)
+        or any(_PRED.search(w) and not _OCCASION.match(w) for w in words)
+    ):
+        return t
+    occ = [w for w in words if _OCCASION.match(w)]
+    dish = [w for w in words if _DISH.match(w)]
+    rest = [w for w in words if w not in occ and w not in dish]
+    if len(dish) != 1 or not rest and not occ:
+        return t if not occ else _rebuild(occ, rest + dish, tail, t)
+    if any(_PRODUCT_HEAD.search(w) for w in rest) and words.index(dish[0]) < max(words.index(w) for w in rest):
+        return t if not occ else _rebuild(occ, [w for w in words if w not in occ], tail, t)
+    return _rebuild(occ, rest + dish, tail, t)
+
+
+def _rebuild(occ: list[str], body: list[str], tail: str, fallback: str) -> str:
+    out = " ".join(occ + body)
+    return (out + tail) if out else fallback
+
+
+def occasion(text: str | None) -> str | None:
+    """정리된 말 앞의 쓰임 말 ('안주용 오렌지 샐러드' → '안주용')."""
+    w = (normalize(text) or "").split()
+    return w[0] if w and _OCCASION.match(w[0]) else None
+
+
+_RECIPE_WORD = re.compile(r"레시피|만드는\s*(?:법|방법)|요리법|조리법|어떻게\s*만들")
+
+
+def split_occasion(text: str | None) -> tuple[str | None, str | None, bool]:
+    """(검색에 쓸 말, 쓰임 말, 요리 말이 있나). 레시피를 묻는 말이면 쓰임 말을 그대로 둔다(AI 레시피가 쓰임을 반영).
+    상품을 찾는 말이면 쓰임 말은 검색어에서 빼고 따로 알린다 — '안주용'은 상품명에 잘 붙지 않는 말이다."""
+    t = normalize(text)
+    occ = occasion(t)
+    if not occ or _RECIPE_WORD.search(t or ""):
+        return t, None, False
+    core = t[len(occ) :].strip()
+    if not core or not re.search(r"[가-힣A-Za-z]{2,}", _TAIL.sub("", core)):
+        return t, None, False
+    has_dish = any(_DISH.match(w) for w in _TAIL.sub("", core).split())
+    return core, occ, has_dish
+
+
+def ro(word: str) -> str:
+    """'로'·'으로' — 받침 없음·ㄹ받침이면 '로'."""
+    c = (word or " ")[-1]
+    if not ("가" <= c <= "힣"):
+        return "로"
+    j = (ord(c) - 0xAC00) % 28
+    return "로" if j in (0, 8) else "으로"

@@ -60,7 +60,7 @@ class RecipeTurn:
 
 log = logging.getLogger(__name__)
 
-COMPARE_RE = re.compile(r"^\s*(.{1,30}?)\s*레시피\s*후보\s*비교")
+COMPARE_RE = re.compile(r"^\s*(.{1,30}?)\s*레시피\s*(?:후보|제목·출처|제목\s*출처)\s*비교")
 AI_RECIPE_RE = re.compile(r"^\s*(.{1,30}?)\s*AI\s*제안\s*레시피")
 # 2026-11-12: 공공 레시피는 참고 — 추천 레시피 아래 '「제목」 공공 레시피 보기' 칩으로만 연다
 PUBLIC_VIEW_RE = re.compile(r"^\s*(.{1,40}?)\s*공공\s*레시피\s*(?:보기|보여\s*줘|열어\s*줘)\s*$")
@@ -255,7 +255,9 @@ class RecipeChat:
                 return dict(b, data=servings_mod.as_unit(b["data"], word)) if "data" in b else b
             turn.blocks = [fix(b) for b in turn.blocks]
             turn.write_success_blocks = [fix(b) for b in (turn.write_success_blocks or [])]
-        if turn is not None and str((turn.state or {}).get("recipe_id") or "").startswith("ai-"):
+        # 2026-12-11 GPT 검토: 외부 레시피 목록의 '원문에서 확인해 주세요'까지 'AI 제안에서 확인해 주세요'로 바뀌었다 —
+        #   외부 글의 분량은 그 원문에서 본다. 외부 레시피 목록(recipe_other)은 바꾸지 않는다.
+        if turn is not None and turn.stage != "recipe_other" and str((turn.state or {}).get("recipe_id") or "").startswith("ai-"):
             for block in list(turn.blocks) + list(turn.write_success_blocks or []):
                 data = block.get("data") or {}
                 if isinstance(data.get("md"), str):
@@ -743,7 +745,7 @@ class RecipeChat:
         if record.get("kind") != "dish" or not posts:
             return RecipeTurn([B.text(f"비교할 **{dish}** 레시피 후보가 없어요. 먼저 '{dish} 만드는 법'으로 찾아 주세요.")],
                               state, "recipe_compare")
-        lines = [f"**{dish} 레시피 후보 비교** — 블로그 **제목·게시일만** 비교했어요. 본문(재료·분량·방법)은 이용 조건을 "
+        lines = [f"**{dish} 레시피 제목·출처 비교** — 블로그 **제목·게시일만** 비교했어요. 본문(재료·분량·방법)은 이용 조건을 "
                  "확인하지 못해 가져오지 않았어요."]
         for n, p in enumerate(posts, 1):
             feats = title_features(p["title"])
@@ -1146,22 +1148,25 @@ class RecipeChat:
         # 2026-11-12: 예전처럼 카드로 — 사진·출처·게시일과 '원문 보기' (제목 기준, 본문은 가져오지 않음)
         options = [{"label": p["title"] if len(p["title"]) <= 40 else p["title"][:39] + "…", "value": f"link:{n}",
                     "desc": (f"{KIND_LABEL.get(p.get('kind') or 'blog', '블로그')} · {p.get('source') or ''}".rstrip(" ·")
-                             + ({"related": " · 관련 레시피", "similar": " · 비슷한 레시피"}.get(
+                             + ({"related": " · 관련 레시피", "similar": " · 다른 조합", "dressing": " · 드레싱 참고"}.get(
                                  p.get("match") or ("similar" if p.get("similar") else ""), ""))),
                     "meta": p.get("date"), "href": p["link"], "image": p.get("thumb"), "source_kind": p.get("kind")}
                    for n, p in enumerate(posts[:8])]
         similar = any(p.get("similar") for p in posts[:8])
         kinds = [KIND_LABEL[k] for k in ("blog", "cafearticle", "video") if k in {p.get("kind") or "blog" for p in posts}]
         when = (state.get("discover") or {}).get("searched_at")
-        head = lead or (f"**{dish}** 다른 레시피예요. {'·'.join(kinds) or '블로그'}에서 찾은 **제목 기준** 후보라 재료·분량은 "
-                        f"원문에서 확인해 주세요.")
+        # 2026-12-11 GPT 검토: 근거 수준을 밝힌다 — 제목·검색 정보로 고른 후보이고, 분량은 각 원문에서. AI 제안과는 별개.
+        ai_open = str(state.get("recipe_id") or "").startswith("ai-")
+        head = lead or (f"**{dish}** 외부 레시피를 모았어요({'·'.join(kinds) or '블로그'}). 지금은 **제목·검색 정보로 관련성만 확인한** "
+                        f"후보예요. 정확한 재료와 분량은 **각 원문에서** 확인해 주세요."
+                        + (" 앞서 제안한 AI 레시피와는 별개이고, 그 레시피는 그대로 두었어요." if ai_open else ""))
         return RecipeTurn([
             B.text(head
-                   + (" 이름이 똑같은 글이 적어 비슷한 요리와 같은 재료의 요리·활용법 글도 함께 보여 드려요 — "
-                      "'비슷한 레시피'·'관련 레시피'로 표시했어요." if similar else "") + f" {insta}"),
+                   + (" 이름이 똑같은 글이 적어 재료와 요리 종류가 같은 **다른 조합**·**드레싱 참고** 글도 함께 보여 드려요."
+                      if similar else "") + f" {insta}"),
             B.clarify("web", f"{dish} 레시피 후보 (제목 기준)", options,
                       why=f"네이버·유튜브 검색" + (f" · {when} 기준" if when else ""), layout="cards"),
-            B.chips(([f"{base} 추천 레시피 보기"] if base else []) + [f"{dish} 레시피 후보 비교"]),
+            B.chips(([f"{base} 추천 레시피 보기"] if base else []) + [f"{dish} 레시피 제목·출처 비교"]),
         ], state, "recipe_other")
 
     @staticmethod
@@ -1498,7 +1503,7 @@ class RecipeChat:
                       why=f"{'네이버 블로그' if where == '네이버 블로그' else where} 검색 · {r['searched_at']} 기준",
                       layout="cards"),
             B.notice("링크만 찾은 레시피라 재료표·인분 변경·보유량 기록은 아직 연결되지 않아요."),
-            B.chips(([f"{dish} AI 제안 레시피로 만들기"] if self.ai_recipes is not None else []) + [f"{dish} 레시피 후보 비교"]
+            B.chips(([f"{dish} AI 제안 레시피로 만들기"] if self.ai_recipes is not None else []) + [f"{dish} 레시피 제목·출처 비교"]
                     + ([f"{dish} 관련 상품 추천"] if r.get("signals") is not None else [])),
             *self._related_blocks(related),
         ], state, "recipe_discover")

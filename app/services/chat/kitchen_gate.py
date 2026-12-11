@@ -62,6 +62,16 @@ def judge(text: str | None, state: dict) -> tuple | None:
         return ("summary", None)
     if cooking_tip.source_question(t):
         return ("source", None)
+    # 2026-12-11 국·찌개 상담 (soup_tip.py) — 문장 속 국·찌개 이름이 먼저, 없으면 지금 요리가 국·찌개일 때
+    from app.services.chat import soup_tip
+
+    soup = soup_tip.dish_in(t)
+    if not soup and soup_tip.soup_dish(anchor(state)):
+        soup = anchor(state)
+    if not soup and soup_tip.soup_dish((state.get("cook_note") or {}).get("dish")):
+        soup = state["cook_note"]["dish"]          # 앞 차례 국·찌개 상담을 이어 가는 말
+    if soup and (sd := soup_tip.detect(t, soup, state.get("cook_note"))):
+        return ("soup", sd)
     # 2026-12-11 사용자 화면: '해물파전을 했는데 처음부터 눅눅하고 가운데가 축축해' — 문장에 요리가 있는데 새 대화라
     #   기억된 요리가 없다고 "어떤 요리를 만들고 계신가요?"로 되물었다. 문장 속 요리가 먼저다.
     named = dish_ctx.find(t) or cooking_tip._dish_of(t)
@@ -176,6 +186,19 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
     if cond:
         words = {"keep_flour": "지금 가루 그대로", "flour_only": "부침가루만", "low_oil": "기름 적게"}
         lines.append("- 조리 조건: " + " · ".join(words[k] for k in cond if k in words))
+    note = state.get("cook_note") or {}
+    if note.get("dish") and (not ctx or note["dish"] == ctx["dish"]):
+        sw = {"salty": "짬", "bland": "싱거움", "flat": "맛이 밋밋함", "fishy": "비린내", "cloudy": "국물이 탁함",
+              "mushy_radish": "무가 물러짐", "tough_squid": "오징어가 질김"}
+        tw = {"salt": "간을 이미 함", "water": "물을 이미 넣음", "boil_more": "더 끓여 봄"}
+        cw = {"keep_thick": "농도 유지", "no_more_salt": "소금 더 넣지 않기"}
+        parts = [" · ".join(sw[x] for x in note.get("sym") or [] if x in sw)] if note.get("sym") else []
+        if note.get("tried"):
+            parts.append("해 본 것: " + " · ".join(tw[x] for x in note["tried"] if x in tw))
+        if note.get("cond"):
+            parts.append("조건: " + " · ".join(cw[x] for x in note["cond"] if x in cw))
+        if any(parts):
+            lines.append(f"- {note['dish']} 조리 상담: " + " / ".join(p for p in parts if p))
     seen = (state.get("seen") or [{}])[-1] or {}
     if seen.get("query"):
         lines.append(

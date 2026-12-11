@@ -166,7 +166,7 @@ def _shortlist(blocks: list[dict], keep: int) -> list[dict]:
 CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "servings", "dish_purchase", "menu_plan",
                 "consult", "discover",
                 # 2026-12-10 사용자 PDF: 새 대화 첫 질문에 지난 시험의 '쪽파·식용유 있음·새우 뺌'이 보였다 — 요리 기억도 닫는다
-                "dish_ctx", "cook_tip", "pair_ctx")
+                "dish_ctx", "cook_tip", "pair_ctx", "cook_note")
 
 
 def close_context(state: dict) -> dict:
@@ -255,8 +255,31 @@ class ChatService:
 
         metrics, metrics_token = turn_metrics.start()
         started = time.monotonic()
+        # 2026-12-11 사용자: '오렌지 셀러드 안주용'(못 찾음) ↔ '안주용 오렌지 셀러드'(답함) — 말 순서·오타를 한 모양으로
+        from app.services.chat import query_norm
+
+        occ = None
+        if message and not answers:
+            from app.services.recipe_chat import dish_ideas as _ideas
+
+            if _ideas.detect_occasion(message):
+                message = query_norm.normalize(message)       # 쓰임별 조합 제안이 받는다 — 쓰임 말을 떼지 않는다
+            else:
+                message, occ, occ_dish = query_norm.split_occasion(message)
         try:
             response = self._handle_turn(session_id, message, answers, chip, owner, fresh)
+            if occ and str(response.get("stage") or "").startswith("shopping"):
+                core = query_norm._TAIL.sub("", message).strip()
+                use = occ[:-1] if occ.endswith("로") else occ
+                note = B.notice(f"**{use}**{query_norm.ro(use)} 찾으셨어요 — '{use}'은 상품 이름에 잘 붙지 않아 "
+                                f"**{core}**{query_norm.ro(core)} 찾았어요."
+                                + (" 직접 만들려면 아래 버튼을 눌러 주세요." if occ_dish else ""))
+                blocks = list(response.get("blocks") or [])
+                at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
+                blocks = blocks[:at] + [note] + blocks[at:]
+                if occ_dish:
+                    blocks.append(B.chips([f"{occ} {core} 만드는 법"]))
+                response = dict(response, blocks=blocks)
             response = self._domain_after_zero(response, message, answers, owner)   # 2026-11-23 창 4 ②
         finally:
             _dataset.PII_SEEN.reset(pii_token)
@@ -349,6 +372,14 @@ class ChatService:
             # 추천을 보여 주기 전의 '고마워' — 쿠팡에서 '고마워'를 찾지 않는다
             return self._response(sid, "closing", [B.text("천만에요. 다른 식품도 편하게 물어보세요.")])
         pending = state.get("pending") or {}
+        # 2026-12-11 국·찌개 상담을 이어 가는 말('소금은 이미 넣었어. 짠맛은 나는데…'·'물 넣으면 묽어질 것 같아')은
+        #   산지 안내·상품 검색보다 먼저 — 앞 차례가 국·찌개 상담일 때만
+        if text and not answers and (state.get("cook_note") or {}).get("dish") \
+                and ((state.get("turns") or [{}])[-1] or {}).get("stage") == "cooking_tip":
+            from app.services.chat import kitchen_gate as _kg
+
+            if (g := _kg.judge(text, state)) is not None and g[0] == "soup":
+                return self._kitchen_turn(sid, text, g, state, revision, persist)
         # 2026-12-10 사용자 PDF('처음 부터 눅눅해요' → '처음 부사 눅눅해요' 검색) · GPT 검토: AI 가 한 질문의 답을 먼저 읽는다.
         #   번호·오타 고치기·상품 검색보다 앞. 분명한 새 요청이면 질문을 닫고 넘기고, 모호하면 검색하지 않고 되묻는다.
         if text and not answers and pending.get("kind") == "cook_q":
@@ -428,9 +459,9 @@ class ChatService:
             from app.services.recipe_chat import dish_ideas
 
             last_stage = ((state.get("turns") or [{}])[-1] or {}).get("stage")
-            if (ex := dish_ideas.detect(text)):
+            if (ex := dish_ideas.detect(text) or dish_ideas.detect_occasion(text)):
                 form, src = dish_ideas.form_from(state, ex["anchor"], text)
-                menu = dish_ideas.build(ex["anchor"], ex["kind"], form, src)
+                menu = dish_ideas.build(ex["anchor"], ex["kind"], form, src, occasion=ex.get("occasion"))
                 state = _log_turn(dict(state, pending=None, shown_menu=menu), text, "dish_ideas")
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "dish_ideas", [B.text(dish_ideas.render(menu)), B.chips(dish_ideas.chips(menu))])
@@ -1570,6 +1601,13 @@ class ChatService:
             return self._response(sid, "summary", blocks)
         if kind == "shortage":
             return self._shortage_turn(sid, text, state, revision, persist)
+        if kind == "soup":
+            from app.services.chat import soup_tip
+
+            blocks, note = soup_tip.answer(val, state.get("cook_note"))
+            state = _log_turn(dict(state, pending=None, cook_note=note), text, "cooking_tip")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "cooking_tip", blocks)
         if kind == "switch":
             new_dish, old_dish = val
             state, _parked = dish_ctx.start(state, new_dish, len(state.get("turns") or []) + 1)

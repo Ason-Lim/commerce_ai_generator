@@ -855,11 +855,15 @@ class Discovery:
             if any(n in t for n in names):
                 return "same"
             if any(n in t for n in sims) or (parts and parts[0] in t and parts[1] in t):
-                return "similar"
+                # 2026-12-11 GPT 검토: '오렌지 샐러드 드레싱' 글은 샐러드 본체가 아니라 드레싱 참고 자료
+                return "dressing" if parts and re.search(r"드레싱|소스", title) and not re.search(r"드레싱|소스", name["dish"]) else "similar"
             if ingredient and ingredient in t and RECIPE_ISH_RE.search(title):
+                # 같은 재료라도 요리 종류가 다르면(오렌지 마멀레이드 ↔ 오렌지 샐러드) 이 요리의 다른 레시피가 아니다
+                if parts and parts[1] not in t:
+                    return None
                 return "related"
             return None
-        rank = {"same": 2, "similar": 1, "related": 0}
+        rank = {"same": 3, "similar": 2, "dressing": 1, "related": 0}
         # never link a look-alike as the same dish: the title must name this dish (or the full name) — a similar dish
         # is shown labelled '비슷한 레시피'
         queries = ([] if trend else [name["query"]]) + [w if re.search(r"활용|요리$|유행|꿀조합|레시피$", w) else f"{w} 레시피"

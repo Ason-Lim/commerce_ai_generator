@@ -345,7 +345,7 @@ def test_found_posts_are_compared_by_their_titles_only(make_ai):
     # 2026-11-12: 결과를 먼저 — AI 가 아는 요리는 묻지 않고 바로 추천 레시피, 찾은 글은 비교로 볼 수 있다
     assert any(b["type"] == "recipe_card" for b in res["blocks"])
     text = md(svc.handle(res["session_id"], message="두쫀쿠 레시피 후보 비교"))
-    assert text.startswith("**두쫀쿠 레시피 후보 비교** — 블로그 **제목·게시일만** 비교했어요. 본문(재료·분량·방법)은 이용 조건을 "
+    assert text.startswith("**두쫀쿠 레시피 제목·출처 비교** — 블로그 **제목·게시일만** 비교했어요. 본문(재료·분량·방법)은 이용 조건을 "
                            "확인하지 못해 가져오지 않았어요.")
     assert "- 1) **[두쫀쿠 레시피 자도르 배합 따라하기](https://blog.naver.com/b/222)** — 홈베이커 · 10/25 · 제목에 특징 표기 없음" in text
     assert "제목 속 특징:" in text or "제목에 특징 표기 없음" in text
