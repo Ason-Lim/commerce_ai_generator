@@ -156,6 +156,7 @@ export function clearLocalShelf(): void {
   write(KEYS.interests, null);
   write(KEYS.viewed, null);
   try { window.localStorage.removeItem("ai-food-chat-session"); } catch { /* 없음 */ }
+  try { window.sessionStorage.removeItem("ai-food-chat-messages"); } catch { /* 없음 — 2026-12-10 새로고침 복원용 대화 화면 */ }
 }
 
 const MEAT = ["소고기", "쇠고기", "한우", "돼지", "삼겹", "목살", "닭", "오리", "양고기", "육포", "햄", "소시지", "베이컨", "차돌", "갈비", "등심", "안심"];

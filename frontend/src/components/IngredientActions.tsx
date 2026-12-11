@@ -1,4 +1,4 @@
-import type { IngredientActionsBlock } from "../types/blocks";
+import type { IngredientActionsBlock, IngredientRow } from "../types/blocks";
 import { useChatActions } from "./ChatActions";
 import { cx } from "../lib/format";
 
@@ -7,35 +7,62 @@ import { cx } from "../lib/format";
  * 짧은 제목 + 재료별 행동([상품 보기]·[있어요]·[빼기]) + 접힌 현황 + 접힌 이색 대안으로.
  * 버튼은 그 말을 대화로 보낼 뿐 — 서버가 손님이 말한 것만 '있음·뺌'으로 기록한다.
  */
+const STATE_STYLE: Record<string, string> = {
+  open: "bg-chip text-ink2", have: "bg-emerald-50 text-emerald-800", exclude: "bg-chip text-ink3 line-through",
+  none: "bg-amber-50 text-amber-800",
+};
+
+/** 재료 한 줄 — 기본 행동은 1~2개, 나머지(빼기)는 '⋯' 안에 (2026-12-10 GPT 검토: 버튼이 많다) */
+function Row({ r }: { r: IngredientRow }) {
+  const { send, busy } = useChatActions();
+  const main = r.actions.filter((a) => !a.more);
+  const more = r.actions.filter((a) => a.more);
+  const btn = (a: IngredientRow["actions"][number]) => (
+    <button key={a.label} type="button" disabled={busy} onClick={() => send({ message: a.send }, a.send)}
+      className={cx("rounded-full border px-3 py-1 text-[13px] transition disabled:opacity-40",
+        a.primary ? "border-ink3 font-semibold text-ink hover:bg-chip" : "border-line text-ink2 hover:border-ink3 hover:text-ink")}>
+      {a.label}
+    </button>
+  );
+  return (
+    <li className="flex flex-wrap items-center gap-x-2 gap-y-1.5 py-2">
+      <span className={cx("min-w-[4.5rem] text-[15px] font-semibold", (r.state === "have" || r.state === "exclude") && "text-ink3")}>{r.name}</span>
+      <span className={cx("tag", STATE_STYLE[r.state] ?? STATE_STYLE.open)}>{r.label}</span>
+      <span className="ml-auto flex flex-wrap items-center gap-1.5">
+        {main.map(btn)}
+        {more.length > 0 && (
+          <details className="relative">
+            <summary className="cursor-pointer list-none rounded-full border border-line px-2.5 py-1 text-[13px] text-ink3 hover:text-ink" aria-label={`${r.name} 다른 행동`}>⋯</summary>
+            <div className="absolute right-0 z-10 mt-1 flex gap-1.5 rounded-xl border border-line bg-white p-1.5 shadow-sm">{more.map(btn)}</div>
+          </details>
+        )}
+      </span>
+    </li>
+  );
+}
+
 export function IngredientActions({ block }: { block: IngredientActionsBlock }) {
   const d = block.data;
   const { send, busy } = useChatActions();
-  const STATE_STYLE: Record<string, string> = {
-    open: "bg-chip text-ink2", have: "bg-emerald-50 text-emerald-800", exclude: "bg-chip text-ink3 line-through",
-  };
   return (
     <section className="my-3 rounded-2xl border border-line bg-white px-4 py-3" aria-label={d.title}>
       {d.changed && <p className="mb-2 text-[14px] font-semibold text-ink">{d.changed}</p>}
       <h3 className="text-[15px] font-bold">{d.title}</h3>
       {d.lead && <p className="mt-0.5 text-[13px] text-ink2">{d.lead}</p>}
       {d.rows.length > 0 ? (
-        <ul className="mt-2 divide-y divide-line">
-          {d.rows.map((r) => (
-            <li key={r.name} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 py-2">
-              <span className={cx("min-w-[4.5rem] text-[15px] font-semibold", r.state !== "open" && "text-ink3")}>{r.name}</span>
-              <span className={cx("tag", STATE_STYLE[r.state] ?? STATE_STYLE.open)}>{r.label}{r.optional ? " · 선택" : ""}</span>
-              <span className="ml-auto flex flex-wrap gap-1.5">
-                {r.actions.map((a) => (
-                  <button key={a.label} type="button" disabled={busy} onClick={() => send({ message: a.send }, a.send)}
-                    className={cx("rounded-full border px-3 py-1 text-[13px] transition disabled:opacity-40",
-                      a.label === "상품 보기" ? "border-ink3 text-ink hover:bg-chip" : "border-line text-ink2 hover:border-ink3 hover:text-ink")}>
-                    {a.label}
-                  </button>
-                ))}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="mt-2 divide-y divide-line">
+            {d.rows.filter((r) => !r.optional).map((r) => <Row key={r.name} r={r} />)}
+          </ul>
+          {d.rows.some((r) => r.optional) && (
+            <details className="mt-1 text-[13px]">
+              <summary className="cursor-pointer py-1 text-ink2">선택 재료: {d.rows.filter((r) => r.optional).map((r) => r.name).join(" · ")} ▾</summary>
+              <ul className="divide-y divide-line">
+                {d.rows.filter((r) => r.optional).map((r) => <Row key={r.name} r={r} />)}
+              </ul>
+            </details>
+          )}
+        </>
       ) : (
         <p className="mt-2 text-[13px] text-ink2">확인할 재료가 남아 있지 않아요.</p>
       )}

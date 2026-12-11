@@ -412,8 +412,8 @@ export type Block =
   | PrepCardBlock | PrepPickBlock | IngredientActionsBlock;
 
 /** 2026-12-10 요리에 곁들일 재료 — 재료별 행동 (버튼은 그 말을 대화로 보냄 · 상태는 손님이 말한 것만) */
-export interface IngredientRow { name: string; state: "open" | "have" | "exclude"; label: string; optional?: boolean;
-  actions: { label: string; send: string }[] }
+export interface IngredientRow { name: string; state: "open" | "have" | "exclude" | "none"; label: string; optional?: boolean;
+  actions: { label: string; send: string; primary?: boolean; more?: boolean }[] }
 export interface IngredientActionsBlock { type: "ingredient_actions"; data: { dish: string; title: string; lead?: string | null;
   changed?: string | null; rows: IngredientRow[]; summary?: string | null; status: { label: string; items: string[] }[];
   alts?: { title: string; items: string[]; note: string } | null; parked?: string | null; tip?: string | null } }

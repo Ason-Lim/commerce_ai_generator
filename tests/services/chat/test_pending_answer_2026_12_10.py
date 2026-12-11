@@ -192,3 +192,45 @@ def test_card_buttons_round_trip(make_service, shopping):
     assert c2["summary"] == "있음 1 · 뺌 1" and "새우" not in [r["name"] for r in c2["rows"]]
     state, _, _ = svc._load(sid)
     assert D.said(state["dish_ctx"], "have") == ["계란"]
+
+
+def test_gpt_next_test_unhave_and_reinclude(make_service, shopping):
+    """17:20 GPT 다음 시험: '쪽파 사실 없어' → '새우도 다시 넣을래' (검색 없음 · 고친 차례도 기록)."""
+    from app.services.chat import dish_ctx as D
+
+    assert D.unhave_items("쪽파 사실 없어") == ["쪽파"] and D.reinclude_items("새우도 다시 넣을래") == ["새우"]
+    svc = make_service()
+    shopping.items = [
+        {
+            "product_name": "백설 부침가루, 1kg",
+            "price": 5000,
+            "product_url": "https://s.example.com/1",
+            "platform_name": "coupang",
+        }
+    ]
+    sid = svc.handle(None, message="집에서 해물파전 만들려고 해. 부침가루 추천해 줘.")["session_id"]
+    svc.handle(sid, message="쪽파랑 식용유는 집에 있어.")
+    shopping.items = [
+        {
+            "product_name": "곰곰 손질 통오징어 (냉동) 500g",
+            "price": 9000,
+            "product_url": "https://s.example.com/2",
+            "platform_name": "coupang",
+        }
+    ]
+    svc.handle(sid, message="새우는 빼고 오징어만 넣을래.")
+    n = len(shopping.calls)
+    r = svc.handle(sid, message="쪽파 사실 없어")
+    card = next(b["data"] for b in r["blocks"] if b["type"] == "ingredient_actions")
+    assert r["stage"] == "dish_fix" and {x["name"]: x["state"] for x in card["rows"]}["쪽파"] == "none"
+    assert "쪽파는 없음으로 고쳤어요" in card["changed"]
+    r = svc.handle(sid, message="새우도 다시 넣을래")
+    card = next(b["data"] for b in r["blocks"] if b["type"] == "ingredient_actions")
+    st = {g["label"]: g["items"] for g in card["status"]}
+    assert "뺌" not in st and st.get("해물은") == ["오징어·새우만"] and len(shopping.calls) == n
+    full = D.card(svc._load(sid)[0]["dish_ctx"])
+    rows = {x["name"]: x for x in full["rows"]}
+    assert full["title"] == "해물파전 준비 재료" and rows["식용유"]["label"] == "있음 · 양 미확인"
+    assert [a["label"] for a in rows["오징어"]["actions"]] == ["상품 보기", "있어요", "빼기"] and rows["오징어"][
+        "actions"
+    ][2]["more"]

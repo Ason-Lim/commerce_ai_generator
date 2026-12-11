@@ -63,6 +63,10 @@ def detect(text: str, shown_food: str | None) -> dict | None:
     if not shown_food or _RECIPE.search(t):
         return None
     flat, food = re.sub(r"\s+", "", t), re.sub(r"\s+", "", shown_food)
+    # 2026-12-10: 앞 검색이 '냉동블루베리'면 '블루베리'라고 말해도 같은 식품 (형태 꾸밈말을 뗀 이름으로도 맞춘다)
+    core = re.sub(r"^(?:냉동|생물|생|국산|수입|유기농|무농약)", "", food) or food
+    if core != food and core in flat:
+        flat = flat.replace(core, food, 1)
     # 2026-12-08 예시 점검: '샐러드에 몇 번만 쓸 거야.' — 식품 이름 없이 용도만 말한 짧은 이어지는 말도 (새로 찾는 말이 없을 때)
     bare = len(t) <= 25 and not re.search(r"추천|찾아|보여|골라", t)
     if food not in flat and not _REF.search(t) and not bare:
@@ -71,8 +75,27 @@ def detect(text: str, shown_food: str | None) -> dict | None:
         # '단감 주스 추천'(완제품 상품)과 '주스용 단감'(용도)을 가른다 — 용도 말 뒤에 쓰임을 말하는 말이 올 때만
         if re.search(f"(?:{p['rx']}){_USE_TAIL}", t):
             few = bool(re.search(r"몇\s*번(?:만)?|한두\s*번|조금(?:만)?|소량|적게|한\s*번만", t))
-            return {"purpose": name, "few": few, **{k: v for k, v in p.items() if k != "rx"}}
+            got = {"purpose": name, "few": few, **{k: v for k, v in p.items() if k != "rx"}}
+            return dict(got, tips=tips_for(name, shown_food, got["tips"]))
     return None
+
+
+# 2026-12-10 GPT 검토(냉동블루베리 샐러드): 다른 과일용 문구('생으로 썰어'·'중간 크기')를 작은 과일·냉동에 쓰지 않는다
+_SMALL_FRUIT = re.compile(r"블루베리|라즈베리|크랜베리|아로니아|체리|오디|포도|방울토마토|베리")
+
+
+def tips_for(purpose: str, food: str | None, default: list[str]) -> list[str]:
+    f = food or ""
+    if purpose != "샐러드" or not (_SMALL_FRUIT.search(f) or "냉동" in f):
+        return default
+    out = []
+    if "냉동" in f:
+        out += ["냉동 제품은 포장의 섭취·해동·가열 안내를 먼저 확인해 주세요",
+                "해동하면 물이 나와 샐러드에는 먹기 직전에 넣는 편이 좋아요"]
+    if _SMALL_FRUIT.search(f):
+        out += ["작은 과일이라 썰지 않고 통째로 넣는 경우가 많아요 — 알이 고르고 무르지 않은 것이 좋아요"]
+    out += ["한두 번 만들 양이면 큰 봉지보다 소포장이 남기지 않고 쓰기 좋아요"]
+    return out
 
 
 def review(cards: list[dict], got: dict) -> dict:

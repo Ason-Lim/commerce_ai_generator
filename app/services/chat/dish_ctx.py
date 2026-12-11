@@ -91,6 +91,26 @@ def exclude_items(text: str | None) -> list[str] | None:
     return names or None
 
 
+# 2026-12-10 GPT 검토 다음 시험: '쪽파 사실 없어'(있음 고치기) · '새우도 다시 넣을래'(뺌 되돌리기)
+_UNHAVE = re.compile(
+    r"^(?P<items>[가-힣A-Za-z ,·]{1,20}?)\s*(?:은|는|도|이|가)?\s*(?:사실|실은|알고\s*보니|확인해\s*보니)?\s*"
+    r"(?:없어|없네|없어요|없더라|다\s*떨어\S*|떨어졌\S*)\s*[.!~]*$"
+)
+_REINCLUDE = re.compile(
+    r"^(?P<items>[가-힣A-Za-z ,·]{1,20}?)\s*(?:은|는|도)?\s*다시\s*(?:넣을\S*|넣어\S*|포함\S*|쓸\S*|넣고\s*싶\S*)\s*[.!~]*$"
+)
+
+
+def unhave_items(text: str | None) -> list[str] | None:
+    m = _UNHAVE.search((text or "").strip())
+    return (_names(m["items"]) or None) if m else None
+
+
+def reinclude_items(text: str | None) -> list[str] | None:
+    m = _REINCLUDE.search((text or "").strip())
+    return (_names(m["items"]) or None) if m else None
+
+
 def exclude_only(text: str | None) -> dict | None:
     m = _EXCL_ONLY.search((text or "").strip())
     if not m:
@@ -163,8 +183,22 @@ def add(ctx: dict, key: str, names: list[str], turn: int | None = None) -> dict:
     out = dict(ctx, **{key: vals}, src=src)
     if key == "have":
         out["exclude"] = [x for x in out.get("exclude") or [] if x not in names]
-    if key == "exclude":
+        out["none"] = [x for x in out.get("none") or [] if x not in names]
+    if key in ("exclude", "none"):
         out["have"] = [x for x in out.get("have") or [] if x not in names]
+    return out
+
+
+def remove(ctx: dict, key: str, names: list[str], turn: int | None = None) -> dict:
+    """있음·뺌을 되돌린다 — 되돌린 차례도 남긴다. '없음'(none)은 확인된 미보유로 따로."""
+    vals = [x for x in ctx.get(key) or [] if not any(n in x or x in n for n in names)]
+    src = dict(ctx.get("src") or {})
+    for n in names:
+        src.pop(f"{key}:{n}", None)
+        src[f"undo_{key}:{n}"] = turn
+    out = dict(ctx, **{key: vals}, src=src)
+    if key == "exclude" and out.get("only"):
+        out["only"] = list(dict.fromkeys(list(out["only"]) + names))  # '새우도 다시' — 해물은 오징어·새우
     return out
 
 
@@ -176,7 +210,7 @@ def said(ctx: dict, key: str) -> list[str]:
 
 def plan_view(ctx: dict) -> dict:
     """재료별 상태 — have(있음, 추천 보류) · exclude(뺌) · open(보유 확인 전)."""
-    have, ex = said(ctx, "have"), said(ctx, "exclude")
+    have, ex, none = said(ctx, "have"), said(ctx, "exclude"), said(ctx, "none")
     rows = []
     for ing in ingredients(ctx["dish"]):
         st = (
@@ -184,6 +218,8 @@ def plan_view(ctx: dict) -> dict:
             if any(h in ing or ing in h for h in have)
             else "exclude"
             if any(e in ing or ing in e for e in ex)
+            else "none"
+            if any(x in ing or ing in x for x in none)
             else "open"
         )
         rows.append((ing, st))
@@ -191,6 +227,7 @@ def plan_view(ctx: dict) -> dict:
     listed = {r[0] for r in rows}
     rows += [(h, "have") for h in have if not any(h in x or x in h for x in listed)]
     rows += [(e, "exclude") for e in ex if not any(e in x or x in e for x in listed)]
+    rows += [(x, "none") for x in none if not any(x in y or y in x for y in listed)]
     return {"rows": rows}
 
 
@@ -258,38 +295,47 @@ def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: s
     rows = plan_view(ctx)["rows"]
     out_rows = []
     for name, st in rows:
-        if mode == "compact" and st != "open":
+        if mode == "compact" and st not in ("open", "none"):
             continue
-        acts = []
+        pt = "은" if "가" <= name[-1] <= "힣" and (ord(name[-1]) - 0xAC00) % 28 else "는"
         if st == "open":
-            pt = "은" if "가" <= name[-1] <= "힣" and (ord(name[-1]) - 0xAC00) % 28 else "는"
+            # 2026-12-10 GPT 검토: 버튼이 많다 — 기본은 [상품 보기]·[있어요], [빼기]는 더보기 안에
             acts = [
-                {"label": "상품 보기", "send": f"{name} 추천해 줘"},
+                {"label": "상품 보기", "send": f"{name} 추천해 줘", "primary": True},
                 {"label": "있어요", "send": f"{name}{pt} 집에 있어"},
-                {"label": "빼기", "send": f"{name}{pt} 빼 줘"},
+                {"label": "빼기", "send": f"{name}{pt} 빼 줘", "more": True},
             ]
+        elif st == "have":
+            acts = [{"label": "수정", "send": f"{name}{pt} 사실 없어"}]
+        elif st == "none":
+            acts = [{"label": "상품 보기", "send": f"{name} 추천해 줘", "primary": True}]
+        else:
+            acts = [{"label": "다시 포함", "send": f"{name}도 다시 넣을래"}]
         out_rows.append(
             {
                 "name": name,
                 "state": st,
                 "optional": name in ROLE_OPTIONAL,
-                "label": {"open": "확인 전", "have": "있음", "exclude": "뺌"}[st],
+                "label": {"open": "확인 전", "have": "있음 · 양 미확인", "exclude": "뺌", "none": "없음 · 살 재료"}[st],
                 "actions": acts,
             }
         )
     have = [n for n, s_ in rows if s_ == "have"]
     ex = [n for n, s_ in rows if s_ == "exclude"]
+    nn = [n for n, s_ in rows if s_ == "none"]
     status = []
     if have:
         status.append({"label": "있음", "items": have})
     if ex:
         status.append({"label": "뺌", "items": ex})
+    if nn:
+        status.append({"label": "없음", "items": nn})
     if ctx.get("only"):
         status.append({"label": "해물은", "items": [f"{'·'.join(ctx['only'])}만"]})
     alts = alt_dishes(dish)
     return {
         "dish": dish,
-        "title": f"{dish}에 곁들일 재료" if mode == "full" else "확인할 재료",
+        "title": f"{dish} 준비 재료" if mode == "full" else "확인할 재료",
         "lead": (
             "필요한 재료를 골라 보세요. 집에 있는 재료는 [있어요]로 알려 주시면 돼요." if mode == "full" else None
         ),

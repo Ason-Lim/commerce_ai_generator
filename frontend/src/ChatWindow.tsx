@@ -105,13 +105,38 @@ const newId = (): string =>
         : `m${Date.now().toString(36)}-${(idSeq += 1)}-${Math.random().toString(36).slice(2, 8)}`;
 
 // 대화 세션 id 를 이 브라우저에 기억해 새로고침·재접속해도 서버에 저장된 레시피 기록(남은 양·부족 답변)을 이어 쓴다.
-// 화면의 지난 메시지는 다시 그리지 않는다(첫 화면 그대로). '새 대화'를 누르면 지운다. 저장소가 막힌 브라우저에서는 그냥 새 세션.
+// 화면의 지난 메시지는 이 탭 동안만 sessionStorage 로 되살린다(아래 MSG_KEY). '새 대화'를 누르면 지운다. 저장소가 막힌 브라우저에서는 그냥 새 세션.
 const SESSION_KEY = 'ai-food-chat-session';
 // 2026-11-21: 보내기 전에 보이는 안내 (서버 app/services/privacy/pii.INPUT_HINT 와 같은 뜻)
 const PII_HINT = '이름·전화번호 등 개인정보는 적지 마세요';
 const loadSession = (): string | null => { try { return window.localStorage.getItem(SESSION_KEY); } catch { return null; } };
 const saveSession = (sid: string | null) => {
     try { if (sid) window.localStorage.setItem(SESSION_KEY, sid); else window.localStorage.removeItem(SESSION_KEY); } catch { /* 기억 못 해도 동작에는 지장 없음 */ }
+};
+
+// 2026-12-10 사용자: 새로고침하면 대화 화면이 사라졌다(첫 화면으로) — 이 탭에서 본 답을 sessionStorage 에 두고 되살린다.
+// 탭을 닫으면 지워지고(sessionStorage), 같은 대화 번호일 때만 되살린다. 각 답은 받은 그대로(나중 상태로 다시 그리지 않음).
+// 상세 이미지 글자 읽기(detail_read) 답은 저장하지 않는다(읽은 값 저장 안 함 결정). 최근 60개까지.
+const MSG_KEY = 'ai-food-chat-messages';
+const NETWORK_MESSAGE = '서버에 연결하지 못했어요. 인터넷 연결이 잠시 끊겼거나 서버가 다시 켜지는 중일 수 있어요.';
+const NO_KEEP_STAGES = new Set(['detail_read']);
+const loadMessages = (sid: string | null): Message[] => {
+    if (!sid) return [];
+    try {
+        const raw = window.sessionStorage.getItem(MSG_KEY);
+        const got = raw ? JSON.parse(raw) as { sid?: string; messages?: Message[] } : null;
+        return got && got.sid === sid && Array.isArray(got.messages) ? got.messages : [];
+    } catch { return []; }
+};
+const saveMessages = (sid: string | null, messages: Message[]) => {
+    try {
+        if (!sid || messages.length === 0) { window.sessionStorage.removeItem(MSG_KEY); return; }
+        let keep = messages.filter(m => !(m.role === 'assistant' && m.stage && NO_KEEP_STAGES.has(m.stage))).slice(-60);
+        for (;;) {
+            try { window.sessionStorage.setItem(MSG_KEY, JSON.stringify({ sid, messages: keep })); return; }
+            catch { if (keep.length <= 2) return; keep = keep.slice(Math.ceil(keep.length / 2)); }   // 저장 공간이 모자라면 오래된 것부터
+        }
+    } catch { /* 저장소 막힘 — 새로고침하면 첫 화면 (예전과 같음) */ }
 };
 
 /** 모바일 폭(sm 미만) — 아래 탭 바가 보이는 폭과 같다 */
@@ -131,13 +156,24 @@ function useIsMobile(): boolean {
 export default function ChatWindow() {
     const { examples, date: examplesDate } = useLiveExamples();
     const mobile = useIsMobile();
-    const [messages, setMessages] = useState<Message[]>([]);
+    const [messages, setMessages] = useState<Message[]>(() => loadMessages(loadSession()));
     // 2026-11-04: 네이버 쇼핑커넥트 상품이 실제로 보였을 때만 하단 고지에 네이버 수수료 문구를 붙인다
     const hasConnect = useMemo(() => messages.some(m => (m.blocks ?? []).some(b =>
         b.type === 'product_list' && b.data.items.some(it => it.affiliate_program === '네이버 쇼핑커넥트'))), [messages]);
     const [input, setInput] = useState('');
     const [sessionId, setSessionIdState] = useState<string | null>(loadSession);
     const setSessionId = (sid: string | null) => { setSessionIdState(sid); saveSession(sid); rememberSession(sid); };
+    useEffect(() => { saveMessages(sessionId, messages); }, [sessionId, messages]);
+    // 2026-12-11: 되살린 대화의 마지막이 답을 받지 못한 질문이면(보내는 중 끊김·새로고침) [다시 시도]를 보인다 — 저절로 보내지 않음
+    useEffect(() => {
+        const last = messages[messages.length - 1];
+        if (last && last.role === 'user' && last.text && !busy) {
+            setError('이 질문의 답을 받지 못했어요.');
+            setFailed({ payload: { message: last.text }, text: last.text });
+        }
+        // 처음 화면을 열 때 한 번만
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const [busy, setBusy] = useState(false);
     const [waitKind, setWaitKind] = useState<BusyKind>('shopping');
     // 2026-11-16: 부족한 재료 장보기 칸 — 재료별 상품 (새 메시지를 쌓지 않는다)
@@ -302,7 +338,10 @@ export default function ChatWindow() {
             setMessages(prev => [...prev, { id: newId(), role: 'assistant', blocks: response.blocks, stage: response.stage }]);
         } catch (e) {
             if (current.signal.reason !== 'cancelled') {
-                setError(current.signal.aborted ? TIMEOUT_MESSAGE[kind] : e instanceof Error ? e.message : '응답 오류');
+                // 2026-12-11 사용자: 'Failed to fetch'(영문 브라우저 오류)가 그대로 보였다 — 서버에 닿지 못한 경우는 우리 말로
+                setError(current.signal.aborted ? TIMEOUT_MESSAGE[kind]
+                    : e instanceof TypeError ? NETWORK_MESSAGE
+                    : e instanceof Error ? e.message : '응답 오류');
                 setFailed({ payload: req, text: shown });
             }
         } finally {

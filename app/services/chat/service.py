@@ -166,7 +166,7 @@ def _shortlist(blocks: list[dict], keep: int) -> list[dict]:
 CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "servings", "dish_purchase", "menu_plan",
                 "consult", "discover",
                 # 2026-12-10 사용자 PDF: 새 대화 첫 질문에 지난 시험의 '쪽파·식용유 있음·새우 뺌'이 보였다 — 요리 기억도 닫는다
-                "dish_ctx", "cook_tip")
+                "dish_ctx", "cook_tip", "pair_ctx")
 
 
 def close_context(state: dict) -> dict:
@@ -361,6 +361,23 @@ class ChatService:
             pending = {}
             if kind == "new":
                 text = re.sub(r"^\s*(?:됐고|됐어\s*그냥|그만\s*하고)\s*[,.]?\s*", "", text) or text
+        # 2026-12-10 사용자 PDF('샐러드에 넣어서 먹을때 블루베리와 어울리는 소스는?') · GPT 검토: '무엇에 대해'(블루베리)와
+        #   '무엇을 알고 싶은가'(소스)를 나눈다 — 조합 질문은 검색하지 않고 답하고, 이어지는 말('부드러운 걸로')은 그 답으로 읽는다
+        if text and not answers:
+            from app.services.chat import pairing
+
+            last_stage = ((state.get("turns") or [{}])[-1] or {}).get("stage")
+            pc = state.get("pair_ctx")
+            if pc and (pending.get("kind") == "pair_q" or last_stage == "pairing"):
+                kind, val = pairing.match(text, pc, pending if pending.get("kind") == "pair_q" else None)
+                if kind != "none":
+                    return self._pair_follow_turn(sid, text, kind, val, pc, state, revision, persist)
+            if pending.get("kind") == "pair_q":
+                state = dict(state, pending=None)
+                pending = {}
+            seen_q = ((state.get("seen") or [{}])[-1] or {}).get("query")
+            if (pf := pairing.detect(text, seen_q)) and not pf["buy"]:
+                return self._pair_turn(sid, text, pf, state, revision, persist)
         if text and not answers and pending.get("kind") == "budget" and is_budget_answer(text) \
                 and not _plan_relax_target(text, state):     # '아무거나 괜찮아'가 준비 목록의 조건을 푸는 말이면 예산이 아님
             return self._budget_turn(sid, text, state, revision, persist, pending)
@@ -614,6 +631,12 @@ class ChatService:
                 return self._dish_have_turn(sid, text, dctx, names, state, revision, persist)
             if dctx and (eo := dish_ctx.exclude_only(text)):
                 return self._dish_only_turn(sid, text, dctx, eo, state, revision, persist)
+            if dctx and (un := dish_ctx.unhave_items(text)) and any(
+                    any(n in i or i in n for i in dish_ctx.ingredients(dctx["dish"]) + (dctx.get("have") or [])) for n in un):
+                return self._dish_fix_turn(sid, text, dctx, "unhave", un, state, revision, persist)
+            if dctx and (back := dish_ctx.reinclude_items(text)) and any(
+                    any(n in x or x in n for x in dctx.get("exclude") or []) for n in back):
+                return self._dish_fix_turn(sid, text, dctx, "reinclude", back, state, revision, persist)
             if dctx and (ex_names := dish_ctx.exclude_items(text)) \
                     and any(any(n in i or i in n for i in dish_ctx.ingredients(dctx["dish"])) for n in ex_names):
                 return self._dish_exclude_turn(sid, text, dctx, ex_names, state, revision, persist)
@@ -1516,6 +1539,23 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "dish_have", blocks)
 
+    def _dish_fix_turn(self, sid, text, dctx, kind, names, state, revision, persist):
+        """'쪽파 사실 없어'(있음 → 없음, 살 재료) · '새우도 다시 넣을래'(뺌 되돌리기) — 고친 차례도 남긴다. 검색 없음."""
+        from app.services.chat import dish_ctx
+
+        t_no = len(state.get("turns") or []) + 1
+        who = "·".join(names) + _eun_neun(names[-1])
+        if kind == "unhave":
+            dctx = dish_ctx.add(dish_ctx.remove(dctx, "have", names, turn=t_no), "none", names, turn=t_no)
+            changed = f"{who} 없음으로 고쳤어요 — 살 재료로 보여 드려요."
+        else:
+            dctx = dish_ctx.remove(dctx, "exclude", names, turn=t_no)
+            changed = f"{who} 다시 넣기로 했어요" + (f" — 해물은 {'·'.join(dctx['only'])}." if dctx.get("only") else ".")
+        blocks = [B.ingredient_actions(dish_ctx.card(dctx, mode="compact", changed=changed))]
+        state = _log_turn(dict(state, dish_ctx=dctx, pending=None), text, "dish_fix")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "dish_fix", blocks)
+
     def _dish_exclude_turn(self, sid, text, dctx, names, state, revision, persist):
         """'새우는 빼 줘' — 이 요리에서 빼기 (재료 목록 [빼기] 버튼). 상품 검색 없음."""
         from app.services.chat import dish_ctx
@@ -1538,6 +1578,43 @@ class ChatService:
         lead = [B.text(f"바꿨어요({dctx['dish']} 기준) — 빼기: **{'·'.join(eo['exclude'])}** · 쓰기: **{'·'.join(eo['only'])}**만. "
                        f"{target} 상품은 {dctx['dish']}에 쓰는 **조리용**으로 찾았어요.")]
         return self._shopping_turn(sid, f"{target} 추천해 줘", state, revision, persist, {}, lead_blocks=lead, no_dish=True)
+
+    def _pair_turn(self, sid, text, found, state, revision, persist):
+        """어울리는 조합 질문 — 표에 있으면 일반 조합 제안 + 고르기 질문, 없으면 식품 상담(새 검색 없음)."""
+        from app.services.chat import pairing
+
+        e = pairing.entry(found)
+        if e is None:
+            food = found.get("topic") or _label(((state.get("seen") or [{}])[-1] or {}).get("query") or "")
+            if food:
+                return self._food_question_turn(sid, text, state, revision, persist,
+                                                subject={"food": food, "text": text, "asked": text})
+            blocks = [B.text(f"어떤 재료에 어울리는 {found['target']}를 찾으세요? 재료 이름을 알려 주세요.")]
+            state = _log_turn(dict(state, pending=None), text, "pairing")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "pairing", blocks)
+        seen_last = (state.get("seen") or [{}])[-1] or {}
+        blocks, ctx = pairing.answer(found, e, state.get("pair_ctx"))
+        ctx = dict(ctx, topic_budget=seen_last.get("budget"))      # 블루베리 예산 — 드레싱에 저절로 옮기지 않음(물을 때만)
+        state = _log_turn(dict(state, pair_ctx=ctx, pending=pairing.pending(ctx)), text, "pairing")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "pairing", blocks)
+
+    def _pair_follow_turn(self, sid, text, kind, val, ctx, state, revision, persist):
+        from app.services.chat import pairing
+
+        blocks, ctx, nxt, query = pairing.reply(kind, val, ctx)
+        state = dict(state, pair_ctx=ctx, pending=nxt)
+        if query:
+            budget = re.search(r"\d+\s*만\s*원|\d{4,}\s*원", text or "")
+            lead = [B.text(f"만드는 대신 **{query}** 완제품을 찾았어요."
+                           + ("" if budget else (f" 앞서 블루베리에 정한 예산({ctx['topic_budget']})은 드레싱에 옮기지 않았어요 — "
+                                                 "같은 예산이면 '드레싱 2만원 안으로'라고 말씀해 주세요." if ctx.get("topic_budget") else "")))]
+            return self._shopping_turn(sid, f"{query} {budget.group(0) + ' 이하' if budget else ''} 추천해 줘".replace("  ", " "),
+                                       state, revision, persist, {}, lead_blocks=lead, no_dish=True)
+        state = _log_turn(state, text, "pairing")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "pairing", blocks)
 
     def _cook_answer_turn(self, sid, text, pq, kind, val, state, revision, persist):
         """AI 가 물은 조리 질문의 답 — 상품 검색 없이 상담을 이어 간다. 기억에는 질문 번호와 고른 값만."""
@@ -2595,6 +2672,11 @@ class ChatService:
         if dessert_use(text) in FIRM_FIRST_USES and base.get("varieties"):   # 모찌엔 단단한 품종을 먼저 (글·상품 모두)
             base = dict(base, varieties=firm_first(query, base["varieties"]))
         got, verified = facts_mod.apply(query, base)
+        if "냉동" in (query or "") and isinstance(got, dict) and got.get("tips"):
+            # 2026-12-10 GPT 검토(냉동블루베리 '그대로 씻어 간식으로'): 냉동 제품에 생과용 일반 문구를 쓰지 않는다 —
+            #   씻기·생식 줄은 빼고, 포장의 섭취·해동·가열 안내를 먼저 보라는 줄을 맨 앞에
+            kept = [t for t in got["tips"] if not re.search(r"씻어|씻는|생으로|그대로\s*(?:먹|간식)", str(t))]
+            got = dict(got, tips=["냉동 제품은 포장에 적힌 섭취·해동·가열 안내를 먼저 확인해 주세요"] + kept)
         flags = {(f["kind"], f["i"]): f["note"] for f in (know["review"] or {}).get("flags") or []}
         know = dict(know, verified=len(verified), shown_flags=len([k for k in flags if k not in verified]))
 

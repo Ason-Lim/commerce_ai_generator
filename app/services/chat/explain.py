@@ -418,7 +418,8 @@ def per_unit_price(card: dict, unit: int | None) -> int | None:
 
 
 # 2026-12-07 GPT 검토: '가성비'·'최저가'는 배송비·손질 형태를 모르는데 전체 구매 가치를 평가하는 인상 — 근거 범위대로
-ROLE_LABEL = {"value": "단가 최저", "lowest": "상품가 최저", "fast": "빠른 배송", "ample": "넉넉한 양",
+# 2026-12-10 GPT 검토: 중량을 모르는 '상품가 최저'가 가성비 우위로 읽히지 않게 — '표시가 최저 · 중량 미확인'
+ROLE_LABEL = {"value": "단가 최저", "lowest": "표시가 최저 · 중량 미확인", "fast": "빠른 배송", "ample": "넉넉한 양",
               "gift": "선물용", "sweet": "당도 표기", "house": "가정용 양", "alt": "다른 선택",
               "exact": "찾으신 상품"}
 MAX_PICKS = 4
@@ -730,7 +731,10 @@ def _alt_text(c: dict, ref: dict | None, kg: bool = False) -> str:
         if note.get("kind") in ("bonus", "options", "yield"):     # 표기는 있는데 총량을 확정하지 못한 경우 — '표기 없음'이라 하지 않음
             return f"{head} · {note.get('label')} ({note.get('detail')}) — 양 기준 가격은 견주지 못했어요 (판매처에서 확인)"
         return f"{head} · 중량 미확인 — 상품명에 중량·용량 표기가 없어 양 기준 가격은 견주지 못했어요 (판매처에서 양 확인)"
-    return f"{head} · {label} 상품에 중량·용량 표기가 없어 양 기준 가격은 견주지 못했어요"
+    # 2026-12-10 GPT 검토: 내부 처리 설명('추가 검색 결과 · 최저가 상품에 중량이 없어') 대신 고객에게 필요한 사실만
+    amount = _weight_text(c["weight_g"]) if c.get("weight_g") else _vtext(c["volume_ml"])
+    who = "표시가가 가장 낮은 상품" if ref.get("role") == "lowest" else f"{label} 상품"
+    return f"{amount} 구성이 확인되는 후보예요 — {who}은 중량이 없어 같은 양 기준으로 비교하지 못했어요"
 
 
 # 2026-11-12 사용자 결정 — 가정 기준 양: 과일·채소·식료품은 가정에서 1~2kg 수준, 10kg 등은 식당·업소용.

@@ -22,6 +22,7 @@ data/*
 !data/livestock_trace.yaml
 !data/dish_ideas.yaml
 !data/together_relations.yaml
+!data/pairings.yaml
 
 # Python
 __pycache__/
