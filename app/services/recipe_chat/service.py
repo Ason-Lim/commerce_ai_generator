@@ -149,6 +149,34 @@ def md_label(title: str) -> str:
     return (title or "").replace("[", "(").replace("]", ")")
 
 
+_EXCL_GROUP = {"해산물": ["해산물", "새우", "오징어", "문어", "조개", "홍합", "관자", "가리비", "연어", "게살", "크래미", "꼬막", "참치"],
+               "고기": ["고기", "소고기", "돼지", "닭", "베이컨", "햄", "차돌"], "치즈": ["치즈", "리코타", "모차렐라", "부라타", "페타"],
+               "견과": ["견과", "호두", "아몬드", "땅콩", "피칸", "캐슈"]}
+_SRC = [("insta", r"인스타(?:그램)?"), ("video", r"유튜브|영상"), ("cafe", r"카페"), ("blog", r"블로그")]
+
+
+def _has_batchim(w: str) -> bool:
+    c = (w or " ")[-1]
+    return "가" <= c <= "힣" and (ord(c) - 0xAC00) % 28 != 0
+
+
+def external_refine(text: str | None) -> dict | None:
+    """보여 준 외부 레시피 목록을 다듬는 말 — {'source'} · {'exclude', 'label'}. 질문('치즈 빼도 괜찮아?')은 아님."""
+    t = (text or "").strip()
+    if not t or re.search(r"괜찮아|돼\??$|될까|되나|어때\??$", t):
+        return None
+    m = re.search(r"(?:(?:네이버|블로그|카페|유튜브)\s*말고\s*)?(인스타(?:그램)?|유튜브|영상|카페|블로그)\s*(?:것|거|글|영상)?\s*(?:만|으로|로)"
+                  r"(?:\s*(?:보여\s*줘|봐|찾아\s*줘|만\s*보여\s*줘))?\s*[.!~]*$", t)
+    if m:
+        return {"source": next(k for k, rx in _SRC if re.fullmatch(rx, m[1]))}
+    m = re.search(r"(?P<x>[가-힣]{1,6}?)\s*(?:은|는|이|가)?\s*(?:없는|빠진|안\s*들어간|안\s*들어가는|뺀)\s*(?:걸로|거로|것|거|레시피|글)"
+                  r"|(?P<y>[가-힣]{1,6}?)\s*(?:은|는)?\s*빼고\s*(?:찾아|보여)", t)
+    if m:
+        x = m["x"] or m["y"]
+        return {"exclude": _EXCL_GROUP.get(x, [x]), "label": x}
+    return None
+
+
 def ai_words(md: str) -> str:
     """An AI-suggested recipe has no source: '원문 2인분' → 'AI 제안 2인분', '(원문 200g)' → '(AI 제안 200g)'."""
     md = md.replace("(원문 아님)", "(레시피 밖 일반 제안)").replace("원문 그대로", "제안 그대로")
@@ -313,6 +341,12 @@ class RecipeChat:
                 return self._other_recipes(m.group(1).strip(), state)
             if pending.get("type") == "other_recipes" and YES_RE.match(text):
                 return self._other_recipes(pending["dish"], state)
+            # 2026-12-11 GPT 검토 4절: 보여 준 외부 레시피 목록에서 출처만 바꾸기('네이버 말고 유튜브로') · 빼기('해산물 없는 걸로')
+            if (state.get("discover") or {}).get("dish") and \
+                    (((state.get("turns") or [{}])[-1] or {}).get("stage") == "recipe_other"):
+                ref = external_refine(text)
+                if ref is not None:
+                    return self._other_recipes(state["discover"]["dish"], state, refine=ref)
             m = PUBLIC_VIEW_RE.match(text)
             if m:
                 return self._public_view(m.group(1).strip(), state, db, recipe_sid)
@@ -1114,7 +1148,7 @@ class RecipeChat:
         return None
 
     def _other_recipes(self, dish, state, *, trend: bool = False, lead: str | None = None, base: str | None = None,
-                       require: str | None = None):
+                       require: str | None = None, refine: dict | None = None):
         """블로그·카페·유튜브에서 찾은 레시피 글 — 제목·링크만 (본문은 가져오지 않는다). 인스타그램은 연결 전.
         trend: 요즘 화제가 된 글부터 · lead: 첫 줄을 바꿈 · base: 우리 추천 레시피로 가는 칩 (2026-11-16)."""
         state.update(mode="recipe", pending=None)
@@ -1137,6 +1171,28 @@ class RecipeChat:
             # 2026-11-16: '최강록 라면'에 '김호윤 셰프님 계란코팅진라면'이 섞였다 — 이름이 붙은 레시피는 제목에 그 이름이 있는 글만
             posts = [p for p in posts if re.sub(r"\s+", "", require) in re.sub(r"\s+", "", p["title"])]
         insta = "인스타그램은 아직 연결되지 않아 이번에는 보여 드리지 못했어요."
+        refine_note = ""
+        if refine:
+            # 새로 검색하지 않고 보여 준 목록 안에서만 — 요리·쓰임은 그대로
+            if refine.get("source") == "insta":
+                return RecipeTurn([B.text("인스타그램은 아직 연결되지 않아 인스타그램 레시피만 따로 보여 드릴 수 없어요. "
+                                          "다른 출처로 몰래 바꾸지 않았어요 — 블로그·카페·유튜브 중에서 고르시면 그 출처만 보여 드릴게요."),
+                                   B.chips(["유튜브로만 보여 줘", "블로그로만 보여 줘"])], state, "recipe_other")
+            if refine.get("source"):
+                kinds = {"blog": ("blog",), "cafe": ("cafearticle",), "video": ("video",)}[refine["source"]]
+                kept = [p for p in posts if (p.get("kind") or "blog") in kinds]
+                label = {"blog": "블로그", "cafe": "카페", "video": "유튜브"}[refine["source"]]
+                if not kept:
+                    return RecipeTurn([B.text(f"앞서 찾은 **{dish}** 후보에는 {label} 글이 없어요. 다른 출처로 대신하지 않았어요."),
+                                       B.chips([f"네, {dish} 다른 레시피도 보여 줘"])], state, "recipe_other")
+                posts, refine_note = kept, f"앞서 찾은 후보 중 **{label}**만 보여 드려요 (요리는 그대로)."
+            if refine.get("exclude"):
+                words = refine["exclude"]
+                out = [p for p in posts if any(w in re.sub(r"\s+", "", p["title"]) for w in words)]
+                posts = [dict(p, unverified=True) for p in posts if p not in out]
+                refine_note = (refine_note + " " if refine_note else "") + (
+                    f"제목에 **{refine['label']}**{'이' if _has_batchim(refine['label']) else '가'} 보이는 {len(out)}개는 뺐어요. "
+                    f"남은 글은 제목에 없을 뿐, 본문에 들어가는지는 **원문에서 확인**해 주세요.")
         if not posts and (state.get("discover") or {}).get("status") == "search_failed" or failed:
             return RecipeTurn([B.notice(f"블로그·카페·유튜브 검색이 지금 응답하지 않아 **{dish}** 레시피 글을 가져오지 못했어요. "
                                         "잠시 뒤 다시 눌러 주세요.", "warn"),
@@ -1149,15 +1205,19 @@ class RecipeChat:
         options = [{"label": p["title"] if len(p["title"]) <= 40 else p["title"][:39] + "…", "value": f"link:{n}",
                     "desc": (f"{KIND_LABEL.get(p.get('kind') or 'blog', '블로그')} · {p.get('source') or ''}".rstrip(" ·")
                              + ({"related": " · 관련 레시피", "similar": " · 다른 조합", "dressing": " · 드레싱 참고"}.get(
-                                 p.get("match") or ("similar" if p.get("similar") else ""), ""))),
+                                 p.get("match") or ("similar" if p.get("similar") else ""), ""))
+                             + (" · 본문 미확인" if p.get("unverified") else "")),
                     "meta": p.get("date"), "href": p["link"], "image": p.get("thumb"), "source_kind": p.get("kind")}
                    for n, p in enumerate(posts[:8])]
         similar = any(p.get("similar") for p in posts[:8])
         kinds = [KIND_LABEL[k] for k in ("blog", "cafearticle", "video") if k in {p.get("kind") or "blog" for p in posts}]
         when = (state.get("discover") or {}).get("searched_at")
         # 2026-12-11 GPT 검토: 근거 수준을 밝힌다 — 제목·검색 정보로 고른 후보이고, 분량은 각 원문에서. AI 제안과는 별개.
+        if refine and not posts:
+            return RecipeTurn([B.text(f"{refine_note} 남은 후보가 없어요. 다른 레시피를 새로 찾아볼까요?"),
+                               B.chips([f"네, {dish} 다른 레시피도 보여 줘"])], state, "recipe_other")
         ai_open = str(state.get("recipe_id") or "").startswith("ai-")
-        head = lead or (f"**{dish}** 외부 레시피를 모았어요({'·'.join(kinds) or '블로그'}). 지금은 **제목·검색 정보로 관련성만 확인한** "
+        head = refine_note or lead or (f"**{dish}** 외부 레시피를 모았어요({'·'.join(kinds) or '블로그'}). 지금은 **제목·검색 정보로 관련성만 확인한** "
                         f"후보예요. 정확한 재료와 분량은 **각 원문에서** 확인해 주세요."
                         + (" 앞서 제안한 AI 레시피와는 별개이고, 그 레시피는 그대로 두었어요." if ai_open else ""))
         return RecipeTurn([

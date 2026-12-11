@@ -72,6 +72,16 @@ def judge(text: str | None, state: dict) -> tuple | None:
         soup = state["cook_note"]["dish"]          # 앞 차례 국·찌개 상담을 이어 가는 말
     if soup and (sd := soup_tip.detect(t, soup, state.get("cook_note"))):
         return ("soup", sd)
+    # 2026-12-11 볶음·고기 구이·생선 구이·면 상담 (dish_tip.py) — 같은 순서: 문장 속 이름 → 지금 요리 → 앞 상담
+    from app.services.chat import dish_tip
+
+    other = dish_tip.dish_in(t)
+    if not other and dish_tip.group_of(anchor(state)):
+        other = anchor(state)
+    if not other and dish_tip.group_of((state.get("cook_note") or {}).get("dish")):
+        other = state["cook_note"]["dish"]
+    if other and (od := dish_tip.detect(t, other, state.get("cook_note"))):
+        return ("dish_tip", od)
     # 2026-12-11 사용자 화면: '해물파전을 했는데 처음부터 눅눅하고 가운데가 축축해' — 문장에 요리가 있는데 새 대화라
     #   기억된 요리가 없다고 "어떤 요리를 만들고 계신가요?"로 되물었다. 문장 속 요리가 먼저다.
     named = dish_ctx.find(t) or cooking_tip._dish_of(t)
@@ -189,9 +199,12 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
     note = state.get("cook_note") or {}
     if note.get("dish") and (not ctx or note["dish"] == ctx["dish"]):
         sw = {"salty": "짬", "bland": "싱거움", "flat": "맛이 밋밋함", "fishy": "비린내", "cloudy": "국물이 탁함",
-              "mushy_radish": "무가 물러짐", "tough_squid": "오징어가 질김"}
+              "mushy_radish": "무가 물러짐", "tough_squid": "오징어가 질김", "soggy": "질음", "burning": "바닥이 탐",
+              "tough": "질김", "raw": "속이 덜 익음", "burnt": "겉이 탐", "stick": "팬에 달라붙음", "thin_sauce": "소스가 묽음",
+              "mushy": "면이 퍼짐", "sticky": "면이 뭉침"}
         tw = {"salt": "간을 이미 함", "water": "물을 이미 넣음", "boil_more": "더 끓여 봄"}
-        cw = {"keep_thick": "농도 유지", "no_more_salt": "소금 더 넣지 않기"}
+        cw = {"keep_thick": "농도 유지", "no_more_salt": "소금 더 넣지 않기", "no_alcohol": "술 쓰지 않기",
+              "only_grill": "굽는 방법만", "noodle_done": "면은 이미 익음"}
         parts = [" · ".join(sw[x] for x in note.get("sym") or [] if x in sw)] if note.get("sym") else []
         if note.get("tried"):
             parts.append("해 본 것: " + " · ".join(tw[x] for x in note["tried"] if x in tw))

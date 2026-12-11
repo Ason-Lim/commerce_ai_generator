@@ -63,3 +63,57 @@ def test_external_recipes_keep_dish_type_and_mark_dressing():
     links = {c["link"]: c for c in r["candidates"]}
     assert "https://blog.naver.com/o/3" not in links
     assert links["https://blog.naver.com/o/2"]["match"] == "dressing"
+
+
+# ── 외부 레시피 목록 다듬기 (GPT 검토 16:20 4절) ───────────────────────
+
+from tests.services.chat.test_recipe_discover import DISH_BLOG, make_ai  # noqa: E402,F401
+
+
+def _other_list(make_ai):
+    titles = DISH_BLOG + [
+        blog("두쫀쿠 레시피 피스타치오 카다이프 마시멜로로 만들기", "https://blog.naver.com/k/1", "K", "20261026"),
+        blog("두쫀쿠 레시피 새우 넣은 버전", "https://blog.naver.com/k/2", "K2", "20261025"),
+    ]
+    svc, _calls = make_ai(blog_titles=titles, known=True)
+    res = svc.handle(None, message="두쫀쿠 만드는 법")
+    sid = res["session_id"]
+    other = svc.handle(sid, message="네")
+    assert other["stage"] == "recipe_other"
+    return svc, sid
+
+
+def _options(res):
+    return next(b for b in res["blocks"] if b["type"] == "clarify_form")["data"]["questions"][0]["options"]
+
+
+def test_exclude_on_external_list_keeps_unverified(make_ai):
+    svc, sid = _other_list(make_ai)
+    r = svc.handle(sid, message="해산물 없는 걸로")
+    s = flat(r["blocks"])
+    assert r["stage"] == "recipe_other" and "https://blog.naver.com/k/2" not in s
+    assert "원문에서 확인" in s and any("본문 미확인" in o["desc"] for o in _options(r))
+
+
+def test_instagram_only_is_not_silently_replaced(make_ai):
+    svc, sid = _other_list(make_ai)
+    r = svc.handle(sid, message="인스타그램 것만 보여줘")
+    s = flat(r["blocks"])
+    assert "인스타그램은 아직 연결되지 않아" in s and "몰래 바꾸지 않았어요" in s and "clarify_form" not in s
+
+
+def test_source_only_keeps_dish(make_ai):
+    svc, sid = _other_list(make_ai)
+    r = svc.handle(sid, message="네이버 말고 유튜브로")
+    s = flat(r["blocks"])
+    assert r["stage"] == "recipe_other" and "유튜브" in s and "다른 출처로 대신하지 않았어요" in s or "유튜브**만" in s
+
+
+def test_question_is_not_a_change():
+    from app.services.recipe_chat.service import external_refine
+
+    assert external_refine("치즈 빼도 괜찮아?") is None
+    assert external_refine("치즈는 빼고 찾아줘") == {
+        "exclude": ["치즈", "리코타", "모차렐라", "부라타", "페타"],
+        "label": "치즈",
+    }

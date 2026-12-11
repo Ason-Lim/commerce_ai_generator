@@ -378,7 +378,7 @@ class ChatService:
                 and ((state.get("turns") or [{}])[-1] or {}).get("stage") == "cooking_tip":
             from app.services.chat import kitchen_gate as _kg
 
-            if (g := _kg.judge(text, state)) is not None and g[0] == "soup":
+            if (g := _kg.judge(text, state)) is not None and g[0] in ("soup", "dish_tip"):
                 return self._kitchen_turn(sid, text, g, state, revision, persist)
         # 2026-12-10 사용자 PDF('처음 부터 눅눅해요' → '처음 부사 눅눅해요' 검색) · GPT 검토: AI 가 한 질문의 답을 먼저 읽는다.
         #   번호·오타 고치기·상품 검색보다 앞. 분명한 새 요청이면 질문을 닫고 넘기고, 모호하면 검색하지 않고 되묻는다.
@@ -1601,10 +1601,10 @@ class ChatService:
             return self._response(sid, "summary", blocks)
         if kind == "shortage":
             return self._shortage_turn(sid, text, state, revision, persist)
-        if kind == "soup":
-            from app.services.chat import soup_tip
+        if kind in ("soup", "dish_tip"):
+            from app.services.chat import dish_tip, soup_tip
 
-            blocks, note = soup_tip.answer(val, state.get("cook_note"))
+            blocks, note = (soup_tip if kind == "soup" else dish_tip).answer(val, state.get("cook_note"))
             state = _log_turn(dict(state, pending=None, cook_note=note), text, "cooking_tip")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "cooking_tip", blocks)
