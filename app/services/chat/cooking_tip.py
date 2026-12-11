@@ -72,6 +72,54 @@ _SYMPTOMS: list[tuple[str, re.Pattern, str, str, list[str]]] = [
         ["기름은 거의 안 쓰고 싶어"],
     ),
 ]
+# 2026-12-11 사용자: 답에서 '수증기 빼기'를 말해 놓고 "수증기 빼기는 어떻게 해요?"에 답하지 못했다 — 답에 쓴 요령은 풀어서 답한다
+_HOWTO_TOPIC = [
+    ("steam", re.compile(r"수증기\s*(?:를|을)?\s*빼|김\s*(?:을)?\s*빼|철망")),
+    ("preheat", re.compile(r"예열|팬\s*(?:을|이)?\s*(?:충분히\s*)?달구|달궈")),
+    ("thin", re.compile(r"얇게\s*펴|얇게\s*부치")),
+    ("oil", re.compile(r"기름\s*(?:을|이)?\s*고르게|기름\s*(?:은|을)?\s*얼마")),
+]
+_HOWTO_ASK = re.compile(r"어떻게|방법|뭐(?:야|예요|에요|죠)|무슨\s*뜻|알려|요령|하는\s*(?:법|거)|왜")
+HOWTO_MD = {
+    "steam": ("**수증기 빼기**는 다 부친 전을 바로 접시에 겹쳐 담지 않는 거예요.\n\n"
+              "- 팬에서 꺼낸 전을 **철망(식힘망)** 이나 뒤집은 채반 위에 한 장씩 올려 아래로도 김이 빠지게 해 주세요.\n"
+              "- 철망이 없으면 접시에 **키친타월**을 깔고 그 위에 올려 주세요. 키친타월은 금방 축축해지니 젖으면 바꿔 주세요.\n"
+              "- **포개지 마세요.** 여러 장이면 겹치지 않게 펼쳐 두거나, 먹기 직전에 한 장씩 부치는 편이 바삭해요.\n"
+              "- 썰 때도 잠깐 김을 뺀 뒤 썰면 단면이 덜 눅눅해요."),
+    "preheat": ("**팬 예열**은 반죽을 올리기 전에 팬과 기름을 충분히 데워 두는 거예요.\n\n"
+                "- 팬을 먼저 달군 뒤 기름을 두르고, 기름이 팬 전체에 퍼질 때까지 잠깐 더 둬요.\n"
+                "- **반죽을 조금 떨어뜨려 보세요.** 바로 지글지글 소리가 나면 준비된 거예요. 조용하면 조금 더 기다려요.\n"
+                "- 한 번에 많이 올리면 팬 온도가 떨어져요 — 작게 여러 장으로 나눠 부쳐 주세요."),
+    "thin": ("**얇게 펴기**는 반죽과 재료가 한곳에 두껍게 몰리지 않게 하는 거예요.\n\n"
+             "- 파를 먼저 깔고 반죽은 재료를 겨우 덮을 만큼만 올려 주세요.\n"
+             "- 해물은 한곳에 모으지 말고 고르게 흩어 주세요 — 몰린 곳에서 물이 나와 가운데가 축축해져요.\n"
+             "- 뒤집개로 가장자리부터 살짝 눌러 두께를 고르게 맞춰 주세요."),
+    "oil": ("**기름 고르게**는 전 아래 전체에 기름이 닿게 하는 거예요.\n\n"
+            "- 기름을 팬 바닥 전체에 두르고, 굽는 동안 기름이 마르면 **가장자리에** 조금 더 둘러 주세요.\n"
+            "- 팬을 살짝 기울여 기름이 전 아래로 들어가게 하면 가장자리까지 바삭해져요.\n"
+            "- 기름이 너무 적으면 바삭함보다 구운 빵처럼 마르기 쉬워요."),
+}
+HOWTO_CHIP = {"steam": "수증기 빼기는 어떻게 해요?", "preheat": "팬 예열은 어떻게 해요?", "thin": "얇게 펴기는 어떻게 해요?",
+              "oil": "기름은 어떻게 둘러요?"}
+# 근거 자료 — 제휴 아님. 원문은 그 사이트에서 (링크만)
+SOURCE_SITE = {"name": "새미네부엌 요리법연구소 (샘표)", "url": "https://www.semie.cooking/recipe-lab"}
+_SOURCE_Q = re.compile(r"(?:새미네|세미네|semie)", re.I)
+
+
+def source_question(text: str | None) -> bool:
+    """'새미네부엌 레시피 연구소가 뭐야?'·'세미네 링크 줘' — 우리가 말한 근거 자료를 묻는 말."""
+    return bool(_SOURCE_Q.search(text or "")) and not _BUY.search(text or "")
+
+
+def source_blocks() -> list[dict]:
+    md = ("**새미네부엌**은 샘표의 요리 브랜드예요. 거기 요리법연구소의 해물파전 자료를 조리 원리(예열·얇게 펴기·수증기 빼기)의 "
+          "근거로 참고했어요. **저희와 제휴한 곳이 아니에요** — 광고·수수료 관계가 없고, 원문 내용은 그 사이트에서 확인해 주세요.")
+    link = {"query": SOURCE_SITE["name"], "url": SOURCE_SITE["url"],
+            "check": "해물파전 자료는 사이트에서 '해물파전'으로 찾아보세요"}
+    return [B.text(md), B.search_links([link], title="근거 자료 사이트 바로가기", badge="제휴 아님 · 수수료 없음",
+                                       note="외부 사이트로 연결돼요. 내용은 그 사이트 기준이에요.")]
+
+
 _STAGE_CHIP = {"from_start": "처음부터 눅눅해", "after_plating": "접시에 놓으면 눅눅해", "wet_center": "겉은 바삭한데 가운데가 축축해"}
 
 
@@ -95,6 +143,27 @@ def drop_asked(blocks: list[dict], stages: list[str], cond: dict | None) -> list
             b = dict(b, data=dict(d, items=items))
         out.append(b)
     return out
+
+
+_PAN = re.compile(r"(?:전|부침개|파전|빈대떡|지짐이|부침|전병|지짐)$")
+
+
+def pan_dish(dish: str | None) -> bool:
+    """팬에 부치는 요리(전·부침개)인가 — 이 파일의 굽기·눅눅함 상담은 이 요리들에만 맞다."""
+    return bool(dish) and bool(_PAN.search(re.sub(r"\s+", "", dish)))
+
+
+def late_answer(text: str | None, dish: str, tip: dict) -> tuple[str, str] | None:
+    """질문을 닫은 뒤 앞 답의 버튼을 누른 말 — 이 요리에서 이미 물었던 질문의 답이면 (질문 번호, 값)."""
+    t = (text or "").strip()
+    if not t or len(t) > 20 or _BUY.search(t) or tip.get("dish") != dish:
+        return None
+    asked = list((tip.get("answers") or {}).keys())
+    for qid in [q for q in asked if q in QUESTIONS] + [q for q in QUESTIONS if q not in asked]:
+        kind, val = match_answer(t, pending(qid, dish))
+        if kind == "answer" and (qid in asked or t in QUESTIONS[qid]["chips"]):
+            return qid, val
+    return None
 
 
 def also_from_start(text: str | None) -> bool:
@@ -141,6 +210,8 @@ def detect(text: str | None, ctx: dict | None = None) -> dict | None:
     for code, rx, cause, fix, chips in _SYMPTOMS:
         if rx.search(t):
             return {"kind": "symptom", "dish": dish, "code": code, "cause": cause, "fix": fix, "chips": chips}
+    if follow and _HOWTO_ASK.search(t) and (topic := next((k for k, rx in _HOWTO_TOPIC if rx.search(t)), None)):
+        return {"kind": "howto", "dish": dish, "topic": topic}
     if _MIX_Q.search(t):
         return {"kind": "mix", "dish": dish, "what": _MIX_Q.search(t).group(1)}
     if _MORE_OIL.search(t) and follow:
@@ -175,6 +246,11 @@ def answer(d: dict, cond: dict | None = None) -> tuple[list[dict], dict]:
     dish = d["dish"]
     k = d["kind"]
     tail = B.notice("조리 팁만 드렸어요 — 상품을 새로 찾거나 재료를 바꾸지 않았어요.")
+    if k == "howto":
+        topic = d["topic"]
+        src = B.notice("같은 방법이 해물파전 조리 자료(새미네부엌 요리법연구소)에도 나와요 · 숫자(온도·시간)는 정하지 않았어요.")
+        others = [HOWTO_CHIP[x] for x in HOWTO_CHIP if x != topic][:2] + ["새미네부엌이 어디예요?"]
+        return [B.text(HOWTO_MD[topic]), src, B.chips(others)], cond
     if k == "tip":
         lead = f"과자처럼 바삭한 {dish}을 원하시면" if d.get("phrase") else f"{dish}을 바삭하게 하려면"
         md = (

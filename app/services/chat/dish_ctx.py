@@ -168,13 +168,14 @@ def _amount_of(ctx: dict, name: str) -> str | None:
 def _bare(w: str) -> str:
     """'쪽파는'·'새우도' → 말끝 조사 뗀 이름 (답에 보일 때만)."""
     c = _core(w)
-    return c[:-1] if len(c) >= 3 and c[-1] in "은는이가도을를" else c
+    return c[:-1] if len(c) >= 2 and c[-1] in "은는이가도을를" and (len(c) >= 3 or c[:-1]) else c
 
 
 def mapping_note(said: list[str], mapped: list[str]) -> str:
     """손님이 말한 이름과 목록 이름이 다르면 어떻게 이었는지 밝힌다 — '쪽파는 목록의 실파로 적었어요.'"""
     pairs = [(_bare(a), b) for a, b in zip(said, mapped)]
-    pairs = [(a, b) for a, b in pairs if a != _core(b) and a not in _core(b)]
+    pairs = [(a, b) for a, b in pairs if a != _core(b) and a not in _core(b)
+             and a != _core(re.sub(r"\s*\(.*?\)", "", b))]
     if not pairs:
         return ""
     return " ".join(f"{a}{'는' if _has_no_batchim(a) else '은'} 목록의 **{b}**{'로' if _has_no_batchim(_core(b)) or _core(b)[-1:] and (ord(_core(b)[-1]) - 0xAC00) % 28 == 8 else '으로'} 적었어요."
@@ -190,7 +191,13 @@ def known_names(ctx: dict, names: list[str]) -> list[str]:
     """손님이 말한 이름을 지금 요리의 재료 이름으로 맞춘다(쪽파 → 레시피의 실파).
     하나도 재료 목록에 없으면 [] — 이 요리 이야기가 아니다. 목록에 없는 나머지(식용유 등)는 말한 그대로 둔다."""
     pool = ingredients(ctx["dish"], ctx) + [n for k in ("have", "none", "exclude") for n in ctx.get(k) or []]
-    hits = [next((p for p in pool if same(n, p)), None) for n in names]
+    def hit(n):
+        h = next((p for p in pool if same(n, p)), None)
+        if h is None and len(n) >= 2 and n[-1] in "은는이가도을를":    # '무는'·'파도' — 한 글자 재료 + 조사
+            h = next((p for p in pool if _core(p) == n[:-1] or _core(re.sub(r"\s*\(.*?\)", "", p)) == n[:-1]), None)
+        return h
+
+    hits = [hit(n) for n in names]
     if not any(hits):
         return []
     out = []

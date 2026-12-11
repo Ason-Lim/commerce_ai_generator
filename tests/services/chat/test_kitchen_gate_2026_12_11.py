@@ -378,7 +378,169 @@ def test_pdf_1352_no_reask_and_plate_after_start(make_service, shopping):
     assert r["stage"] == "cooking_tip" and "처음부터 눅눅한가요" not in s and "앞서 말씀하신 증상" in s
     chips = [c for b in r["blocks"] if b["type"] == "chips" for c in b["data"]["items"]]
     assert "처음부터 눅눅해" not in chips and "가루는 지금 있는 걸 쓸 거야" not in chips
+    r = svc.handle(sid, message="수증기 빼기는 어떻게 해요?")  # 14:24 화면: 들은 증상 기억 상태(질문 없음)에서
+    assert r["stage"] == "cooking_tip" and "철망" in flat(r["blocks"])
     r = svc.handle(sid, message="접시에 놓으면 눅눅해")
     assert r["stage"] == "cooking_tip" and "둘 다라면" in flat(r["blocks"]), flat(r["blocks"])[:300]
     s = flat(svc.handle(sid, message="지금 조건 정리해 줘")["blocks"])
     assert "증상: " in s and "처음부터 눅눅" in s and "접시에서 눅눅" in s
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["해물파전을 했는데 처음부터 눅눅하고 가운데가 축축해", "김치전 처음부터 눅눅해요", "감자전이 가운데가 축축해"],
+)
+def test_dish_in_sentence_is_not_asked_again(make_service, shopping, text):
+    """14:16 사용자 화면: 새 대화 첫 말에 요리 이름이 있는데 '어떤 요리를 만들고 계신가요?'로 되물었다."""
+    svc = make_service()
+    n = len(shopping.calls)
+    r = svc.handle(None, message=text)
+    s = flat(r["blocks"])
+    assert r["stage"] == "cooking_tip" and "어떤 요리를 만들고 계신가요" not in s and len(shopping.calls) == n, s[:200]
+    if "해물파전" in text:
+        assert "팬 예열" in s and "가운데" in s
+
+
+@pytest.mark.parametrize(
+    "q,word",
+    [
+        ("수증기 빼기는 어떻게 해요?", "철망"),
+        ("팬 예열은 어떻게 해요?", "조금 떨어뜨려"),
+        ("얇게 펴기는 무슨 뜻이야?", "몰리지 않게"),
+    ],
+)
+def test_howto_after_tip(make_service, shopping, q, word):
+    """14:24 사용자: 답에 쓴 요령('수증기 빼기')을 물으면 레시피 만들기로 빠지지 않고 풀어서 답한다."""
+    shopping.items = _flour()
+    svc = make_service()
+    sid = svc.handle(None, message="집에서 해물파전 만들려고 해. 부침가루 추천해 줘.")["session_id"]
+    svc.handle(sid, message="해물 파전을 빠삭하게 구울려고 하는데 팁을 줘")  # 질문(pending)이 남은 상태
+    n = len(shopping.calls)
+    r = svc.handle(sid, message=q)
+    s = flat(r["blocks"])
+    assert r["stage"] == "cooking_tip" and word in s and "AI 제안 레시피" not in s and len(shopping.calls) == n, s[:300]
+
+
+@pytest.mark.parametrize("q", ["새미네부엌 레시피 연구소가 뭐야?", "세미네부엌 링크 줘", "새미네부엌이 어디예요?"])
+def test_source_question_gives_link_not_partner(make_service, shopping, q):
+    svc = make_service()
+    n = len(shopping.calls)
+    r = svc.handle(None, message=q)
+    s = flat(r["blocks"])
+    assert "제휴한 곳이 아니에요" in s and "https://www.semie.cooking/recipe-lab" in s and len(shopping.calls) == n
+
+
+def test_source_brand_product_is_still_shopping():
+    from app.services.chat import cooking_tip as T
+
+    assert not T.source_question("새미네부엌 진간장 추천해 줘")
+
+
+# ── 14:35 사용자 질문: 해물파전에만? → 다른 요리(마른오징어무국)에도 같은 흐름 ─────────────────
+
+SOUP = {
+    "title": "마른오징어무국",
+    "summary": "마른오징어와 무로 시원하게 끓인 국입니다.",
+    "servings": "2인분",
+    "ingredients": [
+        {"name": "마른오징어", "amount": "50g"},
+        {"name": "무", "amount": "200g"},
+        {"name": "대파", "amount": "30g"},
+        {"name": "다진 마늘", "amount": "1작은술"},
+        {"name": "국간장", "amount": "1큰술"},
+        {"name": "물", "amount": "800mL"},
+    ],
+    "tools": ["냄비", "도마", "칼", "가위"],
+    "steps": [
+        "마른오징어는 가위로 먹기 좋게 잘라 물에 10분 불려 주세요.",
+        "무는 나박썰고 대파는 송송 썰어 주세요.",
+        "냄비에 물과 무, 마른오징어를 넣고 센 불에서 끓여 주세요.",
+        "끓어오르면 중불로 15분 끓이고 다진 마늘, 국간장으로 간해 주세요.",
+        "대파를 넣고 1분 더 끓여 주세요.",
+    ],
+    "tips": ["오징어를 불리면 국물이 부드러워요."],
+}
+
+
+def test_same_flow_for_another_dish_soup(sqlite_db):
+    import sqlite3
+
+    from app.services.chat.service import ChatService
+    from app.services.recipe_chat import ai_recipe as AI
+    from app.services.recipe_chat.service import RecipeChat
+
+    raw = sqlite3.connect(sqlite_db.path)
+    raw.executescript(
+        "CREATE TABLE IF NOT EXISTS recipe_easy_view (recipe_id TEXT, content_hash TEXT, prompt_version TEXT, "
+        "view_json TEXT, model TEXT, UNIQUE(recipe_id, content_hash, prompt_version));"
+    )
+    raw.close()
+
+    class Shop:
+        def __init__(self):
+            self.calls = []
+
+        def __call__(self, q, p, s):
+            self.calls.append(q)
+            return {"items": [], "summary": "ok"}
+
+    def ident(_t):
+        return {"known": True, "what": "국", "core_ingredients": ["마른오징어", "무"], "method": "끓이기"}
+
+    disc = RD.D.Discovery(
+        RD.D.NaverSearch("id", "secret", http_get=RD.FakeNaver({"blog": []})), RD.fake_llm, now=lambda: RD.NOW
+    )
+    ai = AI.AiRecipes(lambda _t: SOUP, db=sqlite_db, statement_factory=str, model="m", identifier=ident)
+    shop = Shop()
+    chat = RecipeChat(
+        statement_factory=str,
+        catalog_provider=RD.StaticCatalog(RD.load_json(RD.FIXTURE)),
+        discovery=disc,
+        ai_recipes=ai,
+    )
+    svc = ChatService(sqlite_db, shopping=shop, recipe_chat=chat)
+    sid = svc.handle(None, message="마른오징어무국 레시피 알려줘")["session_id"]
+    r = svc.handle(sid, message="무는 사실 집에 없어")
+    assert "무는은" not in flat(r["blocks"])
+    svc.handle(sid, message="확인해 보니 마른오징어도 냉동실에 1마리 있네")
+    svc.handle(sid, message="대파는 빼 줘")
+    s = flat(svc.handle(sid, message="지금 조건 정리해 줘")["blocks"])
+    assert "마른오징어무국" in s and "있음: 마른오징어 1마리" in s and "없음(살 재료): 무" in s and "뺌: 대파" in s
+    n = len(shop.calls)
+    r = svc.handle(sid, message="부족한 재료만 보여줘")
+    s = flat(r["blocks"])
+    assert r["stage"] == "shortage" and "살 재료: 무 200g" in s and len(shop.calls) == n
+    r = svc.handle(sid, message="처음부터 눅눅해요")  # 전 굽기 상담은 국에 내밀지 않는다
+    assert "굽는 초반" not in flat(r["blocks"])
+
+
+def test_soup_symptom_without_recipe_is_not_pan_advice(make_service, shopping):
+    from app.services.chat import cooking_tip as T
+
+    assert (
+        T.pan_dish("해물파전")
+        and T.pan_dish("김치전")
+        and not T.pan_dish("마른오징어무국")
+        and not T.pan_dish("김치찌개")
+    )
+
+
+def test_late_chip_answer_is_read_as_correction(make_service, shopping):
+    """14:35 사용자 화면: '바로 지글지글했어' 답한 뒤 앞 버튼 '한동안 조용했어'를 누르자 첫 인사말이 나왔다."""
+    shopping.items = _flour()
+    svc = make_service()
+    sid = svc.handle(None, message="집에서 해물파전 만들려고 해. 부침가루 추천해 줘.")["session_id"]
+    svc.handle(sid, message="처음 부터 눅눅해요.")
+    r = svc.handle(sid, message="바로 지글지글했어")
+    assert r["stage"] == "cooking_tip"
+    n = len(shopping.calls)
+    r = svc.handle(sid, message="한동안 조용했어")
+    s = flat(r["blocks"])
+    assert (
+        r["stage"] == "cooking_tip"
+        and "예열" in s
+        and "바꿔서" in s
+        and "안녕하세요" not in s
+        and len(shopping.calls) == n
+    )
+    assert "한동안 조용" in flat(svc.handle(sid, message="지금 조건 정리해 줘")["blocks"])

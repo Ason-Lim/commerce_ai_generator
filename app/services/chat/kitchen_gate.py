@@ -49,19 +49,33 @@ def judge(text: str | None, state: dict) -> tuple | None:
         return None
     if _SUMMARY.search(t) and len(t) <= 30:
         return ("summary", None)
+    if cooking_tip.source_question(t):
+        return ("source", None)
+    # 2026-12-11 사용자 화면: '해물파전을 했는데 처음부터 눅눅하고 가운데가 축축해' — 문장에 요리가 있는데 새 대화라
+    #   기억된 요리가 없다고 "어떤 요리를 만들고 계신가요?"로 되물었다. 문장 속 요리가 먼저다.
+    named = dish_ctx.find(t) or cooking_tip._dish_of(t)
+    if named and cooking_tip.pan_dish(named) and (found := cooking_tip.detect(t, {"dish": named})) and found["kind"] != "tip":
+        return ("cook", found)
+    if _SHORTAGE.search(t):
+        return ("shortage", anchor(state))      # 요리를 모르면 그 차례에서 묻는다(검색하지 않음)
     dish = anchor(state)
     if not dish:
         # 2026-12-11 GPT 검토: 요리 없이 증상만('처음부터 눅눅해요') — 상품 검색으로 넘기지 않고 어떤 요리인지 묻는다
         if cooking_tip.state_only(t) and cooking_tip.detect(t, {"dish": "전"}):
             return ("ask_dish", None)
         return None
-    if _SHORTAGE.search(t):
-        return ("shortage", dish)
     if _RECIPE_EDIT.search(t) and recipe_open(state):
         return None  # 인분·레시피 바꾸기는 레시피가 맡는다
-    found = cooking_tip.detect(t, {"dish": dish})
-    if found:
-        return ("cook", found)
+    # 2026-12-11 사용자 질문('마른오징어무국에도 같은 로직?'): 굽기·눅눅함 상담은 전·부침개용 지식이다 — 국·찌개에 내밀지 않는다.
+    #   그 밖의 요리는 레시피가 열려 있으면 레시피 상담이, 아니면 아래 '다른 요리 조리 질문'이 받는다
+    pan = cooking_tip.pan_dish(dish)
+    if pan:
+        found = cooking_tip.detect(t, {"dish": dish})
+        if found:
+            return ("cook", found)
+        # 앞 답의 버튼을 나중에 누른 경우('바로 지글지글했어' 뒤 '한동안 조용했어') — 앞 질문의 답을 고친 것으로 읽는다
+        if (late := cooking_tip.late_answer(t, dish, state.get("cook_tip") or {})) is not None:
+            return ("cook_answer", late)
     ctx = dish_ctx.current(state)
     if ctx:
         if (un := dish_ctx.unhave_items(t)) and (names := dish_ctx.known_names(ctx, un)):
@@ -75,7 +89,10 @@ def judge(text: str | None, state: dict) -> tuple | None:
         if (ex := dish_ctx.exclude_items(t)) and (names := dish_ctx.known_names(ctx, ex)):
             return ("exclude", names, ex)
     if cooking_tip.state_only(t):
-        return ("state_only", dish)
+        if pan:
+            return ("state_only", dish)
+        if not recipe_open(state):
+            return ("cook_other", dish)
     return None
 
 

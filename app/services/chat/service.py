@@ -1570,6 +1570,25 @@ class ChatService:
             return self._response(sid, "summary", blocks)
         if kind == "shortage":
             return self._shortage_turn(sid, text, state, revision, persist)
+        if kind == "cook_answer":
+            qid, v = val
+            prev_v = ((state.get("cook_tip") or {}).get("answers") or {}).get(qid)
+            resp = self._cook_answer_turn(sid, text, cooking_tip.pending(qid, dctx["dish"] if dctx else
+                                                                          (state.get("cook_tip") or {}).get("dish")),
+                                          "answer", v, state, revision, persist)
+            if prev_v and prev_v != v:
+                resp["blocks"].insert(0, B.text("앞서 고르신 답을 이번 답으로 바꿔서 다시 볼게요."))
+            return resp
+        if kind == "cook_other":
+            md = (f"**{val}** 조리 상담은 아직 정해 둔 안내가 없어요 — 레시피를 열면 그 레시피 기준으로 답해 드려요. "
+                  "상품은 찾지 않았어요.")
+            state = _log_turn(dict(state, pending=None), text, "cooking_tip")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "cooking_tip", [B.text(md), B.chips([f"{val} 레시피 알려줘"])])
+        if kind == "source":
+            state = _log_turn(dict(state, pending=None), text, "cooking_tip")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "cooking_tip", cooking_tip.source_blocks())
         if kind == "cook":
             return self._cooking_tip_turn(sid, text, val, state, revision, persist)
         if kind == "state_only":
@@ -1597,6 +1616,9 @@ class ChatService:
         if kind == "unhave":
             resp = self._dish_fix_turn(sid, text, dctx, "unhave", val, state, revision, persist)
         elif kind == "have":
+            if (amt := dish_ctx.have_amount(text)) and len(val) == 1:     # 양을 말했으면 준비 재료에도 남긴다
+                dctx = dict(dctx, amount=dict(dctx.get("amount") or {}, **{val[0]: amt}))
+                state = dict(state, dish_ctx=dctx)
             resp = self._dish_have_turn(sid, text, dctx, val, state, revision, persist)
         elif kind == "exclude":
             resp = self._dish_exclude_turn(sid, text, dctx, val, state, revision, persist)
