@@ -20,6 +20,9 @@ _SUMMARY = re.compile(
     r"(?:지금|현재|여태|지금까지)?\s*(?:조건|상태|현황|설정|정한\s*것|고른\s*것)\s*(?:들)?\s*(?:을|를|좀)?\s*"
     r"(?:정리|요약|알려|보여)|정리\s*(?:좀\s*)?해\s*줘$|어디까지\s*했"
 )
+_SHORTAGE = re.compile(
+    r"(?:부족한|없는|모자란|살|사야\s*(?:할|하는)|구매할)\s*재료\s*(?:만|들)?\s*(?:좀\s*)?(?:보여|알려|정리|모아|찾아)"
+)
 _RECIPE_EDIT = re.compile(r"인분|분량|배로|줄여|늘려|레시피|만드는\s*(?:법|방법)|순서|단계")
 
 
@@ -52,6 +55,8 @@ def judge(text: str | None, state: dict) -> tuple | None:
         if cooking_tip.state_only(t) and cooking_tip.detect(t, {"dish": "전"}):
             return ("ask_dish", None)
         return None
+    if _SHORTAGE.search(t):
+        return ("shortage", dish)
     if _RECIPE_EDIT.search(t) and recipe_open(state):
         return None  # 인분·레시피 바꾸기는 레시피가 맡는다
     found = cooking_tip.detect(t, {"dish": dish})
@@ -90,7 +95,13 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
             )
         st = {k: dish_ctx.said(ctx, k) for k in ("have", "none", "exclude")}
         if st["have"]:
-            lines.append("- 있음(양 미확인): " + "·".join(st["have"]))
+            amt = ctx.get("amount") or {}
+            known = [f"{h} {amt[h]}" for h in st["have"] if amt.get(h)]
+            rest = [h for h in st["have"] if not amt.get(h)]
+            if known:
+                lines.append("- 있음: " + "·".join(known))
+            if rest:
+                lines.append("- 있음(양 미확인): " + "·".join(rest))
         if st["none"]:
             lines.append("- 없음(살 재료): " + "·".join(st["none"]))
         if st["exclude"]:

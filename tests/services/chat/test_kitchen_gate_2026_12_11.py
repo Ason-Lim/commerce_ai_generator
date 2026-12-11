@@ -288,3 +288,79 @@ def test_state_survives_reload(make_service, shopping):
     assert "없음(살 재료): 쪽파" in flat(r["blocks"])
     r = svc2.handle(sid, message="처음 부터 눅눅해요")
     assert r["stage"] == "cooking_tip"
+
+
+def test_pdf_1309_exact_flow(make_service, shopping):
+    """13:09 사용자 PDF 원문 그대로 (레시피 없음) — 넷 다 상품을 찾지 않고, 부정형 '지글지글하지 않아'는 '조용'으로."""
+
+    def mk(t, p, i):
+        return {
+            "product_name": t,
+            "price": p,
+            "product_url": f"https://www.coupang.com/vp/products/{i}",
+            "platform_name": "coupang",
+        }
+
+    shopping.items = [
+        mk("백설 바삭 부침가루", 3910, 1),
+        mk("백설 부침가루", 5500, 2),
+        mk("삼양사 큐원 참부침가루 1kg 1box( 1kg X 10봉) / 부침개/ 전/, 1kg, 10개", 22000, 3),
+        mk("곰표 노릇노릇 고소하고 쫄깃한 부침가루", 15860, 4),
+    ]
+    svc = make_service()
+    sid = svc.handle(None, message="집에서 해물파전 만들려고 해. 부침가루 추천해 줘.")["session_id"]
+    n = len(shopping.calls)
+    r = svc.handle(sid, message="처음 부터 눅눅해요.")
+    assert r["stage"] == "cooking_tip" and "부사" not in flat(r["blocks"])
+    r = svc.handle(sid, message="반죽을 올려도 지글지글하지 않아.")
+    assert r["stage"] == "cooking_tip" and "예열" in flat(r["blocks"]), flat(r["blocks"])[:300]
+    r = svc.handle(sid, message="지금 조건 정리해 줘.")
+    s = flat(r["blocks"])
+    assert r["stage"] == "summary" and "한동안 조용" in s and "바로 지글지글" not in s
+    assert len(shopping.calls) == n
+
+
+def test_pdf_1319_long_flow_with_recipe(recipe_svc):
+    """13:19 사용자 PDF '부족한 재료만 보여줘' 원문 순서 (레시피를 중간에 엶)."""
+    svc, shop = recipe_svc
+    sid = svc.handle(None, message="집에서 해물파전 만들려고 해. 부침가루 추천해 줘.")["session_id"]
+    assert svc.handle(sid, message="처음 부터 눅눅해요.")["stage"] == "cooking_tip"
+    assert svc.handle(sid, message="반죽을 올려도 지글지글하지 않아.")["stage"] == "cooking_tip"
+    assert svc.handle(sid, message="지금 조건 정리해 줘.")["stage"] == "summary"
+    r = svc.handle(sid, message="해물파전 AI 레시피 만들어 줘")
+    assert _card(r) is not None
+    seen = []
+    for msg, want in [
+        ("처음부터 눅눅하고 가운데가 축축해.", "cooking_tip"),
+        ("가루는 바꾸지 않고 해결하고 싶어.", "cooking_tip"),
+        ("소스 말고 굽는 방법만 간단히 알려줘.", "cooking_tip"),
+    ]:
+        r = svc.handle(sid, message=msg)
+        seen.append(flat(r["blocks"]))
+        assert r["stage"] == want, (msg, r["stage"], seen[-1][:200])
+    assert "어느 쪽인지 잘 모르겠어요" not in seen[1]
+    for msg in [
+        "해물파전 2인분 준비할래",
+        "쪽파랑 식용유는 집에 있어.",
+        "쪽파는 사실 집에 없어.",
+        "확인해 보니 오징어도 냉동실에 200g 있네.",
+    ]:
+        r = svc.handle(sid, message=msg)
+        s = flat(r["blocks"])
+        seen.append(s)
+        assert "소스 말고" not in s and "쪽파는은" not in s and "(으)로" not in s, (msg, s[:300])
+    assert "쪽파는 목록의 **실파**로 적었어요" in seen[-2]
+    assert "이미 **2인분**" in seen[3] and "몇 인분으로 바꿀까요" not in seen[3]
+    n = len(shop.calls)
+    s = flat(svc.handle(sid, message="지금 조건 정리해 줘.")["blocks"])
+    assert "없음(살 재료): 실파" in s and "있음: 오징어 200g" in s and "식용유" in s and "조리 상담" in s, s[:400]
+    r = svc.handle(sid, message="부족한 재료만 보여줘.")
+    assert "부족한 재료만" not in [q for q, *_ in shop.calls[n:]] and r["stage"] == "shortage", r["stage"]
+    s = flat(r["blocks"])
+    # 13:27 GPT 검토: 살 재료는 없다고 한 것만, 양을 말한 재료는 필요량과 나란히, 확인 전은 부족으로 보지 않는다
+    assert (
+        "살 재료: 실파 100g" in s and "오징어: 200g 있다고 하셨어요 · 필요 150g" in s and "부족으로 보지 않았어요" in s
+    )
+    assert "새우" not in s.split("살 재료")[1].split("\\n")[0]
+    assert "겉은 바삭한데" not in seen[0] and "팬 예열" in seen[0]
+    assert "팬 예열" in seen[1] and "팬 예열" in seen[2]

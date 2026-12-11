@@ -1404,7 +1404,8 @@ class RecipeChat:
         recipe = self.resolver.get(record["id"])
         turn = self._show_recipe(recipe, state, [], db, recipe_sid)
         review = (record.get("generated") or {}).get("review") or {}
-        checked = {"ok": " 다른 AI가 분량·익힘·순서를 검토했고 이견이 없었어요.",
+        # 2026-12-11 GPT 검토: '이견 없음'이 실제 조리 검증으로 읽힐 수 있다 — 무엇을 검토했고 무엇은 안 했는지
+        checked = {"ok": " 재료·분량·순서가 서로 맞는지 다른 AI로 검토했어요(실제로 만들어 본 것은 아니에요).",
                    "notes": " 다른 AI가 검토했고, 남은 의견은 카드 아래에 적었어요."}.get(review.get("status"),
                                                                                    " 분량·시간은 다른 AI로 검토하지 못했어요.")
         lead = (f"**{dish}** 추천 레시피예요(AI 작성·검토). 일반 조리 지식으로 만든 제안이라 특정 블로그·유명인의 "
@@ -1824,6 +1825,12 @@ class RecipeChat:
         """Several numbers / a range / no change wording: ask instead of guessing."""
         state["mode"] = "recipe"
         options = [n for n in found.get("mentioned") or [] if n] or []
+        current, _base = self._current_servings(recipe, state)
+        if len(options) == 1 and options[0] == current:
+            # 2026-12-11 사용자 PDF '해물파전 2인분 준비할래' — 이미 2인분인데 '몇 인분으로 바꿀까요?'라고 되물었다
+            return RecipeTurn([B.text(f"지금 레시피가 이미 **{current}인분** 기준이에요. 집에 있는 재료를 알려 주시면 "
+                                      "살 재료만 추려 드려요 (예: 쪽파 없어, 오징어 200g 있어)."),
+                               B.chips(["부족한 재료만 보여줘", "지금 조건 정리해 줘"])], state, "recipe_servings_same")
         if found.get("reason") == "range":
             text = f"인분은 1~{servings_mod.MAX_SERVINGS} 사이의 한 숫자로 알려 주세요. 예: **3인분으로 바꿔 줘**"
         else:

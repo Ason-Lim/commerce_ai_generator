@@ -72,6 +72,11 @@ _SYMPTOMS: list[tuple[str, re.Pattern, str, str, list[str]]] = [
         ["기름은 거의 안 쓰고 싶어"],
     ),
 ]
+def also_from_start(text: str | None) -> bool:
+    """'처음부터 눅눅하고 가운데가 축축해' — 가운데 증상과 함께 처음부터 눅눅했다고도 말했나."""
+    return bool(next(rx for code, rx, *_ in _SYMPTOMS if code == "soggy_start").search(text or ""))
+
+
 _SMALL_PAN = re.compile(r"(팬|프라이팬)\S*\s*(?:이|가)?\s*(작|좁)")
 _MAKE_AHEAD = re.compile(r"(미리|여러\s*장|많이)\s*.*(만들|부쳐|구워)")
 _LOW_OIL = re.compile(r"기름\S*\s*(?:은|을|는)?\s*(?:거의\s*)?(?:안|적게|조금만|줄이|빼고|없이)")
@@ -81,7 +86,12 @@ _MIX_Q = re.compile(
 )
 _KEEP_FLOUR = re.compile(
     r"(가루|부침가루)\S*\s*(?:는|은)?\s*(?:지금|집에)\s*(?:있는|있던)\s*(?:걸|거|것)|부침\s*가루\s*만\s*(?:으로|쓸|할)"
+    # 2026-12-11 사용자 PDF '가루는 바꾸지 않고 해결하고 싶어'
+    r"|(가루|부침가루)\S*\s*(?:는|은)?\s*(?:안\s*바꾸|바꾸지\s*않|안\s*바꿔|그대로)"
 )
+# 2026-12-11 사용자 PDF '소스 말고 굽는 방법만 간단히 알려줘' — 레시피 전체가 아니라 굽는 요령만
+_HOW_COOK = re.compile(r"(?:굽|부치|지지)\S*\s*(?:는)?\s*(?:방법|법|요령)")
+_WHOLE_RECIPE = re.compile(r"레시피|만드는\s*(?:법|방법)|순서|인분")
 _MANY_SEAFOOD = re.compile(r"해물|오징어|새우|조개")
 
 
@@ -127,6 +137,8 @@ def detect(text: str | None, ctx: dict | None = None) -> dict | None:
             "fix": "해물을 **한곳에 몰지 말고 나누어** 펼쳐 주세요. 반죽에 가루를 무작정 더 넣는 방법은 권하지 않아요.",
             "chips": [],
         }
+    if follow and _HOW_COOK.search(t) and not _WHOLE_RECIPE.search(t):
+        return {"kind": "tip", "dish": dish, "phrase": None}
     if _CRISP.search(t) and (_TIP.search(t) or follow):
         return {"kind": "tip", "dish": dish, "phrase": (m.group(0) if (m := re.search(r"과자처럼\s*\S*", t)) else None)}
     return None
@@ -263,7 +275,9 @@ _ANS: dict[str, list[tuple[str, re.Pattern]]] = {
         ),
     ],
     "sizzle": [
-        ("quiet", re.compile(r"조용|안\s*났|소리\s*(?:가\s*)?없|안\s*지글|두\s*번째|2\s*번|뒤에\s*(?:거|것)")),
+        # 2026-12-11 사용자 PDF '반죽을 올려도 지글지글하지 않아' → '바로 지글지글'로 읽었다 — 부정형을 먼저
+        ("quiet", re.compile(r"조용|안\s*났|소리\s*(?:가\s*)?없|안\s*지글|지글\s*(?:지글)?\s*(?:하지|거리지|대지)\s*않|지글\s*(?:지글)?\s*(?:안|않|없)"
+                             r"|올려도\s*(?:소리|지글)|두\s*번째|2\s*번|뒤에\s*(?:거|것)")),
         ("sizzled", re.compile(r"지글|치익|바로|소리\s*났|첫\s*번째|1\s*번|앞에\s*(?:거|것)")),
     ],
     "center_cause": [
@@ -362,7 +376,8 @@ def answer_pending(pq: dict, kind: str, val: str | None) -> tuple[list[dict], di
             return [B.text(md), B.chips(["여러 장 미리 만들어야 해"]), tail], None
         if val == "wet_center":
             md = (
-                "겉은 바삭한데 가운데가 축축하면 가운데에 반죽이나 재료가 **두껍게 몰렸을** 수 있어요. 다음 장은 더 작고 "
+                # 2026-12-11 GPT 검토: 손님은 '처음부터 눅눅하고 가운데가 축축해'라고 했는데 '겉은 바삭한데'를 전제로 답했다
+                "가운데가 축축하면 가운데에 반죽이나 재료가 **두껍게 몰렸을** 수 있어요. 다음 장은 더 작고 "
                 "얇게 펴 보세요."
             )
             return ask_blocks("center_cause", md), pending("center_cause", dish)

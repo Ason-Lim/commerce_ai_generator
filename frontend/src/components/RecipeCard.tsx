@@ -338,6 +338,10 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className={cx("whitespace-nowrap text-[15px]", on && "text-ink3 line-through")}>{i.name}</span>
+                      {/* 2026-12-11 GPT 검토: 오른쪽 '구매해야 돼요' 버튼이 판정처럼 읽힌다 — 답하지 않은 재료는 '확인 전'으로 밝힌다 */}
+                      {!st && !i.stock && !marked[key] && !NOT_SHOPPED.test(i.name.replace(/\([^)]*\)/g, "").replace(/\s+/g, "")) && (
+                        <span className="ml-2 tag bg-chip text-ink3 align-middle">확인 전</span>
+                      )}
                       {(st || i.stock) && (
                         <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
                           {st && label && (
@@ -502,7 +506,8 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
               외부 원문의 분량을 옮긴 것이 아니에요.
               {d.generated && ` AI 생성: ${[d.generated.servings && `${d.generated.servings} 기준`, `재료 ${d.generated.ingredients}개`,
                 `${d.generated.steps}단계`, d.generated.at, d.generated.model].filter(Boolean).join(" · ")}.`}
-              {d.generated?.review?.status === 'ok' && ' 다른 AI가 분량·익힘·순서를 검토했고 이견이 없었어요.'}
+              {/* 2026-12-11 GPT 검토: '이견 없음'이 실제 조리 검증으로 읽히지 않게 */}
+              {d.generated?.review?.status === 'ok' && ' 재료·분량·순서가 서로 맞는지 다른 AI로 검토했어요(실제로 만들어 본 것은 아니에요).'}
               {d.generated?.review?.status === 'failed' && ' 다른 AI의 검토는 이번에 되지 않았어요.'}
               {hero?.kind === "ai" && " 맨 위 사진은 AI가 만든 예시 이미지예요. 실제 결과와 다를 수 있어요."}
             </p>

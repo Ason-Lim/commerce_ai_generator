@@ -26,7 +26,10 @@ _REL_ASK = re.compile(
 )
 _NOT_REL = re.compile(r"최저가|가격\s*비교")
 _HAVE = re.compile(
-    r"^(?P<items>[가-힣A-Za-z ,·]{1,30}?)\s*(?:은|는|도)\s*(?:집에|이미|벌써)?\s*(?:다\s*)?(?:있어|있어요|있음|있다|있습니다|있으니|있는데|충분)"
+    # 2026-12-11 사용자 PDF '확인해 보니 오징어도 냉동실에 200g 있네' — 앞말·보관 장소·양·'있네' 끝맺음
+    r"^(?:(?:확인해|알고|찾아|봤더니)\s*(?:보니(?:까)?)?\s*)?(?P<items>[가-힣A-Za-z ,·]{1,30}?)\s*(?:은|는|도)\s*"
+    r"(?:집에|이미|벌써|냉동실에|냉장고에|냉장실에|찬장에)?\s*(?P<amount>\d+(?:\.\d+)?\s*(?:g|kg|ml|mL|L|개|마리|봉|팩|큰술|컵))?\s*"
+    r"(?:다\s*)?(?:있어|있어요|있음|있다|있습니다|있으니|있는데|있네|있더라|있었어|충분)"
 )
 _EXCL_ONLY = re.compile(
     r"^(?P<ex>[가-힣A-Za-z ,·]{1,20}?)\s*(?:은|는)?\s*(?:빼고|말고|없이|안\s*넣고)\s*"
@@ -71,6 +74,12 @@ def function_only(query: str | None) -> bool:
 
 def _names(raw: str) -> list[str]:
     return [w for w in _SPLIT.split(raw or "") if w and w not in _FILLER and len(w) <= 10]
+
+
+def have_amount(text: str | None) -> str | None:
+    """'오징어도 냉동실에 200g 있네' → '200g' (양을 말했을 때만)."""
+    m = _HAVE.search((text or "").strip())
+    return re.sub(r"\s+", "", m["amount"]) if m and m["amount"] else None
 
 
 def have_items(text: str | None) -> list[str] | None:
@@ -148,12 +157,28 @@ def same(a: str, b: str) -> bool:
                for g in ALIASES)
 
 
+def _amount_of(ctx: dict, name: str) -> str | None:
+    """손님이 말한 양('오징어 200g') — 레시피 이름(오징어(손질 후))과도 잇는다."""
+    for k, v in (ctx.get("amount") or {}).items():
+        if same(k, name):
+            return v
+    return None
+
+
+def _bare(w: str) -> str:
+    """'쪽파는'·'새우도' → 말끝 조사 뗀 이름 (답에 보일 때만)."""
+    c = _core(w)
+    return c[:-1] if len(c) >= 3 and c[-1] in "은는이가도을를" else c
+
+
 def mapping_note(said: list[str], mapped: list[str]) -> str:
-    """손님이 말한 이름과 목록 이름이 다르면 어떻게 이었는지 밝힌다 — '쪽파는 레시피의 실파로 적었어요.'"""
-    pairs = [(a, b) for a, b in zip(said, mapped) if _core(a) != _core(b) and not (_core(a) in _core(b))]
+    """손님이 말한 이름과 목록 이름이 다르면 어떻게 이었는지 밝힌다 — '쪽파는 목록의 실파로 적었어요.'"""
+    pairs = [(_bare(a), b) for a, b in zip(said, mapped)]
+    pairs = [(a, b) for a, b in pairs if a != _core(b) and a not in _core(b)]
     if not pairs:
         return ""
-    return " ".join(f"{a}{'는' if _has_no_batchim(a) else '은'} 목록의 **{b}**(으)로 적었어요." for a, b in pairs)
+    return " ".join(f"{a}{'는' if _has_no_batchim(a) else '은'} 목록의 **{b}**{'로' if _has_no_batchim(_core(b)) or _core(b)[-1:] and (ord(_core(b)[-1]) - 0xAC00) % 28 == 8 else '으로'} 적었어요."
+                    for a, b in pairs)
 
 
 def _has_no_batchim(w: str) -> bool:
@@ -348,26 +373,29 @@ def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: s
     for name, st in rows:
         if mode == "compact" and st not in ("open", "none"):
             continue
-        pt = "은" if "가" <= name[-1] <= "힣" and (ord(name[-1]) - 0xAC00) % 28 else "는"
+        word = re.sub(r"\s*\(.*?\)", "", name).strip() or name   # 버튼 말에는 괄호 설명을 넣지 않는다(오징어(손질 후) → 오징어)
+        pt = "은" if "가" <= word[-1] <= "힣" and (ord(word[-1]) - 0xAC00) % 28 else "는"
         if st == "open":
             # 2026-12-10 GPT 검토: 버튼이 많다 — 기본은 [상품 보기]·[있어요], [빼기]는 더보기 안에
             acts = [
-                {"label": "상품 보기", "send": f"{name} 추천해 줘", "primary": True},
-                {"label": "있어요", "send": f"{name}{pt} 집에 있어"},
-                {"label": "빼기", "send": f"{name}{pt} 빼 줘", "more": True},
+                {"label": "상품 보기", "send": f"{word} 추천해 줘", "primary": True},
+                {"label": "있어요", "send": f"{word}{pt} 집에 있어"},
+                {"label": "빼기", "send": f"{word}{pt} 빼 줘", "more": True},
             ]
         elif st == "have":
-            acts = [{"label": "수정", "send": f"{name}{pt} 사실 없어"}]
+            acts = [{"label": "수정", "send": f"{word}{pt} 사실 없어"}]
         elif st == "none":
-            acts = [{"label": "상품 보기", "send": f"{name} 추천해 줘", "primary": True}]
+            acts = [{"label": "상품 보기", "send": f"{word} 추천해 줘", "primary": True}]
         else:
-            acts = [{"label": "다시 포함", "send": f"{name}도 다시 넣을래"}]
+            acts = [{"label": "다시 포함", "send": f"{word}도 다시 넣을래"}]
         out_rows.append(
             {
                 "name": name,
                 "state": st,
-                "optional": name in ROLE_OPTIONAL,
-                "label": {"open": "확인 전", "have": "있음 · 양 미확인", "exclude": "뺌", "none": "없음 · 살 재료"}[st],
+                # 레시피를 열었으면 레시피 표기('(선택)')가 기준 — 레시피가 달걀 1개를 넣으면 필수 (2026-12-11 GPT 검토)
+                "optional": ("선택" in name) if ctx.get("recipe_items") else name in ROLE_OPTIONAL,
+                "label": (f"있음 · {amt}" if st == "have" and (amt := _amount_of(ctx, name)) else
+                          {"open": "확인 전", "have": "있음 · 양 미확인", "exclude": "뺌", "none": "없음 · 살 재료"}[st]),
                 "actions": acts,
             }
         )
