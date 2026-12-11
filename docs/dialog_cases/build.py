@@ -38,6 +38,7 @@ assert len([x for x in srcs if x.startswith("L-")]) == 2
 assert len([x for x in srcs if x.startswith("M-")]) == 26
 assert len([x for x in srcs if x.startswith("N-")]) == 32
 assert len([x for x in srcs if x.startswith("P-")]) == 10
+assert len([x for x in srcs if x.startswith("Q-")]) == 51   # 2026-12-11 요리 중 대화
 for s_ in S:
     for t_ in s_["turns"]:
         assert not t_["safe"] or t_["safe"] in SAFETY, t_
