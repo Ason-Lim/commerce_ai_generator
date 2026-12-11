@@ -549,6 +549,15 @@ class RecipeChat:
         entry = self.resolver.get(state.get("recipe_id"))
         word = servings_mod.unit(entry.meta) if entry is not None else "인분"
         example = "20개 분량으로 바꿔 줘" if word != "인분" else "3인분으로 바꿔 줘"
+        last = ((state.get("turns") or [{}])[-1] or {}).get("stage")
+        if last == "recipe_unclear":
+            # 2026-12-11 사용자 PDF: 같은 안내를 세 번 되풀이 — 두 번째부터는 짧게, 할 수 있는 일을 버튼으로
+            title = ((state.get("dish_ctx") or {}).get("dish")) or "이 요리"
+            return RecipeTurn([B.text(f"이번 말도 정확히 알아듣지 못했어요. 상품은 찾지 않았어요. {title} 기준으로 아래에서 고르시거나, "
+                                      "'실파 없어요'·'처음부터 눅눅해요'처럼 말씀해 주세요."),
+                               B.chips(["지금 조건 정리해 줘", f"{title} 바삭하게 굽는 팁" if "전" in title else f"{title} 조리 팁",
+                                        "부족한 재료 상품 보기"])],
+                              deepcopy(state), "recipe_unclear")
         return RecipeTurn([B.text("레시피와 관련해 무엇을 원하시는지 잘 모르겠어요. 상품은 찾지 않았어요. "
                                   "인분(분량) 변경, 남은 양 기록(예: 버터 50g 있어요), 부족한 재료 표시를 도와드릴 수 있어요."),
                            B.chips([example, "부족한 재료 상품 보기"])],

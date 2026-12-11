@@ -1,0 +1,141 @@
+"""요리 중 말 — 한 곳에서 판정 (2026-12-11 사용자 PDF '지금 조건 정리해 줘' · 재발 방지).
+
+문제: 같은 말('처음 부터 눅눅해요'·'쪽파 사실 집에 없어'·'새우도 다시 넣을래'·'지금 조건 정리해 줘')을
+레시피 화면 · 쇼핑 화면 · AI 질문 직후마다 다른 조건으로 판정해, 어느 경로도 받지 않는 빈틈이 생겼다
+(12-10: 안전장치는 '조리 팁 경로가 받을 말'로 보고 넘겼는데, 조리 팁 경로는 '바로 앞이 조리 팁일 때만' 받았다).
+
+여기서 한 번만 판정한다 — 지금 요리(anchor)가 있으면 화면과 상관없이:
+  summary      '지금 조건 정리해 줘'
+  cook         조리 증상·팁 (눅눅·축축·찢어짐 …)  — 요리 이름 없이도
+  state_only   상품 이름 없이 상태만 → 되묻기 (상품 검색 금지)
+  unhave/have/exclude/reinclude/only — 재료 기록 (이름은 지금 요리의 재료 목록에 있는 것만 인정)
+지금 요리: dish_ctx(부침가루·조리 팁·레시피에서 시작). 레시피가 열려 있으면 그 레시피 재료가 기준 목록.
+"""
+
+from __future__ import annotations
+
+import re
+
+_SUMMARY = re.compile(
+    r"(?:지금|현재|여태|지금까지)?\s*(?:조건|상태|현황|설정|정한\s*것|고른\s*것)\s*(?:들)?\s*(?:을|를|좀)?\s*"
+    r"(?:정리|요약|알려|보여)|정리\s*(?:좀\s*)?해\s*줘$|어디까지\s*했"
+)
+_RECIPE_EDIT = re.compile(r"인분|분량|배로|줄여|늘려|레시피|만드는\s*(?:법|방법)|순서|단계")
+
+
+def anchor(state: dict) -> str | None:
+    from app.services.chat import dish_ctx
+
+    ctx = dish_ctx.current(state)
+    if ctx:
+        return ctx["dish"]
+    tip = state.get("cook_tip") or {}
+    return tip.get("dish")
+
+
+def recipe_open(state: dict) -> bool:
+    return bool(state.get("recipe_id") and state.get("mode") == "recipe")
+
+
+def judge(text: str | None, state: dict) -> tuple | None:
+    """(종류, 값[, 손님이 말한 이름]) 또는 None(여기서 받지 않음 — 원래 경로로)."""
+    from app.services.chat import cooking_tip, dish_ctx
+
+    t = (text or "").strip()
+    if not t:
+        return None
+    if _SUMMARY.search(t) and len(t) <= 30:
+        return ("summary", None)
+    dish = anchor(state)
+    if not dish:
+        # 2026-12-11 GPT 검토: 요리 없이 증상만('처음부터 눅눅해요') — 상품 검색으로 넘기지 않고 어떤 요리인지 묻는다
+        if cooking_tip.state_only(t) and cooking_tip.detect(t, {"dish": "전"}):
+            return ("ask_dish", None)
+        return None
+    if _RECIPE_EDIT.search(t) and recipe_open(state):
+        return None  # 인분·레시피 바꾸기는 레시피가 맡는다
+    found = cooking_tip.detect(t, {"dish": dish})
+    if found:
+        return ("cook", found)
+    ctx = dish_ctx.current(state)
+    if ctx:
+        if (un := dish_ctx.unhave_items(t)) and (names := dish_ctx.known_names(ctx, un)):
+            return ("unhave", names, un)
+        if (back := dish_ctx.reinclude_items(t)) and (names := dish_ctx.known_names(ctx, back)):
+            return ("reinclude", names, back)
+        if eo := dish_ctx.exclude_only(t):
+            return ("only", eo)
+        if (have := dish_ctx.have_items(t)) and (names := dish_ctx.known_names(ctx, have)):
+            return ("have", names, have)
+        if (ex := dish_ctx.exclude_items(t)) and (names := dish_ctx.known_names(ctx, ex)):
+            return ("exclude", names, ex)
+    if cooking_tip.state_only(t):
+        return ("state_only", dish)
+    return None
+
+
+def summary_md(state: dict) -> tuple[str, list[str]]:
+    """지금 대화가 기억하는 조건만 — 요리 · 레시피 · 재료 기록 · 조리 상담 답 · 마지막 상품 검색 · 소스."""
+    from app.services.chat import dish_ctx, pairing
+
+    lines, chips = ["**지금 조건 정리**"], []
+    ctx = dish_ctx.current(state)
+    if ctx:
+        lines.append(f"- 요리: **{ctx['dish']}**")
+        if recipe_open(state):
+            lines.append(
+                "- 레시피: 열려 있어요"
+                + (f" · {state['servings']}인분" if state.get("servings") else "")
+                + " (재료별 '구매 필요' 표시는 레시피 카드에서)"
+            )
+        st = {k: dish_ctx.said(ctx, k) for k in ("have", "none", "exclude")}
+        if st["have"]:
+            lines.append("- 있음(양 미확인): " + "·".join(st["have"]))
+        if st["none"]:
+            lines.append("- 없음(살 재료): " + "·".join(st["none"]))
+        if st["exclude"]:
+            lines.append("- 뺌: " + "·".join(st["exclude"]))
+        if ctx.get("only"):
+            lines.append("- 해물: " + "·".join(ctx["only"]) + "만")
+        if not any(st.values()) and not ctx.get("only"):
+            lines.append("- 재료: 있음·없음을 아직 말씀하지 않으셨어요")
+        chips += ["준비 재료 보기"]
+    tip = state.get("cook_tip") or {}
+    if tip.get("answers"):
+        said = {
+            "sogginess_stage": "눅눅한 때",
+            "sizzle": "반죽 올릴 때 소리",
+            "center_cause": "가운데 원인",
+            "pan_sound": "팬 소리",
+        }
+        val = {
+            "from_start": "처음부터",
+            "after_plating": "접시에 놓은 뒤",
+            "wet_center": "가운데",
+            "both": "둘 다",
+            "sizzled": "바로 지글지글",
+            "quiet": "한동안 조용",
+            "much_filling": "해물이 많음",
+            "thin_batter": "반죽이 묽음",
+            "crisp_in_pan": "팬에선 바삭",
+            "soft_in_pan": "팬에서도 눅눅",
+        }
+        lines.append(
+            "- 조리 상담: " + " · ".join(f"{said.get(k, k)} {val.get(v, v)}" for k, v in tip["answers"].items())
+        )
+    cond = tip.get("cond") or {}
+    if cond:
+        words = {"keep_flour": "지금 가루 그대로", "flour_only": "부침가루만", "low_oil": "기름 적게"}
+        lines.append("- 조리 조건: " + " · ".join(words[k] for k in cond if k in words))
+    seen = (state.get("seen") or [{}])[-1] or {}
+    if seen.get("query"):
+        lines.append(
+            f"- 마지막으로 본 상품: '{seen['query']}'" + (f" · 예산 {seen['budget']}" if seen.get("budget") else "")
+        )
+    if state.get("pair_ctx"):
+        lines.append("- 소스: " + pairing.summary_md(state["pair_ctx"]).split("\n", 1)[-1].replace("\n", " "))
+    if len(lines) == 1:
+        lines.append("아직 정리할 조건이 없어요 — 만들 요리나 찾는 상품을 말씀해 주세요.")
+    if ctx and "전" in ctx["dish"]:
+        chips.append(f"{ctx['dish']} 바삭하게 굽는 팁")
+    return "\n".join(lines), chips

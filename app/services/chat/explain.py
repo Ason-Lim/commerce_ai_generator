@@ -1367,7 +1367,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         if c["key"] in bulk_keys:
             size = bulk_keys[c["key"]]
             head = f"상품명에 {size}가 있어" if size.endswith("표기") else f"대용량({size})이라"
-            why = why + [{"text": f"{head} 업소·대가족용으로 보고 먼저 고르지 않았어요 · "
+            why = why + [{"text": f"{head} 가정에서 쓰기엔 큰 포장으로 보고 먼저 고르지 않았어요 · "
                                   "'대용량'이라고 하시면 함께 견줘요", "basis": "calc"}]
         # 2026-12-07 사용자(해각포): 다른 후보가 상품가는 더 낮은데 왜 추천하지 않았는지 — 고객이 알 수 있는 말로
         if not why and by_amount and value:

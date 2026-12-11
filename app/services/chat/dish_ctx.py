@@ -33,7 +33,12 @@ _EXCL_ONLY = re.compile(
     r"(?P<only>[가-힣A-Za-z]{1,10}?)\s*(?:만|으로만|로만)\s*(?:넣을|넣고|쓸|할|살|넣어|쓰)\S*"
 )
 _SPLIT = re.compile(r"\s*(?:이랑|랑|하고|과|와|,|·|및|\s)\s*")
-_FILLER = {"집", "이미", "다", "그리고", "또"}
+# 2026-12-11 사용자 PDF('쪽파 사실 집에 없어' → '사실'·'집에'가 재료로): 재료 이름이 아닌 말
+_FILLER = {"집", "집에", "집엔", "이미", "다", "그리고", "또", "사실", "실은", "지금", "이제", "아직", "벌써", "원래", "그냥", "좀",
+           "우리", "저희", "냉장고", "냉장고에", "알고", "보니", "확인", "해보니"}
+# 같은 재료로 이어 줄 이름 — 무조건 같은 말로 합치지 않고, 이 묶음에 있는 것만 잇는다. 이어 줄 때는 답에서 밝힌다
+# ('쪽파 → 레시피의 실파로 적었어요'). 다른 재료로 바꿔 쓰는 대체(카놀라유↔식용유, 대파↔쪽파)는 여기 넣지 않는다.
+ALIASES = [{"쪽파", "실파"}, {"계란", "달걀"}, {"부침가루", "부침개가루", "전가루"}, {"새우", "칵테일새우", "새우살"}]
 # 쇼핑 검색어로 쓰면 안 되는 말 — 행동·꾸밈말만 남은 검색어 (GPT: '함께'를 금칙어로만 막지 말 것 → 위 의도 판정이 먼저, 이건 안전망)
 FUNCTION_WORDS = {
     "함께",
@@ -119,10 +124,56 @@ def exclude_only(text: str | None) -> dict | None:
     return {"exclude": ex, "only": only} if ex and only else None
 
 
-def ingredients(dish: str) -> list[str]:
+def ingredients(dish: str, ctx: dict | None = None) -> list[str]:
+    """지금 요리의 재료 목록 — 레시피를 열었으면 그 레시피 재료(물·선택 재료 빼고), 아니면 관계 표."""
+    if ctx and ctx.get("dish") == dish and ctx.get("recipe_items"):
+        return list(ctx["recipe_items"])
     from app.services.trends import together
 
     return together.dish_ingredients(dish)
+
+
+def _core(name: str) -> str:
+    return re.sub(r"\(.*?\)|\s+", "", name or "")
+
+
+def same(a: str, b: str) -> bool:
+    """같은 재료인가 — 괄호·띄어쓰기 떼고, 한쪽이 다른 쪽을 품거나, 다른 이름 묶음(쪽파=실파)이 같으면."""
+    x, y = _core(a), _core(b)
+    if not x or not y:
+        return False
+    if x == y or (len(x) >= 2 and x in y) or (len(y) >= 2 and y in x):
+        return True
+    return any((x in g or any(len(w) >= 2 and w in x for w in g)) and (y in g or any(len(w) >= 2 and w in y for w in g))
+               for g in ALIASES)
+
+
+def mapping_note(said: list[str], mapped: list[str]) -> str:
+    """손님이 말한 이름과 목록 이름이 다르면 어떻게 이었는지 밝힌다 — '쪽파는 레시피의 실파로 적었어요.'"""
+    pairs = [(a, b) for a, b in zip(said, mapped) if _core(a) != _core(b) and not (_core(a) in _core(b))]
+    if not pairs:
+        return ""
+    return " ".join(f"{a}{'는' if _has_no_batchim(a) else '은'} 목록의 **{b}**(으)로 적었어요." for a, b in pairs)
+
+
+def _has_no_batchim(w: str) -> bool:
+    c = (w or " ")[-1]
+    return not ("가" <= c <= "힣") or (ord(c) - 0xAC00) % 28 == 0
+
+
+def known_names(ctx: dict, names: list[str]) -> list[str]:
+    """손님이 말한 이름을 지금 요리의 재료 이름으로 맞춘다(쪽파 → 레시피의 실파).
+    하나도 재료 목록에 없으면 [] — 이 요리 이야기가 아니다. 목록에 없는 나머지(식용유 등)는 말한 그대로 둔다."""
+    pool = ingredients(ctx["dish"], ctx) + [n for k in ("have", "none", "exclude") for n in ctx.get(k) or []]
+    hits = [next((p for p in pool if same(n, p)), None) for n in names]
+    if not any(hits):
+        return []
+    out = []
+    for n, hit in zip(names, hits):
+        v = hit or n
+        if v not in out:
+            out.append(v)
+    return out
 
 
 def known(dish: str | None) -> bool:
@@ -212,22 +263,22 @@ def plan_view(ctx: dict) -> dict:
     """재료별 상태 — have(있음, 추천 보류) · exclude(뺌) · open(보유 확인 전)."""
     have, ex, none = said(ctx, "have"), said(ctx, "exclude"), said(ctx, "none")
     rows = []
-    for ing in ingredients(ctx["dish"]):
+    for ing in ingredients(ctx["dish"], ctx):
         st = (
             "have"
-            if any(h in ing or ing in h for h in have)
+            if any(same(h, ing) for h in have)
             else "exclude"
-            if any(e in ing or ing in e for e in ex)
+            if any(same(e, ing) for e in ex)
             else "none"
-            if any(x in ing or ing in x for x in none)
+            if any(same(x, ing) for x in none)
             else "open"
         )
         rows.append((ing, st))
     # 표에 없는 재료도 손님이 말했으면 그대로 보인다 (GPT 검토: 식용유 '있음'이 저장됐는데 요약에 쪽파만 보였다)
     listed = {r[0] for r in rows}
-    rows += [(h, "have") for h in have if not any(h in x or x in h for x in listed)]
-    rows += [(e, "exclude") for e in ex if not any(e in x or x in e for x in listed)]
-    rows += [(x, "none") for x in none if not any(x in y or y in x for y in listed)]
+    rows += [(h, "have") for h in have if not any(same(h, x) for x in listed)]
+    rows += [(e, "exclude") for e in ex if not any(same(e, x) for x in listed)]
+    rows += [(x, "none") for x in none if not any(same(x, y) for y in listed)]
     return {"rows": rows}
 
 

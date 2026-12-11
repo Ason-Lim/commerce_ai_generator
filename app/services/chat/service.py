@@ -354,7 +354,12 @@ class ChatService:
         if text and not answers and pending.get("kind") == "cook_q":
             from app.services.chat import cooking_tip
 
+            from app.services.chat import kitchen_gate
+
             kind, val = cooking_tip.match_answer(text, pending)
+            gate = kitchen_gate.judge(text, state)
+            if kind in ("unsure", "clarify") and gate and gate[0] not in ("cook", "state_only"):
+                kind = "new"          # 2026-12-11: '새우도 다시 넣을래'·'쪽파 사실 없어'·'조건 정리'는 질문의 답이 아니라 새 말
             if kind in ("answer", "unsure", "clarify"):
                 return self._cook_answer_turn(sid, text, pending, kind, val, state, revision, persist)
             state = dict(state, pending=None)
@@ -627,28 +632,11 @@ class ChatService:
                     state = dict(state, park_next=bool(parked))
                     dctx = dish_ctx.current(state)
                 return self._dish_related_turn(sid, text, dctx, state, revision, persist)
-            if dctx and (names := dish_ctx.have_items(text)):
-                return self._dish_have_turn(sid, text, dctx, names, state, revision, persist)
-            if dctx and (eo := dish_ctx.exclude_only(text)):
-                return self._dish_only_turn(sid, text, dctx, eo, state, revision, persist)
-            if dctx and (un := dish_ctx.unhave_items(text)) and any(
-                    any(n in i or i in n for i in dish_ctx.ingredients(dctx["dish"]) + (dctx.get("have") or [])) for n in un):
-                return self._dish_fix_turn(sid, text, dctx, "unhave", un, state, revision, persist)
-            if dctx and (back := dish_ctx.reinclude_items(text)) and any(
-                    any(n in x or x in n for x in dctx.get("exclude") or []) for n in back):
-                return self._dish_fix_turn(sid, text, dctx, "reinclude", back, state, revision, persist)
-            if dctx and (ex_names := dish_ctx.exclude_items(text)) \
-                    and any(any(n in i or i in n for i in dish_ctx.ingredients(dctx["dish"])) for n in ex_names):
-                return self._dish_exclude_turn(sid, text, dctx, ex_names, state, revision, persist)
-            from app.services.chat import cooking_tip
+            # 2026-12-11 재발 방지: 요리 중 말은 kitchen_gate 한 곳에서 판정 — 레시피 화면·쇼핑 화면·AI 질문 직후 모두 같은 규칙
+            from app.services.chat import kitchen_gate
 
-            last_stage = ((state.get("turns") or [{}])[-1] or {}).get("stage")
-            tip_dish = (dctx or state.get("cook_tip") or {}).get("dish") or "전"
-            if (dctx or last_stage == "cooking_tip") and cooking_tip.state_only(text) \
-                    and not cooking_tip.detect(text, {"dish": tip_dish}):
-                # 2026-12-10 GPT 검토: 요리 중 상품 이름 없이 상태만 말한 문장은 상품 검색으로 보내지 않는다 — 어떤 상태인지 묻기
-                pq = cooking_tip.pending("sogginess_stage", tip_dish)
-                return self._cook_answer_turn(sid, text, pq, "clarify", None, state, revision, persist)
+            if (gate := kitchen_gate.judge(text, state)) is not None:
+                return self._kitchen_turn(sid, text, gate, state, revision, persist)
 
         # 2026-12-10 사용자 PDF('파전을 과자처럼 빠삭하게 구울 수 있는 팁을 주세요' → 응답 지연): 좁은 조리 팁·문제 진단은
         #   상품 검색·레시피 생성 없이 바로 (외부 호출 0회 · app/services/chat/cooking_tip.py)
@@ -835,9 +823,16 @@ class ChatService:
         if text and turn.stage and turn.stage.startswith("recipe"):
             from app.services.chat import dish_ctx      # 2026-12-10: 레시피를 연 요리도 지금 요리로 (지난 김장 조건 보관)
 
-            if (rdish := dish_ctx.find(text)):
+            card_b = next((b for b in turn.blocks if b.get("type") == "recipe_card"), None)
+            rdish = dish_ctx.find(text) or (((card_b or {}).get("data") or {}).get("title") if card_b else None)
+            if rdish:
                 turn.state, parked = dish_ctx.start(turn.state, rdish, len(turn.state.get("turns") or []) + 1)
                 turn.state = dict(turn.state, park_next=bool(parked))
+                if card_b:
+                    # 2026-12-11 재발 방지: 레시피를 열면 그 레시피 재료가 지금 요리의 기준 목록 (실파=쪽파 이름 맞춤은 dish_ctx.same)
+                    names = [i.get("name") for i in (card_b["data"].get("ingredients") or []) if i.get("name")]
+                    names = [n for n in names if not re.match(r"^(?:물|찬물|얼음물|생수)(?:\(|$)", n) and "선택" not in n]
+                    turn.state = dict(turn.state, dish_ctx=dict(dish_ctx.current(turn.state), recipe_items=names))
         turn.state = _log_turn(turn.state, text or str(answers), turn.stage)
         if turn.writes and not persist:
             return self._response(sid, "storage_error", [B.notice(
@@ -1539,6 +1534,95 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "dish_have", blocks)
 
+    def _kitchen_turn(self, sid, text, gate, state, revision, persist):
+        """kitchen_gate 판정 → 각 차례로. 재료 이름은 지금 요리의 목록 이름(실파·쪽파 맞춤)으로 바뀌어 온다."""
+        from app.services.chat import cooking_tip, dish_ctx, kitchen_gate
+
+        kind, val = gate[0], gate[1]
+        note = dish_ctx.mapping_note(gate[2], val) if len(gate) > 2 else ""
+        dctx = dish_ctx.current(state)
+        if kind == "ask_dish":
+            blocks = [B.text("어떤 요리를 만들고 계신가요? 요리를 알려 주시면 그 요리 기준으로 원인을 같이 볼게요. 상품은 찾지 않았어요."),
+                      B.chips(["해물파전", "김치전", "감자전"])]
+            state = _log_turn(dict(state, pending=None), text, "cooking_tip")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "cooking_tip", blocks)
+        if kind == "summary":
+            md, chips = kitchen_gate.summary_md(state)
+            blocks = [B.text(md)] + ([B.chips(chips)] if chips else [])
+            if dctx:
+                blocks.insert(1, B.ingredient_actions(dish_ctx.card(dctx, mode="full")))
+            state = _log_turn(dict(state, pending=None), text, "summary")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "summary", blocks)
+        if kind == "cook":
+            return self._cooking_tip_turn(sid, text, val, state, revision, persist)
+        if kind == "state_only":
+            return self._cook_answer_turn(sid, text, cooking_tip.pending("sogginess_stage", val), "clarify", None,
+                                          state, revision, persist)
+        if kitchen_gate.recipe_open(state) and kind in ("have", "unhave", "exclude"):
+            # 레시피가 열려 있으면 재고는 레시피 카드가 기준 — 레시피가 알아듣는 말로 넘기고, 같은 내용을 준비 재료에도 적는다
+            resp = self._recipe_stock_turn(sid, text, kind, val, dctx, state, revision, persist)
+            if resp is not None:
+                if note:
+                    resp["blocks"].insert(0, B.text(note))
+                return resp
+        if kind == "only":
+            return self._dish_only_turn(sid, text, dctx, val, state, revision, persist)
+        if kind == "reinclude":
+            excluded = [n for n in val if any(dish_ctx.same(n, x) for x in dish_ctx.said(dctx, "exclude"))]
+            if not excluded:
+                # 2026-12-11 사용자 PDF: 뺀 적 없는 재료를 '다시 넣을래' — 알아듣지 못한 게 아니라 이미 들어가 있다
+                md = (f"**{'·'.join(val)}**{_eun_neun(val[-1])} 빼지 않았어요 — "
+                      + ("레시피에 그대로 들어가 있어요." if kitchen_gate.recipe_open(state) else f"{dctx['dish']} 재료에 그대로 있어요."))
+                state = _log_turn(dict(state, pending=None), text, "dish_fix")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, "dish_fix", [B.text(md), B.chips(["지금 조건 정리해 줘"])])
+            return self._dish_fix_turn(sid, text, dctx, "reinclude", excluded, state, revision, persist)
+        if kind == "unhave":
+            resp = self._dish_fix_turn(sid, text, dctx, "unhave", val, state, revision, persist)
+        elif kind == "have":
+            resp = self._dish_have_turn(sid, text, dctx, val, state, revision, persist)
+        elif kind == "exclude":
+            resp = self._dish_exclude_turn(sid, text, dctx, val, state, revision, persist)
+        else:
+            resp = None
+        if resp is not None:
+            if note:
+                resp["blocks"].insert(0, B.text(note))
+            return resp
+        return self._response(sid, "summary", [B.text("어떤 점을 도와드릴까요?")])
+
+    def _recipe_stock_turn(self, sid, text, kind, names, dctx, state, revision, persist):
+        """레시피 화면의 '쪽파 사실 집에 없어' — 레시피 재료 이름으로 바꿔('실파 없어요') 레시피 흐름에 넘긴다.
+        레시피가 원문을 알아들으면 원문 그대로. 둘 다 못 알아들으면 None(준비 재료 카드가 받는다)."""
+        from copy import deepcopy
+
+        from app.services.chat import dish_ctx
+
+        recipe_sid = "recipe:" + sid
+        db = self.db or _NoDb()
+        say = {"have": "있어요", "unhave": "없어요", "exclude": "빼 주세요"}[kind]
+        tries = [text, f"{', '.join(names)} {say}"]
+        turn = None
+        for t in tries:
+            turn = self.recipe.handle(t, None, deepcopy(state), recipe_sid, db)
+            if turn is not None and turn.stage not in ("recipe_unclear", "recipe_dish_or_product"):
+                break
+            turn = None
+        if turn is None:
+            return None
+        t_no = len(state.get("turns") or []) + 1
+        cur = dish_ctx.current(turn.state) or dctx
+        if kind == "unhave":
+            cur = dish_ctx.add(dish_ctx.remove(cur, "have", names, turn=t_no), "none", names, turn=t_no)
+        else:
+            cur = dish_ctx.add(cur, "have" if kind == "have" else "exclude", names, turn=t_no)
+        turn.state = dict(turn.state, dish_ctx=cur)
+        if ((turn.state.get("pending") or {}).get("kind")) == "cook_q":
+            turn.state["pending"] = None                      # 조리 질문은 다른 말로 넘어갔다
+        return self._render_recipe_turn(sid, text, None, turn, revision, persist)
+
     def _dish_fix_turn(self, sid, text, dctx, kind, names, state, revision, persist):
         """'쪽파 사실 없어'(있음 → 없음, 살 재료) · '새우도 다시 넣을래'(뺌 되돌리기) — 고친 차례도 남긴다. 검색 없음."""
         from app.services.chat import dish_ctx
@@ -1997,7 +2081,7 @@ class ChatService:
                                               f"{fm['asked']} 추천이 아니에요 — 비슷한 디저트로 참고만 해 주세요."}
         if picked.get("bulk_held"):
             # 2026-11-12: 대용량은 요청할 때만 — 뒤로 둔 것을 숨기지 않고 알린다
-            blocks.append(B.notice(f"대용량 상품 {picked['bulk_held']}개는 업소·대가족용으로 보고 다른 후보 맨 뒤에 두었어요. "
+            blocks.append(B.notice(f"대용량 상품 {picked['bulk_held']}개는 가정에서 쓰기엔 큰 포장이라 다른 후보 맨 뒤에 두었어요. "
                                    f"대용량이 필요하면 '대용량 {query}'라고 말씀해 주세요."))
         if note := explain.amount_miss_note(picked.get("amount_miss")):   # 2026-11-21: 말씀하신 양이 없으면 없다고
             blocks.append(B.notice(note))
@@ -4304,6 +4388,16 @@ def _option_variety_ok(title: str, name: str, names: list[str]) -> bool:
     return not in_opt or name in in_opt
 
 
+def _base_line(query: str, found: int, n_picks: int, picked: dict) -> str:
+    """2026-12-11 사용자 PDF('지금 조건 정리해 줘'): 한 줄은 '후보 7개를 같은 기준으로', 카드는 '후보 6개 중' — 대용량으로 뒤에 둔
+    상품은 같은 기준 비교에 들어가지 않으므로 한 줄에서도 빼고 말한다 (12-10 수정은 '포장 크기' 문장에만 들어가 있었다)."""
+    bulk = int(picked.get("bulk_held") or 0)
+    if bulk and found - bulk >= 1:
+        return (f"'{query}' 후보 {found}개 중 큰 포장 {bulk}개를 뺀 {found - bulk}개를 같은 기준으로 견줘서 "
+                f"{n_picks}개를 골랐어요.")
+    return f"'{query}' 후보 {found}개를 같은 기준으로 견줘서 {n_picks}개를 골랐어요."
+
+
 def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
     """2026-11-24: 후보가 1개면 '1개를 견줘서 1개를 골랐어요' 대신 사실만. 함량 순이면 그렇게 말한다."""
     if found <= 1:
@@ -4312,7 +4406,7 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
         return f"'{query}' 후보 {found}개를 카카오 함량이 높은 순으로 보여 드려요. 낮은 순으로 다시 보여 드릴까요?"
     if groups := picked.get("grade_groups"):   # 2026-12-09 사용자 결정: 등급별 칸 — '같은 기준으로 견줘서'라고 하지 않는다
         return (f"'{query}' 후보 {found}개를 상품명 등급 표기에 따라 {len(groups)}개 칸으로 나눠, 칸마다 따로 견줬어요.")
-    line = f"'{query}' 후보 {found}개를 같은 기준으로 견줘서 {n_picks}개를 골랐어요."
+    line = _base_line(query, found, n_picks, picked)
     # 2026-12-07 GPT 검토: '후보 8개'와 '후보 5개 중 100g당 가장 저렴'이 이어지지 않았다 — 단가로 견준 범위를 밝힌다
     held = sum(1 for c in picked.get("others") or [] if c.get("held"))
     # 2026-12-08: 고객이 말한 조건(통밀 등) 표기가 없어 뒤로 둔 상품은 단가 비교 범위·이유에서 따로 말한다
@@ -4380,7 +4474,7 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
     """2026-12-08 사용자 결정(GPT 검토 15:26 모바일): 추천 위 설명은 한 줄로, 후보 번호별 이유는 '자세히'로 접는다.
     (한 줄, 접힌 내용) — 덧붙일 내용이 없으면 접힌 내용은 None."""
     full = _head_line(query, found, n_picks, picked)
-    base = f"'{query}' 후보 {found}개를 같은 기준으로 견줘서 {n_picks}개를 골랐어요."
+    base = _base_line(query, found, n_picks, picked)
     if not full.startswith(base) or full == base:
         return full, None
     rest = full[len(base):].strip()

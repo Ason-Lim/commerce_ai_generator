@@ -50,7 +50,7 @@ def test_bulk_is_not_held_when_the_rest_have_no_weight(sqlite_db):
     svc, _ = _svc(sqlite_db)
     res = svc.handle(None, message="단감 추천해 줘")
     text = _md(res)
-    assert "업소·대가족용으로 보고 다른 후보 맨 뒤" not in text
+    assert "다른 후보 맨 뒤에 두었어요" not in text   # 2026-12-11 문구 바뀜(업소용 단정 삭제) — 뜻은 같게
     picks = [it["title"] for b in res["blocks"] if b["type"] == "product_list" for it in b["data"]["items"]][:4]
     assert any("10kg" in t for t in picks)
 
