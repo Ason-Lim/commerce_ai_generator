@@ -358,10 +358,9 @@ def test_pdf_1319_long_flow_with_recipe(recipe_svc):
     assert "부족한 재료만" not in [q for q, *_ in shop.calls[n:]] and r["stage"] == "shortage", r["stage"]
     s = flat(r["blocks"])
     # 13:27 GPT 검토: 살 재료는 없다고 한 것만, 양을 말한 재료는 필요량과 나란히, 확인 전은 부족으로 보지 않는다
-    assert (
-        "살 재료: 실파 100g" in s and "오징어: 200g 있다고 하셨어요 · 필요 150g" in s and "부족으로 보지 않았어요" in s
-    )
-    assert "새우" not in s.split("살 재료")[1].split("\\n")[0]
+    # 15:49 GPT 검토: 구매 필요 · 충분(같은 단위로 비교) · 확인 전으로 나눈다
+    assert "구매 필요**: 실파 100g — 집에 없다고 하셨어요" in s and "충분: 오징어 (있음 200g · 필요 150g)" in s
+    assert "부족으로 보지 않았어요" in s and "새우" not in s.split("구매 필요")[1].split("\\n")[0]
     assert "겉은 바삭한데" not in seen[0] and "팬 예열" in seen[0]
     assert "팬 예열" in seen[1] and "팬 예열" in seen[2]
 
@@ -509,7 +508,9 @@ def test_same_flow_for_another_dish_soup(sqlite_db):
     n = len(shop.calls)
     r = svc.handle(sid, message="부족한 재료만 보여줘")
     s = flat(r["blocks"])
-    assert r["stage"] == "shortage" and "살 재료: 무 200g" in s and len(shop.calls) == n
+    assert r["stage"] == "shortage" and "구매 필요**: 무 200g" in s and len(shop.calls) == n
+    # 15:49 GPT 검토 ⑫: 1마리 ↔ 50g — 단위가 달라 충분한지 판단하지 않는다
+    assert "양 확인 필요**: 마른오징어 — 있음 1마리 · 필요 50g. 단위가 달라" in s and "제외: 대파" in s
     r = svc.handle(sid, message="처음부터 눅눅해요")  # 전 굽기 상담은 국에 내밀지 않는다
     assert "굽는 초반" not in flat(r["blocks"])
 
@@ -544,3 +545,78 @@ def test_late_chip_answer_is_read_as_correction(make_service, shopping):
         and len(shopping.calls) == n
     )
     assert "한동안 조용" in flat(svc.handle(sid, message="지금 조건 정리해 줘")["blocks"])
+
+
+# ── 15:49 GPT 검토 반영 ────────────────────────────────────────
+
+
+def _pajeon(make_service, shopping):
+    shopping.items = _flour()
+    svc = make_service()
+    sid = svc.handle(None, message="집에서 해물파전 만들려고 해. 부침가루 추천해 줘.")["session_id"]
+    return svc, sid
+
+
+def test_none_vs_exclude_then_reinclude_keeps_none(make_service, shopping):
+    """⑪ 없음 → 제외 → 다시 넣기: 다시 넣어도 '있음'이 되지 않고 살 재료로 돌아온다."""
+    svc, sid = _pajeon(make_service, shopping)
+    svc.handle(sid, message="쪽파는 없어.")
+    r = svc.handle(sid, message="아니, 쪽파는 아예 안 넣을래.")
+    rows = {x["name"]: x["state"] for b in r["blocks"] if b["type"] == "ingredient_actions" for x in b["data"]["rows"]}
+    ctx = D.current(svc._load(sid)[0])
+    assert D.said(ctx, "exclude") == ["쪽파"] and not ({"아니", "아예"} & set(rows)), (rows, ctx)
+    assert "살 재료에서도 뺐어요" in flat(r["blocks"])
+    r = svc.handle(sid, message="다시 넣어 줘.")
+    s = flat(r["blocks"])
+    assert r["stage"] == "dish_fix" and "앞서 집에 없다고 하셨으니 쪽파는 살 재료로 둘게요" in s, s[:300]
+    s = flat(svc.handle(sid, message="부족한 재료만 보여줘")["blocks"])
+    assert "구매 필요**: 쪽파" in s
+
+
+def test_same_button_twice_changes_nothing(make_service, shopping):
+    svc, sid = _pajeon(make_service, shopping)
+    svc.handle(sid, message="처음 부터 눅눅해요.")
+    svc.handle(sid, message="한동안 조용했어")
+    r = svc.handle(sid, message="한동안 조용했어")
+    assert "이미 그렇게 기록해 두었어요" in flat(r["blocks"])
+
+
+def test_switch_dish_keeps_conditions_apart(make_service, shopping):
+    """⑩ 파전 → 마른오징어무국: 파전의 '가루 그대로'·조리 상담이 국 정리에 들어가지 않는다."""
+    svc, sid = _pajeon(make_service, shopping)
+    svc.handle(sid, message="처음 부터 눅눅해요.")
+    svc.handle(sid, message="가루는 바꾸지 않고 해결하고 싶어.")
+    r = svc.handle(sid, message="파전은 그만하고 마른오징어무국 준비할래.")
+    s = flat(r["blocks"])
+    assert r["stage"] == "dish_switch" and "마른오징어무국**으로 바꿀게요" in s and "해물파전 쪽에 남겨" in s, s[:300]
+    s = flat(svc.handle(sid, message="지금 조건 정리해 줘")["blocks"])
+    assert "마른오징어무국" in s and "조리 상담" not in s and "가루 그대로" not in s and "증상" not in s
+    r = svc.handle(sid, message="부족한 재료만 보여줘")
+    assert r["stage"] == "shortage" and "해물파전" not in flat(r["blocks"])
+
+
+def test_done_pancake_gets_fix_now_first(make_service, shopping):
+    """GPT 검토 2절: 이미 다 구운 전에는 지금 할 조치를 먼저, 예열은 다음 장 요령으로."""
+    svc, sid = _pajeon(make_service, shopping)
+    r = svc.handle(sid, message="다 구웠는데 가운데가 축축해")
+    s = flat(r["blocks"])
+    assert r["stage"] == "cooking_tip" and "지금 있는 전은" in s and s.index("지금 있는 전은") < s.index("다음 장")
+
+
+def test_one_sentence_many_facts(make_service, shopping):
+    """'가루는 그대로 쓰고, 가운데가 축축하니까 굽는 방법만 알려줘' — 조건·증상을 함께 남긴다."""
+    svc, sid = _pajeon(make_service, shopping)
+    r = svc.handle(sid, message="가루는 그대로 쓰고, 가운데가 축축하니까 굽는 방법만 알려줘")
+    assert r["stage"] == "cooking_tip"
+    s = flat(svc.handle(sid, message="지금 조건 정리해 줘")["blocks"])
+    assert "지금 가루 그대로" in s and "가운데 축축" in s, s[:500]
+
+
+def test_amount_compare_units():
+    from app.services.chat import dish_ctx as D
+
+    assert D.compare_amount("200g", "150g") == "enough"
+    assert D.compare_amount("100g", "150g") == "short:50g"
+    assert D.compare_amount("1마리", "50g") == "unknown"
+    assert D.compare_amount("0.5kg", "300g") == "enough"
+    assert D.compare_amount("200mL", "1큰술") == "unknown"

@@ -38,7 +38,9 @@ _EXCL_ONLY = re.compile(
 _SPLIT = re.compile(r"\s*(?:이랑|랑|하고|과|와|,|·|및|\s)\s*")
 # 2026-12-11 사용자 PDF('쪽파 사실 집에 없어' → '사실'·'집에'가 재료로): 재료 이름이 아닌 말
 _FILLER = {"집", "집에", "집엔", "이미", "다", "그리고", "또", "사실", "실은", "지금", "이제", "아직", "벌써", "원래", "그냥", "좀",
-           "우리", "저희", "냉장고", "냉장고에", "알고", "보니", "확인", "해보니"}
+           "우리", "저희", "냉장고", "냉장고에", "알고", "보니", "확인", "해보니",
+           # 2026-12-11 GPT 검토 예시 '아니, 대파는 아예 안 넣을래' — 정정·강조 말
+           "아니", "아니야", "아예", "근데", "그런데", "역시", "그럼", "음", "어", "응"}
 # 같은 재료로 이어 줄 이름 — 무조건 같은 말로 합치지 않고, 이 묶음에 있는 것만 잇는다. 이어 줄 때는 답에서 밝힌다
 # ('쪽파 → 레시피의 실파로 적었어요'). 다른 재료로 바꿔 쓰는 대체(카놀라유↔식용유, 대파↔쪽파)는 여기 넣지 않는다.
 ALIASES = [{"쪽파", "실파"}, {"계란", "달걀"}, {"부침가루", "부침개가루", "전가루"}, {"새우", "칵테일새우", "새우살"}]
@@ -111,7 +113,8 @@ _UNHAVE = re.compile(
     r"(?:없어|없네|없어요|없더라|다\s*떨어\S*|떨어졌\S*)\s*[.!~]*$"
 )
 _REINCLUDE = re.compile(
-    r"^(?P<items>[가-힣A-Za-z ,·]{1,20}?)\s*(?:은|는|도)?\s*다시\s*(?:넣을\S*|넣어\S*|포함\S*|쓸\S*|넣고\s*싶\S*)\s*[.!~]*$"
+    r"^(?P<items>[가-힣A-Za-z ,·]{0,20}?)\s*(?:은|는|도)?\s*다시\s*(?:넣을\S*|넣어\S*|포함\S*|쓸\S*|넣고\s*싶\S*)"
+    r"\s*(?:줘|주세요|줄래|줄래요)?\s*[.!~]*$"
 )
 
 
@@ -121,8 +124,11 @@ def unhave_items(text: str | None) -> list[str] | None:
 
 
 def reinclude_items(text: str | None) -> list[str] | None:
+    """'새우도 다시 넣을래' → ['새우'] · 이름 없이 '다시 넣어 줘' → [] (지금 뺀 재료를 가리킨다)."""
     m = _REINCLUDE.search((text or "").strip())
-    return (_names(m["items"]) or None) if m else None
+    if not m:
+        return None
+    return _names(m["items"]) if m["items"].strip() else []
 
 
 def exclude_only(text: str | None) -> dict | None:
@@ -163,6 +169,32 @@ def _amount_of(ctx: dict, name: str) -> str | None:
         if same(k, name):
             return v
     return None
+
+
+_MASS = {"g": 1.0, "kg": 1000.0}
+_VOL = {"ml": 1.0, "l": 1000.0}
+
+
+def _qty(v: str | None) -> tuple[float, str] | None:
+    """'200g' → (200, 'mass') · '1.5kg' → (1500, 'mass') · '800mL' → (800, 'vol') · 그 밖(마리·개·큰술)은 None."""
+    m = re.match(r"^\s*(\d+(?:\.\d+)?)\s*(kg|g|ml|mL|L|l)\s*$", v or "")
+    if not m:
+        return None
+    n, u = float(m[1]), m[2].lower()
+    return (n * _MASS[u], "mass") if u in _MASS else (n * _VOL[u], "vol")
+
+
+def compare_amount(have: str | None, need: str | None) -> str:
+    """보유량과 필요량 — 같은 단위로 바꿀 수 있을 때만 비교한다 (2026-12-11 GPT 검토: 1마리 ↔ 50g은 판단 보류).
+    'enough' · 'short:<부족량>' · 'unknown'."""
+    a, b = _qty(have), _qty(need)
+    if not a or not b or a[1] != b[1]:
+        return "unknown"
+    if a[0] >= b[0]:
+        return "enough"
+    gap = b[0] - a[0]
+    unit = "g" if a[1] == "mass" else "mL"
+    return f"short:{gap:g}{unit}"
 
 
 def _bare(w: str) -> str:

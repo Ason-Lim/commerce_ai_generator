@@ -148,6 +148,26 @@ def drop_asked(blocks: list[dict], stages: list[str], cond: dict | None) -> list
 _PAN = re.compile(r"(?:전|부침개|파전|빈대떡|지짐이|부침|전병|지짐)$")
 
 
+_DONE = re.compile(r"다\s*구웠|다\s*부쳤|이미\s*(?:구운|부친|다\s*구)|완성(?:했|됐|된)|먹(?:고\s*있|는\s*중)|접시에\s*(?:담았|올렸)")
+_COOKING = re.compile(r"굽는\s*중|부치는\s*중|지금\s*(?:굽|부치)|팬에\s*(?:있|올려\s*놨)")
+DONE_NOW = ("**지금 있는 전은** 팬을 다시 달궈 기름을 조금 두르고, 앞뒤로 다시 구워 가운데 수분을 날려 보세요. "
+            "꺼낸 뒤에는 포개지 말고 철망이나 키친타월 위에 두세요. 아래 예열·두께 요령은 **다음 장**을 부칠 때 쓰는 방법이에요.")
+
+
+def now_stage(text: str | None) -> str | None:
+    """'다 구웠어' → done · '지금 굽는 중' → cooking · 모르면 None (묻지 않는다 — 다음 조치를 바꿀 때만 묻는다)."""
+    t = text or ""
+    if _DONE.search(t):
+        return "done"
+    if _COOKING.search(t):
+        return "cooking"
+    return None
+
+
+def keeps_flour(text: str | None) -> bool:
+    return bool(_KEEP_FLOUR.search(text or ""))
+
+
 def pan_dish(dish: str | None) -> bool:
     """팬에 부치는 요리(전·부침개)인가 — 이 파일의 굽기·눅눅함 상담은 이 요리들에만 맞다."""
     return bool(dish) and bool(_PAN.search(re.sub(r"\s+", "", dish)))

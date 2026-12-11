@@ -37,7 +37,18 @@ def anchor(state: dict) -> str | None:
 
 
 def recipe_open(state: dict) -> bool:
-    return bool(state.get("recipe_id") and state.get("mode") == "recipe")
+    """레시피 화면이 열려 있고, 그 레시피가 지금 요리의 것인가 (요리를 바꾸면 앞 레시피로 재고를 넘기지 않는다)."""
+    if not (state.get("recipe_id") and state.get("mode") == "recipe"):
+        return False
+    from app.services.chat import dish_ctx
+
+    ctx = dish_ctx.current(state)
+    return ctx is None or bool(ctx.get("recipe_items"))
+
+
+# 2026-12-11 GPT 검토 ⑩ '파전은 그만하고 마른오징어무국 준비할래' — 요리 바꾸기
+_SWITCH = re.compile(r"(?:그만|말고|대신|이제|다른\s*요리)\S*\s*(?:하고\s*|이제\s*)?(?P<dish>[가-힣]{2,12}?)\s*(?:을|를|으로|로)?\s*"
+                     r"(?:준비할래|준비할게|만들래|만들게|만들\s*거야|할래|해\s*볼래|할게)")
 
 
 def judge(text: str | None, state: dict) -> tuple | None:
@@ -58,6 +69,8 @@ def judge(text: str | None, state: dict) -> tuple | None:
         return ("cook", found)
     if _SHORTAGE.search(t):
         return ("shortage", anchor(state))      # 요리를 모르면 그 차례에서 묻는다(검색하지 않음)
+    if (sw := _SWITCH.search(t)) and (cur := anchor(state)) and sw["dish"] != cur and not dish_ctx.same(sw["dish"], cur):
+        return ("switch", (sw["dish"], cur))
     dish = anchor(state)
     if not dish:
         # 2026-12-11 GPT 검토: 요리 없이 증상만('처음부터 눅눅해요') — 상품 검색으로 넘기지 않고 어떤 요리인지 묻는다
@@ -80,7 +93,10 @@ def judge(text: str | None, state: dict) -> tuple | None:
     if ctx:
         if (un := dish_ctx.unhave_items(t)) and (names := dish_ctx.known_names(ctx, un)):
             return ("unhave", names, un)
-        if (back := dish_ctx.reinclude_items(t)) and (names := dish_ctx.known_names(ctx, back)):
+        back = dish_ctx.reinclude_items(t)
+        if back == [] and (gone := dish_ctx.said(ctx, "exclude")):
+            return ("reinclude", gone, gone)          # 이름 없이 '다시 넣어 줘' — 지금 뺀 재료
+        if back and (names := dish_ctx.known_names(ctx, back)):
             return ("reinclude", names, back)
         if eo := dish_ctx.exclude_only(t):
             return ("only", eo)
@@ -129,6 +145,8 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
             lines.append("- 재료: 있음·없음을 아직 말씀하지 않으셨어요")
         chips += ["준비 재료 보기"]
     tip = state.get("cook_tip") or {}
+    if ctx and tip.get("dish") and tip["dish"] != ctx["dish"]:
+        tip = {}  # 다른 요리의 조리 상담·조건은 지금 요리 정리에 넣지 않는다 (GPT 검토 ⑩)
     if tip.get("answers"):
         said = {
             "sogginess_stage": "눅눅한 때",
