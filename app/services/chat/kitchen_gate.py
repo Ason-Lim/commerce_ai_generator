@@ -131,9 +131,12 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
             "crisp_in_pan": "팬에선 바삭",
             "soft_in_pan": "팬에서도 눅눅",
         }
-        lines.append(
-            "- 조리 상담: " + " · ".join(f"{said.get(k, k)} {val.get(v, v)}" for k, v in tip["answers"].items())
-        )
+        ans = {k: v for k, v in tip["answers"].items() if k != "stages"}
+        if tip["answers"].get("stages"):
+            sw = {"from_start": "처음부터 눅눅", "after_plating": "접시에서 눅눅", "wet_center": "가운데 축축"}
+            lines.append("- 증상: " + " · ".join(sw.get(x, x) for x in tip["answers"]["stages"]))
+        if ans:
+            lines.append("- 조리 상담: " + " · ".join(f"{said.get(k, k)} {val.get(v, v)}" for k, v in ans.items()))
     cond = tip.get("cond") or {}
     if cond:
         words = {"keep_flour": "지금 가루 그대로", "flour_only": "부침가루만", "low_oil": "기름 적게"}

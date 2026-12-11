@@ -364,3 +364,21 @@ def test_pdf_1319_long_flow_with_recipe(recipe_svc):
     assert "새우" not in s.split("살 재료")[1].split("\\n")[0]
     assert "겉은 바삭한데" not in seen[0] and "팬 예열" in seen[0]
     assert "팬 예열" in seen[1] and "팬 예열" in seen[2]
+
+
+def test_pdf_1352_no_reask_and_plate_after_start(make_service, shopping):
+    """13:52 사용자 PDF '접시에 놓으면 눅눅해' — 들은 증상·조건은 다시 묻지 않고, '처음부터' 뒤 '접시에서도'는 둘 다로."""
+    shopping.items = _flour()
+    svc = make_service()
+    sid = svc.handle(None, message="집에서 해물파전 만들려고 해. 부침가루 추천해 줘.")["session_id"]
+    svc.handle(sid, message="처음부터 눅눅하고 가운데가 축축해.")
+    svc.handle(sid, message="가루는 바꾸지 않고 해결하고 싶어.")
+    r = svc.handle(sid, message="소스 말고 굽는 방법만 간단히 알려줘.")
+    s = flat(r["blocks"])
+    assert r["stage"] == "cooking_tip" and "처음부터 눅눅한가요" not in s and "앞서 말씀하신 증상" in s
+    chips = [c for b in r["blocks"] if b["type"] == "chips" for c in b["data"]["items"]]
+    assert "처음부터 눅눅해" not in chips and "가루는 지금 있는 걸 쓸 거야" not in chips
+    r = svc.handle(sid, message="접시에 놓으면 눅눅해")
+    assert r["stage"] == "cooking_tip" and "둘 다라면" in flat(r["blocks"]), flat(r["blocks"])[:300]
+    s = flat(svc.handle(sid, message="지금 조건 정리해 줘")["blocks"])
+    assert "증상: " in s and "처음부터 눅눅" in s and "접시에서 눅눅" in s

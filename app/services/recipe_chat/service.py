@@ -1698,7 +1698,10 @@ class RecipeChat:
         state["mode"] = "recipe"
         base = servings_mod.base(recipe.meta)
         if base is None:
-            return RecipeTurn([B.notice("이 레시피는 원문에 기준 인분이 없어 분량을 바꿔 계산할 수 없어요. 원문 분량 그대로 안내할게요.")],
+            # 2026-12-11 사용자 PDF '해물파전 2인분 준비할래': 안내만 하고 끝났다 — 다음에 할 일을 함께
+            return RecipeTurn([B.notice("이 레시피는 원문에 기준 인분이 없어 분량을 바꿔 계산할 수 없어요. 원문 분량 그대로 안내할게요."),
+                               B.text("집에 있는 재료를 알려 주시면(예: 쪽파 없어, 오징어 200g 있어) 살 재료만 추려 드려요."),
+                               B.chips(["부족한 재료만 보여줘", "지금 조건 정리해 줘"])],
                               state, "recipe_servings")
         state["servings"] = None if target == base else target
         card = recipe.card(servings_target=state["servings"])

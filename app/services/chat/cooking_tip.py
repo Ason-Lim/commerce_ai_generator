@@ -72,6 +72,31 @@ _SYMPTOMS: list[tuple[str, re.Pattern, str, str, list[str]]] = [
         ["기름은 거의 안 쓰고 싶어"],
     ),
 ]
+_STAGE_CHIP = {"from_start": "처음부터 눅눅해", "after_plating": "접시에 놓으면 눅눅해", "wet_center": "겉은 바삭한데 가운데가 축축해"}
+
+
+def drop_asked(blocks: list[dict], stages: list[str], cond: dict | None) -> list[dict]:
+    """이미 들은 증상·조건은 다시 묻지 않는다 — 팁 끝 질문을 빼고, 말한 것과 같은 버튼을 뺀다."""
+    out = []
+    said = {_STAGE_CHIP[s] for s in stages if s in _STAGE_CHIP}
+    if (cond or {}).get("keep_flour"):
+        said.add("가루는 지금 있는 걸 쓸 거야")
+    for b in blocks:
+        d = b.get("data") or {}
+        if b.get("type") == "text" and stages and QUESTIONS["sogginess_stage"]["ask"] in (d.get("md") or ""):
+            md = re.sub(r"\s*지금은\s*\*\*처음부터 눅눅한가요, 구운 뒤 금방 눅눅해지나요\?\*\*", "", d["md"])
+            words = {"from_start": "처음부터 눅눅", "after_plating": "접시에서 눅눅", "wet_center": "가운데 축축", "both": "처음부터·접시에서 눅눅"}
+            md += "\n\n앞서 말씀하신 증상(" + " · ".join(words.get(s, s) for s in stages) + ") 기준으로 위 순서대로 해 보세요."
+            b = dict(b, data=dict(d, md=md))
+        elif b.get("type") == "chips":
+            items = [c for c in d.get("items") or [] if c not in said]
+            if not items:
+                continue
+            b = dict(b, data=dict(d, items=items))
+        out.append(b)
+    return out
+
+
 def also_from_start(text: str | None) -> bool:
     """'처음부터 눅눅하고 가운데가 축축해' — 가운데 증상과 함께 처음부터 눅눅했다고도 말했나."""
     return bool(next(rx for code, rx, *_ in _SYMPTOMS if code == "soggy_start").search(text or ""))

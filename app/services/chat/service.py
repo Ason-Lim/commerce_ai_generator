@@ -1768,10 +1768,15 @@ class ChatService:
         """AI 가 물은 조리 질문의 답 — 상품 검색 없이 상담을 이어 간다. 기억에는 질문 번호와 고른 값만."""
         from app.services.chat import cooking_tip
 
-        blocks, nxt = cooking_tip.answer_pending(pq, kind, val)
         tip = dict(state.get("cook_tip") or {"dish": pq.get("dish")})
+        stages = list((tip.get("answers") or {}).get("stages") or [])
+        if kind == "answer" and pq.get("id") == "sogginess_stage" and val == "after_plating" and "from_start" in stages:
+            val = "both"     # 앞서 '처음부터 눅눅'이라 했고 이번엔 '접시에서도' — 둘 다로 이어 답한다 (2026-12-11 사용자 PDF)
+        blocks, nxt = cooking_tip.answer_pending(pq, kind, val)
         if kind == "answer":
-            tip["answers"] = dict(tip.get("answers") or {}, **{pq["id"]: val})
+            if pq.get("id") == "sogginess_stage":
+                stages = list(dict.fromkeys(stages + (["from_start", "after_plating"] if val == "both" else [val])))
+            tip["answers"] = dict(tip.get("answers") or {}, **{pq["id"]: val}, **({"stages": stages} if stages else {}))
         state = dict(state, pending=nxt, cook_tip=tip)
         state = _log_turn(state, text, "cooking_tip")
         self._try_commit(sid, state, revision, persist)
@@ -1789,14 +1794,32 @@ class ChatService:
         new_pending = cooking_tip.pending("sogginess_stage", found["dish"]) if found["kind"] == "tip" else None
         stage_of = {"soggy_start": "from_start", "soggy_after": "after_plating", "soggy_center": "wet_center"}
         if found["kind"] == "symptom" and found.get("code") in stage_of:
+            said_before = (prev.get("answers") or {}).get("stages") or [] if prev.get("dish") == found["dish"] else []
+            sv = stage_of[found["code"]]
+            if sv == "after_plating" and "from_start" in said_before:
+                sv = "both"       # 앞서 '처음부터' + 이번 '접시에서도' (2026-12-11 사용자 PDF)
             blocks, new_pending = cooking_tip.answer_pending(
-                cooking_tip.pending("sogginess_stage", found["dish"]), "answer", stage_of[found["code"]])
+                cooking_tip.pending("sogginess_stage", found["dish"]), "answer", sv)
             if found["code"] == "soggy_center" and cooking_tip.also_from_start(text):
                 # 2026-12-11 GPT 검토: '처음부터 눅눅하고 가운데가 축축해' — 두 증상을 다 받는다 (처음부터 → 예열)
                 blocks.insert(0, B.text("처음부터 눅눅했다면 **팬 예열**부터 봐 주세요 — 반죽을 조금 떨어뜨려 바로 지글거릴 때 올려요. "
                                         "가운데가 축축한 건 따로 살펴볼게요."))
+        # 2026-12-11 사용자 PDF '접시에 놓으면 눅눅해': 이미 말한 증상(처음부터·가운데)을 팁 끝에서 다시 묻고, 말한 조건(가루 그대로)도
+        #   버튼으로 다시 내밀었다 — 이 요리에서 들은 증상은 기억하고, 다시 묻지 않는다
+        same_dish = prev.get("dish") == found["dish"]
+        stages = list((prev.get("answers") or {}).get("stages") or []) if same_dish else []
+        if found["kind"] == "symptom" and found.get("code") in stage_of:
+            stages.append(stage_of[found["code"]])   # 'both'도 처음부터·접시 두 단계로 남긴다(처음부터는 이미 있음)
+            if found["code"] == "soggy_center" and cooking_tip.also_from_start(text):
+                stages.append("from_start")
+        stages = list(dict.fromkeys(stages))
+        if found["kind"] == "tip" and stages:
+            new_pending = None
+            blocks = cooking_tip.drop_asked(blocks, stages, cond)
+        elif cond.get("keep_flour"):
+            blocks = cooking_tip.drop_asked(blocks, [], cond)
         if (prev.get("answers") or {}).get("sizzle") == "quiet" and found["kind"] in ("tip", "keep_flour") \
-                and prev.get("dish") == found["dish"]:
+                and same_dish:
             # 앞서 확인한 원인(팬이 덜 달궈짐)을 이어서 말한다 — 새 답이 앞 상담을 잊지 않게
             blocks.insert(0, B.text("앞서 반죽을 올려도 지글거리지 않았다고 하셨으니 **팬 예열**이 가장 먼저예요."))
         from app.services.chat import dish_ctx
@@ -1804,7 +1827,9 @@ class ChatService:
         if dish_ctx.known(found["dish"]) and not (dish_ctx.current(state) or {}).get("dish", "").endswith(found["dish"]):
             state, parked = dish_ctx.start(state, found["dish"], len(state.get("turns") or []) + 1)
             state = dict(state, park_next=bool(parked))
-        keep = prev.get("answers") if prev.get("dish") == found["dish"] else None   # 앞서 답한 조리 상담은 남긴다(조건 정리)
+        keep = dict(prev.get("answers") or {}) if same_dish else {}   # 앞서 답한 조리 상담은 남긴다(조건 정리)
+        if stages:
+            keep["stages"] = stages
         state = dict(state, pending=new_pending, cook_tip={"dish": found["dish"], "cond": cond, **({"answers": keep} if keep else {})})
         state = _log_turn(state, text, "cooking_tip")
         self._try_commit(sid, state, revision, persist)
