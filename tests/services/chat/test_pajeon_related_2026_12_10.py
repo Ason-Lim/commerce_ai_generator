@@ -72,7 +72,7 @@ def test_six_sentences(make_service, shopping):
     r1 = svc.handle(sid, message="집에서 해물파전 만들려고 해. 부침가루 추천해 줘.")
     b1 = flat(r1["blocks"])
     assert "김장" in b1 and "보관" in b1  # 지난 김장은 보관했다고 밝힘
-    assert "반세오" not in flat([b for b in r1["blocks"] if b.get("type") == "product_list"])
+    assert "반세오" not in flat([b for b in r1["blocks"] if b.get("type") == "product_list" and not (b["data"].get("title") or "").startswith("다른 스타일")])
 
     n = len(shopping.calls)
     r2 = svc.handle(sid, message="함께 준비하면 좋은 재료도 보여줘.")

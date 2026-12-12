@@ -142,9 +142,11 @@ def classify_buchim(title: str) -> str:
 
 
 def split_buchim(cards: list[dict]) -> dict:
-    keep, other, drop, variants = [], {}, {}, []
+    keep, other, drop, variants, style = [], {}, {}, [], []
     for c in cards or []:
         k = classify_buchim(c.get("title") or "")
+        if k == "other_dish":
+            style.append(c)  # 2026-12-12 GPT 검토: 비교엔 넣지 않되 '다른 스타일로 만들어 보기'로 따로 보여 준다
         if k == "plain":
             keep.append(c)
         elif k == "variant":
@@ -154,7 +156,20 @@ def split_buchim(cards: list[dict]) -> dict:
             other[k] = other.get(k, 0) + 1
         else:
             drop[k] = drop.get(k, 0) + 1
-    return {"keep": keep, "other": other, "drop": drop, "variants": variants}
+    return {"keep": keep, "other": other, "drop": drop, "variants": variants, "style": style}
+
+
+STYLE_NOTE = ("일반 부침가루와 배합·조리법이 달라요 — 같은 양으로 바로 바꿔 쓰는 상품이 아니에요. "
+              "가격 비교·추천 순서에는 넣지 않았어요. 만드는 법은 상품 안내를 따라 주세요.")
+
+
+def style_cards(cards: list[dict]) -> list[dict]:
+    """다른 요리용 믹스 — 역할·비교 이유를 떼고 '다른 스타일' 한 줄만 (상품명 표기 기준)."""
+    out = []
+    for c in cards or []:
+        why = [{"text": "다른 요리용 믹스예요 (상품명 표기 기준) — 해물파전 배합과 달라요", "basis": "note"}]
+        out.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"], evidence=[]))
+    return out
 
 
 def note_buchim(groups: dict) -> str | None:
@@ -165,7 +180,8 @@ def note_buchim(groups: dict) -> str | None:
         "일반 부침가루끼리만 가격을 견줬어요 — "
         + " · ".join(parts)
         + "는 용도·원료가 달라 같은 단가 비교에 넣지 않았어요."
-        + (" 다른 요리용 믹스는 파전용으로 확인된 상품이 아니에요." if groups["other"].get("other_dish") else "")
+        + (" 다른 요리용 믹스는 파전용으로 확인된 상품이 아니라 아래 '다른 스타일로 만들어 보기'에 따로 두었어요."
+           if groups["other"].get("other_dish") else "")
         + (
             " 메밀·찹쌀 부침가루를 원하시면 '메밀 부침가루'처럼 말씀해 주세요."
             if groups["other"].get("variant")

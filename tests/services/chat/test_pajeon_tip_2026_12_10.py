@@ -38,7 +38,7 @@ def test_buchim_split_note():
     g = pk.split_buchim(cards)
     assert [c["title"] for c in g["keep"]] == ["백설 부침가루 1kg", "오뚜기 부침가루 1kg"]
     n = pk.note_buchim(g)
-    assert "일반 부침가루끼리만" in n and "파전용으로 확인된 상품이 아니에요" in n and "메밀 부침가루" in n
+    assert "일반 부침가루끼리만" in n and "파전용으로 확인된 상품이 아니라" in n and "다른 스타일로 만들어 보기" in n and "메밀 부침가루" in n
 
 
 def test_tip_answers_short_without_search_or_purchase():
@@ -130,7 +130,7 @@ def test_chat_buchim_then_tip(make_service, shopping):
     shopping.items = _items()
     svc = make_service()
     res = svc.handle(None, message="부침가루, 비 오는 날 집에서 해물파전 부치려는데 괜찮은 거 추천해 줘")
-    lists = flat([b for b in res["blocks"] if b.get("type") == "product_list"])
+    lists = flat([b for b in res["blocks"] if b.get("type") == "product_list" and not (b["data"].get("title") or "").startswith("다른 스타일")])
     body = flat(res["blocks"])
     assert "반세오" not in lists and "메밀" not in lists and "찹쌀감자" not in lists
     assert "일반 부침가루끼리만" in body
@@ -181,6 +181,34 @@ def test_dish_then_powder_searches_powder_not_dish(make_service, shopping):
     assert shopping.calls and shopping.calls[0][0].startswith("부침가루")
     body = flat(res["blocks"])
     assert "해물파전" in body and "일반 부침가루끼리만" in body and "해물파전 바삭하게 굽는 팁" in body
-    assert "반세오" not in flat([b for b in res["blocks"] if b.get("type") == "product_list"])
+    assert "반세오" not in flat([b for b in res["blocks"] if b.get("type") == "product_list" and not (b["data"].get("title") or "").startswith("다른 스타일")])
     res2 = svc.handle(res["session_id"], chip="해물파전 바삭하게 굽는 팁")
     assert res2["stage"] == "cooking_tip"
+
+
+def test_style_mix_shown_apart_collapsed(make_service, shopping):
+    """2026-12-12 GPT 검토(화면 개편 ②): 반쎄오 믹스는 비교에서 빼되 '다른 스타일로 만들어 보기'로 따로 접어 보여 준다."""
+    shopping.items = _items()
+    res = make_service().handle(None, message="부침가루, 비 오는 날 집에서 해물파전 부치려는데 괜찮은 거 추천해 줘")
+    style = [b for b in res["blocks"] if b.get("type") == "product_list"
+             and (b["data"].get("title") or "").startswith("다른 스타일")]
+    assert len(style) == 1 and style[0]["data"].get("collapsed")
+    items = style[0]["data"]["items"]
+    assert items and all("반세오" in i["title"] or "오코노미" in i["title"] for i in items)
+    assert all(not i.get("role") for i in items) and "같은 양으로 바로 바꿔 쓰는 상품이 아니에요" in style[0]["data"]["note"]
+
+
+def test_style_mix_shown_apart_collapsed(make_service, shopping):
+    """2026-12-12 GPT 검토(화면 개편 ②): 반쎄오 믹스는 비교에서 빼되 '다른 스타일로 만들어 보기'로 따로 접어 보여 준다."""
+    shopping.items = _items()
+    res = make_service().handle(None, message="부침가루, 비 오는 날 집에서 해물파전 부치려는데 괜찮은 거 추천해 줘")
+    style = [
+        b
+        for b in res["blocks"]
+        if b.get("type") == "product_list" and (b["data"].get("title") or "").startswith("다른 스타일")
+    ]
+    assert len(style) == 1 and style[0]["data"].get("collapsed")
+    items = style[0]["data"]["items"]
+    assert items and all("반세오" in i["title"] or "오코노미" in i["title"] for i in items)
+    assert all(not i.get("role") for i in items)
+    assert "같은 양으로 바로 바꿔 쓰는 상품이 아니에요" in style[0]["data"]["note"]

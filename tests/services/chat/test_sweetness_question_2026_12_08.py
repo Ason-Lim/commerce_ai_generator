@@ -79,7 +79,8 @@ def test_taste_question_answers_from_all_shown_cards(sqlite_db):
     assert "어느 상품이 더 맛있다고 정할 수 없어요" in text and "맛있 감은" not in text
     # 당도 표기는 앞 3개가 아니라 보여 준 상품 전부에서 — 표기 없는 상품은 번호만 한 줄
     assert "'최고 17brix' 표기" in text and "'최대 16brix' 표기" in text and "'고당도' 표현만" in text
-    assert "①·② — 상품명에 당도 표기가 없어요" in text
+    # 2026-12-12 화면 개편 ②: 10kg 상자 2개는 '대용량 보기' 칸(④·⑤)으로 따로 접힌다 — 번호는 화면 순서
+    assert "④·⑤ — 상품명에 당도 표기가 없어요" in text
     assert not [b for b in res["blocks"] if b["type"] == "product_list"]
 
 
@@ -97,8 +98,8 @@ def test_followup_questions_scenario(sqlite_db):
     res, calls = ask("위에서 제일 맛있는 건?")                       # 기존 후보의 맛 관련 근거
     assert res["stage"] == "card_question" and not calls
     assert "맛을 우선한다면" in _md(res) and "맛이 확인된 상품이라는 뜻은 아니에요" in _md(res)
-    res, calls = ask("두 번째는 당도가 얼마예요?")                    # ②번 정보, 없으면 미확인
-    assert res["stage"] == "card_question" and not calls and "② " in _md(res) and "당도 표기가 없어요" in _md(res)
+    res, calls = ask("다섯 번째는 당도가 얼마예요?")                  # ⑤번 정보(대용량 칸), 없으면 미확인
+    assert res["stage"] == "card_question" and not calls and "⑤ " in _md(res) and "당도 표기가 없어요" in _md(res)
     res, calls = ask("아까 17브릭스짜리 보여줘")                      # 기존 해당 상품 다시 (새 검색 없음)
     items = [i["title"] for b in res["blocks"] if b["type"] == "product_list" for i in b["data"]["items"]]
     assert res["stage"] == "product_recall" and not calls and items == ["[최고17brix] 쫀득달콤 국내산 단감 산지직송"]

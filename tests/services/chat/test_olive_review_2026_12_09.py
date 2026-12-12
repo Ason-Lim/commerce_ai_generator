@@ -48,7 +48,7 @@ def test_first_olive_list_groups_by_grade(sqlite_db):
     assert titles[:4] == ["엑스트라버진 표기 · 1개", "퓨어 표기 · 1개", "포마스 표기 · 2개", "등급 표기 없음 · 1개"], titles
     items = [i for b in res["blocks"] if b["type"] == "product_list" for i in b["data"]["items"]]
     assert items[0]["title"].startswith("올리타리아")              # 엑스트라버진 칸이 먼저
-    assert sum(1 for i in items if i.get("role_label") == "표시가 최저 · 중량 미확인") == 1   # 포마스 칸(2개) 안에서만 견줌
+    assert sum(1 for i in items if i.get("role_label") == "표시가 최저") == 1   # 포마스 칸(2개) 안에서만 견줌 · 1L 표기 상품이라 용량 미확인 아님
     assert "상품명 등급 표기" not in str(items)                  # 칸 제목이 등급을 말하므로 카드마다 되풀이하지 않음
 
 

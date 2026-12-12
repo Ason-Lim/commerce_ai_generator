@@ -166,7 +166,7 @@ def test_ample_role_when_a_bigger_pack_exists(sqlite_db):
 def test_without_comparable_amounts_it_is_called_lowest_price_not_value(sqlite_db):
     items = [cp("휘태커스 초콜릿 선물", 12000), cp("휘태커스 초콜릿 세트", 9000)]
     main = lists(svc(sqlite_db, items).handle(None, message="휘태커스 초콜릿"))[0]["data"]["items"]
-    assert main[0]["role"] == "lowest" and main[0]["role_label"] == "표시가 최저 · 중량 미확인"
+    assert main[0]["role"] == "lowest" and main[0]["role_label"] == "표시 가격 · 용량 미확인"  # 2026-12-12 GPT 검토: 최저 강조 없이
 
 
 # ── 2026-11-01: 쿠팡 제휴(수수료) 상품에 가점을 주지 않는다 ──────────────────────────────

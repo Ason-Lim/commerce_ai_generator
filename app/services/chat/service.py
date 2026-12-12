@@ -2339,8 +2339,9 @@ class ChatService:
                                               f"{fm['asked']} 추천이 아니에요 — 비슷한 디저트로 참고만 해 주세요."}
         if picked.get("bulk_held"):
             # 2026-11-12: 대용량은 요청할 때만 — 뒤로 둔 것을 숨기지 않고 알린다
-            blocks.append(B.notice(f"대용량 상품 {picked['bulk_held']}개는 가정에서 쓰기엔 큰 포장이라 다른 후보 맨 뒤에 두었어요. "
-                                   f"대용량이 필요하면 '대용량 {query}'라고 말씀해 주세요."))
+            # 2026-12-12 화면 개편 ②: 맨 뒤가 아니라 '대용량 보기' 칸으로 따로 접는다
+            blocks.append(B.notice(f"대용량 상품 {picked['bulk_held']}개는 가정에서 쓰기엔 큰 포장이라 추천과 견주지 않고 "
+                                   f"아래 '대용량 보기'에 따로 두었어요. 대용량이 필요하면 '대용량 {query}'라고 말씀해 주세요."))
         if note := explain.amount_miss_note(picked.get("amount_miss")):   # 2026-11-21: 말씀하신 양이 없으면 없다고
             blocks.append(B.notice(note))
         if picked["budget_miss"]:
@@ -2383,8 +2384,19 @@ class ChatService:
         if others and not picked.get("grade_groups"):
             # 2026-11-22 사용자: 쿠팡이 준 상품은 다 보여 준다 (순서는 우리 규칙 그대로 — 고른 상품 뒤 추천 순)
             # 2026-12-08 사용자(GPT 검토 15:26): 모바일에서 길어져 '다른 후보'는 기본으로 접는다 — 눌러서 펼침
-            blocks.append(B.product_list([_public(c, go=go(c)) for c in others],
-                                         title=f"다른 후보 {len(others)}개", collapsed=True))
+            # 2026-12-12 사용자 결정(화면 개편 ②): 대용량은 '다른 후보'와도 섞지 않고 [대용량 보기]로 따로 접는다
+            #   (explain 이 대용량을 맨 뒤로 정렬하므로 화면 번호 순서는 그대로)
+            bulk = [c for c in others if c.get("bulk")]
+            rest = [c for c in others if not c.get("bulk")]
+            if rest:
+                blocks.append(B.product_list([_public(c, go=go(c)) for c in rest],
+                                             title=f"다른 후보 {len(rest)}개", collapsed=True))
+            if bulk:
+                size = f" ({bulk[0]['bulk']})" if len(bulk) == 1 else ""
+                blocks.append(B.product_list([_public(c, go=go(c)) for c in bulk],
+                                             title=f"대용량 {len(bulk)}개{size} — 가정용으로는 큰 포장 · 대용량 보기",
+                                             note="총중량·구성은 상품명 표기 기준이에요. 가정용 추천과 같은 기준으로 견주지 않았어요.",
+                                             collapsed=True))
         if frozen:                              # 2026-11-11: 냉동 상품은 따로 보기 (같은 기준으로 견주지 않음)
             blocks.append(B.product_list([_public(c, go=go(c)) for c in frozen], title=f"냉동 상품 {len(frozen)}개",
                                          note="생과·생물과 쓰임새가 달라 위 후보와 같은 기준(100g당 가격·가성비)으로 "
@@ -3613,7 +3625,7 @@ class ChatService:
             if kinds["keep"] and (pk_note := product_kind.note_buchim(kinds)):
                 lead_blocks = list(lead_blocks or []) + [B.notice(pk_note)]
                 picked = explain_mod.choose(kinds["keep"], budget=got["budget"], ask=text)
-                got = dict(got, picked=picked, found=len(kinds["keep"]))
+                got = dict(got, picked=picked, found=len(kinds["keep"]), style_alt=product_kind.style_cards(kinds["style"]))
         from app.services.chat import dish_ctx as dish_ctx_mod
 
         if picked and product_kind.squid_cooking_request(text) and (
@@ -3769,6 +3781,15 @@ class ChatService:
                 blocks += _market_block(label, picked["picks"] + picked["others"])
             blocks += self._result_blocks(sid, label, picked, budget, got["found"], frozen=frozen_list,
                                           more=more_list, more_as=got.get("more_as"))
+            if style_alt := got.get("style_alt"):
+                # 2026-12-12 GPT 검토(화면 개편 ②): 반쎄오·오코노미야키 믹스 — 같은 비교 목록에 섞지 않고 따로 접어서
+                start = max([c.get("rank") or 0 for c in picked["picks"] + picked["others"]] or [0])
+                for k, c in enumerate(style_alt, start + 1):
+                    c["rank"] = k
+                blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in style_alt],
+                                             title=f"다른 스타일로 만들어 보기 — 반쎄오·오코노미야키 믹스 {len(style_alt)}개 보기",
+                                             note=product_kind.STYLE_NOTE, collapsed=True))
+                more_list = list(more_list) + list(style_alt)   # /go 링크 · '○번째' 순서에 함께
             if kind_alts := got.get("kind_alts"):   # 2026-12-07 GPT 검토: 다른 제품군(함박 등)은 섞지 않고 따로 보기
                 shown_alts = ", ".join(f"'{a}'" for a in kind_alts[:2])
                 blocks.append(B.notice(f"{shown_alts}처럼 가공 제품은 다른 제품군이라 함께 찾지 않았어요. 보시려면 아래를 눌러 주세요."))

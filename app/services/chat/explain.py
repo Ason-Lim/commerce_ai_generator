@@ -419,7 +419,8 @@ def per_unit_price(card: dict, unit: int | None) -> int | None:
 
 # 2026-12-07 GPT 검토: '가성비'·'최저가'는 배송비·손질 형태를 모르는데 전체 구매 가치를 평가하는 인상 — 근거 범위대로
 # 2026-12-10 GPT 검토: 중량을 모르는 '상품가 최저'가 가성비 우위로 읽히지 않게 — '표시가 최저 · 중량 미확인'
-ROLE_LABEL = {"value": "단가 최저", "lowest": "표시가 최저 · 중량 미확인", "fast": "빠른 배송", "ample": "넉넉한 양",
+# 2026-12-12 GPT 검토(화면 개편 ②): '최저'도 앞세우지 않는다 — '표시 가격 · 용량 미확인' (용량을 알면 '표시가 최저')
+ROLE_LABEL = {"value": "단가 최저", "lowest": "표시 가격 · 용량 미확인", "fast": "빠른 배송", "ample": "넉넉한 양",
               "gift": "선물용", "sweet": "당도 표기", "house": "가정용 양", "alt": "다른 선택",
               "exact": "찾으신 상품"}
 MAX_PICKS = 4
@@ -1077,8 +1078,11 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         bulk_keys = {c["key"]: s for c in pool if (s := bulk_size(c, ask))}
         # 2026-12-08 GPT 검토(단감): 남는 후보가 모두 중량 미확인이면 '소포장'이라고 볼 근거가 없다 — 그때는 대용량을
         # 뒤로 빼지 않고 같이 견준다 ('중량 미확인'을 '소용량'으로 취급하지 않음)
+        # 2026-12-12 사용자 결정(화면 개편 ②): 대용량이 몇 개뿐이면 '대용량 보기'로 따로 접는다 — 다른 후보의 양을 몰라도
+        #   (남는 후보를 '소포장'이라고 부르지는 않는다). 대용량이 절반 이상이면(절임배추 20kg처럼 그 크기가 보통) 예전처럼 함께 견준다
         rest_known = any(c.get("weight_g") or c.get("volume_ml") for c in pool if c["key"] not in bulk_keys)
-        if bulk_keys and len(bulk_keys) < len(pool) and rest_known:
+        few = len(bulk_keys) * 2 < len(pool)
+        if bulk_keys and len(bulk_keys) < len(pool) and (rest_known or few):
             pool = [c for c in pool if c["key"] not in bulk_keys]
         else:
             bulk_kept = dict(bulk_keys) if len(bulk_keys) < len(pool) else {}
@@ -1223,11 +1227,16 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         value = take(best, "value", f"후보 {len(counted)}개 중 개당 가격이 가장 낮아요 (개당 {won(best['per_unit'])})", "calc")
     elif pool:
         best = min(pool, key=_basis)
-        value = take(best, "lowest", (f"{scope}후보 {n}개 중 표시 상품가가 가장 낮아요" + (" — 중량·구성은 상품명에 없어 판매처에서 확인해 주세요 (양을 몰라 더 경제적인지는 비교하지 못했어요)"
-                                                                         if not (best.get("weight_g") or best.get("volume_ml")) else ""))
+        sized = bool(best.get("weight_g") or best.get("volume_ml"))
+        # 2026-12-12 GPT 검토(화면 개편 ②): 용량을 모르는 상품을 '최저'로 앞세우지 않는다 — 표시 가격 · 용량 미확인
+        value = take(best, "lowest", (f"{scope}후보 {n}개 중 표시 상품가가 가장 낮아요" if sized else
+                                      f"{scope}후보 {n}개 중 표시 상품가만 가장 낮아요 — 상품명에 용량이 없어 더 경제적인지는 "
+                                      "비교하지 못했어요 (양·구성은 판매처에서 확인)")
                      if n > 1 else "조건에 맞는 후보가 이 상품 하나예요", "calc")
         if n == 1:   # 2026-12-09 GPT 검토: 후보가 하나뿐인데 '상품가 최저'는 견준 것처럼 보인다
             value["role_label"] = "확인된 판매가"
+        elif sized:
+            value["role_label"] = "표시가 최저"
 
     # 1-2) 당도 표기 — 판매자가 당도 숫자를 적은 상품 (가정용 양 안에서 먼저, 100g당 → 가격 순)
     sweet = [c for c in pool if free_(c) and brix_stated(c.get("title") or "")]
@@ -1366,6 +1375,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                           "basis": "calc"}]
         if c["key"] in bulk_keys:
             size = bulk_keys[c["key"]]
+            c = dict(c, bulk=c.get("weight_formula") or size)     # 2026-12-12 화면: '대용량 보기' 칸으로 따로 접는다
             head = f"상품명에 {size}가 있어" if size.endswith("표기") else f"대용량({size})이라"
             why = why + [{"text": f"{head} 가정에서 쓰기엔 큰 포장으로 보고 먼저 고르지 않았어요 · "
                                   "'대용량'이라고 하시면 함께 견줘요", "basis": "calc"}]
