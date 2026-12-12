@@ -14,8 +14,14 @@ export async function sendChat(req: ChatRequest, signal?: AbortSignal): Promise<
     signal,
   });
   if (!r.ok) throw new Error(`chat ${r.status}`);
-  return normalize(await r.json());
+  const raw = await r.json();
+  // 2026-12-12 ① 재료 행: 카드가 이 답에 없어도 열린 레시피 카드의 재료 행을 같은 기록으로 고친다
+  if (raw && raw.recipe_rows && typeof window !== "undefined")
+    window.dispatchEvent(new CustomEvent(RECIPE_ROWS_EVENT, { detail: raw.recipe_rows }));
+  return normalize(raw);
 }
+
+export const RECIPE_ROWS_EVENT = "recipe-rows";
 
 /** 판매처 이동 — 서버가 직전 추천 결과의 URL 로만 리다이렉트한다 (/go/{sid}/{rank}) */
 export const goUrl = (sid: string | null, rank: number) => (sid ? `/go/${sid}/${rank}` : null);

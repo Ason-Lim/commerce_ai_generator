@@ -21,6 +21,7 @@ import re
 import threading
 import time
 import uuid
+from types import SimpleNamespace
 from collections.abc import Callable
 from contextlib import contextmanager
 
@@ -281,6 +282,7 @@ class ChatService:
                     blocks.append(B.chips([f"{occ} {core} 만드는 법"]))
                 response = dict(response, blocks=blocks)
             response = self._domain_after_zero(response, message, answers, owner)   # 2026-11-23 창 4 ②
+            response = self._live_recipe_rows(response)                                  # 2026-12-12 ① 재료 행
         finally:
             _dataset.PII_SEEN.reset(pii_token)
             turn_metrics.stop(metrics_token)
@@ -877,6 +879,7 @@ class ChatService:
                                                     "앞서 알려 주신 있음·없음은 그대로 두었어요.", "info"))
                     turn.state = dict(turn.state, dish_ctx=dict(before, recipe_items=names,
                                                                  need={i["name"]: i.get("amount") or "" for i in ings}))
+        _annotate_recipe_rows(turn)
         turn.state = _log_turn(turn.state, text or str(answers), turn.stage)
         if turn.writes and not persist:
             return self._response(sid, "storage_error", [B.notice(
@@ -1689,6 +1692,31 @@ class ChatService:
                 resp["blocks"].insert(0, B.text(note))
             return resp
         return self._response(sid, "summary", [B.text("어떤 점을 도와드릴까요?")])
+
+    def _live_recipe_rows(self, response: dict) -> dict:
+        """2026-12-12 ① 재료 행: 레시피 카드가 이 답에 없어도(남은 양·뺌·다시 넣기 차례) 열려 있는 카드의 재료 행을
+        같은 기록으로 고친다 — 응답에 recipe_rows {recipe_id, rows: {이름: {status, stock, gap, excluded}}} 를 붙이고 화면 카드가 덮어 쓴다.
+        기록을 쓴 뒤(커밋 후)에 읽는다. 읽지 못하면 그대로 둔다 (카드는 이전 값을 보여 줌)."""
+        from app.services.chat import kitchen_gate
+
+        sid = response.get("session_id")
+        if not sid or any(b.get("type") == "recipe_card" for b in response.get("blocks") or []):
+            return response
+        try:
+            state = self._load(sid)[0]
+            if not kitchen_gate.recipe_open(state):
+                return response
+            view = self.recipe.stock_view(state, "recipe:" + sid, self.db) or {}
+        except Exception:  # noqa: BLE001 — 화면 보조 정보 실패가 답을 막지 않는다
+            return response
+        if not view:
+            return response
+        ings = [{"name": n, "amount": v.get("need") or "", "stock": v.get("stock"), "status": v.get("status")}
+                for n, v in view.items()]
+        turn = SimpleNamespace(state=state, blocks=[{"type": "recipe_card", "data": {"ingredients": ings}}])
+        _annotate_recipe_rows(turn)
+        rows = {i["name"]: {k: i.get(k) for k in ("status", "stock", "gap", "excluded")} for i in ings}
+        return dict(response, recipe_rows={"recipe_id": state.get("recipe_id"), "rows": rows})
 
     def _stocked(self, dctx: dict | None, sid: str, state: dict) -> dict | None:
         """준비 재료 기록에 레시피 재고 기록(DB)을 겹쳐 본다 — 화면·요약용 복사본 (상태에는 저장하지 않음).
@@ -4616,6 +4644,32 @@ def _option_variety_ok(title: str, name: str, names: list[str]) -> bool:
     opt = re.sub(r"\s+", "", parts[-1])
     in_opt = [n for n in names if n and re.sub(r"\s+", "", n) in opt]
     return not in_opt or name in in_opt
+
+
+def _annotate_recipe_rows(turn) -> None:
+    """2026-12-12 화면 개편 ① 재료 행: 레시피 카드 재료마다 '부족'(필요 − 있음)과 '뺌'을 서버가 계산해 붙인다.
+    - gap: '100g'(부족량) · 'enough'(같은 단위로 견줘 충분) · 'unknown'(단위가 달라 비교 보류) · None(모름)
+    - excluded: 대화에서 뺀 재료 (준비 재료 기록과 같은 기록)
+    없음이라고 했으면 필요량 전체가 부족량. 남은 양만으로 부족을 단정하지 않는 원칙은 그대로 — 같은 단위일 때만 뺀다."""
+    from app.services.chat import dish_ctx
+
+    card = next((b for b in turn.blocks if b.get("type") == "recipe_card"), None)
+    if not card:
+        return
+    ctx = dish_ctx.current(turn.state) or {}
+    excluded = dish_ctx.said(ctx, "exclude") if ctx else []
+    for ing in card["data"].get("ingredients") or []:
+        name, need, stock, status = ing.get("name") or "", ing.get("amount") or "", ing.get("stock"), ing.get("status")
+        ing["excluded"] = any(dish_ctx.same(name, x) for x in excluded)
+        gap = None
+        if status == "absent":
+            gap = need or None
+        elif stock and need:
+            res = dish_ctx.compare_amount(stock, need)
+            gap = "enough" if res == "enough" else res[6:] if res.startswith("short:") else "unknown"
+        elif status == "enough":
+            gap = "enough"
+        ing["gap"] = gap
 
 
 _RECIPE_STOCK_STAGES = {"recipe_stock_saved", "recipe_shortage_shop", "recipe_judgement", "recipe_needed", "recipe_stock_query"}

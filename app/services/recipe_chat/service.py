@@ -564,6 +564,9 @@ class RecipeChat:
         finding = self.resolver.find(text)
         if finding.kind == "card":
             return self._show_recipe(finding.recipe, state, finding.alternatives, db, recipe_sid)
+        if named and parsing.says_have(text) and _bare_have(text, named[0]["name"]):
+            # 2026-12-12 GPT 검토: '부침가루 있어요'(양 없이)는 '집에 있음 · 양 미확인'으로 기록한다 — 충분으로 보지 않는다
+            return self._judgement(entry, named[0], "have", state, recipe_sid, db)
         if named and parsing.says_have(text):
             if self.stock_interpreter:
                 return self._stock_llm(entry, text, state, recipe_sid, db)
@@ -2159,7 +2162,9 @@ class RecipeChat:
         if judgement_eff in ("short", "enough") and need["current"]:
             # 충분·부족은 그 답을 한 때의 인분 기준 — 인분을 바꾸면 화면에 '○인분 기준 답변'으로 구분한다
             msg.append(f"{need['current']}인분 기준 필요량({need['amount']})에 대한 답변이에요.")
-        if judgement_eff == "have":
+        if judgement_eff == "have" and material["quantity_known"]:
+            msg.append(f"남은 양을 알려 주시면 부족한 양을 계산해요. 예: **{material['name']} {_unit_hint(entry, material['name'])} 있어요**.")
+        elif judgement_eff == "have":
             msg.append("이 재료는 원문에 분량이 없어 충분·부족을 정할 수 없어요.")
         # 2026-11-16: '부족해요'·'없어요'를 누른 것 자체가 '이게 필요해요' — 장보기 칸에 그 재료 상품을 바로 담는다
         # (다시 '보여 줘'라고 말하게 하지 않는다). 상품은 필요량 맞음 → 작은 포장 순, 재료마다 3개 + 더 보기.
@@ -2430,3 +2435,16 @@ def _storage_failed(state):
 
 
 __all__ = ["RecipeChat", "RecipeTurn", "RevisionConflict"]
+
+
+_BARE_HAVE = re.compile(r"^\s*(?:은|는|이|가|도)?\s*(?:사실\s*)?(?:집에\s*)?(?:는\s*)?(?:있어요|있어|있음|있습니다|있네요|있어용)\s*[.!~]*\s*$")
+
+
+def _bare_have(text: str, name: str) -> bool:
+    """'부침가루 있어요'·'실파는 집에 있어' — 재료 이름 + 있다 뿐 (양·다른 말 없음). 2026-12-12"""
+    core = re.sub(r"\([^)]*\)", "", name).strip()
+    t = text.strip()
+    for n in (name, core):
+        if n and t.startswith(n):
+            return bool(_BARE_HAVE.match(t[len(n):]))
+    return False

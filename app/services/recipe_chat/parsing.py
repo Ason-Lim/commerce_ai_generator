@@ -30,7 +30,7 @@ PRODUCT_REQUEST_RE = re.compile(r"상품|구매|사고\s*싶|살래|살게|사�
 SHOW_RE = re.compile(r"보여|찾아|추천|알려|검색|볼래|줘")
 SHORTAGE_PRODUCTS_RE = re.compile(r"부족한\s*재료|없는\s*재료|모자란\s*재료|필요한\s*재료")
 QUESTION_RE = re.compile(
-    r"\?|어떻게|대신|대체|없으면|몇\s*분|언제|왜|묽|되직|걸쭉|짜|싱거|타요|탔|눌|순서|다음|팁|불\s*세기|약불|센불|삶|볶|간은|넣어도|빼도")
+    r"\?|어떻게|대신|대체|없으면|몇\s*분|언제|왜|묽|되직|걸쭉|짜(?!리)|싱거|타요|탔|눌|순서|다음|팁|불\s*세기|약불|센불|삶|볶|간은|넣어도|빼도")
 JUDGEMENT_PATTERNS = (
     ("absent", re.compile(r"없어|없음|없다|없네|다\s*떨어|다\s*썼")),
     ("short", re.compile(r"부족|모자라|모자랄|조금밖에|조금\s*밖에")),

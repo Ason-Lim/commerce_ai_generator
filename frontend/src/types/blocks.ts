@@ -248,6 +248,10 @@ export interface RecipeCardIngredient {
   /** 충분·부족 답변을 한 때의 인분, 지금 인분과 다르면 status_stale (새 필요량의 확인 결과가 아님) */
   status_servings?: string | null;
   status_stale?: boolean;
+  /** 2026-12-12 ① 재료 행: 부족량 (서버 계산) — '100g' · 'enough' · 'unknown'(단위가 달라 비교 보류) · null(모름) */
+  gap?: string | null;
+  /** 대화에서 뺀 재료 (준비 재료 기록과 같은 기록) */
+  excluded?: boolean;
   stock?: string | null;
 }
 export type RecipeStockStatus = "short" | "absent" | "enough" | "have";
@@ -476,7 +480,10 @@ export interface ChatResponse {
   blocks: Block[];
   /** 2026-11-16: 이 답은 '부족한 재료 장보기' 칸에 담는다 (새 메시지로 붙이지 않음) */
   panel?: { ingredient: string; word?: string; mode: "short" | "absent" } | null;
+  /** 2026-12-12 ① 재료 행: 열린 레시피 카드의 재료별 최신 기록 (카드가 이 답에 없을 때만) */
+  recipe_rows?: { recipe_id: string | null; rows: Record<string, RecipeRowLive> } | null;
 }
+export interface RecipeRowLive { status: RecipeStockStatus | null; stock: string | null; gap: string | null; excluded: boolean }
 
 export interface ChatRequest {
   session_id: string | null;

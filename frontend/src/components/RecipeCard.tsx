@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, BookOpen, Check, CheckCircle2, ChefHat, ChevronDown, ChevronUp, Clock, Flame, Lightbulb, ListChecks, Loader2, ShoppingBasket, Wrench } from "lucide-react";
-import type { RecipeCardBlock, RecipeEasyStep, RecipeEasyView, RecipeGeneralTips, RecipeHero, RecipeStockStatus, RecipeSupplement } from "../types/blocks";
-import { fetchRecipeEasy } from "../api/client";
+import type { RecipeCardBlock, RecipeEasyStep, RecipeRowLive, RecipeEasyView, RecipeGeneralTips, RecipeHero, RecipeStockStatus, RecipeSupplement } from "../types/blocks";
+import { fetchRecipeEasy, RECIPE_ROWS_EVENT } from "../api/client";
 import { useChatActions } from "./ChatActions";
 import { cx } from "../lib/format";
 
@@ -30,12 +30,27 @@ import { cx } from "../lib/format";
 const POLL_MS = 2500;
 const POLL_MAX = 36; // 약 1분 30초 (이미지 생성은 쉽게 보기보다 오래 걸린다)
 
-const STATUS_STYLE: Record<RecipeStockStatus, string> = {
-  short: "bg-warnSoft text-warn",
-  absent: "bg-warnSoft text-warn",
-  enough: "bg-accentSoft text-accent",
-  have: "bg-chip text-ink2",
-};
+const BTN = "shrink-0 rounded-full border border-line px-2.5 py-1 text-xs text-ink2 transition hover:border-ink3 hover:text-ink disabled:opacity-40";
+
+/** 2026-12-12 ① 재료 행: 상태를 글자로 — 색만으로 전하지 않는다. 부족량은 서버가 같은 단위일 때만 계산 (gap) */
+function rowPill(
+  i: { amount: string; stock?: string | null; gap?: string | null; status_servings?: string | null },
+  st: RecipeStockStatus | null | undefined, out: boolean, stale: boolean, notShopped: boolean,
+): { text: string; cls: string; title?: string } | null {
+  if (out) return { text: "제외됨", cls: "bg-chip text-ink2" };
+  if (notShopped) return null;
+  if (stale) return { text: `${i.status_servings} 기준 답변 · 다시 확인`, cls: "bg-chip text-ink3",
+    title: "인분이 바뀌어 지금 필요량 기준으로는 다시 확인이 필요해요" };
+  if (st === "absent") return { text: i.amount ? `없음 · ${i.amount} 부족` : "없음", cls: "bg-warnSoft text-warn" };
+  if (i.gap && i.gap !== "enough" && i.gap !== "unknown") return { text: `${i.gap} 부족`, cls: "bg-warnSoft text-warn" };
+  if (st === "short") return { text: "부족 · 양 미입력", cls: "bg-warnSoft text-warn" };
+  if (i.gap === "enough" || st === "enough") return { text: "충분", cls: "bg-accentSoft text-accent" };
+  if (i.gap === "unknown") return { text: "단위 달라 계산 못 함", cls: "bg-chip text-ink2",
+    title: "보유량과 필요량의 단위가 달라요(예: 1마리 ↔ 200g). g·mL로 알려 주시면 계산해요" };
+  if (st === "have") return { text: "양 미확인", cls: "bg-chip text-ink2" };
+  if (i.stock) return { text: "양 확인 필요", cls: "bg-chip text-ink2" };
+  return { text: "보유 미확인", cls: "bg-chip text-ink3" };
+}
 
 function metaIcon(m: string) {
   if (/분$|시간/.test(m)) return <Clock size={13} aria-hidden />;
@@ -197,6 +212,47 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
     setMarked((m) => ({ ...m, [keyOf(i)]: absent ? "absent" : "short" }));
     shop({ message: text }, i.name);
   };
+  // 2026-12-12 ① 재료 행 (GPT 검토 반영): 모든 재료의 상태를 고칠 수 있다 — 있어요(집에 있음·양 미확인) · 충분해요 ·
+  // 부족해요 · 없어요 · 양 입력. '집에 있음'과 '필요량만큼 충분'은 다르게 기록한다 (같은 재료 기록)
+  const markHave = (i: { id: string | null; name: string }) => {
+    setMarked((m) => ({ ...m, [keyOf(i)]: "have" as RecipeStockStatus }));
+    send({ message: `${i.name} 있어요` }, `${i.name} 있어요`);
+  };
+  const [editFor, setEditFor] = useState<string | null>(null);
+  const openQty = (key: string) => { setQtyFor((k) => (k === key ? null : key)); setQty(""); setEditFor(null); };
+  const markEnough = (i: { id: string | null; name: string }) => {
+    setMarked((m) => ({ ...m, [keyOf(i)]: "enough" as RecipeStockStatus }));
+    send({ message: `${i.name} 충분해요` }, `${i.name} 충분해요`);
+  };
+  const markAbsent = (i: { id: string | null; name: string }) => {
+    setMarked((m) => ({ ...m, [keyOf(i)]: "absent" as RecipeStockStatus }));
+    shop({ message: `${i.name} 없어요` }, i.name);
+  };
+  // 열린 카드 이후의 기록(남은 양·뺌·다시 넣기)을 덮어 쓴다 — 서버가 보낸 최신 값, 이 카드가 가장 최근 카드일 때만 의미 있음
+  const [live, setLive] = useState<Record<string, RecipeRowLive>>({});
+  useEffect(() => {
+    const on = (e: Event) => {
+      const p = (e as CustomEvent<{ recipe_id: string | null; rows: Record<string, RecipeRowLive> }>).detail;
+      if (!p?.rows || p.recipe_id !== d.recipe_id) return;     // 같은 레시피 카드만 (지난 다른 요리 카드는 그대로)
+      setLive(p.rows);
+      setMarked({});
+    };
+    window.addEventListener(RECIPE_ROWS_EVENT, on);
+    return () => window.removeEventListener(RECIPE_ROWS_EVENT, on);
+  }, [d.recipe_id]);
+  const ings = d.ingredients.map((i) => {
+    const l = live[i.name];
+    return l ? { ...i, ...l, status_stale: l.status ? i.status_stale : false } : i;
+  });
+  const [qtyFor, setQtyFor] = useState<string | null>(null);
+  const [qty, setQty] = useState("");
+  const sendQty = (i: { id: string | null; name: string }) => {
+    const v = qty.trim();
+    if (!v) return;
+    send({ message: `${i.name} ${v} 있어요` }, `${i.name} ${v} 있어요`);
+    setQtyFor(null);
+    setQty("");
+  };
   const unmark = (i: { id: string | null; name: string }) => {
     setMarked((m) => ({ ...m, [keyOf(i)]: "enough" as RecipeStockStatus }));
     shop({ message: `${i.name} 충분해요` }, i.name, true);
@@ -205,10 +261,10 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
   // 다른 인분일 때 한 '부족' 답변은 지금 부족으로 세지 않고 '다시 확인'으로 따로 보여 준다 (기록은 서버에 그대로)
   const staleOf = (i: { id: string | null; name: string; status_stale?: boolean }) => !!i.status_stale && !marked[keyOf(i)];
   const shortage = [
-    ...d.ingredients.filter((i) => ["short", "absent"].includes(statusOf(i) ?? "") && !staleOf(i)).map((i) => i.name),
+    ...ings.filter((i) => !i.excluded && ["short", "absent"].includes(statusOf(i) ?? "") && !staleOf(i)).map((i) => i.name),
     ...d.extra_ingredients.filter((e) => ["short", "absent"].includes(e.status ?? "")).map((e) => e.name),
   ];
-  const recheck = d.ingredients.filter((i) => statusOf(i) === "short" && staleOf(i)).map((i) => i.name);
+  const recheck = ings.filter((i) => statusOf(i) === "short" && staleOf(i)).map((i) => i.name);
 
   const showEasy = !!easy;
   const hasGauge = d.ingredients.some((i) => i.gauge);
@@ -300,7 +356,7 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
               <ListChecks size={15} className="shrink-0" aria-hidden /><span className="shrink-0">재료</span>
               <span className="font-normal text-ink3">· {d.servings ? `${d.servings} 기준` : `${basisWord} 분량`}{isAi && d.servings && " · AI 제안 분량"}</span>
             </h4>
-            <span className="shrink-0 whitespace-nowrap text-xs text-ink3" aria-live="polite" title="준비했는지 표시하는 체크예요. 저장하지 않아요.">준비 체크 {ready}/{total}</span>
+            <span className="shrink-0 whitespace-nowrap text-xs text-ink3" aria-live="polite" title="재료 상태는 지금 기록 기준이에요. 동그라미는 준비했는지 표시하는 체크로, 저장하지 않아요.">현재 준비 상태 · 체크 {ready}/{total}</span>
           </div>
           {(hasSource || hasGauge) && (
             <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-4 py-2">
@@ -321,15 +377,24 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
             </div>
           )}
           <ul className="divide-y divide-line">
-            {d.ingredients.map((i) => {
+            {ings.map((i) => {
               const key = keyOf(i);
               const on = checked.has(key);
               const st = statusOf(i);
-              // 2026-12-04 (사용자): 화면 말은 '구매해야 돼요' — 보내는 메시지('부족해요'·'없어요')는 서버 해석용으로 그대로
-              const label = st === "short" || st === "absent" ? "구매 필요" : (marked[key] ? "충분" : i.status_label);
-              const ask = "구매해야 돼요";
+              const cleanName = i.name.replace(/\([^)]*\)/g, "").replace(/\s+/g, "");
+              const notShopped = NOT_SHOPPED.test(cleanName);
+              const optional = OPTIONAL.test(`${i.name} ${i.amount ?? ""} ${i.raw ?? ""}`);
+              const out = !!i.excluded;
+              const stale = !!st && staleOf(i);
+              const unanswered = !st && !i.stock && !notShopped;
+              const pill = rowPill(i, st, out, stale, notShopped);
+              // 보유 — '집에 있음'과 '필요량만큼 충분'은 다르다 (2026-12-12 GPT 검토)
+              const holdText = i.stock ?? (st === "absent" ? "없음" : st === "have" ? "집에 있음 (양 미확인)"
+                : st === "enough" ? "충분하다고 하셨어요" : st === "short" ? "부족하다고 하셨어요" : "미확인");
+              const needQty = !out && !notShopped && !stale && (st === "have" || i.gap === "unknown");
+              const editing = editFor === key;
               return (
-                <li key={key} className="flex items-center gap-2 pr-3">
+                <li key={key} className={cx("flex flex-wrap items-center gap-x-2 pr-3", out && "bg-chip/40")}>
                   <button type="button" role="checkbox" aria-checked={on} onClick={() => toggle(key)}
                     className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left transition hover:bg-chip/50">
                     <span className={cx("grid h-5 w-5 shrink-0 place-items-center rounded-full border",
@@ -337,49 +402,58 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
                       {on && <Check size={13} strokeWidth={3} aria-hidden />}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className={cx("whitespace-nowrap text-[15px]", on && "text-ink3 line-through")}>{i.name}</span>
-                      {/* 2026-12-11 GPT 검토: 오른쪽 '구매해야 돼요' 버튼이 판정처럼 읽힌다 — 답하지 않은 재료는 '확인 전'으로 밝힌다 */}
-                      {!st && !i.stock && !marked[key] && !NOT_SHOPPED.test(i.name.replace(/\([^)]*\)/g, "").replace(/\s+/g, "")) && (
-                        <span className="ml-2 tag bg-chip text-ink3 align-middle">확인 전</span>
-                      )}
-                      {(st || i.stock) && (
-                        <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
-                          {st && label && (
-                            <span className={cx("tag", i.status_stale && !marked[key] ? "bg-chip text-ink3" : STATUS_STYLE[st])}
-                              title={i.status_stale ? `${i.status_servings} 기준으로 알려 주신 답변이에요. 지금 인분 기준으로는 다시 확인이 필요해요.` : "직접 알려 주신 답변"}>
-                              내 답변: {label}{i.status_stale && !marked[key] ? ` · ${i.status_servings} 기준` : ""}
-                            </span>
-                          )}
-                          {i.stock && <span className="tag bg-chip text-ink2">남은 양 {i.stock}</span>}
-                        </span>
-                      )}
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className={cx("whitespace-nowrap text-[15px] font-semibold", (on || out) && "text-ink3 line-through")}>{i.name}</span>
+                        {pill && <span className={cx("tag", pill.cls)} title={pill.title}>{pill.text}</span>}
+                        {optional && !out && <span className="tag bg-chip text-ink2" title="없어도 만들 수 있어요">선택 재료</span>}
+                      </span>
+                      <span className="mt-0.5 block text-[13px] leading-snug text-ink2">
+                        {out ? `기존 배합 ${i.amount || "분량 표기 없음"} · 지금 필요량·장보기에서 뺐어요`
+                          : notShopped ? `필요 ${i.amount || "분량 표기 없음"}`
+                          : `필요 ${i.amount || "분량 표기 없음"} · 보유 ${holdText}`}
+                      </span>
+                      {showSource && !out && i.reference && <span className="block text-[11px] text-ink3" title={i.reference}>{shortRef(i.reference)}</span>}
+                      {showSource && !out && i.scaled && i.source_amount && <span className="block text-[11px] text-ink3">{basisWord} {i.source_amount}</span>}
                       {showGauge && i.gauge && <span className="mt-0.5 block text-[11px] leading-snug text-ink3">{i.gauge}</span>}
                     </span>
-                    <span className="shrink-0 text-right text-[15px] font-semibold">
-                      {i.amount || <span className="font-normal text-ink3">분량 표기 없음</span>}
-                      {showSource && i.reference && <span className="block text-[11px] font-normal text-ink3" title={i.reference}>{shortRef(i.reference)}</span>}
-                      {showSource && i.scaled && i.source_amount && <span className="block text-[11px] font-normal text-ink3">{basisWord} {i.source_amount}</span>}
-
-                    </span>
                   </button>
-                  {OPTIONAL.test(`${i.name} ${i.amount ?? ""} ${i.raw ?? ""}`) && !(st === "short" || st === "absent") ? (
-                    <span className="shrink-0 rounded-full bg-chip px-2.5 py-1 text-[11px] text-ink2" title="필요하면 '구매해야 돼요'라고 말씀해 주세요">
-                      선택 · 없어도 만들 수 있어요
+                  {out ? (
+                    <button type="button" disabled={busy} onClick={() => send({ message: `${i.name} 다시 넣을래` }, `${i.name} 다시 넣을래`)}
+                      aria-label={`${i.name} 다시 넣기`} className={BTN}>다시 넣기</button>
+                  ) : notShopped ? (
+                    <span className="shrink-0 px-2.5 py-1 text-[12px] text-ink3">장보기 대상 아님</span>
+                  ) : unanswered && !optional ? (
+                    <span className="flex shrink-0 gap-1">
+                      <button type="button" disabled={busy} onClick={() => markHave(i)} aria-label={`${i.name} 집에 있어요`} className={BTN}>있어요</button>
+                      <button type="button" disabled={busy} onClick={() => markAbsent(i)} aria-label={`${i.name} 없어요 · 장보기에 담기`} className={BTN}>없어요</button>
+                      <button type="button" disabled={busy} aria-expanded={qtyFor === key} onClick={() => openQty(key)} className={BTN}>양 입력</button>
                     </span>
-                  ) : NOT_SHOPPED.test(i.name.replace(/\([^)]*\)/g, "").replace(/\s+/g, "")) ? (
-                    <span className="shrink-0 px-2.5 py-1 text-[11px] text-ink3">장보기 대상 아님</span>
-                  ) : (!(st === "short" || st === "absent") || staleOf(i)) ? (
-                    <button type="button" disabled={busy} onClick={() => markShort(i)}
-                      aria-label={`${i.name} 구매해야 한다고 알리고 상품 담기`}
-                      className="shrink-0 rounded-full border border-line px-2.5 py-1 text-xs text-ink2 transition hover:border-ink3 hover:text-ink disabled:opacity-40">
-                      {ask}
-                    </button>
                   ) : (
-                    <button type="button" disabled={busy} onClick={() => unmark(i)} aria-pressed="true"
-                      aria-label={`${i.name} 구매 필요 취소${basket.includes(i.name) ? " · 장보기에서 빼기" : ""}`}
-                      className="shrink-0 rounded-full border border-warn/40 bg-warnSoft px-2.5 py-1 text-xs font-semibold text-warn transition hover:opacity-80 disabled:opacity-40">
-                      구매 필요 ✕
-                    </button>
+                    <span className="flex shrink-0 gap-1">
+                      {needQty && <button type="button" disabled={busy} aria-expanded={qtyFor === key} onClick={() => openQty(key)}
+                        className="rounded-full bg-ink px-2.5 py-1 text-xs font-semibold text-surface transition hover:opacity-90 disabled:opacity-40">양 입력</button>}
+                      <button type="button" disabled={busy} aria-expanded={editing} onClick={() => { setEditFor(editing ? null : key); setQtyFor(null); }}
+                        aria-label={`${i.name} 상태 수정`} className={BTN}>수정</button>
+                    </span>
+                  )}
+                  {editing && (
+                    <div className="flex w-full flex-wrap items-center gap-1 pb-2.5 pl-12">
+                      <span className="mr-1 text-xs text-ink3">{i.name}:</span>
+                      <button type="button" disabled={busy} onClick={() => { markHave(i); setEditFor(null); }} className={BTN}>집에 있어요</button>
+                      {i.quantity_known && <button type="button" disabled={busy}
+                        onClick={() => { if (st === "short" || st === "absent") unmark(i); else markEnough(i); setEditFor(null); }} className={BTN}>충분해요</button>}
+                      {i.quantity_known && <button type="button" disabled={busy} onClick={() => { markShort(i); setEditFor(null); }} className={BTN}>부족해요</button>}
+                      <button type="button" disabled={busy} onClick={() => { markAbsent(i); setEditFor(null); }} className={BTN}>없어요</button>
+                      <button type="button" disabled={busy} onClick={() => openQty(key)} className={BTN}>양 입력</button>
+                    </div>
+                  )}
+                  {qtyFor === key && (
+                    <form className="flex w-full items-center gap-2 pb-2.5 pl-12" onSubmit={(e) => { e.preventDefault(); sendQty(i); }}>
+                      <input autoFocus value={qty} onChange={(e) => setQty(e.target.value)} placeholder={i.amount ? `예: ${i.amount}` : "예: 200g"}
+                        aria-label={`${i.name} 남은 양`} className="w-32 rounded-lg border border-line bg-surface px-2.5 py-1 text-sm outline-none focus:border-ink3" />
+                      <span className="text-xs text-ink2">있어요</span>
+                      <button type="submit" disabled={busy || !qty.trim()} className="rounded-full bg-ink px-3 py-1 text-xs font-semibold text-surface disabled:opacity-30">알려 주기</button>
+                    </form>
                   )}
                 </li>
               );
@@ -469,9 +543,7 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
             </div>
           ) : (
             <p className="mt-1 text-xs leading-relaxed text-ink3">
-              사야 하는 재료만 오른쪽 '구매해야 돼요'를 눌러 알려 주세요. 누르면 그 재료 상품이 아래 '구매할 재료 장보기' 칸에
-              바로 담기고, 다시 누르면 빠져요. 누르지 않은 재료는 아직 확인 전이에요 (집에 있다고 보지 않아요). 물은 장보기 대상에서 뺐어요.
-              왼쪽 동그라미는 준비 체크(저장 안 함)이고, 남은 양은 "생크림 100mL 있어요"처럼 말씀해 주시면 기록해요.
+              보유 미확인 재료는 부족으로 계산하지 않아요. '없어요'를 누르면 장보기에 담겨요. 상태는 '수정'으로 언제든 바꿀 수 있어요.
             </p>
           )}
         </section>
