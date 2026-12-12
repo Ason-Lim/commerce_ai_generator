@@ -180,6 +180,7 @@ def close_context(state: dict) -> dict:
 
 
 _QA_MISSING = threading.local()   # 2026-11-16: 이 요청 스레드에서 '근거 트렌드 글 없음'이었던 질문
+_ASK_REF = threading.local()      # 2026-12-12 화면 개편 ③: 이 차례가 AI 조리 질문 버튼에서 왔으면 그 질문 표지
 _DIRECT_TERM = threading.local()  # 2026-12-09: 이 차례 해외 직구 칸 검색 꾸밈말 ('이탈리아 올리브유' — 쿠팡 검색어와 따로)
 
 
@@ -242,8 +243,9 @@ class ChatService:
     # ── public ────────────────────────────────────────────
     def handle(self, session_id: str | None, message: str | None = None,
                answers: dict | None = None, chip: str | None = None, owner: str | None = None,
-               fresh: bool = False) -> dict:
+               fresh: bool = False, ask_ref: dict | None = None) -> dict:
         _QA_MISSING.text = None
+        _ASK_REF.ref = _clean_ask_ref(ask_ref)
         # 2026-11-21: 개인정보로 보이는 부분은 저장·외부 AI 전송·실수 신호 기록 전에 가린다 (서비스는 개인정보를 받지 않음)
         from app.services.privacy import pii
 
@@ -300,6 +302,7 @@ class ChatService:
             response = dict(response, blocks=blocks[:at] + [B.notice(trend_qa.NO_POST)] + blocks[at:])
         _QA_MISSING.text = None
         _DIRECT_TERM.text = None
+        _ASK_REF.ref = None
         # 2026-11-16: 실수 신호 모으기 — 약한 일치·0건·다시 찾기·남은 검토 의견 (대화 결과는 바꾸지 않는다)
         from app.services.chat import miss_signals
 
@@ -374,6 +377,10 @@ class ChatService:
             # 추천을 보여 주기 전의 '고마워' — 쿠팡에서 '고마워'를 찾지 않는다
             return self._response(sid, "closing", [B.text("천만에요. 다른 식품도 편하게 물어보세요.")])
         pending = state.get("pending") or {}
+        # 2026-12-12 화면 개편 ③ (GPT 검토): 조리 질문 버튼은 어느 요리·어느 상담 회차의 어느 질문인지 함께 온다 — 서버가 검증한다
+        ref = getattr(_ASK_REF, "ref", None)
+        if text and not answers and ref:
+            return self._cook_ref_turn(sid, text, ref, state, revision, persist)
         # 2026-12-11 국·찌개 상담을 이어 가는 말('소금은 이미 넣었어. 짠맛은 나는데…'·'물 넣으면 묽어질 것 같아')은
         #   산지 안내·상품 검색보다 먼저 — 앞 차례가 국·찌개 상담일 때만
         if text and not answers and (state.get("cook_note") or {}).get("dish") \
@@ -1921,6 +1928,7 @@ class ChatService:
         from app.services.chat import cooking_tip
 
         tip = dict(state.get("cook_tip") or {"dish": pq.get("dish")})
+        tip.setdefault("round", _cook_round(tip.get("dish") or pq.get("dish"), state))
         stages = list((tip.get("answers") or {}).get("stages") or [])
         if kind == "answer" and pq.get("id") == "sogginess_stage" and val == "after_plating" and "from_start" in stages:
             val = "both"     # 앞서 '처음부터 눅눅'이라 했고 이번엔 '접시에서도' — 둘 다로 이어 답한다 (2026-12-11 사용자 PDF)
@@ -1929,10 +1937,56 @@ class ChatService:
             if pq.get("id") == "sogginess_stage":
                 stages = list(dict.fromkeys(stages + (["from_start", "after_plating"] if val == "both" else [val])))
             tip["answers"] = dict(tip.get("answers") or {}, **{pq["id"]: val}, **({"stages": stages} if stages else {}))
+        _tag_ask(blocks, nxt, tip, state)
         state = dict(state, pending=nxt, cook_tip=tip)
         state = _log_turn(state, text, "cooking_tip")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "cooking_tip", blocks)
+
+    def _cook_ref_turn(self, sid, text, ref, state, revision, persist):
+        """2026-12-12 화면 개편 ③ (GPT 검토): 조리 질문 버튼 — 요리 이름만이 아니라 상담 회차·질문까지 서버에서 확인한다.
+        - 다른 요리·다른 회차의 버튼 → 지금 상담에 반영하지 않고 알린다 (돌아가기는 이동만, 자동 적용 없음)
+        - 같은 질문에 같은 답이 다시 옴(연속 클릭) → 한 번만 반영
+        - 이미 답한 질문의 답을 바꿈 → 허용, 그 답에 기대던 뒤 질문의 답은 지우고 다시 판단"""
+        from app.services.chat import cooking_tip, dish_ctx
+
+        qid, dish = ref["qid"], ref["dish"]
+        tip = state.get("cook_tip") or {}
+        stale = (not tip or tip.get("dish") != dish or (ref.get("round") and tip.get("round")
+                                                          and ref["round"] != tip.get("round")))
+        if stale:
+            cur = (dish_ctx.current(state) or {}).get("dish") or tip.get("dish")
+            where = f"지금 보고 있는 **{cur}**에는" if cur and cur != dish else "지금 상담에는"
+            md = (f"이 버튼은 지난 **{dish}** 상담에서 여쭌 질문의 답이에요. {where} 반영하지 않았어요. "
+                  f"{dish} 상담을 다시 하려면 '{dish} 눅눅해'처럼 지금 상태를 말씀해 주세요.")
+            state = _log_turn(state, text, "cook_stale")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "cook_stale", [B.notice(md)])
+        pq = dict(cooking_tip.pending(qid, dish))
+        kind, val = cooking_tip.match_answer(text, pq)
+        answers = dict(tip.get("answers") or {})
+        before = answers.get(qid)
+        if kind == "answer" and before == val:
+            state = _log_turn(state, text, "cook_dup")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "cook_dup", [B.notice(
+                f"이미 '{cooking_tip.answer_label(qid, val)}'(으)로 답하셨어요 — 같은 답이라 다시 반영하지 않았어요.")])
+        pending = state.get("pending") or {}
+        if kind not in ("answer", "unsure"):
+            kind = "clarify"
+        if before is None and pending.get("kind") == "cook_q" and pending.get("id") == qid:
+            return self._cook_answer_turn(sid, text, pending, kind, val, state, revision, persist)
+        # 앞서 답한 질문의 답을 바꿈 — 그 답에 기대던 뒤 질문의 답은 지운다 (단계 질문이면 전부)
+        if qid == "sogginess_stage":
+            answers = {}
+        else:
+            answers.pop(qid, None)
+        state = dict(state, cook_tip=dict(tip, answers=answers))
+        resp = self._cook_answer_turn(sid, text, pq, kind, val, state, revision, persist)
+        if before is not None:
+            old = cooking_tip.answer_label(qid, before)
+            resp["blocks"] = [B.notice(f"앞서 '{old}'(이)라고 하신 답을 바꿨어요 — 바꾼 답에 맞춰 다시 볼게요.")] + list(resp["blocks"])
+        return resp
 
     def _cooking_tip_turn(self, sid, text, found, state, revision, persist):
         """조리 팁·문제 진단 (2026-12-10). 상태에는 요리 이름과 손님이 말한 조리 조건만 — 보여 준 상품·바구니·계획은 그대로."""
@@ -1989,8 +2043,11 @@ class ChatService:
         keep = dict(prev.get("answers") or {}) if same_dish else {}   # 앞서 답한 조리 상담은 남긴다(조건 정리)
         if stages:
             keep["stages"] = stages
-        state = dict(state, pending=new_pending, cook_tip={"dish": found["dish"], "cond": cond, **({"answers": keep} if keep else {}),
-                                                           **({"when": when} if when else {})})
+        rnd = prev.get("round") if same_dish and prev.get("round") else _cook_round(found["dish"], state)
+        new_tip = {"dish": found["dish"], "cond": cond, "round": rnd, **({"answers": keep} if keep else {}),
+                   **({"when": when} if when else {})}
+        _tag_ask(blocks, new_pending, new_tip, state)
+        state = dict(state, pending=new_pending, cook_tip=new_tip)
         state = _log_turn(state, text, "cooking_tip")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "cooking_tip", blocks)
@@ -4665,6 +4722,38 @@ def _option_variety_ok(title: str, name: str, names: list[str]) -> bool:
     opt = re.sub(r"\s+", "", parts[-1])
     in_opt = [n for n in names if n and re.sub(r"\s+", "", n) in opt]
     return not in_opt or name in in_opt
+
+
+def _clean_ask_ref(ref) -> dict | None:
+    """화면이 보낸 조리 질문 표지 — 아는 질문·짧은 글자만 (2026-12-12 화면 개편 ③)."""
+    from app.services.chat import cooking_tip
+
+    if not isinstance(ref, dict):
+        return None
+    qid, dish, rnd = ref.get("qid"), ref.get("dish"), ref.get("round")
+    if qid not in cooking_tip.QUESTIONS or not isinstance(dish, str) or not dish or len(dish) > 40:
+        return None
+    return {"qid": qid, "dish": dish, "round": rnd if isinstance(rnd, str) and len(rnd) <= 64 else None}
+
+
+def _cook_round(dish: str | None, state: dict) -> str:
+    """조리 상담 회차 — 같은 요리를 다시 만들 때(다른 요리를 거쳐 돌아옴) 지난 회차의 버튼 답이 섞이지 않게."""
+    return f"{dish or '요리'}@{len(state.get('turns') or []) + 1}"
+
+
+def _tag_ask(blocks: list, pq: dict | None, tip: dict, state: dict) -> None:
+    """AI 가 질문으로 끝낸 답의 버튼에 질문 표지를 붙인다 — 화면이 누를 때 함께 보내고, 지난 질문으로 표시할 때 쓴다."""
+    from app.services.chat import cooking_tip
+
+    if not pq or pq.get("kind") != "cook_q" or pq.get("id") not in cooking_tip.QUESTIONS:
+        return
+    q = cooking_tip.QUESTIONS[pq["id"]]
+    for b in blocks:
+        items = [i if isinstance(i, str) else (i or {}).get("label") for i in (b.get("data") or {}).get("items") or []]
+        if b.get("type") == "chips" and set(q["chips"]) <= set(items):
+            # answers: 질문의 답 버튼만 (같은 줄의 다른 버튼 — '가루는 지금 있는 걸 쓸 거야' — 은 평소처럼 보낸다)
+            b["data"]["ask"] = {"qid": pq["id"], "dish": tip.get("dish") or pq.get("dish"), "round": tip.get("round"),
+                                "question": q["ask"], "answers": list(q["chips"])}
 
 
 def _annotate_recipe_rows(turn) -> None:

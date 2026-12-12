@@ -43,8 +43,10 @@ export interface SearchLinksBlock { type: "search_links"; data: { title: string;
 
 export interface ChipsBlock {
   type: "chips";
-  data: { items: (string | ChipItem)[]; mode?: ChipMode };
+  data: { items: (string | ChipItem)[]; mode?: ChipMode; ask?: AskRef };
 }
+/** 2026-12-12 화면 개편 ③: AI 조리 질문 버튼의 질문 표지 — 누를 때 서버에 보내고(검증), 지난 질문 표시에 쓴다 */
+export interface AskRef { qid: string; dish: string; round: string | null; question?: string; answers?: string[] }
 
 export interface ClarifyOption {
   label: string; value: string; hint?: string;
@@ -496,6 +498,8 @@ export interface ChatRequest {
   fresh?: boolean;
   /** 2026-12-10: 보낼 때마다 만드는 요청 번호 — [다시 시도]는 같은 번호라 서버가 두 번 처리하지 않는다 (app/api/request_once.py) */
   message_id?: string;
+  /** 2026-12-12: 조리 질문 버튼에서 보낸 답이면 그 질문 표지 */
+  ask_ref?: { qid: string; dish: string; round: string | null };
 }
 
 /** 2026-11-11: 상품명에 중량이 여러 개(옵션 목록)이거나 증정분이 적힌 경우 — 100g당 가격은 계산하지 않는다 */

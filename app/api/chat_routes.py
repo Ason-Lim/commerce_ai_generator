@@ -45,6 +45,8 @@ class ChatIn(BaseModel):
     fresh: bool = False
     # 2026-12-10: 화면이 보낼 때마다 만드는 요청 번호 — [다시 시도]는 같은 번호 (app/api/request_once.py)
     message_id: str | None = Field(None, max_length=64, pattern=r"^[A-Za-z0-9_-]{8,64}$")
+    # 2026-12-12 화면 개편 ③: AI 조리 질문 버튼의 질문 표지 {qid, dish, round} — 서버가 지금 상담과 맞는지 확인
+    ask_ref: dict[str, str | None] | None = None
 
 
 class ClickIn(BaseModel):
@@ -268,7 +270,7 @@ def chat(body: ChatIn, request: Request, service: ChatService = Depends(get_chat
         response, repeated = request_once.run(
             f"{body.session_id or '-'}:{body.message_id}" if body.message_id else None,
             lambda: service.handle(body.session_id, message=body.message, answers=body.answers, chip=body.chip,
-                                   owner=body.owner, fresh=body.fresh))
+                                   owner=body.owner, fresh=body.fresh, ask_ref=body.ask_ref))
         response = {"session_id": body.session_id, **response}
     finally:
         turn_metrics.INTERNAL.reset(token)

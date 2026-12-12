@@ -425,6 +425,15 @@ _STATE_WORD = re.compile(
 )
 
 
+def answer_label(qid: str, val: str | None) -> str:
+    """기록한 답 값 → 화면 버튼 말 ('sizzled' → '바로 지글지글했어'). 모르면 값 그대로."""
+    q = QUESTIONS.get(qid) or {}
+    opts, chips = q.get("options") or [], q.get("chips") or []
+    if val in opts and opts.index(val) < len(chips):
+        return chips[opts.index(val)]
+    return {"both": "둘 다", None: "잘 모르겠어"}.get(val, str(val))
+
+
 def pending(qid: str, dish: str) -> dict:
     return {"kind": "cook_q", "id": qid, "dish": dish}
 
