@@ -620,3 +620,32 @@ def test_amount_compare_units():
     assert D.compare_amount("1마리", "50g") == "unknown"
     assert D.compare_amount("0.5kg", "300g") == "enough"
     assert D.compare_amount("200mL", "1큰술") == "unknown"
+
+
+# ── 2026-12-12 재료 기록 통합: 레시피 재고 기록(DB)을 준비 재료·요약·부족한 재료가 함께 본다 ─────────────
+
+
+def test_recipe_card_buttons_show_in_summary_and_shortage(recipe_svc):
+    """레시피 카드의 '구매해야 돼요'(→ '실파 부족해요')와 남은 양('오징어 200g 있어요')은 레시피 흐름이 받는다.
+    예전에는 준비 재료 기록에 없어서 요약·부족한 재료에 빠졌다 — 이제 같은 기록을 본다."""
+    svc, shop = recipe_svc
+    sid, r = _open_recipe(svc)
+    assert _card(r) is not None
+    svc.handle(sid, message="실파 부족해요")
+    svc.handle(sid, message="오징어 200g 있어요")
+    svc.handle(sid, message="새우는 빼 줘")
+    s = flat(svc.handle(sid, message="지금 조건 정리해 줘")["blocks"])
+    assert "부족(살 재료): 실파" in s and "있음: 오징어 200g" in s and "뺌: 새우" in s, s[:600]
+    assert "부족 · 살 재료" in s  # 준비 재료 카드도 같은 기록
+    s = flat(svc.handle(sid, message="부족한 재료만 보여줘")["blocks"])
+    assert "구매 필요**: 실파 100g — 부족하다고 하셨어요" in s and "충분: 오징어 (있음 200g · 필요 150g)" in s
+    assert "제외: 새우" in s
+
+
+def test_recipe_record_not_applied_after_switch(recipe_svc):
+    svc, shop = recipe_svc
+    sid, _r = _open_recipe(svc)
+    svc.handle(sid, message="실파 부족해요")
+    svc.handle(sid, message="파전은 그만하고 마른오징어무국 준비할래.")
+    s = flat(svc.handle(sid, message="지금 조건 정리해 줘")["blocks"])
+    assert "부족(살 재료)" not in s and "마른오징어무국" in s and '"rows": []' not in s

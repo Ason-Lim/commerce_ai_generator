@@ -1562,7 +1562,7 @@ class ChatService:
             state = dict(state, park_next=bool(parked))
             dctx = dish_ctx.current(state)
         # 2026-12-10 사용자(가독성) · GPT 검토: 문장 목록 대신 짧은 제목 + 재료별 행동 + 접힌 현황 (ingredient_actions)
-        blocks = [B.ingredient_actions(dish_ctx.card(dctx, mode="full", parked=parked))]
+        blocks = [B.ingredient_actions(dish_ctx.card(self._stocked(dctx, sid, state), mode="full", parked=parked))]
         state = _log_turn(dict(state, pending=None), text, "dish_related")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "dish_related", blocks)
@@ -1573,7 +1573,7 @@ class ChatService:
 
         dctx = dish_ctx.add(dctx, "have", names, turn=len(state.get("turns") or []) + 1)
         changed = f"{'·'.join(names)}{_eun_neun(names[-1])} 있음으로 반영했어요 — 추가 구매 추천은 보류해요 (양이 충분한지는 확인하지 않았어요)."
-        blocks = [B.ingredient_actions(dish_ctx.card(dctx, mode="compact", changed=changed))]
+        blocks = [B.ingredient_actions(dish_ctx.card(self._stocked(dctx, sid, state), mode="compact", changed=changed))]
         state = _log_turn(dict(state, dish_ctx=dctx, pending=None), text, "dish_have")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "dish_have", blocks)
@@ -1592,10 +1592,10 @@ class ChatService:
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "cooking_tip", blocks)
         if kind == "summary":
-            md, chips = kitchen_gate.summary_md(state)
+            md, chips = kitchen_gate.summary_md(dict(state, dish_ctx=self._stocked(dctx, sid, state)) if dctx else state)
             blocks = [B.text(md)] + ([B.chips(chips)] if chips else [])
-            if dctx:
-                blocks.insert(1, B.ingredient_actions(dish_ctx.card(dctx, mode="full")))
+            if dctx and (cd := dish_ctx.card(self._stocked(dctx, sid, state), mode="full"))["rows"]:
+                blocks.insert(1, B.ingredient_actions(cd))     # 재료 목록이 없는 요리는 빈 카드를 보이지 않는다
             state = _log_turn(dict(state, pending=None), text, "summary")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "summary", blocks)
@@ -1620,7 +1620,7 @@ class ChatService:
             blocks = [B.text(md)]
             ctx2 = dish_ctx.current(state)
             if ctx2 and dish_ctx.ingredients(new_dish, ctx2):
-                blocks.append(B.ingredient_actions(dish_ctx.card(ctx2, mode="full")))
+                blocks.append(B.ingredient_actions(dish_ctx.card(self._stocked(ctx2, sid, state), mode="full")))
             blocks.append(B.chips(chips))
             state = _log_turn(dict(state, pending=None), text, "dish_switch")
             self._try_commit(sid, state, revision, persist)
@@ -1690,19 +1690,34 @@ class ChatService:
             return resp
         return self._response(sid, "summary", [B.text("어떤 점을 도와드릴까요?")])
 
+    def _stocked(self, dctx: dict | None, sid: str, state: dict) -> dict | None:
+        """준비 재료 기록에 레시피 재고 기록(DB)을 겹쳐 본다 — 화면·요약용 복사본 (상태에는 저장하지 않음).
+        2026-12-12 재료 기록 통합: 레시피가 열려 있으면 레시피 카드의 '구매해야 돼요'·남은 양이 같은 기준이다."""
+        from app.services.chat import kitchen_gate
+
+        if not dctx or not dctx.get("recipe_items") or not kitchen_gate.recipe_open(state):
+            return dctx
+        view = self.recipe.stock_view(state, "recipe:" + sid, self.db)
+        return dict(dctx, _stock=view) if view else dctx
+
     def _shortage_turn(self, sid, text, state, revision, persist):
         """'부족한 재료만 보여줘' — 지금 기록으로 답한다(검색 없음). 2026-12-11 GPT 검토:
         살 재료(없다고 한 것) · 양을 말한 재료(필요량과 나란히) · 있음(양 미확인) · 확인 전 — 확인 전은 부족으로 보지 않는다."""
         from app.services.chat import dish_ctx
 
-        dctx = dish_ctx.current(state)
+        dctx = self._stocked(dish_ctx.current(state), sid, state)
         if not dctx:
             blocks = [B.text("어떤 요리의 재료를 볼까요? 요리를 알려 주시면 그 요리 기준으로 살 재료만 추려 드려요. 상품은 찾지 않았어요.")]
             state = _log_turn(dict(state, pending=None), text, "shortage")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "shortage", blocks)
-        need = dctx.get("need") or {}
-        amt = dctx.get("amount") or {}
+        need = dict(dctx.get("need") or {})
+        amt = dict(dctx.get("amount") or {})
+        for k, v in (dctx.get("_stock") or {}).items():        # 레시피 기록이 있으면 그 필요량(지금 인분)·남은 양이 기준
+            if v.get("need"):
+                need[k] = v["need"]
+            if v.get("stock"):
+                amt[k] = v["stock"]
         rows = dish_ctx.plan_view(dctx)["rows"]
 
         def need_of(n):
@@ -1714,9 +1729,11 @@ class ChatService:
         def word(n):
             return re.sub(r"\s*\(.*?\)", "", n).strip()
 
-        buy = [n for n, st in rows if st == "none"]
+        buy = [n for n, st in rows if st in ("none", "short")]
+        said_short = {n for n, st in rows if st == "short"}
         have_amt = [n for n, st in rows if st == "have" and amt_of(n)]
         have = [n for n, st in rows if st == "have" and not amt_of(n)]
+        told_enough = [n for n, st in rows if st == "enough"]
         opened = [n for n, st in rows if st == "open" and "선택" not in n]
         out = [n for n, st in rows if st == "exclude"]
         if not rows:
@@ -1737,7 +1754,9 @@ class ChatService:
             else:
                 check_amt.append(f"{word(n)} — 있음 {amt_of(n)}" + (f" · 필요 {need_of(n)}. 단위가 달라 충분한지는 아직 판단할 수 없어요"
                                                                    if need_of(n) else ""))
-        buy_txt = [f"{word(n)} {need_of(n)}".strip() + " — 집에 없다고 하셨어요" for n in buy] + short_amt
+        buy_txt = [f"{word(n)} {need_of(n)}".strip() + (" — 부족하다고 하셨어요" + (f"(있음 {amt_of(n)})" if amt_of(n) else "")
+                                                         if n in said_short else " — 집에 없다고 하셨어요") for n in buy] + short_amt
+        enough += [f"{word(n)} (충분하다고 하셨어요)" for n in told_enough]
         lines.append("- **구매 필요**: " + (" · ".join(buy_txt) if buy_txt else "아직 없어요"))
         if check_amt or have:
             lines.append("- **양 확인 필요**: " + " · ".join(check_amt + [f"{word(n)} — 있음, 양 미확인" for n in have]))
@@ -1804,7 +1823,7 @@ class ChatService:
             was_none = [n for n in names if any(dish_ctx.same(n, x) for x in dish_ctx.said(dctx, "none"))]
             if was_none:
                 changed += f" 앞서 집에 없다고 하셨으니 {'·'.join(was_none)}{_eun_neun(was_none[-1])} 살 재료로 둘게요."
-        blocks = [B.ingredient_actions(dish_ctx.card(dctx, mode="compact", changed=changed))]
+        blocks = [B.ingredient_actions(dish_ctx.card(self._stocked(dctx, sid, state), mode="compact", changed=changed))]
         state = _log_turn(dict(state, dish_ctx=dctx, pending=None), text, "dish_fix")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "dish_fix", blocks)
@@ -1815,7 +1834,7 @@ class ChatService:
 
         dctx = dish_ctx.add(dctx, "exclude", names, turn=len(state.get("turns") or []) + 1)
         changed = f"{'·'.join(names)}{_eun_neun(names[-1])} 이번 {dctx['dish']}에서 뺐어요 — 살 재료에서도 뺐어요."
-        blocks = [B.ingredient_actions(dish_ctx.card(dctx, mode="compact", changed=changed))]
+        blocks = [B.ingredient_actions(dish_ctx.card(self._stocked(dctx, sid, state), mode="compact", changed=changed))]
         state = _log_turn(dict(state, dish_ctx=dctx, pending=None), text, "dish_exclude")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "dish_exclude", blocks)
@@ -2156,7 +2175,7 @@ class ChatService:
                 if len(off) < len(targets):
                     md += " 나머지 상품은 카드에 적은 근거 그대로예요."
                 keep = [it for i, it in enumerate(items, start=1) if (i, it) not in off]
-                blocks = [B.text(md), B.ingredient_actions(dish_ctx.card(dctx, mode="compact"))]
+                blocks = [B.text(md), B.ingredient_actions(dish_ctx.card(self._stocked(dctx, sid, state), mode="compact"))]
                 state = _log_turn(dict(state, pending=None, last_items=keep, last_ask_kind="why"), text, "card_question")
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "card_question", blocks)

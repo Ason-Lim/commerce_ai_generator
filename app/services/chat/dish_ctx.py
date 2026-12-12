@@ -164,7 +164,10 @@ def same(a: str, b: str) -> bool:
 
 
 def _amount_of(ctx: dict, name: str) -> str | None:
-    """손님이 말한 양('오징어 200g') — 레시피 이름(오징어(손질 후))과도 잇는다."""
+    """손님이 말한 양('오징어 200g') — 레시피 이름(오징어(손질 후))과도 잇는다. 레시피 기록(_stock)이 먼저."""
+    for k, v in (ctx.get("_stock") or {}).items():
+        if same(k, name) and v.get("stock"):
+            return v["stock"]
     for k, v in (ctx.get("amount") or {}).items():
         if same(k, name):
             return v
@@ -339,6 +342,17 @@ def plan_view(ctx: dict) -> dict:
         )
         rows.append((ing, st))
     # 표에 없는 재료도 손님이 말했으면 그대로 보인다 (GPT 검토: 식용유 '있음'이 저장됐는데 요약에 쪽파만 보였다)
+    # 2026-12-12 재료 기록 통합: 레시피 재고 기록(DB)이 겹쳐 있으면(_stock) 그 판단이 기준 — 뺌은 준비 재료 쪽만 안다
+    stock = ctx.get("_stock") or {}
+    if stock:
+        to = {"absent": "none", "short": "short", "enough": "enough", "have": "have"}
+        merged = []
+        for ing, st in rows:
+            rec = next((v for k, v in stock.items() if same(k, ing)), None)
+            if st != "exclude" and rec and (rec.get("status") in to or rec.get("stock")):
+                st = to.get(rec.get("status")) or "have"
+            merged.append((ing, st))
+        rows = merged
     listed = {r[0] for r in rows}
     rows += [(h, "have") for h in have if not any(same(h, x) for x in listed)]
     rows += [(e, "exclude") for e in ex if not any(same(e, x) for x in listed)]
@@ -410,7 +424,7 @@ def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: s
     rows = plan_view(ctx)["rows"]
     out_rows = []
     for name, st in rows:
-        if mode == "compact" and st not in ("open", "none"):
+        if mode == "compact" and st not in ("open", "none", "short"):
             continue
         word = re.sub(r"\s*\(.*?\)", "", name).strip() or name   # 버튼 말에는 괄호 설명을 넣지 않는다(오징어(손질 후) → 오징어)
         pt = "은" if "가" <= word[-1] <= "힣" and (ord(word[-1]) - 0xAC00) % 28 else "는"
@@ -421,9 +435,9 @@ def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: s
                 {"label": "있어요", "send": f"{word}{pt} 집에 있어"},
                 {"label": "빼기", "send": f"{word}{pt} 빼 줘", "more": True},
             ]
-        elif st == "have":
+        elif st in ("have", "enough"):
             acts = [{"label": "수정", "send": f"{word}{pt} 사실 없어"}]
-        elif st == "none":
+        elif st in ("none", "short"):
             acts = [{"label": "상품 보기", "send": f"{word} 추천해 줘", "primary": True}]
         else:
             acts = [{"label": "다시 포함", "send": f"{word}도 다시 넣을래"}]
@@ -434,13 +448,14 @@ def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: s
                 # 레시피를 열었으면 레시피 표기('(선택)')가 기준 — 레시피가 달걀 1개를 넣으면 필수 (2026-12-11 GPT 검토)
                 "optional": ("선택" in name) if ctx.get("recipe_items") else name in ROLE_OPTIONAL,
                 "label": (f"있음 · {amt}" if st == "have" and (amt := _amount_of(ctx, name)) else
-                          {"open": "확인 전", "have": "있음 · 양 미확인", "exclude": "뺌", "none": "없음 · 살 재료"}[st]),
+                          {"open": "확인 전", "have": "있음 · 양 미확인", "exclude": "뺌", "none": "없음 · 살 재료",
+                           "short": "부족 · 살 재료", "enough": "있음 · 충분"}[st]),
                 "actions": acts,
             }
         )
-    have = [n for n, s_ in rows if s_ == "have"]
+    have = [n for n, s_ in rows if s_ in ("have", "enough")]
     ex = [n for n, s_ in rows if s_ == "exclude"]
-    nn = [n for n, s_ in rows if s_ == "none"]
+    nn = [n for n, s_ in rows if s_ in ("none", "short")]
     status = []
     if have:
         status.append({"label": "있음", "items": have})

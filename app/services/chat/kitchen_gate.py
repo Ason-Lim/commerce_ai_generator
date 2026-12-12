@@ -147,21 +147,32 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
                 + " (재료별 '구매 필요' 표시는 레시피 카드에서)"
             )
         st = {k: dish_ctx.said(ctx, k) for k in ("have", "none", "exclude")}
+        short, enough = [], []
+        if ctx.get("_stock"):
+            # 2026-12-12 재료 기록 통합: 레시피 카드에서 누른 '구매해야 돼요'·남은 양도 같은 기록으로 정리
+            rows = dish_ctx.plan_view(ctx)["rows"]
+            st["have"] = [n for n, x in rows if x == "have"]
+            st["none"] = [n for n, x in rows if x == "none"]
+            short = [n for n, x in rows if x == "short"]
+            enough = [n for n, x in rows if x == "enough"]
         if st["have"]:
-            amt = ctx.get("amount") or {}
-            known = [f"{h} {amt[h]}" for h in st["have"] if amt.get(h)]
-            rest = [h for h in st["have"] if not amt.get(h)]
+            known = [f"{h} {a}" for h in st["have"] if (a := dish_ctx._amount_of(ctx, h))]
+            rest = [h for h in st["have"] if not dish_ctx._amount_of(ctx, h)]
             if known:
                 lines.append("- 있음: " + "·".join(known))
             if rest:
                 lines.append("- 있음(양 미확인): " + "·".join(rest))
+        if enough:
+            lines.append("- 충분: " + "·".join(enough))
         if st["none"]:
             lines.append("- 없음(살 재료): " + "·".join(st["none"]))
+        if short:
+            lines.append("- 부족(살 재료): " + "·".join(short))
         if st["exclude"]:
             lines.append("- 뺌: " + "·".join(st["exclude"]))
         if ctx.get("only"):
             lines.append("- 해물: " + "·".join(ctx["only"]) + "만")
-        if not any(st.values()) and not ctx.get("only"):
+        if not any(st.values()) and not short and not enough and not ctx.get("only"):
             lines.append("- 재료: 있음·없음을 아직 말씀하지 않으셨어요")
         chips += ["준비 재료 보기"]
     tip = state.get("cook_tip") or {}

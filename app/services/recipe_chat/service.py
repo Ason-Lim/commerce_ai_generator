@@ -1918,6 +1918,33 @@ class RecipeChat:
         return turn
 
     # ── stock ─────────────────────────────────────────────
+    def stock_view(self, state: dict, recipe_sid: str, db) -> dict[str, dict] | None:
+        """레시피 재고 기록(DB)을 재료 이름별로 — 준비 재료 카드·조건 정리·부족한 재료가 같은 기록을 보게 한다
+        (2026-12-12 '재료 기록 통합'). 열린 레시피가 없거나 읽지 못하면 None.
+        {이름: {"status": absent|short|enough|have|None, "stock": '200g'|None, "need": 지금 인분 기준 필요량, "known": bool}}"""
+        recipe_id = state.get("recipe_id")
+        if not recipe_id or db is None:
+            return None
+        entry = self.resolver.get(recipe_id)
+        if entry is None:
+            return None
+        try:
+            review = self._read_review(db, recipe_sid, entry)
+        except Exception:  # noqa: BLE001
+            return None
+        status_of = {"CUSTOMER_REPORTED_ABSENT": "absent", "CUSTOMER_REPORTED_SHORT": "short",
+                     "CUSTOMER_REPORTED_ENOUGH": "enough", "REQUIREMENT_UNRESOLVED": "have", "ASK_SUFFICIENCY": "have"}
+        out = {}
+        for row in review:
+            m, st = row["material"], row["record"]["state"]
+            stock = st.get("direct_stock") or {}
+            need = self._need(entry, m, state)
+            out[m["name"]] = {"status": status_of.get(st.get("status")),
+                              "stock": parsing.stock_display(stock) if stock.get("amount") else None,
+                              "need": need["amount"] if m.get("quantity_known") else None,
+                              "known": bool(m.get("quantity_known"))}
+        return out
+
     def _read_review(self, db, recipe_sid, entry):
         with db.read() as conn:
             store = RecipeSessionStore(conn, self.sql)
