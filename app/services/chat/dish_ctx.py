@@ -27,8 +27,10 @@ _REL_ASK = re.compile(
 _NOT_REL = re.compile(r"최저가|가격\s*비교")
 _HAVE = re.compile(
     # 2026-12-11 사용자 PDF '확인해 보니 오징어도 냉동실에 200g 있네' — 앞말·보관 장소·양·'있네' 끝맺음
-    r"^(?:(?:확인해|알고|찾아|봤더니)\s*(?:보니(?:까)?)?\s*)?(?P<items>[가-힣A-Za-z ,·]{1,30}?)\s*(?:은|는|도)\s*"
-    r"(?:집에|이미|벌써|냉동실에|냉장고에|냉장실에|찬장에)?\s*(?P<amount>\d+(?:\.\d+)?\s*(?:g|kg|ml|mL|L|개|마리|봉|팩|큰술|컵))?\s*"
+    r"^(?:(?:확인해|알고|찾아|봤더니)\s*(?:보니(?:까)?)?\s*)?(?P<items>[가-힣A-Za-z ,·]{1,30}?)\s*(?:(?:은|는|도)\s*"
+    r"(?:집에|이미|벌써|냉동실에|냉장고에|냉장실에|찬장에)?\s*(?P<amount>\d+(?:\.\d+)?\s*(?:g|kg|ml|mL|L|개|마리|봉|팩|큰술|컵))?"
+    # 2026-12-13 사용자 PDF '부침가루 100g 있어' — 조사 없이 양만 붙여 말해도 (양이 있을 때만)
+    r"|\s(?P<amount2>\d+(?:\.\d+)?\s*(?:g|kg|ml|mL|L|개|마리|봉|팩|큰술|컵)))\s*"
     r"(?:다\s*)?(?:있어|있어요|있음|있다|있습니다|있으니|있는데|있네|있더라|있었어|충분)"
 )
 _EXCL_ONLY = re.compile(
@@ -81,7 +83,14 @@ def _names(raw: str) -> list[str]:
 def have_amount(text: str | None) -> str | None:
     """'오징어도 냉동실에 200g 있네' → '200g' (양을 말했을 때만)."""
     m = _HAVE.search((text or "").strip())
-    return re.sub(r"\s+", "", m["amount"]) if m and m["amount"] else None
+    amt = m and (m["amount"] or m["amount2"])
+    return re.sub(r"\s+", "", amt) if amt else None
+
+
+def bare_amount_have(text: str | None) -> bool:
+    """'부침가루 100g 있어' — 조사 없이 양만 붙인 꼴 (2026-12-13)."""
+    m = _HAVE.search((text or "").strip())
+    return bool(m and m["amount2"])
 
 
 def have_items(text: str | None) -> list[str] | None:
@@ -403,6 +412,18 @@ def have_md(ctx: dict, names: list[str]) -> str:
 def relevant(title: str, words: list[str]) -> bool:
     t = re.sub(r"\s+", "", title or "")
     return any(re.sub(r"\s+", "", w) in t for w in words if w)
+
+
+_PREP = re.compile(r"준비(?:할|하려|해\s*볼|하고\s*싶|해\s*줘)|만들(?:래|려고?\s*(?:해|하는데)?$|\s*거야|고\s*싶|어\s*볼래)|"
+                   r"(?:해|부쳐|구워)\s*먹(?:을래|으려|고\s*싶)")
+_PREP_NOT = re.compile(r"레시피|만드는\s*(?:법|방법)|어떻게|방법|추천|찾아|보여|검색|사\s*(?:려|고|야)|살\s*(?:래|거)|가격|얼마|"
+                       r"팁|요령|눅눅|바삭|칼로리|뭐야|\?")
+
+
+def wants_prep(text: str | None) -> bool:
+    """'해물파전 2인분 준비할래'·'해물파전 만들래' — 상품·레시피 요청이 아닌 준비 시작 말 (2026-12-13 사용자 PDF)."""
+    t = " ".join((text or "").split()).rstrip(" .!~")
+    return bool(_PREP.search(t)) and not _PREP_NOT.search(t)
 
 
 def find(text: str | None) -> str | None:

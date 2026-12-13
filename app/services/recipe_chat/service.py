@@ -509,7 +509,8 @@ class RecipeChat:
 
         if entry is None:
             # no recipe selected: a stock sentence still belongs here
-            if parsing.amounts(text) and parsing.says_have(text):
+            if parsing.amounts(text) and parsing.says_have(text) and not (state.get("dish_ctx") or {}).get("dish"):
+                # 2026-12-13: 준비 중인 요리(dish_ctx)가 있으면 그 요리 재료 기록이 받는다 — '어떤 요리에 쓸 재료인가요?'로 되묻지 않음
                 state["mode"] = "recipe"
                 return RecipeTurn([B.text("어떤 요리에 쓸 재료인가요? 먼저 만들 요리를 알려 주시면 보유량을 그 레시피에 맞춰 기록할게요."),
                                    B.chips(["크림파스타 만드는 법"])], state, "recipe_needed")

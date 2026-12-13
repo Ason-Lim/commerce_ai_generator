@@ -674,6 +674,20 @@ class ChatService:
                     state = dict(state, park_next=bool(parked))
                     dctx = dish_ctx.current(state)
                 return self._dish_related_turn(sid, text, dctx, state, revision, persist)
+            # 2026-12-13 사용자 PDF('해물파전 2인분 준비할래' → 냉동 해물파전 상품 검색): 표에 재료가 있는 요리를 '준비할래·만들래'라고
+            #   하면 상품을 찾지 않고 준비를 시작한다 — 재료 목록 · 집에 있는 재료를 받을 틀 (다음 말 '쪽파랑 식용유는 집에 있어')
+            if named and dish_ctx.known(named) and dish_ctx.wants_prep(text) and not (dctx and dctx["dish"] == named):
+                # 이미 그 요리를 준비 중이면(레시피를 열었으면 인분 바꾸기 등) 예전 경로가 받는다
+                return self._dish_start_turn(sid, text, named, state, revision, persist)
+            # '부침가루 100g 있어' 다음 '아니, 1kg짜리 새 봉지야' — 재료 이름 없이 양만 고치는 말은 방금 양을 말한 재료로
+            if dctx and (last := dctx.get("last_amount")) and not kitchen_gate_recipe_open(state):
+                from app.services.recipe_chat import parsing as _rp
+
+                if _rp.is_correction(text) and (amts := _rp.stock_amounts(text)) and not dish_ctx.have_items(text):
+                    amt = str(amts[0][-1]).replace(" ", "")      # 말한 표기 그대로 ('1kg')
+                    dctx = dict(dctx, amount=dict(dctx.get("amount") or {}, **{last: amt}))
+                    state = dict(state, dish_ctx=dctx)
+                    return self._dish_have_turn(sid, text, dctx, [last], state, revision, persist)
             # 2026-12-11 재발 방지: 요리 중 말은 kitchen_gate 한 곳에서 판정 — 레시피 화면·쇼핑 화면·AI 질문 직후 모두 같은 규칙
             from app.services.chat import kitchen_gate
 
@@ -1583,6 +1597,12 @@ class ChatService:
 
         dctx = dish_ctx.add(dctx, "have", names, turn=len(state.get("turns") or []) + 1)
         changed = f"{'·'.join(names)}{_eun_neun(names[-1])} 있음으로 반영했어요 — 추가 구매 추천은 보류해요 (양이 충분한지는 확인하지 않았어요)."
+        amt = (dctx.get("amount") or {}).get(names[0]) if len(names) == 1 else None
+        if amt:
+            # 2026-12-13: 양을 말했으면 그 양으로 — 필요량과 견주는 건 레시피 분량이 있을 때 (단정하지 않음)
+            changed = (f"{names[0]} {amt} 있음으로 기록했어요 — 필요한 양과는 레시피를 열면 견줘 드려요 "
+                       "(지금은 충분한지 판단하지 않았어요).")
+            dctx = dict(dctx, last_amount=names[0])
         blocks = [B.ingredient_actions(dish_ctx.card(self._stocked(dctx, sid, state), mode="compact", changed=changed))]
         state = _log_turn(dict(state, dish_ctx=dctx, pending=None), text, "dish_have")
         self._try_commit(sid, state, revision, persist)
@@ -1942,6 +1962,30 @@ class ChatService:
         state = _log_turn(state, text, "cooking_tip")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "cooking_tip", blocks)
+
+    def _dish_start_turn(self, sid, text, dish, state, revision, persist):
+        """요리 준비 시작 (2026-12-13) — 상품 검색 없이 재료 목록부터. 인분을 말했으면 함께 기억한다."""
+        from app.services.chat import dish_ctx
+
+        state, parked = dish_ctx.start(state, dish, len(state.get("turns") or []) + 1)
+        ctx = dict(dish_ctx.current(state))
+        m = re.search(r"(\d{1,2})\s*인\s*분", text or "")
+        n = int(m.group(1)) if m and 0 < int(m.group(1)) <= 20 else None
+        if n:
+            ctx["servings"] = n
+        state = dict(state, dish_ctx=ctx, park_next=bool(parked), pending=None,
+                     mode=None if state.get("mode") == "recipe" else state.get("mode"))
+        md = (f"**{dish}{f' {n}인분' if n else ''} 준비**를 시작할게요. 아직 아무것도 집에 있다고 보지 않았어요.\n\n"
+              f"집에 있는 재료를 알려 주시면(예: '쪽파랑 식용유는 집에 있어') 살 재료만 남겨 드려요.")
+        blocks = [B.text(md)]
+        if parked:
+            blocks.append(B.notice(f"{parked} 준비 기록은 따로 보관했어요 — 여기에는 섞지 않아요."))
+        if (cd := dish_ctx.card(self._stocked(ctx, sid, state), mode="full"))["rows"]:
+            blocks.append(B.ingredient_actions(cd))
+        blocks.append(B.chips([f"{dish} 레시피 알려줘", "부족한 재료만 보여줘"]))
+        state = _log_turn(state, text, "dish_start")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "dish_start", blocks)
 
     def _cook_ref_turn(self, sid, text, ref, state, revision, persist):
         """2026-12-12 화면 개편 ③ (GPT 검토): 조리 질문 버튼 — 요리 이름만이 아니라 상담 회차·질문까지 서버에서 확인한다.
@@ -4724,6 +4768,12 @@ def _option_variety_ok(title: str, name: str, names: list[str]) -> bool:
     return not in_opt or name in in_opt
 
 
+def kitchen_gate_recipe_open(state: dict) -> bool:
+    from app.services.chat import kitchen_gate
+
+    return kitchen_gate.recipe_open(state)
+
+
 def _clean_ask_ref(ref) -> dict | None:
     """화면이 보낸 조리 질문 표지 — 아는 질문·짧은 글자만 (2026-12-12 화면 개편 ③)."""
     from app.services.chat import cooking_tip
@@ -4769,7 +4819,17 @@ def _annotate_recipe_rows(turn) -> None:
     ctx = dish_ctx.current(turn.state) or {}
     excluded = dish_ctx.said(ctx, "exclude") if ctx else []
     for ing in card["data"].get("ingredients") or []:
-        name, need, stock, status = ing.get("name") or "", ing.get("amount") or "", ing.get("stock"), ing.get("status")
+        name = ing.get("name") or ""
+        if ctx and not ing.get("status") and not ing.get("stock"):
+            # 2026-12-13: 레시피를 열기 전 준비 재료에서 말한 것('부침가루 1kg 있어'·'쪽파 없어')도 카드에 — 같은 손님의 말
+            amt = next((v for k, v in (ctx.get("amount") or {}).items() if dish_ctx.same(k, name)), None)
+            if amt:
+                ing["stock"], ing["status"] = amt, "have"
+            elif any(dish_ctx.same(name, x) for x in dish_ctx.said(ctx, "none")):
+                ing["status"] = "absent"
+            elif any(dish_ctx.same(name, x) for x in dish_ctx.said(ctx, "have")):
+                ing["status"] = "have"
+        need, stock, status = ing.get("amount") or "", ing.get("stock"), ing.get("status")
         ing["excluded"] = any(dish_ctx.same(name, x) for x in excluded)
         gap = None
         if status == "absent":

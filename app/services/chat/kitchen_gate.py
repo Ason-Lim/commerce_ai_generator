@@ -120,7 +120,9 @@ def judge(text: str | None, state: dict) -> tuple | None:
             return ("reinclude", names, back)
         if eo := dish_ctx.exclude_only(t):
             return ("only", eo)
-        if (have := dish_ctx.have_items(t)) and (names := dish_ctx.known_names(ctx, have)):
+        if (have := dish_ctx.have_items(t)) and not (recipe_open(state) and dish_ctx.bare_amount_have(t)) \
+                and (names := dish_ctx.known_names(ctx, have)):
+            # 레시피가 열려 있으면 '버터 50g 있어요'(조사 없음)는 레시피가 원문 그대로 읽는다 (재료가 둘이면 고르게 함)
             return ("have", names, have)
         if (ex := dish_ctx.exclude_items(t)) and (names := dish_ctx.known_names(ctx, ex)):
             return ("exclude", names, ex)
