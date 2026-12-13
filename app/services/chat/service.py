@@ -679,6 +679,12 @@ class ChatService:
             if named and dish_ctx.known(named) and dish_ctx.wants_prep(text) and not (dctx and dctx["dish"] == named):
                 # 이미 그 요리를 준비 중이면(레시피를 열었으면 인분 바꾸기 등) 예전 경로가 받는다
                 return self._dish_start_turn(sid, text, named, state, revision, persist)
+            # 2026-12-13 GPT 검토(사용자 PDF '지금 조건 정리해 줘'): 준비 중 한 말에 여러 정보 — 상태 변경(있음·한 병·충분·없음·뺌) ·
+            #   지금 요리 재료 질문('달걀은 선택 재료야?') · 하지 말라는 말('아직 상품은 고르지 마')을 나눠 읽고, 상태부터 반영한다.
+            #   재료 이름이 나왔다고 상품을 찾지 않는다 (상품 찾기는 손님이 부탁했을 때만). 레시피가 열려 있으면 레시피 기록이 받는다.
+            if dctx and not kitchen_gate_recipe_open(state) and (pt := dish_ctx.parse_turn(text, dctx)) and not pt["act"] \
+                    and (pt["new"] or pt["dont"] or len(pt["changes"]) + len(pt["questions"]) > 1):
+                return self._dish_update_turn(sid, text, dctx, pt, state, revision, persist)
             # '부침가루 100g 있어' 다음 '아니, 1kg짜리 새 봉지야' — 재료 이름 없이 양만 고치는 말은 방금 양을 말한 재료로
             if dctx and (last := dctx.get("last_amount")) and not kitchen_gate_recipe_open(state):
                 from app.services.recipe_chat import parsing as _rp
@@ -1870,14 +1876,14 @@ class ChatService:
         who = "·".join(names) + _eun_neun(names[-1])
         if kind == "unhave":
             dctx = dish_ctx.add(dish_ctx.remove(dctx, "have", names, turn=t_no), "none", names, turn=t_no)
-            changed = f"{who} 없음으로 고쳤어요 — 살 재료로 보여 드려요."
+            changed = f"{who} 없음으로 고쳤어요 — 살지 뺄지는 정하지 않았어요 ([상품 보기]로 찾아 드려요)."   # 2026-12-13 GPT 검토
         else:
             dctx = dish_ctx.remove(dctx, "exclude", names, turn=t_no)
             changed = f"{who} 다시 넣기로 했어요" + (f" — 해물은 {'·'.join(dctx['only'])}." if dctx.get("only") else ".")
             # 2026-12-11 GPT 검토: 빼기를 되돌려도 '없음'은 그대로 — 있음으로 바뀌지 않는다
             was_none = [n for n in names if any(dish_ctx.same(n, x) for x in dish_ctx.said(dctx, "none"))]
             if was_none:
-                changed += f" 앞서 집에 없다고 하셨으니 {'·'.join(was_none)}{_eun_neun(was_none[-1])} 살 재료로 둘게요."
+                changed += f" 앞서 집에 없다고 하셨으니 {'·'.join(was_none)}{_eun_neun(was_none[-1])} '없음'으로 둘게요."
         blocks = [B.ingredient_actions(dish_ctx.card(self._stocked(dctx, sid, state), mode="compact", changed=changed))]
         state = _log_turn(dict(state, dish_ctx=dctx, pending=None), text, "dish_fix")
         self._try_commit(sid, state, revision, persist)
@@ -1962,6 +1968,53 @@ class ChatService:
         state = _log_turn(state, text, "cooking_tip")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "cooking_tip", blocks)
+
+    def _dish_update_turn(self, sid, text, dctx, pt, state, revision, persist):
+        """준비 중 한 말의 상태 변경·재료 질문을 한 번에 (2026-12-13 GPT 검토). 상품 검색 없음 — 바뀐 재료는 카드에 펼쳐 보인다."""
+        from app.services.chat import dish_ctx
+
+        t_no = len(state.get("turns") or []) + 1
+        dish = dctx["dish"]
+        serv = f" {dctx['servings']}인분" if dctx.get("servings") else ""
+        new_ctx = dish_ctx.apply_changes(dctx, pt["changes"], t_no)
+        lines, chips, focus = [], [], []
+        for kind, names, extra in pt["changes"]:
+            who = "·".join(names) + _eun_neun(names[-1])
+            focus += names
+            amt = (extra or {}).get("amount")
+            if kind == "have" and amt:
+                exact = bool(re.search(r"\d", amt))
+                lines.append(f"{names[0]} **{amt}** 있음으로 기록했어요" + (
+                    "." if exact and not (extra or {}).get("left_unknown") else " — 남은 양은 미확인으로 둘게요."))
+            elif kind == "have":
+                lines.append(f"{who} 집에 있는 것으로 기록했어요 — 충분한지는 확인하지 않았어요.")
+            elif kind == "enough":
+                lines.append(f"{dish}{serv}에 쓸 {who} **충분한 것으로** 반영했어요 (말씀하신 판단)"
+                             + ("." if dish_ctx._amount_of(new_ctx, names[0]) and re.search(r"\d", dish_ctx._amount_of(new_ctx, names[0]))
+                                else " — 남은 양은 미확인으로 둘게요."))
+            elif kind == "unhave":
+                lines.append(f"{who} 집에 **없는 것으로** 기록했어요.")
+            elif kind == "exclude":
+                lines.append(f"{who} 이번 {dish}에서 뺐어요.")
+        for kind, name in pt["questions"]:
+            word = re.sub(r"\s*\(.*?\)", "", name).strip() or name
+            pt_ = _eun_neun(word)
+            optional = word in dish_ctx.ROLE_OPTIONAL or "선택" in name
+            if optional:
+                lines.append(f"지금 준비 목록에서 **{word}**{pt_} 선택 재료예요 — 넣지 않아도 만들 수 있어요. 빼 둘까요?")
+                chips.append(f"{word}{pt_} 안 넣을게")
+            else:
+                lines.append(f"**{word}**{pt_} {dish}의 기본 재료예요 — 빼면 맛·식감이 달라져요. 그래도 빼려면 '{word}{pt_} 빼 줘'라고 "
+                             "말씀해 주세요.")
+        if pt["dont"]:
+            lines.append("상품은 찾거나 고르지 않았어요 — 필요할 때 재료의 [상품 보기]를 눌러 주세요.")
+        blocks = [B.text("\n\n".join(lines))]
+        if pt["changes"]:
+            blocks.append(B.ingredient_actions(dish_ctx.card(self._stocked(new_ctx, sid, state), mode="compact", focus=focus)))
+        blocks.append(B.chips(chips + ["지금 조건 정리해 줘"]))
+        state = _log_turn(dict(state, dish_ctx=new_ctx, pending=None), text, "dish_update")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "dish_update", blocks)
 
     def _dish_start_turn(self, sid, text, dish, state, revision, persist):
         """요리 준비 시작 (2026-12-13) — 상품 검색 없이 재료 목록부터. 인분을 말했으면 함께 기억한다."""
@@ -3740,7 +3793,9 @@ class ChatService:
             sq = product_kind.split_squid(picked["picks"] + picked["others"] + thawed,
                                           asked=re.sub(r"\s*(?:추천|찾아|보여).*$", "", text))
             if sq["keep"]:
-                got = dict(got, frozen_list=[])
+                # 다른 검색어로 더 찾은 후보에도 같은 검사 (2026-12-13 GPT 검토)
+                more_sq = product_kind.split_squid(got.get("more_list") or [], asked=re.sub(r"\s*(?:추천|찾아|보여).*$", "", text))
+                got = dict(got, frozen_list=[], more_list=more_sq["keep"])
                 # 요리에 넣을 오징어는 냉동 손질 상품도 조리용 — 생물과 따로 나누지 않고 함께 견준다 (ask 에 '냉동' 포함)
                 lead_blocks = list(lead_blocks or []) + [B.notice(product_kind.note_squid(sq) or
                                                                   "요리에 넣을 **조리용** 오징어로 견줬어요 — 냉동 손질 오징어도 함께 견줬어요.")]

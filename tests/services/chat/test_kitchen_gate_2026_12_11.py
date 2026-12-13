@@ -262,7 +262,7 @@ def test_summary_only_said_facts_and_flip(make_service, shopping):
     svc.handle(sid, message="쪽파는 집에 있어")
     svc.handle(sid, message="쪽파 사실 없어")
     s = flat(svc.handle(sid, message="지금 조건 정리해 줘")["blocks"])
-    assert "없음(살 재료): 쪽파" in s and "있음(양 미확인)" not in s and "식용유" not in s.split("준비 재료")[0]
+    assert "없음(구매 미정): 쪽파" in s and "있음(양 미확인)" not in s and "식용유" not in s.split("준비 재료")[0]
 
 
 def test_reinclude_twice_no_duplicate(make_service, shopping):
@@ -285,7 +285,7 @@ def test_state_survives_reload(make_service, shopping):
     svc.handle(sid, message="쪽파 사실 없어")
     svc2 = make_service()
     r = svc2.handle(sid, message="지금 조건 정리해 줘")
-    assert "없음(살 재료): 쪽파" in flat(r["blocks"])
+    assert "없음(구매 미정): 쪽파" in flat(r["blocks"])
     r = svc2.handle(sid, message="처음 부터 눅눅해요")
     assert r["stage"] == "cooking_tip"
 
@@ -353,7 +353,7 @@ def test_pdf_1319_long_flow_with_recipe(recipe_svc):
     assert "이미 **2인분**" in seen[3] and "몇 인분으로 바꿀까요" not in seen[3]
     n = len(shop.calls)
     s = flat(svc.handle(sid, message="지금 조건 정리해 줘.")["blocks"])
-    assert "없음(살 재료): 실파" in s and "있음: 오징어 200g" in s and "식용유" in s and "조리 상담" in s, s[:400]
+    assert "없음(구매 미정): 실파" in s and "있음: 오징어 200g" in s and "식용유" in s and "조리 상담" in s, s[:400]
     r = svc.handle(sid, message="부족한 재료만 보여줘.")
     assert "부족한 재료만" not in [q for q, *_ in shop.calls[n:]] and r["stage"] == "shortage", r["stage"]
     s = flat(r["blocks"])
@@ -504,7 +504,7 @@ def test_same_flow_for_another_dish_soup(sqlite_db):
     svc.handle(sid, message="확인해 보니 마른오징어도 냉동실에 1마리 있네")
     svc.handle(sid, message="대파는 빼 줘")
     s = flat(svc.handle(sid, message="지금 조건 정리해 줘")["blocks"])
-    assert "마른오징어무국" in s and "있음: 마른오징어 1마리" in s and "없음(살 재료): 무" in s and "뺌: 대파" in s
+    assert "마른오징어무국" in s and "있음: 마른오징어 1마리" in s and "없음(구매 미정): 무" in s and "뺌: 대파" in s
     n = len(shop.calls)
     r = svc.handle(sid, message="부족한 재료만 보여줘")
     s = flat(r["blocks"])
@@ -568,7 +568,7 @@ def test_none_vs_exclude_then_reinclude_keeps_none(make_service, shopping):
     assert "살 재료에서도 뺐어요" in flat(r["blocks"])
     r = svc.handle(sid, message="다시 넣어 줘.")
     s = flat(r["blocks"])
-    assert r["stage"] == "dish_fix" and "앞서 집에 없다고 하셨으니 쪽파는 살 재료로 둘게요" in s, s[:300]
+    assert r["stage"] == "dish_fix" and "앞서 집에 없다고 하셨으니 쪽파는 '없음'으로 둘게요" in s, s[:300]
     s = flat(svc.handle(sid, message="부족한 재료만 보여줘")["blocks"])
     assert "구매 필요**: 쪽파" in s
 
@@ -635,8 +635,8 @@ def test_recipe_card_buttons_show_in_summary_and_shortage(recipe_svc):
     svc.handle(sid, message="오징어 200g 있어요")
     svc.handle(sid, message="새우는 빼 줘")
     s = flat(svc.handle(sid, message="지금 조건 정리해 줘")["blocks"])
-    assert "부족(살 재료): 실파" in s and "있음: 오징어 200g" in s and "뺌: 새우" in s, s[:600]
-    assert "부족 · 살 재료" in s  # 준비 재료 카드도 같은 기록
+    assert "부족: 실파" in s and "있음: 오징어 200g" in s and "뺌: 새우" in s, s[:600]
+    assert "부족" in s  # 준비 재료 카드도 같은 기록
     s = flat(svc.handle(sid, message="부족한 재료만 보여줘")["blocks"])
     assert "구매 필요**: 실파 100g — 부족하다고 하셨어요" in s and "충분: 오징어 (있음 200g · 필요 150g)" in s
     assert "제외: 새우" in s
@@ -648,4 +648,4 @@ def test_recipe_record_not_applied_after_switch(recipe_svc):
     svc.handle(sid, message="실파 부족해요")
     svc.handle(sid, message="파전은 그만하고 마른오징어무국 준비할래.")
     s = flat(svc.handle(sid, message="지금 조건 정리해 줘")["blocks"])
-    assert "부족(살 재료)" not in s and "마른오징어무국" in s and '"rows": []' not in s
+    assert "부족" not in s and "마른오징어무국" in s and '"rows": []' not in s

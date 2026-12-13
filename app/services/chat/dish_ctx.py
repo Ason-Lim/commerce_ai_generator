@@ -87,6 +87,97 @@ def have_amount(text: str | None) -> str | None:
     return re.sub(r"\s+", "", amt) if amt else None
 
 
+# ── 2026-12-13 GPT 검토: 한 말에 여러 정보 — 상태 변경 · 현재 요리 재료 질문 · 하지 말라는 말을 나눠 읽는다 ──────────
+_CLAUSE = re.compile(r"[.!?。]\s*|\s*,?\s*(?:그렇지만|그런데|근데|하지만|그치만)\s*,?\s*")
+_DONT = re.compile(r"(?:고르|사|찾|검색하|담|추천하|보여\s*주)지\s*(?:마|말아|말고|않아도)|아직\s*(?:안\s*(?:살|사|골라)|상품)")
+_ASK_ACT = re.compile(r"추천\s*해|찾아\s*(?:줘|봐|줄래)|보여\s*(?:줘|주세요|줄래)|골라\s*(?:줘|주세요)|사\s*줘|담아\s*줘|어디서\s*사")
+_COUNT = r"(?:한|두|세|네|반|1|2|3)\s*(?:병|봉지|봉|통|팩|개|단|마리|줌|캔|박스)|조금|좀|약간|많이|넉넉히"
+_HAVE_CNT = re.compile(
+    r"^(?P<items>[가-힣A-Za-z ,·]{1,20}?)\s*(?:은|는|도)\s*(?:집에\s*)?(?P<cnt>" + _COUNT + r")\s*(?:정도\s*)?(?:있|남)")
+_ENOUGH = re.compile(r"^(?P<items>[가-힣A-Za-z ,·]{1,20}?)\s*(?:은|는|도)\s*(?:.{0,20}?)(?:충분|넉넉|모자라지\s*않|안\s*모자라)")
+_OPT_Q = re.compile(r"선택\s*재료|안\s*넣어도|없어도\s*(?:돼|되|괜찮|만들)|빼도\s*(?:돼|되|괜찮)|꼭\s*(?:넣어야|필요)")
+_UNKNOWN_LEFT = re.compile(r"얼마나\s*남았는지|남은\s*양은?\s*(?:몰|모르)|잔량")
+
+
+def parse_turn(text: str | None, ctx: dict) -> dict | None:
+    """준비 중인 요리 기준으로 한 말을 나눠 읽는다 — {changes: [(kind, names, extra)], questions: [(kind, name)],
+    dont: 상품 찾기·고르기를 하지 말라는 말이 있는지, act: 상품 찾기를 실제로 부탁했는지, new: 새 꼴(충분·개수·재료 질문)이 있는지}.
+    아무것도 못 읽으면 None — 예전 판정(kitchen_gate)이 받는다."""
+    t = " ".join((text or "").split())
+    if not t or not ctx:
+        return None
+    changes, questions, dont, act, new = [], [], False, False, False
+    for c in [x.strip(" ,~") for x in _CLAUSE.split(t) if x and x.strip(" ,~")]:
+        if _DONT.search(c):
+            dont = True
+            continue
+        if _ASK_ACT.search(c):
+            act = True
+        names_in = _names_in(c, ctx)
+        if names_in and _OPT_Q.search(c) and (re.search(r"\?|야$|나요?$|까$|돼$|되나|돼요$", c) or "?" in t):
+            questions.append(("optional", names_in[0]))
+            new = True
+            continue
+        if m := _ENOUGH.search(c):
+            if names := _pick(m["items"], ctx):
+                changes.append(("enough", names, None))
+                new = True
+                continue
+        if m := _HAVE_CNT.search(c):
+            if names := _pick(m["items"], ctx):
+                changes.append(("have", names, {"amount": re.sub(r"\s+", " ", m["cnt"]).strip(),
+                                                "left_unknown": bool(_UNKNOWN_LEFT.search(t))}))
+                new = True
+                continue
+        if (un := unhave_items(c)) and (names := _pick(" ".join(un), ctx)):
+            changes.append(("unhave", names, None))
+            continue
+        if (ex := exclude_items(c)) and (names := _pick(" ".join(ex), ctx)):
+            changes.append(("exclude", names, None))
+            continue
+        if (hv := have_items(c)) and (names := _pick(" ".join(hv), ctx)):
+            changes.append(("have", names, {"amount": have_amount(c)} if have_amount(c) else None))
+            continue
+    if not changes and not questions:
+        return None
+    return {"changes": changes, "questions": questions, "dont": dont, "act": act, "new": new}
+
+
+def _pick(raw: str, ctx: dict) -> list[str]:
+    """말한 재료 이름 — 이 요리 재료로 맞추고(쪽파 → 실파), 목록에 없는 흔한 재료(식용유 등)는 말한 그대로."""
+    names = _names(raw)
+    if not names:
+        return []
+    known = known_names(ctx, names)
+    if known:
+        return known
+    return [n for n in names if len(n) <= 6]
+
+
+def _names_in(text: str, ctx: dict) -> list[str]:
+    """문장 속 이 요리의 재료 이름 (질문 꼴 — '달걀은 선택 재료야?')."""
+    flat = re.sub(r"\s+", "", text)
+    pool = ingredients(ctx["dish"], ctx) + sorted({x for g in ALIASES for x in g})
+    hits = [p for p in pool if re.sub(r"\s*\(.*?\)", "", p) and re.sub(r"\s*\(.*?\)", "", p) in flat]
+    return hits      # 손님이 쓴 말 그대로 ('달걀') — 같은 재료 판단은 same() 이 한다
+
+
+def apply_changes(ctx: dict, changes: list, turn: int) -> dict:
+    """parse_turn 의 상태 변경을 기록한다 (손님이 말한 차례 번호와 함께). 검색·추정 없음."""
+    for kind, names, extra in changes:
+        if kind == "have":
+            ctx = add(remove(ctx, "none", names, turn=turn), "have", names, turn=turn)
+            if extra and extra.get("amount"):
+                ctx = dict(ctx, amount=dict(ctx.get("amount") or {}, **{names[0]: extra["amount"]}))
+        elif kind == "enough":
+            ctx = add(add(remove(ctx, "none", names, turn=turn), "have", names, turn=turn), "enough", names, turn=turn)
+        elif kind == "unhave":
+            ctx = add(remove(remove(ctx, "have", names, turn=turn), "enough", names, turn=turn), "none", names, turn=turn)
+        elif kind == "exclude":
+            ctx = add(ctx, "exclude", names, turn=turn)
+    return ctx
+
+
 def bare_amount_have(text: str | None) -> bool:
     """'부침가루 100g 있어' — 조사 없이 양만 붙인 꼴 (2026-12-13)."""
     m = _HAVE.search((text or "").strip())
@@ -338,10 +429,13 @@ def said(ctx: dict, key: str) -> list[str]:
 def plan_view(ctx: dict) -> dict:
     """재료별 상태 — have(있음, 추천 보류) · exclude(뺌) · open(보유 확인 전)."""
     have, ex, none = said(ctx, "have"), said(ctx, "exclude"), said(ctx, "none")
+    enough = said(ctx, "enough")      # 2026-12-13 GPT 검토: 손님이 '이번에 만들 만큼 충분해'라고 확인 (양은 몰라도)
     rows = []
     for ing in ingredients(ctx["dish"], ctx):
         st = (
-            "have"
+            "enough"
+            if any(same(h, ing) for h in enough) and not any(same(x, ing) for x in ex + none)
+            else "have"
             if any(same(h, ing) for h in have)
             else "exclude"
             if any(same(e, ing) for e in ex)
@@ -363,6 +457,8 @@ def plan_view(ctx: dict) -> dict:
             merged.append((ing, st))
         rows = merged
     listed = {r[0] for r in rows}
+    rows += [(h, "enough") for h in enough if not any(same(h, x) for x in listed) and not any(same(h, x) for x in ex + none)]
+    listed |= set(enough)
     rows += [(h, "have") for h in have if not any(same(h, x) for x in listed)]
     rows += [(e, "exclude") for e in ex if not any(same(e, x) for x in listed)]
     rows += [(x, "none") for x in none if not any(same(x, y) for y in listed)]
@@ -438,15 +534,16 @@ def find(text: str | None) -> str | None:
 ROLE_OPTIONAL = {"계란", "달걀"}
 
 
-def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: str | None = None) -> dict:
+def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: str | None = None,
+         focus: list[str] | None = None) -> dict:
     """화면 블록(ingredient_actions) — 짧은 제목·재료별 행동·접힌 현황 (2026-12-10 사용자 '가독성이 낮아요' · GPT 검토).
     mode=full: 재료 전체 · mode=compact: 있음·뺌을 말한 뒤 — 확인할 재료만 행동, 현황은 접어서."""
     dish = ctx["dish"]
     rows = plan_view(ctx)["rows"]
     out_rows = []
     for name, st in rows:
-        if mode == "compact" and st not in ("open", "none", "short"):
-            continue
+        if mode == "compact" and st not in ("open", "none", "short") and not any(same(name, f) for f in focus or []):
+            continue  # 2026-12-13 GPT 검토: 방금 바꾼 재료는 접지 않고 보여 준다 (focus)
         word = re.sub(r"\s*\(.*?\)", "", name).strip() or name   # 버튼 말에는 괄호 설명을 넣지 않는다(오징어(손질 후) → 오징어)
         pt = "은" if "가" <= word[-1] <= "힣" and (ord(word[-1]) - 0xAC00) % 28 else "는"
         if st == "open":
@@ -459,7 +556,10 @@ def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: s
         elif st in ("have", "enough"):
             acts = [{"label": "수정", "send": f"{word}{pt} 사실 없어"}]
         elif st in ("none", "short"):
-            acts = [{"label": "상품 보기", "send": f"{word} 추천해 줘", "primary": True}]
+            # 2026-12-13 GPT 검토: 없음에도 고치기 — '없음'이 곧 '살 재료'는 아니다 (빼거나 대체할 수도)
+            acts = [{"label": "상품 보기", "send": f"{word} 추천해 줘", "primary": True},
+                    {"label": "있어요", "send": f"{word}{pt} 집에 있어", "more": True},
+                    {"label": "빼기", "send": f"{word}{pt} 빼 줘", "more": True}]
         else:
             acts = [{"label": "다시 포함", "send": f"{word}도 다시 넣을래"}]
         out_rows.append(
@@ -469,17 +569,25 @@ def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: s
                 # 레시피를 열었으면 레시피 표기('(선택)')가 기준 — 레시피가 달걀 1개를 넣으면 필수 (2026-12-11 GPT 검토)
                 "optional": ("선택" in name) if ctx.get("recipe_items") else name in ROLE_OPTIONAL,
                 "label": (f"있음 · {amt}" if st == "have" and (amt := _amount_of(ctx, name)) else
-                          {"open": "확인 전", "have": "있음 · 양 미확인", "exclude": "뺌", "none": "없음 · 살 재료",
-                           "short": "부족 · 살 재료", "enough": "있음 · 충분"}[st]),
+                          {"open": "확인 전", "have": "있음 · 양 미확인", "exclude": "뺌", "none": "없음 · 구매 미정",
+                           "short": "부족", "enough": ("충분 · 고객 확인" if any(same(name, x) for x in said(ctx, "enough"))
+                                                     else "있음 · 충분")}[st]),
                 "actions": acts,
             }
         )
-    have = [n for n, s_ in rows if s_ in ("have", "enough")]
+    # 2026-12-13 GPT 검토: '있음 2' 대신 준비 판단에 쓰이게 — 충분 · 있음(양 기록) · 양 확인
+    enough_ = [n for n, s_ in rows if s_ == "enough"]
+    have_amt = [n for n, s_ in rows if s_ == "have" and _amount_of(ctx, n)]
+    have_q = [n for n, s_ in rows if s_ == "have" and not _amount_of(ctx, n)]
     ex = [n for n, s_ in rows if s_ == "exclude"]
     nn = [n for n, s_ in rows if s_ in ("none", "short")]
     status = []
-    if have:
-        status.append({"label": "있음", "items": have})
+    if enough_:
+        status.append({"label": "충분", "items": enough_})
+    if have_amt:
+        status.append({"label": "있음", "items": [f"{n} {_amount_of(ctx, n)}" for n in have_amt]})
+    if have_q:
+        status.append({"label": "양 확인", "items": have_q})
     if ex:
         status.append({"label": "뺌", "items": ex})
     if nn:

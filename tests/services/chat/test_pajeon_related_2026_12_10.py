@@ -99,8 +99,8 @@ def test_six_sentences(make_service, shopping):
     assert r5["stage"] == "dish_related" and len(shopping.calls) == n
     card5 = next(b["data"] for b in r5["blocks"] if b["type"] == "ingredient_actions")
     st = {g["label"]: g["items"] for g in card5["status"]}
-    assert st["뺌"] == ["새우"] and "쪽파" in st["있음"] and "식용유" in st["있음"] and st["해물은"] == ["오징어만"]
-    assert card5["summary"] == "있음 2 · 뺌 1"
+    assert st["뺌"] == ["새우"] and "쪽파" in st["양 확인"] and "식용유" in st["양 확인"] and st["해물은"] == ["오징어만"]
+    assert card5["summary"] == "양 확인 2 · 뺌 1"
 
 
 def test_why_rechecks_unrelated_card(make_service, shopping):

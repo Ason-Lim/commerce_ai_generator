@@ -108,7 +108,8 @@ def test_have_summary_lists_all_said_items():
 
     ctx = D.add({"dish": "해물파전", "have": [], "exclude": [], "only": []}, "have", ["쪽파", "식용유"], turn=3)
     card = D.card(ctx, mode="compact")
-    assert card["status"][0] == {"label": "있음", "items": ["쪽파", "식용유"]}
+    # 2026-12-13 GPT 검토: 현황은 준비 판단에 쓰이게 — 양을 모르면 '양 확인'
+    assert card["status"][0] == {"label": "양 확인", "items": ["쪽파", "식용유"]}
     assert [r["name"] for r in card["rows"]] == ["오징어", "새우", "부침가루", "계란"]  # 확인할 재료만
     # 근거(손님이 말한 차례)가 없는 옛 기록은 '있음'으로 보이지 않는다
     old = {"dish": "해물파전", "have": ["쪽파", "식용유"], "exclude": ["새우"], "only": []}
@@ -189,7 +190,7 @@ def test_card_buttons_round_trip(make_service, shopping):
     r2 = svc.handle(sid, message=ex_msg)
     assert r1["stage"] == "dish_have" and r2["stage"] == "dish_exclude" and len(shopping.calls) == n
     c2 = next(b["data"] for b in r2["blocks"] if b["type"] == "ingredient_actions")
-    assert c2["summary"] == "있음 1 · 뺌 1" and "새우" not in [r["name"] for r in c2["rows"]]
+    assert c2["summary"] == "양 확인 1 · 뺌 1" and "새우" not in [r["name"] for r in c2["rows"]]
     state, _, _ = svc._load(sid)
     assert D.said(state["dish_ctx"], "have") == ["계란"]
 

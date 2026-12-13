@@ -148,15 +148,14 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
                 + (f" · {state['servings']}인분" if state.get("servings") else "")
                 + " (재료별 '구매 필요' 표시는 레시피 카드에서)"
             )
-        st = {k: dish_ctx.said(ctx, k) for k in ("have", "none", "exclude")}
-        short, enough = [], []
-        if ctx.get("_stock"):
-            # 2026-12-12 재료 기록 통합: 레시피 카드에서 누른 '구매해야 돼요'·남은 양도 같은 기록으로 정리
-            rows = dish_ctx.plan_view(ctx)["rows"]
-            st["have"] = [n for n, x in rows if x == "have"]
-            st["none"] = [n for n, x in rows if x == "none"]
-            short = [n for n, x in rows if x == "short"]
-            enough = [n for n, x in rows if x == "enough"]
+        # 2026-12-13 GPT 검토: 요약은 화면과 같은 최신 기록(plan_view)으로 — 인분 · 충분(손님 확인) · 없음(구매 미정)까지
+        if ctx.get("servings") and not recipe_open(state):
+            lines[-1] += f" · {ctx['servings']}인분"
+        rows = dish_ctx.plan_view(ctx)["rows"]
+        st = {"have": [n for n, x in rows if x == "have"], "none": [n for n, x in rows if x == "none"],
+              "exclude": [n for n, x in rows if x == "exclude"]}
+        short = [n for n, x in rows if x == "short"]
+        enough = [n for n, x in rows if x == "enough"]
         if st["have"]:
             known = [f"{h} {a}" for h in st["have"] if (a := dish_ctx._amount_of(ctx, h))]
             rest = [h for h in st["have"] if not dish_ctx._amount_of(ctx, h)]
@@ -165,15 +164,23 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
             if rest:
                 lines.append("- 있음(양 미확인): " + "·".join(rest))
         if enough:
-            lines.append("- 충분: " + "·".join(enough))
+            mine = dish_ctx.said(ctx, "enough")
+            lines.append("- 충분: " + "·".join(
+                n + (" (말씀하신 판단)" if any(dish_ctx.same(n, m) for m in mine) else "") for n in enough))
         if st["none"]:
-            lines.append("- 없음(살 재료): " + "·".join(st["none"]))
+            lines.append("- 없음(구매 미정): " + "·".join(st["none"]))
         if short:
-            lines.append("- 부족(살 재료): " + "·".join(short))
+            lines.append("- 부족: " + "·".join(short))
         if st["exclude"]:
             lines.append("- 뺌: " + "·".join(st["exclude"]))
         if ctx.get("only"):
             lines.append("- 해물: " + "·".join(ctx["only"]) + "만")
+        open_ = [n for n, x in rows if x == "open"]
+        opt = [n for n in open_ if n in dish_ctx.ROLE_OPTIONAL or "선택" in n]
+        if [n for n in open_ if n not in opt] and (any(st.values()) or short or enough):
+            lines.append("- 보유 미확인: " + "·".join(n for n in open_ if n not in opt))
+        if opt and (any(st.values()) or short or enough):
+            lines.append("- 선택 재료: " + "·".join(opt) + " (넣을지 미정)")
         if not any(st.values()) and not short and not enough and not ctx.get("only"):
             lines.append("- 재료: 있음·없음을 아직 말씀하지 않으셨어요")
         chips += ["준비 재료 보기"]

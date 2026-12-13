@@ -1082,6 +1082,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         #   (남는 후보를 '소포장'이라고 부르지는 않는다). 대용량이 절반 이상이면(절임배추 20kg처럼 그 크기가 보통) 예전처럼 함께 견준다
         rest_known = any(c.get("weight_g") or c.get("volume_ml") for c in pool if c["key"] not in bulk_keys)
         few = len(bulk_keys) * 2 < len(pool)
+        # 2026-12-13 GPT 검토: '업소용' 표기 대용량(식용유 18L)은 후보가 적어도 가정용 추천과 섞지 않는다
+        few = few or all(re.search(r"업소용|식당용|영업용", c.get("title") or "") for c in pool if c["key"] in bulk_keys)
         if bulk_keys and len(bulk_keys) < len(pool) and (rest_known or few):
             pool = [c for c in pool if c["key"] not in bulk_keys]
         else:
