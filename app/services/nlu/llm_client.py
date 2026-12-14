@@ -63,6 +63,8 @@ THINKING_BY_TASK: dict[str, bool] = {
     "keyword_event_refine": False, "trend_post_write": False,
     # 2026-12-08 전통음식 레시피 조사 — 출처 글 정리(작성)·공공 레시피 검토: 짧은 JSON, 서버가 출처와 대조
     "trad_recipe_answer": False, "trad_recipe_review": False,
+    # 2026-12-13 레시피 모으기 — 유튜브 자막·설명란을 양식 칸 JSON으로 정리(운영자가 고쳐 저장) · 짧은 정리라 끔
+    "recipe_youtube": False,
 }
 
 
