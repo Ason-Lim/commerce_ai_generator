@@ -188,8 +188,12 @@ def _kitchen_trace(state: dict, text: str) -> dict:
         elif pq.get("type") == "plan_servings":
             mem = memory.mark_asked(mem, "servings", pq.get("dish"))
         mem, changes = memory.apply(mem, reading)
+        from app.services.kitchen import plan as kplan
+
+        plan = kplan.make(reading, mem)     # 2단계: 이번 차례 계획(목적·대상·질문·금지) — 지금은 기록만
         turn_metrics.note("kitchen_changes", len([c for c in changes if c["kind"] != "same"]))
-        return dict(state, kitchen=mem, kitchen_last={"reading": reading, "changes": changes})
+        turn_metrics.note("kitchen_purpose", plan.get("purpose"))
+        return dict(state, kitchen=mem, kitchen_last={"reading": reading, "changes": changes, "plan": plan})
     except Exception:  # noqa: BLE001 — 기록용 계산이라 지금 경로를 막지 않는다
         log.warning("kitchen trace failed", exc_info=True)
         return state

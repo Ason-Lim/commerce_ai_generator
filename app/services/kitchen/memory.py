@@ -53,6 +53,22 @@ def _inventory(sess: dict, items: list, changes: list) -> None:
                 _change(changes, f"exclude:{n}", before or None, True)
 
 
+def _clear_unknown(sess: dict, slots: tuple[str, ...]) -> None:
+    """'모름'은 지금 모르는 상태일 뿐 — 그 칸의 새 정보가 오면 푼다 (GPT 검토 12-14)."""
+    sess["unknown"] = [u for u in sess.get("unknown") or [] if u not in slots]
+    if not sess["unknown"]:
+        sess.pop("unknown")
+
+
+def _answered(sess: dict, slot: str) -> None:
+    """질문 이력 — 물음(asked) · 답받음(answered) · 모름(unknown) · 거절(declined)을 칸마다 따로."""
+    sess.setdefault("q", {})[slot] = "answered"
+    if slot in ("stage", "servings"):
+        _clear_unknown(sess, (slot,))
+    if slot in (sess.get("declined") or []):
+        sess["declined"] = [d for d in sess["declined"] if d != slot]
+
+
 def apply(memory: dict | None, reading: dict) -> tuple[dict, list[dict]]:
     mem = copy.deepcopy(memory or {})
     mem.setdefault("sessions", {})
@@ -75,6 +91,7 @@ def apply(memory: dict | None, reading: dict) -> tuple[dict, list[dict]]:
     if st := reading.get("stage"):
         _change(changes, "stage", sess.get("stage"), st)
         sess["stage"] = st
+        _answered(sess, "stage")
     for s in reading.get("symptoms") or []:
         before = s if s in sess.get("symptoms", []) else None
         if not before:
@@ -88,6 +105,8 @@ def apply(memory: dict | None, reading: dict) -> tuple[dict, list[dict]]:
         if reading.get(k):
             _change(changes, k, sess.get(k), reading[k])
             sess[k] = reading[k]
+            if k == "servings":
+                _answered(sess, "servings")
     for g in [x for x in reading.get("requests") or [] if x in ("recipe", "buy_list")]:
         before = g if g in sess.get("goals", []) else None
         if not before:
@@ -97,6 +116,7 @@ def apply(memory: dict | None, reading: dict) -> tuple[dict, list[dict]]:
         ans = sess.setdefault("answers", {})
         _change(changes, f"answer:{k}", ans.get(k), v)
         ans[k] = v
+        _answered(sess, f"answer:{k}")
     for k in reading.get("tried") or []:
         # 국의 'salt' 같은 이름만 있는 조치와 {action, result}(결과가 붙은 조치)를 같은 꼴로 — 같은 조치의 새 결과는 fix
         item = k if isinstance(k, dict) else {"action": k}
@@ -105,8 +125,10 @@ def apply(memory: dict | None, reading: dict) -> tuple[dict, list[dict]]:
         _change(
             changes, f"tried:{item['action']}", (old or {}).get("result", old and "tried"), item.get("result", "tried")
         )
+        # GPT 검토(12-14): 조치 이름만이 아니라 그때 상황(단계·증상)과 결과를 함께 — 같은 상황에서 다시 권하지 않게
+        at = {k: v for k, v in (("stage", sess.get("stage")), ("symptoms", list(sess.get("symptoms") or []))) if v}
         if old is None:
-            tried.append(item)
+            tried.append(dict(item, at=at) if at else item)
         elif item.get("result"):
             old["result"] = item["result"]
     for k in reading.get("unknown") or []:  # 손님이 모른다고 한 정보 — 다시 묻지 않는다
@@ -114,10 +136,13 @@ def apply(memory: dict | None, reading: dict) -> tuple[dict, list[dict]]:
         if not before:
             sess.setdefault("unknown", []).append(k)
         _change(changes, f"unknown:{k}", before, k)
+        sess.setdefault("q", {})[k] = "unknown"
     if reading.get("declined") and (asked := sess.get("asked_last")):
+        # '모른다'와 '묻지 말아 달라'는 다르다 — 거절은 그 질문 칸에만 (다른 질문까지 막지 않는다)
         if asked not in sess.setdefault("declined", []):
             sess["declined"].append(asked)
             _change(changes, f"declined:{asked}", None, asked)
+        sess.setdefault("q", {})[asked] = "declined"
     if h := reading.get("history"):
         hist = sess.setdefault("history", {})
         used = list(hist.get("used", []))
@@ -132,6 +157,8 @@ def apply(memory: dict | None, reading: dict) -> tuple[dict, list[dict]]:
             hist["oil"] = h["oil"]
     if reading.get("inventory"):
         _inventory(sess, reading["inventory"], changes)
+        if any(isinstance(e, dict) and e.get("amount") for _, _, e in reading["inventory"]):
+            _clear_unknown(sess, ("amount", "weight"))  # 양을 새로 말했으면 '양 모름'은 풀린다
     if len(mem["sessions"]) > _MAX_SESSIONS:
         for old in [d for d in mem["sessions"] if d != dish][: len(mem["sessions"]) - _MAX_SESSIONS]:
             mem["sessions"].pop(old, None)
@@ -163,5 +190,8 @@ def mark_asked(mem: dict | None, slot: str, dish: str | None = None) -> dict:
     mem = copy.deepcopy(mem or {})
     d = dish or mem.get("active")
     if d:
-        mem.setdefault("sessions", {}).setdefault(d, {})["asked_last"] = slot
+        sess = mem.setdefault("sessions", {}).setdefault(d, {})
+        sess["asked_last"] = slot
+        if (sess.get("q") or {}).get(slot) not in ("answered", "unknown", "declined"):
+            sess.setdefault("q", {})[slot] = "asked"
     return mem

@@ -12,6 +12,7 @@ import os
 import pytest
 
 from app.services.kitchen import extract, memory
+from app.services.kitchen import plan as kplan
 from tests.services.chat.test_kitchen_gate_2026_12_11 import flat, recipe_svc  # noqa: F401
 
 # (이름, [(손님 말, 기대 — 읽기 칸의 부분 일치)])
@@ -134,6 +135,10 @@ def test_declined_pending_question_recorded(recipe_svc):  # noqa: F811
     assert "잘 모르겠어요" not in flat(r["blocks"])                 # 거절한 질문을 다시 묻지 않는다
 
 
+# 계획과 지금 경로가 어긋나는 알려진 곳 — 다음 단계(경로를 계획으로 바꾸기)에서 지운다
+KNOWN_MISROUTE: set[tuple[str, str]] = set()
+
+
 # 같은 말이 두 번 오면 기억은 'same' — 앞 답을 다시 쓰지 않는 재료
 _SAME = [("해물파전 다 구웠는데 처음부터 눅눅해", "이미 다 구웠어.")]
 
@@ -155,15 +160,21 @@ def test_scenario_readings(recipe_svc, name, turns):  # noqa: F811
         sid = r["session_id"]
         last = svc._load(sid)[0].get("kitchen_last") or {}
         got = last.get("reading") or {}
-        rows.append((text, got, [c for c in last.get("changes", []) if c["kind"] != "same"], r["stage"]))
+        plan = last.get("plan") or {}
+        rows.append((text, got, [c for c in last.get("changes", []) if c["kind"] != "same"], r["stage"], plan))
         assert _sub(want, got), f"{name} · {text}\n읽은 것: {json.dumps(got, ensure_ascii=False)}"
+        # 2단계: 계획 목적과 지금 경로가 어긋나지 않는다 (어긋나면 '행동 선택 실패' — 알려진 것만 따로 둔다)
+        if (name, text) not in KNOWN_MISROUTE:
+            assert kplan.aligned(plan, r["stage"]) is not False, f"{name} · {text}: 계획 {plan} ↔ 경로 {r['stage']}"
     if path := os.environ.get("KITCHEN_TABLE"):
         with open(path, "a", encoding="utf-8") as f:
-            f.write(f"\n## {name}\n\n| 손님 말 | 읽은 것 | 기억 변화 | 지금 경로 |\n|---|---|---|---|\n")
-            for text, got, ch, stage in rows:
+            f.write(f"\n## {name}\n\n| 손님 말 | ① 읽은 것 | ② 기억 변화 | ③ 계획 | ④ 지금 경로 |\n|---|---|---|---|---|\n")
+            for text, got, ch, stage, plan in rows:
                 got = {k: v for k, v in got.items() if k != "text"}
                 chs = ", ".join(f"{c['slot']}:{c['kind']}" for c in ch)
-                f.write(f"| {text} | `{json.dumps(got, ensure_ascii=False)}` | {chs} | {stage} |\n")
+                pl = plan.get("purpose", "") + (f" · 질문 {plan['ask']}" if plan.get("ask") else "")
+                ok = {True: "", False: " ⚠", None: ""}[kplan.aligned(plan, stage)]
+                f.write(f"| {text} | `{json.dumps(got, ensure_ascii=False)}` | {chs} | {pl} | {stage}{ok} |\n")
 
 
 def test_memory_marks_repeat_as_same():

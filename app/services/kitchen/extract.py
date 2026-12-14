@@ -17,6 +17,8 @@ _SEARCH_REQ = re.compile(
     r"추천\s*해|(?:상품|제품|파는\s*곳|최저가)\S*\s*(?:찾아|보여|알려)|사\s*(?:려고|고\s*싶)|살\s*(?:래|게)|주문할|구매할\s*(?:래|게)|"
     r"최저가|어디서\s*사"
 )
+_SHORT_SET = re.compile(r"(?:부족한|없는|모자란)\s*재료")      # '살 재료'는 buy_list (계획 말과 함께면 준비 계획)
+_TARGET = re.compile(r"^(.+?)\s*(?:상품\s*|제품\s*)?(?:좀\s*)?(?:추천|보여|찾아|알려|검색)")
 _BUY_LIST = re.compile(r"(?:살|사야\s*(?:할|하는|될)|구매할|준비할|필요한)\s*(?:재료|것|거)|장\s*(?:볼|봐야)|장보기")
 # 2026-12-14 사용자 PDF('주말에 여유 있게 문어무국 해 먹으려는데 레시피랑 살 재료 알려줘'): 앞으로 만들 계획 · 시점 · 여유
 _PLAN = re.compile(
@@ -63,7 +65,9 @@ _UNKNOWN = [
     ("servings", re.compile(r"(?:몇\s*인분|인분)\S*\s*(?:는|은)?\s*(?:아직\s*)?(?:몰라|모르|미정|안\s*정)")),
     ("stage", re.compile(r"(?:구웠는지|익었는지|다\s*된\s*건지)\S*\s*(?:잘\s*)?(?:몰라|모르)")),
 ]
-_DECLINE = re.compile(r"(?:말하기|알려\s*주기|답하기)\s*(?:싫|어려|곤란)|그건\s*(?:됐고|넘어가|패스)|패스")
+_DECLINE = re.compile(
+    r"(?:그건|그거|그만)\s*묻지\s*마|(?:말하기|알려\s*주기|답하기)\s*(?:싫|어려|곤란)|그건\s*(?:됐고|넘어가|패스)|패스"
+)
 # 이 요리에만 / 늘 — '해물파전에는 대파 빼 줘'(요리 조건) vs '나는 원래 고수 안 먹어'(손님의 늘 피하는 재료)
 _ALWAYS_AVOID = re.compile(
     r"(?:원래|평소에?|항상|늘|절대)\s*([가-힣]{1,6})\S*\s*(?:은|는|을|를)?\s*(?:안\s*먹|못\s*먹|싫어|피해)"
@@ -182,16 +186,20 @@ def read(text: str | None, state: dict | None = None) -> dict[str, Any]:
     if m := _ALWAYS_AVOID.search(t):
         r["avoid_always"] = [m.group(1)]
     req = []
-    if kitchen_gate._SUMMARY.search(t) and len(t) <= 30:
+    if kitchen_gate._SUMMARY.search(t) and len(t) <= 30 and not _SHORT_SET.search(t):
         req.append("summary")
     if _RECIPE_REQ.search(t):
         req.append("recipe")
     if _BUY_LIST.search(t):
         req.append("buy_list")
+    if _SHORT_SET.search(t):
+        req.append("shortage")  # 대상이 생략된 말 — '부족한 재료' = 지금 요리 기록에서 없음·부족인 재료
     if _SEARCH_REQ.search(t) and "search" not in (r.get("prohibits") or []):
         req.append("search")
     if req:
         r["requests"] = req
+    if "search" in req and "shortage" not in req and (tg := _target(t, dish)):
+        r["targets"] = tg  # 상품 찾기 대상 ('삶은 문어 추천해 줘' → 삶은 문어)
     if not r.get("questions") and _QUESTION.search(t):
         r["questions"] = [["ask", None]]
     return r
@@ -239,3 +247,15 @@ def _tried(t: str, dish: str | None) -> list[dict]:
     for a in acts:
         out.append({"action": a, "result": result} if result else {"action": a})
     return out
+
+
+def _target(t: str, dish: str | None) -> list[str]:
+    """상품 찾기 대상 낱말 — 요리 이름·꾸밈말을 뗀 앞부분 ('문어무국에 넣을 삶은 문어 추천해 줘' → ['삶은 문어'])."""
+    m = _TARGET.search(t)
+    if not m:
+        return []
+    w = m.group(1)
+    if dish:
+        w = re.sub(rf"{re.escape(dish)}\S*\s*(?:에\s*)?(?:넣을|쓸|용)?\s*", "", w)
+    w = re.sub(r"(?:은|는|이|가|을|를|도)$", "", w.strip(" ,."))
+    return [w] if 1 < len(w) <= 15 else []
