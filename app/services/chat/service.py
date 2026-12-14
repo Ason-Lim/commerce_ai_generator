@@ -431,6 +431,17 @@ class ChatService:
         ref = getattr(_ASK_REF, "ref", None)
         if text and not answers and ref:
             return self._cook_ref_turn(sid, text, ref, state, revision, persist)
+        # 2026-12-14 사용자 자료(동지 팥죽 보관 글 3건)·GPT 검토: 남은 팥죽·새알심은 보관 글을 통째로 내지 않고 지금 상태에
+        #   맞는 카드 하나(안전 · 보관 · 굳은 것 보완 · 가운데만 단단 · 다음 반죽)를 고른다 — 상품 검색·레시피 생성으로 가지 않음
+        if text and not answers:
+            from app.services.kitchen import leftover
+
+            note_pj = state.get("cook_note") or {}
+            cont = note_pj.get("group") == "porridge" and \
+                ((state.get("turns") or [{}])[-1] or {}).get("stage") == "cooking_tip"
+            if (leftover.DISH_RX.search(text) or cont) and not re.search(r"추천|최저가|주문|사고\s*싶|살래|상품", text) \
+                    and leftover.read(text):
+                return self._leftover_turn(sid, text, state, revision, persist)
         # 2026-12-14 2단계: 국·볶음·고기 상담에서도 해 봤는데 안 된 조치는 같은 방법을 다시 권하지 않는다 (검색으로 보내지 않음)
         note_now = state.get("cook_note") or {}
         if text and not answers and note_now.get("dish") and state.get("cook_focus") in (None, note_now["dish"]):
@@ -2121,6 +2132,14 @@ class ChatService:
                 st = dict(state, pending=None, cook_tip=dict(tip0, answers={}))
                 return self._cooking_tip_turn(sid, pq["text"], pq["found"], st, revision, persist,
                                               skip_when=True, log_text=text)
+            if val == "next" and (dish0 := tip0.get("dish") or pq.get("dish")):
+                # 2026-12-14 3단계 최종 검사가 찾음: 앞 답 버튼 '다음에 잘 만들고 싶어'에 같은 상태 질문을 되물었다 —
+                #   다음 조리 요령으로 바로 잇는다 (이미 답한 칸은 묻지 않음)
+                found = cooking_tip.detect(f"{dish0} 바삭하게 굽는 팁", {"dish": dish0})
+                if found:
+                    tip0["when"] = "next"
+                    st = dict(state, pending=None, cook_tip=tip0)
+                    return self._cooking_tip_turn(sid, text, found, st, revision, persist, skip_when=True)
 
         tip = dict(state.get("cook_tip") or {"dish": pq.get("dish")})
         tip.setdefault("round", _cook_round(tip.get("dish") or pq.get("dish"), state))
@@ -2290,6 +2309,18 @@ class ChatService:
         state = _log_turn(dict(state, cook_tip=tip, pending=None), text, "cooking_tip")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "cooking_tip", blocks)
+
+    def _leftover_turn(self, sid, text, state, revision, persist):
+        """남은 팥죽·새알심 상담 (app/services/kitchen/leftover.py) — 검색·외부 호출 없음."""
+        from app.services.kitchen import leftover
+
+        note = state.get("cook_note") if (state.get("cook_note") or {}).get("group") == "porridge" else None
+        md, chips, note, plan = leftover.answer(text, note)
+        turn_metrics.note("leftover_card", plan.get("card"))
+        state = _log_turn(dict(state, cook_note=note, cook_focus=note.get("dish"), pending=None,
+                               kitchen_last=dict(state.get("kitchen_last") or {}, leftover_plan=plan)), text, "cooking_tip")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "cooking_tip", [B.text(md), B.chips(chips)])
 
     def _note_failed_turn(self, sid, text, note, tried, sym, plan, state, revision, persist):
         """국·볶음·고기 상담의 '해 봤는데 안 됐어' — 판단 순서는 전(_cook_failed_turn)과 같다."""

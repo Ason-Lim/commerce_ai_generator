@@ -164,6 +164,10 @@ def test_scenario_readings(recipe_svc, name, turns):  # noqa: F811
         rows.append((text, got, [c for c in last.get("changes", []) if c["kind"] != "same"], r["stage"], plan))
         assert _sub(want, got), f"{name} · {text}\n읽은 것: {json.dumps(got, ensure_ascii=False)}"
         # 2단계: 계획 목적과 지금 경로가 어긋나지 않는다 (어긋나면 '행동 선택 실패' — 알려진 것만 따로 둔다)
+        # 3단계 ⑦ 최종 검사: 답이 계획의 금지를 어기지 않는다
+        from app.services.kitchen import check
+
+        assert check.violations(r["blocks"], plan, svc._load(sid)[0].get("kitchen")) == [], (name, text)
         if (name, text) not in KNOWN_MISROUTE:
             assert kplan.aligned(plan, r["stage"]) is not False, f"{name} · {text}: 계획 {plan} ↔ 경로 {r['stage']}"
     if path := os.environ.get("KITCHEN_TABLE"):
