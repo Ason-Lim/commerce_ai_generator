@@ -264,13 +264,20 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
         sw = {"salty": "짬", "bland": "싱거움", "flat": "맛이 밋밋함", "fishy": "비린내", "cloudy": "국물이 탁함",
               "mushy_radish": "무가 물러짐", "tough_squid": "오징어가 질김", "soggy": "질음", "burning": "바닥이 탐",
               "tough": "질김", "raw": "속이 덜 익음", "burnt": "겉이 탐", "stick": "팬에 달라붙음", "thin_sauce": "소스가 묽음",
-              "mushy": "면이 퍼짐", "sticky": "면이 뭉침"}
+              "mushy": "면이 퍼짐", "sticky": "면이 뭉침", "thin": "국물이 묽어짐"}
         tw = {"salt": "간을 이미 함", "water": "물을 이미 넣음", "boil_more": "더 끓여 봄"}
         cw = {"keep_thick": "농도 유지", "no_more_salt": "소금 더 넣지 않기", "no_alcohol": "술 쓰지 않기",
               "only_grill": "굽는 방법만", "noodle_done": "면은 이미 익음"}
         parts = [" · ".join(sw[x] for x in note.get("sym") or [] if x in sw)] if note.get("sym") else []
         if note.get("tried"):
             parts.append("해 본 것: " + " · ".join(tw[x] for x in note["tried"] if x in tw))
+        if note.get("tried_results"):
+            from app.services.kitchen import advice
+
+            res = {"thin": "너무 묽어짐", "salty_now": "오히려 짜짐", "tough_now": "더 질겨짐", "burnt": "탐", "worse": "더 나빠짐",
+                   "no_change": "그대로", "hard_outside": "겉만 딱딱해짐", "better": "나아짐"}
+            parts.append("해 본 조치: " + " · ".join(f"{advice.ACTION.get(t['action'], t['action'])}({res.get(t.get('result'), '결과 모름')})"
+                                                     for t in note["tried_results"]))
         if note.get("cond"):
             parts.append("조건: " + " · ".join(cw[x] for x in note["cond"] if x in cw))
         if any(parts):

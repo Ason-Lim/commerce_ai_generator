@@ -46,6 +46,9 @@ _TRY_ACTS = [
     ("boil_more", re.compile(r"(?:더|오래)\s*끓였|졸였")),
 ]
 _TRY_RESULT = [
+    ("thin", re.compile(r"(?:너무\s*)?묽어졌|묽어져\s*버|싱거워졌|맹탕\s*됐")),
+    ("salty_now", re.compile(r"(?:오히려\s*|더\s*)?짜졌|짜져\s*버")),
+    ("tough_now", re.compile(r"더\s*질겨|질겨졌")),
     ("worse", re.compile(r"더\s*(?:눅눅|축축|짜|싱거|질겨|딱딱|타)|오히려|망했|최악")),
     ("hard_outside", re.compile(r"겉(?:만|은)?\s*(?:딱딱|질겨|탔|까매)")),
     ("burnt", re.compile(r"탔|타\s*버|까맣게|눌었")),
@@ -96,11 +99,13 @@ def _dish(t: str, anchor: str | None) -> tuple[str | None, bool]:
 
 
 def _symptoms(t: str, dish: str | None) -> list[str]:
-    from app.services.chat import cooking_tip, soup_tip
+    from app.services.chat import cooking_tip, dish_tip, soup_tip
 
     out = [code for code, rx, *_ in cooking_tip._SYMPTOMS if rx.search(t)]
     if dish and soup_tip.soup_dish(dish):
         out = [code for code, rx in soup_tip._SYM if rx.search(t)]
+    elif dish and (g := dish_tip.group_of(dish)):
+        out = [k for k, rx in dish_tip._SYM[g] if re.search(rx, t)]  # 볶음·고기·생선·면 증상
     elif not out and dish and cooking_tip.pan_dish(dish) and _VAGUE_PAN.search(t) and not _NOT_SYMPTOM.search(t):
         out = ["vague_soggy"]  # '해물파전이 눅눅' — 언제부터인지 모르는 눅눅함 (2026-12-14 시험 표 빈틈)
     return out
@@ -194,6 +199,9 @@ def read(text: str | None, state: dict | None = None) -> dict[str, Any]:
         stage = sess.get("stage") or tip.get("state")
         # 앞 답에서 권한 조치가 기록돼 있으면 그것(첫째), 없으면 그 단계에서 권하는 조치 (다 구움 → 다시 굽기)
         advised = tip.get("advised") if tip.get("dish") == dish else None
+        note = state.get("cook_note") or {}
+        if not advised and note.get("dish") == dish:
+            advised = note.get("advised")  # 국·볶음·고기 상담에서 앞서 권한 조치
         if act := (advised[0] if advised else _ADVISED_BY_STAGE.get(stage or "")):
             tail = t[_THAT_METHOD.search(t).end() :]
             res = next((k for k, rx in _TRY_RESULT if rx.search(tail)), None) or "no_change"

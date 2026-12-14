@@ -237,6 +237,7 @@ def answer(d: dict, note: dict | None) -> tuple[list[dict], dict]:
             if d["ans"] == "before"
             else "굽는 중이라면 환기를 하고 불을 너무 세게 하지 마세요."
         )
+    lines = list(dict.fromkeys(lines))      # 2026-12-14: '팬에 구웠어' — 같은 안내가 두 번 붙던 것
     if len(lines) == len(said):
         lines.append("어떤 점이 문제인지 조금 더 말씀해 주세요.")
     # 손님 조건과 부딪히는 말은 빼고 (술 없이 → 술·맛술 언급 금지 · 굽는 방법만 → 다른 재료 제안 금지)

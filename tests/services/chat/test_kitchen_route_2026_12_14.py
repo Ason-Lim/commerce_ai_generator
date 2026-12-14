@@ -64,3 +64,47 @@ def test_ingredient_question_plan(recipe_svc):
     r = svc.handle(sid, message="달걀은 선택 재료야?")
     p = _last(svc, sid)["plan"]
     assert p["purpose"] == "ingredient_question" and r["stage"] == "dish_update" and not shop.calls
+
+
+# ── 국·볶음·고기도 같은 판단 순서 (2026-12-14 다음 단계) ──────────────────────
+def test_soup_failed_tries_accumulate(recipe_svc):
+    svc, shop = recipe_svc
+    sid = svc.handle(None, message="된장찌개가 너무 짜")["session_id"]
+    r = svc.handle(sid, message="물을 더 넣었는데 너무 묽어졌어")
+    s = flat(r["blocks"])
+    assert "물 더 넣기" in s and "같은 방법을 또 권하지는 않을게요" in s and "조금 졸여" in s
+    assert "간하지 않은 육수" not in s  # 물로 묽히기 = 해 본 방법
+    r = svc.handle(sid, message="그 방법도 해 봤는데 그대로야")  # 앞 답에서 권한 졸이기
+    s = flat(r["blocks"])
+    assert r["stage"] == "cooking_tip" and "뚜껑 열고 졸이기" in s and "간하지 않은 육수" not in s
+    md = flat(svc.handle(sid, message="지금 조건 정리해 줘")["blocks"])
+    assert "해 본 조치: 물 더 넣기(너무 묽어짐) · 뚜껑 열고 졸이기(그대로)" in md and "국물이 묽어짐" in md
+    assert not shop.calls
+
+
+def test_soup_salt_backfire(recipe_svc):
+    svc, _ = recipe_svc
+    sid = svc.handle(None, message="된장찌개 국물이 싱거워")["session_id"]
+    s = flat(svc.handle(sid, message="소금 더 넣었는데 오히려 짜졌어")["blocks"])
+    assert "오히려 짜졌군요" in s and "간을 아주 조금" not in s and "조금씩" in s
+
+
+def test_stirfry_and_meat(recipe_svc):
+    svc, _ = recipe_svc
+    sid = svc.handle(None, message="볶음밥이 질어")["session_id"]
+    s = flat(svc.handle(sid, message="불을 세게 했더니 탔어")["blocks"])
+    assert "타 버렸군요" in s and "불부터 낮추고" in s
+    sid = svc.handle(None, message="소고기가 질겨")["session_id"]
+    r = svc.handle(sid, message="팬에 구웠어")
+    md = flat(r["blocks"])
+    assert md.count("결을 가로질러") == 1  # 같은 안내가 두 번 붙지 않음
+    s = flat(svc.handle(sid, message="더 구웠는데 더 질겨졌어")["blocks"])
+    assert "더 질겨졌군요" in s and "되돌리기는 어려워요" in s
+
+
+def test_dish_tip_symptoms_read():
+    from app.services.kitchen import extract
+
+    assert extract.read("볶음밥이 질어")["symptoms"] == ["soggy"] and extract.read("소고기가 질겨")["symptoms"] == [
+        "tough"
+    ]

@@ -431,6 +431,21 @@ class ChatService:
         ref = getattr(_ASK_REF, "ref", None)
         if text and not answers and ref:
             return self._cook_ref_turn(sid, text, ref, state, revision, persist)
+        # 2026-12-14 2단계: 국·볶음·고기 상담에서도 해 봤는데 안 된 조치는 같은 방법을 다시 권하지 않는다 (검색으로 보내지 않음)
+        note_now = state.get("cook_note") or {}
+        if text and not answers and note_now.get("dish") and state.get("cook_focus") in (None, note_now["dish"]):
+            from app.services.kitchen import advice
+
+            kl = state.get("kitchen_last") or {}
+            rd = kl.get("reading") or {}
+            tried_now = [t for t in rd.get("tried") or [] if isinstance(t, dict) and t.get("result")]
+            if tried_now and rd.get("dish") == note_now["dish"] and rd.get("text") == " ".join(text.split()):
+                res = tried_now[-1]["result"]
+                sym = advice.RESULT_SYMPTOM.get(res) or (
+                    [x for x in note_now.get("sym") or [] if x != "vague_soggy"] or [None])[-1]
+                if (note_now.get("group"), sym) in advice.FAMILY_OPTIONS or res == "better":
+                    return self._note_failed_turn(sid, text, note_now, tried_now[-1], sym, kl.get("plan") or {},
+                                                  state, revision, persist)
         # 2026-12-11 국·찌개 상담을 이어 가는 말('소금은 이미 넣었어. 짠맛은 나는데…'·'물 넣으면 묽어질 것 같아')은
         #   산지 안내·상품 검색보다 먼저 — 앞 차례가 국·찌개 상담일 때만
         if text and not answers and (state.get("cook_note") or {}).get("dish") \
@@ -1750,6 +1765,10 @@ class ChatService:
             from app.services.chat import dish_tip, soup_tip
 
             blocks, note = (soup_tip if kind == "soup" else dish_tip).answer(val, state.get("cook_note"))
+            from app.services.kitchen import advice
+
+            if val.get("sym") and (k := advice.first_key(note.get("group"), val["sym"][0])):
+                note = dict(note, advised=[k])        # 이번에 권한 조치 — 다음 말 '그 방법도 해 봤는데'를 풀 때
             if state.get("cook_focus") and state["cook_focus"] != note.get("dish") and blocks and blocks[0].get("type") == "text":
                 # 2026-12-14 GPT 검토: 요리가 바뀌었음을 먼저 받아 준다 ('이번에는 마른오징어무국 이야기군요')
                 blocks = [dict(blocks[0], data=dict(blocks[0]["data"], md=f"이번에는 **{note['dish']}** 이야기군요. "
@@ -2269,6 +2288,26 @@ class ChatService:
         tip = dict(tip, tried=[*(tip.get("tried") or []), *tried], advised=advised)
         blocks = [B.text(md), B.chips(["다음에 잘 만들고 싶어", "지금 조건 정리해 줘"])]
         state = _log_turn(dict(state, cook_tip=tip, pending=None), text, "cooking_tip")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "cooking_tip", blocks)
+
+    def _note_failed_turn(self, sid, text, note, tried, sym, plan, state, revision, persist):
+        """국·볶음·고기 상담의 '해 봤는데 안 됐어' — 판단 순서는 전(_cook_failed_turn)과 같다."""
+        from app.services.kitchen import advice
+
+        failed = [t["action"] for t in note.get("tried_results") or [] if t.get("result") != "better"]
+        cond = set(note.get("cond") or [])
+        # 해 봤는데 안 된 조치와 같은 뜻의 조치(물 더 넣기 = 묽히기)도 다시 권하지 않는다
+        avoid = advice.avoid_set([*(plan.get("avoid_tries") or []), *failed, tried["action"]])
+        if "no_more_salt" in cond:
+            avoid.add("season")
+        if sym_now := advice.RESULT_SYMPTOM.get(tried.get("result") or ""):
+            note = dict(note, sym=[*[x for x in note.get("sym") or [] if x != sym_now], sym_now])   # 지금 증상
+        md, advised = advice.family_after_try(tried, family=note.get("group") or "", symptom=sym, avoid=avoid,
+                                              no_add="add_ingredient" in (plan.get("forbid") or []))
+        note = dict(note, tried_results=[*(note.get("tried_results") or []), tried], advised=advised)
+        blocks = [B.text(md), B.chips(["지금 조건 정리해 줘"])]
+        state = _log_turn(dict(state, cook_note=note, cook_focus=note["dish"], pending=None), text, "cooking_tip")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "cooking_tip", blocks)
 
