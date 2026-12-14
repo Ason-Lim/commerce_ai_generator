@@ -167,7 +167,26 @@ def _shortlist(blocks: list[dict], keep: int) -> list[dict]:
 CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "servings", "dish_purchase", "menu_plan",
                 "consult", "discover",
                 # 2026-12-10 사용자 PDF: 새 대화 첫 질문에 지난 시험의 '쪽파·식용유 있음·새우 뺌'이 보였다 — 요리 기억도 닫는다
-                "dish_ctx", "cook_tip", "pair_ctx", "cook_note", "cook_focus")
+                "dish_ctx", "cook_tip", "pair_ctx", "cook_note", "cook_focus",
+                # 2026-12-14 조리 대화 4단계 구조 1단계: 새 기억(읽기·기억 갱신 기록)
+                "kitchen", "kitchen_last")
+
+
+def _kitchen_trace(state: dict, text: str) -> dict:
+    """2026-12-14 4단계 구조 1단계(claude/kitchen_pipeline_design_2026-12-14.md): 매 차례 ① 읽기 ② 기억 갱신을 **같이 계산해
+    기록만** 한다 — 답은 지금 경로가 그대로 만든다. 요리를 읽지 못한 말은 아무것도 남기지 않는다. 실패해도 대화는 이어 간다."""
+    try:
+        from app.services.kitchen import extract, memory
+
+        reading = extract.read(text, state)
+        if not reading.get("dish"):
+            return state
+        mem, changes = memory.apply(state.get("kitchen"), reading)
+        turn_metrics.note("kitchen_changes", len([c for c in changes if c["kind"] != "same"]))
+        return dict(state, kitchen=mem, kitchen_last={"reading": reading, "changes": changes})
+    except Exception:  # noqa: BLE001 — 기록용 계산이라 지금 경로를 막지 않는다
+        log.warning("kitchen trace failed", exc_info=True)
+        return state
 
 
 def close_context(state: dict) -> dict:
@@ -338,6 +357,8 @@ class ChatService:
         if text and (use_now := dessert_use(text)):   # 2026-12-07: 이어지는 '금실 장희가 적합해?' 에 쓰려고 쓰임새를 기억
             state = dict(state, last_use=use_now)
         state = _remember_wrap(state, text)
+        if text:
+            state = _kitchen_trace(state, text)
         # 2026-12-08 GPT 검토(김장): '김장용 절임배추20kg …' 의 20kg 이 다음 차례에서 빠졌다 (차례 기록에는 검색어만 남음) —
         #   김치 주재료와 함께 말한 양을 대화 동안 기억한다
         if text and (said_kg := _said_main_kg(text)):
@@ -405,6 +426,12 @@ class ChatService:
                                 and not (tip_now.get("answers") or {}).get(hit[0])):
                     return self._cook_ref_turn(sid, text, {"qid": hit[0], "dish": tip_now["dish"],
                                                            "round": tip_now.get("round")}, state, revision, persist)
+                # 2026-12-14 사용자 PDF: 부정 조건('가루를 바꾸거나 재료를 더 넣고 싶지는 않아')과 조리 이력('…로 반죽을 만들고 …
+                #   넉넉하게 두르고 만들었어')을 레시피 만들기로 보냈다 — 손님이 목적을 바꾸지 않았으면 지금 상담을 이어 간다
+                if (cons := cooking_tip.constraints(text)) and not cooking_tip._BUY_REQ.search(text):
+                    return self._cook_cond_turn(sid, text, tip_now, cons, state, revision, persist)
+                if hist := cooking_tip.history(text, tip_now["dish"]):
+                    return self._cook_history_turn(sid, text, tip_now, hist, state, revision, persist)
                 if cooking_tip.now_stage(text) == "done" and len(text) <= 24 and not cooking_tip._BUY_REQ.search(text):
                     return self._cook_done_turn(sid, text, tip_now, state, revision, persist)
                 if cooking_tip.restates_symptom(text, tip_now["dish"]) and ((tip_now.get("answers") or {}).get("stages")
@@ -688,6 +715,27 @@ class ChatService:
             dctx = dish_ctx.current(state)
             plan_now = state.get("plan") if state.get("plan") and not state["plan"].get("mirror") else None
             named = dish_ctx.find(text)
+            # 2026-12-14 사용자 PDF('주말에 여유 있게 문어무국 해 먹으려는데 레시피랑 살 재료 알려줘' → '어떤 요리의 재료를 볼까요?')
+            #   · GPT 검토: 기억에 요리가 없다고 묻기 전에 **이번 문장에서 읽은 것**(① 읽기 → ② 기억)을 먼저 쓴다.
+            from app.services.kitchen import extract as _kx
+
+            reading = (state.get("kitchen_last") or {}).get("reading") or {}
+            if reading.get("text") != " ".join(text.split()):
+                reading = _kx.read(text, state)
+            pq = state.get("pending") or {}
+            if pq.get("type") == "plan_servings":
+                if (n := _kx.servings(text)) and not (reading.get("dish") and reading["dish"] != pq["dish"]):
+                    return self._plan_go_turn(sid, text, pq, n, state, revision, persist)
+                state = dict(state, pending=None)          # 인분 답이 아닌 새 말 — 질문을 닫고 넘긴다
+            if _kx.plan_request(reading) and not (dctx and dctx["dish"] == reading["dish"]):
+                return self._dish_plan_turn(sid, text, reading, state, revision, persist)
+            if not named and reading.get("dish") and reading.get("stage") == "plan" and dish_ctx.wants_prep(text) \
+                    and not reading.get("symptoms") and not reading.get("switch") and not dctx:
+                from app.services.recipe_chat.service import plausible_dish
+
+                if plausible_dish(reading["dish"]):
+                    # 관계 표에 없는 요리('문어무국 2인분 준비할래')도 요리 이름을 지키고 준비를 시작한다 (상품 검색 아님)
+                    return self._dish_start_turn(sid, text, reading["dish"], state, revision, persist)
             if dish_ctx.related_ask(text) and (named or dctx or plan_now):
                 # 요리를 모르면(예: '과메기 먹는 법이랑 같이 살 거') 여기서 받지 않는다 — 식품 상담이 맡는다
                 if named and (not dctx or dctx["dish"] != named):
@@ -2063,6 +2111,57 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "dish_update", blocks)
 
+    def _dish_plan_turn(self, sid, text, reading, state, revision, persist):
+        """앞으로 만들 요리의 레시피·살 재료 부탁 (2026-12-14 사용자 PDF 문어무국 · GPT 검토).
+        ① 읽은 것(요리·시점·여유·목적)을 먼저 받아 말하고 ② 준비 기억을 시작한 뒤 ③ 분량을 정하는 데 필요한 인분만 묻는다.
+        인분을 이미 말했으면 묻지 않고 바로 레시피로 잇는다. 상품은 찾지 않는다(살 재료는 집에 있는 것을 뺀 뒤)."""
+        from app.services.chat import dish_ctx
+
+        dish = reading["dish"]
+        state, parked = dish_ctx.start(state, dish, len(state.get("turns") or []) + 1)
+        goals = [g for g in ("recipe", "buy_list") if g in (reading.get("requests") or [])]
+        plan = {k: reading[k] for k in ("when", "pace") if reading.get(k)}
+        ctx = dict(dish_ctx.current(state), plan=dict(plan, goals=goals))
+        state = dict(state, dish_ctx=ctx, park_next=bool(parked), cook_focus=None,
+                     mode=None if state.get("mode") == "recipe" else state.get("mode"))
+        lead = " ".join(x for x in (f"{plan['when']}에" if plan.get("when") else "", plan.get("pace", "")) if x)
+        obj = "를" if dish_ctx._has_no_batchim(dish) else "을"
+        what = {("recipe", "buy_list"): "레시피와 함께 준비할 재료를 정리하고, 집에 있는 재료는 빼서 **살 것만** 추려 드릴게요.",
+                ("recipe",): "레시피를 정리해 드릴게요.",
+                ("buy_list",): "준비할 재료를 정리하고, 집에 있는 재료는 빼서 **살 것만** 추려 드릴게요."}[tuple(goals)]
+        md = f"{(lead + ' ') if lead else ''}**{dish}**{obj} 준비하시려는군요. {what}"
+        n = reading.get("servings")
+        if n:
+            pq = {"type": "plan_servings", "dish": dish, "goals": goals, "lead": md}
+            return self._plan_go_turn(sid, text, pq, n, state, revision, persist)
+        md += "\n\n**몇 인분**으로 만드실까요? 인분에 맞춰 분량을 잡은 다음, 집에 있는 재료를 여쭤볼게요."
+        blocks = [B.text(md)]
+        if parked:
+            blocks.append(B.notice(f"{parked} 준비 기록은 따로 보관했어요 — 여기에는 섞지 않아요."))
+        blocks.append(B.chips(["1인분", "2인분", "4인분"]))
+        state = _log_turn(dict(state, pending={"type": "plan_servings", "dish": dish, "goals": goals}), text, "dish_plan")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "dish_plan", blocks)
+
+    def _plan_go_turn(self, sid, text, pq, n, state, revision, persist):
+        """인분이 정해졌으면 — 기억에 적고 레시피로 잇는다(레시피를 부탁했을 때). 살 재료만 부탁했으면 재료 정리로."""
+        from app.services.chat import dish_ctx
+
+        dish = pq["dish"]
+        ctx = dict(dish_ctx.current(state) or {"dish": dish, "have": [], "exclude": [], "only": []}, servings=n)
+        state = _log_turn(dict(state, dish_ctx=ctx, pending=None, servings=n), text, "dish_plan")
+        self._try_commit(sid, state, revision, persist)
+        head = (pq.get("lead") + "\n\n" if pq.get("lead") else "") + f"**{n}인분** 기준으로 볼게요."
+        if "recipe" not in (pq.get("goals") or []):
+            inner = self.handle(sid, message="부족한 재료만 보여줘")
+        else:
+            inner = self.handle(sid, message=f"{dish} {n}인분 레시피 알려줘")
+        tail = ("집에 이미 있는 재료를 알려 주시면(예: '무랑 대파는 있어') 살 것만 남겨 드려요. "
+                "양을 함께 말씀해 주시면 부족한 양도 계산해요.")
+        blocks = [B.text(head)] + [b for b in inner.get("blocks") or [] if b.get("type") != "chips"] \
+            + [B.text(tail), B.chips(["부족한 재료만 보여줘", "지금 조건 정리해 줘"])]
+        return dict(inner, blocks=blocks)
+
     def _dish_start_turn(self, sid, text, dish, state, revision, persist):
         """요리 준비 시작 (2026-12-13) — 상품 검색 없이 재료 목록부터. 인분을 말했으면 함께 기억한다."""
         from app.services.chat import dish_ctx
@@ -2099,6 +2198,57 @@ class ChatService:
         state = _log_turn(state, text, "dish_start")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "dish_start", blocks)
+
+    def _cook_cond_turn(self, sid, text, tip, cons, state, revision, persist):
+        """부정 조건 — 가루 그대로·재료 추가 없음. 지금 목적(완성된 음식 보완 등)은 그대로 이어 간다."""
+        from app.services.chat import cooking_tip
+
+        tip = dict(tip, cond=dict(tip.get("cond") or {}, **cons))
+        said = ["가루도 바꾸지 않고" if cons.get("keep_flour") else "", "다른 재료도 추가하지 않는" if cons.get("no_add") else ""]
+        said = " ".join(x for x in said if x) or "말씀하신"
+        if not cons.get("no_add"):
+            said = said.replace("바꾸지 않고", "바꾸지 않는")
+        md = f"네, {said} 조건으로 볼게요."
+        if tip.get("state") == "done":
+            md += (" 이미 완성된 전이니 새 반죽을 만드는 이야기는 빼고, **지금 있는 전**을 보완하는 데 집중할게요.\n\n"
+                   + cooking_tip.DONE_SHORT.split(" 아래는")[0])
+        else:
+            md += " 반죽과 재료는 그대로 두고 **굽는 방법**으로만 풀어 볼게요."
+        blocks = [B.text(md), B.chips(["접시에 놓으면 더 눅눅해져", "지금 조건 정리해 줘"])]
+        state = _log_turn(dict(state, cook_tip=tip, pending=None), text, "cooking_tip")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "cooking_tip", blocks)
+
+    def _cook_history_turn(self, sid, text, tip, hist, state, revision, persist):
+        """조리 이력 — 쓴 재료·기름 양을 기록하고(보유로 기록하지 않음) 판단을 조정, 다음 조치에 필요한 질문 하나."""
+        from app.services.chat import cooking_tip
+
+        tip = dict(tip, history=hist)
+        used = hist["used"]
+        parts = []
+        if used:
+            parts.append("·".join(used[:3]) + "를 쓰셨" + ("고" if hist.get("oil") else "군요."))
+        if hist.get("oil") == "plenty":
+            parts.append(("기름도 넉넉히 두르셨군요." if used else "기름을 넉넉히 두르셨군요.")
+                         + " 그러면 기름 부족부터 원인으로 잡지는 않을게요.")
+        elif hist.get("oil") == "little":
+            parts.append(("기름은 조금만 두르셨군요." if used else "기름을 조금만 두르셨군요.")
+                         + " 기름이 적으면 겉이 덜 익어 눅눅해지기 쉬워요.")
+        stages = (tip.get("answers") or {}).get("stages") or []
+        if "wet_center" in stages:
+            seafood = next((u for u in used if u in ("오징어", "새우", "조개", "해물")), "해물")
+            parts.append(f"가운데가 축축했다는 점을 보면 반죽 두께나 {seafood}에서 나온 물기도 살펴볼 수 있어요.")
+        md = " ".join(parts)
+        if tip.get("state") == "done":
+            pq = cooking_tip.pending("surface", tip["dish"])
+            blocks = [B.text(md)] + cooking_tip.ask_blocks("surface")
+            _tag_ask(blocks, pq, tip, state)
+        else:
+            pq = None
+            blocks = [B.text(md), B.chips(["지금 조건 정리해 줘"])]
+        state = _log_turn(dict(state, cook_tip=tip, pending=pq), text, "cooking_tip")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "cooking_tip", blocks)
 
     def _cook_when_turn(self, sid, text, found, state, revision, persist):
         """증상을 들었는데 지금 상태를 모를 때 — 들은 증상을 한 문장으로 받고 상태 하나만 묻는다 (답에 따라 안내가 달라진다)."""

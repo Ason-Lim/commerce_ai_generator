@@ -1394,6 +1394,12 @@ class RecipeChat:
         is generated — by the dish name / search titles, or by the customer's own description after one question.
         The generation follows that basis and is checked for contradictions (ai_recipe.consistency)."""
         state.update(mode="recipe", pending=None)
+        if not plausible_dish(dish):
+            # 2026-12-14 사용자 PDF: '가루를 바꾸거나 재료를 더 넣고 싶지는 않아'에서 '가루 바꾸거나'가 레시피 제목이 됐다 —
+            #   조건·서술 말은 요리 이름으로 받지 않는다 (레시피를 만들지 않고 묻는다)
+            state["mode"] = None
+            return RecipeTurn([B.text("어떤 요리의 레시피를 찾으시는지 알려 주세요 — 요리 이름으로 말씀해 주시면 돼요 "
+                                      "(예: '해물파전 레시피').")], state, "recipe_unclear")
         if detail:
             state["ai_detail_answer"] = {"dish": dish, "detail": detail}
         from app.services.recipe_chat.ai_recipe import recipe_id
@@ -2449,3 +2455,12 @@ def _bare_have(text: str, name: str) -> bool:
         if n and t.startswith(n):
             return bool(_BARE_HAVE.match(t[len(n):]))
     return False
+
+
+_NOT_DISH = re.compile(r"(?:거나|하고|하며|싶[다어지]?|않[아고]?|말고|[었았였]어?|겠|는데|니까|해서|해)$")
+
+
+def plausible_dish(dish: str | None) -> bool:
+    """요리 이름으로 볼 수 있는가 — '가루 바꾸거나'·'넣고 싶지' 같은 서술·조건 말은 아님 (2026-12-14)."""
+    words = [w for w in re.split(r"\s+", (dish or "").strip()) if w]
+    return bool(words) and not any(_NOT_DISH.search(w) for w in words)

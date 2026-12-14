@@ -206,6 +206,54 @@ _FIX = re.compile(r"아까\s*(?:잘못|틀리게)|잘못\s*말|정정|다시\s*�
 _BUY_REQ = re.compile(r"추천\s*해|찾아\s*(?:줘|봐)|보여\s*(?:줘|주세요)|사\s*(?:려고|고\s*싶|야\s*돼)|살\s*(?:래|게)|주문|구매")
 
 
+# ── 2026-12-14 사용자 PDF('가루를 바꾸거나 재료를 더 넣고 싶지는 않아' → 레시피 만들기) · GPT 검토 ──────────────
+# 부정은 앞 말 전체에 걸린다: 'A하거나 B하고 싶지 않아' = A 금지 + B 금지
+_NEG_TAIL = re.compile(r"(?:싶지\s*(?:는\s*)?않|싫|하지\s*(?:마|말|않)|안\s*할|말고\s*싶|않을래|않고\s*싶)")
+_NO_FLOUR = re.compile(r"가루\S*\s*(?:를|을)?\s*(?:바꾸|바꿀|새로\s*사|다른\s*걸)")
+_NO_ADD = re.compile(r"(?:재료|다른\s*거|뭘|뭐)\S*\s*(?:를|을)?\s*(?:더|추가로|새로)\s*(?:넣|추가|사)")
+
+
+def constraints(text: str | None) -> dict:
+    """'가루를 바꾸거나 재료를 더 넣고 싶지는 않아' → {keep_flour, no_add}. 부정 꼬리가 없으면 빈 dict (요청일 수 있음)."""
+    t = " ".join((text or "").split())
+    if not _NEG_TAIL.search(t):
+        return {}
+    out = {}
+    if _NO_FLOUR.search(t):
+        out["keep_flour"] = True
+    if _NO_ADD.search(t):
+        out["no_add"] = True
+    return out
+
+
+# 조리 이력 — '오징어, 부침가루로 반죽을 만들고, 식용유로 팬에 넉넉하게 두르고 만들었어'. 쓴 재료 ≠ 지금 있는 재료 (보유로 기록 안 함)
+_HISTORY = re.compile(r"(?:으로|로)\s*(?:반죽|부쳤|구웠|만들었|만들고|했)|(?:두르고|넣고|섞고)\s*(?:만들었|부쳤|구웠|했)|만들었어|부쳤어")
+_OIL = {"plenty": re.compile(r"(?:기름|식용유|오일)\S*\s*(?:로|을|를)?\s*.{0,8}(?:넉넉|많이|듬뿍|흥건)"),
+        "little": re.compile(r"(?:기름|식용유|오일)\S*\s*(?:로|을|를)?\s*.{0,8}(?:조금|살짝|적게|약간)")}
+
+
+def history(text: str | None, dish: str | None = None) -> dict | None:
+    """조리 이력 — {used: [재료], oil: plenty|little|None}. 재료 이름 둘 이상이거나 기름 양을 말했을 때만."""
+    from app.services.chat import dish_ctx
+
+    t = " ".join((text or "").split())
+    if not _HISTORY.search(t) or _BUY_REQ.search(t) or "?" in t:
+        return None
+    pool = (dish_ctx.ingredients(dish) if dish and dish_ctx.known(dish) else []) + ["식용유", "기름", "부침가루", "튀김가루", "밀가루", "물"]
+    used = []
+    for p in pool:
+        w = re.sub(r"\s*\(.*?\)", "", p)
+        if w and w in t and w not in used:
+            used.append(w)
+    for w in re.findall(r"([가-힣]{2,5})(?:,|와|과|랑|하고)\s", t + " "):
+        if w not in used and w not in ("반죽", "팬에", "그리고") and not re.search(r"(?:고|어|서|게|며|해)$", w):
+            used.append(w)
+    oil = next((k for k, rx in _OIL.items() if rx.search(t)), None)
+    if len(used) < 2 and not oil:
+        return None
+    return {"used": used[:6], "oil": oil}
+
+
 def free_answer(text: str | None, tip: dict) -> tuple[str, str] | None:
     """2026-12-14 사용자 PDF('팬에 반죽을 넣자마자 바로 지글지글했어' → '반죽' 상품 검색): 지금 기다리는 질문이 아니어도
     이 요리 상담의 다른 질문(팬 반응·가운데 원인)의 답이면 (질문 번호, 값). 구매 부탁이 있으면 None."""
@@ -428,6 +476,12 @@ QUESTIONS: dict[str, dict] = {
         "options": ["much_filling", "thin_batter"],
         "chips": ["해물을 많이 넣었어", "반죽이 묽은 것 같아", "잘 모르겠어"],
     },
+    # 2026-12-14 GPT 검토: 다 구운 전 — 겉색에 따라 다시 굽는 불이 달라진다
+    "surface": {
+        "ask": "지금 겉면은 이미 많이 노릇한가요, 아니면 색도 연한 편인가요?",
+        "options": ["browned", "pale"],
+        "chips": ["겉은 노릇해", "색이 연해", "잘 모르겠어"],
+    },
     # 2026-12-14 사용자 검토: 증상을 들으면 원인 질문보다 '지금 어떤 상태인지'를 먼저 — 안내가 달라진다
     "cook_when": {
         "ask": "지금도 팬에서 굽는 중인가요, 아니면 다 구워서 꺼내 놓은 상태인가요?",
@@ -441,6 +495,10 @@ QUESTIONS: dict[str, dict] = {
     },
 }
 _ANS: dict[str, list[tuple[str, re.Pattern]]] = {
+    "surface": [
+        ("pale", re.compile(r"연해|연한|하얘|허여|색이\s*(?:안|없)|두\s*번째|2\s*번")),
+        ("browned", re.compile(r"노릇|갈색|진해|진한|탔|첫\s*번째|1\s*번")),
+    ],
     "cook_when": [
         ("next", re.compile(r"다음에|다음번|다음엔|다음\s*장|잘\s*만들고|세\s*번째|3\s*번")),
         ("done", re.compile(r"다\s*구웠|다\s*구워|꺼냈|다\s*부쳤|완성|먹으려|먹고\s*있|접시에|두\s*번째|2\s*번")),
@@ -593,6 +651,14 @@ def answer_pending(pq: dict, kind: str, val: str | None) -> tuple[list[dict], di
                 "얇게 펴 보세요."
             )
             return ask_blocks("center_cause", md), pending("center_cause", dish)
+    if qid == "surface":
+        if val == "pale":
+            md = ("색이 연하면 아직 겉을 더 익혀도 괜찮아요. **중불**에서 앞뒤를 1~2분씩 더 구워 색을 내면서 가운데 수분을 날려 "
+                  "주세요. 꺼낸 뒤에는 포개지 말고 철망이나 키친타월 위에 두세요.")
+        else:
+            md = ("겉이 이미 노릇하면 센 불로 오래 다시 굽지 말고, **중약불**에서 뚜껑 없이 짧게 데워 수분만 날려 주세요. "
+                  "가운데가 두꺼우면 **먹기 좋게 잘라** 단면을 팬에 잠깐 대 주면 속까지 덜 축축해져요.")
+        return [B.text(md), tail], None
     if qid == "sizzle":
         if val == "quiet":
             md = (

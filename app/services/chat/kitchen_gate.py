@@ -151,6 +151,12 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
         # 2026-12-13 GPT 검토: 요약은 화면과 같은 최신 기록(plan_view)으로 — 인분 · 충분(손님 확인) · 없음(구매 미정)까지
         if ctx.get("servings") and not recipe_open(state):
             lines[-1] += f" · {ctx['servings']}인분"
+        if pl := ctx.get("plan"):
+            # 2026-12-14 GPT 검토(문어무국): 준비 시점·여유·목적 — 말한 그대로 (날짜·배송 기한으로 바꾸지 않는다)
+            goal = " + ".join({"recipe": "레시피 확인", "buy_list": "구매 준비"}[g] for g in pl.get("goals") or [])
+            bits = [x for x in (pl.get("when"), pl.get("pace"), f"목적: {goal}" if goal else "") if x]
+            if bits:
+                lines.append("- 준비: " + " · ".join(bits))
         if ctx.get("base") and not recipe_open(state):
             lines.append(f"- 필요량 기준: {ctx['base']['source']} {ctx['base']['servings']}인분 (일반 정보)")
         rows = dish_ctx.plan_view(ctx)["rows"]
@@ -193,12 +199,19 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
     tip = state.get("cook_tip") or {}
     if ctx and tip.get("dish") and tip["dish"] != ctx["dish"]:
         tip = {}  # 다른 요리의 조리 상담·조건은 지금 요리 정리에 넣지 않는다 (GPT 검토 ⑩)
+    if not ctx and tip.get("dish"):
+        # 2026-12-14 GPT 검토: 조리 상담만 한 대화도 지금 요리·목적을 먼저
+        goal = {"done": "완성된 음식 보완", "cooking": "굽는 중 해결", "next": "다음에 잘 만들기"}.get(
+            tip.get("state") or tip.get("when") or "")
+        lines.append(f"- 요리: **{tip['dish']}**" + (f" · 목적: {goal}" if goal else ""))
     if tip.get("answers"):
         said = {
             "sogginess_stage": "눅눅한 때",
             "sizzle": "반죽 올릴 때 소리",
             "center_cause": "가운데 원인",
             "pan_sound": "팬 소리",
+            "surface": "겉면",
+            "cook_when": "상태",
         }
         val = {
             "from_start": "처음부터",
@@ -211,6 +224,11 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
             "thin_batter": "반죽이 묽음",
             "crisp_in_pan": "팬에선 바삭",
             "soft_in_pan": "팬에서도 눅눅",
+            "browned": "노릇함",
+            "pale": "색이 연함",
+            "cooking": "굽는 중",
+            "done": "다 구움",
+            "next": "다음에 잘 만들기",
         }
         ans = {k: v for k, v in tip["answers"].items() if k != "stages"}
         if tip["answers"].get("stages"):
@@ -220,10 +238,13 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
             lines.append("- 조리 상담: " + " · ".join(f"{said.get(k, k)} {val.get(v, v)}" for k, v in ans.items()))
     if tip.get("state") == "done":
         lines.append("- 조리 단계: 이미 다 구움")          # 2026-12-14 사용자 PDF
+    if (h := tip.get("history")):
+        oil = {"plenty": " · 기름 넉넉히", "little": " · 기름 조금"}.get(h.get("oil") or "", "")
+        lines.append(f"- 조리 이력: {'·'.join(h.get('used') or []) or '—'} 사용{oil} (지금 있는지는 따로)")
     cond = tip.get("cond") or {}
     if cond:
         words = {"keep_flour": "지금 가루 그대로", "flour_only": "부침가루만", "low_oil": "기름 적게",
-                 "method_only": "굽는 방법만(소스 제외)"}
+                 "method_only": "굽는 방법만(소스 제외)", "no_add": "재료 추가 없음"}
         lines.append("- 조리 조건: " + " · ".join(words[k] for k in cond if k in words))
     note = state.get("cook_note") or {}
     if note.get("dish") and (not ctx or note["dish"] == ctx["dish"]):
