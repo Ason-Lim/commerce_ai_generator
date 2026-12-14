@@ -252,7 +252,7 @@ def answer(d: dict, note: dict | None) -> tuple[list[dict], dict]:
     else:
         note["asked"] = None
     blocks.append(
-        B.notice("조리 상담만 했어요 — 상품을 새로 찾거나 재료를 바꾸지 않았어요. 원인은 후보로만 말씀드렸어요.")
+        {"type": "_skip"}   # 2026-12-14 GPT 검토: 묻지 않은 시스템 동작 설명은 뺀다
     )
     return blocks, note
 

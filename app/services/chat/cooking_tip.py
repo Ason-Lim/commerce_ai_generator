@@ -151,7 +151,22 @@ _PAN = re.compile(r"(?:전|부침개|파전|빈대떡|지짐이|부침|전병|�
 _DONE = re.compile(r"다\s*구웠|다\s*부쳤|이미\s*(?:구운|부친|다\s*구)|완성(?:했|됐|된)|먹(?:고\s*있|는\s*중)|접시에\s*(?:담았|올렸)")
 _COOKING = re.compile(r"굽는\s*중|부치는\s*중|지금\s*(?:굽|부치)|팬에\s*(?:있|올려\s*놨)")
 DONE_NOW = ("**지금 있는 전은** 팬을 다시 달궈 기름을 조금 두르고, 앞뒤로 다시 구워 가운데 수분을 날려 보세요. "
-            "꺼낸 뒤에는 포개지 말고 철망이나 키친타월 위에 두세요. 아래 예열·두께 요령은 **다음 장**을 부칠 때 쓰는 방법이에요.")
+            "꺼낸 뒤에는 포개지 말고 철망이나 키친타월 위에 두세요. 예열·반죽 두께는 **다음에 부칠 때** 참고할 내용이라 "
+            "따로 말씀드릴게요.")
+DONE_SHORT = "지금 있는 전은 팬에 앞뒤로 다시 짧게 굽고, 꺼내서 포개지 않게 두세요. 아래는 다음에 부칠 때 요령이에요."
+
+
+COOKING_NOW = ("**지금 팬에 있는 전은** 불을 중불 정도로 올리고 뒤집개로 살짝 눌러 얇게 펴 주세요. 가운데가 축축하면 "
+               "뚜껑 없이 조금 더 익히면서 한 번 더 뒤집어 수분을 날려 주세요. 다 익으면 꺼내서 포개지 말고 철망이나 키친타월 위에 두세요.")
+_SYMPTOM_SAY = {"from_start": "처음부터 눅눅했", "wet_center": "가운데도 축축했", "after_plating": "접시에 놓으면 눅눅해졌"}
+
+
+def symptom_lead(stages: list[str]) -> str:
+    """'처음부터 눅눅했고 가운데도 축축했군요.' — 들은 증상을 한 문장으로 (2026-12-14)."""
+    parts = [_SYMPTOM_SAY[x] for x in stages if x in _SYMPTOM_SAY]
+    if not parts:
+        return "눅눅했군요."
+    return "고 ".join(parts) + "군요."
 
 
 def now_stage(text: str | None) -> str | None:
@@ -215,10 +230,18 @@ def is_fix(text: str | None) -> bool:
     return bool(_FIX.search(text or ""))
 
 
-def restates_symptom(text: str | None) -> bool:
-    """'해물파전이 눅눅' — 이미 말한 증상을 다시 말함 (새 답이 아님)."""
+def restates_symptom(text: str | None, dish: str | None = None) -> bool:
+    """'해물파전이 눅눅' — 이미 말한 증상을 다시 말함 (새 답이 아님).
+    2026-12-14 사용자 PDF: '마른오징어무국을 만들었는데 눅눅해'를 해물파전 증상으로 읽었다 — 다른 요리 이름이 있으면 아님."""
     t = " ".join((text or "").split())
-    return len(t) <= 20 and bool(re.search(r"눅눅|축축|질척|물러", t)) and not re.search(r"처음|접시|가운데|금방|구운\s*뒤", t)
+    if dish:
+        t = t.replace(dish, " ").strip()
+    from app.services.chat import soup_tip
+
+    if soup_tip.dish_in(t) or _dish_of(t) or re.search(r"[가-힣]{2,}(?:국|찌개|탕|볶음|조림|구이|무침|전)(?:을|를|이|가|은|는)?\s", t + " "):
+        return False
+    rest = re.sub(r"^(?:이|가|은|는|도)\s*", "", t)
+    return bool(re.fullmatch(r"(?:너무|좀|또|계속|자꾸|아직)?\s*(?:눅눅|축축|질척)[가-힣]{0,4}[.!~?]*", rest))
 
 
 def also_from_start(text: str | None) -> bool:
@@ -300,7 +323,7 @@ def answer(d: dict, cond: dict | None = None) -> tuple[list[dict], dict]:
     cond = dict(cond or {})
     dish = d["dish"]
     k = d["kind"]
-    tail = B.notice("상품은 찾지 않았어요.")   # 2026-12-14 GPT 검토: 안내 문구는 짧게 (실제 도움에 집중)
+    tail = {"type": "_skip"}   # 2026-12-14 GPT 검토: 손님이 묻지 않은 시스템 동작 설명('상품은 찾지 않았어요')은 뺀다
     if k == "howto":
         topic = d["topic"]
         src = B.notice("같은 방법이 해물파전 조리 자료(새미네부엌 요리법연구소)에도 나와요 · 숫자(온도·시간)는 정하지 않았어요.")
@@ -405,6 +428,12 @@ QUESTIONS: dict[str, dict] = {
         "options": ["much_filling", "thin_batter"],
         "chips": ["해물을 많이 넣었어", "반죽이 묽은 것 같아", "잘 모르겠어"],
     },
+    # 2026-12-14 사용자 검토: 증상을 들으면 원인 질문보다 '지금 어떤 상태인지'를 먼저 — 안내가 달라진다
+    "cook_when": {
+        "ask": "지금도 팬에서 굽는 중인가요, 아니면 다 구워서 꺼내 놓은 상태인가요?",
+        "options": ["cooking", "done", "next"],
+        "chips": ["아직 굽고 있어", "다 구워서 꺼냈어", "다음에 잘 만들고 싶어"],
+    },
     "pan_sound": {
         "ask": "다 구운 전을 팬에서 꺼내기 직전, 뒤집개로 두드리면 바삭한 소리가 났나요?",
         "options": ["crisp_in_pan", "soft_in_pan"],
@@ -412,6 +441,11 @@ QUESTIONS: dict[str, dict] = {
     },
 }
 _ANS: dict[str, list[tuple[str, re.Pattern]]] = {
+    "cook_when": [
+        ("next", re.compile(r"다음에|다음번|다음엔|다음\s*장|잘\s*만들고|세\s*번째|3\s*번")),
+        ("done", re.compile(r"다\s*구웠|다\s*구워|꺼냈|다\s*부쳤|완성|먹으려|먹고\s*있|접시에|두\s*번째|2\s*번")),
+        ("cooking", re.compile(r"아직|굽고\s*있|굽는\s*중|부치(?:고\s*있|는\s*중)|팬에\s*있|첫\s*번째|1\s*번")),
+    ],
     "sogginess_stage": [
         ("both", re.compile(r"둘\s*다|다\s*그래|모두|전부|두\s*개\s*다")),
         ("wet_center", re.compile(r"가운데|속|안쪽|중간|세\s*번째|3\s*번")),
@@ -460,6 +494,19 @@ _STATE_WORD = re.compile(
 )
 
 
+# 2026-12-14 GPT 검토: '(으)로'·'(이)라고' 같은 조사 흔적 없이, 손님 말을 문장으로 받아 준다
+NATURAL = {
+    "from_start": "처음부터 눅눅했던 거군요", "after_plating": "접시에 놓은 뒤 눅눅해지는 거군요",
+    "wet_center": "겉은 괜찮은데 가운데가 축축한 거군요", "both": "처음부터 눅눅하고 접시에서 더 눅눅해지는 거군요",
+    "sizzled": "반죽을 넣자마자 소리가 났던 거군요", "quiet": "반죽을 넣고 한동안 소리가 없었던 거군요",
+    "much_filling": "해물을 많이 넣으셨군요", "thin_batter": "반죽이 묽었던 것 같군요",
+    "crisp_in_pan": "팬에서는 바삭했군요", "soft_in_pan": "팬에서부터 눅눅했군요",
+}
+SAME = {
+    "sizzled": "네, 반죽을 넣자마자 소리가 났던 조건으로 볼게요.", "quiet": "네, 넣고 한동안 조용했던 조건으로 볼게요.",
+}
+
+
 def answer_label(qid: str, val: str | None) -> str:
     """기록한 답 값 → 화면 버튼 말 ('sizzled' → '바로 지글지글했어'). 모르면 값 그대로."""
     q = QUESTIONS.get(qid) or {}
@@ -501,7 +548,7 @@ def answer_pending(pq: dict, kind: str, val: str | None) -> tuple[list[dict], di
     """(블록, 다음 pending). 원인을 단정하지 않고 쉬운 조정 하나 + 다음 판단에 필요한 질문 하나."""
     dish = pq.get("dish") or "전"
     qid = pq.get("id")
-    tail = B.notice("상품은 찾지 않았어요.")
+    tail = {"type": "_skip"}
     if kind == "clarify":
         return ask_blocks(qid, "앞서 여쭌 질문의 답으로 들었는데 어느 쪽인지 잘 모르겠어요."), pq
     if kind == "unsure":

@@ -67,7 +67,7 @@ def test_vague_soggy_asks_which_then_radish(make_service, shopping):
 @pytest.mark.parametrize("q", ["김치찌개 비린내가 나요", "미역국이 탁해요", "마른오징어무국 오징어가 질겨"])
 def test_other_soup_symptoms(make_service, shopping, q):
     r = make_service().handle(None, message=q)
-    assert r["stage"] == "cooking_tip" and "조리 상담만 했어요" in flat(r["blocks"]) and len(shopping.calls) == 0
+    assert r["stage"] == "cooking_tip" and len(shopping.calls) == 0
 
 
 def test_soup_product_request_is_still_shopping(make_service, shopping):

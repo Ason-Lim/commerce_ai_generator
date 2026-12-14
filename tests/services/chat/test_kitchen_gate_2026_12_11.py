@@ -397,7 +397,8 @@ def test_dish_in_sentence_is_not_asked_again(make_service, shopping, text):
     s = flat(r["blocks"])
     assert r["stage"] == "cooking_tip" and "어떤 요리를 만들고 계신가요" not in s and len(shopping.calls) == n, s[:200]
     if "해물파전" in text:
-        assert "팬 예열" in s and "가운데" in s
+        # 2026-12-14 사용자 검토: 두 증상을 받고, 원인 안내보다 지금 상태(굽는 중·다 구움·다음에)를 먼저 묻는다
+        assert "처음부터 눅눅했고 가운데도 축축했군요" in s and "굽는 중인가요" in s
 
 
 @pytest.mark.parametrize(
@@ -540,7 +541,7 @@ def test_late_chip_answer_is_read_as_correction(make_service, shopping):
     assert (
         r["stage"] == "cooking_tip"
         and "예열" in s
-        and ("바꿔서" in s or "답을 바꿨어요" in s)   # 2026-12-14: 다른 질문의 답·정정은 _cook_ref_turn 이 받는다
+        and ("바꿔서" in s or "답을 바꿨어요" in s or "판단을 바꿔 볼게요" in s)   # 2026-12-14: 다른 질문의 답·정정은 _cook_ref_turn 이 받는다
         and "안녕하세요" not in s
         and len(shopping.calls) == n
     )
@@ -579,7 +580,7 @@ def test_same_button_twice_changes_nothing(make_service, shopping):
     svc.handle(sid, message="한동안 조용했어")
     r = svc.handle(sid, message="한동안 조용했어")
     s = flat(r["blocks"])   # 2026-12-14: 같은 답 다시 → 한 번만 반영 (문구는 _cook_ref_turn)
-    assert "이미 그렇게 기록해 두었어요" in s or "같은 답이라 다시 반영하지 않았어요" in s
+    assert "이미 그렇게 기록해 두었어요" in s or "조건으로 볼게요" in s
 
 
 def test_switch_dish_keeps_conditions_apart(make_service, shopping):

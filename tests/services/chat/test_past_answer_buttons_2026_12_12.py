@@ -29,14 +29,14 @@ def test_click_dup_change_and_stale(recipe_svc):
     ask2 = _ask(r)
     assert ask2["qid"] == "sizzle" and ask2["round"] == ask1["round"]
     r = svc.handle(sid, message="처음부터 눅눅해", ask_ref=_ref(ask1))  # 같은 답 연속 클릭 → 한 번만
-    assert r["stage"] == "cook_dup" and "다시 반영하지 않았어요" in flat(r["blocks"])
+    assert r["stage"] == "cook_dup" and "네, " in flat(r["blocks"])   # 2026-12-14: 같은 답은 그 조건으로 이어 감
     r = svc.handle(sid, message="바로 지글지글했어", ask_ref=_ref(ask2))
     assert r["stage"] == "cooking_tip" and "괜찮았던 것 같아요" not in flat(r["blocks"])
     tip = svc._load(sid)[0]["cook_tip"]
     assert tip["answers"]["sizzle"] == "sizzled"
     # 지난 질문의 답을 바꿈 → 허용, 뒤 질문(지글) 답은 지우고 다시 판단
     r = svc.handle(sid, message="접시에 놓으면 눅눅해", ask_ref=_ref(ask1))
-    assert r["stage"] == "cooking_tip" and "'처음부터 눅눅해'(이)라고 하신 답을 바꿨어요" in flat(r["blocks"])
+    assert r["stage"] == "cooking_tip" and "판단을 바꿔 볼게요" in flat(r["blocks"])
     tip = svc._load(sid)[0]["cook_tip"]
     assert tip["answers"].get("sogginess_stage") == "after_plating" and "sizzle" not in tip["answers"]
     assert tip["answers"].get("stages") == ["after_plating"]

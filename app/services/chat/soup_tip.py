@@ -62,6 +62,9 @@ _COND = [
         re.compile(r"소금\s*(?:은|을|는)?\s*(?:더\s*)?(?:넣기\s*)?싫|소금\s*(?:은|을)?\s*안\s*(?:넣|쓸)|저염"),
     ),
 ]
+# 2026-12-14 사용자 PDF: '이미 다 끓였어'·'지금 먹을 국을 어떻게 하면 좋을까?'가 상품 검색('이미 끓였어'·'지금')으로 갔다
+_DONE = re.compile(r"(?:이미|벌써)?\s*다\s*끓였|완성(?:했|됐)|불\s*(?:껐|끄고)|다\s*만들었")
+_NOW_Q = re.compile(r"지금\s*(?:먹을|있는|끓인|끓여\s*놓은|만든)|어떻게\s*하면\s*(?:좋|될)|어떡(?:하|해)|어떻게\s*해야")
 _ANS_SOGGY = [("squid", re.compile(r"오징어")), ("radish", re.compile(r"무가|무는|무$|무\s"))]
 _WATER_ANS = [
     ("as_recipe", re.compile(r"(?:레시피|분량)\s*대로|맞게\s*넣|정량")),
@@ -80,14 +83,21 @@ def detect(text: str | None, dish: str, note: dict | None) -> dict | None:
         return None
     note = note if (note or {}).get("dish") == dish else {}
     sym, tried, cond = _hits(_SYM, t), _hits(_TRIED, t), _hits(_COND, t)
+    resolved = False
     if "vague_soggy" in sym and note.get("asked") == "soggy_what" or note.get("asked") == "soggy_what" and not sym:
         what = _hits(_ANS_SOGGY, t)
         if what:
             sym = [s for s in sym if s != "vague_soggy"] + (["mushy_radish"] if "radish" in what else ["tough_squid"])
+            resolved = True
+    if note.get("asked") == "soggy_what" and {"mushy_radish", "tough_squid"} & set(sym):
+        resolved = True             # '무가 너무 물러졌다는 뜻이야' — 되물은 말의 답
     water = _hits(_WATER_ANS, t) if note.get("asked") == "water" else []
-    if not (sym or tried or cond or water):
+    st = []
+    if note:                       # 같은 요리 상담을 이어 가는 말일 때만 (첫 말 '지금 먹을 국'은 상담이 아님)
+        st = (["done"] if _DONE.search(t) else []) + (["now_q"] if _NOW_Q.search(t) else [])
+    if not (sym or tried or cond or water or st):
         return None
-    return {"dish": dish, "sym": sym, "tried": tried, "cond": cond, "water": water}
+    return {"dish": dish, "sym": sym, "tried": tried, "cond": cond, "water": water, "state": st, "resolved": resolved}
 
 
 _NOW = {
@@ -111,6 +121,21 @@ _NOW = {
         "오징어는 오래 끓이면 질겨지기 쉬워요. 지금 것은 **잘게 썰어** 드시고, 다음에는 마른오징어를 충분히 **불린 뒤** "
         "넣거나 생오징어는 마지막에 넣어 짧게 익혀 보세요."
     ),
+}
+# 이미 다 끓인 국 — 지금 먹을 국을 어떻게 다룰지 (다음 조리 요령은 그다음) · 일반 조리 제안
+_DONE_NOW = {
+    "mushy_radish": (
+        "무를 원래처럼 단단하게 되돌리기는 어려워요. 그래서 지금 국은 **더 부서지지 않게** 다루는 쪽으로 보면 좋아요. "
+        "데울 때는 먹을 만큼만 덜어 **짧게** 데우고, 담을 때 무를 많이 휘젓지 마세요."
+    ),
+    "tough_squid": "지금 국의 오징어는 **잘게 썰어** 드시고, 다시 데울 때는 오래 끓이지 말고 짧게만 데우세요.",
+    "salty": _NOW["salty"],
+    "bland": _NOW["bland"],
+    "fishy": "데울 때 **뚜껑을 열고** 잠깐 끓여 냄새를 날리고, 다진 마늘·대파·후추를 조금 더해 보세요.",
+}
+_NEXT = {
+    "mushy_radish": "다음에 끓일 때는 무를 조금 **두껍게** 썰거나, 국물이 끓은 뒤에 넣어 익히는 시간을 줄여 보세요.",
+    "tough_squid": "다음에는 마른오징어를 충분히 **불린 뒤** 넣어 보세요.",
 }
 _ASK = {
     "soggy_what": (
@@ -144,8 +169,28 @@ def answer(d: dict, note: dict | None) -> tuple[list[dict], dict]:
         said.append(
             {"keep_thick": "농도는 지키고 싶으시군요.", "no_more_salt": "소금은 더 넣지 않을게요."}[d["cond"][0]]
         )
+    if d.get("resolved"):
+        # 되물은 말에 대한 답 — 손님 설명을 받아 무엇을 볼지 먼저 말한다 (2026-12-14 GPT 검토)
+        said.append("무가 너무 물러진 거군요. 그러면 국물 간이나 오징어보다 **무의 식감** 문제로 볼게요."
+                    if "mushy_radish" in d["sym"] else "오징어 식감이 문제군요. 그쪽으로 볼게요.")
     if said:
         lines.append(" ".join(said))
+    if d.get("state"):
+        # 이미 다 끓였다 · 지금 먹을 국을 어떻게 — 앞서 말한 증상으로 '지금 국'부터 (같은 증상 안내를 그대로 반복하지 않음)
+        if "done" in d["state"]:
+            note["state"] = "done"
+        known = [x for x in note.get("sym") or [] if x != "vague_soggy"]
+        if "done" in d["state"] and "now_q" not in d["state"]:
+            lines.append("이미 다 끓이셨군요. 그러면 다음번 조리보다 **지금 먹을 국**을 어떻게 다룰지부터 볼게요.")
+        for x in known[-2:]:
+            lines.append(_DONE_NOW.get(x) or _NOW.get(x, ""))
+        if not known:
+            lines.append("어떤 점이 아쉬운지(짠지·싱거운지·재료가 물렀는지) 알려 주시면 지금 국에 맞춰 볼게요.")
+        nxt = [_NEXT[x] for x in known[-1:] if x in _NEXT]
+        if nxt and "now_q" in d["state"]:
+            lines.append("다음번 조리 시간을 조정하는 이야기는 그다음에 해도 돼요. " + nxt[0])
+        note["asked"] = None
+        return [B.text("\n\n".join(x for x in lines if x)), _tail()], note
     if "vague_soggy" in syms:
         q, chips = _ASK["soggy_what"]
         note["asked"] = "soggy_what"
@@ -194,4 +239,4 @@ def answer(d: dict, note: dict | None) -> tuple[list[dict], dict]:
 
 
 def _tail() -> dict:
-    return B.notice("조리 상담만 했어요 — 상품을 새로 찾거나 재료를 바꾸지 않았어요. 원인은 후보로만 말씀드렸어요.")
+    return {"type": "_skip"}   # 2026-12-14 GPT 검토: 묻지 않은 시스템 동작 설명은 뺀다

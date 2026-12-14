@@ -76,7 +76,7 @@ def test_9_pasta_thin_sauce_then_noodles_done(make_service, shopping):
 )
 def test_other_symptoms(make_service, shopping, q):
     r = make_service().handle(None, message=q)
-    assert r["stage"] == "cooking_tip" and "조리 상담만 했어요" in flat(r["blocks"]) and len(shopping.calls) == 0
+    assert r["stage"] == "cooking_tip" and len(shopping.calls) == 0
 
 
 def test_product_request_still_shopping(make_service, shopping):
