@@ -374,6 +374,17 @@ def known_names(ctx: dict, names: list[str]) -> list[str]:
             h = next((p for p in pool if _core(p) == n[:-1] or _core(re.sub(r"\s*\(.*?\)", "", p)) == n[:-1]), None)
         return h
 
+    # '삶은 문어' 처럼 띄어 쓴 재료 이름이 낱말로 나뉘어 왔으면 다시 붙여 본다 (2026-12-14 사용자 PDF)
+    joined, i = [], 0
+    while i < len(names):
+        two = f"{names[i]} {names[i + 1]}" if i + 1 < len(names) else ""
+        if two and any(_core(two) == _core(re.sub(r"\s*\(.*?\)", "", p)) for p in pool):
+            joined.append(f"{names[i]} {names[i + 1]}")
+            i += 2
+        else:
+            joined.append(names[i])
+            i += 1
+    names = joined
     hits = [hit(n) for n in names]
     if not any(hits):
         return []
@@ -496,6 +507,10 @@ def plan_view(ctx: dict) -> dict:
             rec = next((v for k, v in stock.items() if same(k, ing)), None)
             if st != "exclude" and rec and (rec.get("status") in to or rec.get("stock")):
                 st = to.get(rec.get("status")) or "have"
+                if st == "none" and rec.get("stock"):
+                    # 2026-12-14 GPT 검토(삶은 문어): '없어요' 뒤에 '샀어. 400g 있어' — 나중에 적은 남은 양이 기준
+                    res = compare_amount(rec["stock"], rec.get("need")) if rec.get("need") else ""
+                    st = "enough" if res == "enough" else "short" if res.startswith("short:") else "have"
             merged.append((ing, st))
         rows = merged
     listed = {r[0] for r in rows}

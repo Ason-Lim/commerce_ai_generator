@@ -1,6 +1,7 @@
 """② 기억 갱신 — apply(memory, reading) → (memory', changes[]). 순수 함수(입력을 바꾸지 않는다).
 
-kitchen = {active: 요리, sessions: {요리: {stage, symptoms[], answers{}, tried[], cond{}, history{}, inventory{have, none, exclude, enough,
+kitchen = {active: 요리, person: {avoid[]}, sessions: {요리: {stage, symptoms[], answers{}, tried[{action, result}],
+unknown[], declined[], asked_last, cond{}, history{}, when, pace, servings, goals[], inventory{have, none, exclude, enough,
 amount{}}, said: 차례 수}}}
 changes = [{slot, before, after, kind: new|fix|same}] — 답 만들기에서 '아, …군요' / '앞서 …라고 하셨는데' 문장 재료.
 2026-12-14 1단계: 지금 경로(dish_ctx·cook_tip·cook_note)는 그대로 두고, 같은 말로 이 기억도 함께 쌓아 시험 표로 비교한다.
@@ -57,6 +58,13 @@ def apply(memory: dict | None, reading: dict) -> tuple[dict, list[dict]]:
     mem.setdefault("sessions", {})
     changes: list[dict] = []
     dish = reading.get("dish")
+    for a in reading.get("avoid_always") or []:
+        # 손님이 늘 피하는 재료는 요리 기억이 아니라 대화 전체 범위 (요리를 바꿔도 유지 · 대화를 닫으면 함께 닫힘)
+        person = mem.setdefault("person", {})
+        before = a if a in person.get("avoid", []) else None
+        if not before:
+            person.setdefault("avoid", []).append(a)
+        _change(changes, f"avoid:{a}", before, a)
     if not dish:
         return mem, changes
     if mem.get("active") != dish:
@@ -90,10 +98,26 @@ def apply(memory: dict | None, reading: dict) -> tuple[dict, list[dict]]:
         _change(changes, f"answer:{k}", ans.get(k), v)
         ans[k] = v
     for k in reading.get("tried") or []:
-        before = k if k in sess.get("tried", []) else None
+        # 국의 'salt' 같은 이름만 있는 조치와 {action, result}(결과가 붙은 조치)를 같은 꼴로 — 같은 조치의 새 결과는 fix
+        item = k if isinstance(k, dict) else {"action": k}
+        tried = sess.setdefault("tried", [])
+        old = next((x for x in tried if x["action"] == item["action"]), None)
+        _change(
+            changes, f"tried:{item['action']}", (old or {}).get("result", old and "tried"), item.get("result", "tried")
+        )
+        if old is None:
+            tried.append(item)
+        elif item.get("result"):
+            old["result"] = item["result"]
+    for k in reading.get("unknown") or []:  # 손님이 모른다고 한 정보 — 다시 묻지 않는다
+        before = k if k in sess.get("unknown", []) else None
         if not before:
-            sess.setdefault("tried", []).append(k)
-        _change(changes, f"tried:{k}", before, k)
+            sess.setdefault("unknown", []).append(k)
+        _change(changes, f"unknown:{k}", before, k)
+    if reading.get("declined") and (asked := sess.get("asked_last")):
+        if asked not in sess.setdefault("declined", []):
+            sess["declined"].append(asked)
+            _change(changes, f"declined:{asked}", None, asked)
     if h := reading.get("history"):
         hist = sess.setdefault("history", {})
         used = list(hist.get("used", []))
@@ -112,3 +136,32 @@ def apply(memory: dict | None, reading: dict) -> tuple[dict, list[dict]]:
         for old in [d for d in mem["sessions"] if d != dish][: len(mem["sessions"]) - _MAX_SESSIONS]:
             mem["sessions"].pop(old, None)
     return mem, changes
+
+
+# ── ③ 질문 고르기 재료 (2026-12-14 GPT 설계: 모르는 정보 AND 답에 따라 다음 조치가 달라짐 AND 이미 답하지 않음
+#     AND 손님이 모른다고 하거나 답을 거절하지 않음). '답에 따라 달라지는가'는 계획 단계가 판단한다 — 여기서는 나머지 셋.
+
+
+def known(mem: dict | None, slot: str, dish: str | None = None) -> bool:
+    sess = ((mem or {}).get("sessions") or {}).get(dish or (mem or {}).get("active") or "", {})
+    if slot.startswith("answer:"):
+        return slot.split(":", 1)[1] in (sess.get("answers") or {})
+    return bool(sess.get(slot))
+
+
+def may_ask(mem: dict | None, slot: str, dish: str | None = None) -> bool:
+    """이 칸을 물어도 되는가 — 이미 알거나, 모른다고 했거나, 답을 거절한 칸이면 False."""
+    sess = ((mem or {}).get("sessions") or {}).get(dish or (mem or {}).get("active") or "", {})
+    name = slot.split(":", 1)[-1]
+    if known(mem, slot, dish):
+        return False
+    return name not in (sess.get("unknown") or []) and slot not in (sess.get("declined") or [])
+
+
+def mark_asked(mem: dict | None, slot: str, dish: str | None = None) -> dict:
+    """이번 답에서 물은 칸 — 다음 말이 '그건 패스'면 이 칸을 거절로 적는다."""
+    mem = copy.deepcopy(mem or {})
+    d = dish or mem.get("active")
+    if d:
+        mem.setdefault("sessions", {}).setdefault(d, {})["asked_last"] = slot
+    return mem

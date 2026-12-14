@@ -542,6 +542,8 @@ class RecipeChat:
 
         materials = entry.materials()
         named = parsing.mentioned_materials(text, materials)
+        # 재료 이름 속 낱말('삶은 문어'의 '삶')을 질문·조리 낱말로 읽지 않는다 — 이름을 지운 문장으로 판단
+        qtext = parsing.without_materials(text, materials)
 
         if parsing.is_shortage_products_request(text):
             return self._shortage_products(entry, state, recipe_sid, db)
@@ -549,18 +551,19 @@ class RecipeChat:
         amb = parsing.ambiguous_materials(text, materials) if not named else None
         if amb and (parsing.stock_amounts(text) or parsing.judgement(text) or parsing.is_product_request(text)):
             return self._which_material(entry, text, amb, state)
-        if named and parsing.is_product_request(text) and not parsing.is_question(text):
+        if named and (parsing.is_product_request(text) or _RECOMMEND.search(text)) and not parsing.is_question(qtext):
+            # 2026-12-14 GPT 검토: 레시피 재료를 '추천해 줘'(준비 재료 카드의 [상품 보기]도 같은 말)는 상품 찾기다
             return self._products_for(named, state, entry)
         if parsing.is_pack_ratio(text):
             return self._pack_ratio(text, named, state)
         # 2026-10-30: cups / spoons are recorded as said too (no re-entry in g·mL; only the comparison waits)
         found = parsing.stock_amounts(text)
-        if found and (named or parsing.is_correction(text)) and not parsing.is_question(text):
+        if found and (named or parsing.is_correction(text)) and not parsing.is_question(qtext):
             return self._stock(entry, text, named, found, state, recipe_sid, db)
         judgement = parsing.judgement(text)
-        if named and judgement and not parsing.is_question(text):
+        if named and judgement and not parsing.is_question(qtext):
             return self._judgement(entry, named[0], judgement, state, recipe_sid, db)
-        if parsing.is_cooking_question(text, named):
+        if parsing.is_cooking_question(qtext, named):
             return self._question(entry, text, state)
         finding = self.resolver.find(text)
         if finding.kind == "card":
@@ -2326,6 +2329,13 @@ class RecipeChat:
             return _storage_failed(state)
         items = shortage_review.candidates(review)
         state["mode"] = "recipe"
+        if not items and (said_none := (state.get("dish_ctx") or {}).get("none")):
+            # 2026-12-14 GPT 검토(삶은 문어): 준비 재료 카드에서 '없음'으로 받은 재료가 레시피 기록에 아직 없으면 그 기록을 쓴다 —
+            #   화면에 '없음'이 있는데 '없다고 알려 주신 재료가 없어요'라고 답하지 않는다
+            named = [m for m in entry.materials()
+                     if any(parsing.mentioned_materials(n, [m]) or n == m["name"] for n in said_none)]
+            if named:
+                return self._products_for(named, state, entry)
         if not items:
             return RecipeTurn([
                 B.text("아직 부족하거나 없다고 알려 주신 재료가 없어요. 예: **생크림 부족해요** 라고 알려 주시거나, **생크림 상품 보여줘** 처럼 재료를 직접 말씀해 주세요."),
@@ -2345,7 +2355,11 @@ class RecipeChat:
         if confirmed:
             names = [c["name"] for c in confirmed][:MAX_SHORTAGE_SEARCHES]
             detail = ", ".join(f"{c['name']}({c['judgement']})" for c in confirmed)
-            blocks.append(B.text("부족·미보유로 알려 주신 재료의 상품이에요: " + detail))
+            # 2026-12-14 GPT 검토: 무엇을 기준으로 찾는지 · 확인 전 재료는 검색에서 뺐다는 것을 함께
+            unknown = len([r for r in review if not r["record"].get("revision") and "선택" not in r["material"]["name"]
+                           and not re.match(r"^(?:물|찬물|생수)(?:\(|$)", r["material"]["name"])])
+            blocks.append(B.text("부족·미보유로 알려 주신 재료의 상품이에요: " + detail
+                                 + (f". 집에 있는지 아직 모르는 재료 {unknown}개는 이번 검색에서 뺐어요." if unknown else "")))
         if recheck:
             parts = []
             for c, judged in recheck:
@@ -2457,6 +2471,7 @@ def _bare_have(text: str, name: str) -> bool:
     return False
 
 
+_RECOMMEND = re.compile(r"추천\s*(?:해|좀|부탁)")
 _NOT_DISH = re.compile(r"(?:거나|하고|하며|싶[다어지]?|않[아고]?|말고|[었았였]어?|겠|는데|니까|해서|해)$")
 
 

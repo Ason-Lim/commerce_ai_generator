@@ -12,7 +12,7 @@ import os
 import pytest
 
 from app.services.kitchen import extract, memory
-from tests.services.chat.test_kitchen_gate_2026_12_11 import recipe_svc  # noqa: F401
+from tests.services.chat.test_kitchen_gate_2026_12_11 import flat, recipe_svc  # noqa: F401
 
 # (이름, [(손님 말, 기대 — 읽기 칸의 부분 일치)])
 SCENARIOS = [
@@ -61,6 +61,78 @@ SCENARIOS = [
         ("된장찌개 짜지 않은 된장 추천해 줘", {"requests": ["search"]}),
     ]),
 ]
+
+# 2026-12-14 GPT 설계 '구현 완료 기준': PDF 문장 그대로 + 표현·요리를 바꾼 말 — 읽기만 본다 (요리 기억은 ctx 로 줌)
+VARIANTS = [
+    # (검증 유형, 지금 요리, 손님 말, 기대)
+    ("복합 요청", None, "이번 주말 손님 오는데 해물파전 만들 거야. 레시피랑 장 볼 거 정리해 줘",
+     {"dish": "해물파전", "stage": "plan", "when": "이번 주말", "requests": ["recipe", "buy_list"]}),
+    ("복합 요청", None, "내일 저녁 김치찌개 끓이려는데 필요한 재료랑 레시피 알려줄래?",
+     {"dish": "김치찌개", "stage": "plan", "when": "내일 저녁", "requests": ["recipe", "buy_list"]}),
+    ("부정 범위", "해물파전", "가루는 안 바꾸고 다른 재료도 추가하기 싫어", {"cond": {"keep_flour": True, "no_add": True}}),
+    ("부정 범위", "해물파전", "재료 추가는 하지 말아줘", {"cond": {"no_add": True}}),
+    ("상태 갱신", "해물파전", "벌써 다 부쳤어", {"stage": "done"}),
+    ("상태 갱신", "해물파전", "아직 팬에 있어", {"stage": "cooking"}),
+    ("정정", "해물파전", "아니, 사실은 처음엔 조용했어", {"correction": True, "answers": {"sizzle": "quiet"}}),
+    ("요리 전환", "해물파전", "파전 말고 된장찌개 얘기할게. 너무 짜", {"dish": "된장찌개", "switch": True, "symptoms": ["salty"]}),
+    ("실패한 조치", "해물파전", "다시 구웠는데 겉만 딱딱해졌어", {"tried": [{"action": "recook", "result": "hard_outside"}]}),
+    ("실패한 조치", "해물파전", "다시 부쳤는데 더 눅눅해졌어", {"tried": [{"action": "recook", "result": "worse"}]}),
+    ("실패한 조치", "해물파전", "뚜껑 덮었는데 그대로야", {"tried": [{"action": "lid", "result": "no_change"}]}),
+    ("모름·거절", "해물파전", "무게는 몰라. 저울도 없어.", {"unknown": ["weight"]}),
+    ("모름·거절", "해물파전", "그건 패스할게", {"declined": True}),
+    ("적용 범위", "해물파전", "해물파전에는 대파 빼 줘", {"inventory": [["exclude", ["대파"], None]]}),
+    ("적용 범위", "해물파전", "나는 원래 고수 안 먹어", {"avoid_always": ["고수"]}),
+]
+_NO_SEARCH = ["지금 반죽 어떻게 해", "이미 끓였어", "지금 먹을 국을 어떻게 하면 좋을까?", "부족한 재료만 보여줘",
+              "주말에 여유 있게 문어무국 해 먹으려는데 레시피랑 살 재료 알려줘"]
+
+
+@pytest.mark.parametrize("kind,dish,text,want", VARIANTS, ids=[f"{v[0]}:{v[2][:12]}" for v in VARIANTS])
+def test_variant_readings(kind, dish, text, want):
+    got = extract.read(text, {"kitchen": {"active": dish}} if dish else {})
+    assert _sub(want, got), f"{kind} · {text}\n읽은 것: {json.dumps(got, ensure_ascii=False)}"
+
+
+@pytest.mark.parametrize("text", _NO_SEARCH)
+def test_search_block_words(text):
+    """'지금·반죽·이미 끓였어'·재료 정리 부탁은 상품 검색 부탁으로 읽지 않는다."""
+    assert "search" not in (extract.read(text, {"kitchen": {"active": "마른오징어무국"}}).get("requests") or [])
+
+
+def test_question_rules():
+    """GPT 설계 ③ — 이미 아는 칸 · 모른다고 한 칸 · 거절한 칸은 묻지 않는다."""
+    mem, _ = memory.apply(None, {"dish": "해물파전", "stage": "done", "unknown": ["weight"]})
+    assert not memory.may_ask(mem, "stage") and not memory.may_ask(mem, "weight") and memory.may_ask(mem, "servings")
+    mem = memory.mark_asked(mem, "answer:sizzle")
+    mem, ch = memory.apply(mem, {"dish": "해물파전", "declined": True})
+    assert not memory.may_ask(mem, "answer:sizzle") and {"slot": "declined:answer:sizzle", "before": None,
+                                                         "after": "answer:sizzle", "kind": "new"} in ch
+
+
+def test_failed_try_then_new_result_is_fix():
+    mem, _ = memory.apply(None, {"dish": "해물파전", "tried": [{"action": "recook"}]})
+    mem, ch = memory.apply(mem, {"dish": "해물파전", "tried": [{"action": "recook", "result": "hard_outside"}]})
+    assert {"slot": "tried:recook", "before": "tried", "after": "hard_outside", "kind": "fix"} in ch
+    assert mem["sessions"]["해물파전"]["tried"] == [{"action": "recook", "result": "hard_outside"}]
+
+
+def test_always_avoid_survives_dish_switch():
+    mem, _ = memory.apply(None, {"dish": "해물파전", "avoid_always": ["고수"]})
+    mem, _ = memory.apply(mem, {"dish": "된장찌개", "switch": True})
+    assert mem["person"]["avoid"] == ["고수"] and "avoid" not in mem["sessions"]["된장찌개"]
+
+
+def test_declined_pending_question_recorded(recipe_svc):  # noqa: F811
+    svc, _ = recipe_svc
+    sid = svc.handle(None, message="해물파전을 했는데 처음부터 눅눅해.")["session_id"]
+    pq = svc._load(sid)[0].get("pending") or {}
+    sid2 = svc.handle(None, message="해물파전을 했는데 처음부터 눅눅해.")["session_id"]
+    svc.handle(sid, message="그건 패스할게")
+    sess = svc._load(sid)[0]["kitchen"]["sessions"]["해물파전"]
+    assert pq.get("kind") == "cook_q" and f"answer:{pq['id']}" in sess.get("declined", [])
+    r = svc.handle(sid2, message="그건 패스할게")
+    assert "잘 모르겠어요" not in flat(r["blocks"])                 # 거절한 질문을 다시 묻지 않는다
+
 
 # 같은 말이 두 번 오면 기억은 'same' — 앞 답을 다시 쓰지 않는 재료
 _SAME = [("해물파전 다 구웠는데 처음부터 눅눅해", "이미 다 구웠어.")]

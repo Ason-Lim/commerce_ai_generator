@@ -263,6 +263,17 @@ COOKING_WORDS_RE = re.compile(
     r"쪄|찌[나는면요]|굽|구워|구우|재워|재우|재울|조려|졸여|졸이|데쳐|데치|부쳐|부치|튀겨|튀기|언제\s*넣|넣어요|넣나요|얼마나\s*익")
 
 
+def without_materials(message: str, materials: list[dict]) -> str:
+    """재료 이름을 지운 문장 — '삶은 문어 없어요'의 '삶'·'볶은 깨'의 '볶'을 조리 질문 낱말로 읽지 않게 (2026-12-14 사용자 PDF)."""
+    text = message or ""
+    for m in sorted(materials or [], key=lambda x: len(x.get("name") or ""), reverse=True):
+        name = m.get("name") or ""
+        for n in {name, re.sub(r"\s*\(.*?\)", "", name).strip()}:
+            if len(n) >= 2:
+                text = text.replace(n, "재료")
+    return text
+
+
 def is_question(message: str) -> bool:
     return bool(QUESTION_RE.search(message or ""))
 

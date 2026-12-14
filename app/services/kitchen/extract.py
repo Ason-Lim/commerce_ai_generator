@@ -10,7 +10,7 @@ import re
 from typing import Any
 
 _STAGE_NEXT = re.compile(r"다음에\s*(?:는|엔)?\s*(?:잘|더|제대로)|다음번|담에")
-_QUESTION = re.compile(r"\?|(?:나요|까요?|ㄹ까|야\??|죠|어때|돼\??|되나|인가)$")
+_QUESTION = re.compile(r"\?|(?:나요|까요?|ㄹ까|죠|어때|되나|인가|할까|해야\s*(?:돼|해))$")
 _RECIPE_REQ = re.compile(r"레시피|만드는\s*(?:법|방법)")
 # 상품 찾기 부탁 — '부족한 재료만 보여줘'·'살 재료 알려줘'는 재료 정리 부탁이지 상품 검색이 아니다 (2026-12-14 시험 표)
 _SEARCH_REQ = re.compile(
@@ -30,6 +30,44 @@ _PACE = [
     ("여유 있게", re.compile(r"여유\s*(?:있게|롭게)|천천히|시간\s*(?:들여|여유)")),
     ("간단하게", re.compile(r"간단(?:히|하게)|빨리|후다닥|바쁘|금방")),
 ]
+# 2026-12-14 GPT 설계 ①: 해 본 조치와 그 결과 — 실패한 방법을 다시 권하지 않도록 (예: '다시 구웠는데 겉만 딱딱해졌어')
+_TRY_ACTS = [
+    ("recook", re.compile(r"다시\s*(?:구웠|부쳤|데웠|볶았)|한\s*번\s*더\s*(?:구웠|부쳤)|더\s*(?:구웠|부쳤|익혔)")),
+    ("heat_up", re.compile(r"불\S*\s*(?:을|를)?\s*(?:세게|키웠|올렸|강하게)")),
+    ("heat_down", re.compile(r"불\S*\s*(?:을|를)?\s*(?:줄였|약하게|낮췄)")),
+    ("lid", re.compile(r"뚜껑\S*\s*(?:을|를)?\s*(?:덮었|닫았)")),
+    ("oil_more", re.compile(r"기름\S*\s*(?:을|를)?\s*(?:더|추가로)\s*(?:둘렀|넣었|부었)")),
+    ("microwave", re.compile(r"전자\s*레인지\S*\s*(?:에|로)?\s*(?:돌렸|데웠)")),
+    ("air_fryer", re.compile(r"에어\s*프라이어\S*\s*(?:에|로)?\s*(?:돌렸|데웠|구웠)")),
+    ("water_more", re.compile(r"물\S*\s*(?:을|를)?\s*(?:더|추가로)\s*(?:넣었|부었)")),
+    ("salt_more", re.compile(r"(?:소금|간장|액젓)\S*\s*(?:을|를)?\s*(?:더|추가로|조금)\s*(?:넣었|쳤)")),
+    ("boil_more", re.compile(r"(?:더|오래)\s*끓였|졸였")),
+]
+_TRY_RESULT = [
+    ("worse", re.compile(r"더\s*(?:눅눅|축축|짜|싱거|질겨|딱딱|타)|오히려|망했|최악")),
+    ("hard_outside", re.compile(r"겉(?:만|은)?\s*(?:딱딱|질겨|탔|까매)")),
+    ("burnt", re.compile(r"탔|타\s*버|까맣게|눌었")),
+    ("no_change", re.compile(r"그대로|여전히|똑같|소용\s*없|안\s*(?:돼|되|바뀌|나아)|효과\s*없|별로")),
+    ("better", re.compile(r"나아졌|좋아졌|괜찮아졌|됐어|해결")),
+]
+_RESULT_CUE = re.compile(r"는데|지만|더니|어도|아도|도\s")
+# 모르는 정보·답하지 않겠다는 정보 — 다시 묻지 않는다 (GPT 설계 ③ '모른다고 하거나 거절한 항목')
+_UNKNOWN = [
+    (
+        "weight",
+        re.compile(
+            r"(?:무게|몇\s*(?:g|그램|킬로))\S*\s*(?:는|은|도)?\s*(?:몰라|모르|잘\s*모)|저울\S*\s*(?:이|도|은)?\s*없"
+        ),
+    ),
+    ("amount", re.compile(r"(?:양|얼마나\s*(?:남|있))\S*\s*(?:는|은|도|지는)?\s*(?:몰라|모르|잘\s*모)")),
+    ("servings", re.compile(r"(?:몇\s*인분|인분)\S*\s*(?:는|은)?\s*(?:아직\s*)?(?:몰라|모르|미정|안\s*정)")),
+    ("stage", re.compile(r"(?:구웠는지|익었는지|다\s*된\s*건지)\S*\s*(?:잘\s*)?(?:몰라|모르)")),
+]
+_DECLINE = re.compile(r"(?:말하기|알려\s*주기|답하기)\s*(?:싫|어려|곤란)|그건\s*(?:됐고|넘어가|패스)|패스")
+# 이 요리에만 / 늘 — '해물파전에는 대파 빼 줘'(요리 조건) vs '나는 원래 고수 안 먹어'(손님의 늘 피하는 재료)
+_ALWAYS_AVOID = re.compile(
+    r"(?:원래|평소에?|항상|늘|절대)\s*([가-힣]{1,6})\S*\s*(?:은|는|을|를)?\s*(?:안\s*먹|못\s*먹|싫어|피해)"
+)
 _SERVINGS = re.compile(r"(\d{1,2})\s*(?:인\s*분|인|명|사람)")
 _SERVINGS_WORD = {"혼자": 1, "둘이": 2, "셋이": 3, "넷이": 4}
 
@@ -71,8 +109,8 @@ def _stage(t: str, dish: str | None) -> str | None:
 
 
 def read(text: str | None, state: dict | None = None) -> dict[str, Any]:
-    """Reading = {text, dish, switch, stage, symptoms[], cond{}, history, inventory[], correction, questions[],
-    requests[], prohibits[]} — 빈 칸은 뺀다(읽은 것만 남겨 시험 표를 읽기 쉽게)."""
+    """Reading = {text, dish, switch, stage, symptoms[], answers{}, cond{}, tried[], history, inventory[], correction,
+    when, pace, servings, unknown[], declined, avoid_always[], questions[], requests[], prohibits[]} — 빈 칸은 뺀다(읽은 것만 남겨 시험 표를 읽기 쉽게)."""
     from app.services.chat import cooking_tip, dish_ctx, kitchen_gate, soup_tip
 
     t = " ".join((text or "").split())
@@ -108,8 +146,25 @@ def read(text: str | None, state: dict | None = None) -> dict[str, Any]:
         r["questions"] = [[k, n] for k, n in pt["questions"]]
         if pt["dont"]:
             r["prohibits"] = ["search"]
-    elif dish_ctx._DONT.search(t):
-        r["prohibits"] = ["search"]
+    else:
+        # 준비 기억이 아직 없어도 재료 말은 읽는다 ('해물파전에는 대파 빼 줘' — 그 요리에만 적용되는 조건)
+        def _clean(names):
+            out = [re.sub(r"(?:에는|에선|은|는|이|가|을|를|도)$", "", n) for n in names]
+            return [n for n in out if n and not (dish and (n in dish or dish in n))]
+
+        inv = [
+            [k, names, None]
+            for k, f in (
+                ("exclude", dish_ctx.exclude_items),
+                ("unhave", dish_ctx.unhave_items),
+                ("have", dish_ctx.have_items),
+            )
+            if (names := _clean(f(t) or []))
+        ]
+        if inv:
+            r["inventory"] = inv[:1]
+        if dish_ctx._DONT.search(t):
+            r["prohibits"] = ["search"]
     if cooking_tip.is_fix(t):
         r["correction"] = True
     if w := _WHEN.search(t):
@@ -118,6 +173,14 @@ def read(text: str | None, state: dict | None = None) -> dict[str, Any]:
         r["pace"] = pace
     if n := servings(t):
         r["servings"] = n
+    if tried := _tried(t, dish):
+        r["tried"] = (r.get("tried") or []) + tried
+    if unknown := [k for k, rx in _UNKNOWN if rx.search(t)]:
+        r["unknown"] = unknown
+    if _DECLINE.search(t):
+        r["declined"] = True
+    if m := _ALWAYS_AVOID.search(t):
+        r["avoid_always"] = [m.group(1)]
     req = []
     if kitchen_gate._SUMMARY.search(t) and len(t) <= 30:
         req.append("summary")
@@ -158,3 +221,21 @@ def plan_request(reading: dict) -> bool:
         and (reading.get("stage") == "plan" or "buy_list" in req)
         and "search" not in req
     )
+
+
+def _tried(t: str, dish: str | None) -> list[dict]:
+    """해 본 조치와 결과 — [{action, result}] (결과를 말하지 않았으면 result 없음). 국의 '소금 넣었어' 같은 꼴은
+    soup_tip 규칙이 먼저 읽으므로 여기서는 결과가 붙은 말·전·볶음의 조치만 더한다."""
+    from app.services.chat import soup_tip
+
+    acts = [k for k, rx in _TRY_ACTS if rx.search(t)]
+    if not acts:
+        return []
+    tail = t[_RESULT_CUE.search(t).end() :] if _RESULT_CUE.search(t) else ""
+    result = next((k for k, rx in _TRY_RESULT if rx.search(tail)), None) if tail else None
+    if dish and soup_tip.soup_dish(dish) and not result:
+        return []  # 결과 없는 국 조치는 soup_tip 의 tried(salt·water·boil_more)로 충분
+    out = []
+    for a in acts:
+        out.append({"action": a, "result": result} if result else {"action": a})
+    return out

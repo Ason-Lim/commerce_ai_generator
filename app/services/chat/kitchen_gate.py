@@ -21,7 +21,7 @@ _SUMMARY = re.compile(
     r"(?:정리|요약|알려|보여)|정리\s*(?:좀\s*)?해\s*줘$|어디까지\s*했"
 )
 _SHORTAGE = re.compile(
-    r"(?:부족한|없는|모자란|살|사야\s*(?:할|하는)|구매할)\s*재료\s*(?:만|들)?\s*(?:좀\s*)?(?:보여|알려|정리|모아|찾아)"
+    r"(?:부족한|없는|모자란|살|사야\s*(?:할|하는)|구매할)\s*재료\s*(?:만|들)?\s*(?:좀\s*)?(?:다시\s*)?(?:보여|알려|정리|모아|찾아)"
 )
 _RECIPE_EDIT = re.compile(r"인분|분량|배로|줄여|늘려|레시피|만드는\s*(?:법|방법)|순서|단계")
 
@@ -58,7 +58,7 @@ def judge(text: str | None, state: dict) -> tuple | None:
     t = (text or "").strip()
     if not t:
         return None
-    if _SUMMARY.search(t) and len(t) <= 30:
+    if _SUMMARY.search(t) and len(t) <= 30 and not _SHORTAGE.search(t):     # '부족한 재료만 다시 정리해 줘'는 살 재료 정리
         return ("summary", None)
     if cooking_tip.source_question(t):
         return ("source", None)

@@ -179,14 +179,34 @@ def _kitchen_trace(state: dict, text: str) -> dict:
         from app.services.kitchen import extract, memory
 
         reading = extract.read(text, state)
-        if not reading.get("dish"):
+        if not reading.get("dish") and not reading.get("avoid_always"):
             return state
-        mem, changes = memory.apply(state.get("kitchen"), reading)
+        mem = state.get("kitchen")
+        pq = state.get("pending") or {}
+        if pq.get("kind") == "cook_q" and pq.get("id"):      # 지금 기다리는 질문 — '그건 패스'면 그 칸을 거절로 적는다
+            mem = memory.mark_asked(mem, f"answer:{pq['id']}", pq.get("dish"))
+        elif pq.get("type") == "plan_servings":
+            mem = memory.mark_asked(mem, "servings", pq.get("dish"))
+        mem, changes = memory.apply(mem, reading)
         turn_metrics.note("kitchen_changes", len([c for c in changes if c["kind"] != "same"]))
         return dict(state, kitchen=mem, kitchen_last={"reading": reading, "changes": changes})
     except Exception:  # noqa: BLE001 — 기록용 계산이라 지금 경로를 막지 않는다
         log.warning("kitchen trace failed", exc_info=True)
         return state
+
+
+def _sum_need(needs: list[str]) -> str:
+    """같은 재료의 용도별 필요량 합 — 같은 단위로 바꿀 수 있을 때만 ('30g'+'20g' → '50g'), 아니면 '30g + 1큰술'."""
+    from app.services.chat import dish_ctx
+
+    needs = [x for x in needs if x]
+    if len(needs) <= 1:
+        return needs[0] if needs else ""
+    qs = [dish_ctx._qty(x) for x in needs]
+    if all(qs) and len({q[1] for q in qs}) == 1:
+        total = sum(q[0] for q in qs)
+        return f"{total:g}{'g' if qs[0][1] == 'mass' else 'mL'}"
+    return " + ".join(needs)
 
 
 def close_context(state: dict) -> dict:
@@ -1866,11 +1886,16 @@ class ChatService:
         def word(n):
             return re.sub(r"\s*\(.*?\)", "", n).strip()
 
-        buy = [n for n, st in rows if st in ("none", "short")]
-        said_short = {n for n, st in rows if st == "short"}
-        have_amt = [n for n, st in rows if st == "have" and amt_of(n)]
+        # 2026-12-14 GPT 검토(삶은 문어 400g): 남은 양으로 계산한 충분·부족은 '충분하다고 하셨어요'라고 하지 않는다 — 계산으로 보인다
+        said_enough = dish_ctx.said(dctx, "enough")
+        computed = [n for n, st in rows if st in ("enough", "short") and amt_of(n) and need_of(n)
+                    and not any(dish_ctx.same(n, x) for x in said_enough)
+                    and dish_ctx.compare_amount(amt_of(n), need_of(n)) != "unknown"]
+        buy = [n for n, st in rows if st in ("none", "short") and n not in computed]
+        said_short = {n for n, st in rows if st == "short" and n not in computed}
+        have_amt = [n for n, st in rows if (st == "have" and amt_of(n)) or n in computed]
         have = [n for n, st in rows if st == "have" and not amt_of(n)]
-        told_enough = [n for n, st in rows if st == "enough"]
+        told_enough = [n for n, st in rows if st == "enough" and n not in computed]
         opened = [n for n, st in rows if st == "open" and "선택" not in n]
         out = [n for n, st in rows if st == "exclude"]
         if not rows:
@@ -1880,7 +1905,7 @@ class ChatService:
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "shortage", blocks)
         # 2026-12-11 GPT 검토: 살 재료와 '양 확인'을 섞지 않는다. 단위가 달라(1마리 ↔ 50g) 비교할 수 없으면 충분하다고 하지 않는다
-        lines = [f"**{dctx['dish']}** — 지금 기록으로 정리했어요 (상품은 찾지 않았어요)."]
+        lines = [f"**{dctx['dish']}** — 지금 기록으로 정리했어요."]
         short_amt, check_amt, enough = [], [], []
         for n in have_amt:
             res = dish_ctx.compare_amount(amt_of(n), need_of(n))
@@ -1891,8 +1916,13 @@ class ChatService:
             else:
                 check_amt.append(f"{word(n)} — 있음 {amt_of(n)}" + (f" · 필요 {need_of(n)}. 단위가 달라 충분한지는 아직 판단할 수 없어요"
                                                                    if need_of(n) else ""))
-        buy_txt = [f"{word(n)} {need_of(n)}".strip() + (" — 부족하다고 하셨어요" + (f"(있음 {amt_of(n)})" if amt_of(n) else "")
-                                                         if n in said_short else " — 집에 없다고 하셨어요") for n in buy] + short_amt
+        # 2026-12-14 GPT 검토: 장보기는 같은 재료를 합쳐 본다 — '대파(국물용) 30g · 대파(고명용) 20g' → 대파 50g
+        merged_buy: dict[str, list[str]] = {}
+        for n in buy:
+            merged_buy.setdefault(word(n), []).append(n)
+        buy_txt = [f"{w} {_sum_need([need_of(n) for n in ns])}".strip()
+                   + (" — 부족하다고 하셨어요" + (f"(있음 {amt_of(ns[0])})" if amt_of(ns[0]) else "")
+                      if ns[0] in said_short else " — 집에 없다고 하셨어요") for w, ns in merged_buy.items()] + short_amt
         enough += [f"{word(n)} (충분하다고 하셨어요)" for n in told_enough]
         lines.append("- **구매 필요**: " + (" · ".join(buy_txt) if buy_txt else "아직 없어요"))
         if check_amt or have:
@@ -1902,8 +1932,9 @@ class ChatService:
         if out:
             lines.append("- 제외: " + "·".join(word(n) for n in out) + " — 살 재료에서도 뺐어요")
         if opened:
-            lines.append(f"- 확인 전 {len(opened)}개: " + "·".join(word(n) for n in opened) + " — 부족으로 보지 않았어요")
-        chips = [f"{word(n)} 추천해 줘" for n in buy][:3] + ["지금 조건 정리해 줘"]
+            ow = list(dict.fromkeys(word(n) for n in opened))          # 대파(국물용)·대파(고명용) → 대파 한 번
+            lines.append(f"- 확인 전 {len(ow)}개: " + "·".join(ow) + " — 부족으로 보지 않았어요")
+        chips = [f"{w} 추천해 줘" for w in merged_buy][:3] + ["지금 조건 정리해 줘"]
         blocks = [B.text("\n".join(lines)), B.chips(chips)]
         state = _log_turn(dict(state, pending=None), text, "shortage")
         self._try_commit(sid, state, revision, persist)
