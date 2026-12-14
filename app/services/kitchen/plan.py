@@ -2,7 +2,7 @@
 
 2026-12-14 2단계 시작 (GPT 검토: '이해했는데 엉뚱한 기능을 실행하는 문제'를 따로 찾을 수 있게 답 계획을 명시):
 Plan = {purpose, dish, targets, need, action, ask, avoid_tries, forbid[], why}
-- purpose: summary · shortage_list · product_search · recipe · prep_plan · prep_start · state_update · consult · none
+- purpose: summary · ingredient_question · shortage_list · product_search · recipe · prep_plan · prep_start · state_update · consult · none
 - ask: 물을 칸 하나 또는 None — 이미 앎·모름·거절이면 묻지 않는다(memory.may_ask), 답에 따라 안내가 달라질 때만
 - forbid: 하면 안 되는 일 — 부탁 없는 상품 검색 · 확인 전 재료를 없음으로 · 조건 위반(가루 바꾸기·재료 추가) · 실패한 조치 다시 권하기
 지금은 지금 경로와 **같이 계산해 기록**만 한다 (state.kitchen_last.plan). 시험 표에서 지금 경로와 어긋나는 곳이 다음에 옮길 곳.
@@ -43,6 +43,9 @@ def make(reading: dict, mem: dict | None) -> dict[str, Any]:
         p["forbid"] += ["product_search", "treat_unknown_as_none"]
     elif "recipe" in req:
         p["purpose"] = "recipe"
+    elif any(q[0] == "optional" for q in reading.get("questions") or []):
+        p["purpose"] = "ingredient_question"  # '달걀은 선택 재료야?' — 지금 요리 재료에 대한 질문 (검색 아님)
+        p["forbid"].append("product_search")
     elif reading.get("inventory") and not (reading.get("symptoms") or reading.get("answers")):
         p["purpose"] = "state_update"
         p["forbid"].append("product_search")
@@ -95,7 +98,7 @@ ROUTE_PURPOSE = {
     "dish_have": {"state_update"},
     "dish_fix": {"state_update"},
     "dish_exclude": {"state_update"},
-    "dish_update": {"state_update"},
+    "dish_update": {"state_update", "ingredient_question"},
     "cooking_tip": {"consult"},
 }
 

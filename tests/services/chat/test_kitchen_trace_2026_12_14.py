@@ -212,8 +212,8 @@ def test_non_food_leaves_no_trace(recipe_svc):  # noqa: F811
     assert "kitchen" not in svc._load(sid)[0]
 
 
-@pytest.mark.xfail(strict=True, reason="1단계 시험 표에서 찾은 빈틈: 새 대화의 짧은 증상 말이 상품 검색으로 간다 — 2단계(계획)에서 고친다")
 def test_gap_short_symptom_fresh(recipe_svc):  # noqa: F811
+    """1단계 시험 표에서 찾은 빈틈(2단계에서 고침): 새 대화의 짧은 증상 말이 상품 검색으로 갔다."""
     svc, _ = recipe_svc
     r = svc.handle(None, message="해물파전이 눅눅")
     assert extract.read("해물파전이 눅눅")["dish"] == "해물파전"

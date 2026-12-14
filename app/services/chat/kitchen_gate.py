@@ -87,6 +87,12 @@ def judge(text: str | None, state: dict) -> tuple | None:
     named = dish_ctx.find(t) or cooking_tip._dish_of(t)
     if named and cooking_tip.pan_dish(named) and (found := cooking_tip.detect(t, {"dish": named})) and found["kind"] != "tip":
         return ("cook", found)
+    if named and cooking_tip.pan_dish(named) and not anchor(state) and cooking_tip.state_only(t) and len(t) <= 20:
+        # 2026-12-14 시험 표 빈틈: 새 대화 '해물파전이 눅눅' → 상품 검색. 언제부터인지 모르는 증상은 그것부터 묻는다
+        from app.services.kitchen import extract
+
+        if "vague_soggy" in (extract.read(t, {}).get("symptoms") or []):
+            return ("state_only", named)
     if _SHORTAGE.search(t):
         return ("shortage", anchor(state))      # 요리를 모르면 그 차례에서 묻는다(검색하지 않음)
     if (sw := _SWITCH.search(t)) and (cur := anchor(state)) and sw["dish"] != cur and not dish_ctx.same(sw["dish"], cur):
@@ -241,6 +247,13 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
     if (h := tip.get("history")):
         oil = {"plenty": " · 기름 넉넉히", "little": " · 기름 조금"}.get(h.get("oil") or "", "")
         lines.append(f"- 조리 이력: {'·'.join(h.get('used') or []) or '—'} 사용{oil} (지금 있는지는 따로)")
+    if tip.get("tried"):
+        # 2026-12-14 2단계: 해 본 조치와 결과 — 다음 안내에서 다시 권하지 않는 근거를 손님도 볼 수 있게
+        from app.services.kitchen import advice
+
+        res = {"hard_outside": "겉만 딱딱해짐", "worse": "더 나빠짐", "burnt": "탐", "no_change": "그대로", "better": "나아짐"}
+        lines.append("- 해 본 조치: " + " · ".join(
+            f"{advice.ACTION.get(t['action'], t['action'])}({res.get(t.get('result'), '결과 모름')})" for t in tip["tried"]))
     cond = tip.get("cond") or {}
     if cond:
         words = {"keep_flour": "지금 가루 그대로", "flour_only": "부침가루만", "low_oil": "기름 적게",

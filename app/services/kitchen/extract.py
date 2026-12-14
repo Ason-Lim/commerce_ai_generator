@@ -17,7 +17,7 @@ _SEARCH_REQ = re.compile(
     r"추천\s*해|(?:상품|제품|파는\s*곳|최저가)\S*\s*(?:찾아|보여|알려)|사\s*(?:려고|고\s*싶)|살\s*(?:래|게)|주문할|구매할\s*(?:래|게)|"
     r"최저가|어디서\s*사"
 )
-_SHORT_SET = re.compile(r"(?:부족한|없는|모자란)\s*재료")      # '살 재료'는 buy_list (계획 말과 함께면 준비 계획)
+_SHORT_SET = re.compile(r"(?:부족한|없는|모자란)\s*재료")  # '살 재료'는 buy_list (계획 말과 함께면 준비 계획)
 _TARGET = re.compile(r"^(.+?)\s*(?:상품\s*|제품\s*)?(?:좀\s*)?(?:추천|보여|찾아|알려|검색)")
 _BUY_LIST = re.compile(r"(?:살|사야\s*(?:할|하는|될)|구매할|준비할|필요한)\s*(?:재료|것|거)|장\s*(?:볼|봐야)|장보기")
 # 2026-12-14 사용자 PDF('주말에 여유 있게 문어무국 해 먹으려는데 레시피랑 살 재료 알려줘'): 앞으로 만들 계획 · 시점 · 여유
@@ -49,7 +49,7 @@ _TRY_RESULT = [
     ("worse", re.compile(r"더\s*(?:눅눅|축축|짜|싱거|질겨|딱딱|타)|오히려|망했|최악")),
     ("hard_outside", re.compile(r"겉(?:만|은)?\s*(?:딱딱|질겨|탔|까매)")),
     ("burnt", re.compile(r"탔|타\s*버|까맣게|눌었")),
-    ("no_change", re.compile(r"그대로|여전히|똑같|소용\s*없|안\s*(?:돼|되|바뀌|나아)|효과\s*없|별로")),
+    ("no_change", re.compile(r"그대로|여전히|똑같|소용\s*없|안\s*(?:돼|됐|되|바뀌|나아)|효과\s*없|별로|마찬가지")),
     ("better", re.compile(r"나아졌|좋아졌|괜찮아졌|됐어|해결")),
 ]
 _RESULT_CUE = re.compile(r"는데|지만|더니|어도|아도|도\s")
@@ -72,6 +72,13 @@ _DECLINE = re.compile(
 _ALWAYS_AVOID = re.compile(
     r"(?:원래|평소에?|항상|늘|절대)\s*([가-힣]{1,6})\S*\s*(?:은|는|을|를)?\s*(?:안\s*먹|못\s*먹|싫어|피해)"
 )
+_VAGUE_PAN = re.compile(r"눅눅|축축|질척|물컹|바삭하지\s*않|안\s*바삭")
+_NOT_SYMPTOM = re.compile(r"안\s*눅눅|눅눅하지\s*않|눅눅해지지\s*않")
+# '그 방법도 해 봤는데 안 됐어' — 앞서 권한 조치를 해 봤다는 말 (지금 단계에서 권한 조치로 푼다)
+_THAT_METHOD = re.compile(
+    r"(?:그|그런|말한|알려\s*준|권한)\s*(?:방법|대로|식으로)\S*\s*(?:도|은|는)?\s*.{0,6}(?:해\s*봤|했)"
+)
+_ADVISED_BY_STAGE = {"done": "recook", "cooking": "cook_more"}
 _SERVINGS = re.compile(r"(\d{1,2})\s*(?:인\s*분|인|명|사람)")
 _SERVINGS_WORD = {"혼자": 1, "둘이": 2, "셋이": 3, "넷이": 4}
 
@@ -94,6 +101,8 @@ def _symptoms(t: str, dish: str | None) -> list[str]:
     out = [code for code, rx, *_ in cooking_tip._SYMPTOMS if rx.search(t)]
     if dish and soup_tip.soup_dish(dish):
         out = [code for code, rx in soup_tip._SYM if rx.search(t)]
+    elif not out and dish and cooking_tip.pan_dish(dish) and _VAGUE_PAN.search(t) and not _NOT_SYMPTOM.search(t):
+        out = ["vague_soggy"]  # '해물파전이 눅눅' — 언제부터인지 모르는 눅눅함 (2026-12-14 시험 표 빈틈)
     return out
 
 
@@ -179,6 +188,16 @@ def read(text: str | None, state: dict | None = None) -> dict[str, Any]:
         r["servings"] = n
     if tried := _tried(t, dish):
         r["tried"] = (r.get("tried") or []) + tried
+    elif _THAT_METHOD.search(t) and dish:
+        sess = ((state.get("kitchen") or {}).get("sessions") or {}).get(dish, {})
+        tip = state.get("cook_tip") or {}
+        stage = sess.get("stage") or tip.get("state")
+        # 앞 답에서 권한 조치가 기록돼 있으면 그것(첫째), 없으면 그 단계에서 권하는 조치 (다 구움 → 다시 굽기)
+        advised = tip.get("advised") if tip.get("dish") == dish else None
+        if act := (advised[0] if advised else _ADVISED_BY_STAGE.get(stage or "")):
+            tail = t[_THAT_METHOD.search(t).end() :]
+            res = next((k for k, rx in _TRY_RESULT if rx.search(tail)), None) or "no_change"
+            r["tried"] = [{"action": act, "result": res, "advised": True}]
     if unknown := [k for k, rx in _UNKNOWN if rx.search(t)]:
         r["unknown"] = unknown
     if _DECLINE.search(t):

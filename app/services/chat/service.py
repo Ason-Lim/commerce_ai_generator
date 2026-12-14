@@ -199,6 +199,11 @@ def _kitchen_trace(state: dict, text: str) -> dict:
         return state
 
 
+def _i_ga(word: str) -> str:
+    c = (word or " ")[-1]
+    return "이" if "가" <= c <= "힣" and (ord(c) - 0xAC00) % 28 else "가"
+
+
 def _sum_need(needs: list[str]) -> str:
     """같은 재료의 용도별 필요량 합 — 같은 단위로 바꿀 수 있을 때만 ('30g'+'20g' → '50g'), 아니면 '30g + 1큰술'."""
     from app.services.chat import dish_ctx
@@ -445,6 +450,14 @@ class ChatService:
             from app.services.chat import cooking_tip
 
             if cooking_tip.pan_dish(tip_now["dish"]):
+                # 2026-12-14 2단계(계획 → 지식 선택): 해 봤는데 안 된 조치('다시 구웠는데 겉만 딱딱해졌어' · '그 방법도 해 봤는데
+                #   안 됐어')는 기다리던 질문의 답이 아니다 — 같은 방법을 다시 권하지 않고 다른 방법과 한계를 말한다
+                kl = state.get("kitchen_last") or {}
+                tried_now = [t for t in ((kl.get("reading") or {}).get("tried") or []) if isinstance(t, dict)
+                             and t.get("result") and (kl.get("reading") or {}).get("dish") == tip_now["dish"]]
+                if tried_now and (kl.get("reading") or {}).get("text") == " ".join(text.split()):
+                    return self._cook_failed_turn(sid, text, tip_now, tried_now, kl.get("plan") or {},
+                                                  state, revision, persist)
                 hit = cooking_tip.free_answer(text, tip_now)
                 if hit and not (pending.get("kind") == "cook_q" and pending.get("id") == hit[0]
                                 and not (tip_now.get("answers") or {}).get(hit[0])):
@@ -1788,8 +1801,16 @@ class ChatService:
         if kind == "cook":
             return self._cooking_tip_turn(sid, text, val, state, revision, persist)
         if kind == "state_only":
-            return self._cook_answer_turn(sid, text, cooking_tip.pending("sogginess_stage", val), "clarify", None,
+            fresh_talk = not state.get("cook_tip")
+            resp = self._cook_answer_turn(sid, text, cooking_tip.pending("sogginess_stage", val), "clarify", None,
                                           state, revision, persist)
+            if fresh_talk and resp.get("blocks") and resp["blocks"][0].get("type") == "text":
+                # 2026-12-14: 새 대화의 첫 말('해물파전이 눅눅')에 '앞서 여쭌 질문의 답으로…'라고 하지 않는다
+                md = resp["blocks"][0]["data"]["md"].replace(
+                    "앞서 여쭌 질문의 답으로 들었는데 어느 쪽인지 잘 모르겠어요.",
+                    f"**{val}**{_i_ga(val)} 눅눅하군요. 언제부터 눅눅했는지에 따라 안내가 달라져요.")
+                resp["blocks"][0] = dict(resp["blocks"][0], data=dict(resp["blocks"][0]["data"], md=md))
+            return resp
         if kitchen_gate.recipe_open(state) and kind in ("have", "unhave", "exclude"):
             # 레시피가 열려 있으면 재고는 레시피 카드가 기준 — 레시피가 알아듣는 말로 넘기고, 같은 내용을 준비 재료에도 적는다
             resp = self._recipe_stock_turn(sid, text, kind, val, dctx, state, revision, persist)
@@ -2233,6 +2254,23 @@ class ChatService:
         state = _log_turn(state, text, "dish_start")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "dish_start", blocks)
+
+    def _cook_failed_turn(self, sid, text, tip, tried, plan, state, revision, persist):
+        """해 본 조치와 결과 (2026-12-14 GPT 검토 5절 '그 방법도 해 봤는데 안 됐어' → 반복 대신 대안·한계).
+        답 순서: 새 정보 받기 → 같은 방법을 다시 권하지 않는 이유 → 지금 할 수 있는 다른 방법(조건·실패한 조치 빼고) → 한계."""
+        from app.services.kitchen import advice
+
+        cond = dict(tip.get("cond") or {})
+        stage = tip.get("state") or (((state.get("kitchen") or {}).get("sessions") or {}).get(tip["dish"]) or {}).get("stage")
+        failed_before = {t["action"] for t in tip.get("tried") or [] if t.get("result") != "better"}
+        md, advised = advice.after_try(
+            tried[-1], stage=stage, avoid=set(plan.get("avoid_tries") or []) | failed_before | {tried[-1]["action"]},
+            no_add="add_ingredient" in (plan.get("forbid") or []) or bool(cond.get("no_add")))
+        tip = dict(tip, tried=[*(tip.get("tried") or []), *tried], advised=advised)
+        blocks = [B.text(md), B.chips(["다음에 잘 만들고 싶어", "지금 조건 정리해 줘"])]
+        state = _log_turn(dict(state, cook_tip=tip, pending=None), text, "cooking_tip")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "cooking_tip", blocks)
 
     def _cook_cond_turn(self, sid, text, tip, cons, state, revision, persist):
         """부정 조건 — 가루 그대로·재료 추가 없음. 지금 목적(완성된 음식 보완 등)은 그대로 이어 간다."""
