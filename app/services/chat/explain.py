@@ -209,6 +209,9 @@ def parse_weight(title: str) -> dict:
     if count and int(count.group(1)) > 1:
         return {"weight": None, "kind": "count_unclear", "formula": None,
                 "found": found + [count.group(0).replace(" ", "")]}
+    # 2026-12-14 GPT 검토: '쌀잉어반죽5kg (3ea)' — 5kg 3개 구성인지(15kg) 5kg 하나인지 확인 전에는 단가를 정하지 않는다
+    if (ea := re.search(r"(\d+)\s*ea\b", text, re.IGNORECASE)) and int(ea.group(1)) > 1:
+        return {"weight": None, "kind": "count_unclear", "formula": None, "found": found + [ea.group(0).replace(" ", "")]}
     return {"weight": values[0], "kind": "single", "formula": None, "found": found}
 
 

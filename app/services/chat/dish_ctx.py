@@ -162,6 +162,48 @@ def _names_in(text: str, ctx: dict) -> list[str]:
     return hits      # 손님이 쓴 말 그대로 ('달걀') — 같은 재료 판단은 same() 이 한다
 
 
+def base_from_record(record: dict | None, servings: int | None) -> dict | None:
+    """2026-12-13 GPT 검토: 준비 시작 때 기준 배합 — 이미 만들어 둔 레시피(AI 제안 등)가 있을 때만, 그 분량을 인분에 맞춰.
+    없으면 None (필요량을 지어내지 않는다)."""
+    from fractions import Fraction
+
+    from app.services.recipe_chat import servings as sv
+
+    if not record or not record.get("ingredients"):
+        return None
+    m = re.search(r"(\d+)\s*인분", str(record.get("servings") or ""))
+    base_n = int(m.group(1)) if m else None
+    n = servings or base_n
+    if not base_n or not n:
+        return None
+    factor = Fraction(n, base_n)
+    need = {}
+    for i in record["ingredients"]:
+        amt = (i.get("amount") or "").strip()
+        if not i.get("name") or not amt:
+            continue
+        need[i["name"]] = amt if factor == 1 else (sv.scale(amt, factor) or amt)
+    label = "AI 제안 레시피" if record.get("source") == "ai" else (record.get("source_name") or "레시피")
+    return {"servings": n, "source": label, "need": need, "scaled": factor != 1}
+
+
+def need_of(ctx: dict, name: str) -> str | None:
+    """기준 배합의 이 재료 필요량 (쪽파 ↔ 실파처럼 같은 재료로 잇는다)."""
+    for k, v in ((ctx.get("base") or {}).get("need") or {}).items():
+        if same(k, name):
+            return v
+    return None
+
+
+def gap_of(ctx: dict, name: str) -> str | None:
+    """'enough' · '50g'(부족량) · 'unknown'(단위가 달라 계산 못 함) · None(기준·양 모름). 같은 단위일 때만 뺀다."""
+    need, amt = need_of(ctx, name), _amount_of(ctx, name)
+    if not need or not amt or not re.search(r"\d", amt):
+        return None
+    res = compare_amount(amt, need)
+    return "enough" if res == "enough" else res[6:] if res.startswith("short:") else "unknown"
+
+
 def apply_changes(ctx: dict, changes: list, turn: int) -> dict:
     """parse_turn 의 상태 변경을 기록한다 (손님이 말한 차례 번호와 함께). 검색·추정 없음."""
     for kind, names, extra in changes:
@@ -534,6 +576,18 @@ def find(text: str | None) -> str | None:
 ROLE_OPTIONAL = {"계란", "달걀"}
 
 
+def _have_label(ctx: dict, name: str) -> str:
+    amt = _amount_of(ctx, name)
+    g = gap_of(ctx, name)
+    if g == "enough":
+        return f"충분 · {amt} 있음"
+    if g and g != "unknown":
+        return f"{g} 부족 · {amt} 있음"
+    if g == "unknown":
+        return f"있음 · {amt} (단위 달라 계산 못 함)"
+    return f"있음 · {amt}"
+
+
 def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: str | None = None,
          focus: list[str] | None = None) -> dict:
     """화면 블록(ingredient_actions) — 짧은 제목·재료별 행동·접힌 현황 (2026-12-10 사용자 '가독성이 낮아요' · GPT 검토).
@@ -568,7 +622,8 @@ def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: s
                 "state": st,
                 # 레시피를 열었으면 레시피 표기('(선택)')가 기준 — 레시피가 달걀 1개를 넣으면 필수 (2026-12-11 GPT 검토)
                 "optional": ("선택" in name) if ctx.get("recipe_items") else name in ROLE_OPTIONAL,
-                "label": (f"있음 · {amt}" if st == "have" and (amt := _amount_of(ctx, name)) else
+                "need": need_of(ctx, name),
+                "label": (_have_label(ctx, name) if st == "have" and _amount_of(ctx, name) else
                           {"open": "확인 전", "have": "있음 · 양 미확인", "exclude": "뺌", "none": "없음 · 구매 미정",
                            "short": "부족", "enough": ("충분 · 고객 확인" if any(same(name, x) for x in said(ctx, "enough"))
                                                      else "있음 · 충분")}[st]),
@@ -601,6 +656,9 @@ def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: s
         "lead": (
             "필요한 재료를 골라 보세요. 집에 있는 재료는 [있어요]로 알려 주시면 돼요." if mode == "full" else None
         ),
+        # 2026-12-13 GPT 검토: 필요량의 근거 — 기준 배합이 있을 때만 '기본 배합 기준 · 2인분'
+        "basis": (f"필요량: {ctx['base']['source']} 기준 · {ctx['base']['servings']}인분 (일반 정보 · 원문 아님)"
+                  if ctx.get("base") else None),
         "changed": changed,
         "rows": out_rows,
         "summary": " · ".join(f"{g['label']} {len(g['items'])}" for g in status if g["label"] != "해물은") or None,

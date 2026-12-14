@@ -90,7 +90,8 @@ def test_chat_flow_answer_not_search(make_service, shopping):
         r = svc.handle(sid, message=msg)
         assert r["stage"] == "cooking_tip" and word in flat(r["blocks"]), msg
     r = svc.handle(sid, message="너무 눅눅해")  # 질문이 끝난 뒤 상태만 말해도 검색하지 않음
-    assert r["stage"] == "cooking_tip" and "어느 쪽" in flat(r["blocks"])
+    # 2026-12-14 GPT 검토: 이미 말한 증상을 다시 말하면 '모르겠다'가 아니라 기록과 잇는다
+    assert r["stage"] == "cooking_tip" and "눅눅한 상황으로 이어서" in flat(r["blocks"])
     assert len(shopping.calls) == n and "부사" not in flat(r["blocks"])
     r = svc.handle(sid, message="됐고 부침가루 다시 보여줘")  # 분명한 새 요청은 전환
     assert r["stage"] != "cooking_tip" and len(shopping.calls) > n

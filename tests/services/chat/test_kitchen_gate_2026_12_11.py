@@ -540,7 +540,7 @@ def test_late_chip_answer_is_read_as_correction(make_service, shopping):
     assert (
         r["stage"] == "cooking_tip"
         and "예열" in s
-        and "바꿔서" in s
+        and ("바꿔서" in s or "답을 바꿨어요" in s)   # 2026-12-14: 다른 질문의 답·정정은 _cook_ref_turn 이 받는다
         and "안녕하세요" not in s
         and len(shopping.calls) == n
     )
@@ -578,7 +578,8 @@ def test_same_button_twice_changes_nothing(make_service, shopping):
     svc.handle(sid, message="처음 부터 눅눅해요.")
     svc.handle(sid, message="한동안 조용했어")
     r = svc.handle(sid, message="한동안 조용했어")
-    assert "이미 그렇게 기록해 두었어요" in flat(r["blocks"])
+    s = flat(r["blocks"])   # 2026-12-14: 같은 답 다시 → 한 번만 반영 (문구는 _cook_ref_turn)
+    assert "이미 그렇게 기록해 두었어요" in s or "같은 답이라 다시 반영하지 않았어요" in s
 
 
 def test_switch_dish_keeps_conditions_apart(make_service, shopping):

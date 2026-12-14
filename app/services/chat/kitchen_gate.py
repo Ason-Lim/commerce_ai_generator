@@ -151,13 +151,19 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
         # 2026-12-13 GPT 검토: 요약은 화면과 같은 최신 기록(plan_view)으로 — 인분 · 충분(손님 확인) · 없음(구매 미정)까지
         if ctx.get("servings") and not recipe_open(state):
             lines[-1] += f" · {ctx['servings']}인분"
+        if ctx.get("base") and not recipe_open(state):
+            lines.append(f"- 필요량 기준: {ctx['base']['source']} {ctx['base']['servings']}인분 (일반 정보)")
         rows = dish_ctx.plan_view(ctx)["rows"]
         st = {"have": [n for n, x in rows if x == "have"], "none": [n for n, x in rows if x == "none"],
               "exclude": [n for n, x in rows if x == "exclude"]}
         short = [n for n, x in rows if x == "short"]
         enough = [n for n, x in rows if x == "enough"]
         if st["have"]:
-            known = [f"{h} {a}" for h in st["have"] if (a := dish_ctx._amount_of(ctx, h))]
+            def _g(h):    # 기준 배합이 있으면 같은 단위일 때만 충분·부족 (2026-12-13)
+                g = dish_ctx.gap_of(ctx, h)
+                return " (충분)" if g == "enough" else f" ({g} 부족)" if g and g != "unknown" else ""
+
+            known = [f"{h} {a}{_g(h)}" for h in st["have"] if (a := dish_ctx._amount_of(ctx, h))]
             rest = [h for h in st["have"] if not dish_ctx._amount_of(ctx, h)]
             if known:
                 lines.append("- 있음: " + "·".join(known))
@@ -212,9 +218,12 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
             lines.append("- 증상: " + " · ".join(sw.get(x, x) for x in tip["answers"]["stages"]))
         if ans:
             lines.append("- 조리 상담: " + " · ".join(f"{said.get(k, k)} {val.get(v, v)}" for k, v in ans.items()))
+    if tip.get("state") == "done":
+        lines.append("- 조리 단계: 이미 다 구움")          # 2026-12-14 사용자 PDF
     cond = tip.get("cond") or {}
     if cond:
-        words = {"keep_flour": "지금 가루 그대로", "flour_only": "부침가루만", "low_oil": "기름 적게"}
+        words = {"keep_flour": "지금 가루 그대로", "flour_only": "부침가루만", "low_oil": "기름 적게",
+                 "method_only": "굽는 방법만(소스 제외)"}
         lines.append("- 조리 조건: " + " · ".join(words[k] for k in cond if k in words))
     note = state.get("cook_note") or {}
     if note.get("dish") and (not ctx or note["dish"] == ctx["dish"]):

@@ -9,7 +9,7 @@ import { cx } from "../lib/format";
  */
 const STATE_STYLE: Record<string, string> = {
   open: "bg-chip text-ink2", have: "bg-emerald-50 text-emerald-800", exclude: "bg-chip text-ink3 line-through",
-  none: "bg-amber-50 text-amber-800",
+  none: "bg-amber-50 text-amber-800", enough: "bg-emerald-50 text-emerald-800", short: "bg-amber-50 text-amber-800",
 };
 
 /** 재료 한 줄 — 기본 행동은 1~2개, 나머지(빼기)는 '⋯' 안에 (2026-12-10 GPT 검토: 버튼이 많다) */
@@ -28,6 +28,8 @@ function Row({ r }: { r: IngredientRow }) {
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1.5 py-2">
       <span className={cx("min-w-[4.5rem] text-[15px] font-semibold", (r.state === "have" || r.state === "exclude") && "text-ink3")}>{r.name}</span>
       <span className={cx("tag", STATE_STYLE[r.state] ?? STATE_STYLE.open)}>{r.label}</span>
+      {/* 2026-12-13 기준 배합이 있을 때만 필요량 (없으면 지어내지 않음) */}
+      {r.need && r.state !== "exclude" && <span className="text-[12.5px] text-ink2">필요 {r.need}</span>}
       <span className="ml-auto flex flex-wrap items-center gap-1.5">
         {main.map(btn)}
         {more.length > 0 && (
@@ -49,6 +51,7 @@ export function IngredientActions({ block }: { block: IngredientActionsBlock }) 
       {d.changed && <p className="mb-2 text-[14px] font-semibold text-ink">{d.changed}</p>}
       <h3 className="text-[15px] font-bold">{d.title}</h3>
       {d.lead && <p className="mt-0.5 text-[13px] text-ink2">{d.lead}</p>}
+      {d.basis && <p className="mt-0.5 text-[12px] text-ink3">{d.basis}</p>}
       {d.rows.length > 0 ? (
         <>
           <ul className="mt-2 divide-y divide-line">

@@ -186,6 +186,41 @@ def late_answer(text: str | None, dish: str, tip: dict) -> tuple[str, str] | Non
     return None
 
 
+_FREE_QIDS = ("sizzle", "center_cause")   # 증상 질문(sogginess_stage)·팬에서의 상태(pan_sound, "눅눅" 낱말)는 상담 흐름이 받는다
+_FIX = re.compile(r"아까\s*(?:잘못|틀리게)|잘못\s*말|정정|다시\s*말하면|사실은|아니\s*,|아니야\s*,?")
+_BUY_REQ = re.compile(r"추천\s*해|찾아\s*(?:줘|봐)|보여\s*(?:줘|주세요)|사\s*(?:려고|고\s*싶|야\s*돼)|살\s*(?:래|게)|주문|구매")
+
+
+def free_answer(text: str | None, tip: dict) -> tuple[str, str] | None:
+    """2026-12-14 사용자 PDF('팬에 반죽을 넣자마자 바로 지글지글했어' → '반죽' 상품 검색): 지금 기다리는 질문이 아니어도
+    이 요리 상담의 다른 질문(팬 반응·가운데 원인)의 답이면 (질문 번호, 값). 구매 부탁이 있으면 None."""
+    t = " ".join((text or "").split())
+    if not t or len(t) > 60 or _BUY_REQ.search(t) or not tip.get("dish"):
+        return None
+    t = t.replace(tip["dish"], " ").strip()        # '해물파전이 눅눅'의 '해물'을 '해물을 많이 넣었어'로 읽지 않게
+    if not t or re.search(r"다시\s*넣|빼\s*(?:줘|줄래|고)|없어|있어|있네|조건|정리|레시피", t):
+        return None                                 # 재료 기록·요약 같은 다른 말 ('새우도 다시 넣을래')
+    for qid in _FREE_QIDS:
+        if qid == "sizzle" and not re.search(r"지글|조용|소리|치익|바로", t):
+            continue
+        if qid == "center_cause" and not re.search(r"많이|묽|되직|질어|넣었", t):
+            continue
+        kind, val = match_answer(t, pending(qid, tip["dish"]))
+        if kind == "answer":
+            return qid, val
+    return None
+
+
+def is_fix(text: str | None) -> bool:
+    return bool(_FIX.search(text or ""))
+
+
+def restates_symptom(text: str | None) -> bool:
+    """'해물파전이 눅눅' — 이미 말한 증상을 다시 말함 (새 답이 아님)."""
+    t = " ".join((text or "").split())
+    return len(t) <= 20 and bool(re.search(r"눅눅|축축|질척|물러", t)) and not re.search(r"처음|접시|가운데|금방|구운\s*뒤", t)
+
+
 def also_from_start(text: str | None) -> bool:
     """'처음부터 눅눅하고 가운데가 축축해' — 가운데 증상과 함께 처음부터 눅눅했다고도 말했나."""
     return bool(next(rx for code, rx, *_ in _SYMPTOMS if code == "soggy_start").search(text or ""))
@@ -265,7 +300,7 @@ def answer(d: dict, cond: dict | None = None) -> tuple[list[dict], dict]:
     cond = dict(cond or {})
     dish = d["dish"]
     k = d["kind"]
-    tail = B.notice("조리 팁만 드렸어요 — 상품을 새로 찾거나 재료를 바꾸지 않았어요.")
+    tail = B.notice("상품은 찾지 않았어요.")   # 2026-12-14 GPT 검토: 안내 문구는 짧게 (실제 도움에 집중)
     if k == "howto":
         topic = d["topic"]
         src = B.notice("같은 방법이 해물파전 조리 자료(새미네부엌 요리법연구소)에도 나와요 · 숫자(온도·시간)는 정하지 않았어요.")
@@ -466,7 +501,7 @@ def answer_pending(pq: dict, kind: str, val: str | None) -> tuple[list[dict], di
     """(블록, 다음 pending). 원인을 단정하지 않고 쉬운 조정 하나 + 다음 판단에 필요한 질문 하나."""
     dish = pq.get("dish") or "전"
     qid = pq.get("id")
-    tail = B.notice("조리 상담만 했어요 — 상품을 새로 찾거나 재료를 바꾸지 않았어요.")
+    tail = B.notice("상품은 찾지 않았어요.")
     if kind == "clarify":
         return ask_blocks(qid, "앞서 여쭌 질문의 답으로 들었는데 어느 쪽인지 잘 모르겠어요."), pq
     if kind == "unsure":
