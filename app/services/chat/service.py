@@ -197,6 +197,14 @@ def _kitchen_trace(state: dict, text: str) -> dict:
         reading = extract.read(text, state)
         if not reading.get("dish") and not reading.get("avoid_always"):
             return state
+        from app.services.kitchen import ai_read
+
+        if ai_read.enabled() and ai_read.should_ask(reading, state):
+            # 4단계 ① AI 읽기 — 규칙이 못 읽은 말만, 서버가 칸·값·근거를 검증한 것만 더한다
+            got = ai_read.read(text)
+            turn_metrics.note("kitchen_ai_read", sorted(k for k in got if k != "by") or "none")
+            if got:
+                reading = dict(reading, **{k: v for k, v in got.items() if k != "by"}, read_by="ai")
         mem = state.get("kitchen")
         pq = state.get("pending") or {}
         if pq.get("kind") == "cook_q" and pq.get("id"):      # 지금 기다리는 질문 — '그건 패스'면 그 칸을 거절로 적는다
@@ -308,7 +316,16 @@ class ChatService:
     # ── public ────────────────────────────────────────────
     def handle(self, session_id: str | None, message: str | None = None,
                answers: dict | None = None, chip: str | None = None, owner: str | None = None,
-               fresh: bool = False, ask_ref: dict | None = None) -> dict:
+               fresh: bool = False, ask_ref: dict | None = None, record_only: bool = False) -> dict:
+        from app.services.recipe_chat.service import RECORD_ONLY
+
+        token = RECORD_ONLY.set(bool(record_only))
+        try:
+            return self._handle_once(session_id, message, answers, chip, owner, fresh, ask_ref)
+        finally:
+            RECORD_ONLY.reset(token)
+
+    def _handle_once(self, session_id, message, answers, chip, owner, fresh, ask_ref) -> dict:
         _QA_MISSING.text = None
         _ASK_REF.ref = _clean_ask_ref(ask_ref)
         # 2026-11-21: 개인정보로 보이는 부분은 저장·외부 AI 전송·실수 신호 기록 전에 가린다 (서비스는 개인정보를 받지 않음)
@@ -465,6 +482,7 @@ class ChatService:
             return routed
         follow = self._consult_follow(sid, text, answers, state, pending, revision, persist)
         if isinstance(follow, dict):
+            turn_metrics.note("plan_miss", "consult_follow")    # 계획이 받지 못해 옛 순서가 받은 말 — 다음에 옮길 곳
             return follow
         state, pending, text = follow
         # 2026-12-10 사용자 PDF('샐러드에 넣어서 먹을때 블루베리와 어울리는 소스는?') · GPT 검토: '무엇에 대해'(블루베리)와
@@ -723,6 +741,7 @@ class ChatService:
         if text and not answers:
             follow = self._prep_follow(sid, text, state, revision, persist)
             if isinstance(follow, dict):
+                turn_metrics.note("plan_miss", "prep_follow")
                 return follow
             state = follow[1]
 
@@ -5182,6 +5201,16 @@ class ChatService:
             blocks, removed = kcheck.filter_blocks(blocks, kplan)
             if removed:
                 turn_metrics.note("kitchen_removed", removed)
+            from app.services.kitchen import ai_polish
+
+            if ai_polish.enabled():
+                # 4단계 ② AI 다듬기 — 첫 안내 문장의 말투만. 숫자·굵게·새 사실을 서버가 대조해 어긋나면 원문
+                for i, b in enumerate(blocks):
+                    if b.get("type") == "text" and isinstance((b.get("data") or {}).get("md"), str):
+                        md, why = ai_polish.polish(b["data"]["md"])
+                        turn_metrics.note("kitchen_polish", "ok" if not why else why)
+                        blocks[i] = dict(b, data=dict(b["data"], md=md))
+                        break
         out = {"session_id": sid, "stage": stage, "blocks": with_affiliate_notice(_cta_thumbs(_number_cards(blocks)))}
         if meta:                    # 2026-11-22 외부 검토 1: 쿠팡 호출 수 (이 차례 · 세션 누적 · 다시 찾기 요청 수)
             out["meta"] = meta

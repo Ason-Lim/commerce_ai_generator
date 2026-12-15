@@ -135,10 +135,12 @@ function EasyStep({ s, last }: { s: RecipeEasyStep; last: boolean }) {
 /** 2026-12-07 GPT 검토: 선택 재료(딸기잼 등)는 구매 버튼 대신 '선택 · 없어도 만들 수 있어요' */
 const OPTIONAL = /\(선택\)|선택\s*재료|(?:^|\s)선택(?:\s|$)|생략\s*가능|없어도|취향껏|기호에\s*따라|옵션/;
 // 2026-12-10 GPT 검토(해물파전): '물(반죽용)'에 구매 버튼이 보였다 — 괄호 속 용도는 떼고 판정
+/** 2026-12-15: 마지막 재료를 정한 뒤 상품을 찾기까지 기다리는 시간 — 마음을 바꿀 틈 */
+const AUTO_SEARCH_MS = 1800;
 const NOT_SHOPPED = /^(?:물|찬물|뜨거운물|따뜻한물|미지근한물|끓는물|얼음물|반죽용물|생수\(반죽용\))$/;
 export function RecipeCard({ block }: { block: RecipeCardBlock }) {
   const d = block.data;
-  const { send, shop, basket, busy } = useChatActions();
+  const { send, record, basket, busy } = useChatActions();
   const [easy, setEasy] = useState<RecipeEasyView | null>(d.easy ?? null);
   const [tips, setTips] = useState<RecipeGeneralTips | null>(d.general_tips ?? null);
   const [hero, setHero] = useState<RecipeHero | null>(d.hero ?? null);
@@ -205,29 +207,31 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
     });
   const statusOf = (i: { id: string | null; name: string; status?: RecipeStockStatus | null }) =>
     marked[keyOf(i)] ?? i.status ?? null;
-  // 2026-11-16: 누르면 기록과 함께 그 재료 상품이 '부족한 재료 장보기' 칸에 바로 담긴다. 다시 누르면 취소(칸에서도 빠짐)
+  // 2026-12-15 사용자 화면 영상: 재료 행 버튼은 기록만 한다 (말풍선·화면 이동·상품 검색 없음, 그 행만 잠깐 '기록 중').
+  // 상품은 모든 재료를 정했을 때 아래 자동 검색이 한 번 찾는다 — '선택 끝' 버튼은 두지 않는다
+  const [saving, setSaving] = useState<Record<string, number>>({});
+  const touched = useRef(false);
+  const save = (i: { id: string | null; name: string }, status: RecipeStockStatus | null, text: string, unbasket = false) => {
+    const key = keyOf(i);
+    touched.current = true;
+    if (status) setMarked((m) => ({ ...m, [key]: status }));
+    setSaving((p) => ({ ...p, [key]: (p[key] ?? 0) + 1 }));
+    void record({ message: text }, unbasket ? i.name : undefined).then((ok) => {
+      setSaving((p) => { const n = { ...p }; n[key] = (n[key] ?? 1) - 1; if (n[key] <= 0) delete n[key]; return n; });
+      if (!ok && status) setMarked((m) => { const n = { ...m }; delete n[key]; return n; });
+    });
+  };
   const markShort = (i: { id: string | null; name: string; quantity_known?: boolean }) => {
     const absent = !i.quantity_known;
-    const text = absent ? `${i.name} 없어요` : `${i.name} 부족해요`;
-    setMarked((m) => ({ ...m, [keyOf(i)]: absent ? "absent" : "short" }));
-    shop({ message: text }, i.name);
+    save(i, absent ? "absent" : "short", absent ? `${i.name} 없어요` : `${i.name} 부족해요`);
   };
   // 2026-12-12 ① 재료 행 (GPT 검토 반영): 모든 재료의 상태를 고칠 수 있다 — 있어요(집에 있음·양 미확인) · 충분해요 ·
   // 부족해요 · 없어요 · 양 입력. '집에 있음'과 '필요량만큼 충분'은 다르게 기록한다 (같은 재료 기록)
-  const markHave = (i: { id: string | null; name: string }) => {
-    setMarked((m) => ({ ...m, [keyOf(i)]: "have" as RecipeStockStatus }));
-    send({ message: `${i.name} 있어요` }, `${i.name} 있어요`);
-  };
+  const markHave = (i: { id: string | null; name: string }) => save(i, "have", `${i.name} 있어요`, true);
   const [editFor, setEditFor] = useState<string | null>(null);
   const openQty = (key: string) => { setQtyFor((k) => (k === key ? null : key)); setQty(""); setEditFor(null); };
-  const markEnough = (i: { id: string | null; name: string }) => {
-    setMarked((m) => ({ ...m, [keyOf(i)]: "enough" as RecipeStockStatus }));
-    send({ message: `${i.name} 충분해요` }, `${i.name} 충분해요`);
-  };
-  const markAbsent = (i: { id: string | null; name: string }) => {
-    setMarked((m) => ({ ...m, [keyOf(i)]: "absent" as RecipeStockStatus }));
-    shop({ message: `${i.name} 없어요` }, i.name);
-  };
+  const markEnough = (i: { id: string | null; name: string }) => save(i, "enough", `${i.name} 충분해요`, true);
+  const markAbsent = (i: { id: string | null; name: string }) => save(i, "absent", `${i.name} 없어요`);
   // 열린 카드 이후의 기록(남은 양·뺌·다시 넣기)을 덮어 쓴다 — 서버가 보낸 최신 값, 이 카드가 가장 최근 카드일 때만 의미 있음
   const [live, setLive] = useState<Record<string, RecipeRowLive>>({});
   useEffect(() => {
@@ -249,14 +253,12 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
   const sendQty = (i: { id: string | null; name: string }) => {
     const v = qty.trim();
     if (!v) return;
-    send({ message: `${i.name} ${v} 있어요` }, `${i.name} ${v} 있어요`);
+    // 남은 양은 서버가 계산해 행(보유·부족)을 고친다 — 화면에선 '있음'으로 먼저 표시
+    save(i, "have", `${i.name} ${v} 있어요`, true);
     setQtyFor(null);
     setQty("");
   };
-  const unmark = (i: { id: string | null; name: string }) => {
-    setMarked((m) => ({ ...m, [keyOf(i)]: "enough" as RecipeStockStatus }));
-    shop({ message: `${i.name} 충분해요` }, i.name, true);
-  };
+  const unmark = (i: { id: string | null; name: string }) => markEnough(i);
 
   // 다른 인분일 때 한 '부족' 답변은 지금 부족으로 세지 않고 '다시 확인'으로 따로 보여 준다 (기록은 서버에 그대로)
   const staleOf = (i: { id: string | null; name: string; status_stale?: boolean }) => !!i.status_stale && !marked[keyOf(i)];
@@ -265,6 +267,29 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
     ...d.extra_ingredients.filter((e) => ["short", "absent"].includes(e.status ?? "")).map((e) => e.name),
   ];
   const recheck = ings.filter((i) => statusOf(i) === "short" && staleOf(i)).map((i) => i.name);
+
+  // 2026-12-15 사용자: '선택 끝'을 자동으로 판단해 상품을 찾는다 — 이 카드에서 재료를 고른 뒤, 장보기 대상 재료(물·선택 재료·뺀 재료 제외)가
+  // 모두 정해지고 기록이 끝나면 잠깐 알려 준 뒤 한 번만 찾는다. 살 재료 목록이 바뀌었을 때만 다시 찾는다
+  const undecided = ings.filter((i) => {
+    if (i.excluded) return false;
+    if (NOT_SHOPPED.test(i.name.replace(/\([^)]*\)/g, "").replace(/\s+/g, ""))) return false;
+    if (OPTIONAL.test(`${i.name} ${i.amount ?? ""} ${i.raw ?? ""}`)) return false;
+    return !i.stock && !(statusOf(i) && !staleOf(i));
+  }).length;
+  const allSet = touched.current && undecided === 0 && Object.keys(saving).length === 0;
+  const wantKey = allSet ? [...shortage].sort().join("|") : null;
+  const [autoDone, setAutoDone] = useState<string | null>(null);   // 마지막으로 찾은 살 재료 목록
+  const [held, setHeld] = useState<string | null>(null);           // '잠깐, 더 고칠게요' — 이 목록으론 찾지 않음
+  const autoWaiting = !!wantKey && wantKey !== autoDone && wantKey !== held && !busy;
+  useEffect(() => {
+    if (!autoWaiting || !wantKey) return;
+    const t = window.setTimeout(() => {
+      setAutoDone(wantKey);
+      send({ message: "부족한 재료 상품 보여줘" }, "");   // 말풍선 없이 — 손님이 쓴 말이 아니다
+    }, AUTO_SEARCH_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoWaiting, wantKey]);
 
   const showEasy = !!easy;
   const hasGauge = d.ingredients.some((i) => i.gauge);
@@ -405,6 +430,7 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className={cx("whitespace-nowrap text-[15px] font-semibold", (on || out) && "text-ink3 line-through")}>{i.name}</span>
                         {pill && <span className={cx("tag", pill.cls)} title={pill.title}>{pill.text}</span>}
+                        {!!saving[key] && <Loader2 size={13} className="animate-spin text-ink3" role="status" aria-label="기록 중" />}
                         {optional && !out && <span className="tag bg-chip text-ink2" title="없어도 만들 수 있어요">선택 재료</span>}
                       </span>
                       <span className="mt-0.5 block text-[13px] leading-snug text-ink2">
@@ -425,7 +451,7 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
                   ) : unanswered && !optional ? (
                     <span className="flex shrink-0 gap-1">
                       <button type="button" disabled={busy} onClick={() => markHave(i)} aria-label={`${i.name} 집에 있어요`} className={BTN}>있어요</button>
-                      <button type="button" disabled={busy} onClick={() => markAbsent(i)} aria-label={`${i.name} 없어요 · 장보기에 담기`} className={BTN}>없어요</button>
+                      <button type="button" disabled={busy} onClick={() => markAbsent(i)} aria-label={`${i.name} 없어요`} className={BTN}>없어요</button>
                       <button type="button" disabled={busy} aria-expanded={qtyFor === key} onClick={() => openQty(key)} className={BTN}>양 입력</button>
                     </span>
                   ) : (
@@ -532,18 +558,31 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
               다시 확인: {recheck.join(", ")} — 다른 인분일 때 '부족'이라고 하셨어요. 지금 인분에서도 사야 하면 '구매해야 돼요'를 눌러 주세요.
             </p>
           )}
+          {autoWaiting && (
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs leading-relaxed text-ink2" role="status">
+              <Loader2 size={12} className="animate-spin" aria-hidden />
+              모든 재료를 확인했어요 — 살 재료 {shortage.length}개 상품을 찾을게요.
+              <button type="button" onClick={() => setHeld(wantKey)} className="underline underline-offset-2 hover:text-ink">잠깐, 더 고칠게요</button>
+            </p>
+          )}
+          {allSet && wantKey === "" && (
+            <p className="mt-1 text-xs leading-relaxed text-accent" role="status">모든 재료를 확인했어요 — 살 재료가 없어요. 집에 있는 재료로 바로 만들 수 있어요.</p>
+          )}
+          {!!wantKey && wantKey === autoDone && (
+            <p className="mt-1 text-xs leading-relaxed text-ink2">살 재료 상품을 아래에 찾아 두었어요. 재료 상태를 바꾸면 다시 찾아요.</p>
+          )}
           {shortage.length > 0 ? (
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {shortage.map((n) => <span key={n} className="tag bg-surface text-ink">{n}</span>)}
               {/* 장보기 칸에 이미 다 담겼으면 따로 찾는 버튼은 숨긴다 (예전 답변으로 부족한 재료만 남았을 때만 보임) */}
-              {shortage.some((n) => !basket.includes(n)) && <button type="button" disabled={busy} onClick={() => send({ message: "부족한 재료 상품 보여줘" }, "부족한 재료 상품 보여줘")}
+              {shortage.some((n) => !basket.includes(n)) && !autoWaiting && wantKey !== autoDone && <button type="button" disabled={busy} onClick={() => send({ message: "부족한 재료 상품 보여줘" }, "부족한 재료 상품 보여줘")}
                 className="ml-auto rounded-full bg-ink px-3.5 py-1.5 text-sm font-semibold text-surface transition hover:opacity-90 disabled:opacity-30">
                 구매할 재료 상품 보기
               </button>}
             </div>
           ) : (
             <p className="mt-1 text-xs leading-relaxed text-ink3">
-              보유 미확인 재료는 부족으로 계산하지 않아요. '없어요'를 누르면 장보기에 담겨요. 상태는 '수정'으로 언제든 바꿀 수 있어요.
+              보유 미확인 재료는 부족으로 계산하지 않아요. 재료를 모두 정하면 살 재료 상품을 한 번에 찾아요. 상태는 '수정'으로 언제든 바꿀 수 있어요.
             </p>
           )}
         </section>

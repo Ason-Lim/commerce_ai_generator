@@ -20,6 +20,7 @@ Rules kept from recipe_session:
 """
 from __future__ import annotations
 
+import contextvars
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -2178,7 +2179,8 @@ class RecipeChat:
             msg.append("이 재료는 원문에 분량이 없어 충분·부족을 정할 수 없어요.")
         # 2026-11-16: '부족해요'·'없어요'를 누른 것 자체가 '이게 필요해요' — 장보기 칸에 그 재료 상품을 바로 담는다
         # (다시 '보여 줘'라고 말하게 하지 않는다). 상품은 필요량 맞음 → 작은 포장 순, 재료마다 3개 + 더 보기.
-        shop = judgement_eff in ("absent", "short")
+        # 2026-12-15 사용자 화면 기록: 재료 행 버튼은 기록만(RECORD_ONLY) — 상품은 모든 재료를 정한 뒤 한 번에 찾는다
+        shop = judgement_eff in ("absent", "short") and not RECORD_ONLY.get()
         if shop:
             msg.append("부족한 재료 장보기 칸에 상품을 담았어요.")
         success = [B.notice(" ".join(msg))]
@@ -2471,6 +2473,7 @@ def _bare_have(text: str, name: str) -> bool:
     return False
 
 
+RECORD_ONLY: contextvars.ContextVar[bool] = contextvars.ContextVar("recipe_record_only", default=False)
 _RECOMMEND = re.compile(r"추천\s*(?:해|좀|부탁)")
 _NOT_DISH = re.compile(r"(?:거나|하고|하며|싶[다어지]?|않[아고]?|말고|[었았였]어?|겠|는데|니까|해서|해)$")
 

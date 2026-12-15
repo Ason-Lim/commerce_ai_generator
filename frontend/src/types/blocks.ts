@@ -503,6 +503,8 @@ export interface ChatRequest {
   message_id?: string;
   /** 2026-12-12: 조리 질문 버튼에서 보낸 답이면 그 질문 표지 */
   ask_ref?: { qid: string; dish: string; round: string | null };
+  /** 2026-12-15: 재료 행 버튼 — 기록만, 상품을 찾지 않는다 */
+  record_only?: boolean;
 }
 
 /** 2026-11-11: 상품명에 중량이 여러 개(옵션 목록)이거나 증정분이 적힌 경우 — 100g당 가격은 계산하지 않는다 */

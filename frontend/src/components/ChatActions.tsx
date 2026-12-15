@@ -6,6 +6,8 @@ export interface ChatActionsValue {
   send: (payload: SendPayload, userText?: string) => void;
   /** 2026-11-16: 말풍선 없이 보내고 답을 '부족한 재료 장보기' 칸에 담는다. cancel 이면 그 재료를 칸에서 뺀다 */
   shop: (payload: SendPayload, ingredient: string, cancel?: boolean) => void;
+  /** 2026-12-15: 재료 상태 기록만 (말풍선·잠금·상품 검색 없음). ingredient 를 주면 장보기 칸에서 그 재료를 뺀다 */
+  record: (payload: SendPayload, ingredient?: string) => Promise<boolean>;
   /** 장보기 칸에 담긴 재료 이름 */
   basket: string[];
   openDetail: (c: Candidate) => void;
@@ -18,7 +20,7 @@ export interface ChatActionsValue {
 }
 
 export const ChatActions = createContext<ChatActionsValue>({
-  send: () => {}, shop: () => {}, basket: [], openDetail: () => {}, openTrendPost: () => {}, busy: false, sessionId: null,
+  send: () => {}, shop: () => {}, record: async () => false, basket: [], openDetail: () => {}, openTrendPost: () => {}, busy: false, sessionId: null,
   askFeedback: () => {},
 });
 export const useChatActions = () => useContext(ChatActions);

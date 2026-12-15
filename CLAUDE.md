@@ -17,7 +17,7 @@
 ## 타입 검사 (ty, 베타)
 - `uv run ty check app` 결과는 참고용 경고다. 커밋을 막는 조건으로 쓰지 않는다.
 
-## 테스트 기준선 (2026-12-14 갱신, 맥 전체 실행)
-- `uv run pytest -q` → **8784 통과 · 5 건너뜀 · 5 xfailed(알려진 빈틈) · 0 실패** (약 7.5분, 화면 시험 tests/e2e 포함 · 17:03 de6bdf4 반영)
+## 테스트 기준선 (2026-12-15 갱신, 맥 전체 실행)
+- `uv run pytest -q` → **8815 통과 · 5 건너뜀 · 5 xfailed(알려진 빈틈) · 0 실패** (약 7분, 화면 시험 tests/e2e 포함 · 12-15 16:26 레시피 카드 기록 전용 버튼 반영)
 - 실패가 하나라도 생기면 원인을 먼저 확인한다. 채팅 답변 골든 파일(tests/services/chat/fixtures/golden_reselect.json)은
   의도한 변경일 때만 `UPDATE_GOLDEN=1 uv run pytest tests/services/chat/test_reselect_golden.py` 로 다시 만든다.

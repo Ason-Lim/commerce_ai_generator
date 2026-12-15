@@ -326,12 +326,13 @@ export default function ChatWindow() {
         // 2026-11-12: 레시피는 작성 + 다른 AI 검토로 30초를 넘길 수 있다 — 종류별 안내 문구와 기다리는 시간
         // 2026-12-07: 레시피 확인 질문('딸기를 감싼 떡인가요?')에 답하면 서버가 레시피를 새로 만든다 — 쇼핑(30초)이 아니라 레시피만큼 기다린다
         const kind = lastStage === 'recipe_ai_question' || lastStage === 'recipe_clarify'
-            ? 'recipe' : busyKind(shown ?? payload.message ?? payload.chip);
+            ? 'recipe' : busyKind(shown || payload.message || payload.chip);
         setWaitKind(kind);
         const current = new AbortController();
         controller.current = current;
         const timeout = window.setTimeout(() => current.abort('timeout'), BUSY_TIMEOUT_MS[kind]);
         try {
+            await recordChain.current;   // 재료 행 기록이 남아 있으면 먼저 끝낸다 (기록 전 상태로 상품을 찾지 않게)
             const response = await sendChat({ session_id: sessionId, ...req, ...(fresh ? { fresh: true } : {}) }, current.signal);
             if (current.signal.aborted) return;
             setSessionId(response.session_id);
@@ -350,6 +351,29 @@ export default function ChatWindow() {
             setBusy(false);
             controller.current = null;
         }
+    }
+
+    // 2026-12-15 사용자 화면 영상: 레시피 카드 재료 행 버튼은 기록만 한다 — 말풍선·전체 잠금·화면 이동·상품 검색 없음.
+    // 여러 번 빠르게 눌러도 서버 기록 순서가 꼬이지 않게 한 줄로 보낸다 (send 도 남은 기록을 기다린 뒤 보낸다)
+    const recordChain = useRef<Promise<boolean>>(Promise.resolve(true));
+    function record(payload: SendPayload, ingredient?: string): Promise<boolean> {
+        const run = async (): Promise<boolean> => {
+            try {
+                const response = await sendChat({ session_id: sessionId, ...payload, record_only: true, message_id: newId() });
+                setSessionId(response.session_id);
+                if (ingredient) setBasket(prev => prev.filter(e => e.ingredient !== ingredient));
+                // 기록 답(알림 한 줄)은 재료 행이 대신 보여 준다. 기록이 아닌 답(저장 실패·되묻기)만 대화에 붙인다
+                if (!/^recipe_(judgement|stock)/.test(response.stage ?? ''))
+                    setMessages(prev => [...prev, { id: newId(), role: 'assistant', blocks: response.blocks, stage: response.stage }]);
+                return true;
+            } catch (e) {
+                setError(e instanceof TypeError ? NETWORK_MESSAGE : '재료 상태를 기록하지 못했어요. 다시 눌러 주세요.');
+                return false;
+            }
+        };
+        const p = recordChain.current.then(run, run);
+        recordChain.current = p;
+        return p;
     }
 
     // 말풍선 없이 보내고 답을 장보기 칸에 담는다 ('부족해요'·'없어요'), cancel 이면 칸에서 뺀다 ('충분해요')
@@ -405,6 +429,7 @@ export default function ChatWindow() {
     const actions: ChatActionsValue = useMemo(() => ({
         send: (payload, userText) => void send(payload, userText),
         shop: (payload, ingredient, cancel) => void shop(payload, ingredient, cancel),
+        record: (payload, ingredient) => record(payload, ingredient),
         basket: basket.map(e => e.ingredient),
         openDetail: c => {
             setDetail(c); setPurchasing(false);
