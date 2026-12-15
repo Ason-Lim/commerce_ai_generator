@@ -160,7 +160,7 @@ def test_scenario_readings(recipe_svc, name, turns):  # noqa: F811
         sid = r["session_id"]
         last = svc._load(sid)[0].get("kitchen_last") or {}
         got = last.get("reading") or {}
-        plan = last.get("plan") or {}
+        plan = dict(last.get("plan") or {}, _routed=last.get("routed") == "plan")
         rows.append((text, got, [c for c in last.get("changes", []) if c["kind"] != "same"], r["stage"], plan))
         assert _sub(want, got), f"{name} · {text}\n읽은 것: {json.dumps(got, ensure_ascii=False)}"
         # 2단계: 계획 목적과 지금 경로가 어긋나지 않는다 (어긋나면 '행동 선택 실패' — 알려진 것만 따로 둔다)
@@ -178,6 +178,7 @@ def test_scenario_readings(recipe_svc, name, turns):  # noqa: F811
                 chs = ", ".join(f"{c['slot']}:{c['kind']}" for c in ch)
                 pl = plan.get("purpose", "") + (f" · 질문 {plan['ask']}" if plan.get("ask") else "")
                 ok = {True: "", False: " ⚠", None: ""}[kplan.aligned(plan, stage)]
+                ok += " (계획)" if plan.get("_routed") else ""
                 f.write(f"| {text} | `{json.dumps(got, ensure_ascii=False)}` | {chs} | {pl} | {stage}{ok} |\n")
 
 

@@ -173,6 +173,9 @@ CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "s
                 "kitchen", "kitchen_last")
 
 
+# 3단계: 계획이 경로를 고르는 목적 (옮길 때마다 하나씩 더한다 — 시험 표에서 계획 ↔ 경로가 맞는지 확인한 뒤)
+PLAN_ROUTED = {"summary", "shortage_list", "product_search", "consult"}
+
 _KITCHEN_NOW: contextvars.ContextVar = contextvars.ContextVar("kitchen_plan_now", default=None)
 
 
@@ -448,6 +451,9 @@ class ChatService:
             if (leftover.DISH_RX.search(text) or cont) and not re.search(r"추천|최저가|주문|사고\s*싶|살래|상품", text) \
                     and leftover.read(text):
                 return self._leftover_turn(sid, text, state, revision, persist)
+        # 2026-12-15 3단계: 계획이 경로를 고른다 — 옮긴 목적만(PLAN_ROUTED), 나머지는 아래 옛 경로 그대로
+        if text and not answers and (routed := self._plan_route(sid, text, state, revision, persist)) is not None:
+            return routed
         # 2026-12-14 2단계: 국·볶음·고기 상담에서도 해 봤는데 안 된 조치는 같은 방법을 다시 권하지 않는다 (검색으로 보내지 않음)
         note_now = state.get("cook_note") or {}
         if text and not answers and note_now.get("dish") and state.get("cook_focus") in (None, note_now["dish"]):
@@ -1925,7 +1931,7 @@ class ChatService:
 
         dctx = self._stocked(dish_ctx.current(state), sid, state)
         if not dctx:
-            blocks = [B.text("어떤 요리의 재료를 볼까요? 요리를 알려 주시면 그 요리 기준으로 살 재료만 추려 드려요. 상품은 찾지 않았어요.")]
+            blocks = [B.text("어떤 요리의 재료를 볼까요? 요리를 알려 주시면 그 요리 기준으로 살 재료만 추려 드려요.")]
             state = _log_turn(dict(state, pending=None), text, "shortage")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "shortage", blocks)
@@ -2315,6 +2321,91 @@ class ChatService:
         state = _log_turn(dict(state, cook_tip=tip, pending=None), text, "cooking_tip")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "cooking_tip", blocks)
+
+    def _plan_route(self, sid, text, state, revision, persist):
+        """3단계(claude/kitchen_pipeline_design_2026-12-14.md): 이번 차례 계획(state.kitchen_last.plan)의 목적으로 경로를 고른다.
+        옮기는 순서 — 조건 정리 → 살 재료 정리 → 상품 찾기 → 조리 상담. 옮기지 않은 목적·계획이 없는 말은 None(옛 경로)."""
+        kl = state.get("kitchen_last") or {}
+        rd, plan = kl.get("reading") or {}, kl.get("plan") or {}
+        if rd.get("text") != " ".join(text.split()) or plan.get("purpose") not in PLAN_ROUTED:
+            return None
+        purpose = plan["purpose"]
+        turn_metrics.note("plan_routed", purpose)
+        state = dict(state, kitchen_last=dict(kl, routed="plan"))       # 시험 표: 이 차례는 계획이 경로를 골랐다
+        if purpose == "summary":
+            # 기다리던 질문이 있어도 '조건 정리'는 그 답이 아니라 새 말 — 질문을 닫고 지금 기록으로 정리
+            return self._kitchen_turn(sid, text, ("summary", None), dict(state, pending=None), revision, persist)
+        if purpose == "shortage_list":
+            from app.services.chat import dish_ctx
+
+            st = dict(state, pending=None)
+            if dish_ctx.current(state) or not plan.get("dish"):
+                return self._shortage_turn(sid, text, st, revision, persist)
+            # 요리는 아는데(계획) 준비 기록이 없다 — '어떤 요리의 재료를 볼까요?'로 되묻지 않고 그 요리로 시작을 권한다
+            dish = plan["dish"]
+            blocks = [B.text(f"**{dish}** 준비 기록이 아직 없어요. 준비를 시작하거나 레시피를 열면 재료 목록이 생기고, "
+                             "집에 있는 재료를 빼서 살 것만 추려 드려요."),
+                      B.chips([f"{dish} 준비할래", f"{dish} 레시피 알려줘"])]
+            st = _log_turn(st, text, "shortage")
+            self._try_commit(sid, st, revision, persist)
+            return self._response(sid, "shortage", blocks)
+        if purpose == "product_search":
+            return self._plan_products(sid, text, plan, dict(state, pending=None), revision, persist)
+        if purpose == "consult":
+            # 넷째(2026-12-15): 조리 상담의 **시작**만 — 이 요리 상담 기록(cook_tip·cook_note)이 아직 없을 때.
+            #   이어지는 말(질문의 답·해 본 조치·조건·이력·정정)은 전용 경로가 먼저 받도록 옛 순서를 그대로 둔다.
+            from app.services.chat import kitchen_gate
+
+            dish = plan.get("dish")
+            ongoing = (state.get("cook_tip") or {}).get("dish") == dish or (state.get("cook_note") or {}).get("dish") == dish
+            if ongoing or (state.get("pending") or {}).get("kind") == "cook_q" or rd.get("tried"):
+                return None
+            gate = kitchen_gate.judge(text, state)
+            if gate and gate[0] in ("cook", "state_only", "soup", "dish_tip"):
+                return self._kitchen_turn(sid, text, gate, state, revision, persist)
+        return None
+
+    def _plan_products(self, sid, text, plan, state, revision, persist):
+        """계획 목적 '상품 찾기' — 대상(targets)을 먼저 정하고 찾는다 (2026-12-15 3단계 셋째).
+        - 레시피가 열려 있으면 레시피 기록이 원본 → 옛 레시피 경로(재료 상품·부족 재료 상품)가 받는다
+        - '@shortage'(대상 생략 '부족한 재료 상품'): 준비 기록에서 없다고 한 재료만 — 확인 전 재료는 찾지 않는다
+          (전에는 '부족한'을 검색어로 썼다)
+        - 이름이 있는 대상: 검색어에서 '상품·제품' 같은 말을 뗀다 (전에는 '부침가루 상품'으로 찾았다)"""
+        from app.services.chat import dish_ctx
+
+        if kitchen_gate_recipe_open(state):
+            return None
+        targets = plan.get("targets") or []
+        if targets == ["@shortage"]:
+            dctx = dish_ctx.current(state)
+            if not dctx:
+                return None
+            rows = dish_ctx.plan_view(self._stocked(dctx, sid, state))["rows"]
+            missing = [n for n, st in rows if st in ("none", "short")]
+            unknown = [n for n, st in rows if st == "open"]
+            word = lambda n: re.sub(r"\s*\(.*?\)", "", n).strip()       # noqa: E731
+            if not missing:
+                blocks = [B.text(f"**{dctx['dish']}** 재료 중 아직 없거나 부족하다고 알려 주신 재료가 없어요. "
+                                 "없는 재료를 알려 주시면 그 재료 상품만 찾아 드려요.")]
+                blocks.append(B.chips(["지금 조건 정리해 줘"]))
+                st = _log_turn(state, text, "shortage")
+                self._try_commit(sid, st, revision, persist)
+                return self._response(sid, "shortage", blocks)
+            first = word(missing[0])
+            rest = list(dict.fromkeys(word(n) for n in missing[1:] if word(n) != first))
+            lead = (f"없거나 부족하다고 하신 재료는 {'·'.join(dict.fromkeys(word(n) for n in missing))}예요. "
+                    f"먼저 **{first}** 상품이에요." + (" 다른 재료는 아래 버튼으로 이어서 볼 수 있어요." if rest else "")
+                    + (f" 집에 있는지 아직 모르는 재료 {len(unknown)}개는 찾지 않았어요." if unknown else ""))
+            resp = self._shopping_turn(sid, f"{first} 추천해 줘", state, revision, persist, {},
+                                       lead_blocks=[B.text(lead)])
+            if rest:
+                resp = dict(resp, blocks=[*resp["blocks"], B.chips([f"{w} 추천해 줘" for w in rest][:3])])
+            return resp
+        if targets and re.search(r"상품|제품", text) and (dish_ctx.current(state) or {}).get("dish") == plan.get("dish"):
+            # 준비 중인 요리의 재료 상품만 — 일반 쇼핑 말('위에 추천한 고기 등급은?')은 옛 쇼핑 경로가 받는다
+            q = re.sub(r"\s*(?:상품|제품)\s*", " ", text).strip()
+            return self._shopping_turn(sid, q, state, revision, persist, {})
+        return None
 
     def _leftover_turn(self, sid, text, state, revision, persist):
         """남은 팥죽·새알심 상담 (app/services/kitchen/leftover.py) — 검색·외부 호출 없음."""

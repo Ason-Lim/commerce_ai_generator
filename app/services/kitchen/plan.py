@@ -93,7 +93,7 @@ def make(reading: dict, mem: dict | None) -> dict[str, Any]:
 # 지금 경로(stage) → 계획 목적. 시험 표에서 둘이 어긋나면 '행동 선택 실패' 후보 (GPT 검토 12-14 ③)
 ROUTE_PURPOSE = {
     "summary": {"summary"},
-    "shortage": {"shortage_list"},
+    "shortage": {"shortage_list", "product_search"},   # 찾을 대상(없음·부족)이 없으면 기록으로 답한다
     "recipe_products": {"product_search"},
     "recipe_products_none": {"product_search"},
     "shopping": {"product_search"},
