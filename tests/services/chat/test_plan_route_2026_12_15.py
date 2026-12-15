@@ -17,7 +17,9 @@ def _md(r):
 
 
 def test_routed_purposes():
-    assert S.PLAN_ROUTED == {"summary", "shortage_list", "product_search", "consult"}
+    assert S.PLAN_ROUTED == {"summary", "shortage_list", "product_search", "consult", "recipe"}
+    assert S.PLAN_FOLLOW == {"answer", "tried", "cond", "fix"}
+    assert S.PLAN_PREP == {"state_update", "ingredient_question", "prep_start", "prep_plan"}
 
 
 # ── 1. 조건 정리 ──
@@ -108,4 +110,32 @@ def test_consult_continuation_routed(recipe_svc):
         assert r["stage"] == "cooking_tip" and kl.get("routed") == "plan", text
         if want:
             assert want in _md(r), (text, _md(r))
+    assert not shop.calls
+
+
+# ── 5. 준비 재료: 재료 기록 → 재료 질문 → 준비 시작·계획 → 레시피 ──
+def test_prep_dialog_all_routed(recipe_svc):
+    svc, shop = recipe_svc
+    sid = None
+    for text, stage in [
+        ("해물파전 2인분 준비할래.", "dish_start"),
+        ("쪽파랑 식용유는 집에 있어.", "dish_have"),
+        ("쪽파 사실 집에 없어.", "dish_fix"),
+        ("새우는 빼 줘.", "dish_exclude"),
+        ("달걀은 선택 재료야? 안 넣어도 돼?", "dish_update"),
+    ]:
+        r = svc.handle(sid, message=text)
+        sid = r["session_id"]
+        kl = svc._load(sid)[0]["kitchen_last"]
+        assert r["stage"] == stage and kl.get("routed") == "plan", (text, r["stage"])
+        assert kplan.aligned(kl["plan"], r["stage"]) is True
+    assert not shop.calls
+
+
+def test_plan_then_servings_then_recipe_routed(recipe_svc):
+    svc, shop = recipe_svc
+    r, kl = _turn(svc, None, "주말에 여유 있게 문어무국 해 먹으려는데 레시피랑 살 재료 알려줘")
+    assert r["stage"] == "dish_plan" and kl["routed"] == "plan"
+    r, kl = _turn(svc, r["session_id"], "2인분")
+    assert r["stage"] == "recipe_guide" and kl["routed"] == "plan" and kl["plan"]["purpose"] == "recipe"
     assert not shop.calls

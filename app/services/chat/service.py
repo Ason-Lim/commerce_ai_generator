@@ -174,9 +174,16 @@ CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "s
 
 
 # 3단계: 계획이 경로를 고르는 목적 (옮길 때마다 하나씩 더한다 — 시험 표에서 계획 ↔ 경로가 맞는지 확인한 뒤)
-PLAN_ROUTED = {"summary", "shortage_list", "product_search", "consult"}
+PLAN_ROUTED = {"summary", "shortage_list", "product_search", "consult", "recipe"}
 # 조리 상담을 이어 가는 말 중 계획 경로가 받는 종류 — 질문의 답 → 해 본 조치 → 조건·이력 → 정정 순서로 옮긴다
 PLAN_FOLLOW: set[str] = {"answer", "tried", "cond", "fix"}
+# 준비 재료 말 중 계획 경로가 받는 종류 — 재료 기록 → 재료 질문 → 준비 시작·계획 순서로 옮긴다
+PLAN_PREP: set[str] = {"state_update", "ingredient_question", "prep_start", "prep_plan"}
+# kitchen_gate 판정 종류 → 계획 목적
+_GATE_CAT = {"have": "state_update", "unhave": "state_update", "exclude": "state_update", "only": "state_update",
+             "reinclude": "state_update", "summary": "summary", "shortage": "shortage_list", "source": "consult",
+             "cook": "consult", "state_only": "consult", "soup": "consult", "dish_tip": "consult",
+             "cook_answer": "consult", "switch": "consult", "cook_other": "consult", "ask_dish": "consult"}
 
 _KITCHEN_NOW: contextvars.ContextVar = contextvars.ContextVar("kitchen_plan_now", default=None)
 
@@ -714,68 +721,10 @@ class ChatService:
         #   '함께 준비할 재료'는 검색어가 아니라 관계 추천 · '쪽파랑 식용유는 집에 있어'는 이 요리에만(지난 김장에 쓰지 않음) ·
         #   '새우는 빼고 오징어만 넣을래'는 빼기 + 그 재료 찾기 (app/services/chat/dish_ctx.py)
         if text and not answers:
-            from app.services.chat import dish_ctx
-
-            dctx = dish_ctx.current(state)
-            plan_now = state.get("plan") if state.get("plan") and not state["plan"].get("mirror") else None
-            named = dish_ctx.find(text)
-            # 2026-12-14 사용자 PDF('주말에 여유 있게 문어무국 해 먹으려는데 레시피랑 살 재료 알려줘' → '어떤 요리의 재료를 볼까요?')
-            #   · GPT 검토: 기억에 요리가 없다고 묻기 전에 **이번 문장에서 읽은 것**(① 읽기 → ② 기억)을 먼저 쓴다.
-            from app.services.kitchen import extract as _kx
-
-            reading = (state.get("kitchen_last") or {}).get("reading") or {}
-            if reading.get("text") != " ".join(text.split()):
-                reading = _kx.read(text, state)
-            pq = state.get("pending") or {}
-            if pq.get("type") == "plan_servings":
-                if (n := _kx.servings(text)) and not (reading.get("dish") and reading["dish"] != pq["dish"]):
-                    return self._plan_go_turn(sid, text, pq, n, state, revision, persist)
-                state = dict(state, pending=None)          # 인분 답이 아닌 새 말 — 질문을 닫고 넘긴다
-            if _kx.plan_request(reading) and not (dctx and dctx["dish"] == reading["dish"]):
-                return self._dish_plan_turn(sid, text, reading, state, revision, persist)
-            if not named and reading.get("dish") and reading.get("stage") == "plan" and dish_ctx.wants_prep(text) \
-                    and not reading.get("symptoms") and not reading.get("switch") and not dctx:
-                from app.services.recipe_chat.service import plausible_dish
-
-                if plausible_dish(reading["dish"]):
-                    # 관계 표에 없는 요리('문어무국 2인분 준비할래')도 요리 이름을 지키고 준비를 시작한다 (상품 검색 아님)
-                    return self._dish_start_turn(sid, text, reading["dish"], state, revision, persist)
-            if dish_ctx.related_ask(text) and (named or dctx or plan_now):
-                # 요리를 모르면(예: '과메기 먹는 법이랑 같이 살 거') 여기서 받지 않는다 — 식품 상담이 맡는다
-                if named and (not dctx or dctx["dish"] != named):
-                    state, parked = dish_ctx.start(state, named, len(state.get("turns") or []) + 1)
-                    state = dict(state, park_next=bool(parked))
-                    dctx = dish_ctx.current(state)
-                return self._dish_related_turn(sid, text, dctx, state, revision, persist)
-            # 2026-12-13 사용자 PDF('해물파전 2인분 준비할래' → 냉동 해물파전 상품 검색): 표에 재료가 있는 요리를 '준비할래·만들래'라고
-            #   하면 상품을 찾지 않고 준비를 시작한다 — 재료 목록 · 집에 있는 재료를 받을 틀 (다음 말 '쪽파랑 식용유는 집에 있어')
-            if named and dish_ctx.known(named) and dish_ctx.wants_prep(text) and not (dctx and dctx["dish"] == named):
-                # 이미 그 요리를 준비 중이면(레시피를 열었으면 인분 바꾸기 등) 예전 경로가 받는다
-                return self._dish_start_turn(sid, text, named, state, revision, persist)
-            # 2026-12-13 GPT 검토(사용자 PDF '지금 조건 정리해 줘'): 준비 중 한 말에 여러 정보 — 상태 변경(있음·한 병·충분·없음·뺌) ·
-            #   지금 요리 재료 질문('달걀은 선택 재료야?') · 하지 말라는 말('아직 상품은 고르지 마')을 나눠 읽고, 상태부터 반영한다.
-            #   재료 이름이 나왔다고 상품을 찾지 않는다 (상품 찾기는 손님이 부탁했을 때만). 레시피가 열려 있으면 레시피 기록이 받는다.
-            if dctx and not kitchen_gate_recipe_open(state) and (pt := dish_ctx.parse_turn(text, dctx)) and not pt["act"] \
-                    and (pt["new"] or pt["dont"] or len(pt["changes"]) + len(pt["questions"]) > 1):
-                return self._dish_update_turn(sid, text, dctx, pt, state, revision, persist)
-            # '부침가루 100g 있어' 다음 '아니, 1kg짜리 새 봉지야' — 재료 이름 없이 양만 고치는 말은 방금 양을 말한 재료로
-            if dctx and (last := dctx.get("last_amount")) and not kitchen_gate_recipe_open(state):
-                from app.services.recipe_chat import parsing as _rp
-
-                if _rp.is_correction(text) and (amts := _rp.stock_amounts(text)) and not dish_ctx.have_items(text):
-                    amt = str(amts[0][-1]).replace(" ", "")      # 말한 표기 그대로 ('1kg')
-                    dctx = dict(dctx, amount=dict(dctx.get("amount") or {}, **{last: amt}))
-                    state = dict(state, dish_ctx=dctx)
-                    return self._dish_have_turn(sid, text, dctx, [last], state, revision, persist)
-            # 2026-12-11 재발 방지: 요리 중 말은 kitchen_gate 한 곳에서 판정 — 레시피 화면·쇼핑 화면·AI 질문 직후 모두 같은 규칙
-            from app.services.chat import kitchen_gate
-
-            gate = kitchen_gate.judge(text, state)
-            if (state.get("pending") or {}).get("type") == "ai_recipe_detail" and (gate is not None or dish_ctx.find(text)):
-                # 2026-12-11 사용자 PDF: 'AI 레시피 설명' 질문이 남아 다음 말 네 번을 모두 설명으로 읽었다 — 요리 중 말이면 닫는다
-                state = dict(state, pending=None)
-            if gate is not None:
-                return self._kitchen_turn(sid, text, gate, state, revision, persist)
+            follow = self._prep_follow(sid, text, state, revision, persist)
+            if isinstance(follow, dict):
+                return follow
+            state = follow[1]
 
         # 2026-12-10 사용자 PDF('파전을 과자처럼 빠삭하게 구울 수 있는 팁을 주세요' → 응답 지연): 좁은 조리 팁·문제 진단은
         #   상품 검색·레시피 생성 없이 바로 (외부 호출 0회 · app/services/chat/cooking_tip.py)
@@ -2341,14 +2290,100 @@ class ChatService:
                 text = re.sub(r"^\s*(?:됐고|됐어\s*그냥|그만\s*하고)\s*[,.]?\s*", "", text) or text
         return state, pending, text
 
+    def _prep_follow(self, sid, text, state, revision, persist, allow: set | None = None):
+        """준비 재료(dish_ctx) 말 — 준비 계획(prep_plan) · 준비 시작(prep_start) · 재료 기록(state_update) · 재료 질문
+        (ingredient_question) · 그 밖의 요리 중 말(kitchen_gate). 응답(dict) 또는 받지 않으면 ('pass', state) — 닫은 질문을 반영한 상태.
+        allow: 3단계 계획 경로가 받는 종류만 (None = 전부, 옛 순서 그대로). 2026-12-15 옮김."""
+        def ok(cat):
+            return allow is None or cat in allow
+
+        if True:
+            from app.services.chat import dish_ctx
+
+            dctx = dish_ctx.current(state)
+            plan_now = state.get("plan") if state.get("plan") and not state["plan"].get("mirror") else None
+            named = dish_ctx.find(text)
+            # 2026-12-14 사용자 PDF('주말에 여유 있게 문어무국 해 먹으려는데 레시피랑 살 재료 알려줘' → '어떤 요리의 재료를 볼까요?')
+            #   · GPT 검토: 기억에 요리가 없다고 묻기 전에 **이번 문장에서 읽은 것**(① 읽기 → ② 기억)을 먼저 쓴다.
+            from app.services.kitchen import extract as _kx
+
+            reading = (state.get("kitchen_last") or {}).get("reading") or {}
+            if reading.get("text") != " ".join(text.split()):
+                reading = _kx.read(text, state)
+            pq = state.get("pending") or {}
+            if pq.get("type") == "plan_servings" and ok("prep_plan"):
+                if (n := _kx.servings(text)) and not (reading.get("dish") and reading["dish"] != pq["dish"]):
+                    return self._plan_go_turn(sid, text, pq, n, state, revision, persist)
+                state = dict(state, pending=None)          # 인분 답이 아닌 새 말 — 질문을 닫고 넘긴다
+            if ok("prep_plan") and _kx.plan_request(reading) and not (dctx and dctx["dish"] == reading["dish"]):
+                return self._dish_plan_turn(sid, text, reading, state, revision, persist)
+            if ok("prep_start") and not named and reading.get("dish") and reading.get("stage") == "plan" \
+                    and dish_ctx.wants_prep(text) \
+                    and not reading.get("symptoms") and not reading.get("switch") and not dctx:
+                from app.services.recipe_chat.service import plausible_dish
+
+                if plausible_dish(reading["dish"]):
+                    # 관계 표에 없는 요리('문어무국 2인분 준비할래')도 요리 이름을 지키고 준비를 시작한다 (상품 검색 아님)
+                    return self._dish_start_turn(sid, text, reading["dish"], state, revision, persist)
+            if ok("prep_start") and dish_ctx.related_ask(text) and (named or dctx or plan_now):
+                # 요리를 모르면(예: '과메기 먹는 법이랑 같이 살 거') 여기서 받지 않는다 — 식품 상담이 맡는다
+                if named and (not dctx or dctx["dish"] != named):
+                    state, parked = dish_ctx.start(state, named, len(state.get("turns") or []) + 1)
+                    state = dict(state, park_next=bool(parked))
+                    dctx = dish_ctx.current(state)
+                return self._dish_related_turn(sid, text, dctx, state, revision, persist)
+            # 2026-12-13 사용자 PDF('해물파전 2인분 준비할래' → 냉동 해물파전 상품 검색): 표에 재료가 있는 요리를 '준비할래·만들래'라고
+            #   하면 상품을 찾지 않고 준비를 시작한다 — 재료 목록 · 집에 있는 재료를 받을 틀 (다음 말 '쪽파랑 식용유는 집에 있어')
+            if ok("prep_start") and named and dish_ctx.known(named) and dish_ctx.wants_prep(text) \
+                    and not (dctx and dctx["dish"] == named):
+                # 이미 그 요리를 준비 중이면(레시피를 열었으면 인분 바꾸기 등) 예전 경로가 받는다
+                return self._dish_start_turn(sid, text, named, state, revision, persist)
+            # 2026-12-13 GPT 검토(사용자 PDF '지금 조건 정리해 줘'): 준비 중 한 말에 여러 정보 — 상태 변경(있음·한 병·충분·없음·뺌) ·
+            #   지금 요리 재료 질문('달걀은 선택 재료야?') · 하지 말라는 말('아직 상품은 고르지 마')을 나눠 읽고, 상태부터 반영한다.
+            #   재료 이름이 나왔다고 상품을 찾지 않는다 (상품 찾기는 손님이 부탁했을 때만). 레시피가 열려 있으면 레시피 기록이 받는다.
+            if dctx and not kitchen_gate_recipe_open(state) and (pt := dish_ctx.parse_turn(text, dctx)) and not pt["act"] \
+                    and (pt["new"] or pt["dont"] or len(pt["changes"]) + len(pt["questions"]) > 1) \
+                    and ok("ingredient_question" if pt["questions"] and not pt["changes"] else "state_update"):
+                return self._dish_update_turn(sid, text, dctx, pt, state, revision, persist)
+            # '부침가루 100g 있어' 다음 '아니, 1kg짜리 새 봉지야' — 재료 이름 없이 양만 고치는 말은 방금 양을 말한 재료로
+            if ok("state_update") and dctx and (last := dctx.get("last_amount")) and not kitchen_gate_recipe_open(state):
+                from app.services.recipe_chat import parsing as _rp
+
+                if _rp.is_correction(text) and (amts := _rp.stock_amounts(text)) and not dish_ctx.have_items(text):
+                    amt = str(amts[0][-1]).replace(" ", "")      # 말한 표기 그대로 ('1kg')
+                    dctx = dict(dctx, amount=dict(dctx.get("amount") or {}, **{last: amt}))
+                    state = dict(state, dish_ctx=dctx)
+                    return self._dish_have_turn(sid, text, dctx, [last], state, revision, persist)
+            # 2026-12-11 재발 방지: 요리 중 말은 kitchen_gate 한 곳에서 판정 — 레시피 화면·쇼핑 화면·AI 질문 직후 모두 같은 규칙
+            from app.services.chat import kitchen_gate
+
+            gate = kitchen_gate.judge(text, state)
+            if (state.get("pending") or {}).get("type") == "ai_recipe_detail" and (gate is not None or dish_ctx.find(text)):
+                # 2026-12-11 사용자 PDF: 'AI 레시피 설명' 질문이 남아 다음 말 네 번을 모두 설명으로 읽었다 — 요리 중 말이면 닫는다
+                state = dict(state, pending=None)
+            if gate is not None and ok(_GATE_CAT.get(gate[0], "other")):
+                return self._kitchen_turn(sid, text, gate, state, revision, persist)
+        return ("pass", state)
+
     def _plan_route(self, sid, text, state, revision, persist):
         """3단계(claude/kitchen_pipeline_design_2026-12-14.md): 이번 차례 계획(state.kitchen_last.plan)의 목적으로 경로를 고른다.
         옮기는 순서 — 조건 정리 → 살 재료 정리 → 상품 찾기 → 조리 상담. 옮기지 않은 목적·계획이 없는 말은 None(옛 경로)."""
         kl = state.get("kitchen_last") or {}
         rd, plan = kl.get("reading") or {}, kl.get("plan") or {}
-        if rd.get("text") != " ".join(text.split()) or plan.get("purpose") not in PLAN_ROUTED:
+        if rd.get("text") != " ".join(text.split()):
             return None
-        purpose = plan["purpose"]
+        purpose = plan.get("purpose")
+        if (state.get("pending") or {}).get("type") == "plan_servings" and rd.get("servings"):
+            purpose = "prep_plan"                      # 준비 계획에서 물은 인분의 답 ('2인분')
+        if purpose in PLAN_PREP:
+            got = self._prep_follow(sid, text, dict(state, kitchen_last=dict(kl, routed="plan")), revision, persist,
+                                    allow=PLAN_PREP)
+            if isinstance(got, dict):
+                turn_metrics.note("plan_routed", purpose)
+                return got
+            return None
+        if purpose not in PLAN_ROUTED:
+            return None
         turn_metrics.note("plan_routed", purpose)
         state = dict(state, kitchen_last=dict(kl, routed="plan"))       # 시험 표: 이 차례는 계획이 경로를 골랐다
         if purpose == "summary":
@@ -2370,6 +2405,14 @@ class ChatService:
             return self._response(sid, "shortage", blocks)
         if purpose == "product_search":
             return self._plan_products(sid, text, plan, dict(state, pending=None), revision, persist)
+        if purpose == "recipe":
+            # 준비 중인 요리의 레시피 부탁('문어무국 2인분 레시피 알려줘') — 레시피 경로로 바로 (준비 기억과 같은 요리일 때만)
+            from app.services.chat import dish_ctx
+
+            if (dish_ctx.current(state) or {}).get("dish") != plan.get("dish"):
+                return None
+            turn = self.recipe.handle(text, None, state, "recipe:" + sid, self.db or _NoDb())
+            return None if turn is None else self._render_recipe_turn(sid, text, None, turn, revision, persist)
         if purpose == "consult":
             # 넷째(2026-12-15): 조리 상담의 **시작**만 — 이 요리 상담 기록(cook_tip·cook_note)이 아직 없을 때.
             #   이어지는 말(질문의 답·해 본 조치·조건·이력·정정)은 전용 경로가 먼저 받도록 옛 순서를 그대로 둔다.
