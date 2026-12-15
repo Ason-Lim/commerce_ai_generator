@@ -49,3 +49,59 @@ def violations(blocks: list[dict], plan: dict, memory: dict | None = None) -> li
             if not M.may_ask(memory, slot, ask.get("dish")):
                 out.append(f"이미 알거나 모른다고 한 것을 다시 물음: {ask['qid']}")
     return out
+
+
+_FALLBACK = "말씀하신 조건 안에서 더 권할 만한 방법은 마땅치 않아요."
+
+
+def _para_bad(para: str, plan: dict) -> list[str]:
+    avoid = advice.avoid_set(list(plan.get("avoid_tries") or []))
+    out = []
+    if "또 권하지는 않을게요" in para or "권하지 않아요" in para:
+        return out  # 되풀이하지 않겠다고 밝히는 문장 자체는 통과
+    for act, rx in _ADVICE_RX.items():
+        if act in avoid and rx.search(para):
+            out.append(f"실패한 조치 되풀이: {advice.ACTION.get(act, act)}")
+    if "add_ingredient" in set(plan.get("forbid") or []) and re.search(r"양념장을\s*곁들|재료를\s*더해", para):
+        out.append("재료 추가 없음 조건 위반")
+    return out
+
+
+def filter_blocks(blocks: list[dict], plan: dict) -> tuple[list[dict], list[str]]:
+    """⑦ 답을 내보내기 직전 — 계획의 금지를 어긴 **문단**만 뺀다 (상품·버튼·카드는 그대로). (새 블록, 뺀 이유)."""
+    removed: list[str] = []
+    out: list[dict] = []
+    had_text = False
+    for b in blocks:
+        if b.get("type") != "text" or not isinstance((b.get("data") or {}).get("md"), str):
+            out.append(b)
+            continue
+        had_text = True
+        keep = []
+        for para in b["data"]["md"].split("\n\n"):
+            bad = _para_bad(para, plan)
+            if bad:
+                removed += bad
+            else:
+                keep.append(para)
+        if keep:
+            out.append(dict(b, data=dict(b["data"], md="\n\n".join(keep))))
+    if any(r.startswith("실패한 조치") for r in removed):
+        # 뺀 자리에 이유와 아직 해 보지 않은 다른 방법을 — 지어내지 않고 advice 표에서만
+        acts = sorted(advice.avoid_set(list(plan.get("avoid_tries") or [])) & set(advice.ACTION))
+        lines = [f"앞서 해 보셨는데 안 된 방법({', '.join(advice.ACTION[a] for a in acts)})은 빼고 말씀드릴게요."]
+        if plan.get("family") == "pan":
+            pool = advice._DONE_OPTIONS if plan.get("stage") in (None, "done") else advice._COOKING_OPTIONS
+            no_add = "add_ingredient" in set(plan.get("forbid") or [])
+            opts = [
+                line
+                for key, line, adds in pool
+                if key not in advice.avoid_set(list(plan.get("avoid_tries") or [])) and not (no_add and adds)
+            ][:2]
+            if opts:
+                lines.append("\n".join(f"- {o}" for o in opts))
+        idx = max((i for i, b in enumerate(out) if b.get("type") == "text"), default=-1) + 1
+        out.insert(idx, {"type": "text", "data": {"md": "\n\n".join(lines)}})
+    elif removed and had_text and not any(b.get("type") == "text" for b in out):
+        out.insert(0, {"type": "text", "data": {"md": _FALLBACK}})
+    return out, removed

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 
+import contextvars
 import logging
 import re
 import threading
@@ -172,6 +173,9 @@ CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "s
                 "kitchen", "kitchen_last")
 
 
+_KITCHEN_NOW: contextvars.ContextVar = contextvars.ContextVar("kitchen_plan_now", default=None)
+
+
 def _kitchen_trace(state: dict, text: str) -> dict:
     """2026-12-14 4단계 구조 1단계(claude/kitchen_pipeline_design_2026-12-14.md): 매 차례 ① 읽기 ② 기억 갱신을 **같이 계산해
     기록만** 한다 — 답은 지금 경로가 그대로 만든다. 요리를 읽지 못한 말은 아무것도 남기지 않는다. 실패해도 대화는 이어 간다."""
@@ -193,6 +197,7 @@ def _kitchen_trace(state: dict, text: str) -> dict:
         plan = kplan.make(reading, mem)     # 2단계: 이번 차례 계획(목적·대상·질문·금지) — 지금은 기록만
         turn_metrics.note("kitchen_changes", len([c for c in changes if c["kind"] != "same"]))
         turn_metrics.note("kitchen_purpose", plan.get("purpose"))
+        _KITCHEN_NOW.set(plan)
         return dict(state, kitchen=mem, kitchen_last={"reading": reading, "changes": changes, "plan": plan})
     except Exception:  # noqa: BLE001 — 기록용 계산이라 지금 경로를 막지 않는다
         log.warning("kitchen trace failed", exc_info=True)
@@ -386,6 +391,7 @@ class ChatService:
         if text and (use_now := dessert_use(text)):   # 2026-12-07: 이어지는 '금실 장희가 적합해?' 에 쓰려고 쓰임새를 기억
             state = dict(state, last_use=use_now)
         state = _remember_wrap(state, text)
+        _KITCHEN_NOW.set(None)
         if text:
             state = _kitchen_trace(state, text)
         # 2026-12-08 GPT 검토(김장): '김장용 절임배추20kg …' 의 20kg 이 다음 차례에서 빠졌다 (차례 기록에는 검색어만 남음) —
@@ -5005,6 +5011,13 @@ class ChatService:
             blocks = list(blocks) + [B.notice(f"검색 결과 중 {turn_metrics.get('blocked_hidden')}개는 "
                                               + cs_blocked.HIDDEN_NOTE, "info")]
         blocks = _dedupe_card_tip([b for b in blocks if b.get("type") != "_skip"])
+        if stage == "cooking_tip" and (kplan := _KITCHEN_NOW.get()):
+            # 2026-12-14 3단계 ⑦ 최종 검사: 계획의 금지(실패한 조치 되풀이·재료 추가 없음 위반)를 어긴 문단은 내보내기 전에 뺀다
+            from app.services.kitchen import check as kcheck
+
+            blocks, removed = kcheck.filter_blocks(blocks, kplan)
+            if removed:
+                turn_metrics.note("kitchen_removed", removed)
         out = {"session_id": sid, "stage": stage, "blocks": with_affiliate_notice(_cta_thumbs(_number_cards(blocks)))}
         if meta:                    # 2026-11-22 외부 검토 1: 쿠팡 호출 수 (이 차례 · 세션 누적 · 다시 찾기 요청 수)
             out["meta"] = meta

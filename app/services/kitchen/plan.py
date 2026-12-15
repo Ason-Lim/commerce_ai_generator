@@ -77,6 +77,14 @@ def make(reading: dict, mem: dict | None) -> dict[str, Any]:
         p["why"].append("해 봤는데 안 된 조치는 다시 권하지 않음")
     if (mem or {}).get("person", {}).get("avoid"):
         p["avoid_items"] = list(mem["person"]["avoid"])
+    stage = reading.get("stage") or sess.get("stage")
+    if stage:
+        p["stage"] = stage
+    if dish:
+        from app.services.chat import cooking_tip
+
+        if cooking_tip.pan_dish(dish):
+            p["family"] = "pan"
     if not p["why"]:
         p.pop("why")
     return p
