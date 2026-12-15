@@ -47,6 +47,21 @@ def split_two(text: str) -> tuple[str, str] | None:
     return (f"{a} {head}", f"{b} {head}") if head else (a, b)
 
 
+# 2026-12-15 GPT 검토(관찰 정정 → 요리 전환 → 복귀 → 두 번째 장): 조리 상담 기록을 묻는 말
+PIECE_SUMMARY = re.compile(r"장.{0,20}(?:정리|요약|보여|나눠|알려)|말한\s*상태.{0,10}(?:정리|요약|보여)")
+WHERE_NOW = re.compile(r"(?:지금|현재)\s*(?:어떤|무슨)\s*요리|몇\s*번째\s*장\s*(?:이야기|얘기)")
+RESUME = re.compile(r"([가-힣]{2,12}?)\s*(?:조리\s*)?(?:상담|이야기|얘기)?\s*(?:으로|로)\s*돌아")
+KEEP_RECORD = re.compile(r"[.,]?\s*([가-힣]{2,12})\s*기록(?:은|도)?\s*(?:그대로\s*)?(?:남겨|놔|둬|두고|유지)[^.]*\.?\s*$")
+
+
+def split_keep_record(text: str) -> tuple[str, str | None]:
+    """'이제 마른오징어무국 2인분 준비할래. 해물파전 기록은 남겨 둬.' → (앞 문장, '해물파전'). 요청 문장만 길을 고르게."""
+    m = KEEP_RECORD.search(text or "")
+    if not m or not text[: m.start()].strip():
+        return text, None
+    return text[: m.start()].strip(), m.group(1)
+
+
 def classify(text: str, state: dict) -> tuple[str, dict] | None:
     """(종류, 값) 또는 None — 이 말은 검색보다 먼저 받아야 하는가."""
     t = " ".join((text or "").split())
@@ -54,6 +69,16 @@ def classify(text: str, state: dict) -> tuple[str, dict] | None:
         return None
     if UI.search(t):
         return "ui", {}
+    tip = state.get("cook_tip") or {}
+    if tip.get("dish"):
+        if WHERE_NOW.search(t):
+            return "cook_where", {}
+        if (m := RESUME.search(t)) and tip["dish"] in m.group(1):
+            return "cook_resume", {}
+        if PIECE_SUMMARY.search(t) and ("장" in t or "상태" in t):
+            from app.services.chat.service import _piece_no
+
+            return "cook_pieces", {"n": _piece_no(t) if not re.search(r"과|와|나눠|모두|전부", t) else None}
     from app.services.chat import dish_ctx, kitchen_gate
 
     dctx = dish_ctx.current(state)
