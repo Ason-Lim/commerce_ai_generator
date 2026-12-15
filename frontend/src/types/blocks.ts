@@ -293,6 +293,8 @@ export interface RecipeCardBlock {
   data: {
     /** 2026-11-23: "shopping" = 장보기 질문 — 재료가 먼저, 만드는 순서는 접어 둠 */
     layout?: "recipe" | "shopping";
+    /** 2026-12-15: 손님이 장보기·상품을 말했나 — 재료를 다 정했을 때 상품을 자동으로 찾을지 */
+    shop_intent?: boolean;
     recipe_id: string;
     title: string;
     summary: string;

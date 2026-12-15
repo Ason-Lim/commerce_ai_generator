@@ -77,6 +77,22 @@ _SHOPPING_WORDS = re.compile(r"가성비|최저가|싼\s|저렴|가격|할인|�
 # 2026-11-12: 레시피와 상품을 함께 물으면('김치찌개 레시피와 상품을 추천해 주세요') 레시피 아래에 주재료 상품도 보인다
 WANTS_PRODUCTS_RE = re.compile(r"상품|재료\s*(?:도|를|랑)?\s*(?:사|구매|주문|추천|같이|함께)|장보기|사야|구매|주문|살\s*(?:수|게|거)"
                                r"|(?:소스|양념장|양념)\s*(?:를|을|도|랑|는)?\s*(?:추천|사|구매)")
+NO_SEARCH_RE = re.compile(r"(?:상품|검색|장보기).{0,8}(?:찾지|보여\s*주지|보여주지|검색하지|하지)\s*(?:마|말아|않)|"
+                          r"아직\s*(?:상품\s*(?:은|는)?\s*)?(?:찾지|사지|검색하지|보여\s*주지)\s*(?:마|말아|않)")
+def shop_intent_of(text: str | None) -> bool | None:
+    """이 말이 구매 탐색을 켜는가(True)·끄는가(False)·말이 없나(None)."""
+    from app.services.recipe_chat import shop_first as _shop_first
+
+    if not text:
+        return None
+    if NO_SEARCH_RE.search(text):
+        return False
+    if WANTS_PRODUCTS_RE.search(text) or SHORT_SHOP_RE.search(text) or _shop_first.is_shopping_question(text):
+        return True
+    return None
+
+
+SHORT_SHOP_RE = re.compile(r"살\s*재료|없는\s*재료.{0,6}(?:찾|보여|사)|부족한\s*재료.{0,6}(?:찾|보여|사)")
 # 2026-12-09 ('LA갈비 요리법과 소스를 추천해 주세요'): 소스·양념을 상품으로 찾는 말 — 상품 검색어는 그 말 (표에 있으면 시판 양념으로)
 _SAUCE_ASK = re.compile(r"(?:시판\s*)?(소스|양념장|양념)\s*(?:를|을|도|랑|는)?\s*(?:추천|사|구매|알려)")
 # 분량을 묻는 말 — 레시피 카드 위에 짧은 답(비율·분량 표)을 먼저 둔다 (2026-11-13 유자청: GPT 답 + 우리 레시피)
@@ -298,6 +314,10 @@ class RecipeChat:
         state = deepcopy(state)
         # 2026-12-09 사용자 PDF '레드향으로 셀러드를 만들는 방법': 흔한 오타는 요리 이름 찾기 전에 고친다
         text = _TYPO.sub(lambda m: _TYPO_FIX[m.group(0)], (text or "").strip())
+        # 2026-12-15 GPT 검토: '없어요'는 보유 상태, 상품 찾기는 행동 요청 — 구매 탐색 의도를 따로 기억한다.
+        #   장보기·상품·구매를 말했으면 켜고, '아직 상품은 찾지 마'면 끈다. '○○ 없어요'는 의도가 켜져 있을 때만 상품까지
+        if text and not answers and (said := shop_intent_of(text)) is not None:
+            state["shop_intent"] = said
 
         if answers and "recipe" in answers:
             return self._answer_recipe_choice(answers["recipe"], state, db, recipe_sid)
@@ -2180,7 +2200,7 @@ class RecipeChat:
         # 2026-11-16: '부족해요'·'없어요'를 누른 것 자체가 '이게 필요해요' — 장보기 칸에 그 재료 상품을 바로 담는다
         # (다시 '보여 줘'라고 말하게 하지 않는다). 상품은 필요량 맞음 → 작은 포장 순, 재료마다 3개 + 더 보기.
         # 2026-12-15 사용자 화면 기록: 재료 행 버튼은 기록만(RECORD_ONLY) — 상품은 모든 재료를 정한 뒤 한 번에 찾는다
-        shop = judgement_eff in ("absent", "short") and not RECORD_ONLY.get()
+        shop = judgement_eff in ("absent", "short") and not RECORD_ONLY.get() and bool(state.get("shop_intent"))
         if shop:
             msg.append("부족한 재료 장보기 칸에 상품을 담았어요.")
         success = [B.notice(" ".join(msg))]

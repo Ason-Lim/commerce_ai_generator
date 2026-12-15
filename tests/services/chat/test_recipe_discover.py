@@ -395,8 +395,8 @@ def test_ai_recipe_runs_the_card_servings_stock_shortage_and_products(make_ai, s
     assert "원문" not in text                                       # no source amounts implied
     assert md(svc.handle(sid, message="버터 10g 있어요")) == "**버터 10g**로 기록했어요. 1인분 필요량 15g보다 5g 적어요(참고 계산)."
     svc.handle(sid, message="카다이프 없어요")
-    assert [q for q, _p, _s in shopping.calls] == ["카다이프"]       # 2026-11-16: '없어요'를 누르면 장보기 칸에 바로
-    shopping.calls.clear()
+    # 2026-12-15 GPT 검토: 장보기·상품을 말한 적이 없으면 '없어요'는 기록만 (보유 상태 ≠ 상품 찾기 요청)
+    assert shopping.calls == []
     res = svc.handle(sid, message="부족한 재료 상품 보여줘")
     assert [q for q, _p, _s in shopping.calls] == ["카다이프"]
     # served again after a restart from the stored copy (no second generation)
@@ -550,16 +550,15 @@ def test_asking_the_recorded_amount_answers_the_stored_amount_first(make_ai, sho
 
 
 def test_a_word_that_fits_two_ingredients_gets_a_concrete_choice(make_ai, sqlite_db):
+    """2026-12-15 사용자('대파는 국물용·마무리용이 따로 있지 않아요'): 같은 재료를 쓰임(○○용)으로만 나눈 줄은 한 줄로 합친다 —
+    예전에는 '무염버터(반죽용)'·'무염버터(카다이프용)' 중 어느 것인지 되물었다. 이제 '무염버터' 50g 한 줄에 바로 기록."""
     svc, _calls = make_ai(TWO_BUTTERS)
-    sid, _res = open_ai(svc)
-    res = svc.handle(sid, message="버터 보유량 얼마로 기록돼 있어요?")
-    assert res["stage"] == "recipe_which_material"
-    assert "**무염버터(반죽용)** — 필요량 30g" in md(res) and "**무염버터(카다이프용)** — 필요량 20g" in md(res)
-    assert chips(res) == ["무염버터(반죽용) 보유량 얼마로 기록돼 있어요?", "무염버터(카다이프용) 보유량 얼마로 기록돼 있어요?"]
-    res = svc.handle(sid, message="버터 50g 있어요")                    # recording: asked, nothing written
-    assert res["stage"] == "recipe_which_material" and chips(res) == ["무염버터(반죽용) 50g 있어요", "무염버터(카다이프용) 50g 있어요"]
-    res = svc.handle(sid, message=chips(res)[1])
-    assert "무염버터(카다이프용) 50g" in md(res).replace("**", "")
+    sid, res = open_ai(svc)
+    card = next(b for b in res["blocks"] if b["type"] == "recipe_card")["data"]
+    butter = [i for i in card["ingredients"] if "버터" in i["name"]]
+    assert [i["name"] for i in butter] == ["무염버터"]
+    res = svc.handle(sid, message="버터 50g 있어요")
+    assert res["stage"] != "recipe_which_material" and "무염버터" in md(res).replace("**", "")
 
 
 def test_shortage_products_prefer_a_household_pack_and_never_mix_paste_and_spread(make_ai, shopping):

@@ -134,6 +134,11 @@ def _fish_yield(text: str) -> dict | None:
     return {"raw": _wtext(_grams(raw.group(1), raw.group(2))), "after": _wtext(_grams(got.group(1), got.group(2)))}
 
 
+_MIXED = re.compile(r"([가-힣]{2,8})\s*\d+(?:\.\d+)?\s*(?:kg|g)[^+]{0,12}\+\s*([가-힣]{2,8})\s*\d", re.IGNORECASE)
+_PACKS = re.compile(r"(\d+)\s*(?:포|스틱|티백)(?![가-힣])")
+_OPTION_ONE = re.compile(r",\s*\d+(?:\.\d+)?\s*(?:kg|g)\s*,\s*1\s*개\s*$", re.IGNORECASE)
+
+
 def parse_weight(title: str) -> dict:
     """상품명에서 중량(g)을 읽고, 어떻게 읽었는지 함께 돌려준다 (2026-11-03 p32).
 
@@ -165,6 +170,10 @@ def parse_weight(title: str) -> dict:
     if bonus:
         found = [_wtext(_grams(a, u)) for a, u in _WEIGHT_RE.findall(text)] + ([bonus["count"]] if bonus["count"] else [])
         return {"weight": None, "kind": "bonus", "formula": None, "found": found, "bonus": bonus}
+    # 2026-12-15 GPT 검토: '부침가루 1kg x 2개+튀김가루 1kg x 2개, 4kg' — 다른 상품을 묶은 구성. 4kg 을 모두 부침가루로 보지 않는다
+    if (mx := _MIXED.search(text)) and mx.group(1) != mx.group(2):
+        found = [_wtext(_grams(a, u)) for a, u in _WEIGHT_RE.findall(text)]
+        return {"weight": None, "kind": "ambiguous", "formula": None, "found": found, "mixed": [mx.group(1), mx.group(2)]}
     totals, formulas, spans = [], [], []
     for m in _MULTIPLY_RE.finditer(text):
         # p34: 소수 수량('× 2.5팩')·여러 번 곱하기('× 2팩 × 3세트')는 지원하지 않음 → 일부만 계산하지 않고 보류
@@ -202,6 +211,14 @@ def parse_weight(title: str) -> dict:
     # 2026-11-03 p33: '100g 10팩'처럼 곱하기 표시 없이 개수가 붙으면 개당 중량인지 전체 중량인지 모른다 → 쓰지 않음
     # 2026-11-20: 1kg 이상 상자의 '3~7개 내외'·'10~13과'는 상자에 든 개수 범위 — 중량은 상자 전체로 본다
     # 단, '3kg이상'처럼 최소 중량만 적은 상자는 실제 중량을 몰라 그대로 '불명' (11-20 d10: 선물세트가 '가정용 양' 1위로 올라옴)
+    # 2026-12-15 GPT 검토(파스키에 PDF): 'LES DELICES … 미니 팬케이크 2개입 (냉동), 320g, 1개' 를 '용량 미확인'으로 —
+    #   쿠팡 상품명 끝의 '…, 320g, 1개'는 판매 단위(1개)의 중량이다. 앞의 '2개입'은 그 안에 든 낱개 수일 뿐이라
+    #   총량은 320g (낱개당 중량은 계산하지 않음). 중량 표기가 이 하나뿐일 때만.
+    # 2026-12-15 GPT 검토: '…다시팩 80포, 1개, 4g' 을 총 4g 으로 계산했다 — 포·스틱 수가 여럿이면 4g 이 포당인지 몰라 쓰지 않는다
+    if (pk := _PACKS.search(text)) and int(pk.group(1)) > 1 and len({round(v, 6) for v in values}) == 1:
+        return {"weight": None, "kind": "count_unclear", "formula": None, "found": found + [pk.group(0).replace(" ", "")]}
+    if len({round(v, 6) for v in values}) == 1 and _OPTION_ONE.search(text):
+        return {"weight": values[0], "kind": "single", "formula": None, "found": found}
     at_least = bool(re.search(r"\d(?:kg|g)\s*이상", text, re.IGNORECASE))
     # 2026-12-07 GPT 검토: 딸기 '가정용실속35구(750g)'·'(10-11구)350g' 의 '구'는 한 팩에 든 알 수 — 묶음 개수가 아니다
     counted = _FRUIT_PIECES.sub(" ", text) if _FRUIT_TITLE.search(text) else text
@@ -302,6 +319,9 @@ def weight_note(title: str) -> dict | None:
     if parsed["kind"] == "yield":
         fy = parsed["yield"]
         return {"kind": "yield", "label": "원물·손질 후 중량", "detail": f"원물 {fy['raw']} 기준 · 손질 후 약 {fy['after']}"}
+    if parsed["kind"] == "ambiguous" and parsed.get("mixed"):
+        return {"kind": "options", "label": "여러 상품 묶음",
+                "detail": f"{' + '.join(parsed['mixed'])} 구성 — 한 상품 기준 100g당 가격은 계산하지 않았어요"}
     if parsed["kind"] == "ambiguous":
         return {"kind": "options", "label": "중량 옵션이 있어요", "detail": " · ".join(dict.fromkeys(parsed["found"]))}
     if parsed["kind"] == "bonus_paid":

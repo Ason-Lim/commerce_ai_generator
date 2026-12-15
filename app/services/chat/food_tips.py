@@ -94,9 +94,20 @@ KIND_RE = re.compile(r"^\s*[가-힣A-Za-z]{2,12}\s*(?:은|는|이|가|이란|란
                      r"\s*(?:인가요|이에요|예요|이야|야|이죠|일까요|인지)")
 
 
+# 2026-12-15 사용자 PDF('파스키에 팬케이크란'): 말끝 '○○란?'·'○○이란?' 만으로 묻는 짧은 말도 설명 질문 —
+# '계란·명란·유정란·반숙란'처럼 '란'으로 끝나는 식품 이름은 빼고
+SHORT_RAN_RE = re.compile(r"^\s*([가-힣A-Za-z][가-힣A-Za-z0-9 ]{1,24}?)\s*(?:이)?란\s*[?？.!~]*\s*$")
+_RAN_FOOD = re.compile(r"(?:계|명|청|초|운|제|왕|특|대|중|소|백|정|숙|석|감|메추리|오리|거위)$")
+
+
+def asks_short_ran(text: str) -> bool:
+    m = SHORT_RAN_RE.match(text or "")
+    return bool(m) and not _RAN_FOOD.search(m.group(1).strip())
+
+
 def asks_about(text: str) -> bool:
     t = (text or "").strip()
-    return bool(KIND_RE.search(t)) or (bool(ABOUT_RE.search(t)) and not NOT_ABOUT_RE.search(t))
+    return bool(KIND_RE.search(t)) or asks_short_ran(t) or (bool(ABOUT_RE.search(t)) and not NOT_ABOUT_RE.search(t))
 
 
 def asks_season(text: str) -> bool:

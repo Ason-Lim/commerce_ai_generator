@@ -96,6 +96,41 @@ def split_occasion(text: str | None) -> tuple[str | None, str | None, bool]:
     return core, occ, has_dish
 
 
+# 2026-12-15 사용자 PDF('파스키에 팬케이ㅡ'): 덜 친 낱자(ㅡ·ㅋ…)가 검색어에 그대로 들어가 엉뚱한 상품이 나왔다.
+# 낱말 끝의 낱자는 떼고, 남은 말로 시작하는 식품 낱말이 하나뿐이면 그 말로 채운다 ('팬케이ㅡ' → '팬케이크').
+_JAMO_TAIL = re.compile(r"([가-힣A-Za-z]{2,})([ㄱ-ㅎㅏ-ㅣ]+)(?=$|[\s,.!?~])")
+_STRAY_JAMO = re.compile(r"(?<![ㄱ-ㅎㅏ-ㅣ])[ㄱ-ㅎㅏ-ㅣ](?![ㄱ-ㅎㅏ-ㅣ])")    # 따로 떨어진 낱자 하나 ('ㅋㅋ'·'ㅠㅠ'는 둠)
+_COMMON_FOODS = ("팬케이크", "핫케이크", "케이크", "치즈케이크", "샐러드", "소시지", "베이글", "크루아상", "마카롱", "브리오슈",
+                 "스테이크", "파스타", "스파게티", "크로플", "와플", "도넛", "머핀", "쿠키", "티라미수", "에끌레어", "타르트",
+                 "카스테라", "바게트", "식빵", "요거트", "그래놀라", "아보카도", "블루베리", "딸기", "바나나", "토마토")
+
+
+def _food_words() -> set[str]:
+    try:
+        from app.services.commerce import coupang_gaps
+
+        words = set(coupang_gaps.vocab())
+    except Exception:  # noqa: BLE001
+        words = set()
+    return words | set(_COMMON_FOODS)
+
+
+def fix_jamo(text: str | None) -> tuple[str | None, tuple[str, str] | None]:
+    """(고친 말, (원래 낱말, 고친 낱말) 또는 None). 낱자가 없으면 받은 그대로."""
+    if not text or not re.search(r"[ㄱ-ㅎㅏ-ㅣ]", text):
+        return text, None
+    m = _JAMO_TAIL.search(text)
+    if m:
+        stem = m.group(1)
+        cands = sorted(w for w in _food_words() if w.startswith(stem) and len(stem) < len(w) <= len(stem) + 2)
+        word = cands[0] if len(cands) == 1 else stem
+        return text[: m.start()] + word + text[m.end() :], (m.group(0), word)
+    if _STRAY_JAMO.search(text):
+        fixed = re.sub(r"\s{2,}", " ", _STRAY_JAMO.sub("", text)).strip()
+        return fixed, None
+    return text, None
+
+
 def ro(word: str) -> str:
     """'로'·'으로' — 받침 없음·ㄹ받침이면 '로'."""
     c = (word or " ")[-1]

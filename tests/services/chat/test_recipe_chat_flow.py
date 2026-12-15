@@ -365,6 +365,9 @@ def test_the_shopping_panel_shows_three_and_a_folded_rest_and_cancel_removes_it(
     assert out[1]["data"]["title"] == "더 보기 3개"
     service = make_service()
     sid = start_recipe(service)
+    res = service.handle(sid, message="생크림 부족해요")
+    assert res["stage"] == "recipe_judgement" and "panel" not in res      # 2026-12-15: 장보기 말이 없으면 기록만
+    service.handle(sid, message="부족한 재료는 상품도 찾아줘")              # 구매 탐색을 말한 뒤에는
     assert service.handle(sid, message="생크림 부족해요")["panel"]["ingredient"] == "생크림"
     res = service.handle(sid, message="생크림 충분해요")
     assert res["stage"] == "recipe_judgement" and "panel" not in res

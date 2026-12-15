@@ -647,8 +647,9 @@ def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: s
         )
     # 2026-12-13 GPT 검토: '있음 2' 대신 준비 판단에 쓰이게 — 충분 · 있음(양 기록) · 양 확인
     enough_ = [n for n, s_ in rows if s_ == "enough"]
-    have_amt = [n for n, s_ in rows if s_ == "have" and _amount_of(ctx, n)]
-    have_q = [n for n, s_ in rows if s_ == "have" and not _amount_of(ctx, n)]
+    # 2026-12-15 GPT 검토: '한 병'·'조금'처럼 숫자 양이 아니면 남은 양은 모른다 — '있음'으로 세면 확인이 끝난 듯 보인다
+    have_amt = [n for n, s_ in rows if s_ == "have" and _measured(_amount_of(ctx, n))]
+    have_q = [n for n, s_ in rows if s_ == "have" and not _measured(_amount_of(ctx, n))]
     ex = [n for n, s_ in rows if s_ == "exclude"]
     nn = [n for n, s_ in rows if s_ in ("none", "short")]
     status = []
@@ -657,7 +658,8 @@ def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: s
     if have_amt:
         status.append({"label": "있음", "items": [f"{n} {_amount_of(ctx, n)}" for n in have_amt]})
     if have_q:
-        status.append({"label": "양 확인", "items": have_q})
+        status.append({"label": "양 확인", "items": [f"{n} ({_amount_of(ctx, n)})" if _amount_of(ctx, n) else n
+                                                   for n in have_q]})
     if ex:
         status.append({"label": "뺌", "items": ex})
     if nn:
@@ -690,3 +692,8 @@ def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: s
         "parked": (f"앞서 하던 {parked} 조건은 보관했어요 — '{parked} 이어서'라고 하면 돌아가요." if parked else None),
         "tip": (f"{dish} 바삭하게 굽는 팁" if "전" in dish or "파전" in dish else None),
     }
+
+
+def _measured(amount: str | None) -> bool:
+    """숫자와 단위로 적은 양인가 ('1kg'·'300g' 예 · '한 병'·'조금' 아니오)."""
+    return bool(amount) and bool(re.search(r"\d", str(amount)))

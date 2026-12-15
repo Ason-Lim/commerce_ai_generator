@@ -217,7 +217,7 @@ def _kitchen_trace(state: dict, text: str) -> dict:
         plan = kplan.make(reading, mem)     # 2단계: 이번 차례 계획(목적·대상·질문·금지) — 지금은 기록만
         turn_metrics.note("kitchen_changes", len([c for c in changes if c["kind"] != "same"]))
         turn_metrics.note("kitchen_purpose", plan.get("purpose"))
-        _KITCHEN_NOW.set(plan)
+        _KITCHEN_NOW.set(dict(plan, _memory=mem))   # 최종 검사가 '이미 물은 것'을 대조한다
         return dict(state, kitchen=mem, kitchen_last={"reading": reading, "changes": changes, "plan": plan})
     except Exception:  # noqa: BLE001 — 기록용 계산이라 지금 경로를 막지 않는다
         log.warning("kitchen trace failed", exc_info=True)
@@ -344,6 +344,12 @@ class ChatService:
         from app.services.chat import query_norm
 
         occ = None
+        jamo_fix = None
+        if message and not answers:
+            # 2026-12-15 사용자 PDF '파스키에 팬케이ㅡ' — 덜 친 낱자를 고치고 무엇으로 찾았는지 알린다
+            message, jamo_fix = query_norm.fix_jamo(message)
+            # 2026-12-15 사용자 PDF: '니, 부침가루는 1kg짜리 새 봉지야' — '아니'의 앞 글자가 빠진 정정
+            message = re.sub(r"^\s*니\s*[,，]\s*", "아니, ", message)
         if message and not answers:
             from app.services.recipe_chat import dish_ideas as _ideas
 
@@ -353,6 +359,12 @@ class ChatService:
                 message, occ, occ_dish = query_norm.split_occasion(message)
         try:
             response = self._handle_turn(session_id, message, answers, chip, owner, fresh)
+            if jamo_fix and jamo_fix[0] != jamo_fix[1]:
+                blocks = list(response.get("blocks") or [])
+                at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
+                blocks.insert(at, B.notice(f"'{jamo_fix[0]}'{'를' if _no_batchim(jamo_fix[0]) else '을'} "
+                                           f"**{jamo_fix[1]}**{query_norm.ro(jamo_fix[1])} 읽었어요."))
+                response = dict(response, blocks=blocks)
             if occ and str(response.get("stage") or "").startswith("shopping"):
                 core = query_norm._TAIL.sub("", message).strip()
                 use = occ[:-1] if occ.endswith("로") else occ
@@ -421,6 +433,12 @@ class ChatService:
             state = dict(state, last_use=use_now)
         state = _remember_wrap(state, text)
         _KITCHEN_NOW.set(None)
+        if text and not answers:
+            # 2026-12-15 GPT 검토: '없어요'(보유 상태)와 '상품 찾아 줘'(행동)를 나눈다 — 구매 탐색 의도를 대화에 기억
+            from app.services.recipe_chat.service import shop_intent_of
+
+            if (said_shop := shop_intent_of(text)) is not None:
+                state = dict(state, shop_intent=said_shop)
         if text:
             state = _kitchen_trace(state, text)
         # 2026-12-08 GPT 검토(김장): '김장용 절임배추20kg …' 의 20kg 이 다음 차례에서 빠졌다 (차례 기록에는 검색어만 남음) —
@@ -461,6 +479,14 @@ class ChatService:
         if text and not answers and answer_fb.is_closing(text) and state.get("mode") != "recipe":
             # 추천을 보여 주기 전의 '고마워' — 쿠팡에서 '고마워'를 찾지 않는다
             return self._response(sid, "closing", [B.text("천만에요. 다른 식품도 편하게 물어보세요.")])
+        # 2026-12-15 GPT 검토('해물파전 2인분 준비' PDF): 검색을 기본값으로 쓰지 않는다 — 인분 바꾸기·지금 후보 비교·
+        #   선택 취소·화면 조작 설명 같은 말이 검색어로 넘어가던 것을 먼저 가른다 (prep_guard)
+        if text and not answers:
+            from app.services.chat import prep_guard
+
+            if (gd := prep_guard.classify(text, state)) is not None:
+                turn_metrics.note("prep_guard", gd[0])
+                return self._guard_turn(sid, text, gd[0], gd[1], state, revision, persist)
         pending = state.get("pending") or {}
         # 2026-12-12 화면 개편 ③ (GPT 검토): 조리 질문 버튼은 어느 요리·어느 상담 회차의 어느 질문인지 함께 온다 — 서버가 검증한다
         ref = getattr(_ASK_REF, "ref", None)
@@ -1638,6 +1664,92 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "dish_related", blocks)
 
+    def _guard_turn(self, sid, text, kind, val, state, revision, persist):
+        """prep_guard 판정 → 검색하지 않는 답 (2026-12-15)."""
+        from app.services.chat import dish_ctx
+
+        if kind == "two_items":
+            first, second = val["items"]
+            lead = [B.notice(f"두 가지를 말씀하셨어요 — 먼저 **{first}**{query_norm_ro(first)} 찾았어요. "
+                             f"**{second}**{_eun_neun(second)} 아래 버튼으로 이어서 찾아 드릴게요.")]
+            res = self._shopping_turn(sid, first, state, revision, persist, {}, lead_blocks=lead)
+            blocks = list(res.get("blocks") or []) + [B.chips([f"{second} 추천해 줘"])]
+            return dict(res, blocks=blocks)
+        dctx = dish_ctx.current(state)
+        stage, blocks = "guard_" + kind, []
+        if kind == "ui":
+            blocks = [B.text("화면의 버튼을 누르려는 말씀이군요. 조작 설명을 글로 입력하는 것만으로는 버튼이 눌리지 않아요 — "
+                             "화면에 있는 버튼을 직접 눌러 주세요. 상품은 찾지 않았어요.")]
+        elif kind == "servings":
+            n = val["n"]
+            old = dctx.get("servings")
+            dctx = dict(dctx, servings=n)
+            lines = [f"**{dctx['dish']} {n}인분**으로 바꿨어요" + (f" ({old}인분 → {n}인분)." if old and old != n else ".")]
+            base = dctx.get("base")
+            if base:
+                try:
+                    from app.services.recipe_chat import ai_recipe
+
+                    ai = getattr(self.recipe, "ai_recipes", None)
+                    nb = dish_ctx.base_from_record(ai.get(ai_recipe.recipe_id(dctx["dish"])) if ai else None, n)
+                except Exception:  # noqa: BLE001
+                    nb = None
+                if nb:
+                    dctx["base"] = nb
+                    lines.append(f"필요량은 {nb['source']} 기준 {n}인분으로 다시 계산했어요.")
+                else:
+                    dctx.pop("base", None)
+                    lines.append("필요량은 다시 계산하지 못해 보류해요.")
+            else:
+                lines.append("아직 기준 레시피가 없어 필요량 계산은 보류해요 — 인분만 바꿔 두었어요.")
+            # 2026-12-15 GPT 검토: 2인분에 충분하다고 한 판단을 4인분에 그대로 쓰지 않는다 — 다시 확인할 것으로
+            enough = list(dctx.get("enough") or [])
+            if enough and old and old != n:
+                dctx = dict(dctx, enough=[])
+                lines.append(f"{'·'.join(enough)}{_eun_neun(enough[-1])} {old}인분 기준으로 충분하다고 하셨어요 — "
+                             f"{n}인분에도 충분한지 다시 확인해 주세요 (있음으로 남겨 두었어요).")
+            blocks = [B.text(" ".join(lines[:1]) + "\n\n" + "\n\n".join(lines[1:])),
+                      B.ingredient_actions(dish_ctx.card(self._stocked(dctx, sid, state), mode="compact"))]
+            state = dict(state, dish_ctx=dctx, servings=n)
+        elif kind == "ref_exclude":
+            names = [r for r in (dish_ctx.card(dctx, mode="full").get("rows") or [])][:4] if dctx else []
+            items = [r.get("name") for r in names if r.get("name")]
+            blocks = [B.text("어떤 재료를 뺄까요? '그건'이 가리키는 재료를 알 수 없어 아무것도 빼지 않았어요.")]
+            if items:
+                blocks.append(B.chips([f"{x}는 빼 줘" if not _batchim(x) else f"{x}은 빼 줘" for x in items]))
+        elif kind == "keep_unknown":
+            name = val["name"]
+            for key in ("exclude", "none", "enough"):
+                if name in (dctx.get(key) or []):
+                    dctx = dict(dctx, **{key: [x for x in dctx[key] if x != name]})
+            dctx = dish_ctx.add(dctx, "have", [name], turn=len(state.get("turns") or []) + 1)
+            dctx = dict(dctx, amount={k: v for k, v in (dctx.get("amount") or {}).items() if k != name})
+            changed = f"{name}{_eun_neun(name)} 빼지 않고 그대로 두고, 남은 양은 미확인으로 둘게요."
+            blocks = [B.ingredient_actions(dish_ctx.card(self._stocked(dctx, sid, state), mode="compact", changed=changed,
+                                                         focus=[name]))]
+            state = dict(state, dish_ctx=dctx)
+        elif kind == "substitute":
+            dish = (dctx or {}).get("dish") or "지금 요리"
+            item = val["item"]
+            blocks = [B.text(f"**{item}**{_eul_reul(item)} {dish} 반죽에 같은 양으로 넣어도 되는지는 제품마다 달라 확정해 드리기 어려워요. "
+                             "가루 종류(쌀가루·밀가루 비율)와 간이 달라 반죽 농도와 맛이 바뀔 수 있어요. "
+                             "포장에 적힌 물 비율을 먼저 확인하시고, 물은 조금 적게 넣어 농도를 보며 맞춰 주세요. "
+                             "레시피를 새로 만들거나 상품을 찾지는 않았어요.")]
+        elif kind in ("compare_seen", "unknown_cheap"):
+            blocks = [B.text(_seen_unit_md(kind, val["cards"], val.get("query") or ""))]
+        elif kind == "select_cancel":
+            blocks = [B.text("지금 고른(선택한) 상품 기록이 없어요 — 취소할 선택이 없어요. 관심 상품(♡)에 담은 것을 빼려면 "
+                             "상품 카드의 ♡를 다시 눌러 주세요.")]
+        elif kind == "swap":
+            q = _label(val.get("query") or "")
+            blocks = [B.text(f"추천 후보를 바꾸려는 말씀이죠. 앞서 찾은 **{q}** 후보 중 펼치지 않은 다른 후보를 보시거나, "
+                             "원하는 조건(용량·브랜드·배송)을 말씀해 주시면 그 조건으로 다시 골라 드려요. "
+                             "이미 산 상품의 교환이라면 주문한 판매처에서 진행해 주세요."),
+                      B.chips(["가격 낮은 순으로", "로켓배송만", f"{q} 1kg"])]
+        state = _log_turn(state, text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, blocks)
+
     def _dish_have_turn(self, sid, text, dctx, names, state, revision, persist):
         """'쪽파랑 식용유는 집에 있어' — 지금 요리에만 있음 표시 (보관한 김장 조건은 그대로)."""
         from app.services.chat import dish_ctx
@@ -1648,7 +1760,11 @@ class ChatService:
         if amt:
             # 2026-12-13: 양을 말했으면 그 양으로 — 기준 배합이 있으면 같은 단위일 때만 부족한 양까지 (단정하지 않음)
             changed = (f"{names[0]} {amt} 있음으로 기록했어요 — " + _gap_sentence(dctx, names[0])).replace("**", "")  # 카드 글은 서식 없음
+            # 2026-12-15 GPT 검토: 고친 양은 무엇이 바뀌었는지 먼저 ('부침가루 보유량을 100g → 1kg으로 고쳤어요')
+            if prev := (dctx.get("amount_prev") or {}).get(names[0]):
+                changed = (f"{names[0]} 보유량을 {prev} → {amt}{_ro(amt)} 고쳤어요. " + changed)
             dctx = dict(dctx, last_amount=names[0])
+        dctx = {k: v for k, v in dctx.items() if k != "amount_prev"}
         blocks = [B.ingredient_actions(dish_ctx.card(self._stocked(dctx, sid, state), mode="compact", changed=changed,
                                                      focus=names))]       # 방금 기록한 재료는 접지 않는다
         state = _log_turn(dict(state, dish_ctx=dctx, pending=None), text, "dish_have")
@@ -1809,7 +1925,8 @@ class ChatService:
         turn = SimpleNamespace(state=state, blocks=[{"type": "recipe_card", "data": {"ingredients": ings}}])
         _annotate_recipe_rows(turn)
         rows = {i["name"]: {k: i.get(k) for k in ("status", "stock", "gap", "excluded")} for i in ings}
-        return dict(response, recipe_rows={"recipe_id": state.get("recipe_id"), "rows": rows})
+        return dict(response, recipe_rows={"recipe_id": state.get("recipe_id"), "rows": rows,
+                                           "shop_intent": bool(state.get("shop_intent"))})
 
     def _stocked(self, dctx: dict | None, sid: str, state: dict) -> dict | None:
         """준비 재료 기록에 레시피 재고 기록(DB)을 겹쳐 본다 — 화면·요약용 복사본 (상태에는 저장하지 않음).
@@ -2370,7 +2487,9 @@ class ChatService:
 
                 if _rp.is_correction(text) and (amts := _rp.stock_amounts(text)) and not dish_ctx.have_items(text):
                     amt = str(amts[0][-1]).replace(" ", "")      # 말한 표기 그대로 ('1kg')
-                    dctx = dict(dctx, amount=dict(dctx.get("amount") or {}, **{last: amt}))
+                    prev = (dctx.get("amount") or {}).get(last)
+                    dctx = dict(dctx, amount=dict(dctx.get("amount") or {}, **{last: amt}),
+                                amount_prev={last: prev} if prev and prev != amt else {})
                     state = dict(state, dish_ctx=dctx)
                     return self._dish_have_turn(sid, text, dctx, [last], state, revision, persist)
             # 2026-12-11 재발 방지: 요리 중 말은 kitchen_gate 한 곳에서 판정 — 레시피 화면·쇼핑 화면·AI 질문 직후 모두 같은 규칙
@@ -2662,6 +2781,21 @@ class ChatService:
         kind, val = cooking_tip.match_answer(text, pq)
         answers = dict(tip.get("answers") or {})
         before = answers.get(qid)
+        if kind == "answer" and (nth := _new_piece(text)):
+            # 2026-12-15 GPT 검토: '이번에는 두 번째 장을 부쳤는데 한동안 조용했어' — 첫 장의 답을 바꾼 게 아니라 **새 관찰**.
+            #   첫 장 기록은 그대로 두고 장마다 따로 적는다 ('아까 답을 잘못했어'는 정정 — 아래 기존 경로)
+            pieces = list(tip.get("pieces") or [{"n": 1, "answers": dict(answers)}])
+            pieces.append({"n": nth, "answers": {qid: val}})
+            first = (pieces[0].get("answers") or {}).get(qid)
+            said = cooking_tip.NATURAL.get(val, cooking_tip.answer_label(qid, val)).replace("거군요", "것").replace("군요", "")
+            same = " 첫 번째 장과 같은 상황이에요." if first == val else ""
+            lead = (f"첫 번째 장과 따로, **{_nth_word(nth)} 장은 {said}**으로 기록할게요.{same}"
+                    + (" 앞 장을 꺼낸 뒤 팬을 다시 충분히 달구고 반죽을 넣으셨나요?" if qid == "sizzle" and val == "quiet" else ""))
+            again, _nx = cooking_tip.answer_pending(pq, "answer", val)
+            body = [b for b in again if b.get("type") == "text"][:1]
+            state = _log_turn(dict(state, cook_tip=dict(tip, pieces=pieces)), text, "cooking_tip")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "cooking_tip", [B.text(lead)] + body)
         if kind == "answer" and before == val:
             # 2026-12-14 GPT 검토: 같은 답 다시 → 내부 처리 결과가 아니라 그 조건으로 상담을 이어 간다 (기록은 한 번만)
             again, _nx = cooking_tip.answer_pending(pq, "answer", val)
@@ -3755,7 +3889,15 @@ class ChatService:
         if subject or food:                   # 2026-12-08: food — 대화가 정한 식품 이름 (떡에 감싸는 딸기 등)
             query = subject["food"] if subject else food
         else:
-            query, _terms = shopping_terms(_ASK_WORDS.sub(" ", text or "").strip() or text, self.keyword_extractor)
+            asked = _ASK_WORDS.sub(" ", text or "").strip() or text
+            # 2026-12-15 사용자 PDF('파스키에 팬케이크란'): 말끝 '란·이란'도 묻는 말 — 검색어에서 뗀다
+            if food_tips_mod.asks_short_ran(asked):
+                asked = food_tips_mod.SHORT_RAN_RE.match(asked).group(1).strip()
+            query, _terms = shopping_terms(asked, self.keyword_extractor)
+            from app.services.commerce import brands as _brands
+
+            if (said := _brands.find(asked)) and not _brands.in_title(said, query):
+                query = f"{said['name']} {query}"
         # 2026-11-11: 저장된 식품 지식이 있으면 AI 를 부르지 않고 다시 쓴다. 새로 만든 답은 Claude 가 검토(교차 확인)해 저장.
         from app.services.chat import food_knowledge
 
@@ -5198,7 +5340,7 @@ class ChatService:
             # 2026-12-14 3단계 ⑦ 최종 검사: 계획의 금지(실패한 조치 되풀이·재료 추가 없음 위반)를 어긴 문단은 내보내기 전에 뺀다
             from app.services.kitchen import check as kcheck
 
-            blocks, removed = kcheck.filter_blocks(blocks, kplan)
+            blocks, removed = kcheck.filter_blocks(blocks, kplan, kplan.get("_memory"))
             if removed:
                 turn_metrics.note("kitchen_removed", removed)
             from app.services.kitchen import ai_polish
@@ -5435,6 +5577,85 @@ def _about_shown(text: str, state: dict) -> dict | None:
     return None
 
 
+_NEW_PIECE = re.compile(r"(두|세|네|다섯)\s*번째\s*장|다음\s*장|한\s*장\s*더|새로\s*(?:부친|부쳐|올린)")
+_NTH = {"두": 2, "세": 3, "네": 4, "다섯": 5}
+
+
+def _new_piece(text: str | None) -> int | None:
+    """'두 번째 장을 부쳤는데' → 2 (새로 부친 장). 아니면 None."""
+    m = _NEW_PIECE.search(text or "")
+    if not m:
+        return None
+    return _NTH.get(m.group(1) or "", 2)
+
+
+def _nth_word(n: int) -> str:
+    return {2: "두 번째", 3: "세 번째", 4: "네 번째", 5: "다섯 번째"}.get(n, f"{n}번째")
+
+
+def query_norm_ro(word: str) -> str:
+    from app.services.chat import query_norm
+
+    return query_norm.ro(word)
+
+
+def _ro(word: str) -> str:
+    """'로'·'으로' — 숫자 뒤 단위는 읽는 소리로 ('1kg' 킬로그램 → 으로 · '500mL' 밀리리터 → 로)."""
+    from app.services.chat import query_norm
+
+    if re.search(r"\d\s*(?:kg|g)$", word or "", re.IGNORECASE):
+        return "으로"
+    if re.search(r"\d\s*(?:ml|l)$", word or "", re.IGNORECASE):
+        return "로"
+    return query_norm.ro(word)
+
+
+def _batchim(word: str) -> bool:
+    return not _no_batchim(word)
+
+
+def _eul_reul(word: str) -> str:
+    return "을" if _batchim(word) else "를"
+
+
+def _seen_unit_md(kind: str, cards: list[dict], query: str) -> str:
+    """방금 보여 준 후보 안에서 100g당 가격 — 새로 찾지 않는다 (2026-12-15 GPT 검토)."""
+    def circ(c, i):
+        n = c.get("rank") or i
+        return chr(0x2460 + n - 1) if 1 <= n <= 20 else str(n)
+
+    rows = [(circ(c, i), c) for i, c in enumerate(cards, 1)]
+    known = sorted([(m, c) for m, c in rows if c.get("per100g")], key=lambda x: x[1]["per100g"])
+    unknown = [m for m, c in rows if not c.get("per100g")]
+    label = _label(query) or "앞서 찾은"
+    if kind == "unknown_cheap":
+        priced = [(m, c) for m, c in rows if c.get("price")]
+        if not priced:
+            return "앞서 보여 드린 후보에 가격 표시가 없어 견줄 수 없어요."
+        m0, c0 = min(priced, key=lambda x: x[1]["price"])
+        if c0.get("per100g"):
+            return f"아니에요 — 표시 가격이 가장 낮은 {m0}은 용량도 확인된 상품이에요 (100g당 {c0['per100g']:,}원)."
+        out = (f"표시 가격만 보면 {m0}({c0['price']:,}원)이 가장 낮지만, 용량을 몰라 **양 기준으로 더 싼지는 알 수 없어요**. "
+               "표시 가격이 낮아도 양이 적으면 100g당 가격은 더 비쌀 수 있어요.")
+        if known:
+            m1, c1 = known[0]
+            out += f" 용량이 확인된 후보 중 100g당 가장 싼 것은 {m1}(100g당 {c1['per100g']:,}원)이에요."
+        return out
+    if not known:
+        return (f"앞서 찾은 **{label}** 후보 {len(rows)}개 중 상품명으로 용량이 확인되는 후보가 없어 100g당 가격으로는 견줄 수 없어요. "
+                "용량은 판매처 페이지에서 확인해 주세요. 새로 찾지는 않았어요.")
+    lines = [f"앞서 찾은 **{label}** 후보 중 용량이 확인된 {len(known)}개만 100g당 가격으로 견줬어요 (새로 찾지 않았어요)."]
+    lines += [f"- {m} {c.get('title') or ''} — 100g당 **{c['per100g']:,}원** (상품가 {c.get('price') or 0:,}원)" for m, c in known]
+    if unknown:
+        lines.append(f"용량을 모르는 {'·'.join(unknown)}은 100g당 가격을 계산할 수 없어 비교에서 뺐어요.")
+    return "\n".join(lines)
+
+
+def _no_batchim(word: str) -> bool:
+    c = (word or " ")[-1]
+    return not ("가" <= c <= "힣") or (ord(c) - 0xAC00) % 28 == 0
+
+
 def _one_off(a: str, b: str) -> bool:
     """같은 길이(3글자 이상)에서 한 글자만 다른가 — '머랭룰' ↔ '머랭롤'."""
     return len(a) == len(b) >= 3 and a != b and sum(x != y for x, y in zip(a, b)) == 1
@@ -5564,6 +5785,8 @@ def _annotate_recipe_rows(turn) -> None:
     card = next((b for b in turn.blocks if b.get("type") == "recipe_card"), None)
     if not card:
         return
+    # 2026-12-15 GPT 검토: 화면의 자동 상품 찾기는 손님이 장보기·상품을 말했을 때만 (재료 확인 완료만으로는 찾지 않음)
+    card["data"]["shop_intent"] = bool((turn.state or {}).get("shop_intent"))
     ctx = dish_ctx.current(turn.state) or {}
     excluded = dish_ctx.said(ctx, "exclude") if ctx else []
     for ing in card["data"].get("ingredients") or []:
@@ -6528,7 +6751,8 @@ DESSERT_USES: dict[str, tuple[str, ...]] = {
 }
 FIRM_FIRST_USES = {"모찌", "찹쌀떡", "인절미", "탕후루", "케이크", "타르트"}
 WRAP_USES = {"모찌", "찹쌀떡", "인절미"}   # 과일을 통째로 떡에 감싸는 쓰임
-_USE_RE = re.compile("|".join(DESSERT_USES))
+# 2026-12-15 사용자 PDF: '팬케이크'·'핫케이크' 속 '케이크'를 '케이크 만들기'로 읽었다 — 다른 낱말의 끝이면 쓰임 말이 아니다
+_USE_RE = re.compile(r"(?<![팬핫])(?:" + "|".join(DESSERT_USES) + ")")
 
 
 def dessert_use(text: str) -> str | None:

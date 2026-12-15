@@ -272,7 +272,7 @@ function SizeLine({ c }: { c: Candidate }) {
   const per = c.per100g != null ? `100g당 ${won(c.per100g)}` : c.per100ml != null ? `100ml당 ${won(c.per100ml)}` : null;
   if (!c.weightLabel && !per) {
     return <p className="text-[13px] text-ink2"><span className="tag bg-chip text-ink2">용량 미확인</span>
-      <span className="ml-1.5 text-ink3">상품명에 용량이 없어 단위 가격은 계산하지 않았어요</span></p>;
+      <span className="ml-1.5 text-ink3">상품명 표기로 총량을 확정하지 못해 단위 가격은 계산하지 않았어요</span></p>;
   }
   return (
     <p className="text-[13px] text-ink2">

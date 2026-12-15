@@ -33,7 +33,11 @@ def make(reading: dict, mem: dict | None) -> dict[str, Any]:
         if "shortage" in req:
             p["why"].append("대상 생략 → 지금 요리 기록에서 없음·부족이 확인된 재료")
             p["forbid"].append("treat_unknown_as_none")
-    elif reading.get("stage") == "plan" and req & {"recipe", "buy_list", "shortage"}:
+    elif (reading.get("stage") == "plan" and req & {"recipe", "buy_list", "shortage"}) or (
+        "recipe" in req and req & {"buy_list", "shortage"}
+    ):
+        # 2026-12-15: '문어무국 레시피랑 살 재료 알려줘' — 시점 말이 없어도 레시피와 살 재료를 함께 부탁하면 준비 계획
+        #   (살 재료만 정리하는 shortage_list 로 가면 레시피 없이 '기록된 재료 없음'만 답했다)
         p["purpose"] = "prep_plan"  # 앞으로 만들 요리의 '레시피랑 살 재료' — 살 재료는 레시피·보유를 본 뒤
         if not (reading.get("servings") or sess.get("servings")) and M.may_ask(mem, "servings", dish):
             p["ask"] = "servings"

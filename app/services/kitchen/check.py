@@ -67,12 +67,32 @@ def _para_bad(para: str, plan: dict) -> list[str]:
     return out
 
 
-def filter_blocks(blocks: list[dict], plan: dict) -> tuple[list[dict], list[str]]:
-    """⑦ 답을 내보내기 직전 — 계획의 금지를 어긴 **문단**만 뺀다 (상품·버튼·카드는 그대로). (새 블록, 뺀 이유)."""
+_RECOVER = ("앞서 알려 주신 내용은 다시 묻지 않을게요. 지금 상태(어느 단계인지, 어떤 점이 아쉬운지)를 "
+            "조금 더 말씀해 주시면 그 조건으로 이어서 안내할게요.")
+
+
+def _only_questions(blocks: list[dict]) -> bool:
+    """남은 글이 묻는 문장뿐인가 (빼고 나니 설명 없이 질문만 남은 경우)."""
+    paras = [p.strip() for b in blocks if b.get("type") == "text"
+             for p in str((b.get("data") or {}).get("md") or "").split("\n\n") if p.strip()]
+    return bool(paras) and all(re.search(r"[?？]\s*\**\s*$", p) for p in paras)
+
+
+def filter_blocks(blocks: list[dict], plan: dict, memory: dict | None = None) -> tuple[list[dict], list[str]]:
+    """⑦ 답을 내보내기 직전 — 계획의 금지를 어긴 **문단**만 뺀다 (상품·버튼·카드는 그대로). (새 블록, 뺀 이유).
+    2026-12-15 GPT 검토: 이미 알거나 모른다고 한 것을 다시 묻는 질문 버튼도 빼고, 빼고 나서 답이 비거나 질문만 남으면
+    지어내지 않는 대체 문장으로 이어 준다."""
     removed: list[str] = []
     out: list[dict] = []
     had_text = False
     for b in blocks:
+        ask = ((b.get("data") or {}).get("ask") or {}) if b.get("type") == "chips" else {}
+        if ask.get("qid") and memory is not None:
+            from app.services.kitchen import memory as M
+
+            if not M.may_ask(memory, _ASK_SLOT.get(ask["qid"], f"answer:{ask['qid']}"), ask.get("dish")):
+                removed.append(f"이미 알거나 모른다고 한 것을 다시 물음: {ask['qid']}")
+                continue
         if b.get("type") != "text" or not isinstance((b.get("data") or {}).get("md"), str):
             out.append(b)
             continue
@@ -104,4 +124,19 @@ def filter_blocks(blocks: list[dict], plan: dict) -> tuple[list[dict], list[str]
         out.insert(idx, {"type": "text", "data": {"md": "\n\n".join(lines)}})
     elif removed and had_text and not any(b.get("type") == "text" for b in out):
         out.insert(0, {"type": "text", "data": {"md": _FALLBACK}})
+    if any(r.startswith("이미 알거나") for r in removed):
+        # 질문 버튼을 뺐으면 그 질문 문장도 버튼 없이 홀로 남지 않게 뺀다
+        trimmed = []
+        for b in out:
+            if b.get("type") == "text" and isinstance((b.get("data") or {}).get("md"), str):
+                paras = [p for p in b["data"]["md"].split("\n\n") if not _only_questions([{"type": "text", "data": {"md": p}}])]
+                if paras:
+                    trimmed.append(dict(b, data=dict(b["data"], md="\n\n".join(paras))))
+                continue
+            trimmed.append(b)
+        out = trimmed
+    if removed and (not any(b.get("type") == "text" for b in out) or _only_questions(out)):
+        # 빼고 나니 설명이 없거나 질문만 남았다 — 지어내지 않는 대체 문장으로 이어 준다
+        idx = max((i for i, b in enumerate(out) if b.get("type") == "text"), default=-1) + 1
+        out.insert(idx, {"type": "text", "data": {"md": _RECOVER}})
     return out, removed

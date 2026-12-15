@@ -234,11 +234,14 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
   const markAbsent = (i: { id: string | null; name: string }) => save(i, "absent", `${i.name} 없어요`);
   // 열린 카드 이후의 기록(남은 양·뺌·다시 넣기)을 덮어 쓴다 — 서버가 보낸 최신 값, 이 카드가 가장 최근 카드일 때만 의미 있음
   const [live, setLive] = useState<Record<string, RecipeRowLive>>({});
+  // 2026-12-15 GPT 검토: '없어요'는 보유 상태, 상품 찾기는 행동 요청 — 손님이 장보기·상품을 말했을 때만 자동으로 찾는다
+  const [intent, setIntent] = useState<boolean>(!!d.shop_intent || d.layout === "shopping");
   useEffect(() => {
     const on = (e: Event) => {
-      const p = (e as CustomEvent<{ recipe_id: string | null; rows: Record<string, RecipeRowLive> }>).detail;
+      const p = (e as CustomEvent<{ recipe_id: string | null; rows: Record<string, RecipeRowLive>; shop_intent?: boolean }>).detail;
       if (!p?.rows || p.recipe_id !== d.recipe_id) return;     // 같은 레시피 카드만 (지난 다른 요리 카드는 그대로)
       setLive(p.rows);
+      if (typeof p.shop_intent === "boolean") setIntent(p.shop_intent);
       setMarked({});
     };
     window.addEventListener(RECIPE_ROWS_EVENT, on);
@@ -280,7 +283,9 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
   const wantKey = allSet ? [...shortage].sort().join("|") : null;
   const [autoDone, setAutoDone] = useState<string | null>(null);   // 마지막으로 찾은 살 재료 목록
   const [held, setHeld] = useState<string | null>(null);           // '잠깐, 더 고칠게요' — 이 목록으론 찾지 않음
-  const autoWaiting = !!wantKey && wantKey !== autoDone && wantKey !== held && !busy;
+  const autoWaiting = intent && !!wantKey && wantKey !== autoDone && wantKey !== held && !busy;
+  // '있어요'(양 미확인)만으로는 필요한 양이 있는지 모른다 — '바로 만들 수 있어요'로 단정하지 않는다
+  const unsureQty = ings.some((i) => !i.excluded && (statusOf(i) === "have" || i.gap === "unknown"));
   useEffect(() => {
     if (!autoWaiting || !wantKey) return;
     const t = window.setTimeout(() => {
@@ -566,7 +571,13 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
             </p>
           )}
           {allSet && wantKey === "" && (
-            <p className="mt-1 text-xs leading-relaxed text-accent" role="status">모든 재료를 확인했어요 — 살 재료가 없어요. 집에 있는 재료로 바로 만들 수 있어요.</p>
+            <p className="mt-1 text-xs leading-relaxed text-accent" role="status">
+              {unsureQty ? "모든 재료를 확인했어요 — 살 재료로 고른 건 없어요. '있어요'로 고른 재료는 양이 충분한지 한 번 확인해 주세요."
+                : "모든 재료를 확인했어요 — 살 재료가 없어요."}
+            </p>
+          )}
+          {allSet && !!wantKey && !intent && (
+            <p className="mt-1 text-xs leading-relaxed text-ink2" role="status">모든 재료를 확인했어요 — 살 재료 {shortage.length}개. 상품이 필요하면 아래 버튼을 눌러 주세요.</p>
           )}
           {!!wantKey && wantKey === autoDone && (
             <p className="mt-1 text-xs leading-relaxed text-ink2">살 재료 상품을 아래에 찾아 두었어요. 재료 상태를 바꾸면 다시 찾아요.</p>
