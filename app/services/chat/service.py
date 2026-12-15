@@ -175,6 +175,8 @@ CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "s
 
 # 3단계: 계획이 경로를 고르는 목적 (옮길 때마다 하나씩 더한다 — 시험 표에서 계획 ↔ 경로가 맞는지 확인한 뒤)
 PLAN_ROUTED = {"summary", "shortage_list", "product_search", "consult"}
+# 조리 상담을 이어 가는 말 중 계획 경로가 받는 종류 — 질문의 답 → 해 본 조치 → 조건·이력 → 정정 순서로 옮긴다
+PLAN_FOLLOW: set[str] = {"answer", "tried", "cond", "fix"}
 
 _KITCHEN_NOW: contextvars.ContextVar = contextvars.ContextVar("kitchen_plan_now", default=None)
 
@@ -454,83 +456,10 @@ class ChatService:
         # 2026-12-15 3단계: 계획이 경로를 고른다 — 옮긴 목적만(PLAN_ROUTED), 나머지는 아래 옛 경로 그대로
         if text and not answers and (routed := self._plan_route(sid, text, state, revision, persist)) is not None:
             return routed
-        # 2026-12-14 2단계: 국·볶음·고기 상담에서도 해 봤는데 안 된 조치는 같은 방법을 다시 권하지 않는다 (검색으로 보내지 않음)
-        note_now = state.get("cook_note") or {}
-        if text and not answers and note_now.get("dish") and state.get("cook_focus") in (None, note_now["dish"]):
-            from app.services.kitchen import advice
-
-            kl = state.get("kitchen_last") or {}
-            rd = kl.get("reading") or {}
-            tried_now = [t for t in rd.get("tried") or [] if isinstance(t, dict) and t.get("result")]
-            if tried_now and rd.get("dish") == note_now["dish"] and rd.get("text") == " ".join(text.split()):
-                res = tried_now[-1]["result"]
-                sym = advice.RESULT_SYMPTOM.get(res) or (
-                    [x for x in note_now.get("sym") or [] if x != "vague_soggy"] or [None])[-1]
-                if (note_now.get("group"), sym) in advice.FAMILY_OPTIONS or res == "better":
-                    return self._note_failed_turn(sid, text, note_now, tried_now[-1], sym, kl.get("plan") or {},
-                                                  state, revision, persist)
-        # 2026-12-11 국·찌개 상담을 이어 가는 말('소금은 이미 넣었어. 짠맛은 나는데…'·'물 넣으면 묽어질 것 같아')은
-        #   산지 안내·상품 검색보다 먼저 — 앞 차례가 국·찌개 상담일 때만
-        if text and not answers and (state.get("cook_note") or {}).get("dish") \
-                and ((state.get("turns") or [{}])[-1] or {}).get("stage") == "cooking_tip":
-            from app.services.chat import kitchen_gate as _kg
-
-            if (g := _kg.judge(text, state)) is not None and g[0] in ("soup", "dish_tip"):
-                return self._kitchen_turn(sid, text, g, state, revision, persist)
-        # 2026-12-14 사용자 PDF·GPT 검토: 기다리는 질문이 있다고 모든 말을 그 답으로 읽지 않는다 — 조리 상담 중 새 정보부터
-        #   ('팬에 반죽을 넣자마자 바로 지글지글했어'는 다른 질문(팬 반응)의 답 · '아까 잘못 말했어 …'는 앞 답 정정 ·
-        #    '이미 다 구웠어'는 조리 단계) — '반죽'이라는 낱말만으로 상품을 찾지 않는다
-        tip_now = state.get("cook_tip") or {}
-        # 2026-12-14 사용자 PDF: 국 상담(마른오징어무국)으로 넘어간 뒤에는 해물파전 상담이 말을 가로채지 않는다
-        if state.get("cook_focus") and state["cook_focus"] != tip_now.get("dish"):
-            tip_now = {}
-        if text and not answers and tip_now.get("dish"):
-            from app.services.chat import cooking_tip
-
-            if cooking_tip.pan_dish(tip_now["dish"]):
-                # 2026-12-14 2단계(계획 → 지식 선택): 해 봤는데 안 된 조치('다시 구웠는데 겉만 딱딱해졌어' · '그 방법도 해 봤는데
-                #   안 됐어')는 기다리던 질문의 답이 아니다 — 같은 방법을 다시 권하지 않고 다른 방법과 한계를 말한다
-                kl = state.get("kitchen_last") or {}
-                tried_now = [t for t in ((kl.get("reading") or {}).get("tried") or []) if isinstance(t, dict)
-                             and t.get("result") and (kl.get("reading") or {}).get("dish") == tip_now["dish"]]
-                if tried_now and (kl.get("reading") or {}).get("text") == " ".join(text.split()):
-                    return self._cook_failed_turn(sid, text, tip_now, tried_now, kl.get("plan") or {},
-                                                  state, revision, persist)
-                hit = cooking_tip.free_answer(text, tip_now)
-                if hit and not (pending.get("kind") == "cook_q" and pending.get("id") == hit[0]
-                                and not (tip_now.get("answers") or {}).get(hit[0])):
-                    return self._cook_ref_turn(sid, text, {"qid": hit[0], "dish": tip_now["dish"],
-                                                           "round": tip_now.get("round")}, state, revision, persist)
-                # 2026-12-14 사용자 PDF: 부정 조건('가루를 바꾸거나 재료를 더 넣고 싶지는 않아')과 조리 이력('…로 반죽을 만들고 …
-                #   넉넉하게 두르고 만들었어')을 레시피 만들기로 보냈다 — 손님이 목적을 바꾸지 않았으면 지금 상담을 이어 간다
-                if (cons := cooking_tip.constraints(text)) and not cooking_tip._BUY_REQ.search(text):
-                    return self._cook_cond_turn(sid, text, tip_now, cons, state, revision, persist)
-                if hist := cooking_tip.history(text, tip_now["dish"]):
-                    return self._cook_history_turn(sid, text, tip_now, hist, state, revision, persist)
-                if cooking_tip.now_stage(text) == "done" and len(text) <= 24 and not cooking_tip._BUY_REQ.search(text):
-                    return self._cook_done_turn(sid, text, tip_now, state, revision, persist)
-                if cooking_tip.restates_symptom(text, tip_now["dish"]) and ((tip_now.get("answers") or {}).get("stages")
-                                                           or pending.get("kind") == "cook_q"):
-                    return self._cook_repeat_turn(sid, text, tip_now, pending, state, revision, persist)
-        # 2026-12-10 사용자 PDF('처음 부터 눅눅해요' → '처음 부사 눅눅해요' 검색) · GPT 검토: AI 가 한 질문의 답을 먼저 읽는다.
-        #   번호·오타 고치기·상품 검색보다 앞. 분명한 새 요청이면 질문을 닫고 넘기고, 모호하면 검색하지 않고 되묻는다.
-        if text and not answers and pending.get("kind") == "cook_q":
-            from app.services.chat import cooking_tip
-
-            from app.services.chat import kitchen_gate
-
-            kind, val = cooking_tip.match_answer(text, pending)
-            gate = kitchen_gate.judge(text, state)
-            if kind in ("unsure", "clarify") and gate and (
-                    gate[0] not in ("cook", "state_only") or (gate[0] == "cook" and gate[1].get("kind") != "symptom")):
-                # 조건('가루는 바꾸지 않고')·굽는 요령 질문도 앞 질문의 답이 아니라 새 말 (2026-12-11 사용자 PDF)
-                kind = "new"          # 2026-12-11: '새우도 다시 넣을래'·'쪽파 사실 없어'·'조건 정리'는 질문의 답이 아니라 새 말
-            if kind in ("answer", "unsure", "clarify"):
-                return self._cook_answer_turn(sid, text, pending, kind, val, state, revision, persist)
-            state = dict(state, pending=None)
-            pending = {}
-            if kind == "new":
-                text = re.sub(r"^\s*(?:됐고|됐어\s*그냥|그만\s*하고)\s*[,.]?\s*", "", text) or text
+        follow = self._consult_follow(sid, text, answers, state, pending, revision, persist)
+        if isinstance(follow, dict):
+            return follow
+        state, pending, text = follow
         # 2026-12-10 사용자 PDF('샐러드에 넣어서 먹을때 블루베리와 어울리는 소스는?') · GPT 검토: '무엇에 대해'(블루베리)와
         #   '무엇을 알고 싶은가'(소스)를 나눈다 — 조합 질문은 검색하지 않고 답하고, 이어지는 말('부드러운 걸로')은 그 답으로 읽는다
         if text and not answers:
@@ -2322,6 +2251,96 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "cooking_tip", blocks)
 
+    def _consult_follow(self, sid, text, answers, state, pending, revision, persist, allow: set | None = None):
+        """조리 상담을 이어 가는 말 — 해 본 조치(tried) · 질문의 답(answer) · 조건·이력(cond) · 정정(fix).
+        응답(dict)을 돌려주거나, 받지 않으면 (state, pending, text) — 기다리던 질문을 닫은 상태·다듬은 말로 다음 경로에 넘긴다.
+        allow: 3단계 계획 경로가 받는 종류만 (None = 전부, 옛 순서 그대로). 2026-12-15 옮김."""
+        def ok(cat):
+            return allow is None or cat in allow
+
+        # 2026-12-14 2단계: 국·볶음·고기 상담에서도 해 봤는데 안 된 조치는 같은 방법을 다시 권하지 않는다 (검색으로 보내지 않음)
+        note_now = state.get("cook_note") or {}
+        if ok("tried") and text and not answers and note_now.get("dish") and state.get("cook_focus") in (None, note_now["dish"]):
+            from app.services.kitchen import advice
+
+            kl = state.get("kitchen_last") or {}
+            rd = kl.get("reading") or {}
+            tried_now = [t for t in rd.get("tried") or [] if isinstance(t, dict) and t.get("result")]
+            if tried_now and rd.get("dish") == note_now["dish"] and rd.get("text") == " ".join(text.split()):
+                res = tried_now[-1]["result"]
+                sym = advice.RESULT_SYMPTOM.get(res) or (
+                    [x for x in note_now.get("sym") or [] if x != "vague_soggy"] or [None])[-1]
+                if (note_now.get("group"), sym) in advice.FAMILY_OPTIONS or res == "better":
+                    return self._note_failed_turn(sid, text, note_now, tried_now[-1], sym, kl.get("plan") or {},
+                                                  state, revision, persist)
+        # 2026-12-11 국·찌개 상담을 이어 가는 말('소금은 이미 넣었어. 짠맛은 나는데…'·'물 넣으면 묽어질 것 같아')은
+        #   산지 안내·상품 검색보다 먼저 — 앞 차례가 국·찌개 상담일 때만
+        if ok("answer") and text and not answers and (state.get("cook_note") or {}).get("dish") \
+                and ((state.get("turns") or [{}])[-1] or {}).get("stage") == "cooking_tip":
+            from app.services.chat import kitchen_gate as _kg
+
+            if (g := _kg.judge(text, state)) is not None and g[0] in ("soup", "dish_tip"):
+                return self._kitchen_turn(sid, text, g, state, revision, persist)
+        # 2026-12-14 사용자 PDF·GPT 검토: 기다리는 질문이 있다고 모든 말을 그 답으로 읽지 않는다 — 조리 상담 중 새 정보부터
+        #   ('팬에 반죽을 넣자마자 바로 지글지글했어'는 다른 질문(팬 반응)의 답 · '아까 잘못 말했어 …'는 앞 답 정정 ·
+        #    '이미 다 구웠어'는 조리 단계) — '반죽'이라는 낱말만으로 상품을 찾지 않는다
+        tip_now = state.get("cook_tip") or {}
+        # 2026-12-14 사용자 PDF: 국 상담(마른오징어무국)으로 넘어간 뒤에는 해물파전 상담이 말을 가로채지 않는다
+        if state.get("cook_focus") and state["cook_focus"] != tip_now.get("dish"):
+            tip_now = {}
+        if text and not answers and tip_now.get("dish"):
+            from app.services.chat import cooking_tip
+
+            if cooking_tip.pan_dish(tip_now["dish"]):
+                # 2026-12-14 2단계(계획 → 지식 선택): 해 봤는데 안 된 조치('다시 구웠는데 겉만 딱딱해졌어' · '그 방법도 해 봤는데
+                #   안 됐어')는 기다리던 질문의 답이 아니다 — 같은 방법을 다시 권하지 않고 다른 방법과 한계를 말한다
+                kl = state.get("kitchen_last") or {}
+                tried_now = [t for t in ((kl.get("reading") or {}).get("tried") or []) if isinstance(t, dict)
+                             and t.get("result") and (kl.get("reading") or {}).get("dish") == tip_now["dish"]]
+                if ok("tried") and tried_now and (kl.get("reading") or {}).get("text") == " ".join(text.split()):
+                    return self._cook_failed_turn(sid, text, tip_now, tried_now, kl.get("plan") or {},
+                                                  state, revision, persist)
+                hit = cooking_tip.free_answer(text, tip_now)
+                if hit and ok("fix" if cooking_tip.is_fix(text) else "answer") \
+                        and not (pending.get("kind") == "cook_q" and pending.get("id") == hit[0]
+                                and not (tip_now.get("answers") or {}).get(hit[0])):
+                    return self._cook_ref_turn(sid, text, {"qid": hit[0], "dish": tip_now["dish"],
+                                                           "round": tip_now.get("round")}, state, revision, persist)
+                # 2026-12-14 사용자 PDF: 부정 조건('가루를 바꾸거나 재료를 더 넣고 싶지는 않아')과 조리 이력('…로 반죽을 만들고 …
+                #   넉넉하게 두르고 만들었어')을 레시피 만들기로 보냈다 — 손님이 목적을 바꾸지 않았으면 지금 상담을 이어 간다
+                if ok("cond") and (cons := cooking_tip.constraints(text)) and not cooking_tip._BUY_REQ.search(text):
+                    return self._cook_cond_turn(sid, text, tip_now, cons, state, revision, persist)
+                if ok("cond") and (hist := cooking_tip.history(text, tip_now["dish"])):
+                    return self._cook_history_turn(sid, text, tip_now, hist, state, revision, persist)
+                if ok("answer") and cooking_tip.now_stage(text) == "done" and len(text) <= 24 \
+                        and not cooking_tip._BUY_REQ.search(text):
+                    return self._cook_done_turn(sid, text, tip_now, state, revision, persist)
+                if ok("answer") and cooking_tip.restates_symptom(text, tip_now["dish"]) and ((tip_now.get("answers") or {}).get("stages")
+                                                           or pending.get("kind") == "cook_q"):
+                    return self._cook_repeat_turn(sid, text, tip_now, pending, state, revision, persist)
+        # 2026-12-10 사용자 PDF('처음 부터 눅눅해요' → '처음 부사 눅눅해요' 검색) · GPT 검토: AI 가 한 질문의 답을 먼저 읽는다.
+        #   번호·오타 고치기·상품 검색보다 앞. 분명한 새 요청이면 질문을 닫고 넘기고, 모호하면 검색하지 않고 되묻는다.
+        if not ok("answer"):
+            return state, pending, text
+        if text and not answers and pending.get("kind") == "cook_q":
+            from app.services.chat import cooking_tip
+
+            from app.services.chat import kitchen_gate
+
+            kind, val = cooking_tip.match_answer(text, pending)
+            gate = kitchen_gate.judge(text, state)
+            if kind in ("unsure", "clarify") and gate and (
+                    gate[0] not in ("cook", "state_only") or (gate[0] == "cook" and gate[1].get("kind") != "symptom")):
+                # 조건('가루는 바꾸지 않고')·굽는 요령 질문도 앞 질문의 답이 아니라 새 말 (2026-12-11 사용자 PDF)
+                kind = "new"          # 2026-12-11: '새우도 다시 넣을래'·'쪽파 사실 없어'·'조건 정리'는 질문의 답이 아니라 새 말
+            if kind in ("answer", "unsure", "clarify"):
+                return self._cook_answer_turn(sid, text, pending, kind, val, state, revision, persist)
+            state = dict(state, pending=None)
+            pending = {}
+            if kind == "new":
+                text = re.sub(r"^\s*(?:됐고|됐어\s*그냥|그만\s*하고)\s*[,.]?\s*", "", text) or text
+        return state, pending, text
+
     def _plan_route(self, sid, text, state, revision, persist):
         """3단계(claude/kitchen_pipeline_design_2026-12-14.md): 이번 차례 계획(state.kitchen_last.plan)의 목적으로 경로를 고른다.
         옮기는 순서 — 조건 정리 → 살 재료 정리 → 상품 찾기 → 조리 상담. 옮기지 않은 목적·계획이 없는 말은 None(옛 경로)."""
@@ -2359,9 +2378,20 @@ class ChatService:
             dish = plan.get("dish")
             ongoing = (state.get("cook_tip") or {}).get("dish") == dish or (state.get("cook_note") or {}).get("dish") == dish
             if ongoing or (state.get("pending") or {}).get("kind") == "cook_q" or rd.get("tried"):
-                return None
+                # 이어지는 말 — 옮긴 종류(PLAN_FOLLOW)만 계획 경로에서, 나머지는 옛 순서. 아직 옮기지 않은 종류가 읽힌 말은
+                #   통째로 옛 경로에 맡긴다 (옛 순서에서 먼저 받던 처리를 건너뛰지 않게)
+                kinds = {"tried": any(isinstance(t, dict) and t.get("result") for t in rd.get("tried") or []),
+                         "cond": bool(rd.get("cond") or rd.get("history")), "fix": bool(rd.get("correction"))}
+                if any(v and k not in PLAN_FOLLOW for k, v in kinds.items()):
+                    return None
+                got = self._consult_follow(sid, text, None, state, state.get("pending") or {}, revision, persist,
+                                           allow=PLAN_FOLLOW)
+                if isinstance(got, dict):
+                    return got
+                state, _pending, text = got            # 기다리던 질문을 닫은 상태로 아래 판정을 이어 간다
             gate = kitchen_gate.judge(text, state)
-            if gate and gate[0] in ("cook", "state_only", "soup", "dish_tip"):
+            # 조리 상담 판정: 증상·상태(cook·state_only) · 국·볶음(soup·dish_tip) · 앞 답 버튼(cook_answer) · 요리 전환(switch)
+            if gate and gate[0] in ("cook", "state_only", "soup", "dish_tip", "cook_answer", "switch", "cook_other"):
                 return self._kitchen_turn(sid, text, gate, state, revision, persist)
         return None
 

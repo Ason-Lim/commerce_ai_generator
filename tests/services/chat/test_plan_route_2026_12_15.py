@@ -92,8 +92,20 @@ def test_consult_start_routed(recipe_svc):
     assert not shop.calls
 
 
-def test_consult_continuation_keeps_dedicated_routes(recipe_svc):
-    svc, _ = recipe_svc
-    sid = svc.handle(None, message="해물파전 다 구웠는데 처음부터 눅눅해")["session_id"]
-    r, kl = _turn(svc, sid, "다시 구웠는데 겉만 딱딱해졌어")
-    assert kl.get("routed") != "plan" and "또 권하지는 않을게요" in _md(r)  # 해 본 조치 전용 경로
+def test_consult_continuation_routed(recipe_svc):
+    """이어지는 말도 계획 경로가 받는다 — 질문의 답 → 해 본 조치 → 조건·이력 → 정정 (같은 전용 처리 결과)."""
+    svc, shop = recipe_svc
+    sid = svc.handle(None, message="해물파전을 했는데 처음부터 눅눅해.")["session_id"]
+    for text, want in [
+        ("바로 지글지글했어", None),  # 질문의 답
+        ("가루를 바꾸거나 재료를 더 넣고 싶지는 않아.", "가루도 바꾸지 않고"),  # 조건
+        ("오징어, 부침가루로 반죽을 만들고, 식용유로 팬에 넉넉하게 두르고 만들었어", "기름 부족"),  # 이력
+        ("아까 잘못 말했어. 반죽을 넣고 한동안 조용했어.", "판단을 바꿔"),  # 정정
+        ("이미 다 구웠어", None),
+        ("다시 구웠는데 겉만 딱딱해졌어", "또 권하지는 않을게요"),
+    ]:  # 해 본 조치
+        r, kl = _turn(svc, sid, text)
+        assert r["stage"] == "cooking_tip" and kl.get("routed") == "plan", text
+        if want:
+            assert want in _md(r), (text, _md(r))
+    assert not shop.calls
