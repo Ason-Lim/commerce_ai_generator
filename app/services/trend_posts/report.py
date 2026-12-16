@@ -139,9 +139,9 @@ def change_lines(item: dict, data_until: str | None) -> list[str]:
     until = f"{_md(data_until)}까지 " if data_until else ""
     out = []
     if item.get("status") == "surging" and item.get("ratio_recent"):
-        out.append(f"{until}최근 3일 네이버 검색량이 평소(약 한 달 전)의 약 {item['ratio_recent']:.1f}배예요.")
+        out.append(f"{until}네이버 검색량이 평소의 약 {item['ratio_recent']:.1f}배예요.")
     else:
-        out.append(f"'{kw}'{frame._j(kw, '은', '는')} 한 달 전에는 거의 검색되지 않다가 최근 검색되기 시작했어요.")
+        out.append(f"'{kw}'{frame._j(kw, '은', '는')} 전에는 거의 검색되지 않다가 최근 검색되기 시작했어요.")
     if item.get("onset"):
         out.append(f"검색이 늘기 시작한 때는 {_md(item['onset'])} 무렵이에요.")
     rank = item.get("rank_trend") or {}
@@ -151,7 +151,7 @@ def change_lines(item: dict, data_until: str | None) -> list[str]:
     blog = item.get("blog") or {}
     if blog.get("status") == "ok" and blog.get("last7"):
         clue = frame.clue_phrase(blog.get("clues"))
-        out.append(f"최근 7일 이 단어가 들어간 블로그 글이 {blog['last7']}건 있었어요"
+        out.append(f"최근 이 단어가 들어간 블로그 글이 {blog['last7']}건 있었어요"
                    + (f" (그중 {clue})." if clue else "."))
     sig = frame.signals_line(post_cross(item))
     if sig:
@@ -185,14 +185,14 @@ def summary_lines(item: dict, data_until: str | None, events: list[str], reading
     what = (f"'{kw}' 네이버 검색이 {_md(item['onset'])} 무렵부터 늘었어요." if item.get("onset")
             else f"'{kw}' 네이버 검색이 최근 늘었어요.")
     if item.get("status") == "surging" and item.get("ratio_recent"):
-        much = f"최근 3일 검색량은 평소(약 한 달 전)의 약 {item['ratio_recent']:.1f}배예요."
+        much = f"검색량은 평소의 약 {item['ratio_recent']:.1f}배예요."
         rank = item.get("rank_trend") or {}
         if post_type == "contrast" and rank.get("first") and rank.get("last"):   # 2026-12-01 신호 대조형: 두 신호를 한 줄에
-            much = (f"최근 3일 검색량은 평소의 약 {item['ratio_recent']:.1f}배인데, 네이버 식품 검색어 순위는 "
+            much = (f"검색량은 평소의 약 {item['ratio_recent']:.1f}배인데, 네이버 식품 검색어 순위는 "
                     f"{_md(rank['first']['date'])} {rank['first']['rank']}위에서 {_md(rank['last']['date'])} "
                     f"{rank['last']['rank']}위로 내려갔어요.")
     else:
-        much = "한 달 전에는 거의 검색되지 않던 단어예요."
+        much = "전에는 거의 검색되지 않던 단어예요."
     if events:
         # 2026-12-03 사용자: 요약 셋째 줄이 '확인됐어요'만으로는 무엇인지 몰라 — 첫 출처의 한 줄을 그대로 (출처 주소는 데이터 절에)
         first = events[0].split(" (출처: ")[0].strip()

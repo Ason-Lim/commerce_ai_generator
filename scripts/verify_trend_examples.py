@@ -320,6 +320,13 @@ def main(argv: list[str]) -> int:
             if card:
                 return {k: v for k, v in card.items() if k != "ingredients"}
             return None
+        if item.get("tpl") == "f_mochi":
+            # 2026-12-16: 만드는 법을 묻는 카드인데 완제품 모찌 상품과 견줘 날마다 떨어졌다 — 레시피가 열리는지로 본다
+            card = recipe_card(f"{item['keyword']} 모찌", _resolver())
+            note = ai_review(item, {"picked": {"picks": [{"title": t} for t in card["ingredients"]]}}) if card else "모찌 레시피 없음"
+            log.append(f"| {cat} | {item['keyword']} | {note or '통과'} | 레시피 | {' / '.join((card or {}).get('ingredients', [])[:3])} |")
+            print(f"  {cat}: {item['keyword']} 모찌 → {note or '통과'}", file=sys.stderr)
+            return None if note else item
         try:
             got = search(item["question"])
         except Exception as e:  # noqa: BLE001
@@ -341,11 +348,16 @@ def main(argv: list[str]) -> int:
             used.add(chosen["material"])
         final.append(chosen)
 
+    def repeats(item: dict) -> bool:
+        """최근 7일에 이미 나온 소재 — 2026-12-16: 앞 후보가 다 떨어져 '레드향 보관법'이 12-11·14·16 에 되풀이됐다."""
+        return "소재 7일" in (item.get("relaxed") or [])
+
     empty: list[str] = []
     for cat, items in candidates.items():
         chosen = None
         for item in items:
-            if skip(item):
+            # '때·행사'는 전날·당일 행사를 일부러 되풀이하므로 그대로 둔다
+            if skip(item) or (repeats(item) and cat != "때·행사"):
                 continue
             if chosen := attempt(cat, item):
                 break
@@ -358,7 +370,9 @@ def main(argv: list[str]) -> int:
     for cat in empty:
         shown = {i.get("category") for i in final}
         rest = [(c, it) for c, its in candidates.items() if c != cat for it in its if id(it) not in tried]
-        rest.sort(key=lambda x: x[1].get("category") in shown)          # 안정 정렬 — 같은 무리 안에서는 원래 순서
+        # 안정 정렬 — 새 소재 먼저, 같은 무리 안에서는 원래 순서. 되풀이 소재는 이 칸 것이라도 맨 마지막
+        rest += [(cat, it) for it in candidates[cat] if id(it) not in tried]
+        rest.sort(key=lambda x: (repeats(x[1]), x[0] != cat if repeats(x[1]) else False, x[1].get("category") in shown))
         for c, item in rest:
             if skip(item):
                 continue

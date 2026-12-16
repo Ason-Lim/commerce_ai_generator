@@ -197,6 +197,7 @@ def _plan(t: str, group: str, month: int) -> dict | None:
         "max_g": max_g,
         "gift": gift,
         "domestic": bool(_DOMESTIC.search(t)),
+        "baby": bool(_BABY.search(t)),
         "budget": budget,
         "notes": notes,
         "season": bool(_SEASON.search(t)),
@@ -217,6 +218,7 @@ PROCESSED = re.compile(
     r"주스|쥬스|음료|즙|잼|쨈|젤리|칩|과자|쿠키|초콜릿|사탕|캔디|분말|가루|모종|묘목|씨앗|종자|비누|향수|방향제|인형|장난감|"
     r"말랭이|통조림|식초|소스|시럽|타르트|케이크|모찌|빵|라떼|요거트|우유|아이스"
 )
+_BABY = re.compile(r"다짐|다진|곱게|이유식|베베|아기")       # 가족 반찬·국거리에 이유식용 다진 대구가 먼저 나왔다 (12-16 실제 서버)
 _FOREIGN = re.compile(r"수입|중국산|미국산|호주산|칠레산|베트남산|러시아산|노르웨이산|일본산|페루산")
 
 
@@ -230,6 +232,8 @@ def keep(cards: list[dict], row: dict, plan: dict) -> tuple[list[dict], str | No
         if re.search(row["must"], c.get("title") or "")
         and (plan["group"] == "밀키트" or not PROCESSED.search(c.get("title") or ""))
     ]
+    if plan["group"] in ("반찬", "국거리", "수산물") and not plan["baby"]:
+        got = [c for c in got if not _BABY.search(c.get("title") or "")]
     if not got:
         return [], "이번 검색에서 상품을 찾지 못했어요"
     if plan["domestic"]:

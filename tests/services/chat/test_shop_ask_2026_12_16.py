@@ -373,3 +373,16 @@ def test_conditions_stack(sqlite_db):
     assert titles(s.handle(sid, message="1kg으로")) == ["감귤 1kg", "설향 딸기 500g"]
     assert titles(s.handle(sid, message="1만원 이하요")) == ["설향 딸기 500g"]
     assert s.handle(sid, message="딸기 추천해 줘")["stage"] == "shopping"
+
+
+def test_family_side_dish_skips_baby_food(sqlite_db):
+    """실제 서버(12-16): '가족 반찬' 대구에 이유식용 다진 대구가 먼저 나왔다."""
+    cod = [_cp("베베프레시 다짐 대구살 4개입 (냉동)", 10800, 1), _cp("국내산 순살 대구살 500g", 12000, 2)]
+    s, _ = svc(sqlite_db, {"시금치": [], "대구살": cod, "브로콜리": []})
+    assert titles(s.handle(None, message="오늘 저녁 가족 반찬, 제철 국내산 식재료로 추천해 줘")) == ["국내산 순살 대구살 500g"]
+
+
+def test_air_fryer_potato_is_frozen_fries(sqlite_db):
+    fries = [_cp("국내산 깐감자 2kg", 11800, 1), _cp("곰곰 스트레이트컷 감자튀김(냉동)", 5130, 2)]
+    s, shop = svc(sqlite_db, {"고구마": [], "생밤": [], "냉동 감자튀김": fries})
+    assert titles(s.handle(None, message="에어프라이어 10분 컷! 요즘 핫한 지역 별미 간식 뭐야?")) == ["곰곰 스트레이트컷 감자튀김(냉동)"]

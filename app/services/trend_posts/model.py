@@ -6,7 +6,7 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 KST = timezone(timedelta(hours=9))
 Status = Literal["draft", "pending", "approved", "rejected", "withdrawn"]
@@ -156,6 +156,14 @@ class Post(_M):
     approved_at: Optional[str] = None
     reviewer_note: Optional[str] = None
     history: list[HistoryEntry] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_compare_period(cls, data):
+        """2026-12-16 사용자 결정: 글에 비교 기간을 쓰지 않는다 — 이미 게시된 글도 읽을 때 바꾼다 (wording.py)."""
+        from app.services.trend_posts.wording import plain_all
+
+        return plain_all(data) if isinstance(data, dict) else data
 
     @field_validator("tags")
     @classmethod

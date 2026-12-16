@@ -112,7 +112,7 @@ TEMPLATES: tuple[Tpl, ...] = (
     Tpl("f_100g", SLOT_FIND, "알뜰 장보기", "Wallet",
         "{kw} 용량이 제각각인데 100g당 가격으로 비교해서 추천해 줘", "알뜰 장보기 · 100g당", "비교", "shop"),
     Tpl("f_kamis", SLOT_FIND, "알뜰 장보기", "Wallet",
-        "{kw} 요즘 시세랑 같이 가격 보여줘", "알뜰 장보기 · 공공 시세", "시세", "shop", _k("market"),
+        "{kw} 요즘 시세 알려주고 상품도 추천해 줘", "알뜰 장보기 · 공공 시세", "시세", "shop", _k("market"),
         avoid=_k("processed")),   # 2026-12-02: KAMIS 시세가 있는 식품에만 (kinds_of 의 market)
     Tpl("f_budget", SLOT_FIND, "알뜰 장보기", "Wallet",
         "{kw} 2만 원 안쪽으로 추천해 줘", "알뜰 장보기 · 예산", "예산", "shop", _k("snack", "gift", "fruit")),

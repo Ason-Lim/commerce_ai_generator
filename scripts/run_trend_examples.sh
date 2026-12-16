@@ -12,9 +12,19 @@ BACKFILL="$HOME/food_recommend/trend_pipeline/backfill_datalab_rank.py"
 YESTERDAY="$(date -v-1d +%F 2>/dev/null || date -d yesterday +%F)"
 {
   echo "== $(date '+%F %T') 시작 ($PY)"
-  if [ -f "$BACKFILL" ] && [ ! -f "$RANK_DIR/food_$YESTERDAY.csv" ]; then
-    echo "-- 어제($YESTERDAY) 하루 순위 받기"; "$PY" "$BACKFILL" --daily || echo "-- 하루 순위 받기 실패 (있는 자료로 계속)"
-  fi
+  # 2026-12-16: 맥을 켠 직후 등 인터넷이 아직 안 되면 5분마다 확인하며 기다린다 (그날 22시까지)
+  online() { "$PY" -c 'import socket; socket.create_connection(("openapi.naver.com", 443), 10).close()' 2>/dev/null; }
+  while ! online; do
+    if [ "$(date +%H)" -ge 22 ]; then echo "-- 오늘은 인터넷이 안 돼 만들지 못함"; exit 0; fi
+    echo "-- $(date '+%T') 인터넷 연결을 기다림"; sleep "${ONLINE_RETRY_SEC:-300}"
+  done
+  # 2026-12-16: 네이버에 어제 순위가 10시까지 안 올라온 날(12-12·13 '0건')은 11시 30분까지 20분마다 다시 받아 본다
+  while [ -f "$BACKFILL" ] && [ ! -f "$RANK_DIR/food_$YESTERDAY.csv" ]; do
+    echo "-- $(date '+%T') 어제($YESTERDAY) 하루 순위 받기"
+    "$PY" "$BACKFILL" --daily && break
+    if [ "$(date +%H%M)" -ge 1130 ]; then echo "-- 하루 순위 받기 실패 (있는 자료로 계속)"; break; fi
+    echo "-- 20분 뒤 다시 받아 봄"; sleep "${RANK_RETRY_SEC:-1200}"
+  done
   # 2026-11-22 (3-C): ③칸 '오늘의 생활' — 오늘 날씨를 한 번 받아 var/weather/ 에 (실패해도 계속, ③은 레시피 카드로)
   "$PY" scripts/fetch_weather.py || echo "-- 날씨 받기 실패 (③칸은 레시피 카드)"
   "$PY" scripts/update_trend_examples.py

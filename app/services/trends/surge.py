@@ -781,7 +781,7 @@ def blog_draft(report: dict, keywords: list[str] | None = None, limit: int = 3,
     else:
         lines = [*top, *([""] if top else []), *head,
                  f"네이버 데이터랩 검색어 트렌드로 {report['data_until']}까지의 검색량을 살펴보니, 평소보다 검색이 크게 늘어난 식품이 있었어요.",
-                 "숫자는 '그 키워드의 평소(약 한 달 전) 검색량'과 비교한 배수예요. 키워드끼리의 검색량 크기를 비교한 값은 아니에요.", ""]
+                 "숫자는 '그 키워드의 평소 검색량'과 비교한 배수예요. 키워드끼리의 검색량 크기를 비교한 값은 아니에요.", ""]
     seen_lines: set[str] = set()              # 2026-11-20 v1.3: 여러 키워드 글에서 같은 절·기준을 되풀이하지 않는다
     crit_at: dict[tuple, int] = {}
     for n, it in enumerate(items, 1):
@@ -790,10 +790,9 @@ def blog_draft(report: dict, keywords: list[str] | None = None, limit: int = 3,
             if not all_intro:                 # 섞인 글: 이 키워드만 데이터가 없다고 밝힌다
                 lines.append(INTRO_ITEM_LINE)
         elif it["status"] == "surging":
-            lines.append(f"- 최근 3일 검색량이 평소의 약 {it['ratio_recent']:.1f}배예요 (최근 7일 최고 약 {it['ratio_peak']:.1f}배"
-                         + (f", {it['peak_day']}" if it.get("peak_day") else "") + ").")
+            lines.append(f"- 검색량이 평소의 약 {it['ratio_recent']:.1f}배예요.")
         else:
-            lines.append("- 한 달 전에는 거의 검색되지 않다가 최근 검색되기 시작했어요.")
+            lines.append("- 전에는 거의 검색되지 않다가 최근 검색되기 시작했어요.")
         if it["status"] != INTRO:
             lines += _data_lines(it, report, cause_text(it))
         links = links_of[it["keyword"]]
@@ -896,7 +895,7 @@ def _data_lines(it: dict, report: dict, cause: str) -> list[str]:
     blog = it.get("blog") or {}
     if blog.get("status") == "ok":
         clue = frame.clue_phrase(blog.get("clues"))
-        out.append(f"- 블로그: 최근 글 {blog['posts']}건 중 최근 7일 {blog['last7']}건"
+        out.append(f"- 블로그: 최근 글 {blog['last7']}건"
                    + (f" (제목으로 보면 {clue})" if clue else ""))
     if (it.get("google") or {}).get("status") == "ok":
         out.append("- 구글 트렌드 급상승 검색어에도 나왔어요.")

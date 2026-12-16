@@ -45,9 +45,9 @@ def why_lines(item: dict, data_until: str | None) -> list[str]:
     until = f"{_md(data_until)}까지 " if data_until else ""
     lines = []
     if item.get("status") == "surging" and item.get("ratio_recent"):
-        lines.append(f"{until}최근 3일 '{kw}' 네이버 검색량이 평소(약 한 달 전)의 약 {item['ratio_recent']:.1f}배예요.")
+        lines.append(f"{until}'{kw}' 네이버 검색량이 평소의 약 {item['ratio_recent']:.1f}배예요.")
     else:
-        lines.append(f"'{kw}'{frame._j(kw, '은', '는')} 한 달 전에는 거의 검색되지 않다가 최근 검색되기 시작했어요.")
+        lines.append(f"'{kw}'{frame._j(kw, '은', '는')} 전에는 거의 검색되지 않다가 최근 검색되기 시작했어요.")
     if item.get("onset"):
         lines.append(f"검색이 늘기 시작한 때는 {_md(item['onset'])} 무렵이에요.")
     rank = item.get("rank_trend") or {}
@@ -56,7 +56,7 @@ def why_lines(item: dict, data_until: str | None) -> list[str]:
                                           _md(rank['last']['date']), rank['last']['rank']))
     blog = item.get("blog") or {}
     if blog.get("status") == "ok" and blog.get("last7"):
-        lines.append(f"최근 7일 이 단어가 들어간 블로그 글이 {blog['last7']}건 있었어요.")
+        lines.append(f"최근 이 단어가 들어간 블로그 글이 {blog['last7']}건 있었어요.")
     cause = item.get("cause")
     guess = frame.soften_guess(cause.get("cause")) if cause else None   # 2026-12-01: 판매 단정 빼고 '후기'→'블로그 글'
     if cause and cause.get("kind") != "불명" and _public(cause) and guess:
