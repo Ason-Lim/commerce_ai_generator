@@ -127,6 +127,7 @@ def record(tip: dict, n: int, qid: str, val: str, *, fix: bool = False) -> dict:
     if fix and before and before != val:
         out["corrected"] = [*(tip.get("corrected") or []), {"n": n, "qid": qid, "from": before, "to": val}]
     out.pop("next_asked", None)
+    out.pop("continuing", None)
     return out
 
 
@@ -193,9 +194,49 @@ def next_advice(tip: dict) -> tuple[str, dict]:
     return line[1], dict(tip, told=[*told, line[0]])
 
 
-def _next(tip: dict) -> Out:
+def _next(tip: dict, *, going: bool = False) -> Out:
+    """going: 손님이 '이어서 부칠 거야'라고 했다 — 이다음 말은 새로 부치는 장 이야기다 (어느 장인지 묻지 않는다)."""
     md, new = next_advice(tip)
-    return Out([B.text(md), _chips(RESULT_CHIPS)], dict(new, next_asked=True))
+    new = dict(new, next_asked=True)
+    if going:
+        new = dict({k: v for k, v in new.items() if k not in ("when", "state", "done_note")}, continuing=True)
+    return Out([B.text(md), _chips(RESULT_CHIPS)], new, forget_now=going)
+
+
+_LAST = re.compile(r"마지막\s*(?:장|거|이야|이에요|이었)|다\s*부쳤|반죽\S*\s*(?:다\s*)?(?:없|떨어|끝)")
+
+
+def _end(tip: dict) -> Out:
+    tip = {k: v for k, v in tip.items() if k not in ("when", "state", "done_note", "next_asked", "continuing")}
+    return Out([B.text("네, 맛있게 드세요! 적어 둔 장별 기록은 그대로 남겨 둘게요.")], tip, forget_now=True)
+
+
+STATE_CHIPS = ["가운데가 축축해", "처음부터 눅눅해", "바삭하게 됐어"]
+_TALK = re.compile(r"나아|그대로|여전|똑같|별로|좋아졌|괜찮|익었|노릇|얇아")
+
+
+def _small_talk(t: str, tip: dict, top: int, when: str | None) -> Out | None:
+    """기다리는 질문이 없어도 조리 상담 중의 짧은 말은 상담이 받는다 — 상품 검색으로 보내지 않는다 (2026-12-16)."""
+    if len(t) > 20 or "?" in t:
+        return None
+    if when == "cooking" or re.search(r"굽고\s*있|굽는\s*중", t):
+        return _in_pan(tip, current(tip)["n"], "cooking")
+    if ((n := piece_no(t)) and "장" in t) or _NEW.search(t):
+        n = min(n or top + 1, top + 1)
+        tip = dict(tip, next_asked=True, continuing=True) if n > top else \
+            {k: v for k, v in dict(tip, piece=n).items() if k not in ("next_asked", "continuing")}
+        return Out([B.text(f"{nth(n)} 장 이야기군요. **지금 어떤 상태인가요?**"), _chips(STATE_CHIPS)], tip)
+    if _TALK.search(t):
+        return _progress_answer(t, {}, tip)
+    if C._UNSURE.search(t) or re.fullmatch(r"(?:응|네|넵|예|어|맞아|그래|아니|아니야|아니요|아뇨|둘\s*다\s*아니야|둘\s*다)[\s.,!~]*", t):
+        return _leave(tip)
+    return None
+
+
+def _leave(tip: dict) -> Out:
+    """'둘 다 아니야' — 어느 쪽도 아니면 기록을 건드리지 않고 지금 이야기를 다시 듣는다."""
+    return Out([B.text("알겠어요, 적어 둔 기록은 그대로 둘게요.\n\n**지금은 전이 어떤 상태인가요?**"),
+                _chips(STATE_CHIPS)], dict(tip, next_asked=True), keep_memory=True)
 
 
 def now_advice(tip: dict, when: str) -> str:
@@ -248,6 +289,14 @@ def _under(tip: dict) -> bool:
 
 def _progress_answer(t: str, pq: dict, tip: dict) -> Out | None:
     done, tries = tip.get("state") == "done", pq.get("tries") or 0
+    hit = C.free_answer(t, tip)
+    if hit and hit[0] == "sizzle":
+        return None            # 팬 반응 이야기 — '안 나던데'의 '안'을 나아지지 않았다는 말로 읽지 않는다
+    if re.search(r"이어서\s*부|더\s*부칠", t):
+        return _next(tip, going=True)
+    if _symptom(t) == "undercooked" and not _under(tip):
+        tip = record(tip, current(tip)["n"], "stages", "undercooked")
+        return _progress(tip, now_advice(tip, "done" if done else "cooking"))
     good = re.search(r"나아|좋아|괜찮|익었|바삭|노릇|됐|얇아", t) and not re.search(r"않|안\s|못|덜|아직", t)
     if _under(tip) and not good and not _YES.search(t):
         # 속이 덜 익은 전은 식히거나 그만 굽게 하지 않는다 — 익힐 때까지
@@ -260,7 +309,7 @@ def _progress_answer(t: str, pq: dict, tip: dict) -> Out | None:
             return None
         return _ask_more(dict(tip, state="done", when="done"),
                          "꺼내 놓으셨군요. **포개지 말고** 철망이나 키친타월 위에 두세요.")
-    worse = re.search(r"그대로|여전|똑같|아직|아니|않|안\s|못|덜|별로|두꺼|두껍|눅눅|축축|물기|모르", t)
+    worse = re.search(r"그대로|여전|똑같|아직|아니|않|안\s|못|덜|(?<!장)별로|두꺼|두껍|눅눅|축축|물기|모르", t)
     if worse:
         if done:
             return _ask_more(tip, "그러면 같은 방법은 그만하고, 한입 크기로 잘라 **단면이 위로 오게** 철망이나 키친타월 위에 "
@@ -298,7 +347,8 @@ def after_quiet(tip: dict) -> Out | None:
     if tip.get("when") != "cooking" or tip.get("state") == "done":
         return None
     md = "팬이 덜 달궈졌던 것 같아요. 이 장은 조금 더 익히면서 볼게요."
-    if "center_state" in (tip.get("answers") or {}) or {"wet_center", "undercooked"} & set((tip.get("answers") or {}).get("stages") or []):
+    a = current(tip)["answers"]
+    if "center_state" in a or {"wet_center", "undercooked"} & set(a.get("stages") or []):
         return _progress(tip, md + " " + now_advice(tip, "cooking"), more=C.AFTER_QUIET)
     q = C.QUESTIONS["center_state"]
     return Out([B.text(md, more=C.AFTER_QUIET, more_label="다음 장 요령 미리 보기"), B.text(f"**{q['ask']}**"), B.chips(q["chips"])], tip,
@@ -333,7 +383,7 @@ def _obs_question(tip: dict, qid: str, val: str) -> Out:
                tip, {"kind": KIND, "id": "obs", "dish": tip["dish"], "qid": qid, "val": val, "n": n}, keep_memory=True)
 
 
-def _piece_question(tip: dict, stage: str, lead: str = "") -> Out:
+def _piece_question(tip: dict, stage: str, lead: str = "", when: str | None = None) -> Out:
     what = {"wet_center": "가운데가 축축한 건", "from_start": "처음부터 눅눅했던 건",
             "after_plating": "접시에서 눅눅해진 건",
             "undercooked": "속이 덜 익은 건"}.get(stage, "눅눅한 건")
@@ -344,7 +394,36 @@ def _piece_question(tip: dict, stage: str, lead: str = "") -> Out:
         chips = [f"{nth(n)} 장이야" for n in ns[-2:]] + ["새로 부친 장이야"]
         q = f"**{what} 몇 번째 장인가요?**"
     return Out([B.text((lead + " " if lead else "") + q), _chips(chips)], tip,
-               {"kind": KIND, "id": "piece", "dish": tip["dish"], "stage": stage}, keep_memory=True)
+               {"kind": KIND, "id": "piece", "dish": tip["dish"], "stage": stage, "when": when}, keep_memory=True)
+
+
+def _in_pan(tip: dict, n: int, when: str) -> Out:
+    """손님이 '굽는 중'·'다 구웠다'까지 말했다 — 다시 묻지 않고 그 장에 지금 할 일과 다음 질문으로."""
+    tip = {k: v for k, v in tip.items() if k not in ("when", "state", "done_note")}
+    tip = dict(tip, when=when, **({"state": "done"} if when == "done" else {}))
+    lead = f"{nth(n)} 장 이야기군요. "
+    if when == "done" or "sizzle" in current(tip)["answers"]:
+        return _progress(tip, lead + now_advice(tip, when))
+    return Out([B.text(lead + now_advice(tip, when)), B.text(f"**{C.QUESTIONS['sizzle']['ask']}**"),
+                _chips(C.QUESTIONS["sizzle"]["chips"])], tip, {"kind": KIND, "id": "sizzle", "dish": tip["dish"], "n": n})
+
+
+def _later_sizzle(tip: dict, n: int, val: str) -> Out:
+    """두 번째 장부터도 첫 장처럼 — 팬 반응을 들었으면 가운데 상태로 이어 묻는다 (굽는 중일 때)."""
+    tip = record(tip, n, "sizzle", val)
+    out = after_quiet(tip) if val == "quiet" else None
+    if out is None:
+        a = current(tip)["answers"]
+        if {"wet_center", "undercooked"} & set(a.get("stages") or []):
+            return _progress(tip, "처음에는 소리가 났군요. " + now_advice(tip, "cooking"))
+        out = Out([B.text(f"처음에는 소리가 났군요. **{C.QUESTIONS['center_state']['ask']}**"),
+                   _chips(C.QUESTIONS["center_state"]["chips"])], tip)
+    elif (out.pending or {}).get("kind") == KIND:
+        return out
+    else:
+        out.blocks[-1] = _chips(C.QUESTIONS["center_state"]["chips"])
+    out.pending = {"kind": KIND, "id": "center", "dish": tip["dish"], "n": n}
+    return out
 
 
 def _recorded(tip: dict, n: int, val: str) -> Out:
@@ -443,6 +522,8 @@ def _answer_pending(t: str, pq: dict, tip: dict, state: dict) -> Out | None:
             return _new_piece(tip, n_said if n_said and n_said > top else top + 1, qid, val)
         if _FIX.search(t) or n_said:
             return _corrected(tip, n_said or n, qid, val)
+        if re.search(r"둘\s*다|아니야|아니요|아뇨", t):
+            return _leave(tip)
         if C._UNSURE.search(t):
             return Out([B.text("괜찮아요, 적어 둔 기록은 그대로 둘게요.\n\n" + _cause(val))], tip, keep_memory=True)
     elif pid == "which":
@@ -465,15 +546,26 @@ def _answer_pending(t: str, pq: dict, tip: dict, state: dict) -> Out | None:
                 o.forget_now = True
                 return o
             if n_said:
-                return _recorded(record(tip, n_said, "stages", pq["stage"]), n_said, pq["stage"])
-            o = _piece_question(tip, pq["stage"], lead)
+                return _soggy(tip, n_said, pq["stage"], pq.get("when"))
+            o = _piece_question(tip, pq["stage"], lead, pq.get("when"))
             o.forget_now = True
             return o
     elif pid == "piece":
         stage = pq["stage"]
         if n_said or _NEW.search(t) or re.search(r"다음\s*장", t):
             n = n_said or top + 1
-            return _recorded(record(tip, n, "stages", stage), n, stage)
+            return _soggy(tip, n, stage, pq.get("when"))
+        hit = C.free_answer(t, tip)
+        if hit and hit[0] == "sizzle":
+            # 장 번호 대신 팬 반응으로 답했다 — 첫 장 기록과 다르면 새 장이다. 앞서 말한 증상도 함께 적는다
+            if pieces(tip)[-1]["answers"].get("sizzle") in (None, hit[1]):
+                return _piece_question(tip, stage, when=pq.get("when"))
+            new = record(tip, top + 1, "stages", stage)
+            if pq.get("when") == "cooking":
+                return _later_sizzle(dict({k: v for k, v in new.items() if k != "state"}, when="cooking"), top + 1, hit[1])
+            return _new_piece(new, top + 1, *hit)
+        if re.search(r"둘\s*다|아니야|아니요|아뇨", t):
+            return _leave(tip)
         if C._UNSURE.search(t):
             return Out([B.text("괜찮아요. 지금도 팬에서 굽고 있나요?"), _chips(NOW_CHIPS)], tip, _ask_now(tip), forget_now=True)
     elif pid == "fix":
@@ -486,6 +578,8 @@ def _answer_pending(t: str, pq: dict, tip: dict, state: dict) -> Out | None:
     elif pid == "sizzle":
         kind, val = C.match_answer(t, C.pending("sizzle", dish))
         if kind == "answer":
+            if tip.get("when") == "cooking" and tip.get("state") != "done":
+                return _later_sizzle(tip, pq["n"], val)
             return _new_piece(tip, pq["n"], "sizzle", val)
         if kind == "unsure":
             md, tip = next_advice(tip)
@@ -499,14 +593,20 @@ def _answer_pending(t: str, pq: dict, tip: dict, state: dict) -> Out | None:
             lead = "아직 굽는 중이군요. " if val == "cooking" else "꺼내 놓으셨군요. "
             return _progress(new, lead + now_advice(new, val))
         if kind == "answer" or kind == "unsure":
-            return _next(tip)
+            return _next(tip, going=kind == "answer")
+    elif pid == "center":
+        kind, val = C.match_answer(t, C.pending("center_state", dish))
+        if kind == "answer":
+            return center_answer(val, record(tip, pq["n"], "center_state", val))
+        if kind == "unsure":
+            return _progress(tip, "괜찮아요. " + now_advice(tip, "cooking"))
     elif pid == "progress":
         return _progress_answer(t, pq, tip)
     elif pid == "more":
-        if _NO.search(t) or re.search(r"마지막|끝|다\s*부쳤|없어", t):
-            return Out([B.text("네, 맛있게 드세요! 적어 둔 장별 기록은 그대로 남겨 둘게요.")], tip)
+        if _NO.search(t) or _LAST.search(t) or re.search(r"끝|없어", t):
+            return _end(tip)
         if _YES.search(t) or re.search(r"이어서|부칠|더\s*부|남았", t):
-            return _next(tip)
+            return _next(tip, going=True)
     return None
 
 
@@ -531,12 +631,24 @@ def step(text: str | None, state: dict) -> Out | None:
     dish = tip.get("dish")
     if not t or len(t) > 80 or not C.pan_dish(dish):
         return None
+    from app.services.chat import prep_guard
+
     pq = state.get("pending") or {}
-    if pq.get("kind") == KIND and pq.get("dish") == dish and not _OTHER_REQ.search(t) \
+    if prep_guard.WHERE_NOW.search(t) or (prep_guard.PIECE_SUMMARY.search(t) and not _NOW_ONLY.search(t)):
+        return None        # '장별로 나눠서 보여 줘' — 기다리는 질문의 답이 아니라 기록 보기
+    asks = bool(re.search(r"\?|어떻게|상태만|자세히", t))      # 되묻는 말도 답이 아니다
+    if pq.get("kind") == KIND and pq.get("dish") == dish and not _OTHER_REQ.search(t) and not asks \
             and (out := _answer_pending(t, pq, tip, state)) is not None:
         return out
     if _OTHER_REQ.search(t) or _names_other(t, dish):
         return None
+    if pq.get("kind") == "cook_q" and pq.get("id") == "sizzle" and len(pieces(tip)) == 1 and not asks \
+            and C.match_answer(t, pq)[0] == "clarify" and (s_ := _symptom(t)) not in (None, "soggy", "undercooked") \
+            and s_ not in (current(tip)["answers"].get("stages") or []):
+        # 팬 반응을 묻는 중에 다른 증상을 더 말했다 — 모르겠다고 하지 않고 함께 적은 뒤 질문을 잇는다
+        q = C.QUESTIONS["sizzle"]
+        return Out([B.text(f"**{SAY[s_]}**도 함께 적어 둘게요.\n\n**{q['ask']}**"), _chips(q["chips"])],
+                   record(tip, 1, "stages", s_), dict(pq))
     if pq.get("kind") == "cook_q" and pq.get("dish") == dish and not _FIX.search(t) and not piece_no(t) \
             and C.match_answer(t, pq)[0] == "answer":
         return None        # 지금 기다리는 질문의 답('둘 다 아니야')을 정정으로 읽지 않는다 — 질문 경로가 받는다
@@ -546,8 +658,6 @@ def step(text: str | None, state: dict) -> Out | None:
         return None        # 해 본 조치와 결과('다시 구웠는데 겉만 딱딱해졌어') — 다른 방법을 고르는 경로가 받는다
     if C.constraints(t) or C.history(t, dish):
         return None        # 조건·조리 이력도 전용 경로로
-
-    from app.services.chat import prep_guard
 
     n_said, sym = piece_no(t), _symptom(t)
     hit = C.free_answer(t, tip)
@@ -566,11 +676,11 @@ def step(text: str | None, state: dict) -> Out | None:
             return None
         if dish in re.sub(r"\s", "", t):
             return _piece_question(tip, sym, f"{dish} 상담으로 돌아왔어요.") if sym else None
-        pend = {"kind": KIND, "id": "which", "dish": dish, "other": other, "stage": sym, "obs": list(hit) if not sym and hit else None}
+        pend = {"kind": KIND, "id": "which", "dish": dish, "other": other, "stage": sym, "when": C.now_stage(t), "obs": list(hit) if not sym and hit else None}
         return Out([B.text(f"**아까 {dish} 이야기인가요?** 맞다면 그 상담으로 이어갈게요."),
                     _chips([f"응, {dish} 이야기야", f"아니, {other} 이야기야"])], tip, pend, focus=False, keep_memory=True)
 
-    cur = current(tip)
+    cur, when = current(tip), C.now_stage(t)
     if prep_guard.NEXT_PIECE.search(t):
         return _next(tip)
     if _NOW_ONLY.search(t) and not re.search(r"정리|요약|나눠", t):        # 장별 정리는 prep_guard 가 전체 기록으로
@@ -586,8 +696,11 @@ def step(text: str | None, state: dict) -> Out | None:
     fresh = bool(tip.get("next_asked"))        # 다음 장 이야기를 한 뒤 — 이어지는 관찰은 새 장일 수 있다
     many = len(pieces(tip)) > 1
     top = max(p["n"] for p in pieces(tip))
-    fix = bool(_FIX.search(t)) or C.is_fix(t)
-    newer = bool(_NEW.search(t)) and not fix
+    fix = bool(_FIX.search(t)) or (C.is_fix(t) and bool(hit or sym))      # '아니, …'만으로는 정정이 아니다
+    # 이미 바삭하게 끝난 장의 이야기일 수 없다 — 표시가 없어도 그다음 장으로 본다 (2026-12-16 사용자 화면)
+    #   '이어서 부칠 거야'라고 한 뒤의 말도 새 장 이야기다 (2026-12-16 사용자 PDF '장별로 나눠서 보여 줘')
+    over = bool(cur["answers"].get("result") or tip.get("continuing"))
+    newer = (bool(_NEW.search(t)) or over) and not fix
 
     if hit:
         qid, val = hit
@@ -606,26 +719,39 @@ def step(text: str | None, state: dict) -> Out | None:
         if many and not before:
             return _new_piece(tip, cur["n"], qid, val)
         return None
+    if _LAST.search(t) and not sym and "?" not in t:
+        return _end(tip)
+    if when == "done" and many and len(t) <= 24 and not sym:
+        return _in_pan(tip, cur["n"], "done")
+    if re.search(r"이어서\s*부|더\s*부칠|다음\s*장\S*\s*부(?:칠|쳐)", t) and "?" not in t:
+        return _next(tip, going=True)
     if fix and len(t) <= 25 and not sym:
         return _ask_fix(tip, cur)
-    if fresh and not _BAD.search(t) and _GOOD.search(t):
-        n = n_said or top + 1
+    if not _BAD.search(t) and _GOOD.search(t) and len(t) <= 25:
+        n = n_said or (top + 1 if fresh or newer else cur["n"])
         tip = record(tip, n, "result", "good")
         return Out([B.text(f"잘됐네요! **{nth(n)} 장은 바삭하게 된 것**으로 적어 둘게요. 남은 반죽도 같은 방법으로 부치시면 돼요.")], tip)
     if sym and "?" not in t and not re.search(r"어떻게|방법|왜|팁|이유", t):
         if n_said and (n_said > top or many or fresh):
-            return _soggy(tip, n_said, sym)
+            return _soggy(tip, n_said, sym, when)
         if newer and (fresh or many):
-            return _soggy(tip, top + 1, sym)
+            return _soggy(tip, top + 1, sym, when)
         if fresh:
-            return _piece_question(tip, sym)
+            return _piece_question(tip, sym, when=when)
         if many:
-            return _soggy(tip, cur["n"], sym)
+            return _soggy(tip, cur["n"], sym, when)
+        if sym == "undercooked":         # 속이 덜 익은 전은 첫 장이어도 여기서 — 속까지 익히라는 안내가 먼저다
+            return _soggy(tip, cur["n"], sym, when or ("done" if tip.get("state") == "done" else tip.get("when")))
+        return None
+    if not sym and pq.get("kind") != "cook_q" and str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "").startswith(("cooking_tip", "cook_", "guard_cook")):
+        return _small_talk(t, tip, top, when)
     return None
 
 
-def _soggy(tip: dict, n: int, sym: str) -> Out:
+def _soggy(tip: dict, n: int, sym: str, when: str | None = None) -> Out:
     tip = record(tip, n, "stages", sym)
+    if when in ("cooking", "done"):
+        return _in_pan(tip, n, when)
     if sym != "soggy":
         return _recorded(tip, n, sym)
     md = f"{nth(n)} 장도 눅눅했군요. **이번에는 반죽을 올렸을 때 바로 지글지글했나요, 한동안 조용했나요?**"

@@ -5770,7 +5770,9 @@ def cook_piece_md(tip: dict, only: int | None = None) -> str:
     stage_word = {"from_start": "처음부터 눅눅함", "after_plating": "접시에 놓은 뒤 눅눅해짐", "wet_center": "가운데가 축축함",
                   "both": "처음부터 눅눅하고 접시에서 더 눅눅해짐", "soggy": "눅눅함", "undercooked": "속이 덜 익음"}
     val_word = {"sizzled": "반죽을 넣자마자 소리가 남", "quiet": "반죽을 넣고 한동안 조용했음", "much_filling": "해물을 많이 넣음",
-                "thin_batter": "반죽이 묽었음", "crisp_in_pan": "팬에서는 바삭했음", "soft_in_pan": "팬에서부터 눅눅했음"}
+                "thin_batter": "반죽이 묽었음", "crisp_in_pan": "팬에서는 바삭했음", "soft_in_pan": "팬에서부터 눅눅했음",
+                "thick": "가운데가 두꺼웠음", "wet": "가운데에 물기가 모임", "thick_wet": "가운데가 두껍고 물기가 모임",
+                "neither": "가운데는 괜찮음", "good": "바삭하게 됨"}
     lines = []
     for p_ in pieces:
         if only and p_.get("n") != only:

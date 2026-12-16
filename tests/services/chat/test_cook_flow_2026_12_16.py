@@ -235,3 +235,115 @@ def test_undercooked_is_never_told_to_stop_cooking(talk, said):
 def test_vague_piece_record_is_korean(talk):
     md = talk(*NEXT, "이번 장도 눅눅해", "바로 지글지글했어", "장별로 나눠서 보여 줘")
     assert "**두 번째 장**: 눅눅함" in md and "soggy" not in md
+
+
+# ── 2026-12-16 15:16 사용자 화면: 바삭하게 끝난 두 번째 장에 새 증상을 붙이고, '굽는 중'이라는데 또 물었다 ─────
+
+
+GOOD = [*START, "가운데가 두꺼워", "나아졌어", "응, 이어서 부칠 거야", "이번 장은 바삭해"]
+
+
+def test_symptom_after_a_good_piece_is_the_next_piece(talk):
+    md = talk(*GOOD, "해물파전 굽는 중인데 처음부터 눅눅해.")
+    assert "세 번째 장 이야기군요" in md and "지금도 팬에서 굽고 있나요" not in md and "바로 지글지글했나요" in md
+    assert [p["n"] for p in talk.tip["pieces"]] == [1, 2, 3] and talk.tip["pieces"][1]["answers"] == {"result": "good"}
+    md = talk("소리 안 나던데")
+    assert "팬이 덜 달궈졌던 것" in md and "가운데가 두껍거나 물기가 모여 있나요" in md
+    md = talk("가운데가 두꺼워")
+    assert "눌러 펴고" in md and md.rstrip("*").endswith("나아졌나요?")
+    assert talk.tip["pieces"][2]["answers"] == {"stages": ["from_start"], "sizzle": "quiet", "center_state": "thick"}
+    assert talk.tip["answers"]["sizzle"] == "sizzled"                          # 첫 장은 그대로
+
+
+def test_said_cooking_is_not_asked_again(talk):
+    talk(*NEXT, "지금 굽는 중인데 가운데가 축축해")
+    md = talk("새로 부친 장이야")
+    assert "두 번째 장 이야기군요" in md and "지금도 팬에서" not in md
+
+
+def test_piece_records_have_no_raw_values(talk):
+    md = talk(*GOOD, "해물파전 굽는 중인데 처음부터 눅눅해.", "소리 안 나던데", "둘 다 아니야", "장별로 나눠서 보여 줘")
+    assert "**두 번째 장**: 바삭하게 됨" in md and "가운데는 괜찮음" in md and "good" not in md and "둘 다 아니야" not in md
+
+
+@pytest.mark.parametrize("said, want", [("장별로 나눠서 보여 줘", "장별 기록이에요"), ("지금 상태만 간단히 알려줘.", "처음부터 눅눅하다"),
+                                        ("다음 장은 어떻게 해?", "더 작고 얇게"), ("별로야", "한 번 더 뒤집어")])
+def test_questions_while_waiting_are_not_answers(talk, said, want):
+    assert want in talk(*START, "가운데가 두꺼워", said)
+
+
+# ── 2026-12-16 15:28 사용자 PDF: 한 줄을 건너뛰고 말해도 이어져야 한다 ─────────────────────────────
+
+
+GOING = [*START, "가운데가 두꺼워", "나아졌어", "응, 이어서 부칠 거야"]
+
+
+def test_pdf_after_saying_yes_the_next_words_are_the_new_piece(talk):
+    md = talk(*GOING, "해물파전 굽는 중인데 처음부터 눅눅해.")
+    assert "두 번째 장 이야기군요" in md and "첫 번째 장인가요" not in md
+    assert "가운데가 두껍거나 물기가" in talk("소리 안 나던데")
+    assert "기름" in talk("둘 다 아니야")
+    assert "다음 장도 이어서 부치시나요" in talk("다 구워서 꺼냈어")
+    assert "맛있게 드세요" in talk("아니, 마지막 장이야")
+    md = talk("장별로 나눠서 보여 줘")
+    assert "**두 번째 장**: 처음부터 눅눅함 · 반죽을 넣고 한동안 조용했음 · 가운데는 괜찮음" in md and "굽는 중" not in md
+
+
+def test_sizzle_instead_of_piece_number(talk):
+    talk(*NEXT, "해물파전 굽는 중인데 처음부터 눅눅해.")           # 이어서 부친다는 말이 없었다 — 어느 장인지 묻는다
+    assert "첫 번째 장인가요" in talk.md
+    assert "팬이 덜 달궈졌던" in talk("소리 안 나던데")
+    assert talk.tip["pieces"][1]["answers"] == {"stages": ["from_start"], "sizzle": "quiet"}
+
+
+def test_neither_is_not_a_correction(talk):
+    md = talk(*NEXT, "한동안 조용했어", "둘 다 아니야")
+    assert "그대로 둘게요" in md and "고칠까요" not in md and talk.tip["answers"]["sizzle"] == "sizzled"
+    assert "맛있게 드세요" in talk("아니, 마지막 장이야")
+
+
+WORDS = ["해물파전 굽는 중인데 처음부터 눅눅해.", "바로 지글지글했어", "한동안 조용했어", "소리 안 나던데", "가운데가 두꺼워",
+         "물기가 모여 있어", "둘 다 아니야", "나아졌어", "그대로야", "다 구워서 꺼냈어", "아직 굽고 있어", "응, 이어서 부칠 거야",
+         "아니, 마지막 장이야", "이번 장은 바삭해", "이번 장도 눅눅해", "다음 장은 어떻게 해?", "새로 부친 장이야", "첫 번째 장이야",
+         "가운데가 축축해", "속이 덜 익은 느낌이야", "지금 상태만 간단히 알려줘.", "장별로 나눠서 보여 줘", "잘 모르겠어"]
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_any_order_never_searches_or_opens_a_correction(talk, seed):
+    """손님은 정해진 순서로 말하지 않는다 — 섞어 말해도 상품을 찾거나, 고치겠다고 하지 않았는데 고칠 점을 묻지 않는다."""
+    import random
+
+    rnd = random.Random(seed)
+    talk(WORDS[0])
+    for _ in range(14):
+        said = rnd.choice(WORDS)
+        md = talk(said)                                        # Talk 이 상품 검색 0회를 확인한다
+        assert md.strip() and "어떤 점을 고칠까요" not in md, said
+        assert not any(w in md for w in ("soggy", "quiet", "good", "neither", "None", "undercooked")), (said, md)
+        ns = [p["n"] for p in talk.tip.get("pieces") or []]
+        assert ns == sorted(set(ns)), ns
+
+
+@pytest.mark.parametrize("path", [[START[0]], START, [*START, "가운데가 두꺼워"], [*START, "가운데가 두꺼워", "나아졌어"],
+                                  [*START, "가운데가 두꺼워", "다 구워서 꺼냈어"], GOING, GOOD])
+def test_undercooked_is_safe_anywhere(talk, path):
+    md = talk(*path, "속이 덜 익은 느낌이야")
+    if "속까지" not in md:                                     # 어느 장인지·지금 굽는지 먼저 물었으면 그 답 다음에는 꼭
+        md = talk("새로 부친 장이야" if "몇 번째" in md or "첫 번째" in md else "아직 굽고 있어")
+        md = md if "속까지" in md else talk("아직 굽고 있어")
+    assert "속까지" in md and "드시지 마세요" in md
+
+
+def test_progress_reads_the_words_not_the_letters(talk):
+    md = talk(*START, "가운데가 두꺼워", "소리 안 나던데")
+    assert "고치신 건가요" in md                                # '안'이 들어갔다고 '그대로'로 읽지 않는다
+    talk.sid = None
+    assert "더 작고 얇게" in talk(*START, "가운데가 두꺼워", "응, 이어서 부칠 거야")
+
+
+def test_extra_symptom_while_asking_about_the_pan(talk):
+    md = talk(START[0], "가운데가 축축해")
+    assert "함께 적어 둘게요" in md and "잘 모르겠어요" not in md and "바로 지글지글했나요" in md
+    assert talk.tip["answers"]["stages"] == ["from_start", "wet_center"]
+    assert "소리" in talk("첫 번째 장이야") or "지글" in talk.md
+    assert "sizzle" not in talk.tip["answers"]                  # 장 번호를 '첫째 보기'로 읽지 않는다
