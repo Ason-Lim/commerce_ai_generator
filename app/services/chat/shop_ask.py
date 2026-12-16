@@ -219,7 +219,6 @@ PROCESSED = re.compile(
     r"말랭이|통조림|식초|소스|시럽|타르트|케이크|모찌|빵|라떼|요거트|우유|아이스"
 )
 _BABY = re.compile(r"다짐|다진|곱게|이유식|베베|아기")       # 가족 반찬·국거리에 이유식용 다진 대구가 먼저 나왔다 (12-16 실제 서버)
-_FOREIGN = re.compile(r"수입|중국산|미국산|호주산|칠레산|베트남산|러시아산|노르웨이산|일본산|페루산")
 
 
 def keep(cards: list[dict], row: dict, plan: dict) -> tuple[list[dict], str | None]:
@@ -237,7 +236,11 @@ def keep(cards: list[dict], row: dict, plan: dict) -> tuple[list[dict], str | No
     if not got:
         return [], "이번 검색에서 상품을 찾지 못했어요"
     if plan["domestic"]:
-        got = [c for c in got if not _FOREIGN.search(c.get("title") or "")]
+        from app.services.commerce.asked_for import is_foreign
+
+        got = [c for c in got if not is_foreign(c.get("title"))]
+        if not got:
+            return [], "국내산으로 볼 수 있는 상품을 찾지 못했어요"
     if plan["attrs"]:
         got = [c for c in got if all(a in re.sub(r"\s+", "", c.get("title") or "") for a in plan["attrs"])]
         if not got:

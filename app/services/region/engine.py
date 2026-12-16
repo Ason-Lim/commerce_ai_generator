@@ -601,6 +601,9 @@ _INGR = re.compile(r"^\s*(?:산|에서\s*(?:난|나는|생산한|생산된|재�
                    r"(?P<prod>[가-힣]{1,10})")
 _ORIG = re.compile(r"^\s*(?:산\s*)?(?P<food>[가-힣]{1,10})")
 
+_ASK_ONLY = re.compile(r"^\s*(?:추천|찾아|보여|골라|주문|구매|상품|사고\s*싶|살래|살게)")
+_COD = re.compile(r"^(?:살|탕|포|전|필렛|뽈|곤이|머리|토막|지리|매운탕|조림)")
+
 
 def accept_words(p: Place, word: str) -> list[str]:
     """상품명에서 그 지역 표기로 볼 말 — 광역으로 말했으면('제주'·'경북') 그 안의 시·군 이름도."""
@@ -636,6 +639,9 @@ def product_condition(text: str | None) -> dict | None:
                 "query": f"{base['place']} {mm['prod']}"}
     if mm := _MADE.match(rest):
         return {**base, "kind": "made_in", "food": mm["prod"], "query": f"{base['place']} {mm['prod']}"}
+    # 2026-12-16 실제 서버: '국내산 대구 추천해 줘'를 대구(지역) 산지의 '추천해'로 읽었다 — 품목 말이 없거나 생선 대구면 지역이 아니다
+    if _ASK_ONLY.match(rest) or (m.word == "대구" and _COD.match(rest)):
+        return None
     if (mm := _ORIG.match(rest)) and _SHOP_ANY.search(t) and mm["food"] not in ("특산물", "특산품", "지역", "쪽", "식"):
         return {**base, "kind": "origin", "food": mm["food"], "query": None}
     return None

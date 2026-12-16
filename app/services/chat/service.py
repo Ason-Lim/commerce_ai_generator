@@ -4089,6 +4089,11 @@ class ChatService:
             blocks.append(B.notice(f"말씀하신 조건({'·'.join(plan['conds'])})에 맞는다고 확인되는 상품을 찾지 못했어요. "
                                    "조건에 맞지 않는 상품을 추천으로 보여 드리지는 않았어요.", "warn"))
         blocks += product_blocks
+        if plan["domestic"] and cards:
+            from app.services.commerce import asked_for
+
+            if note := asked_for.origin_note(cards):
+                blocks.append(B.notice(note + "."))
         if cards:
             blocks.append(B.notice("판매처 검색 순서대로 보여 드렸어요. 가격순 추천이 아니에요. " + CHECK_AT_MALL))
         if src := shop_ask.sources(plan):
