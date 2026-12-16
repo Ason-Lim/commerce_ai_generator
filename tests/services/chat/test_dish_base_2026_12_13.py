@@ -11,7 +11,7 @@ def _ia(res):
 def test_no_base_no_invented_need(recipe_svc):
     svc, _ = recipe_svc
     r = svc.handle(None, message="해물파전 2인분 준비할래.")
-    assert "아직 기준 레시피가 없어 필요량은 적지 않았어요" in flat(r["blocks"])
+    assert "필요량은" not in r["blocks"][0]["data"]["md"]      # 없으면 지어내지도, 없는 사정을 늘어놓지도 않는다 (12-16)
     assert _ia(r)["basis"] is None and all(row["need"] is None for row in _ia(r)["rows"])
     r = svc.handle(r["session_id"], message="부침가루는 100g 있어.")
     assert "기준 레시피가 없어 충분한지는 판단하지 않았어요" in flat(r["blocks"])

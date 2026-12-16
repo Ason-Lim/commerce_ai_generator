@@ -102,12 +102,12 @@ def test_consult_continuation_routed(recipe_svc):
         ("바로 지글지글했어", None),  # 질문의 답
         ("가루를 바꾸거나 재료를 더 넣고 싶지는 않아.", "가루도 바꾸지 않고"),  # 조건
         ("오징어, 부침가루로 반죽을 만들고, 식용유로 팬에 넉넉하게 두르고 만들었어", "기름 부족"),  # 이력
-        ("아까 잘못 말했어. 반죽을 넣고 한동안 조용했어.", "판단을 바꿔"),  # 정정
+        ("아까 잘못 말했어. 반죽을 넣고 한동안 조용했어.", "고쳤어요"),  # 정정
         ("이미 다 구웠어", None),
         ("다시 구웠는데 겉만 딱딱해졌어", "또 권하지는 않을게요"),
     ]:  # 해 본 조치
         r, kl = _turn(svc, sid, text)
-        assert r["stage"] == "cooking_tip" and kl.get("routed") == "plan", text
+        assert r["stage"] == "cooking_tip" and kl.get("routed") in ("plan", "cook_flow"), text
         if want:
             assert want in _md(r), (text, _md(r))
     assert not shop.calls

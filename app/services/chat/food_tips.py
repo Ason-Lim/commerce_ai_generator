@@ -105,9 +105,25 @@ def asks_short_ran(text: str) -> bool:
     return bool(m) and not _RAN_FOOD.search(m.group(1).strip())
 
 
+# 2026-12-16 사용자 PDF('도시락 반찬으로 해각포가 괜찮나요? 마른 반찬인가요?'): 쓰임에 맞는지·어떤 식품인지 묻는 말에
+#   앞의 상품 목록을 그대로 다시 보여 줬다 — 묻는 말로 받는다 (추천·찾아 달라는 말이 함께 있으면 쇼핑 그대로)
+# 2026-12-16 사용자 PDF 둘째 판('괜찮은가요? 마른 반찬 같은 건가요?'): 말끝 꼴이 달라 놓쳤다 — 묻는 꼴을 넓힌다
+SUITS_RE = re.compile(r"(?:으로|로|에)\s*.{0,12}?(?:괜찮(?:나요|은가요|은가|은지|아요|을까요?|아\?|니|겠어요|을지)|"
+                      r"좋(?:나요|은가요|을까요?|아요\?|은지|겠어요)|어울리(?:나요|는가요|까요?|니|는지|겠어요)|어울릴까요?|맞(?:나요|는가요|을까요?))|"
+                      r"(?:반찬|음식|제품|식품|간식|안주|과일|채소|해산물|생선|국산|수입산|외국산|냉동|생물|가공품|건어물|포|요리)\s*"
+                      r"(?:같은\s*(?:건가요|건가|거예요|거야|건지|거죠)|(?:인가요|인가|이에요|예요|이야|야|인지|이죠|죠))\s*\??")
+_SHOP_ASK = re.compile(r"추천|찾아|보여|골라|사\s*줘|사고\s*싶|구매|상품|가격|얼마|뭐가\s*좋|어떤\s*(?:게|걸|거)|어느\s*(?:게|거)|\d\s*만?\s*원")
+
+
+def asks_suits(text: str) -> bool:
+    t = (text or "").strip()
+    return bool(SUITS_RE.search(t)) and not _SHOP_ASK.search(t)
+
+
 def asks_about(text: str) -> bool:
     t = (text or "").strip()
-    return bool(KIND_RE.search(t)) or asks_short_ran(t) or (bool(ABOUT_RE.search(t)) and not NOT_ABOUT_RE.search(t))
+    return (bool(KIND_RE.search(t)) or asks_short_ran(t) or asks_suits(t)
+            or (bool(ABOUT_RE.search(t)) and not NOT_ABOUT_RE.search(t)))
 
 
 def asks_season(text: str) -> bool:

@@ -40,7 +40,7 @@ body { -webkit-font-smoothing: antialiased; word-break: keep-all; overflow-wrap:
 textarea:focus-visible { outline: none; }
 
 @layer components {
-  .chip-btn { @apply inline-flex items-center rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm text-ink transition hover:border-ink3 disabled:opacity-40; }
+  .chip-btn { @apply inline-flex items-center rounded-full border border-line bg-surface px-4 py-2 text-[15px] leading-snug text-ink transition hover:border-ink3 disabled:opacity-40; }
   .primary-btn { @apply inline-flex items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 font-bold text-surface transition hover:opacity-90 disabled:cursor-default disabled:opacity-30; }
   .ghost-btn { @apply inline-flex items-center justify-center gap-2 rounded-full border border-line bg-surface px-4 py-2.5 text-sm font-semibold text-ink transition hover:border-ink3; }
   .card { @apply rounded-card border border-line bg-surface shadow-card; }

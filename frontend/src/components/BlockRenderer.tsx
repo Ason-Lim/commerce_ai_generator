@@ -2,7 +2,8 @@ import type { Block } from "../types/blocks";
 import { Markdown } from "../lib/Markdown";
 import { AnswerFeedback } from "./AnswerFeedback";
 import { CandidateCompare } from "./CandidateCompare";
-import { ChipsRow } from "./ChipsRow";
+import { ChipsRow, LatestAnswer } from "./ChipsRow";
+import { CookStatus } from "./CookStatus";
 import { ClarifyForm } from "./ClarifyForm";
 import { CompareCta } from "./CompareCta";
 import { ComparisonCard } from "./ComparisonCard";
@@ -19,17 +20,20 @@ import { TrendList } from "./TrendList";
 import { TrendPostCard } from "./TrendPost";
 
 /** blocks 배열을 순회하며 type 별 컴포넌트를 렌더링한다. 모르는 type 은 조용히 건너뛴다. */
-export function BlockRenderer({ blocks }: { blocks: Block[] }) {
+export function BlockRenderer({ blocks, latest = true }: { blocks: Block[]; latest?: boolean }) {
   return (
-    <>
+    <LatestAnswer.Provider value={latest}>
       {blocks.map((b, i) => (
         <div key={i} className="rise" style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}>
           <BlockView block={b} />
         </div>
       ))}
-    </>
+    </LatestAnswer.Provider>
   );
 }
+
+// 2026-12-16 가독성: 문단 사이를 줄 간격보다 넓게 — 짧은 문단 1~2개가 한눈에 나뉘어 보이게
+const BODY = "space-y-2.5 text-[16.5px] leading-[1.7]";
 
 function BlockView({ block }: { block: Block }) {
   switch (block.type) {
@@ -37,16 +41,16 @@ function BlockView({ block }: { block: Block }) {
       // 2026-12-08: 추천 위 설명은 한 줄 + '자세히' (후보 번호별 이유는 접어 둔다 — 모바일에서 길어짐)
       if (block.data.more) {
         return (
-          <div className="my-1.5">
-            <Markdown text={block.data.md ?? block.data.text ?? ""} className="space-y-1 text-[16.5px] leading-relaxed" />
-            <details className="mt-1">
-              <summary className="cursor-pointer select-none text-sm font-medium text-ink3 underline underline-offset-2">자세히</summary>
-              <Markdown text={block.data.more} className="mt-1.5 space-y-1 text-[15px] leading-relaxed text-ink2" />
+          <div className="my-2.5">
+            <Markdown text={block.data.md ?? block.data.text ?? ""} className={BODY} />
+            <details className="mt-1.5">
+              <summary className="cursor-pointer select-none py-1 text-sm text-ink2 hover:text-ink">{block.data.more_label ?? "자세히"}</summary>
+              <Markdown text={block.data.more} className="mt-1 space-y-2 border-l-2 border-line pl-3 text-[15px] leading-relaxed text-ink2" />
             </details>
           </div>
         );
       }
-      return <Markdown text={block.data.md ?? block.data.text ?? ""} className="my-1.5 space-y-1 text-[16.5px] leading-relaxed" />;
+      return <Markdown text={block.data.md ?? block.data.text ?? ""} className={`my-2.5 ${BODY}`} />;
     case "conditions":
       // 2026-12-08 사용자: 대화가 기억하는 조건을 화면에도 — 바꾸려면 말로 (버튼 없이 읽기 전용)
       return block.data.items.length ? (
@@ -101,6 +105,8 @@ function BlockView({ block }: { block: Block }) {
       return <PrepCard block={block} />;
     case "prep_pick":
       return <PrepPick block={block} />;
+    case "cook_status":
+      return <CookStatus block={block} />;
     case "ingredient_actions":
       return <IngredientActions block={block} />;
     default:

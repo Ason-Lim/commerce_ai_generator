@@ -540,11 +540,12 @@ def test_late_chip_answer_is_read_as_correction(make_service, shopping):
     s = flat(r["blocks"])
     assert (
         r["stage"] == "cooking_tip"
-        and "예열" in s
-        and ("바꿔서" in s or "답을 바꿨어요" in s or "판단을 바꿔 볼게요" in s)   # 2026-12-14: 다른 질문의 답·정정은 _cook_ref_turn 이 받는다
+        and "아까 답을 고치신 건가요" in s        # 2026-12-16: 정정인지 새로 부친 장인지 모르면 덮어쓰지 않고 묻는다
+        and svc._load(sid)[0]["cook_tip"]["answers"]["sizzle"] == "sizzled"
         and "안녕하세요" not in s
         and len(shopping.calls) == n
     )
+    assert "고쳤어요" in flat(svc.handle(sid, message="아까 답을 고칠게")["blocks"])
     assert "한동안 조용" in flat(svc.handle(sid, message="지금 조건 정리해 줘")["blocks"])
 
 

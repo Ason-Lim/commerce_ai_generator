@@ -30,7 +30,7 @@ def test_gpt_dialog_table_order(recipe_svc):
     svc, shop = recipe_svc
     r = svc.handle(None, message="해물파전 2인분 준비할래.")
     sid = r["session_id"]
-    assert r["stage"] == "dish_start" and "해물파전 2인분 준비" in flat(r["blocks"])
+    assert r["stage"] == "dish_start" and "해물파전 2인분**을 준비할게요" in flat(r["blocks"])
     assert any(b["type"] == "ingredient_actions" for b in r["blocks"])
     assert svc._load(sid)[0]["dish_ctx"]["servings"] == 2
     r = svc.handle(sid, message="쪽파랑 식용유는 집에 있어.")

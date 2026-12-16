@@ -51,6 +51,8 @@ def split_two(text: str) -> tuple[str, str] | None:
 PIECE_SUMMARY = re.compile(r"장.{0,20}(?:정리|요약|보여|나눠|알려)|말한\s*상태.{0,10}(?:정리|요약|보여)")
 WHERE_NOW = re.compile(r"(?:지금|현재)\s*(?:어떤|무슨)\s*요리|몇\s*번째\s*장\s*(?:이야기|얘기)")
 RESUME = re.compile(r"([가-힣]{2,12}?)\s*(?:조리\s*)?(?:상담|이야기|얘기)?\s*(?:으로|로)\s*돌아")
+# 2026-12-16 사용자 PDF: 조리 상담 중 '다음 장은 어떻게 해?'가 '다음'이라는 상품 찾기로 갔다
+NEXT_PIECE = re.compile(r"다음\s*(?:장|번|판)\s*(?:은|는|에는|엔|부터)?\s*(?:어떻게|뭘|어케|어떡|뭐)")
 KEEP_RECORD = re.compile(r"[.,]?\s*([가-힣]{2,12})\s*기록(?:은|도)?\s*(?:그대로\s*)?(?:남겨|놔|둬|두고|유지)[^.]*\.?\s*$")
 
 
@@ -73,6 +75,8 @@ def classify(text: str, state: dict) -> tuple[str, dict] | None:
     if tip.get("dish"):
         if WHERE_NOW.search(t):
             return "cook_where", {}
+        if NEXT_PIECE.search(t):
+            return "cook_next", {}
         if (m := RESUME.search(t)) and tip["dish"] in m.group(1):
             return "cook_resume", {}
         if PIECE_SUMMARY.search(t) and ("장" in t or "상태" in t):

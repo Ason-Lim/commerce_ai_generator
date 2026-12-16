@@ -20,7 +20,9 @@ export interface ChipItem {
 
 /* ───────── 기존 블록 ───────── */
 
-export interface TextBlock { type: "text"; data: { md?: string; text?: string; /** 2026-12-08: 접어 둔 자세한 설명 */ more?: string } }
+export interface TextBlock { type: "text"; data: { md?: string; text?: string; /** 2026-12-08: 접어 둔 자세한 설명 */ more?: string; /** 펼치기 줄의 말 (없으면 '자세히') */ more_label?: string } }
+/** 2026-12-16 조리 상담: 지금 상태 한 줄 + 접어 둔 이전 기록 */
+export interface CookStatusBlock { type: "cook_status"; data: { dish: string; piece: string; tags: string[]; history: { label: string; tags: string[] }[] } }
 export interface NoticeBlock { type: "notice"; data: { md: string; tone?: "info" | "warn"; affiliate?: boolean } }
 export interface VerdictBlock { type: "verdict"; data: { md: string } }
 /** 네이버쇼핑 검색 링크 (2026-11-04) — 고객 편의용, 제휴 아님 · 수수료 없음. 상품이 아니라 검색 화면으로만 연결 */
@@ -43,7 +45,8 @@ export interface SearchLinksBlock { type: "search_links"; data: { title: string;
 
 export interface ChipsBlock {
   type: "chips";
-  data: { items: (string | ChipItem)[]; mode?: ChipMode; ask?: AskRef };
+  /** once: 이 답에만 맞는 버튼 — 다음 말이 오면 화면에서 거둔다 (2026-12-16) */
+  data: { items: (string | ChipItem)[]; mode?: ChipMode; ask?: AskRef; once?: boolean };
 }
 /** 2026-12-12 화면 개편 ③: AI 조리 질문 버튼의 질문 표지 — 누를 때 서버에 보내고(검증), 지난 질문 표시에 쓴다 */
 export interface AskRef { qid: string; dish: string; round: string | null; question?: string; answers?: string[] }
@@ -417,7 +420,7 @@ export type Block =
   | ComparisonPairBlock | ProductListBlock | ShippingOptionsBlock
   | CandidateCompareBlock | SponsoredListBlock | RecipeCardBlock | SearchLinksBlock | DirectBuyBlock | ProductCompareBlock
   | TrendListBlock | CompareCtaBlock | TrendPostBlock | AnswerFeedbackBlock | DishImageBlock | ConditionsBlock
-  | PrepCardBlock | PrepPickBlock | IngredientActionsBlock;
+  | PrepCardBlock | PrepPickBlock | IngredientActionsBlock | CookStatusBlock;
 
 /** 2026-12-10 요리에 곁들일 재료 — 재료별 행동 (버튼은 그 말을 대화로 보냄 · 상태는 손님이 말한 것만) */
 export interface IngredientRow { name: string; state: "open" | "have" | "exclude" | "none" | "enough" | "short"; label: string; optional?: boolean;

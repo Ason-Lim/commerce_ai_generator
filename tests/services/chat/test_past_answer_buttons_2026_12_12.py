@@ -36,7 +36,7 @@ def test_click_dup_change_and_stale(recipe_svc):
     assert tip["answers"]["sizzle"] == "sizzled"
     # 지난 질문의 답을 바꿈 → 허용, 뒤 질문(지글) 답은 지우고 다시 판단
     r = svc.handle(sid, message="접시에 놓으면 눅눅해", ask_ref=_ref(ask1))
-    assert r["stage"] == "cooking_tip" and "판단을 바꿔 볼게요" in flat(r["blocks"])
+    assert r["stage"] == "cooking_tip" and "고쳤어요" in flat(r["blocks"])
     tip = svc._load(sid)[0]["cook_tip"]
     assert tip["answers"].get("sogginess_stage") == "after_plating" and "sizzle" not in tip["answers"]
     assert tip["answers"].get("stages") == ["after_plating"]

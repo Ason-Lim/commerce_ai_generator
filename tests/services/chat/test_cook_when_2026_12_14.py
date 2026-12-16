@@ -27,7 +27,7 @@ def test_each_state_answer(recipe_svc):
     assert "지금 팬에 있는 전은" in flat(r["blocks"])
     sid = svc.handle(None, message=FIRST)["session_id"]
     r = svc.handle(sid, message="이미 다 구웠어. 지금 먹으려고 해.")
-    assert "지금 완성된 해물파전" in flat(r["blocks"]) and svc._load(sid)[0]["cook_tip"]["state"] == "done"
+    assert "지금 있는 전은" in flat(r["blocks"]) and svc._load(sid)[0]["cook_tip"]["state"] == "done"
     sid = svc.handle(None, message=FIRST)["session_id"]
     r = svc.handle(sid, message="다음에 잘 만들고 싶어")
     s = flat(r["blocks"])

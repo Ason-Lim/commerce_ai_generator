@@ -65,7 +65,7 @@ def test_second_piece_is_new_observation(sqlite_db):
     sid = svc.handle(None, message="해물파전 2인분 만들고 있는데 처음 부터 눅눅해요.")["session_id"]
     svc.handle(sid, message="바로 지글지글했어.")
     r = svc.handle(sid, message="이번에는 두 번째 장을 부쳤는데 한동안 조용했어.")
-    assert "첫 번째 장과 따로, **두 번째 장은" in _md(r)
+    assert "**두 번째 장은" in _md(r) and "따로 적어 둘게요" in _md(r)
     tip = svc._load(sid)[0]["cook_tip"]
     assert tip["answers"]["sizzle"] == "sizzled"                                  # 첫 장 기록은 그대로
     assert tip["pieces"][-1] == {"n": 2, "answers": {"sizzle": "quiet"}}

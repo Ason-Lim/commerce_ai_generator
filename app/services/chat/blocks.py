@@ -7,11 +7,14 @@ text · notice · verdict · chips · clarify_form · product_list, plus recipe_
 from __future__ import annotations
 
 
-def text(md: str, more: str | None = None) -> dict:
-    """more: 2026-12-08 — 처음에는 접어 두는 자세한 설명 ('자세히' 눌러 펼침). 없으면 키를 넣지 않는다."""
+def text(md: str, more: str | None = None, more_label: str | None = None) -> dict:
+    """more: 2026-12-08 — 처음에는 접어 두는 자세한 설명 ('자세히' 눌러 펼침). 없으면 키를 넣지 않는다.
+    more_label: 2026-12-16 — 펼치기 줄의 말 (없으면 '자세히')."""
     data = {"md": md}
     if more:
         data["more"] = more
+        if more_label:
+            data["more_label"] = more_label
     return {"type": "text", "data": data}
 
 
@@ -38,6 +41,11 @@ def prep_pick(ingredient: str, rows: list[dict], note: str | None = None) -> dic
 def dish_image(src: str, alt: str, *, kind: str, caption: str | None = None) -> dict:
     """2026-11-28: 요리 사진 한 장 (kind='source' 공공 레시피 사진 · 'ai' AI 생성 예시 — caption 에 표시)."""
     return {"type": "dish_image", "data": {"src": src, "alt": alt, "kind": kind, "caption": caption}}
+
+
+def cook_status(dish: str, piece: str, tags: list[str], history: list[dict] | None = None) -> dict:
+    """2026-12-16 조리 상담의 지금 상태 한 줄(요리 · 몇 번째 장 · 말씀하신 상태)과 접어 둔 이전 기록 [{label, tags[]}]."""
+    return {"type": "cook_status", "data": {"dish": dish, "piece": piece, "tags": list(tags), "history": list(history or [])}}
 
 
 def notice(md: str, tone: str = "info") -> dict:

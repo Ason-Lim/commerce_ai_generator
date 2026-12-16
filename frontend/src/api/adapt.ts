@@ -143,10 +143,11 @@ export function normalize(res: ChatResponse): ChatResponse {
   for (const b of res.blocks) {
     switch (b.type) {
       case "text":
-        out.push({ type: "text", data: { md: b.data.md ?? b.data.text ?? "" } });
+        // 2026-12-16: 접어 둔 설명(more)을 버리고 있었다 — '자세히'가 화면에 나오지 않음
+        out.push({ type: "text", data: { ...b.data, md: b.data.md ?? b.data.text ?? "" } });
         break;
       case "chips":
-        out.push({ type: "chips", data: { mode: b.data.mode ?? "message", items: b.data.items.map(toChip) } });
+        out.push({ type: "chips", data: { ...b.data, mode: b.data.mode ?? "message", items: b.data.items.map(toChip) } });   // ask(질문 표지)·once 유지
         break;
       case "clarify_form":
         out.push(normalizeClarify(b));

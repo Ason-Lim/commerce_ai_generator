@@ -191,6 +191,8 @@ export default function ChatWindow() {
     // 레시피 대화 중에는 입력 안내를 레시피 질문으로 (첫 화면·쇼핑 대화는 그대로)
     const lastStage = [...messages].reverse().find(m => m.role === 'assistant')?.stage ?? '';
     const inRecipe = lastStage.startsWith('recipe');
+    // 2026-12-16: 조리 상담은 상품 고르기 단계가 아니다 — '5/5 구매 연결' 대신 '조리 상담', 입력 안내도 조리 상태로
+    const inCooking = /^(cooking_tip|cook_|guard_cook)/.test(lastStage);
     // 2026-11-23 운영: 닭백숙에서 담은 '닭'이 같은 대화의 절임배추 질문 아래에도 펼쳐졌다 →
     // 상품째 펼치는 건 이 대화에서 담았고 지금 레시피 이야기 중일 때만. 그 밖에는 재료 이름과 보관함 링크 한 줄.
     // 2026-12-07 GPT 검토: 인절미 딸기 레시피 화면에 앞서 담은 '장어 통조림'을 펼치고 상품까지 찾았다 —
@@ -459,7 +461,9 @@ export default function ChatWindow() {
                     <Brand href="./" />
                     {/* 2026-11-23: 가운데 칸이 좁으면 진행 표시가 칸 밖으로 넘쳐 로고('AI 식품 추…')·메뉴를 덮었다 — 칸 안에서만 줄인다 */}
                     <div className="flex min-w-0 flex-1 justify-center overflow-hidden">
-                        {messages.length > 0 && <FlowStepper step={step} compact />}
+                        {messages.length > 0 && (inCooking
+                            ? <span className="whitespace-nowrap rounded-full bg-chip px-3 py-1 text-xs font-semibold">조리 상담</span>
+                            : <FlowStepper step={step} compact />)}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                         <SiteNav current="chat" />
@@ -528,11 +532,11 @@ export default function ChatWindow() {
                         {messages.map((message, i) => (
                             <section key={message.id} ref={i === messages.length - 1 ? answer : undefined} className={message.role === 'user' ? 'flex justify-end' : 'min-w-0'} aria-label={message.role === 'user' ? '내 질문' : 'AI 응답'}>
                                 {message.role === 'user' ? (
-                                    <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-3xl rounded-tr-md bg-[#eaece5] px-5 py-3 text-sm leading-7">{message.text}</p>
+                                    <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-3xl rounded-tr-md bg-accentSoft px-5 py-2.5 text-base leading-7">{message.text}</p>
                                 ) : (
                                     <>
-                                        <div className="mb-4 flex items-center gap-2 text-xs font-semibold"><Sparkles size={16} className="text-accent" />AI 식품 추천</div>
-                                        <BlockRenderer blocks={message.blocks ?? []} />
+                                        <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-ink2"><Sparkles size={16} className="text-accent" />AI 식품 추천</div>
+                                        <BlockRenderer blocks={message.blocks ?? []} latest={i === messages.length - 1} />
                                     </>
                                 )}
                             </section>
@@ -558,9 +562,9 @@ export default function ChatWindow() {
 
             {/* 모바일: 입력창을 아래 탭 바 위에 둔다 (2026-11-17) */}
             <footer ref={footer} style={{ bottom: mobile ? MOBILE_TAB_H : 0 }} className="sticky bottom-0 mx-auto w-full max-w-[900px] bg-gradient-to-t from-paper via-paper to-paper/90 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-8">
-                <form onSubmit={e => { e.preventDefault(); submit(input); }} className="rounded-3xl border border-stone-200 bg-white p-3 shadow-[0_4px_24px_#00000006] transition focus-within:border-stone-300 focus-within:shadow-[0_4px_24px_#0000000f]">
+                <form onSubmit={e => { e.preventDefault(); submit(input); }} className="rounded-3xl border border-line bg-surface p-3 shadow-[0_4px_24px_#00000006] transition focus-within:border-ink3 focus-within:shadow-[0_4px_24px_#0000000f]">
                     <label htmlFor="prompt" className="sr-only">쇼핑 질문</label>
-                    <textarea id="prompt" value={input} onChange={e => setInput(e.target.value)} rows={2} maxLength={4000} placeholder={inRecipe ? '재료나 만드는 방법을 물어보세요' : '어떤 상품을 찾으세요? 예산과 원하는 조건을 알려주세요.'} className="max-h-40 min-h-14 w-full resize-y bg-transparent px-2 py-1 text-sm leading-6 outline-none placeholder:text-stone-400" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(input); } }} />
+                    <textarea id="prompt" value={input} onChange={e => setInput(e.target.value)} rows={2} maxLength={4000} placeholder={inCooking ? '지금 상태나 궁금한 점을 말해 주세요' : inRecipe ? '재료나 만드는 방법을 물어보세요' : '어떤 상품을 찾으세요? 예산과 원하는 조건을 알려주세요.'} className="max-h-40 min-h-14 w-full resize-y bg-transparent px-2 py-1 text-sm leading-6 outline-none placeholder:text-stone-400" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(input); } }} />
                     <div className="flex items-center justify-between px-1">
                         <span className="text-[11px] text-stone-400">추천 정보는 판매처에서 최종 확인해 주세요 · {PII_HINT} (외부 AI로 보내져요) · <PrivacyLink /> · <AiNoticeLink /></span>
                         {busy ? (

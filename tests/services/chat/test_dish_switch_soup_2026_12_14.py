@@ -41,7 +41,7 @@ def test_pan_wording_is_natural(recipe_svc):
     assert "소리가 났던 조건으로 볼게요" in s and "(으)로" not in s and "다시 반영하지 않았어요" not in s
     r = svc.handle(sid, message="아까 잘못 말했어. 반죽을 넣고 한동안 조용했어.")
     s = flat(r["blocks"])
-    assert "아, 반죽을 넣고 한동안 소리가 없었던 거군요" in s and "(이)라고" not in s
+    assert "반죽을 넣고 한동안 소리가 없었던 것**으로 고쳤어요" in s and "(이)라고" not in s
     assert "상품은 찾지 않았어요" not in s and "조리 팁만 드렸어요" not in s
 
 
@@ -50,7 +50,7 @@ def test_done_answer_does_not_ask_next_time_question(recipe_svc):
     sid = svc.handle(None, message="해물파전을 했는데 처음부터 눅눅하고 가운데가 축축해.")["session_id"]
     r = svc.handle(sid, message="이미 다 구웠어.")
     s = flat(r["blocks"])
-    assert "지금 완성된 해물파전" in s and "다음 장을 위해" not in s and "해물을 많이 넣었나요" not in s
+    assert "지금 있는 전은" in s and "다음 장을 위해" not in s and "해물을 많이 넣었나요" not in s
 
 
 def test_time_word_query_is_not_searched(recipe_svc):

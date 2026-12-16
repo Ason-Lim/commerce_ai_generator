@@ -366,8 +366,18 @@ class ChatService:
             if keep_dish:
                 # '해물파전 기록은 남겨 둬' — 다른 요리로 넘어가도 조리 상담·준비 기록은 지우지 않는다 (원래 지우지 않음 — 알린다)
                 blocks = list(response.get("blocks") or [])
-                blocks.append(B.notice(f"**{keep_dish}** 기록은 그대로 남겨 두었어요 — '{keep_dish} 조리 상담으로 돌아갈게'라고 하시면 "
-                                       "이어서 볼 수 있어요."))
+                # 2026-12-16: 부탁한 두 가지(기록 남기기·새 준비)를 첫 문장에서 함께 받고, 돌아가는 길은 버튼 하나로
+                if response.get("stage") == "dish_start" and blocks and blocks[0].get("type") == "text":
+                    blocks[0] = dict(blocks[0], data=dict(blocks[0]["data"], md=f"**{keep_dish} 기록은 남겨 두고**, "
+                                                                                + blocks[0]["data"]["md"]))
+                else:
+                    blocks.append(B.notice(f"**{keep_dish}** 기록은 그대로 남겨 두었어요."))
+                at = next((i for i, b in enumerate(blocks) if b.get("type") == "chips"), None)
+                go = f"{keep_dish} 상담으로 돌아갈게"
+                if at is None:
+                    blocks.append(B.chips([go]))
+                else:
+                    blocks[at] = B.chips([*(blocks[at]["data"].get("items") or [])[:2], go])
                 response = dict(response, blocks=blocks)
             if jamo_fix and jamo_fix[0] != jamo_fix[1]:
                 blocks = list(response.get("blocks") or [])
@@ -449,6 +459,7 @@ class ChatService:
 
             if (said_shop := shop_intent_of(text)) is not None:
                 state = dict(state, shop_intent=said_shop)
+        kitchen_before = state.get("kitchen")
         if text:
             state = _kitchen_trace(state, text)
         # 2026-12-08 GPT 검토(김장): '김장용 절임배추20kg …' 의 20kg 이 다음 차례에서 빠졌다 (차례 기록에는 검색어만 남음) —
@@ -468,6 +479,18 @@ class ChatService:
             turn_metrics.note("domain_by", decision.by if decision else "default")
             if decision is not None and decision.domain != "food":
                 return self._domain_turn(sid, decision, state, text=text, owner=owner)
+
+        # 2026-12-16 사용자 PDF · GPT 검토: 조리 상담의 대상(요리·장)·정정/새 관찰·복귀를 먼저 가른다 (cook_flow).
+        #   질문 버튼(ref)은 어느 질문의 답인지 이미 정해져 있어 아래 전용 경로가 받는다
+        if text and not answers and not getattr(_ASK_REF, "ref", None):
+            from app.services.chat import cook_flow
+
+            if (prep_back := cook_flow.prep_return(text, state)) is not None:
+                return self._prep_return_turn(sid, text, prep_back, state, revision, persist)
+            if (flow := cook_flow.step(text, state)) is not None:
+                return self._cook_flow_turn(sid, text, flow, kitchen_before, state, revision, persist)
+            if (state.get("pending") or {}).get("kind") == cook_flow.KIND:
+                state = dict(state, pending=None)      # 확인 질문의 답이 아닌 새 말 — 질문을 닫고 평소 경로로
 
         # 2026-11-01: 관심 상품 비교 · 예산 답변 ('3만원 이하요') — 새 검색 없이 저장된 후보로 답한다
         if text and not answers and COMPARE_SAVED_RE.search(text):
@@ -1674,6 +1697,45 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "dish_related", blocks)
 
+    def _cook_flow_turn(self, sid, text, flow, kitchen_before, state, revision, persist):
+        """cook_flow 가 정한 답을 저장·응답 (2026-12-16). 확인 전이면 이번 말로 바뀐 기억을 되돌린다."""
+        dish = flow.tip["dish"]
+        kitchen = kitchen_before if flow.keep_memory else state.get("kitchen")
+        if flow.focus and kitchen:
+            sess = dict((kitchen.get("sessions") or {}).get(dish) or {})
+            if flow.forget_now:
+                sess = {k: v for k, v in sess.items() if k != "stage"}      # 지난 '굽는 중'을 지금으로 쓰지 않는다
+            if flow.answers:
+                sess["answers"] = dict(sess.get("answers") or {}, **flow.answers)
+            kitchen = dict(kitchen, active=dish, sessions=dict(kitchen.get("sessions") or {}, **{dish: sess}))
+        state = dict(state, cook_tip=flow.tip, pending=flow.pending, kitchen=kitchen,
+                     kitchen_last=dict(state.get("kitchen_last") or {}, routed="cook_flow"),
+                     **({"cook_focus": dish} if flow.focus else {}))
+        turn_metrics.note("cook_flow", (flow.pending or {}).get("id") or "answer")
+        if (plan := _KITCHEN_NOW.get()):
+            # 최종 검사: 실패한 조치·조건은 그대로 대조하되, '이미 아는 것' 판정은 장을 구분하지 못해 여기서는 쓰지 않는다
+            _KITCHEN_NOW.set(dict(plan, _memory=None))
+        state = _log_turn(state, text, "cooking_tip")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "cooking_tip", flow.blocks)
+
+    def _prep_return_turn(self, sid, text, dctx, state, revision, persist):
+        """준비하던 요리로 돌아가기 ('이제 마른오징어무국 이어서 할래') — 새로 시작하거나 검색하지 않고 기록에서 잇는다 (2026-12-16)."""
+        from app.services.chat import dish_ctx
+
+        dish = dctx["dish"]
+        what = f"{dish} {dctx['servings']}인분" if dctx.get("servings") else dish
+        have = dish_ctx.said(dctx, "have")
+        md = f"**{what} 준비로 돌아왔어요.** " + (f"{'·'.join(have)}{_eun_neun(have[-1])} 있다고 하셨어요. 더 있는 재료가 있나요?" if have
+                                            else "집에 있는 재료부터 알려 주세요.")
+        blocks = [B.text(md)]
+        if (cd := dish_ctx.card(self._stocked(dctx, sid, state), mode="full"))["rows"]:
+            blocks.append(B.ingredient_actions(cd))
+        blocks.append(B.chips([f"{dish} 레시피 알려줘"]))
+        state = _log_turn(dict(state, pending=None, cook_focus=dish), text, "dish_start")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "dish_start", blocks)
+
     def _guard_turn(self, sid, text, kind, val, state, revision, persist):
         """prep_guard 판정 → 검색하지 않는 답 (2026-12-15)."""
         from app.services.chat import dish_ctx
@@ -1685,9 +1747,17 @@ class ChatService:
             res = self._shopping_turn(sid, first, state, revision, persist, {}, lead_blocks=lead)
             blocks = list(res.get("blocks") or []) + [B.chips([f"{second} 추천해 줘"])]
             return dict(res, blocks=blocks)
+        tip = state.get("cook_tip") or {}
+        if kind == "cook_next":
+            # 다음 장 요령 — 같은 상담을 이어서 (기록한 답은 그대로, 상태 질문은 다시 묻지 않음)
+            from app.services.chat import cooking_tip
+
+            found = cooking_tip.detect(f"{tip['dish']} 바삭하게 굽는 팁", {"dish": tip["dish"]})
+            if found:
+                st = dict(state, pending=None, cook_tip=dict(tip, when=tip.get("when") or "next"))
+                return self._cooking_tip_turn(sid, text, found, st, revision, persist, skip_when=True)
         dctx = dish_ctx.current(state)
         stage, blocks = "guard_" + kind, []
-        tip = state.get("cook_tip") or {}
         if kind == "cook_where":
             n = tip.get("piece") or 1
             md = f"지금은 **{tip['dish']} {_nth_word(n)} 장** 조리 상담 이야기예요."
@@ -2205,6 +2275,14 @@ class ChatService:
             if pq.get("id") == "sogginess_stage":
                 stages = list(dict.fromkeys(stages + (["from_start", "after_plating"] if val == "both" else [val])))
             tip["answers"] = dict(tip.get("answers") or {}, **{pq["id"]: val}, **({"stages": stages} if stages else {}))
+            # 2026-12-16: 방금 말한 요령을 적어 두고, 다음 질문에 같은 말을 되풀이하지 않는다 (cook_flow.next_advice)
+            from app.services.chat import cook_flow
+
+            if pq.get("id") == "center_state":
+                md, tip = cook_flow.center_answer(val, tip)
+                blocks = [B.text(md)]
+            elif pq.get("id") == "sizzle" and val == "quiet":
+                tip = cook_flow.told(tip, "preheat")
         _tag_ask(blocks, nxt, tip, state)
         state = dict(state, pending=nxt, cook_tip=tip)
         state = _log_turn(state, text, "cooking_tip")
@@ -2333,16 +2411,19 @@ class ChatService:
             ctx["base"] = base
         state = dict(state, dish_ctx=ctx, park_next=bool(parked), pending=None,
                      mode=None if state.get("mode") == "recipe" else state.get("mode"))
-        md = (f"**{dish}{f' {n}인분' if n else ''} 준비**를 시작할게요. 아직 아무것도 집에 있다고 보지 않았어요.\n\n"
-              f"집에 있는 재료를 알려 주시면(예: '쪽파랑 식용유는 집에 있어') 살 재료만 남겨 드려요."
-              + (f"\n\n필요량은 **{base['source']} 기준 {base['servings']}인분**으로 적었어요 — 남은 양을 알려 주시면 부족한 양을 계산해요."
-                 if base else "\n\n아직 기준 레시피가 없어 필요량은 적지 않았어요 — 레시피를 정하면 필요량·부족한 양을 계산해요."))
+        # 2026-12-16 GPT 검토: 처리 사정('아직 아무것도 집에 있다고 보지 않았어요'·'기준 레시피가 없어…')은 빼고 다음에 할 말만
+        what = f"{dish} {n}인분" if n else dish
+        eg = "무랑 대파는 있어" if re.search(r"(?:국|찌개|탕)$", dish) else "쪽파랑 식용유는 집에 있어"
+        md = (f"**{what}**{_eul_reul(what)} 준비할게요. 집에 있는 재료부터 알려 주세요. ('{eg}'처럼요)"
+              + (f"\n\n필요량은 **{base['source']} 기준 {base['servings']}인분**으로 적었어요." if base else ""))
         blocks = [B.text(md)]
         if parked:
             blocks.append(B.notice(f"{parked} 준비 기록은 따로 보관했어요 — 여기에는 섞지 않아요."))
-        if (cd := dish_ctx.card(self._stocked(ctx, sid, state), mode="full"))["rows"]:
+        rows = (cd := dish_ctx.card(self._stocked(ctx, sid, state), mode="full"))["rows"]
+        if rows:
             blocks.append(B.ingredient_actions(cd))
-        blocks.append(B.chips([f"{dish} 레시피 알려줘", "부족한 재료만 보여줘"]))
+        # 재료 기록이 하나도 없으면 '부족한 재료만 보여줘'는 보여 줄 것이 없다
+        blocks.append(B.chips([f"{dish} 레시피 알려줘", *(["부족한 재료만 보여줘"] if rows else [])]))
         if (state.get("cook_tip") or {}).get("dish") not in (None, dish):
             state = dict(state, cook_focus=dish)   # 다른 요리 조리 상담이 새 요리의 말을 가로채지 않게 (기록은 그대로)
         state = _log_turn(state, text, "dish_start")
@@ -2746,8 +2827,7 @@ class ChatService:
         dish = found["dish"]
         tip = {"dish": dish, "cond": {"keep_flour": True} if cooking_tip.keeps_flour(text) else {},
                "round": _cook_round(dish, state), "answers": {"stages": stages}}
-        md = (cooking_tip.symptom_lead(stages) + " 팬의 열이나 반죽 두께, 재료에서 나온 물기 등이 영향을 줬을 수 있어요.\n\n"
-              "지금 상태에 맞춰 먼저 할 수 있는 방법부터 알려 드릴게요.")
+        md = cooking_tip.symptom_lead(stages) + " 지금 상태에 따라 먼저 할 일이 달라요."
         pq = dict(cooking_tip.pending("cook_when", dish), found=found, text=text)
         blocks = [B.text(md)] + cooking_tip.ask_blocks("cook_when")
         _tag_ask(blocks, pq, tip, state)
@@ -2761,7 +2841,7 @@ class ChatService:
 
         tip = dict(tip, state="done")
         # 2026-12-14 GPT 검토: 새 정보(이미 완성)가 답을 바꾸게 — 지금 음식 보완부터, 다음 조리 질문은 지금 붙이지 않는다
-        md = (f"아, 다음에 부칠 전이 아니라 **지금 완성된 {tip['dish']}**을 살리고 싶으신 거군요.\n\n" + cooking_tip.DONE_NOW)
+        md = "다 구우셨군요. " + cooking_tip.DONE_NOW
         blocks = [B.text(md), B.chips(["접시에 놓으면 더 눅눅해져", "소스 말고 굽는 방법만 알려줘"])]
         state = _log_turn(dict(state, cook_tip=tip, pending=None), text, "cooking_tip")
         self._try_commit(sid, state, revision, persist)
@@ -2818,16 +2898,19 @@ class ChatService:
         if kind == "answer" and (nth := _new_piece(text)):
             # 2026-12-15 GPT 검토: '이번에는 두 번째 장을 부쳤는데 한동안 조용했어' — 첫 장의 답을 바꾼 게 아니라 **새 관찰**.
             #   첫 장 기록은 그대로 두고 장마다 따로 적는다 ('아까 답을 잘못했어'는 정정 — 아래 기존 경로)
-            pieces = list(tip.get("pieces") or [{"n": 1, "answers": dict(answers)}])
-            pieces.append({"n": nth, "answers": {qid: val}})
-            first = (pieces[0].get("answers") or {}).get(qid)
+            # 2026-12-16 사용자 PDF: 이미 '새로 부친 장'(두 번째 장)을 적어 둔 뒤 '두 번째 장을 부쳤는데 …'를 또 말하자
+            #   두 번째 장이 두 줄로 따로 생겼다 — 같은 장이면 그 장에 더한다 (cook_flow.record)
+            from app.services.chat import cook_flow as _cf
+
+            first = (_cf.pieces(tip)[0].get("answers") or {}).get(qid)
+            new_tip = _cf.record(tip, nth, qid, val)
             said = cooking_tip.NATURAL.get(val, cooking_tip.answer_label(qid, val)).replace("거군요", "것").replace("군요", "")
             same = " 첫 번째 장과 같은 상황이에요." if first == val else ""
             lead = (f"첫 번째 장과 따로, **{_nth_word(nth)} 장은 {said}**으로 기록할게요.{same}"
                     + (" 앞 장을 꺼낸 뒤 팬을 다시 충분히 달구고 반죽을 넣으셨나요?" if qid == "sizzle" and val == "quiet" else ""))
             again, _nx = cooking_tip.answer_pending(pq, "answer", val)
             body = [b for b in again if b.get("type") == "text"][:1]
-            state = _log_turn(dict(state, cook_tip=dict(tip, pieces=pieces, piece=nth)), text, "cooking_tip")
+            state = _log_turn(dict(state, cook_tip=dict(new_tip, pieces=_cf.pieces(new_tip), piece=nth)), text, "cooking_tip")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "cooking_tip", [B.text(lead)] + body)
         if kind == "answer" and before == val:
@@ -2869,7 +2952,7 @@ class ChatService:
         tip = dict(tip, answers=answers)
         if before is not None and kind == "answer":
             # 2026-12-15 GPT 검토: 정정은 그 장의 기록을 고친다 (새 장을 만들지 않음) — 고친 사실도 남긴다
-            n_ = _piece_no(text) or tip.get("piece") or 1
+            n_ = _piece_no(text) or 1      # 질문 표지가 붙은 질문은 첫 장 것뿐이다 (다음 장의 질문은 cook_flow)
             tip["corrected"] = list(tip.get("corrected") or []) + [{"n": n_, "qid": qid, "from": before, "to": val}]
             if tip.get("pieces"):
                 tip["pieces"] = [dict(p_, answers=dict(p_.get("answers") or {}, **{qid: val})) if p_.get("n") == n_ else p_
@@ -2877,8 +2960,11 @@ class ChatService:
         state = dict(state, cook_tip=tip)
         resp = self._cook_answer_turn(sid, text, pq, kind, val, state, revision, persist)
         if before is not None and kind == "answer":
-            now_ = cooking_tip.NATURAL.get(val, cooking_tip.answer_label(qid, val))
-            resp["blocks"] = [B.text(f"아, {now_}. 그러면 앞서 드린 판단을 바꿔 볼게요.")] + list(resp["blocks"])
+            from app.services.chat import cook_flow
+
+            now_ = cook_flow.SAY.get(val, f"'{cooking_tip.answer_label(qid, val)}'")
+            resp["blocks"] = [B.text(f"{_nth_word(_piece_no(text) or 1)} 장은 **{now_}**으로 고쳤어요.")] \
+                + list(resp["blocks"])
         elif before is not None:
             resp["blocks"] = [B.text("알겠어요, 앞서 하신 답은 지우고 다시 볼게요.")] + list(resp["blocks"])
         return resp
@@ -2955,10 +3041,14 @@ class ChatService:
         if cooking_tip.now_stage(text) == "cooking" and not (same_dish and prev.get("when") == "cooking"):
             # 2026-12-15 GPT 검토: '첫 번째 장을 굽는 중인데 처음부터 눅눅해' — 지금 장의 조치를 먼저, 다음 장 요령은 본문
             if found["kind"] == "symptom" and str(found.get("code") or "").startswith("soggy"):
-                # 지금 굽고 있는 장의 조치와 다음 장 요령을 나눈다 (본문은 다음 장 요령)
-                blocks = [B.text(cooking_tip.COOKING_NOW)] + list(blocks)
+                # 2026-12-16 GPT 검토: 지금 할 일 하나 + 질문 하나. 다음 장 요령은 접어 둔다 (지금 할 일이 묻히지 않게)
+                now = B.text(cooking_tip.COOKING_NOW, more=cooking_tip.NEXT_TIME, more_label="다음 장 요령 미리 보기")
+                asked = (new_pending or {}).get("id")
+                blocks = [now] + (cooking_tip.ask_blocks(asked) if asked in cooking_tip.QUESTIONS else [])
         new_tip = {"dish": found["dish"], "cond": cond, "round": rnd, **({"answers": keep} if keep else {}),
-                   **({"when": when} if when else {})}
+                   **({"when": when} if when else {}),
+                   # 2026-12-16: 장별 기록·정정 이력을 잃지 않는다 (같은 요리 상담을 잇는 동안)
+                   **({k: prev[k] for k in ("pieces", "piece", "corrected", "told") if prev.get(k)} if same_dish else {})}
         if same_dish and prev.get("state") == "done":
             # 2026-12-14 GPT 검토: 이미 다 구웠으면 지금 음식 보완과 다음 조리 요령을 나눈다
             new_tip["state"] = "done"
@@ -5682,8 +5772,12 @@ def cook_piece_md(tip: dict, only: int | None = None) -> str:
         if p_.get("n") == 1 and tip.get("when") == "cooking":
             said.append("굽는 중이라고 하심")
         said += [val_word.get(v, cooking_tip.answer_label(q, v)) for q, v in a.items() if q != "stages" and v]
-        fixes = [f"처음엔 '{val_word.get(c['from'], c['from'])}'이라고 하셨다가 고치셨어요"
-                 for c in tip.get("corrected") or [] if c.get("n") == p_.get("n")]
+        # 2026-12-16 사용자 PDF: 두 번 고치면 "처음엔 …; 처음엔 …"이 겹쳤다 — 질문마다 바뀐 순서를 한 줄로 ('A → B → A로 고치심')
+        fixes = []
+        for q_ in dict.fromkeys(c.get("qid") for c in tip.get("corrected") or [] if c.get("n") == p_.get("n")):
+            chain = [c for c in tip.get("corrected") or [] if c.get("n") == p_.get("n") and c.get("qid") == q_]
+            steps = [chain[0]["from"]] + [c["to"] for c in chain]
+            fixes.append("고치신 순서: " + " → ".join(f"'{val_word.get(v, v)}'" for v in steps))
         lines.append(f"- **{_nth_word(p_.get('n') or 1)} 장**: " + (" · ".join(said) or "아직 말씀하신 상태가 없어요")
                      + (f" ({'; '.join(fixes)})" if fixes else ""))
     return "\n".join(lines) or "그 장에 대해 말씀하신 상태가 아직 없어요."
