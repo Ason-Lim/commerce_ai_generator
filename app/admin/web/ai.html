@@ -65,6 +65,7 @@ details summary{cursor:pointer;color:var(--ink2);font-size:12.5px}
 .kpi .k{margin:0} .kpi b{font-size:20px;font-variant-numeric:tabular-nums;display:block}
 .kpi small{color:var(--ink3);font-size:12px}
 .kpi.save b{color:var(--ok)}
+.kpi.warn{border-color:#d97706;background:#fff7ed} .kpi.warn b{color:#b45309}
 td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap} th.n{text-align:right}
 .bars{display:grid;gap:4px;font-size:12.5px}
 .bar{display:grid;grid-template-columns:86px 1fr 92px;gap:8px;align-items:center}
@@ -92,6 +93,13 @@ a{color:var(--acc)}
     <div id="err" class="err" hidden></div>
     <div class="kpis" id="kpis"></div>
     <div class="bars" id="daily" style="margin-top:14px"></div>
+  </section>
+  <section id="public" aria-labelledby="public-h">
+    <h2 id="public-h">공공데이터 조회 수</h2>
+    <p class="lede">하루 한도(개발계정)에 가까워지면 경고해요. 한도를 넘는 날이 생기면 공공데이터포털에서 활용사례를 등록해 운영계정으로 바꿔 주세요. 한도에 닿은 날은 더 부르지 않고, 고객에게는 '지금은 불러올 수 없어요'와 축산물이력제 누리집을 안내해요.</p>
+    <div id="pubwarn" class="err" hidden></div>
+    <div class="kpis" id="pubkpis"></div>
+    <div class="bars" id="pubdaily" style="margin-top:14px"></div>
   </section>
   <section id="tasks" aria-labelledby="tasks-h">
     <h2 id="tasks-h">작업별</h2>
@@ -187,6 +195,23 @@ async function loadDataset(){
     b("버림",()=>dsPost(x.id,{verdict:"drop"}));
     q.append(tr)}
 }
+// 2026-12-10 공공데이터 조회 수 (축산물 이력)
+async function loadPublic(){
+  let d; try{d=await api("/admin/api/public-usage?days="+$("#days").value)}catch(e){if(e.message!=="auth")showErr(e);return}
+  const warns=d.apis.filter(a=>a.status!=="ok");
+  $("#pubwarn").hidden=!warns.length;
+  $("#pubwarn").textContent=warns.map(a=>a.status==="over"
+    ?`${a.label}: 오늘 ${num(a.today.calls)}회로 하루 한도(${num(a.limit)}회)에 닿았어요 — 오늘은 더 조회하지 않아요. 운영계정 전환이 필요해요.`
+    :`${a.label}: 오늘 ${num(a.today.calls)}회 — 경고선(${num(a.warn_at)}회)을 넘었어요. 하루 한도 ${num(a.limit)}회.`).join(" ");
+  $("#pubkpis").innerHTML=d.apis.map(a=>`
+    <div class="kpi${a.status==="ok"?"":" warn"}"><p class="k">${esc(a.label)} · 오늘</p><b>${num(a.today.calls)} / ${num(a.limit)}회</b>
+      <small>재사용 ${num(a.today.cache_hits)}회 · 실패 ${num(a.today.failures)}회 · 기간 최고 ${num(a.peak)}회</small></div>`).join("");
+  const s=(d.apis.find(a=>a.api==="mtrace")||{series:[]}).series, lim=(d.apis.find(a=>a.api==="mtrace")||{}).limit||10000;
+  $("#pubdaily").innerHTML=s.length?'<p class="k">날짜별 축산물 이력 조회</p>'+s.map(x=>
+    `<div class="bar"><span>${esc(x.day.slice(5))}</span><i style="width:${Math.max(1,x.calls/lim*100)}%" title="재사용 ${x.cache_hits}회 · 실패 ${x.failures}회"></i><span>${num(x.calls)}회</span></div>`).join("")
+    :'<p class="note">이 기간에 기록된 조회가 없어요.</p>';
+}
+$("#days").addEventListener("change",loadPublic);loadPublic();
 $("#dstask").addEventListener("change",loadDataset);loadDataset();
 $("#days").addEventListener("change",loadCost);
 $("#f").addEventListener("submit",e=>e.preventDefault());

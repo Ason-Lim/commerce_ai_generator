@@ -63,6 +63,10 @@ THINKING_BY_TASK: dict[str, bool] = {
     "keyword_event_refine": False, "trend_post_write": False,
     # 2026-12-08 전통음식 레시피 조사 — 출처 글 정리(작성)·공공 레시피 검토: 짧은 JSON, 서버가 출처와 대조
     "trad_recipe_answer": False, "trad_recipe_review": False,
+    # 2026-12-13 레시피 모으기 — 유튜브 자막·설명란을 양식 칸 JSON으로 정리(운영자가 고쳐 저장) · 짧은 정리라 끔
+    "recipe_youtube": False,
+    # 2026-12-15 조리 대화 4단계 — 규칙이 못 읽은 말을 정해진 칸으로(읽기) · 서버 안내 문장 말투만(다듬기): 짧은 정리라 끔
+    "kitchen_read": False, "kitchen_polish": False,
 }
 
 
@@ -80,6 +84,8 @@ CUSTOMER_FAST_TASKS = frozenset({
     "cs_domain",
     # 2026-11-24 폐쇄몰 임직원 문의 — 규칙이 모를 때만 문의 '종류'를 고른다 (개인정보 가린 뒤 문장, 답 문장은 만들지 않음)
     "corp_cs",
+    # 2026-12-15 조리 대화 AI 읽기(고객 문장) · AI 다듬기(서버 안내 문장 — 요리 이름 등 고객 말이 섞일 수 있어 같은 길로)
+    "kitchen_read", "kitchen_polish",
 })
 CUSTOMER_WRITE_TASKS = frozenset({"food_knowledge", "recipe_consult", "menu_plan", "ai_recipe", "ai_recipe_check"})
 CUSTOMER_TASKS = CUSTOMER_FAST_TASKS | CUSTOMER_WRITE_TASKS

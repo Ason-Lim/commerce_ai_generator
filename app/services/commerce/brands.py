@@ -45,3 +45,11 @@ def find(text: str | None) -> dict | None:
 def in_title(brand: dict, title: str | None) -> bool:
     flat = _flat(title)
     return any(len(_flat(a)) >= 2 and _flat(a) in flat for a in brand.get("aliases") or [])
+
+
+def without(brand: dict, text: str | None) -> str:
+    """문장에서 브랜드 별칭을 뺀 나머지 ('파스키에 팬케이크 추천해 줘' → '팬케이크 추천해 줘'). 긴 별칭부터."""
+    out = text or ""
+    for a in sorted(brand.get("aliases") or [], key=len, reverse=True):
+        out = re.sub(re.escape(a) + r"(?:의|에서|은|는|이|가|를|을)?(?=\s|$)", " ", out, flags=re.IGNORECASE)
+    return re.sub(r"\s{2,}", " ", out).strip()

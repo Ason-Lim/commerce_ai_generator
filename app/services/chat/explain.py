@@ -134,6 +134,11 @@ def _fish_yield(text: str) -> dict | None:
     return {"raw": _wtext(_grams(raw.group(1), raw.group(2))), "after": _wtext(_grams(got.group(1), got.group(2)))}
 
 
+_MIXED = re.compile(r"([가-힣]{2,8})\s*\d+(?:\.\d+)?\s*(?:kg|g)[^+]{0,12}\+\s*([가-힣]{2,8})\s*\d", re.IGNORECASE)
+_PACKS = re.compile(r"(\d+)\s*(?:포|스틱|티백)(?![가-힣])")
+_OPTION_ONE = re.compile(r",\s*\d+(?:\.\d+)?\s*(?:kg|g)\s*,\s*1\s*개\s*$", re.IGNORECASE)
+
+
 def parse_weight(title: str) -> dict:
     """상품명에서 중량(g)을 읽고, 어떻게 읽었는지 함께 돌려준다 (2026-11-03 p32).
 
@@ -165,6 +170,10 @@ def parse_weight(title: str) -> dict:
     if bonus:
         found = [_wtext(_grams(a, u)) for a, u in _WEIGHT_RE.findall(text)] + ([bonus["count"]] if bonus["count"] else [])
         return {"weight": None, "kind": "bonus", "formula": None, "found": found, "bonus": bonus}
+    # 2026-12-15 GPT 검토: '부침가루 1kg x 2개+튀김가루 1kg x 2개, 4kg' — 다른 상품을 묶은 구성. 4kg 을 모두 부침가루로 보지 않는다
+    if (mx := _MIXED.search(text)) and mx.group(1) != mx.group(2):
+        found = [_wtext(_grams(a, u)) for a, u in _WEIGHT_RE.findall(text)]
+        return {"weight": None, "kind": "ambiguous", "formula": None, "found": found, "mixed": [mx.group(1), mx.group(2)]}
     totals, formulas, spans = [], [], []
     for m in _MULTIPLY_RE.finditer(text):
         # p34: 소수 수량('× 2.5팩')·여러 번 곱하기('× 2팩 × 3세트')는 지원하지 않음 → 일부만 계산하지 않고 보류
@@ -202,6 +211,14 @@ def parse_weight(title: str) -> dict:
     # 2026-11-03 p33: '100g 10팩'처럼 곱하기 표시 없이 개수가 붙으면 개당 중량인지 전체 중량인지 모른다 → 쓰지 않음
     # 2026-11-20: 1kg 이상 상자의 '3~7개 내외'·'10~13과'는 상자에 든 개수 범위 — 중량은 상자 전체로 본다
     # 단, '3kg이상'처럼 최소 중량만 적은 상자는 실제 중량을 몰라 그대로 '불명' (11-20 d10: 선물세트가 '가정용 양' 1위로 올라옴)
+    # 2026-12-15 GPT 검토(파스키에 PDF): 'LES DELICES … 미니 팬케이크 2개입 (냉동), 320g, 1개' 를 '용량 미확인'으로 —
+    #   쿠팡 상품명 끝의 '…, 320g, 1개'는 판매 단위(1개)의 중량이다. 앞의 '2개입'은 그 안에 든 낱개 수일 뿐이라
+    #   총량은 320g (낱개당 중량은 계산하지 않음). 중량 표기가 이 하나뿐일 때만.
+    # 2026-12-15 GPT 검토: '…다시팩 80포, 1개, 4g' 을 총 4g 으로 계산했다 — 포·스틱 수가 여럿이면 4g 이 포당인지 몰라 쓰지 않는다
+    if (pk := _PACKS.search(text)) and int(pk.group(1)) > 1 and len({round(v, 6) for v in values}) == 1:
+        return {"weight": None, "kind": "count_unclear", "formula": None, "found": found + [pk.group(0).replace(" ", "")]}
+    if len({round(v, 6) for v in values}) == 1 and _OPTION_ONE.search(text):
+        return {"weight": values[0], "kind": "single", "formula": None, "found": found}
     at_least = bool(re.search(r"\d(?:kg|g)\s*이상", text, re.IGNORECASE))
     # 2026-12-07 GPT 검토: 딸기 '가정용실속35구(750g)'·'(10-11구)350g' 의 '구'는 한 팩에 든 알 수 — 묶음 개수가 아니다
     counted = _FRUIT_PIECES.sub(" ", text) if _FRUIT_TITLE.search(text) else text
@@ -209,6 +226,9 @@ def parse_weight(title: str) -> dict:
     if count and int(count.group(1)) > 1:
         return {"weight": None, "kind": "count_unclear", "formula": None,
                 "found": found + [count.group(0).replace(" ", "")]}
+    # 2026-12-14 GPT 검토: '쌀잉어반죽5kg (3ea)' — 5kg 3개 구성인지(15kg) 5kg 하나인지 확인 전에는 단가를 정하지 않는다
+    if (ea := re.search(r"(\d+)\s*ea\b", text, re.IGNORECASE)) and int(ea.group(1)) > 1:
+        return {"weight": None, "kind": "count_unclear", "formula": None, "found": found + [ea.group(0).replace(" ", "")]}
     return {"weight": values[0], "kind": "single", "formula": None, "found": found}
 
 
@@ -299,6 +319,9 @@ def weight_note(title: str) -> dict | None:
     if parsed["kind"] == "yield":
         fy = parsed["yield"]
         return {"kind": "yield", "label": "원물·손질 후 중량", "detail": f"원물 {fy['raw']} 기준 · 손질 후 약 {fy['after']}"}
+    if parsed["kind"] == "ambiguous" and parsed.get("mixed"):
+        return {"kind": "options", "label": "여러 상품 묶음",
+                "detail": f"{' + '.join(parsed['mixed'])} 구성 — 한 상품 기준 100g당 가격은 계산하지 않았어요"}
     if parsed["kind"] == "ambiguous":
         return {"kind": "options", "label": "중량 옵션이 있어요", "detail": " · ".join(dict.fromkeys(parsed["found"]))}
     if parsed["kind"] == "bonus_paid":
@@ -365,7 +388,8 @@ def card_weight_note(card: dict) -> dict | None:
 
 # 2026-11-11: 냉동 상품 — 생과·생물과 쓰임새가 달라 같은 기준(100g당·가성비)으로 견주지 않는다.
 # '무냉동'·'비냉동'·'냉동 아님'·'냉동실 보관'은 냉동 상품이 아니다.
-_FROZEN_RE = re.compile(r"(?<![무비])냉동(?!\s*(?:아님|안\s*함|X(?![A-Za-z])|x(?![A-Za-z])|실|보관))")
+# 2026-12-10 GPT 검토(오징어): '급냉'도 냉동 — 급냉 상품만 생물 칸에 남아 나누기가 어긋났다
+_FROZEN_RE = re.compile(r"(?<![무비])(?:냉동|급냉|급속\s*냉동)(?!\s*(?:아님|안\s*함|X(?![A-Za-z])|x(?![A-Za-z])|실|보관))")
 
 
 def is_frozen(title: str) -> bool:
@@ -417,7 +441,9 @@ def per_unit_price(card: dict, unit: int | None) -> int | None:
 
 
 # 2026-12-07 GPT 검토: '가성비'·'최저가'는 배송비·손질 형태를 모르는데 전체 구매 가치를 평가하는 인상 — 근거 범위대로
-ROLE_LABEL = {"value": "단가 최저", "lowest": "상품가 최저", "fast": "빠른 배송", "ample": "넉넉한 양",
+# 2026-12-10 GPT 검토: 중량을 모르는 '상품가 최저'가 가성비 우위로 읽히지 않게 — '표시가 최저 · 중량 미확인'
+# 2026-12-12 GPT 검토(화면 개편 ②): '최저'도 앞세우지 않는다 — '표시 가격 · 용량 미확인' (용량을 알면 '표시가 최저')
+ROLE_LABEL = {"value": "단가 최저", "lowest": "표시 가격 · 용량 미확인", "fast": "빠른 배송", "ample": "넉넉한 양",
               "gift": "선물용", "sweet": "당도 표기", "house": "가정용 양", "alt": "다른 선택",
               "exact": "찾으신 상품"}
 MAX_PICKS = 4
@@ -729,7 +755,10 @@ def _alt_text(c: dict, ref: dict | None, kg: bool = False) -> str:
         if note.get("kind") in ("bonus", "options", "yield"):     # 표기는 있는데 총량을 확정하지 못한 경우 — '표기 없음'이라 하지 않음
             return f"{head} · {note.get('label')} ({note.get('detail')}) — 양 기준 가격은 견주지 못했어요 (판매처에서 확인)"
         return f"{head} · 중량 미확인 — 상품명에 중량·용량 표기가 없어 양 기준 가격은 견주지 못했어요 (판매처에서 양 확인)"
-    return f"{head} · {label} 상품에 중량·용량 표기가 없어 양 기준 가격은 견주지 못했어요"
+    # 2026-12-10 GPT 검토: 내부 처리 설명('추가 검색 결과 · 최저가 상품에 중량이 없어') 대신 고객에게 필요한 사실만
+    amount = _weight_text(c["weight_g"]) if c.get("weight_g") else _vtext(c["volume_ml"])
+    who = "표시가가 가장 낮은 상품" if ref.get("role") == "lowest" else f"{label} 상품"
+    return f"{amount} 구성이 확인되는 후보예요 — {who}은 중량이 없어 같은 양 기준으로 비교하지 못했어요"
 
 
 # 2026-11-12 사용자 결정 — 가정 기준 양: 과일·채소·식료품은 가정에서 1~2kg 수준, 10kg 등은 식당·업소용.
@@ -742,9 +771,70 @@ BULK_EXCEPTIONS = (              # (품목 말, 중량 기준 g, 용량 기준 m
     (re.compile(r"생수|먹는\s*샘물|(?<![가-힣])물(?![가-힣])|삼다수|에비앙|아이시스|백산수"), None, 24000),
     # 2026-11-13 사용자 결정(e2 사람 평가 5명 중 3명이 두 질의 모두 10kg 선택): 귤은 겨울에 상자로 산다 — 10kg 까지 가정용
     (re.compile(r"귤|밀감|만다린"), 10000, None),
+    # 2026-12-10 사용자 결정(찐빵 밀가루 PDF — 곰표 2.5kg×2): 밀가루도 쌀·물처럼 한 번에 많이 산다 — 쌀과 같은 기준(20kg까지 가정용 예외,
+    #   가성비 1위 범위 10kg). 쌀가루·부침가루는 이 예외가 아님
+    (re.compile(r"밀가루|중력분|강력분|박력분"), 20000, None),
 )
 BULK_TITLE = re.compile(r"업소용|대용량|벌크|식자재|업장용|도매용|대포장")
 BULK_ASK = re.compile(r"대용량|업소|식당|가게|매장|단체|대가족|행사|급식|도매|벌크|박스\s*단위|넉넉|많이|대량")
+
+
+# 2026-12-10 사용자 PDF('평일 저녁 반찬으로 삼배체굴'): 12월에 상품명 '여름 제철' 상품이 첫 추천이었다 —
+#   상품명에 지금과 다른 계절의 '제철'을 적은 상품은 먼저 고르지 않고 다른 후보 뒤에 (판매자 표기 · 전부 그렇다면 빼지 않음).
+#   '사계절'은 계절 주장이 아님. 고객이 그 계절을 말했으면('여름 제철 굴') 적용하지 않는다.
+_TITLE_SEASON = re.compile(r"(?<!사)(봄|여름|가을|겨울)\s*(?:철\s*)?제철|제철\s*(봄|여름|가을|겨울)(?!\s*내내)")
+
+
+# 2026-12-10 GPT 검토(삼배체굴): 하프쉘 1kg과 껍데기째 5kg(12-15미)을 100g당으로 견줘 '단가 최저'를 붙였다 — 껍데기 무게가
+#   들어 있는지가 다르면 먹는 양 기준으로 같은 비교가 아니다. 굴은 손질 형태(깐 굴 · 하프쉘 · 껍데기째)가 같은 것끼리만 견준다.
+_OYSTER_ASK = re.compile(r"굴(?!비|뚝|레|착|곡|러|림)")
+_OYSTER_HALF = re.compile(r"하프\s*쉘|half\s*shell|반각", re.I)
+_OYSTER_WHOLE = re.compile(r"각굴|석화|통굴|껍데기|껍질\s*째|\d+\s*[-~]\s*\d+\s*미|\d+\s*미\b")
+_OYSTER_SHUCKED = re.compile(r"깐\s*굴|알\s*굴|생굴\s*살|굴\s*살|탈각|봉지\s*굴|굴\s*\d+\s*g")
+OYSTER_FORM_LABEL = {"shucked": "깐 굴(알맹이)", "half": "하프쉘(반쪽 껍데기)", "whole": "껍데기째"}
+
+
+def oyster_form(title: str) -> str | None:
+    t = title or ""
+    if _OYSTER_HALF.search(t):
+        return "half"
+    if _OYSTER_WHOLE.search(t):
+        return "whole"
+    if _OYSTER_SHUCKED.search(t):
+        return "shucked"
+    return None
+
+
+# 2026-12-10 GPT 검토(삼배체굴): 상품명 '자연산 바위굴 … 삼배체굴' — 서로 맞지 않는 표기를 함께 적은 상품.
+#   삼배체굴은 종묘장에서 만든 양식 굴이라 '자연산'과 함께 맞을 수 없다 → 어느 쪽도 확정하지 않고 확인 필요를 알린다.
+_TITLE_CONFLICTS = (
+    (re.compile(r"자연산"), re.compile(r"삼배체"), "'자연산'과 '삼배체굴'(양식 품종)이 함께 적혀 있어 어느 표기가 맞는지 판매처에서 확인이 필요해요"),
+    (re.compile(r"자연산"), re.compile(r"(?<!비)양식"), "'자연산'과 '양식'이 함께 적혀 있어 생산 방식을 판매처에서 확인이 필요해요"),
+)
+
+
+def title_conflicts(title: str) -> list[str]:
+    t = title or ""
+    return [msg for a, b, msg in _TITLE_CONFLICTS if a.search(t) and b.search(t)]
+
+
+def season_now(month: int | None = None) -> str:
+    import datetime as _dt
+
+    m = month or _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=9))).month
+    return "봄" if m in (3, 4, 5) else "여름" if m in (6, 7, 8) else "가을" if m in (9, 10, 11) else "겨울"
+
+
+def season_mismatch(title: str, ask: str = "", month: int | None = None) -> str | None:
+    """상품명이 주장하는 제철 계절이 지금과 다르면 그 계절('여름'), 아니면 None."""
+    m = _TITLE_SEASON.search(title or "")
+    if not m:
+        return None
+    claimed = m.group(1) or m.group(2)
+    now = season_now(month)
+    if claimed == now or claimed in (ask or ""):
+        return None
+    return claimed
 
 
 # 2026-11-13 사용자 결정 — 1위(가성비)는 가정용 양(3kg·3L 이하)에서 고른다. 3~5kg 은 '넉넉한 양' 자리.
@@ -988,17 +1078,39 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     budget_miss = bool(budget and not budget.get("none") and priced and not pool)
     if budget_miss:          # 예산 안에 없으면: 예산에 가까운(싼) 순으로, 그렇다고 말한다
         pool = sorted(priced, key=_basis)
+    # 굴: 손질 형태가 다른 상품끼리는 100g당 값을 견주지 않는다 — 가장 많은 형태(같으면 깐 굴 > 하프쉘 > 껍데기째)만 견줌
+    form_off: dict[str, str] = {}
+    if _OYSTER_ASK.search(ask or ""):
+        forms = {c["key"]: oyster_form(c.get("title") or "") for c in pool if c.get("per100g")}
+        kinds = [f for f in forms.values() if f]
+        if len(set(kinds)) > 1 or (kinds and len(kinds) < len(forms)):
+            order = {"shucked": 0, "half": 1, "whole": 2}
+            main = min(set(kinds), key=lambda f: (-kinds.count(f), order[f]))
+            for c in pool:
+                f = forms.get(c["key"], "skip")
+                if f != "skip" and f != main:
+                    form_off[c["key"]] = OYSTER_FORM_LABEL.get(f, "손질 형태 미확인")
+            for c in priced:                      # 대용량으로 뒤에 둔 후보도 같은 값을 보이게 (카드 자체를 고침)
+                if c["key"] in form_off:
+                    c.update(per100g=None, oyster_form_note=form_off[c["key"]])
     # 2026-11-12: 대용량은 요청할 때만 — 가정용 후보가 하나라도 있으면 대용량은 고르지 않는다
     bulk_keys: dict[str, str] = {}
+    bulk_kept: dict[str, str] = {}      # 2026-12-10 GPT 검토(부침가루 1kg×10): 같이 견주게 둔 대용량도 큰 포장이라고는 밝힌다
     bulk_ok = wants_bulk(ask)
     if not bulk_ok:
         bulk_keys = {c["key"]: s for c in pool if (s := bulk_size(c, ask))}
         # 2026-12-08 GPT 검토(단감): 남는 후보가 모두 중량 미확인이면 '소포장'이라고 볼 근거가 없다 — 그때는 대용량을
         # 뒤로 빼지 않고 같이 견준다 ('중량 미확인'을 '소용량'으로 취급하지 않음)
+        # 2026-12-12 사용자 결정(화면 개편 ②): 대용량이 몇 개뿐이면 '대용량 보기'로 따로 접는다 — 다른 후보의 양을 몰라도
+        #   (남는 후보를 '소포장'이라고 부르지는 않는다). 대용량이 절반 이상이면(절임배추 20kg처럼 그 크기가 보통) 예전처럼 함께 견준다
         rest_known = any(c.get("weight_g") or c.get("volume_ml") for c in pool if c["key"] not in bulk_keys)
-        if bulk_keys and len(bulk_keys) < len(pool) and rest_known:
+        few = len(bulk_keys) * 2 < len(pool)
+        # 2026-12-13 GPT 검토: '업소용' 표기 대용량(식용유 18L)은 후보가 적어도 가정용 추천과 섞지 않는다
+        few = few or all(re.search(r"업소용|식당용|영업용", c.get("title") or "") for c in pool if c["key"] in bulk_keys)
+        if bulk_keys and len(bulk_keys) < len(pool) and (rest_known or few):
             pool = [c for c in pool if c["key"] not in bulk_keys]
         else:
+            bulk_kept = dict(bulk_keys) if len(bulk_keys) < len(pool) else {}
             bulk_keys = {}   # 전부 대용량이면 빼지 않는다 (보여 줄 것이 없어지지 않게)
     # 2026-11-13 (e2 사람 평가 '부모님 선물 사과'): 선물을 찾는데 '못난이 사과'가 가성비 1위였다 —
     # 선물 질의에서는 흠과·못난이 표기(판매자 표기) 상품을 고르지 않고 다른 후보 뒤에 둔다. 전부 그렇다면 빼지 않는다.
@@ -1042,6 +1154,14 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             pool = [c for c in pool if c["key"] not in combo_keys]
         else:
             combo_keys = {}
+    season_keys: dict[str, str] = {}
+    for c in pool:
+        if claimed := season_mismatch(c.get("title") or "", ask):
+            season_keys[c["key"]] = claimed
+    if season_keys and len(season_keys) < len(pool):
+        pool = [c for c in pool if c["key"] not in season_keys]
+    else:
+        season_keys = {}
     attr_keys: dict[str, str] = {}
     if attrs := required_attrs(ask):
         for c in pool:
@@ -1132,11 +1252,16 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         value = take(best, "value", f"후보 {len(counted)}개 중 개당 가격이 가장 낮아요 (개당 {won(best['per_unit'])})", "calc")
     elif pool:
         best = min(pool, key=_basis)
-        value = take(best, "lowest", (f"{scope}후보 {n}개 중 표시 상품가가 가장 낮아요" + (" — 중량·구성은 상품명에 없어 판매처에서 확인해 주세요 (양을 몰라 더 경제적인지는 비교하지 못했어요)"
-                                                                         if not (best.get("weight_g") or best.get("volume_ml")) else ""))
+        sized = bool(best.get("weight_g") or best.get("volume_ml"))
+        # 2026-12-12 GPT 검토(화면 개편 ②): 용량을 모르는 상품을 '최저'로 앞세우지 않는다 — 표시 가격 · 용량 미확인
+        value = take(best, "lowest", (f"{scope}후보 {n}개 중 표시 상품가가 가장 낮아요" if sized else
+                                      f"{scope}후보 {n}개 중 표시 상품가만 가장 낮아요 — 상품명에 용량이 없어 더 경제적인지는 "
+                                      "비교하지 못했어요 (양·구성은 판매처에서 확인)")
                      if n > 1 else "조건에 맞는 후보가 이 상품 하나예요", "calc")
         if n == 1:   # 2026-12-09 GPT 검토: 후보가 하나뿐인데 '상품가 최저'는 견준 것처럼 보인다
             value["role_label"] = "확인된 판매가"
+        elif sized:
+            value["role_label"] = "표시가 최저"
 
     # 1-2) 당도 표기 — 판매자가 당도 숫자를 적은 상품 (가정용 양 안에서 먼저, 100g당 → 가격 순)
     sweet = [c for c in pool if free_(c) and brix_stated(c.get("title") or "")]
@@ -1224,6 +1349,9 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             per = f", 100ml당 {won(p['per100ml'])}" if p.get("per100ml") else ""
             basis_note = (f"상품명 표기 {p['volume_formula']} 계산" if p.get("volume_formula") else "상품명 표기 기준")
             extra.append({"text": f"{_vtext(p['volume_ml'])}{per} ({basis_note})", "basis": "calc"})
+        if p["key"] in bulk_kept:
+            extra.insert(0, {"text": f"대용량({bulk_kept[p['key']]}) 포장이에요 — 다른 후보의 양을 몰라 함께 두었지만 가정용으로는 큰 포장이에요",
+                             "basis": "calc"})
         if p.get("rocket") and p["role"] != "fast":
             extra.append({"text": "쿠팡 로켓배송 표시 상품", "basis": "mall"})
         if is_frozen(p.get("title") or "") and KEEP_FROZEN_ASK.search(ask or "") and not wants_frozen(ask):
@@ -1258,13 +1386,23 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         if c["key"] in processed_keys:
             why = why + [{"text": "상품명에 밀키트·조리·양념 맛 표시가 있어 직접 굽는 원육과 따로 봤어요 (판매자 표기)",
                           "basis": "note"}]
+        if c.get("oyster_form_note"):
+            why = why + [{"text": f"손질 형태({c['oyster_form_note']})가 달라 껍데기 무게가 들어 있는지가 다른 상품과 같지 않아요 — "
+                                  "100g당 값은 같은 형태끼리만 견줬어요 (상품명 표기 기준)", "basis": "calc"}]
+        if c["key"] in season_keys:
+            why = why + [{"text": f"상품명에 '{season_keys[c['key']]} 제철' 표기가 있어요 — 지금({season_now()})과 계절이 달라 "
+                                  "먼저 고르지 않았어요. 입고 시기·신선도는 판매처에서 확인해 보세요 (판매자 표기)", "basis": "note"}]
         if c["key"] in sliced_keys:
             why = why + [{"text": "필렛을 찾으셔서 상품명에 썰어 판다는 표시가 있는 상품은 먼저 고르지 않았어요 (판매자 표기)",
                           "basis": "you"}]
+        if c["key"] in bulk_kept:
+            why = why + [{"text": f"대용량({bulk_kept[c['key']]}) 포장이에요 — 다른 후보의 양을 몰라 함께 두었지만 가정용으로는 큰 포장이에요",
+                          "basis": "calc"}]
         if c["key"] in bulk_keys:
             size = bulk_keys[c["key"]]
+            c = dict(c, bulk=c.get("weight_formula") or size)     # 2026-12-12 화면: '대용량 보기' 칸으로 따로 접는다
             head = f"상품명에 {size}가 있어" if size.endswith("표기") else f"대용량({size})이라"
-            why = why + [{"text": f"{head} 업소·대가족용으로 보고 먼저 고르지 않았어요 · "
+            why = why + [{"text": f"{head} 가정에서 쓰기엔 큰 포장으로 보고 먼저 고르지 않았어요 · "
                                   "'대용량'이라고 하시면 함께 견줘요", "basis": "calc"}]
         # 2026-12-07 사용자(해각포): 다른 후보가 상품가는 더 낮은데 왜 추천하지 않았는지 — 고객이 알 수 있는 말로
         if not why and by_amount and value:
@@ -1299,7 +1437,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         others.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[],
                            **({"held": "processed"} if c["key"] in processed_keys else {})))
     others.sort(key=lambda c: (c["key"] in blemish_keys or c["key"] in sliced_keys or c["key"] in processed_keys
-                               or c["key"] in combo_keys or c["key"] in attr_keys or c["key"] in form_keys,
+                               or c["key"] in combo_keys or c["key"] in attr_keys or c["key"] in form_keys
+                               or c["key"] in season_keys,
                                c["key"] in bulk_keys))   # 흠과(선물)·썬 회(필렛)·대용량은 맨 뒤로
     for rank, c in enumerate(picks + others, 1):
         c["rank"] = rank
@@ -1311,6 +1450,10 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                        "nearest": ((_wtext if asked["field"] == "weight_g" else _vtext)(near[asked["field"]])
                                    if near else None),
                        "in_others": sum(1 for c in others if amount_fits(c, asked))}
+    for c in picks + others:                 # 서로 맞지 않는 표기는 확정하지 않고 이유에 알린다 (판매자 표기)
+        for msg in title_conflicts(c.get("title") or ""):
+            if not any(msg in (w.get("text") or "") for w in c.get("why") or []):
+                c["why"] = list(c.get("why") or []) + [{"text": msg + " (판매자 표기)", "basis": "note"}]
     return {"picks": picks, "others": others, "pool": n, "total": len(priced), "budget_miss": budget_miss,
             "bulk_held": len(bulk_keys), "amount_miss": amount_miss, "unit": U,
             "attr": "·".join(attrs) if attr_keys else None, "form_miss": form_miss}

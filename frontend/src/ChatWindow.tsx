@@ -105,13 +105,38 @@ const newId = (): string =>
         : `m${Date.now().toString(36)}-${(idSeq += 1)}-${Math.random().toString(36).slice(2, 8)}`;
 
 // 대화 세션 id 를 이 브라우저에 기억해 새로고침·재접속해도 서버에 저장된 레시피 기록(남은 양·부족 답변)을 이어 쓴다.
-// 화면의 지난 메시지는 다시 그리지 않는다(첫 화면 그대로). '새 대화'를 누르면 지운다. 저장소가 막힌 브라우저에서는 그냥 새 세션.
+// 화면의 지난 메시지는 이 탭 동안만 sessionStorage 로 되살린다(아래 MSG_KEY). '새 대화'를 누르면 지운다. 저장소가 막힌 브라우저에서는 그냥 새 세션.
 const SESSION_KEY = 'ai-food-chat-session';
 // 2026-11-21: 보내기 전에 보이는 안내 (서버 app/services/privacy/pii.INPUT_HINT 와 같은 뜻)
 const PII_HINT = '이름·전화번호 등 개인정보는 적지 마세요';
 const loadSession = (): string | null => { try { return window.localStorage.getItem(SESSION_KEY); } catch { return null; } };
 const saveSession = (sid: string | null) => {
     try { if (sid) window.localStorage.setItem(SESSION_KEY, sid); else window.localStorage.removeItem(SESSION_KEY); } catch { /* 기억 못 해도 동작에는 지장 없음 */ }
+};
+
+// 2026-12-10 사용자: 새로고침하면 대화 화면이 사라졌다(첫 화면으로) — 이 탭에서 본 답을 sessionStorage 에 두고 되살린다.
+// 탭을 닫으면 지워지고(sessionStorage), 같은 대화 번호일 때만 되살린다. 각 답은 받은 그대로(나중 상태로 다시 그리지 않음).
+// 상세 이미지 글자 읽기(detail_read) 답은 저장하지 않는다(읽은 값 저장 안 함 결정). 최근 60개까지.
+const MSG_KEY = 'ai-food-chat-messages';
+const NETWORK_MESSAGE = '서버에 연결하지 못했어요. 인터넷 연결이 잠시 끊겼거나 서버가 다시 켜지는 중일 수 있어요.';
+const NO_KEEP_STAGES = new Set(['detail_read']);
+const loadMessages = (sid: string | null): Message[] => {
+    if (!sid) return [];
+    try {
+        const raw = window.sessionStorage.getItem(MSG_KEY);
+        const got = raw ? JSON.parse(raw) as { sid?: string; messages?: Message[] } : null;
+        return got && got.sid === sid && Array.isArray(got.messages) ? got.messages : [];
+    } catch { return []; }
+};
+const saveMessages = (sid: string | null, messages: Message[]) => {
+    try {
+        if (!sid || messages.length === 0) { window.sessionStorage.removeItem(MSG_KEY); return; }
+        let keep = messages.filter(m => !(m.role === 'assistant' && m.stage && NO_KEEP_STAGES.has(m.stage))).slice(-60);
+        for (;;) {
+            try { window.sessionStorage.setItem(MSG_KEY, JSON.stringify({ sid, messages: keep })); return; }
+            catch { if (keep.length <= 2) return; keep = keep.slice(Math.ceil(keep.length / 2)); }   // 저장 공간이 모자라면 오래된 것부터
+        }
+    } catch { /* 저장소 막힘 — 새로고침하면 첫 화면 (예전과 같음) */ }
 };
 
 /** 모바일 폭(sm 미만) — 아래 탭 바가 보이는 폭과 같다 */
@@ -131,13 +156,24 @@ function useIsMobile(): boolean {
 export default function ChatWindow() {
     const { examples, date: examplesDate } = useLiveExamples();
     const mobile = useIsMobile();
-    const [messages, setMessages] = useState<Message[]>([]);
+    const [messages, setMessages] = useState<Message[]>(() => loadMessages(loadSession()));
     // 2026-11-04: 네이버 쇼핑커넥트 상품이 실제로 보였을 때만 하단 고지에 네이버 수수료 문구를 붙인다
     const hasConnect = useMemo(() => messages.some(m => (m.blocks ?? []).some(b =>
         b.type === 'product_list' && b.data.items.some(it => it.affiliate_program === '네이버 쇼핑커넥트'))), [messages]);
     const [input, setInput] = useState('');
     const [sessionId, setSessionIdState] = useState<string | null>(loadSession);
     const setSessionId = (sid: string | null) => { setSessionIdState(sid); saveSession(sid); rememberSession(sid); };
+    useEffect(() => { saveMessages(sessionId, messages); }, [sessionId, messages]);
+    // 2026-12-11: 되살린 대화의 마지막이 답을 받지 못한 질문이면(보내는 중 끊김·새로고침) [다시 시도]를 보인다 — 저절로 보내지 않음
+    useEffect(() => {
+        const last = messages[messages.length - 1];
+        if (last && last.role === 'user' && last.text && !busy) {
+            setError('이 질문의 답을 받지 못했어요.');
+            setFailed({ payload: { message: last.text }, text: last.text });
+        }
+        // 처음 화면을 열 때 한 번만
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const [busy, setBusy] = useState(false);
     const [waitKind, setWaitKind] = useState<BusyKind>('shopping');
     // 2026-11-16: 부족한 재료 장보기 칸 — 재료별 상품 (새 메시지를 쌓지 않는다)
@@ -155,6 +191,8 @@ export default function ChatWindow() {
     // 레시피 대화 중에는 입력 안내를 레시피 질문으로 (첫 화면·쇼핑 대화는 그대로)
     const lastStage = [...messages].reverse().find(m => m.role === 'assistant')?.stage ?? '';
     const inRecipe = lastStage.startsWith('recipe');
+    // 2026-12-16: 조리 상담은 상품 고르기 단계가 아니다 — '5/5 구매 연결' 대신 '조리 상담', 입력 안내도 조리 상태로
+    const inCooking = /^(cooking_tip|cook_|guard_cook)/.test(lastStage);
     // 2026-11-23 운영: 닭백숙에서 담은 '닭'이 같은 대화의 절임배추 질문 아래에도 펼쳐졌다 →
     // 상품째 펼치는 건 이 대화에서 담았고 지금 레시피 이야기 중일 때만. 그 밖에는 재료 이름과 보관함 링크 한 줄.
     // 2026-12-07 GPT 검토: 인절미 딸기 레시피 화면에 앞서 담은 '장어 통조림'을 펼치고 상품까지 찾았다 —
@@ -281,6 +319,8 @@ export default function ChatWindow() {
         setBusy(true);
         setError('');
         setFailed(null);
+        // 2026-12-10: 요청 번호 — 다시 시도는 앞 번호 그대로 (서버가 같은 요청을 한 번만 처리하고 같은 답을 돌려줌)
+        const req: SendPayload = retry && payload.message_id ? payload : { ...payload, message_id: newId() };
         // 첫 화면에서 보낸 질문은 손님이 볼 수 없는 지난 레시피에 이어 읽히지 않게 (2026-11-12 '4인분' → 지난 레시피 인분 답변)
         const fresh = messages.length === 0;
         const shown = userText ?? payload.message?.trim();
@@ -288,20 +328,24 @@ export default function ChatWindow() {
         // 2026-11-12: 레시피는 작성 + 다른 AI 검토로 30초를 넘길 수 있다 — 종류별 안내 문구와 기다리는 시간
         // 2026-12-07: 레시피 확인 질문('딸기를 감싼 떡인가요?')에 답하면 서버가 레시피를 새로 만든다 — 쇼핑(30초)이 아니라 레시피만큼 기다린다
         const kind = lastStage === 'recipe_ai_question' || lastStage === 'recipe_clarify'
-            ? 'recipe' : busyKind(shown ?? payload.message ?? payload.chip);
+            ? 'recipe' : busyKind(shown || payload.message || payload.chip);
         setWaitKind(kind);
         const current = new AbortController();
         controller.current = current;
         const timeout = window.setTimeout(() => current.abort('timeout'), BUSY_TIMEOUT_MS[kind]);
         try {
-            const response = await sendChat({ session_id: sessionId, ...payload, ...(fresh ? { fresh: true } : {}) }, current.signal);
+            await recordChain.current;   // 재료 행 기록이 남아 있으면 먼저 끝낸다 (기록 전 상태로 상품을 찾지 않게)
+            const response = await sendChat({ session_id: sessionId, ...req, ...(fresh ? { fresh: true } : {}) }, current.signal);
             if (current.signal.aborted) return;
             setSessionId(response.session_id);
             setMessages(prev => [...prev, { id: newId(), role: 'assistant', blocks: response.blocks, stage: response.stage }]);
         } catch (e) {
             if (current.signal.reason !== 'cancelled') {
-                setError(current.signal.aborted ? TIMEOUT_MESSAGE[kind] : e instanceof Error ? e.message : '응답 오류');
-                setFailed({ payload, text: shown });
+                // 2026-12-11 사용자: 'Failed to fetch'(영문 브라우저 오류)가 그대로 보였다 — 서버에 닿지 못한 경우는 우리 말로
+                setError(current.signal.aborted ? TIMEOUT_MESSAGE[kind]
+                    : e instanceof TypeError ? NETWORK_MESSAGE
+                    : e instanceof Error ? e.message : '응답 오류');
+                setFailed({ payload: req, text: shown });
             }
         } finally {
             clearTimeout(timeout);
@@ -309,6 +353,29 @@ export default function ChatWindow() {
             setBusy(false);
             controller.current = null;
         }
+    }
+
+    // 2026-12-15 사용자 화면 영상: 레시피 카드 재료 행 버튼은 기록만 한다 — 말풍선·전체 잠금·화면 이동·상품 검색 없음.
+    // 여러 번 빠르게 눌러도 서버 기록 순서가 꼬이지 않게 한 줄로 보낸다 (send 도 남은 기록을 기다린 뒤 보낸다)
+    const recordChain = useRef<Promise<boolean>>(Promise.resolve(true));
+    function record(payload: SendPayload, ingredient?: string): Promise<boolean> {
+        const run = async (): Promise<boolean> => {
+            try {
+                const response = await sendChat({ session_id: sessionId, ...payload, record_only: true, message_id: newId() });
+                setSessionId(response.session_id);
+                if (ingredient) setBasket(prev => prev.filter(e => e.ingredient !== ingredient));
+                // 기록 답(알림 한 줄)은 재료 행이 대신 보여 준다. 기록이 아닌 답(저장 실패·되묻기)만 대화에 붙인다
+                if (!/^recipe_(judgement|stock)/.test(response.stage ?? ''))
+                    setMessages(prev => [...prev, { id: newId(), role: 'assistant', blocks: response.blocks, stage: response.stage }]);
+                return true;
+            } catch (e) {
+                setError(e instanceof TypeError ? NETWORK_MESSAGE : '재료 상태를 기록하지 못했어요. 다시 눌러 주세요.');
+                return false;
+            }
+        };
+        const p = recordChain.current.then(run, run);
+        recordChain.current = p;
+        return p;
     }
 
     // 말풍선 없이 보내고 답을 장보기 칸에 담는다 ('부족해요'·'없어요'), cancel 이면 칸에서 뺀다 ('충분해요')
@@ -364,6 +431,7 @@ export default function ChatWindow() {
     const actions: ChatActionsValue = useMemo(() => ({
         send: (payload, userText) => void send(payload, userText),
         shop: (payload, ingredient, cancel) => void shop(payload, ingredient, cancel),
+        record: (payload, ingredient) => record(payload, ingredient),
         basket: basket.map(e => e.ingredient),
         openDetail: c => {
             setDetail(c); setPurchasing(false);
@@ -393,7 +461,9 @@ export default function ChatWindow() {
                     <Brand href="./" />
                     {/* 2026-11-23: 가운데 칸이 좁으면 진행 표시가 칸 밖으로 넘쳐 로고('AI 식품 추…')·메뉴를 덮었다 — 칸 안에서만 줄인다 */}
                     <div className="flex min-w-0 flex-1 justify-center overflow-hidden">
-                        {messages.length > 0 && <FlowStepper step={step} compact />}
+                        {messages.length > 0 && (inCooking
+                            ? <span className="whitespace-nowrap rounded-full bg-chip px-3 py-1 text-xs font-semibold">조리 상담</span>
+                            : <FlowStepper step={step} compact />)}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                         <SiteNav current="chat" />
@@ -462,11 +532,11 @@ export default function ChatWindow() {
                         {messages.map((message, i) => (
                             <section key={message.id} ref={i === messages.length - 1 ? answer : undefined} className={message.role === 'user' ? 'flex justify-end' : 'min-w-0'} aria-label={message.role === 'user' ? '내 질문' : 'AI 응답'}>
                                 {message.role === 'user' ? (
-                                    <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-3xl rounded-tr-md bg-[#eaece5] px-5 py-3 text-sm leading-7">{message.text}</p>
+                                    <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-3xl rounded-tr-md bg-accentSoft px-5 py-2.5 text-base leading-7">{message.text}</p>
                                 ) : (
                                     <>
-                                        <div className="mb-4 flex items-center gap-2 text-xs font-semibold"><Sparkles size={16} className="text-accent" />AI 식품 추천</div>
-                                        <BlockRenderer blocks={message.blocks ?? []} />
+                                        <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-ink2"><Sparkles size={16} className="text-accent" />AI 식품 추천</div>
+                                        <BlockRenderer blocks={message.blocks ?? []} latest={i === messages.length - 1} />
                                     </>
                                 )}
                             </section>
@@ -481,7 +551,7 @@ export default function ChatWindow() {
                 {error && <div role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">
                     {error}
                     {failed && <>
-                        <p className="mt-1 text-xs text-red-600">앞서 말씀하신 조건은 그대로 있어요. 같은 질문을 다시 보낼게요.</p>
+                        <p className="mt-1 text-xs text-red-600">자동으로 다시 보내지 않아요. [다시 시도]를 누르면 같은 질문을 다시 보내요 — 앞 요청이 이미 끝났으면 그 답을 보여 드리고, 두 번 처리하지 않아요.</p>
                         <button type="button" disabled={busy} onClick={() => send(failed.payload, failed.text, true)}
                             className="mt-2 rounded-full border border-red-300 bg-white px-3.5 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-100">
                             다시 시도
@@ -492,9 +562,9 @@ export default function ChatWindow() {
 
             {/* 모바일: 입력창을 아래 탭 바 위에 둔다 (2026-11-17) */}
             <footer ref={footer} style={{ bottom: mobile ? MOBILE_TAB_H : 0 }} className="sticky bottom-0 mx-auto w-full max-w-[900px] bg-gradient-to-t from-paper via-paper to-paper/90 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-8">
-                <form onSubmit={e => { e.preventDefault(); submit(input); }} className="rounded-3xl border border-stone-200 bg-white p-3 shadow-[0_4px_24px_#00000006] transition focus-within:border-stone-300 focus-within:shadow-[0_4px_24px_#0000000f]">
+                <form onSubmit={e => { e.preventDefault(); submit(input); }} className="rounded-3xl border border-line bg-surface p-3 shadow-[0_4px_24px_#00000006] transition focus-within:border-ink3 focus-within:shadow-[0_4px_24px_#0000000f]">
                     <label htmlFor="prompt" className="sr-only">쇼핑 질문</label>
-                    <textarea id="prompt" value={input} onChange={e => setInput(e.target.value)} rows={2} maxLength={4000} placeholder={inRecipe ? '재료나 만드는 방법을 물어보세요' : '어떤 상품을 찾으세요? 예산과 원하는 조건을 알려주세요.'} className="max-h-40 min-h-14 w-full resize-y bg-transparent px-2 py-1 text-sm leading-6 outline-none placeholder:text-stone-400" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(input); } }} />
+                    <textarea id="prompt" value={input} onChange={e => setInput(e.target.value)} rows={2} maxLength={4000} placeholder={inCooking ? '지금 상태나 궁금한 점을 말해 주세요' : inRecipe ? '재료나 만드는 방법을 물어보세요' : '어떤 상품을 찾으세요? 예산과 원하는 조건을 알려주세요.'} className="max-h-40 min-h-14 w-full resize-y bg-transparent px-2 py-1 text-sm leading-6 outline-none placeholder:text-stone-400" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(input); } }} />
                     <div className="flex items-center justify-between px-1">
                         <span className="text-[11px] text-stone-400">추천 정보는 판매처에서 최종 확인해 주세요 · {PII_HINT} (외부 AI로 보내져요) · <PrivacyLink /> · <AiNoticeLink /></span>
                         {busy ? (

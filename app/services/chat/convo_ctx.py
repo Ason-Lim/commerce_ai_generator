@@ -32,8 +32,13 @@ def kimchi_ctx(state: dict) -> dict | None:
     """김장 맥락 — 저장된 kimchi_ctx, 없으면 앞 대화(김장 말·절임배추 검색)에서 만든다."""
     if ctx := state.get("kimchi_ctx"):
         return ctx
-    texts = [t.get("text") or "" for t in state.get("turns") or []]
+    turns = list(state.get("turns") or [])
     seen = [s.get("query") or "" for s in state.get("seen") or []]
+    if state.get("kimchi_parked"):
+        # 2026-12-10: 김장 목록을 보관했으면 보관 뒤의 말만 읽는다 (보관한 조건이 새 요리에 번지지 않게)
+        cut = max((i for i, t in enumerate(turns) if t.get("park")), default=-1)
+        turns, seen = turns[cut + 1:], []
+    texts = [t.get("text") or "" for t in turns]
     if not any("김장" in t for t in texts) and not any("절임배추" in re.sub(r"\s+", "", q) for q in seen):
         return None
     from app.services.recipe_chat import recipe_research as rr
@@ -60,10 +65,39 @@ def _items(raw: str) -> list[str]:
     return [w for w in (x.strip() for x in _SPLIT.split(raw)) if 1 <= len(w) <= 8]
 
 
-def kimchi_intent(text: str) -> dict | None:
+_STYLE = re.compile(r"(?:식|식으로|방식으로|스타일로)\s*(?:할게|할래|하려고|할\s*거|담글게|담글래|담그려고|해\s*줘|"
+                    r"갈게|가자|하자)?\s*요?\s*[.!~]*$")
+_AMOUNT = re.compile(r"^(?:(?P<item>[가-힣]{1,6})\s*(?:은|는|이|가|도)?\s*)?(?:약|대략|한)?\s*(?P<n>\d{1,4}(?:\.\d)?)\s*"
+                     r"(?P<u>g|kg|킬로|키로|쪽|통|접|컵|개|봉지?|병)\s*(?:정도|쯤|가량)?\s*(?:있어요?|있음|있습니다|정도|쯤)?\s*[.!~]*$", re.I)
+
+
+_ORIGIN = re.compile(r"^(?P<place>[가-힣]{2,6}?)(?:산|에서\s*난)?\s*(?P<item>고춧가루|고추가루|절임배추|배추|마늘|새우젓|멸치액젓|액젓|"
+                     r"천일염|소금|생강|쪽파|갓|무)\s*(?:으로|로|를|을|는)?\s*(?:할게|할래|쓸게|쓸래|살게|살래|쓸\s*거|할\s*거)\S*\s*[.!~]*$")
+
+
+def kimchi_intent(text: str, ctx: dict | None = None) -> dict | None:
     t = " ".join((text or "").split())
     if not t or len(t) > 40:
         return None
+    # 2026-12-09 GPT 검토: '전라도식으로 할게' — 담그는 방식 바꾸기 (상품 검색 아님)
+    if len(t) <= 25 and _STYLE.search(t) and not re.search(r"김치\s*(?:추천|사|살)|추천|찾아", t):
+        from app.services.recipe_chat import recipe_research as rr
+
+        if reg := rr.region_of(t):
+            from app.services.region import engine
+
+            sub = engine.sub_place(t)
+            return {"kind": "region", "region": reg[0], **({"place": sub.short} if sub else {})}
+    # 2026-12-10 GPT 검토(지역 엔진): '순창 고춧가루로 할게' — 그 재료의 산지 조건만 (완제품 김치·특산물 재료 추가 아님)
+    if m := _ORIGIN.match(t):
+        from app.services.region import engine
+
+        if (ms := engine.find(m["place"])) and ms[0].place:
+            return {"kind": "origin", "item": m["item"].replace("고추가루", "고춧가루"), "place": ms[0].place.short}
+    # '마늘은 대략 얼마나 있으세요?'의 답 — '500g 정도' · '마늘 1kg 있어'
+    if (m := _AMOUNT.match(t)) and ((ctx or {}).get("ask_amount") or m["item"]):
+        unit = {"킬로": "kg", "키로": "kg"}.get(m["u"], m["u"])
+        return {"kind": "amount", "item": m["item"], "n": float(m["n"]), "unit": unit}
     if _READY.search(t):
         return {"kind": "ready_made"}
     if m := _KG_CHANGE.search(t):
@@ -72,7 +106,28 @@ def kimchi_intent(text: str) -> dict | None:
         return {"kind": "pref", "what": m["what"], "text": t}
     if m := _HAVE.match(t):
         if items := _items(m["items"]):
-            return {"kind": "have", "items": items}
+            # 2026-12-10 GPT 검토: '서산 마늘은 집에 있어' — 보유 + 고객이 말한 산지 ('서산'을 모르는 재료로 보지 않는다)
+            from app.services.region import engine
+
+            clean, origins, place = [], {}, None
+            for w in items:
+                ms = engine.find(w)
+                if ms and ms[0].start == 0 and ms[0].end == len(w) and ms[0].place and ms[0].place.level in ("시", "군", "광역"):
+                    place = ms[0].place.short
+                    continue
+                if ms and ms[0].start == 0 and ms[0].place and ms[0].place.level in ("시", "군") and w[ms[0].end:] == "산":
+                    place = ms[0].place.short                                         # '의성산 마늘'
+                    continue
+                if ms and ms[0].start == 0 and ms[0].place and ms[0].place.level in ("시", "군") and len(w) > ms[0].end:
+                    origins[w[ms[0].end:].lstrip("산 ")] = ms[0].place.short      # '서산마늘'
+                    clean.append(w[ms[0].end:].lstrip("산 "))
+                    continue
+                if place:
+                    origins[w] = place
+                    place = None
+                clean.append(w)
+            if clean:
+                return {"kind": "have", "items": clean, **({"origins": origins} if origins else {})}
     if m := _SKIP.match(t):
         if items := _items(m["items"]):
             return {"kind": "skip", "items": items}
@@ -135,6 +190,8 @@ def kimchi_conditions(ctx: dict | None) -> list[str]:
         out.append("·".join(have[:4]) + " 있음")
     if skip := ctx.get("skip_said") or ctx.get("skip"):
         out.append("·".join(skip[:4]) + " 빼기")
+    for item, place in (ctx.get("origin") or {}).items():
+        out.append(f"{item} {place}산 표기")
     for p in ctx.get("prefs") or []:
         if m := _PREF.search(p):
             out.append(f"{m['what']} 맛 덜 진하게")

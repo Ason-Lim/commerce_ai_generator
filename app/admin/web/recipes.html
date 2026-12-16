@@ -98,6 +98,11 @@ details.paste summary{cursor:pointer;font-weight:650}
 <section id="write" aria-labelledby="write-h">
   <h2 id="write-h">레시피 적기 <small class="note" id="editing"></small></h2>
   <p class="lede">'레시피 적는 양식'과 같은 칸이에요. 빈칸이 있어도 저장돼요. 아래 <b>점검</b>은 우리 레시피 원칙에 맞는지 알려 주기만 해요.</p>
+  <!-- 2026-12-13 사용자: 유튜브 레시피 반자동 모으기 — 주소를 넣으면 자막·설명란을 AI 가 칸으로 정리 (저장은 확인 뒤 직접) -->
+  <div class="field yt"><label for="yt-url">유튜브 주소로 칸 채우기</label>
+    <div class="actions"><input id="yt-url" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=… 또는 https://youtu.be/…" style="flex:1;min-width:260px;height:40px">
+      <button type="button" class="btn" id="yt-go">가져와 채우기</button></div>
+    <small id="yt-msg">영상 설명란과 자막을 AI 가 양식대로 정리해요(30초쯤). 영상에 없는 분량·시간은 비워 두고 'Claude 에게 남길 말'에 적어요. 저장하기 전에 영상과 대조해 주세요.</small></div>
   <details class="paste"><summary>양식 통째로 붙여넣기</summary>
     <div class="field" style="margin-top:8px"><label for="paste">문서의 양식(### 요리 이름: … 부터 끝까지)을 붙이면 칸을 채워요</label>
       <textarea id="paste" class="mono" placeholder="### 요리 이름: 딸기 모찌&#10;- 다른 이름: 딸기찹쌀떡&#10;…"></textarea></div>
@@ -234,6 +239,16 @@ $("#rows").addEventListener("click",async e=>{
 $("#f").addEventListener("submit",async e=>{e.preventDefault();$("#err").hidden=true;
   try{const r=await saveForm();$("#saved").textContent=`저장했어요 · #${r.id}`;load()}catch(err){showErr(err)}});
 $("#new").addEventListener("click",()=>{fill({});setEditing(null);$("#title").focus()});
+$("#yt-go").addEventListener("click",async()=>{$("#err").hidden=true;const url=$("#yt-url").value.trim();
+  if(!url){showErr(new Error("유튜브 영상 주소를 넣어 주세요."));$("#yt-url").focus();return}
+  if(CUR||$("#title").value.trim()){if(!confirm("지금 적고 있는 칸을 영상 내용으로 바꿔요. 계속할까요? (새 레시피로 채워요)"))return}
+  const b=$("#yt-go");b.disabled=true;b.textContent="가져오는 중…";$("#yt-msg").textContent="영상 정보와 자막을 읽고 칸을 정리하고 있어요…";
+  try{const r=await post("/admin/api/recipe-drafts/youtube",{url});fill(Object.assign(r.draft,{checks:r.checks}));setEditing(null);
+    const s=r.source||{},w=r.warnings||[];
+    $("#yt-msg").textContent=`「${s.title||""}」${s.channel?" · "+s.channel:""} — ${s.transcript?(s.transcript_generated?"자동 자막":"올린 자막"):"자막 없음"}${s.description?" · 설명란":""}로 채웠어요.`+(w.length?" 참고: "+w.join(" · "):"");
+    $("#saved").textContent="유튜브 내용으로 칸을 채웠어요 — 영상과 대조하고 저장해 주세요.";$("#title").focus()}
+  catch(err){showErr(err);$("#yt-msg").textContent="채우지 못했어요. 위 안내를 확인해 주세요."}
+  finally{b.disabled=false;b.textContent="가져와 채우기"}});
 $("#paste-go").addEventListener("click",async()=>{$("#err").hidden=true;
   try{const r=await post("/admin/api/recipe-drafts/parse",{text:$("#paste").value});const keep=CUR;fill(Object.assign(r.draft,{checks:r.checks}));CUR=keep;
     $("#saved").textContent="붙여 넣은 양식으로 칸을 채웠어요 — 확인하고 저장해 주세요."}catch(err){showErr(err)}});

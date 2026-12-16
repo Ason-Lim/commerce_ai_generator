@@ -30,7 +30,7 @@ PRODUCT_REQUEST_RE = re.compile(r"상품|구매|사고\s*싶|살래|살게|사�
 SHOW_RE = re.compile(r"보여|찾아|추천|알려|검색|볼래|줘")
 SHORTAGE_PRODUCTS_RE = re.compile(r"부족한\s*재료|없는\s*재료|모자란\s*재료|필요한\s*재료")
 QUESTION_RE = re.compile(
-    r"\?|어떻게|대신|대체|없으면|몇\s*분|언제|왜|묽|되직|걸쭉|짜|싱거|타요|탔|눌|순서|다음|팁|불\s*세기|약불|센불|삶|볶|간은|넣어도|빼도")
+    r"\?|어떻게|대신|대체|없으면|몇\s*분|언제|왜|묽|되직|걸쭉|짜(?!리)|싱거|타요|탔|눌|순서|다음|팁|불\s*세기|약불|센불|삶|볶|간은|넣어도|빼도")
 JUDGEMENT_PATTERNS = (
     ("absent", re.compile(r"없어|없음|없다|없네|다\s*떨어|다\s*썼")),
     ("short", re.compile(r"부족|모자라|모자랄|조금밖에|조금\s*밖에")),
@@ -261,6 +261,17 @@ COOKING_WORDS_RE = re.compile(
     r"대신|대체|없으면|몇\s*분|묽|되직|걸쭉|짜요|짜게|짜다|싱거|탔|타요|눌|순서|다음\s*단계|팁|불\s*세기|약불|센불|삶|볶|간은|간을|소스|면이|면은|끓|분리|넣어도|빼도|"
     # 2026-10-30: other cooking methods (찜·구이·조림·재우기·데치기·부침·튀김) and "언제 넣어요"
     r"쪄|찌[나는면요]|굽|구워|구우|재워|재우|재울|조려|졸여|졸이|데쳐|데치|부쳐|부치|튀겨|튀기|언제\s*넣|넣어요|넣나요|얼마나\s*익")
+
+
+def without_materials(message: str, materials: list[dict]) -> str:
+    """재료 이름을 지운 문장 — '삶은 문어 없어요'의 '삶'·'볶은 깨'의 '볶'을 조리 질문 낱말로 읽지 않게 (2026-12-14 사용자 PDF)."""
+    text = message or ""
+    for m in sorted(materials or [], key=lambda x: len(x.get("name") or ""), reverse=True):
+        name = m.get("name") or ""
+        for n in {name, re.sub(r"\s*\(.*?\)", "", name).strip()}:
+            if len(n) >= 2:
+                text = text.replace(n, "재료")
+    return text
 
 
 def is_question(message: str) -> bool:

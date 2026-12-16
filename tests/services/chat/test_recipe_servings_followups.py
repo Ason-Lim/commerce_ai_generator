@@ -170,8 +170,11 @@ def test_unclear_servings_uses_the_llm_only_with_a_number_from_the_message(make_
     sid, say = _flow(service)
     assert say("두 명이 먹어요")["stage"] == "recipe_servings"              # LLM: change → 2 (2 is in the message)
     assert card_of(say("크림파스타 만드는 법"))["servings"] == "2인분"
-    assert say("두 명이 먹어요")["stage"] == "recipe_servings_confirm"      # LLM says 5 — not in the message → ask
-    assert say("두 명이 먹어요")["stage"] == "recipe_servings_confirm"      # LLM error → ask
+    # LLM says 5 — not in the message → ask / LLM error → ask.
+    # 2026-12-11: 지금이 이미 2인분이면 '이미 2인분 기준이에요'(바꾸지 않음)도 맞는 답
+    assert say("두 명이 먹어요")["stage"] in ("recipe_servings_confirm", "recipe_servings_same")
+    assert say("두 명이 먹어요")["stage"] in ("recipe_servings_confirm", "recipe_servings_same")
+    assert card_of(say("크림파스타 만드는 법"))["servings"] == "2인분"
 
 
 def test_follow_ups_use_the_current_servings_and_never_scale_the_stock(make_service, sqlite_db):

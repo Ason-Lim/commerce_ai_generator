@@ -38,6 +38,14 @@ PREP_CTA = {"굴": "깐굴 표기"}  # 비교 카드 한 줄 설명에 넣는 �
 def _basis_unit(cards: list[dict]) -> str:
     """표에서 견줄 단위 — 상품명 용량이 mL 인 상품이 g 보다 많으면 'mL', 아니면 'g'."""
     units = [p["unit"] for p in (pack_fit.package(c.get("title") or "") for c in cards or []) if p]
+    # 2026-12-13 GPT 검토(식용유 18L·4.5L×4): 상품명 꼴이 복잡해 포장을 못 읽어도 카드의 용량(mL)·제목의 L 표기로 단위를 맞춘다
+    for c in cards or []:
+        if c.get("volume_ml"):
+            units.append("mL")
+        elif c.get("weight_g"):
+            units.append("g")
+        elif re.search(r"\d\s*(?:ml|l|리터)(?![a-z])", c.get("title") or "", re.I):
+            units.append("mL")
     return "mL" if units.count("mL") > units.count("g") else "g"
 
 

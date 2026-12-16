@@ -7,11 +7,14 @@ text · notice · verdict · chips · clarify_form · product_list, plus recipe_
 from __future__ import annotations
 
 
-def text(md: str, more: str | None = None) -> dict:
-    """more: 2026-12-08 — 처음에는 접어 두는 자세한 설명 ('자세히' 눌러 펼침). 없으면 키를 넣지 않는다."""
+def text(md: str, more: str | None = None, more_label: str | None = None) -> dict:
+    """more: 2026-12-08 — 처음에는 접어 두는 자세한 설명 ('자세히' 눌러 펼침). 없으면 키를 넣지 않는다.
+    more_label: 2026-12-16 — 펼치기 줄의 말 (없으면 '자세히')."""
     data = {"md": md}
     if more:
         data["more"] = more
+        if more_label:
+            data["more_label"] = more_label
     return {"type": "text", "data": data}
 
 
@@ -20,9 +23,29 @@ def conditions(items: list[str], hint: str | None = None) -> dict:
     return {"type": "conditions", "data": {"items": [str(x) for x in items if x], "hint": hint}}
 
 
+def prep_card(data: dict) -> dict:
+    """2026-12-09 준비 목록 5단계: 준비 카드 — 요리·기준량·재료 줄(역할·상태·조건·필요량·고른 상품). 읽기 전용."""
+    return {"type": "prep_card", "data": data}
+
+
+def ingredient_actions(data: dict) -> dict:
+    """2026-12-10 요리에 곁들일 재료 — 재료별 [상품 보기]·[있어요]·[빼기] (누르면 그 말을 대화로 보냄)."""
+    return {"type": "ingredient_actions", "data": data}
+
+
+def prep_pick(ingredient: str, rows: list[dict], note: str | None = None) -> dict:
+    """2026-12-09 5단계: 보여 준 상품의 조건 판정(충족·확인 필요·불일치)과 [이 상품으로] (준비 목록 표시일 뿐 — 주문 아님)."""
+    return {"type": "prep_pick", "data": {"ingredient": ingredient, "rows": rows, "note": note}}
+
+
 def dish_image(src: str, alt: str, *, kind: str, caption: str | None = None) -> dict:
     """2026-11-28: 요리 사진 한 장 (kind='source' 공공 레시피 사진 · 'ai' AI 생성 예시 — caption 에 표시)."""
     return {"type": "dish_image", "data": {"src": src, "alt": alt, "kind": kind, "caption": caption}}
+
+
+def cook_status(dish: str, piece: str, tags: list[str], history: list[dict] | None = None) -> dict:
+    """2026-12-16 조리 상담의 지금 상태 한 줄(요리 · 몇 번째 장 · 말씀하신 상태)과 접어 둔 이전 기록 [{label, tags[]}]."""
+    return {"type": "cook_status", "data": {"dish": dish, "piece": piece, "tags": list(tags), "history": list(history or [])}}
 
 
 def notice(md: str, tone: str = "info") -> dict:

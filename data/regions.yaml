@@ -1,0 +1,457 @@
+# 지역 사전 (2026-12-10) — 행정구역 · 음식 권역 · 지역과 식품의 '관계'를 근거 등급과 함께.
+# 행정구역 이름은 2026년 기준(강원특별자치도 2023.6 · 전북특별자치도 2024.1 · 군위군 대구 편입 2023.7 ·
+#   전남광주통합특별시 2026.7.1 — 옛 이름 전라남도·전남·광주광역시는 별칭). 운영용은 행정안전부
+#   행정표준코드로 갱신할 것 (코드·유효기간 함께 — 아직 이름만).
+# 권역(food_region)은 음식 문화 구분이지 행정구역이 아니다. '전라도'를 특정 도·군으로 좁히지 않는다.
+# 관계 종류: specialty(지역이 대표 품목으로 소개) · variety_region(품종 전문 생산단지, 공식 자료) — 특산물이라고 레시피 재료로
+#   넣지 않는다 · 상품명 지역 표기는 원산지·제조지 확인이 아니다.
+# 근거 등급: verified(공공·연구 자료) · reported(언론 보도) · reference(여러 소개 자료 모음, 확인 전 — 2026-12-10 사용자 제공 목록)
+
+_sources:
+  wikim: "세계김치연구소 김치콘텐츠통합플랫폼 '지역별 김치' (wikim.re.kr)"
+  rda_2023_09_13: "농촌진흥청 국립원예특작과학원 보도자료 '지역 맞춤형 사과 품종' (2023.9.13)"
+  jjan_2018: "전북일보 2018.3.1 '수백년 명성 고추장' (순창 장류산업특구·장류 매출 전국 30%대)"
+  user_list_2026_12_10: "지역 특산물 소개 자료 모음(블로그 정리 — 공식 확인 전)"
+  mafra_gi_2021: "농림축산식품부 보도자료 '지리적표시 인증마크 확인하세요'(농관원, 2021.11 기준 등록 현황)"
+  gpt_review_2026_12_10: "GPT 검토가 예로 든 산지(공식 자료 재확인 전)"
+  encykorea_kaesong: "한국민족문화대백과사전 '개성고려인삼'"
+  seoul_1992: "서울신문 1992.3.9 '새로 쓰는 북녘지리지' (황주사과·북청사과 — 1992년 기사)"
+  gpt_unikorea: "통일교육 자료의 북한 특산물 목록 (GPT 검토가 인용 — 재확인 전)"
+  gpt_nkinfo: "통일부 북한정보포털 농장 정보 (GPT 검토가 인용 — 재확인 전)"
+
+food_regions:
+  서울·경기:
+    aliases: [서울경기, 경기식, 서울식]
+    kimchi: {trait: "정갈하고 깔끔한 맛 — 서해 해산물 젓갈을 써요", dishes: [장김치, 섞박지, 오이소박이, 비늘김치, 순무김치], source: wikim}
+  강원도:
+    aliases: [강원식, 영동, 영서]
+    kimchi: {trait: "산간은 소박한 채소 김치, 동해안은 명태·오징어 같은 해물로 시원한 맛", dishes: [서거리지, 통오징어소박이, 창난젓깍두기, 더덕김치], source: wikim}
+  충청도:
+    aliases: [충청, 충청식]
+    kimchi: {trait: "젓갈 대신 소금으로 간하는 경우가 많아 은은하고 담백한 편", dishes: [나박김치, 게국지김치, 열무김치, 가지김치], source: wikim}
+  전라도:
+    aliases: [전라, 호남, 남도, 전라식, 남도식]
+    kimchi: {trait: "따뜻한 날씨에 맞춰 젓갈·고춧가루를 많이 써 맵고 짠 편이고, 통깨 고명을 즐겨 써요", dishes: [고들빼기김치, 갓김치, 나주반지], source: wikim}
+  경상도:
+    aliases: [경상, 영남, 경상식]
+    kimchi: {trait: "빨리 익지 않게 젓갈·소금·고춧가루를 많이 써 맵고 짜며 국물이 적은 편", dishes: [통대구소박이, 부추김치, 콩잎김치, 깻잎김치, 우엉김치], source: wikim}
+  제주도:
+    aliases: [제주식]
+    kimchi: {trait: "해산물을 많이 쓰고, 겨울에도 배추가 자라 김장을 크게 하지 않는 편", dishes: [동지김치, 전복김치, 해물김치], source: wikim}
+  이북:
+    aliases: [북한, 황해도, 평안도, 함경도, 개성식, 이북식]
+    kimchi: {trait: "황해도는 깔끔한 개성식, 함경도는 해산물과 넉넉한 국물, 평안도는 싱겁고 시원한 맛", dishes: [보쌈김치, 백김치, 가자미식해, 동치미], source: wikim}
+
+# 광역 단위 — short: 줄임말, food: 권역
+provinces:
+  서울특별시: {short: 서울, aliases: [서울시], food: 서울·경기}
+  인천광역시: {short: 인천, food: 서울·경기, units: {군: [강화, 옹진]}}
+  경기도: {short: 경기, food: 서울·경기,
+    units: {시: [수원, 성남, 고양, 용인, 부천, 안산, 안양, 남양주, 화성, 평택, 의정부, 시흥, 파주, 광명, 김포, 군포, 광주, 이천,
+                 양주, 오산, 구리, 안성, 포천, 의왕, 하남, 여주, 동두천, 과천], 군: [양평, 가평, 연천]}}
+  강원특별자치도: {short: 강원, aliases: [강원도], food: 강원도,
+    units: {시: [춘천, 원주, 강릉, 동해, 태백, 속초, 삼척], 군: [홍천, 횡성, 영월, 평창, 정선, 철원, 화천, 양구, 인제, 고성, 양양]}}
+  충청북도: {short: 충북, food: 충청도, units: {시: [청주, 충주, 제천], 군: [보은, 옥천, 영동, 증평, 진천, 괴산, 음성, 단양]}}
+  충청남도: {short: 충남, food: 충청도,
+    units: {시: [천안, 공주, 보령, 아산, 서산, 논산, 계룡, 당진], 군: [금산, 부여, 서천, 청양, 홍성, 예산, 태안]}}
+  대전광역시: {short: 대전, food: 충청도}
+  세종특별자치시: {short: 세종, food: 충청도}
+  전북특별자치도: {short: 전북, aliases: [전라북도], food: 전라도,
+    units: {시: [전주, 군산, 익산, 정읍, 남원, 김제], 군: [완주, 진안, 무주, 장수, 임실, 순창, 고창, 부안]}}
+  # 2026-07-01 광주광역시·전라남도 → 전남광주통합특별시(약칭 광주특별시) 출범 (광주 5개 구 + 전남 22개 시·군)
+  전남광주통합특별시: {short: 전남광주, aliases: [광주특별시, 전라남도, 전남, 광주광역시, 광주], food: 전라도,
+    units: {시: [목포, 여수, 순천, 나주, 광양], 군: [담양, 곡성, 구례, 고흥, 보성, 화순, 장흥, 강진, 해남, 영암, 무안, 함평, 영광,
+                                            장성, 완도, 진도, 신안]}}
+  경상북도: {short: 경북, food: 경상도,
+    units: {시: [포항, 경주, 김천, 안동, 구미, 영주, 영천, 상주, 문경, 경산], 군: [의성, 청송, 영양, 영덕, 청도, 고령, 성주, 칠곡,
+                                                                     예천, 봉화, 울진, 울릉]}}
+  대구광역시: {short: 대구, food: 경상도, units: {군: [달성, 군위]}}
+  경상남도: {short: 경남, food: 경상도,
+    units: {시: [창원, 진주, 통영, 사천, 김해, 밀양, 거제, 양산], 군: [의령, 함안, 창녕, 고성, 남해, 하동, 산청, 함양, 거창, 합천]}}
+  부산광역시: {short: 부산, food: 경상도, units: {군: [기장]}}
+  울산광역시: {short: 울산, food: 경상도, units: {군: [울주]}}
+  제주특별자치도: {short: 제주, aliases: [제주도], food: 제주도, units: {시: [제주, 서귀포]}}
+
+# 흔한 말과 겹치는 지역 이름 — '군·시'를 붙였거나 바로 뒤에 식품·'산'·'식'·'특산'이 올 때만 지역으로 본다
+#   ('예산이 3만원' · '장수 비결' · '음성 메시지' · '인제 됐어' · '구미가 당겨' · '공주 케이크' · '상주 직원')
+common_words: [예산, 장수, 음성, 인제, 구미, 상주, 영광, 진도, 부여, 공주, 보은, 동해, 남해, 영동, 진주, 양산, 성주, 고령, 화성,
+               광명, 오산, 강진, 의성, 영양, 무안, 신안, 장성, 정선, 고창, 고흥, 장흥, 거창, 원주, 경주, 완주, 전주, 기장, 달성,
+               강화, 양주, 곡성, 고성]
+
+# 지역 ↔ 식품 관계 (근거 등급)
+relations:
+  순창: [{food: 고추장·전통 장류, rel: specialty, status: reported, source: jjan_2018}]
+  문경: [{food: 감홍 사과, rel: variety_region, status: verified, source: rda_2023_09_13}]
+  장수: [{food: 홍로 사과, rel: variety_region, status: verified, source: rda_2023_09_13}]
+  김천: [{food: 황옥 사과, rel: variety_region, status: verified, source: rda_2023_09_13}]
+  예천: [{food: 피크닉 사과, rel: variety_region, status: verified, source: rda_2023_09_13}]
+  홍천: [{food: 컬러플 사과, rel: variety_region, status: verified, source: rda_2023_09_13}]
+  군위: [{food: 골든볼 사과, rel: variety_region, status: verified, source: rda_2023_09_13}]
+
+# 참고 목록 (reference — 공식 확인 전). 답에 쓸 때는 '소개 자료에 자주 나오는 품목 · 공식 확인 전'이라고 밝힌다.
+reference_specialties:
+  수원: [왕갈비]
+  용인: [백옥쌀, 오이]
+  성남: [사과]
+  광주(경기): [퇴촌 토마토, 한우]
+  과천: [화훼]
+  의왕: [부추, 벌꿀]
+  군포: [잣]
+  부천: [복숭아]
+  광명: [참외, 버섯]
+  안산: [대부도 포도]
+  시흥: [미나리, 연근]
+  화성: [송산 포도, 쌀, 대하]
+  평택: [쌀, 배]
+  안성: [포도, 배, 한우, 인삼]
+  이천: [쌀, 복숭아]
+  여주: [쌀, 고구마, 땅콩]
+  하남: [부추, 상추]
+  남양주: [먹골배]
+  구리: [먹골배]
+  양평: [한우, 산채나물, 표고버섯]
+  가평: [잣, 사과, 포도]
+  의정부: [배]
+  양주: [부추, 밤]
+  파주: [장단콩, 인삼]
+  김포: [쌀, 포도, 배]
+  포천: [이동갈비, 막걸리, 사과]
+  연천: [율무, 인삼, 쌀]
+  춘천: [닭갈비, 잣]
+  홍천: [찰옥수수, 인삼, 한우]
+  횡성: [한우, 더덕]
+  원주: [배, 복숭아]
+  영월: [더덕, 사과, 곤드레]
+  평창: [감자, 메밀, 송어, 한우]
+  정선: [곤드레, 황기, 더덕]
+  태백: [고랭지 배추, 산나물]
+  철원: [쌀, 파프리카]
+  화천: [잣, 토마토, 산천어]
+  양구: [시래기, 사과, 곰취]
+  인제: [황태, 송이버섯]
+  강릉: [초당두부, 곶감, 오징어]
+  동해: [오징어, 다시마]
+  삼척: [감자, 마늘, 미역]
+  속초: [오징어, 명태, 양미리]
+  고성(강원): [명태, 오징어]
+  양양: [송이버섯, 연어, 한우]
+  청주: [쌀, 사과, 딸기]
+  증평: [인삼]
+  진천: [쌀, 수박]
+  괴산: [고추, 찰옥수수, 절임배추]
+  음성: [복숭아, 고추, 인삼]
+  충주: [사과, 밤]
+  제천: [황기, 약초]
+  단양: [마늘, 사과]
+  보은: [대추, 곶감]
+  옥천: [포도, 복숭아]
+  영동: [포도, 곶감, 호두]
+  천안: [호두과자, 거봉포도, 배]
+  아산: [쌀, 배, 표고버섯]
+  공주: [알밤, 딸기]
+  금산: [인삼, 깻잎]
+  논산: [딸기, 젓갈]
+  부여: [수박, 밤, 양송이버섯]
+  서천: [김]
+  보령: [굴, 키조개]
+  홍성: [김, 새우젓, 한우]
+  예산: [사과, 꽈리고추]
+  청양: [고추, 구기자]
+  서산: [마늘, 어리굴젓, 생강]
+  태안: [마늘, 대하, 꽃게, 천일염]
+  당진: [쌀, 사과, 실치]
+  전주: [비빔밥, 콩나물]
+  완주: [생강, 대추, 곶감, 딸기]
+  군산: [박대, 꽃게장, 흰찰쌀보리]
+  익산: [쌀, 고구마, 마]
+  김제: [쌀, 감자, 파프리카]
+  정읍: [한우, 쌀, 복분자]
+  고창: [복분자, 수박, 장어]
+  부안: [곰소젓갈, 천일염, 오디]
+  남원: [추어탕, 포도, 파프리카]
+  임실: [치즈, 고추, 쌀]
+  순창: [복분자]
+  진안: [홍삼, 흑돼지, 곶감]
+  무주: [사과, 머루와인, 천마]
+  장수: [사과, 한우, 오미자]
+  목포: [세발낙지, 홍어]
+  무안: [양파, 마늘, 낙지]
+  신안: [천일염, 홍어, 섬초]
+  여수: [돌산갓김치, 굴]
+  순천: [단감, 매실, 꼬막]
+  광양: [매실, 고로쇠]
+  나주: [배, 홍어]
+  화순: [파프리카, 복숭아]
+  담양: [죽순, 딸기, 떡갈비]
+  곡성: [멜론, 토란]
+  구례: [산수유, 단감]
+  고흥: [유자, 석류, 마늘, 꼬막]
+  보성: [녹차, 꼬막]
+  장흥: [표고버섯, 한우, 매생이]
+  강진: [딸기]
+  해남: [배추, 고구마, 김, 전복]
+  영암: [무화과, 대봉감, 쌀]
+  함평: [한우, 양파]
+  영광: [굴비, 모시송편, 찰보리]
+  장성: [사과, 단감]
+  완도: [전복, 김, 미역, 다시마]
+  진도: [울금, 구기자, 대파]
+  포항: [과메기, 부추, 시금치]
+  경주: [황남빵, 쌀, 한우]
+  김천: [자두, 포도]
+  구미: [멜론, 한우]
+  상주: [곶감, 쌀, 오이]
+  안동: [간고등어, 사과, 한우, 마]
+  영주: [인삼, 사과, 한우]
+  문경: [사과, 오미자]
+  경산: [대추, 포도, 복숭아]
+  영천: [포도, 복숭아, 마늘]
+  청도: [반시, 미나리, 복숭아]
+  고령: [딸기, 수박, 멜론]
+  성주: [참외, 수박]
+  칠곡: [참외, 벌꿀]
+  의성: [마늘, 사과, 자두]
+  청송: [사과, 고추]
+  영양: [고추, 송이버섯, 사과]
+  예천: [한우, 사과, 참기름]
+  봉화: [송이버섯, 사과]
+  영덕: [대게, 복숭아]
+  울진: [대게, 송이버섯, 미역]
+  울릉: [오징어, 호박엿, 명이]
+  창원: [단감, 미더덕, 아귀]
+  김해: [단감]
+  양산: [매실, 딸기, 미나리]
+  진주: [고추, 딸기, 배]
+  사천: [멸치, 단감, 바지락]
+  통영: [굴, 멸치, 꿀빵]
+  거제: [유자, 대구]
+  고성(경남): [가리비, 참다래, 쌀]
+  밀양: [얼음골 사과, 깻잎, 대추]
+  의령: [망개떡, 수박, 한우]
+  함안: [수박, 곶감]
+  창녕: [양파, 마늘, 단감]
+  남해: [마늘, 시금치, 멸치, 유자]
+  하동: [녹차, 재첩, 대봉감]
+  산청: [곶감, 딸기, 흑돼지]
+  함양: [산양삼, 밤, 곶감]
+  거창: [사과, 포도, 딸기]
+  합천: [한우, 양파]
+  제주: [감귤, 당근, 땅콩, 양배추, 흑돼지]
+  서귀포: [한라봉, 천혜향, 레드향, 갈치, 마늘]
+  강화: [순무, 고구마, 인삼, 새우젓]
+  옹진: [까나리액젓, 굴]
+  달성: [토마토, 미나리]
+  군위: [사과, 대추, 자두]
+  울주: [한우, 배, 미역]
+  기장: [미역, 다시마, 멸치, 붕장어]
+  세종: [복숭아, 배]
+
+# ── 북한·옛 지명 (2026-12-10 3단계, GPT 검토) — 자료의 시점을 함께. 문헌·과거 특산물을 지금의 생산량·구매 가능성으로 바꾸지 않는다.
+#   area: 전통 권역(황해도·평안도·함경도) · now: 자료에 기록된 지금의 북한 행정구역(참고)
+north:
+  개성: {area: 황해도, now: 개성시, aliases: []}
+  황주: {area: 황해도, now: 황해북도 황주군}
+  해주: {area: 황해도, now: 황해남도 해주시}
+  재령: {area: 황해도, now: 황해남도 재령군}
+  사리원: {area: 황해도, now: 황해북도 사리원시}
+  평양: {area: 평안도, now: 평양시}
+  정주: {area: 평안도, now: 평안북도 정주시}
+  신의주: {area: 평안도, now: 평안북도 신의주시}
+  함흥: {area: 함경도, now: 함경남도 함흥시}
+  함주: {area: 함경도, now: 함경남도 함주군}
+  북청: {area: 함경도, now: 함경남도 북청군}
+  신포: {area: 함경도, now: 함경남도 신포시}
+  청진: {area: 함경도, now: 함경북도 청진시}
+  대홍단: {area: 양강도, now: 양강도 대홍단군, aliases: [량강도 대홍단]}
+north_areas: {황해도: [황해], 평안도: [평안], 함경도: [함경], 양강도: [량강도]}
+north_relations:
+  개성: [{food: 고려인삼(개성 인삼), rel: literature, status: verified, source: encykorea_kaesong}]
+  황주: [{food: 사과, rel: literature, status: reported, source: seoul_1992}]
+  북청: [{food: 사과, rel: literature, status: reported, source: seoul_1992}]
+  해주: [{food: 배, rel: literature, status: reference, source: gpt_unikorea}]
+  재령: [{food: 복숭아, rel: literature, status: reference, source: gpt_unikorea}]
+  평양: [{food: 약밤, rel: literature, status: reference, source: gpt_unikorea}]
+  정주: [{food: 왕밤, rel: literature, status: reference, source: gpt_unikorea}]
+  신포: [{food: 명란젓, rel: literature, status: reference, source: gpt_unikorea}]
+  대홍단: [{food: 감자, rel: production_record, status: reference, source: gpt_nkinfo}]
+  함주: [{food: 사과·배·복숭아, rel: production_record, status: reference, source: gpt_nkinfo}]
+
+# 뜻이 둘 이상인 말 — 문맥이 없으면 묻는다
+ambiguous_words:
+  송도: ["인천 송도(연수구)", "개성의 옛 지명 송도"]
+  북한산: ["산 이름 북한산(서울·경기)", "북한에서 난 것(북한산 원산지)"]
+
+# 지역 이름이 붙은 음식 이름 — 음식 스타일·유래이지 제조지·원재료 원산지가 아니다 ('평양냉면' ≠ 평양에서 만든 것)
+local_dishes: [평양냉면, 함흥냉면, 진주냉면, 전주비빔밥, 진주비빔밥, 춘천닭갈비, 안동찜닭, 안동간고등어, 의정부부대찌개, 부산어묵,
+               나주곰탕, 충무김밥, 수원왕갈비, 포천이동갈비, 언양불고기, 마산아귀찜, 남원추어탕, 담양떡갈비, 병천순대, 아바이순대,
+               개성만두, 개성약과, 천안호두과자, 경주빵, 통영꿀빵, 영양고추장, 순창고추장, 횡성한우, 제주흑돼지, 제주감귤,
+               청송사과, 성주참외, 보성녹차, 하동녹차, 의성마늘, 상주곶감, 영덕대게, 울진대게, 구룡포과메기, 법성포굴비, 벌교꼬막]
+# 위 목록 중 '지역 + 품목' 상표·지리적 표시처럼 쓰이는 것 — 이름만으로 그 지역산이라고 보지 않지만, 산지 조건으로는 읽는다
+local_brands: [횡성한우, 제주흑돼지, 제주감귤, 청송사과, 성주참외, 보성녹차, 하동녹차, 의성마늘, 상주곶감, 영덕대게, 울진대게,
+               구룡포과메기, 법성포굴비, 벌교꼬막, 순창고추장, 영양고추장, 안동간고등어]
+
+# 지리적 표시 등록 (농식품부 보도자료 '지리적표시 인증마크 확인하세요' 참고2 — 2021.11 기준 농산물 101건 중 식품, 이후 추가·취소 반영 전)
+gi_2021:
+  이천:
+  - {food: 쌀, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 이천쌀}
+  여주:
+  - {food: 쌀, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 여주쌀}
+  김포:
+  - {food: 쌀, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 김포쌀}
+  안성:
+  - {food: 배, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 안성배}
+  - {food: 쌀, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 안성쌀}
+  - {food: 한우, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 안성한우}
+  철원:
+  - {food: 쌀, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 철원쌀}
+  홍천:
+  - {food: 찰옥수수, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 홍천찰옥수수}
+  - {food: 한우, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 홍천한우}
+  횡성:
+  - {food: 한우고기, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 횡성한우고기}
+  평창:
+  - {food: 당귀(진부), rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 진부당귀}
+  영월:
+  - {food: 고추, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 영월고추}
+  - {food: 고춧가루, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 영월고춧가루}
+  삼척:
+  - {food: 마늘, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 삼척마늘}
+  원주:
+  - {food: 복숭아(치악산), rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 원주치악산복숭아}
+  강릉:
+  - {food: 한과, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 강릉한과}
+  양구:
+  - {food: 시래기, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 양구시래기}
+  괴산:
+  - {food: 고추, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 괴산고추}
+  - {food: 고춧가루, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 괴산고춧가루}
+  - {food: 찰옥수수, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 괴산찰옥수수}
+  충주:
+  - {food: 사과, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 충주사과}
+  단양:
+  - {food: 마늘, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 단양마늘}
+  영동:
+  - {food: 포도, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 영동포도}
+  청양:
+  - {food: 고추, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 청양고추}
+  예산:
+  - {food: 사과, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 예산사과}
+  금산:
+  - {food: 깻잎, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 금산깻잎}
+  서산:
+  - {food: 감자(팔봉산), rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 서산팔봉산감자}
+  천안:
+  - {food: 배, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 천안배}
+  태안:
+  - {food: 달래, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 태안달래}
+  서천:
+  - {food: 한산소곡주, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 서천한산소곡주}
+  순창:
+  - {food: 전통고추장, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 순창전통고추장}
+  군산:
+  - {food: 찰쌀보리쌀, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 군산찰쌀보리쌀}
+  - {food: 쌀, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 군산쌀}
+  무주:
+  - {food: 사과, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 무주사과}
+  부안:
+  - {food: 오디, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 부안오디}
+  보성:
+  - {food: 녹차, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 보성녹차}
+  - {food: 웅치올벼쌀, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 보성웅치올벼쌀}
+  해남:
+  - {food: 겨울배추, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 해남겨울배추}
+  - {food: 고구마, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 해남고구마}
+  고흥:
+  - {food: 유자, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 고흥유자}
+  - {food: 한우, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 고흥한우}
+  - {food: 마늘, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 고흥마늘}
+  - {food: 석류, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 고흥석류}
+  무안:
+  - {food: 양파, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 무안양파}
+  광양:
+  - {food: 매실, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 광양매실}
+  영암:
+  - {food: 무화과, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 영암무화과}
+  함평:
+  - {food: 한우, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 함평한우}
+  여수:
+  - {food: 돌산갓, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 여수돌산갓}
+  - {food: 돌산갓김치, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 여수돌산갓김치}
+  - {food: 쑥(거문도), rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 거문도쑥}
+  담양:
+  - {food: 딸기, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 담양딸기}
+  영광:
+  - {food: 한우, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 영광한우}
+  - {food: 고추, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 영광고추}
+  - {food: 고춧가루, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 영광고춧가루}
+  - {food: 찰쌀보리쌀, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 영광찰쌀보리쌀}
+  - {food: 모싯잎송편, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 영광모싯잎송편}
+  나주:
+  - {food: 배, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 나주배}
+  영양:
+  - {food: 고춧가루, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 영양고춧가루}
+  의성:
+  - {food: 마늘, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 의성마늘}
+  성주:
+  - {food: 참외, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 성주참외}
+  영천:
+  - {food: 포도, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 영천포도}
+  김천:
+  - {food: 자두, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 김천자두}
+  - {food: 포도, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 김천포도}
+  청도:
+  - {food: 미나리(한재), rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 청도한재미나리}
+  고령:
+  - {food: 수박, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 고령수박}
+  - {food: 감자, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 고령감자}
+  포항:
+  - {food: 시금치, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 포항시금치}
+  하동:
+  - {food: 녹차, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 하동녹차}
+  밀양:
+  - {food: 사과(얼음골), rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 밀양얼음골사과}
+  남해:
+  - {food: 마늘, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 남해마늘}
+  창녕:
+  - {food: 양파, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 창녕양파}
+  - {food: 마늘, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 창녕마늘}
+  함안:
+  - {food: 수박, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 함안수박}
+  사천:
+  - {food: 풋마늘, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 사천풋마늘}
+  의령:
+  - {food: 망개떡, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 의령망개떡}
+  김해:
+  - {food: 단감(진영), rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 진영단감}
+  기장:
+  - {food: 쪽파, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 기장쪽파}
+  제주:
+  - {food: 돼지고기, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 제주돼지고기}
+  - {food: 녹차, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 제주녹차}
+  - {food: 한라봉, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 제주한라봉}
+  강화:
+  - {food: 약쑥, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 강화약쑥}
+  정선:
+  - {food: 황기, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 정선황기}
+  - {food: 찰옥수수, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 정선찰옥수수}
+  인제:
+  - {food: 콩, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 인제콩}
+  고창:
+  - {food: 복분자주, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 고창복분자주}
+  - {food: 복분자, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 고창복분자}
+  진도:
+  - {food: 홍주, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 진도홍주}
+  - {food: 대파, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 진도대파}
+  - {food: 검정쌀, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 진도검정쌀}
+  - {food: 울금, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 진도울금}
+  곡성:
+  - {food: 토란, rel: geographical_indication, status: verified, source: mafra_gi_2021, gi_name: 곡성토란}
+
+# GPT 검토(2026-12-10)가 예로 든 남한 산지 중 위 자료에 없는 것 — 공식 자료로 다시 확인하기 전까지 '참고'
+gpt_anchor:
+  봉화: [{food: 송이, rel: specialty, status: reference, source: gpt_review_2026_12_10}]
+  양양: [{food: 송이, rel: specialty, status: reference, source: gpt_review_2026_12_10}]
+  청송: [{food: 사과, rel: specialty, status: reference, source: gpt_review_2026_12_10}]
+  상주: [{food: 곶감, rel: specialty, status: reference, source: gpt_review_2026_12_10}]
+  평창: [{food: 감자, rel: specialty, status: reference, source: gpt_review_2026_12_10}]
+  보은: [{food: 대추, rel: specialty, status: reference, source: gpt_review_2026_12_10}]

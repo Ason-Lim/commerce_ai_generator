@@ -1694,6 +1694,14 @@ def ai_cost(days: int = Query(30, ge=1, le=365)):
     return usage.report(days)
 
 
+@router.get("/admin/api/public-usage", dependencies=[api])
+def public_usage_report(days: int = Query(30, ge=1, le=365)):
+    """2026-12-10: 공공데이터 조회 수 (축산물 이력) — 하루 한도·경고선."""
+    from app.services import public_usage
+
+    return public_usage.report(days)
+
+
 @router.get("/admin/api/ai/knowledge", dependencies=[api])
 def ai_knowledge():
     from app.services.ai import cache as ai_cache
@@ -4552,6 +4560,20 @@ async def recipe_drafts_parse(request: Request):
     body = await request.json()
     d = RD.clean(RD.parse_form(str((body or {}).get("text") or "")[:20000]))
     return {"draft": dict(d, ingredients_text=RD.ingredients_text(d["ingredients"])), "checks": RD.check(d)}
+
+
+@router.post("/admin/api/recipe-drafts/youtube", dependencies=[api])
+async def recipe_drafts_youtube(request: Request):
+    """2026-12-13 유튜브 주소 → 자막·설명란을 AI 가 양식 칸으로 정리해 돌려준다 (저장하지 않음 — 운영자가 확인 후 저장)."""
+    from starlette.concurrency import run_in_threadpool
+
+    from app.admin.ops import recipe_youtube as RY
+
+    body = await request.json()
+    try:
+        return await run_in_threadpool(RY.draft_from, str((body or {}).get("url") or "")[:500])
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @router.post("/admin/api/recipe-drafts", dependencies=[api])

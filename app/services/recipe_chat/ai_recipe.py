@@ -47,6 +47,7 @@ PROMPT = """너는 가정 요리 레시피를 제안하는 요리 편집자다. 
 {"title": "요리 이름", "summary": "한 문장 소개", "servings": "2인분 또는 10개 분량",
  "ingredients": [{"name": "재료 이름", "amount": "200g"}], "tools": ["냄비"], "steps": ["…해 주세요."], "tips": ["…"]}
 - 일반적인 조리 지식으로 만든 제안이다. 특정 블로그·유튜버·셰프·업체의 레시피라고 쓰지 않고, 사람·채널·상호 이름을 쓰지 않는다.
+- 같은 재료를 쓰임별로 나누지 않는다(예: '대파(국물용)'·'대파(고명용)' 대신 '대파' 한 줄에 전체 분량). 어디에 얼마를 쓰는지는 단계에 쓴다.
 - 재료는 3~14개. 분량은 숫자+단위(g, kg, mL, L, 개, 큰술, 작은술, 컵, 장, 쪽) 또는 '약간'.
 - 단계는 3~8개, 한 단계 120자 이내, 존댓말. 팁은 2개 이내.
 - 안전하지 않은 조리법(덜 익힌 고기 권장 등)은 쓰지 않는다.
@@ -259,6 +260,7 @@ def validate(draft, dish: str, *, model: str | None = None, generated_at: str | 
                       "ingredients": len(ingredients), "steps": len(steps), "what": what,
                       "basis": basis, "version": AI_RECIPE_VERSION},
     }
+    record = merge_uses(record)
     basis = basis or {}
     found = consistency(record, core=basis.get("core"), method=basis.get("method"))
     from app.services.recipe_chat import cook_knowledge
@@ -267,6 +269,63 @@ def validate(draft, dish: str, *, model: str | None = None, generated_at: str | 
     if found:
         return None, found
     return record, []
+
+
+# 2026-12-15 사용자 화면('대파(국물용)'·'대파(마무리용)'): 대파는 국물용·마무리용이 따로 있지 않다 — 그냥 대파.
+#   같은 재료를 쓰임(○○용)으로만 나눈 줄은 재료표·보유 기록·장보기에서 한 줄로 합친다 (필요량은 같은 단위면 더함).
+#   만드는 순서의 '대파(국물용)'은 '국물용 대파'로 — 어디에 얼마를 쓰는지는 순서에 남는다.
+_USE_PAREN = re.compile(r"^(.+?)\s*\(\s*([가-힣 ]{1,8}용)\s*\)$")
+_AMT = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(g|kg|mL|ml|L|큰술|작은술|개|컵|장|쪽|줌)\s*$")
+
+
+def _sum_amounts(amounts: list[str]) -> str:
+    parsed = [_AMT.match(a or "") for a in amounts]
+    if all(parsed) and len({m.group(2) for m in parsed}) == 1:
+        total = sum(float(m.group(1)) for m in parsed)
+        return f"{total:g}{parsed[0].group(2)}"
+    if all((a or "").strip() == "약간" for a in amounts):
+        return "약간"
+    return " + ".join(a for a in amounts if a)
+
+
+def merge_uses(record: dict) -> dict:
+    """같은 재료를 쓰임으로만 나눈 줄(두 줄 이상)을 하나로. 바꿀 게 없으면 받은 그대로."""
+    groups: dict[str, list[tuple[str, str]]] = {}
+    for ing in record.get("ingredients") or []:
+        if m := _USE_PAREN.match(ing.get("name") or ""):
+            groups.setdefault(m.group(1).strip(), []).append((ing["name"], m.group(2).strip()))
+    merge = {base: rows for base, rows in groups.items() if len(rows) >= 2}
+    if not merge:
+        return record
+    names = {name: (base, use) for base, rows in merge.items() for name, use in rows}
+    out, done = [], set()
+    for ing in record["ingredients"]:
+        hit = names.get(ing.get("name") or "")
+        if not hit:
+            if (ing.get("name") or "") in merge:          # 이미 쓰임 없는 같은 재료가 있으면 그 줄에 합친다
+                continue
+            out.append(ing)
+            continue
+        base = hit[0]
+        if base in done:
+            continue
+        done.add(base)
+        same = [i for i in record["ingredients"] if names.get(i.get("name") or "", ("",))[0] == base
+                or (i.get("name") or "") == base]
+        out.append({"name": base, "amount": _sum_amounts([i.get("amount") or "" for i in same])})
+
+    def fix(text: str) -> str:
+        for name, (base, use) in sorted(names.items(), key=lambda kv: -len(kv[0])):
+            text = text.replace(name, f"{use} {base}")
+        return text
+
+    merged = dict(record, ingredients=out)
+    merged["steps"] = [dict(st, text=fix(st.get("text") or "")) if isinstance(st, dict) else fix(str(st))
+                       for st in record.get("steps") or []]
+    merged["tips"] = [fix(t) for t in record.get("tips") or []]
+    if record.get("tip"):
+        merged["tip"] = fix(record["tip"])
+    return merged
 
 
 class AiRecipes:
@@ -335,6 +394,7 @@ class AiRecipes:
             if stale:
                 log.warning("stored ai recipe %s breaks a cooking rule, made again: %s", rid, "; ".join(stale)[:200])
                 return None
+            record = merge_uses(record)       # 2026-12-15: 저장본의 '대파(국물용)'·'대파(고명용)'도 한 줄로
             with self._lock:
                 self._memory[rid] = record
         return record

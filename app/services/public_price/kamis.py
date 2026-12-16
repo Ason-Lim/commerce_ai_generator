@@ -260,6 +260,10 @@ def _amount_of(card: dict, measure: str) -> float | None:
     return None
 
 
+# 껍데기째 파는 굴 — KAMIS 굴 시세(깐 굴 무게)와 같은 기준이 아니다 ('하프쉘'·'석화'·'각굴'·'5kg(12-15미)'처럼 개수로 파는 굴)
+_SHELL_ON = re.compile(r"하프\s*쉘|half\s*shell|껍데기|껍질\s*째|껍질째|각굴|석화|통굴|피굴|\d+\s*[-~]\s*\d+\s*미|\d+\s*미\b", re.I)
+
+
 def reference(card: dict, rows: list[dict] | None = None) -> dict | None:
     """카드 하나에 견줄 시세 (없으면 None)."""
     title = card.get("title") or ""
@@ -271,6 +275,8 @@ def reference(card: dict, rows: list[dict] | None = None) -> dict | None:
     item = _item_of(title)
     if not item:
         return None
+    if item == "굴" and _SHELL_ON.search(title):
+        return None            # 2026-12-10 사용자 PDF(삼배체굴 하프쉘): 껍데기째 무게를 깐 굴 시세와 견주지 않는다
     rows = entries() if rows is None else rows
     same = [r for r in rows if r["item"] == item]
     if item == "소":
@@ -301,9 +307,17 @@ def reference(card: dict, rows: list[dict] | None = None) -> dict | None:
         kinds = sorted({r["kind"] for r in cands})
         if len(kinds) > 1 and len({_base(k) for k in kinds}) == 1:
             kinds = [_base(kinds[0]) + "(등급·산지 평균)"]
+        # 2026-12-09 사용자 PDF('감홍 사과'): '홍로감홍부사'처럼 품종이 여럿 적힌 상품을 상품명의 '부사'만 보고 후지 시세와
+        #   '102% 높아요'로 견줬다 — 품종이 여럿 적혔으면 같은 품종이라 볼 수 없어 할인율을 쓰지 않는다
+        try:
+            from app.services.chat import variety_names
+
+            mixed = bool(variety_names.mixed(title, item))
+        except Exception:  # noqa: BLE001
+            mixed = False
         return {"cls": cls, "item": item, "kinds": kinds, "measure": r0["measure"], "step": step,
                 "ref": round(ref), "own": round(own), "pct": round((ratio - 1) * 100), "day": r0["day"],
-                "graded": best > 0}
+                "graded": best > 0 and not mixed}
     return None
 
 

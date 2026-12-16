@@ -116,6 +116,12 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
 
     if (said := brands_mod.find(search_text)) and not brands_mod.in_title(said, query):
         query = f"{said['name']} {query}"
+    # 2026-12-15 사용자 PDF('파스키에 팬케이크 추천해 줘'): 긴 문장의 첫 낱말이 브랜드라 조사로 잘린 '파스키'만 남았다 —
+    # 브랜드를 뺀 나머지 문장에서 품목을 찾아 '브랜드 + 품목'으로
+    if said and (core := brands_mod.without(said, search_text)):
+        cq, cterms = shopping_terms(core, keyword_extractor)
+        if cq and not brands_mod.in_title(said, cq) and cq not in query:
+            query, terms = f"{said['name']} {cq}", cterms
     from app.services.commerce import sauce as sauce_mod
 
     if (sq := sauce_mod.asked(search_text)) and not sauce_mod.rule_for(query):
@@ -274,6 +280,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         cards, n_other, n_not = sauce_mod.split(cards, sauce_rule[1]["must"])
         sauce_counts = [n_other, n_not]
     cards = processed_seafood_filter(query, cards)
+    cards = finished_vs_mix(query, text, cards)
     cards, grade_info = grade_filter(query, cards)
     grade_unknown = list((grade_info or {}).get("unknown_cards") or [])
     # 2026-11-21: 쿠팡 분류가 분명히 식품 밖(신발·가전·문구…)이면 뺀다 — '엑스트라 버전'에 신발·커팅기가 추천됐다
@@ -653,6 +660,25 @@ def processed_seafood_filter(query: str, cards: list[dict]) -> list[dict]:
         return cards
     kept = [c for c in cards if fish_price.is_processed(c.get("title") or "")]
     return kept if kept else cards           # 모두 빠지면 원래대로 (0건보다 낫고, 관련성 거르기는 이미 지남)
+
+
+# 2026-12-15 GPT 검토(파스키에 PDF): '팬케이크'를 찾았는데 팬케이크 **믹스 가루**와 완제품을 같은 기준으로 견줬다 —
+#   완제품 이름(팬케이크·와플…)을 찾고 믹스·가루·직접 만들기를 말하지 않았으면, 완제품이 하나라도 있을 때 믹스는 뺀다.
+_FINISHED = re.compile(r"(?:팬케이크|핫케이크|와플|크레페|머핀|브라우니|스콘|마들렌|카스텔라|카스테라)$")
+_MIX_TITLE = re.compile(r"믹스|가루|파우더|프리믹스|반죽용")
+_WANTS_MIX = re.compile(r"믹스|가루|파우더|반죽|만들|굽는\s*재료|직접")
+
+
+def finished_vs_mix(query: str, text: str, cards: list[dict]) -> list[dict]:
+    if not _FINISHED.search(re.sub(r"\s+", "", query or "")) or _WANTS_MIX.search(text or ""):
+        return cards
+    kept = [c for c in cards if not _MIX_TITLE.search(c.get("title") or "")]
+    if kept and len(kept) < len(cards):
+        from app.services.chat import turn_metrics
+
+        turn_metrics.note("mix_dropped", len(cards) - len(kept))
+        return kept
+    return cards
 
 
 SEAFOOD_EXTRA = [(w,) for w in ("명태", "황태", "먹태", "노가리", "쥐치", "연어", "참치", "새우", "한치", "꼴뚜기", "멸치", "가자미")]

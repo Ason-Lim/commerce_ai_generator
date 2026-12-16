@@ -2,9 +2,10 @@ import { Calculator, ExternalLink, Heart, Landmark, Lightbulb, MessageCircle, St
 import type { Candidate, PageItem, ProductListBlock, SponsoredListBlock, WhyBasis, WhyLine } from "../types/blocks";
 import { cardToCandidate } from "../api/adapt";
 import { goHref, logDirectClick } from "../api/client";
-import { cx } from "../lib/format";
+import { cx, won } from "../lib/format";
 import { useSaved } from "../state/saved";
 import { prefHits, usePrefs } from "../state/shelf";
+import { setPlanPick, usePlanPick } from "../state/planSelection";
 import { useChatActions } from "./ChatActions";
 import { MallCheckNote, SourceMeta, Thumb, TotalPrice, UnverifiedTags, VarietyMixTag, WeightNoteTag } from "./ui";
 
@@ -51,8 +52,10 @@ function Emph({ text }: { text: string }) {
 }
 
 /** 왜 추천했나요 — 첫 사유를 크게, 사유마다 근거 종류 아이콘·라벨 */
-export function WhyList({ c }: { c: Candidate }) {
-  const why = (c.why ?? []).filter((w) => w && typeof w === "object" && typeof w.text === "string");
+export function WhyList({ c, upTo, from }: { c: Candidate; upTo?: number; from?: number }) {
+  // 2026-12-12 화면 개편 ②: 카드에는 이유 2개까지(upTo), 나머지는 '근거 더 보기' 안에서(from)
+  const all = (c.why ?? []).filter((w) => w && typeof w === "object" && typeof w.text === "string");
+  const why = from != null ? all.slice(from) : upTo != null ? all.slice(0, upTo) : all;
   if (!why.length) return null;
   const [lead, ...rest] = why;
   const look = (b: WhyBasis) => BASIS_LOOK[b] ?? BASIS_LOOK.mall;
@@ -75,6 +78,7 @@ export function WhyList({ c }: { c: Candidate }) {
       </li>
     );
   };
+  if (from != null) return <ul className="space-y-2">{why.map((w) => <Row key={w.text} w={w} />)}</ul>;
   return (
     <section aria-label="왜 추천했나요" className="rounded-xl border border-accent/15 bg-accentSoft/40 px-3.5 py-3">
       <p className="mb-2 flex items-center gap-1.5 text-[12.5px] font-bold text-accent">
@@ -223,15 +227,14 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
           </p>
         )}
         <TotalPrice c={c} size="lg" />
+        {/* 2026-12-12 화면 개편 ② (GPT 검토): 용량·단위 가격을 가격 바로 아래에 — 용량을 모르면 모른다고 (최저로 앞세우지 않음) */}
+        {!sponsored && <SizeLine c={c} />}
         {!sponsored && (c.why?.length
-          ? <WhyList c={c} />
+          ? <WhyList c={c} upTo={2} />
           : c.reasons[0] && <p className="text-sm leading-relaxed text-ink2">{c.reasons[0]}</p>)}
-        {!sponsored && <SellerClaims c={c} />}
         {c.seenAt && <p className="text-[11px] text-ink3">{c.seenAt} 확인 가격 · 지금은 다를 수 있어요</p>}
         {unverified.length > 0 && <UnverifiedTags items={unverified} compact />}
-        {!sponsored && <PageItems items={c.pageItems} affiliate={c.affiliate} />}
-        <MallCheckNote c={c} />
-        <SourceMeta c={c} />
+        {!sponsored && c.planPick && <PlanPickRow c={c} />}
         {href && (
           <a href={href} target="_blank" rel={c.affiliate || sponsored ? "sponsored noopener" : "noopener"}
             onClick={() => logDirectClick({ direct: c.direct, url: c.url, rank: c.rank }, sessionId)}
@@ -239,8 +242,76 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
             판매처에서 보기 <ExternalLink size={14} aria-hidden />
           </a>
         )}
+        {/* 나머지 근거·판매자 표기·판매 항목·출처는 접어 둔다 (카드가 길어 한 답이 화면 3쪽이 되던 문제) */}
+        {(() => {
+          const more = !sponsored && (c.why?.length ?? 0) > 2;
+          const claims = !sponsored && !!c.sellerClaims?.length;
+          const items = !sponsored && (c.pageItems?.length ?? 0) > 1;
+          return (
+            <details className="group rounded-lg text-sm">
+              <summary className="cursor-pointer select-none py-0.5 text-xs font-semibold text-ink2 hover:text-ink">
+                근거 더 보기{more ? ` (${(c.why?.length ?? 0) - 2}개 더)` : ""}
+              </summary>
+              <div className="mt-2 space-y-2">
+                {more && <WhyList c={c} from={2} />}
+                {claims && <SellerClaims c={c} />}
+                {items && <PageItems items={c.pageItems} affiliate={c.affiliate} />}
+                <MallCheckNote c={c} />
+                <SourceMeta c={c} />
+              </div>
+            </details>
+          );
+        })()}
       </div>
     </article>
+  );
+}
+
+/** 용량 · 단위 가격 한 줄 — 상품명 표기 기준. 용량을 모르면 '용량 미확인' (단위 가격 계산 안 함) */
+function SizeLine({ c }: { c: Candidate }) {
+  const per = c.per100g != null ? `100g당 ${won(c.per100g)}` : c.per100ml != null ? `100ml당 ${won(c.per100ml)}` : null;
+  if (!c.weightLabel && !per) {
+    return <p className="text-[13px] text-ink2"><span className="tag bg-chip text-ink2">용량 미확인</span>
+      <span className="ml-1.5 text-ink3">상품명 표기로 총량을 확정하지 못해 단위 가격은 계산하지 않았어요</span></p>;
+  }
+  return (
+    <p className="text-[13px] text-ink2">
+      {c.weightLabel && <b className="font-semibold text-ink">{c.weightLabel}</b>}
+      {c.weightLabel && per && " · "}
+      {per}
+      <span className="ml-1.5 text-[11px] text-ink3">상품명 표기 기준</span>
+    </p>
+  );
+}
+
+const CHECK_TONE: Record<string, string> = {
+  "조건 충족": "bg-emerald-50 text-emerald-800", "확인 필요": "bg-amber-50 text-amber-800", "조건과 다름": "bg-rose-50 text-rose-700",
+};
+
+/** 2026-12-09 요리 준비 목록 재료 카드 — [이 상품으로] → [선택됨 ✓] (준비 목록 표시일 뿐, 바구니·주문 아님) */
+function PlanPickRow({ c }: { c: Candidate }) {
+  const { send, busy } = useChatActions();
+  const p = c.planPick!;
+  const cardKey = c.key.replace(/^k:/, "");
+  const known = usePlanPick(p.ingredient);
+  const selected = known === undefined ? !!p.selected : known === cardKey;
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-chip/60 px-2.5 py-2">
+      {p.check && <span title={p.reason ? `상품명 기준 · ${p.reason}` : "상품명 기준 판정"}
+        className={cx("rounded-md px-1.5 py-px text-[11.5px]", CHECK_TONE[p.check] ?? "bg-chip text-ink2")}>{p.check}</span>}
+      {selected ? (
+        <>
+          <span className="inline-flex items-center rounded-full bg-emerald-700 px-3 py-1 text-[12.5px] font-semibold text-white"
+            aria-label={`${p.ingredient} 준비 목록에 선택됨`}>선택됨 ✓</span>
+          <button type="button" disabled={busy} className="text-[12px] text-ink3 underline underline-offset-2 disabled:opacity-50"
+            onClick={() => { setPlanPick(p.ingredient, null); send({ message: p.cancel }, p.cancel); }}>선택 취소</button>
+        </>
+      ) : (
+        <button type="button" disabled={busy} className="chip-btn px-3 py-1 text-[12.5px] disabled:opacity-50"
+          onClick={() => { setPlanPick(p.ingredient, cardKey); send({ message: p.send }, p.send); }}>이 상품으로 선택</button>
+      )}
+      <span className="text-[11px] text-ink3">{p.ingredient} 준비 목록 표시 · 바구니는 준비 카드에서 담아요</span>
+    </div>
   );
 }
 
@@ -257,8 +328,25 @@ export function ProductList({ block }: { block: ProductListBlock }) {
       <a href="/#/me" className="underline underline-offset-2">설정에서 다시 보이게 하기</a></p>
   ) : null;
   const reference = items.every((c) => c.rankable === false);
-  const { title, note, collapsed, range } = block.data;
+  const { title, note, collapsed, range, plan_lead: lead, plan_note: planNote } = block.data;
   const cards = items.map((it) => <ProductCard key={`${it.key ?? it.rank}-${it.title}`} c={cardToCandidate(it)} prefHit={hits.get(it)} />);
+  // 2026-12-09 준비 목록 재료: 추천 가능한 1개만 먼저, 나머지는 [다른 후보 N개 보기]
+  const leadAt = lead ? items.findIndex((it) => it.key === lead) : -1;
+  if (leadAt >= 0 && !collapsed && items.length > 1) {
+    const rest = cards.filter((_, i) => i !== leadAt);
+    return (
+      <section className="my-3 flex flex-col gap-3">
+        {title && <h3 className="text-[15px] font-bold">{title}{range && <span className="ml-1 font-normal text-ink3">{range}</span>}</h3>}
+        {note && <p className="-mt-2 text-xs text-ink3">{note}</p>}
+        {cards[leadAt]}
+        {planNote && <p className="-mt-1 text-[11.5px] text-ink3">{planNote}</p>}
+        <details className="rounded-2xl border border-line bg-surface/60 px-4 py-2">
+          <summary className="cursor-pointer select-none py-1.5 text-sm font-semibold text-ink2">다른 후보 {rest.length}개 보기</summary>
+          <div className="mb-2 mt-2 flex flex-col gap-3">{rest}</div>
+        </details>
+      </section>
+    );
+  }
   if (collapsed) {
     return (
       <details className="my-3 rounded-2xl border border-line bg-surface/60 px-4 py-2">

@@ -87,7 +87,8 @@ def is_budget_answer(text: str) -> bool:
     if not b:
         return False
     if b.get("none"):
-        return len(text.strip()) <= 20
+        # 2026-12-09: '등급 상관없어'·'품종은 아무거나'는 예산이 아니라 다른 조건을 푸는 말
+        return len(text.strip()) <= 20 and not re.search(r"등급|품종|브랜드|원산지|산지|종류|맛|크기|용량|엑스트라", text)
     s, e = b["span"]
     rest = _FILLER.sub("", text[:s] + text[e:])
     return len(rest) <= 1

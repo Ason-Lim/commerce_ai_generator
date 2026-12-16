@@ -27,7 +27,8 @@ def test_report_sums_cost_and_estimates_savings(monkeypatch):
     usage.record("food_knowledge", "deepseek:deepseek-v4-flash", cached=True)
     usage.record("cross_check:food_knowledge", "anthropic:claude-sonnet-5-5", 100_000, 10_000)  # $0.30
     usage.record("admin_llm", "openai:gpt-4.1-mini", 500, 50)                                  # 요금 미등록
-    r = usage.report(30)
+    # 2026-12-11: 고정 날짜(11-11) 기록이 '최근 30일' 밖으로 나가 12-11부터 실패했다 — 기간을 기록 날짜까지 넓힌다
+    r = usage.report((datetime.now(timezone.utc) - PEAK).days + 2)
     t = {x["task"]: x for x in r["tasks"]}
     assert abs(t["food_knowledge"]["usd"] - 2.25) < 1e-9 and t["food_knowledge"]["reused"] == 1
     assert abs(t["food_knowledge"]["saved_usd"] - 1.125) < 1e-9          # 평균 1.125 × 재사용 1
@@ -38,10 +39,11 @@ def test_report_sums_cost_and_estimates_savings(monkeypatch):
 
 def test_requested_and_served_model_are_both_shown():
     usage.record("shop_keyword", "deepseek:deepseek-v4-flash", 10, 10, served="DeepSeek-V4.1-Flash-1017", at=OFF)
-    models = [m["model"] for m in usage.report(30)["models"]]
+    days = (datetime.now(timezone.utc) - OFF).days + 2       # 고정 날짜 기록이 기간 밖으로 나가지 않게
+    models = [m["model"] for m in usage.report(days)["models"]]
     assert models == ["deepseek:deepseek-v4-flash"]          # 같은 요금 모델(별칭)이면 이름 하나로
     usage.record("shop_keyword", "deepseek:deepseek-v4-flash", 10, 10, served="deepseek-v4-pro", at=OFF)
-    assert "deepseek:deepseek-v4-flash → deepseek-v4-pro" in [m["model"] for m in usage.report(30)["models"]]
+    assert "deepseek:deepseek-v4-flash → deepseek-v4-pro" in [m["model"] for m in usage.report(days)["models"]]
 
 
 def test_prices_can_be_overridden(monkeypatch):

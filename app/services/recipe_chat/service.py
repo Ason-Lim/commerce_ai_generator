@@ -20,6 +20,7 @@ Rules kept from recipe_session:
 """
 from __future__ import annotations
 
+import contextvars
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -60,7 +61,7 @@ class RecipeTurn:
 
 log = logging.getLogger(__name__)
 
-COMPARE_RE = re.compile(r"^\s*(.{1,30}?)\s*레시피\s*후보\s*비교")
+COMPARE_RE = re.compile(r"^\s*(.{1,30}?)\s*레시피\s*(?:후보|제목·출처|제목\s*출처)\s*비교")
 AI_RECIPE_RE = re.compile(r"^\s*(.{1,30}?)\s*AI\s*제안\s*레시피")
 # 2026-11-12: 공공 레시피는 참고 — 추천 레시피 아래 '「제목」 공공 레시피 보기' 칩으로만 연다
 PUBLIC_VIEW_RE = re.compile(r"^\s*(.{1,40}?)\s*공공\s*레시피\s*(?:보기|보여\s*줘|열어\s*줘)\s*$")
@@ -76,6 +77,22 @@ _SHOPPING_WORDS = re.compile(r"가성비|최저가|싼\s|저렴|가격|할인|�
 # 2026-11-12: 레시피와 상품을 함께 물으면('김치찌개 레시피와 상품을 추천해 주세요') 레시피 아래에 주재료 상품도 보인다
 WANTS_PRODUCTS_RE = re.compile(r"상품|재료\s*(?:도|를|랑)?\s*(?:사|구매|주문|추천|같이|함께)|장보기|사야|구매|주문|살\s*(?:수|게|거)"
                                r"|(?:소스|양념장|양념)\s*(?:를|을|도|랑|는)?\s*(?:추천|사|구매)")
+NO_SEARCH_RE = re.compile(r"(?:상품|검색|장보기).{0,8}(?:찾지|보여\s*주지|보여주지|검색하지|하지)\s*(?:마|말아|않)|"
+                          r"아직\s*(?:상품\s*(?:은|는)?\s*)?(?:찾지|사지|검색하지|보여\s*주지)\s*(?:마|말아|않)")
+def shop_intent_of(text: str | None) -> bool | None:
+    """이 말이 구매 탐색을 켜는가(True)·끄는가(False)·말이 없나(None)."""
+    from app.services.recipe_chat import shop_first as _shop_first
+
+    if not text:
+        return None
+    if NO_SEARCH_RE.search(text):
+        return False
+    if WANTS_PRODUCTS_RE.search(text) or SHORT_SHOP_RE.search(text) or _shop_first.is_shopping_question(text):
+        return True
+    return None
+
+
+SHORT_SHOP_RE = re.compile(r"살\s*재료|없는\s*재료.{0,6}(?:찾|보여|사)|부족한\s*재료.{0,6}(?:찾|보여|사)")
 # 2026-12-09 ('LA갈비 요리법과 소스를 추천해 주세요'): 소스·양념을 상품으로 찾는 말 — 상품 검색어는 그 말 (표에 있으면 시판 양념으로)
 _SAUCE_ASK = re.compile(r"(?:시판\s*)?(소스|양념장|양념)\s*(?:를|을|도|랑|는)?\s*(?:추천|사|구매|알려)")
 # 분량을 묻는 말 — 레시피 카드 위에 짧은 답(비율·분량 표)을 먼저 둔다 (2026-11-13 유자청: GPT 답 + 우리 레시피)
@@ -149,6 +166,34 @@ def md_label(title: str) -> str:
     return (title or "").replace("[", "(").replace("]", ")")
 
 
+_EXCL_GROUP = {"해산물": ["해산물", "새우", "오징어", "문어", "조개", "홍합", "관자", "가리비", "연어", "게살", "크래미", "꼬막", "참치"],
+               "고기": ["고기", "소고기", "돼지", "닭", "베이컨", "햄", "차돌"], "치즈": ["치즈", "리코타", "모차렐라", "부라타", "페타"],
+               "견과": ["견과", "호두", "아몬드", "땅콩", "피칸", "캐슈"]}
+_SRC = [("insta", r"인스타(?:그램)?"), ("video", r"유튜브|영상"), ("cafe", r"카페"), ("blog", r"블로그")]
+
+
+def _has_batchim(w: str) -> bool:
+    c = (w or " ")[-1]
+    return "가" <= c <= "힣" and (ord(c) - 0xAC00) % 28 != 0
+
+
+def external_refine(text: str | None) -> dict | None:
+    """보여 준 외부 레시피 목록을 다듬는 말 — {'source'} · {'exclude', 'label'}. 질문('치즈 빼도 괜찮아?')은 아님."""
+    t = (text or "").strip()
+    if not t or re.search(r"괜찮아|돼\??$|될까|되나|어때\??$", t):
+        return None
+    m = re.search(r"(?:(?:네이버|블로그|카페|유튜브)\s*말고\s*)?(인스타(?:그램)?|유튜브|영상|카페|블로그)\s*(?:것|거|글|영상)?\s*(?:만|으로|로)"
+                  r"(?:\s*(?:보여\s*줘|봐|찾아\s*줘|만\s*보여\s*줘))?\s*[.!~]*$", t)
+    if m:
+        return {"source": next(k for k, rx in _SRC if re.fullmatch(rx, m[1]))}
+    m = re.search(r"(?P<x>[가-힣]{1,6}?)\s*(?:은|는|이|가)?\s*(?:없는|빠진|안\s*들어간|안\s*들어가는|뺀)\s*(?:걸로|거로|것|거|레시피|글)"
+                  r"|(?P<y>[가-힣]{1,6}?)\s*(?:은|는)?\s*빼고\s*(?:찾아|보여)", t)
+    if m:
+        x = m["x"] or m["y"]
+        return {"exclude": _EXCL_GROUP.get(x, [x]), "label": x}
+    return None
+
+
 def ai_words(md: str) -> str:
     """An AI-suggested recipe has no source: '원문 2인분' → 'AI 제안 2인분', '(원문 200g)' → '(AI 제안 200g)'."""
     md = md.replace("(원문 아님)", "(레시피 밖 일반 제안)").replace("원문 그대로", "제안 그대로")
@@ -167,6 +212,10 @@ def title_features(title: str) -> list[str]:
 _FOOD_NAME_ONLY = re.compile(r"[가-힣A-Za-z]{1,12}(?:\s+[가-힣A-Za-z]{1,12}){0,2}")      # 1~3 words, no numbers
 _PREDICATE_END = re.compile(r"(요|다|나|까|죠|줘|해|어|아|네|지|래|게|자|고|면|서|는|은|을|를|도|만)$")
 _NOT_DISH_WORD = re.compile(r"^(?:거|것|게|뭐|무엇|처음|며칠|어떻게|같이|그리고)$|(?:해|해요|하나요|려면|는데|줘|주세요|까요|나요|던데|하고|두고|없이)$")
+# 2026-12-09 사용자 PDF('레드향으로 셀러드를 만들는 방법'): 흔한 오타 · 재료 + 조합 요리
+_TYPO_FIX = {"셀러드": "샐러드", "쌜러드": "샐러드", "샐럿": "샐러드", "셀러리드": "샐러드"}
+_TYPO = re.compile("|".join(sorted(_TYPO_FIX, key=len, reverse=True)))
+_COMBO = re.compile(r"^(?P<ing>[가-힣A-Za-z]{1,10})\s*(?P<kind>샐러드|스무디|주스|에이드|요거트볼|화채)$")
 _DISH_KIND = re.compile(r"(찌개|국|탕|전골|구이|찜|볶음|조림|무침|전|부침개|말이|튀김|나물|밥|죽|면|국수|파스타|샐러드|"
                         r"수프|스프|덮밥|비빔밥|김치|장아찌|떡|빵|케이크|요리)$")
 
@@ -251,7 +300,9 @@ class RecipeChat:
                 return dict(b, data=servings_mod.as_unit(b["data"], word)) if "data" in b else b
             turn.blocks = [fix(b) for b in turn.blocks]
             turn.write_success_blocks = [fix(b) for b in (turn.write_success_blocks or [])]
-        if turn is not None and str((turn.state or {}).get("recipe_id") or "").startswith("ai-"):
+        # 2026-12-11 GPT 검토: 외부 레시피 목록의 '원문에서 확인해 주세요'까지 'AI 제안에서 확인해 주세요'로 바뀌었다 —
+        #   외부 글의 분량은 그 원문에서 본다. 외부 레시피 목록(recipe_other)은 바꾸지 않는다.
+        if turn is not None and turn.stage != "recipe_other" and str((turn.state or {}).get("recipe_id") or "").startswith("ai-"):
             for block in list(turn.blocks) + list(turn.write_success_blocks or []):
                 data = block.get("data") or {}
                 if isinstance(data.get("md"), str):
@@ -261,7 +312,12 @@ class RecipeChat:
     def _handle(self, text: str | None, answers: dict | None, state: dict, recipe_sid: str,
                 db, *, force_recipe: bool = False) -> RecipeTurn | None:
         state = deepcopy(state)
-        text = (text or "").strip()
+        # 2026-12-09 사용자 PDF '레드향으로 셀러드를 만들는 방법': 흔한 오타는 요리 이름 찾기 전에 고친다
+        text = _TYPO.sub(lambda m: _TYPO_FIX[m.group(0)], (text or "").strip())
+        # 2026-12-15 GPT 검토: '없어요'는 보유 상태, 상품 찾기는 행동 요청 — 구매 탐색 의도를 따로 기억한다.
+        #   장보기·상품·구매를 말했으면 켜고, '아직 상품은 찾지 마'면 끈다. '○○ 없어요'는 의도가 켜져 있을 때만 상품까지
+        if text and not answers and (said := shop_intent_of(text)) is not None:
+            state["shop_intent"] = said
 
         if answers and "recipe" in answers:
             return self._answer_recipe_choice(answers["recipe"], state, db, recipe_sid)
@@ -306,6 +362,12 @@ class RecipeChat:
                 return self._other_recipes(m.group(1).strip(), state)
             if pending.get("type") == "other_recipes" and YES_RE.match(text):
                 return self._other_recipes(pending["dish"], state)
+            # 2026-12-11 GPT 검토 4절: 보여 준 외부 레시피 목록에서 출처만 바꾸기('네이버 말고 유튜브로') · 빼기('해산물 없는 걸로')
+            if (state.get("discover") or {}).get("dish") and \
+                    (((state.get("turns") or [{}])[-1] or {}).get("stage") == "recipe_other"):
+                ref = external_refine(text)
+                if ref is not None:
+                    return self._other_recipes(state["discover"]["dish"], state, refine=ref)
             m = PUBLIC_VIEW_RE.match(text)
             if m:
                 return self._public_view(m.group(1).strip(), state, db, recipe_sid)
@@ -316,6 +378,19 @@ class RecipeChat:
             if m and self.ai_recipes is not None:
                 return self._ai_recipe(m.group(1).strip(), state, db, recipe_sid)
 
+        # 2026-12-09 사용자 PDF·GPT 검토('수제비 반죽 만드는 법'): 좁은 질문에 감자수제비 전체 레시피·장보기 카드를 다시
+        #   만들었다 — 반죽(재료·물 조절·휴지·성형)만 답한다. 앞서 연 레시피의 반죽 배합이 있으면 그 배합으로
+        from app.services.recipe_chat import dough_guide
+
+        if text and (d_dish := dough_guide.asks(text)):
+            state.update(mode="recipe", pending=None)
+            other = "칼국수" if d_dish == "수제비" else "수제비"
+            return RecipeTurn([B.text(dough_guide.answer(d_dish, entry)),
+                               B.chips([f"{d_dish} 만드는 법", f"{other} 반죽 만드는 법"])], state, "recipe_dough")
+        if text and dough_guide.asks_difference(text):
+            state.update(mode="recipe", pending=None)
+            return RecipeTurn([B.text(dough_guide.difference()),
+                               B.chips(["수제비 반죽 만드는 법", "칼국수 반죽 만드는 법"])], state, "recipe_dough")
         # 2026-11-06: "굴로 굴전이랑 굴국밥 하려면 몇 kg 사야 해?" — the recipes' amounts and the products, together
         if text and not discover_mod.find_url(text):
             from app.services.recipe_chat import dish_shopping as dish_mod
@@ -378,6 +453,15 @@ class RecipeChat:
                 return self._servings_question(entry, serv, text, state, recipe_sid, db)
             # 2026-11-12: 추천 레시피(Claude 작성 · GPT 검토)가 먼저, 공공 레시피는 아래 참고로만
             dish = ((intent or {}).get("dish") or self._dish_from(text)) if self._claude_first() else None
+            # 2026-12-10 사용자 PDF(블루베리 샐러드 → '샐러드'만 남아 생굴 샐러드를 물었다): 종류만 남으면 고객이 말한 기준 재료를
+            #   붙이고, 그래도 종류뿐이면 AI에 묻지 않고 재료를 여쭙는다
+            from app.services.recipe_chat import dish_ideas
+
+            dish = dish_ideas.with_anchor(dish, text)
+            if dish and dish_ideas.is_bare(dish):
+                state.update(mode="recipe", pending=None)
+                return RecipeTurn([B.text(f"어떤 재료로 만든 **{dish}**를 원하세요? 재료를 알려 주시면 조합을 먼저 보여 드릴게요."),
+                                   B.chips([f"블루베리 활용한 {dish} 소개해 줘", f"닭가슴살 {dish} 만드는 법"])], state, "recipe_which_dish")
             named = (intent or {}).get("named_after")
             if dish and named and self.discovery is not None:
                 # 2026-11-16 '최강록 라면 레시피' → 기본 라면이 나왔다. 사람·가게 이름이 붙은 레시피는 그대로 옮기지 않고 원문을 보여 준다
@@ -446,7 +530,8 @@ class RecipeChat:
 
         if entry is None:
             # no recipe selected: a stock sentence still belongs here
-            if parsing.amounts(text) and parsing.says_have(text):
+            if parsing.amounts(text) and parsing.says_have(text) and not (state.get("dish_ctx") or {}).get("dish"):
+                # 2026-12-13: 준비 중인 요리(dish_ctx)가 있으면 그 요리 재료 기록이 받는다 — '어떤 요리에 쓸 재료인가요?'로 되묻지 않음
                 state["mode"] = "recipe"
                 return RecipeTurn([B.text("어떤 요리에 쓸 재료인가요? 먼저 만들 요리를 알려 주시면 보유량을 그 레시피에 맞춰 기록할게요."),
                                    B.chips(["크림파스타 만드는 법"])], state, "recipe_needed")
@@ -478,6 +563,8 @@ class RecipeChat:
 
         materials = entry.materials()
         named = parsing.mentioned_materials(text, materials)
+        # 재료 이름 속 낱말('삶은 문어'의 '삶')을 질문·조리 낱말로 읽지 않는다 — 이름을 지운 문장으로 판단
+        qtext = parsing.without_materials(text, materials)
 
         if parsing.is_shortage_products_request(text):
             return self._shortage_products(entry, state, recipe_sid, db)
@@ -485,22 +572,26 @@ class RecipeChat:
         amb = parsing.ambiguous_materials(text, materials) if not named else None
         if amb and (parsing.stock_amounts(text) or parsing.judgement(text) or parsing.is_product_request(text)):
             return self._which_material(entry, text, amb, state)
-        if named and parsing.is_product_request(text) and not parsing.is_question(text):
+        if named and (parsing.is_product_request(text) or _RECOMMEND.search(text)) and not parsing.is_question(qtext):
+            # 2026-12-14 GPT 검토: 레시피 재료를 '추천해 줘'(준비 재료 카드의 [상품 보기]도 같은 말)는 상품 찾기다
             return self._products_for(named, state, entry)
         if parsing.is_pack_ratio(text):
             return self._pack_ratio(text, named, state)
         # 2026-10-30: cups / spoons are recorded as said too (no re-entry in g·mL; only the comparison waits)
         found = parsing.stock_amounts(text)
-        if found and (named or parsing.is_correction(text)) and not parsing.is_question(text):
+        if found and (named or parsing.is_correction(text)) and not parsing.is_question(qtext):
             return self._stock(entry, text, named, found, state, recipe_sid, db)
         judgement = parsing.judgement(text)
-        if named and judgement and not parsing.is_question(text):
+        if named and judgement and not parsing.is_question(qtext):
             return self._judgement(entry, named[0], judgement, state, recipe_sid, db)
-        if parsing.is_cooking_question(text, named):
+        if parsing.is_cooking_question(qtext, named):
             return self._question(entry, text, state)
         finding = self.resolver.find(text)
         if finding.kind == "card":
             return self._show_recipe(finding.recipe, state, finding.alternatives, db, recipe_sid)
+        if named and parsing.says_have(text) and _bare_have(text, named[0]["name"]):
+            # 2026-12-12 GPT 검토: '부침가루 있어요'(양 없이)는 '집에 있음 · 양 미확인'으로 기록한다 — 충분으로 보지 않는다
+            return self._judgement(entry, named[0], "have", state, recipe_sid, db)
         if named and parsing.says_have(text):
             if self.stock_interpreter:
                 return self._stock_llm(entry, text, state, recipe_sid, db)
@@ -522,6 +613,15 @@ class RecipeChat:
         entry = self.resolver.get(state.get("recipe_id"))
         word = servings_mod.unit(entry.meta) if entry is not None else "인분"
         example = "20개 분량으로 바꿔 줘" if word != "인분" else "3인분으로 바꿔 줘"
+        last = ((state.get("turns") or [{}])[-1] or {}).get("stage")
+        if last == "recipe_unclear":
+            # 2026-12-11 사용자 PDF: 같은 안내를 세 번 되풀이 — 두 번째부터는 짧게, 할 수 있는 일을 버튼으로
+            title = ((state.get("dish_ctx") or {}).get("dish")) or "이 요리"
+            return RecipeTurn([B.text(f"이번 말도 정확히 알아듣지 못했어요. 상품은 찾지 않았어요. {title} 기준으로 아래에서 고르시거나, "
+                                      "'실파 없어요'·'처음부터 눅눅해요'처럼 말씀해 주세요."),
+                               B.chips(["지금 조건 정리해 줘", f"{title} 바삭하게 굽는 팁" if "전" in title else f"{title} 조리 팁",
+                                        "부족한 재료 상품 보기"])],
+                              deepcopy(state), "recipe_unclear")
         return RecipeTurn([B.text("레시피와 관련해 무엇을 원하시는지 잘 모르겠어요. 상품은 찾지 않았어요. "
                                   "인분(분량) 변경, 남은 양 기록(예: 버터 50g 있어요), 부족한 재료 표시를 도와드릴 수 있어요."),
                            B.chips([example, "부족한 재료 상품 보기"])],
@@ -707,7 +807,7 @@ class RecipeChat:
         if record.get("kind") != "dish" or not posts:
             return RecipeTurn([B.text(f"비교할 **{dish}** 레시피 후보가 없어요. 먼저 '{dish} 만드는 법'으로 찾아 주세요.")],
                               state, "recipe_compare")
-        lines = [f"**{dish} 레시피 후보 비교** — 블로그 **제목·게시일만** 비교했어요. 본문(재료·분량·방법)은 이용 조건을 "
+        lines = [f"**{dish} 레시피 제목·출처 비교** — 블로그 **제목·게시일만** 비교했어요. 본문(재료·분량·방법)은 이용 조건을 "
                  "확인하지 못해 가져오지 않았어요."]
         for n, p in enumerate(posts, 1):
             feats = title_features(p["title"])
@@ -1053,7 +1153,8 @@ class RecipeChat:
             alt = self._show_recipe(public, turn.state, [], db, recipe_sid)
             alt.blocks.insert(0, B.notice(f"**{dish}** 추천 레시피를 지금 만들지 못해, 참고용 공공 레시피를 대신 보여 드려요.", "warn"))
             return alt
-        turn.blocks.extend(ref)
+        if any(b["type"] == "recipe_card" for b in turn.blocks):
+            turn.blocks.extend(ref)          # 2026-12-10: 레시피를 보여 주지 않은 턴(질문)에 '위 추천 레시피와 …' 참고를 붙이지 않는다
         if any(b["type"] == "recipe_card" for b in turn.blocks) and self.discovery is not None:
             # 레시피 소개가 끝난 뒤 한 번 묻는다 — '네'만 답해도 이어진다
             turn.blocks += [B.text("네이버 블로그·카페·유튜브·인스타그램 레시피도 소개해 드릴까요?"),
@@ -1075,7 +1176,7 @@ class RecipeChat:
         return None
 
     def _other_recipes(self, dish, state, *, trend: bool = False, lead: str | None = None, base: str | None = None,
-                       require: str | None = None):
+                       require: str | None = None, refine: dict | None = None):
         """블로그·카페·유튜브에서 찾은 레시피 글 — 제목·링크만 (본문은 가져오지 않는다). 인스타그램은 연결 전.
         trend: 요즘 화제가 된 글부터 · lead: 첫 줄을 바꿈 · base: 우리 추천 레시피로 가는 칩 (2026-11-16)."""
         state.update(mode="recipe", pending=None)
@@ -1098,6 +1199,28 @@ class RecipeChat:
             # 2026-11-16: '최강록 라면'에 '김호윤 셰프님 계란코팅진라면'이 섞였다 — 이름이 붙은 레시피는 제목에 그 이름이 있는 글만
             posts = [p for p in posts if re.sub(r"\s+", "", require) in re.sub(r"\s+", "", p["title"])]
         insta = "인스타그램은 아직 연결되지 않아 이번에는 보여 드리지 못했어요."
+        refine_note = ""
+        if refine:
+            # 새로 검색하지 않고 보여 준 목록 안에서만 — 요리·쓰임은 그대로
+            if refine.get("source") == "insta":
+                return RecipeTurn([B.text("인스타그램은 아직 연결되지 않아 인스타그램 레시피만 따로 보여 드릴 수 없어요. "
+                                          "다른 출처로 몰래 바꾸지 않았어요 — 블로그·카페·유튜브 중에서 고르시면 그 출처만 보여 드릴게요."),
+                                   B.chips(["유튜브로만 보여 줘", "블로그로만 보여 줘"])], state, "recipe_other")
+            if refine.get("source"):
+                kinds = {"blog": ("blog",), "cafe": ("cafearticle",), "video": ("video",)}[refine["source"]]
+                kept = [p for p in posts if (p.get("kind") or "blog") in kinds]
+                label = {"blog": "블로그", "cafe": "카페", "video": "유튜브"}[refine["source"]]
+                if not kept:
+                    return RecipeTurn([B.text(f"앞서 찾은 **{dish}** 후보에는 {label} 글이 없어요. 다른 출처로 대신하지 않았어요."),
+                                       B.chips([f"네, {dish} 다른 레시피도 보여 줘"])], state, "recipe_other")
+                posts, refine_note = kept, f"앞서 찾은 후보 중 **{label}**만 보여 드려요 (요리는 그대로)."
+            if refine.get("exclude"):
+                words = refine["exclude"]
+                out = [p for p in posts if any(w in re.sub(r"\s+", "", p["title"]) for w in words)]
+                posts = [dict(p, unverified=True) for p in posts if p not in out]
+                refine_note = (refine_note + " " if refine_note else "") + (
+                    f"제목에 **{refine['label']}**{'이' if _has_batchim(refine['label']) else '가'} 보이는 {len(out)}개는 뺐어요. "
+                    f"남은 글은 제목에 없을 뿐, 본문에 들어가는지는 **원문에서 확인**해 주세요.")
         if not posts and (state.get("discover") or {}).get("status") == "search_failed" or failed:
             return RecipeTurn([B.notice(f"블로그·카페·유튜브 검색이 지금 응답하지 않아 **{dish}** 레시피 글을 가져오지 못했어요. "
                                         "잠시 뒤 다시 눌러 주세요.", "warn"),
@@ -1109,22 +1232,29 @@ class RecipeChat:
         # 2026-11-12: 예전처럼 카드로 — 사진·출처·게시일과 '원문 보기' (제목 기준, 본문은 가져오지 않음)
         options = [{"label": p["title"] if len(p["title"]) <= 40 else p["title"][:39] + "…", "value": f"link:{n}",
                     "desc": (f"{KIND_LABEL.get(p.get('kind') or 'blog', '블로그')} · {p.get('source') or ''}".rstrip(" ·")
-                             + ({"related": " · 관련 레시피", "similar": " · 비슷한 레시피"}.get(
-                                 p.get("match") or ("similar" if p.get("similar") else ""), ""))),
+                             + ({"related": " · 관련 레시피", "similar": " · 다른 조합", "dressing": " · 드레싱 참고"}.get(
+                                 p.get("match") or ("similar" if p.get("similar") else ""), ""))
+                             + (" · 본문 미확인" if p.get("unverified") else "")),
                     "meta": p.get("date"), "href": p["link"], "image": p.get("thumb"), "source_kind": p.get("kind")}
                    for n, p in enumerate(posts[:8])]
         similar = any(p.get("similar") for p in posts[:8])
         kinds = [KIND_LABEL[k] for k in ("blog", "cafearticle", "video") if k in {p.get("kind") or "blog" for p in posts}]
         when = (state.get("discover") or {}).get("searched_at")
-        head = lead or (f"**{dish}** 다른 레시피예요. {'·'.join(kinds) or '블로그'}에서 찾은 **제목 기준** 후보라 재료·분량은 "
-                        f"원문에서 확인해 주세요.")
+        # 2026-12-11 GPT 검토: 근거 수준을 밝힌다 — 제목·검색 정보로 고른 후보이고, 분량은 각 원문에서. AI 제안과는 별개.
+        if refine and not posts:
+            return RecipeTurn([B.text(f"{refine_note} 남은 후보가 없어요. 다른 레시피를 새로 찾아볼까요?"),
+                               B.chips([f"네, {dish} 다른 레시피도 보여 줘"])], state, "recipe_other")
+        ai_open = str(state.get("recipe_id") or "").startswith("ai-")
+        head = refine_note or lead or (f"**{dish}** 외부 레시피를 모았어요({'·'.join(kinds) or '블로그'}). 지금은 **제목·검색 정보로 관련성만 확인한** "
+                        f"후보예요. 정확한 재료와 분량은 **각 원문에서** 확인해 주세요."
+                        + (" 앞서 제안한 AI 레시피와는 별개이고, 그 레시피는 그대로 두었어요." if ai_open else ""))
         return RecipeTurn([
             B.text(head
-                   + (" 이름이 똑같은 글이 적어 비슷한 요리와 같은 재료의 요리·활용법 글도 함께 보여 드려요 — "
-                      "'비슷한 레시피'·'관련 레시피'로 표시했어요." if similar else "") + f" {insta}"),
+                   + (" 이름이 똑같은 글이 적어 재료와 요리 종류가 같은 **다른 조합**·**드레싱 참고** 글도 함께 보여 드려요."
+                      if similar else "") + f" {insta}"),
             B.clarify("web", f"{dish} 레시피 후보 (제목 기준)", options,
                       why=f"네이버·유튜브 검색" + (f" · {when} 기준" if when else ""), layout="cards"),
-            B.chips(([f"{base} 추천 레시피 보기"] if base else []) + [f"{dish} 레시피 후보 비교"]),
+            B.chips(([f"{base} 추천 레시피 보기"] if base else []) + [f"{dish} 레시피 제목·출처 비교"]),
         ], state, "recipe_other")
 
     @staticmethod
@@ -1288,6 +1418,12 @@ class RecipeChat:
         is generated — by the dish name / search titles, or by the customer's own description after one question.
         The generation follows that basis and is checked for contradictions (ai_recipe.consistency)."""
         state.update(mode="recipe", pending=None)
+        if not plausible_dish(dish):
+            # 2026-12-14 사용자 PDF: '가루를 바꾸거나 재료를 더 넣고 싶지는 않아'에서 '가루 바꾸거나'가 레시피 제목이 됐다 —
+            #   조건·서술 말은 요리 이름으로 받지 않는다 (레시피를 만들지 않고 묻는다)
+            state["mode"] = None
+            return RecipeTurn([B.text("어떤 요리의 레시피를 찾으시는지 알려 주세요 — 요리 이름으로 말씀해 주시면 돼요 "
+                                      "(예: '해물파전 레시피').")], state, "recipe_unclear")
         if detail:
             state["ai_detail_answer"] = {"dish": dish, "detail": detail}
         from app.services.recipe_chat.ai_recipe import recipe_id
@@ -1309,43 +1445,70 @@ class RecipeChat:
             # 2026-11-12 (사용자): 결과를 먼저 — AI 가 아는 요리면 묻지 않고 바로 만든다. 제목으로 확인 못 한 재료는
             # 'AI가 짐작한 재료'로 레시피 아래에 밝힌다. AI 도 모르는 요리(또는 고객 설명이 맞지 않을 때)만 묻는다.
             guessed_ok = known.get("known") and not detail and not known.get("confirmed")
-            if guessed_ok:
+            combo = _COMBO.match(re.sub(r"\s+", " ", dish).strip())
+            if combo and not detail and not known.get("confirmed") and not guessed_ok:
+                # 2026-12-09 사용자 PDF·GPT 검토(레드향 샐러드): 재료 + 샐러드·스무디처럼 조합으로 만드는 요리는 검색 제목에서
+                #   다른 재료를 확인하지 못했다고 묻고 멈추지 않는다 — 일반 조리 지식의 **제안**임을 밝히고 바로 만든다
+                ing = combo.group("ing")
+                basis = dict(known.get("basis") or {})
+                basis["core"] = [ing] + [c for c in basis.get("core") or [] if c != ing]
+                basis["core_from"] = basis.get("core_from") or "요리 이름"
+                basis["guessed"] = [c for c in known.get("core") or [] if c not in basis["core"]]
+                basis["combo"] = True
+                known = dict(known, basis=basis, what=known.get("what") or f"{ing}을(를) 주재료로 한 {combo.group('kind')}")
+                guessed_ok = True
+            if guessed_ok and not (known.get("basis") or {}).get("combo"):
                 basis = dict(known.get("basis") or {})
                 basis["guessed"] = basis.get("unconfirmed") or []
                 known = dict(known, basis=basis)
             if not known.get("confirmed") and not guessed_ok:
                 state["pending"] = {"type": "ai_recipe_detail", "dish": dish}
-                guess = known.get("core") or []
                 if detail:
                     # the one question was asked already: say what is missing, never generate on a guess
                     return RecipeTurn([B.text(f"알려 주신 설명에서 **{dish}**의 주재료를 확인하지 못해 아직 만들지 않았어요. "
                                               "주재료와 만드는 방식을 함께 알려 주세요. 예: **피스타치오와 카다이프를 넣고 "
                                               "굽지 않고 굳혀서 만드는 쿠키예요**")], state, "recipe_ai_question")
                 question = known.get("question") or "어떤 재료로 만들고, 굽나요 아니면 굳혀서 만드나요?"
-                basis = known.get("basis") or {}
-                seen_ = basis.get("core") or []
-                missing = basis.get("unconfirmed") or [g for g in guess if g not in seen_]
+                # 2026-12-10 사용자 PDF: '블루베리 샐러드'에 '생굴 샐러드인가요, 해산물 샐러드인가요?' — 요리 이름의 재료가
+                #   하나도 들어 있지 않은 질문은 이 요청과 관련 없는 질문이라 쓰지 않는다
+                from app.services.recipe_chat.dish_ideas import _BARE
+
+                kinds = [w for w in re.split(r"\s+", dish) if w in _BARE]
+                others = [q for k in kinds for q in re.findall(rf"([가-힣]{{2,8}})\s*{k}", question)
+                          if q not in ("이", "그", "어떤", "무슨") and q not in dish]
+                if known.get("question") and others:
+                    question = f"**{dish}**에 어떤 재료를 함께 넣고, 어떻게 만들고 싶으세요?"
+                # 2026-12-09 GPT 검토: '검색 결과 제목에서 확인된 재료는 …뿐이고, AI가 짐작한 …은 확인되지 않았어요'는
+                #   고객이 내부 사정을 해석해야 하는 말이라 뺀다 (질문 하나만)
                 note = ""
-                if missing:
-                    note = (f" (검색 결과 제목에서 확인된 재료는 {', '.join(seen_)}뿐이고, "
-                            if seen_ else " (") + \
-                        f"AI가 짐작한 {advice._josa(', '.join(missing[:3]), ('은', '는'))} 확인되지 않았어요.)"
                 return RecipeTurn([B.text(f"**{dish}** AI 제안 레시피를 만들기 전에 하나만 여쭤볼게요. {question}{note}"),
                                    B.notice("알려 주신 설명으로 일반 조리 지식에 맞춰 만들어요. 특정 블로그·유명인의 레시피를 "
                                             "재현하지는 않아요.")], state, "recipe_ai_question")
             record, problems = self.ai_recipes.create(dish, what=known.get("what"), detail=detail, basis=known.get("basis"))
             if record is None:
                 reason = "AI 해석 기능이 꺼져 있어" if any("꺼짐" in p for p in problems) else "검증을 통과한 제안을 만들지 못해"
-                return RecipeTurn([B.notice(f"{reason} **{dish}** 추천 레시피를 보여 드리지 못했어요.", "warn")],
-                                  state, "recipe_ai_failed")
+                # 2026-12-10 사용자 PDF('찐빵 만드는 방법' → 이 안내 한 줄로 끝): 확인 못 한 분량은 만들지 않되,
+                #   확인된 부분(재료 고르는 기준)과 다음에 할 수 있는 것을 함께 준다
+                from app.services.chat import dish_ingredient
+
+                blocks = [B.notice(f"{reason} **{dish}** 추천 레시피를 보여 드리지 못했어요. 확인되지 않은 분량을 짐작해 "
+                                   "만들어 드리지는 않아요.", "warn")]
+                chips = [f"{dish} 레시피 다시 만들어 줘"]
+                if flour := dish_ingredient.flour_for(dish):
+                    blocks.append(B.text("대신 지금 확인된 부분이에요 — " + dish_ingredient.answer_md(
+                        {"dish": dish, "flour": flour, "ingredient": "밀가루", "mode": "ask"})))
+                    chips = [f"{dish} 만드는 밀가루 추천해 줘", f"{dish} 믹스 추천해 줘"] + chips
+                blocks.append(B.chips(chips))
+                return RecipeTurn(blocks, state, "recipe_ai_failed")
         recipe = self.resolver.get(record["id"])
         turn = self._show_recipe(recipe, state, [], db, recipe_sid)
         review = (record.get("generated") or {}).get("review") or {}
-        checked = {"ok": " 다른 AI가 분량·익힘·순서를 검토했고 이견이 없었어요.",
+        # 2026-12-11 GPT 검토: '이견 없음'이 실제 조리 검증으로 읽힐 수 있다 — 무엇을 검토했고 무엇은 안 했는지
+        checked = {"ok": " 재료·분량·순서가 서로 맞는지 다른 AI로 검토했어요(실제로 만들어 본 것은 아니에요).",
                    "notes": " 다른 AI가 검토했고, 남은 의견은 카드 아래에 적었어요."}.get(review.get("status"),
                                                                                    " 분량·시간은 다른 AI로 검토하지 못했어요.")
         lead = (f"**{dish}** 추천 레시피예요(AI 작성·검토). 일반 조리 지식으로 만든 제안이라 특정 블로그·유명인의 "
-                f"레시피가 아니에요.{checked} 사야 하는 재료는 '구매해야 돼요'를 누르면 아래에서 상품을 볼 수 있어요.")
+                f"레시피가 아니에요.{checked} 집에 없는 재료는 '없어요'로 알려 주시면 구매할 재료로 모아 드리고, '구매할 재료 상품 보기'로 상품을 볼 수 있어요.")
         basis = (record.get("generated") or {}).get("basis") or {}
         method = (f" · 조리 방식: {basis['method']}({basis.get('method_from') or 'AI 판단'})" if basis.get("method") else "")
         if basis.get("core"):
@@ -1358,7 +1521,14 @@ class RecipeChat:
                      for i in (getattr(recipe, "ingredients", None) or [])]
         guessed = [g for g in basis.get("guessed") or []
                    if any(re.sub(r"\s+", "", g) in n or (n and n in re.sub(r"\s+", "", g)) for n in in_recipe)]
-        if guessed:
+        if basis.get("combo"):
+            # 2026-12-09 GPT 검토(레드향 샐러드): 조합 요리는 기본 조합의 제안 — 바꿔도 되는 재료·소스 조절을 쉬운 말로
+            lead = (f"**{dish}** 제안 레시피예요(AI 작성 · 일반 조리 지식의 기본 조합).{checked}"
+                    + (f"\n기본 조합으로 넣은 재료: {', '.join(guessed[:4])} — 집에 있는 재료로 바꾸거나 빼도 돼요." if guessed else "")
+                    + ("\n소스(드레싱)는 카드의 팁을 보세요 — 재료의 단맛·신맛에 따라 꿀·레몬즙을 조절하면 돼요."
+                       if _COMBO.match(dish) and _COMBO.match(dish).group("kind") == "샐러드" else "")
+                    + "\n집에 있는 채소나 치즈를 알려 주시면 그 재료에 맞춰 드릴게요.")
+        elif guessed:
             # 2026-12-07 GPT 검토: 인절미의 찹쌀처럼 핵심 재료를 '짐작'이라 하면 재료가 불확실하게 읽힌다 — 제목에 없었다는 사실만
             lead += f"\n검색 결과 제목에는 없던 재료: {', '.join(guessed[:4])} — 일반 조리 지식으로 넣었어요."
         # 2026-11-25: 참고한 공개 레시피(참고본)는 출처를 밝힌다 — AI 가 가정용 분량·문장으로 다시 편집한 것
@@ -1368,9 +1538,17 @@ class RecipeChat:
             kind = "공개 레시피" if all(r.get("public", True) for r in refs[:2]) else "레시피"
             lead += (f"\n참고한 {kind}: " + ", ".join(f"「{r['title']}」({r['source']})" for r in refs[:2])
                      + " — 그대로 옮기지 않고 AI가 가정용 분량·순서로 다시 정리했어요.")
+        flat_dish = re.sub(r"\s+", "", dish)
+        both = "수제비" in flat_dish and "칼국수" in flat_dish
+        if both:
+            # 2026-12-09 GPT 검토('수제비 칼국수 만드는 법'): 두 가지를 합친 칼제비로 읽었다고 밝힌다
+            lead = ("수제비와 칼국수 면을 **함께 끓이는 칼제비** 기준으로 만들었어요. 하나만 원하시면 아래를 눌러 주세요.\n"
+                    + lead)
         # 결과(카드)가 먼저, 설명은 그 아래 (2026-11-12 사용자: 결과를 먼저 보고 싶어 한다)
         at = next((i + 1 for i, b in enumerate(turn.blocks) if b.get("type") == "recipe_card"), 0)
         turn.blocks.insert(at, B.notice(lead))
+        if both:
+            turn.blocks.insert(at + 1, B.chips(["수제비 만드는 법", "칼국수 만드는 법", "수제비 반죽 만드는 법"]))
         return turn
 
     @staticmethod
@@ -1419,7 +1597,7 @@ class RecipeChat:
                       why=f"{'네이버 블로그' if where == '네이버 블로그' else where} 검색 · {r['searched_at']} 기준",
                       layout="cards"),
             B.notice("링크만 찾은 레시피라 재료표·인분 변경·보유량 기록은 아직 연결되지 않아요."),
-            B.chips(([f"{dish} AI 제안 레시피로 만들기"] if self.ai_recipes is not None else []) + [f"{dish} 레시피 후보 비교"]
+            B.chips(([f"{dish} AI 제안 레시피로 만들기"] if self.ai_recipes is not None else []) + [f"{dish} 레시피 제목·출처 비교"]
                     + ([f"{dish} 관련 상품 추천"] if r.get("signals") is not None else [])),
             *self._related_blocks(related),
         ], state, "recipe_discover")
@@ -1619,7 +1797,10 @@ class RecipeChat:
         state["mode"] = "recipe"
         base = servings_mod.base(recipe.meta)
         if base is None:
-            return RecipeTurn([B.notice("이 레시피는 원문에 기준 인분이 없어 분량을 바꿔 계산할 수 없어요. 원문 분량 그대로 안내할게요.")],
+            # 2026-12-11 사용자 PDF '해물파전 2인분 준비할래': 안내만 하고 끝났다 — 다음에 할 일을 함께
+            return RecipeTurn([B.notice("이 레시피는 원문에 기준 인분이 없어 분량을 바꿔 계산할 수 없어요. 원문 분량 그대로 안내할게요."),
+                               B.text("집에 있는 재료를 알려 주시면(예: 쪽파 없어, 오징어 200g 있어) 살 재료만 추려 드려요."),
+                               B.chips(["부족한 재료만 보여줘", "지금 조건 정리해 줘"])],
                               state, "recipe_servings")
         state["servings"] = None if target == base else target
         card = recipe.card(servings_target=state["servings"])
@@ -1746,6 +1927,12 @@ class RecipeChat:
         """Several numbers / a range / no change wording: ask instead of guessing."""
         state["mode"] = "recipe"
         options = [n for n in found.get("mentioned") or [] if n] or []
+        current, _base = self._current_servings(recipe, state)
+        if len(options) == 1 and options[0] == current:
+            # 2026-12-11 사용자 PDF '해물파전 2인분 준비할래' — 이미 2인분인데 '몇 인분으로 바꿀까요?'라고 되물었다
+            return RecipeTurn([B.text(f"지금 레시피가 이미 **{current}인분** 기준이에요. 집에 있는 재료를 알려 주시면 "
+                                      "살 재료만 추려 드려요 (예: 쪽파 없어, 오징어 200g 있어)."),
+                               B.chips(["부족한 재료만 보여줘", "지금 조건 정리해 줘"])], state, "recipe_servings_same")
         if found.get("reason") == "range":
             text = f"인분은 1~{servings_mod.MAX_SERVINGS} 사이의 한 숫자로 알려 주세요. 예: **3인분으로 바꿔 줘**"
         else:
@@ -1765,6 +1952,33 @@ class RecipeChat:
         return turn
 
     # ── stock ─────────────────────────────────────────────
+    def stock_view(self, state: dict, recipe_sid: str, db) -> dict[str, dict] | None:
+        """레시피 재고 기록(DB)을 재료 이름별로 — 준비 재료 카드·조건 정리·부족한 재료가 같은 기록을 보게 한다
+        (2026-12-12 '재료 기록 통합'). 열린 레시피가 없거나 읽지 못하면 None.
+        {이름: {"status": absent|short|enough|have|None, "stock": '200g'|None, "need": 지금 인분 기준 필요량, "known": bool}}"""
+        recipe_id = state.get("recipe_id")
+        if not recipe_id or db is None:
+            return None
+        entry = self.resolver.get(recipe_id)
+        if entry is None:
+            return None
+        try:
+            review = self._read_review(db, recipe_sid, entry)
+        except Exception:  # noqa: BLE001
+            return None
+        status_of = {"CUSTOMER_REPORTED_ABSENT": "absent", "CUSTOMER_REPORTED_SHORT": "short",
+                     "CUSTOMER_REPORTED_ENOUGH": "enough", "REQUIREMENT_UNRESOLVED": "have", "ASK_SUFFICIENCY": "have"}
+        out = {}
+        for row in review:
+            m, st = row["material"], row["record"]["state"]
+            stock = st.get("direct_stock") or {}
+            need = self._need(entry, m, state)
+            out[m["name"]] = {"status": status_of.get(st.get("status")),
+                              "stock": parsing.stock_display(stock) if stock.get("amount") else None,
+                              "need": need["amount"] if m.get("quantity_known") else None,
+                              "known": bool(m.get("quantity_known"))}
+        return out
+
     def _read_review(self, db, recipe_sid, entry):
         with db.read() as conn:
             store = RecipeSessionStore(conn, self.sql)
@@ -1979,11 +2193,14 @@ class RecipeChat:
         if judgement_eff in ("short", "enough") and need["current"]:
             # 충분·부족은 그 답을 한 때의 인분 기준 — 인분을 바꾸면 화면에 '○인분 기준 답변'으로 구분한다
             msg.append(f"{need['current']}인분 기준 필요량({need['amount']})에 대한 답변이에요.")
-        if judgement_eff == "have":
+        if judgement_eff == "have" and material["quantity_known"]:
+            msg.append(f"남은 양을 알려 주시면 부족한 양을 계산해요. 예: **{material['name']} {_unit_hint(entry, material['name'])} 있어요**.")
+        elif judgement_eff == "have":
             msg.append("이 재료는 원문에 분량이 없어 충분·부족을 정할 수 없어요.")
         # 2026-11-16: '부족해요'·'없어요'를 누른 것 자체가 '이게 필요해요' — 장보기 칸에 그 재료 상품을 바로 담는다
         # (다시 '보여 줘'라고 말하게 하지 않는다). 상품은 필요량 맞음 → 작은 포장 순, 재료마다 3개 + 더 보기.
-        shop = judgement_eff in ("absent", "short")
+        # 2026-12-15 사용자 화면 기록: 재료 행 버튼은 기록만(RECORD_ONLY) — 상품은 모든 재료를 정한 뒤 한 번에 찾는다
+        shop = judgement_eff in ("absent", "short") and not RECORD_ONLY.get() and bool(state.get("shop_intent"))
         if shop:
             msg.append("부족한 재료 장보기 칸에 상품을 담았어요.")
         success = [B.notice(" ".join(msg))]
@@ -2134,6 +2351,13 @@ class RecipeChat:
             return _storage_failed(state)
         items = shortage_review.candidates(review)
         state["mode"] = "recipe"
+        if not items and (said_none := (state.get("dish_ctx") or {}).get("none")):
+            # 2026-12-14 GPT 검토(삶은 문어): 준비 재료 카드에서 '없음'으로 받은 재료가 레시피 기록에 아직 없으면 그 기록을 쓴다 —
+            #   화면에 '없음'이 있는데 '없다고 알려 주신 재료가 없어요'라고 답하지 않는다
+            named = [m for m in entry.materials()
+                     if any(parsing.mentioned_materials(n, [m]) or n == m["name"] for n in said_none)]
+            if named:
+                return self._products_for(named, state, entry)
         if not items:
             return RecipeTurn([
                 B.text("아직 부족하거나 없다고 알려 주신 재료가 없어요. 예: **생크림 부족해요** 라고 알려 주시거나, **생크림 상품 보여줘** 처럼 재료를 직접 말씀해 주세요."),
@@ -2153,7 +2377,11 @@ class RecipeChat:
         if confirmed:
             names = [c["name"] for c in confirmed][:MAX_SHORTAGE_SEARCHES]
             detail = ", ".join(f"{c['name']}({c['judgement']})" for c in confirmed)
-            blocks.append(B.text("부족·미보유로 알려 주신 재료의 상품이에요: " + detail))
+            # 2026-12-14 GPT 검토: 무엇을 기준으로 찾는지 · 확인 전 재료는 검색에서 뺐다는 것을 함께
+            unknown = len([r for r in review if not r["record"].get("revision") and "선택" not in r["material"]["name"]
+                           and not re.match(r"^(?:물|찬물|생수)(?:\(|$)", r["material"]["name"])])
+            blocks.append(B.text("부족·미보유로 알려 주신 재료의 상품이에요: " + detail
+                                 + (f". 집에 있는지 아직 모르는 재료 {unknown}개는 이번 검색에서 뺐어요." if unknown else "")))
         if recheck:
             parts = []
             for c, judged in recheck:
@@ -2250,3 +2478,27 @@ def _storage_failed(state):
 
 
 __all__ = ["RecipeChat", "RecipeTurn", "RevisionConflict"]
+
+
+_BARE_HAVE = re.compile(r"^\s*(?:은|는|이|가|도)?\s*(?:사실\s*)?(?:집에\s*)?(?:는\s*)?(?:있어요|있어|있음|있습니다|있네요|있어용)\s*[.!~]*\s*$")
+
+
+def _bare_have(text: str, name: str) -> bool:
+    """'부침가루 있어요'·'실파는 집에 있어' — 재료 이름 + 있다 뿐 (양·다른 말 없음). 2026-12-12"""
+    core = re.sub(r"\([^)]*\)", "", name).strip()
+    t = text.strip()
+    for n in (name, core):
+        if n and t.startswith(n):
+            return bool(_BARE_HAVE.match(t[len(n):]))
+    return False
+
+
+RECORD_ONLY: contextvars.ContextVar[bool] = contextvars.ContextVar("recipe_record_only", default=False)
+_RECOMMEND = re.compile(r"추천\s*(?:해|좀|부탁)")
+_NOT_DISH = re.compile(r"(?:거나|하고|하며|싶[다어지]?|않[아고]?|말고|[었았였]어?|겠|는데|니까|해서|해)$")
+
+
+def plausible_dish(dish: str | None) -> bool:
+    """요리 이름으로 볼 수 있는가 — '가루 바꾸거나'·'넣고 싶지' 같은 서술·조건 말은 아님 (2026-12-14)."""
+    words = [w for w in re.split(r"\s+", (dish or "").strip()) if w]
+    return bool(words) and not any(_NOT_DISH.search(w) for w in words)

@@ -233,7 +233,7 @@ export function MyShelf() {
 
   // 보관함 안의 장보기 상품 카드는 대화 동작 없이 보여 준다 (상세·담기 버튼은 대화 화면에서)
   const actions: ChatActionsValue = useMemo(() => ({
-    send: () => {}, shop: () => {}, basket: basket.map((e) => e.ingredient), openDetail: () => {}, openTrendPost: () => {},
+    send: () => {}, shop: () => {}, record: async () => false, basket: basket.map((e) => e.ingredient), openDetail: () => {}, openTrendPost: () => {},
     busy: false, sessionId: null, askFeedback: () => {},
   }), [basket]);
 

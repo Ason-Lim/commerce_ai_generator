@@ -20,7 +20,9 @@ export interface ChipItem {
 
 /* ───────── 기존 블록 ───────── */
 
-export interface TextBlock { type: "text"; data: { md?: string; text?: string; /** 2026-12-08: 접어 둔 자세한 설명 */ more?: string } }
+export interface TextBlock { type: "text"; data: { md?: string; text?: string; /** 2026-12-08: 접어 둔 자세한 설명 */ more?: string; /** 펼치기 줄의 말 (없으면 '자세히') */ more_label?: string } }
+/** 2026-12-16 조리 상담: 지금 상태 한 줄 + 접어 둔 이전 기록 */
+export interface CookStatusBlock { type: "cook_status"; data: { dish: string; piece: string; tags: string[]; history: { label: string; tags: string[] }[] } }
 export interface NoticeBlock { type: "notice"; data: { md: string; tone?: "info" | "warn"; affiliate?: boolean } }
 export interface VerdictBlock { type: "verdict"; data: { md: string } }
 /** 네이버쇼핑 검색 링크 (2026-11-04) — 고객 편의용, 제휴 아님 · 수수료 없음. 상품이 아니라 검색 화면으로만 연결 */
@@ -43,8 +45,11 @@ export interface SearchLinksBlock { type: "search_links"; data: { title: string;
 
 export interface ChipsBlock {
   type: "chips";
-  data: { items: (string | ChipItem)[]; mode?: ChipMode };
+  /** once: 이 답에만 맞는 버튼 — 다음 말이 오면 화면에서 거둔다 (2026-12-16) */
+  data: { items: (string | ChipItem)[]; mode?: ChipMode; ask?: AskRef; once?: boolean };
 }
+/** 2026-12-12 화면 개편 ③: AI 조리 질문 버튼의 질문 표지 — 누를 때 서버에 보내고(검증), 지난 질문 표시에 쓴다 */
+export interface AskRef { qid: string; dish: string; round: string | null; question?: string; answers?: string[] }
 
 export interface ClarifyOption {
   label: string; value: string; hint?: string;
@@ -157,6 +162,8 @@ export interface ApiCard {
   saved?: boolean;
   query?: string | null;
   seen_at?: string | null;
+  /** 2026-12-09 요리 준비 목록 재료 카드 — 카드 안 [이 상품으로]/[선택됨 ✓] (준비 목록 표시, 주문·바구니 아님) */
+  plan_pick?: PlanPick | null;
   saved_at?: string | null;
 }
 
@@ -175,7 +182,9 @@ export interface ComparisonPairBlock { type: "comparison_pair"; data: { pairs: C
 export interface ProductListBlock {
   type: "product_list";
   /** title/note: 목록 머리말 · collapsed: 처음에는 접어 둠 (예: '다른 후보 6개') */
-  data: { items: ApiCard[]; compare?: boolean; title?: string; note?: string; collapsed?: boolean; /** 2026-12-08: 칸 번호 범위 (⑤ · ⑥~⑧) */ range?: string };
+  data: { items: ApiCard[]; compare?: boolean; title?: string; note?: string; collapsed?: boolean; /** 2026-12-08: 칸 번호 범위 (⑤ · ⑥~⑧) */ range?: string;
+    /** 2026-12-09 준비 목록 재료: 먼저 보일 상품 1개(key) — 나머지는 [다른 후보 N개 보기] */
+    plan_lead?: string | null; plan_note?: string | null };
 }
 
 export interface ShippingEstimate {
@@ -244,6 +253,10 @@ export interface RecipeCardIngredient {
   /** 충분·부족 답변을 한 때의 인분, 지금 인분과 다르면 status_stale (새 필요량의 확인 결과가 아님) */
   status_servings?: string | null;
   status_stale?: boolean;
+  /** 2026-12-12 ① 재료 행: 부족량 (서버 계산) — '100g' · 'enough' · 'unknown'(단위가 달라 비교 보류) · null(모름) */
+  gap?: string | null;
+  /** 대화에서 뺀 재료 (준비 재료 기록과 같은 기록) */
+  excluded?: boolean;
   stock?: string | null;
 }
 export type RecipeStockStatus = "short" | "absent" | "enough" | "have";
@@ -283,6 +296,8 @@ export interface RecipeCardBlock {
   data: {
     /** 2026-11-23: "shopping" = 장보기 질문 — 재료가 먼저, 만드는 순서는 접어 둠 */
     layout?: "recipe" | "shopping";
+    /** 2026-12-15: 손님이 장보기·상품을 말했나 — 재료를 다 정했을 때 상품을 자동으로 찾을지 */
+    shop_intent?: boolean;
     recipe_id: string;
     title: string;
     summary: string;
@@ -404,7 +419,31 @@ export type Block =
   | TextBlock | NoticeBlock | VerdictBlock | ChipsBlock | ClarifyFormBlock
   | ComparisonPairBlock | ProductListBlock | ShippingOptionsBlock
   | CandidateCompareBlock | SponsoredListBlock | RecipeCardBlock | SearchLinksBlock | DirectBuyBlock | ProductCompareBlock
-  | TrendListBlock | CompareCtaBlock | TrendPostBlock | AnswerFeedbackBlock | DishImageBlock | ConditionsBlock;
+  | TrendListBlock | CompareCtaBlock | TrendPostBlock | AnswerFeedbackBlock | DishImageBlock | ConditionsBlock
+  | PrepCardBlock | PrepPickBlock | IngredientActionsBlock | CookStatusBlock;
+
+/** 2026-12-10 요리에 곁들일 재료 — 재료별 행동 (버튼은 그 말을 대화로 보냄 · 상태는 손님이 말한 것만) */
+export interface IngredientRow { name: string; state: "open" | "have" | "exclude" | "none" | "enough" | "short"; label: string; optional?: boolean;
+  /** 2026-12-13 기준 배합 필요량 (있을 때만) */
+  need?: string | null;
+  actions: { label: string; send: string; primary?: boolean; more?: boolean }[] }
+export interface IngredientActionsBlock { type: "ingredient_actions"; data: { dish: string; title: string; lead?: string | null;
+  basis?: string | null;
+  changed?: string | null; rows: IngredientRow[]; summary?: string | null; status: { label: string; items: string[] }[];
+  alts?: { title: string; items: string[]; note: string } | null; parked?: string | null; tip?: string | null } }
+
+/** 2026-12-09 요리 준비 목록 5단계: 준비 카드 — 요리·기준량·재료 줄 (읽기 전용, 바꾸려면 말로) */
+export interface PrepCardItem { name: string; role?: string | null; status: string; must: string[]; prefer: string[];
+  need?: string | null; chosen?: string | null;
+  /** [선택한 상품 담기] — 고른 상품 key·바구니에 넣을 카드 */
+  chosen_key?: string | null; chosen_card?: ApiCard | null }
+/** 상품 카드 안 [이 상품으로] — send/cancel 은 대화로 보내는 말 */
+export interface PlanPick { ingredient: string; no: number; send: string; cancel: string; check?: string | null;
+  reason?: string | null; selected?: boolean }
+export interface PrepCardBlock { type: "prep_card"; data: { dish: string; basis?: string | null; items: PrepCardItem[]; hint?: string } }
+/** 5단계: 보여 준 상품의 조건 판정과 [이 상품으로] — 준비 목록 표시일 뿐 주문 아님 */
+export interface PrepPickRow { no: number; title: string; check?: string | null; reason?: string | null; send: string }
+export interface PrepPickBlock { type: "prep_pick"; data: { ingredient: string; rows: PrepPickRow[]; note?: string | null } }
 
 /** 2026-12-08: 대화가 기억하는 조건 — '지금 조건' 한 줄 (절임배추 10kg · 전라도식 · 마늘·액젓 있음) */
 export interface ConditionsBlock {
@@ -451,7 +490,10 @@ export interface ChatResponse {
   blocks: Block[];
   /** 2026-11-16: 이 답은 '부족한 재료 장보기' 칸에 담는다 (새 메시지로 붙이지 않음) */
   panel?: { ingredient: string; word?: string; mode: "short" | "absent" } | null;
+  /** 2026-12-12 ① 재료 행: 열린 레시피 카드의 재료별 최신 기록 (카드가 이 답에 없을 때만) */
+  recipe_rows?: { recipe_id: string | null; rows: Record<string, RecipeRowLive> } | null;
 }
+export interface RecipeRowLive { status: RecipeStockStatus | null; stock: string | null; gap: string | null; excluded: boolean }
 
 export interface ChatRequest {
   session_id: string | null;
@@ -462,6 +504,12 @@ export interface ChatRequest {
   chip?: string;
   /** 2026-11-12: 화면에 지난 메시지가 없을 때(첫 화면) — 서버가 이전 레시피·되묻기 맥락을 닫는다 (보유량 기록은 유지) */
   fresh?: boolean;
+  /** 2026-12-10: 보낼 때마다 만드는 요청 번호 — [다시 시도]는 같은 번호라 서버가 두 번 처리하지 않는다 (app/api/request_once.py) */
+  message_id?: string;
+  /** 2026-12-12: 조리 질문 버튼에서 보낸 답이면 그 질문 표지 */
+  ask_ref?: { qid: string; dish: string; round: string | null };
+  /** 2026-12-15: 재료 행 버튼 — 기록만, 상품을 찾지 않는다 */
+  record_only?: boolean;
 }
 
 /** 2026-11-11: 상품명에 중량이 여러 개(옵션 목록)이거나 증정분이 적힌 경우 — 100g당 가격은 계산하지 않는다 */
@@ -527,6 +575,7 @@ export interface Candidate {
   sellerClaims?: string[];
   saved?: boolean;
   seenAt?: string | null;
+  planPick?: PlanPick | null;
 }
 
 /** ④ 상품 판단 — 판매자 표기와 리뷰 근거를 분리 */

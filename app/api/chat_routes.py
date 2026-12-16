@@ -10,6 +10,7 @@
     GET  /go/q/{sid}/{lid}   쿠팡 검색 결과 링크 (2026-11-22, 상품 아님 — selected_section=search_link)
     GET  /api/chat/saved     ?owner=&session_id= → 관심 상품 + 최근 본 상품
     POST /api/chat/saved     {owner, session_id, key, on} → ♡ 담기/빼기 (서버가 보여 준 후보에서만 복사)
+    POST /api/chat/ocr       사진 1장(multipart 'file') → 읽은 값 블록 (2026-12-10 · 저장하지 않음)
 
 No secret is sent to the browser: the DeepSeek key stays in the server
 environment and is only read by app.services.nlu.LLMClient.
@@ -20,7 +21,7 @@ import logging
 import os
 import threading
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -42,6 +43,13 @@ class ChatIn(BaseModel):
     owner: str | None = Field(None, max_length=64)
     # 2026-11-12: 첫 화면(지난 메시지가 안 보임)에서 보낸 질문 — 이전 레시피·되묻기 맥락을 닫는다
     fresh: bool = False
+    # 2026-12-10: 화면이 보낼 때마다 만드는 요청 번호 — [다시 시도]는 같은 번호 (app/api/request_once.py)
+    message_id: str | None = Field(None, max_length=64, pattern=r"^[A-Za-z0-9_-]{8,64}$")
+    # 2026-12-12 화면 개편 ③: AI 조리 질문 버튼의 질문 표지 {qid, dish, round} — 서버가 지금 상담과 맞는지 확인
+    ask_ref: dict[str, str | None] | None = None
+    # 2026-12-15 사용자 화면 기록: 재료 행 버튼(있어요·없어요·부족해요·충분해요·양)은 기록만 — 상품을 찾지 않는다.
+    #   상품은 모든 재료를 정했을 때 화면이 한 번 '부족한 재료 상품 보여줘'로 부탁한다
+    record_only: bool = False
 
 
 class ClickIn(BaseModel):
@@ -260,10 +268,18 @@ def chat(body: ChatIn, request: Request, service: ChatService = Depends(get_chat
 
     token = turn_metrics.INTERNAL.set(_click_query(request) == "chat_internal")
     try:
-        response = service.handle(body.session_id, message=body.message, answers=body.answers, chip=body.chip,
-                                  owner=body.owner, fresh=body.fresh)
+        from app.api import request_once
+
+        response, repeated = request_once.run(
+            f"{body.session_id or '-'}:{body.message_id}" if body.message_id else None,
+            lambda: service.handle(body.session_id, message=body.message, answers=body.answers, chip=body.chip,
+                                   owner=body.owner, fresh=body.fresh, ask_ref=body.ask_ref,
+                                   record_only=body.record_only))
+        response = {"session_id": body.session_id, **response}
     finally:
         turn_metrics.INTERNAL.reset(token)
+    if repeated:          # 같은 요청의 답을 다시 돌려줄 때는 노출 기록을 두 번 남기지 않는다
+        return public(response)
     try:  # 2026-11-24 클릭·구매 연결: 노출 기록(상품 번호·자리·채널 — 상품명·가격 없음, 순위에 안 씀)
         from app.services import measure
 
@@ -271,6 +287,24 @@ def chat(body: ChatIn, request: Request, service: ChatService = Depends(get_chat
     except Exception:  # noqa: BLE001
         log.warning("impression record failed")
     return public(response)
+
+
+@router.post("/api/chat/ocr")
+async def chat_ocr(file: UploadFile = File(...)):
+    """고객이 올린 상품 사진(라벨·상세 캡처)의 글자를 이 서버 Tesseract 로 읽어 화면 블록으로만 돌려준다 (2026-12-10 결정).
+    사진·읽은 글·추출값은 어디에도 저장하지 않는다 — 메모리에서 읽고 버림, 기록은 글자 수만. 외부 AI·외부 OCR 전송 없음."""
+    from app.services.chat import detail_read
+
+    if (file.content_type or "").split(";")[0] not in ("image/jpeg", "image/png", "image/webp"):
+        raise HTTPException(415, "JPG·PNG·WEBP 사진만 읽어요.")
+    raw = await file.read(detail_read.detail_ocr.MAX_BYTES + 1)
+    try:
+        got = detail_read.read_upload(raw)
+    except detail_read.ReadError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    finally:
+        raw = b""
+    return {"stage": "detail_read", "blocks": detail_read.render(got, "upload")}
 
 
 @router.get("/api/chat/saved")
