@@ -16,7 +16,7 @@ export const BASIS: Record<WhyBasis, { label: string; title: string }> = {
   you: { label: "말씀하신 조건", title: "대화에서 알려 주신 조건이에요" },
   public: { label: "공공 시세", title: "KAMIS(농산물유통정보) 공개 시세와 견줘 본 참고값이에요. 추천 순서에는 쓰지 않았어요" },
   note: { label: "안내", title: "이 상품이 어떤 칸에 있는지 알려 드리는 말이에요 (계산 아님)" },
-  trend: { label: "검색 트렌드", title: "네이버 데이터랩에서 그 식품의 검색량을 평소(약 한 달 전)와 견준 값이에요. 맛·품질을 뜻하지는 않아요" },
+  trend: { label: "검색 트렌드", title: "그 식품의 검색이 평소보다 크게 늘었다는 뜻이에요(자료: 네이버 데이터랩). 맛·품질을 뜻하지는 않아요" },
 };
 
 const ROLE_TONE: Record<string, string> = {

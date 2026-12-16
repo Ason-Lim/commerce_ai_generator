@@ -96,6 +96,8 @@ def _bonus(text: str) -> dict | None:
     return None
 
 
+_BONUS_SAID = re.compile(r"증정|덤|추가(?!\s*할인)|서비스|사은|무료(?!\s*배송)|공짜|더\s*(?:드|줌|줍)|사면|구매\s*시")
+_COUNT_TAIL = re.compile(r"[,)]\s*(\d{1,3})\s*(?:개|팩|세트|박스|봉)\s*$")
 _TOTAL_RE = re.compile(r"총\s*(\d+(?:\.\d+)?)\s*(kg|g)(?![A-Za-z])", re.IGNORECASE)
 
 
@@ -164,6 +166,14 @@ def parse_weight(title: str) -> dict:
         base_g, extra_g = _grams(*_split_w(bonus["base"])), _grams(*_split_w(bonus["extra"]))
         total_g = _grams(tot.group(1), tot.group(2))
         if abs(base_g + extra_g - total_g) < 0.5:
+            # 2026-12-16 실제 서버('한돈 삼겹살 500g+500g(총1kg)' 26,900원 → 100g당 5,380원): '증정'이라는 말이 없는데 증정으로 보고
+            #   반만 나눠 단가가 두 배가 됐다 — 증정 말이 없으면 나눠 담은 포장이라 **총량**이 산 양이다
+            if not _BONUS_SAID.search(text):
+                if (cnt := _COUNT_TAIL.search(text)) and int(cnt.group(1)) > 1:     # '…(총1kg), 2개' — 1kg 인지 2kg 인지 모른다
+                    return {"weight": None, "kind": "count_unclear", "formula": None,
+                            "found": [_wtext(total_g), f"{cnt.group(1)}개"]}
+                return {"weight": total_g, "kind": "multiplied", "formula": f"{bonus['base']}+{bonus['extra']}",
+                        "found": [bonus["base"], bonus["extra"], _wtext(total_g)]}
             bonus = dict(bonus, total=_wtext(total_g))
             return {"weight": base_g, "kind": "bonus_paid", "formula": None,
                     "found": [bonus["base"], bonus["extra"], bonus["total"]], "bonus": bonus}

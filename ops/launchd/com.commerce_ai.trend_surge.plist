@@ -1,22 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- 지금 뜨는 식품: 매일 10:00 검색량 급상승 리포트 생성 (이 맥북 전용 실행 설정 · 운영 코드 아님)
-     등록: cp 이 파일 ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.commerce_ai.trend_surge.plist
-     해제: launchctl bootout gui/$(id -u)/com.commerce_ai.trend_surge -->
+<!-- 지금 뜨는 식품: 검색량 급상승 리포트 자동 생성 (설치: ops/launchd/install_trend_surge.sh)
+     2026-12-16: 10시 한 번 → 10시부터 두 시간마다 + 맥을 켜고 로그인했을 때. 오늘 리포트가 이미 있으면 바로 끝나고,
+     인터넷이 안 되면 될 때까지 기다린다 (scripts/update_trend_surge.py). 같은 작업이 도는 중이면 겹쳐 돌지 않는다. -->
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>com.commerce_ai.trend_surge</string>
-  <key>WorkingDirectory</key><string>/Users/mom/commerce_ai_generator</string>
+  <key>Label</key>
+  <string>com.commerce_ai.trend_surge</string>
+  <key>WorkingDirectory</key>
+  <string>__REPO__</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/Users/mom/commerce_ai_generator/.venv/bin/python</string>
+    <string>__REPO__/.venv/bin/python</string>
     <string>-m</string>
     <string>scripts.update_trend_surge</string>
   </array>
   <key>StartCalendarInterval</key>
-  <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>0</integer></dict>
-  <key>StandardOutPath</key><string>/Users/mom/commerce_ai_generator/var/trends/launchd.log</string>
-  <key>StandardErrorPath</key><string>/Users/mom/commerce_ai_generator/var/trends/launchd.log</string>
-  <key>RunAtLoad</key><false/>
+  <array>
+    <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>22</integer><key>Minute</key><integer>0</integer></dict>
+  </array>
+  <key>StandardOutPath</key>
+  <string>__REPO__/var/trends/launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>__REPO__/var/trends/launchd.log</string>
+  <key>RunAtLoad</key>
+  <true/>
 </dict>
 </plist>

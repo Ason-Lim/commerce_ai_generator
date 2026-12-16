@@ -67,3 +67,10 @@ def test_answers_use_data_date_and_never_promise_same_list():
     assert "네이버 데이터랩" in s.topic_answer("source", "2026-12-03")
     assert "판매량" in s.topic_answer("sales")
     assert "여기까지" in s.HOT_END_TEXT and "datalab.naver.com" in s.HOT_END_TEXT and "같은 목록" not in s.HOT_END_TEXT
+
+
+def test_calc_answer_does_not_explain_the_method():
+    """2026-12-16 사용자 결정."""
+    for topic in ("calc", "source", "times"):
+        text = s.topic_answer(topic, "2026-12-15")
+        assert not any(w in text for w in ("한 달 전", "블로그", "유튜브", "상대 지수")), topic

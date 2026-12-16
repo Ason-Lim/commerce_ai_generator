@@ -90,10 +90,19 @@ def test_product_cards_say_why_with_the_trend_first_and_drop_unrelated_titles(sq
 
 def test_sources_are_named_and_the_signal_is_not_called_quality(sqlite_db):
     text = md(svc(sqlite_db).handle(None, message="요즘 뜨는 식품"))
-    assert "네이버 데이터랩 검색어 트렌드" in text and "유튜브 영상 제목·게시일" in text
-    assert "구글 트렌드 (연결 전)" in text                                       # 예시 CSV 는 근거로 치지 않음
-    assert "맛·품질·안전을 뜻하지 않아요" in text
-    assert "구글 트렌드" in sources_note({"naver_datalab": True}) and "확인한 곳** 네이버 데이터랩" in sources_note({})
+    assert "평소보다 검색이 크게 늘어난 식품" in text and "자료: 네이버 데이터랩" in text
+    assert "맛·품질·안전을 뜻하지 않아요" in text and "AI 추정" in sources_note({})
+
+
+def test_method_is_not_shown_to_customers(sqlite_db):
+    """2026-12-16 사용자 결정: 무엇을 어떤 기간과 견주는지(영업 노하우)는 말에도 응답 자료에도 넣지 않는다."""
+    import json
+
+    res = svc(sqlite_db).handle(None, message="요즘 뜨는 식품")
+    assert set(blocks_of(res, "trend_list")[0]["data"]["items"][0]) <= {"keyword", "status", "times", "spark", "cause", "ask", "link"}
+    flat = json.dumps(res, ensure_ascii=False)
+    for word in ("한 달 전", "유튜브", "블로그", "상대 지수", "검색어 순위", "식품 순위"):
+        assert word not in flat, word
 
 
 def test_chips_ask_for_one_food(sqlite_db):

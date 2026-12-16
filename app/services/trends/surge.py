@@ -139,6 +139,9 @@ def chat_search_terms(db, days: int = 14, limit: int = 100) -> list[str]:
 MIN_CHAT_SESSIONS = 2
 
 
+OFFLINE_STOP = 3          # 연결 실패가 이만큼 이어지면 인터넷이 끊긴 것으로 보고 그만둔다
+
+
 # ── NAVER DataLab ─────────────────────────────────────────────────────────────
 class DataLab:
     URL = "https://openapi.naver.com/v1/datalab/search"
@@ -171,6 +174,7 @@ class DataLab:
     def series(self, keywords: list[str], start: str, end: str) -> dict[str, dict[str, float]]:
         """{keyword: {date: ratio}} — up to 5 keywords per request; a failed request leaves its keywords out."""
         out: dict[str, dict[str, float]] = {}
+        dropped = 0
         for i in range(0, len(keywords), GROUP):
             chunk = keywords[i:i + GROUP]
             body = {"startDate": start, "endDate": end, "timeUnit": "date",
@@ -184,7 +188,11 @@ class DataLab:
             if status != 200 or not data or "results" not in data:
                 why = (data or {}).get("error") if status is None else None
                 self.errors.append(f"HTTP {status}{f' ({why})' if why else ''} · {', '.join(chunk)}")
+                dropped = dropped + 1 if status is None else 0
+                if dropped >= OFFLINE_STOP:      # 2026-12-16: 인터넷이 끊긴 채 100묶음을 13분 동안 다 시도했다 — 바로 멈춘다
+                    break
                 continue
+            dropped = 0
             for res in data.get("results") or []:
                 out[res["title"]] = {p["period"]: float(p["ratio"]) for p in res.get("data") or []}
         return out
@@ -479,16 +487,33 @@ def save(report: dict, env=None) -> Path:
     return path
 
 
+class ReportFailed(RuntimeError):
+    """검색량을 받지 못해 리포트를 만들지 못했다 — 저장하지 않는다 (앞선 리포트를 그대로 쓴다)."""
+
+
+def failed(report: dict | None) -> bool:
+    """검색량을 절반도 받지 못한 리포트인가 — '급상승이 없는 날'(정상)과 '조회를 못 한 날'을 나눈다."""
+    lab, total = (report or {}).get("datalab") or {}, ((report or {}).get("universe") or {}).get("total") or 0
+    return bool(lab.get("errors")) and (lab.get("screened") or 0) * 2 < total
+
+
 def load(date: str | None = None, env=None) -> dict | None:
+    """date 가 없으면 가장 최근의 **제대로 만들어진** 리포트 (2026-12-15: 인터넷이 끊긴 날의 빈 리포트가 하루 종일 보였다)."""
     folder = report_dir(env)
     if date:
         path = folder / f"surge_{date}.json"
-    else:
-        files = sorted(folder.glob("surge_????-??-??.json"))
-        path = files[-1] if files else None
-    if not path or not path.exists():
-        return None
-    return with_confirmed_causes(json.loads(path.read_text(encoding="utf-8")))
+        return with_confirmed_causes(json.loads(path.read_text(encoding="utf-8"))) if path.exists() else None
+    for path in sorted(folder.glob("surge_????-??-??.json"), reverse=True):
+        report = json.loads(path.read_text(encoding="utf-8"))
+        if not failed(report):
+            return with_confirmed_causes(report)
+    return None
+
+
+def made_today(env=None) -> bool:
+    """오늘 리포트가 제대로 만들어져 있는가."""
+    report = load(now_kst().date().isoformat(), env)
+    return report is not None and not failed(report)
 
 
 # 2026-12-07 사용자: '확인된 원인 출처'를 적었는데 목록의 계기 칸이 AI 추정('제목에서 계기를 찾지 못했어요') 그대로였다.
@@ -626,6 +651,15 @@ def public_view(report: dict | None, limit: int = 20) -> dict:   # 12-04 사용�
             break
     return {"status": "ok" if out else "none", "data_until": report["data_until"],
             "generated_at": report["generated_at"], "items": out, "sources": used_sources(report)}
+
+
+CUSTOMER_KEYS = ("keyword", "status", "times", "spark", "cause", "ask", "link")
+
+
+def customer_item(it: dict) -> dict:
+    """손님 화면·공개 주소로 나가는 칸만 (2026-12-16 사용자 결정) — 어떤 신호를 어떤 기간과 견주는지 드러나는 칸
+    (순위·블로그 단서·유튜브 수·교차 확인)은 화면에서만이 아니라 응답에서도 뺀다."""
+    return {k: it[k] for k in CUSTOMER_KEYS if k in it}
 
 
 def used_sources(report: dict) -> dict:
@@ -921,6 +955,9 @@ def run_from_env(db=None, env=None, **kw) -> dict:
                          "youtube": f"connected (상위 {yt_top}개)" if yt_search and yt_top else "off",
                          "ai_cause": "deepseek" if ask else "off",
                          "chat_search": "connected" if db is not None else "off"}
+    if failed(report):
+        raise ReportFailed(f"검색량을 {report['datalab']['screened']}/{report['universe']['total']}개만 받았어요 — 저장하지 않았어요. "
+                           f"{report['datalab']['errors'][0]}")
     save(report, source)
     # 2026-11-02: 등록 링크가 없는 급상승 식품을 쇼핑커넥트 발급 요청 대기열에 올린다 (SC_REQUEST_QUEUE=1 일 때만, 실패해도 리포트는 그대로)
     if (source.get("SC_REQUEST_QUEUE") or "0").strip() == "1":

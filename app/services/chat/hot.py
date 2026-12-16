@@ -123,20 +123,9 @@ def youtube_line(yt: dict | None) -> str | None:
             f"(한 달 전 같은 {yt['window_days']}일 {yt['previous']}{more(yt.get('previous_more'))})")
 
 
-SOURCE_LABEL = {"naver_datalab": "네이버 데이터랩 검색어 트렌드", "naver_food_rank": "네이버 식품 검색어 순위",
-                "naver_blog": "네이버 블로그 글 제목", "youtube": "유튜브 영상 제목·게시일", "google": "구글 트렌드"}
-
-
-def sources_note(sources: dict | None) -> str:
-    sources = sources or {}
-    used = [SOURCE_LABEL[k] for k in SOURCE_LABEL if sources.get(k)]
-    missing = [SOURCE_LABEL[k] for k in ("youtube", "google") if not sources.get(k)]
-    text = "**확인한 곳** " + " · ".join(used or [SOURCE_LABEL["naver_datalab"]]) + "."
-    if missing:
-        text += " 이번 리포트에 쓰지 않은 곳: " + " · ".join(missing) + " (연결 전)."
-    text += (" 검색이 늘었다는 것은 **관심이 늘었다는 신호**일 뿐, 맛·품질·안전을 뜻하지 않아요. "
-             "계기는 블로그 제목에서 찾은 단서와 AI 추정이에요.")
-    return text
+def sources_note(_sources: dict | None = None) -> str:
+    """2026-12-16 사용자 결정: 확인한 곳 목록·비교 방법은 말하지 않는다 — 출처 이름과 뜻만."""
+    return "검색이 늘었다는 뜻일 뿐, 맛·품질·안전을 뜻하지 않아요. 계기는 AI 추정이에요. 자료: 네이버 데이터랩"
 
 
 _UNIT = re.compile(r"\d+(?:\.\d+)?\s*(?:kg|g|개|입|팩|봉|박스|box|ml|l)?", re.I)
