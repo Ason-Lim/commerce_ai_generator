@@ -281,6 +281,11 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         sauce_counts = [n_other, n_not]
     cards = processed_seafood_filter(query, cards)
     cards = finished_vs_mix(query, text, cards)
+    # 2026-12-16 사용자: '오렌지'에 오렌지 소다가, '국내산'에 노르웨이 고등어·남방대구가 추천됐다 (asked_for.py)
+    from app.services.commerce import asked_for
+
+    cards, fruit_note = asked_for.fresh_fruit(cards, query, text)
+    cards, origin_note = asked_for.domestic(cards, text)
     cards, grade_info = grade_filter(query, cards)
     grade_unknown = list((grade_info or {}).get("unknown_cards") or [])
     # 2026-11-21: 쿠팡 분류가 분명히 식품 밖(신발·가전·문구…)이면 뺀다 — '엑스트라 버전'에 신발·커팅기가 추천됐다
@@ -360,6 +365,11 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     if more_list and _OLIVE_OIL.search(query or ""):
         # 2026-12-09 실검색('스페인 올리브유'): 추가 후보에 '스페인산 해바라기씨유 선물세트'가 섞였다 — 올리브유 검색이면 올리브 상품만
         more_list = [c for c in more_list if re.search(r"올리브|olive", c.get("title") or "", re.IGNORECASE)]
+    if more_list:                                # 추가 후보에도 같은 기준 (맞는 것이 없으면 칸을 비운다)
+        kept_more, miss = asked_for.fresh_fruit(more_list, query, text)
+        more_list = [] if miss and cards else kept_more
+        if cards and asked_for.wants_domestic(text):
+            more_list = [c for c in more_list if not asked_for.is_foreign(c.get("title"))]
     partner_terms = terms or _content_tokens(label)
     partner_cards = [ChatService._partner_card(it, query) for it in
                      (partner_feed.offers(lambda t: partner_match(t, partner_terms), preview=allow_preview)
@@ -431,6 +441,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 fresh_miss=fresh_note(fresh_item) if fresh_miss else None,
                 search_note=_join_notes(search_note(query, searched_as, grade_info) if (picked or grade_unknown) else None,
                                         cacao.note(cacao_info) if cacao_info else None, grade_mix,
+                                        *((fruit_note, origin_note) if picked else ()),
                                         sauce_mod.note(sauce_rule[0], len(cards), *sauce_counts) if sauce_rule else None),
                 searched_as=searched_as, cacao=cacao_info, brand_miss=brand_miss)
 

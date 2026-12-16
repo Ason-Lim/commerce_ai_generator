@@ -155,7 +155,8 @@ def test_connect_links_match_web_and_open_directly(sqlite_db, tmp_path, monkeypa
     result = _svc(ITEMS, "사과 추천해줘")
     web_connect = [(i["rank"], i["title"], i["url"]) for i in web_items if i.get("mall") == "네이버 (쇼핑커넥트)"]
     svc_connect = [(i.score.rank, i.product.title, i.offer.product_url) for i in result.items if i.section == "connect"]
-    assert web_connect == svc_connect == [(len(ITEMS) + 1, "청송 사과 3kg", "https://naver.me/apple")]
+    # 2026-12-16: '사과 추천'에서 '사과즙 30포'는 후보에서 빠진다 → 견준 상품 수 + 1
+    assert web_connect == svc_connect == [(len(ITEMS), "청송 사과 3kg", "https://naver.me/apple")]
     connect = next(i for i in result.items if i.section == "connect")
     assert connect.offer.opens_directly and connect.offer.affiliate_program == policies.CONNECT_PROGRAM
     assert policies.connect_disclosure() in result.disclosure.text_ko

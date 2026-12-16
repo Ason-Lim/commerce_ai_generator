@@ -386,3 +386,12 @@ def test_air_fryer_potato_is_frozen_fries(sqlite_db):
     fries = [_cp("국내산 깐감자 2kg", 11800, 1), _cp("곰곰 스트레이트컷 감자튀김(냉동)", 5130, 2)]
     s, shop = svc(sqlite_db, {"고구마": [], "생밤": [], "냉동 감자튀김": fries})
     assert titles(s.handle(None, message="에어프라이어 10분 컷! 요즘 핫한 지역 별미 간식 뭐야?")) == ["곰곰 스트레이트컷 감자튀김(냉동)"]
+
+
+def test_domestic_side_dish_skips_imported_fish_and_says_origin(sqlite_db):
+    """실제 서버(12-16 17:33): '제철 국내산 가족 반찬'에 남방대구가 맨 앞에 나왔다."""
+    cod = [_cp("다미원 남방대구 스테이크용 (냉동)", 9800, 1), _cp("순살 민대구살 (냉동)", 12000, 2)]
+    s, _ = svc(sqlite_db, {"시금치": [], "대구살": cod, "브로콜리": []})
+    r = s.handle(None, message="오늘 저녁 가족 반찬, 제철 국내산 식재료로 추천해 줘")
+    assert titles(r) == ["순살 민대구살 (냉동)"]
+    assert "원산지는 판매처에서 확인해 주세요" in str(r["blocks"])
