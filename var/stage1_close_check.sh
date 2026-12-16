@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 TAG=${1:-close}
 # 2026-11-22 (창 3-A): 기준점 s10·d10 을 고정했으면 그것과, 아니면 s8·d8 과 비교. 다른 기준: S_BASE=s8 D_BASE=d8
 S_BASE=${S_BASE:-$([ -f var/ranking_snapshots/s10.json ] && echo s10 || echo s8)}
-D_BASE=${D_BASE:-$([ -f var/ranking_snapshots/display_d10.json ] && echo d10 || echo d8)}
+# 2026-12-16: 화면 기준점을 d11 로 새로 고정 (이유: docs/claude/stage1_display_d11.md). 예전 기준과 비교: D_BASE=d10
+D_BASE=${D_BASE:-$(for b in d11 d10; do [ -f "var/ranking_snapshots/display_$b.json" ] && echo "$b" && exit; done; echo d8)}
 echo "== HEAD: $(git rev-parse --short HEAD) ($(git branch --show-current)) · 기준 $S_BASE/$D_BASE"
 uv run python scripts/stage1_ranking_snapshot.py capture "s9_$TAG" >/dev/null && \
 uv run python scripts/stage1_ranking_snapshot.py compare "$S_BASE" "s9_$TAG" >/dev/null
