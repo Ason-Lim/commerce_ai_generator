@@ -37,18 +37,19 @@ SAY = {
     "thick": "가운데가 두꺼웠던 것", "wet": "가운데에 물기가 모인 것", "thick_wet": "가운데가 두껍고 물기가 모인 것",
     "neither": "가운데는 괜찮았던 것", "good": "바삭하게 된 것",
     "from_start": "처음부터 눅눅했던 것", "after_plating": "접시에 놓은 뒤 눅눅해진 것", "wet_center": "가운데가 축축한 것",
-    "soggy": "눅눅했던 것",
+    "soggy": "눅눅했던 것", "undercooked": "속이 덜 익은 것",
 }
 # 지금 상태 한 줄 — '{두 번째 장}의 {가운데가 축축}하다고 하셨어요'
 NOW = {
     "from_start": "처음부터 눅눅하다", "after_plating": "접시에 놓으면 눅눅해진다", "wet_center": "가운데가 축축하다",
-    "soggy": "눅눅하다", "quiet": "반죽을 넣고 한동안 조용했다", "sizzled": "반죽을 넣자마자 소리가 났다",
+    "soggy": "눅눅하다", "undercooked": "속이 덜 익었다", "quiet": "반죽을 넣고 한동안 조용했다", "sizzled": "반죽을 넣자마자 소리가 났다",
     "thick": "가운데가 두껍다", "wet": "가운데에 물기가 모였다", "thick_wet": "가운데가 두껍고 물기가 모였다",
     "much_filling": "해물을 많이 넣었다", "thin_batter": "반죽이 묽었다", "neither": "가운데는 괜찮다", "good": "바삭하게 됐다",
 }
 # 화면 상태 표시줄의 짧은 말
 TAG = {
     "from_start": "처음부터 눅눅함", "after_plating": "접시에서 눅눅해짐", "wet_center": "가운데가 축축함", "soggy": "눅눅함",
+    "undercooked": "속이 덜 익음",
     "quiet": "넣고 한동안 조용", "sizzled": "넣자마자 소리 남", "thick": "가운데가 두꺼움", "wet": "가운데에 물기",
     "thick_wet": "가운데가 두껍고 물기", "much_filling": "해물 많이", "thin_batter": "묽은 반죽", "good": "바삭하게 됨",
 }
@@ -76,7 +77,7 @@ def piece_no(text: str) -> int | None:
 
 def said(n: int, val: str) -> str:
     """'두 번째 장의 **가운데가 축축하다**고' · '첫 번째 장은 **처음부터 눅눅하다**고' (주어가 겹치지 않게)."""
-    return f"{nth(n)} 장{'의' if NOW[val].startswith('가운데') else '은'} **{NOW[val]}**고"
+    return f"{nth(n)} 장{'의' if NOW[val].startswith(('가운데', '속')) else '은'} **{NOW[val]}**고"
 
 
 def _chips(items: list[str]) -> dict:
@@ -158,6 +159,7 @@ def status(tip: dict) -> dict:
 def _next_lines(p: dict) -> list[tuple[str, str]]:
     a = p.get("answers") or {}
     stages, cs, cc = set(a.get("stages") or []), a.get("center_state"), a.get("center_cause")
+    wet = bool({"wet_center", "undercooked"} & stages)
     out = []
     if a.get("sizzle") == "quiet":
         out.append(("preheat", "다음 장은 **팬을 더 달군 뒤** 부쳐 보세요. 반죽을 조금 떨어뜨려 **바로 지글거릴 때** 올리면 돼요."))
@@ -165,15 +167,17 @@ def _next_lines(p: dict) -> list[tuple[str, str]]:
         out.append(("spread", "다음 장은 해물을 **한곳에 몰지 말고 나눠** 올려 주세요. 물기도 닦아 주세요."))
     if cs == "thick":
         out.append(("thin", "다음 장은 반죽을 **더 작고 얇게** 펴 보세요. 큰 한 장보다 작은 여러 장이 다루기 쉬워요."))
-    if cs in ("wet", "thick_wet") or a.get("sizzle") == "sizzled" or "wet_center" in stages:
+    if cs in ("wet", "thick_wet") or a.get("sizzle") == "sizzled" or wet:
         why = " 처음에 소리는 났으니 팬 온도만 원인으로 보지는 않을게요." if a.get("sizzle") == "sizzled" else ""
         out.append(("dry_thin", "다음 장은 **재료의 물기를 닦고, 반죽을 작고 얇게** 펴는 것부터 바꿔 보세요." + why))
-    if cs in ("wet", "thick_wet") or "wet_center" in stages:
+    if cs in ("wet", "thick_wet") or wet:
         out.append(("spread", "다음 장은 해물 같은 재료를 **한곳에 몰지 말고 나눠** 올려 보세요. 겹친 곳에서 물이 나와요."))
     if "after_plating" in stages:
         out.append(("steam", "다음 장은 꺼낸 뒤 **포개지 말고** 철망이나 키친타월 위에 잠깐 올려 김을 빼 주세요."))
     if not out:
         out.append(("thin_heat", "다음 장은 **작고 얇게** 펴고, 팬을 충분히 **예열**한 뒤 부쳐 보세요."))
+    if not any(k in ("thin", "dry_thin", "thin_heat") for k, _ in out):
+        out.append(("thin", "다음 장은 반죽을 **작고 얇게** 펴 보세요. 큰 한 장보다 작은 여러 장이 다루기 쉬워요."))
     out += [("oil", "이번에는 **기름이 전 아래까지** 고르게 닿는지 봐 주세요. 팬을 살짝 기울이면 가장자리까지 잘 들어가요."),
             ("steam", "부친 뒤에는 **포개지 말고** 철망이나 키친타월 위에 잠깐 올려 김을 빼 주세요.")]
     return out
@@ -189,10 +193,26 @@ def next_advice(tip: dict) -> tuple[str, dict]:
     return line[1], dict(tip, told=[*told, line[0]])
 
 
+def _next(tip: dict) -> Out:
+    md, new = next_advice(tip)
+    return Out([B.text(md), _chips(RESULT_CHIPS)], dict(new, next_asked=True))
+
+
 def now_advice(tip: dict, when: str) -> str:
     p = current(tip)
-    wet = "wet_center" in ((p.get("answers") or {}).get("stages") or [])
+    a = p.get("answers") or {}
+    cs = a.get("center_state")
+    wet = bool({"wet_center", "undercooked"} & set(a.get("stages") or [])) or cs == "thick_wet"
+    if _under(tip):
+        head = "**가운데를 눌러 펴고**" if when == "cooking" else "팬을 다시 달궈"
+        return f"{head} **속까지 익을 때까지** 더 익혀 주세요. 속이 익기 전에는 드시지 마세요."
     if when == "cooking":
+        if cs == "neither":
+            return "그러면 **기름**을 볼게요. 팬을 살짝 기울여 기름이 전 아래까지 고르게 닿게 해 주세요."
+        if cs == "wet" and not wet:
+            return "지금은 **뚜껑 없이** 중불에서 조금 더 익혀 수분을 날려 주세요."
+        if cs == "thick" and not wet:
+            return "지금은 **가운데를 뒤집개로 눌러 펴고** 조금 더 익혀 주세요."
         md = ("**가운데를 뒤집개로 살짝 눌러 펴고**, 뚜껑 없이 중불에서 조금 더 익혀 주세요." if wet else
               "중불에서 **뒤집개로 살짝 눌러 펴고**, 뚜껑 없이 조금 더 익혀 주세요.")
         return md + (" 해물이 속까지 익었는지도 봐 주세요." if "해물" in tip["dish"] else "")
@@ -204,18 +224,85 @@ def told(tip: dict, *keys: str) -> dict:
     return dict(tip, told=list(dict.fromkeys([*(tip.get("told") or []), *keys])))
 
 
-def center_answer(val: str | None, tip: dict) -> tuple[str, dict]:
-    """'가운데가 두껍거나 물기가 모여 있나요?'의 답 — 굽는 중이면 지금 할 일부터, 아니면 다음 장에 바꿀 것만."""
-    cooking = tip.get("when") == "cooking" and tip.get("state") != "done"
-    now = {"thick": "**가운데를 눌러 펴고** 조금 더 익혀 주세요.", "wet": "**뚜껑 없이** 조금 더 익혀 수분을 날려 주세요.",
-           "thick_wet": "**가운데를 눌러 펴고, 뚜껑 없이** 조금 더 익혀 주세요."}.get(val or "")
+PROGRESS_CHIPS = ["나아졌어", "그대로야", "다 구워서 꺼냈어"]
+
+
+def _progress(tip: dict, md: str, *, tries: int = 0, more: str | None = None) -> Out:
+    """지금 할 일을 말한 뒤 — 해 본 결과를 묻고 이어 간다 (2026-12-16 사용자 화면: 요령만 말하고 대화가 끊겼다).
+    다음 장 이야기는 지금 장이 끝난 뒤에. 궁금하면 펼쳐 볼 수 있게 접어 둔다."""
+    done = tip.get("state") == "done"
+    q = "**다시 구워 보시니 나아졌나요?**" if done else "**해 보시니 좀 나아졌나요?**"
+    body = B.text(md, more=more, more_label="다음 장 요령 미리 보기" if more else None)
+    return Out([body, B.text(q), _chips(PROGRESS_CHIPS[:2] if done else PROGRESS_CHIPS)], tip,
+               {"kind": KIND, "id": "progress", "dish": tip["dish"], "n": current(tip)["n"], "tries": tries})
+
+
+def _ask_more(tip: dict, md: str) -> Out:
+    return Out([B.text(md + "\n\n**다음 장도 이어서 부치시나요?**"), _chips(["응, 이어서 부칠 거야", "아니, 마지막 장이야"])], tip,
+               {"kind": KIND, "id": "more", "dish": tip["dish"], "n": current(tip)["n"]})
+
+
+def _under(tip: dict) -> bool:
+    return "undercooked" in ((current(tip).get("answers") or {}).get("stages") or [])
+
+
+def _progress_answer(t: str, pq: dict, tip: dict) -> Out | None:
+    done, tries = tip.get("state") == "done", pq.get("tries") or 0
+    good = re.search(r"나아|좋아|괜찮|익었|바삭|노릇|됐|얇아", t) and not re.search(r"않|안\s|못|덜|아직", t)
+    if _under(tip) and not good and not _YES.search(t):
+        # 속이 덜 익은 전은 식히거나 그만 굽게 하지 않는다 — 익힐 때까지
+        if tries == 0:
+            return _progress(tip, "속이 익기 전에는 드시지 마세요. 한입 크기로 잘라 **단면을 팬에 대고 속까지** 익혀 주세요.", tries=1)
+        return Out([B.text("잘라서 익혀도 속이 그대로면 **드시지 않는 편이** 안전해요. 다음 장은 더 작고 얇게 부쳐 보세요."),
+                    _chips(["다음 장은 어떻게 해?"])], tip)
+    if not done and C.now_stage(t) == "done" or re.search(r"꺼냈|꺼내\s*놨", t):
+        if done:
+            return None
+        return _ask_more(dict(tip, state="done", when="done"),
+                         "꺼내 놓으셨군요. **포개지 말고** 철망이나 키친타월 위에 두세요.")
+    worse = re.search(r"그대로|여전|똑같|아직|아니|않|안\s|못|덜|별로|두꺼|두껍|눅눅|축축|물기|모르", t)
+    if worse:
+        if done:
+            return _ask_more(tip, "그러면 같은 방법은 그만하고, 한입 크기로 잘라 **단면이 위로 오게** 철망이나 키친타월 위에 "
+                                  "잠시 두세요. 속 김이 빠져 덜 축축해져요.")
+        if tries == 0:
+            return _progress(tip, "그러면 **한 번 더 뒤집어**, 뚜껑 없이 중불에서 수분을 날려 주세요.", tries=1)
+        return _ask_more(tip, "가운데가 두꺼운 전은 **먹기 좋게 잘라** 단면을 팬에 잠깐 대 주면 속까지 덜 축축해져요.")
+    if _YES.search(t) or re.search(r"나아|좋아|괜찮|익었|바삭|노릇|됐|얇아", t):
+        if _under(tip):
+            return _ask_more(tip, "다행이에요. 가운데를 잘라 **속까지 익었는지** 한 번 확인하고 드세요.")
+        return _ask_more(tip, "다행이에요. " + ("" if done else "앞뒤가 노릇해지면 꺼내서, ") + "**포개지 말고** 철망이나 키친타월 위에 두세요.")
+    return None
+
+
+def center_answer(val: str | None, tip: dict) -> Out:
+    """'가운데가 두껍거나 물기가 모여 있나요?'의 답 — 지금 할 일 하나와 이어지는 질문 하나."""
+    lead = f"{C.NATURAL[val]}. " if val in C.NATURAL else ""
+    when = "done" if tip.get("state") == "done" else tip.get("when")
+    if when not in ("cooking", "done", "next"):
+        return Out([B.text(lead + "**지금도 팬에서 굽고 있나요?**"), _chips([*NOW_CHIPS, "다음 장을 부칠 거야"])], tip, _ask_now(tip))
     nxt, keys = {
-        "thick": ("다음 장은 반죽을 **더 작고 얇게** 펴면 돼요.", ("thin", "dry_thin")),
+        "thick": ("다음 장은 반죽을 **더 작고 얇게** 펴 보세요.", ("thin", "dry_thin")),
         "wet": ("다음 장은 재료의 **물기를 닦고** 넣어 보세요.", ("dry_thin",)),
         "thick_wet": ("다음 장은 재료의 **물기를 닦고, 더 얇게** 펴 보세요.", ("thin", "dry_thin")),
-    }.get(val or "", ("그러면 **기름**을 볼게요. 팬을 살짝 기울여 기름이 전 아래까지 고르게 닿게 해 보세요.", ("oil",)))
-    md = f"{C.NATURAL.get(val or '', '')}. " if val in C.NATURAL else ""
-    return md + (f"지금은 {now}\n\n{nxt}" if now and cooking else nxt), told(tip, *keys)
+    }.get(val or "", ("다음 장은 팬을 살짝 기울여 **기름이 전 아래까지** 고르게 닿게 해 보세요.", ("oil",)))
+    if when == "next":
+        return Out([B.text(f"{lead}{nxt}\n\n부쳐 보시고 **어땠는지** 알려 주세요."), _chips(RESULT_CHIPS)],
+                   dict(told(tip, *keys), next_asked=True))
+    # 접어 둔 요령은 아직 말한 것으로 치지 않는다 — '다음 장은 어떻게 해?'라고 하면 그때 본문으로
+    return _progress(tip, lead + now_advice(tip, when), more=nxt)
+
+
+def after_quiet(tip: dict) -> Out | None:
+    """첫 장이 조용했다는 답 — 원인은 짧게, 지금 장을 이어서 묻는다 (굽는 중일 때만)."""
+    if tip.get("when") != "cooking" or tip.get("state") == "done":
+        return None
+    md = "팬이 덜 달궈졌던 것 같아요. 이 장은 조금 더 익히면서 볼게요."
+    if "center_state" in (tip.get("answers") or {}) or {"wet_center", "undercooked"} & set((tip.get("answers") or {}).get("stages") or []):
+        return _progress(tip, md + " " + now_advice(tip, "cooking"), more=C.AFTER_QUIET)
+    q = C.QUESTIONS["center_state"]
+    return Out([B.text(md, more=C.AFTER_QUIET, more_label="다음 장 요령 미리 보기"), B.text(f"**{q['ask']}**"), B.chips(q["chips"])], tip,
+               C.pending("center_state", tip["dish"]))
 
 
 def _cause(val: str) -> str:
@@ -248,7 +335,8 @@ def _obs_question(tip: dict, qid: str, val: str) -> Out:
 
 def _piece_question(tip: dict, stage: str, lead: str = "") -> Out:
     what = {"wet_center": "가운데가 축축한 건", "from_start": "처음부터 눅눅했던 건",
-            "after_plating": "접시에서 눅눅해진 건"}.get(stage, "눅눅한 건")
+            "after_plating": "접시에서 눅눅해진 건",
+            "undercooked": "속이 덜 익은 건"}.get(stage, "눅눅한 건")
     ns = [p["n"] for p in pieces(tip)]
     if len(ns) == 1:
         q, chips = f"**{what} 첫 번째 장인가요, 새로 부친 장인가요?**", ["첫 번째 장이야", "새로 부친 장이야"]
@@ -306,9 +394,9 @@ def back(tip: dict) -> Out:
     if not val:
         return Out([B.text(lead + " 지금 전 상태가 어떤지 알려 주세요.")], tip, forget_now=True)
     if val == "good":
-        return Out([B.text(f"{lead} 마지막에는 {said(cur['n'], val)} 하셨어요. 더 궁금한 점이 있으세요?"),
+        return Out([B.text(f"{lead} 마지막에 {said(cur['n'], val)} 하셨어요. 더 궁금한 점이 있으세요?"),
                     status(tip)], tip, forget_now=True)
-    md = f"{lead} 마지막에는 {said(cur['n'], val)} 하셨어요.\n\n지금도 굽고 있나요, 꺼내 놓으셨나요?"
+    md = f"{lead} 마지막에 {said(cur['n'], val)} 하셨어요.\n\n지금도 굽고 있나요, 꺼내 놓으셨나요?"
     return Out([B.text(md), _chips([*NOW_CHIPS, "다음 장을 부칠 거야"]), status(tip)], tip, _ask_now(tip), forget_now=True)
 
 
@@ -317,6 +405,8 @@ def back(tip: dict) -> Out:
 
 def _symptom(t: str) -> str | None:
     """전 이야기로만 읽히는 증상 — 국·볶음에도 쓰는 '눌어붙어'는 뺀다."""
+    if re.search(r"(?:덜|안)\s*익", t):
+        return "undercooked"              # 말한 그대로 — '덜 익었다'를 '축축하다'로 바꿔 되묻지 않는다
     code = next((c for c, rx, *_ in C._SYMPTOMS if rx.search(t)), None)
     if code in _STAGE_OF:
         return _STAGE_OF[code]
@@ -407,10 +497,16 @@ def _answer_pending(t: str, pq: dict, tip: dict, state: dict) -> Out | None:
         if kind == "answer" and val in ("cooking", "done"):
             new = dict(tip, when=val, **({"state": "done"} if val == "done" else {}))
             lead = "아직 굽는 중이군요. " if val == "cooking" else "꺼내 놓으셨군요. "
-            return Out([B.text(lead + now_advice(new, val)), _chips(["다음 장은 어떻게 해?"])], new)
+            return _progress(new, lead + now_advice(new, val))
         if kind == "answer" or kind == "unsure":
-            md, new = next_advice(tip)
-            return Out([B.text(md)], dict(new, next_asked=True))
+            return _next(tip)
+    elif pid == "progress":
+        return _progress_answer(t, pq, tip)
+    elif pid == "more":
+        if _NO.search(t) or re.search(r"마지막|끝|다\s*부쳤|없어", t):
+            return Out([B.text("네, 맛있게 드세요! 적어 둔 장별 기록은 그대로 남겨 둘게요.")], tip)
+        if _YES.search(t) or re.search(r"이어서|부칠|더\s*부|남았", t):
+            return _next(tip)
     return None
 
 
@@ -441,6 +537,9 @@ def step(text: str | None, state: dict) -> Out | None:
         return out
     if _OTHER_REQ.search(t) or _names_other(t, dish):
         return None
+    if pq.get("kind") == "cook_q" and pq.get("dish") == dish and not _FIX.search(t) and not piece_no(t) \
+            and C.match_answer(t, pq)[0] == "answer":
+        return None        # 지금 기다리는 질문의 답('둘 다 아니야')을 정정으로 읽지 않는다 — 질문 경로가 받는다
 
     reading = (state.get("kitchen_last") or {}).get("reading") or {}
     if reading.get("text") == t and any(isinstance(x, dict) and x.get("result") for x in reading.get("tried") or []):
@@ -473,8 +572,7 @@ def step(text: str | None, state: dict) -> Out | None:
 
     cur = current(tip)
     if prep_guard.NEXT_PIECE.search(t):
-        md, new = next_advice(tip)
-        return Out([B.text(md), _chips(RESULT_CHIPS)], dict(new, next_asked=True))
+        return _next(tip)
     if _NOW_ONLY.search(t) and not re.search(r"정리|요약|나눠", t):        # 장별 정리는 prep_guard 가 전체 기록으로
         val = latest(cur)
         md = (f"{dish} {said(cur['n'], val)} 하셨어요." if val else

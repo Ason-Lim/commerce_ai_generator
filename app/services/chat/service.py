@@ -2245,9 +2245,13 @@ class ChatService:
                 return self._cook_done_turn(sid, text, tip0, state, revision, persist)
             if val == "cooking":
                 tip0["when"] = "cooking"
-                md = "아직 굽는 중이군요. 지금 팬에서 바로 할 수 있는 것부터 볼게요.\n\n" + cooking_tip.COOKING_NOW
-                blocks = [B.text(md), B.chips(["다 구워서 꺼냈어", "다음에 잘 만들고 싶어"])]
-                state = _log_turn(dict(state, cook_tip=tip0, pending=None), text, "cooking_tip")
+                # 2026-12-16 사용자 화면: 할 일만 말하고 끊기지 않게 — 아직 모르는 팬 반응을 이어서 묻는다
+                md = "아직 굽는 중이군요. " + cooking_tip.COOKING_NOW
+                nq = None if (tip0.get("answers") or {}).get("sizzle") else cooking_tip.pending("sizzle", tip0["dish"])
+                blocks = [B.text(md)] + (cooking_tip.ask_blocks("sizzle") if nq else
+                                         [B.chips(["다 구워서 꺼냈어", "다음에 잘 만들고 싶어"])])
+                _tag_ask(blocks, nq, tip0, state)
+                state = _log_turn(dict(state, cook_tip=tip0, pending=nq), text, "cooking_tip")
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "cooking_tip", blocks)
             # 다음에 잘 만들고 싶어 · 잘 모르겠어 — 처음 말한 증상으로 원인 점검·다음 조리 안내
@@ -2279,10 +2283,13 @@ class ChatService:
             from app.services.chat import cook_flow
 
             if pq.get("id") == "center_state":
-                md, tip = cook_flow.center_answer(val, tip)
-                blocks = [B.text(md)]
+                go = cook_flow.center_answer(val, tip)
+                blocks, tip, nxt = go.blocks, go.tip, go.pending
             elif pq.get("id") == "sizzle" and val == "quiet":
-                tip = cook_flow.told(tip, "preheat")
+                if (go := cook_flow.after_quiet(tip)) is not None:
+                    blocks, tip, nxt = go.blocks, go.tip, go.pending
+                else:
+                    tip = cook_flow.told(tip, "preheat")
         _tag_ask(blocks, nxt, tip, state)
         state = dict(state, pending=nxt, cook_tip=tip)
         state = _log_turn(state, text, "cooking_tip")
@@ -2851,7 +2858,8 @@ class ChatService:
         """'해물파전이 눅눅' — 이미 말한 증상 다시 말함: 기록과 잇고, 기다리던 질문을 다시 (모르겠다고 하지 않음)."""
         from app.services.chat import cooking_tip
 
-        sw = {"from_start": "처음부터 눅눅", "after_plating": "접시에서 눅눅", "wet_center": "가운데 축축"}
+        sw = {"from_start": "처음부터 눅눅", "after_plating": "접시에서 눅눅", "wet_center": "가운데 축축", "undercooked": "속이 덜 익음",
+              "soggy": "눅눅"}
         seen = [sw.get(x, x) for x in (tip.get("answers") or {}).get("stages") or []]
         jong = (ord(tip["dish"][-1]) - 0xAC00) % 28 if "가" <= tip["dish"][-1:] <= "힣" else 0
         md = (f"네, {tip['dish']}{'이' if jong else '가'} 눅눅한 상황으로 이어서 볼게요"
@@ -5760,7 +5768,7 @@ def cook_piece_md(tip: dict, only: int | None = None) -> str:
 
     pieces = tip.get("pieces") or [{"n": 1, "answers": tip.get("answers") or {}}]
     stage_word = {"from_start": "처음부터 눅눅함", "after_plating": "접시에 놓은 뒤 눅눅해짐", "wet_center": "가운데가 축축함",
-                  "both": "처음부터 눅눅하고 접시에서 더 눅눅해짐"}
+                  "both": "처음부터 눅눅하고 접시에서 더 눅눅해짐", "soggy": "눅눅함", "undercooked": "속이 덜 익음"}
     val_word = {"sizzled": "반죽을 넣자마자 소리가 남", "quiet": "반죽을 넣고 한동안 조용했음", "much_filling": "해물을 많이 넣음",
                 "thin_batter": "반죽이 묽었음", "crisp_in_pan": "팬에서는 바삭했음", "soft_in_pan": "팬에서부터 눅눅했음"}
     lines = []

@@ -188,3 +188,50 @@ def test_editing_an_old_question_keeps_the_second_piece(talk):
     from app.services.chat import cook_flow
 
     assert [p["answers"]["sizzle"] for p in cook_flow.pieces(talk.tip)] == ["quiet", "sizzled"]
+
+
+# ── 2026-12-16 14:56 사용자 화면: '가운데가 두꺼워'에 요령만 말하고 다음 질문이 없었다 ──────────────────
+
+
+@pytest.mark.parametrize("said", ["가운데가 두꺼워", "물기가 모여 있어", "둘 다 아니야"])
+def test_center_answer_keeps_the_talk_going(talk, said):
+    md = talk(*START, said)
+    assert md.rstrip("*").endswith("나아졌나요?") and md.count("?") == 1 and "고칠까요" not in md
+    assert "다음 장" not in md and "다음 장" in talk.r["blocks"][0]["data"]["more"]        # 다음 장 요령은 접어 둔다
+    assert talk.chips == ["나아졌어", "그대로야", "다 구워서 꺼냈어"]
+
+
+@pytest.mark.parametrize("path", [
+    ["해물파전 굽는 중인데 처음부터 눅눅해.", "한동안 조용했어"],
+    ["해물파전 부쳤는데 처음부터 눅눅해", "아직 굽고 있어"],
+    ["해물파전 굽는 중인데 처음부터 눅눅해.", "소리 안 나던데", "물기가 모여 있어", "그대로야"],
+    [*START, "가운데가 두꺼워", "그대로야", "그대로야"],
+    [*START, "가운데가 두꺼워", "나아졌어"],
+    [*START, "가운데가 두꺼워", "다 구워서 꺼냈어"],
+])
+def test_every_step_ends_with_a_question_and_buttons(talk, path):
+    md = talk(*path)
+    assert md.rstrip("*").endswith("?") and talk.chips
+
+
+def test_more_pieces_or_the_end(talk):
+    md = talk(*START, "가운데가 두꺼워", "나아졌어", "응, 이어서 부칠 거야")
+    assert "더 작고 얇게" in md and talk.tip["next_asked"]
+    talk.sid = None
+    assert "맛있게 드세요" in talk(*START, "가운데가 두꺼워", "나아졌어", "아니, 마지막 장이야")
+
+
+@pytest.mark.parametrize("said", ["아직 굽고 있어", "다 구워서 꺼냈어"])
+def test_undercooked_is_never_told_to_stop_cooking(talk, said):
+    md = talk(*NEXT, "속이 덜 익은 느낌이야")
+    assert "속이 덜 익은 건" in md and "축축" not in md                    # 말한 그대로 되묻기
+    md = talk("새로 부친 장이야", said)
+    assert "속까지" in md and "드시지 마세요" in md
+    md = talk("그대로야")
+    assert "속까지" in md and "단면이 위로" not in md
+    assert "드시지 않는 편이" in talk("그대로야")
+
+
+def test_vague_piece_record_is_korean(talk):
+    md = talk(*NEXT, "이번 장도 눅눅해", "바로 지글지글했어", "장별로 나눠서 보여 줘")
+    assert "**두 번째 장**: 눅눅함" in md and "soggy" not in md
