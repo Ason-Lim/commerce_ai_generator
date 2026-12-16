@@ -116,8 +116,10 @@ def direct_buy(key: str, label: str, status: str, note: str | None = None, domes
 
 def trend_list(items: list[dict], *, data_until: str | None, title: str, note: str | None = None) -> dict:
     """지금 검색이 늘어난 식품 목록 (2026-11-06, components/TrendList.tsx).
-    items: surge.public_view 항목 (keyword·times·onset·rank·cross·youtube·clues·cause·ask·spark)."""
-    data: dict = {"title": title, "data_until": data_until, "items": list(items)}
+    items: surge.public_view 항목 중 손님에게 보이는 칸만 (customer_item)."""
+    from app.services.trends.surge import customer_item
+
+    data: dict = {"title": title, "data_until": data_until, "items": [customer_item(it) for it in items]}
     if note:
         data["note"] = note
     return {"type": "trend_list", "data": data}

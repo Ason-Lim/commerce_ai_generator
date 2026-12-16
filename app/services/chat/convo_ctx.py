@@ -154,7 +154,9 @@ def match_queries(items: list[str], plan: dict) -> tuple[list[str], bool]:
 
 
 # ── 떡에 감싸는 과일 (wrap_dish) ─────────────────────────────────────────────────
-_WRAP_SWEET = re.compile(r"(?:단|달콤한|달달한|단맛\s*나는|안\s*신|덜\s*신|신맛\s*적은)\s*(?:게|걸|거|것|딸기|편이)\s*(?:가\s*)?(?:좋|낫|원해)")
+_WRAP_SWEET = re.compile(r"(?:단|달콤한|달달한|단맛\s*나는|안\s*신|덜\s*신|신맛\s*적은)\s*(?:게|걸|거|것|딸기|편이)\s*(?:가\s*)?(?:좋|낫|원해)"
+                         # 2026-12-16 실제 서버: '단맛이 좋은 걸로, 잼은 빼고' 를 둘 다 읽지 못했다
+                         r"|단맛\s*(?:이|은)?\s*(?:좋은|강한|높은|많은|진한)|(?:더\s*)?(?:단|달콤한|달달한)\s*(?:걸로|거로|것으로)")
 _WRAP_SKIP = re.compile(r"(?P<x>잼|시럽|크림|앙금|생크림|연유)\s*(?:은|는)?\s*(?:안\s*넣|빼|필요\s*없|안\s*쓸)")
 
 
@@ -164,9 +166,12 @@ def wrap_intent(text: str, wrap: dict | None) -> dict | None:
     t = " ".join((text or "").split())
     if not t or len(t) > 30:
         return None
-    if m := _WRAP_SKIP.search(t):
-        return {"kind": "skip", "what": m["x"]}
-    if _WRAP_SWEET.search(t):
+    skip, sweet = _WRAP_SKIP.search(t), _WRAP_SWEET.search(t)
+    if skip and sweet:                              # 한 문장에 두 조건 — 빼기를 기억하고 단맛 쪽으로 답한다
+        return {"kind": "sweet", "skip": skip["x"]}
+    if skip:
+        return {"kind": "skip", "what": skip["x"]}
+    if sweet:
         return {"kind": "sweet"}
     return None
 

@@ -458,15 +458,8 @@ export interface DishImageBlock {
 }
 
 /** 지금 검색이 늘어난 식품 (2026-11-06, '요즘 뜨는 식품') — 서버 급상승 리포트의 고객용 항목 */
-export interface TrendYoutube {
-  recent: number; previous: number | null; saturated: boolean; rising: boolean | null; window_days: number;
-  /** 검색 한 번의 상한(50개)을 채워 실제로는 더 많을 수 있음 */
-  recent_more?: boolean; previous_more?: boolean;
-}
 export interface TrendEntry {
-  keyword: string; status: "surging" | "new"; times: number | null; onset: string | null; rank: number | null;
-  spark: number[]; cross: { n: number; of: number; parts: Record<string, boolean> }; clues: string[];
-  cause: string | null; ask: string; youtube?: TrendYoutube | null;
+  keyword: string; status: "surging" | "new"; times: number | null; spark: number[]; cause: string | null; ask: string;
 }
 export interface TrendListBlock {
   type: "trend_list";

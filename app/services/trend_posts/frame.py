@@ -524,7 +524,7 @@ def blog_hook(item: dict) -> str | None:
                 f"'{k}' 검색이 최근 평소보다 약 {item['ratio_recent']:.1f}배 많아졌어요."]
         return pick(opts, k, "hook")
     if item.get("status") == "new":
-        return pick([f"한 달 전엔 거의 찾지 않던 '{k}'{_j(k, '을', '를')} 요즘 많이 찾고 있어요.",
+        return pick([f"전에는 거의 찾지 않던 '{k}'{_j(k, '을', '를')} 요즘 많이 찾고 있어요.",
                      f"'{k}'{_j(k, '이', '가')} 최근 새로 검색되기 시작했어요."], k, "hook")
     return None
 

@@ -95,3 +95,41 @@ def test_alias_search_counts_as_keyword():
     assert any("키워드 든 것" in p for p in v.check(item, got))           # 다시 찾은 말을 모르면 떨어짐
     got["searched_as"] = "해각포"
     assert v.check(item, got) == []
+
+
+# ── 2026-12-16: 앞 후보가 다 떨어지면 최근 7일에 나온 소재(레드향)가 되풀이됐다 ──
+def test_recent_material_is_last_resort(tmp_path, monkeypatch):
+    import datetime as dt
+    import json
+
+    from app.services.trends import examples
+
+    def it(slot, kw, relaxed=()):
+        return {"slot": slot, "category": slot, "keyword": kw, "question": f"{kw} 추천해 줘", "kind": "product", "relaxed": list(relaxed)}
+
+    cands = {
+        "지금 오르는": [it("지금 오르는", "감자빵"), it("지금 오르는", "조기")],
+        "때·행사": [it("때·행사", "팥죽", ["소재 7일"])],                       # 행사는 되풀이해도 그대로
+        "오늘의 생활": [it("오늘의 생활", "칼국수")],
+        "알뜰·발견": [it("알뜰·발견", "딸기"), it("알뜰·발견", "레드향", ["소재 7일"])],
+    }
+    today = dt.date.today().isoformat()
+    (tmp_path / f"trend_examples_candidates_{today}.json").write_text(json.dumps(cands, ensure_ascii=False), encoding="utf-8")
+    for name, val in (("ROOT", tmp_path), ("PAUSE", 0), ("_bind", lambda: None), ("ai_review", lambda item, got: None)):
+        monkeypatch.setattr(v, name, val)
+    monkeypatch.setattr(examples, "folder", lambda: tmp_path)
+    bad = {"딸기"}
+
+    def search(q):
+        kw = q.replace(" 추천해 줘", "")
+        return _got(kw, [] if kw in bad else [f"국산 {kw} 1kg", f"{kw} 선물"])
+
+    monkeypatch.setattr(v, "search", search)
+
+    def run():
+        assert v.main([]) == 0
+        return [o["keyword"] for o in json.loads((tmp_path / f"trend_examples_{today}.json").read_text(encoding="utf-8"))]
+
+    assert run() == ["감자빵", "팥죽", "칼국수", "조기"]
+    bad.add("조기")
+    assert run() == ["감자빵", "팥죽", "칼국수", "레드향"]                   # 다른 것이 하나도 없을 때만

@@ -115,18 +115,12 @@ export async function fetchRecipeEasy(recipeId: string, key: string, signal?: Ab
 
 /** '지금 뜨는 식품' — 서버가 하루 1회 만든 검색량 급상승 리포트의 고객용 요약 (읽기 전용) */
 export interface TrendItem {
-  keyword: string; status: "surging" | "new"; times: number | null; onset: string | null; rank: number | null;
-  spark: number[]; cross: { n: number; of: number; parts: Record<string, boolean> }; clues: string[];
-  cause: string | null; ask: string;
+  keyword: string; status: "surging" | "new"; times: number | null; spark: number[]; cause: string | null; ask: string;
   /** 2026-12-04 승인된 연결 — 이 키워드에 답하는 트렌드 글(또는 글 안 상품 묶음) */
   link?: { title: string; reason: string; href: string; relation: "guide" | "products" } | null;
-  youtube?: { recent: number; previous: number | null; saturated: boolean; rising: boolean | null; window_days: number;
-              recent_more?: boolean; previous_more?: boolean } | null;
 }
 export interface TrendView {
   status: "ok" | "none" | "empty"; data_until?: string; generated_at?: string; items: TrendItem[];
-  /** 이 리포트가 실제로 본 곳 (2026-11-06) */
-  sources?: Record<"naver_datalab" | "naver_food_rank" | "naver_blog" | "youtube" | "google", boolean>;
 }
 export async function fetchTrends(signal?: AbortSignal): Promise<TrendView> {
   if (API_MODE === "mock") return { status: "empty", items: [] };

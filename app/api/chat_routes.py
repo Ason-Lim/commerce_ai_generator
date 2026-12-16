@@ -430,6 +430,8 @@ def trends_surge():
                 it["link"] = link
     except Exception:  # noqa: BLE001 — 연결은 덤: 실패해도 목록은 그대로
         log.warning("keyword links failed", exc_info=True)
+    view["items"] = [surge.customer_item(it) for it in view.get("items") or []]      # 2026-12-16 비교 신호는 응답에도 넣지 않는다
+    view.pop("sources", None)
     return view
 
 
