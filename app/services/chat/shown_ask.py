@@ -65,6 +65,10 @@ _NOT_WORD = re.compile(
 )
 
 
+# '양념 함량은 몇 %야?' — 제품 안의 비율 (상품 수의 비율과 다르다)
+_CONTENT = re.compile(r"함량|몇\s*(?:%|퍼센트|프로)|(?:고기|양념|원육)\s*비율")
+
+
 def base(state: dict) -> dict | None:
     """가장 최근에 상품을 보여 준 묶음 (못 찾은 검색은 묶음을 남기지 않는다)."""
     if (state or {}).get("mode") != "shopping":
@@ -134,6 +138,8 @@ def detect(text: str, state: dict) -> dict | None:
             if hit or (m["rel"] or "").startswith(("포함", "들어", "표기", "적힌", "인")):
                 return {"kind": "only", "word": word}
     pointed = bool(AMONG.search(t) or POINT.search(t))
+    if trait == "seasoned" and _CONTENT.search(t) and not _FIND.search(t):
+        return {"kind": "trait", "trait": trait, "content": True}
     if trait and pointed and (AMONG.search(t) or not _FIND.search(t)):
         return {"kind": "trait", "trait": trait}
     return None
@@ -192,6 +198,17 @@ TRACE_BEFORE = (
 )
 
 
+CONTENT_MD = (
+    "제품 안의 **고기·양념 함량**은 상품명에 적혀 있지 않아 **모르겠어요.** 양념이 든 제품은 중량에 양념이 포함될 수 있어, "
+    "고기만의 100g당 가격은 원재료명과 함량을 봐야 알 수 있어요."
+)
+
+
+def nth_card(n: int | None, shown: dict | None) -> dict | None:
+    cards = (shown or {}).get("cards") or []
+    return next((c for i, c in enumerate(cards, 1) if int(c.get("rank") or i) == n), None) if n else None
+
+
 def trace_md(got: dict, shown: dict | None) -> str:
     if got["kind"] == "trace_none":
         return (
@@ -200,7 +217,7 @@ def trace_md(got: dict, shown: dict | None) -> str:
             "알려 주시면 사육지·도축일·등급 기록을 찾아 드릴게요."
         )
     n, cards = got.get("n"), (shown or {}).get("cards") or []
-    card = next((c for i, c in enumerate(cards, 1) if int(c.get("rank") or i) == n), None) if n else None
+    card = nth_card(n, shown)
     if n and not card:
         return f"방금 보여 드린 상품은 {len(cards)}개예요. 몇 번째 상품인지 다시 알려 주세요."
     what = f"**{circled(n)} {card.get('title') or ''}**" if card else "앞서 보여 드린 상품"

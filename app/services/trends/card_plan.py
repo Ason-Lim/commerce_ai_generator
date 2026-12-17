@@ -156,9 +156,11 @@ EVENT_TEXTS: dict[str, list[Text]] = {
     "화이트": [Text("화이트데이에 줄 {kw}, 포장 예쁜 걸로 2~3개 추천해 줘", "선물", "shop"),
               Text("화이트데이 {kw} 선물, 3만 원 안에서 골라줘", "예산", "shop")],
     "크리스마스": [Text("크리스마스 홈파티에 쓸 {kw}, 2~3개 비교해서 추천해 줘", "비교", "shop"),
-                 Text("크리스마스 {kw}, 5만 원 안에서 추천해 줘", "예산", "shop")],
+                 Text("크리스마스 {kw}, 5만 원 안에서 추천해 줘", "예산", "shop"),
+                 Text("크리스마스에 4명이 나눠 먹을 {kw} 추천해 줘", "인원", "shop")],
     "연말": [Text("연말 모임에 쓸 {kw}, 2~3개 비교해서 추천해 줘", "비교", "shop"),
-             Text("연말 모임 {kw}, 5만 원 안에서 추천해 줘", "예산", "shop")],
+             Text("연말 모임 {kw}, 5만 원 안에서 추천해 줘", "예산", "shop"),
+             Text("연말 모임에 4명이 나눠 먹을 {kw} 추천해 줘", "인원", "shop")],
     "동지": [Text("동지에 먹을 {kw}, 2~3개 비교해서 추천해 줘", "비교", "shop"),
              Text("동지 {kw} 고르는 법이랑 같이 준비할 것 알려줘", "고르기", "food")],
     "정월대보름": [Text("정월대보름 {kw} 고르는 법이랑 같이 준비할 것 알려줘", "고르기", "food")],
@@ -167,6 +169,12 @@ EVENT_TEXTS: dict[str, list[Text]] = {
     "장 담그기": [Text("장 담그기용 {kw} 고르는 법이랑 같이 준비할 것 알려줘", "고르기", "food")],
 }
 EVENT_GENERIC = Text("{ev} 준비로 {kw} 사려는데 고르는 법이랑 같이 살 것 알려줘", "고르기", "food")
+# 2026-12-17 사용자: 연말 모임 카드가 LA갈비·케이크만 돌았다 (달력 메모의 나머지는 와인·홈파티라 빠짐) — 사용자 자료(연말 모임·홈파티
+#   음식 목록)에서 상품으로 살 수 있는 것만. 홈 카드 품목으로만 쓰고 행사 달력(순위 태그·트렌드 글 기준)은 그대로 둔다
+EVENT_MORE_ITEMS: dict[str, tuple[str, ...]] = {
+    "연말": ("밀푀유나베", "대방어회", "족발", "감바스", "양갈비", "보쌈", "과메기", "스테이크", "훈제연어", "어묵탕", "굴", "피자"),
+    "크리스마스": ("파스타", "감바스", "훈제연어", "양갈비", "피자", "브리치즈"),
+}
 # 행사 달력 메모에 있어도 상품어가 아닌 말 — ② 카드 품목으로 쓰지 않는다 ('설 선물로 과일선물 보내려는데' 방지)
 NOT_ITEMS = frozenset({"선물", "선물세트", "과일선물", "외식", "홈파티", "졸업꽃", "간식", "도시락", "부럼", "와인"})
 EVENT_ICON = {"발렌타인": "Heart", "화이트": "Heart"}
@@ -328,6 +336,12 @@ def event_texts(event_name: str) -> list[Text]:
     return []
 
 
+def event_items(event_name: str, items: list[str]) -> list[str]:
+    """달력 품목 + 홈 카드용 추가 품목 (겹치면 하나만)."""
+    out = [display(i) for i in items]
+    return out + [i for i in EVENT_MORE_ITEMS.get(event_stem(event_name), ()) if i not in out]
+
+
 def event_stem(event_name: str) -> str:
     """행사 묶음 이름 — '크리스마스이브'·'크리스마스'는 '크리스마스' 하나로, '연말'·'연말 모임'은 '연말'로."""
     return next((stem for stem in EVENT_TEXTS if event_name.startswith(stem) or stem in event_name), event_name)
@@ -370,8 +384,9 @@ def fits(t: Tpl, kinds: frozenset) -> bool:
 def choose(slot: str, kinds: frozenset, day: dt.date, recent: set[str] | frozenset = frozenset(), n: int = 0,
            ctx: set[str] | None = None, used_today: set[str] | frozenset = frozenset(),
            purposes_today: set[str] | frozenset = frozenset(),
-           purposes_yesterday: set[str] | frozenset = frozenset()) -> Tpl | None:
-    """칸·키워드에 맞는 틀 하나 (위 순서). 같은 순위 안에서는 날짜·후보 순서로 돌린다. 푼 규칙은 relaxed() 로."""
+           purposes_yesterday: set[str] | frozenset = frozenset(),
+           asked: set[str] | frozenset = frozenset()) -> Tpl | None:
+    """asked: 이 식품으로 최근에 이미 쓴 틀 — 똑같은 질문이 되므로 다른 틀이 있으면 쓰지 않는다 (2026-12-17). 칸·키워드에 맞는 틀 하나 (위 순서). 같은 순위 안에서는 날짜·후보 순서로 돌린다. 푼 규칙은 relaxed() 로."""
     ctx = context(day) if ctx is None else ctx
     pool = [t for t in TEMPLATES if t.slot == slot and fits(t, kinds) and (t.when is None or t.when in ctx)]
     if not pool:
@@ -381,7 +396,7 @@ def choose(slot: str, kinds: frozenset, day: dt.date, recent: set[str] | frozens
     pool = pool[k:] + pool[:k]
 
     def rank(t: Tpl) -> tuple:
-        return (0 if t.when else 1, t.purpose in purposes_today, t.purpose in purposes_yesterday,
+        return (t.id in asked, 0 if t.when else 1, t.purpose in purposes_today, t.purpose in purposes_yesterday,
                 t.id in recent or t.id in used_today)
 
     return sorted(pool, key=rank)[0]   # sorted 는 안정 정렬 — 같은 순위는 돌린 순서 그대로
@@ -450,6 +465,29 @@ def recent_history(folder: Path, today: dt.date, days: int = TEMPLATE_REPEAT_DAY
             if d == 1 and (p := purpose_of(r)):
                 yesterday[r.get("slot") or r.get("category")] = p
     return {"tpl": tpls, "food": foods, "purpose_yesterday": yesterday}
+
+
+QUESTION_REPEAT_DAYS = 30     # 같은 질문(틀+식품)을 쉬는 날 수
+RELAX_QUESTION = "같은 질문 30일"
+
+
+def long_history(folder: Path, today: dt.date, days: int = QUESTION_REPEAT_DAYS) -> dict:
+    """최근 한 달 예시 → {"age": {식품: 며칠 전}, "asked": {식품: {틀 id …}}} — 일주일만 보면 '사과 품종'이 8일마다 돌아온다."""
+    age: dict[str, int] = {}
+    asked: dict[str, set] = {}
+    for d in range(1, days + 1):
+        try:
+            rows = json.loads((folder / f"trend_examples_{(today - dt.timedelta(days=d)).isoformat()}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for r in rows if isinstance(rows, list) else []:
+            if not (isinstance(r, dict) and r.get("keyword")):
+                continue
+            for k in {r["keyword"], canon(r["keyword"])}:
+                age.setdefault(k, d)
+                if r.get("tpl"):
+                    asked.setdefault(k, set()).add(r["tpl"])
+    return {"age": age, "asked": asked}
 
 
 # ── 대화 경로 (카드가 약속한 기능으로 가는지) ─────────────────────────────────

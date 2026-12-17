@@ -148,3 +148,60 @@ def test_domestic_only_of_shown(sqlite_db):
     s, shop, sid, n = start(sqlite_db, "LA갈비 추천해 줘", "LA갈비", GALBI)
     r = s.handle(sid, message="국내산인 것만 보여줘")
     assert r["stage"] == "shopping_followup" and len(shop.calls) == n
+
+
+# ── GPT 검토(2026-12-17) ─────────────────────────────────────────────────────────────────
+def test_failed_search_keeps_the_list(sqlite_db):
+    s, _shop, sid, _n = start(sqlite_db, "LA갈비 추천해 줘", "LA갈비", GALBI)
+    s.handle(sid, message="없는상품이름 추천해 줘")
+    assert "삼형제갈비" in md(s.handle(sid, message="첫 번째 거 살래"))
+    assert s.handle(sid, message="그중에서 가격 낮은 순으로 정렬해 줘")["stage"] == "shopping_followup"
+
+
+def test_price_order_says_prices(sqlite_db):
+    s, _shop, sid, _n = start(sqlite_db, "LA갈비 추천해 줘", "LA갈비", GALBI)
+    m = md(s.handle(sid, message="그중에서 가격 낮은 순으로 정렬해 줘"))
+    assert "25,200원 → " in m and "배송비와 구성은" in m
+
+
+def test_already_sorted_is_said():
+    cards = [{"key": k, "rank": i, "price": p} for i, (k, p) in enumerate([("a", 6900), ("b", 9900), ("c", 14690)], 1)]
+    assert followup.price_line(cards, cards) == (
+        "이미 가격이 낮은 순서예요. ① 6,900원 → ② 9,900원 → ③ 14,690원 — 배송비와 구성은 상품마다 달라요."
+    )
+
+
+def test_ratio_is_count_and_content_is_unknown(sqlite_db):
+    s, shop, sid, n = start(sqlite_db, "LA갈비 추천해 줘", "LA갈비", GALBI_MIX)
+    assert "상품 개수" in md(s.handle(sid, message="추천한 제품 중에 양념이 포함된 거랑 생갈비 비율이 어떻게 돼?"))
+    m = md(s.handle(sid, message="양념 함량은 몇 %야?"))
+    assert "함량" in m and "모르겠어요" in m and len(shop.calls) == n
+
+
+def test_badge_names_its_range(sqlite_db):
+    """4kg 상품이 100g당 더 싼데 1kg 상품에 '단가 최저'라고만 붙었다."""
+    s, _shop = svc(sqlite_db, {"LA갈비": GALBI})
+    r = s.handle(None, message="LA갈비 추천해 줘")
+    items = [i for b in r["blocks"] if b["type"] == "product_list" for i in b["data"]["items"]]
+    labels = [i.get("role_label") for i in items]
+    assert "3kg 이하 단가 최저" in labels and "단가 최저" not in labels
+    assert "3kg 이하 단가 최저 상품보다" in str(items)
+
+
+def test_trace_gives_link_to_detail(sqlite_db):
+    s, _shop, sid, _n = start(sqlite_db, "한우 등심 추천해 줘", "한우 등심", HANWOO)
+    m = md(s.handle(sid, message="첫 번째 상품 이력번호 조사해 줘"))
+    assert f"/go/{sid}/k/" in m and "광고" in m
+
+
+def test_pointer_word_is_not_a_variety():
+    from app.services.chat import variety_names
+
+    assert variety_names.suggest("가장 매운 거랑 순한 거") is None
+
+
+def test_domestic_note_says_what_was_read():
+    from app.services.commerce import asked_for
+
+    assert "한우 포함" in asked_for.note(asked_for.split([{"title": "농협안심한우 숙성등심"}]) | {"foreign": 0})
+    assert "포함" not in asked_for.note(asked_for.split([{"title": "국내산 한우 등심"}]) | {"foreign": 0})

@@ -76,6 +76,17 @@ def keyword_in(kw: str, title: str) -> bool:
     return False
 
 
+# 2026-12-17: 냉동 김치전이 상품명의 '막걸리 안주'·'술안주' 때문에 12월 내내 '술'로 떨어져 비 오는 날 카드가 수제비만 남았다 —
+#   안주라고 적힌 것은 식품이다. 안주 말을 떼고도 술 이름이 남을 때만 술로 본다
+_SNACK_FOR = re.compile(r"(?:(?:막걸리|맥주|소주|와인|위스키|하이볼|사케|혼술|홈술|술)\s*[·/,&]?\s*)*안주(?:거리|용|로|세트|추천)?")
+
+
+def is_drink(title: str) -> bool:
+    from app.domain.commerce import policies
+
+    return policies.is_alcohol_request(_SNACK_FOR.sub(" ", title))
+
+
 def check(item: dict, got: dict) -> list[str]:
     """규칙 검사 — 문제 목록 (없으면 통과)."""
     from app.domain.commerce import policies
@@ -99,7 +110,7 @@ def check(item: dict, got: dict) -> list[str]:
     hits = sum(1 for c in picked.get("picks") or [] if any(keyword_in(k, c.get("title") or "") for k in kws))
     if picked.get("picks") and hits * 2 < len(picked["picks"]):
         problems.append(f"고른 상품 중 키워드 든 것 {hits}/{len(picked['picks'])}")
-    if policies.is_alcohol_request(item["question"]) or any(policies.is_alcohol_request(c.get("title") or "") for c in cards):
+    if policies.is_alcohol_request(item["question"]) or any(is_drink(c.get("title") or "") for c in cards):
         problems.append("술")
     if any(is_non_food_category(c.get("category")) for c in cards):
         problems.append("식품 아닌 분류")
