@@ -100,7 +100,7 @@ def nth_md(n: int, card: dict | None, cards: list[dict]) -> list[str]:
             f"방금 보여 드린 목록에 **{n}번**이 없어요. 보여 드린 것은 {len(cards)}개예요. 상품 이름이나 다른 번호로 말씀해 주세요."
         ]
     price = card.get("price")
-    out = [f"**{n}번 {card['title']}** 말씀이시죠. 값과 양이 맞으면 사셔도 괜찮아요. {NO_TASTE}"]
+    out = [f"**{f'{n}번 ' if n else ''}{card['title']}** 말씀이시죠. 값과 양이 맞으면 사셔도 괜찮아요. {NO_TASTE}"]
     facts = []
     if price:
         rest = sorted(c["price"] for c in cards if c.get("price") and c is not card)

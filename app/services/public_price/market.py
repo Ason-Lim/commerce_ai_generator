@@ -127,7 +127,10 @@ def summary(keyword: str, today: dt.date | None = None, *, with_flow: bool = Tru
                 ser, row = _row_history(s["rows"])
                 if row is not None and len(s["rows"]) > 1:
                     basis = f"{row['cls']} {row['name']}" if s.get("mixed") else row["name"]
-            s["flow"] = flow(ser or [], today, basis=basis)
+            # 2026-12-17 사용자 PDF(사과): 오늘 값은 12/16 인데 이력은 11/25 에서 멈춰 '한 달 전보다 올랐어요'와 '4주째 내리고 있어요'가
+            #   함께 나왔다 — 이력이 2주 넘게 뒤처졌으면 흐름을 말하지 않는다
+            stale = bool(ser) and (today - dt.date.fromisoformat(ser[-1][0])).days > FLOW_STALE
+            s["flow"] = [] if stale else flow(ser or [], today, basis=basis)
         except Exception as e:  # noqa: BLE001 — 흐름을 못 보면 빼고 보여 준다
             log.warning("market flow failed: %s", e)
     elif s:
@@ -415,6 +418,9 @@ def _name(ev: str) -> str:
 
 def _pct(a: int, b: int | None) -> int | None:
     return round((a / b - 1) * 100) if b else None
+
+
+FLOW_STALE = 14
 
 
 def flow(series: list[list], today: dt.date, *, basis: str = "", cal: list | None = None) -> list[str]:

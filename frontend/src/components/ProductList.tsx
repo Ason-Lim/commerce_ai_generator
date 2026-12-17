@@ -172,7 +172,7 @@ const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳".s
 
 /** 세로로 쌓이는 개별 상품 카드 — 썸네일 왼쪽, 정보 오른쪽 */
 function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: boolean; prefHit?: string[] }) {
-  const { openDetail, sessionId } = useChatActions();
+  const { openDetail, sessionId, askAbout, aboutKey } = useChatActions();
   // 2026-12-04: 카드마다 판매처 이동 — 구매·결제는 판매처에서 (구매 완료처럼 보이지 않게 '판매처에서 보기')
   const href = goHref({ goPath: c.goPath, url: c.url, rank: c.rank, direct: c.direct }, sessionId);
   const { tags, name } = splitTitle(c.title);
@@ -238,9 +238,16 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
         {href && (
           <a href={href} target="_blank" rel={c.affiliate || sponsored ? "sponsored noopener" : "noopener"}
             onClick={() => logDirectClick({ direct: c.direct, url: c.url, rank: c.rank }, sessionId)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm font-semibold transition hover:border-accent hover:text-accent">
+            className="mr-1.5 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm font-semibold transition hover:border-accent hover:text-accent">
             판매처에서 보기 <ExternalLink size={14} aria-hidden />
           </a>
+        )}
+        {!sponsored && c.cardKey && askAbout && (
+          <button type="button" onClick={() => askAbout(c)} aria-pressed={aboutKey === c.cardKey}
+            className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm font-semibold transition",
+              aboutKey === c.cardKey ? "bg-chip text-ink" : "text-ink2 hover:text-accent")}>
+            <MessageCircle size={14} aria-hidden />이 상품 질문
+          </button>
         )}
         {/* 나머지 근거·판매자 표기·판매 항목·출처는 접어 둔다 (카드가 길어 한 답이 화면 3쪽이 되던 문제) */}
         {(() => {
