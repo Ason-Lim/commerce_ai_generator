@@ -165,14 +165,22 @@ def read(text: str) -> dict | None:
 
 
 def rows(b: dict) -> list[dict]:
-    """이 요청서로 찾을 품목들."""
+    """이 요청서로 찾을 품목들 — '견과 빼고'·'매운 건 빼고'라고 한 것은 다시 권하지 않는다 (2026-12-17 평가 L05)."""
+    from app.services.chat import followup
+
+    return [
+        r for r in _picked(b) if not any(followup.mentions(w, f"{r['name']} {r['note']}") for w in b.get("avoid") or [])
+    ][:SHOW]
+
+
+def _picked(b: dict) -> list[dict]:
     if b.get("picks"):  # 요즘 많이 찾는 것으로 골라 둔 품목
         return [r for n in b["picks"] for r in _rows() if r["name"] == n and r["group"].endswith("지금")]
     if b["want"] == "위로":
         new = "새로움" if b["novel"] else ""
         if b["taste"]:
             soup = b.get("soup") and b["taste"] == "든든"  # '국물 쪽으로' 뒤의 '더 특별하게' — 국물은 그대로
-            return [r for r in _rows() if r["group"] == b["taste"] + new and (not soup or "국물" in r["tags"])][:SHOW]
+            return [r for r in _rows() if r["group"] == b["taste"] + new and (not soup or "국물" in r["tags"])]
         warm = [r for r in _rows() if r["group"] == "든든" + new]  # 아직 고르지 않았으면 두 갈래에서 하나씩
         sweet = [r for r in _rows() if r["group"] == "달콤" + new]
         return warm[:1] + sweet[:1]
@@ -182,7 +190,7 @@ def rows(b: dict) -> list[dict]:
     if b["want"] == "영양간식":  # 말한 영양 조건에 많이 맞는 품목부터 (일반 특성 — 상품마다의 수치는 아님)
         got = [r for r in got if set(r["tags"].split("|")) & set(b["nuts"])] or got
         got.sort(key=lambda r: -len(set(r["tags"].split("|")) & set(b["nuts"])))
-    return got[:SHOW]
+    return got
 
 
 def query_of(row: dict, b: dict) -> str:
@@ -212,6 +220,7 @@ def marks(title: str, b: dict) -> list[tuple[str, str]]:
 
 def sift(cards: list[dict], row: dict, b: dict) -> dict:
     """{'fit','unsure','over'} — 조건에 맞음 / 유기농 등 표기가 없어 확인 필요 / 값이 조금 넘음."""
+    from app.services.chat import followup
     from app.services.commerce import nutrition
     from app.services.commerce.nonfood import is_non_food_category
 
@@ -221,6 +230,8 @@ def sift(cards: list[dict], row: dict, b: dict) -> dict:
         title = c.get("title") or ""
         price = c.get("price") or 0
         if b.get("care") and _NUT.search(title):
+            continue
+        if any(followup.mentions(w, title) for w in b.get("avoid") or []):
             continue
         if not re.search(row["must"], title) or _SUPPLEMENT.search(title) or _PET.search(title):
             continue
@@ -633,6 +644,7 @@ def conds(b: dict) -> list[str]:
         + (["아이 간식"] if b["child"] else [])
         + (["국물"] if b.get("soup") else [])
         + (["새로운 느낌"] if b["novel"] else [])
+        + [f"{w} 빼고" for w in b.get("avoid") or []]
         + (["요즘 많이 찾는 것"] if b.get("picks") else [])
         + [f"{x} (확인 필요)" for x in unverified(b)]
     )
