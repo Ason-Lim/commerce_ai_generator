@@ -95,9 +95,19 @@ def _parsers():
     return get_default_beef_parser(), LambParser(), GoatParser()
 
 
+# 2026-12-17 운영 확인: '++1등급 꽃등심 … 투뿔'(거꾸로 쓴 1++)을 1등급으로 답했다. '1+1'(하나 더)은 건드리지 않는다
+_REV_PP = re.compile(r"(?<![\d+])\+\s*\+\s*1(?![\d+])\s*(?=등급|[\s(\[]|$)")
+_REV_P = re.compile(r"(?<![\d+])(?<!\d\s)\+\s*1\s*(?=등급)")
+
+
+def _upright(text: str | None) -> str:
+    """거꾸로 쓴 등급 표기를 바로 — '++1등급' → '1++등급', '+1등급' → '1+등급'."""
+    return _REV_P.sub("1+", _REV_PP.sub("1++", text or ""))
+
+
 def marbling(text: str) -> dict | None:
     """{'exact': '9'} · {'range': ('7','9')} · None."""
-    t = text or ""
+    t = _upright(text)
     if m := _MARB_RANGE.search(t):
         return {"range": (m.group(1), m.group(2))}
     if m := _MARB.search(t):
@@ -107,7 +117,7 @@ def marbling(text: str) -> dict | None:
 
 def describe(title: str) -> dict:
     """상품명 표기 → {'kind','grade','grade_system','marbling','cut','breed','origin','age','goat_type','processed','notes'}."""
-    t = title or ""
+    t = _upright(title)
     out: dict = {
         "kind": None,
         "grade": None,

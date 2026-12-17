@@ -165,6 +165,13 @@ def split(cards: list[dict], item: str | None = None) -> dict:
     return out
 
 
+def note_words(info: dict, *parts: dict) -> dict:
+    """고른 상품에서 실제로 읽은 표기(한우·한돈)를 안내에 쓰도록 모은다 (2026-12-17 — 안내만 예전 문구로 남았다)."""
+    for p in parts:
+        info.setdefault("by_word", []).extend(p.get("by_word") or ())
+    return info
+
+
 def unranked(card: dict, why: str) -> dict:
     """견주지 않은 상품 — 다른 상품과 견준 역할·사유(최저가 배지 등)를 비우고 까닭만."""
     return dict(card, role=None, role_label=None, reason=None, reasoning=None, why=[{"text": why, "basis": "note"}])
