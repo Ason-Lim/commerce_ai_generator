@@ -285,7 +285,8 @@ class ChatService:
     def __init__(self, db: Db | None = None, *, shopping: Callable | None = None,
                  nlu_loader: Callable | None = None, recipe_chat: RecipeChat | None = None,
                  keyword_extractor: Callable | None = None, food_tips: Callable | None = None,
-                 domain_reader: Callable | None = None,
+                 domain_reader: Callable | None = None, follow_reader: Callable | None = None,
+                 trend_reader: Callable | None = None,
                  food_review: Callable | None = None,
                  trend_report: Callable | None = None, trend_posts: Callable | None = None,
                  answer_feedback=None, kimchi_reader: Callable | None = None,
@@ -310,6 +311,9 @@ class ChatService:
         self.kimchi_reader = kimchi_reader
         # 2026-11-23 창 4 ②: 분야 판단 AI (cs_domain — 고객 문장 작업이라 OpenAI(+Claude) 경로). 0건일 때만 부른다
         self.domain_reader = domain_reader
+        # 2026-12-17: 이어지는 말 분류 AI (follow_ai) — 규칙이 모두 지나간 뒤에만. 없으면 예전 그대로
+        self.follow_reader = follow_reader
+        self.trend_reader = trend_reader      # 유행을 묻는 말인지 나누기 (chat/trend_read.py, 2026-12-17)
         # 2026-11-11: 교차 확인 — (context, lines) → [{"ok","note"}] | None (Claude). 없으면 검토 없이 저장
         self.food_review = food_review
         self.shopping = shopping or default_shopping
@@ -529,6 +533,9 @@ class ChatService:
                 self._try_commit(sid, dict(state, check_label=True), revision, persist)
             turn_metrics.note("domain", decision.domain if decision else "food")
             turn_metrics.note("domain_by", decision.by if decision else "default")
+            if decision is not None and decision.domain == "not_food" and not answers \
+                    and (got := self._follow_ai_turn(sid, text, state, revision, persist)) is not None:
+                return got                # '저것들 중 지갑 사정에 맞는 걸로' — 지갑을 찾는 말이 아니다
             if decision is not None and decision.domain != "food":
                 return self._domain_turn(sid, decision, state, text=text, owner=owner)
 
@@ -584,6 +591,13 @@ class ChatService:
                 return self._unverified_turn(sid, un, state, revision, persist, text)      # '편의점 들깨 탕후루 마카롱' — 탕후루가 아니다
             if (tj := trend_judge.detect(text, self._ranked_food)) is not None:
                 return self._trend_judge_turn(sid, text, tj, state, revision, persist)
+            from app.services.chat import trend_read
+
+            if self.trend_reader is not None and (row := trend_read.worth(text)) is not None:    # '두쫀쿠 이제 막차야?'
+                tj = trend_read.read(self.trend_reader, text, row)
+                turn_metrics.note("trend_ai", "judge" if tj else "other")
+                if tj is not None:
+                    return self._trend_judge_turn(sid, text, tj, state, revision, persist)
             if un and not self._ranked_food(re.sub(r"\s+", "", un)):
                 return self._unverified_turn(sid, un, state, revision, persist, text)
         # 2026-12-15 GPT 검토('해물파전 2인분 준비' PDF): 검색을 기본값으로 쓰지 않는다 — 인분 바꾸기·지금 후보 비교·
@@ -1042,6 +1056,8 @@ class ChatService:
                 state = _log_turn(dict(state, pending=None), text, "shown_unknown")
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "shown_unknown", shown_ask.unanswerable_blocks(_label(shown.get("query") or ""), shown))
+        if text and not answers and (got := self._follow_ai_turn(sid, text, state, revision, persist)) is not None:
+            return got
         if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe") \
                 and food_tips_mod.is_food_question(text):
             return self._food_question_turn(sid, text, state, revision, persist)
@@ -2101,7 +2117,7 @@ class ChatService:
             b = br.active(state)
             cs = " · ".join(br.conds(b))
             if not ns["none"]:
-                blocks = [B.text(f"네, 조건은 바꾸지 않을게요. 지금 조건은 **{cs}**{'예요' if _no_batchim(cs[-1:]) else '이에요'}. 앞서 보여 드린 목록도 그대로예요.")]
+                blocks = [B.conditions(br.conds(b)), B.text(f"네, 조건은 바꾸지 않을게요. 지금 조건은 **{cs}**{'예요' if _no_batchim(cs[-1:]) else '이에요'}. 앞서 보여 드린 목록도 그대로예요.")]
             else:
                 near = self._near_miss(sid, b)
                 blocks = [B.conditions(br.conds(b)), B.text(f"조건은 그대로 두었어요. **{cs}**에 맞는 상품은 **아직 찾지 못했어요.**")]
@@ -2138,6 +2154,33 @@ class ChatService:
         state = _log_turn(dict(keep, talk=talk or None), text, stage)
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, stage, blocks)
+
+    def _follow_ai_turn(self, sid, text, state, revision, persist):
+        """규칙이 못 알아들은 이어지는 말 — AI 가 고른 일을 표준 문장으로 바꿔 기존 규칙에 다시 넣는다. 못 받으면 None."""
+        from app.services.chat import brief as br, follow_ai, followup, next_say
+
+        if self.follow_reader is None or (ctx := follow_ai.worth(text, state)) is None:
+            return None
+        got, how = follow_ai.read(self.follow_reader, text, ctx)
+        turn_metrics.note("follow_ai", how)
+        if got is None:
+            return None
+        say = follow_ai.sentence(got)
+        if say is None and re.search(r"사고\s*싶|먹고\s*싶|살래|살까|사려|추천|찾아", text):
+            return None                        # 새로 찾는 말일 수 있다 — 막지 않는다
+        if say is None:
+            chips = ["가격 낮은 순으로", "조금 더 저렴한 대안도 보여 줘"] if ctx["보여 준 상품 수"] else ["요즘 뜨는 식품"]
+            state = _log_turn(dict(state, pending=None), text, "brief_unclear" if br.active(state) else "follow_unclear")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "follow_unclear", [B.text(follow_ai.ASK_BACK), B.chips(chips)])
+        if (ns := next_say.detect(say, state)) is not None and (res := self._next_say_turn(sid, text, ns, state, revision, persist)) is not None:
+            return res
+        if (step := br.follow(say, state)) is not None:
+            return self._brief_follow_turn(sid, text, step, state, revision, persist)
+        if (intent := followup.parse(say)) is not None and (state.get("seen") or []):
+            return self._followup_turn(sid, text, intent, state, revision, persist)
+        turn_metrics.note("follow_ai", f"{how}_unhandled")
+        return None
 
     def _unverified_turn(self, sid, name, state, revision, persist, text):
         """우리가 모르는 이름의 유행 질문 — 지어내지도, 없다고 단정하지도 않는다. 자료 없음과 불러오기 실패를 나눠 말한다."""
@@ -2255,6 +2298,16 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "ask_gift", blocks)
 
+    def _trend_line(self, text, state) -> str | None:
+        """상품 답 앞의 위치 한 줄 (2026-12-17 로드맵 T-3) — 유행 식품만 찾을 때. 늦으면(1.5초) 붙이지 않는다."""
+        from app.services.chat import trend_judge as tjm
+        from app.services.trends import interest
+
+        row = tjm.only_food(text or "")
+        if row is None or (state.get("trend") or {}).get("food") == row["name"]:      # 방금 자세히 말했으면 되풀이하지 않는다
+            return None
+        return tjm.line_md(row, interest.look(tjm.keywords(row), self.trend_interest or interest.client_from_env(1.5, 1)))
+
     def _trend_judge_turn(self, sid, text, tj, state, revision, persist):
         """지금 위치 → 줄 설 만한지 → 드셔 볼 만한 분 → 대신 찾는 간식. 상품은 버튼으로만 (광고 링크 없음)."""
         from app.services.chat import trend_judge as tjm
@@ -2268,6 +2321,8 @@ class ChatService:
             blocks.append(B.text(tj["lead"](pos)))
         when = tjm.occasion_md(row, pos, tj["when"]) if tj.get("when") else None
         blocks.append(B.text(when or tjm.position_md(row, pos)))
+        if tj.get("future"):
+            blocks.append(B.text(tjm.FUTURE_MD))
         if tj["queue"]:
             blocks.append(B.text(tjm.queue_md(row, pos)))
         if md_ := tjm.fit_md(row):
@@ -5658,6 +5713,8 @@ class ChatService:
         # 2026-12-09 GPT 검토('강홈 사과를 추천해줘' — 앞 답에서 감홍을 소개): 앞서 보여 준 이름의 오타면 고쳐 찾고 밝힌다
         from app.services.chat import name_typo
 
+        if not changed and (line := self._trend_line(text, state)):
+            lead_blocks = list(lead_blocks or []) + [B.notice(line)]
         from app.services.chat import cooking_tip as _ct
 
         if not _ct.state_only(text) and (ty := name_typo.fix(text, state.get("mentioned") or [])):
@@ -6400,6 +6457,9 @@ class ChatService:
             lead = (f"앞서 찾은 '{label}' 후보에 **지금 조건: {fu.describe_conds(info['conds'])}** 을 적용했어요 "
                     f"({keep} 조건은 그대로). 새로 찾지는 않았어요.")
         blocks = self._cond_view_blocks(sid, label, cards, info["conds"], lead=lead)
+        if intent.get("kind") == "exclude" and fu.family(intent["word"]):
+            blocks.append(B.notice(f"**{intent['word']}** — 상품명만 보고 뺐어요. 남은 상품의 원재료에 들어 있는지는 확인하지 못했어요. "
+                                   "못 드시는 재료라면 포장의 원재료명과 알레르기 표시를 꼭 봐 주세요.", "warn"))
         blocks.append(B.notice(CHECK_AT_MALL))
         chips = ["처음 조건으로"] + [c for c in self._followup_chips(base.get("cards") or [], info, state, changed=False)
                                     if fu.parse(c) not in info["conds"]]       # 이미 적용한 조건 칩은 빼고

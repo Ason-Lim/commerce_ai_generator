@@ -53,7 +53,7 @@ def today_kst() -> dt.date:
     return dt.datetime.now(KST).date()
 
 
-def client_from_env() -> Callable[[dict], dict | None] | None:
+def client_from_env(timeout: float = TIMEOUT, tries: int = 2) -> Callable[[dict], dict | None] | None:
     """(요청 본문) -> 응답 — 키가 없으면 None. 실패는 None (화면을 오래 붙잡지 않게 다시 시도하지 않음)."""
     import os
 
@@ -72,9 +72,11 @@ def client_from_env() -> Callable[[dict], dict | None] | None:
                 "Content-Type": "application/json",
             },
         )
-        for left in (1, 0):  # 시간 초과만 한 번 더 (12-17 실제 조회: 짧은 사이 여러 번 물으면 가끔 늦음)
+        for left in reversed(
+            range(tries)
+        ):  # 시간 초과만 한 번 더 (12-17 실제 조회: 짧은 사이 여러 번 물으면 가끔 늦음)
             try:
-                with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+                with urllib.request.urlopen(req, timeout=timeout) as r:
                     return json.loads(r.read().decode("utf-8"))
             except urllib.error.HTTPError as exc:
                 log.warning("datalab interest failed: HTTP %s", exc.code)
