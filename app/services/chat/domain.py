@@ -93,6 +93,9 @@ RAW_WILD = _rx(
 )
 # 알레르기는 받지 않는 정보(건강) — 문장에 나오면 늘 건강 안내 (보관함 설정의 '피하고 싶은 재료'로 안내)
 ALLERGY = _rx(r"알레르기", r"알러지", r"앨러지")
+# '친구는 알레르기 없어' — 다른 사람에게 없다는 말은 안내할 일이 아니다 ('알레르기 없는 과자'는 그대로 건강 안내)
+NO_ALLERGY = re.compile(r"(?:친구|동생|언니|누나|오빠|형|부모님|엄마|아빠|받는\s*(?:사람|분)|상대|다들|모두)\S*\s*(?:다\s*)?(?:알레르기|알러지|앨러지)\S{0,2}\s*(?:는\s*)?(?:없어|없대|없다|없습|없고|없으니|안\s*(?:해|돼))")
+_PILL = re.compile(r"약\s*(?:을|만)?\s*(?:먹|있|챙)|항히스타민|에피네프린|주사")
 
 # ── 개인정보 (좁게)
 PRIVACY = _rx(r"개인\s*정보",
@@ -201,6 +204,10 @@ def by_rules(text: str | None) -> Decision | None:
         return None
     for name, pattern in _ORDER:
         if pattern.search(t):
+            if pattern is ALLERGY and not ALLERGY.search(NO_ALLERGY.sub(" ", t)):
+                continue
+            if pattern is ALLERGY and _PILL.search(t):
+                return Decision(name, "rule", "allergy_pill")
             cue = "allergy" if pattern is ALLERGY else "raw_wild" if pattern is RAW_WILD else name
             return Decision(name, "rule", cue)
     if _not_food(t):

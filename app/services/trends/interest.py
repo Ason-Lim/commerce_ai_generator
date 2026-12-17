@@ -224,6 +224,18 @@ def look(names: list[str], post=None, today: dt.date | None = None) -> dict | No
     return dict(pos, until=(end + dt.timedelta(days=6)).isoformat()) if pos else None
 
 
+def status(names: list[str], post=None, today: dt.date | None = None) -> str:
+    """'ok' · 'none'(자료에 검색이 없음) · 'failed'(자료를 불러오지 못함) — 둘을 섞어 말하지 않으려고."""
+    post = post or client_from_env()
+    if post is None or not names:
+        return "failed"
+    end = last_week(today or today_kst())
+    got = _ask(post, {"food": names}, end - dt.timedelta(weeks=WEEKS - 1), end + dt.timedelta(days=6))
+    if got is None:
+        return "failed"
+    return "ok" if any(got.get("food") or []) else "none"
+
+
 def look_many(foods: dict[str, list[str]], post=None, today: dt.date | None = None) -> dict[str, dict | None]:
     """{이름: 위치} — 여러 식품을 따로 잰다 (서로의 크기는 견주지 않음)."""
     post = post or client_from_env()
