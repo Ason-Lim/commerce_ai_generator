@@ -93,6 +93,35 @@ def people(text: str) -> int | None:
     return _KO_N[m.group(1)] if m else None
 
 
+def nth_md(n: int, card: dict | None, cards: list[dict]) -> list[str]:
+    """보여 준 n번 상품 — 값·양을 함께 보여 준 상품과 견준다 (새 검색 없음)."""
+    if not card:
+        return [
+            f"방금 보여 드린 목록에 **{n}번**이 없어요. 보여 드린 것은 {len(cards)}개예요. 상품 이름이나 다른 번호로 말씀해 주세요."
+        ]
+    price = card.get("price")
+    out = [f"**{n}번 {card['title']}** 말씀이시죠. 값과 양이 맞으면 사셔도 괜찮아요. {NO_TASTE}"]
+    facts = []
+    if price:
+        rest = sorted(c["price"] for c in cards if c.get("price") and c is not card)
+        low = sum(p < price for p in rest)
+        facts.append(
+            f"- **값** — {price:,}원. "
+            + (f"함께 보여 드린 {len(rest) + 1}개 가운데 {low + 1}번째로 낮아요." if rest else "")
+            + " 확인한 때의 값이라 지금은 다를 수 있어요."
+        )
+    per = lambda c: c["price"] / c["weight_g"] * 100 if c.get("price") and c.get("weight_g") else None  # noqa: E731
+    if mine := per(card):
+        all_ = sorted(p for c in cards if (p := per(c)))
+        facts.append(
+            f"- **양** — {card['weight_g']:,.0f}g, 100g당 {mine:,.0f}원"
+            + (f" (양을 아는 {len(all_)}개 중 {all_.index(mine) + 1}번째로 낮아요)." if len(all_) > 1 else ".")
+        )
+    else:
+        facts.append("- **양** — 상품명으로는 전체 양을 확정하지 못했어요. 상세 화면에서 확인해 주세요.")
+    return [*out, "\n".join(facts), "몇 분이 드실지, 언제까지 드실지 알려 주시면 양이 알맞은지도 봐 드릴게요."]
+
+
 # ── 무엇을 물었나 ────────────────────────────────────────────────────────────────────
 _CLAUSE = re.compile(
     r"다이어트\s*중\S*|(?:너무\s*)?비싸\S*\s*안\s*사고\s*싶\S*|사람이?\s*\S{1,3}\s*(?:명|분)\S*|\S{1,3}\s*(?:명|식구)\s*(?:이서|인데|이\s*먹)\S*|"
@@ -157,6 +186,15 @@ def detect(text: str, state: dict) -> dict | None:
             return {"kind": "buy_named", "name": name, "budget": parse_budget(t), "people": people(t), "diet": False}
     if _OLIVE.search(t) and "레몬" in t and _OLIVE_ASK.search(t) and not _FIND.search(t):
         return {"kind": "facts", "topic": "olive"}
+    top = (
+        re.search(r"(?:맨|제일|가장)\s*(위|앞|아래|밑|끝|마지막)(?:에|의)?\s*(?:있는\s*)?(?:거|것|상품|제품|꺼)", t)
+        if buy and shown
+        else None
+    )
+    if (
+        buy and shown and (n := shown_ask.nth(t) or (top and (1 if top[1] in "위앞" else len(shown["cards"]))))
+    ):  # '1번 이거 사도 돼?' — '1번'을 찾지 않고 그 상품을 본다
+        return {"kind": "buy_nth", "n": n}
     if buy:
         name = target(t)
         if name:

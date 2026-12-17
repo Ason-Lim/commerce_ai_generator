@@ -16,7 +16,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from app.services.chat.budget import _man, fits, is_budget_answer, parse_budget
+from app.services.chat.budget import _man, fits, is_budget_answer, parse_budget, plain
 
 PATH = Path(__file__).resolve().parents[3] / "data" / "brief_picks.csv"
 SHOW = 3  # 상품을 찾을 품목 수
@@ -33,7 +33,7 @@ _MOOD = re.compile(
     r"위로|스트레스|힐링|지쳤|지친|지치|기분\s*전환|기분이?\s*(?:안|가라|꿀꿀|우울)|우울|울적|속상|힘든\s*하루|힘들었|고생한\s*나|나를\s*위한"
 )
 _NUTS = {
-    "당": re.compile(r"(?<![가-힣])당(?:류|분)?(?:이|은|을|도|\s)|저당|혈당|덜\s*단"),
+    "당": re.compile(r"(?<![가-힣A-Za-z0-9])당(?:류|분)?(?:이|은|을|도|\s)|저당|혈당|덜\s*단"),
     "단백질": re.compile(r"단백질|프로틴"),
     "칼로리": re.compile(r"칼로리|열량|저칼로리"),
     "나트륨": re.compile(r"나트륨|저염|덜\s*짠"),
@@ -103,7 +103,24 @@ def mall_of(text: str) -> str | None:
 
 
 def nutrients(text: str) -> list[str]:
-    return [k for k, rx in _NUTS.items() if rx.search(text or "")]
+    t = _PER.sub(" ", text or "")  # '100g당 단백질'의 '당'은 당류가 아니다
+    return [k for k, rx in _NUTS.items() if rx.search(t)]
+
+
+_OUT = re.compile(
+    r"(?P<w>[가-힣A-Za-z]{2,10}?)(?:은|는|이|가|도|을|를)?\s*(?:제외(?:하고|해서|로)?|빼고|말고|없이|안\s*(?:들어간|들어가는|들어))(?=\s|[,.]|$)"
+)
+_NOT_HOT = re.compile(r"맵지\s*(?:는|도)?\s*(?:않|말)|덜\s*맵|안\s*맵")
+
+
+def excluded(text: str) -> list[str]:
+    """'초콜릿 제외로'·'너무 맵지 않게' → 뺄 것."""
+    out = [
+        m["w"]
+        for m in _OUT.finditer(text or "")
+        if m["w"] not in ("그거", "이거", "저거", "그것", "이것", "조건", "리뷰", "가격", "배송비")
+    ]
+    return out + (["매운 것"] if _NOT_HOT.search(text or "") else [])
 
 
 def read(text: str) -> dict | None:
@@ -117,16 +134,23 @@ def read(text: str) -> dict | None:
     mood, child, add, mall = bool(_MOOD.search(t)), bool(_CHILD.search(t)), bool(_ADD.search(t)), mall_of(t)
     budget = parse_budget(t)
     budget = None if not budget or budget.get("none") else budget
-    n = len(nuts) + len(cert) + sum(map(bool, (review, add, mall, budget, _MILD.search(t), _CHEAP.search(t))))
+    avoid = excluded(t)
+    n = (
+        len(nuts)
+        + len(cert)
+        + len(avoid)
+        + sum(map(bool, (review, add, mall, budget, _MILD.search(t), _CHEAP.search(t))))
+    )
+    order = _order(t, nuts)
     if mood:
         want = "위로"
     elif child and n >= 2:
         want = "아이간식"
     elif nuts and (
-        n >= 2 or re.search(r"(?:높|많|적|낮)은\s*(?:간식|주전부리)", t)
+        n >= 2 or order or re.search(r"(?:높|많|적|낮)은\s*(?:간식|주전부리)", t)
     ):  # '단백질 높은 간식' — '단백질'을 검색하지 않는다
         want = "영양간식"
-    elif review and n >= 2 and re.search(r"간식|주전부리|군것질", t):
+    elif (review or avoid) and n >= 2 and re.search(r"간식|주전부리|군것질", t):
         want = "간식"
     else:
         return None
@@ -161,7 +185,15 @@ def read(text: str) -> dict | None:
         "cuts": [],
         "first": [],
         "below": None,
+        "avoid": avoid,
+        "order": order,
     }
+
+
+def _order(t: str, nuts: list[str]) -> dict | None:
+    """'100g당 단백질 높은 순으로' → {'nut': '단백질', 'high': True}."""
+    m = re.search(r"(높은|많은|낮은|적은)\s*순", t)
+    return {"nut": nuts[0], "high": m.group(1) in ("높은", "많은")} if m and nuts else None
 
 
 def rows(b: dict) -> list[dict]:
@@ -348,7 +380,7 @@ _DROP = re.compile(
     r"취소|빼\s*(?:도|줘|고|주세요)|상관\s*없|안\s*봐도|내가\s*(?:볼|확인|직접)|제가\s*(?:볼|확인|직접)|풀어|필요\s*없|(?:아니어도|없어도|아니라도)"
 )
 _UNDO = re.compile(
-    r"되돌려|아까\s*(?:걸로|대로|조건)|방금\s*(?:전|말)\S*\s*(?:취소|돌려)|이전\s*(?:조건|걸)로|원래\s*(?:조건|대로)"
+    r"방금\s*(?:변경|바꾼|한|조건)\S*\s*(?:\S+\s*)?(?:취소|돌려|되돌)|되돌려|아까\s*(?:걸로|대로|조건)|방금\s*(?:전|말)\S*\s*(?:취소|돌려)|이전\s*(?:조건|걸)로|원래\s*(?:조건|대로)"
 )
 _DROP_WORDS = (
     ("review", re.compile(r"리뷰|후기|평점")),
@@ -379,7 +411,42 @@ def active(state: dict) -> dict | None:
     )
 
 
+_BACK = re.compile(
+    r"(?P<w>[가-힣A-Za-z]{2,10}?)(?:은|는|이|가|도|을|를)?\s*(?:다시\s*)?(?:포함|넣어|넣고|들어가도|있어도|괜찮|돼|풀어)"
+)
+_NSORT = re.compile(r"정렬|순서|순으로")
+
+
 def follow(text: str, state: dict) -> dict | None:
+    """요청서를 고치는 말 (_follow) + 뺀 것 다시 넣기 · 맵지 않게 · 처음 정렬 기준 (2026-12-17 시험 PDF 2·3·5)."""
+    t, b = " ".join((text or "").split()), active(state)
+    if b and t and len(t) <= 70:
+        from app.services.chat import followup
+
+        avoid = b.get("avoid") or []
+        if avoid and not excluded(t) and (m := _BACK.search(t)):
+            back = [w for w in avoid if followup.mentions(w, m["w"]) or m["w"] in w]
+            if back:
+                return {
+                    "kind": "change",
+                    "set": {"avoid": [w for w in avoid if w not in back]},
+                    "say": f"**{'·'.join(back)}**{'을' if _bat(back[-1]) else '를'} 다시 넣어도 되는 것으로 바꿨어요",
+                }
+        if _NSORT.search(t) and (nuts := nutrients(t)) and not _SORT.search(t):
+            order = b.get("order") if (b.get("order") or {}).get("nut") == nuts[0] else None
+            high = order["high"] if order else nuts[0] == "단백질"
+            return {"kind": "nsort", "nut": nuts[0], "high": high, "order": True}
+    step = _follow(text, state)
+    if b and _NOT_HOT.search(t) and "매운 것" not in (b.get("avoid") or []):
+        more = [*(b.get("avoid") or []), "매운 것"]
+        if step is None and len(t) <= 40:
+            return {"kind": "change", "set": {"avoid": more}, "say": "**매운 것**을 빼고 다시 골랐어요"}
+        if step and step["kind"] == "change":
+            step = dict(step, set=dict(step["set"], avoid=more))
+    return step
+
+
+def _follow(text: str, state: dict) -> dict | None:
     """{'kind': 'nsort'|'ncut'|'mall'|'change'|'cheaper_shown'|'novel_shown'|'age', …} 또는 None."""
     from app.services.chat import followup, shown_ask
 
@@ -583,7 +650,7 @@ def _add(t: str, b: dict) -> dict | None:
 
 
 def _won(t: str) -> int | None:
-    m = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*(만|천)?\s*원", t)
+    m = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*(만|천)?\s*원", plain(t))
     return int(float(m.group(1).replace(",", "")) * {"만": 10_000, "천": 1_000, None: 1}[m.group(2)]) if m else None
 
 
