@@ -11,6 +11,10 @@ export interface ChatActionsValue {
   /** 장보기 칸에 담긴 재료 이름 */
   basket: string[];
   openDetail: (c: Candidate) => void;
+  /** 2026-12-17: 이 상품에 대해 묻기 — 입력창 위에 상품 이름이 붙고, 다음 질문이 이 상품으로 이어진다 */
+  askAbout?: (c: Candidate) => void;
+  /** 지금 묻는 상품의 key */
+  aboutKey?: string | null;
   /** 2026-11-16: 트렌드 글 원문을 옆 패널(모바일은 전체 화면)에 띄운다 */
   openTrendPost: (p: TrendPostRef) => void;
   busy: boolean;

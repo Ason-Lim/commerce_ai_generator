@@ -185,6 +185,8 @@ export default function ChatWindow() {
     // 2026-12-08 GPT 검토: 실패해도 대화 조건(서버 세션)은 그대로 — 같은 질문을 말풍선 없이 다시 보내는 '다시 시도'
     const [failed, setFailed] = useState<{ payload: SendPayload; text?: string } | null>(null);
     const [detail, setDetail] = useState<Candidate | null>(null);
+    // 2026-12-17: 카드의 [이 상품 질문]으로 고른 상품 — 새 상품 목록이 나오거나 ×·새 대화를 누르면 풀린다
+    const [about, setAbout] = useState<{ key: string; title: string } | null>(null);
     const [trendPost, setTrendPost] = useState<TrendPostRef | null>(null);
     const [purchasing, setPurchasing] = useState(false);
     const controller = useRef<AbortController | null>(null);
@@ -340,6 +342,7 @@ export default function ChatWindow() {
             if (current.signal.aborted) return;
             setSessionId(response.session_id);
             setMessages(prev => [...prev, { id: newId(), role: 'assistant', blocks: response.blocks, stage: response.stage }]);
+            if (response.blocks.some(b => b.type === 'product_list')) setAbout(null);
         } catch (e) {
             if (current.signal.reason !== 'cancelled') {
                 // 2026-12-11 사용자: 'Failed to fetch'(영문 브라우저 오류)가 그대로 보였다 — 서버에 닿지 못한 경우는 우리 말로
@@ -429,7 +432,7 @@ export default function ChatWindow() {
         const text = value.trim();
         if (!text || locked.current) return;
         setInput('');
-        void send({ message: text }, text);
+        void send({ message: text, ...(about ? { about: about.key } : {}) }, text);
     }
 
     const closeDetail = useCallback(() => { setDetail(null); setPurchasing(false); }, []);
@@ -446,6 +449,13 @@ export default function ChatWindow() {
             // 2026-11-23 최근 본 상품 — 서버가 정한 고정 이동 주소(/go/{세션}/k/{키})가 있을 때만 (이 브라우저에만)
             if (c.goPath && /^\/go\/[^/]+\/k\//.test(c.goPath)) rememberViewed({ key: c.goPath, title: c.title, image: c.image, href: c.goPath, pid: /쿠팡|coupang/i.test(c.mall || '') ? c.pid : null });
         },
+        askAbout: c => {
+            if (!c.cardKey) return;
+            const key = c.cardKey;
+            setAbout(prev => prev?.key === key ? null : { key, title: c.title.replace(/\[[^\]]*\]\s*/g, '').trim() || c.title });
+            document.getElementById('prompt')?.focus({ preventScroll: true });
+        },
+        aboutKey: about?.key ?? null,
         openTrendPost: p => setTrendPost(p),
         busy,
         sessionId,
@@ -455,7 +465,7 @@ export default function ChatWindow() {
                 if (r.ask && r.block) setMessages(prev => [...prev, { id: newId(), role: 'assistant', blocks: [r.block!], stage: 'answer_feedback' }]);
             });
         },
-    }), [busy, sessionId, basket]);
+    }), [busy, sessionId, basket, about]);
 
     return (
         <ChatActions.Provider value={actions}>
@@ -477,7 +487,7 @@ export default function ChatWindow() {
                         <SiteNav current="chat" />
                         <span className="mx-1 hidden h-5 w-px bg-stone-200 sm:block" aria-hidden />
                         <ShelfButton />
-                        <button className="flex items-center gap-1 whitespace-nowrap rounded-lg p-2 text-xs hover:bg-stone-100" disabled={busy} onClick={() => { setMessages([]); setSessionId(null); setError(''); setInput(''); closeDetail(); }}>
+                        <button className="flex items-center gap-1 whitespace-nowrap rounded-lg p-2 text-xs hover:bg-stone-100" disabled={busy} onClick={() => { setMessages([]); setSessionId(null); setAbout(null); setError(''); setInput(''); closeDetail(); }}>
                             <Plus size={16} /><span className="hidden sm:inline">새 대화</span>
                         </button>
                     </div>
@@ -572,7 +582,14 @@ export default function ChatWindow() {
             <footer ref={footer} style={{ bottom: mobile ? MOBILE_TAB_H : 0 }} className="sticky bottom-0 mx-auto w-full max-w-[900px] bg-gradient-to-t from-paper via-paper to-paper/90 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-8">
                 <form onSubmit={e => { e.preventDefault(); submit(input); }} className="rounded-3xl border border-line bg-surface p-3 shadow-[0_4px_24px_#00000006] transition focus-within:border-ink3 focus-within:shadow-[0_4px_24px_#0000000f]">
                     <label htmlFor="prompt" className="sr-only">쇼핑 질문</label>
-                    <textarea id="prompt" value={input} onChange={e => setInput(e.target.value)} rows={2} maxLength={4000} placeholder={inCooking ? '지금 상태나 궁금한 점을 말해 주세요' : inRecipe ? '재료나 만드는 방법을 물어보세요' : '어떤 상품을 찾으세요? 예산과 원하는 조건을 알려주세요.'} className="max-h-40 min-h-14 w-full resize-y bg-transparent px-2 py-1 text-sm leading-6 outline-none placeholder:text-stone-400" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(input); } }} />
+                    {about && (
+                        <div className="mb-1 flex items-center gap-2 rounded-xl bg-chip px-3 py-1.5 text-sm" role="status">
+                            <span className="shrink-0 font-semibold text-ink2">묻는 상품</span>
+                            <span className="min-w-0 flex-1 truncate text-ink">{about.title}</span>
+                            <button type="button" onClick={() => setAbout(null)} aria-label="상품 고르기 풀기" className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-ink2 hover:bg-surface">×</button>
+                        </div>
+                    )}
+                    <textarea id="prompt" value={input} onChange={e => setInput(e.target.value)} rows={2} maxLength={4000} placeholder={about ? '예: 이거 사도 돼? · 양은 얼마나 돼? · 보관은?' : inCooking ? '지금 상태나 궁금한 점을 말해 주세요' : inRecipe ? '재료나 만드는 방법을 물어보세요' : '어떤 상품을 찾으세요? 예산과 원하는 조건을 알려주세요.'} className="max-h-40 min-h-14 w-full resize-y bg-transparent px-2 py-1 text-sm leading-6 outline-none placeholder:text-stone-400" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(input); } }} />
                     <div className="flex items-center justify-between px-1">
                         <span className="text-[11px] text-stone-400">추천 정보는 판매처에서 최종 확인해 주세요 · {PII_HINT} (외부 AI로 보내져요) · <PrivacyLink /> · <AiNoticeLink /></span>
                         {busy ? (

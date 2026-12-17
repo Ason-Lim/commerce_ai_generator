@@ -47,6 +47,8 @@ class ChatIn(BaseModel):
     message_id: str | None = Field(None, max_length=64, pattern=r"^[A-Za-z0-9_-]{8,64}$")
     # 2026-12-12 화면 개편 ③: AI 조리 질문 버튼의 질문 표지 {qid, dish, round} — 서버가 지금 상담과 맞는지 확인
     ask_ref: dict[str, str | None] | None = None
+    # 2026-12-17: 상품 카드 [이 상품 질문]으로 고른 상품 key — 서버가 이 대화에서 보여 준 상품인지 확인
+    about: str | None = Field(None, max_length=32)
     # 2026-12-15 사용자 화면 기록: 재료 행 버튼(있어요·없어요·부족해요·충분해요·양)은 기록만 — 상품을 찾지 않는다.
     #   상품은 모든 재료를 정했을 때 화면이 한 번 '부족한 재료 상품 보여줘'로 부탁한다
     record_only: bool = False
@@ -287,7 +289,7 @@ def chat(body: ChatIn, request: Request, service: ChatService = Depends(get_chat
             f"{body.session_id or '-'}:{body.message_id}" if body.message_id else None,
             lambda: service.handle(body.session_id, message=body.message, answers=body.answers, chip=body.chip,
                                    owner=body.owner, fresh=body.fresh, ask_ref=body.ask_ref,
-                                   record_only=body.record_only))
+                                   record_only=body.record_only, **({"about": body.about} if body.about else {})))
         response = {"session_id": body.session_id, **response}
     finally:
         turn_metrics.INTERNAL.reset(token)

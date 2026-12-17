@@ -96,6 +96,57 @@ def cert_md(word: str) -> list[str]:
     ]
 
 
+_BRIX = re.compile(r"(\d{1,2}(?:\.\d)?)\s*(?:brix|브릭스|bx)(?![a-z])", re.I)
+
+
+def brix_md(text: str, cards: list[dict]) -> str | None:
+    """'16brix 사과' — 찾은 상품 중 상품명에 그 당도가 적힌 것이 있는지 (2026-12-17 사용자 PDF: 조건이 말없이 빠졌다)."""
+    m = _BRIX.search(text or "")
+    if not m or not cards:
+        return None
+    want = float(m[1])
+    hit = [c for c in cards if any(float(x) >= want for x in _BRIX.findall(c.get("title") or ""))]
+    tail = "당도 숫자는 판매자가 적은 값이라 실제 맛을 보장하지는 않아요."
+    if not hit:
+        return (
+            f"**{want:g}brix 이상인지는 확인하지 못했어요.** 찾은 {len(cards)}개의 상품명에 {want:g}brix 이상이라고 적힌 것이 없어요. "
+            f"아래는 당도 조건 없이 고른 후보예요. '고당도' 표기만으로는 몇 brix인지 알 수 없어요. 상세 화면의 당도 표시를 확인해 주세요."
+        )
+    names = " · ".join(f"'{(c.get('title') or '')[:28]}'" for c in hit[:3])
+    return f"상품명에 **{want:g}brix 이상**이라고 적힌 것은 {len(hit)}개예요: {names}. 나머지는 당도를 확인하지 못했어요. {tail}"
+
+
+def about(text: str, card: dict, cards: list[dict], state: dict) -> dict | None:
+    """카드의 [이 상품 질문]을 누르고 보낸 말 — 그 상품으로 답한다. 새로 찾는 말이면 None (2026-12-17)."""
+    from app.services.chat import ask_judge, next_say
+
+    t = _t(text)
+    title = card.get("title") or ""
+    if re.search(r"추천|찾아\s*(?:줘|주)|검색|최저가|레시피|만드는\s*법|비슷한|대안|다른\s*(?:거|것|상품|제품)", t):
+        return None
+    if ask_judge.BUY.search(t) and not ask_judge._NO_BUY.search(t):
+        return {"kind": "say", "op": "about", "md": ask_judge.nth_md(0, card, cards), "chips": []}
+    if (got := detect(t, state)) is not None:
+        return got
+    attrs = [k for k, rx in next_say.ATTRS.items() if rx.search(t)]
+    if attrs:
+        md = next_say.nth_md({"n": card.get("rank") or 1, "attrs": attrs}, card, len(cards))
+        md[0] = f"**{title}**"
+        return {"kind": "say", "op": "about", "md": md, "chips": []}
+    if _food(re.sub(re.escape(title), " ", t)) or not _END.search(t):
+        return None
+    price = f"{card['price']:,}원" if card.get("price") else "값은 확인하지 못했어요"
+    return {
+        "kind": "say",
+        "op": "about",
+        "md": [
+            f"**{title}** 말씀이시죠. 제가 아는 것은 상품명과 {price}, 배송 표시까지예요. 물으신 내용은 이 정보로는 **확인하지 못해요.**",
+            "판매처 상세 화면을 확인해 주세요. 값, 양, 보관, 포장, 사도 될지는 여기서 바로 물어보셔도 돼요.",
+        ],
+        "chips": [],
+    }
+
+
 def certified(text: str) -> str | None:
     """'유기농 인증이 확인된 과자만' → '유기농' — 인증을 조건으로 건 쇼핑 말."""
     m = CERT.search(text or "")

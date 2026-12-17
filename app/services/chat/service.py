@@ -257,6 +257,7 @@ def close_context(state: dict) -> dict:
 _QA_MISSING = threading.local()   # 2026-11-16: 이 요청 스레드에서 '근거 트렌드 글 없음'이었던 질문
 _CARE = threading.local()         # 2026-12-17: 이 대화에서 알레르기를 말했나 — 상품 목록에 성분 표시 확인 안내를 붙인다
 _ASK_REF = threading.local()      # 2026-12-12 화면 개편 ③: 이 차례가 AI 조리 질문 버튼에서 왔으면 그 질문 표지
+_ABOUT = threading.local()        # 2026-12-17: 카드의 [이 상품 질문]으로 고른 상품 key — 이 대화에서 보여 준 상품일 때만 쓴다
 _DIRECT_TERM = threading.local()  # 2026-12-09: 이 차례 해외 직구 칸 검색 꾸밈말 ('이탈리아 올리브유' — 쿠팡 검색어와 따로)
 
 
@@ -325,16 +326,19 @@ class ChatService:
     # ── public ────────────────────────────────────────────
     def handle(self, session_id: str | None, message: str | None = None,
                answers: dict | None = None, chip: str | None = None, owner: str | None = None,
-               fresh: bool = False, ask_ref: dict | None = None, record_only: bool = False) -> dict:
+               fresh: bool = False, ask_ref: dict | None = None, record_only: bool = False,
+               about: str | None = None) -> dict:
         from app.services.recipe_chat.service import RECORD_ONLY
 
         from app.services.commerce.asked_for import REQUIRED
 
         token = RECORD_ONLY.set(bool(record_only))
+        _ABOUT.key = about if isinstance(about, str) and len(about) <= 32 else None
         origin_token = REQUIRED.set(None)       # 국내산 조건은 차례마다 새로 정한다 (앞 차례 값이 남지 않게)
         try:
             return self._handle_once(session_id, message, answers, chip, owner, fresh, ask_ref)
         finally:
+            _ABOUT.key = None
             REQUIRED.reset(origin_token)
             RECORD_ONLY.reset(token)
 
@@ -577,6 +581,8 @@ class ChatService:
 
             from app.services.chat import ask_judge, next_say
 
+            if (key := getattr(_ABOUT, "key", None)) and (got := self._about_turn(sid, text, key, state, revision, persist)) is not None:
+                return got
             if (ns := next_say.detect(text, state)) is not None:       # 앞 답에 이어지는 말 — 새 검색으로 보내지 않는다
                 turn_metrics.note("next_say", ns["kind"])
                 if (got := self._next_say_turn(sid, text, ns, state, revision, persist)) is not None:
@@ -2349,6 +2355,24 @@ class ChatService:
             "budget": {k: v for k, v in bud.items() if k != "span"} if bud else None}, "names": [p["name"] for p in picks]}), text, "ask_gift", calls=len(picks))
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "ask_gift", blocks)
+
+    def _about_turn(self, sid, text, key, state, revision, persist):
+        """카드에서 고른 상품으로 답한다. 새로 찾는 말이면 None — 평소 길로."""
+        from app.services.chat import talk_more
+
+        for s in reversed(state.get("seen") or []):
+            cards = [c for c in s.get("cards") or [] if c.get("title")]
+            card = next((c for c in cards if c.get("key") == key), None)
+            if card:
+                ns = talk_more.about(text, card, cards, state)
+                turn_metrics.note("about", "answer" if ns else "new")
+                return self._next_say_turn(sid, text, ns, state, revision, persist) if ns else None
+        if not re.search(r"이거|이것|그거|이\s*상품|사도", text):
+            return None
+        turn_metrics.note("about", "gone")
+        state = _log_turn(dict(state, pending=None), text, "about_gone")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "about_gone", [B.text("고르신 상품이 이 대화의 최근 목록에 없어요. 상품 이름을 적어 주시거나, 지금 보이는 카드에서 다시 골라 주세요.")])
 
     def _trend_line(self, text, state) -> str | None:
         """상품 답 앞의 위치 한 줄 (2026-12-17 로드맵 T-3) — 유행 식품만 찾을 때. 늦으면(1.5초) 붙이지 않는다."""
@@ -6027,6 +6051,8 @@ class ChatService:
                 olive_guide._GRADE.search(c.get("title") or "") for c in (picked["picks"] + picked["others"] if picked else []))
             oil_lead["data"]["md"] = olive_guide.fit_lead(oil_lead["data"]["md"], oil, has_evoo)
         blocks: list = list(lead_blocks or [])
+        if not changed and (bx := talk_more.brix_md(text, [*(picked["picks"] + picked["others"] if picked else []), *frozen_list])):
+            blocks.append(B.notice(bx))
         from app.services.commerce import sauce as sauce_mod
 
         if (sr := sauce_mod.rule_for(query)):
