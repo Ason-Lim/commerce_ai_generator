@@ -158,6 +158,19 @@ def build_default_service() -> ChatService:
         domain_client = LLMClient(domain_mod.AI_PROMPT, provider="deepseek", timeout=15.0, cache="cs_domain", cache_days=30,
                                   task="cs_domain", thinking=False)
         domain_reader = lambda text: domain_client.chat_json(text, temperature=0)  # noqa: E731
+    follow_reader = trend_reader = None
+    if ready:      # 2026-12-17: 규칙이 못 알아들은 이어지는 말만 — 정해진 일 중 하나 고르기 (고객 작업 → OpenAI·장애 시 Claude)
+        from app.services.chat import follow_ai
+        from app.services.nlu.llm_client import LLMClient
+
+        follow_client = LLMClient(follow_ai.PROMPT, provider="deepseek", timeout=follow_ai.TIMEOUT, cache="follow_read", cache_days=30,
+                                  task="follow_read", thinking=False)
+        follow_reader = lambda text: follow_client.chat_json(text, temperature=0)  # noqa: E731
+        from app.services.chat import trend_read
+
+        trend_client = LLMClient(trend_read.PROMPT, provider="deepseek", timeout=4.0, cache="trend_read", cache_days=30,
+                                 task="trend_read", thinking=False)
+        trend_reader = lambda text: trend_client.chat_json(text, temperature=0)  # noqa: E731
     kimchi_reader = None
     if ready:      # 2026-11-28: 김치 담그기 분량 — 가족 수 기준 주재료·양념 양 (AI 정리로 표시, 서비스에서 검증)
         from app.services.chat import kimchi_plan
@@ -167,7 +180,7 @@ def build_default_service() -> ChatService:
         kimchi_reader = lambda text: kimchi_client.chat_json(text, temperature=0)  # noqa: E731
     return ChatService(db, nlu_loader=load_food_nlu, recipe_chat=recipe, keyword_extractor=keyword_extractor,
                        food_tips=food_tips, food_review=food_review, domain_reader=domain_reader,
-                       kimchi_reader=kimchi_reader, recipe_research=_recipe_research(ready),
+                       follow_reader=follow_reader, trend_reader=trend_reader, kimchi_reader=kimchi_reader, recipe_research=_recipe_research(ready),
                        product_research=_product_research())
 
 

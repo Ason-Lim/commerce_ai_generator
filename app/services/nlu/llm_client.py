@@ -67,6 +67,8 @@ THINKING_BY_TASK: dict[str, bool] = {
     "recipe_youtube": False,
     # 2026-12-15 조리 대화 4단계 — 규칙이 못 읽은 말을 정해진 칸으로(읽기) · 서버 안내 문장 말투만(다듬기): 짧은 정리라 끔
     "kitchen_read": False, "kitchen_polish": False,
+    # 2026-12-17 이어지는 말 분류 (chat/follow_ai.py) — 정해진 일 중 하나 고르기
+    "follow_read": False, "trend_read": False,
 }
 
 
@@ -86,6 +88,8 @@ CUSTOMER_FAST_TASKS = frozenset({
     "corp_cs",
     # 2026-12-15 조리 대화 AI 읽기(고객 문장) · AI 다듬기(서버 안내 문장 — 요리 이름 등 고객 말이 섞일 수 있어 같은 길로)
     "kitchen_read", "kitchen_polish",
+    # 2026-12-17 이어지는 말 분류 — 손님 문장·앞 답의 종류·조건 이름만 (상품명은 보내지 않음)
+    "follow_read", "trend_read",
 })
 CUSTOMER_WRITE_TASKS = frozenset({"food_knowledge", "recipe_consult", "menu_plan", "ai_recipe", "ai_recipe_check"})
 CUSTOMER_TASKS = CUSTOMER_FAST_TASKS | CUSTOMER_WRITE_TASKS
@@ -378,6 +382,8 @@ class LLMClient:
         api_key = self._get("OPENAI_API_KEY").strip()
         if api_key:
             kwargs["api_key"] = api_key
+        if self.task in ("follow_read", "trend_read"):      # 손님이 기다리는 차례 — 늦으면 예전 길로 (다시 묻지 않음)
+            kwargs.update(timeout=self.timeout, max_retries=0)
         client = self._openai_client(**kwargs)
         model = self._model_name()
         # 2026-11-12: GPT-5·6 계열·o 계열은 temperature 를 기본값만 받는다 (0 을 보내면 400)

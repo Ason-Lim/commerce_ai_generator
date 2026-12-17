@@ -236,7 +236,21 @@ def _spell(s: str) -> str:
     return t.replace("banhxeo", "반세오")
 
 
+# 묶음 이름으로 빼 달라고 하면 그 안의 것도 뺀다 (2026-12-17 평가 N02: '견과 치워줘' 뒤에 아몬드가 남았다)
+_FAMILY = (
+    (re.compile(r"견과"), re.compile(r"견과|아몬드|땅콩|피넛|호두|피스타치오|캐슈|마카다미아|헤이즐넛|피칸")),
+    (re.compile(r"^(?:매운|매콤|얼큰|칼칼)"), re.compile(r"(?<!안)(?<!안 )(?<!덜 )(?:매운|매콤|얼큰|칼칼|청양|땡초|불닭|마라|똠얌)")),
+    (re.compile(r"해산물|해물"), re.compile(r"해산물|해물|새우|오징어|조개|홍합|문어|낙지|게살|꽃게|굴(?!비)|전복")),
+)
+
+
+def family(word: str) -> re.Pattern | None:
+    return next((items for name, items in _FAMILY if name.search(word or "")), None)
+
+
 def exclude_view(cards: list[dict], word: str) -> list[dict]:
+    if rx := family(word):
+        return [c for c in cards if not rx.search(c.get("title") or "")]
     flat = _spell(word)
     return [c for c in cards if flat not in _spell(c.get("title") or "")]
 

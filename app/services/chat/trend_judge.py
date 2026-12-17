@@ -27,7 +27,18 @@ _WEAK = re.compile(
     r"유행(?:이야|인가|이에요|인가요|이니|\s*중이야|\s*중인가)|줄\s*(?:서|설)|(?:사|먹어)\s*볼\s*만|먹을\s*만|사도\s*될까"
 )
 _NOT = re.compile(
-    r"추천|골라|찾아\s*줘|보여\s*줘|주문|배송|최저|왜\s|이유|레시피|만드는|만들|끓이|유통기한|소비기한|상했|상한|먹어도|보관|냉장|냉동|남은"
+    r"추천|골라|찾아\s*줘|보여\s*줘|주문|배송|최저|왜\s(?!안\s*보|난리)|이유|간은|간을|레시피|만드는|만들|끓이|유통기한|소비기한|상했|상한|먹어도|보관|냉장|냉동|남은"
+)
+# 유행 식품 표(trend_foods.csv)에 있는 이름일 때만 쓰는 넓은 말 (2026-12-17 150문장 시험: 좁은 말만으로는 50개 중 15개)
+_WIDE = re.compile(
+    r"유행|인기|열풍|붐|대세|정점|반짝|거품|뒷북|잠잠|시들|꺾[였이]|핫(?:해|한가|하|플)|난리|잘\s*나가|예전만|추억의|옛날\s*(?:거|것|음식|간식)|"
+    r"(?:뜨|지)는\s*(?:중|거|건|추세)|철\s*지[난났]|관심\S*\s*(?:많이\s*|좀\s*)?(?:줄|식|떨어|없)|"
+    r"(?:요즘|요새|지금|아직)(?:도|은|까지)?\s.{0,8}?(?:사람들?\S*\s*(?:찾|먹|사)|(?:많이\s*)?(?:들\s*)?(?:먹어|먹나|마셔|마시나|찾아|찾나)\S*\s*\?)|"
+    r"(?:아무도|이제)\s*안\s*(?:먹|마시|마셔|찾)|끝(?:난|났|물)|일상\s*\S{0,3}\s*(?:된|됐)"
+)
+_WIDE_NOT = re.compile(  # 유행이라는 말이 있어도 다른 것을 묻는 말
+    r"차이|칼로리|카페인|무슨\s*맛|몇\s*(?:분|개|g|시간)|\d\s*(?:kg|g|개|인분|원)|선물|이하|사고\s*싶|예약|세일|품절(?!\s*대란)|매일|효과|살찌|언제\s*부터\s*(?:팔|파|나오|나와)|어디(?:서|에서)?\s*(?:사|팔|파)|사고|"
+    r"(?:유행|인기)\s*(?:많은|있는|좋은|하는)\s*(?:맛|브랜드|제품|상품|가게|곳|집|걸)|인기\s*(?:순|상품|제품|브랜드)"
 )
 _NEXT = re.compile(r"대신|다음|후속|그럼\s*요즘|요즘\s*(?:애들|아이들|학생|십대|10대)|뭐\s*(?:먹|가\s*유행|가\s*인기)")
 _QUEUE = re.compile(r"줄\s*(?:서|설)|웨이팅|대기|오픈\s*런")
@@ -48,38 +59,70 @@ def keywords(row: dict) -> list[str]:
     return list(dict.fromkeys([*row["aliases"], *(_flat(a) for a in row["aliases"])]))
 
 
+_FUTURE = re.compile(
+    r"언제\s*까지|앞으로|곧\s|오래\s*(?:갈|가)|얼마나\s*(?:더\s*)?(?:갈|가겠)|더\s*갈까|언제\s*(?:꺼|끝|식)"
+)
+FUTURE_MD = (
+    "**앞으로 얼마나 더 갈지** — 예측은 하지 않아요. 맞는지 확인한 방법이 아직 없어서, 지금까지의 흐름만 말씀드려요."
+)
+
+
+def future(t: str) -> bool:
+    return bool(_FUTURE.search(t or ""))
+
+
+def food_in(text: str) -> dict | None:
+    """문장에 있는 표의 식품 — 여러 개면 긴 이름, 먼저 나온 이름."""
+    flat = _flat(text)
+    hits = [(len(_flat(a)), -flat.index(_flat(a)), f) for f in foods() for a in f["aliases"] if _flat(a) in flat]
+    return max(hits, key=lambda h: h[:2])[2] if hits else None
+
+
+def only_food(text: str) -> dict | None:
+    """'두쫀쿠'·'두쫀쿠 추천해 줘' 처럼 표의 식품만 찾는 말이면 그 줄 — '두쫀쿠 만들기 재료'는 아니다."""
+    row = food_in(text)
+    if row is None:
+        return None
+    rest = re.sub(r"(?:추천|찾아|골라|보여)\s*(?:해\s*)?(?:줘|주세요|줄래|봐)?|[\s.!?~]", "", text.lower())
+    return row if rest in {_flat(a) for a in row["aliases"]} else None
+
+
+def other_ask(t: str) -> bool:
+    """사기·조리·보관처럼 유행이 아닌 것을 묻는 말."""
+    return bool(_NOT.search(t) or _WIDE_NOT.search(t))
+
+
+def shape(row: dict, t: str) -> dict:
+    return {
+        "food": row,
+        "next": bool(_NEXT.search(t)),
+        "queue": bool(_QUEUE.search(t)),
+        "when": occasion(t),
+        "future": future(t),
+    }
+
+
 def detect(text: str, known=None) -> dict | None:
     """{'food': 표의 줄, 'next': bool, 'queue': bool} 또는 None. known(name) -> 식품 순위에 있던 이름인지."""
     t = " ".join(re.sub(r"[\"'“”‘’]", " ", text or "").split())
     if not t or len(t) > 100 or _NOT.search(t):
         return None
-    strong = _STRONG.search(t)
-    if not strong and not _WEAK.search(t):
+    strong, row = _STRONG.search(t), food_in(t)
+    wide = bool(row and _WIDE.search(t) and not _WIDE_NOT.search(t))
+    if not (strong or wide or _WEAK.search(t)):
         return None
-    flat = _flat(t)
-    hits = [(len(_flat(a)), -flat.index(_flat(a)), f) for f in foods() for a in f["aliases"] if _flat(a) in flat]
-    if hits:
-        row = max(hits, key=lambda h: h[:2])[2]
-    elif strong:
+    if row is None and strong:
         head = re.sub(r"\([^)]*\)", " ", t[: strong.start()]).strip(" ,.?!")
         name = re.sub(r"(?:은|는|이|가|도)$", "", _LEAD.sub("", head)).strip()
         said = next((w for w in (head.split()[-1] if head else "", name) if _typo(w)), None)
         if said:
-            return {
-                "food": _typo(said),
-                "typo": said,
-                "next": bool(_NEXT.search(t)),
-                "queue": bool(_QUEUE.search(t)),
-                "when": occasion(t),
-            }
-        if not known:
+            return dict(shape(_typo(said), t), typo=said)
+        if not known or strong.group(0).startswith("끝물"):  # '딸기 끝물이야?' 는 유행이 아니라 제철 질문
             return None
         if not re.fullmatch(r"[가-힣A-Za-z0-9]{2,10}(?: [가-힣A-Za-z0-9]{1,8})?", name) or not known(_flat(name)):
             return None
         row = {"name": name, "aliases": [name], "cand": "0", "what": "", "fit": "", "skip": ""}
-    else:
-        return None
-    return {"food": row, "next": bool(_NEXT.search(t)), "queue": bool(_QUEUE.search(t)), "when": occasion(t)}
+    return shape(row, t) if row else None
 
 
 def _typo(name: str) -> dict | None:
@@ -195,6 +238,27 @@ def position_md(row: dict, pos: dict | None) -> str:
         elif pos["before"] <= 0.8:
             lines.append("- 유행하기 전보다도 낮아요.")
     return "\n".join(lines)
+
+
+SHORT = {
+    "over": "유행이 지난 편이에요",
+    "cooling": "한창때를 지나 내려가는 중이에요",
+    "low": "한창때보다 낮은 채로 이어지고 있어요",
+    "rising": "오르는 중이에요",
+    "peak": "한창때에 가까워요",
+}
+
+
+def line_md(row: dict, pos: dict | None) -> str | None:
+    """상품 답 앞에 붙이는 위치 한 줄 — 유행한 적이 있는 식품이고 자료가 있을 때만 (제철·명절·꾸준한 식품은 붙이지 않음)."""
+    if not pos or pos["stage"] not in SHORT:
+        return None
+    until = f"{int(pos['until'][5:7])}/{int(pos['until'][8:10])}"
+    name = row["name"]
+    return (
+        f"**{name}** 검색 관심은 {SHORT[pos['stage']]} — 최근 5년 중 가장 높던 때의 {_pct(pos['pct'])} "
+        f"(네이버 데이터랩 {until}까지, 판매량 아님)."
+    )
 
 
 def queue_md(row: dict, pos: dict | None) -> str:
