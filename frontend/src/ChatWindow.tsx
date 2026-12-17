@@ -20,7 +20,7 @@ import { ShoppingPanel, type PanelEntry } from './components/ShoppingPanel';
 import { rememberSession, rememberViewed, useBasket } from './state/shelf';
 import { RecentViewed } from './components/RecentViewed';
 import { patchIngredientCards } from './lib/ingredientCard';
-import { BUSY_TIMEOUT_MS, TIMEOUT_MESSAGE, busyKind, openingFor, OPENING_NEUTRAL, type BusyKind } from './lib/busyStages';
+import { BUSY_TIMEOUT_MS, TIMEOUT_MESSAGE, busyKind, openingFor, openingHold, OPENING_NEUTRAL, type BusyKind } from './lib/busyStages';
 
 // ── 홈 화면 예시 질문: src/data/trend_examples_YYYY-MM-DD.json 중 최신 파일을 읽는다 ──
 // 파일은 commerce_ai_generator/scripts/update_trend_examples.py가 매일 10시에 만든다.
@@ -334,13 +334,17 @@ export default function ChatWindow() {
         const kind = lastStage === 'recipe_ai_question' || lastStage === 'recipe_clarify'
             ? 'recipe' : busyKind(shown || payload.message || payload.chip);
         setWaitKind(kind);
-        setOpening(payload.about ? OPENING_NEUTRAL : openingFor(shown || payload.message || payload.chip));
+        const first = payload.about ? OPENING_NEUTRAL : openingFor(shown || payload.message || payload.chip);
+        setOpening(first);
+        const startedAt = Date.now();
         const current = new AbortController();
         controller.current = current;
         const timeout = window.setTimeout(() => current.abort('timeout'), BUSY_TIMEOUT_MS[kind]);
         try {
             await recordChain.current;   // 재료 행 기록이 남아 있으면 먼저 끝낸다 (기록 전 상태로 상품을 찾지 않게)
             const response = await sendChat({ session_id: sessionId, ...req, ...(fresh ? { fresh: true } : {}) }, current.signal);
+            const hold = openingHold(kind, first, Date.now() - startedAt);
+            if (hold > 0) await new Promise(done => window.setTimeout(done, hold));
             if (current.signal.aborted) return;
             setSessionId(response.session_id);
             setMessages(prev => [...prev, { id: newId(), role: 'assistant', blocks: response.blocks, stage: response.stage }]);

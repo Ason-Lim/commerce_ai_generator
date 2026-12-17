@@ -94,6 +94,13 @@ export function openingFor(text: string | undefined | null): string {
   return OPENINGS.find(([re]) => re.test(t))?.[1] ?? OPENING_DEFAULT;
 }
 
+/** 답이 금방 와도 상황별 첫 문구는 읽을 만큼 보인다 (2026-12-17 사용자: 문구 없이 바로 결과가 나왔다). 기본·중립 문구는 늦추지 않는다. */
+export const OPENING_MIN_MS = 1_200;
+export function openingHold(kind: BusyKind, opening: string, elapsedMs: number): number {
+  if (kind !== "shopping" || opening === OPENING_DEFAULT || opening === OPENING_NEUTRAL) return 0;
+  return Math.max(0, OPENING_MIN_MS - elapsedMs);
+}
+
 export function stageAt(kind: BusyKind, seconds: number, opening?: string): string {
   const stages = BUSY_STAGES[kind];
   if (opening && kind === "shopping" && seconds < stages[1].after) return opening;
