@@ -126,8 +126,9 @@ def excluded(text: str) -> list[str]:
 def read(text: str) -> dict | None:
     """긴 부탁 → 요청서. 조건이 하나뿐이거나 품목 이름을 바로 말한 문장이면 None (평소 쇼핑)."""
     t = " ".join((text or "").split())
-    if not t or len(t) > 400 or not GENERIC.search(t) or _NOT.search(t):
+    if not t or len(t) > 400 or not (GENERIC.search(t) or _MEAL.search(t)) or _NOT.search(t):
         return None
+    foods, feel = _feel(t)
     nuts, cert = nutrients(t), list(dict.fromkeys(_CERT.findall(t)))
     review = _REVIEW.search(t)
     review = review if review and (review.group(1) or review.group(2)) else None
@@ -152,6 +153,8 @@ def read(text: str) -> dict | None:
         want = "영양간식"
     elif (review or avoid) and n >= 2 and re.search(r"간식|주전부리|군것질", t):
         want = "간식"
+    elif feel:  # '바삭하고 짭짤한 간식 5천 원 이하로 찾아줘' — 조건이 충분하면 되묻지 않고 찾는다
+        want = "한끼" if _MEAL.search(t) else "간식"
     else:
         return None
     modest = bool(_MODEST.search(t)) and not budget
@@ -187,7 +190,42 @@ def read(text: str) -> dict | None:
         "below": None,
         "avoid": avoid,
         "order": order,
+        "foods": foods if want in ("간식", "한끼") else [],
+        "feel": feel if want in ("간식", "한끼") else [],
     }
+
+
+_MEAL = re.compile(r"한\s*끼|끼니|식사")
+
+
+def _feel(t: str) -> tuple[list[str], list[str]]:
+    """(맛·식감에 맞는 음식들, 손님이 말한 맛·식감) — 간식·한 끼를 찾아 달라는 말이고 음식 이름이 따로 없을 때만."""
+    from app.services.chat import guess
+
+    if not re.search(r"간식|주전부리|군것질", t) and not _MEAL.search(t):
+        return [], []
+    if not re.search(r"찾아|추천|골라|보여|사고\s*싶|살래", t) or not guess.only_taste_and_conds(t):
+        return [], []
+    foods, feel = guess.for_brief(t, bool(_MEAL.search(t)))
+    return (foods[:6], feel) if foods and feel else ([], [])
+
+
+def _food_rows(names: list[str]) -> list[dict]:
+    from app.services.chat import guess
+
+    by = {f["name"]: f for f in guess.foods()}
+    return [
+        {
+            "group": "맛",
+            "name": f["name"],
+            "query": f["query"],
+            "must": f["must"],
+            "tags": "|".join(f["contains"]),
+            "note": "말씀하신 맛과 식감에서 떠올린 음식이에요.",
+        }
+        for n in names
+        if (f := by.get(n))
+    ]
 
 
 def _order(t: str, nuts: list[str]) -> dict | None:
@@ -216,9 +254,13 @@ def _picked(b: dict) -> list[dict]:
         warm = [r for r in _rows() if r["group"] == "든든" + new]  # 아직 고르지 않았으면 두 갈래에서 하나씩
         sweet = [r for r in _rows() if r["group"] == "달콤" + new]
         return warm[:1] + sweet[:1]
-    got = [r for r in _rows() if r["group"] == (b.get("group") or b["want"])]
+    got = (
+        _food_rows(b["foods"])
+        if b.get("foods")
+        else [r for r in _rows() if r["group"] == (b.get("group") or b["want"])]
+    )
     if b.get("care"):  # 알레르기를 말한 대화 — 견과류를 먼저 권하지 않는다
-        got = [r for r in got if "견과" not in r["name"]]
+        got = [r for r in got if "견과" not in r["name"] + r["tags"]]
     if b["want"] == "영양간식":  # 말한 영양 조건에 많이 맞는 품목부터 (일반 특성 — 상품마다의 수치는 아님)
         got = [r for r in got if set(r["tags"].split("|")) & set(b["nuts"])] or got
         got.sort(key=lambda r: -len(set(r["tags"].split("|")) & set(b["nuts"])))
@@ -373,6 +415,10 @@ _SORT = re.compile(r"(높은|낮은|적은|많은)\s*순|(?:가장|제일)\s*(�
 _CUT = re.compile(r"(\d+(?:\.\d+)?)\s*(g|그램|kcal|칼로리|mg)\s*(이하|미만|이상|넘는)", re.I)
 _CHEAPER = re.compile(
     r"(?:더|조금|좀)\s*(?:더\s*)?(?:저렴|싼|싸|낮은\s*가격)|저렴한\s*(?:대안|버전|쪽)|가성비\s*(?:좋은|버전|로)"
+)
+_CHEAPEST = re.compile(r"(?:제일|가장)\s*(?:저렴|싼|싸)")
+_BIG = re.compile(
+    r"(?:큰\s*(?:봉지|포장|거|것|건)|대용량)\S*\s*(?:너무\s*)?(?:싫|말고|빼|부담|안\s)|소포장|작은\s*(?:봉지|포장)"
 )
 _CHANGE = re.compile(r"바꿔|바꾸|말고|느낌|다른|걸로|쪽으로|추천|보여")
 _FIRST = re.compile(r"우선|먼저|중요|중심|위주")
@@ -556,6 +602,14 @@ def _follow(text: str, state: dict) -> dict | None:
             }
         if b["child"] and (m := _AGE.search(t)) and len(t) <= 25:
             return {"kind": "age", "n": int(m.group(1)), "unit": m.group(2)}
+    if b and _CHEAPEST.search(t) and len(t) <= 25:
+        return {
+            "kind": "change",
+            "set": {"cheap": True, "modest": b["modest"]},
+            "say": "**표시 상품가가 낮은 것부터** 다시 놓았어요. 배송비는 따로 확인해 주세요",
+        }
+    if b and _BIG.search(t) and len(t) <= 30:
+        return {"kind": "change", "set": {"solo": True}, "say": "용량이 **1kg을 넘는 포장**은 빼고 다시 골랐어요"}
     if _CHEAPER.search(t) and not GENERIC.search(t):
         return {"kind": "cheaper"} if b else {"kind": "cheaper_shown"}
     if (_NOVEL.search(t) or _SPECIAL.search(t)) and _CHANGE.search(t) and not re.search(r"찾아\s*줘", t):
@@ -705,6 +759,7 @@ def conds(b: dict) -> list[str]:
         + [nut[n] for n in b["nuts"]]
         + b["cert"]
         + (["첨가물 적게"] if b["add"] else [])
+        + [f for f in b.get("feel") or [] if not (f == "순한" and b["mild"])]
         + (["순한 맛"] if b["mild"] else [])
         + (["가격 낮게"] if b["cheap"] else [])
         + (["혼자 먹을 양"] if b["solo"] else [])
@@ -718,9 +773,15 @@ def conds(b: dict) -> list[str]:
 
 
 def label(b: dict) -> str:
-    base = {"위로": "기분 좋은 한 끼·디저트", "영양간식": "영양 조건 간식", "아이간식": "아이 간식", "간식": "간식"}[
-        b["want"]
-    ]
+    base = {
+        "위로": "기분 좋은 한 끼·디저트",
+        "영양간식": "영양 조건 간식",
+        "아이간식": "아이 간식",
+        "간식": "간식",
+        "한끼": "한 끼",
+    }[b["want"]]
+    if b.get("feel"):
+        base = f"{'·'.join(b['feel'])} {base}"
     if b["want"] == "위로" and b["taste"]:
         base = "따뜻하고 든든한 음식" if b["taste"] == "든든" else "달콤한 디저트"
     return f"새로운 느낌의 {base}" if b["novel"] else base
@@ -770,8 +831,8 @@ def _intro(b: dict, say: str | None) -> str:
         return head + "**따뜻하고 든든한 쪽**과 **달콤한 쪽**에서 하나씩 골라 봤어요. 어느 쪽이 더 당기세요?"
     if b["cert"] and (b["cheap"] or b["modest"]):
         return f"상품명에 **{'·'.join(b['cert'])}** 표기가 있는 것만 두고, 그 안에서 값이 낮은 것부터 봤어요."
-    if b["want"] in ("영양간식", "간식"):
-        return f"말씀하신 조건에 가까운 간식 **{' · '.join(r['name'] for r in rows(b))}** 쪽에서 골랐어요."
+    if b["want"] in ("영양간식", "간식", "한끼"):
+        return f"말씀하신 조건에 가까운 {'한 끼' if b['want'] == '한끼' else '간식'} **{' · '.join(r['name'] for r in rows(b))}** 쪽에서 골랐어요."
     return f"아이 간식으로 **{' · '.join(r['name'] for r in rows(b))}** 쪽에서 골랐어요."
 
 
@@ -797,6 +858,10 @@ def limits_md(b: dict, cards: list[dict] = ()) -> str | None:
             else f"**{'·'.join(b['nuts'])}** — 식약처 자료에서 같은 제품을 찾아 100g당 수치를 적었어요. 최근에 배합이 바뀌었을 수 있어요."
             if known
             else f"**{'·'.join(b['nuts'])}** — 이 상품들의 영양 수치는 확인하지 못했어요. 품목의 일반적인 특성과 상품명 표기로만 골랐어요."
+        )
+    if b.get("feel"):
+        out.append(
+            f"**{'·'.join(b['feel'])}** — 음식 종류의 일반적인 특성으로 골랐어요. 상품마다 실제 맛과 식감은 확인하지 못했어요."
         )
     if b["add"]:
         out.append("**첨가물** — 적은지 확인할 자료가 없어요. 원재료명에서 피하고 싶은 성분이 있는지 봐 주세요.")

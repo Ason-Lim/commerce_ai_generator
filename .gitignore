@@ -28,6 +28,7 @@ data/*
 !data/approx_measures.csv
 !data/spoon_weights.csv
 !data/brief_picks.csv
+!data/guess_foods.csv
 !data/trend_foods.csv
 !data/trend_asks.csv
 !data/nutrition_brands.csv
