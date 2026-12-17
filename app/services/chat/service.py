@@ -1014,12 +1014,20 @@ class ChatService:
             stage = "shown_only"
         elif kind in ("trace", "trace_none"):
             blocks, stage = [B.text(shown_ask.trace_md(got, shown))], "shown_trace"
+            card = shown_ask.nth_card(got.get("n"), shown)
+            if card and card.get("key"):              # 손님이 상세에서 직접 확인할 길
+                blocks = [B.notice("**광고** · " + COUPANG_DISCLOSURE), *blocks,
+                          B.text(f"[{shown_ask.circled(got['n'])} 판매처 상세 보기](/go/{sid}/k/{card['key']})")]
             if shown and re.search(r"한우|소고기|쇠고기|등심|안심|채끝|갈비|한돈|돼지|삼겹", label):
                 blocks.append(B.chips(["위에 추천한 고기 등급은 뭐야?"]))
         elif kind == "no_guess":
             blocks, stage = [B.text(shown_ask.no_guess_md(got.get("trait"), shown, label))], "shown_unknown"
         else:
             blocks, stage = [B.text(shown_ask.trait_md(got["trait"], label, shown["cards"]))], "shown_trait"
+            if got.get("content"):
+                blocks = [B.text(shown_ask.CONTENT_MD)]
+            elif got["trait"] == "seasoned" and "비율" in text:      # 상품 수의 비율인지 제품 안 함량인지 — 되묻지 않고 둘 다
+                blocks.append(B.text("위 숫자는 **상품 개수**예요. " + shown_ask.CONTENT_MD))
             state = dict(state, shown_trait=got["trait"])
         state = _log_turn(dict(state, pending=None), text, stage)
         self._try_commit(sid, state, revision, persist)
@@ -5512,7 +5520,8 @@ class ChatService:
             blocks.append(B.chips(["처음 조건으로"]))
         # 2026-12-06 사용자: 피자 관련 상품을 물으면 반죽용 밀가루(백설 강력분 · 이탈리아 카푸토)를 본 결과와 따로 함께
         state, items = self._pizza_flour(sid, text, label, blocks, state, items)
-        state = dict(state, mode="shopping", last_items=items, pending=pending, party=party_q,
+        # 2026-12-17 GPT 검토: 못 찾은 검색이 앞서 보여 준 목록을 지우지 않는다 ('2번 상품'이 계속 통하게)
+        state = dict(state, mode="shopping", last_items=items or state.get("last_items") or [], pending=pending, party=party_q,
                      api_calls=int(state.get("api_calls") or 0) + meter.calls)
         if oil:
             prev_tips = state.get("oil_tips_shown")
@@ -5617,6 +5626,8 @@ class ChatService:
         view, unknown, sort = fu.apply_conds(cards, conds)
         now = fu.describe_conds(conds)
         blocks: list = [B.text(lead or f"앞서 찾은 '{label}' 후보에 **지금 조건: {now}** 을 적용했어요. 새로 찾지는 않았어요.")]
+        if sort and sort["by"] == "price" and (line := fu.price_line(view, cards)):
+            blocks.append(B.text(line))
         if not view:
             blocks.append(B.text(f"'{label}' 후보 {len(cards)}개 중 이 조건에 맞는 상품이 없어요. 조건을 바꾸거나 "
                                  "'처음 조건으로'·'더 찾아보기'를 말씀해 주세요."))

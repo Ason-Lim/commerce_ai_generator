@@ -736,12 +736,19 @@ def wper(per100g: int | float, kg: bool) -> int:
     return round(per100g * 10) if kg else per100g
 
 
+def _name_scope(value: dict, lim: str, house: list[dict], every: list[dict], per: str) -> None:
+    """2026-12-17 GPT 검토(LA갈비): 4kg 상품이 100g당 630원인데 2,990원짜리 1kg 상품에 '단가 최저'가 붙었다 —
+    범위 밖에 더 싼 상품이 있으면 배지에도 범위를 적는다 (고르는 기준·순서는 그대로)."""
+    if min(c[per] for c in every) < value[per]:
+        value["role_label"] = f"{lim} 이하 단가 최저"
+
+
 def _alt_text(c: dict, ref: dict | None, kg: bool = False) -> str:
     """'다른 선택'의 사유 (2026-11-04): 양이 다른 상품끼리 총액만 견주면 '10kg보다 56,100원 저렴'처럼 오해가 생긴다.
     둘 다 중량 표기가 있으면 100g당으로, 같은 중량이면 총액으로, 아니면 견줄 수 없다고 말한다."""
     if ref is None:
         return "다른 구성으로 비교해 볼 만한 후보예요"
-    label = ROLE_LABEL[ref["role"]]
+    label = ref.get("role_label") if ref["role"] == "value" and ref.get("role_label") else ROLE_LABEL[ref["role"]]
     if c.get("per100g") and ref.get("per100g"):
         u, mine = wunit(kg), wper(c["per100g"], kg)
         diff = mine - wper(ref["per100g"], kg)
@@ -1239,6 +1246,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         best = min(house_w, key=lambda c: c["per100g"])
         value = take(best, "value", f"가정용 양({lim} 이하) 후보 {len(house_w)}개 중 {U}당 가장 저렴해요 "
                                     f"({_amount_basis(best)}{won(wper(best['per100g'], kg))}/{U})", "calc")
+        _name_scope(value, lim, house_w, weighed, "per100g")
     elif len(weighed) >= 2:
         best = min(weighed, key=lambda c: c["per100g"])
         if len(house_w) == 1 and house_w[0]["key"] != best["key"]:
@@ -1254,6 +1262,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         best = min(house_v, key=lambda c: c["per100ml"])
         value = take(best, "value", f"가정용 양({lim} 이하) 후보 {len(house_v)}개 중 100ml당 가장 저렴해요 "
                                     f"({won(best['per100ml'])}/100ml)", "calc")
+        _name_scope(value, lim, house_v, volumed, "per100ml")
     elif len(volumed) >= 2:
         best = min(volumed, key=lambda c: c["per100ml"])
         value = take(best, "value", f"후보 {len(volumed)}개 중 100ml당 가장 저렴해요 ({won(best['per100ml'])}/100ml)", "calc")

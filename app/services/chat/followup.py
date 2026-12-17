@@ -203,6 +203,19 @@ def _cacao(c: dict) -> float | None:
     return float(v) if isinstance(v, (int, float)) else title_percent(c.get("title") or "")
 
 
+def price_line(view: list[dict], before: list[dict]) -> str | None:
+    """가격순 보기의 첫 줄 — 이미 그 순서면 그렇다고, 값을 한 줄로 (2026-12-17 GPT 검토). 값이 없는 상품이 있으면 빼고 말한다."""
+    from app.services.chat.ref_intent import circled
+
+    known = [(circled(int(c.get("rank") or 0)), p) for c in view if (p := _price(c)) is not None]
+    if len(known) < 2:
+        return None
+    shown = [c.get("key") for c in sorted(before, key=lambda c: c.get("rank") or 0)]
+    same = [c.get("key") for c in view] == shown
+    line = " → ".join(f"{m} {p:,.0f}원" for m, p in known[:8])
+    return ("이미 가격이 낮은 순서예요. " if same else "") + line + " — 배송비와 구성은 상품마다 달라요."
+
+
 def filter_view(cards: list[dict], field: str) -> list[dict]:
     return [c for c in cards if c.get(field)]
 

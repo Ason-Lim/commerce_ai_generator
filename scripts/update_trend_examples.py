@@ -445,6 +445,9 @@ def build_slots(by_cat, shown_before, latest, today=None, surge=None, weather=No
     history = history or {}
     recent_tpl = history.get("tpl") or {}          # {틀: 며칠 전} (예전 형식 set 도 받음)
     yesterday = history.get("purpose_yesterday") or {}
+    ages = history.get("age") or {}                # {식품: 며칠 전} 최근 한 달 (2026-12-17)
+    asked = history.get("asked") or {}             # {식품: 이미 쓴 틀}
+    age_of = lambda kw: ages.get(kw, ages.get(cp.canon(kw), 999))  # noqa: E731
     shown_before = set(shown_before) | set(history.get("food") or ())
     surge = set(hc.surge_top() if surge is None else surge)          # ① 급상승 상위 6과 겹치지 않게 — 모든 칸에 적용
     events = hc.order_events(_season_on(today))
@@ -459,7 +462,7 @@ def build_slots(by_cat, shown_before, latest, today=None, surge=None, weather=No
     def settle(slot_rows, keep_first=0):
         """칸 후보를 오늘 앞 칸과 소재가 겹치지 않는 것부터 (안정 정렬), 첫 카드의 목적·소재를 오늘 몫에 넣는다."""
         head, tail = slot_rows[:keep_first], slot_rows[keep_first:]
-        tail = sorted(tail, key=lambda r: r.get("material") in day_materials)
+        tail = sorted(tail, key=lambda r: (r.get("material") in day_materials, cp.RELAX_QUESTION in (r.get("relaxed") or [])))
         # 다른 소재 후보가 없어 겹치면 '오늘 같은 소재'로 남긴다 (후보 부족 완화 — 미리 보기 통계에 셈)
         tail = [dict(r, relaxed=list(r.get("relaxed") or []) + ["오늘 같은 소재"]) if r.get("material") in day_materials
                 else r for r in tail]
@@ -479,12 +482,14 @@ def build_slots(by_cat, shown_before, latest, today=None, surge=None, weather=No
         rows, used = [], set()
         for n, kw in enumerate(kws, start=start):
             kinds = cp.kinds_of(kw)
-            t = cp.choose(slot, kinds, today, recent_tpl, n, ctx, used, day_purposes, py(slot))
+            before = asked.get(kw) or asked.get(cp.canon(kw)) or set()
+            t = cp.choose(slot, kinds, today, recent_tpl, n, ctx, used, day_purposes, py(slot), asked=before)
             if t is None:
                 continue
             used.add(t.id)
             relax = (cp.relaxed(t, recent_tpl, day_purposes, py(slot), cp.pool_size(slot, kinds, ctx))
-                     + (["소재 7일"] if _seen(kw, shown_before) else []))
+                     + (["소재 7일"] if _seen(kw, shown_before) else [])
+                     + ([cp.RELAX_QUESTION] if t.id in before else []))
             rows.append(cp.render(t, kw, today, kinds, relax))
         return rows
 
@@ -552,14 +557,14 @@ def build_slots(by_cat, shown_before, latest, today=None, surge=None, weather=No
     order = (turn(ranked, d // 2) + turn(rest, d // 2)) if d % 2 == 0 or not rest else (turn(rest, d // 2) + turn(ranked, d // 2))
     soon_rows: list = []
     for ev in soon:
-        items = [cp.display(i) for i in ev["items"] if ok(i) and cp.event_item_ok(i, ev["event"])]
-        items.sort(key=lambda i: _seen(i, shown_before))
+        items = [i for i in cp.event_items(ev["event"], ev["items"]) if ok(i) and cp.event_item_ok(i, ev["event"])]
+        items.sort(key=lambda i: (_seen(i, shown_before), -age_of(i)))
         _event_rows(ev, ordered_(mine[ev["event"]]) + items, today, ok, soon_rows, shown_before, day_purposes,
                     py(hc.SLOT_EVENT))
     ev_rows: list = []
     for ev in order:
-        items = [cp.display(i) for i in ev["items"] if ok(i) and cp.event_item_ok(i, ev["event"])]
-        items.sort(key=lambda i: _seen(i, shown_before))          # 최근 7일에 나온 행사 품목은 뒤로
+        items = [i for i in cp.event_items(ev["event"], ev["items"]) if ok(i) and cp.event_item_ok(i, ev["event"])]
+        items.sort(key=lambda i: (_seen(i, shown_before), -age_of(i)))          # 최근 7일에 나온 행사 품목은 뒤로
         _event_rows(ev, ordered_(mine[ev["event"]]) + items, today, ok, ev_rows, shown_before, day_purposes,
                     py(hc.SLOT_EVENT))
     # 평일 식탁(저녁·도시락·간편식)·선물 — 행사 없는 날의 카드이자, 행사 품목이 최근 7일에 이미 나왔을 때의 대안
@@ -587,7 +592,7 @@ def build_slots(by_cat, shown_before, latest, today=None, surge=None, weather=No
     w = hc.load_weather(today) if weather is None else weather
     rows = [dict(r, slot=hc.SLOT_LIFE, purpose="날씨", material=cp.material(r["keyword"]),
                  relaxed=(["소재 7일"] if _seen(r["keyword"], shown_before) else []))
-            for r in hc.weather_cards(w, exclude=surge, day=today)][:SLOT_MAX]
+            for r in hc.weather_cards(w, exclude=surge, day=today, ages=ages)][:SLOT_MAX]
     rows.sort(key=lambda r: bool(r["relaxed"]))
     if not rows:   # 요리 재료 먼저(과일은 레시피가 드묾), 크기 뗀 이름, ① 첫 카드·행사 품목(②)과 다른 재료
         top1 = {r["keyword"] for r in slots[hc.SLOT_RISING][:1]}
@@ -672,7 +677,7 @@ def main(dry=False):
     shown_before = recent_keywords()
     by_cat = candidates(data, dates, latest)
     alternates = build_slots(by_cat, shown_before, latest, today=date.today(),
-                             history=cp.recent_history(OUT_DIR, date.today()))
+                             history=cp.recent_history(OUT_DIR, date.today()) | cp.long_history(OUT_DIR, date.today()))
     picks = []
     used = set()
     for slot, items in alternates.items():

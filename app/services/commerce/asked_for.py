@@ -155,6 +155,9 @@ def split(cards: list[dict], item: str | None = None) -> dict:
         state, why = origin_of(c, item)
         if state == "domestic":
             out["keep"].append(c)
+            title = c.get("title") or ""
+            if not DOMESTIC.search(title):
+                out.setdefault("by_word", []).extend(w for w in ("한우", "한돈") if w in title)
         elif state == "foreign":
             out["foreign"].append(c)
         else:
@@ -176,7 +179,10 @@ def note(info: dict) -> str | None:
         bits.append(f"원산지를 확인하지 못한 {n}개")
     if n := info["foreign"]:
         bits.append(f"수입산으로 보이는 {n}개")
-    return "상품명에 국내산 표기가 있는 상품만 골랐어요" + (f" · {'와 '.join(bits)}는 추천에서 뺐어요" if bits else "")
+    # 2026-12-17 GPT 검토: 상품명에 '한우'만 있는데 '국내산 표기'라고 했다 — 실제로 읽은 표기를 말한다
+    said = [w for w in ("한우", "한돈", "우리 농산물") if w in (info.get("by_word") or ())]
+    what = f"상품명에 국내산({'·'.join(said)} 포함) 표기가" if said else "상품명에 국내산 표기가"
+    return f"{what} 있는 상품만 골랐어요" + (f" · {'와 '.join(bits)}는 추천에서 뺐어요" if bits else "")
 
 
 def none_note(info: dict, item: str) -> str:

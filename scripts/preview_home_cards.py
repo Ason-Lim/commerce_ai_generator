@@ -139,7 +139,12 @@ def main(argv=None) -> int:
                 ages.setdefault(t, back)
         history = {"tpl": ages,
                    "food": set().union(*(h["food"] for h in recent)) if recent else set(),
-                   "purpose_yesterday": hist[-1]["purpose"] if hist else {}}
+                   "purpose_yesterday": hist[-1]["purpose"] if hist else {}, "age": {}, "asked": {}}
+        for d0, _s, c0 in shown:                  # 최근 한 달 (실제 long_history 와 같은 값)
+            if (back := (day - d0).days) <= cp.QUESTION_REPEAT_DAYS:
+                for k in {c0["keyword"], cp.canon(c0["keyword"])}:
+                    history["age"][k] = min(back, history["age"].get(k, 99))
+                    history["asked"].setdefault(k, set()).add(c0.get("tpl"))
         weather = DEMO_WEATHER.get(day.isoformat()) if a.demo_weather else None
         demo = weather is not None
         if weather is None:

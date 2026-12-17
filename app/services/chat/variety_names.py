@@ -45,12 +45,16 @@ def mixed(title: str, food: str) -> list[str] | None:
     return got["detail"].split(" · ") if got else None
 
 
+_POINTER = re.compile(r"^(?:이|그|저|요)?(?:거|것|걸|게)(?:랑|이랑|하고|와|과|은|는|도|만|를|을|들|로|으로|보다|중|말고|부터)?$")
+
+
 def suggest(text: str | None) -> tuple[str, str, str] | None:
     """(틀린 말, 품종, 식품) — 표의 품종과 자모 2개 이내·같은 글자 수인 말이 **하나뿐**일 때만."""
     from app.services.chat import name_typo
 
     flat = text or ""
-    words = set(re.findall(r"[가-힣]{2,6}", flat))
+    # 2026-12-17: '가장 매운 거랑 순한 거'의 '거랑'을 '거봉'으로 고쳐 물었다 — 가리키는 말은 품종 이름이 아니다
+    words = {w for w in re.findall(r"[가-힣]{2,6}", flat) if not _POINTER.match(w)}
     hits = set()
     for food, ns in table().items():
         for n in ns:
