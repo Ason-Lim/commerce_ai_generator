@@ -52,6 +52,8 @@ def has_cards(state: dict | None) -> bool:
     state = state or {}
     if any(c.get("title") for c in state.get("last_items") or [] if isinstance(c, dict)):
         return True
+    if any(c.get("title") for c in (state.get("origin") or {}).get("unsure") or [] if isinstance(c, dict)):
+        return True
     return any(c.get("title") for s in state.get("seen") or [] for c in (s or {}).get("cards") or [] if isinstance(c, dict))
 
 
@@ -68,6 +70,8 @@ def strip(state: dict | None) -> dict:
         seen.append(s)
     state["seen"] = seen
     state["last_items"] = [_slim(c) for c in state.get("last_items") or []]
+    if origin := state.get("origin"):
+        state["origin"] = dict(origin, unsure=[_slim(c) for c in origin.get("unsure") or []])
     state["cards_expired"] = True
     return state
 

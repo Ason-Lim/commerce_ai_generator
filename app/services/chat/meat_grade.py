@@ -30,7 +30,8 @@ _MORE = re.compile(r"(?:추가로|그리고|또|같이|함께|더불어)\s*(.+?(
 # 근내지방도 — '1++(9)'·'1++ 9'·'1++ No.9'·'넘버9'·'근내지방도 9'·'BMS 9' / 범위 '1++(7~9)'
 _MARB = re.compile(
     r"1\s*\+\s*\+\s*[\(\[]?\s*(?:no\.?|넘버|#|근내지방도)?\s*([789])(?!\s*[~\-∼]|\d|\s*(?:g|kg|개|입|팩|인분))\s*(?:번|등급)?\s*[\)\]]?"
-    r"|(?:넘버|no\.?|근내지방도|BMS)\s*([789])(?!\d)",
+    r"|(?:넘버|no\.?|근내지방도|BMS)\s*([789])(?!\d)"
+    r"|1\s*\+\s*\+\s*등급\s*[\(\[]\s*([789])\s*[\)\]]",   # 2026-12-17 사용자 PDF: '1++등급 (7)' 을 '표기 없음'으로 읽었다
     re.I,
 )
 _MARB_RANGE = re.compile(r"[\(\[]\s*([789])\s*[~\-∼]\s*([789])\s*[\)\]]")
@@ -100,7 +101,7 @@ def marbling(text: str) -> dict | None:
     if m := _MARB_RANGE.search(t):
         return {"range": (m.group(1), m.group(2))}
     if m := _MARB.search(t):
-        return {"exact": m.group(1) or m.group(2)}
+        return {"exact": m.group(1) or m.group(2) or m.group(3)}
     return None
 
 

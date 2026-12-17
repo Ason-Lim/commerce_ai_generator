@@ -124,6 +124,8 @@ def judge(text: str | None, state: dict) -> tuple | None:
             return ("reinclude", gone, gone)          # 이름 없이 '다시 넣어 줘' — 지금 뺀 재료
         if back and (names := dish_ctx.known_names(ctx, back)):
             return ("reinclude", names, back)
+        if put := dish_ctx.put_back_items(t, ctx):
+            return ("reinclude", put, put)
         if eo := dish_ctx.exclude_only(t):
             return ("only", eo)
         if (have := dish_ctx.have_items(t)) and not (recipe_open(state) and dish_ctx.bare_amount_have(t)) \
@@ -173,7 +175,7 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
         if st["have"]:
             def _g(h):    # 기준 배합이 있으면 같은 단위일 때만 충분·부족 (2026-12-13)
                 g = dish_ctx.gap_of(ctx, h)
-                return " (충분)" if g == "enough" else f" ({g} 부족)" if g and g != "unknown" else ""
+                return " (충분)" if g == "enough" else " (필요량과 비슷)" if g == "near" else f" ({g} 부족)" if g and g != "unknown" else ""
 
             known = [f"{h} {a}{_g(h)}" for h in st["have"] if (a := dish_ctx._amount_of(ctx, h))]
             rest = [h for h in st["have"] if not dish_ctx._amount_of(ctx, h)]

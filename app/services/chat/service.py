@@ -168,7 +168,7 @@ def _shortlist(blocks: list[dict], keep: int) -> list[dict]:
 CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "servings", "dish_purchase", "menu_plan",
                 "consult", "discover",
                 # 2026-12-10 사용자 PDF: 새 대화 첫 질문에 지난 시험의 '쪽파·식용유 있음·새우 뺌'이 보였다 — 요리 기억도 닫는다
-                "dish_ctx", "cook_tip", "pair_ctx", "cook_note", "cook_focus", "broad_q",
+                "dish_ctx", "cook_tip", "pair_ctx", "cook_note", "cook_focus", "broad_q", "origin",
                 # 2026-12-14 조리 대화 4단계 구조 1단계: 새 기억(읽기·기억 갱신 기록)
                 "kitchen", "kitchen_last")
 
@@ -321,10 +321,14 @@ class ChatService:
                fresh: bool = False, ask_ref: dict | None = None, record_only: bool = False) -> dict:
         from app.services.recipe_chat.service import RECORD_ONLY
 
+        from app.services.commerce.asked_for import REQUIRED
+
         token = RECORD_ONLY.set(bool(record_only))
+        origin_token = REQUIRED.set(None)       # 국내산 조건은 차례마다 새로 정한다 (앞 차례 값이 남지 않게)
         try:
             return self._handle_once(session_id, message, answers, chip, owner, fresh, ask_ref)
         finally:
+            REQUIRED.reset(origin_token)
             RECORD_ONLY.reset(token)
 
     def _handle_once(self, session_id, message, answers, chip, owner, fresh, ask_ref) -> dict:
@@ -401,6 +405,7 @@ class ChatService:
                 response = dict(response, blocks=blocks)
             response = self._domain_after_zero(response, message, answers, owner)   # 2026-11-23 창 4 ②
             response = self._live_recipe_rows(response)                                  # 2026-12-12 ① 재료 행
+            response = self._live_ingredient_card(response)                              # 2026-12-16 재료 카드도 그 자리에서
         finally:
             _dataset.PII_SEEN.reset(pii_token)
             turn_metrics.stop(metrics_token)
@@ -452,6 +457,25 @@ class ChatService:
         state, revision, persist = self._load(sid)
         if fresh:
             state = close_context(state)
+        from app.services.commerce import asked_for
+
+        if text and not answers and asked_for.wants_domestic(text):
+            asked_for.REQUIRED.set(True)            # 품종별·준비 재료처럼 검색어를 따로 만드는 길에도 같은 조건
+        if text and not answers and (og := state.get("origin")) and not asked_for.wants_domestic(text):
+            # 2026-12-16 사용자: 원산지 조건은 손님이 풀 때만 푼다 · 미확인 상품은 보여 주되 국내산으로 바꿔 부르지 않는다
+            if asked_for.RELAX.search(text):
+                return self._origin_relax_turn(sid, text, og, state, revision, persist)
+            if asked_for.SHOW_UNSURE.search(text):
+                return self._origin_unsure_turn(sid, text, og, state, revision, persist)
+        if text and not answers:
+            from app.services.chat import dish_ctx as _dctx16
+
+            if (dc := _dctx16.current(state)) and dc.get("dish"):
+                if not _recipe_amount(text, state) and (said_ap := _dctx16.approx_say(text, dc)):
+                    return self._dish_approx_turn(sid, text, dc, *said_ap, state, revision, persist)
+                if _unread_amount(text, dc):     # 재료 카드의 양 칸에 적은 말을 못 읽음 — 다른 검색으로 넘기지 않는다
+                    return self._response(sid, "dish_unread", [B.notice(
+                        "양을 읽지 못했어요. '종이컵 반', '밥숟가락 하나', '한 줌', '300g'처럼 적어 주세요.", "warn")])
         if text and (use_now := dessert_use(text)):   # 2026-12-07: 이어지는 '금실 장희가 적합해?' 에 쓰려고 쓰임새를 기억
             state = dict(state, last_use=use_now)
         state = _remember_wrap(state, text)
@@ -564,6 +588,10 @@ class ChatService:
             seen_q = ((state.get("seen") or [{}])[-1] or {}).get("query")
             if (pf := pairing.detect(text, seen_q)) and not pf["buy"]:
                 return self._pair_turn(sid, text, pf, state, revision, persist)
+        if text and not answers and not pending.get("kind") and is_budget_answer(text) and state.get("seen") \
+                and ((state.get("turns") or [{}])[-1] or {}).get("stage") == "product_compare":
+            # 2026-12-16: 비교표를 본 뒤 '1만원 이하요' — 예산 질문이 닫혀 '요'를 검색했다 → 보던 후보로 다시 고른다
+            pending = {"kind": "budget", "query": state["seen"][-1].get("query")}
         if text and not answers and pending.get("kind") == "budget" and is_budget_answer(text) \
                 and not _plan_relax_target(text, state):     # '아무거나 괜찮아'가 준비 목록의 조건을 푸는 말이면 예산이 아님
             return self._budget_turn(sid, text, state, revision, persist, pending)
@@ -583,6 +611,13 @@ class ChatService:
                 f"{plan['dish']['name']}용 권장은 그대로라 권하는 칸을 먼저 보여 드려요 — 권장도 빼려면 '권장 없이'라고 말씀해 주세요.")
             return self._shopping_turn(sid, f"{pi['ingredient']} 등급 상관없이" if rk != "all" else pi["ingredient"],
                                        state, revision, persist, {}, lead_blocks=[B.notice(note)], no_dish=(rk == "all"))
+        # 2026-12-17 사용자 PDF 3개: 방금 보여 준 상품을 두고 한 말('추천한 거 중 가장 매운 거'·'양념이 포함된 것만'·'모르면 모른다고 해'·
+        #   '첫 번째 상품 이력번호')은 새로 검색하지 않고 상품명 표기로만 답한다 — 표기가 없으면 모른다고 (shown_ask)
+        if text and not answers:
+            from app.services.chat import shown_ask
+
+            if (sa_got := shown_ask.detect(text, state)) is not None:
+                return self._shown_ask_turn(sid, text, sa_got, state, revision, persist)
         # 2026-12-10 사용자: 고객이 축산물 이력번호를 넣고 물으면 이력 기록으로 답한다 (번호 없이 물으면 번호를 묻고,
         #   이어지는 '등급은?'은 앞 턴 기록으로) — 조회가 안 되면 그렇다고 말하고 축산물이력제 누리집 안내
         if text and not answers:
@@ -931,6 +966,15 @@ class ChatService:
                                   text, "food_info")
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "food_info", blocks)
+        # 2026-12-17: 보여 준 상품을 가리키지만 아무 길도 받지 못한 말 — '추천한'을 검색하지 않고 모른다고 답한다
+        if text and not answers:
+            from app.services.chat import shown_ask
+
+            if shown_ask.unanswerable(text, state):
+                shown = shown_ask.base(state)
+                state = _log_turn(dict(state, pending=None), text, "shown_unknown")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, "shown_unknown", shown_ask.unanswerable_blocks(_label(shown.get("query") or ""), shown))
         if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe") \
                 and food_tips_mod.is_food_question(text):
             return self._food_question_turn(sid, text, state, revision, persist)
@@ -945,6 +989,41 @@ class ChatService:
             return self._shopping_turn(sid, text, state, revision, persist, memo)
 
         return self._render_recipe_turn(sid, text, answers, turn, revision, persist)
+
+    def _shown_ask_turn(self, sid, text, got, state, revision, persist):
+        """보여 준 상품을 두고 한 말 (shown_ask.py) — 새 검색 없음, 상품명 표기로만."""
+        from app.services.chat import shown_ask
+
+        shown, kind = shown_ask.base(state), got["kind"]
+        label = _label((shown or {}).get("query") or "")
+        if kind == "only":
+            trait = got.get("trait")
+            word = got.get("side") if trait else got["word"]
+            intent = {"kind": "include", "words": [word]} | ({"trait": trait} if trait else {})
+            from app.services.chat import followup as fu
+
+            if fu.include_view(fu.compared(shown["cards"]), [word], trait):
+                return self._followup_turn(sid, text, intent, state, revision, persist)
+            check = shown_ask.TRAITS[trait]["check"] if trait else "판매처 상세"
+            find = {"양념": f"양념 {label}", "양념 안 함": f"생 {label}", "매운맛": f"매운 {label}",
+                    "순한맛": f"순한 {label}"}.get(word, f"{word} {label}")
+            blocks = [B.text(f"앞서 보여 드린 **{label}** {len(shown['cards'])}개 중 상품명에 **{word}** 표기가 있는 상품은 없어요. "
+                             f"표기가 없는 것뿐이라 실제로 어떤지는 **모르겠어요** — {check}에서 확인해 주세요.\n\n"
+                             "원하시면 그 조건으로 새로 찾아 드릴게요."),
+                      B.chips([f"{find} 추천해 줘", f"{label} 상품 다시 보기"])]
+            stage = "shown_only"
+        elif kind in ("trace", "trace_none"):
+            blocks, stage = [B.text(shown_ask.trace_md(got, shown))], "shown_trace"
+            if shown and re.search(r"한우|소고기|쇠고기|등심|안심|채끝|갈비|한돈|돼지|삼겹", label):
+                blocks.append(B.chips(["위에 추천한 고기 등급은 뭐야?"]))
+        elif kind == "no_guess":
+            blocks, stage = [B.text(shown_ask.no_guess_md(got.get("trait"), shown, label))], "shown_unknown"
+        else:
+            blocks, stage = [B.text(shown_ask.trait_md(got["trait"], label, shown["cards"]))], "shown_trait"
+            state = dict(state, shown_trait=got["trait"])
+        state = _log_turn(dict(state, pending=None), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, blocks)
 
     def _dish_pick_turn(self, sid, text, it, state, recipe_sid, revision, persist):
         """메뉴 고르기 — 고른 조합 그대로 레시피를 만든다 (다른 재료를 덧붙이지 않음 · 재료 상품을 고른 것은 아님)."""
@@ -1857,10 +1936,43 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, stage, blocks)
 
+    def _dish_approx_turn(self, sid, text, dctx, name, ap, state, revision, persist):
+        """'국간장은 종이컵 반쯤 있어' — 어림 양은 준비 재료에만 적는다(레시피의 정확한 보유량 기록은 '있음'까지만).
+        범위로 확실할 때만 충분·부족이라고 하고, 걸쳐 있으면 손님이 정하게 한다. 상품 검색 없음 (2026-12-16 사용자 요청)."""
+        from app.services.chat import dish_ctx, kitchen_gate
+
+        word = re.sub(r"\s*\(.*?\)", "", name).strip() or name
+        if kitchen_gate.recipe_open(state):
+            # 레시피 기록도 '있음'으로 — 앞서 '없음·충분'이라고 했으면 거둔다 (어림을 정확한 양으로 저장하지 않는다)
+            self._recipe_stock_turn(sid, f"{word}{_eun_neun(word)} 집에 있어", "have", [name], dctx, state, revision, persist)
+            state, revision, persist = self._load(sid)
+            dctx = dish_ctx.current(state) or dctx
+        t_no = len(state.get("turns") or []) + 1
+        for key in ("none", "enough", "exclude"):
+            dctx = dict(dctx, **{key: [x for x in dctx.get(key) or [] if not dish_ctx.same(x, name)]})
+        dctx = dish_ctx.add(dctx, "have", [name], turn=t_no)
+        dctx = dict(dctx, amount={k: v for k, v in (dctx.get("amount") or {}).items() if not dish_ctx.same(k, name)})
+        mark = dish_ctx._mark(self._stocked(dctx, sid, state), name)
+        dctx = dict(dctx, approx={**{k: v for k, v in (dctx.get("approx") or {}).items() if not dish_ctx.same(k, name)},
+                                  name: dict(ap, mark=mark)})
+        view = self._stocked(dctx, sid, state)
+        need, g = dish_ctx.need_of(view, name), dish_ctx.gap_of(view, name)
+        tail = ("어림으로 넉넉해 보여요." if g == "enough" else
+                f"필요 {need}와 비슷해요. 충분한지 보고 골라 주세요." if g == "near" else
+                f"필요 {need}보다 {g} 모자라 보여요." if g and g != "unknown" else
+                "필요량과 견주기 어려워 양만 적어 두었어요.")
+        changed = f"{word} {dish_ctx._amount_of(view, name)} 있음으로 적었어요 — {tail}"
+        blocks = [B.ingredient_actions(dish_ctx.card(view, mode="compact", changed=changed, focus=[name]))]
+        state = _log_turn(dict(state, dish_ctx=dctx, pending=None), text, "dish_have")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "dish_have", blocks)
+
     def _dish_have_turn(self, sid, text, dctx, names, state, revision, persist):
         """'쪽파랑 식용유는 집에 있어' — 지금 요리에만 있음 표시 (보관한 김장 조건은 그대로)."""
         from app.services.chat import dish_ctx
 
+        # 나중에 한 말이 기준 — '충분해요' 뒤에 양을 적었으면 그 양으로 다시 본다 (2026-12-16)
+        dctx = dict(dctx, enough=[x for x in dctx.get("enough") or [] if not any(dish_ctx.same(x, n) for n in names)])
         dctx = dish_ctx.add(dctx, "have", names, turn=len(state.get("turns") or []) + 1)
         changed = f"{'·'.join(names)}{_eun_neun(names[-1])} 있음으로 반영했어요 — 추가 구매 추천은 보류해요 (양이 충분한지는 확인하지 않았어요)."
         amt = (dctx.get("amount") or {}).get(names[0]) if len(names) == 1 else None
@@ -2009,6 +2121,25 @@ class ChatService:
             return resp
         return self._response(sid, "summary", [B.text("어떤 점을 도와드릴까요?")])
 
+    def _live_ingredient_card(self, response: dict) -> dict:
+        """2026-12-16: 재료 카드의 버튼은 기록만 한다(record_only) — 새 말풍선 대신 지금 기록으로 만든 카드(ingredient_card)를
+        붙여 화면이 누른 줄을 바로 고친다. 레시피가 열려 있으면 기록은 레시피 쪽에 남으므로 저장한 뒤 다시 읽는다."""
+        from app.services.chat import dish_ctx
+        from app.services.recipe_chat.service import RECORD_ONLY
+
+        sid = response.get("session_id")
+        if not RECORD_ONLY.get() or not sid:
+            return response
+        try:
+            state = self._load(sid)[0]
+            ctx = dish_ctx.current(state)
+            if not ctx:
+                return response
+            return dict(response, ingredient_card=dish_ctx.card(self._stocked(ctx, sid, state), mode="full"))
+        except Exception:  # noqa: BLE001 — 카드를 못 만들어도 기록은 남아 있다
+            log.exception("ingredient card refresh failed")
+            return response
+
     def _live_recipe_rows(self, response: dict) -> dict:
         """2026-12-12 ① 재료 행: 레시피 카드가 이 답에 없어도(남은 양·뺌·다시 넣기 차례) 열려 있는 카드의 재료 행을
         같은 기록으로 고친다 — 응답에 recipe_rows {recipe_id, rows: {이름: {status, stock, gap, excluded}}} 를 붙이고 화면 카드가 덮어 쓴다.
@@ -2068,7 +2199,15 @@ class ChatService:
         def need_of(n):
             return next((v for k, v in need.items() if dish_ctx.same(k, n) and v), "")
 
+        def _cmp(n):
+            if not dish_ctx.approx_of(dctx, n):
+                return dish_ctx.compare_amount(amt_of(n), need_of(n))
+            g = dish_ctx.gap_of(dctx, n)                    # 어림으로 말한 양 — 범위로 본 결과
+            return g if g in ("enough", "near", "unknown") else f"short:{g}"
+
         def amt_of(n):
+            if dish_ctx.approx_of(dctx, n):
+                return dish_ctx._amount_of(dctx, n)
             return next((v for k, v in amt.items() if dish_ctx.same(k, n)), "")
 
         def word(n):
@@ -2078,7 +2217,7 @@ class ChatService:
         said_enough = dish_ctx.said(dctx, "enough")
         computed = [n for n, st in rows if st in ("enough", "short") and amt_of(n) and need_of(n)
                     and not any(dish_ctx.same(n, x) for x in said_enough)
-                    and dish_ctx.compare_amount(amt_of(n), need_of(n)) != "unknown"]
+                    and _cmp(n) != "unknown"]
         buy = [n for n, st in rows if st in ("none", "short") and n not in computed]
         said_short = {n for n, st in rows if st == "short" and n not in computed}
         have_amt = [n for n, st in rows if (st == "have" and amt_of(n)) or n in computed]
@@ -2096,7 +2235,10 @@ class ChatService:
         lines = [f"**{dctx['dish']}** — 지금 기록으로 정리했어요."]
         short_amt, check_amt, enough = [], [], []
         for n in have_amt:
-            res = dish_ctx.compare_amount(amt_of(n), need_of(n))
+            res = _cmp(n)
+            if res == "near":
+                check_amt.append(f"{word(n)} — 있음 {amt_of(n)} · 필요 {need_of(n)}. 어림으로 비슷해요")
+                continue
             if res.startswith("short:"):
                 short_amt.append(f"{word(n)} {res[6:]} 더 (있음 {amt_of(n)} · 필요 {need_of(n)})")
             elif res == "enough":
@@ -2190,6 +2332,10 @@ class ChatService:
 
         dctx = dish_ctx.add(dctx, "exclude", names, turn=len(state.get("turns") or []) + 1)
         changed = f"{'·'.join(names)}{_eun_neun(names[-1])} 이번 {dctx['dish']}에서 뺐어요 — 살 재료에서도 뺐어요."
+        main = [w for w in (re.sub(r"\s*\(.*?\)", "", n).strip() for n in names)
+                if len(w) >= 2 and w in dctx["dish"]]
+        if main:                                # 요리 이름에 든 재료 — 잘못 눌렀을 수 있다
+            changed += " 요리 이름에 들어 있는 재료예요. 잘못 빼셨다면 아래 [다시 넣기]를 눌러 주세요."
         blocks = [B.ingredient_actions(dish_ctx.card(self._stocked(dctx, sid, state), mode="compact", changed=changed))]
         state = _log_turn(dict(state, dish_ctx=dctx, pending=None), text, "dish_exclude")
         self._try_commit(sid, state, revision, persist)
@@ -3622,10 +3768,16 @@ class ChatService:
 
     def _products(self, queries, sid, priority, terms=None, must=None):
         blocks, cards = [], []
+        from app.services.commerce import asked_for
+
+        home = bool(asked_for.REQUIRED.get())    # '국내산 재료로 …' — 재료 상품에도 같은 원산지 기준
         for q in queries:
-            items = self._fetch(q, sid, priority)
+            items = self._fetch(f"국내산 {q}" if home and not asked_for.DOMESTIC.search(q) else q, sid, priority)
             if items is None:
                 blocks.append(B.notice(f"'{q}' 상품을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", "warn"))
+                continue
+            if home and items and not (items := asked_for.split(items, q)["keep"]):
+                blocks.append(B.text(f"**{q}** — 상품명으로 국내산을 확인할 수 있는 상품을 찾지 못했어요."))
                 continue
             if must and must.get(q):      # '백숙용 오리' 검색에 섞이는 닭 상품은 뺀다 (2026-11-23)
                 items = [c for c in items if re.search(must[q], c.get("title") or "")]
@@ -4081,6 +4233,8 @@ class ChatService:
 
         groups = [(r["name"], shop_ask.query_of(r, plan), lambda items, r=r: shop_ask.keep(items, r, plan)) for r in plan["rows"]]
         product_blocks, cards, state, _kept = self._ask_cards(sid, groups, state, shop_ask.label(plan))
+        state = dict(state, origin=_origin_state(state.get("broad_q") or text, shop_ask.label(plan), plan["origin"])
+                     if plan["domestic"] else None)
         blocks: list = [B.conditions(plan["conds"])] if plan["conds"] else []
         blocks.append(B.text(shop_ask.intro(plan)))
         if plan["notes"]:
@@ -4092,17 +4246,55 @@ class ChatService:
         if plan["domestic"] and cards:
             from app.services.commerce import asked_for
 
-            if note := asked_for.origin_note(cards):
-                blocks.append(B.notice(note + "."))
+            at = blocks.index(product_blocks[0])
+            blocks.insert(at, B.notice(asked_for.note(plan["origin"]) + "."))
+            if plan["origin"]["unsure"]:
+                blocks.append(_origin_unsure_block(sid, plan["origin"]["unsure"]))
+        elif plan["domestic"] and (plan["origin"]["unsure"] or plan["origin"]["foreign"]):
+            blocks.append(B.chips(_origin_chips(plan["origin"])))
         if cards:
             blocks.append(B.notice("판매처 검색 순서대로 보여 드렸어요. 가격순 추천이 아니에요. " + CHECK_AT_MALL))
         if src := shop_ask.sources(plan):
             blocks.append(B.notice(src))
-        chips = [f"{r['name']} 추천해 줘" for r in plan["rows"][:3]] + [f"{r['name']} 추천해 줘" for r in plan["more"][:2]]
+        home = "국내산 " if plan["domestic"] else ""       # 버튼으로 이어 가도 말한 조건이 그대로
+        chips = [f"{home}{r['name']} 추천해 줘" for r in plan["rows"][:3] + plan["more"][:2]]
         blocks.append(B.chips(chips))
         state = _log_turn(state, text, "shop_broad", calls=len(groups))
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "shop_broad", blocks)
+
+    def _origin_unsure_turn(self, sid, text, og, state, revision, persist):
+        """'원산지 미확인 상품 보기' — 펼쳐 보여 주되 견주지 않고 국내산이라고 부르지 않는다 (새 검색 없음)."""
+        cards = [c for c in og.get("unsure") or [] if c.get("title")]
+        item = og.get("label") or "상품"
+        if cards:
+            blocks = [B.text(f"**원산지를 확인하지 못한 {item}** 상품 {len(cards)}개예요. 국내산으로 확인된 상품이 아니라서 "
+                             "추천 순서를 매기거나 가격을 견주지 않았어요."),
+                      _origin_unsure_block(sid, cards, collapsed=False), B.notice("원산지는 판매처 상세 화면의 원산지 표시에서 확인해 주세요.")]
+        else:
+            blocks = [B.text(f"지금 남아 있는 원산지 미확인 {item} 상품이 없어요. 다시 찾아 드릴까요?")]
+        blocks.append(B.chips([f"국내산 {item} 추천해 줘", "수입산도 보기"]))
+        state = _log_turn(dict(state, pending=None), text, "shopping_origin")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "shopping_origin", blocks)
+
+    def _origin_relax_turn(self, sid, text, og, state, revision, persist):
+        """'수입산도 괜찮아' — 손님이 직접 조건을 풀었을 때만 원산지를 거르지 않고 다시 찾는다."""
+        from app.services.chat import shop_ask
+        from app.services.commerce import asked_for
+
+        asked_for.REQUIRED.set(False)
+        ask = asked_for.without_origin(og.get("ask") or og.get("label"))
+        _SAID_NOW.set(ask)
+        state = dict(state, origin=None, pending=None)
+        lead = B.notice("말씀하신 대로 **국내산 조건을 풀었어요** — 수입산과 원산지를 확인하지 못한 상품도 함께 찾았어요.")
+        if plan := shop_ask.broad(ask):
+            res = self._broad_turn(sid, text, plan, dict(state, broad_q=ask[:80]), revision, persist)
+            return dict(res, blocks=[lead] + list(res.get("blocks") or []))
+        if pair := shop_ask.two(ask):
+            res = self._two_turn(sid, ask, pair, state, revision, persist)
+            return dict(res, blocks=[lead] + list(res.get("blocks") or []))
+        return self._shopping_turn(sid, ask, state, revision, persist, {}, lead_blocks=[lead])
 
     def _two_turn(self, sid, text, pair, state, revision, persist):
         """두 품목 비교 — 둘 다 찾고, 확인된 사실만 나란히. 한쪽이 없으면 없다고 말한다."""
@@ -4111,18 +4303,30 @@ class ChatService:
         from app.services.commerce.search import CHECK_AT_MALL
         from app.services.food_intelligence import brix_standards
 
+        from app.services.commerce import asked_for
+
         budget = parse_budget(text)
+        origin = {"unsure": [], "foreign": 0} if asked_for.wants_domestic(text) else None
 
         def keeper(name):
             def keep(items):
                 got = [c for c in items if shop_ask.fits_side(c.get("title") or "", name)]
+                if origin is not None and got:
+                    parts = asked_for.split(got, name)
+                    origin["unsure"] += parts["unsure"]
+                    origin["foreign"] += len(parts["foreign"])
+                    got = parts["keep"]
+                    if not got:
+                        return [], "상품명으로 국내산을 확인할 수 있는 상품을 찾지 못했어요"
                 if got and budget and not budget.get("none"):
                     got = [c for c in got if c.get("price") and fits(int(c["price"]), budget)]
                     return got, f"{budget['label']} 상품을 찾지 못했어요"
                 return got, "이번 검색에서 맞는 상품을 찾지 못했어요"
             return keep
 
-        product_blocks, cards, state, kept = self._ask_cards(sid, [(n, n, keeper(n)) for n in pair], state, "·".join(pair))
+        product_blocks, cards, state, kept = self._ask_cards(
+            sid, [(n, f"국내산 {n}" if origin is not None else n, keeper(n)) for n in pair], state, "·".join(pair))
+        state = dict(state, origin=_origin_state(text, "·".join(pair), origin) if origin is not None else None)
         month = _month_now()
         rows = []
         for n in pair:
@@ -4142,10 +4346,16 @@ class ChatService:
             blocks.append(B.notice("서로 다른 종류라 단가로 어느 쪽이 낫다고 견주지 않았어요. 받는 분의 취향, 보관 방법, 받는 날을 함께 보세요."))
         elif re.search(r"식감|당도|맛", text):
             blocks.append(B.notice("품목의 일반적인 특성이에요. 아래 상품마다의 실제 당도·식감은 확인하지 못했어요."))
+        if origin is not None and cards:
+            blocks.append(B.notice(asked_for.note(origin) + "."))
         blocks += product_blocks
+        if origin and origin["unsure"] and cards:
+            blocks.append(_origin_unsure_block(sid, origin["unsure"]))
         if cards:
             blocks.append(B.notice("판매처 검색 순서대로 보여 드렸어요. 가격순 추천이 아니에요. " + CHECK_AT_MALL))
-        blocks.append(B.chips([f"{n} 추천해 줘" for n in pair]))
+        home = "국내산 " if origin is not None else ""
+        blocks.append(B.chips([f"{home}{n} 추천해 줘" for n in pair]
+                              + (_origin_chips(origin) if origin and not cards else [])))
         state = _log_turn(state, text, "shop_two", calls=2)
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "shop_two", blocks)
@@ -4158,7 +4368,13 @@ class ChatService:
         if answer := shop_faq.faq(text):
             state = _log_turn(dict(state, pending=None), text, "method_question")
             self._try_commit(sid, state, revision, persist)
-            return self._response(sid, "method_question", [B.text(answer)])
+            out = [B.text(answer)]
+            from app.services.chat import shown_ask
+
+            if answer == shop_faq.OTHER_MALL and (shown_set := shown_ask.base(state)):   # 2026-12-17: 보던 상품의 링크를 바로
+                nav = naver_search_block(_label(shown_set.get("query") or ""), shown_set.get("query") or "")
+                out += [nav] if nav else []
+            return self._response(sid, "method_question", out)
         seen = (state.get("seen") or [])
         if state.get("mode") != "shopping" or not seen:
             return None
@@ -4809,6 +5025,12 @@ class ChatService:
                     plan = {**plan, "items": [dict(x, must=[{"kind": "grade", "value": "엑스트라버진", "source": "user"}])
                                               if x["ingredient"] == pi["ingredient"] else x for x in plan["items"]]}
                     state = dict(state, plan=plan)
+        from app.services.commerce import asked_for
+
+        prev_origin = state.get("origin") or {}
+        if not asked_for.required(text) and asked_for.REQUIRED.get() is None and prev_origin and (
+                refined or changed or _still_item(text, prev_origin.get("label"))):
+            asked_for.REQUIRED.set(True)        # '냉동으로'·'3만원 이하' 로 이어 찾아도 국내산 조건은 그대로
         priority = self._priority(text, memo)
         meter = _CallMeter(self.shopping)       # 2026-11-22: 실제 쿠팡 호출 수 · 같은 차례 같은 말 한 번만
         got = collect(SearchRequest(text=(text or " ")[:500], priority=priority, session_id=sid, limit=MAX_PRODUCTS),
@@ -4996,6 +5218,8 @@ class ChatService:
                     "준비해야 해요. 구성은 판매처에서 확인해 주세요.")]
         frozen_list = got.get("frozen_list") or []
         more_list = got.get("more_list") or []
+        origin = got.get("origin")
+        state = dict(state, origin=_origin_state(text, label, origin) if origin is not None else None)
         if oil_lead is not None:
             # 2026-12-09 GPT 검토(봉골레): '엑스트라버진 칸이 먼저'라고 했는데 국내 결과에 엑스트라버진이 없었다 — 실제 결과대로
             groups = (picked or {}).get("grade_groups") or []
@@ -5148,8 +5372,11 @@ class ChatService:
                 cps = coupang_search_block(sid, query)
                 if cps:
                     blocks.append(cps)
+            if origin and origin["unsure"]:      # 상품 목록 중 맨 끝 — 번호를 붙이지 않고 last_items·비교 묶음에도 넣지 않는다
+                blocks.append(_origin_unsure_block(sid, origin["unsure"]))
             nav = naver_search_block(label, text, picked["picks"])
-            dbk = direct_buy_block(label, text, picked["picks"] + picked["others"], sid)   # 2026-11-27 품목표에 맞으면 해외 직구 칸 (순위·후보와 별개)
+            dbk = None if origin is not None else \
+                direct_buy_block(label, text, picked["picks"] + picked["others"], sid)   # 2026-11-27 품목표에 맞으면 해외 직구 칸 (순위·후보와 별개)
             if dbk and dbk["data"]["status"] != "blocked" and _DIRECT_PRICE.search(text or ""):
                 # 2026-12-09 (사용자 PDF·GPT 검토 '린돌리바 … 해외 직구 가격은 얼마인가요?'): 직구 칸은 상품 이름이 아니라 품목
                 #   (올리브유)으로만 찾는다 — 다른 브랜드 목록으로 조용히 바꾸지 않는다. 그 상품의 해외 가격은 확인하지 못했다고
@@ -5202,6 +5429,18 @@ class ChatService:
                 blocks.append(B.chips([text.strip()[:60]]))
         elif got.get("brand_miss") and got["error"] is None:
             blocks += self._brand_miss_blocks(sid, query, label, text, got["brand_miss"])
+        elif origin and (origin["unsure"] or origin["foreign"]) and got["error"] is None:
+            # 2026-12-16 사용자 결정: 국내산 표기 상품이 없으면 미확인 상품으로 채우지 않는다 — 없다고 말하고 손님이 고르게
+            blocks += _origin_none_blocks(origin, _origin_item(label) or label)
+            if more_list:
+                blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in more_list],
+                                             title=f"다른 검색어로 찾은 국내산 표기 상품 {len(more_list)}개 (추천 후보 아님)"))
+                state = saved_mod.push_seen(state, label, list(more_list), budget["label"] if budget else None)
+                items = [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")}
+                         for c in more_list]
+            nav = naver_search_block(label, text)
+            if nav:
+                blocks.append(nav)
         elif grade_unknown and got["error"] is None:
             # 2026-11-22 외부 검토 2: 엑스트라버진 표기 상품이 없고 표기 없는 상품만 — 추천 후보가 아니라 '등급 확인 필요' 칸만
             if got.get("search_note"):
@@ -5497,6 +5736,19 @@ class ChatService:
             info = dict(info, used=list(dict.fromkeys(list(info.get("used") or []) + alts[:2])))
         else:
             more, more_as = [], []
+        from app.services.commerce import asked_for
+
+        og = state.get("origin") or {}
+        if more and og:                           # 더 찾은 상품도 국내산 표기가 있는 것만 — 나머지는 확인 필요 칸으로
+            got_o = asked_for.split(more, label)
+            more = got_o["keep"]
+            more_as = [a for a in more_as if any(c.get("more_as") == a for c in more)]
+            have = {c.get("key") for c in og.get("unsure") or []}
+            new = [saved_mod.compact(c) for c in got_o["unsure"] if c["key"] not in have]
+            state = dict(state, origin=dict(og, unsure=(list(og.get("unsure") or []) + new)[:ORIGIN_MAX]))
+            if new or got_o["foreign"]:
+                blocks.append(B.notice(f"국내산 표기가 있는 상품만 더했어요 — 더 찾은 상품 중 {len(new) + len(got_o['foreign'])}개는 "
+                                       "원산지를 확인하지 못했거나 수입산이라 뺐어요."))
         shown_more = more
         dropped = 0
         if more and info.get("conds"):            # 보기 조건(배송·빼기)은 더 찾은 상품에도 (정렬은 칸 안에서만)
@@ -5726,7 +5978,7 @@ def _number_cards(blocks: list) -> list:
         return blocks
     out, n = [], 0
     for b in blocks:
-        if b.get("type") == "product_list":
+        if b.get("type") == "product_list" and not (b.get("data") or {}).get("unnumbered"):
             items = []
             for it in (b.get("data") or {}).get("items") or []:
                 if isinstance(it.get("no"), int):
@@ -6106,6 +6358,32 @@ def _not_a_product(query: str | None) -> bool:
     """검색어가 때·지시·상태 말뿐인가 — '지금', '이미 끓였어' (2026-12-14). 식품 이름이 하나라도 있으면 False."""
     words = [w for w in re.split(r"\s+", (query or "").strip()) if w]
     return bool(words) and all(w in _TIME_WORDS or re.search(r"(?:었|았|였|했)(?:어|다|네|요)?$", w) for w in words)
+
+
+def _recipe_amount(text: str, state: dict) -> bool:
+    """'계란 1개 있어요'·'우유 1컵 있어요' — 레시피가 열려 있으면 계량 단위로 적은 양은 레시피 기록이 말한 그대로 남긴다.
+    (재료 카드의 양 칸이 보낸 '…은 1개 있어'는 어림으로 견준다)"""
+    from app.services.chat import kitchen_gate
+    from app.services.recipe_chat.service import RECORD_ONLY
+
+    if not kitchen_gate.recipe_open(state) \
+            or not re.search(r"\d\s*(?:개|컵|큰술|작은술)|(?:반|한|두|세)\s*(?:컵|큰술|작은술)", text):
+        return False
+    return not (RECORD_ONLY.get() and text.strip().endswith("있어"))
+
+
+def _unread_amount(text: str, ctx: dict) -> bool:
+    """재료 카드의 [양 입력]이 보낸 말인데 아는 양이 아닌가 — 기록만 하는 요청(record_only)에서만 본다."""
+    from app.services.chat import dish_ctx
+    from app.services.recipe_chat.service import RECORD_ONLY
+
+    if not RECORD_ONLY.get():
+        return False
+    for p in dish_ctx.ingredients(ctx["dish"], ctx):
+        w = re.sub(r"\s*\(.*?\)", "", p).strip()
+        if m := re.match(rf"^{re.escape(w)}(?:은|는)\s+(?!집에\s*있어$)(.+?)\s*있어$", text.strip()):
+            return not re.search(r"\d\s*(?:g|kg|ml|l|개|마리|봉|팩|큰술|컵)", m.group(1), re.IGNORECASE)
+    return False
 
 
 def _gap_sentence(ctx: dict, name: str) -> str:
@@ -6850,6 +7128,57 @@ def _plan_pick_target(text: str, state: dict) -> tuple[str, int] | None:
 _MEALKIT_ASK = re.compile(r"밀\s*키트|키트|간편\s*식|끓여\s*먹을")
 _NOODLE_KIT = re.compile(r"수제비|칼국수|칼제비|우동|국수|냉면|쌀국수")
 _KIT_WORD = re.compile(r"밀\s*키트|키트|세트|육수|스프|소스|양념|국물|들깨|김치|해물|얼큰|장칼|바지락|멸치|사골|닭|비빔|물냉|짬뽕")
+
+
+ORIGIN_MAX = 20      # 대화에 남기는 원산지 확인 필요 상품 수
+
+
+def _origin_item(text: str | None) -> str:
+    """원산지 말을 뗀 품목 이름 — '국내산 고등어 추천해 줘' → '고등어'."""
+    from app.services.commerce.asked_for import without_origin
+
+    return _label(without_origin(text))
+
+
+def _still_item(text: str | None, label: str | None) -> bool:
+    """앞에서 국내산으로 찾던 품목을 다시 말했나 — '고등어 최저가'·'구이용 고등어'·'고등어 3만원 이하로'."""
+    core = (label or "").split()[-1:] or [""]
+    if not core[0]:
+        return False
+    if len(core[0]) >= 2:
+        return core[0] in re.sub(r"\s+", "", text or "")
+    return bool(re.search(rf"(?<![가-힣]){re.escape(core[0])}(?:는|은|를|을|도|만|로|으로)?(?![가-힣])", text or ""))
+
+
+def _origin_state(ask: str, label: str, info: dict) -> dict:
+    """이어지는 말에 쓸 국내산 조건. 확인 필요 상품은 견준 후보(seen)가 아니라 여기에만 둔다 —
+    비교표·'더 싼 걸로'·예산 다시 고르기는 seen 만 보므로 섞이지 않는다."""
+    return {"ask": (ask or "")[:200], "label": _origin_item(label) or label, "at": saved_mod.now_label(),
+            "unsure": [saved_mod.compact(c) for c in info["unsure"][:ORIGIN_MAX]], "foreign": info["foreign"]}
+
+
+def _origin_unsure_block(sid: str, cards: list[dict], *, collapsed: bool = True) -> dict:
+    block = B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in cards],
+                           title=f"원산지 확인 필요 {len(cards)}개",
+                           note="국내산인지 확인하지 못해 추천과 가격 비교에서 뺀 상품이에요. 판매처의 원산지 표시를 확인해 주세요. "
+                                "수입산까지 함께 보시려면 '수입산도 괜찮아'라고 말씀해 주세요.", collapsed=collapsed)
+    block["data"]["unnumbered"] = True
+    return block
+
+
+def _origin_chips(info: dict) -> list[str]:
+    from app.services.commerce.asked_for import RELAX_CHIP, SHOW_CHIP
+
+    return ([SHOW_CHIP] if info["unsure"] else []) + [RELAX_CHIP]
+
+
+def _origin_none_blocks(info: dict, item: str) -> list[dict]:
+    from app.services.commerce.asked_for import none_note
+
+    bits = ([f"원산지를 확인하지 못한 상품 {len(info['unsure'])}개"] if info["unsure"] else []) \
+        + ([f"수입산으로 보이는 상품 {info['foreign']}개"] if info["foreign"] else [])
+    return [B.text(f"{none_note(info, f'**{item}**')}. {'와 '.join(bits)}는 추천으로 채우지 않았어요."),
+            B.chips(_origin_chips(info))]
 
 
 def _unranked(c: dict) -> dict:

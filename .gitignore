@@ -25,6 +25,7 @@ data/*
 !data/dish_ideas.yaml
 !data/together_relations.yaml
 !data/pairings.yaml
+!data/approx_measures.csv
 
 # Python
 __pycache__/

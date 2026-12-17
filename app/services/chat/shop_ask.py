@@ -17,6 +17,8 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+from app.services.commerce.asked_for import split as split_origin, wants_domestic
+
 PATH = Path(__file__).resolve().parents[3] / "data" / "broad_picks.csv"
 SHOW = 3  # 상품을 찾을 품목 수 (쿠팡 호출 3번)
 SMALL_G = 2000  # '소포장' — 상품명 중량이 이 이하로 확인된 것만
@@ -165,7 +167,7 @@ def _plan(t: str, group: str, month: int) -> dict | None:
         + ([f"{w.group(0)} 이하 포장"] if w else [])
         + attrs
         + (["소포장"] if small else [])
-        + (["국내산"] if _DOMESTIC.search(t) else [])
+        + (["국내산"] if wants_domestic(t) else [])
         + (["선물용"] if gift else [])
         + (["손질된 것"] if _PREPPED.search(t) else [])
         + (["부드러운 식감"] if soft else [])
@@ -196,7 +198,8 @@ def _plan(t: str, group: str, month: int) -> dict | None:
         "small": small,
         "max_g": max_g,
         "gift": gift,
-        "domestic": bool(_DOMESTIC.search(t)),
+        "domestic": wants_domestic(t),
+        "origin": {"unsure": [], "foreign": 0},
         "baby": bool(_BABY.search(t)),
         "budget": budget,
         "notes": notes,
@@ -208,6 +211,8 @@ def query_of(row: dict, plan: dict) -> str:
     q = row["query"]
     if plan["attrs"]:
         q = f"{plan['attrs'][0]} {q}"
+    elif plan["domestic"]:
+        q = f"국내산 {q}"
     if plan["gift"] and "선물" not in q:
         q = f"{q} 선물세트"
     return q
@@ -235,12 +240,6 @@ def keep(cards: list[dict], row: dict, plan: dict) -> tuple[list[dict], str | No
         got = [c for c in got if not _BABY.search(c.get("title") or "")]
     if not got:
         return [], "이번 검색에서 상품을 찾지 못했어요"
-    if plan["domestic"]:
-        from app.services.commerce.asked_for import is_foreign
-
-        got = [c for c in got if not is_foreign(c.get("title"))]
-        if not got:
-            return [], "국내산으로 볼 수 있는 상품을 찾지 못했어요"
     if plan["attrs"]:
         got = [c for c in got if all(a in re.sub(r"\s+", "", c.get("title") or "") for a in plan["attrs"])]
         if not got:
@@ -258,6 +257,14 @@ def keep(cards: list[dict], row: dict, plan: dict) -> tuple[list[dict], str | No
         got = [c for c in got if c.get("price") and fits(int(c["price"]), plan["budget"])]
         if not got:
             return [], f"{plan['budget']['label']} 상품을 찾지 못했어요"
+    if plan["domestic"]:  # 국내산은 추천 자격 — 확인 필요·수입산은 plan["origin"] 에 따로 (2026-12-16).
+        # 다른 조건(무농약·예산…)까지 맞는 상품만 확인 필요로 보이게 맨 끝에서 가른다
+        parts = split_origin(got, row["name"])
+        plan["origin"]["unsure"] += parts["unsure"]
+        plan["origin"]["foreign"] += len(parts["foreign"])
+        got = parts["keep"]
+        if not got:
+            return [], "상품명으로 국내산을 확인할 수 있는 상품을 찾지 못했어요"
     return got, None
 
 

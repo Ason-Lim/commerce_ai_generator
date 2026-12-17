@@ -426,10 +426,15 @@ export type Block =
 export interface IngredientRow { name: string; state: "open" | "have" | "exclude" | "none" | "enough" | "short"; label: string; optional?: boolean;
   /** 2026-12-13 기준 배합 필요량 (있을 때만) */
   need?: string | null;
-  actions: { label: string; send: string; primary?: boolean; more?: boolean }[] }
-export interface IngredientActionsBlock { type: "ingredient_actions"; data: { dish: string; title: string; lead?: string | null;
+  actions: IngredientAct[] }
+/** record: 말풍선 없이 기록만 하고 카드를 그 자리에서 고친다 · input: [양 입력] 칸 (send 의 {양} 자리에 넣음) · before: 먼저 거둘 기록 */
+export interface IngredientAct { label: string; send: string; primary?: boolean; more?: boolean; record?: boolean;
+  before?: string | null; input?: { example: string; unit?: string | null; options: string[] } }
+export interface IngredientActionsBlock { type: "ingredient_actions"; data: { dish: string; mode?: "full" | "compact"; title: string; lead?: string | null;
   basis?: string | null;
   changed?: string | null; rows: IngredientRow[]; summary?: string | null; status: { label: string; items: string[] }[];
+  /** 2026-12-16 뺀 재료 — [다시 넣기] 는 접지 않는다 */
+  excluded?: { name: string; send: string }[];
   alts?: { title: string; items: string[]; note: string } | null; parked?: string | null; tip?: string | null } }
 
 /** 2026-12-09 요리 준비 목록 5단계: 준비 카드 — 요리·기준량·재료 줄 (읽기 전용, 바꾸려면 말로) */
@@ -483,6 +488,8 @@ export interface ChatResponse {
   blocks: Block[];
   /** 2026-11-16: 이 답은 '부족한 재료 장보기' 칸에 담는다 (새 메시지로 붙이지 않음) */
   panel?: { ingredient: string; word?: string; mode: "short" | "absent" } | null;
+  /** 2026-12-16 재료 카드의 기록 버튼을 누른 뒤의 최신 카드 — 화면의 같은 요리 카드를 그 자리에서 고친다 */
+  ingredient_card?: IngredientActionsBlock["data"] | null;
   /** 2026-12-12 ① 재료 행: 열린 레시피 카드의 재료별 최신 기록 (카드가 이 답에 없을 때만) */
   recipe_rows?: { recipe_id: string | null; rows: Record<string, RecipeRowLive> } | null;
 }
