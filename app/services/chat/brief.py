@@ -63,6 +63,7 @@ _COMPARE = re.compile(r"비교|어디가|어디서|더\s*나은|더\s*싸|더\s*
 _SUPPLEMENT = re.compile(
     r"영양제|보충제|캡슐|\d+\s*정(?![가-힣])|타블렛|테아닌|마그네슘|비타민\s*[A-Z]|멜라토닌|가바|GABA|건강기능", re.I
 )
+_NUT = re.compile(r"견과|아몬드|땅콩|피넛|호두|피스타치오|캐슈|마카다미아|헤이즐넛|피칸")
 _PET = re.compile(r"강아지|고양이|반려|애견|펫|장난감|인형|모형|틀|몰드|향초|디퓨저|방향제")
 
 # 상품명에 적힌 표기만 읽는다 (판매자 표기)
@@ -121,7 +122,9 @@ def read(text: str) -> dict | None:
         want = "위로"
     elif child and n >= 2:
         want = "아이간식"
-    elif nuts and n >= 2:
+    elif nuts and (
+        n >= 2 or re.search(r"(?:높|많|적|낮)은\s*(?:간식|주전부리)", t)
+    ):  # '단백질 높은 간식' — '단백질'을 검색하지 않는다
         want = "영양간식"
     elif review and n >= 2 and re.search(r"간식|주전부리|군것질", t):
         want = "간식"
@@ -148,6 +151,7 @@ def read(text: str) -> dict | None:
         if _SWEET.search(t) and not _WARM.search(t)
         else None,
         "novel": bool(_NOVEL.search(t)),
+        "soup": mood and "국물" in t,
         "hot": mood
         and bool(re.search(r"뜨(?:고|는)|유행|인기|핫한|대세", t)),  # '위로가 되는 음식으로 뭐가 뜨고 있어?'
         "picks": None,
@@ -167,11 +171,14 @@ def rows(b: dict) -> list[dict]:
     if b["want"] == "위로":
         new = "새로움" if b["novel"] else ""
         if b["taste"]:
-            return [r for r in _rows() if r["group"] == b["taste"] + new][:SHOW]
+            soup = b.get("soup") and b["taste"] == "든든"  # '국물 쪽으로' 뒤의 '더 특별하게' — 국물은 그대로
+            return [r for r in _rows() if r["group"] == b["taste"] + new and (not soup or "국물" in r["tags"])][:SHOW]
         warm = [r for r in _rows() if r["group"] == "든든" + new]  # 아직 고르지 않았으면 두 갈래에서 하나씩
         sweet = [r for r in _rows() if r["group"] == "달콤" + new]
         return warm[:1] + sweet[:1]
-    got = [r for r in _rows() if r["group"] == b["want"]]
+    got = [r for r in _rows() if r["group"] == (b.get("group") or b["want"])]
+    if b.get("care"):  # 알레르기를 말한 대화 — 견과류를 먼저 권하지 않는다
+        got = [r for r in got if "견과" not in r["name"]]
     if b["want"] == "영양간식":  # 말한 영양 조건에 많이 맞는 품목부터 (일반 특성 — 상품마다의 수치는 아님)
         got = [r for r in got if set(r["tags"].split("|")) & set(b["nuts"])] or got
         got.sort(key=lambda r: -len(set(r["tags"].split("|")) & set(b["nuts"])))
@@ -205,6 +212,7 @@ def marks(title: str, b: dict) -> list[tuple[str, str]]:
 
 def sift(cards: list[dict], row: dict, b: dict) -> dict:
     """{'fit','unsure','over'} — 조건에 맞음 / 유기농 등 표기가 없어 확인 필요 / 값이 조금 넘음."""
+    from app.services.commerce import nutrition
     from app.services.commerce.nonfood import is_non_food_category
 
     out: dict[str, list] = {"fit": [], "unsure": [], "over": []}
@@ -212,6 +220,8 @@ def sift(cards: list[dict], row: dict, b: dict) -> dict:
     for c in cards:
         title = c.get("title") or ""
         price = c.get("price") or 0
+        if b.get("care") and _NUT.search(title):
+            continue
         if not re.search(row["must"], title) or _SUPPLEMENT.search(title) or _PET.search(title):
             continue
         if is_non_food_category(c.get("category")) or not price:
@@ -220,7 +230,8 @@ def sift(cards: list[dict], row: dict, b: dict) -> dict:
             continue
         if b["below"] and price >= b["below"]:
             continue
-        cut = [cut_state(title, k) for k in b["cuts"]]
+        fact = nutrition.find(title)  # 식약처 자료 — 이름이 모두 맞을 때만, 100g당
+        cut = [cut_state(title, k, fact) for k in b["cuts"]]
         if "불일치" in cut:
             continue
         if cap and not fits(int(price), cap):
@@ -267,7 +278,14 @@ def sift(cards: list[dict], row: dict, b: dict) -> dict:
             why.insert(
                 0, {"text": f"상품명에 '{'·'.join(b['cert'])}' 표기 (인증 여부는 판매처에서 확인)", "basis": "title"}
             )
-        out["fit"].append(dict(c, role=None, role_label=None, reason=None, why=why, _marks=[k for k, _w in got]))
+        ask = list(dict.fromkeys(b["nuts"] + [k["nut"] for k in b["cuts"]]))
+        sweet = False
+        if fact and ask and (line := nutrition.line(title, ask)):
+            sweet = "당" in ask and fact["sugar"] >= nutrition.LOW_SUGAR
+            why.insert(0, {"text": line + (" — 당류가 낮은 편은 아니에요" if sweet else ""), "basis": "official"})
+        out["fit"].append(
+            dict(c, role=None, role_label=None, reason=None, why=why, _marks=[k for k, _w in got], _sweet=sweet)
+        )
     order = wanted_marks(b)
     if b["first"]:  # 손님이 앞세운 조건의 표기가 있는 것 먼저
         out["fit"].sort(key=lambda c: min([order.index(k) for k in c["_marks"]] or [99]))
@@ -275,22 +293,31 @@ def sift(cards: list[dict], row: dict, b: dict) -> dict:
         out["fit"].sort(key=lambda c: c["price"])
     else:
         out["fit"].sort(key=lambda c: -len(c["_marks"]))
-    out["fit"] = [{k: v for k, v in c.items() if k != "_marks"} for c in out["fit"]]
+    out["fit"].sort(key=lambda c: c["_sweet"])  # 당이 적은 것을 찾는데 당류가 5g 이상으로 확인된 것은 뒤로
+    out["fit"] = [{k: v for k, v in c.items() if k not in ("_marks", "_sweet")} for c in out["fit"]]
     return out
 
 
-def cut_state(title: str, cut: dict) -> str:
-    """'당 5g 이하' — 상품명 수치로 충족·불일치, 수치가 없으면 미확인 (0 으로 보지 않는다)."""
+def _meets(v: float, cut: dict) -> bool:
+    return {"이하": v <= cut["n"], "미만": v < cut["n"], "이상": v >= cut["n"], "넘는": v > cut["n"]}[cut["op"]]
+
+
+def cut_state(title: str, cut: dict, fact: dict | None = None) -> str:
+    """'당 5g 이하' — 식약처 자료(100g당)나 상품명 수치로 충족·불일치, 수치가 없으면 미확인 (0 으로 보지 않는다)."""
+    from app.services.commerce import nutrition
+
+    if fact and not cut.get("serv") and (v := fact[nutrition.FIELD[cut["nut"]][0]]) is not None:
+        return "충족" if _meets(v, cut) else "불일치"
     m = _VALUE[cut["nut"]][0].search(title or "")
     if not m:
         return "미확인"
-    v = float(next(g for g in m.groups() if g))
-    ok = {"이하": v <= cut["n"], "미만": v < cut["n"], "이상": v >= cut["n"], "넘는": v > cut["n"]}[cut["op"]]
-    return "충족" if ok else "불일치"
+    return "충족" if _meets(float(next(g for g in m.groups() if g)), cut) else "불일치"
 
 
 def cut_name(cut: dict) -> str:
-    return f"{cut['nut']} {cut['n']:g}{_VALUE[cut['nut']][1]} {cut['op']}"
+    return f"{cut['nut']} {cut['n']:g}{_VALUE[cut['nut']][1]} {cut['op']}" + (
+        "(한 번 먹는 양)" if cut.get("serv") else ""
+    )
 
 
 def unverified(b: dict) -> list[str]:
@@ -321,6 +348,8 @@ _DROP_WORDS = (
     ("solo", re.compile(r"1\s*인분|혼자|분량")),
     ("ship", re.compile(r"배송비")),
 )
+_PER = re.compile(r"100\s*(?:g|그램|ml)\s*(?:당|기준)?", re.I)
+_SERV = re.compile(r"(?:한|1)\s*(?:번|회)\s*(?:에\s*)?(?:먹는|분량|섭취|제공)|1\s*회|한\s*(?:개|봉|봉지)\s*(?:당|기준)")
 _AGE = re.compile(r"(\d{1,2})\s*(살|세|개월)")
 
 
@@ -369,8 +398,12 @@ def follow(text: str, state: dict) -> dict | None:
                 "set": {"ship": True, "budget": cap, "modest": b["modest"] and not cap},
                 "say": "가격을 **배송비 포함 금액**으로 바꿔 봤어요",
             }
-    if b and is_budget_answer(t) and (bud := parse_budget(t)):
+    bare = re.sub(r"그대로\s*(?:두고|하고)|나머지는?", " ", re.sub(r"까지는?\s*(?:괜찮아|돼|가능)\S*", "까지", t))
+    change = re.search(r"(?:예산|가격|금액)\S*\s.*(?:바꿔|바꿀|올려|올릴|늘려|늘릴|낮춰|낮출|줄여|줄일|변경|수정)", t)
+    if b and (is_budget_answer(t) or is_budget_answer(bare) or change) and (bud := parse_budget(t)):
         new = None if bud.get("none") else {k: v for k, v in bud.items() if k != "span"}
+        if change and new and new.get("soft") and (w := _won(t)):  # '예산만 2만 원으로' — 앞처럼 상한으로
+            new = {"min": None, "max": w, "soft": False, "label": f"{_man(w)} 이하"}
         return {
             "kind": "change",
             "set": {"budget": new, "modest": False, "below": None},
@@ -381,6 +414,13 @@ def follow(text: str, state: dict) -> dict | None:
     if b and (more := _add(t, b)):
         return more
     nuts = nutrients(t) or (["칼로리"] if re.search(r"kcal", t, re.I) else [])
+    if b and not nuts and (b["nuts"] or b["cuts"]):  # '100g 기준으로 높은 순' — 앞서 말한 영양소
+        last = b["cuts"][-1]["nut"] if b["cuts"] else b["nuts"][0]
+        if _SERV.search(t) and re.search(r"기준|양", t):
+            return {"kind": "basis", "nut": last}
+        if re.search(r"(?:높|많|낮|적)은\s*순", t):
+            nuts = [last]
+            t = f"{last} " + _PER.sub(" ", t)
     if shown and nuts and (m := _CUT.search(t)):
         return {"kind": "ncut", "nut": nuts[0], "n": float(m.group(1)), "unit": m.group(2), "op": m.group(3)}
     if shown and nuts and (m := _SORT.search(t)):
@@ -424,12 +464,17 @@ def follow(text: str, state: dict) -> dict | None:
                     "set": {"first": first, "cheap": not first, "add": b["add"] or "첨가물" in first},
                     "say": f"**{say}**{'을' if _bat(say) else '를'} 앞세워 다시 골랐어요",
                 }
-        if b["want"] == "위로" and (bool(_WARM.search(t)) != bool(_SWEET.search(t))):
-            taste = "든든" if _WARM.search(t) else "달콤"
+        kept = re.sub(r"^.*?말고", " ", t)  # '단 거 말고 뜨끈한 거'
+        if b["want"] == "위로" and (bool(_WARM.search(kept)) != bool(_SWEET.search(kept))):
+            taste = "든든" if _WARM.search(kept) else "달콤"
             return {
                 "kind": "change",
-                "set": {"taste": taste, "below": None, "picks": None},
-                "say": "**따뜻하고 든든한 쪽**으로 좁혔어요" if taste == "든든" else "**달콤한 쪽**으로 좁혔어요",
+                "set": {"taste": taste, "below": None, "picks": None, "soup": "국물" in t},
+                "say": "**달콤한 쪽**으로 좁혔어요"
+                if taste != "든든"
+                else f"**따뜻한 국물{'이 있는 음식' if '국물' in t else '과 든든한 음식'}**으로 좁혔어요"
+                if "국물" in t
+                else "**따뜻하고 든든한 쪽**으로 좁혔어요",
             }
         if b["child"] and (m := _AGE.search(t)) and len(t) <= 25:
             return {"kind": "age", "n": int(m.group(1)), "unit": m.group(2)}
@@ -586,6 +631,7 @@ def conds(b: dict) -> list[str]:
         + (["가격 낮게"] if b["cheap"] else [])
         + (["혼자 먹을 양"] if b["solo"] else [])
         + (["아이 간식"] if b["child"] else [])
+        + (["국물"] if b.get("soup") else [])
         + (["새로운 느낌"] if b["novel"] else [])
         + (["요즘 많이 찾는 것"] if b.get("picks") else [])
         + [f"{x} (확인 필요)" for x in unverified(b)]
@@ -650,8 +696,11 @@ def _intro(b: dict, say: str | None) -> str:
     return f"아이 간식으로 **{' · '.join(r['name'] for r in rows(b))}** 쪽에서 골랐어요."
 
 
-def limits_md(b: dict) -> str | None:
-    """지키지 못했거나 확인하지 못한 조건 — 빠짐없이."""
+def limits_md(b: dict, cards: list[dict] = ()) -> str | None:
+    """지키지 못했거나 확인하지 못한 조건 — 빠짐없이. cards: 보여 주는 상품 (영양 자료가 있는 것은 그렇다고 말한다)."""
+    from app.services.commerce import nutrition
+
+    known = [c for c in cards if nutrition.find(c.get("title"))] if b["nuts"] or b["cuts"] else []
     out = []
     if b["review"]:
         out.append(
@@ -659,11 +708,16 @@ def limits_md(b: dict) -> str | None:
         )
     if b["cuts"]:
         out.append(
-            f"**{'·'.join(cut_name(c) for c in b['cuts'])}** — 상품명에 수치가 있는 것만 가릴 수 있어요. 100g 기준인지 한 번 먹는 양인지도 봐 주세요."
+            f"**{'·'.join(cut_name(c) for c in b['cuts'])}** — 식약처 자료나 상품명에 수치가 있는 것만 가릴 수 있어요. 나머지는 포장에서 봐 주세요."
         )
     if b["nuts"]:
         out.append(
-            f"**{'·'.join(b['nuts'])}** — 영양 수치는 아직 확인하지 못해요. 품목의 일반적인 특성과 상품명 표기로만 골랐어요."
+            f"**{'·'.join(b['nuts'])}** — {len(cards)}개 중 {len(known)}개는 식약처 자료에 같은 제품이 있어 100g당 수치를 적었어요. "
+            "나머지는 확인하지 못해 품목의 일반적인 특성으로 골랐어요."
+            if known and len(known) < len(cards)
+            else f"**{'·'.join(b['nuts'])}** — 식약처 자료에서 같은 제품을 찾아 100g당 수치를 적었어요. 최근에 배합이 바뀌었을 수 있어요."
+            if known
+            else f"**{'·'.join(b['nuts'])}** — 이 상품들의 영양 수치는 확인하지 못했어요. 품목의 일반적인 특성과 상품명 표기로만 골랐어요."
         )
     if b["add"]:
         out.append("**첨가물** — 적은지 확인할 자료가 없어요. 원재료명에서 피하고 싶은 성분이 있는지 봐 주세요.")
@@ -693,11 +747,18 @@ def values(cards: list[dict], nut: str) -> tuple[list[tuple[float, dict]], list[
 def nutrient_md(got: dict, name: str, cards: list[dict], b: dict | None) -> str:
     from app.services.chat.ref_intent import circled
 
+    from app.services.commerce import nutrition
+
     nut, unit = got["nut"], _VALUE[got["nut"]][1]
     known, unknown = values(cards, nut)
+    facts = [(nutrition.value(c.get("title"), nut), c) for c in cards]
+    facts = [(v, c) for v, c in facts if v is not None]
     no = lambda c: circled(int(c.get("rank") or 0)) if c.get("rank") else "·"  # noqa: E731
     kept = f" 앞서 말씀하신 조건({' · '.join(conds(b))})과 목록은 그대로 두었어요." if b and conds(b) else ""
     basis = "수치의 기준량(100g인지 한 번 먹는 양인지)도 함께 확인해 주세요."
+    rest = [c for c in cards if all(c is not x for _v, x in facts)]
+    if facts and not (got.get("serv") and got["kind"] == "ncut"):  # 식약처 자료 — 모두 100g당이라 서로 견줄 수 있다
+        return _facts_md(got, facts, rest, kept, no)
     if got["kind"] == "ncut":
         low = got["op"] in ("이하", "미만")
         hit = [
@@ -747,6 +808,50 @@ def nutrient_md(got: dict, name: str, cards: list[dict], b: dict | None) -> str:
     if unknown:
         lines.append(f"\n순서에서 뺀 상품: {' '.join(no(c) for c in unknown)} — 상품명에 수치가 없어요.")
     return "\n".join(lines) + f"\n\n판매자가 적은 수치라 기준량이 서로 다를 수 있어요. {basis}{kept}"
+
+
+def _facts_md(got: dict, facts: list, rest: list, kept: str, no) -> str:
+    """식약처 자료가 있는 상품만 100g당으로 견준다. 나머지는 모른다고 말한다."""
+    nut, unit = got["nut"], _VALUE[got["nut"]][1]
+    word = {"당": "당류", "칼로리": "열량"}.get(nut, nut)
+    line = lambda v, c: f"{no(c)} {c.get('title') or ''} — 100g당 {word} {v:g}{unit}"  # noqa: E731
+    unsure = (
+        f"\n\n**모름 {len(rest)}개** {' '.join(no(c) for c in rest)} — 같은 제품의 자료를 찾지 못했어요. 포장의 영양성분표에서 확인해 주세요."
+        if rest
+        else ""
+    )
+    tail = "\n\n식약처 식품영양성분 자료예요. 최근에 배합이 바뀌었으면 포장과 다를 수 있어요." + kept
+    if got["kind"] == "ncut":
+        hit = [(v, c) for v, c in facts if _meets(v, got)]
+        miss = [(v, c) for v, c in facts if not _meets(v, got)]
+        ask = f"{word} {got['n']:g}{unit} {got['op']}"
+        head = (
+            f"**100g당 {ask}**로 확인된 상품은 **{len(hit)}개**예요."
+            if hit
+            else f"**100g당 {ask}**로 확인된 상품은 없어요."
+        )
+        out = [head, *(f"- {line(v, c)}" for v, c in hit)]
+        if miss:
+            out += ["", "**조건을 벗어나는 상품**", *(f"- {line(v, c)}" for v, c in miss)]
+        return "\n".join(out) + unsure + "\n\n한 번 먹는 양을 기준으로 말씀하신 거라면 알려 주세요." + tail
+    order = sorted(facts, key=lambda x: x[0], reverse=got["high"])
+    way = "높은" if got["high"] else "낮은"
+    if len(order) == 1:
+        head = f"{word} 수치를 확인한 상품이 **하나뿐이라** 순서를 매기지 못했어요."
+    else:
+        head = f"수치를 확인한 {len(order)}개만 **100g당 {word}{'이' if _bat(word) else '가'} {way} 순**으로 늘어놓았어요. 새로 찾지는 않았어요."
+    return "\n".join([head, *(f"{i}. {line(v, c)}" for i, (v, c) in enumerate(order, 1))]) + unsure + tail
+
+
+def basis_md(nut: str, b: dict) -> str:
+    """'그건 한 번 먹는 양 기준이야' — 기준을 바꿔 적고, 아는 것과 모르는 것을 나눈다."""
+    cut = next((c for c in b["cuts"] if c["nut"] == nut), None)
+    what = f"**{cut_name(cut)}**으로" if cut else "**한 번 먹는 양**으로"
+    return (
+        f"네, 기준을 {what} 바꿔 적어 둘게요. 다만 이 기준으로는 아직 가려내지 못해요. 저희 자료는 모두 100g당 수치이고, "
+        "한 번 먹는 양은 제품마다 달라요.\n\n포장에서 **1회 제공량(또는 1개)당** 수치를 보시거나, 100g당 수치에 한 개 무게를 곱해 100으로 나누면 돼요. "
+        "예를 들어 100g당 20g이고 한 개가 40g이면 한 개에 8g이에요."
+    )
 
 
 def mall_md(mall: str, name: str | None, only: bool) -> str:

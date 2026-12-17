@@ -145,6 +145,13 @@ def detect(text: str, state: dict) -> dict | None:
         return None
     sub, shown = subject(state), shown_ask.base(state)
     buy = BUY.search(t) and not _NO_BUY.search(t)
+    if (
+        buy
+        and re.search(r"매일|날마다|하루에?\s", t)
+        and re.search(r"먹어도|마셔도", t)
+        and not re.search(r"사도|살까|살\s*만", t)
+    ):
+        buy = None  # '바나나는 매일 먹어도 괜찮아?' — 사는 일이 아니라 먹는 양을 물은 것
     if (state.get("pending") or {}).get("kind") == "buy_target" and not buy and len(t) <= 40 and not _FIND.search(t):
         if name := target(t):
             return {"kind": "buy_named", "name": name, "budget": parse_budget(t), "people": people(t), "diet": False}
@@ -392,6 +399,8 @@ def named_md(d: dict, p: dict | None, pos: dict | None = None) -> list[str]:
             "**어느 제품인지 알아야 돈값을 하는지 말씀드릴 수 있어요.** 유명한 이름은 맛을 보장하지 않으니, 아래를 먼저 보세요."
         )
         low = (bud or {}).get("min") or (bud or {}).get("max")
+        if bud and bud.get("soft") and low:  # '4,900원인데' 는 10% 여유를 붙인 5,390원이 아니라 4,900원
+            low = round(low / 1.1)
         share = (
             f" {low:,}원이면 2인분일 때 한 사람에 약 {round(low / 2, -2):,.0f}원, 3인분일 때 약 {round(low / 3, -2):,.0f}원부터예요."
             if low

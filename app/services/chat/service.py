@@ -168,7 +168,7 @@ def _shortlist(blocks: list[dict], keep: int) -> list[dict]:
 CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "servings", "dish_purchase", "menu_plan",
                 "consult", "discover",
                 # 2026-12-10 사용자 PDF: 새 대화 첫 질문에 지난 시험의 '쪽파·식용유 있음·새우 뺌'이 보였다 — 요리 기억도 닫는다
-                "dish_ctx", "cook_tip", "pair_ctx", "cook_note", "cook_focus", "broad_q", "origin", "brief", "trend",
+                "dish_ctx", "cook_tip", "pair_ctx", "cook_note", "cook_focus", "broad_q", "origin", "brief", "trend", "talk", "check_label",
                 # 2026-12-14 조리 대화 4단계 구조 1단계: 새 기억(읽기·기억 갱신 기록)
                 "kitchen", "kitchen_last")
 
@@ -255,6 +255,7 @@ def close_context(state: dict) -> dict:
 
 
 _QA_MISSING = threading.local()   # 2026-11-16: 이 요청 스레드에서 '근거 트렌드 글 없음'이었던 질문
+_CARE = threading.local()         # 2026-12-17: 이 대화에서 알레르기를 말했나 — 상품 목록에 성분 표시 확인 안내를 붙인다
 _ASK_REF = threading.local()      # 2026-12-12 화면 개편 ③: 이 차례가 AI 조리 질문 버튼에서 왔으면 그 질문 표지
 _DIRECT_TERM = threading.local()  # 2026-12-09: 이 차례 해외 직구 칸 검색 꾸밈말 ('이탈리아 올리브유' — 쿠팡 검색어와 따로)
 
@@ -418,6 +419,13 @@ class ChatService:
             response = dict(response, blocks=blocks[:at] + [B.notice(pii.notice(pii_kinds), "warn")] + blocks[at:])
         # 2026-11-16 (2단계 Q&A): 트렌드 질문인데 근거 글이 없으면 지어내지 않고 알린 뒤 평소 답을 그대로 둔다
         stage = str(response.get("stage") or "")
+        if getattr(_CARE, "on", False) and stage != "ask_gift" and any(b.get("type") == "product_list" for b in response.get("blocks") or []):
+            from app.services.chat import next_say
+
+            blocks = list(response["blocks"])
+            at = 1 if (blocks[0].get("data") or {}).get("affiliate") else 0
+            response = dict(response, blocks=blocks[:at] + [B.notice(next_say.CARE_LIST, "warn")] + blocks[at:])
+        _CARE.on = False
         if stage.startswith("shopping") and stage != "shopping_hot" and not answers \
                 and getattr(_QA_MISSING, "text", None) == (message or chip or "").strip():
             blocks = list(response.get("blocks") or [])
@@ -454,11 +462,16 @@ class ChatService:
         _dataset.CURRENT_TURN.set(uuid.uuid4().hex)       # 2026-11-22: 클릭은 이 차례에 보여 준 상품에만 잇는다
         recipe_sid = "recipe:" + sid
         text = (message or chip or "").strip()
+        if text and not answers:
+            from app.services.chat import next_say as _ns
+
+            text = _ns.fix_typos(text)              # 2026-12-17 세트 6: '스투레스'·'음시' — 뜻이 하나뿐인 흔한 오타만
 
         _SAID_NOW.set(text)
         state, revision, persist = self._load(sid)
         if fresh:
             state = close_context(state)
+        _CARE.on = bool(state.get("check_label"))
         from app.services.commerce import asked_for
 
         if text and not answers and asked_for.wants_domestic(text):
@@ -504,6 +517,16 @@ class ChatService:
             from app.services.chat import domain as domain_mod
 
             decision = domain_mod.by_rules(text) if not answers else domain_mod.safety_by_rules(text)
+            # 2026-12-17 U07·U11: 하던 이야기의 이어짐('위염기가 있는데'·'품절이네, 집에서 만들 수 있어?')이면 그 답을 잇는다
+            if decision is not None and decision.domain in ("health", "stock") and not answers:
+                from app.services.chat import next_say
+
+                if (ns := next_say.before_domain(text, state)) is not None:
+                    turn_metrics.note("next_say", ns["kind"])
+                    return self._next_say_turn(sid, text, ns, state, revision, persist)
+            if decision is not None and decision.cue in ("allergy", "allergy_pill") and not state.get("check_label"):
+                # 2026-12-17 평가 A03: 무슨 알레르기인지·손님 문장은 남기지 않고 '성분 표시 확인 안내를 붙일 것'만 이 대화에 적는다
+                self._try_commit(sid, dict(state, check_label=True), revision, persist)
             turn_metrics.note("domain", decision.domain if decision else "food")
             turn_metrics.note("domain_by", decision.by if decision else "default")
             if decision is not None and decision.domain != "food":
@@ -545,14 +568,24 @@ class ChatService:
         if text and not answers and not getattr(_ASK_REF, "ref", None):
             from app.services.chat import trend_judge
 
-            from app.services.chat import ask_judge
+            from app.services.chat import ask_judge, next_say
 
+            if (ns := next_say.detect(text, state)) is not None:       # 앞 답에 이어지는 말 — 새 검색으로 보내지 않는다
+                turn_metrics.note("next_say", ns["kind"])
+                if (got := self._next_say_turn(sid, text, ns, state, revision, persist)) is not None:
+                    return got
             if (aj := ask_judge.detect(text, state)) is not None:      # '이거 사도 돼?' — 묻는 것에 먼저 답한다
                 turn_metrics.note("ask_judge", aj["kind"])
                 if (got := self._ask_judge_turn(sid, text, aj, state, revision, persist)) is not None:
                     return got
+            un = next_say.unverified(text)
+            if un and len(un.split()) >= 3 and next_say._BUZZ.search(text) and not any(
+                    trend_judge._flat(a) == trend_judge._flat(un) for f in trend_judge.foods() for a in f["aliases"]):
+                return self._unverified_turn(sid, un, state, revision, persist, text)      # '편의점 들깨 탕후루 마카롱' — 탕후루가 아니다
             if (tj := trend_judge.detect(text, self._ranked_food)) is not None:
                 return self._trend_judge_turn(sid, text, tj, state, revision, persist)
+            if un and not self._ranked_food(re.sub(r"\s+", "", un)):
+                return self._unverified_turn(sid, un, state, revision, persist, text)
         # 2026-12-15 GPT 검토('해물파전 2인분 준비' PDF): 검색을 기본값으로 쓰지 않는다 — 인분 바꾸기·지금 후보 비교·
         #   선택 취소·화면 조작 설명 같은 말이 검색어로 넘어가던 것을 먼저 가른다 (prep_guard)
         if text and not answers:
@@ -573,6 +606,11 @@ class ChatService:
             if (step := brief_mod.follow(text, state)) is not None:
                 turn_metrics.note("brief", step["kind"])
                 return self._brief_follow_turn(sid, text, step, state, revision, persist)
+            if state.get("check_label") and re.search(r"간식|주전부리|군것질", text) and re.search(r"추천|골라|찾아|보여", text) \
+                    and len(text) <= 25 and brief_mod.read(text) is None and not re.search(r"친구|선물", text):
+                # 알레르기를 말한 대화의 '내가 먹을 간식 추천해 줘' — 견과류를 빼고 확인 안내와 함께
+                b_new = dict(brief_mod.read("당 적은 간식 추천해 줘"), ask=text[:200], want="간식", nuts=[])
+                return self._brief_turn(sid, text, b_new, state, revision, persist)
             if shop_ask.broad(text) is None and (b_new := brief_mod.read(text)) is not None:
                 turn_metrics.note("brief", b_new["want"])
                 return self._brief_turn(sid, text, b_new, state, revision, persist)
@@ -1024,6 +1062,7 @@ class ChatService:
         from app.services.chat import brief as br
         from app.services.commerce.search import CHECK_AT_MALL
 
+        b = dict(b, care=bool(state.get("check_label")))
         if b.get("hot") and not b.get("picks"):
             b = dict(b, hot=False, **self._hot_comfort(b))
         name, fits_, unsure, over, blocks = br.label(b), [], [], [], []
@@ -1051,7 +1090,7 @@ class ChatService:
         blocks.append(B.text(br.intro(b, say, br.clash_md(b, fits_, unsure))))
         if fits_ and (ref := br.reference(b)):
             blocks.append(B.text(ref))
-        md = br.limits_md(b)
+        md = br.limits_md(b, fits_)
         if md and md != b.get("told"):                 # 같은 안내는 되풀이하지 않는다 — '(확인 필요)' 표시는 조건 줄에 늘 남는다
             blocks.append(B.notice(md))
         if b.get("picks") and not say:
@@ -1165,7 +1204,12 @@ class ChatService:
         if kind in ("cheaper_shown", "novel_shown"):
             return self._followup_turn(sid, text, {"kind": "sort", "by": "price"} if kind == "cheaper_shown" else {"kind": "more"},
                                        state, revision, persist)
-        if kind in ("nsort", "ncut"):
+        if kind == "basis":
+            cuts = [dict(c, serv=True) if c["nut"] == step["nut"] else c for c in b["cuts"]]
+            b = dict(b, cuts=cuts)
+            state = dict(state, brief=dict(b, prev=old))
+            blocks = [B.text(br.basis_md(step["nut"], b)), B.chips(["100g 기준으로 높은 순으로 보여 줘" if step["nut"] == "단백질" else "100g 기준으로 낮은 순으로 보여 줘"])]
+        elif kind in ("nsort", "ncut"):
             blocks = [B.text(br.nutrient_md(step, name, shown["cards"], b))]
             if kind == "ncut" and b:                                   # 기준은 다음 차례에도 남는다 ('방금 당 조건만 취소'로 푼다)
                 cut = {"nut": step["nut"], "n": step["n"], "op": step["op"]}
@@ -1858,6 +1902,8 @@ class ChatService:
         sub = aj.get("sub")
         if kind in ("facts", "buy_unknown", "buy_named", "where", "bakery", "green"):
             keep["trend"] = None                       # 새 이야기 — 앞서 물은 식품으로 '이거'를 잇지 않는다
+            keep["talk"] = {"kind": "zero"} if kind == "buy_named" and aj["diet"] and aq._ZERO.search(aj["name"]) else \
+                {"kind": aj["topic"]} if kind == "facts" else None
         if kind == "facts":
             head, body, src = aq.facts_md(aj["topic"])
             blocks = [B.text(head), B.text(body), B.notice(aq.CARE), aq.sources(src)]
@@ -1980,10 +2026,182 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, stage, blocks)
 
+    def _next_say_turn(self, sid, text, ns, state, revision, persist):
+        """앞 답에 이어지는 말 (next_say). 받을 수 없으면 None — 평소 길로."""
+        from app.services.chat import ask_judge as aq, brief as br, next_say as nx, shown_ask
+
+        kind, blocks, chips = ns["kind"], [], []
+        keep, talk = dict(state, pending=None), dict(state.get("talk") or {})
+        shown = shown_ask.base(state)
+        stage = nx.STAGE
+        if kind == "real_hot":
+            return self._handle_turn(sid, message="요즘 뜨는 간식 알려 줘", owner=None)
+        if kind in ("vinegar", "vinegar_much"):
+            blocks = [*(B.text(x) for x in (nx.VINEGAR if kind == "vinegar" else nx.VINEGAR_MUCH)), B.notice(aq.CARE), nx.sources(["mayo_vinegar"])]
+            talk = {"kind": "vinegar"}
+        elif kind == "press":
+            b = br.active(state)
+            blocks = [B.text(x) for x in nx.press_md(ns["health"], br.conds(b) if b else [])]
+            stage = nx.STAGE if ns["health"] else "brief_press" if b else "shown_press"
+        elif kind == "care_buy":
+            blocks = [B.text(x) for x in nx.care_md(ns["what"])]
+            talk = {}
+        elif kind == "still_unverified":
+            said = f" 말씀하신 **{ns['said'].strip()}**도 그대로 믿고 계산하지는 않을게요." if ns["said"] else ""
+            blocks = [B.text(f"그렇게 보셨군요. 다만 **{ns['food']}**{'가' if _no_batchim(ns['food']) else '이'} 나왔는지는 제가 **아직 확인하지 못했어요.** 맛이나 후기를 지어내서 말씀드리지는 않을게요.{said}"),
+                      B.text("사시기 전에 편의점 앱에서 이름을 찾아 **정확한 제품 이름·값·내용량**을 확인해 보세요. 공식 소식에서 보셨다면 어디에 적혀 있었는지 알려 주세요.")]
+            chips = ["요즘 뜨는 간식 알려 줘"]
+        elif kind == "official":
+            blocks = [B.text(f"알려 주셔서 고마워요. 공식 소식에 그렇게 나왔다면 **{ns['food']}**{'은' if not _no_batchim(ns['food']) else '는'} **나온 제품으로 보고** 말씀드릴게요. "
+                             "제가 그 글을 직접 본 것은 아니라, 손님이 알려 주신 내용으로 적어 둘게요."),
+                      B.text("아직 나온 지 얼마 안 되어 유행인지, 맛이 어떤지는 자료가 없어요. 사실 생각이면 값과 내용량을 알려 주세요. 비슷한 제품과 견줘 드릴게요.")]
+            talk = {"kind": "reported", "food": ns["food"]}
+        elif kind == "gift_more":
+            return self._gift_turn(sid, text, ns["aj"], keep, revision, persist)
+        if kind in ("polyol", "stomach", "olive_how", "olive_daily"):
+            head, *rest = {"polyol": nx.POLYOL, "stomach": nx.STOMACH, "olive_how": nx.OLIVE_HOW, "olive_daily": nx.OLIVE_DAILY}[kind]
+            src = {"polyol": ["mfds_polyol", "maltitol", "kca"], "stomach": ["umich", "niddk"], "olive_how": ["umich", "healthline"],
+                   "olive_daily": ["healthline"]}[kind]
+            blocks = [B.text(head), *(B.text(x) for x in rest), B.notice(aq.CARE), nx.sources(src)]
+            talk = {"kind": "zero" if kind == "polyol" else "olive"}
+        elif kind == "gentle":
+            b = br.read("당 적은 간식 추천해 줘")
+            keep = dict(keep, talk=None, trend=None)
+            resp = self._brief_turn(sid, text, dict(b, ask=text[:200], group="감미료걱정적은간식"), keep, revision, persist, say=nx.GENTLE.rstrip("."))
+            at = next((i for i, x in enumerate(resp["blocks"]) if x.get("type") == "chips"), len(resp["blocks"]))
+            return dict(resp, blocks=resp["blocks"][:at] + [B.text(nx.GENTLE_MORE), B.notice(aq.CARE), nx.sources(["mfds_polyol"])] + resp["blocks"][at:])
+        elif kind == "missing":
+            blocks = [B.text(x) for x in nx.missing_md(ns["food"])]
+            chips = [f"{ns['food']} 추천해 줘", "집에서 비슷하게 만들 수 있어?"]
+            talk = {"kind": "missing", "food": ns["food"]}
+        elif kind == "make":
+            blocks = [B.text(x) for x in nx.make_md(ns["food"])]
+            chips = [f"{ns['food']} 레시피 알려 줘"] + (["새 재료는 안 살래"] if len(blocks) > 1 else [])
+            talk = {"kind": "make", "food": ns["food"]}
+        elif kind == "latte":
+            blocks = [B.text(x) for x in nx.LATTE]
+            chips = ["새 재료는 안 살래"] if ns["food"] else []
+            talk = dict(talk, latte=True) if ns["food"] else {}
+        elif kind == "no_new":
+            blocks = [B.text(x) for x in nx.no_new_md(ns["food"], bool(talk.get("latte")))]
+        elif kind == "switch":
+            blocks = [B.text(f"네, **{ns['to']}** 이야기로 바꿀게요. 앞에서 말씀하신 조건은 여기에 넣지 않아요. 무엇을 도와드릴까요?")]
+            keep = dict(close_context(keep), talk=None)
+            chips = [f"{ns['to']} 레시피 알려 줘", f"{ns['to']} 추천해 줘"]
+            talk = {}
+        elif kind == "not_it":
+            said, name = ns.get("said"), ns["name"]
+            blocks = [B.text((f"제가 **'{said}'**{'를' if _no_batchim(said) else '을'} 잘못 읽었군요. " if said else "")
+                             + f"**{name}**{'는' if _no_batchim(name) else '은'} 빼고 볼게요. 찾으시는 이름을 다시 알려 주시겠어요? 정확한 이름이 기억나지 않으면 "
+                               "모양이나 맛, 어디에 쓰실지만 말씀하셔도 돼요.")]
+            talk = {}
+        elif kind == "texture":
+            return self._texture_turn(sid, text, ns, keep, revision, persist)
+        elif kind == "keep":
+            b = br.active(state)
+            cs = " · ".join(br.conds(b))
+            if not ns["none"]:
+                blocks = [B.text(f"네, 조건은 바꾸지 않을게요. 지금 조건은 **{cs}**{'예요' if _no_batchim(cs[-1:]) else '이에요'}. 앞서 보여 드린 목록도 그대로예요.")]
+            else:
+                near = self._near_miss(sid, b)
+                blocks = [B.conditions(br.conds(b)), B.text(f"조건은 그대로 두었어요. **{cs}**에 맞는 상품은 **아직 찾지 못했어요.**")]
+                if near:
+                    blocks += [B.text("조건에 맞지는 않지만, 값이 가장 가까운 것을 참고로만 보여 드릴게요. 추천은 아니에요."),
+                               B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in near], title="조건에 맞지 않아요 — 참고용")]
+                    keep = saved_mod.push_seen(keep, "조건 밖 참고 상품", near)
+                    chips = ["가격 낮은 순으로"]
+            stage = "brief_keep"
+        elif kind == "typo":
+            fixed, said = ns["name"], ns["said"]
+            lead = [B.notice(f"'{said}'{'를' if _no_batchim(said) else '을'} **{fixed}**{'로' if _no_batchim(fixed) else '으로'} 읽었어요. 다른 것을 찾으셨다면 알려 주세요.")]
+            return self._shopping_turn(sid, f"{fixed} 추천해 줘", dict(keep, talk={"typo": said}), revision, persist, {}, lead_blocks=lead)
+        elif kind == "nth_kind":
+            row = next((r for r in aq.group("선물") if r["name"] == ns["name"]), {})
+            blocks, chips = [B.text(x) for x in nx.nth_kind_md(ns["name"], f"{row.get('note', '')} {row.get('watch', '')}".strip())], [f"{ns['name']} 추천해 줘"]
+            stage = "ask_gift"
+        elif kind == "nth":
+            cards = [c for c in shown.get("cards") or [] if c.get("title")]
+            blocks = [B.text(x) for x in nx.nth_md(ns, shown_ask.nth_card(ns["n"], shown), len(cards))]
+            chips = [f"{ns['n']}번 상품 링크 줘", "가격 낮은 순으로"]
+            talk = dict(talk, attrs=ns["attrs"], n=ns["n"])
+            stage = "brief_nth" if br.active(state) else "shown_nth"
+        elif kind == "pick":
+            cards = [c for c in shown.get("cards") or [] if c.get("title") and c.get("rank") != ns.get("skip")]
+            md, best = nx.pick_md(cards, ns["budget"], ns["value"])
+            blocks = [B.text(md)]
+            if best and best.get("key"):
+                blocks = [B.notice("**광고** · " + COUPANG_DISCLOSURE), *blocks, B.product_list([_public(best, go=f"/go/{sid}/k/{best['key']}")])]
+            chips = ["가격 낮은 순으로"]
+            stage = "brief_pick" if br.active(state) else "shown_pick"
+        if chips:
+            blocks.append(B.chips(chips))
+        state = _log_turn(dict(keep, talk=talk or None), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, blocks)
+
+    def _unverified_turn(self, sid, name, state, revision, persist, text):
+        """우리가 모르는 이름의 유행 질문 — 지어내지도, 없다고 단정하지도 않는다. 자료 없음과 불러오기 실패를 나눠 말한다."""
+        from app.services.chat import next_say as nx, trend_judge as tjm
+        from app.services.trends import interest
+
+        st = interest.status([name, re.sub(r"\s+", "", name)], self.trend_interest)
+        if st == "ok":
+            row = {"name": name, "aliases": [name], "cand": "0", "what": "", "fit": "", "skip": ""}
+            return self._trend_judge_turn(sid, text, {"food": row, "next": False, "queue": bool(tjm._QUEUE.search(text)), "when": None}, state, revision, persist)
+        blocks = [*(B.text(x) for x in nx.unverified_md(name, st)), B.chips(["요즘 뜨는 간식 알려 줘"])]
+        state = _log_turn(dict(state, pending=None, brief=None, trend=None, talk={"kind": "unverified", "food": name}), text, nx.STAGE)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, nx.STAGE, blocks)
+
+    def _near_miss(self, sid, b) -> list:
+        """조건에 맞는 것이 없을 때 — 예산만 넘는 것 가운데 값이 낮은 세 개."""
+        from app.services.chat import brief as br
+
+        free = dict(b, budget=None, modest=False, below=None, ship=False)
+        got = [c for r in br.rows(b) for c in br.sift(self._fetch(br.query_of(r, b), sid, "ranking") or [], r, free)["fit"]]
+        got = sorted(got, key=lambda c: c["price"])[:3]
+        for i, c in enumerate(got, 1):
+            c.update(rank=i)
+            if (cap := br.limit(b)) and cap.get("max") and c["price"] > cap["max"]:
+                c["why"] = [{"text": f"말씀하신 상한보다 {c['price'] - cap['max']:,}원 비싸요", "basis": "calc"}] + (c.get("why") or [])
+        return got
+
+    def _texture_turn(self, sid, text, ns, state, revision, persist):
+        """'바삭한 식감 비슷한 편의점 신상 디저트' — 식감이 비슷한 종류에서 (편의점 재고·신상 여부는 자료 없음)."""
+        from app.services.chat import ask_judge as aq
+        from app.services.commerce.search import CHECK_AT_MALL
+
+        food, cards = ns["sub"]["food"], []
+        blocks = [B.text(f"**{food}**의 **{ns['texture']}한 식감**과 비슷한 간식으로 골랐어요. 줄 서지 않고 온라인에서 살 수 있는 것이에요.")]
+        miss = [x for x, on in (("지금 편의점에 있는지", ns["cvs"]), ("새로 나온 제품인지", ns["new"])) if on]
+        if miss:
+            blocks.append(B.notice(f"{'와 '.join(miss) if len(miss) == 1 else '와 '.join(miss).replace('있는지와', '있는지,')}는 저희 자료로 확인하지 못해요. 편의점 앱에서 이름으로 찾아보시면 빨라요."))
+        rows_ = aq.group(ns["texture"])
+        for r in rows_:
+            got = [c for c in self._fetch(r["query"], sid, "ranking") or [] if c.get("price") and re.search(r["must"], c["title"])][:2]
+            for c in got:
+                c.update(rank=len(cards) + 1, role=None, role_label=None, reason=None, why=[])
+                cards.append(c)
+            if got:
+                blocks += [B.text(f"**{r['name']}** — {r['note']} {r['watch']}"),
+                           B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in got])]
+        if cards:
+            blocks.append(B.notice(CHECK_AT_MALL))
+            state = saved_mod.push_seen(state, f"{ns['texture']}한 간식", cards)
+            state = dict(state, mode="shopping", followup=None, shown_trait=None,
+                         last_items=[{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")} for c in cards])
+            blocks.append(B.chips(["이 중에서 제일 가성비 좋은 거 하나만 골라 줘", "가격 낮은 순으로"]))
+        else:
+            blocks.append(B.notice("지금은 맞는 상품을 찾지 못했어요. 잠시 후 다시 시도해 주세요.", "warn"))
+        state = _log_turn(dict(state, brief=None, talk=None), text, "ask_texture", calls=len(rows_))
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "ask_texture", blocks)
+
     def _gift_turn(self, sid, text, aj, state, revision, persist):
         """'집들이 선물로 요즘 트렌디한 디저트' — 나누기·보관이 쉬운 것과 요즘 관심이 늘어난 것을 함께."""
         from app.services.chat import ask_judge as aq
         from app.services.chat.budget import fits
+        from app.services.chat.next_say import NUTS
         from app.services.commerce.search import CHECK_AT_MALL
         from app.services.trends import interest
 
@@ -1994,14 +2212,25 @@ class ChatService:
         order = sorted([{"name": base_["name"], "times": 1.0, "trend": "flat"}, *vs], key=lambda x: -x["times"]) if vs else []
         up = {o["name"] for o in order if o["trend"] == "up"}
         picks = aq.pick_gifts(order, {})
+        if aj.get("nonut"):
+            rest_ = [dict(r, easy=r["name"] == "화과자") for r in rows_ if not re.search(r"견과|아몬드", r["note"] + r["watch"])]
+            picks = sorted(rest_, key=lambda r: not r["easy"])[:3]
+        if aj.get("dry"):                                  # '차로 1시간'·'녹지 않는 것' — 실온에 두는 제품이 많은 것만
+            picks = [p for p in picks if p["easy"]]
         bud = aj["budget"] if aj["budget"] and not aj["budget"].get("none") else None
-        blocks = ([B.conditions([bud["label"]])] if bud else []) + [
-            B.text(f"{'집들이 ' if aj['housewarming'] else ''}선물은 유행보다 **보관하기 쉽고 여럿이 나누기 좋은지**가 먼저예요. 그래서 "
+        cs = ([bud["label"]] if bud else []) + (["견과류 없이 (확인 필요)"] if aj.get("nonut") else []) + (["녹지 않는 것"] if aj.get("dry") else []) + ([f"이동 {aj['trip']}"] if aj.get("trip") else [])
+        blocks = ([B.conditions(cs)] if cs else []) + [
+            B.text("말씀하신 조건을 더해 다시 골랐어요." + (" 냉장·냉동 디저트는 빼고 **실온에 두는 제품이 많은 것**만 봤어요." if aj.get("dry") else "")
+                   + (" 견과류가 보통 들어가는 디저트는 뺐어요. 남은 제품에도 들어 있을 수 있으니 포장의 알레르기 표시를 꼭 확인해 주세요." if aj.get("nonut") else "")
+                   if aj.get("dry") or aj.get("nonut") else
+                   f"{'집들이 ' if aj['housewarming'] else ''}선물은 유행보다 **보관하기 쉽고 여럿이 나누기 좋은지**가 먼저예요. 그래서 "
                    f"**{' · '.join(p['name'] for p in picks if p['easy'])}**{'를' if _no_batchim([p for p in picks if p['easy']][-1]['name']) else '을'} 앞에 두고, "
                    + (f"요즘 관심이 높은 **{picks[-1]['name']}**도 함께 봤어요." if not picks[-1]["easy"] else "무난한 것으로 골랐어요."))]
         cards: list = []
         for p in picks:
             got = [c for c in self._fetch(p["query"], sid, "ranking") or [] if c.get("price") and re.search(p["must"], c["title"])
+                   and not (aj.get("nonut") and NUTS.search(c["title"]))
+                   and not (aj.get("dry") and re.search(r"냉동|냉장|로켓프레시|아이스|생크림", c["title"]))
                    and (not bud or fits(int(c["price"]), bud))][:2]
             for c in got:
                 c.update(rank=len(cards) + 1, role=None, role_label=None, reason=None, why=[])
@@ -2012,13 +2241,17 @@ class ChatService:
                 blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in got]))
         blocks.append(B.notice("받는 분이 못 드시는 재료(견과류·우유·밀)가 있는지 먼저 확인하세요. "
                                + ("요즘 관심은 네이버 데이터랩 검색으로 봤어요. " if order else "지금 유행인지는 자료를 불러오지 못해 확인하지 못했어요. ") + CHECK_AT_MALL))
-        blocks.append(B.text("예산과 드리는 날을 알려 주시면 더 좁혀 드릴게요."))
+        if aj.get("dry"):
+            blocks.append(B.notice("상품명에 냉장·냉동 표기가 없는 것만 골랐어요. 실온 보관이 맞는지는 판매처 상세에서 한 번 더 확인해 주세요. "
+                                   "초콜릿을 입힌 제품은 차 안이 따뜻하면 녹을 수 있어요."))
+        blocks.append(B.text("드리는 날을 알려 주시면 받는 날에 맞춰 볼 점을 말씀드릴게요." if bud else "예산과 드리는 날을 알려 주시면 더 좁혀 드릴게요."))
         blocks.append(B.chips(["가격 낮은 순으로"] if cards else [f"{p['name']} 추천해 줘" for p in picks]))
         if cards:
             state = saved_mod.push_seen(state, "선물용 디저트", cards)
             state = dict(state, mode="shopping", followup=None, shown_trait=None,
                          last_items=[{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")} for c in cards])
-        state = _log_turn(dict(state, brief=None), text, "ask_gift", calls=len(picks))
+        state = _log_turn(dict(state, brief=None, talk={"kind": "gift", "aj": {k: v for k, v in aj.items() if k != "budget"} | {
+            "budget": {k: v for k, v in bud.items() if k != "span"} if bud else None}, "names": [p["name"] for p in picks]}), text, "ask_gift", calls=len(picks))
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "ask_gift", blocks)
 
@@ -6808,6 +7041,9 @@ def _option_variety_ok(title: str, name: str, names: list[str]) -> bool:
 
 
 _TIME_WORDS = {"지금", "이미", "벌써", "아까", "오늘", "내일", "어제", "그냥", "이거", "그거", "저거", "뭐", "어떻게", "다", "좀",
+               # 2026-12-17: 앞 말을 잇거나 가리키는 말만 남은 검색어 ('그럼'·'번째'·'차로')
+               "그럼", "그러면", "그건", "그거", "그게", "그걸", "그중", "그중에", "이중", "번째", "번째로", "아니", "서긴", "살래", "안살래", "차로",
+               "조건", "기준", "기준으로", "말고", "그래도", "그러니까", "근데", "패키지도", "무슨", "어떤", "거야", "말한", "뭐가", "좋아", "내가", "틱톡", "유명", "비슷하게", "유행하", "CU", "으로",
                "먹을", "있는", "방금", "나중에", "이번", "이번에", "다음", "다음에"}
 
 
@@ -7068,6 +7304,7 @@ _SHOP_STOP = {"추천", "추천해", "추천해줘", "추천해주세요", "검�
               "부모님", "엄마", "아빠", "어머니", "아버지",
               # 2026-12-07: 홈 카드 문장 '요즘 뜨는 칸쵸초코호빵, 맛있게 먹는 법' → '요즘' 으로 찾았다 (규칙 경로)
               "요즘", "요새", "뜨는", "유행하는", "많이", "찾는", "핫한", "맛있게", "먹는",
+              "그럼", "그러면", "아니",      # 2026-12-17: '그럼 배는?' → '그럼 배는' 검색
               "쿠팡", "쿠팡에서",       # 2026-12-17 운영: '쿠팡'을 검색해 리조트 패키지를 추천했다 — 판매처 이름은 상품어가 아님
               "아까", "방금", "바꿔", "바꿔줘", "바꿔서", "바꿔주세요", "그대로", "대신", "예산",
               # 2026-12-08 예시 점검: '절임배추 20kg 골라줘' → 문장째 검색

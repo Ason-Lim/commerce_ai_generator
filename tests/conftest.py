@@ -94,3 +94,11 @@ def _plan_shadow_in_tmp(monkeypatch, tmp_path):
     from app.services.chat import plan_shadow
 
     monkeypatch.setattr(plan_shadow, "PATH", tmp_path / "plan_shadow.jsonl")
+
+
+# 2026-12-17: 미리 받아 둔 식약처 영양 자료(var/nutrition)는 맥에만 있다 — 시험 결과가 컴퓨터마다 달라지지 않게 자료 없음이 기본
+@_pytest.fixture(autouse=True)
+def _no_local_nutrition(monkeypatch, tmp_path):
+    from app.services.commerce import nutrition
+
+    monkeypatch.setattr(nutrition, "PATH", tmp_path / "no_nutrition.csv")

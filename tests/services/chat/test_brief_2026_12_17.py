@@ -72,7 +72,7 @@ def test_nutrition_talk(sqlite_db):
     m = t(NUT)
     assert t.r["stage"] == "brief" and {"쿠팡", "1만원 이하", "리뷰 200개 이상 (확인 필요)"} <= set(t.conds)
     assert t.listed() and all(i["price"] <= 10000 for i in t.listed())
-    assert "참고 후보" in m and "영양 수치는 아직 확인하지 못해요" in m and "건강에 좋" not in m
+    assert "참고 후보" in m and "영양 수치는 확인하지 못했어요" in m and "건강에 좋" not in m
     before = titles(t.r)
     m = t("위 조건에서 단백질이 가장 높은 순으로 정렬해 주세요.")
     assert "정렬할 수 없어요" in m and not t.calls and not titles(t.r)  # 같은 목록을 내놓고 정렬한 척하지 않는다
