@@ -54,6 +54,12 @@ def find_seen(state: dict, key: str) -> tuple[dict, dict] | None:
         for c in s.get("cards") or []:
             if c.get("key") == key:
                 return s, c
+    # 2026-12-16: 원산지 확인 필요 상품은 견준 후보(seen)와 섞지 않고 따로 둔다 — 이동 링크만 여기서 찾는다.
+    #   묶음 이름도 달리해 관심 상품 비교에서 국내산 표기 상품과 한 묶음이 되지 않게 한다
+    origin = state.get("origin") or {}
+    for c in origin.get("unsure") or []:
+        if c.get("key") == key:
+            return {"query": f"{origin.get('label')} (원산지 확인 필요)", "at": origin.get("at"), "cards": origin["unsure"]}, c
     return None
 
 

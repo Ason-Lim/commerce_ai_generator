@@ -19,6 +19,7 @@ import { BusyStatus } from './components/BusyStatus';
 import { ShoppingPanel, type PanelEntry } from './components/ShoppingPanel';
 import { rememberSession, rememberViewed, useBasket } from './state/shelf';
 import { RecentViewed } from './components/RecentViewed';
+import { patchIngredientCards } from './lib/ingredientCard';
 import { BUSY_TIMEOUT_MS, TIMEOUT_MESSAGE, busyKind, type BusyKind } from './lib/busyStages';
 
 // ── 홈 화면 예시 질문: src/data/trend_examples_YYYY-MM-DD.json 중 최신 파일을 읽는다 ──
@@ -365,7 +366,14 @@ export default function ChatWindow() {
                 setSessionId(response.session_id);
                 if (ingredient) setBasket(prev => prev.filter(e => e.ingredient !== ingredient));
                 // 기록 답(알림 한 줄)은 재료 행이 대신 보여 준다. 기록이 아닌 답(저장 실패·되묻기)만 대화에 붙인다
-                if (!/^recipe_(judgement|stock)/.test(response.stage ?? ''))
+                const card = response.ingredient_card;
+                if (card) setMessages(prev => patchIngredientCards(prev, card));
+                if (response.stage === 'dish_unread') {      // 양을 읽지 못함 — 아무것도 기록하지 않았다
+                    setError("양을 읽지 못했어요. '종이컵 반', '밥숟가락 하나', '한 줌', '300g'처럼 적어 주세요.");
+                    return false;
+                }
+                setError('');
+                if (!/^(recipe_(judgement|stock)|dish_(have|fix|exclude|update)$)/.test(response.stage ?? ''))
                     setMessages(prev => [...prev, { id: newId(), role: 'assistant', blocks: response.blocks, stage: response.stage }]);
                 return true;
             } catch (e) {

@@ -2,11 +2,12 @@
 
 실제 서버: '선키스트 오렌지 추천'에 오렌지 소다·에너지 음료·카프리썬이, '자몽 추천'에 자몽칩이, '국내산 고등어'에 노르웨이 고등어가,
 '국내산 식재료로 가족 반찬'에 남방대구가 추천됐다. 점수·정렬은 바꾸지 않고 **견주기 전에 후보에서만** 뺀다.
-맞는 상품이 하나도 없으면 빼지 않고 그렇다고 알린다. 상품명만 본다 (쿠팡 검색은 분류·원산지를 주지 않음).
+과일은 맞는 상품이 하나도 없으면 빼지 않고 그렇다고 알린다. 상품명만 본다 (쿠팡 검색은 분류·원산지를 주지 않음).
 """
 
 from __future__ import annotations
 
+import contextvars
 import re
 
 # ── 과일을 찾을 때 ──────────────────────────────────────────────────────────
@@ -65,40 +66,119 @@ def fresh_fruit(cards: list[dict], query: str | None, text: str | None) -> tuple
 
 
 # ── 국내산을 찾을 때 ─────────────────────────────────────────────────────────
+# 2026-12-16 저녁 사용자 결정: 고객이 말한 '국내산'은 안내가 아니라 **추천 자격**이다.
+#   국내산 표기가 있는 상품만 추천·가격 비교·비교표·최저가 배지·추가 후보에 넣고, 나머지는
+#   수입산(뺌) · 원산지 확인 필요(따로 접어 둠, 견주지 않음)로 나눈다. 채울 상품이 없다고 확인 필요 상품으로 채우지 않는다.
+#   근거는 상품명의 판매자 표기(업체 상품은 산지 칸·확인 기록)뿐이다 — 브랜드·판매자 소재지·지역 이름으로 짐작하지 않는다.
 DOMESTIC = re.compile(r"국내산|국산(?!화)")
-_NOT_ONLY = re.compile(r"(?:국내산|국산)(?:이|은|을)?\s*(?:말고|아니|아닌|빼고|이든|든)|수입|외국산|원양")
-STATED = re.compile(r"국내산|(?<![가-힣])국산(?!화)|한우|한돈|우리\s*농산물")
+_EXCEPT = re.compile(r"(?:수입산?|외국산)(?:은|는)?\s*(?:말고|빼고|빼\s*줘|제외|아닌|싫)")
+_NOT_ONLY = re.compile(
+    r"(?:국내산|국산)(?:이|은|을)?\s*(?:말고|아니|아닌|빼고|이든|든|상관)|"
+    r"수입|외국산|원양산"
+)
+RELAX = re.compile(
+    r"(?:수입산?|외국산)\s*(?:도|이어도|여도|이라도|라도)\s*(?:다\s*)?(?:괜찮|좋|돼|되|보|상관|포함|찾|추천|같이|함께)|"
+    r"원산지(?:는|가|은)?\s*(?:상관\s*없|안\s*따|무관|아무)|국내산\s*(?:아니어도|아니라도|이?\s*아니여도)"
+)
+SHOW_UNSURE = re.compile(r"(?:미확인|확인\s*(?:안\s*된|못\s*한|필요)).{0,8}(?:상품|것|거|제품)?.{0,4}(?:보|볼)")
+SHOW_CHIP, RELAX_CHIP = "원산지 미확인 상품 보기", "수입산도 보기"
+
+_STATED = re.compile(r"국내산|(?<![가-힣])국산(?!화)|한우|한돈|우리\s*농산물")
+# '국내산 천일염으로 절인 고등어' — 찾는 품목이 아니라 곁들인 재료의 산지 표기
+_SIDE = re.compile(
+    r"(?:국내산|국산)\s*(?:100\s*%\s*)?(천일염|소금|참기름|들기름|콩기름|고춧가루|양념|간장|된장|고추장|마늘|생강|밀가루|쌀가루|녹차|채소|야채)"
+)
+_MADE_HERE = re.compile(r"국내\s*(?:제조|가공|생산|손질|포장|작업|제작)")
 # 이름만으로 수입·원양임을 아는 어종 + 나라 이름. 중국·일본은 '중국집'·'일본식'이 있어 '산'까지 본다
 FOREIGN = re.compile(
     r"수입|원양산|중국산|일본산|남방\s*대구|은대구|메로(?![가-힣])|파타고니아|"
     r"노르웨이|러시아|칠레|호주(?!머니)|미국|베트남|태국|페루|캐나다|뉴질랜드|스페인|이탈리아|아르헨티나|세네갈|모리타니|"
-    r"에콰도르|알래스카|대서양|필리핀|인도네시아|말레이시아|덴마크|네덜란드|우루과이"
+    r"에콰도르|알래스카|대서양|필리핀|인도네시아|말레이시아|덴마크|네덜란드|우루과이|이스라엘|남아공|멕시코"
 )
-NOTE = "상품명에 국내산 표기가 없는 상품도 있어요 · 원산지는 판매처에서 확인해 주세요"
+# 이번 차례에 국내산만 추천해야 하나 — 대화가 정한다 (앞에서 말한 조건을 잇거나 손님이 풀었을 때). None 이면 문장으로 본다
+REQUIRED: contextvars.ContextVar = contextvars.ContextVar("origin_required", default=None)
 
 
 def wants_domestic(text: str | None) -> bool:
-    return bool(DOMESTIC.search(text or "")) and not _NOT_ONLY.search(text or "")
+    t = text or ""
+    if RELAX.search(t):
+        return False
+    if _EXCEPT.search(t):  # '수입산 말고' — 국내산을 찾는 말
+        return True
+    return bool(DOMESTIC.search(t)) and not _NOT_ONLY.search(t)
 
 
-def is_foreign(title: str | None) -> bool:
-    """상품명으로 수입산임을 알 수 있나 ('국내산'이라고 함께 적혀 있으면 판단하지 않는다)."""
-    return bool(FOREIGN.search(title or "")) and not STATED.search(title or "")
+def required(text: str | None) -> bool:
+    said = REQUIRED.get()
+    return wants_domestic(text) if said is None else said
 
 
-def origin_note(cards: list[dict]) -> str | None:
-    """국내산을 찾았는데 상품명에 그 표기가 없는 상품이 섞여 있으면 안내."""
-    return NOTE if any(not STATED.search(c.get("title") or "") for c in cards) else None
+def without_origin(text: str | None) -> str:
+    """조건을 풀고 다시 찾을 문장 — '국내산 고등어 추천해 줘' → '고등어 추천해 줘'."""
+    t = re.sub(r"(?:수입산?|외국산)(?:은|는)?\s*(?:말고|빼고|제외하고|제외|아닌)", " ", text or "")
+    return " ".join(re.sub(r"(?:국내산|국산(?!화))(?:으로만|으로|만|인)?", " ", t).split())
 
 
-def domestic(cards: list[dict], text: str | None) -> tuple[list[dict], str | None]:
-    """(수입산을 뺀 후보, 안내). 모두 수입산이면 그대로 두고 그렇다고 알린다."""
-    if not cards or not wants_domestic(text):
-        return cards, None
-    kept = [c for c in cards if not is_foreign(c.get("title"))]
-    if not kept:
-        return (
-            cards,
-            "국내산으로 볼 수 있는 상품을 찾지 못했어요 · 아래는 상품명에 수입산으로 보이는 표시가 있는 상품이에요",
-        )
-    return kept, origin_note(kept)
+def origin_of(card: dict, item: str | None = None) -> tuple[str, str]:
+    """('domestic'|'foreign'|'unknown'|'conflict', 근거 한 줄).  item: 찾는 품목 ('국내산 마늘'을 찾으면 마늘은 곁들인 재료가 아니다)."""
+    title = card.get("title") or ""
+    facts = [str(v) for k in ("trace_region", "origin_declared") if (v := card.get(k))]
+    sides = [m for m in _SIDE.finditer(title) if m.group(1) not in (item or "")]
+    body = title
+    for m in reversed(sides):
+        body = body[: m.start()] + body[m.end() :]
+    home = bool(_STATED.search(body)) or any(_home(f) for f in facts)
+    away = bool(FOREIGN.search(title)) or any(FOREIGN.search(f) or re.search(r"중국|일본", f) for f in facts)
+    if home and away:
+        return "conflict", "국내산과 수입산 표시가 함께 있어 어느 쪽인지 확인이 필요해요"
+    if home:
+        return "domestic", "상품명에 국내산 표기가 있어요 (판매자 표기)"
+    if away:
+        return "foreign", "상품명에 수입산으로 보이는 표시가 있어요"
+    if sides:
+        return "unknown", f"'국내산'이 {sides[0].group(1)}에 붙은 표기라 주재료 원산지는 알 수 없어요"
+    if _MADE_HERE.search(title):
+        return "unknown", "국내에서 만들었다는 표기만 있어요 — 원재료 원산지와는 달라요"
+    return "unknown", "상품명에 원산지 표기가 없어요"
+
+
+def _home(fact: str) -> bool:
+    return bool(re.search(r"국내|국산|한국|대한민국", fact)) or not (
+        FOREIGN.search(fact) or re.search(r"중국|일본", fact)
+    )
+
+
+def split(cards: list[dict], item: str | None = None) -> dict:
+    """{'keep': 국내산 표기, 'unsure': 확인 필요(까닭 붙임), 'foreign': 수입산}. 순서는 그대로."""
+    out: dict[str, list[dict]] = {"keep": [], "unsure": [], "foreign": []}
+    for c in cards:
+        state, why = origin_of(c, item)
+        if state == "domestic":
+            out["keep"].append(c)
+        elif state == "foreign":
+            out["foreign"].append(c)
+        else:
+            out["unsure"].append(unranked(c, why))
+    return out
+
+
+def unranked(card: dict, why: str) -> dict:
+    """견주지 않은 상품 — 다른 상품과 견준 역할·사유(최저가 배지 등)를 비우고 까닭만."""
+    return dict(card, role=None, role_label=None, reason=None, reasoning=None, why=[{"text": why, "basis": "note"}])
+
+
+def note(info: dict) -> str | None:
+    """추천 목록 앞 한 줄 — 무엇을 기준으로 골랐고 무엇을 뺐는지."""
+    if not info:
+        return None
+    bits = []
+    if n := len(info["unsure"]):
+        bits.append(f"원산지를 확인하지 못한 {n}개")
+    if n := info["foreign"]:
+        bits.append(f"수입산으로 보이는 {n}개")
+    return "상품명에 국내산 표기가 있는 상품만 골랐어요" + (f" · {'와 '.join(bits)}는 추천에서 뺐어요" if bits else "")
+
+
+def none_note(info: dict, item: str) -> str:
+    """국내산 표기 상품이 하나도 없을 때."""
+    return f"이번 검색 결과에서는 상품명으로 국내산을 확인할 수 있는 {item} 상품을 찾지 못했어요"

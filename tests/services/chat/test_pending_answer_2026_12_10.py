@@ -111,7 +111,8 @@ def test_have_summary_lists_all_said_items():
     card = D.card(ctx, mode="compact")
     # 2026-12-13 GPT 검토: 현황은 준비 판단에 쓰이게 — 양을 모르면 '양 확인'
     assert card["status"][0] == {"label": "양 확인", "items": ["쪽파", "식용유"]}
-    assert [r["name"] for r in card["rows"]] == ["오징어", "새우", "부침가루", "계란"]  # 확인할 재료만
+    # 2026-12-16: 있음만 알고 양을 모르는 재료도 확인할 재료 — 그 줄에서 [충분해요]·[양 입력]
+    assert [r["name"] for r in card["rows"]] == ["쪽파", "오징어", "새우", "부침가루", "계란", "식용유"]
     # 근거(손님이 말한 차례)가 없는 옛 기록은 '있음'으로 보이지 않는다
     old = {"dish": "해물파전", "have": ["쪽파", "식용유"], "exclude": ["새우"], "only": []}
     assert not D.card(old)["status"] and all(r["state"] == "open" for r in D.card(old)["rows"])
@@ -233,6 +234,5 @@ def test_gpt_next_test_unhave_and_reinclude(make_service, shopping):
     full = D.card(svc._load(sid)[0]["dish_ctx"])
     rows = {x["name"]: x for x in full["rows"]}
     assert full["title"] == "해물파전 준비 재료" and rows["식용유"]["label"] == "있음 · 양 미확인"
-    assert [a["label"] for a in rows["오징어"]["actions"]] == ["상품 보기", "있어요", "빼기"] and rows["오징어"][
-        "actions"
-    ][2]["more"]
+    assert [a["label"] for a in rows["오징어"]["actions"]] == ["있어요", "없어요", "상품 보기", "빼기"]
+    assert [a["label"] for a in rows["오징어"]["actions"] if not a.get("more")] == ["있어요", "없어요"]  # 2026-12-16 사용자 승인

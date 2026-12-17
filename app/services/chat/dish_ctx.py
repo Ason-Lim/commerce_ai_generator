@@ -94,7 +94,8 @@ _ASK_ACT = re.compile(r"추천\s*해|찾아\s*(?:줘|봐|줄래)|보여\s*(?:줘
 _COUNT = r"(?:한|두|세|네|반|1|2|3)\s*(?:병|봉지|봉|통|팩|개|단|마리|줌|캔|박스)|조금|좀|약간|많이|넉넉히"
 _HAVE_CNT = re.compile(
     r"^(?P<items>[가-힣A-Za-z ,·]{1,20}?)\s*(?:은|는|도)\s*(?:집에\s*)?(?P<cnt>" + _COUNT + r")\s*(?:정도\s*)?(?:있|남)")
-_ENOUGH = re.compile(r"^(?P<items>[가-힣A-Za-z ,·]{1,20}?)\s*(?:은|는|도)\s*(?:.{0,20}?)(?:충분|넉넉|모자라지\s*않|안\s*모자라)")
+# 2026-12-16: '굵은소금은 충분해'의 첫 '은'에서 끊겨 재료를 '굵'으로 읽던 것
+_ENOUGH = re.compile(r"^(?P<items>[가-힣A-Za-z ,·]{1,20}?)\s*(?<![굵묵삶볶익])(?:은|는|도)(?=\s|충분|넉넉|모자|안)\s*(?:.{0,20}?)(?:충분|넉넉|모자라지\s*않|안\s*모자라)")
 _OPT_Q = re.compile(r"선택\s*재료|안\s*넣어도|없어도\s*(?:돼|되|괜찮|만들)|빼도\s*(?:돼|되|괜찮)|꼭\s*(?:넣어야|필요)")
 _UNKNOWN_LEFT = re.compile(r"얼마나\s*남았는지|남은\s*양은?\s*(?:몰|모르)|잔량")
 
@@ -188,15 +189,57 @@ def base_from_record(record: dict | None, servings: int | None) -> dict | None:
 
 
 def need_of(ctx: dict, name: str) -> str | None:
-    """기준 배합의 이 재료 필요량 (쪽파 ↔ 실파처럼 같은 재료로 잇는다)."""
-    for k, v in ((ctx.get("base") or {}).get("need") or {}).items():
-        if same(k, name):
-            return v
+    """이 재료의 필요량 (쪽파 ↔ 실파처럼 같은 재료로 잇는다) — 열린 레시피의 지금 인분 기준 · 기준 배합 · 레시피를 열 때 적어 둔 양 순서.
+    2026-12-16: 레시피에 '무 300g'이 있는데 재료 카드에는 보이지 않아 충분한지 답할 수 없었다. 없으면 None (지어내지 않음)."""
+    for k, v in (ctx.get("_stock") or {}).items():
+        if same(k, name) and v.get("need"):
+            return v["need"]
+    for src in ((ctx.get("base") or {}).get("need") or {}, ctx.get("need") or {}):
+        for k, v in src.items():
+            if same(k, name) and v:
+                return v
+    return None
+
+
+def _mark(ctx: dict, name: str) -> list:
+    """이 재료의 지금 기록 — 어림 양을 적은 뒤 다른 말(정확한 양·충분·없음)을 했는지 알아보는 표시."""
+    rec = next((v for k, v in (ctx.get("_stock") or {}).items() if same(k, name)), {})
+    flags = [k for k in ("have", "enough", "none", "exclude") if any(same(x, name) for x in ctx.get(k) or [])]
+    amt = next((v for k, v in (ctx.get("amount") or {}).items() if same(k, name)), None)
+    return [rec.get("status"), rec.get("stock"), flags, amt]
+
+
+def approx_of(ctx: dict, name: str) -> dict | None:
+    """어림으로 말한 보유량 ('종이컵 반') — 그 뒤에 다른 기록이 생겼으면 쓰지 않는다 (나중에 한 말이 기준)."""
+    ap = next((v for k, v in (ctx.get("approx") or {}).items() if same(k, name)), None)
+    return ap if ap and ap.get("mark") == _mark(ctx, name) else None
+
+
+_HAS_END = re.compile(r"\s*(?:있|남)(?:어요|어|음|다|네요|네|습니다|았어요|았어)?\s*[.!~]*$")
+
+
+def approx_say(text: str | None, ctx: dict) -> tuple[str, dict] | None:
+    """'국간장은 종이컵 반 정도 있어' → ('국간장', 어림 양). 지금 요리의 재료이고 아는 어림 말일 때만."""
+    from app.services.recipe_chat import approx
+
+    t = " ".join((text or "").split())
+    if not _HAS_END.search(t):
+        return None
+    for p in sorted(ingredients(ctx["dish"], ctx), key=len, reverse=True):      # '다진 마늘'이 '마늘'보다 먼저
+        w = re.sub(r"\s*\(.*?\)", "", p).strip()
+        if h := re.match(rf"^{re.escape(w)}(?:은|는|이|가|도)?\s+(?:집에\s*)?", t):
+            if ap := approx.read(_HAS_END.sub("", t[h.end():]), p):
+                return p, ap
     return None
 
 
 def gap_of(ctx: dict, name: str) -> str | None:
     """'enough' · '50g'(부족량) · 'unknown'(단위가 달라 계산 못 함) · None(기준·양 모름). 같은 단위일 때만 뺀다."""
+    if ap := approx_of(ctx, name):        # 어림으로 말한 양 — 'near'(비슷함)도 있다 (2026-12-16)
+        from app.services.recipe_chat import approx
+
+        res, miss = approx.compare(ap, name, need_of(ctx, name))
+        return miss if res == "short" else res
     need, amt = need_of(ctx, name), _amount_of(ctx, name)
     if not need or not amt or not re.search(r"\d", amt):
         return None
@@ -255,7 +298,7 @@ _UNHAVE = re.compile(
     r"(?:없어|없네|없어요|없더라|다\s*떨어\S*|떨어졌\S*)\s*[.!~]*$"
 )
 _REINCLUDE = re.compile(
-    r"^(?P<items>[가-힣A-Za-z ,·]{0,20}?)\s*(?:은|는|도)?\s*다시\s*(?:넣을\S*|넣어\S*|포함\S*|쓸\S*|넣고\s*싶\S*)"
+    r"^(?P<items>[가-힣A-Za-z ,·]{0,20}?)\s*(?:은|는|도)?\s*다시\s*(?:넣을\S*|넣어\S*|넣기|추가\S*|포함\S*|쓸\S*|넣고\s*싶\S*)"
     r"\s*(?:줘|주세요|줄래|줄래요)?\s*[.!~]*$"
 )
 
@@ -263,6 +306,19 @@ _REINCLUDE = re.compile(
 def unhave_items(text: str | None) -> list[str] | None:
     m = _UNHAVE.search((text or "").strip())
     return (_names(m["items"]) or None) if m else None
+
+
+# '문어 추가해 줘'·'문어 넣을래' — '다시'가 없어도 **뺀 재료일 때만** 되돌리기로 읽는다 (2026-12-16)
+_PUT_IN = re.compile(
+    r"^(?P<items>[가-힣A-Za-z ,·]{1,20}?)\s*(?:은|는|도|을|를)?\s*(?:추가\S*|넣을\S*|넣어\S*|넣자)\s*(?:줘|주세요|줄래|줄래요)?\s*[.!~]*$"
+)
+
+
+def put_back_items(text: str | None, ctx: dict) -> list[str] | None:
+    m = _PUT_IN.search((text or "").strip())
+    names = known_names(ctx, _names(m["items"])) if m else []
+    gone = said(ctx, "exclude")
+    return names if names and all(any(same(n, x) for x in gone) for n in names) else None
 
 
 def reinclude_items(text: str | None) -> list[str] | None:
@@ -307,6 +363,8 @@ def same(a: str, b: str) -> bool:
 
 def _amount_of(ctx: dict, name: str) -> str | None:
     """손님이 말한 양('오징어 200g') — 레시피 이름(오징어(손질 후))과도 잇는다. 레시피 기록(_stock)이 먼저."""
+    if ap := approx_of(ctx, name):
+        return ap["text"] if ap["key"].startswith("수:") and float(ap["n"]).is_integer() else f"{ap['text']}쯤"
     for k, v in (ctx.get("_stock") or {}).items():
         if same(k, name) and v.get("stock"):
             return v["stock"]
@@ -364,6 +422,10 @@ def _has_no_batchim(w: str) -> bool:
     return not ("가" <= c <= "힣") or (ord(c) - 0xAC00) % 28 == 0
 
 
+# '삶은 문어'의 '삶은' — 재료가 아니라 손질·보관 상태 (2026-12-16 사용자 화면: 재료 이름이 '문어'인 레시피에서 2개를 뺀 것으로 적었다)
+_STATE_WORD = re.compile(r"(?:삶은|데친|볶은|구운|튀긴|찐|익힌|말린|다진|썬|깐|으깬|손질한|손질된|씻은|불린|절인|얼린|냉동|냉장|생|신선한|남은)")
+
+
 def known_names(ctx: dict, names: list[str]) -> list[str]:
     """손님이 말한 이름을 지금 요리의 재료 이름으로 맞춘다(쪽파 → 레시피의 실파).
     하나도 재료 목록에 없으면 [] — 이 요리 이야기가 아니다. 목록에 없는 나머지(식용유 등)는 말한 그대로 둔다."""
@@ -384,7 +446,8 @@ def known_names(ctx: dict, names: list[str]) -> list[str]:
         else:
             joined.append(names[i])
             i += 1
-    names = joined
+    # 남은 상태 말('삶은')은 뒤 재료에 붙은 꾸밈말이다 — 재료로 적지 않는다
+    names = [n for n in joined if not _STATE_WORD.fullmatch(n)]
     hits = [hit(n) for n in names]
     if not any(hits):
         return []
@@ -476,7 +539,7 @@ def remove(ctx: dict, key: str, names: list[str], turn: int | None = None) -> di
 def said(ctx: dict, key: str) -> list[str]:
     """근거(손님이 말한 차례)가 기록된 것만 — 근거 없는 옛 기록은 '확인 전'으로 돌린다."""
     src = ctx.get("src") or {}
-    return [n for n in ctx.get(key) or [] if src.get(f"{key}:{n}") is not None]
+    return [n for n in ctx.get(key) or [] if src.get(f"{key}:{n}") is not None and not _STATE_WORD.fullmatch(n)]
 
 
 def plan_view(ctx: dict) -> dict:
@@ -591,13 +654,23 @@ def find(text: str | None) -> str | None:
 ROLE_OPTIONAL = {"계란", "달걀"}
 
 
+def _unit(need: str | None) -> str | None:
+    """필요량의 단위 — '300g' → 'g' (양 칸에 숫자만 적으면 이 단위로 읽는다)."""
+    m = re.match(r"^\s*\d+(?:\.\d+)?\s*(kg|g|mL|ml|L|개|마리|봉|팩|큰술|컵)\s*$", need or "")
+    return m.group(1) if m else None
+
+
 def _have_label(ctx: dict, name: str) -> str:
     amt = _amount_of(ctx, name)
     g = gap_of(ctx, name)
     if g == "enough":
         return f"충분 · {amt} 있음"
+    if g == "near":
+        return f"필요량과 비슷 · {amt} 있음"
     if g and g != "unknown":
         return f"{g} 부족 · {amt} 있음"
+    if g == "unknown" and approx_of(ctx, name):
+        return f"있음 · {amt}"
     if g == "unknown":
         return f"있음 · {amt} (단위 달라 계산 못 함)"
     return f"있음 · {amt}"
@@ -607,37 +680,57 @@ def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: s
          focus: list[str] | None = None) -> dict:
     """화면 블록(ingredient_actions) — 짧은 제목·재료별 행동·접힌 현황 (2026-12-10 사용자 '가독성이 낮아요' · GPT 검토).
     mode=full: 재료 전체 · mode=compact: 있음·뺌을 말한 뒤 — 확인할 재료만 행동, 현황은 접어서."""
+    from app.services.recipe_chat import approx
+
     dish = ctx["dish"]
     rows = plan_view(ctx)["rows"]
     out_rows = []
     for name, st in rows:
-        if mode == "compact" and st not in ("open", "none", "short") and not any(same(name, f) for f in focus or []):
+        unsure = st == "have" and not gap_of(ctx, name) == "enough"      # 있음만 알고 충분한지는 모르는 재료 — 아직 확인할 것
+        if mode == "compact" and st not in ("open", "none", "short") and not unsure and not any(same(name, f) for f in focus or []):
             continue  # 2026-12-13 GPT 검토: 방금 바꾼 재료는 접지 않고 보여 준다 (focus)
         word = re.sub(r"\s*\(.*?\)", "", name).strip() or name   # 버튼 말에는 괄호 설명을 넣지 않는다(오징어(손질 후) → 오징어)
         pt = "은" if "가" <= word[-1] <= "힣" and (ord(word[-1]) - 0xAC00) % 28 else "는"
+        need = need_of(ctx, name)
+        gap = gap_of(ctx, name) if st == "have" else None
+        # 2026-12-16 사용자 승인: 있어요/없어요를 먼저 묻고, 있으면 충분한지·양을, 부족하거나 없으면 상품을 — 한 줄에 기본 버튼 2개까지.
+        #   record: 말풍선 없이 기록만 하고 그 줄을 바로 고친다 (상품 검색 없음 — 상품은 [상품 보기]를 누를 때만)
+        have = {"label": "있어요", "send": f"{word}{pt} 집에 있어", "record": True}
+        none_ = {"label": "없어요", "send": f"{word}{pt} 없어요", "record": True}
+        drop = {"label": "빼기", "send": f"{word}{pt} 빼 줘", "record": True, "more": True}
+        enough = {"label": "충분해요", "send": f"{word}{pt} 충분해", "record": True}
+        shop = {"label": "상품 보기", "send": f"{word} 추천해 줘"}
+        qty = {
+            "label": "양 입력", "record": True, "send": f"{word}{pt} {{양}} 있어",
+            "input": {"example": need if need and re.match(r"^\s*\d", need) else "200g", "unit": _unit(need),
+                      "options": approx.options(name, need)},       # 정확히 재지 않아도 되게 — 어림 말을 먼저
+            # 앞서 '충분'이라고 했으면 그 판단을 거두고 적은 양으로 다시 본다
+            "before": have["send"] if st == "enough" else None,
+        }
+        more = lambda a: dict(a, more=True)  # noqa: E731
         if st == "open":
-            # 2026-12-10 GPT 검토: 버튼이 많다 — 기본은 [상품 보기]·[있어요], [빼기]는 더보기 안에
-            acts = [
-                {"label": "상품 보기", "send": f"{word} 추천해 줘", "primary": True},
-                {"label": "있어요", "send": f"{word}{pt} 집에 있어"},
-                {"label": "빼기", "send": f"{word}{pt} 빼 줘", "more": True},
-            ]
-        elif st in ("have", "enough"):
-            acts = [{"label": "수정", "send": f"{word}{pt} 사실 없어"}]
-        elif st in ("none", "short"):
-            # 2026-12-13 GPT 검토: 없음에도 고치기 — '없음'이 곧 '살 재료'는 아니다 (빼거나 대체할 수도)
-            acts = [{"label": "상품 보기", "send": f"{word} 추천해 줘", "primary": True},
-                    {"label": "있어요", "send": f"{word}{pt} 집에 있어", "more": True},
-                    {"label": "빼기", "send": f"{word}{pt} 빼 줘", "more": True}]
+            acts = [have, none_, more(shop), drop]
+        elif st == "enough" or gap == "enough":
+            acts = [more(qty), drop]
+        elif gap == "near":                       # 어림으로는 비슷 — 충분한지 손님이 정한다
+            acts = [enough, shop, more(qty), drop]
+        elif st == "short" or (gap and gap != "unknown"):
+            acts = [dict(shop, primary=True), more(enough), more(qty), drop]
+        elif st == "have":
+            # '약간'처럼 숫자가 없는 필요량은 양을 물어도 견줄 수 없다
+            ask_qty = not need or re.search(r"\d", need)
+            acts = [enough, qty if ask_qty else more(qty), *([] if _amount_of(ctx, name) else [more(none_)]), more(shop), drop]
+        elif st == "none":
+            acts = [dict(shop, primary=True), more(have), drop]
         else:
-            acts = [{"label": "다시 포함", "send": f"{word}도 다시 넣을래"}]
+            acts = [{"label": "다시 넣기", "send": f"{word}도 다시 넣을래", "record": True}]
         out_rows.append(
             {
                 "name": name,
                 "state": st,
                 # 레시피를 열었으면 레시피 표기('(선택)')가 기준 — 레시피가 달걀 1개를 넣으면 필수 (2026-12-11 GPT 검토)
                 "optional": ("선택" in name) if ctx.get("recipe_items") else name in ROLE_OPTIONAL,
-                "need": need_of(ctx, name),
+                "need": need,
                 "label": (_have_label(ctx, name) if st == "have" and _amount_of(ctx, name) else
                           {"open": "확인 전", "have": "있음 · 양 미확인", "exclude": "뺌", "none": "없음 · 구매 미정",
                            "short": "부족", "enough": ("충분 · 고객 확인" if any(same(name, x) for x in said(ctx, "enough"))
@@ -648,8 +741,11 @@ def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: s
     # 2026-12-13 GPT 검토: '있음 2' 대신 준비 판단에 쓰이게 — 충분 · 있음(양 기록) · 양 확인
     enough_ = [n for n, s_ in rows if s_ == "enough"]
     # 2026-12-15 GPT 검토: '한 병'·'조금'처럼 숫자 양이 아니면 남은 양은 모른다 — '있음'으로 세면 확인이 끝난 듯 보인다
-    have_amt = [n for n, s_ in rows if s_ == "have" and _measured(_amount_of(ctx, n))]
-    have_q = [n for n, s_ in rows if s_ == "have" and not _measured(_amount_of(ctx, n))]
+    def _known(n):      # 어림 양은 필요량과 견줄 수 있었을 때만 '있음'으로 센다
+        return gap_of(ctx, n) not in ("unknown", "near") if approx_of(ctx, n) else _measured(_amount_of(ctx, n))
+
+    have_amt = [n for n, s_ in rows if s_ == "have" and _known(n)]
+    have_q = [n for n, s_ in rows if s_ == "have" and not _known(n)]
     ex = [n for n, s_ in rows if s_ == "exclude"]
     nn = [n for n, s_ in rows if s_ in ("none", "short")]
     status = []
@@ -669,15 +765,19 @@ def card(ctx: dict, *, mode: str = "full", changed: str | None = None, parked: s
     alts = alt_dishes(dish)
     return {
         "dish": dish,
+        "mode": mode,
         "title": f"{dish} 준비 재료" if mode == "full" else "확인할 재료",
         "lead": (
-            "필요한 재료를 골라 보세요. 집에 있는 재료는 [있어요]로 알려 주시면 돼요." if mode == "full" else None
+            "필요한 재료를 골라 보세요. 집에 있는지 [있어요]·[없어요]로 알려 주세요." if mode == "full" else None
         ),
         # 2026-12-13 GPT 검토: 필요량의 근거 — 기준 배합이 있을 때만 '기본 배합 기준 · 2인분'
         "basis": (f"필요량: {ctx['base']['source']} 기준 · {ctx['base']['servings']}인분 (일반 정보 · 원문 아님)"
                   if ctx.get("base") else None),
         "changed": changed,
         "rows": out_rows,
+        # 2026-12-16 사용자: 뺀 재료를 다시 넣을 길이 없었다 — 확인할 재료만 보이는 카드에서도 [다시 넣기]는 펼쳐 둔다
+        "excluded": [{"name": n, "send": f"{re.sub(r'\s*\(.*?\)', '', n).strip() or n}도 다시 넣을래"} for n in ex
+                     if not any(r["name"] == n for r in out_rows)],
         "summary": " · ".join(f"{g['label']} {len(g['items'])}" for g in status if g["label"] != "해물은") or None,
         "status": status,
         "alts": (

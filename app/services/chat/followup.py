@@ -61,7 +61,7 @@ _MORE = re.compile(r"^(?:더\s*찾아\s*(?:보기|봐(?:요|줘)?|줘|주세요)
 # 2026-12-04: 상품 목록 아래 '[귤 상품 더 보기]' 버튼 — 품목을 함께 받아, 지금 목록과 다른 품목이면 그 품목을 새로 찾는다
 _MORE_ITEM = re.compile(r"^(?:(?P<item>\S(?:.{0,18}?\S)?)\s+)?상품\s*더\s*보기\s*[?.!~]*$")
 # 2026-12-08 예시 점검: '국산으로만.' — 상품명에 국산·국내산 표기가 있는 후보만 (원산지 확인은 아님)
-_ORIGIN = re.compile(r"^(?:국산|국내산)\s*(?:으로만|만|제품만|상품만|으로)" + _END)
+_ORIGIN = re.compile(r"^(?:국산|국내산)\s*(?:인\s*)?(?:(?:거|것|걸로)\s*만|으로만|만|제품만|상품만|으로)" + _END)
 _RESET = re.compile(r"^(?:처음\s*(?:조건|추천|순서)?\s*(?:으로|대로)?|원래\s*(?:대로|조건으로|순서로)|추천\s*순\s*(?:으로|서로)?)" + _END)
 
 _UNIT = {"킬로": "kg", "킬로그램": "kg", "그램": "g", "리터": "L", "l": "L", "미리": "ml", "미리리터": "ml"}
@@ -103,11 +103,36 @@ def base_set(state: dict) -> dict | None:
 _DIRECT = re.compile(r"^(?:해외\s*)?직구(?:\s*(?:상품|제품|만|도|로|으로))?" + _END)
 
 
+# 2026-12-17 사용자 PDF: '그중에서 가격 낮은 순으로 다시 정렬해 줘' 가 '가격' 검색으로 갔다 — 앞말은 떼고 조건만 읽는다
+_LEAD = re.compile(r"^(?:(?:그|이|여기|위)\s*중(?:에서?|엔)?|(?:위에?\s*)?(?:추천\s*(?:한|해\s*준|해\s*주신|된)|보여\s*(?:준|주신)|위의?|앞의?)\s*"
+                   r"(?:거|것|상품|제품)(?:들)?\s*(?:중(?:에서?)?|가운데서?|에서|을|를)?)\s+")
+
+
+def strip_lead(text: str) -> str:
+    return _LEAD.sub("", " ".join((text or "").split()))
+
+
 def parse(text: str) -> dict | None:
     """짧은 조건 말 → {'kind': …, …} 또는 None."""
     t = " ".join((text or "").split())
     if not t or len(t) > 30:
         return None
+    if (got := _parse(t)) is not None:
+        return got
+    # 보여 준 후보를 가리키거나 '정렬'이라고 한 말 — 보기 바꾸기만 받는다 (새로 찾는 조건은 아님)
+    body = strip_lead(t)
+    plain = re.sub(r"\s*(?:다시\s*)?(?:정렬|나열)\s*(?:해\s*)?(?=줘|주세요|줄래|봐|$)", " 보여 ", body)
+    if plain == t:
+        return None
+    if body != t:
+        plain = re.sub(r"^(?:가장|제일)\s*(?=싼|저렴한)", "더 ", plain)
+    plain = re.sub(r"\s*(?:다시|좀)\s+(?=보여)|\s*알려\s*(?=줘|주)", " 보여 ", plain)
+    plain = " ".join(re.sub(r"(?:보여\s*)+", "보여 ", plain).split())
+    got = _parse(plain) or _parse(re.sub(r"\s*보여$", "", plain))
+    return got if got and got["kind"] in VIEW_KINDS else None
+
+
+def _parse(t: str) -> dict | None:
     if _DIRECT.match(t):
         return {"kind": "direct"}
     if _SORT_PER100G.match(t):
@@ -182,8 +207,13 @@ def filter_view(cards: list[dict], field: str) -> list[dict]:
     return [c for c in cards if c.get(field)]
 
 
-def include_view(cards: list[dict], words: list[str]) -> list[dict]:
-    """상품명에 그 표기가 있는 것만 (2026-12-08 '국산으로만' — 원산지 확인이 아니라 상품명 표기)."""
+def include_view(cards: list[dict], words: list[str], trait: str | None = None) -> list[dict]:
+    """상품명에 그 표기가 있는 것만 (2026-12-08 '국산으로만' — 원산지 확인이 아니라 상품명 표기).
+    trait: 2026-12-17 '매운 것만'·'양념이 포함된 것만' — 낱말이 아니라 표기 뜻으로 ('안매운'은 매운맛이 아님)."""
+    if trait:
+        from app.services.chat import shown_ask
+
+        return [c for c in cards if shown_ask.side(trait, c.get("title") or "") in words]
     return [c for c in cards if any(w in re.sub(r"\s+", "", c.get("title") or "") for w in words)]
 
 
@@ -239,7 +269,8 @@ def merge_cond(conds: list[dict], intent: dict) -> list[dict]:
         (intent["kind"] == "sort" and c["kind"] == "sort")
         or (intent["kind"] == "filter" and c["kind"] == "filter" and c["field"] == intent["field"])
         or (intent["kind"] == "exclude" and c["kind"] == "exclude" and c["word"] == intent["word"])
-        or (intent["kind"] == "include" and c["kind"] == "include"))]
+        or (intent["kind"] == "include" and c["kind"] == "include" and c["words"] == intent["words"])
+        or (intent.get("trait") and c.get("trait") == intent.get("trait")))]
     return out + [intent]
 
 
@@ -253,7 +284,7 @@ def apply_conds(cards: list[dict], conds: list[dict]) -> tuple[list[dict], int, 
         elif c["kind"] == "exclude":
             view = exclude_view(view, c["word"])
         elif c["kind"] == "include":
-            view = include_view(view, c["words"])
+            view = include_view(view, c["words"], c.get("trait"))
         elif c["kind"] == "sort":
             sort = c
     unknown = 0

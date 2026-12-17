@@ -18,12 +18,15 @@ const DISH_SHOP_RE = /(?:하|만들|끓이|담그|볶|굽|부치|무치|쑤|삶|
 // 30초(쇼핑)를 넘겨 '응답 시간이 초과됐어요'가 나왔다 → 따로 기다리고, 무엇을 하는지 단계로 보인다.
 const RESEARCH_RE = /(?:전라|전남|전북|남도|호남|경상|경남|경북|영남|충청|충남|충북|강원|제주|서울|경기|이북|평안|함경|황해)\S*\s*\S*(?:김치|김장)/;
 
+// 2026-12-16 사용자 화면: '삶은 문어 무국' — 요리 이름만 말해도 서버는 레시피를 새로 만든다(52초). 쇼핑(30초)으로 보고 먼저 멈췄다.
+const DISH_NAME_RE = /^(?!.*(?:추천|가격|최저가|시세|비교|주문|구매|사고|밀키트|간편식|상품|제품|세트|[0-9]\s*원))(?!.*(?:한국|중국|미국|영국|태국|외국|천국)$).{1,18}(?:국|탕|찌개|전골|조림|볶음|무침|찜|덮밥|비빔밥|볶음밥|국밥|죽|수제비|칼국수|잡채|겉절이|장아찌|파스타|리조또)$/;
+
 export function busyKind(text: string | undefined | null): BusyKind {
-  const t = text ?? "";
+  const t = (text ?? "").trim();
   if (RESEARCH_RE.test(t)) return "research";
   if (MENU_RE.test(t)) return "menu";
   if (RECIPE_RE.test(t) && !QUICK_RECIPE_RE.test(t)) return "recipe";
-  if (DISH_SHOP_RE.test(t)) return "recipe";
+  if (DISH_SHOP_RE.test(t) || DISH_NAME_RE.test(t)) return "recipe";
   return "shopping";
 }
 
@@ -49,11 +52,13 @@ export const BUSY_STAGES: Record<BusyKind, BusyStage[]> = {
     { after: 0, text: "조건을 살펴보고 있어요" },
     { after: 4, text: "상품을 찾고 있어요" },
     { after: 10, text: "가격과 용량을 견주고 있어요" },
+    { after: 20, text: "평소보다 오래 걸리고 있어요 — 처음 찾는 요리라면 1분쯤 걸릴 수 있어요" },
   ],
 };
 
-/** 이 시간이 지나면 기다리기를 멈춘다 (레시피는 작성 + 다른 AI 검토 + 한 번 고쳐 쓰기까지) */
-export const BUSY_TIMEOUT_MS: Record<BusyKind, number> = { recipe: 120_000, menu: 90_000, shopping: 30_000, research: 120_000 };
+/** 이 시간이 지나면 기다리기를 멈춘다 (레시피는 작성 + 다른 AI 검토 + 한 번 고쳐 쓰기까지).
+ *  쇼핑도 90초: 레시피로 갈지는 서버가 정하므로 화면이 잘못 짐작해도 답이 오기 전에 멈추지 않게 (2026-12-16, 전 30초) */
+export const BUSY_TIMEOUT_MS: Record<BusyKind, number> = { recipe: 120_000, menu: 90_000, shopping: 90_000, research: 120_000 };
 
 export const TIMEOUT_MESSAGE: Record<BusyKind, string> = {
   recipe: "레시피를 만드는 데 시간이 오래 걸리고 있어요. 잠시 뒤 같은 질문을 다시 보내 주세요 — 다 만들어진 레시피는 저장돼 바로 보여 드려요.",

@@ -60,20 +60,9 @@ def test_asked_product_is_left_alone(q):
 
 
 def test_domestic():
-    cards = _c(
-        "곰곰 노르웨이 간고등어살",
-        "바다나라씨푸드 국내산 손질 고등어",
-        "제주 손질 고등어",
-        "다미원 남방대구 스테이크용",
-    )
-    got, note = af.domestic(cards, "국내산 고등어 추천해 줘")
-    assert _t(got) == ["바다나라씨푸드 국내산 손질 고등어", "제주 손질 고등어"] and note == af.NOTE
-    got, note = af.domestic(cards[1:2], "국내산 고등어")
-    assert len(got) == 1 and note is None
-    got, note = af.domestic(cards[:1], "국내산 고등어")
-    assert len(got) == 1 and "찾지 못했어요" in note
-    for q in ("고등어 추천", "국내산 말고 고등어", "국내산이랑 수입산 고등어 비교"):
-        assert af.domestic(cards, q) == (cards, None)
+    """12-16 저녁 결정: 국내산 표기가 있는 것만 — 자세한 것은 tests/services/chat/test_domestic_only_2026_12_16.py"""
+    got = af.split(_c("곰곰 노르웨이 간고등어살", "국내산 손질 고등어", "제주 손질 고등어"), "고등어")
+    assert [_t(got[k]) for k in ("keep", "unsure", "foreign")] == [["국내산 손질 고등어"], ["제주 손질 고등어"], ["곰곰 노르웨이 간고등어살"]]
 
 
 def test_ranking_baseline_candidates_are_untouched():
@@ -112,4 +101,4 @@ def test_collect_applies_both():
     got, _ = run("선키스트 오렌지 추천", "썬키스트 오렌지 소다", "썬키스트 오렌지 3kg", "고당도 호주산 오렌지 5kg")
     assert sorted(got) == ["고당도 호주산 오렌지 5kg", "썬키스트 오렌지 3kg"]
     got, note = run("국내산 고등어 추천해 줘", "곰곰 노르웨이 간고등어살", "국내산 손질 고등어", "제주 손질 고등어")
-    assert sorted(got) == ["국내산 손질 고등어", "제주 손질 고등어"] and "원산지는 판매처에서 확인" in note
+    assert got == ["국내산 손질 고등어"] and "원산지를 확인하지 못한 1개" in note

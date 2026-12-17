@@ -110,6 +110,13 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     cacao_cond = cacao.parse_condition(search_text)
     if cacao_cond:
         search_text = cacao.strip_condition(search_text, cacao_cond)
+    from app.services.commerce import asked_for
+
+    only_home = asked_for.required(text)
+    if only_home:                               # 원산지는 검색어가 아니라 자격 — '국내산'만 검색어로 남던 것도 막는다
+        search_text = asked_for.without_origin(search_text) or search_text
+        # '고등어 최저가' — 값 순서를 부탁한 말이 검색어에 남아 국내산 표기 상품이 0개로 나왔다 (12-16 실제 서버)
+        search_text = re.sub(r"\s*(?:최저가|가성비)(?:로|인|순)?", " ", search_text).strip() or search_text
     query, terms = shopping_terms(search_text, keyword_extractor)
     # 2026-12-09 사용자('퓨도토 올리브유'): 문장이 길면 검색어가 품목 이름('올리브유')만 남아 브랜드가 빠졌다 — 표에 있는 브랜드는 붙인다
     from app.services.commerce import brands as brands_mod
@@ -246,6 +253,14 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 turn_metrics.flag("bread_spaced_found", bool(more))
             except Exception:  # noqa: BLE001 — 더 찾기 실패는 처음 결과 그대로
                 log.exception("bread spaced refetch failed")
+    if only_home and error is None and not asked_for.DOMESTIC.search(query or "") \
+            and sum(asked_for.origin_of(c, query)[0] == "domestic" for c in cards) < HOME_MIN:
+        # 2026-12-16: 검색어에서 '국내산'이 빠져 표기 상품이 적으면 붙여서 한 번 더 찾는다 (쿠팡 호출 최대 1번 더)
+        try:
+            have = {c["key"] for c in cards} | {_title_key(c["title"]) for c in cards}
+            cards += [c for c in fetch(f"국내산 {query}") if c["key"] not in have and _title_key(c["title"]) not in have]
+        except Exception:  # noqa: BLE001 — 더 찾기 실패는 처음 결과 그대로
+            log.exception("domestic refetch failed")
     exact_keys = {c["key"] for c in cards if title_ask and explain.title_match(text, c["title"])}
     received = len(cards)                       # 2026-11-22: 걸러지기 전 받은 수 ('쿠팡 빈칸' filtered 판정)
     if terms:
@@ -282,10 +297,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     cards = processed_seafood_filter(query, cards)
     cards = finished_vs_mix(query, text, cards)
     # 2026-12-16 사용자: '오렌지'에 오렌지 소다가, '국내산'에 노르웨이 고등어·남방대구가 추천됐다 (asked_for.py)
-    from app.services.commerce import asked_for
-
     cards, fruit_note = asked_for.fresh_fruit(cards, query, text)
-    cards, origin_note = asked_for.domestic(cards, text)
     cards, grade_info = grade_filter(query, cards)
     grade_unknown = list((grade_info or {}).get("unknown_cards") or [])
     # 2026-11-21: 쿠팡 분류가 분명히 식품 밖(신발·가전·문구…)이면 뺀다 — '엑스트라 버전'에 신발·커팅기가 추천됐다
@@ -299,6 +311,13 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         cards, cacao_info = cacao.filter_cards(cards, cacao_cond)
     if received and not cards and error is None and not gap_logged:
         coupang_gaps.record(query, "filtered")     # 2026-11-22: 받았지만 관련성·비식품·등급으로 모두 빠짐
+    origin = None
+    if only_home:
+        # 2026-12-16 사용자 결정: 국내산은 추천 자격 — 냉동 칸·추가 후보·가격 비교로 나누기 **전에** 가른다
+        got_o = asked_for.split(cards, query)
+        got_g = asked_for.split(grade_unknown, query)
+        cards, grade_unknown = got_o["keep"], got_g["keep"]
+        origin = {"unsure": got_o["unsure"] + got_g["unsure"], "foreign": len(got_o["foreign"]) + len(got_g["foreign"])}
     fresh_miss = bool(fresh_item and cards and not any(_says_fresh(c["title"], fresh_item) for c in cards))
     # 2026-11-11: 냉동 상품은 고객이 냉동을 찾지 않았으면 따로 보기로 나눈다 (생과와 같은 기준으로 견주지 않음).
     # 냉동이 아닌 후보가 하나도 없으면 나누지 않는다.
@@ -368,14 +387,23 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     if more_list:                                # 추가 후보에도 같은 기준 (맞는 것이 없으면 칸을 비운다)
         kept_more, miss = asked_for.fresh_fruit(more_list, query, text)
         more_list = [] if miss and cards else kept_more
-        if cards and asked_for.wants_domestic(text):
-            more_list = [c for c in more_list if not asked_for.is_foreign(c.get("title"))]
+        if origin is not None:                   # 더 찾은 상품도 국내산 표기가 있는 것만 — 나머지는 '확인 필요'로
+            got_m = asked_for.split(more_list, query)
+            seen_o = {c["key"] for c in origin["unsure"]}
+            more_list = got_m["keep"]
+            origin["unsure"] += [c for c in got_m["unsure"] if c["key"] not in seen_o]
+            origin["foreign"] += len(got_m["foreign"])
     partner_terms = terms or _content_tokens(label)
     partner_cards = [ChatService._partner_card(it, query) for it in
                      (partner_feed.offers(lambda t: partner_match(t, partner_terms), preview=allow_preview)
                       if partner_terms else [])]
     if brand:                                   # 업체 제공 상품도 손님이 말한 브랜드만
         partner_cards = [c for c in partner_cards if brands_mod.in_title(brand, c["title"])]
+    if origin is not None:                       # 업체 상품은 산지 칸까지 보고 같은 기준으로
+        got_p = asked_for.split(partner_cards, query)
+        partner_cards = got_p["keep"]
+        origin["unsure"] += got_p["unsure"]
+        origin["foreign"] += len(got_p["foreign"])
     cards = cards + [c for c in partner_cards if c["partner_mode"] == "compare"]
     partner_list = [c for c in partner_cards if c["partner_mode"] == "list"]
     preview = any(c.get("partner_preview") for c in partner_cards)
@@ -383,6 +411,8 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     connect_terms = terms or _content_tokens(label)
     connect = (connect_links(connect_terms)
                if connect_terms and not policies.is_alcohol_request(text) else [])
+    if origin is not None:
+        connect = asked_for.split(connect, query)["keep"]
 
     found = len(cards)                          # 견준 후보 수 (화면 머리말 '후보 n개를 같은 기준으로…')
     picked = None
@@ -441,9 +471,9 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 fresh_miss=fresh_note(fresh_item) if fresh_miss else None,
                 search_note=_join_notes(search_note(query, searched_as, grade_info) if (picked or grade_unknown) else None,
                                         cacao.note(cacao_info) if cacao_info else None, grade_mix,
-                                        *((fruit_note, origin_note) if picked else ()),
+                                        *((fruit_note, asked_for.note(origin)) if picked else ()),
                                         sauce_mod.note(sauce_rule[0], len(cards), *sauce_counts) if sauce_rule else None),
-                searched_as=searched_as, cacao=cacao_info, brand_miss=brand_miss)
+                searched_as=searched_as, cacao=cacao_info, brand_miss=brand_miss, origin=origin)
 
 
 def _join_notes(*notes: str | None) -> str | None:
@@ -452,6 +482,7 @@ def _join_notes(*notes: str | None) -> str | None:
 
 # ── 2026-11-22 후보가 적을 때 더 보여 주기 ─────────────────
 CHECK_AT_MALL = "평점·후기·도착일은 판매처 페이지에서 확인해 주세요."
+HOME_MIN = 3         # 국내산을 찾을 때 표기 상품이 이보다 적으면 '국내산'을 붙여 한 번 더 찾는다 (2026-12-16)
 FEW_RESULTS = 5      # 견줄 후보(서로 다른 상품)가 6개 미만이면 다른 검색어로 더 찾는다 (2026-11-22 사용자 결정, 전 4)
 MORE_CALLS = 2       # 더 찾기 쿠팡 호출 상한
 MORE_MAX = 6         # 더 찾은 상품 칸 상한
@@ -1094,6 +1125,7 @@ def search_products(req: SearchRequest, *, shopping: Callable, keyword_extractor
     items += [to_item(c, "grade_unknown") for c in got.get("grade_unknown") or []]
     warnings = [CHECK_AT_MALL]
     from app.services.chat.explain import amount_miss_note
+    from app.services.commerce import asked_for
 
     if got.get("fresh_miss"):                                               # 2026-11-21: '생 올리브'
         warnings.append(got["fresh_miss"] + ".")
@@ -1132,7 +1164,8 @@ def search_products(req: SearchRequest, *, shopping: Callable, keyword_extractor
     programs = [i.offer.affiliate_program for i in items if i.offer.link_type == "affiliate"]
     return CommerceResult(
         request_id=request_id or str(uuid.uuid4()), status=status, items=items, followup=followup,
-        warnings=warnings if items else ([f"{got['brand_miss']['brand']} 상품은 쿠팡 검색에서 찾지 못했어요. "
+        warnings=warnings if items else ([asked_for.none_note(got["origin"], got["query"]) + "."] if got.get("origin") else
+                                         [f"{got['brand_miss']['brand']} 상품은 쿠팡 검색에서 찾지 못했어요. "
                                           "다른 브랜드 상품으로 바꿔 보여 드리지 않았어요."] if got.get("brand_miss") else []),
         disclosure=policies.disclosure_for(programs),
         provenance=Provenance(sources=sorted({i.offer.platform for i in items if i.offer.platform}), engine=ENGINE,

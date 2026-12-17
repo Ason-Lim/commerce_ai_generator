@@ -184,7 +184,11 @@ def test_no_pesticide_snack_never_recommends_plain(sqlite_db):
     )
     res = s.handle(None, message="아이 간식으로 좋은 국내산 무농약 겨울 간식 골라줘")
     assert res["stage"] == "shop_broad" and shop.calls == ["무농약 감귤", "무농약 딸기", "무농약 고구마"]
+    # 12-16 저녁 결정: '제주'만으로 국내산이라고 보지 않는다 — 추천이 아니라 원산지 확인 필요
+    assert titles(res) == [] and "원산지 미확인 상품 보기" in chips(res)
+    res = s.handle(res["session_id"], message="원산지 미확인 상품 보기")
     assert titles(res) == ["무농약 제주 감귤 3kg"]
+    res = s.handle(None, message="아이 간식으로 좋은 국내산 무농약 겨울 간식 골라줘")
     assert "'무농약' 표기가 있는 상품을 찾지 못했어요" in md(res)
 
 
@@ -378,7 +382,7 @@ def test_conditions_stack(sqlite_db):
 def test_family_side_dish_skips_baby_food(sqlite_db):
     """실제 서버(12-16): '가족 반찬' 대구에 이유식용 다진 대구가 먼저 나왔다."""
     cod = [_cp("베베프레시 다짐 대구살 4개입 (냉동)", 10800, 1), _cp("국내산 순살 대구살 500g", 12000, 2)]
-    s, _ = svc(sqlite_db, {"시금치": [], "대구살": cod, "브로콜리": []})
+    s, _ = svc(sqlite_db, {"국내산 시금치": [], "국내산 대구살": cod, "국내산 브로콜리": []})
     assert titles(s.handle(None, message="오늘 저녁 가족 반찬, 제철 국내산 식재료로 추천해 줘")) == ["국내산 순살 대구살 500g"]
 
 
@@ -388,10 +392,10 @@ def test_air_fryer_potato_is_frozen_fries(sqlite_db):
     assert titles(s.handle(None, message="에어프라이어 10분 컷! 요즘 핫한 지역 별미 간식 뭐야?")) == ["곰곰 스트레이트컷 감자튀김(냉동)"]
 
 
-def test_domestic_side_dish_skips_imported_fish_and_says_origin(sqlite_db):
-    """실제 서버(12-16 17:33): '제철 국내산 가족 반찬'에 남방대구가 맨 앞에 나왔다."""
-    cod = [_cp("다미원 남방대구 스테이크용 (냉동)", 9800, 1), _cp("순살 민대구살 (냉동)", 12000, 2)]
-    s, _ = svc(sqlite_db, {"시금치": [], "대구살": cod, "브로콜리": []})
+def test_domestic_side_dish_only_domestic(sqlite_db):
+    """실제 서버(12-16 17:33): '제철 국내산 가족 반찬'에 남방대구가 맨 앞에 나왔다. 원산지 미확인은 따로 (12-16 저녁 결정)."""
+    cod = [_cp("다미원 남방대구 스테이크용 (냉동)", 9800, 1), _cp("순살 민대구살 (냉동)", 12000, 2), _cp("국내산 대구살 500g", 15000, 3)]
+    s, _ = svc(sqlite_db, {"국내산 시금치": [], "국내산 대구살": cod, "국내산 브로콜리": []})
     r = s.handle(None, message="오늘 저녁 가족 반찬, 제철 국내산 식재료로 추천해 줘")
-    assert titles(r) == ["순살 민대구살 (냉동)"]
-    assert "원산지는 판매처에서 확인해 주세요" in str(r["blocks"])
+    lists = [(b["data"].get("title") or "", [i["title"] for i in b["data"]["items"]]) for b in r["blocks"] if b["type"] == "product_list"]
+    assert lists == [("", ["국내산 대구살 500g"]), ("원산지 확인 필요 1개", ["순살 민대구살 (냉동)"])]
