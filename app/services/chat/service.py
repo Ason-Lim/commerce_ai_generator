@@ -168,7 +168,7 @@ def _shortlist(blocks: list[dict], keep: int) -> list[dict]:
 CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "servings", "dish_purchase", "menu_plan",
                 "consult", "discover",
                 # 2026-12-10 사용자 PDF: 새 대화 첫 질문에 지난 시험의 '쪽파·식용유 있음·새우 뺌'이 보였다 — 요리 기억도 닫는다
-                "dish_ctx", "cook_tip", "pair_ctx", "cook_note", "cook_focus", "broad_q", "origin", "brief", "trend", "talk", "check_label",
+                "dish_ctx", "cook_tip", "pair_ctx", "cook_note", "cook_focus", "broad_q", "origin", "brief", "trend", "talk", "check_label", "guess",
                 # 2026-12-14 조리 대화 4단계 구조 1단계: 새 기억(읽기·기억 갱신 기록)
                 "kitchen", "kitchen_last")
 
@@ -287,7 +287,7 @@ class ChatService:
                  nlu_loader: Callable | None = None, recipe_chat: RecipeChat | None = None,
                  keyword_extractor: Callable | None = None, food_tips: Callable | None = None,
                  domain_reader: Callable | None = None, follow_reader: Callable | None = None,
-                 trend_reader: Callable | None = None,
+                 trend_reader: Callable | None = None, guess_reader: Callable | None = None,
                  food_review: Callable | None = None,
                  trend_report: Callable | None = None, trend_posts: Callable | None = None,
                  answer_feedback=None, kimchi_reader: Callable | None = None,
@@ -314,6 +314,7 @@ class ChatService:
         self.domain_reader = domain_reader
         # 2026-12-17: 이어지는 말 분류 AI (follow_ai) — 규칙이 모두 지나간 뒤에만. 없으면 예전 그대로
         self.follow_reader = follow_reader
+        self.guess_reader = guess_reader      # 맞히기 놀이에서 규칙이 모르는 말 (chat/guess_talk.py, 2026-12-17)
         self.trend_reader = trend_reader      # 유행을 묻는 말인지 나누기 (chat/trend_read.py, 2026-12-17)
         # 2026-11-11: 교차 확인 — (context, lines) → [{"ok","note"}] | None (Claude). 없으면 검토 없이 저장
         self.food_review = food_review
@@ -414,6 +415,13 @@ class ChatService:
                 if occ_dish:
                     blocks.append(B.chips([f"{occ} {core} 만드는 법"]))
                 response = dict(response, blocks=blocks)
+            if response.get("stage") == "shopping" and (feel := feel_words(message or "")) and not any(
+                    "다시 찾았어요" in str((b.get("data") or {}).get("md") or "") for b in response.get("blocks") or []) and any(
+                    b.get("type") == "product_list" for b in response.get("blocks") or []):
+                blocks = list(response["blocks"])
+                at = 1 if (blocks[0].get("data") or {}).get("affiliate") else 0
+                blocks.insert(at, B.notice(f"'{'·'.join(feel[:2])}'은 검색어에 넣어 찾았어요. 실제로 그런지는 상품명만으로 확인하지 못해요."))
+                response = dict(response, blocks=blocks)
             response = self._domain_after_zero(response, message, answers, owner)   # 2026-11-23 창 4 ②
             response = self._live_recipe_rows(response)                                  # 2026-12-12 ① 재료 행
             response = self._live_ingredient_card(response)                              # 2026-12-16 재료 카드도 그 자리에서
@@ -480,6 +488,10 @@ class ChatService:
         if fresh:
             state = close_context(state)
         _CARE.on = bool(state.get("check_label"))
+        if text and not answers and not getattr(_ASK_REF, "ref", None) and not getattr(_ABOUT, "key", None):
+            got, state, revision, persist = self._guess_turn(sid, text, state, revision, persist)
+            if got is not None:
+                return got
         from app.services.commerce import asked_for
 
         if text and not answers and asked_for.wants_domestic(text):
@@ -1078,6 +1090,40 @@ class ChatService:
             return self._shopping_turn(sid, text, state, revision, persist, memo)
 
         return self._render_recipe_turn(sid, text, answers, turn, revision, persist)
+
+    def _guess_turn(self, sid, text, state, revision, persist):
+        """2026-12-17 '내 마음을 맞춰봐' (guess.py) — (답 | None, state, revision, persist). 상품은 손님이 찾아 달라고 할 때만."""
+        from app.services.chat import domain as domain_mod, guess, guess_talk
+
+        here = (state, revision, persist)
+        if not guess.active(state) and not guess.starts(text):
+            return (None, *here)
+        decision = domain_mod.by_rules(text)
+        if decision is not None and decision.domain not in ("food", "not_food", "chitchat", "stock") \
+                and not (decision.domain == "site_help" and guess_talk.kind(text, strong=True)):     # '너는 뭐 먹고 싶은데?'
+            return (None, *here)                    # 위급·식품 안전·건강 안내가 먼저다
+        got = guess.step(text, state, sid, known=lambda w: self._ranked_food(w), reader=self.guess_reader)
+        if got is None:
+            return (None, *here)
+        turn_metrics.note("guess", got["kind"])
+        if got["kind"] in ("say", "end"):
+            state = _log_turn(dict(state, guess=got.get("guess"), pending=None), text, "guess")
+            self._try_commit(sid, state, revision, persist)
+            chips = [B.chips(got["chips"])] if got.get("chips") else []
+            return (self._response(sid, "guess" if got["kind"] == "say" else "guess_end", [B.text(got["md"]), *chips]), *here)
+        self._try_commit(sid, dict(state, guess=None), revision, persist)
+        here = self._load(sid) if persist else (dict(state, guess=None), revision, persist)
+        if got["kind"] == "close":
+            return (self._handle_turn(sid, got["text"]) if got.get("text") else None, *here)
+        res = self._handle_turn(sid, got["text"])
+        for word in got["avoid"]:
+            if any(b.get("type") == "product_list" for b in res.get("blocks") or []):
+                res = self._handle_turn(sid, f"{word} 빼고")         # 빼 달라고 한 것은 평소 '빼고' 길로 거른다
+        if got["note"] and any(b.get("type") == "product_list" for b in res.get("blocks") or []):
+            blocks = list(res["blocks"])
+            at = 1 if (blocks[0].get("data") or {}).get("affiliate") else 0
+            res = dict(res, blocks=blocks[:at] + [B.notice(got["note"])] + blocks[at:])
+        return (res, *here)
 
     def _brief_turn(self, sid, text, b, state, revision, persist, say: str | None = None):
         """요청서(brief.py)로 품목마다 상품을 찾는다 — 맞음 / 확인 필요 / 조금 넘음을 섞지 않는다."""
@@ -5855,11 +5901,27 @@ class ChatService:
         if not asked_for.required(text) and asked_for.REQUIRED.get() is None and prev_origin and (
                 refined or changed or _still_item(text, prev_origin.get("label"))):
             asked_for.REQUIRED.set(True)        # '냉동으로'·'3만원 이하' 로 이어 찾아도 국내산 조건은 그대로
+        from app.services.chat import guess
+
+        if not oil and not refined and (guess.taste_only(text) or _talk_only(shopping_terms(text)[0])):
+            # 2026-12-17: '존맛탱 추천해 줘'·'바삭한 거 추천해 줘' — 음식 이름이 없는 말은 검색하지 않고 입맛을 함께 좁힌다
+            step = guess.open_for(text, state, sid)
+            state = _log_turn(dict(state, guess=step["guess"], pending=None), text, "guess")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "guess", [B.text(step["md"]), B.chips(step["chips"])])
         priority = self._priority(text, memo)
         meter = _CallMeter(self.shopping)       # 2026-11-22: 실제 쿠팡 호출 수 · 같은 차례 같은 말 한 번만
         got = collect(SearchRequest(text=(text or " ")[:500], priority=priority, session_id=sid, limit=MAX_PRODUCTS),
                       shopping=meter, keyword_extractor=self.keyword_extractor,
                       annotate_prices=False)      # 시세 참고 한 줄은 _result_blocks 가 붙인다 (기존 순서)
+        if (feel := feel_words(text)) and got["error"] is None and not got["picked"] and not got.get("grade_unknown") \
+                and not got.get("brand_miss") and (plain := re.sub(r"\s{2,}", " ", _FEEL.sub(" ", text)).strip()):
+            # '바삭한 ○○'로 남는 상품이 없으면 맛·식감 말을 빼고 한 번 더 — 그렇다고 밝힌다
+            got = collect(SearchRequest(text=plain[:500], priority=priority, session_id=sid, limit=MAX_PRODUCTS),
+                          shopping=meter, keyword_extractor=self.keyword_extractor, annotate_prices=False)
+            if got["picked"]:
+                lead_blocks = list(lead_blocks or []) + [B.notice(
+                    f"'{feel[-1]}'을 넣어서는 맞는 상품을 찾지 못해 **{got['label']}**{query_norm_ro(got['label'])} 다시 찾았어요.")]
         if oil and oil.get("origin") and got["error"] is None and not got["picked"] and not got.get("grade_unknown") \
                 and not got.get("brand_miss"):
             # 2026-12-09: 원산지를 넣은 검색어('스페인 올리브유')로 쓸 상품이 없으면 원산지를 뺀 말로 한 번 더 — 그렇다고 밝힌다
@@ -5871,13 +5933,6 @@ class ChatService:
         grade_unknown = got.get("grade_unknown") or []
         from app.services.chat import dish_ctx as _dctx
 
-        if _talk_only(got.get("query")):
-            # 2026-12-17: '존맛탱 추천해 줘'·'맛있는 거 추천해 줘' — 식품 이름이 없는 말은 찾지 않고 한 번만 되묻는다
-            state = _log_turn(dict(state, pending=None), text, "clarify_product")
-            self._try_commit(sid, state, revision, persist)
-            return self._response(sid, "clarify_product", [
-                B.text("좋아요, 어느 쪽이 당기세요? 종류만 골라 주시면 바로 찾아볼게요. 드시고 싶은 음식 이름을 말씀하셔도 돼요."),
-                B.chips(["간식 추천해 줘", "간편식 추천해 줘", "과일 추천해 줘"])])
         if _not_a_product(got.get("query")):
             # 2026-12-14 사용자 PDF('지금 먹을 국을…' → '지금' 검색 → 연어·골뱅이·후드티): 때·상태 말만 남은 검색어로는
             #   상품을 보여 주지 않고 무엇을 찾는지 묻는다 (조리 상담 중이면 상담으로 이어 가자고)
@@ -7558,7 +7613,7 @@ _ASK_WORDS = re.compile(r"(?:의\s*)?(?:종류|용도|쓰임새?|차이점?|분�
 
 # 2026-12-17 사용자 PDF: '존맛탱 간식 추천해 줘'는 '존맛탱'으로 찾아 곰탕이, '혜자 도시락 있어?'는 '혜자 도시락 있어'로 찾았다 —
 #   맛·값을 말하는 말투와 끝의 '있어?'는 상품어가 아니다. 다른 상품어가 남을 때만 뗀다('김혜자 도시락'은 상품 이름이라 그대로).
-_TASTE_TALK = re.compile(r"(?<![가-힣A-Za-z])(?:존맛탱?|jmt(?:탱)?|혜자(?:로운|스러운|스런|템|급)?|맛있는|맛난|가성비\s*갑)(?:인)?(?![가-힣A-Za-z])", re.I)
+_TASTE_TALK = re.compile(r"(?<![가-힣A-Za-z])(?:존맛[탱탭텡탕]?|jmt(?:탱)?|혜자(?:로운|스러운|스런|템|급)?|맛있는|맛난|가성비\s*갑)(?:인데|이고|인)?(?![가-힣A-Za-z])", re.I)
 _HAVE_TAIL = re.compile(r"\s+(?:뭐\s*)?(?:있어요?|있나요?|있을까요?|있습니까|있니|있냐)\s*[?？!.~]*\s*$")
 
 
@@ -7568,9 +7623,27 @@ def _drop_talk(text: str) -> str:
     return out if out != text and _content_tokens(out) else text
 
 
+# 2026-12-17 사용자: '바삭한 과자'를 '바삭한'으로 찾았다 — 맛·식감 말은 검색어에 붙여 두되(쿠팡이 비슷한 것을 앞에 준다),
+#   결과는 상품어('과자')와 겹쳐야 남긴다. '바삭'만 겹치는 부침가루가 과자 추천에 섞이지 않게.
+_FEEL = re.compile(r"(?<![가-힣])(?:(?:바삭|아삭|달콤|달달|짭짤|매콤|얼큰|칼칼|새콤|상큼|촉촉|쫀득|말랑|담백|고소|시원|따뜻|뜨끈)(?:하고|한)"
+                   r"|부드럽고|부드러운|차갑고|차가운|맵고|매운|단짠)(?=\s)")
+_FEEL_FIX = {"부드럽고": "부드러운", "차갑고": "차가운", "맵고": "매운"}
+
+
+def feel_words(text: str) -> list[str]:
+    """손님이 말한 맛·식감 말 ('달콤하고 바삭한 과자' → ['달콤한', '바삭한'])."""
+    return list(dict.fromkeys(_FEEL_FIX.get(w, re.sub(r"하고$", "한", w)) for w in _FEEL.findall(text or "")))
+
+
 def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, list[str] | None]:
     """(search word, words every result must share) — a short request is searched as it always was (no filter)."""
     text = _drop_talk(text or "")
+    if feel := feel_words(text):
+        rest = re.sub(r"\s{2,}", " ", _FEEL.sub(" ", text)).strip()
+        if _content_tokens(rest):
+            query, terms = shopping_terms(rest, extractor)
+            said = " ".join([*(w.removesuffix("한") for w in feel[:2][:-1]), feel[:2][-1]])      # '달콤 바삭한 과자'
+            return f"{said} {query}", terms or _content_tokens(query)
     n_words = len((text or "").split())
     # 2026-11-23: '절임배추10kg' — 붙은 양 표기는 떼어 낸다 (양은 크기 확인 단계가 따로 본다; 상품명에 '10kg' 이 없다고 거르지 않게)
     text = _QTY_GLUE.sub(r"\1 \2", text or "")

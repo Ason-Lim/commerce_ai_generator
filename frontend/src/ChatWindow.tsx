@@ -197,6 +197,7 @@ export default function ChatWindow() {
     const inRecipe = lastStage.startsWith('recipe');
     // 2026-12-16: 조리 상담은 상품 고르기 단계가 아니다 — '5/5 구매 연결' 대신 '조리 상담', 입력 안내도 조리 상태로
     const inCooking = /^(cooking_tip|cook_|guard_cook)/.test(lastStage);
+    const playing = lastStage === 'guess';      // '내 마음을 맞춰봐' 놀이 중 (2026-12-17)
     // 2026-11-23 운영: 닭백숙에서 담은 '닭'이 같은 대화의 절임배추 질문 아래에도 펼쳐졌다 →
     // 상품째 펼치는 건 이 대화에서 담았고 지금 레시피 이야기 중일 때만. 그 밖에는 재료 이름과 보관함 링크 한 줄.
     // 2026-12-07 GPT 검토: 인절미 딸기 레시피 화면에 앞서 담은 '장어 통조림'을 펼치고 상품까지 찾았다 —
@@ -334,7 +335,9 @@ export default function ChatWindow() {
         const kind = lastStage === 'recipe_ai_question' || lastStage === 'recipe_clarify'
             ? 'recipe' : busyKind(shown || payload.message || payload.chip);
         setWaitKind(kind);
-        const first = payload.about ? OPENING_NEUTRAL : openingFor(shown || payload.message || payload.chip);
+        // '내 마음을 맞춰봐' 놀이 중의 짧은 답('바삭한 거')은 상품을 찾는 말이 아니다 (2026-12-17)
+        const shortAnswer = playing && !/찾아|추천/.test(shown || payload.message || '');
+        const first = payload.about || shortAnswer ? OPENING_NEUTRAL : openingFor(shown || payload.message || payload.chip);
         setOpening(first);
         const startedAt = Date.now();
         const current = new AbortController();
@@ -486,8 +489,8 @@ export default function ChatWindow() {
                     <Brand href="./" />
                     {/* 2026-11-23: 가운데 칸이 좁으면 진행 표시가 칸 밖으로 넘쳐 로고('AI 식품 추…')·메뉴를 덮었다 — 칸 안에서만 줄인다 */}
                     <div className="flex min-w-0 flex-1 justify-center overflow-hidden">
-                        {messages.length > 0 && (inCooking
-                            ? <span className="whitespace-nowrap rounded-full bg-chip px-3 py-1 text-xs font-semibold">조리 상담</span>
+                        {messages.length > 0 && (inCooking || playing
+                            ? <span className="whitespace-nowrap rounded-full bg-chip px-3 py-1 text-xs font-semibold">{playing ? '음식 맞히기' : '조리 상담'}</span>
                             : <FlowStepper step={step} compact />)}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -596,7 +599,7 @@ export default function ChatWindow() {
                             <button type="button" onClick={() => setAbout(null)} aria-label="상품 고르기 풀기" className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-ink2 hover:bg-surface">×</button>
                         </div>
                     )}
-                    <textarea id="prompt" value={input} onChange={e => setInput(e.target.value)} rows={2} maxLength={4000} placeholder={about ? '예: 이거 사도 돼? · 양은 얼마나 돼? · 보관은?' : inCooking ? '지금 상태나 궁금한 점을 말해 주세요' : inRecipe ? '재료나 만드는 방법을 물어보세요' : '어떤 상품을 찾으세요? 예산과 원하는 조건을 알려주세요.'} className="max-h-40 min-h-14 w-full resize-y bg-transparent px-2 py-1 text-sm leading-6 outline-none placeholder:text-stone-400" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(input); } }} />
+                    <textarea id="prompt" value={input} onChange={e => setInput(e.target.value)} rows={2} maxLength={4000} placeholder={about ? '예: 이거 사도 돼? · 양은 얼마나 돼? · 보관은?' : inCooking ? '지금 상태나 궁금한 점을 말해 주세요' : playing ? '힌트나 음식 이름을 편하게 말해 주세요' : inRecipe ? '재료나 만드는 방법을 물어보세요' : '어떤 상품을 찾으세요? 예산과 원하는 조건을 알려주세요.'} className="max-h-40 min-h-14 w-full resize-y bg-transparent px-2 py-1 text-sm leading-6 outline-none placeholder:text-stone-400" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(input); } }} />
                     <div className="flex items-center justify-between px-1">
                         <span className="text-[11px] text-stone-400">추천 정보는 판매처에서 최종 확인해 주세요 · {PII_HINT} (외부 AI로 보내져요) · <PrivacyLink /> · <AiNoticeLink /></span>
                         {busy ? (

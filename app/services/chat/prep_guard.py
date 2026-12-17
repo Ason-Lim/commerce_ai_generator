@@ -110,6 +110,12 @@ def classify(text: str, state: dict) -> tuple[str, dict] | None:
 
         if not _plan_cancel_target(t, state):
             return "select_cancel", {}
-    if two := split_two(t):
+    from app.services.chat.service import feel_words
+
+    if not (m := re.match(r"\s*(\S+)\s", t)) or not feel_words(m[0]):  # '달콤하고 바삭한 과자' 는 한 가지다
+        two = split_two(t)
+    else:
+        two = None
+    if two:
         return "two_items", {"items": list(two)}
     return None
