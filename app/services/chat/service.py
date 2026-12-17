@@ -6457,6 +6457,13 @@ class ChatService:
             lead = (f"앞서 찾은 '{label}' 후보에 **지금 조건: {fu.describe_conds(info['conds'])}** 을 적용했어요 "
                     f"({keep} 조건은 그대로). 새로 찾지는 않았어요.")
         blocks = self._cond_view_blocks(sid, label, cards, info["conds"], lead=lead)
+        from app.services.chat import brief as br
+
+        if intent.get("kind") == "exclude" and not correction and (b := br.active(state)):
+            # 2026-12-17 평가 L05: 요청서의 조건('국물')을 화면에 계속 두고, 뺀 것은 다음에 다시 고를 때도 빼 둔다
+            b = dict(b, avoid=list(dict.fromkeys([*(b.get("avoid") or []), intent["word"]])), prev={k: v for k, v in b.items() if k != "prev"})
+            state = dict(state, brief=b)
+            blocks.insert(0, B.conditions(br.conds(b)))
         if intent.get("kind") == "exclude" and fu.family(intent["word"]):
             blocks.append(B.notice(f"**{intent['word']}** — 상품명만 보고 뺐어요. 남은 상품의 원재료에 들어 있는지는 확인하지 못했어요. "
                                    "못 드시는 재료라면 포장의 원재료명과 알레르기 표시를 꼭 봐 주세요.", "warn"))
@@ -6550,6 +6557,8 @@ class ChatService:
             return self._shopping_turn(sid, origin, state, revision, persist, {}, lead_blocks=lead)
         from app.services.chat import followup as fu
 
+        if (state.get("brief") or {}).get("avoid"):
+            state = dict(state, brief=dict(state["brief"], avoid=[]))
         cards = list(set_.get("cards") or [])
         main = fu.compared(cards)
         picked = {"picks": [c for c in main if c.get("role")], "others": [c for c in main if not c.get("role")],

@@ -93,6 +93,7 @@ CUSTOMER_FAST_TASKS = frozenset({
 })
 CUSTOMER_WRITE_TASKS = frozenset({"food_knowledge", "recipe_consult", "menu_plan", "ai_recipe", "ai_recipe_check"})
 CUSTOMER_TASKS = CUSTOMER_FAST_TASKS | CUSTOMER_WRITE_TASKS
+WRITE_TIMEOUT = 90.0
 # 내부 작업(고객 문장 없음 — DeepSeek 유지): recipe_supplement·recipe_easy_view(공공 레시피 원문), recipe_discover
 # (뉴스·블로그 제목 목록), trend_cause(키워드 + 블로그 제목 — 키워드에는 여러 세션이 찾은 상품 낱말이 섞일 수 있음,
 # trends.surge.chat_search_terms), warm_classify(순위 키워드). 관리자·B2B 는 app/admin/shared/llm.py(ADMIN_LLM_PROVIDER).
@@ -382,8 +383,12 @@ class LLMClient:
         api_key = self._get("OPENAI_API_KEY").strip()
         if api_key:
             kwargs["api_key"] = api_key
-        if self.task in ("follow_read", "trend_read"):      # 손님이 기다리는 차례 — 늦으면 예전 길로 (다시 묻지 않음)
-            kwargs.update(timeout=self.timeout, max_retries=0)
+        # 2026-12-17: 부르는 곳이 정한 시간 제한이 OpenAI 길에는 전달되지 않아, 멈추면 기본값(10분·다시 2번)까지 기다렸다.
+        #   짧은 정리는 정한 시간 그대로, 긴 답은 쓰다가 끊기지 않게 적어도 WRITE_TIMEOUT. 늦으면 Claude 로 넘어가거나 예전 길로 간다.
+        if self.task in CUSTOMER_TASKS:
+            wait = self.timeout if self.task in CUSTOMER_FAST_TASKS else max(self.timeout, WRITE_TIMEOUT)
+            once = self.fallback or self.task in ("follow_read", "trend_read")
+            kwargs.update(timeout=wait, max_retries=0 if once else 1)
         client = self._openai_client(**kwargs)
         model = self._model_name()
         # 2026-11-12: GPT-5·6 계열·o 계열은 temperature 를 기본값만 받는다 (0 을 보내면 400)

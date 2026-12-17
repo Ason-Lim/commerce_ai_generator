@@ -49,6 +49,7 @@ _EXCLUDE = re.compile(r"^(?P<word>[가-힣A-Za-z0-9]{1,15}?)\s*(?:은|는|이|�
 _CORRECT = re.compile(r"^(?:이건|이거|그건|그거|이것|그것|이게|그게)\s*(?P<word>[가-힣A-Za-z]{2,10}?)\s*(?:가루|믹스|분말|제품|상품)?\s*"
                       r"(?:이)?(?:잖아|인데|아니야)")
 _CORRECT_WHY = re.compile(r"찾았|찾는|원했|원한|필요했|용\s*(?:인데|으로|이라|찾)|용이\s*아니|[가-힣]+용(?:\s|[.,!?]|$)")
+_NO_HOT = re.compile(r"^(?:너무\s*)?(?:매운|매콤한|얼큰한|칼칼한)\s*(?:건|거|것|걸|맛|음식|종류)(?:은|는)?\s*(?:빼고|말고|제외(?:하고)?|없이|빼\s*줘)" + _END)
 _SIZE = re.compile(r"^(?P<num>\d+(?:\.\d+)?)\s*(?P<unit>kg|킬로(?:그램)?|g|그램|l|리터|ml|미리(?:리터)?)\s*(?:짜리|정도|용량)?" + _END,
                    re.IGNORECASE)
 _COUNT = re.compile(r"^(?P<num>\d{1,3})\s*(?P<unit>개|팩|봉|병|입|박스|세트)\s*(?:짜리|들이|묶음)?" + _END)
@@ -162,6 +163,8 @@ def _parse(t: str) -> dict | None:
         return {"kind": "include", "words": ["국산", "국내산"]}
     if (m := _CORRECT.match(t)) and _CORRECT_WHY.search(t[m.end():]):
         return {"kind": "exclude", "word": m["word"], "correction": True}
+    if _NO_HOT.match(t):
+        return {"kind": "exclude", "word": "매운 것"}
     if m := _EXCLUDE.match(t):
         word = m["word"]
         if word in ("그거", "그것", "이거", "이것", "저거", "전부", "다"):
@@ -246,6 +249,12 @@ _FAMILY = (
 
 def family(word: str) -> re.Pattern | None:
     return next((items for name, items in _FAMILY if name.search(word or "")), None)
+
+
+def mentions(word: str, text: str) -> bool:
+    """글에 그 말이나 같은 묶음('견과' → 아몬드)이 있는지."""
+    rx = family(word)
+    return bool(rx.search(text or "")) if rx else _spell(word) in _spell(text or "")
 
 
 def exclude_view(cards: list[dict], word: str) -> list[dict]:
