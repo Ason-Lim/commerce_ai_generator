@@ -17,7 +17,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from app.services.commerce.asked_for import split as split_origin, wants_domestic
+from app.services.commerce.asked_for import note_words, split as split_origin, wants_domestic
 
 PATH = Path(__file__).resolve().parents[3] / "data" / "broad_picks.csv"
 SHOW = 3  # 상품을 찾을 품목 수 (쿠팡 호출 3번)
@@ -262,6 +262,7 @@ def keep(cards: list[dict], row: dict, plan: dict) -> tuple[list[dict], str | No
         parts = split_origin(got, row["name"])
         plan["origin"]["unsure"] += parts["unsure"]
         plan["origin"]["foreign"] += len(parts["foreign"])
+        note_words(plan["origin"], parts)
         got = parts["keep"]
         if not got:
             return [], "상품명으로 국내산을 확인할 수 있는 상품을 찾지 못했어요"

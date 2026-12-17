@@ -26,6 +26,10 @@ data/*
 !data/together_relations.yaml
 !data/pairings.yaml
 !data/approx_measures.csv
+!data/spoon_weights.csv
+!data/brief_picks.csv
+!data/trend_foods.csv
+!data/trend_asks.csv
 
 # Python
 __pycache__/

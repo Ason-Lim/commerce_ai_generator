@@ -18,6 +18,6 @@
 - `uv run ty check app` 결과는 참고용 경고다. 커밋을 막는 조건으로 쓰지 않는다.
 
 ## 테스트 기준선 (2026-12-17 갱신, 맥 전체 실행)
-- `uv run pytest -q` → **9168 통과 · 5 건너뜀 · 5 xfailed(알려진 빈틈) · 0 실패** (약 7~9분, 화면 시험 tests/e2e 포함 · 12-17 11:30 홈 카드 품목·이어 묻기 2차 반영)
+- `uv run pytest -q` → **9315 통과 · 5 건너뜀 · 5 xfailed(알려진 빈틈) · 0 실패** (약 7~9분, 화면 시험 tests/e2e 포함 · 12-17 14:05 긴 부탁 읽기·유행 판단·물은 것에 먼저 답하기 반영)
 - 실패가 하나라도 생기면 원인을 먼저 확인한다. 채팅 답변 골든 파일(tests/services/chat/fixtures/golden_reselect.json)은
   의도한 변경일 때만 `UPDATE_GOLDEN=1 uv run pytest tests/services/chat/test_reselect_golden.py` 로 다시 만든다.

@@ -205,3 +205,48 @@ def test_domestic_note_says_what_was_read():
 
     assert "한우 포함" in asked_for.note(asked_for.split([{"title": "농협안심한우 숙성등심"}]) | {"foreign": 0})
     assert "포함" not in asked_for.note(asked_for.split([{"title": "국내산 한우 등심"}]) | {"foreign": 0})
+
+
+# ── 운영 확인에서 찾은 것 (2026-12-17 11:40) ────────────────────────────────────────────────
+@pytest.mark.parametrize(
+    "title,grade",
+    [
+        ("++1등급 꽃등심 2kg 이바지 한우선물세트 투뿔 소고기 구이용", "1++"),
+        ("한우 ++1 등심 구이용", "1++"),
+        ("한우 +1등급 등심", "1+"),
+        ("한우 1++등급 등심", "1++"),
+        ("한우 1등급 등심", "1등급"),
+        ("한우 등심 1+1 행사 1등급", "1등급"),
+    ],
+)
+def test_reversed_grade_mark(title, grade):
+    from app.services.chat import meat_grade
+
+    assert meat_grade.describe(title)["grade"] == grade
+
+
+def test_reversed_grade_mark_with_marbling():
+    from app.services.chat import meat_grade
+
+    assert meat_grade.marbling("한우 ++1등급 (9) 등심") == {"exact": "9"}
+
+
+def test_domestic_note_on_screen(sqlite_db):
+    """안내 함수만 고치고 화면에는 예전 문구가 나갔다 — 답으로 확인한다."""
+    s, _shop = svc(sqlite_db, {"국내산 한우 등심": HANWOO, "한우 등심": HANWOO, "한우": HANWOO})
+    r = s.handle(None, message="국내산 한우 등심 추천해 줘")
+    assert titles(r) and "국내산(한우 포함) 표기가 있는 상품만" in md(r)
+
+
+def test_ratio_all_unknown_has_no_number_sentence(sqlite_db):
+    s, _shop, sid, _n = start(sqlite_db, "LA갈비 추천해 줘", "LA갈비", GALBI)
+    m = md(s.handle(sid, message="추천한 제품 중에 양념이 포함된 거랑 생갈비 비율이 어떻게 돼?"))
+    assert "위 숫자는" not in m and "함량도 지금은 알 수 없어요" in m
+
+
+def test_domestic_note_for_list_question():
+    """재료별·두 품목 질문 길에도 같은 안내."""
+    from app.services.commerce import asked_for
+
+    info = asked_for.note_words({"unsure": [], "foreign": 0}, asked_for.split([{"title": "한돈 삼겹살 500g"}]))
+    assert "국내산(한돈 포함)" in asked_for.note(info)

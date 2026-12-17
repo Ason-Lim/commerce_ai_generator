@@ -867,6 +867,19 @@ def _house_limits(ask: str, title: str) -> tuple[float, float]:
     return HOUSE_G, HOUSE_ML
 
 
+# 2026-12-17 사용자 결정: 모임이거나 4명 이상이라고 말하면 '가정용 3kg 이하' 안에서만 고르지 않는다
+_MANY_WORD = re.compile(r"모임|파티|회식|송년회|신년회|망년회|잔치|여럿|여러\s*명|단체")
+_MANY_NUM = re.compile(r"(\d{1,3})\s*(?:~\s*(\d{1,3})\s*)?(?:명|인분|인\s*가족|인\s*기준|식구|분이|분\s*(?:드실|먹을))")
+_MANY_KO = re.compile(r"(?:네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:명|식구|사람)")
+MANY = 4
+
+
+def many_people(ask: str) -> bool:
+    t = ask or ""
+    return bool(_MANY_WORD.search(t) or _MANY_KO.search(t)
+                or any(int(m.group(2) or m.group(1)) >= MANY for m in _MANY_NUM.finditer(t)))
+
+
 def _amount_asked(ask: str) -> bool:
     return bool(parse_weight(ask or "")["weight"] or parse_volume(ask or "")["volume"])
 
@@ -1238,7 +1251,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     value = None
     # 2026-11-13: 가정용 양 안에서 먼저 견준다 (후보가 2개 이상일 때만 — 아니면 전체)
     # 선물은 집에서 먹을 양이 아니다 — 선물 질의에는 가정용 양 기준을 쓰지 않는다 (d6: '부모님 선물 망고'의 선물용 자리가 사라졌다)
-    band = not bulk_ok and not _amount_asked(ask) and not _GIFT_ASK.search(ask or "")
+    many = not bulk_ok and many_people(ask)
+    band = not bulk_ok and not many and not _amount_asked(ask) and not _GIFT_ASK.search(ask or "")
     house_w = [c for c in weighed if c["weight_g"] <= _house_limits(ask, c.get("title"))[0]] if band else []
     house_v = [c for c in volumed if c["volume_ml"] <= _house_limits(ask, c.get("title"))[1]] if band else []
     if len(house_w) >= 2 and len(house_w) < len(weighed):   # 가정용 양 밖 후보가 있을 때만 범위를 나눠 말한다
@@ -1257,6 +1271,13 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         value = take(best, "value", f"{scope}후보 {len(weighed)}개 중 {U}당 가장 저렴해요 "
                                     f"({_amount_basis(best)}{won(wper(best['per100g'], kg))}/{U})",
                      "calc")
+        if many and best["weight_g"] > _house_limits(ask, best.get("title"))[0]:
+            value["why"].append({"text": f"여럿이 드신다고 하셔서 {_wtext(HOUSE_G)} 넘는 포장도 함께 견줬어요", "basis": "you"})
+            rest = [c["per100g"] for c in weighed if c["key"] != best["key"]]
+            if best["per100g"] * 2 < min(rest):
+                # 범위를 풀면 묶음 표기가 헷갈리는 상품('400g * 10팩' 25,200원)이 맨 앞에 설 수 있다 — 값이 맞는지 확인하게
+                value["why"].append({"text": f"{U}당 가격이 다른 후보의 절반도 안 돼요 — 적힌 구성 전체의 가격인지 판매처에서 꼭 확인해 주세요",
+                                     "basis": "note"})
     elif len(house_v) >= 2 and len(house_v) < len(volumed):
         lim = _vtext(max(_house_limits(ask, c.get("title"))[1] for c in house_v))
         best = min(house_v, key=lambda c: c["per100ml"])

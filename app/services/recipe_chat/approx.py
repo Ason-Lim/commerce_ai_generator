@@ -3,7 +3,9 @@
 * 정확한 양을 재기 어렵다 → 집에 있는 도구·손으로 말해도 받는다. 기준은 data/approx_measures.csv (출처 칸 포함).
 * 자료마다 값이 달라 **범위**(lo~hi)로 갖는다. 범위 전체가 필요량 이상이면 충분, 범위 전체가 모자라면 부족,
   걸쳐 있으면 '비슷함'(손님이 정한다). 모자란 양도 '약'으로만 말한다.
-* 부피와 무게는 액체(1mL≈1g, 사용자 자료 '1큰술 15cc=15g 액체 기준')·장류·마늘(1쪽 5g ≈ 다진 것 1작은술)만 잇는다. 가루·건더기는 재료마다 달라
+* 2026-12-17: 재료별 1큰술 무게 표(data/spoon_weights.csv)가 있으면 그 무게로 잇는다. 가루는 깎아서 뜬 숟가락만 — 컵은 담는 방식에 따라
+  달라 g으로 바꾸지 않는다. 제조사마다 다를 수 있다는 자료의 안내대로 가루에는 ±10% 여유를 둔다.
+* 표에 없는 부피와 무게는 액체(1mL≈1g, 사용자 자료 '1큰술 15cc=15g 액체 기준')·장류·마늘(1쪽 5g ≈ 다진 것 1작은술)만 잇는다. 가루·건더기는 재료마다 달라
   계산하지 않는다 — 그때는 '필요한 양의 절반쯤'으로 말할 수 있다.
 * 레시피의 정확한 보유량 기록에는 쓰지 않는다 (어림을 정확한 값처럼 저장하지 않음).
 """
@@ -18,7 +20,9 @@ from pathlib import Path
 from app.services.recipe_chat.gauge import _parse
 
 PATH = Path(__file__).resolve().parents[3] / "data" / "approx_measures.csv"
+WEIGHT_PATH = PATH.with_name("spoon_weights.csv")
 HALF = "필요한 양의 절반쯤"
+POWDER_SPOON_MAX_G = 60  # 이보다 많이 필요한 가루에는 숟가락 선택지를 내밀지 않는다
 
 _LIQUID = re.compile(
     r"간장|액젓|식초|맛술|미림|청주|육수|^물$|우유|두유|생크림|식용유|기름|오일|올리브유|카놀라유|주스|소주|와인|굴소스|쯔유"
@@ -78,6 +82,27 @@ def _rows() -> tuple[dict, ...]:
         )
 
 
+@lru_cache(maxsize=1)
+def _weights() -> tuple[tuple, ...]:
+    with WEIGHT_PATH.open(encoding="utf-8", newline="") as fh:
+        return tuple((re.compile(r["words"]), float(r["g_lo"]), float(r["g_hi"])) for r in csv.DictReader(fh))
+
+
+def per_ml(name: str, spoon: bool) -> tuple[float, float] | None:
+    """이 재료 1mL 의 무게(g) 범위 — 모르면 None. spoon: 숟가락으로 잰 양인가 (가루는 숟가락만)."""
+    n = re.sub(r"\(.*?\)|\s+", "", name or "")
+    k = kind(name)
+    if not re.search(r"굵은|천일염|꽃소금", n):  # 알갱이가 굵으면 표의 소금과 무게가 다르다
+        for rx, lo, hi in _weights():
+            if rx.search(n):
+                if k == "가루" or re.search(r"가루|파우더|분유|이스트|소다", n):
+                    return (lo / 15 * 0.9, hi / 15 * 1.1) if spoon else None
+                return lo / 15, hi / 15
+    if k == "장류":
+        return PASTE_G[0] / 15, PASTE_G[1] / 15
+    return (1.0, 1.0) if k in ("액체", "마늘") else None
+
+
 def _qty(text: str) -> float:
     """'반' .5 · '두' 2 · '하나 반' 1.5 · 없으면 1. '크게 한 줌'은 두 줌 (블로그 자료)."""
     nums = re.findall(_N, text)
@@ -100,7 +125,7 @@ def read(amount: str | None, name: str) -> dict | None:
     k = kind(name)
     rows = [r for r in _rows() if not r["applies"] or r["applies"] == k]
     for r in sorted(
-        rows, key=lambda r: (not r["applies"], r["key"] != "작은술")
+        rows, key=lambda r: (not r["applies"], r["key"] != "작은술", "큰" not in r["words"] and r["key"] == "작은술")
     ):  # 재료에 맞는 줄 먼저 · '작은 큰술'을 큰술로 읽지 않게
         if not (m := r["rx"].search(t)):
             continue
@@ -155,12 +180,10 @@ def compare(ap: dict, name: str, need: str | None) -> tuple[str, str | None]:
     want, base = (n * per[0], per[1]) if per else (n, u)
     lo, hi, have = ap["lo"], ap["hi"], ap["unit"]
     if have != base:
-        k = kind(name)
-        if {have, base} != {"mL", "g"} or k not in ("액체", "장류", "마늘"):
+        spoon = ap["key"] in ("큰술", "작은술") or (have == "g" and u in ("큰술", "작은술"))
+        if {have, base} != {"mL", "g"} or not (w := per_ml(name, spoon)):
             return "unknown", None
-        if k == "장류":
-            a, b = PASTE_G[0] / 15, PASTE_G[1] / 15
-            lo, hi = (lo * a, hi * b) if have == "mL" else (lo / b, hi / a)
+        lo, hi = (lo * w[0], hi * w[1]) if have == "mL" else (lo / w[1], hi / w[0])
     if lo >= want:
         return "enough", None
     if hi < want:
@@ -191,6 +214,8 @@ def options(name: str, need: str | None) -> list[str]:
         out = ["주먹 하나 크기", "주먹 둘 크기"]
     if got:  # 이 재료의 필요량과 견줄 수 없는 말은 내밀지 않는다 (밀가루 g ↔ 종이컵)
         out = [o for o in out if (a := read(o, name)) and compare(a, name, need)[0] != "unknown"]
+        if k == "가루" and unit in ("g", "kg") and float(got[0]) * (1000 if unit == "kg" else 1) > POWDER_SPOON_MAX_G:
+            out = []
         out.append(HALF)
     return out
 

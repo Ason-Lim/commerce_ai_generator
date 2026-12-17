@@ -318,6 +318,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         got_g = asked_for.split(grade_unknown, query)
         cards, grade_unknown = got_o["keep"], got_g["keep"]
         origin = {"unsure": got_o["unsure"] + got_g["unsure"], "foreign": len(got_o["foreign"]) + len(got_g["foreign"])}
+        asked_for.note_words(origin, got_o, got_g)
     fresh_miss = bool(fresh_item and cards and not any(_says_fresh(c["title"], fresh_item) for c in cards))
     # 2026-11-11: 냉동 상품은 고객이 냉동을 찾지 않았으면 따로 보기로 나눈다 (생과와 같은 기준으로 견주지 않음).
     # 냉동이 아닌 후보가 하나도 없으면 나누지 않는다.
@@ -393,6 +394,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
             more_list = got_m["keep"]
             origin["unsure"] += [c for c in got_m["unsure"] if c["key"] not in seen_o]
             origin["foreign"] += len(got_m["foreign"])
+            asked_for.note_words(origin, got_m)
     partner_terms = terms or _content_tokens(label)
     partner_cards = [ChatService._partner_card(it, query) for it in
                      (partner_feed.offers(lambda t: partner_match(t, partner_terms), preview=allow_preview)
@@ -404,6 +406,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         partner_cards = got_p["keep"]
         origin["unsure"] += got_p["unsure"]
         origin["foreign"] += len(got_p["foreign"])
+        asked_for.note_words(origin, got_p)
     cards = cards + [c for c in partner_cards if c["partner_mode"] == "compare"]
     partner_list = [c for c in partner_cards if c["partner_mode"] == "list"]
     preview = any(c.get("partner_preview") for c in partner_cards)
