@@ -36,12 +36,27 @@ def _won(num: str, unit: str | None) -> int | None:
 def _man(v: int) -> str:
     if v >= 10_000:
         m = v / 10_000
+        if v % 1_000 == 0 and v % 10_000:
+            return f"{v // 10_000}만 {v % 10_000 // 1_000}천원"
         return f"{m:g}만원"
     return f"{v:,}원"
 
 
+_MIX = re.compile(r"(?<![\d.,])(\d{1,4})\s*만\s*(?:(\d)\s*천|(\d)000)(?=\s*(?:원|~|-|이하|이내|까지|정도|쯤|미만|안|이상|$))")
+
+
+def plain(text: str) -> str:
+    """'1만 5천 원' → '1.5만  원' — 앞의 '1만'이나 뒤의 '5천 원'만 읽던 것 (2026-12-17 시험 PDF 1). 글자 자리(span)는 그대로."""
+
+    def one(m: re.Match) -> str:
+        d = m[2] or m[3]
+        return (f"{m[1]}.{d}만" if d != "0" else f"{m[1]}만").ljust(len(m[0]))
+
+    return _MIX.sub(one, text or "")
+
+
 def parse_budget(text: str) -> dict | None:
-    t = text or ""
+    t = plain(text)
     if _NONE.search(t):
         return {"none": True, "min": None, "max": None, "soft": False, "label": "예산 상관없음", "span": None}
     m = _RANGE.search(t) or _RANGE_MAN.search(t)
@@ -58,6 +73,8 @@ def parse_budget(text: str) -> dict | None:
         if lo:
             digits = len(str(int(float(m.group(1).replace(",", "")))))
             step = 10 ** (digits - 1) * {"만": 10_000, "천": 1_000}[m.group(2)]
+            if "." in m.group(1):  # '1만 5천원대' → 15,000~15,999
+                step = 1_000
             return {"min": lo, "max": lo + step - 1, "soft": False, "label": f"{_man(lo)}대", "span": m.span()}
     m = _ONE.search(t)
     if not m:

@@ -1056,7 +1056,7 @@ class ChatService:
                 state = _log_turn(dict(state, pending=None), text, "shown_unknown")
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "shown_unknown", shown_ask.unanswerable_blocks(_label(shown.get("query") or ""), shown))
-        if text and not answers and (got := self._follow_ai_turn(sid, text, state, revision, persist)) is not None:
+        if text and not answers and (got := self._follow_ai_turn(sid, text, state, revision, persist, gate=True)) is not None:
             return got
         if text and not answers and not (state.get("recipe_id") and state.get("mode") == "recipe") \
                 and food_tips_mod.is_food_question(text):
@@ -1104,6 +1104,9 @@ class ChatService:
         if cs := br.conds(b):
             blocks.append(B.conditions(cs))
         blocks.append(B.text(br.intro(b, say, br.clash_md(b, fits_, unsure))))
+        if fits_ and b.get("order") and not say:            # '100g당 단백질 높은 순으로' — 정렬했는지 못 했는지 말한다
+            o = b["order"]
+            blocks.append(B.text(br.nutrient_md({"kind": "nsort", "nut": o["nut"], "high": o["high"], "order": True}, name, fits_, None)))
         if fits_ and (ref := br.reference(b)):
             blocks.append(B.text(ref))
         md = br.limits_md(b, fits_)
@@ -1948,6 +1951,11 @@ class ChatService:
             blocks = [B.text(f"**{sub['food']}** — {aq.stage_advice(sub['pos'])}"), B.text(aq.price_md(sub["food"], aq.prices(cards)))]
             blocks.append(B.notice(aq.NO_TASTE + " 쿠팡 검색 결과의 값이고, 지금은 다를 수 있어요."))
             chips = [f"{sub['food']} 추천해 줘", f"{sub['food']} 1만원대 추천해 줘"]
+        elif kind == "buy_nth":
+            shown = shown_ask.base(state)
+            cards = [c for c in shown.get("cards") or [] if c.get("title")]
+            blocks = [B.text(x) for x in aq.nth_md(aj["n"], shown_ask.nth_card(aj["n"], shown), cards)]
+            chips = [f"{aj['n']}번 상품 링크 줘", "가격 낮은 순으로"]
         elif kind == "buy_shown":
             shown, b = shown_ask.base(state), br.active(state)
             cards = [c for c in shown.get("cards") or [] if c.get("title")]
@@ -2033,7 +2041,7 @@ class ChatService:
             chips = ["이 중에서 양념된 것만 보여 줘", "이 중에서 냉장만 보여 줘", "가격 낮은 순으로"] if meat else ["가격 낮은 순으로"]
         if chips:
             blocks.append(B.chips(chips))
-        stage = aq.STAGE if kind not in ("buy_shown", "still", "no_trend") else "ask_shown"
+        stage = aq.STAGE if kind not in ("buy_shown", "buy_nth", "still", "no_trend") else "ask_shown"
         if b_now := br.active(state):                  # 보던 요청서는 이어 간다 (조건은 그대로)
             if stage == "ask_shown":
                 keep.setdefault("brief", b_now)
@@ -2059,6 +2067,21 @@ class ChatService:
             b = br.active(state)
             blocks = [B.text(x) for x in nx.press_md(ns["health"], br.conds(b) if b else [])]
             stage = nx.STAGE if ns["health"] else "brief_press" if b else "shown_press"
+        elif kind == "press_new":
+            blocks = [B.text(f"**맛있다거나 인기가 많다고는 말씀드리지 못해요.** **{ns['food']}**{'은' if not _no_batchim(ns['food']) else '는'} 아직 나온 기록도 확인하지 못했고, 맛과 인기는 제가 가진 자료가 없어요."),
+                      B.text("대신 사실 만한지는 같이 볼 수 있어요. 파는 곳의 **정확한 이름·값·내용량**을 알려 주세요.")]
+            chips = ["요즘 뜨는 간식 알려 줘"]
+        elif kind == "say":
+            from app.services.chat import talk_more
+
+            blocks, chips = [B.text(x) for x in ns["md"]], ns["chips"]
+            talk = talk or {"kind": "say"}             # 다음 말도 이 이야기의 이어짐으로 본다
+            if ns["op"] == "ask_cert" and len(ns["md"]) > 2:
+                blocks.append(B.search_links([talk_more.CERT_SOURCE], title="확인한 자료", badge="제휴 아님 · 수수료 없음", note="자료 화면으로 연결돼요."))
+            if ns["op"] in ("no_repeat", "admit_limit"):
+                stage = "cooking_tip"                  # 조리 상담은 이어진다
+            elif br.active(state):
+                blocks, stage = [B.conditions(br.conds(br.active(state))), *blocks] if br.conds(br.active(state)) else blocks, "brief_say"
         elif kind == "care_buy":
             blocks = [B.text(x) for x in nx.care_md(ns["what"])]
             talk = {}
@@ -2155,24 +2178,53 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, stage, blocks)
 
-    def _follow_ai_turn(self, sid, text, state, revision, persist):
+    def _follow_ai_turn(self, sid, text, state, revision, persist, gate: bool = False):
+        """AI 분류(_follow_read) → 그래도 못 받았고 찾을 식품이 보이지 않으면 검색하지 않고 되묻는다 (2026-12-17 시험 PDF: '방법'·'사진' 검색)."""
+        from app.services.chat import follow_ai, talk_more
+
+        got = self._follow_read(sid, text, state, revision, persist)
+        if got is not None:
+            return got or None                  # False: AI 가 새 부탁이라고 했다 — 막지 않고 검색한다
+        ctx = follow_ai.context(state) if gate and not (state.get("recipe_id") and state.get("mode") == "recipe") else None
+        if ctx is None or not (2 <= len(text.strip()) <= 80) or talk_more.target_ok(text) or refine_followup(text, state):
+            return None
+        turn_metrics.note("follow_ai", "no_target")
+        return self._follow_unclear(sid, text, ctx, state, revision, persist)
+
+    def _follow_unclear(self, sid, text, ctx, state, revision, persist):
+        from app.services.chat import brief as br, follow_ai, talk_more
+
+        cook = talk_more.cooking(state)
+        chips = ["지금 조건 정리해 줘"] if cook else ["가격 낮은 순으로", "조금 더 저렴한 대안도 보여 줘"] if ctx["보여 준 상품 수"] else ["요즘 뜨는 식품"]
+        b = br.active(state)
+        blocks = [B.conditions(br.conds(b))] if b and br.conds(b) else []
+        blocks += [B.text(follow_ai.ASK_COOK if cook else follow_ai.ASK_BACK), B.chips(chips)]
+        state = _log_turn(dict(state, pending=None), text, "cooking_tip" if cook else "brief_unclear" if b else "follow_unclear")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "follow_unclear", blocks)
+
+    def _follow_read(self, sid, text, state, revision, persist):
         """규칙이 못 알아들은 이어지는 말 — AI 가 고른 일을 표준 문장으로 바꿔 기존 규칙에 다시 넣는다. 못 받으면 None."""
-        from app.services.chat import brief as br, follow_ai, followup, next_say
+        from app.services.chat import brief as br, follow_ai, followup, next_say, talk_more
 
         if self.follow_reader is None or (ctx := follow_ai.worth(text, state)) is None:
             return None
         got, how = follow_ai.read(self.follow_reader, text, ctx)
         turn_metrics.note("follow_ai", how)
         if got is None:
-            return None
+            return False if how == "new" else None
         say = follow_ai.sentence(got)
+        if got["op"] == "show_conditions":
+            if br.active(state) and br.conds(br.active(state)):
+                return self._next_say_turn(sid, text, {"kind": "keep", "none": False}, state, revision, persist)
+            return self._kitchen_turn(sid, text, ("summary", None), dict(state, pending=None), revision, persist)
+        if got["op"] in follow_ai.TALK:
+            ns = talk_more.say(got["op"], state, text)
+            return self._next_say_turn(sid, text, ns, state, revision, persist) if ns else None
         if say is None and re.search(r"사고\s*싶|먹고\s*싶|살래|살까|사려|추천|찾아", text):
             return None                        # 새로 찾는 말일 수 있다 — 막지 않는다
         if say is None:
-            chips = ["가격 낮은 순으로", "조금 더 저렴한 대안도 보여 줘"] if ctx["보여 준 상품 수"] else ["요즘 뜨는 식품"]
-            state = _log_turn(dict(state, pending=None), text, "brief_unclear" if br.active(state) else "follow_unclear")
-            self._try_commit(sid, state, revision, persist)
-            return self._response(sid, "follow_unclear", [B.text(follow_ai.ASK_BACK), B.chips(chips)])
+            return self._follow_unclear(sid, text, ctx, state, revision, persist)
         if (ns := next_say.detect(say, state)) is not None and (res := self._next_say_turn(sid, text, ns, state, revision, persist)) is not None:
             return res
         if (step := br.follow(say, state)) is not None:
@@ -5713,6 +5765,10 @@ class ChatService:
         # 2026-12-09 GPT 검토('강홈 사과를 추천해줘' — 앞 답에서 감홍을 소개): 앞서 보여 준 이름의 오타면 고쳐 찾고 밝힌다
         from app.services.chat import name_typo
 
+        from app.services.chat import talk_more
+
+        if not changed and (w := talk_more.certified(text or "")):
+            lead_blocks = list(lead_blocks or []) + [B.notice(talk_more.CERT_LEAD.format(w=w))]
         if not changed and (line := self._trend_line(text, state)):
             lead_blocks = list(lead_blocks or []) + [B.notice(line)]
         from app.services.chat import cooking_tip as _ct

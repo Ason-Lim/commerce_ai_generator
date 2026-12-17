@@ -285,6 +285,10 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
         if any(parts):
             lines.append(f"- {note['dish']} 조리 상담: " + " / ".join(p for p in parts if p))
     seen = (state.get("seen") or [{}])[-1] or {}
+    from app.services.chat import brief as _brief
+
+    if (b := _brief.active(dict(state, turns=[{"stage": "brief"}])) if state.get("brief") else None) and _brief.conds(b):
+        lines.append(f"- 상품 조건: {' · '.join(_brief.conds(b))}")  # 2026-12-17 시험 PDF 1: 조건을 물었는데 마지막 상품만 말했다
     if seen.get("query"):
         lines.append(
             f"- 마지막으로 본 상품: '{seen['query']}'" + (f" · 예산 {seen['budget']}" if seen.get("budget") else "")

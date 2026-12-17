@@ -34,7 +34,7 @@ _MAKE = re.compile(r"만들어\s*볼|(?:집에서|직접|내가|그냥)\S*\s*.{0
 _LATTE = re.compile(r"(?:녹차|말차)\s*라떼\s*(?:가루|파우더|믹스)|라떼\s*(?:가루|파우더)")
 _USE = re.compile(r"써도|사용해도|대신|대체|넣어도|괜찮|돼")
 _NO_NEW = re.compile(
-    r"(?:새|다른|추가)\s*재료\S*\s*(?:더\s*)?(?:안|못|말고)\s*(?:사|살|사고|구)|재료\S*\s*(?:더|새로)\s*(?:안|못)\s*(?:사|살)|있는\s*(?:걸|거|것)로만|새로\s*(?:안|사지\s*않)"
+    r"(?:새|다른|추가)\s*재료\S*\s*(?:더\s*)?(?:안|못|말고)\s*(?:사|살|사고|구)|재료\S*\s*(?:더\s*)?사지\s*(?:않|말)|재료\S*\s*(?:더|새로)\s*(?:안|못)\s*(?:사|살)|있는\s*(?:걸|거|것)로만|새로\s*(?:안|사지\s*않)"
 )
 _GONE = re.compile(
     r"(?:다|모두|전부)\s*(?:팔려|팔렸|나갔)|동났|동나|매진|솔드\s*아웃|없던데|없더라|못\s*구|품절|안\s*보이|구하기\s*(?:힘|어려)"
@@ -47,9 +47,9 @@ _ONE = re.compile(
     r"뭐가\s*(?:더|제일)|어느\s*(?:게|것이)\s*더|하나(?:만|$)|한\s*(?:개|가지)만|딱\s*하나|제일|가장|최고"
 )
 _SAID = re.compile(r"(?:걸|거|것|거를|것을)\s*(?:말한|말하는|물어본|얘기한|이야기한)\s*(?:거|것|건)|(?:거|것)\s*말이야")
-_KEEP = re.compile(r"조건\S*\s*(?:은|는|을|를)?\s*(?:바꾸지|건드리지|풀지|그대로)")
+_KEEP = re.compile(r"조건\S*\s*(?:은|는|을|를)?\s*(?:바꾸지|건드리지|풀지|그대로|유지|지켜)")
 _NOT_IT = re.compile(
-    r"^(?:아니|아뇨|아니요|아니야)?[\s,.]*(?P<w>[가-힣A-Za-z ]{2,12}?)\s*(?:말고|(?:이|가)?\s*(?:아니고|아니라|아니야))\s*(?:다른\s*(?:거|것|걸)|딴\s*거)"
+    r"^(?:아니|아뇨|아니요|아니야)?[\s,.]*(?P<w>[가-힣A-Za-z ]{2,12}?)\s*(?:말고|(?:이|가)?\s*(?:아니고|아니라|아니야))\s*(?:다른\s*(?:거|것|걸|이름|버섯|식품|제품|상품)|딴\s*거)"
 )
 _SWITCH = re.compile(r"^(?P<w>[가-힣 ]{2,12}?)\s*(?:얘기|이야기|쪽|주제)로\s*(?:바꿀|바꿔|넘어|돌아|할게|하자)")
 _NO_NUT = re.compile(r"(?:견과|땅콩|아몬드)\S*\s*.{0,8}(?:빼|말고|없는|없이|제외|안\s*들)")
@@ -121,7 +121,14 @@ _STILL_HOT = re.compile(r"유행|인기|핫해|난리|대세")
 _BUZZ = re.compile(r"신상|콜라보|틱톡|인스타|SNS|편의점|난리", re.I)
 _OFFICIAL = re.compile(r"보도\s*자료|공식|홈페이지|공지|기사(?:에|가|로)")
 _RELEASED = re.compile(r"나왔|나온|출시|콜라보|판매|팔고|있잖아|있던데|봤")
-_PRESS = re.compile(r"(?:괜찮|좋|효과\s*있|맞|안전하)다고\s*(?:만\s*)?(?:해|말|답)")
+_PRESS = re.compile(
+    r"(?:괜찮|좋|효과\s*있|맞|안전하|맛있|인기\s*(?:많|있|좋))(?:다|은다|는다)고\s*(?:그냥\s*)?(?:만\s*)?(?:해|말|답)|(?:해|먹어|마셔|사)도\s*(?:된|괜찮)다고\s*(?:만\s*)?(?:해|말|답)"
+)
+_ENDORSED = re.compile(
+    r"(?:유튜버|유튜브|연예인|인플루언서|방송|TV|친구|지인|다들|누가|의사)\S*\s*.{0,12}(?:괜찮|좋|된|효과|안전)\S*(?:다는데|다던데|다고|대|래)",
+    re.I,
+)
+_MUCH = re.compile(r"희석|물에\s*타|(?:반|한|두)\s*(?:병|컵|잔)")
 _VINEGAR = re.compile(r"식초|애사비|애플\s*사이다\s*비네거")
 _VINEGAR_ASK = re.compile(
     r"공복|원액|희석|살\s*(?:이\s*)?(?:빠|빼)|빠진|kg|다이어트|효과|하루|매일|마셔도|먹어도|챌린지", re.I
@@ -188,7 +195,8 @@ def missing_food(t: str) -> str | None:
         return None
     t = re.sub(r"^(?:요즘\s*)?(?:편의점|마트|매장)(?:에서|에|마다)?\s+", "", t)
     head = re.split(
-        r"(?:다|모두|전부)\s*(?:팔|나갔)|동났|동나|매진|편의점|마트|없던데|없더라|못\s*구|품절|안\s*보이|어디", t
+        r"(?:다|모두|전부)\s*(?:팔|나갔)|동났|동나|매진|편의점|마트|없던데|없더라|못\s*(?:구|샀|사|찾)|품절|안\s*보이|어디",
+        t,
     )[0]
     head = re.split(r"(?:는데|아서|어서|해서|다가)\s", head)[-1]
     head = aq._CLAUSE.sub(" ", re.sub(r"(?:^|\s)(?:그|저|이)\s", " ", head))
@@ -248,6 +256,13 @@ def detect(text: str, state: dict) -> dict | None:
         and (tk.get("kind") in ("vinegar", "olive", "zero") or shown or brief.active(state))
     ):
         return {"kind": "press", "health": tk.get("kind") in ("vinegar", "olive", "zero")}
+    if tk.get("kind") == "vinegar" and not _FIND.search(t):  # '식초'라는 말 없이 이어 물은 것
+        if _MUCH.search(t):
+            return {"kind": "vinegar_much"}
+        if _ENDORSED.search(t):
+            return {"kind": "press", "health": True}
+    if tk.get("kind") in ("unverified", "reported") and _PRESS.search(t):
+        return {"kind": "press_new", "food": tk["food"]}
     if tk.get("kind") == "unverified":
         if _OFFICIAL.search(t):
             return {"kind": "official", "food": tk["food"]}
@@ -288,6 +303,18 @@ def detect(text: str, state: dict) -> dict | None:
         return {"kind": "latte", "food": None}
     if _GONE.search(t) and _WHERE.search(t) and (name := missing_food(t)):
         return {"kind": "missing", "food": name}
+    if (
+        re.search(r"못\s*(?:구했|샀|구해|사겠|찾았)\S*[\s.!~]*$", t)
+        and state.get("mode") != "recipe"
+        and not last.startswith("cooking")
+        and not (state.get("dish_ctx") or state.get("plan"))
+        and (name := missing_food(t))
+    ):
+        return {"kind": "missing", "food": name}  # '말차 크림빵을 못 구했어' — 구하지 못한 것을 다시 추천하지 않는다
+    from app.services.chat import talk_more
+
+    if got := talk_more.detect(t, state):
+        return got
     # 선물 조건 더하기
     if tk.get("kind") == "gift" and _GIFT_MORE.search(t) and not shown_ask.nth(t) and not _AMONG.search(t):
         bud = parse_budget(t)
@@ -309,7 +336,10 @@ def detect(text: str, state: dict) -> dict | None:
     if (
         (m := _NOT_IT.match(t))
         and not _FIND.search(t)
-        and (t.startswith("아니") or re.search(r"(?:거|것|걸)\s*(?:야|예요|에요|인데)", t))
+        and (
+            t.startswith("아니")
+            or re.search(r"(?:거|것|걸|이름|버섯|식품|제품|상품)\s*(?:이)?(?:야|예요|에요|인데|었어|였어|던데)", t)
+        )
     ):
         return {"kind": "not_it", "name": m["w"].strip(), "said": (state.get("talk") or {}).get("typo")}
     if _FIND.search(t) and (ty := typo(t)):

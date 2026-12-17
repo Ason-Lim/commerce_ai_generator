@@ -89,7 +89,7 @@ def test_made_up_values_are_dropped(text, out):
 def test_every_op_has_a_sentence_the_rules_know():
     full = {"n": 2, "about": "포장", "max_won": 10000, "word": "매운", "food": "크림빵"}
     for op in follow_ai.OPS:
-        assert (follow_ai.sentence({"op": op, **full}) is None) == (op == "unclear")
+        assert (follow_ai.sentence({"op": op, **full}) is None) == (op == "unclear" or op in follow_ai.TALK)
 
 
 def test_new_request_or_failure_keeps_the_old_path(sqlite_db):
