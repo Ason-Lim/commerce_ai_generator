@@ -67,7 +67,35 @@ export const TIMEOUT_MESSAGE: Record<BusyKind, string> = {
   research: "레시피 후보를 찾는 데 시간이 오래 걸리고 있어요. 잠시 뒤 같은 질문을 다시 보내 주세요 — 찾은 결과는 저장돼 더 빨리 보여 드려요.",
 };
 
-export function stageAt(kind: BusyKind, seconds: number): string {
+/* 2026-12-17 사용자 결정: 상품을 찾기 시작할 때의 첫 문구를 손님 말에 맞춘다.
+ * '존맛탱'·'혜자'는 손님이 먼저 쓴 말일 때만 받아 준다 — 찾기 전에 맛이나 값을 보장하는 말은 쓰지 않는다.
+ * 위 줄이 먼저다: 선물·표기 확인·몸 상태를 말한 질문에는 가벼운 말투가 나오지 않는다. */
+export const OPENING_DEFAULT = "말씀하신 조건에 맞춰 찾아볼게요";
+export const OPENING_NEUTRAL = "말씀하신 내용을 살펴보고 있어요";
+export const OPENINGS: [RegExp, string][] = [
+  [/선물|답례품|명절|부모님|어머니|아버지|엄마|아빠|할머니|할아버지|어르신|장모|장인|시댁|집들이/, "예산과 구성부터 살펴볼게요"],
+  [/\d\s*(?:brix|브릭스|bx)|당도|유기농|무농약|무항생제|친환경|haccp|해썹|인증|무가당|저당|국내산|원산지/i, "상품명에 표기가 있는지부터 확인해 볼게요"],
+  [/알레르기|임산부|임신|당뇨|혈압|환자|수술|아기|이유식|건강|영양제|보양|홍삼/, OPENING_DEFAULT],
+  [/존맛|jmt/i, "존맛탱 후보, 찾아볼게요!"],
+  [/혜자/, "혜자템, 제가 찾아볼게요!"],
+  [/가성비|저렴|싼\s|싸게|알뜰|최저가|할인|특가/, "가격이랑 양을 같이 놓고 비교해 볼게요"],
+  [/맛있는|맛난|간식|디저트|야식|주전부리/, "맛있는 거 찾으시는군요! 후보를 골라 볼게요"],
+];
+// 이미 본 상품이나 앞 이야기를 묻는 말 — 새로 찾는다고 하지 않는다
+const ASK_RE = /이거|이것|그거|그것|이\s*중|그\s*중|\d\s*번|사도\s*(?:돼|되|될|괜찮)|보관|조건|취소|되돌|빼고|왜\s|언제|어떻게|뭐야|유행|효과/;
+const FIND_RE = /추천|찾아|골라|보여|사고\s*싶|먹고\s*싶|살래|구매|주문|파는|있어\s*\?|있나|있을까|원대|이하/;
+const SENTENCE_END_RE = /(?:[?!.]|[요야지까니나줘어아해돼래게네다])$/;
+
+/** 기다리는 첫 문구 — 상품을 찾는 말일 때만 상황별 문구, 아니면 중립 문구 */
+export function openingFor(text: string | undefined | null): string {
+  const t = (text ?? "").trim();
+  const noun = t.split(/\s+/).length <= 3 && !SENTENCE_END_RE.test(t);
+  if (!t || ASK_RE.test(t) || !(FIND_RE.test(t) || noun)) return OPENING_NEUTRAL;
+  return OPENINGS.find(([re]) => re.test(t))?.[1] ?? OPENING_DEFAULT;
+}
+
+export function stageAt(kind: BusyKind, seconds: number, opening?: string): string {
   const stages = BUSY_STAGES[kind];
+  if (opening && kind === "shopping" && seconds < stages[1].after) return opening;
   return [...stages].reverse().find((s) => seconds >= s.after)?.text ?? stages[0].text;
 }
