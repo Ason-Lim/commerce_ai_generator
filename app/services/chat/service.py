@@ -5871,6 +5871,13 @@ class ChatService:
         grade_unknown = got.get("grade_unknown") or []
         from app.services.chat import dish_ctx as _dctx
 
+        if _talk_only(got.get("query")):
+            # 2026-12-17: '존맛탱 추천해 줘'·'맛있는 거 추천해 줘' — 식품 이름이 없는 말은 찾지 않고 한 번만 되묻는다
+            state = _log_turn(dict(state, pending=None), text, "clarify_product")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "clarify_product", [
+                B.text("좋아요, 어느 쪽이 당기세요? 종류만 골라 주시면 바로 찾아볼게요. 드시고 싶은 음식 이름을 말씀하셔도 돼요."),
+                B.chips(["간식 추천해 줘", "간편식 추천해 줘", "과일 추천해 줘"])])
         if _not_a_product(got.get("query")):
             # 2026-12-14 사용자 PDF('지금 먹을 국을…' → '지금' 검색 → 연어·골뱅이·후드티): 때·상태 말만 남은 검색어로는
             #   상품을 보여 주지 않고 무엇을 찾는지 묻는다 (조리 상담 중이면 상담으로 이어 가자고)
@@ -7198,6 +7205,13 @@ _TIME_WORDS = {"지금", "이미", "벌써", "아까", "오늘", "내일", "어�
                "먹을", "있는", "방금", "나중에", "이번", "이번에", "다음", "다음에"}
 
 
+def _talk_only(query: str | None) -> bool:
+    """검색어가 말투뿐인가 — '존맛탱', '혜자템', '맛있', '존맛탱 있어' (2026-12-17). 식품 이름이 하나라도 있으면 False."""
+    words = (query or "").split()
+    return bool(words) and all(_TASTE_TALK.fullmatch(w) or w in ("맛있", "맛난", "있어", "있어요", "있나요", "없어", "없어요", "뭐")
+                               for w in words)
+
+
 def _not_a_product(query: str | None) -> bool:
     """검색어가 때·지시·상태 말뿐인가 — '지금', '이미 끓였어' (2026-12-14). 식품 이름이 하나라도 있으면 False."""
     words = [w for w in re.split(r"\s+", (query or "").strip()) if w]
@@ -7542,8 +7556,21 @@ _ASK_WORDS = re.compile(r"(?:의\s*)?(?:종류|용도|쓰임새?|차이점?|분�
                        r"(?:보관|손질|조리|해동)\s*법")
 
 
+# 2026-12-17 사용자 PDF: '존맛탱 간식 추천해 줘'는 '존맛탱'으로 찾아 곰탕이, '혜자 도시락 있어?'는 '혜자 도시락 있어'로 찾았다 —
+#   맛·값을 말하는 말투와 끝의 '있어?'는 상품어가 아니다. 다른 상품어가 남을 때만 뗀다('김혜자 도시락'은 상품 이름이라 그대로).
+_TASTE_TALK = re.compile(r"(?<![가-힣A-Za-z])(?:존맛탱?|jmt(?:탱)?|혜자(?:로운|스러운|스런|템|급)?|맛있는|맛난|가성비\s*갑)(?:인)?(?![가-힣A-Za-z])", re.I)
+_HAVE_TAIL = re.compile(r"\s+(?:뭐\s*)?(?:있어요?|있나요?|있을까요?|있습니까|있니|있냐)\s*[?？!.~]*\s*$")
+
+
+def _drop_talk(text: str) -> str:
+    """말투만 뗀 말. 떼고 나서 상품어가 남지 않으면 받은 그대로."""
+    out = re.sub(r"\s{2,}", " ", _TASTE_TALK.sub(" ", _HAVE_TAIL.sub("", text))).strip()
+    return out if out != text and _content_tokens(out) else text
+
+
 def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, list[str] | None]:
     """(search word, words every result must share) — a short request is searched as it always was (no filter)."""
+    text = _drop_talk(text or "")
     n_words = len((text or "").split())
     # 2026-11-23: '절임배추10kg' — 붙은 양 표기는 떼어 낸다 (양은 크기 확인 단계가 따로 본다; 상품명에 '10kg' 이 없다고 거르지 않게)
     text = _QTY_GLUE.sub(r"\1 \2", text or "")

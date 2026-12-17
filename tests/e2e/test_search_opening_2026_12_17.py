@@ -53,3 +53,29 @@ def test_opening_line(site, browser):  # noqa: F811
     page.wait_for_timeout(4300)
     assert page.locator("main [role=status] [aria-live=polite]").first.inner_text() == "상품을 찾고 있어요"
     page.close()
+
+
+def test_opening_stays_readable_when_answer_is_quick(site, browser):  # noqa: F811
+    """답이 바로 와도 '존맛탱 …' 문구는 1초 넘게 보이고, 보통 질문은 늦추지 않는다 (사용자 화면: 문구 없이 결과만)."""
+    import json
+    import time
+
+    page = browser.new_page(viewport={"width": 390, "height": 800})
+    body = json.dumps({"session_id": "s1", "stage": "shopping", "blocks": [{"type": "text", "data": {"md": "답이 왔어요"}}]})
+    page.route("**/api/chat", lambda route: route.fulfill(status=200, content_type="application/json", body=body))
+
+    def ask(text: str) -> float:
+        page.goto(site)
+        page.evaluate("sessionStorage.clear()")
+        page.reload()
+        page.fill("#prompt", text)
+        started = time.monotonic()
+        page.keyboard.press("Enter")
+        if "존맛" in text:
+            page.get_by_text("존맛탱 후보, 찾아볼게요!").wait_for(timeout=1000)
+        page.get_by_text("답이 왔어요").wait_for(timeout=5000)
+        return time.monotonic() - started
+
+    assert ask("존맛탱 간식 추천해 줘") >= 1.1
+    assert ask("사과 추천해 줘") < 1.1
+    page.close()
