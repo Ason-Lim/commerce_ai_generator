@@ -20,7 +20,7 @@ import { ShoppingPanel, type PanelEntry } from './components/ShoppingPanel';
 import { rememberSession, rememberViewed, useBasket } from './state/shelf';
 import { RecentViewed } from './components/RecentViewed';
 import { patchIngredientCards } from './lib/ingredientCard';
-import { BUSY_TIMEOUT_MS, TIMEOUT_MESSAGE, busyKind, type BusyKind } from './lib/busyStages';
+import { BUSY_TIMEOUT_MS, TIMEOUT_MESSAGE, busyKind, openingFor, OPENING_NEUTRAL, type BusyKind } from './lib/busyStages';
 
 // ── 홈 화면 예시 질문: src/data/trend_examples_YYYY-MM-DD.json 중 최신 파일을 읽는다 ──
 // 파일은 commerce_ai_generator/scripts/update_trend_examples.py가 매일 10시에 만든다.
@@ -177,6 +177,7 @@ export default function ChatWindow() {
     }, []);
     const [busy, setBusy] = useState(false);
     const [waitKind, setWaitKind] = useState<BusyKind>('shopping');
+    const [opening, setOpening] = useState(OPENING_NEUTRAL);   // 기다리는 첫 문구 (2026-12-17)
     // 2026-11-16: 부족한 재료 장보기 칸 — 재료별 상품 (새 메시지를 쌓지 않는다)
     // 2026-11-22 (3-B): 브라우저에 두고 '내 보관함'과 같은 내용 — '새 대화'를 눌러도 남는다
     const [basket, setBasket] = useBasket();
@@ -333,6 +334,7 @@ export default function ChatWindow() {
         const kind = lastStage === 'recipe_ai_question' || lastStage === 'recipe_clarify'
             ? 'recipe' : busyKind(shown || payload.message || payload.chip);
         setWaitKind(kind);
+        setOpening(payload.about ? OPENING_NEUTRAL : openingFor(shown || payload.message || payload.chip));
         const current = new AbortController();
         controller.current = current;
         const timeout = window.setTimeout(() => current.abort('timeout'), BUSY_TIMEOUT_MS[kind]);
@@ -396,6 +398,7 @@ export default function ChatWindow() {
         setBusy(true);
         setError('');
         setWaitKind('shopping');
+        setOpening(OPENING_NEUTRAL);
         const current = new AbortController();
         controller.current = current;
         const timeout = window.setTimeout(() => current.abort('timeout'), BUSY_TIMEOUT_MS.shopping);
@@ -563,7 +566,7 @@ export default function ChatWindow() {
                         <ShoppingPanel entries={thisBasket} busy={busy}
                             onDrop={name => setBasket(prev => prev.filter(e => e.ingredient !== name))}
                             onHave={name => void shop({ message: `${name} 충분해요` }, name, true)} />
-                        <div role="status">{busy && <BusyStatus kind={waitKind} />}</div>
+                        <div role="status">{busy && <BusyStatus kind={waitKind} opening={opening} />}</div>
                     </div>
                 )}
                 {error && <div role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">
