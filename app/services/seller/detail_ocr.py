@@ -81,6 +81,12 @@ def parse(text: str, kind: str | None) -> dict[str, dict]:
     lines = [tidy(ln) for ln in (text or "").splitlines() if ln.strip()]
     out: dict[str, dict] = {}
     for key in fields:
+        if key == "nutrition" and (nf := nutrition_facts(text)):   # 2026-12-18: 표 전체를 한 줄로
+            out[key] = nf
+            continue
+        if key == "caution" and (af := allergy_facts(text)):       # 2026-12-18: 함유와 같은 제조시설을 나눠서
+            out[key] = af
+            continue
         if key == "cs_phone":
             for i, ln in enumerate(lines):
                 nxt = lines[i + 1] if i + 1 < len(lines) else ""
@@ -110,6 +116,70 @@ def parse(text: str, kind: str | None) -> dict[str, dict]:
             if key in out:
                 break
     return out
+
+
+# ── 2026-12-18 영양성분표·알레르기 표시 (사용자 '1~4번' 3번) ─────────────────────────────
+# 영양성분은 여러 줄 표라 '영양성분' 다음 한 줄만으로는 값이 빠진다 — 표 전체에서 성분별 값을 모아 한 줄로.
+# 알레르기는 '함유'와 '같은 제조시설'을 나눈다 (같은 시설은 함유가 아니다). 판매자가 보고 고른 것만 칸에 들어간다.
+NUTRIENTS = (
+    ("열량", r"열\s*량", r"kcal"),
+    ("나트륨", r"나\s*트\s*륨", r"mg"),
+    ("탄수화물", r"탄\s*수\s*화\s*물", r"g"),
+    ("당류", r"당\s*류", r"g"),
+    ("지방", r"(?<![화스])(?<![화스]\s)지\s*방", r"g"),
+    ("트랜스지방", r"트\s*랜\s*스\s*지\s*방", r"g"),
+    ("포화지방", r"포\s*화\s*지\s*방", r"g"),
+    ("콜레스테롤", r"콜\s*레\s*스\s*테\s*롤", r"mg"),
+    ("단백질", r"단\s*백\s*질", r"g"),
+)
+_BASIS = re.compile(
+    r"(총\s*내\s*용\s*량\s*[\d.]+\s*(?:g|ml|mL)(?:\s*\([^)]*\))?|[\d.]+\s*(?:g|ml|mL)\s*당|1\s*(?:개|봉|컵|회\s*제공량)\s*\(\s*[\d.]+\s*(?:g|ml|mL)\s*\)\s*당|100\s*(?:g|ml|mL)\s*당)",
+    re.I,
+)
+ALLERGEN_NAMES = ("알류", "계란", "달걀", "우유", "메밀", "땅콩", "대두", "밀", "고등어", "게", "새우", "돼지고기", "복숭아",
+                  "토마토", "아황산류", "호두", "닭고기", "쇠고기", "소고기", "오징어", "조개류", "굴", "전복", "홍합", "잣")  # fmt: skip
+_FACILITY = re.compile(r"같은\s*(?:제조\s*)?시설|동일\s*(?:제조\s*)?시설|같은\s*공장|혼입")
+
+
+def nutrition_facts(text: str) -> dict | None:
+    """OCR 글의 영양성분표 → {'value': '총 내용량 138g · 열량 200kcal · 나트륨 100mg …', 'line': 첫 줄}.
+    성분이 3가지 이상 읽혀야 표로 본다 (한두 개는 다른 문장의 숫자일 수 있다). 값은 읽은 그대로, 계산하지 않는다."""
+    flat = " ".join(tidy(ln) for ln in (text or "").splitlines())
+    got = []
+    for name, rx, unit in NUTRIENTS:
+        m = re.search(rf"{rx}\s*[:：]?\s*(\d[\d,.]*)\s*({unit})(?![a-z])", flat, re.I)
+        if m:
+            got.append(f"{name} {m.group(1)}{m.group(2).lower()}")
+        elif name == "열량" and (m := re.search(r"(\d[\d,.]*)\s*kcal", flat, re.I)):   # '총 내용량 138g 200kcal'
+            got.append(f"열량 {m.group(1)}kcal")
+    if len(got) < 3:
+        return None
+    basis = _BASIS.search(flat)
+    head = re.sub(r"(\d)\s+(g|ml)", r"\1\2", re.sub(r"\s+", " ", basis.group(1)), flags=re.I).strip() if basis else ""
+    value = " · ".join(([head] if head else []) + got)
+    first = next((ln for ln in (text or "").splitlines() if re.search(r"kcal|" + NUTRIENTS[0][1], ln, re.I)), "")
+    return {"value": value[:200], "line": tidy(first)[:120]}
+
+
+def allergy_facts(text: str) -> dict | None:
+    """'알레르기 유발물질: 우유, 대두 함유 / 이 제품은 밀, 땅콩을 사용한 제품과 같은 제조시설에서 제조' →
+    {'value': '함유: 우유, 대두 · 같은 제조시설: 밀, 땅콩', 'line'}. 이름표가 있는 줄만 읽는다."""
+    has, near, first = [], [], ""
+    for ln in (tidy(x) for x in (text or "").splitlines()):
+        if not re.search(r"알레르기|알러지|함\s*유|제조\s*시설|같은\s*시설|동일\s*시설", ln):
+            continue
+        names = [n for n in ALLERGEN_NAMES
+                 if re.search(rf"(?<![가-힣]){n}(?:을|를|이|가|과|와|및|은|는|의)?(?![가-힣])", ln)]  # fmt: skip
+        if not names:
+            continue
+        first = first or ln
+        (near if _FACILITY.search(ln) else has).extend(names)
+    has = list(dict.fromkeys(has))
+    near = [n for n in dict.fromkeys(near) if n not in has]
+    if not has and not near:
+        return None
+    parts = ([f"함유: {', '.join(has)}"] if has else []) + ([f"같은 제조시설: {', '.join(near)}"] if near else [])
+    return {"value": " · ".join(parts) + " (포장 표시를 읽은 후보 — 판매자 확인 필요)", "line": first[:120]}
 
 
 def _after_label(line: str, label: str) -> str:

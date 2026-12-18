@@ -34,3 +34,176 @@
   aliases: [불닭볶음면, 불닭]
   forms:
     - {name: 소스, words: [소스], unless: [볶음면, 라면, 봉지, 컵], note: 면 없이 소스만 든 상품이에요}
+    - {name: 컵, words: [큰컵, 컵, 용기면], unless: [소스], note: 봉지 볶음면이 아닌 컵 볶음면이에요}
+  flavors: [까르보, 크림까르보, 핵불닭, 짜장, 로제, 치즈]
+
+# ---- 2026-12-18 저녁 추가: 자주 찾는 가공식품 (사람 검토 — 회사·형태는 널리 알려진 것만, 맛은 대표적인 것만) ----
+# 봉지 라면과 컵 라면은 양·값이 달라 100g당으로 함께 견주지 않는다 ('컵' 형태).
+
+신라면:
+  maker: 농심
+  kind: 라면
+  aliases: [신라면]
+  flavors: [블랙, 건면, 툼바]
+  forms:
+    - {name: 컵, words: [컵, 큰사발, 용기면], note: 봉지 라면이 아닌 컵 라면이에요}
+
+진라면:
+  maker: 오뚜기
+  kind: 라면
+  aliases: [진라면]
+  flavors: [순한맛, 매운맛]
+  forms:
+    - {name: 컵, words: [컵, 용기면], note: 봉지 라면이 아닌 컵 라면이에요}
+
+짜파게티:
+  maker: 농심
+  kind: 짜장 라면
+  aliases: [짜파게티]
+  flavors: [사천]
+  forms:
+    - {name: 컵, words: [컵, 큰사발, 범벅, 용기면], note: 봉지 라면이 아닌 컵 라면이에요}
+
+너구리:
+  maker: 농심
+  kind: 라면
+  aliases: [너구리]
+  flavors: [순한, 얼큰]
+  forms:
+    - {name: 컵, words: [컵, 큰사발, 용기면], note: 봉지 라면이 아닌 컵 라면이에요}
+
+진짬뽕:
+  maker: 오뚜기
+  kind: 짬뽕 라면
+  aliases: [진짬뽕]
+  forms:
+    - {name: 컵, words: [컵, 큰컵, 용기면], note: 봉지 라면이 아닌 컵 라면이에요}
+
+팔도비빔면:
+  maker: 팔도
+  kind: 비빔 라면
+  aliases: [팔도비빔면, 팔도 비빔면]
+  forms:
+    - {name: 소스, words: [비빔장, 소스], unless: [비빔면 5, 봉지], note: 면 없이 비빔장만 든 상품이에요}
+    - {name: 컵, words: [컵, 용기면], note: 봉지 라면이 아닌 컵 라면이에요}
+
+햇반:
+  maker: CJ제일제당
+  kind: 즉석밥
+  aliases: [햇반]
+  flavors: [흑미밥, 현미밥, 잡곡밥, 오곡밥, 귀리, 발아현미]
+  forms:
+    - {name: 컵반, words: [컵반], note: 밥과 덮밥 소스가 함께 든 다른 제품이에요}
+  similar:
+    - {all: [즉석밥], note: 햇반이 아닌 다른 회사의 즉석밥이에요}
+
+스팸:
+  maker: CJ제일제당
+  kind: 캔햄
+  aliases: [스팸]
+  flavors: [클래식, 마일드, 라이트, 김치, 핫앤스파이시]
+  forms:
+    - {name: 선물세트, words: [선물세트, 선물 세트], note: 다른 상품(식용유·참치 등)과 함께 든 선물세트일 수 있어 캔당 값을 바로 견주기 어려워요}
+    - {name: 재료로 든 제품, words: [컵반, 덮밥, 김밥, 볶음밥, 도시락], note: 스팸이 재료로 든 다른 제품이에요}
+  similar:
+    - {all: [햄], note: 스팸이 아닌 다른 회사의 캔햄이에요}
+
+동원참치:
+  maker: 동원F&B
+  kind: 참치 통조림
+  aliases: [동원참치, 동원 참치, 동원 고추참치, 동원 야채참치, 동원 살코기참치, 동원 마일드참치, 동원 라이트스탠다드]
+  flavors: [라이트스탠다드, 고추참치, 야채참치, 마일드, 살코기]
+  forms:
+    - {name: 선물세트, words: [선물세트, 선물 세트], note: 다른 상품과 함께 든 선물세트일 수 있어 캔당 값을 바로 견주기 어려워요}
+  similar:
+    - {all: [참치], note: 동원참치가 아닌 다른 회사의 참치 통조림이에요}
+
+3분카레:
+  maker: 오뚜기
+  kind: 레토르트 카레
+  aliases: [3분카레, 3분 카레]
+  flavors: [순한맛, 약간매운맛, 매운맛]
+  forms:
+    - {name: 분말, words: [분말, 가루], note: 데워 먹는 레토르트가 아닌 가루 카레예요}
+
+비비고왕교자:
+  maker: CJ제일제당
+  kind: 냉동 만두
+  aliases: [비비고 왕교자, 비비고왕교자]
+  similar:
+    - {all: [교자], note: 비비고 왕교자가 아닌 다른 회사의 교자 만두예요}
+    - {all: [만두], note: 비비고 왕교자가 아닌 다른 만두예요}
+
+빼빼로:
+  maker: 롯데웰푸드
+  kind: 스틱 과자
+  aliases: [빼빼로]
+  flavors: [오리지널, 아몬드, 누드, 크런키, 화이트쿠키]
+  forms:
+    - {name: 선물세트, words: [선물세트, 기획세트, 바구니], note: 여러 맛·장식이 함께 든 선물 구성이라 갑당 값을 바로 견주기 어려워요}
+  similar:
+    - {all: [포키], note: 빼빼로가 아닌 다른 회사의 스틱 과자예요}
+
+새우깡:
+  maker: 농심
+  kind: 스낵
+  aliases: [새우깡]
+  flavors: [매운새우깡, 쌀새우깡, 새우깡블랙]
+
+포카칩:
+  maker: 오리온
+  kind: 감자칩
+  aliases: [포카칩]
+  flavors: [오리지널, 어니언]
+
+꼬북칩:
+  maker: 오리온
+  kind: 스낵
+  aliases: [꼬북칩]
+  flavors: [콘스프, 초코츄러스]
+
+허니버터칩:
+  maker: 해태제과
+  kind: 감자칩
+  aliases: [허니버터칩]
+  similar:
+    - {all: [허니버터], note: 해태 허니버터칩이 아닌 다른 허니버터 과자예요}
+
+바나나맛우유:
+  maker: 빙그레
+  kind: 가공유
+  aliases: [바나나맛우유, 바나나맛 우유]
+  forms:
+    - {name: 라이트, words: [라이트], note: 당·열량을 줄인 별도 제품이라 영양 정보가 일반 제품과 달라요}
+  similar:
+    - {all: [바나나우유], note: 빙그레 바나나맛우유가 아닌 다른 회사의 바나나 우유예요}
+
+요플레:
+  maker: 빙그레
+  kind: 떠먹는 요거트
+  aliases: [요플레]
+  flavors: [플레인, 딸기, 복숭아, 블루베리]
+  similar:
+    - {all: [요거트], note: 요플레가 아닌 다른 회사의 요거트예요}
+
+맥심모카골드:
+  maker: 동서식품
+  kind: 커피믹스
+  aliases: [모카골드, 맥심 모카골드, 맥심모카골드]
+  flavors: [마일드, 라이트]
+  similar:
+    - {all: [커피믹스], note: 맥심 모카골드가 아닌 다른 커피믹스예요}
+
+카누:
+  maker: 동서식품
+  kind: 인스턴트 원두커피
+  aliases: [카누]
+  flavors: [다크, 마일드, 디카페인]
+  forms:
+    - {name: 라떼, words: [라떼], note: 우유·설탕이 든 라떼 제품이라 아메리카노와 함께 견주지 않아요}
+
+하겐다즈:
+  maker: 하겐다즈
+  kind: 아이스크림
+  aliases: [하겐다즈]
+  flavors: [바닐라, 스트로베리, 그린티, 쿠키앤크림, 마카다미아넛, 벨지안초콜릿]

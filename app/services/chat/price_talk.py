@@ -303,7 +303,9 @@ def told_md(book: dict, cards: list[dict], conds: dict, facts: list[dict]) -> st
 def answer(kind: str, conds: dict, has_list: bool, food: str | None) -> tuple[str, list[str]]:
     from app.services.chat import consult
 
-    keep = consult.status_lines(None, conds, [])
+    keep = consult.status_lines(None, conds, [])   # 서비스에서 cond_state.lines 를 넘기면 그것을 쓴다
+    if conds.get("_lines") is not None:
+        keep = conds["_lines"]
     kept = f" 말씀하신 조건(**{' · '.join(keep)}**)은 그대로 둘게요." if keep and has_list else ""
     ask = "어떤 상품인지 **이름과 지금 표시된 가격·양(g·개수)**을 알려 주시면, 같은 식품끼리 같은 양 기준으로 견줘 드릴게요."
     if kind == "worth":

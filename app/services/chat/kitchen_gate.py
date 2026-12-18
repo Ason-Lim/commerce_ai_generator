@@ -293,9 +293,9 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
         lines.append(
             f"- 마지막으로 본 상품: '{seen['query']}'" + (f" · 예산 {seen['budget']}" if seen.get("budget") else "")
         )
-    from app.services.chat import talk_gate as _tg
+    from app.services.chat import cond_state as _cst
 
-    if bc := _tg.cond_lines(state.get("buy_conds") or {}):
+    if bc := _cst.lines(state, with_food=False):
         lines.append("- 구매 조건: " + " · ".join(bc))  # 2026-12-18 시험 대화: 1만 원 상한·체험을 말했는데 '조건 없음'이라 했다
     if state.get("pair_ctx"):
         lines.append("- 소스: " + pairing.summary_md(state["pair_ctx"]).split("\n", 1)[-1].replace("\n", " "))

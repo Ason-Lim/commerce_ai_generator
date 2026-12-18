@@ -41,6 +41,8 @@ COLS = {
     "sugar": "AMT_NUM7",
     "sodium": "AMT_NUM13",
     "date": "RESEARCH_YMD",
+    # 2026-12-18: 품목제조보고번호 — 원재료(식품안전나라 C002)와 같은 제품으로 잇는 열쇠 (이름이 아니라 번호로)
+    "report": "ITEM_REPORT_NO",
 }
 
 
@@ -56,7 +58,7 @@ def page(key: str, base: str, name: str, no: int) -> tuple[int, list[dict]]:
             items = body.get("items") or []
             items = items.get("item", []) if isinstance(items, dict) else items
             return int(body.get("totalCount") or 0), [items] if isinstance(items, dict) else items
-        except OSError, ValueError:
+        except (OSError, ValueError):
             if wait is None:
                 raise
             time.sleep(wait)
@@ -71,16 +73,38 @@ def row(item: dict) -> dict | None:
     return got if got["base"].lower() in ("100g", "100ml") and (got["protein"] or got["sugar"]) else None
 
 
-def main() -> int:
-    from dotenv import dotenv_values
+def line_names() -> list[str]:
+    """2026-12-18: 제품 라인 표(data/product_lines.yaml)의 이름도 받는다 — '비요뜨'처럼 간식 이름표에 없는 제품."""
+    import re
 
-    env = dotenv_values(ROOT / ".env")
+    path = ROOT / "data/product_lines.yaml"
+    if not path.exists():
+        return []
+    return [m.group(1) for m in re.finditer(r"^([^#\s][^:]*):\s*$", path.read_text(encoding="utf-8"), re.M)]
+
+
+def env_values() -> dict:
+    try:
+        from dotenv import dotenv_values
+
+        return dict(dotenv_values(ROOT / ".env"))
+    except ImportError:  # 가상환경 밖에서 돌릴 때 — KEY=값 줄만 읽는다
+        out = {}
+        for ln in (ROOT / ".env").read_text(encoding="utf-8").splitlines():
+            if "=" in ln and not ln.lstrip().startswith("#"):
+                k, v = ln.split("=", 1)
+                out[k.strip()] = v.strip().strip("'\"")
+        return out
+
+
+def main() -> int:
+    env = env_values()
     key = urllib.parse.unquote((env.get("MFDS_NUTRITION_API_KEY") or "").strip())
     if not key:
         print(".env 의 MFDS_NUTRITION_API_KEY= 뒤가 비어 있어요.")
         return 1
     base = (env.get("MFDS_NUTRITION_API_BASE_URL") or BASE).strip()
-    names = sys.argv[1:] or NAMES
+    names = sys.argv[1:] or list(dict.fromkeys(list(NAMES) + line_names()))
     rows: dict[str, dict] = {}
     if OUT.exists():  # 일부만 다시 받아도 나머지는 남긴다
         with OUT.open(encoding="utf-8") as f:

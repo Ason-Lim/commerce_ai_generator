@@ -498,8 +498,10 @@ class ChatService:
             from app.services.chat import guess as _gs_tg
 
             # 상품이 정해지지 않아도 조건(인원·1인당·배송지·총예산·맛보기 …)은 매 차례 기억한다 (2026-12-18 시험 대화)
-            if (bc := talk_gate.remember(text, state.get("buy_conds"))) != (state.get("buy_conds") or {}):
-                state = dict(state, buy_conds=bc)
+            # 2026-12-18 저녁: 조건 읽기·고치기를 한 곳(cond_state)으로 — 구매 조건·가격 상담 조건을 함께, 바뀐 말 원문도 남긴다
+            from app.services.chat import cond_state as _cst
+
+            state = _cst.remember(state, text)
             _has_list = bool((_b0 := _fu0.base_set(state)) and _b0.get("cards"))
             from app.services.chat import trend_snack as _ts
 
@@ -513,7 +515,6 @@ class ChatService:
             from app.services.chat import price_talk as _pt
 
             # 2026-12-18 시험 PDF '미확인 후보를 빼면 비교할 게 하나뿐이야?': 할인·가격 질문을 검색어로 보내지 않고 구매 판단으로 잇는다
-            state = dict(state, buy_conds=_pt.remember(text, state.get("buy_conds")))
             if not _gs_tg.active(state):
                 _pt_base = _fu0.base_set(state)
                 _pt_cards = (_pt_base or {}).get("cards") or []
@@ -543,7 +544,7 @@ class ChatService:
             if _has_list and not _gs_tg.active(state) and not _brc.active(state) and not _dcx.current(state) \
                     and not state.get("plan") and (csk := _cs.read(text)) \
                     and not (csk == "compare" and (_pcx.asked_name(text) or not (
-                        self._excludes(state) or _cs.status_lines(None, state.get("buy_conds") or {}, [])))):
+                        _cst.lines(state, with_food=False)))):
                 # 요청서(brief) 대화는 요청서가 받고, 조건 없이 '비교해 줘'는 원래 상품 비교 표가 받는다
                 return self._consult_turn(sid, text, csk, _b0, state, revision, persist)
             tg = talk_gate.read(text, _has_list)
@@ -2818,11 +2819,9 @@ class ChatService:
 
     @staticmethod
     def _excludes(state) -> list[str]:
-        fu_info = state.get("followup") or {}
-        out = [c["word"] for c in fu_info.get("conds") or [] if c.get("kind") == "exclude" and c.get("word")]
-        if (state.get("buy_conds") or {}).get("not_hot") and "매운 것" not in out:
-            out.append("매운 것")
-        return out
+        from app.services.chat import cond_state
+
+        return cond_state.excludes(state)
 
     def _consult_research(self, sid, query, conds, excludes) -> tuple[str, list]:
         """보던 후보에 조건에 맞는 것이 없을 때 한 번 더 찾는다 — 조건은 그대로 (consult.py)."""
@@ -2859,7 +2858,9 @@ class ChatService:
                 extra["price_pending"] = pend[0]["i"]
             stage = "price_told"
         else:
-            md, chips = pt.answer(kind, conds, bool(cards), food)
+            from app.services.chat import cond_state
+
+            md, chips = pt.answer(kind, dict(conds, _lines=cond_state.lines(state, with_food=False)), bool(cards), food)
             blocks.append(B.text(md))
             if cards and kind == "total_budget":
                 from app.services.chat import consult as cs_mod
@@ -2907,15 +2908,17 @@ class ChatService:
         excludes = self._excludes(state)
         query = base.get("query") or ""
         cards = list(base.get("cards") or [])
+        from app.services.chat import cond_state
+
         if kind == "status":
-            lines = consult.status_lines(_label(query), conds, excludes)
+            lines = cond_state.lines(state)
             blocks = ([B.conditions(lines), B.text("**지금 조건 정리**\n" + "\n".join(f"- {x}" for x in lines)
                                                    + "\n\n바꿀 것만 말씀해 주시면 나머지 조건은 그대로 두고 다시 볼게요.")]
                       if lines else [B.text("아직 따로 말씀하신 조건은 없어요.")])
             stage = "consult_status"
         elif kind == "compare":
             blocks = [B.text(consult.compare_md(cards, conds, excludes))]
-            lines = consult.status_lines(None, conds, excludes)
+            lines = cond_state.lines(state, with_food=False)
             if lines:
                 blocks.insert(0, B.conditions(lines))
             stage = "consult_compare"
@@ -2923,7 +2926,7 @@ class ChatService:
             conds["no_big"] = True
             fit = [c for c in cards if consult.fits(c, conds, excludes) and consult.big(c) is not True]
             said = "큰 묶음은 빼고, 앞서 말씀하신 조건은 그대로 두었어요."
-            blocks = [B.conditions(consult.status_lines(None, conds, excludes))]
+            blocks = [B.conditions(cond_state.lines(dict(state, buy_conds=conds), with_food=False))]
             if fit:
                 blocks += [B.text(f"{said} 보던 후보 중 남는 것은 {len(fit)}개예요."),
                            B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in fit], title="조건에 맞는 후보")]
