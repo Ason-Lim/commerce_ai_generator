@@ -390,3 +390,17 @@ def test_routes(eng):
     done = cl.post(f"/corp/api/po/{no}/ack", json={"key": key, "name": "물류팀", "action": "cancel_ok"}).json()
     assert done["ok"] and done["po"]["status"] == "cancelled"
     assert cl.post(f"{base}/pos/{no}/finalize", headers=H).status_code == 400
+
+
+def test_batch_id_never_repeats_on_the_same_day(eng, monkeypatch):
+    """뒤 4자리가 같은 날 겹치면 다시 뽑는다 (2026-12-18 맥 시험에서 우연히 겹쳐 실패)."""
+    s = _sup(eng, f"겹침식품-{os.getpid()}")
+    m, codes = _mall(eng, "s-dup")
+    po.set_suppliers(eng, m["mall_id"], {"A": {"supplier_id": s["supplier_id"], "unit_cost": 1000}})
+    real, draws = po.secrets.token_hex, iter(["aaaa", "aaaa", "bbbb"])
+    monkeypatch.setattr(po.secrets, "token_hex", lambda n=None: next(draws, None) or real(n) if n == 2 else real(n))
+    corp.choose(eng, "s-dup", codes[0][1], "A", "ip", shipping=SHIP, consent=True, at=IN)
+    one = po.create_batch(eng, m["mall_id"], by="t")["batch_id"]
+    corp.choose(eng, "s-dup", codes[1][1], "A", "ip", shipping=SHIP, consent=True, at=IN)
+    two = po.create_batch(eng, m["mall_id"], by="t")["batch_id"]
+    assert one.endswith("-AAAA") and two.endswith("-BBBB")

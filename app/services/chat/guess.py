@@ -320,7 +320,9 @@ def _score(f: dict, g: dict) -> int:
         by = 2 if dim in g["fresh"] else 1  # 방금 말한 힌트가 앞의 것보다 무겁다
         n += by * (2 * hit if hit else (-3 if dim == "form" or any(v in f["tags"] for v in DIMS[dim]) else -1))
     for dim, vals in g["lean"].items():
-        miss = -10 if dim == "temp" else -3  # '완전 반대'에서 온도는 가장 먼저 느껴지는 차이 — 같은 온도로 다시 가지 않는다
+        # '완전 반대'에서 온도는 가장 먼저 느껴지는 차이 — 같은 온도로 다시 가지 않는다.
+        # '가까워'에서는 온도를 묶지 않는다: 새 힌트(새콤한 거)가 이겨야 한다 (2026-12-18)
+        miss = -10 if dim == "temp" and g.get("flip") else -3
         n += 2 if any(v in f["tags"] for v in vals) else (miss if any(v in f["tags"] for v in DIMS[dim]) else -1)
     if g["like"]:
         n += 5 if any(k in f["contains"] for k in g["like"]) else -5
@@ -677,14 +679,14 @@ def step(text: str, state: dict, seed: str = "", known=None, reader=None) -> dic
                 if v in OPPOSITE:
                     lean.setdefault(DIM_OF[v], [OPPOSITE[v]])
             return _guess(
-                _merge(dict(g, out=out, lean=lean), got),
+                _merge(dict(g, out=out, lean=lean, flip=True), got),
                 f"{last['name']}의 반대쪽으로 가 볼게요. ",
             )
         if _CLOSE.search(t):
             lean = {}
             for v in last["tags"]:
                 lean.setdefault(DIM_OF[v], [v])
-            return _guess(_merge(dict(g, out=out, lean=lean), got), "거의 다 왔네요. ")
+            return _guess(_merge(dict(g, out=out, lean=lean, flip=False), got), "거의 다 왔네요. ")
         if heard:
             return _guess(_merge(dict(g, out=out), got), _echo(got))
         if _DUNNO.search(t):
