@@ -490,7 +490,31 @@ class ChatService:
         _CARE.on = bool(state.get("check_label"))
         if text and not answers and not getattr(_ASK_REF, "ref", None) and not getattr(_ABOUT, "key", None):
             from app.services.chat import about_us
+            from app.services.chat import need as _need
 
+            from app.services.chat import buy_help
+            from app.services.chat import followup as _fu0
+
+            _last_stage = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+            from app.services.chat import ref_intent as _ri0
+
+            # 보여 준 카드의 사실을 묻는 말('위에서 제일 맛있는 건?')은 원래 카드 질문(card_question)이 받는다
+            if (bh := buy_help.read(text)) and _ri0.card_question(text) is None \
+                    and (base_now := _fu0.base_set(state)) and base_now.get("cards") \
+                    and _last_stage.startswith(("shopping", "buy_", "product_", "shown_", "follow_", "brand_")) and _last_stage != "shopping_hot":
+                # 2026-12-18 사용자 의견 문서(트렌드 → 구매 상담): '너무 비싼데'·'맛만 볼래'·'언제 와?'·'당장 필요해'가
+                #   follow_unclear 이거나 '늦어'·'다량 구매 가능해'로 검색했다 — 보여 준 후보 안에서 기준만 바꾼다
+                return self._buy_help_turn(sid, text, bh, base_now, state, revision, persist)
+            from app.services.chat import brand_compare as _bc
+            from app.services.chat import dish_ctx as _dcb
+            from app.services.chat import guess as _gsb
+
+            if not state.get("pending") and not _gsb.active(state) and not _dcb.current(state) and (bc := _bc.read(text)):
+                # 2026-12-18 사용자 요청: '한끼통살 vs 허닭 비교해 줘'를 '한끼통살'로, '한끼통살 맛 어때?'를 '한끼통살 어때'로 찾았다
+                return self._brand_compare_turn(sid, text, bc, state, revision, persist)
+            if (core := _need.trim(text)) != text:
+                # 2026-12-18 사용자 의견 문서: '혼자 한 번. 1만 원 이하.'를 '혼자'로, '유행은 상관없어. 간식이면 돼.'를 '유행'으로 찾았다
+                return self._handle_turn(sid, core)
             if who := about_us.topic(text):
                 # 2026-12-18: 'trendguide가 뭐야?'·'너 AI야?' — 상품 검색·급상승 목록으로 보내지 않는다 (놀이 중이면 놀이는 그대로 둔다)
                 md, chips = about_us.answer(who)
@@ -502,8 +526,40 @@ class ChatService:
                 state = _log_turn(dict(state, pending=None, guess=None), text, "ask_easy")
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "ask_easy", [B.text(about_us.EASY_ASK), B.chips(about_us.EASY_CHIPS)])
-            if ((state.get("turns") or [{}])[-1] or {}).get("stage") == "ask_easy" and (picked := about_us.easy_pick(text)):
-                return self._handle_turn(sid, picked)
+            picked = None
+            if ((state.get("turns") or [{}])[-1] or {}).get("stage") == "ask_easy":
+                picked = about_us.easy_pick(text)
+            from app.services.chat import dish_ctx as _dc0
+            from app.services.chat import guess as _gs0
+
+            if not picked and not state.get("pending") and not _gs0.active(state) and not _dc0.current(state):
+                picked = _need.not_hot_core(text)
+            if picked:
+                # 2026-12-18: '국밥이요. 너무 맵지는 않게요.'·'안 매운 국밥 추천해 줘' — 찾은 뒤 매운 표기 상품을 뺀다
+                #   (전에는 '맵지 않게'를 버리거나 '매운'으로 검색했다)
+                res = self._handle_turn(sid, picked)
+                shown = any(b.get("type") == "product_list" and (b.get("data") or {}).get("items") for b in res.get("blocks") or [])
+                if _need.NOT_HOT.search(text) and shown and str(res.get("stage") or "").startswith("shopping"):
+                    return self._handle_turn(sid, "매운 건 빼고")
+                return res
+            from app.services.chat import guess as _gs
+            from app.services.chat import need
+
+            from app.services.chat import dish_ctx as _dc
+            from app.services.recipe_chat.service import RECORD_ONLY as _RO
+
+            # 요리·재료 상담 중의 '무는 집에 있어'·'안 살래'는 그 상담이 받는다 (재료 카드 버튼도 같은 말을 보낸다)
+            if not state.get("pending") and not _gs.active(state) and not _RO.get() and not _dc.current(state) \
+                    and not state.get("cook_note") and not state.get("cook_tip") and (kind := need.read(text)) \
+                    and text != need.TASTE_ASK:
+                # 2026-12-18 사용자 의견 문서·운영 화면: '저녁 차리기 귀찮아'·'혼자 먹기 좋은 거'·'술 한잔 하려고'를
+                #   '차리기'·'혼자'·'한잔 하려고'로 검색했다 — 음식 이름이 없으면 검색하지 않고 한 번 좁혀 묻는다
+                if kind == "taste":
+                    return self._handle_turn(sid, need.TASTE_ASK)  # 맞히기 대화가 받는 말로
+                md, chips = need.answer(kind)
+                state = _log_turn(dict(state, pending=None), text, f"need_{kind}")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, f"need_{kind}", [B.text(md)] + ([B.chips(chips)] if chips else []))
             got, state, revision, persist = self._guess_turn(sid, text, state, revision, persist)
             if got is not None:
                 return got
@@ -703,8 +759,10 @@ class ChatService:
             if (pf := pairing.detect(text, seen_q)) and not pf["buy"]:
                 return self._pair_turn(sid, text, pf, state, revision, persist)
         if text and not answers and not pending.get("kind") and is_budget_answer(text) and state.get("seen") \
-                and ((state.get("turns") or [{}])[-1] or {}).get("stage") in ("product_compare", "ask_gift", "ask_shown"):
+                and ((state.get("turns") or [{}])[-1] or {}).get("stage") in ("product_compare", "ask_gift", "ask_shown",
+                                                                 "shopping_followup", "follow_unclear"):
             # 2026-12-16: 비교표를 본 뒤 '1만원 이하요' — 예산 질문이 닫혀 '요'를 검색했다 → 보던 후보로 다시 고른다
+            # 2026-12-18: '매운 건 빼고' 뒤 '1만 원 이하.'도 '.'으로 검색했다 — 같은 길로
             pending = {"kind": "budget", "query": state["seen"][-1].get("query")}
         if text and not answers and pending.get("kind") == "budget" and is_budget_answer(text) \
                 and not _plan_relax_target(text, state):     # '아무거나 괜찮아'가 준비 목록의 조건을 푸는 말이면 예산이 아님
@@ -1917,6 +1975,14 @@ class ChatService:
         from app.services.commerce.reselect import rechoose
 
         cards = list(last.get("cards") or [])
+        fu_info = state.get("followup") or {}
+        if fu_info.get("query") in (None, query):
+            # 2026-12-18: '매운 건 빼고' 뒤 예산을 말하면 뺀 상품이 다시 나왔다 — 앞서 뺀 표기는 계속 뺀다
+            from app.services.chat import followup as _fu
+
+            for cond in fu_info.get("conds") or []:
+                if cond.get("kind") == "exclude" and cond.get("word"):
+                    cards = _fu.exclude_view(cards, cond["word"])
         picked = rechoose(cards, budget=budget, ask=query)
         blocks = self._result_blocks(sid, query, picked, budget, len(cards), rechecked=True)
         all_cards = picked["picks"] + picked["others"]
@@ -6546,6 +6612,71 @@ class ChatService:
         blocks.append(B.product_list([_public(c, go=go(c)) for c in view], title=title, note=note))
         return blocks
 
+    def _brand_compare_turn(self, sid, text, bc, state, revision, persist):
+        """두 이름(브랜드·종류) 비교 / 한 이름 맛 질문 — 확인할 수 있는 사실만 (brand_compare.py)."""
+        from app.services.chat import brand_compare
+
+        names = [bc["a"]] + ([bc["b"]] if bc.get("b") else [])
+        sums, shown, missing = [], [], []
+        for name in names:
+            q = brand_compare.query(name, bc["food"])
+            cards = self._fetch(q, sid, "ranking")
+            if cards is None:
+                missing.append(name)
+                cards = []
+            cards = [c for c in cards if c.get("price") and name.replace(" ", "") in re.sub(r"\s+", "", c.get("title") or "")]
+            sums.append(brand_compare.summary(name, cards))
+            if cards:
+                picked = explain.choose(cards, ask=q)
+                top = picked["picks"][:2]
+                for c in top:
+                    c["rank"] = len(shown) + 1
+                    shown.append(c)
+        md = brand_compare.taste_md(sums[0]) if bc.get("one") else brand_compare.compare_md(*sums)
+        blocks = [B.text(md)]
+        if missing:
+            blocks.append(B.notice(f"{'·'.join(missing)} 상품은 지금 불러오지 못했어요. 잠시 후 다시 물어봐 주세요.", "warn"))
+        if shown:
+            blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in shown],
+                                         title="찾은 상품 (이름마다 2개까지)"))
+        blocks.append(B.notice(CHECK_AT_MALL))
+        label = " · ".join(names)
+        chips = [f"{brand_compare.query(n, bc['food'])} 추천해 줘" for n, sm in zip(names, sums) if sm["n"]]
+        if shown:
+            chips.append("맛만 볼래")
+        blocks.append(B.chips(chips))
+        if shown:
+            state = saved_mod.push_seen(dict(state, mode="shopping", pending=None, followup=None), label, shown)
+            state["last_items"] = [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"),
+                                    "key": c.get("key")} for c in shown]
+        stage = "brand_taste" if bc.get("one") else "brand_compare"
+        state = _log_turn(dict(state, pending=None), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, blocks)
+
+    def _buy_help_turn(self, sid, text, kind, base, state, revision, persist):
+        from app.services.chat import buy_help
+        from app.services.chat import followup as fu
+
+        cards = fu.compared(base.get("cards") or [])
+        query = base.get("query") or ""
+        if kind in buy_help.SORT_KINDS or (kind == "urgent" and any(c.get("rocket") for c in cards)):
+            intent = {"kind": "filter", "field": "rocket"} if kind == "urgent" else {"kind": "sort", "by": "price"}
+            res = self._followup_turn(sid, text, intent, state, revision, persist)
+            blocks = list(res.get("blocks") or [])
+            at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
+            blocks.insert(at, B.text(buy_help.lead(kind, cards, query)))
+            return dict(res, stage=f"buy_{kind}", blocks=blocks)
+        if kind == "urgent":
+            md, chips = buy_help.lead(kind, cards, query).replace(
+                "**로켓배송 표시**가 있는 상품만 남겼어요 — ", "지금 후보에는 로켓배송 표시가 있는 상품이 없어요. "), []
+        else:
+            md, chips = buy_help.answer(kind, cards, query, text)
+        blocks = [B.text(md), B.notice(CHECK_AT_MALL)] + ([B.chips(chips)] if chips else [])
+        state = _log_turn(dict(state, pending=None), text, f"buy_{kind}")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, f"buy_{kind}", blocks)
+
     def _followup_turn(self, sid, text, intent, state, revision, persist):
         """보여 준 후보로 보기 바꾸기(새 검색 없음) · 양·수량·선물로 새로 찾기 · 더 찾아보기 · 처음 조건으로."""
         from app.services.chat import followup as fu
@@ -6603,6 +6734,15 @@ class ChatService:
             return self._followup_done(sid, text, dict(state, followup=info), revision, persist, blocks)
         cards = fu.compared(list(base.get("cards") or []))
         correction = intent.pop("correction", False)
+        # 2026-12-18 사용자 결정: 처음 요청의 표기 조건('유기농 사과')은 정렬·망설임 대응 뒤에도 유지 — '맛만 볼래' 뒤 무농약이 맨 앞에 왔다
+        label_rules = [{"kind": "include", "words": ws} for ws in fu.LABELS.values()]
+        if intent in label_rules:
+            # 손님이 표기를 직접 바꿨다('유기농' 보다가 '무농약만') — 앞서 유지하던 표기 조건은 내려놓는다
+            info["conds"] = [c for c in info["conds"] if c not in label_rules]
+        for name in [] if intent in label_rules else fu.labels_in(f"{info.get('origin') or ''} {label}"):
+            keep_rule = {"kind": "include", "words": fu.LABELS[name]}
+            if keep_rule not in info["conds"] and keep_rule != intent and fu.include_view(cards, keep_rule["words"]):
+                info["conds"] = fu.merge_cond(info["conds"], keep_rule)
         info["conds"] = fu.merge_cond(info["conds"], intent)
         lead = None
         if correction:
@@ -7543,7 +7683,11 @@ _SHOP_STOP = {"추천", "추천해", "추천해줘", "추천해주세요", "검�
               "쿠팡", "쿠팡에서",       # 2026-12-17 운영: '쿠팡'을 검색해 리조트 패키지를 추천했다 — 판매처 이름은 상품어가 아님
               "아까", "방금", "바꿔", "바꿔줘", "바꿔서", "바꿔주세요", "그대로", "대신", "예산",
               # 2026-12-08 예시 점검: '절임배추 20kg 골라줘' → 문장째 검색
-              "골라", "골라줘", "골라주세요", "골라줄래", "비교해", "비교해줘", "비교해주세요", "소개해줘", "소개해주세요"}
+              "골라", "골라줘", "골라주세요", "골라줄래", "비교해", "비교해줘", "비교해주세요", "소개해줘", "소개해주세요",
+              # 2026-12-18 사용자 의견 문서: '혜자 간식 좀 찾아줘요'→'간식 찾아줘요', '무 사려고 해'→'무 사려고',
+              #   '부모님께 배 한 상자 보내려고요'→'부모님께' 검색
+              "찾아줘요", "추천해줘요", "보여줘요", "사려고", "사려고요", "사야", "사야해", "사야돼", "사야지", "하는데",
+              "부모님께", "엄마께", "어머님께", "아버님께", "보내려고", "보내려고요", "보낼", "보내", "상자"}
 _ONE_CHAR_FOODS = {"귤", "배", "굴", "김", "무", "파", "쌀", "콩", "팥", "떡", "꿀", "잣", "밤", "감", "게"}
 _PARTICLE = re.compile(r"(으로|에게|한테|에서|이랑|하고|에는|에|을|를|은|는|이|가|와|과|도|만|의)$")
 # 2026-12-07: '복숭아사과'의 '과'를 조사로 떼어 '복숭아사'가 되어 '쿨피스 복숭아맛'이 관련 상품으로 남았다 — 끝이 품목 이름이면 떼지 않는다
@@ -7650,11 +7794,19 @@ def feel_words(text: str) -> list[str]:
     return list(dict.fromkeys(_FEEL_FIX.get(w, re.sub(r"하고$", "한", w)) for w in _FEEL.findall(text or "")))
 
 
+_FOR_DISH = re.compile(
+    r"^\s*\S+\s*(?:끓일|만들|담글|볶을|부칠|구울|무칠|넣을|쓸|해\s*먹을)\s+(?P<what>[가-힣A-Za-z]+)"
+)
+
+
 def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, list[str] | None]:
     """(search word, words every result must share) — a short request is searched as it always was (no filter)."""
     from app.services.chat import about_us
 
     text = about_us.drop_easy(_drop_talk(text or ""))
+    # 2026-12-18 사용자 의견 문서: '무국 끓일 무 사야 해'를 '무국'으로 찾았다 — '<요리> 끓일/만들 <재료>'는 재료를 찾는다
+    if (m := _FOR_DISH.search(text)) and m["what"] not in ("거", "것", "걸", "재료", "재료들", "게", "때", "수"):
+        text = text[m.start("what"):]
     if feel := feel_words(text):
         rest = re.sub(r"\s{2,}", " ", _FEEL.sub(" ", text)).strip()
         if _content_tokens(rest):

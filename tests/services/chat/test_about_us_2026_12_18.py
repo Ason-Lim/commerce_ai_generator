@@ -27,6 +27,9 @@ def ask(sqlite_db):
         ("넌 뭘 할 수 있어?", "요즘 뜨는 식품"),
         ("트렌드가이드는 뭘 잘해?", "레시피"),
         ("너 누구야?", "trendguide"),
+        ("누구냐 넌", "trendguide"),  # 12-18 화면: 첫인사로 답했다
+        ("넌 정체가 뭐야?", "trendguide"),
+        ("누구세요", "trendguide"),
         ("너 이름이 뭐야?", "사람이 아니라"),
         ("너 AI야?", "Trendguide AI입니다."),
         ("너 챗GPT야?", "Trendguide AI입니다."),
@@ -101,6 +104,8 @@ def test_first_answer_offers_where_to_start():
     "text",
     [
         "간편하게 데워 먹는 걸로 찾아줘",
+        "간편헤 대워 먹는 걸로 찾아줘",  # 12-18 화면: 오타를 '대워'로 검색했다
+        "간편하게 데펴 먹는 거",
         "전자레인지로 바로 먹는 거 추천해줘",
         "간편식 추천해 줘",
         "간편하게 먹을 수 있는 아침 추천해줘",
@@ -122,3 +127,9 @@ def test_easy_then_food(ask):
 @pytest.mark.parametrize("text, query", [("데워 먹는 국밥 추천해 줘", "국밥"), ("렌지에 돌려 먹는 만두", "만두")])
 def test_easy_words_are_not_searched(ask, text, query):
     assert ask(text)["queries"][0] == query
+
+
+@pytest.mark.parametrize("text", ["누구나 좋아하는 과자", "대원 김치 추천해 줘", "누구 선물로 좋은 한과"])
+def test_not_identity_or_easy(text):
+    """'누구나'·'대원'은 정체성·간편식 질문이 아니다."""
+    assert about_us.topic(text) is None and not about_us.easy_only(text)

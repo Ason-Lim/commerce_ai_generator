@@ -307,3 +307,12 @@ def test_opposite_never_keeps_the_temperature():
         b = guess.step("완전 반대.", {"guess": a["guess"], "turns": [1]}, f"s{i}")
         ta, tb = (set(guess._food(x["guess"]["last"])["tags"]) for x in (a, b))
         assert not ({"hot", "cold"} & ta & tb), (i, a["guess"]["last"], b["guess"]["last"])
+
+
+def test_closer_follows_the_new_hint():
+    """'완전 반대' 뒤 '가까워. 새콤한 거.' — 온도 규칙이 새 힌트를 막지 않는다 (2026-12-18, 컨테이너에서 한 번 실패)."""
+    for i in range(400):
+        a = guess.step("내가 먹고 싶은 걸 맞춰봐. 질문하지 말고.", {"turns": []}, f"s{i}")
+        b = guess.step("완전 반대.", {"guess": a["guess"], "turns": [1]}, f"s{i}")
+        c = guess.step("가까워. 새콤한 거.", {"guess": b["guess"], "turns": [1, 2]}, f"s{i}")
+        assert "sour" in guess._food(c["guess"]["last"])["tags"], (i, b["guess"]["last"], c["guess"]["last"])

@@ -183,7 +183,14 @@ def create_batch(eng, mall_id: str, *, by: str) -> dict:
                 "발주서에 넣을 주문이 없어요"
                 + (f" (제외: {why})" if why else " (이미 발주 묶음에 넣은 주문은 다시 나오지 않아요)")
             )
-        batch_id = f"PO{store.now():%y%m%d}-{secrets.token_hex(2).upper()}"
+        # 뒤 4자리만으로는 같은 날 겹칠 수 있다 (2026-12-18 맥 시험에서 실제로 겹침) — 쓰인 번호면 다시 뽑는다
+        for _ in range(20):
+            batch_id = f"PO{store.now():%y%m%d}-{secrets.token_hex(2).upper()}"
+            used = c.execute(
+                select(store.t_po_batch.c.batch_id).where(store.t_po_batch.c.batch_id == batch_id)
+            ).first()
+            if not used:
+                break
         per: dict[str, dict] = {}
         for r, it in take:
             g = per.setdefault(it["supplier"], {"orders": 0, "qty": {}})

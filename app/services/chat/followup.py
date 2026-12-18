@@ -49,7 +49,12 @@ _EXCLUDE = re.compile(r"^(?P<word>[가-힣A-Za-z0-9]{1,15}?)\s*(?:은|는|이|�
 _CORRECT = re.compile(r"^(?:이건|이거|그건|그거|이것|그것|이게|그게)\s*(?P<word>[가-힣A-Za-z]{2,10}?)\s*(?:가루|믹스|분말|제품|상품)?\s*"
                       r"(?:이)?(?:잖아|인데|아니야)")
 _CORRECT_WHY = re.compile(r"찾았|찾는|원했|원한|필요했|용\s*(?:인데|으로|이라|찾)|용이\s*아니|[가-힣]+용(?:\s|[.,!?]|$)")
-_NO_HOT = re.compile(r"^(?:너무\s*)?(?:매운|매콤한|얼큰한|칼칼한)\s*(?:건|거|것|걸|맛|음식|종류)(?:은|는)?\s*(?:빼고|말고|제외(?:하고)?|없이|빼\s*줘)" + _END)
+_NO_HOT = re.compile(
+    r"^(?:(?:너무\s*)?(?:매운|매콤한|얼큰한|칼칼한)\s*(?:건|거|것|걸|맛|음식|종류)(?:은|는)?\s*(?:빼고|말고|제외(?:하고)?|없이|빼\s*줘)"
+    # 2026-12-18 사용자 의견 문서: 국밥을 보여 준 뒤 '너무 맵지는 않게요'가 follow_unclear 로 갔다
+    r"|(?:너무\s*|많이\s*)?맵지\s*(?:는|도)?\s*않(?:게|은\s*(?:걸로|거|것|걸))(?:요)?"
+    r"|(?:안|덜)\s*매운\s*(?:걸로|거|것|걸|거로)(?:요)?)" + _END
+)
 _SIZE = re.compile(r"^(?P<num>\d+(?:\.\d+)?)\s*(?P<unit>kg|킬로(?:그램)?|g|그램|l|리터|ml|미리(?:리터)?)\s*(?:짜리|정도|용량)?" + _END,
                    re.IGNORECASE)
 _COUNT = re.compile(r"^(?P<num>\d{1,3})\s*(?P<unit>개|팩|봉|병|입|박스|세트)\s*(?:짜리|들이|묶음)?" + _END)
@@ -63,6 +68,36 @@ _MORE = re.compile(r"^(?:더\s*찾아\s*(?:보기|봐(?:요|줘)?|줘|주세요)
 _MORE_ITEM = re.compile(r"^(?:(?P<item>\S(?:.{0,18}?\S)?)\s+)?상품\s*더\s*보기\s*[?.!~]*$")
 # 2026-12-08 예시 점검: '국산으로만.' — 상품명에 국산·국내산 표기가 있는 후보만 (원산지 확인은 아님)
 _ORIGIN = re.compile(r"^(?:국산|국내산)\s*(?:인\s*)?(?:(?:거|것|걸로)\s*만|으로만|만|제품만|상품만|으로)" + _END)
+# 2026-12-18 사용자 결정: 표기 조건(유기농·무농약·국산·HACCP …)은 정렬·망설임 대응을 거쳐도 유지한다.
+#   확인 기준은 언제나 **상품명 표기** — 인증서·원산지를 확인한 것이 아니다.
+LABELS: dict[str, list[str]] = {
+    "유기농": ["유기농"],
+    "무농약": ["무농약"],
+    "저농약": ["저농약"],
+    "친환경": ["친환경"],
+    "국산": ["국산", "국내산"],
+    "HACCP": ["HACCP", "haccp", "해썹"],
+    "동물복지": ["동물복지"],
+    "무항생제": ["무항생제"],
+    "GAP": ["GAP"],
+}
+_LABEL_RX = re.compile(r"유기농|무농약|저농약|친환경|국산|국내산|HACCP|haccp|해썹|동물복지|무항생제|GAP")
+
+
+def labels_in(text: str) -> list[str]:
+    """글에 나온 표기 조건 이름 (LABELS 의 열쇠)."""
+    out = []
+    for m in _LABEL_RX.finditer(text or ""):
+        name = next(k for k, ws in LABELS.items() if any(m.group(0).lower() == w.lower() for w in ws))
+        if name not in out:
+            out.append(name)
+    return out
+
+
+_LABEL_ONLY = re.compile(r"^(?P<w>유기농|무농약|저농약|친환경|HACCP|haccp|해썹|동물복지|무항생제|GAP)\s*(?:인\s*)?(?:인증\s*)?"
+                         r"(?:(?:거|것|걸로|제품|상품)\s*만|으로만|만|제품만|상품만)")
+
+
 _RESET = re.compile(r"^(?:처음\s*(?:조건|추천|순서)?\s*(?:으로|대로)?|원래\s*(?:대로|조건으로|순서로)|추천\s*순\s*(?:으로|서로)?)" + _END)
 
 _UNIT = {"킬로": "kg", "킬로그램": "kg", "그램": "g", "리터": "L", "l": "L", "미리": "ml", "미리리터": "ml"}
@@ -161,6 +196,9 @@ def _parse(t: str) -> dict | None:
         return {"kind": "count", "value": f"{m['num']}{m['unit']}"}
     if _ORIGIN.match(t):
         return {"kind": "include", "words": ["국산", "국내산"]}
+    if m := _LABEL_ONLY.match(t + " "):
+        if re.fullmatch(_LABEL_ONLY.pattern + _END, t):
+            return {"kind": "include", "words": LABELS[labels_in(m["w"])[0]]}
     if (m := _CORRECT.match(t)) and _CORRECT_WHY.search(t[m.end():]):
         return {"kind": "exclude", "word": m["word"], "correction": True}
     if _NO_HOT.match(t):
