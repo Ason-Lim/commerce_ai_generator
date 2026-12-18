@@ -510,6 +510,28 @@ class ChatService:
                 return self._trend_snack_turn(sid, text, tsa, state, revision, persist)
             if state.get("tsnack") and _ts_stage.startswith("trend_snack") and (tsf := _ts.follow(text)):
                 return self._trend_snack_turn(sid, text, tsf, state, revision, persist)
+            from app.services.chat import price_talk as _pt
+
+            # 2026-12-18 시험 PDF '미확인 후보를 빼면 비교할 게 하나뿐이야?': 할인·가격 질문을 검색어로 보내지 않고 구매 판단으로 잇는다
+            state = dict(state, buy_conds=_pt.remember(text, state.get("buy_conds")))
+            if not _gs_tg.active(state):
+                _pt_base = _fu0.base_set(state)
+                _pt_cards = (_pt_base or {}).get("cards") or []
+                if state.get("price_pending") is not None and _ts_stage == "price_told" and (fin := _pt.told_final(text)) is not None:
+                    return self._price_turn(sid, text, "told", _pt_base, state, revision, persist,
+                                            facts=[{"i": state["price_pending"], "kind": "price", "won": fin, "final": True}])
+                if (rest := _pt.strip_discount(text)) and rest != text:
+                    res = self._handle_turn(sid, rest)
+                    blocks = [B.notice("할인·쿠폰 정보는 저희가 받지 못해요. 대신 **지금 표시된 가격**으로 부담이 작은 것부터 견줘 드릴게요.")]
+                    return dict(res, blocks=[b for b in res.get("blocks") or [] if b.get("type") == "notice"][:1] + blocks
+                                + [b for b in res.get("blocks") or [] if b.get("type") != "notice" or not b["data"].get("affiliate")])
+                ptk = _pt.read(text)
+                from app.services.chat import brief as _brp
+
+                if ptk == "total_budget" and _brp.active(state):
+                    ptk = None          # 요청서 대화의 예산은 요청서가 받는다
+                if ptk and (ptk != "told" or _pt_cards):
+                    return self._price_turn(sid, text, ptk, _pt_base, state, revision, persist)
             from app.services.chat import consult as _cs
 
             # 2026-12-18 시험 PDF(즉석국): '그래, 그 조건으로 비교해 줘'를 '비교'로, '큰 묶음으로 바꾸지는 말고'를 '묶음'으로 찾았다
@@ -2815,6 +2837,69 @@ class ChatService:
                and (not cap or (c.get("price") or 0) <= cap)]
         return q2, sorted(got, key=lambda c: c.get("price") or 0)[:3]
 
+    def _price_turn(self, sid, text, kind, base, state, revision, persist, facts=None):
+        """할인·가격 질문 → 지금 확인되는 가격으로 구매 부담을 견준다 (price_talk.py). 새로 찾지 않는다."""
+        from app.services.chat import price_talk as pt
+
+        base = base or {}
+        cards = list(base.get("cards") or [])
+        conds = dict(state.get("buy_conds") or {})
+        food = _label(base.get("query") or "") if base.get("query") else None
+        extra: dict = {"price_pending": None}
+        blocks: list = []
+        if kind == "told":
+            facts = facts if facts is not None else pt.told(text)
+            book = pt.apply_told(state.get("price_book") or {}, facts)
+            for c in pt.counts(text):
+                book.setdefault(c["i"], {}).update(count=c["count"], unit=c["unit"])
+            extra["price_book"] = {str(k): v for k, v in book.items()}
+            blocks.append(B.text(pt.told_md(book, cards, conds, facts)))
+            pend = [f for f in facts if f["kind"] == "coupon" and not f["final"]]
+            if pend:
+                extra["price_pending"] = pend[0]["i"]
+            stage = "price_told"
+        else:
+            md, chips = pt.answer(kind, conds, bool(cards), food)
+            blocks.append(B.text(md))
+            if cards and kind == "total_budget":
+                from app.services.chat import consult as cs_mod
+
+                cap = cs_mod.cap_of(conds)
+                known, unknown = pt.split_cards(cards)
+                ok = [c for c in sorted(known, key=pt.pay_key) if cap and pt.pay_key(c)[1] <= cap]
+                maybe = [c for c in sorted(unknown, key=pt.pay_key) if cap and (c.get("price") or 0) <= cap]
+                if ok:
+                    blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in ok], title="배송비까지 예산 안 (판매처 표시 기준)"))
+                if maybe:
+                    blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in maybe], title="상품가는 예산 안 — 배송비 미확인"))
+                if not ok and not maybe:
+                    blocks.append(B.text("보여 드린 후보 중에는 상품가부터 예산을 넘어요. 예산을 조금 올리거나 다른 상품을 찾아볼까요?"))
+            if cards and kind in ("pay_first", "ship_split"):
+                known, unknown = pt.split_cards(cards)
+                if kind == "pay_first":
+                    order = sorted(cards, key=pt.pay_key)
+                    blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in order if c in known],
+                                                 title="이번에 낼 돈이 적은 순 (배송비 확인·표시)") if known else B.text(""))
+                    if unknown:
+                        blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in sorted(unknown, key=pt.pay_key)],
+                                                     title="배송비 미확인 — 상품가 낮은 순"))
+                else:
+                    if known:
+                        blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in sorted(known, key=pt.pay_key)],
+                                                     title="배송비가 확인·표시된 상품"))
+                    if unknown:
+                        blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in sorted(unknown, key=pt.pay_key)],
+                                                     title="배송비 미확인 — 판매처에서 확인"))
+                    if not known:
+                        blocks.append(B.text("보여 드린 후보는 모두 배송비가 확인되지 않았어요. 총액으로 견주려면 판매처 화면의 배송비를 알려 주세요."))
+                blocks = [b for b in blocks if not (b.get("type") == "text" and not b["data"].get("md"))]
+            if chips:
+                blocks.append(B.chips(chips))
+            stage = f"price_{kind}"
+        state = _log_turn(dict(state, pending=None, **extra), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, blocks)
+
     def _consult_turn(self, sid, text, kind, base, state, revision, persist):
         from app.services.chat import consult
 
@@ -4870,6 +4955,11 @@ class ChatService:
                                          note="생과·생물과 쓰임새가 달라 위 후보와 같은 기준(100g당 가격·가성비)으로 "
                                               "견주지 않았어요. 냉동을 찾으시면 '냉동 " + query + "'처럼 말씀해 주세요."))
         for alt, group in _more_groups(more):  # 2026-11-22: 후보가 적어 바꿔 쓸 말로 더 찾은 상품 (추천순 아님) · 12-01 검색어별 칸
+            if group and group[0].get("related_rel"):   # 2026-12-18: 제품 라인 관계 칸 (다른 형태·다른 맛·다른 회사 상품)
+                blocks.append(B.product_list([_public(c, go=go(c)) for c in group], title=f"{alt} {len(group)}개",
+                                             note=group[0].get("related_group_note"),
+                                             collapsed=bool(group[0].get("related_collapsed"))))
+                continue
             said = f"'{alt}'"
             blocks.append(B.product_list([_public(c, go=go(c)) for c in group],
                                          title=f"다른 검색어로 찾은 추가 후보 — {said} {len(group)}개",
@@ -6553,6 +6643,8 @@ class ChatService:
                                              title=f"다른 스타일로 만들어 보기 — 반쎄오·오코노미야키 믹스 {len(style_alt)}개 보기",
                                              note=product_kind.STYLE_NOTE, collapsed=True))
                 more_list = list(more_list) + list(style_alt)   # /go 링크 · '○번째' 순서에 함께
+            if line_chips := got.get("line_chips"):   # 2026-12-18: 같은 제품의 다른 맛·형태 (연계 정보)
+                blocks.append(B.chips(list(line_chips)))
             if kind_alts := got.get("kind_alts"):   # 2026-12-07 GPT 검토: 다른 제품군(함박 등)은 섞지 않고 따로 보기
                 shown_alts = ", ".join(f"'{a}'" for a in kind_alts[:2])
                 blocks.append(B.notice(f"{shown_alts}처럼 가공 제품은 다른 제품군이라 함께 찾지 않았어요. 보시려면 아래를 눌러 주세요."))
@@ -9117,7 +9209,9 @@ def _safe_url(url) -> str | None:
 _EMPTY_REASONS = frozenset({"과일 품질 신호는 제한적입니다."})
 
 PRIVATE_CARD_KEYS = frozenset({"_q", "weight_source", "weight_formula", "weight_found", "weight_verified", "volume_formula",
-                               "category", "same_name_options", "grade_note"})  # 2026-11-21: 화면에는 weight_note 로만 알림   # 서버 기록용 (화면 응답에서 뺌)
+                               "category", "same_name_options", "grade_note",
+                               # 2026-12-18 제품 라인 관계 칸 — 칸 제목·설명으로만 보인다 (카드마다는 이유 줄)
+                               "related_rel", "related_note", "related_group_note", "related_collapsed"})  # 2026-11-21: 화면에는 weight_note 로만 알림   # 서버 기록용 (화면 응답에서 뺌)
 
 
 MAX_PAGE_ITEMS = 12
