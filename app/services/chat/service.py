@@ -542,6 +542,16 @@ class ChatService:
                     ptk = None          # 요청서 대화의 예산은 요청서가 받는다
                 if ptk and (ptk != "told" or _pt_cards):
                     return self._price_turn(sid, text, ptk, _pt_base, state, revision, persist)
+            from app.services.chat import arrive_talk as _at
+            from app.services.chat import dish_ctx as _dcx0
+
+            # 2026-12-18 시험 PDF '없으면 직접 사러 갈게': 도착·배송 말을 검색어나 같은 로켓 안내로 보내지 않는다
+            atk = None if _gs_tg.active(state) or _dcx0.current(state) else _at.read(text)
+            if atk == "servings" and not (_has_list and str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+                                          .startswith(("shopping", "buy_", "consult_", "arrive_", "talk_", "price_"))):
+                atk = None      # '2인분이면 돼'는 상품을 보던 중일 때만 — 레시피 인분은 레시피가 받는다
+            if atk:
+                return self._arrive_turn(sid, text, atk, state, revision, persist)
             from app.services.chat import consult as _cs
 
             # 2026-12-18 시험 PDF(즉석국): '그래, 그 조건으로 비교해 줘'를 '비교'로, '큰 묶음으로 바꾸지는 말고'를 '묶음'으로 찾았다
@@ -614,12 +624,17 @@ class ChatService:
             from app.services.chat import brief as _br0
 
             if not picked and not state.get("pending") and not _gs0.active(state) and not _dc0.current(state) \
+                    and (soup := about_us.easy_soup(text)):
+                picked, then = soup, _need.then_of(text)
+            if not picked and not state.get("pending") and not _gs0.active(state) and not _dc0.current(state) \
                     and not _br0.active(state) and (got := _need.after_search(text)):
                 picked, then = got
             if picked:
                 # 2026-12-18: '국밥이요. 너무 맵지는 않게요.'·'안 매운 국밥 추천해 줘' — 찾은 뒤 매운 표기 상품을 뺀다
                 #   (전에는 '맵지 않게'를 버리거나 '매운'으로 검색했다). 홈 카드 '맛만 보게 작은 구성으로'·'혼자 먹을 …'도
                 #   같은 길: 먼저 찾고, 이미 있는 흐름(빼기·맛보기·누가 먹나)으로 이어 보낸다
+                if state.get("buy_conds"):      # 이 말에서 기억한 조건(오늘 저녁·데우기만 …)을 찾기 전에 남긴다
+                    self._try_commit(sid, state, revision, persist)
                 res = self._handle_turn(sid, picked)
                 for say in then:
                     shown = any(b.get("type") == "product_list" and (b.get("data") or {}).get("items")
@@ -627,6 +642,12 @@ class ChatService:
                     if not (shown and str(res.get("stage") or "").startswith(("shopping", "buy_"))):
                         break
                     res = self._handle_turn(sid, say)
+                dl = str((state.get("buy_conds") or {}).get("deadline") or "")
+                if dl.startswith("오늘") and str(res.get("stage") or "").startswith(("shopping", "buy_")):
+                    # 2026-12-18 시험 PDF: 오늘 먹을 거면 상품이 맞는지와 오늘 받을 수 있는지를 처음부터 나눠 말한다
+                    res = dict(res, blocks=[B.notice(f"{dl}에 드실 거군요. 도착 예정일은 저희가 확인하지 못해서, "
+                                                     "**상품이 맞는지**와 **오늘 받을 수 있는지**는 나눠서 안내할게요. "
+                                                     "몇 분이 드실 건가요?")] + list(res.get("blocks") or []))
                 return res
             from app.services.chat import guess as _gs
             from app.services.chat import need
@@ -2846,6 +2867,36 @@ class ChatService:
                and (not small or consult.big(c) is not True)
                and (not cap or (c.get("price") or 0) <= cap)]
         return q2, sorted(got, key=lambda c: c.get("price") or 0)[:3]
+
+    def _arrive_turn(self, sid, text, kind, state, revision, persist):
+        """도착·배송 말 (arrive_talk.py) — 확인할 수 있는 것과 없는 것을 나누고 조건은 그대로. 새로 찾지 않는다."""
+        from app.services.chat import arrive_talk as at
+        from app.services.chat import consult
+        from app.services.chat import followup as fu
+
+        conds = at.remember(kind, state.get("buy_conds") or {}, text)
+        base = fu.base_set(state) or {}
+        cards = list(base.get("cards") or [])
+        food = _label(base.get("query") or "") if base.get("query") else None
+        md, show = at.answer(kind, conds, food, bool(cards))
+        blocks = [B.text(md)]
+        if show and cards:
+            excludes = self._excludes(state)
+            keep = [c for c in cards if consult.fits(c, conds, excludes)
+                    and not ((conds.get("solo") or conds.get("no_big")) and consult.big(c))]
+            if keep:
+                blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in keep],
+                                             title="조건에 맞는 후보 (도착일은 판매처에서 확인)"))
+        fu_info = dict(state.get("followup") or {})
+        if kind == "no_rocket_only" and fu_info.get("conds"):
+            fu_info["conds"] = [c for c in fu_info["conds"] if c.get("kind") not in ("rocket",) and "로켓" not in str(c.get("word") or "")]
+        extra = {"followup": fu_info or state.get("followup")}
+        if kind in ("go_store", "stop"):
+            extra["mode"] = None
+        stage = f"arrive_{kind}"
+        state = _log_turn(dict(state, pending=None, buy_conds=conds, **extra), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, blocks)
 
     def _price_turn(self, sid, text, kind, base, state, revision, persist, facts=None):
         """할인·가격 질문 → 지금 확인되는 가격으로 구매 부담을 견준다 (price_talk.py). 새로 찾지 않는다."""

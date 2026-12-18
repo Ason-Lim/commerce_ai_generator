@@ -192,6 +192,12 @@ def remember(text: str, conds: dict | None) -> dict:
             c["with_ship"] = True
     if m := re.search(r"(오늘|내일|모레)\s*(?:저녁|아침|점심|밤)?\s*까지\s*(?:필요|받아야|와야|써야)", t):
         c["deadline"] = m.group(0).split("까지")[0].strip()
+    elif m := re.search(r"(오늘|내일)\s*(저녁|아침|점심|밤)?\s*에?\s*(?:먹을|먹으려|먹어야|드실)", t):
+        c["deadline"] = " ".join(x for x in (m.group(1), m.group(2)) if x)
+    if re.search(r"데우기\s*만|데워\s*(?:서\s*)?(?:만\s*)?먹|전자\s*레인지|(?<![가-힣])렌지", t):
+        c["heat_only"] = True
+    if re.search(r"나트륨\S*\s*(?:이|은|이\s*좀)?\s*(?:낮|적)|저나트륨|덜\s*짠|안\s*짠", t):
+        c["low_sodium"] = True  # 그록 시나리오 C — 표기·영양 표시로만 본다 (건강 효과는 말하지 않는다)
     if re.search(r"선물\s*포장|포장(?:은|이)?\s*(?:필요|해\s*줘|있어야)", t):
         c["gift_wrap"] = True
     return c
@@ -200,6 +206,7 @@ def remember(text: str, conds: dict | None) -> dict:
 NO_BIG = re.compile(
     r"(?:큰|대용량|많은)\s*(?:묶음|구성|포장|세트|거|것|걸)\S*\s*(?:으로|은|는)?\s*(?:바꾸지|하지|사지|고르지)?\s*(?:는\s*)?(?:말|싫|빼)"
     r"|묶음\S*\s*(?:은|으로)?\s*(?:싫|말고|빼)|대용량\S*\s*(?:은|으로)?\s*(?:싫|말고|빼)"
+    r"|(?:큰|대용량|많은)\s*(?:묶음|구성|포장|세트)\S*\s*(?:은|는)?\s*(?:필요\s*없|안\s*필요|됐)"
 )
 
 
@@ -209,7 +216,9 @@ def cond_lines(c: dict) -> list[str]:
         out.append("혼자 먹을 양 — 큰 묶음보다 작은 구성")
     if c.get("not_hot"):
         out.append("너무 맵지 않게 (상품명의 매운 메뉴 표기로 뺌)")
-    if c.get("no_big") and not c.get("solo"):
+    if c.get("servings") and not c.get("solo"):
+        out.append(f"{c['servings']}인분 정도 — 큰 묶음보다 작은 구성")
+    if c.get("no_big") and not c.get("solo") and not c.get("servings"):
         out.append("큰 묶음은 빼기")
     if c.get("trial"):
         out.append("처음 맛보기 — 큰 구성보다 작은 구성")
@@ -229,6 +238,10 @@ def cond_lines(c: dict) -> list[str]:
         out.append(f"1인당 {c['per']}개")
     if c.get("places"):
         out.append(f"배송지 {c['places']}곳")
+    if c.get("heat_only"):
+        out.append("데우기만 하면 되는 완제품")
+    if c.get("low_sodium"):
+        out.append("나트륨 낮은 것 ('저나트륨' 표기나 영양 표시로만 봐요)")
     if c.get("deadline"):
         out.append(f"{c['deadline']}까지 필요 (도착일은 판매처에서 확인)")
     if c.get("gift_wrap"):

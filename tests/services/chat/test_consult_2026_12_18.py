@@ -66,7 +66,7 @@ def test_soup_flow_keeps_conditions(w):
     assert r["stage"] == "consult_no_big" and not r["queries"] and "큰 묶음은 빼고" in r["text"]
     r = w.ask("지금 어떤 조건으로 보고 있어?")
     assert r["stage"] == "consult_status"
-    for part in ("매운 것", "혼자 먹을 양", "1만원 이하"):
+    for part in ("맵지 않게", "혼자 먹을 양", "1만원 이하"):
         assert part in r["text"]
     assert "처음 맛보기" not in r["text"]
     r = w.ask("그래, 그 조건으로 비교해 줘")
