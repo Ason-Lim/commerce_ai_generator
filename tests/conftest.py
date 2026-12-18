@@ -105,3 +105,4 @@ def _no_local_nutrition(monkeypatch, tmp_path):
     from app.services.commerce import ingredients   # 2026-12-18: 원재료 자료(var/nutrition/ingredients.csv)도 맥에만
 
     monkeypatch.setattr(ingredients, "PATH", tmp_path / "no_ingredients.csv")
+    monkeypatch.setattr(ingredients, "QR_PATH", tmp_path / "no_foodqr.csv")
