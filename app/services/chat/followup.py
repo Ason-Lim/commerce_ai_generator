@@ -68,6 +68,36 @@ _MORE = re.compile(r"^(?:더\s*찾아\s*(?:보기|봐(?:요|줘)?|줘|주세요)
 _MORE_ITEM = re.compile(r"^(?:(?P<item>\S(?:.{0,18}?\S)?)\s+)?상품\s*더\s*보기\s*[?.!~]*$")
 # 2026-12-08 예시 점검: '국산으로만.' — 상품명에 국산·국내산 표기가 있는 후보만 (원산지 확인은 아님)
 _ORIGIN = re.compile(r"^(?:국산|국내산)\s*(?:인\s*)?(?:(?:거|것|걸로)\s*만|으로만|만|제품만|상품만|으로)" + _END)
+# 2026-12-18 사용자 결정: 표기 조건(유기농·무농약·국산·HACCP …)은 정렬·망설임 대응을 거쳐도 유지한다.
+#   확인 기준은 언제나 **상품명 표기** — 인증서·원산지를 확인한 것이 아니다.
+LABELS: dict[str, list[str]] = {
+    "유기농": ["유기농"],
+    "무농약": ["무농약"],
+    "저농약": ["저농약"],
+    "친환경": ["친환경"],
+    "국산": ["국산", "국내산"],
+    "HACCP": ["HACCP", "haccp", "해썹"],
+    "동물복지": ["동물복지"],
+    "무항생제": ["무항생제"],
+    "GAP": ["GAP"],
+}
+_LABEL_RX = re.compile(r"유기농|무농약|저농약|친환경|국산|국내산|HACCP|haccp|해썹|동물복지|무항생제|GAP")
+
+
+def labels_in(text: str) -> list[str]:
+    """글에 나온 표기 조건 이름 (LABELS 의 열쇠)."""
+    out = []
+    for m in _LABEL_RX.finditer(text or ""):
+        name = next(k for k, ws in LABELS.items() if any(m.group(0).lower() == w.lower() for w in ws))
+        if name not in out:
+            out.append(name)
+    return out
+
+
+_LABEL_ONLY = re.compile(r"^(?P<w>유기농|무농약|저농약|친환경|HACCP|haccp|해썹|동물복지|무항생제|GAP)\s*(?:인\s*)?(?:인증\s*)?"
+                         r"(?:(?:거|것|걸로|제품|상품)\s*만|으로만|만|제품만|상품만)")
+
+
 _RESET = re.compile(r"^(?:처음\s*(?:조건|추천|순서)?\s*(?:으로|대로)?|원래\s*(?:대로|조건으로|순서로)|추천\s*순\s*(?:으로|서로)?)" + _END)
 
 _UNIT = {"킬로": "kg", "킬로그램": "kg", "그램": "g", "리터": "L", "l": "L", "미리": "ml", "미리리터": "ml"}
@@ -166,6 +196,9 @@ def _parse(t: str) -> dict | None:
         return {"kind": "count", "value": f"{m['num']}{m['unit']}"}
     if _ORIGIN.match(t):
         return {"kind": "include", "words": ["국산", "국내산"]}
+    if m := _LABEL_ONLY.match(t + " "):
+        if re.fullmatch(_LABEL_ONLY.pattern + _END, t):
+            return {"kind": "include", "words": LABELS[labels_in(m["w"])[0]]}
     if (m := _CORRECT.match(t)) and _CORRECT_WHY.search(t[m.end():]):
         return {"kind": "exclude", "word": m["word"], "correction": True}
     if _NO_HOT.match(t):
