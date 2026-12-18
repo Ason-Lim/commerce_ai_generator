@@ -135,11 +135,27 @@ def find(title: str | None) -> dict | None:
     ] or hits  # 이름이 빠짐없이 같은 것이 있으면 그것만
     if not hits:
         return None
+    if not _same_form(title, hits):
+        return None
     for key, gap in (("protein", 2.5), ("sugar", 1.5)):  # 같은 이름인데 공장·시기마다 값이 다르면 어느 쪽인지 모른다
         got = [r[key] for r in hits]
         if max(got) - min(got) > gap:
             return None
     return max(hits, key=lambda r: r["date"])
+
+
+def _same_form(title: str, hits: list[dict]) -> bool:
+    """제품 라인 표(product_lines.yaml)로 형태가 다른 상품(토핑만·당저감·소스·컵 …)이면, 자료 이름도 같은 형태일 때만 잇는다.
+    2026-12-18 GPT 검토: '형태가 다르면 정보를 공유하지 않는다'."""
+    from app.services.commerce import product_line
+
+    for line in product_line.table().values():
+        if not product_line._alias_in(line, product_line._flat(title)):
+            continue
+        form = product_line.form_of(line, title)
+        if form and not all(any(product_line._flat(w) in product_line._flat(r.get("name")) for w in form["words"]) for r in hits):
+            return False
+    return True
 
 
 def value(title: str | None, nut: str) -> float | None:
