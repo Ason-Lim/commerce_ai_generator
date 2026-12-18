@@ -288,6 +288,15 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 coupang_gaps.record(query, "filtered")   # 받았지만 그 브랜드 상품이 없음
                 gap_logged = True
         cards = hit
+    # 2026-12-18 사용자 PDF('비요뜨 초코링'): 다른 회사 초코링 시리얼·요거트 세트·토핑 단독이 비요뜨와 한 줄로 100g당 가격 비교됐다.
+    # 표(data/product_lines.yaml)에 있는 제품 라인을 찾으면 본품끼리만 견주고, 다른 형태·다른 맛·다른 회사 상품은 관계 안내와
+    # 함께 아래 칸에 따로 둔다 (버리지 않음). 브랜드 표(brands)가 맞은 질문은 그 규칙이 먼저.
+    from app.services.commerce import product_line
+
+    line = product_line.find(text) if error is None and not brand else None
+    line_info, line_related = None, []
+    if line and cards:
+        cards, line_related, line_info = product_line.split(line, cards, text, exact_keys)
     # 2026-12-09 GPT 검토 2차('LA갈비 소스'): 구매 대상은 그 요리용 양념 단품 — 돼지갈비 양념·양념된 고기는 추천 후보에서 뺀다
     sauce_rule = sauce_mod.rule_for(query) if error is None else None
     sauce_counts = [0, 0]
@@ -349,7 +358,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         kind_alts = [a for a in few_alts if other_kind(searched_as or query, a)]
         more_list, more_as = search_more(
             query, terms, [a for a in few_alts if a not in kind_alts],
-            fetch, {c["key"] for c in cards} | {_title_key(c["title"]) for c in cards + frozen_list},
+            fetch, {c["key"] for c in cards + line_related} | {_title_key(c["title"]) for c in cards + frozen_list + line_related},
             text=text, searched_as=searched_as, tried=more_tried)
         from app.services.chat import turn_metrics       # 2026-11-23 3-D ②: 후보 적을 때 더 찾기 시도·성공
         if cacao_cond:                          # 더 찾은 상품도 같은 함량 조건으로
@@ -395,6 +404,12 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
             origin["unsure"] += [c for c in got_m["unsure"] if c["key"] not in seen_o]
             origin["foreign"] += len(got_m["foreign"])
             asked_for.note_words(origin, got_m)
+    if line_info and line_info.get("in_line") and more_list and cards:
+        more_list, moved = product_line.sort_more(line, more_list, text)   # 더 찾은 상품도 같은 관계로 나눈다
+        line_related = line_related + moved
+    if line_related and cards:                   # 제품 라인 관계 칸 (추천 후보 아님) — 관계 안내가 이유 줄
+        order = {rel: n for n, rel in enumerate(product_line.GROUP_ORDER)}
+        more_list = more_list + sorted(line_related, key=lambda c: order.get(c.get("related_rel"), 9))
     partner_terms = terms or _content_tokens(label)
     partner_cards = [ChatService._partner_card(it, query) for it in
                      (partner_feed.offers(lambda t: partner_match(t, partner_terms), preview=allow_preview)
@@ -444,7 +459,8 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         frozen_list = [dict(c, rank=start + n, why=[{"text": FROZEN_NOTE, "basis": "calc"}])
                        for n, c in enumerate(frozen_list, 1)]
         start = max([start] + [c["rank"] for c in frozen_list])
-        more_list = [dict(c, rank=start + n, why=[{"text": more_note(c["more_as"], c.get("more_broad")), "basis": "note"}])
+        more_list = [dict(c, rank=start + n, why=[{"text": c.get("related_note") or more_note(c["more_as"], c.get("more_broad")),
+                                                   "basis": "note"}])
                      for n, c in enumerate(more_list, 1)]
         start = max([start] + [c["rank"] for c in more_list])
         grade_unknown = [dict(c, rank=start + n, why=[c["grade_note"]]) for n, c in enumerate(grade_unknown, 1)]
@@ -475,8 +491,10 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 search_note=_join_notes(search_note(query, searched_as, grade_info) if (picked or grade_unknown) else None,
                                         cacao.note(cacao_info) if cacao_info else None, grade_mix,
                                         *((fruit_note, asked_for.note(origin)) if picked else ()),
-                                        sauce_mod.note(sauce_rule[0], len(cards), *sauce_counts) if sauce_rule else None),
-                searched_as=searched_as, cacao=cacao_info, brand_miss=brand_miss, origin=origin)
+                                        sauce_mod.note(sauce_rule[0], len(cards), *sauce_counts) if sauce_rule else None,
+                                        (line_info or {}).get("note") if picked else None),
+                searched_as=searched_as, cacao=cacao_info, brand_miss=brand_miss, origin=origin,
+                line=line_info, line_chips=(line_info or {}).get("chips") or [] if picked else [])
 
 
 def _join_notes(*notes: str | None) -> str | None:

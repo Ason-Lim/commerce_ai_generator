@@ -4870,6 +4870,11 @@ class ChatService:
                                          note="생과·생물과 쓰임새가 달라 위 후보와 같은 기준(100g당 가격·가성비)으로 "
                                               "견주지 않았어요. 냉동을 찾으시면 '냉동 " + query + "'처럼 말씀해 주세요."))
         for alt, group in _more_groups(more):  # 2026-11-22: 후보가 적어 바꿔 쓸 말로 더 찾은 상품 (추천순 아님) · 12-01 검색어별 칸
+            if group and group[0].get("related_rel"):   # 2026-12-18: 제품 라인 관계 칸 (다른 형태·다른 맛·다른 회사 상품)
+                blocks.append(B.product_list([_public(c, go=go(c)) for c in group], title=f"{alt} {len(group)}개",
+                                             note=group[0].get("related_group_note"),
+                                             collapsed=bool(group[0].get("related_collapsed"))))
+                continue
             said = f"'{alt}'"
             blocks.append(B.product_list([_public(c, go=go(c)) for c in group],
                                          title=f"다른 검색어로 찾은 추가 후보 — {said} {len(group)}개",
@@ -6553,6 +6558,8 @@ class ChatService:
                                              title=f"다른 스타일로 만들어 보기 — 반쎄오·오코노미야키 믹스 {len(style_alt)}개 보기",
                                              note=product_kind.STYLE_NOTE, collapsed=True))
                 more_list = list(more_list) + list(style_alt)   # /go 링크 · '○번째' 순서에 함께
+            if line_chips := got.get("line_chips"):   # 2026-12-18: 같은 제품의 다른 맛·형태 (연계 정보)
+                blocks.append(B.chips(list(line_chips)))
             if kind_alts := got.get("kind_alts"):   # 2026-12-07 GPT 검토: 다른 제품군(함박 등)은 섞지 않고 따로 보기
                 shown_alts = ", ".join(f"'{a}'" for a in kind_alts[:2])
                 blocks.append(B.notice(f"{shown_alts}처럼 가공 제품은 다른 제품군이라 함께 찾지 않았어요. 보시려면 아래를 눌러 주세요."))
@@ -9117,7 +9124,9 @@ def _safe_url(url) -> str | None:
 _EMPTY_REASONS = frozenset({"과일 품질 신호는 제한적입니다."})
 
 PRIVATE_CARD_KEYS = frozenset({"_q", "weight_source", "weight_formula", "weight_found", "weight_verified", "volume_formula",
-                               "category", "same_name_options", "grade_note"})  # 2026-11-21: 화면에는 weight_note 로만 알림   # 서버 기록용 (화면 응답에서 뺌)
+                               "category", "same_name_options", "grade_note",
+                               # 2026-12-18 제품 라인 관계 칸 — 칸 제목·설명으로만 보인다 (카드마다는 이유 줄)
+                               "related_rel", "related_note", "related_group_note", "related_collapsed"})  # 2026-11-21: 화면에는 weight_note 로만 알림   # 서버 기록용 (화면 응답에서 뺌)
 
 
 MAX_PAGE_ITEMS = 12
