@@ -126,7 +126,8 @@ def _ask(post, groups: dict[str, list[str]], start: dt.date, end: dt.date, ages=
 def position(values: list[float], end: dt.date) -> dict | None:
     """주별 값(마지막이 end 주) → {'stage', 'pct', 'peak', 'trend', 'before', 'yoy', 'months'} 또는 None (자료 부족).
 
-    stage: holiday 설·추석 앞에 몰림 · season 철마다 · growing 작년 같은 때보다 늘어남 · steady 꾸준 · peak 정점 부근 ·
+    stage: holiday 설·추석 앞에 몰림 · season 철마다 · turned 석 달 안에 정점을 찍고 꺾임 · growing 작년 같은 때보다 늘어남 ·
+           steady 꾸준 · peak 정점 부근 ·
            rising 오르는 중 · over 유행이 지나감 · cooling 내려가는 중 · low 낮게 유지
     yoy: 최근 4주 ÷ 작년 같은 4주. months: 최근 3년 달별 평균 ÷ 가장 높은 달 ('연말에 많이 먹어?'에 쓴다)
     """
@@ -154,6 +155,19 @@ def position(values: list[float], end: dt.date) -> dict | None:
         stage = "holiday"
     elif _season(r, top):
         stage = "season"
+    elif (
+        2 <= len(r) - 1 - at <= 16
+        and 0.2 <= pct <= 0.8
+        and trend == "down"
+        and yoy
+        and yoy >= 1.2
+        and r[-1] < r[-2] < r[-3] < r[-4]
+    ):
+        #   (지금도 3주째 계속 내려가는 중일 때만 — 해마다 오는 짧은 봉우리 뒤 평소로 돌아온 것은 '작년보다 늘어남')
+        #   (작년보다 늘어난 식품만 — 처음 반짝 오르고 꺼진 유행은 지금처럼 '내려가는 중')
+        # 2026-12-18 사용자 결정(설문 응답 2 '과일모찌 내려가는 중'): 석 달 안에 정점을 찍고 내려가는 중이면
+        #   '작년보다 늘었다'(growing)보다 '오르다 꺾임'이 먼저다
+        stage = "turned"
     elif pct >= 0.2 and pct < 0.7 and yoy and yoy >= 1.2 and r[-53] >= r[-105]:
         stage = "growing"
     elif pct >= 0.2 and top < BOOM * max(statistics.median(r), top * 1e-6):
@@ -213,17 +227,76 @@ def _season(r: list[float], top: float) -> bool:
     return all(min(g, 52 - g) <= 8 for g in gap)
 
 
-def look(names: list[str], post=None, today: dt.date | None = None) -> dict | None:
-    """한 식품(여러 이름)의 지금 위치 — {'stage', …, 'until'}."""
+LONG_START = dt.date(2016, 1, 4)  # 데이터랩 자료가 있는 첫 월요일
+
+
+def _older_peak(values: list[float]) -> bool:
+    """5년 창의 첫머리가 이미 높고 그 뒤로 내려가는 모양 — 진짜 정점이 창보다 앞일 수 있다 (사람 답이 아니라 자료 모양만 본다)."""
+    r = [sum(values[max(0, i - 3) : i + 1]) / min(4, i + 1) for i in range(len(values))]
+    top = max(r, default=0)
+    if top <= 0:
+        return False
+    return r.index(top) <= 52 and statistics.fmean(r[:8]) >= top * 0.4
+
+
+def look(names: list[str], post=None, today: dt.date | None = None, teen: bool = False) -> dict | None:
+    """한 식품(여러 이름)의 지금 위치 — {'stage', …, 'until', 'since'(긴 기간으로 봤을 때), 'teen'(10대, 물을 때만)}."""
     post = post or client_from_env()
     if post is None or not names:
         return None
     end = last_week(today or today_kst())
-    got = _ask(post, {"food": names}, end - dt.timedelta(weeks=WEEKS - 1), end + dt.timedelta(days=6))
+    start = end - dt.timedelta(weeks=WEEKS - 1)
+    got = _ask(post, {"food": names}, start, end + dt.timedelta(days=6))
     if not got or "food" not in got:
         return None
     pos = position(got["food"], end)
+    if pos and _older_peak(got["food"]):
+        # 2026-12-18 사용자 결정 2번: 흑당버블티처럼 정점이 5년보다 앞이면 창 안의 작은 봉우리를 정점으로 잡는다 —
+        #   그 모양일 때만 2016년부터 다시 보고, 정점이 창보다 앞이면 그 판정을 쓴다
+        weeks = (end - LONG_START).days // 7 + 1
+        longer = _ask(post, {"food": names}, end - dt.timedelta(weeks=weeks - 1), end + dt.timedelta(days=6))
+        lp = position(longer["food"], end) if longer and "food" in longer else None
+        if lp and dt.date.fromisoformat(lp["peak"]) < start:
+            pos = dict(lp, since=LONG_START.year, short_stage=pos["stage"])
+    if pos and teen:
+        young = _ask(post, {"food": names}, start, end + dt.timedelta(days=6), TEEN)
+        tp = position(young["food"], end) if young and "food" in young else None
+        if tp:
+            pos = dict(pos, teen={"stage": tp["stage"], "trend": tp["trend"], "pct": tp["pct"], "peak": tp["peak"]})
     return dict(pos, until=(end + dt.timedelta(days=6)).isoformat()) if pos else None
+
+
+def shop_signal(keyword: str, rank_dir=None, days: int = 14) -> dict | None:
+    """2026-12-18 사용자 결정 4번: 온라인 장보기 검색 순위(네이버 식품 순위 파일)에서 최근 2주 — 사려고 찾는 관심.
+    {'rank': 최근 2주 가장 좋은 순위 또는 None(500위 밖), 'direction': up·down·flat·none, 'until'} · 순위 파일이 없으면 None."""
+    from app.services.trends import period
+
+    if rank_dir is None:
+        rank_dir, _kind = period.rank_dir_from_env()
+    if not rank_dir:
+        return None
+    files = period.rank_files(rank_dir)
+    have = sorted(files)[-days * 2 :]
+    if len(have) < days:
+        return None
+    key = keyword.replace(" ", "")
+
+    def rank_on(d: str) -> int | None:
+        got = period.read_ranks(files[d]) or {}
+        return next((r for k, r in got.items() if k.replace(" ", "") == key), None)
+
+    series = [rank_on(d) for d in have]
+    recent, before = series[-days:], series[:-days]
+    best = min((r for r in recent if r is not None), default=None)
+    if best is None and all(r is None for r in before):
+        return {"rank": None, "direction": "none", "until": have[-1]}
+
+    def avg(xs):
+        return statistics.fmean([x if x is not None else period.TOP + 1 for x in xs]) if xs else period.TOP + 1
+
+    a, b = avg(recent), avg(before)
+    direction = "up" if b - a >= 30 else "down" if a - b >= 30 else "flat"
+    return {"rank": best, "direction": direction, "until": have[-1]}
 
 
 def status(names: list[str], post=None, today: dt.date | None = None) -> str:

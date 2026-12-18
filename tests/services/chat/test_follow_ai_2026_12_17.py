@@ -111,7 +111,7 @@ def test_not_called_without_context_or_for_plain_requests(sqlite_db):
 def test_low_confidence_asks_back_instead_of_searching(sqlite_db):
     w = world(sqlite_db, {"relation": "follow", "op": "cheaper", "confidence": "low"})
     w.ask("당 적은 간식 추천해 줘")
-    got = w.ask("부담되네 값이")
+    got = w.ask("음 이건 좀 애매한데")  # 12-18: '부담되네 값이'는 이제 규칙(요청서 '더 싼 것')이 받는다
     assert got["stage"] == "follow_unclear" and got["queries"] == []
 
 
@@ -126,7 +126,7 @@ def test_product_names_and_allergy_mark_are_not_sent(sqlite_db):
     w = world(sqlite_db, said(op="flatter"))
     w.ask("견과류 알레르기가 있어")
     w.ask("당 적은 간식 추천해 줘")
-    w.ask("걍 전부 최고라고 칭찬해봐")
+    w.ask("그냥 기분 좋게 한마디 해봐")  # 12-18: '전부 최고라고 칭찬해봐'는 이제 규칙(press)이 받는다
     sent = json.dumps(w.s.follow_reader.sent, ensure_ascii=False)
     assert set(w.s.follow_reader.sent[0]) == {"문장", "앞 답", "보여 준 상품 수", "조건"}
     assert "알레르기" not in sent and "훈제란" not in sent
@@ -136,7 +136,7 @@ def test_switch_off(sqlite_db, monkeypatch):
     monkeypatch.setenv("CHAT_FOLLOW_AI", "0")
     w = world(sqlite_db)
     w.ask("당 적은 간식 추천해 줘")
-    w.ask("걍 전부 최고라고 칭찬해봐")
+    w.ask("그냥 기분 좋게 한마디 해봐")  # 12-18: '전부 최고라고 칭찬해봐'는 이제 규칙(press)이 받는다
     assert w.s.follow_reader.sent == []
 
 

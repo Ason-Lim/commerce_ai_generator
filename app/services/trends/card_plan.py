@@ -39,6 +39,10 @@ _MOCHI = re.compile(r"딸기|귤|샤인머스(?:캣|켓)|키위|청포도|망고
 _PROCESSED = re.compile(r"포$|채$|말랭이|말린|^건|건조|훈제|진미|어묵|맛살|통조림|캔$|젓$|젓갈|장$|즙$|청$|칩$|과자|빵$|떡$|잼$|분말|가루")
 
 
+# 2026-12-18: '국내산 냉동블루베리만'처럼 수입·냉동이 흔한 식품엔 원산지 틀을 쓰지 않는다
+_IMPORTED = re.compile(r"냉동|수입|바나나|망고|블루베리|아보카도|체리|자몽|레몬|라임|파인애플|오렌지|크랜베리|석류|연어|노르웨이|칠레|호주산|미국산")
+
+
 @dataclass(frozen=True)
 class Tpl:
     id: str
@@ -72,6 +76,10 @@ TEMPLATES: tuple[Tpl, ...] = (
         _k("snack", "cook", "processed")),
     Tpl("r_variety", SLOT_RISING, "지금 오르는", "TrendingUp",
         "{kw} 품종별 차이 알려주고 상품도 보여줘", "오르는 검색어 · 품종별", "품종", "food", _k("variety")),
+    # 2026-12-18 사용자 '메인 카드가 단조롭다' — 그날 새로 생긴 대화 기능(맛보기 → 작은 구성부터)으로 가는 문장
+    Tpl("r_trial", SLOT_RISING, "지금 오르는", "TrendingUp",
+        "요즘 뜨는 {kw}, 맛만 보게 작은 구성으로 추천해 줘", "오르는 검색어 · 맛보기", "맛보기", "shop",
+        avoid=_k("gift")),
     Tpl("s_season", SLOT_RISING, "산지·제철", "MapPin",
         "{kw} 제철이 언제야? 지금 사도 맛있어?", "제철 · 언제 맛있나", "제철", "food",
         _k("fruit", "seafood")),
@@ -88,6 +96,9 @@ TEMPLATES: tuple[Tpl, ...] = (
     Tpl("d_easy", SLOT_EVENT, "평일 식탁", "Utensils",
         "퇴근하고 데우기만 하면 되는 {kw} 2~3개 비교해서 추천해 줘", "{wd}요일 · 간편식", "간편", "shop",
         _k("processed", "meat", "seafood"), avoid=_k("snack", "gift", "health")),
+    Tpl("d_solo", SLOT_EVENT, "혼자 한 끼", "Utensils",
+        "혼자 먹을 {kw}, 한 번에 먹기 좋은 양으로 추천해 줘", "{wd}요일 · 혼자 한 끼", "1인분", "shop",
+        _k("processed", "meat", "seafood", "cook"), avoid=_k("snack", "gift", "health")),
     Tpl("e_gift", SLOT_EVENT, "때·행사", "Gift",
         "어른께 드릴 {kw} 선물, 5만 원 안에서 골라줘", "선물 고르기 · 예산", "선물", "shop", _k("gift", "fruit")),
     # ③ 오늘의 식탁 (레시피 — {kw} 자리에 검증이 찾은 요리 이름)
@@ -116,6 +127,9 @@ TEMPLATES: tuple[Tpl, ...] = (
         avoid=_k("processed")),   # 2026-12-02: KAMIS 시세가 있는 식품에만 (kinds_of 의 market)
     Tpl("f_budget", SLOT_FIND, "알뜰 장보기", "Wallet",
         "{kw} 2만 원 안쪽으로 추천해 줘", "알뜰 장보기 · 예산", "예산", "shop", _k("snack", "gift", "fruit")),
+    Tpl("f_origin", SLOT_FIND, "원산지", "MapPin",
+        "국내산 {kw}만 골라서 추천해 줘", "원산지 · 상품명 표기", "원산지", "shop", _k("fruit", "seafood", "meat"),
+        avoid=_k("processed", "direct", "imported")),
     Tpl("f_store", SLOT_FIND, "보관·활용", "Package",
         "{kw} 사 오면 오래 두고 먹는 보관법 알려줘", "보관·활용 · 신선 보관", "보관", "food",
         _k("fruit", "cook", "seafood")),
@@ -270,6 +284,8 @@ def kinds_of(kw: str, tags: list[str] | None = None) -> frozenset:
         out.add("cut")
     if "fruit" in out and _MOCHI.search(kw):
         out.add("mochi")
+    if _IMPORTED.search(kw):
+        out.add("imported")
     if has_market(kw):
         out.add("market")
     return frozenset(out)

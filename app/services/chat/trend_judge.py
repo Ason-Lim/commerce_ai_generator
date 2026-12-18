@@ -34,7 +34,8 @@ _WIDE = re.compile(
     r"유행|인기|열풍|붐|대세|정점|반짝|거품|뒷북|잠잠|시들|꺾[였이]|핫(?:해|한가|하|플)|난리|잘\s*나가|예전만|추억의|옛날\s*(?:거|것|음식|간식)|"
     r"(?:뜨|지)는\s*(?:중|거|건|추세)|철\s*지[난났]|관심\S*\s*(?:많이\s*|좀\s*)?(?:줄|식|떨어|없)|"
     r"(?:요즘|요새|지금|아직)(?:도|은|까지)?\s.{0,8}?(?:사람들?\S*\s*(?:찾|먹|사)|(?:많이\s*)?(?:들\s*)?(?:먹어|먹나|마셔|마시나|찾아|찾나)\S*\s*\?)|"
-    r"(?:아무도|이제)\s*안\s*(?:먹|마시|마셔|찾)|끝(?:난|났|물)|일상\s*\S{0,3}\s*(?:된|됐)"
+    r"(?:아무도|이제)\s*안\s*(?:먹|마시|마셔|찾)|끝(?:난|났|물)|일상\s*\S{0,3}\s*(?:된|됐)|"
+    r"어디\s*쯤|어느\s*(?:단계|위치|쯤)"     # 2026-12-18 사용자 설문 '이 간식 어디쯤일까요?'
 )
 _WIDE_NOT = re.compile(  # 유행이라는 말이 있어도 다른 것을 묻는 말
     r"차이|칼로리|카페인|무슨\s*맛|몇\s*(?:분|개|g|시간)|\d\s*(?:kg|g|개|인분|원)|선물|이하|사고\s*싶|예약|세일|품절(?!\s*대란)|매일|효과|살찌|언제\s*부터\s*(?:팔|파|나오|나와)|어디(?:서|에서)?\s*(?:사|팔|파)|사고|"
@@ -171,6 +172,7 @@ HEAD = {
     "steady": "한때 반짝한 유행이라기보다 꾸준히 찾는 식품이에요.",
     "holiday": "유행이라기보다 **설·추석 앞에** 특히 많이 찾는 식품이에요.",
     "growing": "유행이 지난 것이 아니라, 작년 같은 때보다 찾는 사람이 늘었어요.",
+    "turned": "얼마 전까지 오르다가 **최근 꺾였어요.** 지금은 한창때보다 내려가는 중이에요.",
     "season": "유행이라기보다 해마다 제철이 되면 많이 찾는 식품이에요.",
 }
 
@@ -219,9 +221,12 @@ def position_md(row: dict, pos: dict | None) -> str:
     if pos["stage"] == "over" and (pos["before"] or 0) >= 2:
         head = "한창때의 유행은 지나갔어요. 다만 유행 전보다는 여전히 많이 찾아요."
     lines = [f"**{name}** — {head}", ""]
+    span = f"{pos['since']}년 이후" if pos.get("since") else "최근 5년"
     lines.append(
-        f"- 최근 4주 검색 관심은 최근 5년 중 가장 높던 때({_month(pos['peak'])} 무렵)의 **{_pct(pos['pct'])}**{'이에요' if pos['pct'] < 0.01 else '예요'}."
+        f"- 최근 4주 검색 관심은 {span} 중 가장 높던 때({_month(pos['peak'])} 무렵)의 **{_pct(pos['pct'])}**{'이에요' if pos['pct'] < 0.01 else '예요'}."
     )
+    if pos.get("since"):
+        lines.append(f"- 가장 높던 때가 5년보다 앞이라 {pos['since']}년부터의 자료로 봤어요.")
     if pos.get("yoy") and pos["yoy"] >= 1.2:
         lines.append(f"- 작년 같은 때와 견주면 **약 {_times(pos['yoy'])}**로 늘었어요.")
     if pos["stage"] not in ("season", "holiday", "growing"):
@@ -237,7 +242,33 @@ def position_md(row: dict, pos: dict | None) -> str:
             lines.append(f"- 유행하기 전과 견주면 **약 {_times(pos['before'])}** 수준이에요.")
         elif pos["before"] <= 0.8:
             lines.append("- 유행하기 전보다도 낮아요.")
+    if line := teen_line(pos):
+        lines.append(line)
+    if line := shop_line(pos.get("shop")):
+        lines.append(line)
     return "\n".join(lines)
+
+
+_TEEN_WORD = {"rising": "오르는 중", "peak": "한창때", "growing": "작년보다 느는 중", "turned": "최근 꺾임",
+              "cooling": "내려가는 중", "over": "지난 편", "low": "낮은 채 이어짐"}
+
+
+def teen_line(pos: dict) -> str | None:
+    """2026-12-18 사용자 결정 3번: 10대 검색이 전체와 다르게 움직이면 한 줄 — 디저트 유행은 10대가 먼저 오르고 먼저 꺼지는 일이 많다."""
+    t = pos.get("teen")
+    if not t or t["stage"] == pos["stage"] or t["stage"] not in _TEEN_WORD:
+        return None
+    return f"- 10대(네이버 계정 나이 기준) 검색만 보면 **{_TEEN_WORD[t['stage']]}**이에요 — 전체와 흐름이 달라요."
+
+
+def shop_line(shop: dict | None) -> str | None:
+    """2026-12-18 사용자 결정 4번: 온라인 장보기 검색 순위 — 이름만 찾는지, 사려고 찾는지."""
+    if not shop:
+        return None
+    if shop["rank"] is None:
+        return "- 온라인 장보기 검색 순위(식품 500위)에는 최근 2주 동안 없어요 — 사려고 찾는 사람은 많지 않아 보여요."
+    move = {"up": "오르는 중", "down": "내려가는 중", "flat": "비슷", "none": ""}[shop["direction"]]
+    return f"- 온라인 장보기 검색 순위는 최근 2주 가장 좋을 때 **{shop['rank']}위**" + (f"이고 {move}이에요." if move else "예요.")
 
 
 SHORT = {
@@ -246,6 +277,7 @@ SHORT = {
     "low": "한창때보다 낮은 채로 이어지고 있어요",
     "rising": "오르는 중이에요",
     "peak": "한창때에 가까워요",
+    "turned": "얼마 전 정점을 찍고 꺾였어요",
 }
 
 
@@ -256,7 +288,7 @@ def line_md(row: dict, pos: dict | None) -> str | None:
     until = f"{int(pos['until'][5:7])}/{int(pos['until'][8:10])}"
     name = row["name"]
     return (
-        f"**{name}** 검색 관심은 {SHORT[pos['stage']]} — 최근 5년 중 가장 높던 때의 {_pct(pos['pct'])} "
+        f"**{name}** 검색 관심은 {SHORT[pos['stage']]} — {str(pos['since']) + '년 이후' if pos.get('since') else '최근 5년'} 중 가장 높던 때의 {_pct(pos['pct'])} "
         f"(네이버 데이터랩 {until}까지, 판매량 아님)."
     )
 

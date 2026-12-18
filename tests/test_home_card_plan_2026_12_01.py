@@ -61,7 +61,7 @@ def test_kinds_and_processed_foods():
     k = cp.kinds_of("해각포")
     assert "processed" in k and not k & {"fruit", "seafood", "meat"}       # 말린 가공품은 생물 아님
     t = cp.choose(cp.SLOT_RISING, k, dt.date(2026, 12, 2))
-    assert t.id in ("r_compare", "r_howto")                                 # '해각포 말고 지금 제철인 수산물' 없음
+    assert t.id in ("r_compare", "r_howto", "r_trial")                               # '해각포 말고 지금 제철인 수산물' 없음
     assert "oil" in cp.kinds_of("엑스트라버진올리브유")
 
 
