@@ -18,7 +18,7 @@ _RANGE = re.compile(_NUM + r"\s*(만|천)?\s*원?\s*(?:~|-|에서)\s*" + _NUM + 
 _RANGE_MAN = re.compile(_NUM + r"\s*(?:~|-)\s*" + _NUM + r"\s*(만|천)\s*원?")
 _DAE = re.compile(_NUM + r"\s*(만|천)\s*원\s*대")
 _ONE = re.compile(_NUM + r"\s*(?:(만|천)\s*원?|원)")
-_HARD_MAX = re.compile(r"^\s*(이하|이내|안쪽|안으로|안에서|안|까지|미만|밑|아래|넘지\s*않)")
+_HARD_MAX = re.compile(r"^\s*(이하|이내|안쪽|안으로|안에서|안|까지|미만|밑|아래|넘지\s*않|넘기기\s*(?:는\s*)?싫|넘기지\s*(?:않|말)|넘으면\s*안)")
 _MIN = re.compile(r"^\s*(이상|넘는|넘게|부터)")
 _SOFT = re.compile(r"^\s*(정도|쯤|내외|안팎|선|전후|언저리)")
 _NONE = re.compile(r"예산\s*(은|는)?\s*(상관\s*없|없어|없음|무관)|상관\s*없|가격\s*(은|는)?\s*상관|아무\s*거나|무관해")
@@ -45,6 +45,9 @@ def _man(v: int) -> str:
 _MIX = re.compile(r"(?<![\d.,])(\d{1,4})\s*만\s*(?:(\d)\s*천|(\d)000)(?=\s*(?:원|~|-|이하|이내|까지|정도|쯤|미만|안|이상|$))")
 
 
+_BARE_MAN = re.compile(r"(?<![\d.,가-힣])만\s?원")
+
+
 def plain(text: str) -> str:
     """'1만 5천 원' → '1.5만  원' — 앞의 '1만'이나 뒤의 '5천 원'만 읽던 것 (2026-12-17 시험 PDF 1). 글자 자리(span)는 그대로."""
 
@@ -52,7 +55,9 @@ def plain(text: str) -> str:
         d = m[2] or m[3]
         return (f"{m[1]}.{d}만" if d != "0" else f"{m[1]}만").ljust(len(m[0]))
 
-    return _MIX.sub(one, text or "")
+    out = _MIX.sub(one, text or "")
+    # 2026-12-18 시험 대화: '처음에는 만 원까지만'·'만 원 이하'의 앞 숫자 없는 '만 원'을 읽지 못해 예산을 다시 물었다
+    return _BARE_MAN.sub(lambda m: "1만원" if " " in m[0] else "1만원"[: len(m[0]) + 1], out)
 
 
 def parse_budget(text: str) -> dict | None:

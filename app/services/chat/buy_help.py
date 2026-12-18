@@ -20,6 +20,30 @@ from __future__ import annotations
 import re
 
 _RULES: list[tuple[str, re.Pattern]] = [
+    (
+        "undo",
+        re.compile(
+            r"(?:방금|아까)\s*(?:변경|바꾼\s*(?:거|것|예산)?)\S*\s*(?:취소|되돌려|무르|없던\s*걸로)|되돌려\s*줘|원래\s*예산(?:으로)?"
+        ),
+    ),
+    ("budget_change", re.compile(r"예산\S*\s*(?:\S+\s*){0,3}(?:올릴|내릴|바꿀|바꿔|늘릴|줄일|으로\s*할)")),
+    ("big_ok", re.compile(r"양(?:은|이)?\s*많아도\s*(?:괜찮|돼|상관)|대용량도\s*(?:괜찮|돼|상관)")),
+    ("none_ok", re.compile(r"맞는\s*(?:게|것|거|상품)(?:이)?\s*없으면")),
+    ("pay_sort", re.compile(r"결제\S*\s*금액\S*\s*(?:이\s*)?(?:낮은|싼|적은)\s*(?:순|것부터|거부터)")),
+    # 2026-12-18 사용자 시험 대화 10세트 — 보여 준 목록에 이어진 말
+    ("late_item", re.compile(r"(?:모레|글피|다음\s*주|늦게)\s*(?:온대|온다|와요|와|도착)\S*.*(?:바꿔|다른|빼)")),
+    (
+        "unconfirmed",
+        re.compile(r"도착\S*\s*(?:날짜|일)?\S*\s*(?:가\s*)?(?:확인\s*(?:안|못)\s*(?:되|돼|하)|모르는|미확인)\S*"),
+    ),
+    ("gift_wrap", re.compile(r"선물\s*포장|포장(?:은|이)?\s*(?:필요|해\s*줘|있어야|돼야|되는\s*(?:거|걸))")),
+    (
+        "nosweet",
+        re.compile(
+            r"단\s*(?:거|건|것|게)\s*싫|단맛이?\s*(?:강한|센|많은)\s*(?:건|거|것)?\s*싫|달지\s*않은\s*(?:걸로|거로|거|것)|덜\s*단\s*(?:걸로|거)"
+        ),
+    ),
+    ("budget_ship", re.compile(r"배송비\s*(?:까지\s*)?(?:포함|합쳐|더해)")),
     # 2026-12-18 사용자 결정: '유기농 맞아?'·'인증 확인돼?' — 상품명 표기만 짚고 인증 번호는 판매처에서 확인
     (
         "label",
@@ -37,10 +61,18 @@ _RULES: list[tuple[str, re.Pattern]] = [
     (
         "when",
         re.compile(
-            r"언제\s*(?:와|와요|오|도착|받|배송)|도착(?:일|은|이)?\s*(?:언제|며칠)|배송\s*(?:얼마나|며칠|기간|언제)|며칠\s*걸려"
+            r"언제\s*(?:와|와요|오|도착|받|배송)|도착(?:일|은|이)?\s*(?:언제|며칠)|배송\s*(?:얼마나|며칠|기간|언제)|며칠\s*걸려|"
+            r"(?:배송|도착)\s*(?:날짜|예정일?)\S*\s*(?:도\s*)?(?:확인|알고)"
         ),
     ),
-    ("trial", re.compile(r"맛만|맛보기|맛\s*보고|테스트|시험\s*삼아|처음이라|조금만\s*(?:사|살)|한\s*번\s*먹어\s*보")),
+    ("solo", re.compile(r"혼자\s*먹기\s*좋은\s*(?:작은\s*)?(?:구성|양)(?:부터|으로)|1인분\s*(?:구성|양)(?:부터|으로)")),
+    (
+        "trial",
+        re.compile(
+            r"맛만|맛보기|맛\s*보고|테스트|시험\s*삼아|처음이라|조금만\s*(?:사|살|먹)|한\s*번\s*먹어\s*보|"
+            r"(?:더\s*)?작은\s*(?:옵션|구성|용량)|소포장|양이\s*많지\s*않|처음\s*(?:먹어\s*보는|맛보는)"
+        ),
+    ),
     ("bulk", re.compile(r"다량|대량|많이\s*(?:살|사|살게|사도)|박스\s*(?:로|째)|쟁여|한꺼번에\s*많이")),
     ("discount", re.compile(r"할인|쿠폰|세일|특가|싸게\s*(?:파는|사는)")),
     ("pricey", re.compile(r"(?:너무\s*|좀\s*|생각보다\s*)?비(?:싸|싼)|부담(?:돼|되네|스러)|가격이\s*(?:세|좀)")),
@@ -60,7 +92,16 @@ def read(text: str) -> str | None:
     t = " ".join((text or "").split())
     if not t or len(t) > 40 or _FOOD_REQ.search(t):
         return None
-    return next((k for k, rx in _RULES if rx.search(t)), None)
+    for k, rx in _RULES:
+        if not rx.search(t):
+            continue
+        if k == "budget_ship":
+            from app.services.chat.budget import parse_budget
+
+            if not ((b := parse_budget(t)) and b.get("max")):
+                continue  # '배송비 포함이야?'는 카드 질문 — 금액을 말할 때만 예산
+        return k
+    return None
 
 
 def _name(c: dict) -> str:
@@ -82,10 +123,34 @@ _LOW_SUGAR = re.compile(r"저당|무가당|무설탕|설탕\s*무첨가|당\s*\d
 
 def lead(kind: str, cards: list[dict], query: str) -> str:
     """비교 기준을 바꾼 이유 한두 문장 (목록 위에 붙음)."""
+    if kind == "pay_sort":
+        unknown = sum(1 for c in cards if c.get("shipping_fee") is None and not c.get("free_shipping"))
+        return "**가격이 낮은 순**으로 놓았어요. 실제 결제 금액은 배송비·쿠폰까지 더해야 하는데" + (
+            f" 배송비를 모르는 상품이 {unknown}개라 그 상품은 상품가로 놓았어요 — 판매처 결제 화면에서 최종 금액을 확인해 주세요."
+            if unknown
+            else " 쿠폰은 저희가 모르니 판매처 결제 화면에서 최종 금액을 확인해 주세요."
+        )
+    if kind == "nosweet":
+        low = [c for c in cards if _LOW_SUGAR.search(c.get("title") or "")]
+        return (
+            "너무 단 건 피하고 조금만 맛보실 거라 **실제로 내는 금액이 작은 구성**부터 놓았어요. "
+            "단맛은 상품명만으로 가를 수 없어서 단 상품을 빼지는 못했어요"
+            + (
+                f" — 상품명에 저당·무가당 표기가 있는 후보: {_list(low)}."
+                if low
+                else " — 지금 후보에는 저당·무가당 표기가 없어요."
+            )
+            + " 원재료와 당류 표시는 판매처에서 확인해 주세요."
+        )
     if kind == "pricey":
         return (
             "부담되시죠. **배송비까지 낸 결제 금액**이 낮은 순으로 다시 놓았어요. "
             "처음 사실 때 쓸 총예산을 말씀해 주시면(예: 1만 원 이하) 그 안에서만 골라 드려요."
+        )
+    if kind == "solo":
+        return (
+            "혼자 드실 거라 **한 번에 내는 금액이 작은 구성**부터 놓았어요. 큰 구성은 100g당 가격이 낮아도 다 먹기 전에 "
+            "남을 수 있어요. 드실 양(예: 500g)을 말씀해 주시면 그 크기로 다시 찾아 드려요."
         )
     if kind == "trial":
         return (
@@ -151,6 +216,38 @@ def answer(kind: str, cards: list[dict], query: str, asked: str = "") -> tuple[s
             + "처음이시면 작은 구성으로 맛을 보고 고르세요."
         )
         return md, ["맛만 볼래"]
+    if kind == "big_ok":
+        return (
+            "알겠어요. 양이 많아도 괜찮으시면 **100g당 가격**이 낮은 큰 구성도 함께 견줄게요. "
+            "보관할 자리와 먹는 속도도 한번 생각해 보세요."
+        ), [f"대용량 {q} 추천해 줘", "100g당 가격 낮은 순으로"]
+    if kind == "unconfirmed":
+        rocket = [c for c in cards if c.get("rocket")]
+        md = (
+            "저희가 받는 상품 정보에는 **도착 날짜가 없어서**, 보여 드린 후보는 모두 '도착일 미확인'이에요 — 확인된 후보와 나눌 수가 없어요. "
+            + (
+                f"배송 방식 표시만 보면 로켓배송 표시가 있는 건 {_list(rocket)}이에요 (도착일 확정은 아니에요). "
+                if rocket
+                else ""
+            )
+            + "판매처 상품 페이지에서 주소 기준 도착 예정일을 확인해 주세요."
+        )
+        return md, (["로켓배송만 보여줘"] if rocket else [])
+    if kind == "late_item":
+        md = (
+            "그 상품은 기한에 맞지 않는군요. 어느 상품인지 **번호**로 알려 주시면(예: '2번 빼고') 빼고 다시 놓아 드릴게요. "
+            "다른 후보도 도착일은 저희가 확인하지 못하니, 판매처에서 주소 기준 도착 예정일을 꼭 확인해 주세요."
+        )
+        return md, (["로켓배송만 보여줘"] if any(c.get("rocket") for c in cards) else [])
+    if kind == "gift_wrap":
+        md = "지금 후보의 상품명에는 선물·포장 표기가 있는 상품이 없어요. 포장 여부는 판매처 상세 사진과 옵션에서 확인해 주세요."
+        return md, [f"{q} 선물세트 추천해 줘"]
+    if kind == "budget_ship":
+        md = (
+            "배송비까지 합친 총액으로 보려면 배송비를 알아야 하는데, 지금 후보는 배송비가 확인되지 않은 상품이 있어요. "
+            "예산 금액(예: '1만 원 이하')을 말씀해 주시면 상품가로 거르고, 배송비를 모르는 상품은 따로 표시해 드려요."
+        )
+        return md, ["1만 원 이하"]
     if kind == "label":
         return label_answer(cards, query, asked)
     # where
@@ -161,7 +258,7 @@ def answer(kind: str, cards: list[dict], query: str, asked: str = "") -> tuple[s
     return md, ["하나만 골라줘"]
 
 
-SORT_KINDS = {"pricey", "trial", "discount"}
+SORT_KINDS = {"pricey", "trial", "discount", "solo", "nosweet", "pay_sort"}
 
 
 def label_answer(cards: list[dict], query: str, asked: str) -> tuple[str, list[str]]:

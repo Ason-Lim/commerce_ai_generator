@@ -111,11 +111,16 @@ _OUT = re.compile(
     r"(?P<w>[가-힣A-Za-z]{2,10}?)(?:은|는|이|가|도|을|를)?\s*(?:제외(?:하고|해서|로)?|빼고|말고|없이|안\s*(?:들어간|들어가는|들어))(?=\s|[,.]|$)"
 )
 _NOT_HOT = re.compile(r"맵지\s*(?:는|도)?\s*(?:않|말)|덜\s*맵|안\s*맵")
+# 2026-12-18 보류 세트 N02: '견과 들어간 애들은 치워줘'
+_OUT_HAS = re.compile(
+    r"(?P<w>[가-힣A-Za-z]{2,8}?)(?:이|가)?\s*(?:들어간|들어\s*있는|든|섞인|포함된)\s*(?:거|것|건|걸|애들?|놈들?|제품|상품)\S*\s*"
+    r"(?:은|는|들은)?\s*(?:다\s*)?(?:치워|빼|없애|제외|거르)"
+)
 
 
 def excluded(text: str) -> list[str]:
     """'초콜릿 제외로'·'너무 맵지 않게' → 뺄 것."""
-    out = [
+    out = [m["w"] for m in _OUT_HAS.finditer(text or "")] + [
         m["w"]
         for m in _OUT.finditer(text or "")
         if m["w"] not in ("그거", "이거", "저거", "그것", "이것", "조건", "리뷰", "가격", "배송비")
@@ -415,6 +420,8 @@ _SORT = re.compile(r"(높은|낮은|적은|많은)\s*순|(?:가장|제일)\s*(�
 _CUT = re.compile(r"(\d+(?:\.\d+)?)\s*(g|그램|kcal|칼로리|mg)\s*(이하|미만|이상|넘는)", re.I)
 _CHEAPER = re.compile(
     r"(?:더|조금|좀)\s*(?:더\s*)?(?:저렴|싼|싸|낮은\s*가격)|저렴한\s*(?:대안|버전|쪽)|가성비\s*(?:좋은|버전|로)"
+    # 2026-12-18 보류 세트 M10: '부담되네 값이'
+    r"|(?:값|가격)\S{0,2}\s*(?:좀\s*)?부담|부담\S{0,3}\s*(?:값|가격)|^(?:너무\s*)?비싸(?:네|다|요|ㄴ데|군)?[.!?~]*$"
 )
 _CHEAPEST = re.compile(r"(?:제일|가장)\s*(?:저렴|싼|싸)")
 _BIG = re.compile(
@@ -506,7 +513,7 @@ def _follow(text: str, state: dict) -> dict | None:
     ):  # 조건을 갖춘 새 부탁 — 앞 주제에 이어 붙이지 않는다 (운영 12-17: 아이 간식 질문에 크림스프)
         return None
     if b:
-        if _UNDO.search(t):
+        if _UNDO.search(t) and not re.search(r"손대지|냅두|놔두|그대로|건드리지|바꾸지", t):
             return {"kind": "undo"}
         if edit := _drop(t, b):
             return edit
@@ -523,7 +530,9 @@ def _follow(text: str, state: dict) -> dict | None:
                 "say": "가격을 **배송비 포함 금액**으로 바꿔 봤어요",
             }
     bare = re.sub(r"그대로\s*(?:두고|하고)|나머지는?", " ", re.sub(r"까지는?\s*(?:괜찮아|돼|가능)\S*", "까지", t))
-    change = re.search(r"(?:예산|가격|금액)\S*\s.*(?:바꿔|바꿀|올려|올릴|늘려|늘릴|낮춰|낮출|줄여|줄일|변경|수정)", t)
+    change = re.search(r"(?:예산|가격|금액)\S*\s.*(?:바꿔|바꿀|올려|올릴|늘려|늘릴|낮춰|낮출|줄여|줄일|변경|수정)", t) or re.search(
+        r"(?:돈|예산)(?:은|는|이)?\s.*(?:쓸\s*수|쓸게|쓸래|쓸\s*거|낼\s*수|괜찮|가능)|까지\s*(?:쓸|낼)\s*(?:수|게|래)", t
+    )  # 2026-12-18 보류 세트 N02: '돈은 만팔천원까지 쓸 수 있을 듯'
     if b and (is_budget_answer(t) or is_budget_answer(bare) or change) and (bud := parse_budget(t)):
         new = None if bud.get("none") else {k: v for k, v in bud.items() if k != "span"}
         if change and new and new.get("soft") and (w := _won(t)):  # '예산만 2만 원으로' — 앞처럼 상한으로

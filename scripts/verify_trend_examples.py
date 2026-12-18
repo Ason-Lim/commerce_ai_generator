@@ -278,6 +278,13 @@ def search(question: str):
         keyword_extractor = build_default_service().keyword_extractor
     except Exception:  # noqa: BLE001
         pass
+    # 2026-12-18: 카드 문장의 '맛만 보게 작은 구성으로'·'혼자 먹을 …'·'국내산 …만'은 대화가 찾은 뒤 다시 놓는 기준이다 —
+    #   검증 검색은 대화와 같이 그 말을 뗀 식품으로 (떼지 않으면 '혼자'·'국내산'으로 찾아 카드가 늘 떨어진다)
+    from app.services.chat import need
+
+    got = need.after_search(question)
+    question = got[0] if got else question
+    question = re.sub(r"^(?:국내산|국산)\s+(\S+?)(?:만|으로만|로만)?\s+(?=골라|추천)", r"\1 ", question)
     return collect(SearchRequest(text=question, priority="ranking", session_id=None, limit=10),
                    shopping=default_shopping, keyword_extractor=keyword_extractor, annotate_prices=False,
                    allow_preview=False)

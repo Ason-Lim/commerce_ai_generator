@@ -189,10 +189,60 @@ _SHOP_ASK = re.compile(r"추천|찾아|골라|보여")
 _COOK = re.compile(r"레시피|만드|만들|끓이|끓여|조리법|요리법")
 
 
-def not_hot_core(text: str) -> str | None:
-    """맵지 않게를 뗀 상품 요청. 상품 요청이 아니면 None."""
+# 2026-12-18 홈 카드 검토: '맛만 보게 작은 구성으로'·'혼자 먹을 …, 한 번에 먹기 좋은 양으로' — 검색어가 아니라 찾은 뒤 다시 놓는 기준
+TRIAL = re.compile(
+    r"(?:\s*중(?:에서?)?\s*)?처음\s*맛보기\s*좋은\s*(?:걸|거|것)?(?:로)?|(?:\s*중(?:에서?)?\s*)?처음\s*먹어\s*볼\s*|"
+    r"(?:[,.]\s*)?(?:처음이라\s*)?맛만\s*(?:보게|볼\s*수\s*있게|보려고)\s*(?:작은\s*구성(?:으로|부터)?)?"
+    r"|(?:[,.]\s*)?작은\s*구성(?:으로|부터)(?=\s*(?:골라|추천|보여|찾아))"
+)
+SOLO = re.compile(r"^혼자\s*(?:서\s*)?먹을\s+|(?:[,.]\s*)?한\s*번에\s*먹기\s*좋은\s*양(?:으로)?")
+# 찾은 뒤 이어서 보낼 말 — 이미 있는 흐름(빼기 · 망설임 대응 · 누가 먹나)을 그대로 쓴다
+NOSWEET = re.compile(r"(?:[,.]\s*)?(?:에\s*)?(?:너무\s*)?(?:달지\s*않은\s*(?:걸로|거로|거|것)|단\s*(?:건|거)\s*싫\S*)")
+DEADLINE = re.compile(
+    r"(?:[,.]\s*)?(?:오늘|내일)\s*(?:저녁|아침|점심|밤)?\s*까지\s*(?:필요해|필요|받아야\s*해|와야\s*해)\S*"
+)
+AFTER = (
+    ("hot", NOT_HOT, "매운 건 빼고"),
+    ("trial", TRIAL, "맛만 볼래"),
+    ("solo", SOLO, "혼자 먹기 좋은 작은 구성부터 보여줘"),
+    ("deadline", DEADLINE, "당장 필요해"),
+    ("nosweet", NOSWEET, "너무 단 건 싫어"),
+)
+
+
+def then_of(text: str) -> list[str]:
+    """(간편식 칩 뒤처럼 찾을 말이 따로 정해졌을 때) 문장에 붙은 '찾은 뒤 이어 보낼 말'만."""
     t = " ".join((text or "").split())
-    if not NOT_HOT.search(t) or not _SHOP_ASK.search(t) or _COOK.search(t):
+    return [say for _k, rx, say in AFTER if rx.search(t)]
+
+
+def after_search(text: str) -> tuple[str, list[str]] | None:
+    """(찾을 말, 찾은 뒤 이어 보낼 말들). 상품 요청이 아니거나 뗄 것이 없으면 None."""
+    t = " ".join((text or "").split())
+    if _COOK.search(t):
         return None
-    core = " ".join(NOT_HOT.sub(" ", t).split()).strip(" ,.")
-    return core if core and core != t and _SHOP_ASK.search(core) else None
+    shop_ask = bool(_SHOP_ASK.search(t))
+    core, then = t, []
+    for _kind, rx, say in AFTER:
+        if rx.search(core):
+            core = " ".join(rx.sub(" ", core).split()).strip(" ,.")
+            then.append(say)
+    if not then or not core:
+        return None
+    if not shop_ask and not (re.search(r"\d|만\s*원|,", core) and set(then) & {"너무 단 건 싫어", "맛만 볼래"}):
+        return None
+    if not shop_ask:
+        # '처음 먹어 볼 간식, 만 원 이하에 너무 달지 않은 걸로.' — 부탁 말이 없어도 식품이 남으면 찾는다 (2026-12-18 시험 대화)
+        rest = re.sub(
+            r"\d+(?:\.\d+)?\s*(?:만|천)?\s*원\s*(?:이하|이내|까지|정도)?\S*|만\s*원\S*|[,.\s]+", " ", core
+        ).strip()
+        if not rest or len(rest) < 2:
+            return None
+        core = f"{core.rstrip(' ,.')} 추천해 줘"
+    return core, then
+
+
+def not_hot_core(text: str) -> str | None:
+    """맵지 않게만 뗀 상품 요청 (이전 이름 — after_search 를 쓴다)."""
+    got = after_search(text)
+    return got[0] if got and got[1] == ["매운 건 빼고"] else None
