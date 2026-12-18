@@ -13,12 +13,15 @@
 from __future__ import annotations
 
 import csv
+import html
 import re
 from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 PATH = ROOT / "var/nutrition/ingredients.csv"
+# 2026-12-18 밤: 푸드QR(제조사가 포장 표시로 등록한 정보) — 알레르기 '함유'·'같은 제조시설'을 그대로. scripts/fetch_foodqr.py
+QR_PATH = ROOT / "var/nutrition/foodqr.csv"
 CHECK = "알레르기 표시는 포장에서 꼭 확인해 주세요"
 
 # 알레르기 유발물질 표시 대상 → 원재료명에 쓰이는 말 (먼저 맞는 것). 확인된 '있음'에만 쓴다.
@@ -89,6 +92,43 @@ def allergens(raw: str | None) -> list[tuple[str, str]]:
     return got
 
 
+@lru_cache(maxsize=2)
+def _load_qr(_mtime: float) -> dict[str, list[dict]]:
+    """품목제조보고번호 → 푸드QR 줄들 (바코드마다 한 줄 — 같은 번호에 용량별 바코드가 여럿일 수 있다)."""
+    out: dict[str, list[dict]] = {}
+    with QR_PATH.open(encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            if r.get("report"):
+                clean = {k: re.sub(r"\s+", " ", html.unescape(v or "")).strip() for k, v in r.items()}
+                out.setdefault(clean["report"], []).append(clean)
+    return out
+
+
+def qr_table() -> dict[str, list[dict]]:
+    try:
+        return _load_qr(QR_PATH.stat().st_mtime)
+    except OSError:
+        return {}
+
+
+def _split(v: str | None) -> list[str]:
+    return [x.strip() for x in (v or "").split("|") if x.strip()]
+
+
+def label(title: str | None) -> dict | None:
+    """푸드QR 포장 표시 — {'allergens': [...], 'facility': [...], 'raw', 'name'}. 같은 번호의 바코드끼리 알레르기 표시가
+    다르면(용량·리뉴얼별로 다를 수 있음) 어느 쪽인지 몰라 None."""
+    from app.services.commerce import nutrition
+
+    report = (nutrition.find(title) or {}).get("report")
+    rows = qr_table().get(report or "") or []
+    if not rows or len({r.get("allergens") or "" for r in rows}) > 1:
+        return None
+    r = max(rows, key=lambda x: x.get("updated") or "")
+    return {"allergens": _split(r.get("allergens")), "facility": _split(r.get("facility")), "raw": r.get("raw") or "",
+            "name": r.get("name") or ""}  # fmt: skip
+
+
 def find(title: str | None) -> dict | None:
     """이 상품과 같은 제품으로 확인된 원재료 자료 (영양 자료의 품목제조보고번호로). 모르면 None."""
     from app.services.commerce import nutrition
@@ -100,6 +140,21 @@ def find(title: str | None) -> dict | None:
 
 def line(title: str | None, *, limit: int = 8) -> str | None:
     """'원재료(식약처 품목제조보고): 밀가루, 설탕, … · 원재료명에 우유(탈지분유)·대두(분리대두단백)가 적혀 있어요'"""
+    qr = label(title)
+    if qr:  # 제조사가 등록한 포장 표시가 있으면 그것이 먼저 (짐작이 아니라 표시 그대로)
+        out = "알레르기 표시(푸드QR, 제조사 등록): " + (
+            "·".join(qr["allergens"]) + " 함유"
+            if qr["allergens"]
+            else "함유 표시가 등록되어 있지 않아요 (없다는 뜻인지는 포장에서 확인해 주세요)"
+        )
+        if qr["facility"]:
+            out += f" · 같은 제조시설: {'·'.join(qr['facility'])} (함유가 아니에요)"
+        if qr["raw"]:
+            names = items(qr["raw"])
+            out += f" · 원재료: {', '.join(names[:limit])}" + (
+                f" 외 {len(names) - limit}가지" if len(names) > limit else ""
+            )
+        return out + " · 표시는 바뀔 수 있어 포장에서도 확인해 주세요"
     got = find(title)
     if not got:
         return None

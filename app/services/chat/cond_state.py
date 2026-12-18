@@ -29,7 +29,9 @@ def remember(state: dict, text: str) -> dict:
 
     old = dict(state.get("buy_conds") or {})
     new = price_talk.remember(text, talk_gate.remember(text, old))
-    if {k: v for k, v in new.items() if k != "said"} != {k: v for k, v in old.items() if k != "said"}:
+    if {k: v for k, v in new.items() if k != "said" and not k.startswith("_")} != {
+        k: v for k, v in old.items() if k != "said" and not k.startswith("_")
+    }:
         t = " ".join((text or "").split())
         new["said"] = ([s for s in old.get("said") or [] if s != t] + [t])[-SAID_MAX:]
     return dict(state, buy_conds=new)

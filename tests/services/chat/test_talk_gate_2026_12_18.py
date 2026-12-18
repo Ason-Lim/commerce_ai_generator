@@ -98,8 +98,8 @@ def test_set4_bulk_conditions_remembered_without_food(sqlite_db):
     )
     assert all(g["queries"] == [] for g in got)
     assert "총 **30개**" in got[1]["text"] and "배송지 1곳" in got[1]["text"]
-    assert "꼭 싸지는 않아요" in got[2]["text"]
-    assert "총 **30개**" in got[3]["text"] and "주문하지 않아요" in got[3]["text"]
+    assert "자동으로 할인되는 건 아니에요" in got[2]["text"]   # 12-18 밤: 먼저 바로 답한다 (회사 과자 나눔 시험)
+    assert "총 **30개**" in got[3]["text"] and "사지 않고" in got[3]["text"]
 
 
 def test_set3_budget_in_hesitation(snack):

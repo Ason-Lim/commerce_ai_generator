@@ -52,3 +52,23 @@ def test_nutrition_not_shared_across_forms(monkeypatch):
     )  # 토핑만 든 상품에 요거트 컵 자료를 붙이지 않는다
     assert nutrition._same_form("비요뜨 초코링 138g", [rec]) is True
     assert nutrition._same_form("비요뜨 초코링 토핑 30g", [dict(rec, name="비요뜨 초코링 토핑")]) is True
+
+
+def test_base_line_keeps_variants_apart_and_asks():
+    line = pl.find("신라면")
+    cards = [{"title": t, "key": str(i)} for i, t in enumerate(["농심 신라면 120g 20개", "농심 신라면 블랙 4개", "신라면 건면 5개입"])]
+    main, related, info = pl.split(line, cards, "신라면")
+    assert [c["title"] for c in main] == ["농심 신라면 120g 20개"]
+    assert {c["related_rel"] for c in related} == {"flavor"}
+    assert "신라면 블랙·건면 쪽이면 말씀해 주세요" in info["note"]
+    assert "신라면 블랙 추천해 줘" in info["chips"]
+    asked = pl.find("신라면 블랙")
+    assert pl.relation(asked, "농심 신라면 블랙 4개", "신라면 블랙")["rel"] == "same"
+
+
+def test_line_without_base_treats_flavors_alike():
+    line = pl.find("비요뜨")
+    assert pl.relation(line, "비요뜨 초코링 138g", "비요뜨")["rel"] == "same"
+    spam = pl.find("스팸")
+    assert pl.relation(spam, "스팸 클래식 200g", "스팸")["rel"] == "same"
+    assert pl.relation(spam, "스팸 마일드 200g", "스팸")["rel"] == "flavor"

@@ -38,17 +38,40 @@ _ROCKET_Q = re.compile(r"로켓\S*\s*(?:표시|배송|배지)?\S*\s*(?:있으면
 _OFFLINE = re.compile(
     r"직접\s*(?:사러|가서|살게|사도|살래|살\s*거)|매장(?:에서|에|가서)\s*(?:살|사)|(?:마트|편의점)(?:에서|에|가서)\s*(?:살|사)\s*(?:게|래|도|러)"
 )
-_PEOPLE = re.compile(r"(\d{1,4})\s*(?:명|인)(?:이|이서|이\s*먹|분)?")
+_PEOPLE = re.compile(r"(\d{1,4})\s*(?:명|인(?!\s*분))(?:이|이서|이\s*먹)?")   # '1인분으로 바꿔 줘'는 레시피 인분
 _GROUP = re.compile(r"회사|사무실|단체|모임|팀|직원|행사|학교|교회")
 _PER = re.compile(
-    r"(?:한\s*사람당|1인당|인당|한\s*명당|사람마다)\s*(한|하나|1|두|둘|2|세|셋|3)\s*(?:개|봉|팩|세트)?\s*씩?"
+    r"(?:한\s*사람당|1인당|인당|한\s*명당|사람마다)\s*(한|하나|1|두|둘|2|세|셋|3|네|넷|4|다섯|5)\s*(?:개|봉|팩|세트)?\s*씩?"
 )
 _PLACE_ONE = re.compile(r"한\s*(?:곳|군데|주소)(?:으로|로|에)|배송지\s*(?:는\s*)?(?:한\s*곳|하나)")
-_BULK_PRICE = re.compile(r"(?:대량|많이|여러\s*개)(?:이면|으로\s*사면|사면)\s*(?:더\s*)?(?:싸|저렴|할인|깎)")
+_CHANGE = re.compile(r"바꿔|바꿀|변경|줄었|늘었|줄어|늘어|으로\s*(?:해|할)")
+_BULK_PRICE = re.compile(r"(?:대량|많이|여러\s*개)\s*(?:이면|으로\s*사면|사면)\s*\S{0,6}\s*(?:더\s*)?(?:싸|저렴|할인|깎)")
 _PLAN = re.compile(
     r"(?:주문\s*(?:은\s*)?(?:하지\s*)?말고|아직\s*주문\s*(?:하지\s*)?(?:말고|안))\S*\s*(?:구성|조건)?\S*\s*(?:만\s*)?정리|구성(?:만)?\s*정리"
 )
-_N = {"한": 1, "하나": 1, "1": 1, "두": 2, "둘": 2, "2": 2, "세": 3, "셋": 3, "3": 3}
+_N = {"한": 1, "하나": 1, "1": 1, "두": 2, "둘": 2, "2": 2, "세": 3, "셋": 3, "3": 3, "네": 4, "넷": 4, "4": 4, "다섯": 5, "5": 5}
+
+# 2026-12-18 시험 PDF(회사 과자 나눔): '서른 명'·'스물네 명'을 숫자로 읽지 못해 인원이 빠졌다
+_TENS = {"열": 10, "스물": 20, "서른": 30, "마흔": 40, "쉰": 50, "예순": 60, "일흔": 70, "여든": 80, "아흔": 90}
+_ONES = {"한": 1, "하나": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "네": 4, "넷": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9}
+_KO_PEOPLE = re.compile(
+    r"(?<![가-힣])(?P<h>(?:[이삼사오]?백)\s*)?(?P<t>열|스물|서른|마흔|쉰|예순|일흔|여든|아흔)?\s*"
+    r"(?P<o>한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉)?\s*(?=명)"
+)
+
+
+def ko_people(text: str) -> str:
+    """'서른 명' → '30명', '스물네 명' → '24명'. 숫자로 쓴 것은 그대로."""
+
+    def sub(m: re.Match) -> str:
+        if not (m["h"] or m["t"] or m["o"]):
+            return m.group(0)
+        h = m["h"] or ""
+        n = (({"이": 2, "삼": 3, "사": 4, "오": 5}.get(h.strip()[:1], 1) * 100) if h.strip() else 0)
+        n += _TENS.get(m["t"] or "", 0) + _ONES.get(m["o"] or "", 0)
+        return f"{n}" if n else m.group(0)
+
+    return _KO_PEOPLE.sub(sub, text or "")
 
 
 _DISCOUNT_ASK = re.compile(
@@ -62,7 +85,7 @@ _PREF_ONLY = re.compile(
 
 
 def read(text: str, has_list: bool = False) -> str | None:
-    t = " ".join((text or "").split())
+    t = ko_people(" ".join((text or "").split()))
     if not t or len(t) > 60:
         return None
     if _STOP.match(t):
@@ -85,9 +108,17 @@ def read(text: str, has_list: bool = False) -> str | None:
         return "member"
     if _BULK_PRICE.search(t):
         return "bulk_price"
+    if re.search(r"몇\s*묶음|묶음\s*수|몇\s*개\s*(?:사야|필요)|몇\s*(?:팩|박스)\s*(?:사야|필요)", t):
+        return "packs"
+    if re.search(r"예산\S*\s", t) and re.search(r"올려|내려|바꿔|으로\s*(?:할|해)|늘려|줄여", t) and not _SHOP.search(t):
+        from app.services.chat.budget import parse_budget
+
+        if (b := parse_budget(t)) and b.get("max"):
+            return "budget_set"
     if _PER.search(t) or _PLACE_ONE.search(t):
         return "bulk_detail"
-    if (m := _PEOPLE.search(t)) and (_GROUP.search(t) or int(m.group(1)) >= 10) and not _SHOP.search(t):
+    if (m := _PEOPLE.search(t)) and (_GROUP.search(t) or int(m.group(1)) >= 10 or (_CHANGE.search(t) and "명" in m.group(0))) \
+            and not _SHOP.search(t):
         return "bulk_people"
     if _OFFLINE.search(t):
         return "offline"
@@ -103,11 +134,22 @@ def remember(text: str, conds: dict | None) -> dict:
     from app.services.chat.budget import parse_budget
 
     c = dict(conds or {})
-    t = " ".join((text or "").split())
-    if (m := _PEOPLE.search(t)) and (_GROUP.search(t) or int(m.group(1)) >= 10):
+    c.pop("_changed", None)
+    t = ko_people(" ".join((text or "").split()))
+    if (m := _PEOPLE.search(t)) and (_GROUP.search(t) or int(m.group(1)) >= 10 or c.get("people")):
+        if c.get("people") and c["people"] != int(m.group(1)):
+            c["people_prev"] = c["people"]
+            c["_changed"] = "people"
+        elif not c.get("people"):
+            c["_changed"] = "new"
         c["people"] = int(m.group(1))
+    if _GROUP.search(t) and re.search(r"나눠|나누|돌리|간식|먹을", t):
+        c["share"] = True
     if m := _PER.search(t):
-        c["per"] = _N.get(m.group(1), 1)
+        per = _N.get(m.group(1), 1)
+        if c.get("per") and c["per"] != per:
+            c["_changed"] = "per"
+        c["per"] = per
     if _PLACE_ONE.search(t):
         c["places"] = 1
     if _MEMBER.search(t):
@@ -138,11 +180,14 @@ def remember(text: str, conds: dict | None) -> dict:
     if (b := parse_budget(t)) and b.get("max") and not b.get("none") and not price_talk.told(t) and price_talk.told_final(t) is None:
         if c.get("budget"):
             c["budget_prev"] = c["budget"]
+        total = re.search(r"전체|총|모두\s*합쳐|다\s*합쳐|통틀어", t)
         c["budget"] = (
             b["label"].replace(" 정도", " 이하")
-            if re.search(r"까지|이하|안에|넘지|올릴|내릴|으로\s*(?:할|바꿀)", t)
+            if re.search(r"까지|이하|안에|넘지|올릴|올려|내릴|내려|으로\s*(?:할|바꿀|바꿔)", t) or total or c.get("budget_total")
             else b["label"]
         )
+        if total:
+            c["budget_total"] = True
         if re.search(r"배송비\s*(?:까지\s*)?(?:포함|합쳐|더해)", t):
             c["with_ship"] = True
     if m := re.search(r"(오늘|내일|모레)\s*(?:저녁|아침|점심|밤)?\s*까지\s*(?:필요|받아야|와야|써야)", t):
@@ -172,8 +217,11 @@ def cond_lines(c: dict) -> list[str]:
         out.append("양은 많아도 괜찮음")
     if c.get("not_sweet"):
         out.append("너무 단 건 피하기 (상품명만으로는 단맛을 가르지 못해요)")
+    if c.get("share"):
+        out.append("회사·모임에서 나눠 먹기 — 나눠 줄 수 있는 개별 포장 단위로 셈")
     if c.get("budget"):
-        out.append(f"예산 {c['budget']}" + (" · 배송비 포함 총액" if c.get("with_ship") else ""))
+        out.append(("전체 " if c.get("budget_total") else "") + f"예산 {c['budget']}"
+                   + (" · 배송비 포함 총액" if c.get("with_ship") else " (배송비 포함 여부 확인 필요)" if c.get("budget_total") else ""))
     if c.get("people"):
         per = c.get("per")
         out.append(f"{c['people']}명" + (f" · 1인당 {per}개 → 총 **{c['people'] * per}개**" if per else ""))
@@ -256,29 +304,110 @@ def answer(kind: str, conds: dict, last_query: str | None, has_list: bool) -> tu
         )
         return md, []
     if kind == "bulk_price":
-        md = (
-            "수량 할인은 판매처마다 달라서 저희가 확인하지 못해요 — **대량이라고 꼭 싸지는 않아요.** "
-            "저희는 **100g당(또는 1개당) 가격**으로 견줄 수 있어요. 수량 할인·견적은 판매처에 문의해 주세요."
-        )
-        return md, (["100g당 가격 낮은 순으로"] if has_list else [])
-    if kind == "plan":
-        lines = cond_lines(conds)
-        md = "**지금까지 말씀하신 구성**\n" + (
-            "\n".join(f"- {x}" for x in lines) if lines else "- 아직 정한 조건이 없어요"
-        )
-        if q:
-            md += f"\n- 마지막으로 본 상품: '{q}'"
-        md += "\n\n저희는 주문하지 않아요 — 주문은 판매처에서 직접 하시는 거예요. 이 구성으로 상품을 다시 보려면 식품 이름을 말씀해 주세요."
+        md = "**아니요, 많이 산다고 자동으로 할인되는 건 아니에요.** 수량 할인 정보는 판매처마다 달라서 저희가 확인하지 못해요."
+        need = need_count(conds)
+        if need and conds.get("_cards"):
+            md += f" 대신 **{need}개**를 준비하려면 몇 묶음이 필요하고 얼마가 드는지 견줘 볼게요.\n\n" + packs_md(conds["_cards"], need)
+        elif need:
+            md += f" 대신 **{need}개**를 준비하려면 몇 묶음이 필요하고 얼마가 드는지 견줘 드릴 수 있어요."
+        else:
+            md += " 대신 **1개당(또는 100g당) 가격**으로 견줘 드릴 수 있어요. 수량 할인·견적은 판매처에 문의해 주세요."
         return md, []
-    # bulk_people · bulk_detail
+    if kind == "budget_set":
+        md = f"예산을 **{conds.get('budget')}**로 바꿨어요."
+        rest = [x for x in cond_lines(conds) if "예산" not in x]
+        if rest:
+            md += " 나머지 조건(" + " · ".join(re.sub(r"\*", "", x) for x in rest) + ")은 그대로예요."
+        return md, []
+    if kind == "packs":
+        need = need_count(conds)
+        if not need:
+            return "몇 명에게 몇 개씩 나눠 줄지 알려 주시면 필요한 묶음 수를 계산해 드릴게요.", []
+        if not conds.get("_cards"):
+            return (f"**총 {need}개**가 필요해요. 어떤 상품으로 준비하실지 정해지면 상품마다 필요한 묶음 수와 상품가 합계를 "
+                    "계산해 드릴게요."), []
+        return f"**총 {need}개**를 준비하려면:\n\n" + packs_md(conds["_cards"], need), []
+    if kind == "plan":
+        # 2026-12-18 시험 PDF: 인원·총수량이 빠졌고 '식품 이름을 말씀해 주세요'를 다시 물었다 — 기억한 것만, 새 검색·상품 없이
+        lines = cond_lines(conds)
+        md = "지금은 사지 않고 **준비할 구성만** 정리할게요.\n\n**필요한 구성**\n"
+        if q:
+            md += f"- 상품: {q}\n"
+        md += "\n".join(f"- {x}" for x in lines) if lines else "- 아직 정한 조건이 없어요"
+        todo = []
+        if conds.get("budget") and not conds.get("with_ship"):
+            todo.append("배송비를 예산에 넣을지")
+        if need_count(conds):
+            todo.append("상품마다 실제 개별 포장 개수 (상품명 표기와 다를 수 있어요)")
+        if conds.get("places"):
+            todo.append("한 곳으로 받아도 묶음마다 배송비가 따로 붙는지")
+        if todo:
+            md += "\n\n**아직 확인이 필요한 것**\n" + "\n".join(f"- {x}" for x in todo)
+        return md, []
+    # bulk_people · bulk_detail — 바뀐 것을 먼저 말하고, 인원 × 1인당 = 총수량을 늘 다시 셈한다
     lines = cond_lines(conds)
-    md = "알겠어요. **" + " · ".join(lines) + "**로 기억할게요." if lines else "알겠어요."
+    need = need_count(conds)
+    if conds.get("_changed") == "people" and conds.get("people"):
+        md = f"**{conds['people']}명**으로 바꿨어요."
+        if need:
+            md += f" 한 사람당 {conds['per']}개는 그대로라 총 **{need}개**가 필요해요."
+    elif conds.get("_changed") == "per" and need:
+        md = f"한 사람당 **{conds['per']}개**로 바꿨어요. {conds['people']}명이라 총 **{need}개**가 필요해요."
+    elif need and conds.get("_changed") in ("new", None) and conds.get("people") and conds.get("per"):
+        md = f"{conds['people']}명에게 {conds['per']}개씩이면 총 **{need}개**가 필요하겠네요."
+    else:
+        md = "알겠어요."
+    rest = [x for x in lines if not re.match(r"\d+명", x)]
+    if rest:
+        md += " 나머지 조건(" + " · ".join(re.sub(r"\*", "", x) for x in rest) + ")은 그대로 둘게요."
     if conds.get("people") and not conds.get("per"):
-        md += " 한 사람당 몇 개씩인지 알려 주시면 묶음 수를 계산해 드려요."
-    md += (
-        f" 앞서 본 **{q}**로 이어서 볼까요, 다른 식품으로 볼까요?"
-        if q
-        else " 어떤 식품으로 볼까요? 식품 이름을 말씀해 주세요."
-    )
-    md += " 수량 할인·재고·한 번에 살 수 있는 개수는 판매처에서 확인해 주세요."
-    return md, ([f"{q} 추천해 줘"] if q else [])
+        md += " 한 사람당 몇 개씩인지 알려 주시면 총 개수를 계산해 드려요."
+    if conds.get("budget_total") and not conds.get("with_ship"):
+        md += " 배송비도 그 예산에 포함해서 볼까요?"
+    if q and need:
+        md += f" 앞서 본 **{q}**에서 {need}개를 맞추려면 몇 묶음이 필요한지 견줘 드릴 수 있어요."
+    elif not q:
+        md += " 어떤 식품으로 준비하실지 말씀해 주세요."
+    return md, (["몇 묶음 필요한지 계산해 줘"] if q and need and has_list else [])
+
+
+def need_count(c: dict) -> int | None:
+    return c["people"] * c["per"] if c.get("people") and c.get("per") else None
+
+
+_PACK = re.compile(r"(\d{1,4})\s*(?:개입|개|입|봉|팩|매)(?![가-힣]*월)")
+
+
+def pack_count(title: str) -> int | None:
+    """상품명에 적힌 '나눠 줄 수 있는 개수' — 5개 이상 표기만. '100개+ 100개'는 더한다. 모르면 None."""
+    t = title or ""
+    nums = [int(n) for n in _PACK.findall(t)]
+    big = [n for n in nums if n >= 5]
+    if not big:
+        return None
+    return sum(big) if "+" in t and len(big) >= 2 else max(big)
+
+
+def packs_md(cards: list[dict], need: int) -> str:
+    """'48개를 준비하려면' — 상품마다 필요한 묶음 수·남는 개수·상품가 합계. 개수 표기가 없으면 '확인 필요'."""
+    import math
+
+    from app.services.chat import list_talk
+
+    rows, unknown = [], []
+    for i, c in enumerate(cards[:8]):
+        n = pack_count(c.get("title") or "")
+        if not n or not c.get("price"):
+            unknown.append(f"{list_talk.mark(i)}")
+            continue
+        k = math.ceil(need / n)
+        rows.append((k * c["price"], f"| {list_talk.mark(i)} {(c.get('title') or '')[:22]} | {n}개 | {k}묶음 | {k * n - need}개 | {k * c['price']:,}원 |"))
+    out = []
+    if rows:
+        rows.sort()
+        out.append("| 상품 | 개수(상품명 표기) | 필요한 묶음 | 남는 개수 | 상품가 합계 |\n|---|---|---|---|---|")
+        out += [r for _p, r in rows]
+        out.append("\n개수는 **상품명 표기 기준**이에요. 낱개 과자 수인지 개별 포장 수인지는 판매처 상세에서 확인해 주세요. 배송비는 넣지 않았어요.")
+    if unknown:
+        out.append(f"{' · '.join(unknown)}는 상품명에 개수 표기가 없어 **배분 수량 확인 필요**로 두었어요.")
+    return "\n".join(out)

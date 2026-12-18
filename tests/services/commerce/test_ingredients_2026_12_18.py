@@ -37,6 +37,17 @@ def data(monkeypatch, tmp_path):
                         permit="20240101", changed="20241231"))  # fmt: skip
     monkeypatch.setattr(nutrition, "PATH", n)
     monkeypatch.setattr(ig, "PATH", i)
+    return tmp_path
+
+
+def _qr(tmp_path, monkeypatch, *rows):
+    q = tmp_path / "foodqr.csv"
+    with q.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, ["barcode", "report", "name", "maker", "allergens", "facility", "raw", "updated"])
+        w.writeheader()
+        for r in rows:
+            w.writerow(r)
+    monkeypatch.setattr(ig, "QR_PATH", q)
 
 
 @pytest.mark.parametrize(
@@ -122,3 +133,47 @@ def test_ocr_allergy_keeps_facility_apart():
     got = detail_ocr.allergy_facts(OCR)["value"]
     assert got.startswith("함유: 우유, 대두 · 같은 제조시설: 계란, 땅콩, 밀")
     assert "판매자 확인" in got
+
+
+QR = dict(barcode="8801117", report="19830487051189", name="닥터유 프로 단백질바 크런치", maker="오리온",
+          allergens="우유|대두|땅콩", facility="밀|&nbsp;호두|조개류(전복,홍합포함)",
+          raw="땅콩버터, 분리대두단백, 전지분유, 백설탕", updated="2026-11-01")  # fmt: skip
+
+
+def test_foodqr_label_comes_first(data, monkeypatch):
+    _qr(data, monkeypatch, QR)
+    got = ig.line(BAR)
+    assert got.startswith("알레르기 표시(푸드QR, 제조사 등록): 우유·대두·땅콩 함유")
+    assert "같은 제조시설: 밀·호두·조개류(전복,홍합포함) (함유가 아니에요)" in got
+    assert "원재료: 땅콩버터, 분리대두단백, 전지분유, 백설탕" in got
+
+
+def test_foodqr_conflicting_barcodes_fall_back(data, monkeypatch):
+    _qr(data, monkeypatch, QR, dict(QR, barcode="8801118", allergens="우유|대두"))
+    assert ig.label(BAR) is None
+    assert ig.line(BAR).startswith("원재료(식약처 품목제조보고")  # 표시가 엇갈리면 품목제조보고 원재료로
+
+
+def test_foodqr_blank_is_not_none(data, monkeypatch):
+    _qr(data, monkeypatch, dict(QR, allergens="", facility=""))
+    got = ig.line(BAR)
+    assert "등록되어 있지 않아요" in got and "없다는 뜻인지는 포장에서" in got
+
+
+def test_scripts_helpers():
+    import importlib
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3] / "scripts"
+    sys.path.insert(0, str(root))
+    try:
+        qr = importlib.import_module("fetch_foodqr")
+        key = importlib.import_module("set_api_key")
+    finally:
+        sys.path.remove(str(root))
+    assert qr.facility_names("이제품은메밀,땅콩,조개류(전복,홍합포함),잣을사용한제품과같은제조시설에서제조") == [
+        "메밀", "땅콩", "조개류(전복,홍합포함)", "잣"]  # fmt: skip
+    assert qr.plain('<a><span>멥쌀(<p class="bold">국산</p>)</span></a>,  <span>정제수</span>') == "멥쌀(국산), 정제수"
+    assert key.put("A=1\nFOODQR_API_KEY=old\n", "FOODQR_API_KEY", "new") == "A=1\nFOODQR_API_KEY=new\n"
+    assert key.put("A=1", "X", "y") == "A=1\nX=y\n"
