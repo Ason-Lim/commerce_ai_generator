@@ -489,6 +489,21 @@ class ChatService:
             state = close_context(state)
         _CARE.on = bool(state.get("check_label"))
         if text and not answers and not getattr(_ASK_REF, "ref", None) and not getattr(_ABOUT, "key", None):
+            from app.services.chat import about_us
+
+            if who := about_us.topic(text):
+                # 2026-12-18: 'trendguide가 뭐야?'·'너 AI야?' — 상품 검색·급상승 목록으로 보내지 않는다 (놀이 중이면 놀이는 그대로 둔다)
+                md, chips = about_us.answer(who)
+                state = _log_turn(dict(state, pending=None), text, "about_us")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, "about_us", [B.text(md), B.chips(chips)])
+            if about_us.easy_only(text):
+                # 2026-12-18: '간편하게 데워 먹는 걸로 찾아줘' — '간편하게'로 검색하지 않고 무엇을 데워 드실지 묻는다
+                state = _log_turn(dict(state, pending=None, guess=None), text, "ask_easy")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, "ask_easy", [B.text(about_us.EASY_ASK), B.chips(about_us.EASY_CHIPS)])
+            if ((state.get("turns") or [{}])[-1] or {}).get("stage") == "ask_easy" and (picked := about_us.easy_pick(text)):
+                return self._handle_turn(sid, picked)
             got, state, revision, persist = self._guess_turn(sid, text, state, revision, persist)
             if got is not None:
                 return got
@@ -7625,7 +7640,7 @@ def _drop_talk(text: str) -> str:
 
 # 2026-12-17 사용자: '바삭한 과자'를 '바삭한'으로 찾았다 — 맛·식감 말은 검색어에 붙여 두되(쿠팡이 비슷한 것을 앞에 준다),
 #   결과는 상품어('과자')와 겹쳐야 남긴다. '바삭'만 겹치는 부침가루가 과자 추천에 섞이지 않게.
-_FEEL = re.compile(r"(?<![가-힣])(?:(?:바삭|아삭|달콤|달달|짭짤|매콤|얼큰|칼칼|새콤|상큼|촉촉|쫀득|말랑|담백|고소|시원|따뜻|뜨끈)(?:하고|한)"
+_FEEL = re.compile(r"(?<![가-힣])(?<!안 )(?<!덜 )(?:(?:바삭|아삭|달콤|달달|짭짤|매콤|얼큰|칼칼|새콤|상큼|촉촉|쫀득|말랑|담백|고소|시원|따뜻|뜨끈)(?:하고|한)"
                    r"|부드럽고|부드러운|차갑고|차가운|맵고|매운|단짠)(?=\s)")
 _FEEL_FIX = {"부드럽고": "부드러운", "차갑고": "차가운", "맵고": "매운"}
 
@@ -7637,7 +7652,9 @@ def feel_words(text: str) -> list[str]:
 
 def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, list[str] | None]:
     """(search word, words every result must share) — a short request is searched as it always was (no filter)."""
-    text = _drop_talk(text or "")
+    from app.services.chat import about_us
+
+    text = about_us.drop_easy(_drop_talk(text or ""))
     if feel := feel_words(text):
         rest = re.sub(r"\s{2,}", " ", _FEEL.sub(" ", text)).strip()
         if _content_tokens(rest):

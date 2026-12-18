@@ -298,3 +298,12 @@ def test_old_saved_game_still_works():
             }
         },
     )
+
+
+def test_opposite_never_keeps_the_temperature():
+    """첫 추측은 대화마다 달라서 맥에서 400번 중 16번 '완전 반대' 뒤에도 같은 온도였다 (2026-12-18)."""
+    for i in range(400):
+        a = guess.step("내가 먹고 싶은 걸 맞춰봐. 질문하지 말고.", {"turns": []}, f"s{i}")
+        b = guess.step("완전 반대.", {"guess": a["guess"], "turns": [1]}, f"s{i}")
+        ta, tb = (set(guess._food(x["guess"]["last"])["tags"]) for x in (a, b))
+        assert not ({"hot", "cold"} & ta & tb), (i, a["guess"]["last"], b["guess"]["last"])
