@@ -503,6 +503,15 @@ class ChatService:
 
             state = _cst.remember(state, text)
             _has_list = bool((_b0 := _fu0.base_set(state)) and _b0.get("cards"))
+            from app.services.chat import cook_caution as _cc
+
+            # 2026-12-18 사용자: 냉동 과일 모찌처럼 재료 상태 때문에 까다로운 요리는 주의·방법·재료를 먼저 알려 주고 레시피를 잇는다
+            if (cc := _cc.read(text)) and cc[1] != text:
+                res = self._handle_turn(sid, cc[1])
+                if res.get("stage") == "recipe_unavailable":   # 원문 레시피가 없으면 엉뚱한 예시 대신 짧게
+                    return dict(res, stage="cook_caution", blocks=[B.text(cc[0]["md"]), B.text(
+                        "분량까지 적힌 원문 레시피는 아직 확보하지 못했어요. 피 반죽 분량은 찹쌀떡·모찌 레시피를 참고해 주세요.")])
+                return dict(res, blocks=[B.text(cc[0]["md"])] + list(res.get("blocks") or []))
             from app.services.chat import trend_snack as _ts
 
             # 2026-12-18 사용자 요청: '요즘 관심받는 간식 중 하나만 맛보고 싶어'에 '간식'을 검색해 천하장사 소시지를 골랐다 —
@@ -548,6 +557,8 @@ class ChatService:
                 # 요청서(brief) 대화는 요청서가 받고, 조건 없이 '비교해 줘'는 원래 상품 비교 표가 받는다
                 return self._consult_turn(sid, text, csk, _b0, state, revision, persist)
             tg = talk_gate.read(text, _has_list)
+            if tg == "budget_set" and (_brc.active(state) or (_has_list and not _ts_stage.startswith("talk_"))):
+                tg = None       # 요청서·보던 목록의 예산 바꾸기는 원래 흐름이 다시 고른다
             if tg and not _gs_tg.active(state):      # 맞히기 대화 중 '그만'은 맞히기가 받는다
                 # 2026-12-18 사용자 시험 대화 10세트: '그만 찾아줘'·'한 곳으로 보내면 돼'·'30% 할인이라는데'·
                 #   '사람들이 많이 산다니까'를 그대로 검색했다 — 검색 전에 먼저 읽는다 (talk_gate.py)
@@ -7050,7 +7061,8 @@ class ChatService:
         conds = dict(state.get("buy_conds") or {})          # 이번 말은 앞(_handle_turn)에서 이미 기억했다
         base = fu.base_set(state)
         last_q = ((state.get("seen") or [{}])[-1] or {}).get("query")
-        md, chips = talk_gate.answer(kind, conds, last_q, bool(base and base.get("cards")))
+        md, chips = talk_gate.answer(kind, dict(conds, _cards=fu.compared((base or {}).get("cards") or [])), last_q,
+                                     bool(base and base.get("cards")))
         keep = dict(state, pending=None, buy_conds=conds)
         if kind == "stop":
             keep = dict(keep, guess=None, mode=None)

@@ -282,7 +282,8 @@ def kinds_of(kw: str, tags: list[str] | None = None) -> frozenset:
         out.add("oil")
     if _CUT.search(kw):
         out.add("cut")
-    if "fruit" in out and _MOCHI.search(kw):
+    # 2026-12-18 사용자: 모찌 카드는 생과일일 때만 — 냉동 과일은 녹으며 물이 나와 피가 질척해져 만들기 까다롭다
+    if "fruit" in out and _MOCHI.search(kw) and not re.search(r"냉동|얼린|동결", kw):
         out.add("mochi")
     if _IMPORTED.search(kw):
         out.add("imported")

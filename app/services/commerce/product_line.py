@@ -48,6 +48,8 @@ def _load(mtime: float) -> dict[str, dict]:
             "flavors": sorted((f for f in v.get("flavors") or [] if _flat(f)), key=lambda f: -len(_flat(f))),
             "forms": [f for f in v.get("forms") or [] if isinstance(f, dict) and f.get("words")],
             "similar": [s for s in v.get("similar") or [] if isinstance(s, dict) and s.get("all")],
+            # base: 맛 표기 없는 '기본 제품'이 있는 라인 (신라면 ↔ 신라면 블랙·건면). 목록의 맛은 기본으로 친다 (스팸 클래식)
+            "base": None if v.get("base") is None else list(v.get("base") or []),
         }
     return out
 
@@ -116,6 +118,11 @@ def relation(line: dict, title: str | None, ask: str | None) -> dict:
             return {"rel": "form", "note": have.get("note") or f"{have['name']} 상품이에요"}
         return {"rel": "form", "note": f"찾으신 '{want['name']}' 상품이 아니라 {name} 일반 제품이에요"}
     asked = flavors_in(line, ask)
+    if not asked and line.get("base") is not None:
+        # 2026-12-18 사용자: '신라면'처럼 맛을 말하지 않으면 기본 제품끼리 견주고, 블랙·건면은 따로 두고 어느 쪽인지 묻는다
+        got = [f for f in flavors_in(line, title) if f not in line["base"]]
+        if got:
+            return {"rel": "flavor", "note": f"기본 {name}{_ga(name)} 아닌 {name} {got[0]}{_ida(got[0])}"}
     if asked:
         got = flavors_in(line, title)
         if len(got) >= 2:
@@ -213,6 +220,10 @@ def split(
             )
     info["in_line"] = True
     info["note"] = _note(line, label, len(main), info["promoted"], by)
+    if line.get("base") is not None and not flavors_in(line, ask) and by["flavor"] and not info["promoted"]:
+        kinds = list(dict.fromkeys(f for c, _ in by["flavor"] for f in flavors_in(line, c.get("title")) if f not in line["base"]))
+        if kinds:
+            info["note"] += f". 찾으시는 게 {line['name']} {'·'.join(kinds[:3])} 쪽이면 말씀해 주세요 — 그것끼리 다시 견줄게요"
     info["chips"] = chips(line, ask, [c.get("title") for c in cards], promoted=info["promoted"])
     return main, related, info
 
