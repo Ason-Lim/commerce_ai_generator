@@ -320,7 +320,8 @@ def _score(f: dict, g: dict) -> int:
         by = 2 if dim in g["fresh"] else 1  # 방금 말한 힌트가 앞의 것보다 무겁다
         n += by * (2 * hit if hit else (-3 if dim == "form" or any(v in f["tags"] for v in DIMS[dim]) else -1))
     for dim, vals in g["lean"].items():
-        n += 2 if any(v in f["tags"] for v in vals) else (-3 if any(v in f["tags"] for v in DIMS[dim]) else -1)
+        miss = -10 if dim == "temp" else -3  # '완전 반대'에서 온도는 가장 먼저 느껴지는 차이 — 같은 온도로 다시 가지 않는다
+        n += 2 if any(v in f["tags"] for v in vals) else (miss if any(v in f["tags"] for v in DIMS[dim]) else -1)
     if g["like"]:
         n += 5 if any(k in f["contains"] for k in g["like"]) else -5
     if "drink" in f["tags"] and "form" not in g["want"]:
