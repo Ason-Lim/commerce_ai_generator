@@ -132,7 +132,10 @@ def remember(text: str, conds: dict | None) -> dict:
         r"단\s*(?:거|것|건|게)\s*싫|단맛이?\s*(?:강한|센)\s*(?:건|거|것)?\s*싫|너무\s*달지\s*않|달지\s*않은|덜\s*단", t
     ):
         c["not_sweet"] = True
-    if (b := parse_budget(t)) and b.get("max") and not b.get("none"):
+    from app.services.chat import price_talk
+
+    # 'A는 6천 원, B는 8천 원'처럼 상품 값을 알려 준 말은 예산이 아니다 (price_talk.told)
+    if (b := parse_budget(t)) and b.get("max") and not b.get("none") and not price_talk.told(t) and price_talk.told_final(t) is None:
         if c.get("budget"):
             c["budget_prev"] = c["budget"]
         c["budget"] = (
