@@ -63,6 +63,8 @@ ATTRS = {
     "맛": re.compile(r"호불호|맛있|맛은|맛이|맛\s*어때|식감|달아|달까"),
     "영양": re.compile(r"단백질|당류|당은|당이|칼로리|열량|영양|나트륨"),
     "보관": re.compile(r"보관|상온|실온|냉장|냉동|녹"),
+    # 2026-12-18: 원재료·알레르기 — 공공 자료(품목제조보고)로 같은 제품이 확인될 때만, '없다'고는 말하지 않는다
+    "원재료": re.compile(r"원재료|성분표|재료가?\s*뭐|알레르기|알러지|(?:우유|계란|달걀|땅콩|밀가루|대두|견과)\S{0,3}\s*(?:들어|있어|있나|있니)"),
     "가격": re.compile(
         r"가격|^(?!.*(?:당도|브릭스|brix|함량|도수|무게|용량|중량|단백|당류|나트륨|칼로리)).*얼마(?:야|예요|인)", re.I
     ),  # '당도가 얼마예요'는 값이 아니다
@@ -591,7 +593,7 @@ def no_new_md(name: str, latte: bool) -> list[str]:
 
 def nth_md(got: dict, card: dict | None, total: int) -> list[str]:
     """짚은 상품 하나에 대해 아는 것과 모르는 것."""
-    from app.services.commerce import nutrition
+    from app.services.commerce import ingredients, nutrition
 
     if not card:
         return [f"방금 보여 드린 상품은 {total}개예요. 몇 번째 상품인지 다시 알려 주세요."]
@@ -616,11 +618,16 @@ def nth_md(got: dict, card: dict | None, total: int) -> list[str]:
             )
         elif a == "영양":
             line = nutrition.line(title, ["단백질", "당", "칼로리"])
+            # 2026-12-18: 낱개 중량이 자료의 내용량과 같으면 1개 기준도 (100g당 값으로 계산했다고 밝힌다)
+            unit = ingredients.per_unit(title, nutrition.find(title)) if line else None
             lines.append(
-                f"- **영양** — {line}"
+                f"- **영양** — {line}" + (f" · {unit}" if unit else "")
                 if line
                 else "- **영양** — 같은 제품의 자료를 찾지 못해 **모르겠어요.** 포장의 영양성분표를 확인해 주세요."
             )
+        elif a == "원재료":
+            line = ingredients.line(title)
+            lines.append(f"- **원재료** — {line}" if line else f"- **원재료·알레르기** — {ingredients.unknown_line()}")
         elif a == "보관":
             m = re.search(r"냉동|냉장|상온|실온", title)
             lines.append(
