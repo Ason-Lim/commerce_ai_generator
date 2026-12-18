@@ -95,6 +95,8 @@ def read(text: str) -> str | None:
     for k, rx in _RULES:
         if not rx.search(t):
             continue
+        if k == "urgent" and re.search(r"급하(?:진|지는|지)\s*않|안\s*급해|천천히", t):
+            continue  # '사실 내일 받아도 괜찮아. 급하진 않아.' — 급하지 않다는 말 (2026-12-18 그록 시나리오 D)
         if k == "budget_ship":
             from app.services.chat.budget import parse_budget
 
