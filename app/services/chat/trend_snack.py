@@ -79,6 +79,15 @@ def follow(text: str) -> dict | None:
         out["one"] = True
     if re.search(r"(?:없다면|없으면)\s*(?:굳이\s*)?(?:고르지|추천하지|사지|없다고)|굳이\s*(?:고르지|안\s*골라)", t):
         out["none_ok"] = True
+    # 2026-12-20 시험 PDF '1번 새로운 발견': 맛·식감 취향·'인기보다 입맛'·'다른 느낌으로'·'없으면 없다고' (taste_pref)
+    from app.services.chat import taste_pref
+
+    if tp := taste_pref.read(t):
+        out["taste"] = tp
+        if "sweet" in (tp.get("want") or []):
+            out["sweet"] = True
+        if tp.get("strict"):
+            out["none_ok"] = True
     return out or None
 
 
@@ -253,12 +262,20 @@ def cond_line(conds: dict) -> str:
     parts = ["요즘 검색 관심이 높거나 늘어난 간식"]
     if conds.get("trial"):
         parts.append("맛보기")
-    if conds.get("sweet"):
+    if conds.get("sweet") and "sweet" not in (conds.get("want") or []):
         parts.append("달콤한 쪽(이름 기준)")
     if conds.get("ready"):
         parts.append("조리 없이 바로 먹는 것")
     if conds.get("cap"):
         parts.append(f"배송비 포함 {cap_label(conds['cap'])} 이하")
+    from app.services.chat import taste_pref
+
+    if lab := taste_pref.label(conds):
+        parts.append(lab)
+    if conds.get("taste_first"):
+        parts[0] = "인기보다 입맛 우선 (트렌드는 참고)"
+    if conds.get("strict"):
+        parts.append("조건이 다 확인된 것만")
     return " · ".join(parts)
 
 

@@ -219,3 +219,73 @@ def before(text: str | None) -> bool:
     ('그럼 다른 하나로 할게'·'마음에 드는 게 없네' → True, '과자 추천해 줘'·'가지 볶음' → False)"""
     words = _words(text)
     return bool(words) and len(words) <= 12 and all(_meta_word(w) for w in words)
+
+
+# ── 2026-12-20 부드러운 관문 (시험 PDF '1번 새로운 발견': '입맛'·'없다고 해'·'다른 느낌으로도'로 검색) ─────────────
+# 막는 낱말 목록만으로는 새 말이 계속 샌다. 그렇다고 '아는 식품만 찾기'로 바꾸면 사전에 없는 식품(사과·약과·슈톨렌…)까지 막힌다.
+# 그래서 **보던 후보·흐름이 있는 중**이고, 찾는 말(추천·찾아·검색…)이 없고, 검색어에 아는 식품 이름이 하나도 없을 때만
+# 바로 찾지 않고 '이 말을 상품으로 찾을까요?'를 한 번 묻는다. 버튼을 누르면(찾는 말이 들어가) 예전처럼 찾는다.
+_FIND_SAY = re.compile(
+    r"추천|찾아|찾고|검색|보여\s*줘|보여\s*주세요|사고\s*싶|살래|살게|주문|어디서\s*사|팔아|있어\s*[?？]|있나요|있니|구해|골라"
+)
+_LISTS = (
+    ("guess_foods.csv", ("name", "query")),
+    ("broad_picks.csv", ("name", "query")),
+    ("brief_picks.csv", ("name", "query")),
+    ("season_picks.csv", ("name", "query")),
+    ("trend_foods.csv", ("name", "aliases")),
+)
+_KNOWN: set[str] | None = None
+
+
+def _known_words() -> set[str]:
+    """data/ 의 식품 표(맞히기·넓은 요청·요청서·제철·유행 식품)에 있는 식품 이름."""
+    global _KNOWN
+    if _KNOWN is None:
+        import csv
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[3] / "data"
+        out: set[str] = set()
+        for name, cols in _LISTS:
+            try:
+                with (root / name).open(encoding="utf-8") as f:
+                    for row in csv.DictReader(line for line in f if not line.startswith("#")):
+                        for c in cols:
+                            for v in re.split(r"[|,]", row.get(c) or ""):
+                                v = re.sub(r"\s+", "", v)
+                                if len(v) >= 2:
+                                    out.add(v)
+            except OSError:
+                continue
+        _KNOWN = out
+    return _KNOWN
+
+
+def known_food(word: str) -> bool:
+    """아는 식품 이름인가 — 키워드 태그 표 · 식품 분류 · 요리 이름 · data/ 식품 표."""
+    from app.services.chat import dish_ctx, hot
+
+    w = _JOSA.sub("", word or "") or word or ""
+    if len(w) < 2:
+        return False
+    flat = re.sub(r"\s+", "", w)
+    if flat in _known_words() or any(k in flat for k in _known_words() if len(k) >= 2):
+        return True
+    try:
+        return bool(_food(w) or hot.food_category(w) or dish_ctx.known(w))
+    except Exception:  # noqa: BLE001 — 판단할 수 없으면 식품일 수 있다고 본다 (막지 않는다)
+        return True
+
+
+def unsure(query: str | None, text: str | None, context: bool, titles: list[str] | None = None) -> bool:
+    """바로 보여 주지 말고 한 번 물을까 — 흐름 중(context) · 찾는 말 없음 · 검색어에 아는 식품 이름 없음 ·
+    찾은 상품 이름에 그 검색어 낱말이 없음(titles: 고른 상품명. 사전에 없는 식품도 상품이 나오면 그대로 보여 준다)."""
+    q = (query or "").strip()
+    if not context or not q or _FIND_SAY.search(text or ""):
+        return False
+    words = _words(q)
+    if any(known_food(w) for w in words):
+        return False
+    flat_titles = [re.sub(r"\s+", "", t or "") for t in titles or []]
+    return not any(_JOSA.sub("", w) and _JOSA.sub("", w) in t for w in words for t in flat_titles)

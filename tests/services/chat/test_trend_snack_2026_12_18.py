@@ -82,7 +82,8 @@ def test_asked_reads_trend_snack():
 
 
 def test_follow_words():
-    assert ts.follow("달콤한 쪽인데 조리할 필요 없는 거.") == {"sweet": True, "ready": True}
+    # 2026-12-20: 맛 취향도 함께 읽는다 (taste_pref) — 달콤은 조건(taste.want)으로도 남는다
+    assert ts.follow("달콤한 쪽인데 조리할 필요 없는 거.") == {"sweet": True, "ready": True, "taste": {"want": ["sweet"]}}
     assert ts.follow("배송비까지 만 원 넘기기는 싫어.")["cap"] == 10_000
     assert ts.follow("그중 처음 먹기 부담 적은 것 하나만 골라줘.") == {"one": True}
     assert ts.follow("조건이 확인된 게 없다면 굳이 고르지 마.") == {"none_ok": True}
