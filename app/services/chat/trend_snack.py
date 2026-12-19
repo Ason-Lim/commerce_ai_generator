@@ -50,7 +50,7 @@ def asked(text: str) -> dict | None:
     t = " ".join((text or "").split())
     if not t or len(t) > 60 or not _HOT.search(t) or not _SNACK.search(t) or _NOT.search(t):
         return None
-    out = {"new": True, "trial": bool(re.search(r"맛보|맛만|맛볼|처음|조금|하나만|한\s*번", t))}
+    out = {"new": True, "trial": bool(re.search(r"(?<![가-힣])맛(?:보|만|볼)|처음|조금|하나만|한\s*번", t))}
     out.update({k: v for k, v in follow_words(t).items() if v})
     return out
 
@@ -275,8 +275,17 @@ def lead_md(foods: list[dict], conds: dict) -> str:
     return out
 
 
-def food_lines(foods: list[dict]) -> str:
-    return "\n".join(f"- **{f['name']}** — {f['reason']}" + (f" · {f['what']}" if f.get("what") else "") for f in foods)
+def food_lines(foods: list[dict], snap: dict | None = None) -> str:
+    """2026-12-19: 답하는 순간의 쿠팡 식품 랭킹에 그 이름이 있으면 한 줄 끝에 붙인다 (저장 없음 · 없으면 말하지 않음 — coupang_link)."""
+    from app.services.trends import coupang_link
+
+    snap = snap if snap is not None else coupang_link.snapshot()
+    rows, any_cp = [], False
+    for f in foods:
+        cp = coupang_link.short([f["name"], f.get("search") or ""], snap)
+        any_cp = any_cp or bool(cp)
+        rows.append(f"- **{f['name']}** — {f['reason']}" + (f" · {cp}" if cp else "") + (f" · {f['what']}" if f.get("what") else ""))
+    return "\n".join(rows) + (f"\n\n{coupang_link.NOTE}" if any_cp else "")
 
 
 NONE_MD = (

@@ -48,6 +48,10 @@ _MIX = re.compile(r"(?<![\d.,])(\d{1,4})\s*만\s*(?:(\d)\s*천|(\d)000)(?=\s*(?:
 _BARE_MAN = re.compile(r"(?<![\d.,가-힣])만\s?원")
 
 
+_KO_NUM = {"일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "팔": 8, "구": 9}
+_KO_MAN = re.compile(r"(?<![가-힣])(일|이|삼|사|오|육|칠|팔|구)(십)?만(\s*원)")
+
+
 def plain(text: str) -> str:
     """'1만 5천 원' → '1.5만  원' — 앞의 '1만'이나 뒤의 '5천 원'만 읽던 것 (2026-12-17 시험 PDF 1). 글자 자리(span)는 그대로."""
 
@@ -55,6 +59,8 @@ def plain(text: str) -> str:
         d = m[2] or m[3]
         return (f"{m[1]}.{d}만" if d != "0" else f"{m[1]}만").ljust(len(m[0]))
 
+    # 2026-12-19 시험 PDF 8: '이만 원까지'·'삼만 원 이하'의 한글 숫자를 읽지 못했다 — 원 바로 앞의 'N만'만 숫자로 (글자 자리 그대로)
+    text = _KO_MAN.sub(lambda m: f"{_KO_NUM[m[1]] * (10 if m[2] else 1)}만".rjust(len(m[0]) - len(m[3])) + m[3], text or "")
     out = _MIX.sub(one, text or "")
     # 2026-12-18 시험 대화: '처음에는 만 원까지만'·'만 원 이하'의 앞 숫자 없는 '만 원'을 읽지 못해 예산을 다시 물었다
     return _BARE_MAN.sub(lambda m: "1만원" if " " in m[0] else "1만원"[: len(m[0]) + 1], out)

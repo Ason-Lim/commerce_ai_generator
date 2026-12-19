@@ -53,7 +53,7 @@ def test_bulk_title_word_counts_only_without_size():
 def test_recipe_ingredient_prefers_fast_delivery_within_same_fit():
     need = {"name": "굴", "amount": "400", "unit": "g", "display": "400g"}
     cards = [{"title": "통영 생굴 500g", "rocket": None}, {"title": "통영 깐굴 500g", "rocket": True},
-             {"title": "통영 생굴 300g", "rocket": True}, {"title": "통영 생굴 5kg 업소용", "rocket": True}]
+             {"title": "통영 생굴 300g", "rocket": True}, {"title": "통영 생굴 3kg 업소용", "rocket": True}]
     kept, _ = pack_fit.arrange(cards, need)
     assert [c["title"] for c in kept][:2] == ["통영 깐굴 500g", "통영 생굴 500g"]   # 같은 '필요량 맞음' 안에서 로켓 먼저
     assert kept[-1]["fit"] == "bulk"                                                # 대용량은 로켓이어도 맨 뒤

@@ -477,6 +477,7 @@ _CLAIMS = (
 _BLEMISH = re.compile(r"흠과|못난이|B급|비품|파지|상처\s*과|가정용\s*혼합")   # 판매자 표기 '흠과·못난이'와 같은 말
 _GIFT_TITLE = re.compile(r"선물\s*세트|선물세트|선물용|명절|보자기|쇼핑백|선물\s*포장")
 _GIFT_ASK = re.compile(r"선물|부모님|명절|추석|설날|답례|집들이|어버이")
+_OFFICE_TITLE = re.compile(r"탕비실|사무실|업소용|벌크")
 
 
 def won(v: int | float | None) -> str:
@@ -1357,7 +1358,10 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     by_amount = bool(value and (value.get("per100g") or value.get("per100ml")))
     # 2026-12-07 GPT 검토: 중량·부위가 적힌 한우 채끝 300g 이 접힌 후보에, 중량 모르는 상품이 추천 자리에 있었다 —
     # 남은 자리는 양을 아는 상품부터 (같은 조건이면 원래 순서)
-    for c in sorted(pool, key=lambda c: not (c.get("per100g") or c.get("per100ml"))):
+    # 2026-12-19 시험 PDF: 선물을 찾는데 '사무실 탕비실 과자 세트'가 남은 자리를 채웠다 — 선물이면 사무실·대용량 표기를 뒤로
+    gift_ask = bool(_GIFT_ASK.search(ask or ""))
+    for c in sorted(pool, key=lambda c: (gift_ask and bool(_OFFICE_TITLE.search(c.get("title") or "")),
+                                         not (c.get("per100g") or c.get("per100ml")))):
         if len(picks) >= MAX_PICKS:
             break
         if by_amount and not (c.get("per100g") or c.get("per100ml")):

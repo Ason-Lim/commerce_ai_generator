@@ -15,7 +15,46 @@ from __future__ import annotations
 
 import re
 
+_ORD = r"(?:첫|두|세|네|다섯|여섯|[1-9])\s*번\s*째|[1-9]\s*번|[①-⑨]"
+_WHEN = r"오늘|내일|모레|글피|다음\s*주|\d+\s*일\s*(?:뒤|후)"
+
 _KINDS = (
+    (
+        # 2026-12-19 시험 PDF: '두 번째 상품은 판매처에서 모레 온다고 하네' — 손님이 확인한 도착일을 그 상품에 적는다
+        "told_item",
+        re.compile(
+            rf"(?:{_ORD})\S*\s*(?:상품|거|것|세트)?\S*\s*.{{0,14}}(?:{_WHEN})\s*(?:에|쯤)?\s*(?:온|와|도착|받|배송)"
+        ),
+    ),
+    (
+        "recompare",
+        re.compile(
+            r"남은\s*(?:걸로|것으로|거로|거|것|상품)\S*\s*(?:만\s*)?(?:으로\s*)?(?:다시\s*)?(?:비교|견줘|견주|정리)"
+        ),
+    ),
+    (
+        # '두 번째랑 네 번째 상품은 빼줘' · '그건 빼고, 브랜드가 달라도 내 조건은 유지해 줘'
+        "drop",
+        re.compile(
+            rf"(?:{_ORD})\S*\s*(?:(?:랑|하고|와|과|,)\s*(?:{_ORD})\S*\s*)*(?:상품|거|것|세트)?\S*\s*(?:은|는)?\s*(?:빼|제외)"
+            r"|^(?:그건|그거|그것|그\s*상품)\s*(?:은|는)?\s*(?:빼|제외)"
+        ),
+    ),
+    (
+        "keep_conds",
+        re.compile(
+            # '조건은 그대로 유지하고' — 묻는 말('가격 조건은 그대로지?')과 다른 요청이 붙은 말('브랜드는 달라도 되는데 선물 포장은 필요해')은 받지 않는다
+            r"^(?:그리고\s*)?(?:내\s*)?조건\S*\s*(?:은|는)?\s*(?:그대로\s*)?(?:유지(?:해|하고|해\s*줘|해줘|하자)?|그대로\s*(?:둬|두고|해\s*줘|해줘))\s*[.!]?$"
+        ),
+    ),
+    (
+        # '도착일 확인된 게 없으면 그렇다고 알려줘' · '확인된 게 없으면 그렇다고 바로 말해줘. 억지로 추천하지 말고.'
+        "confirmed_only",
+        re.compile(
+            r"도착\S*\s*(?:이|가)?\s*확인된\s*(?:게|것|거|상품)\S*\s*(?:없으면|만)"
+            r"|확인된\s*(?:게|것|거|상품)\s*(?:이\s*)?없으면\s*(?:그렇다고|없다고|그냥)|억지로\s*추천"
+        ),
+    ),
     (
         "no_rocket_only",
         re.compile(
@@ -85,6 +124,54 @@ def read(text: str) -> str | None:
     if not t or len(t) > 60:
         return None
     return next((k for k, rx in _KINDS if rx.search(t)), None)
+
+
+_KO_ORD = {"첫": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6}
+_CIRCLE = "①②③④⑤⑥⑦⑧⑨"
+
+
+def ordinals(text: str) -> list[int]:
+    """'두 번째랑 네 번째' → [1, 3] (0부터)."""
+    out = []
+    for m in re.finditer(_ORD, text or ""):
+        w = m.group(0)
+        if w in _CIRCLE:
+            n = _CIRCLE.index(w) + 1
+        elif w[0].isdigit():
+            n = int(w[0])
+        else:
+            n = _KO_ORD.get(re.match(r"[가-힣]+", w).group(0), 0)
+        if n and n - 1 not in out:
+            out.append(n - 1)
+    return out
+
+
+def when_of(text: str) -> str | None:
+    m = re.search(_WHEN, text or "")
+    return re.sub(r"\s+", " ", m.group(0)) if m else None
+
+
+def _day_n(word: str | None) -> int | None:
+    if not word:
+        return None
+    w = word.replace(" ", "")
+    if w.startswith("오늘"):
+        return 0
+    if w.startswith("내일"):
+        return 1
+    if w.startswith("모레"):
+        return 2
+    if w.startswith("글피"):
+        return 3
+    if w.startswith("다음주"):
+        return 7
+    m = re.match(r"(\d+)일", w)
+    return int(m.group(1)) if m else None
+
+
+def too_late(told: str | None, deadline: str | None) -> bool:
+    a, b = _day_n(told), _day_n(deadline)
+    return a is not None and b is not None and a > b
 
 
 _SERV = {"한": 1, "두": 2, "세": 3}

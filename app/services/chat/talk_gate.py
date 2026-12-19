@@ -27,6 +27,22 @@ _POPULAR = re.compile(
     r"재구매(?:율)?|베스트\s*셀러|리뷰\s*(?:가\s*)?(?:제일|가장)\s*좋은|반응\s*(?:이\s*)?(?:제일|가장)?\s*좋은|많이\s*(?:팔리는|나가는)\s*(?:건|거|게)"
 )
 _SHOP = re.compile(r"추천|찾아|골라|보여")
+# 2026-12-19 시험 PDF 9 '인기후기 추천' — 같은 안내를 되풀이하고, '살지'·'처음'을 검색했고, '유행이라고 사라고 하지 마'에 첫 인사로 돌아갔다
+_WHY_BUY = re.compile(
+    r"(?:맛있어서|맛\s*때문에|좋아서|맛있다고)\s*(?:사는|산다|사|샀)\S*\s*.{0,10}(?:모르|몰라|알\s*수\s*없|모른다)"
+    r"|왜\s*(?:사는지|산대|사는\s*거)"
+)
+_DECIDE = re.compile(
+    r"(?:살지|살까|사도\s*될지|사야\s*할지|살\s*만한지)\s*(?:말지\s*)?.{0,8}(?:판단|결정|정할|고를)\S*\s*.{0,12}(?:설명|알려|도와|정리|말해)"
+    r"|(?:판단|결정)\s*(?:기준|할\s*수\s*있게|하게)\S*\s*.{0,8}(?:설명|알려|도와|말해)"
+)
+_FIRST_SMALL = re.compile(
+    r"처음\s*(?:먹|사|맛보)\S*\s*.{0,10}(?:양\S*\s*(?:이|가)?\s*많으면|많으면|큰\s*거면|대용량은?)\s*(?:좀\s*)?(?:부담|남|걱정|싫)"
+)
+_NO_HYPE = re.compile(
+    r"유행(?:이라고|이라서|이니까|한다고|하는\s*거라고)\s*.{0,8}(?:사라고|권하|추천하|밀지|사게)\S*\s*(?:하지\s*(?:는|도)?\s*)?(?:마|말아|않)"
+    r"|광고처럼\s*(?:말하지|추천하지)\s*마|억지로\s*(?:사라고|권하지)"
+)
 _STRONG_POPULAR = re.compile(r"후회|판매량|재구매|산다니까|사니까")
 _WORRY = re.compile(r"맛도\s*모르|양도\s*많|(?:살지|살까)\s*(?:말지\s*)?고민|고민(?:돼|되네|이야|이에요|이네)")
 _MEMBER = re.compile(
@@ -42,6 +58,8 @@ _PEOPLE = re.compile(r"(\d{1,4})\s*(?:명|인(?!\s*분))(?:이|이서|이\s*먹)
 _GROUP = re.compile(r"회사|사무실|단체|모임|팀|직원|행사|학교|교회")
 _PER = re.compile(
     r"(?:한\s*사람당|1인당|인당|한\s*명당|사람마다)\s*(한|하나|1|두|둘|2|세|셋|3|네|넷|4|다섯|5)\s*(?:개|봉|팩|세트)?\s*씩?"
+    # 2026-12-19 시험 PDF 11·12: '서른 명이 하나씩 먹을 거야'를 읽지 못하고 1인당 개수를 다시 물었다
+    r"|(?:\d+\s*명|사람)(?:이|들이|이서|에게|한테)?\s*(?:각각\s*|각자\s*)?(한|하나|1|두|둘|2|세|셋|3|네|넷|4|다섯|5)\s*(?:개|봉|팩|세트)?\s*씩"
 )
 _PLACE_ONE = re.compile(r"한\s*(?:곳|군데|주소)(?:으로|로|에)|배송지\s*(?:는\s*)?(?:한\s*곳|하나)")
 _CHANGE = re.compile(r"바꿔|바꿀|변경|줄었|늘었|줄어|늘어|으로\s*(?:해|할)")
@@ -90,6 +108,14 @@ def read(text: str, has_list: bool = False) -> str | None:
         return None
     if _STOP.match(t):
         return "stop"
+    if _NO_HYPE.search(t):
+        return "no_hype"
+    if _DECIDE.search(t):
+        return "decide"
+    if _WHY_BUY.search(t):
+        return "why_buy"
+    if _FIRST_SMALL.search(t):
+        return "first_small"
     if not has_list and _DISCOUNT_ASK.search(t):
         return "discount_ask"
     if not has_list and _FIRST_PICK.search(t):
@@ -111,6 +137,12 @@ def read(text: str, has_list: bool = False) -> str | None:
     if re.search(r"몇\s*묶음|묶음\s*수|몇\s*개\s*(?:사야|필요)|몇\s*(?:팩|박스)\s*(?:사야|필요)", t):
         return "packs"
     if re.search(r"예산\S*\s", t) and re.search(r"올려|내려|바꿔|으로\s*(?:할|해)|늘려|줄여", t) and not _SHOP.search(t):
+        from app.services.chat.budget import parse_budget
+
+        if (b := parse_budget(t)) and b.get("max"):
+            return "budget_set"
+    # 2026-12-19 시험 PDF 11·12: '예산은 총 사만 원.'을 '총 .'으로 찾았다 — 예산만 말한 짧은 문장은 예산 기록
+    if re.match(r"^(?:그리고\s*)?예산\S*\s*(?:은|는|이)?\s*(?:총|전체|합쳐서|모두)?\s*\S{1,10}\s*원\S*\s*(?:이야|이에요|예요|정도|까지|이하|야)?\s*[.!]?$", t):
         from app.services.chat.budget import parse_budget
 
         if (b := parse_budget(t)) and b.get("max"):
@@ -146,12 +178,14 @@ def remember(text: str, conds: dict | None) -> dict:
     if _GROUP.search(t) and re.search(r"나눠|나누|돌리|간식|먹을", t):
         c["share"] = True
     if m := _PER.search(t):
-        per = _N.get(m.group(1), 1)
+        per = _N.get(m.group(1) or m.group(2), 1)
         if c.get("per") and c["per"] != per:
             c["_changed"] = "per"
         c["per"] = per
     if _PLACE_ONE.search(t):
         c["places"] = 1
+    if re.search(r"개별\s*포장|낱개\s*포장|하나씩\s*포장", t):
+        c["indiv"] = True  # 2026-12-19 시험 PDF 11·12 '개별 포장이면 좋겠어' — 상품명 표기로만 확인
     if _MEMBER.search(t):
         c["no_member"] = True
         if re.search(r"쿠폰", t):
@@ -166,8 +200,12 @@ def remember(text: str, conds: dict | None) -> dict:
         c["trial"] = True
     if re.search(r"맵지\s*(?:는|도)?\s*(?:않|말)|덜\s*맵|안\s*매운|순한\s*맛", t):
         c["not_hot"] = True
-    if NO_BIG.search(t):
+    if NO_BIG.search(t) or _FIRST_SMALL.search(t):
         c["no_big"] = True
+    if _FIRST_SMALL.search(t):
+        c["trial"] = True
+    if _NO_HYPE.search(t):
+        c["no_hype"] = True
     if re.search(r"양(?:은|이)?\s*많아도\s*(?:괜찮|돼|상관)|대용량도\s*(?:괜찮|돼)", t):
         c["big_ok"] = True  # 맛보기는 그대로 — 양 선호만 바뀐다 (시험 9-4)
     if re.search(
@@ -190,9 +228,12 @@ def remember(text: str, conds: dict | None) -> dict:
             c["budget_total"] = True
         if re.search(r"배송비\s*(?:까지\s*)?(?:포함|합쳐|더해)", t):
             c["with_ship"] = True
-    if m := re.search(r"(오늘|내일|모레)\s*(?:저녁|아침|점심|밤)?\s*까지\s*(?:필요|받아야|와야|써야)", t):
+    if m := re.search(r"(오늘|내일|모레)\s*(?:저녁|아침|점심|밤)?\s*까지\s*(?:필요|받아야|받을|와야|써야|도착)", t):
         c["deadline"] = m.group(0).split("까지")[0].strip()
-    elif m := re.search(r"(오늘|내일)\s*(저녁|아침|점심|밤)?\s*에?\s*(?:먹을|먹으려|먹어야|드실)", t):
+    # 2026-12-19 시험 PDF: '내일 줄 과자 선물' — 주거나 가져갈 날도 기한
+    elif m := re.search(
+        r"(오늘|내일|모레)\s*(저녁|아침|점심|밤)?\s*에?\s*(?:먹을|먹으려|먹어야|드실|줄|드릴|전달할|가져갈|선물할|보낼|필요한)", t
+    ):
         c["deadline"] = " ".join(x for x in (m.group(1), m.group(2)) if x)
     if re.search(r"데우기\s*만|데워\s*(?:서\s*)?(?:만\s*)?먹|전자\s*레인지|(?<![가-힣])렌지", t):
         c["heat_only"] = True
@@ -224,6 +265,8 @@ def cond_lines(c: dict) -> list[str]:
         out.append("처음 맛보기 — 큰 구성보다 작은 구성")
     if c.get("big_ok"):
         out.append("양은 많아도 괜찮음")
+    if c.get("no_hype"):
+        out.append("유행만으로 권하지 않기 — 맞는 근거가 없으면 사지 않는 쪽도 말하기")
     if c.get("not_sweet"):
         out.append("너무 단 건 피하기 (상품명만으로는 단맛을 가르지 못해요)")
     if c.get("share"):
@@ -238,6 +281,8 @@ def cond_lines(c: dict) -> list[str]:
         out.append(f"1인당 {c['per']}개")
     if c.get("places"):
         out.append(f"배송지 {c['places']}곳")
+    if c.get("indiv"):
+        out.append("개별 포장 선호 (상품명 표기로만 확인)")
     if c.get("heat_only"):
         out.append("데우기만 하면 되는 완제품")
     if c.get("low_sodium"):
@@ -246,6 +291,10 @@ def cond_lines(c: dict) -> list[str]:
         out.append(f"{c['deadline']}까지 필요 (도착일은 판매처에서 확인)")
     if c.get("gift_wrap"):
         out.append("선물 포장 필요 (상품명 표기로만 볼 수 있어요)")
+    elif c.get("gift_wrap_check"):
+        out.append("상품명에 선물 표기만 있는 것은 '포장 확인 필요'")
+    if c.get("drop_keys"):
+        out.append(f"빼기로 한 상품 {len(c['drop_keys'])}개")
     if c.get("no_member"):
         out.append("회원 혜택 없음" + (" · 쿠폰 못 씀" if c.get("no_coupon") else ""))
     if c.get("no_extra"):
@@ -278,10 +327,55 @@ def answer(kind: str, conds: dict, last_query: str | None, has_list: bool) -> tu
         return (
             "알겠어요. 조건에 맞는 상품이 확인되지 않으면 **이번에는 사지 않는 걸로** 둘게요. 더 권하지 않을게요."
         ), []
+    if kind == "why_buy":
+        return (
+            "**네, 맛 때문에 사는지도 알 수 없어요.** 사는 이유·맛 평가는 후기나 설문 자료가 있어야 하는데, 저희는 그 자료를 받지 않아요. "
+            "대신 확인할 수 있는 건 있어요 — 상품명에 적힌 **맛·구성·용량**, 자료가 있으면 **원재료·영양 표시**, 그리고 **가격과 양**이에요. "
+            "후기를 읽은 것처럼 맛을 평가하지는 않을게요."
+        ), ["살지 판단할 기준 알려 줘"]
+    if kind == "decide":
+        food = last_query
+        lines = [
+            "**입맛에 맞는 종류인지** — 단맛·향·식감 중 평소 피하는 게 있으면 그것부터 봐요",
+            "**처음 내는 돈과 양** — 남기면 아까우니 작은 구성이 있는지, 총액이 부담 없는지",
+            "**보관·조리** — 냉동·냉장 자리, 먹는 속도, 조리가 필요한지",
+        ]
+        head = "유행보다 **고객님께 맞는지**로 보면 돼요. " + (
+            f"**{food}**{'을' if (ord(food[-1]) - 0xAC00) % 28 else '를'} 살지 정할 때는 이 세 가지를 보세요."
+            if food and "가" <= food[-1] <= "힣"
+            else "살지 정할 때는 이 세 가지를 보세요."
+        )
+        tail = (
+            f"이 기준으로 **{food}** 후보를 다시 견줄까요?"
+            if food
+            else "보고 계신 식품이 있으면 이름을 말씀해 주세요. 이 기준으로 정리해 드릴게요."
+        )
+        return head + "\n\n" + "\n".join(f"- {x}" for x in lines) + "\n\n" + tail, (
+            [f"{food} 작은 구성으로 보여 줘"] if food else ["요즘 뜨는 식품 뭐야?"]
+        )
+    if kind == "first_small":
+        return (
+            "네, **처음 맛보기 · 작은 구성**으로 기억할게요. 묶음이 개당 싸더라도 남길 것 같으면 먼저 권하지 않을게요. "
+            + (
+                "보던 후보도 이 기준으로 다시 볼까요?"
+                if has_list
+                else "어떤 식품을 보고 계신가요? 아직 없으면 요즘 관심 받는 것 중에서 작은 구성으로 보여 드릴게요."
+            )
+        ), (["작은 구성만 보여 줘"] if has_list else ["요즘 뜨는 식품 뭐야?"])
+    if kind == "no_hype":
+        return (
+            "네, 유행은 **살펴볼 계기로만** 둘게요. 앞으로 고를 때도 입맛·양·가격에 맞는 근거가 부족하면 "
+            "**사지 않는 쪽도** 말씀드리고, 단점도 같이 짚을게요."
+        ), []
+    if kind == "popular" and str(conds.get("_last_stage") or "") == "talk_popular":
+        # 같은 안내를 두 번 하지 않는다 (2026-12-19 시험 PDF 9)
+        return (
+            "앞서 말씀드린 대로 판매량·후기는 확인하지 못해요. 대신 **살지 판단할 기준**(입맛 · 처음 내는 돈과 양 · 보관)으로는 도와드릴 수 있어요."
+        ), ["살지 판단할 기준 알려 줘"]
     if kind == "popular":
         md = (
             "판매량·후기·재구매 같은 자료는 저희가 받지 않아서 **사람들이 실제로 많이 사는지는 알려 드리지 못해요.** "
-            "저희가 보여 드리는 '요즘 뜨는'은 **검색 관심이 평소보다 는 것**이지 판매량이나 맛을 뜻하지 않아요. "
+            "저희가 보여 드리는 '요즘 뜨는'은 **검색 관심이 평소보다 늘었다는 것**이지 판매량이나 맛을 뜻하지 않아요. "
             "그래서 사도 후회 없다고 말씀드릴 수는 없어요 — 처음이면 작은 구성으로 맛을 보고 정하시는 게 부담이 적어요."
         )
         return md, (["맛만 볼래"] if has_list else ["요즘 뜨는 식품 뭐야?"])
@@ -327,7 +421,11 @@ def answer(kind: str, conds: dict, last_query: str | None, has_list: bool) -> tu
             md += " 대신 **1개당(또는 100g당) 가격**으로 견줘 드릴 수 있어요. 수량 할인·견적은 판매처에 문의해 주세요."
         return md, []
     if kind == "budget_set":
-        md = f"예산을 **{conds.get('budget')}**로 바꿨어요."
+        md = (
+            f"예산을 **{conds.get('budget')}**로 바꿨어요."
+            if conds.get("budget_prev") or not conds.get("budget_total")
+            else f"**전체 예산 {conds.get('budget')}**로 기록할게요. 배송비 포함 여부는 아직 정하지 않았어요."
+        )
         rest = [x for x in cond_lines(conds) if "예산" not in x]
         if rest:
             md += " 나머지 조건(" + " · ".join(re.sub(r"\*", "", x) for x in rest) + ")은 그대로예요."

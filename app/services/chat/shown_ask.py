@@ -56,7 +56,7 @@ TRAITS: dict[str, dict] = {
     },
 }
 _ONLY = re.compile(
-    rf"^(?P<w>.{{1,14}}?)(?:이|가)?\s*(?P<rel>포함된|포함한|들어간|들어\s*있는|표기된|적힌|있는|된|인)?\s*{_THING}\s*만\s*"
+    rf"^(?P<w>.{{1,14}}?)(?:이|가)?\s*(?P<rel>포함된|포함한|들어간|들어\s*있는|표기된|적힌|있는|된|인)?\s*(?:{_THING}\s*)?만\s*"
     r"(?:다시|따로|좀)?\s*(?:보여|골라|추려|남겨|알려|찾아|추천)\S*(?:\s*(?:줘|주세요|줄래\S*))?\s*[?.!~]*$"
 )
 # 상품명 표기로 거를 수 없는 말 — 다른 길이 받는다
@@ -187,6 +187,13 @@ def trait_md(trait: str, label: str, cards: list[dict]) -> str:
     if unknown:
         lines.append(f"- **모름** {len(unknown)}개: {' '.join(m for m, _c in unknown)} — 상품명에 표기가 없어요")
     if trait == "spicy":
+        from app.services.chat import heat_label
+
+        heat = [(m, h) for i, c in enumerate(cards, 1) if (h := heat_label.say(heat_label.read(c.get("title")))) for m in [_no(c, i)]]
+        if heat:
+            lines.append("\n**판매자 맵기 표기**(상품명에 적힌 값 · 저희가 확인한 값은 아니에요)")
+            lines += [f"- {m} {h}" for m, h in heat]
+            lines.append(heat_label.NO_CROSS)
         lines.append("\n표기만으로는 어느 것이 얼마나 더 매운지 견줄 수 없어, 순위는 매기지 않았어요.")
     return "\n".join(lines) + f"\n\n모르는 것은 {check}"
 
