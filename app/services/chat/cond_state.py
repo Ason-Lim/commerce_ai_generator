@@ -25,10 +25,10 @@ _PREFER_KEYS = ("trial", "not_sweet", "big_ok", "pay_first", "ship_split")
 
 def remember(state: dict, text: str) -> dict:
     """이번 말에서 바뀐 구매 조건만 고쳐서 새 state 를 돌려준다."""
-    from app.services.chat import price_talk, talk_gate
+    from app.services.chat import price_talk, shop_hold, talk_gate
 
     old = dict(state.get("buy_conds") or {})
-    new = price_talk.remember(text, talk_gate.remember(text, old))
+    new = shop_hold.remember(text, price_talk.remember(text, talk_gate.remember(text, old)))
     if {k: v for k, v in new.items() if k != "said" and not k.startswith("_")} != {
         k: v for k, v in old.items() if k != "said" and not k.startswith("_")
     }:
@@ -42,6 +42,9 @@ def excludes(state: dict) -> list[str]:
     out = [c["word"] for c in fu.get("conds") or [] if c.get("kind") == "exclude" and c.get("word")]
     b = _brief(state)
     for w in (b or {}).get("avoid") or []:
+        if w not in out:
+            out.append(w)
+    for w in ((state or {}).get("buy_conds") or {}).get("avoid") or []:   # 2026-12-19 '생지는 빼 줘' (snack_open)
         if w not in out:
             out.append(w)
     if ((state or {}).get("buy_conds") or {}).get("not_hot") and "매운 것" not in out:

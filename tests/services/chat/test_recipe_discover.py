@@ -737,13 +737,14 @@ def test_a_bulk_pack_is_a_caution_not_a_reason():
     from app.services.recipe_chat import pack_fit
 
     blocks = [{"type": "product_list", "data": {"items": [
-        {"title": "김장용 생새우 동백하, 1개, 10kg", "reason": "", "why": []},
+        {"title": "김장용 생새우 동백하, 1개, 3kg", "reason": "", "why": []},
         {"title": "김장용 생새우 동백하 500g", "reason": "", "why": []}]}}]
     out = pack_fit.apply(blocks, {"김장용 생새우": {"name": "김장용 생새우", "amount": "480", "unit": "g",
                                                 "display": "480g", "basis": "4인분"}})
     items = next(b for b in out if b["type"] == "product_list")["data"]["items"]
-    bulk = next(i for i in items if "10kg" in i["title"])
-    assert bulk["why"] == [] and "큰 포장" in bulk["reason"] and "21배" in bulk["reason"] and "업소" not in bulk["reason"]  # 2026-12-10 업소용 단정 안 함
+    # 2026-12-19: 필요량의 10배가 넘는 포장(10kg)은 작은 상품이 있으면 목록에서 뺀다 — 그 아래(3kg, 약 6배)는 주의 문구로 남긴다
+    bulk = next(i for i in items if "3kg" in i["title"])
+    assert bulk["why"] == [] and "큰 포장" in bulk["reason"] and "6배" in bulk["reason"] and "업소" not in bulk["reason"]  # 2026-12-10 업소용 단정 안 함
     small = next(i for i in items if "500g" in i["title"])
     assert small["why"] and small["fit"] == "fits"
 

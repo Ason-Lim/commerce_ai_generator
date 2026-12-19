@@ -185,6 +185,11 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
         kept.append(card)
     # 2026-11-12 사용자 결정: 레시피 재료는 오늘·내일 요리하려고 찾는 것 — 같은 양 적합 단계 안에서는 빠른 배송
     # (판매처의 로켓배송 표시) 상품을 먼저. 양 적합 단계(필요량 → 작은 포장 → 미확인 → 대용량)는 그대로 우선한다.
+    # 2026-12-19 시험 PDF 10: 대파 100g에 2·4·10kg 포장까지 13개 — 작은 상품이 있으면 필요량의 10배 넘는 포장은 뺀다 (줄에 개수만)
+    huge = 0
+    if want is not None and any(c["_group"] < 3 for c in kept):
+        keep2 = [c for c in kept if not (c["_group"] == 3 and c.get("_size") and Decimal(str(c["_size"])) >= want * 10)]
+        huge, kept = len(kept) - len(keep2), keep2
     kept.sort(key=lambda c: (c["_group"], c["_group"] != 3 and c.get("rocket") is not True,
                              c.get("_size", 0) if c["_group"] in (0, 3) else -c.get("_size", 0)))
     for c in kept:
@@ -210,6 +215,8 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
         notes.append(f"다른 형태 상품({forms})은 같은 재료로 보지 않아 뺐어요")
     if other_items:
         notes.append(f"재료 이름이 제목에 없는 상품 {other_items}개는 뺐어요")
+    if huge:
+        notes.append(f"필요량의 10배가 넘는 큰 포장 {huge}개는 뺐어요 — 필요하면 '대용량 {name}'이라고 말씀해 주세요")
     return kept, head + (" " + ". ".join(notes) + "." if notes else "")
 
 
@@ -257,7 +264,7 @@ def apply(blocks: list[dict], needs: dict | None) -> list[dict]:
             # 2026-11-12: 대용량은 추천 이유가 아니라 주의 — '왜 추천했나요'에 넣지 않고 한 줄로만
             it["why"] = [{"text": label, "basis": "calc"}] if known and it.get("fit") != "bulk" else []
             if it.get("rocket") is True and it.get("fit") != "bulk":   # 2026-11-12: 빠른 배송 표시 (도착일 약속은 아님)
-                it["why"].append({"text": "쿠팡 로켓배송 표시 — 요리 날짜에 맞춰 받기 쉬운 편 · 도착일은 판매처에서 확인",
+                it["why"].append({"text": "쿠팡 로켓배송 표시 상품 · 도착일은 판매처에서 확인",
                                   "basis": "mall"})
             it["role"] = it["role_label"] = None
         from app.services.chat import blocks as B

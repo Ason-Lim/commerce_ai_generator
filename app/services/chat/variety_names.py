@@ -54,9 +54,17 @@ def suggest(text: str | None) -> tuple[str, str, str] | None:
 
     flat = text or ""
     # 2026-12-17: '가장 매운 거랑 순한 거'의 '거랑'을 '거봉'으로 고쳐 물었다 — 가리키는 말은 품종 이름이 아니다
-    words = {w for w in re.findall(r"[가-힣]{2,6}", flat) if not _POINTER.match(w)}
+    # 2026-12-19 시험 PDF '참고 후보': '디저트를 소량으로 사고 싶어'의 '사고'를 배 품종 '신고'로 물었다 ('살고'·'찾고'·'원하'도 같았다)
+    #   → 동사 활용형(…고·…하 + 싶/있/줘 …)은 빼고, **그 품종의 식품 이름이 말에 있을 때만** 제안한다 ('강홈 사과'처럼)
+    words = {
+        w
+        for w in re.findall(r"[가-힣]{2,6}", flat)
+        if not _POINTER.match(w) and not re.search(rf"{w}\s*(?:싶|있|줘|주|해|하|봐|보|서|요|도\s*돼|야)", flat)
+    }
     hits = set()
     for food, ns in table().items():
+        if not _food_in(food, flat):
+            continue
         for n in ns:
             if n in flat:
                 return None                      # 이미 실제 품종 이름이 있다
@@ -65,6 +73,13 @@ def suggest(text: str | None) -> tuple[str, str, str] | None:
                         and not name_typo._real_name(w):
                     hits.add((w, n, food))
     return next(iter(hits)) if len(hits) == 1 else None
+
+
+def _food_in(food: str, text: str) -> bool:
+    """식품 이름이 말에 있나 — 한 글자 이름('배')은 낱말로 있을 때만 ('배송'·'배달'은 아니다)."""
+    if len(food) >= 2:
+        return food in text
+    return bool(re.search(rf"(?<![가-힣]){food}(?:를|을|가|이|는|은|도|만|로|랑)?(?![가-힣])", text))
 
 
 def _eun(word: str) -> str:

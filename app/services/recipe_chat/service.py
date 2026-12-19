@@ -499,6 +499,19 @@ class RecipeChat:
                     turn = self._with_amount_answer(turn)
                 wants = intent["wants_products"] if intent else bool(WANTS_PRODUCTS_RE.search(text))
                 shopping_q = shop_first.is_shopping_question(text)
+                # 2026-12-19 시험 PDF 10: '오늘은 안 살래'·'그만 찾아줘' 뒤 '무국 재료는 정리해 줘'에 상품 13개(대파 10kg 포함)를 붙였다 —
+                #   보류 중이거나 '상품 말고·재료만'이면 상품을 붙이지 않고 재료부터 보인다 (손님이 상품을 다시 찾으라고 하면 풀린다)
+                from app.services.chat import shop_hold
+
+                no_shop = bool(shop_hold.NO_SHOP.search(text or "") or re.search(r"재료\S*\s*(?:는|만)?\s*정리", text or "")
+                               or ((state.get("buy_conds") or {}).get("shop_hold") and not shop_hold.ASK_SHOP.search(text or "")))
+                if no_shop and (wants or shopping_q):
+                    for blk in turn.blocks:
+                        if blk.get("type") == "recipe_card":
+                            blk["data"]["layout"] = "shopping"
+                    turn.blocks.append(B.text("**상품은 찾지 않았어요** — 재료부터 정리했어요. 상품이 필요해지면 "
+                                              "'없는 재료만 상품 찾아줘'라고 말씀해 주세요."))
+                    return turn
                 if wants or shopping_q:
                     # 손님이 '○○으로'라고 짚은 재료(능이버섯)를 상품 맨 앞에 — 말한 상품 검색어가 있으면 그것이 먼저
                     query = (intent or {}).get("product_query") or shop_first.named_ingredient(text) or (

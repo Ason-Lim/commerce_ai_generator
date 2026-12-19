@@ -218,6 +218,10 @@ def extract(text: str) -> list[tuple[str, str]]:
             break
     if m := _COOK.search(flat):
         out.append(("조리 안내", m.group(0).strip()[:80]))
+    from app.services.chat import heat_label
+
+    if h := heat_label.say(heat_label.read(flat)):         # 2026-12-19: GHU·SHU·'N단계 맵기' 판매자 표기
+        out.append(("맵기 표시", h.replace("**", "")))
     return out
 
 

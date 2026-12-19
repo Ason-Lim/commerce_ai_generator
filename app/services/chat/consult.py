@@ -78,6 +78,15 @@ def verdicts(card: dict, conds: dict, excludes: list[str]) -> list[tuple[str, st
     from app.services.chat import followup
 
     out: list[tuple[str, str, str]] = []
+    if conds.get("ready_eat"):
+        from app.services.chat import snack_open
+
+        if snack_open.cook_word(card.get("title") or ""):
+            out.append(("바로 먹기", "no", "생지·반죽·데워 먹는 상품"))
+        else:
+            out.append(("바로 먹기", "ok", "상품명에 조리 재료 표기 없음"))
+    if card.get("key") and card.get("key") in (conds.get("drop_keys") or []):
+        out.append(("빼기로 한 상품", "no", "고객님이 뺀 상품"))
     cap = cap_of(conds)
     if cap:
         p = card.get("price") or 0
@@ -128,10 +137,11 @@ def fits(card: dict, conds: dict, excludes: list[str]) -> bool:
 _MARK = {"ok": "맞음", "no": "안 맞음", "unknown": "확인 필요"}
 
 
-def compare_md(cards: list[dict], conds: dict, excludes: list[str]) -> str:
+def compare_md(cards: list[dict], conds: dict, excludes: list[str], idx: list[int] | None = None) -> str:
+    """idx: 처음 보여 준 번호 (빼고 남은 것만 견줄 때 ①③⑤ 번호를 그대로 쓴다)."""
     from app.services.chat import list_talk
 
-    rows = [(i, c, verdicts(c, conds, excludes)) for i, c in enumerate(cards)]
+    rows = [(idx[n] if idx else n, c, verdicts(c, conds, excludes)) for n, c in enumerate(cards)]
     names = list(dict.fromkeys(n for _i, _c, vs in rows for n, _v, _w in vs))
     if not names:
         return "지금은 견줄 조건이 따로 없어요. 예산이나 빼고 싶은 것, 양을 말씀해 주시면 그 조건으로 후보마다 맞는지 견줘 드릴게요."

@@ -108,7 +108,8 @@ def nutrients(text: str) -> list[str]:
 
 
 _OUT = re.compile(
-    r"(?P<w>[가-힣A-Za-z]{2,10}?)(?:은|는|이|가|도|을|를)?\s*(?:제외(?:하고|해서|로)?|빼고|말고|없이|안\s*(?:들어간|들어가는|들어))(?=\s|[,.]|$)"
+    # 2026-12-19 시험 PDF 8: '초콜릿 없는 간식'을 초콜릿으로 찾았다 — '없는'·'뺀'·'빠진'도 뺄 말
+    r"(?P<w>[가-힣A-Za-z]{2,10}?)(?:은|는|이|가|도|을|를)?\s*(?:제외(?:하고|해서|로|한)?|빼고|뺀|빠진|말고|없이|없는|안\s*(?:들어간|들어가는|들어|든))(?=\s|[,.]|$)"
 )
 _NOT_HOT = re.compile(r"맵지\s*(?:는|도)?\s*(?:않|말)|덜\s*맵|안\s*맵")
 # 2026-12-18 보류 세트 N02: '견과 들어간 애들은 치워줘'
@@ -123,7 +124,7 @@ def excluded(text: str) -> list[str]:
     out = [m["w"] for m in _OUT_HAS.finditer(text or "")] + [
         m["w"]
         for m in _OUT.finditer(text or "")
-        if m["w"] not in ("그거", "이거", "저거", "그것", "이것", "조건", "리뷰", "가격", "배송비")
+        if m["w"] not in ("그거", "이거", "저거", "그것", "이것", "조건", "리뷰", "가격", "배송비", "필요", "상관", "걱정", "부담", "문제", "관계")
     ]
     return out + (["매운 것"] if _NOT_HOT.search(text or "") else [])
 
@@ -423,6 +424,7 @@ _CHEAPER = re.compile(
     # 2026-12-18 보류 세트 M10: '부담되네 값이'
     r"|(?:값|가격)\S{0,2}\s*(?:좀\s*)?부담|부담\S{0,3}\s*(?:값|가격)|^(?:너무\s*)?비싸(?:네|다|요|ㄴ데|군)?[.!?~]*$"
 )
+_ROOMY = re.compile(r"양(?:은|이)?\s*(?:좀\s*|조금\s*|약간\s*)?(?:많아도|넉넉해도|커도)\s*(?:괜찮|돼|상관)")
 _CHEAPEST = re.compile(r"(?:제일|가장)\s*(?:저렴|싼|싸)")
 _BIG = re.compile(
     r"(?:큰\s*(?:봉지|포장|거|것|건)|대용량)\S*\s*(?:너무\s*)?(?:싫|말고|빼|부담|안\s)|소포장|작은\s*(?:봉지|포장)"
@@ -434,6 +436,8 @@ _DROP = re.compile(
 )
 _UNDO = re.compile(
     r"방금\s*(?:변경|바꾼|한|조건)\S*\s*(?:\S+\s*)?(?:취소|돌려|되돌)|되돌려|아까\s*(?:걸로|대로|조건)|방금\s*(?:전|말)\S*\s*(?:취소|돌려)|이전\s*(?:조건|걸)로|원래\s*(?:조건|대로)"
+    # 2026-12-19 시험 PDF 8: '아니, 방금 건 취소.'
+    r"|(?:방금|아까)\s*(?:건|거|것|그거)\s*(?:은|는)?\s*(?:취소|없던\s*걸로|무를게|무르자)"
 )
 _DROP_WORDS = (
     ("review", re.compile(r"리뷰|후기|평점")),
@@ -515,6 +519,13 @@ def _follow(text: str, state: dict) -> dict | None:
     if b:
         if _UNDO.search(t) and not re.search(r"손대지|냅두|놔두|그대로|건드리지|바꾸지", t):
             return {"kind": "undo"}
+        # 2026-12-19 시험 PDF 8: '대신 양은 좀 많아도 괜찮아' — 혼자 드실 용도는 두고, 작은 구성만 고집하지 않는다 (큰 포장을 앞세우지는 않음)
+        if _ROOMY.search(t) and len(t) <= 30:
+            return {
+                "kind": "change",
+                "set": {"solo": False, "roomy": True, "alone": bool(b.get("solo") or b.get("alone"))},
+                "say": "양이 조금 **넉넉한 구성도** 함께 볼게요. 큰 포장을 먼저 고르지는 않아요",
+            }
         if edit := _drop(t, b):
             return edit
         if _SHIP.search(t):
@@ -772,6 +783,8 @@ def conds(b: dict) -> list[str]:
         + (["순한 맛"] if b["mild"] else [])
         + (["가격 낮게"] if b["cheap"] else [])
         + (["혼자 먹을 양"] if b["solo"] else [])
+        + (["혼자 드실 용도"] if b.get("alone") and not b["solo"] else [])
+        + (["양은 조금 넉넉해도 괜찮음"] if b.get("roomy") else [])
         + (["아이 간식"] if b["child"] else [])
         + (["국물"] if b.get("soup") else [])
         + (["새로운 느낌"] if b["novel"] else [])

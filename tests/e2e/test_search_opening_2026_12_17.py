@@ -50,8 +50,11 @@ def test_opening_line(site, browser):  # noqa: F811
         line.wait_for()
         got[text] = line.inner_text()
     assert got == CASES
-    page.wait_for_timeout(4300)
-    assert page.locator("main [role=status] [aria-live=polite]").first.inner_text() == "상품을 찾고 있어요"
+    # 4초 뒤 바뀌는 문구 — 전체 시험으로 맥이 바쁠 때 4.3초 고정 대기로는 늦게 바뀌어 실패했다 (2026-12-19). 8초까지 기다린다
+    page.wait_for_function(
+        "() => document.querySelector('main [role=status] [aria-live=polite]')?.innerText === '상품을 찾고 있어요'",
+        timeout=8000,
+    )
     page.close()
 
 
