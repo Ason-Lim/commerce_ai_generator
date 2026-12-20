@@ -137,6 +137,16 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     if fresh_item and not re.search(r"(?:^|\s)생\s*" + re.escape(fresh_item), query):
         query = f"생 {query}"                   # 2026-11-21: '생 올리브'의 '생'이 검색어에서 빠져 '올리브'와 같은 답이 나왔다
     label = _label(query)
+    from app.services.chat import search_gate
+
+    if search_gate.after(query):
+        # 2026-12-20 Gemini 평가(층별 검사 '실행'): '근데'·'조건'·'이전'처럼 식품 아닌 말만 남은 검색어로 쿠팡을 부르고 결과를
+        #   버렸다 (손님에게는 안 보였지만 호출은 나갔다). 부르기 전에 멈춘다 — 대화 쪽은 이 검색어를 보고 되묻는다.
+        return dict(query=query, label=label, terms=terms, priority=priority, budget=budget, picked=[], partner_list=[],
+                    frozen_list=[], more_list=[], more_as=[], kind_alts=[], grade_unknown=[], more_tried=[], connect=[],
+                    raw={}, error=None, preview=None, found=0, recommendation_path=None, non_food=None, fresh_miss=None,
+                    search_note=None, searched_as=None, cacao=None, brand_miss=None, origin=None, line=None,
+                    line_chips=[], meta_only=True)
 
     raw: dict[str, dict] = {}
     error = None

@@ -95,7 +95,9 @@ def one_line(state: dict) -> str:
         head = (f"{'·'.join(excl)}{'을' if _bat(excl[-1]) else '를'} 뺀 " if excl else "") + food
         main = f"{head}{'을' if _bat(food) else '를'}" + (f" **{budget}**로" if budget else "") + " 찾고 있"
     else:
-        main = "아직 식품은 정하지 않았" + (f"고, 예산은 **{budget}**이" if budget else "")
+        # 2026-12-20 시험: '예산은 예산 1만원 이하 · 배송비 포함 총액이어요' — 앞의 '예산'을 떼고 받침에 맞춰 잇는다
+        b = re.sub(r"^예산\s*", "", budget) if budget else None
+        main = "아직 식품은 정하지 않았" + (f"고, 예산은 **{b}**{'이' if _bat(b) else ''}" if b else "")
     tails = []
     if alone and roomy:
         tails.append("혼자 드실 용도이고 양은 조금 넉넉해도 괜찮아요")
@@ -107,7 +109,10 @@ def one_line(state: dict) -> str:
         tails.append("유행만으로는 권하지 않아요")
     if not food and excl:
         tails.append("·".join(excl) + "는 빼요")
-    out = main + ("고, " + ", ".join(tails) + "." if tails else "어요.")
+    if not food and budget:
+        out = main + ("고, " + ", ".join(tails) + "." if tails else ("에요." if main.endswith("이") else "예요."))
+    else:
+        out = main + ("고, " + ", ".join(tails) + "." if tails else "어요.")
     if rest:
         out += " 그 밖에 " + " · ".join(rest) + " 조건도 지켜요."
     return out
