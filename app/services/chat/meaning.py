@@ -10,7 +10,8 @@
   - 금액은 **우리가 문장에서 읽은 값**만 쓴다 — 문장에 금액이 없는데 AI 가 금액을 말하면 버린다.
   - 낮은 확신이면 쓰지 않는다 (예전 길: 부드러운 검색 관문·되묻기).
 - 통과하면 규칙이 아는 형태(trend_snack.follow 결과)로 바꿔 기존 처리기로 보낸다 (turn_router.TS_ACTS).
-- 부르는 때: 트렌드 간식 흐름이 살아 있고(최근 4차례) 규칙(trend_snack.follow)이 아무것도 못 읽었을 때만.
+- 부르는 때: 트렌드 간식 흐름이 살아 있고(최근 4차례) 규칙(trend_snack.follow)이 아무것도 못 읽었을 때,
+  또는 규칙이 맛을 읽었는데 부정 말이 남았을 때 — 이때는 '피할 것'만 보충한다 (avoid_left · add_avoid).
 보내는 것: 손님 문장, 지금 조건 이름(달콤·1만 원 등). 상품명·가격은 보내지 않는다. 고객 문장이라 OpenAI(장애 시 Claude) — DeepSeek 금지.
 끄기: CHAT_MEANING_AI=0
 """
@@ -64,7 +65,9 @@ act
 """
 )
 # 2026-12-20 실제 AI 평가: '단 건 이제 물렸어' — AI 는 맞게 골랐는데 지난 꼴(물렸·질렸)을 몰라 검사에서 버렸다
-_NEG = re.compile(r"싫|별로|말고|빼|제외|안\s*좋|못\s*먹|피하|부담|안\s*당|질려|질렸|물려|물렸|지겨|지겹|그만|질색|안\s*먹|안\s*땡|노노")
+_NEG = re.compile(
+    r"싫|별로|말고|빼|제외|안\s*좋|못\s*먹|피하|부담|안\s*당|질려|질렸|물려|물렸|지겨|지겹|그만|질색|안\s*먹|안\s*땡|노노"
+)
 
 
 _EXAMPLES: list[dict] | None = None
@@ -182,3 +185,39 @@ def to_follow(got: dict) -> dict:
         "pick_one": {"one": True},
         "ready": {"ready": True},
     }.get(act, {})
+
+
+_PAIR = {"spicy": "spicy", "too_sweet": "sweet"}  # 피할 것 → 같은 맛을 좋아한다고 읽은 키
+
+
+def avoid_left(follow: dict, text: str) -> bool:
+    """규칙이 맛을 읽었는데 규칙이 읽은 '피할 것'보다 부정 말이 많은가 (2026-12-20).
+
+    규칙이 일부라도 읽으면 AI 를 부르지 않아, 좋아하는 맛만 남고 뒤에 말한 '피할 것'이 사라졌다."""
+    tp = follow.get("taste") or {}
+    if not (tp.get("want") or tp.get("avoid")):
+        return False
+    return len(_NEG.findall(text or "")) > len(tp.get("avoid") or [])
+
+
+def add_avoid(follow: dict, got: dict | None) -> dict:
+    """규칙 결과에 AI 가 읽은 '피할 것'만 더한다 — 좋아하는 맛·금액 등 나머지는 규칙이 읽은 그대로.
+
+    같은 맛을 규칙은 좋아함, AI 는 피함으로만 읽었으면('매운 거는 질색') 좋아함을 지운다."""
+    if not got or got.get("act") != "taste":
+        return follow
+    tp = dict(follow.get("taste") or {})
+    have = tp.get("avoid") or []
+    new = [a for a in got.get("avoid") or [] if a not in have and a not in (tp.get("relax") or [])]
+    if not new:
+        return follow
+    drop = {_PAIR[a] for a in new if a in _PAIR} - set(got.get("want") or [])
+    out = dict(follow)
+    tp["avoid"] = [*have, *new]
+    tp["want"] = [w for w in tp.get("want") or [] if w not in drop]
+    if not tp["want"]:
+        tp.pop("want")
+    if "sweet" in drop:
+        out.pop("sweet", None)
+    out["taste"] = tp
+    return out

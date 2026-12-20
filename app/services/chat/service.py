@@ -551,6 +551,7 @@ class ChatService:
             if state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) and (tsk := _ts.talk(text)):
                 return self._trend_snack_talk_turn(sid, text, tsk, state, revision, persist)
             if state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) and (tsf := _ts.follow(text)):
+                tsf = self._meaning_avoid(text, tsf, state)
                 return self._trend_snack_turn(sid, text, tsf, state, revision, persist)
             # 2026-12-20 사용자 결정 1번: 규칙이 못 읽은 말은 AI 가 정해진 일 하나를 고르고 규칙이 문장과 대조한다 (meaning.py)
             if state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) \
@@ -3592,6 +3593,18 @@ class ChatService:
         state = _log_turn(dict(state, pending=None), text, stage)
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, stage, [B.text(md), B.chips(chips)])
+
+    def _meaning_avoid(self, text, follow, state):
+        """규칙이 맛을 읽었는데 부정 말이 남았으면 AI 로 '피할 것'만 보충한다 (2026-12-20). 못 하면 규칙 결과 그대로."""
+        from app.services.chat import meaning
+        from app.services.chat import trend_snack as ts_mod
+
+        if self.meaning_reader is None or not meaning.enabled() or not meaning.avoid_left(follow, text):
+            return follow
+        conds = ((state.get("tsnack") or {}).get("conds")) or {}
+        got, how = meaning.read(self.meaning_reader, text, ts_mod.cond_line(conds))
+        turn_metrics.note("meaning", f"avoid_{how}")
+        return meaning.add_avoid(follow, got)
 
     def _meaning_turn(self, sid, text, state, revision, persist):
         """트렌드 간식 흐름에서 규칙이 못 읽은 말 — AI 해석(meaning) → 검사 → 처리기 표(turn_router.TS_ACTS). 못 하면 None."""

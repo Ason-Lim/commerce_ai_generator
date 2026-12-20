@@ -56,14 +56,37 @@ STAGE = {
 MARK = {"taste": "쪽으로 봤어요", "budget": "넘는 상품은 뺐고", "ready": "조리"}
 
 
-def _real_reader():
-    from dotenv import load_dotenv
+class _RealReader:
+    """실제 AI 해석기 — OpenAI 로만 보낸다.
 
-    load_dotenv(Path(__file__).resolve().parents[2] / ".env")
-    from app.services.nlu.llm_client import LLMClient
+    2026-12-20: tests/conftest.py 가 CUSTOMER_LLM_PROVIDER=deepseek 를 기본으로 넣어 평가 문장이 DeepSeek 로 향했고,
+    셸에 남은 예시용 키가 .env 키를 가려 모든 호출이 실패했는데도 meaning.read 가 오류를 삼켜 '규칙만'과 같은 숫자가 나왔다.
+    → .env 값을 먼저 쓰고 공급자를 못박으며, 부른 수와 오류를 세어 하나라도 실패하면 측정을 무효로 한다.
+    """
 
-    c = LLMClient(meaning.PROMPT, provider="deepseek", timeout=meaning.TIMEOUT, task="meaning_read", thinking=False)
-    return lambda text: c.chat_json(text, temperature=0)
+    def __init__(self, env: dict | None = None):
+        from dotenv import dotenv_values
+
+        from app.services.nlu.llm_client import LLMClient
+
+        if env is None:
+            env = {**os.environ, **dotenv_values(Path(__file__).resolve().parents[2] / ".env")}
+        env = {**env, "CUSTOMER_LLM_PROVIDER": "openai"}
+        self.client = LLMClient(
+            meaning.PROMPT, provider="deepseek", env=env, timeout=meaning.TIMEOUT, task="meaning_read", thinking=False
+        )
+        self.client.fallback = None  # 다른 AI 로 넘어가면 무엇을 쟀는지 알 수 없다
+        assert self.client.provider == "openai", f"OpenAI 로만 잰다 (지금 {self.client.provider})"
+        self.calls = 0
+        self.errors: list[str] = []
+
+    def __call__(self, text: str) -> dict:
+        self.calls += 1
+        try:
+            return self.client.chat_json(text, temperature=0)
+        except Exception as e:
+            self.errors.append(type(e).__name__)
+            raise
 
 
 def _ok(expect: str, r: dict) -> bool:
@@ -175,10 +198,20 @@ def _report(name: str, m: dict) -> None:
 @pytest.mark.parametrize("path", SETS, ids=[p.stem for p in SETS])
 def test_heldout_rules_only(sqlite_db, monkeypatch, path):
     """규칙만 — 샘 0. 알아들음 비율은 보고만."""
-    reader = _real_reader() if os.environ.get("HELDOUT_REAL_LLM") == "1" else None
+    reader = _RealReader() if os.environ.get("HELDOUT_REAL_LLM") == "1" else None
     m = measure(sqlite_db, monkeypatch, path, reader)
     _report(path.stem + (" · 실제 AI" if reader else " · 규칙만"), m)
+    if reader:
+        print(f"  AI 호출 {reader.calls} · 오류 {len(reader.errors)} {reader.errors}")
+        assert reader.calls and not reader.errors, "AI 호출이 없거나 실패했다 — 이 숫자는 '실제 AI' 측정이 아니다"
     assert m["leak"] == 0, [x for x in m["rows"] if x["leak"]]
+
+
+def test_real_reader_is_openai_only(monkeypatch):
+    """측정 문장은 시험 기본값(CUSTOMER_LLM_PROVIDER=deepseek)과 상관없이 OpenAI 로만 간다."""
+    monkeypatch.setenv("CUSTOMER_LLM_PROVIDER", "deepseek")
+    r = _RealReader({"OPENAI_API_KEY": "o", "ANTHROPIC_API_KEY": "a", "DEEPSEEK_API_KEY": "d", "DEEPSEEK_MODEL": "m"})
+    assert r.client.provider == "openai" and r.client.fallback is None
 
 
 class _Oracle:
