@@ -51,6 +51,9 @@ HELDOUT_REAL_LLM=1 HELDOUT_FILE=tests/dialog_eval/heldout/ai_1220_gpt.yaml HELDO
   uv run pytest tests/dialog_eval/test_heldout.py -q -s -k rules_only
 ```
 
+실제 AI 측정은 **OpenAI 로만** 보냅니다 (`.env` 의 `OPENAI_API_KEY` — 셸에 남은 같은 이름의 값보다 먼저 씁니다).
+`AI 호출 N · 오류 N` 줄을 꼭 봅니다. 호출이 0이거나 오류가 있으면 시험이 실패합니다 — 그 숫자는 '규칙만'과 같아서 AI 실력이 아닙니다.
+
 보고서(`var/ai_test/report_*.md`)에 알아들음 비율, 샘(식품 아닌 말로 검색해 보인 것), 놓친 문장, 예시 후보가 남는다.
 `var/` 는 커밋하지 않는다.
 
