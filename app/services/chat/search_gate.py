@@ -285,6 +285,8 @@ def known_food(word: str) -> bool:
 
     w = _JOSA.sub("", word or "") or word or ""
     if len(w) < 2:
+        w = word or ""  # '약과'의 '과'는 조사가 아니다 (2026-12-20)
+    if len(w) < 2:
         return False
     flat = re.sub(r"\s+", "", w)
     if flat in _known_words() or any(k in flat for k in _known_words() if len(k) >= 2):

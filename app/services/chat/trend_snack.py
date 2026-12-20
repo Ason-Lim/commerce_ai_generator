@@ -272,7 +272,7 @@ def cap_label(cap: int) -> str:
 
 
 def cond_line(conds: dict) -> str:
-    parts = ["요즘 검색 관심이 높거나 늘어난 간식"]
+    parts = ["간식" if conds.get("open") else "요즘 검색 관심이 높거나 늘어난 간식"]
     if conds.get("trial"):
         parts.append("맛보기")
     if conds.get("sweet") and "sweet" not in (conds.get("want") or []):
@@ -285,7 +285,7 @@ def cond_line(conds: dict) -> str:
 
     if lab := taste_pref.label(conds):
         parts.append(lab)
-    if conds.get("taste_first"):
+    if conds.get("taste_first") and not conds.get("open"):
         parts[0] = "인기보다 입맛 우선 (트렌드는 참고)"
     if conds.get("strict"):
         parts.append("조건이 다 확인된 것만")
@@ -362,6 +362,10 @@ _UNSURE = re.compile(
 )
 
 
+# 2026-12-20 사용자 시험 3단계: '내 조건만 정리해 줘'
+_SUM = re.compile(r"조건\S{0,3}\s*(?:좀|다시|한\s*번)?\s*(?:정리|요약)|조건\S{0,2}\s*(?:뭐였|뭐라고|뭐야|뭐지)")
+
+
 def talk(text: str) -> str | None:
     """트렌드 간식 목록 뒤의 메타 질문 — 'summary'(조건 정리) · 'diff'(아까와 비교) · 'unsure'(확인 안 된 부분)."""
     from app.services.chat import cond_say
@@ -373,7 +377,7 @@ def talk(text: str) -> str | None:
         return "unsure"
     if _DIFF.search(t):
         return "diff"
-    if (c := cond_say.read(t)) and c["kind"] == "one_line":
+    if _SUM.search(t) or ((c := cond_say.read(t)) and c["kind"] == "one_line"):
         return "summary"
     return None
 
@@ -390,7 +394,7 @@ def summary_md(conds: dict) -> str:
     what = ("하고 ".join(want) + "한 간식" if want else "간식")
     if conds.get("ready"):
         what = "조리 없이 바로 먹는 " + what
-    head = "" if conds.get("taste_first") else "요즘 검색 관심이 높거나 늘어난 간식 중에서 "
+    head = "" if conds.get("taste_first") or conds.get("open") else "요즘 검색 관심이 높거나 늘어난 간식 중에서 "
     out = [f"{head}**{what}**을 찾고 계세요."]
     avoid = [_AVOID_SAY[k] for k in conds.get("avoid") or [] if k in _AVOID_SAY]
     cap = f"배송비까지 **{cap_label(conds['cap'])} 이하**" if conds.get("cap") else ""
@@ -479,6 +483,6 @@ def unsure_md(ts: dict) -> str:
     tail = []
     if conds.get("avoid"):
         av = " · ".join(_AVOID_SAY.get(k, k) for k in conds["avoid"])
-        tail.append(f"{av}: 피하고 싶다고 하신 표기(버터·크림 등)가 있는 상품은 뺐지만, 실제로 어느 정도인지는 상품명으로 알 수 없어요")
+        tail.append(f"{av}: 피하고 싶다고 하신 표기(버터·크림 등)가 있는 상품은 {'뒤에 뒀고' if conds.get('open') else '뺐지만'}, 실제로 어느 정도인지는 상품명으로 알 수 없어요")
     tail.append("실제 맛·식감과 용량은 판매처의 원재료·상세 설명에서 확인해 주세요")
     return "지금 후보에서 **상품명·판매처 표시로 확인되지 않은 부분**이에요.\n" + "\n".join(rows) + "\n\n" + "\n".join(f"- {x}" for x in tail) + "."

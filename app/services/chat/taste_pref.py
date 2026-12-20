@@ -46,7 +46,7 @@ ATTRS: dict[str, dict] = {
 AVOIDS: dict[str, dict] = {
     "greasy": {
         "label": "느끼한 것",
-        "say": r"느끼",
+        "say": r"느끼|기름(?:진|기|지)",
         "mark": r"버터|크림|치즈|생크림|마스카포네|휘핑|라드|튀김|크림치즈|마요",
     },
     "too_sweet": {
@@ -57,6 +57,7 @@ AVOIDS: dict[str, dict] = {
     "spicy": {"label": "매운 것", "say": r"매운\s*(?:거|것|건)|매운\s*맛", "mark": ATTRS["spicy"]["mark"]},
 }
 _NEG = r"(?:싫|별로|말고|빼|제외|안\s*좋|못\s*먹|피하|부담)"
+_NOT_GREASY = re.compile(r"(?:안|덜)\s*느끼|느끼하지\s*(?:는\s*)?않은")  # '느끼하지 않은 간식' (2026-12-20)
 # '크림은 조금 들어가도 돼' — 피하던 것을 푼다
 _RELAX = {
     "greasy": re.compile(
@@ -84,8 +85,10 @@ def read(text: str) -> dict | None:
     out: dict = {}
     avoid = []
     for key, a in AVOIDS.items():
-        if re.search(rf"(?:{a['say']})\S{{0,6}}\s*(?:\S+\s*){{0,2}}?{_NEG}", t) or re.search(
-            rf"{_NEG}\S*\s*(?:{a['say']})", t
+        if (
+            re.search(rf"(?:{a['say']})\S{{0,6}}\s*(?:\S+\s*){{0,2}}?{_NEG}", t)
+            or re.search(rf"{_NEG}\S*\s*(?:{a['say']})", t)
+            or (key == "greasy" and _NOT_GREASY.search(t))
         ):
             avoid.append(key)
     # '너무 단 건 싫어'의 '단'을 달콤 선호로 읽지 않게 — 피하는 말에 쓰인 맛은 좋아함에서 뺀다

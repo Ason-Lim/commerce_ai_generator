@@ -361,7 +361,10 @@ def answer(kind: str, conds: dict, has_list: bool, food: str | None) -> tuple[st
             else "네, 배송비까지 합친 금액으로 볼게요. "
         )
         md += "배송비가 확인되지 않은 상품은 예산 안이라고 단정하지 않고 따로 표시할게요."
-        return md + ("" if has_list else " " + ask), []
+        if has_list:
+            return md, []
+        # 2026-12-20 사용자: 찾아 달라는 손님에게 상품명·가격·중량을 가져오라고 하지 않는다 — 쉽게 답할 것 하나만
+        return md + " 어떤 걸 찾으세요? '달달하고 쫀득한 간식'처럼 맛만 말씀하셔도 돼요.", ["달달하고 쫀득한 간식 찾아줘", "바삭한 간식 찾아줘"]
     if kind == "few":
         if not has_list:
             return "아직 보여 드린 후보가 없어요. " + ask, []
