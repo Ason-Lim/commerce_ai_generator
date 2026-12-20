@@ -1,0 +1,164 @@
+"""처음 보는 문장 묶음 평가 (2026-12-20 사용자 결정 2번) — tests/dialog_eval/heldout/*.yaml.
+
+차례마다 새 대화에서 '시작 말 → 그 문장' 두 차례를 하고 잰다.
+- 알아들음: 기대한 일(expect)의 처리기로 갔다
+- 샘: 식품 아닌 말로 상품을 검색했다 (0 이어야 한다 — 이 시험이 막는 것은 이것뿐)
+- 못 알아들음: '정확히 알아듣지 못했어요'
+알아들음 비율은 숫자로 보고만 한다 (규칙을 이 문장에 맞춰 고치면 암기가 되므로 통과 기준으로 쓰지 않는다).
+
+실제 AI 로 재기 (맥, OpenAI 키 필요):
+    HELDOUT_REAL_LLM=1 uv run pytest tests/dialog_eval/test_heldout.py -q -s
+보통 시험에서는 AI 없이(규칙만) 잰다. 'oracle' 시험은 정답을 아는 가짜 AI 로 연결(검사·처리기 표)이 맞는지 본다.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+import yaml
+
+from app.services.chat import meaning, search_gate
+from tests.dialog_eval import world as world_mod
+from tests.dialog_eval.world import World
+from tests.services.chat.test_trend_snack_2026_12_18 import FOODS, PRODUCTS
+
+# HELDOUT_FILE=경로 로 AI 가 만든 평가 파일 하나만 잴 수 있다 (tests/dialog_eval/heldout/README.md)
+SETS = (
+    [Path(os.environ["HELDOUT_FILE"])]
+    if os.environ.get("HELDOUT_FILE")
+    else sorted((Path(__file__).parent / "heldout").glob("*.yaml"))
+)
+STAGE = {
+    "taste_first": ("trend_snack_taste",),
+    "taste": ("trend_snack",),
+    "budget": ("trend_snack",),
+    "ready": ("trend_snack",),
+    "strict": ("trend_snack_pick", "trend_snack"),
+    "why": ("card_question",),
+    "other": ("trend_snack_other",),
+    "pick_one": ("trend_snack_pick",),
+}
+MARK = {"taste": "쪽으로 봤어요", "budget": "넘는 상품은 뺐고", "ready": "조리"}
+
+
+def _real_reader():
+    from dotenv import load_dotenv
+
+    load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+    from app.services.nlu.llm_client import LLMClient
+
+    c = LLMClient(meaning.PROMPT, provider="deepseek", timeout=meaning.TIMEOUT, task="meaning_read", thinking=False)
+    return lambda text: c.chat_json(text, temperature=0)
+
+
+def _ok(expect: str, r: dict) -> bool:
+    if r["stage"] not in STAGE[expect]:
+        return False
+    return expect not in MARK or MARK[expect] in r["text"]
+
+
+def measure(sqlite_db, monkeypatch, path: Path, reader=None) -> dict:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    monkeypatch.setattr(world_mod, "EXTRA", {**world_mod.EXTRA, **PRODUCTS})
+    rows = []
+    for t in data["turns"]:
+        w = World(sqlite_db)
+        w.s.trend_snack_foods = lambda: FOODS
+        w.s.meaning_reader = reader(t) if callable(reader) and getattr(reader, "per_turn", False) else reader
+        w.ask(data["start"])
+        r = w.ask(t["say"])
+        # 샘 = 식품 아닌 말로 찾은 결과를 손님에게 보였다 (관문이 멈추고 되물은 차례는 샘이 아니다)
+        leak = r["stage"] not in ("confirm_search", "clarify_product") and any(
+            search_gate.after(q) or not search_gate.known_food(q) for q in r["queries"]
+        )
+        rows.append(
+            {
+                "say": t["say"],
+                "expect": t["expect"],
+                "stage": r["stage"],
+                "ok": _ok(t["expect"], r),
+                "leak": leak,
+                "unclear": r["stage"] == "follow_unclear",
+            }
+        )
+    n = len(rows)
+    return {
+        "n": n,
+        "understood": sum(x["ok"] for x in rows) / n,
+        "leak": sum(x["leak"] for x in rows),
+        "unclear": sum(x["unclear"] for x in rows),
+        "rows": rows,
+    }
+
+
+def _write_report(name: str, m: dict) -> None:
+    """HELDOUT_REPORT=경로 면 놓친 문장과 '예시 후보'를 마크다운으로 남긴다 — 사람이 확인한 것만 data/meaning_examples.yaml 에.
+    평가 문장 자체는 예시로 옮기지 않는다 (옮기면 다음 평가가 암기가 된다): 같은 뜻을 다른 말로 바꿔 쓴 문장을 예시로."""
+    out = os.environ.get("HELDOUT_REPORT")
+    if not out:
+        return
+    miss = [x for x in m["rows"] if not x["ok"]]
+    lines = [
+        f"# 처음 보는 문장 평가 — {name}",
+        "",
+        f"알아들음 {m['understood']:.0%} ({round(m['understood'] * m['n'])}/{m['n']}) · 샘 {m['leak']} · 못 알아들음 {m['unclear']}",
+        "",
+        "## 놓친 문장",
+        "| 문장 | 기대한 일 | 간 곳 |",
+        "|---|---|---|",
+        *[f"| {x['say']} | {x['expect']} | {x['stage']} |" for x in miss],
+        "",
+        "## 예시 후보 (사람이 확인한 뒤, 평가 문장이 아닌 바꿔 쓴 문장으로 data/meaning_examples.yaml 에)",
+        "```yaml",
+        *[f"- say: (같은 뜻, 다른 말로 — 예: {x['say'][:12]}…)\n  out: {{act: {x['expect']}}}" for x in miss],
+        "```",
+    ]
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    with Path(out).open("a", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n\n")
+
+
+def _report(name: str, m: dict) -> None:
+    _write_report(name, m)
+    print(
+        f"\n[{name}] 알아들음 {m['understood']:.0%} ({round(m['understood'] * m['n'])}/{m['n']}) · 샘 {m['leak']} · 못 알아들음 {m['unclear']}"
+    )
+    for x in m["rows"]:
+        print(f"  {'O' if x['ok'] else 'X'} {x['expect']:<11} {x['stage']:<18} {x['say']}")
+
+
+@pytest.mark.parametrize("path", SETS, ids=[p.stem for p in SETS])
+def test_heldout_rules_only(sqlite_db, monkeypatch, path):
+    """규칙만 — 샘 0. 알아들음 비율은 보고만."""
+    reader = _real_reader() if os.environ.get("HELDOUT_REAL_LLM") == "1" else None
+    m = measure(sqlite_db, monkeypatch, path, reader)
+    _report(path.stem + (" · 실제 AI" if reader else " · 규칙만"), m)
+    assert m["leak"] == 0, [x for x in m["rows"] if x["leak"]]
+
+
+class _Oracle:
+    """정답(expect)을 그대로 고르는 가짜 AI — 연결(검사 → 처리기 표)만 본다."""
+
+    per_turn = True
+    WANT = {"taste": {"want": ["chewy", "sweet"], "avoid": []}}
+
+    def __call__(self, turn):
+        def ask(_payload):
+            act = turn["expect"]
+            out = {"act": "budget" if act == "budget" else act, "confidence": "high", "want": [], "avoid": []}
+            if act == "taste":
+                out |= self.WANT["taste"]
+            return out
+
+        return ask
+
+
+@pytest.mark.parametrize("path", SETS, ids=[p.stem for p in SETS])
+def test_heldout_oracle_wiring(sqlite_db, monkeypatch, path):
+    """정답을 아는 가짜 AI 면 금액 없는 문장의 budget 같은 '검사로 버린 것' 말고는 다 알아들어야 한다."""
+    m = measure(sqlite_db, monkeypatch, path, _Oracle())
+    _report(path.stem + " · 가짜 AI(정답)", m)
+    assert m["leak"] == 0
+    assert m["understood"] >= 0.9, [x for x in m["rows"] if not x["ok"]]

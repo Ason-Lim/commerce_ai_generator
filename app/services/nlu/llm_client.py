@@ -69,6 +69,8 @@ THINKING_BY_TASK: dict[str, bool] = {
     "kitchen_read": False, "kitchen_polish": False,
     # 2026-12-17 이어지는 말 분류 (chat/follow_ai.py) — 정해진 일 중 하나 고르기
     "follow_read": False, "trend_read": False, "guess_read": False,
+    # 2026-12-20 규칙이 못 읽은 말의 뜻 (chat/meaning.py) — 정해진 일 하나 고르기
+    "meaning_read": False,
 }
 
 
@@ -92,6 +94,8 @@ CUSTOMER_FAST_TASKS = frozenset({
     "follow_read", "trend_read",
     # 2026-12-17 맞히기 놀이에서 규칙이 모르는 말 — 손님 문장과 방금 추측한 음식 이름만
     "guess_read",
+    # 2026-12-20 규칙이 못 읽은 말의 뜻 — 손님 문장과 지금 조건 이름만 (상품명·가격은 보내지 않음)
+    "meaning_read",
 })
 CUSTOMER_WRITE_TASKS = frozenset({"food_knowledge", "recipe_consult", "menu_plan", "ai_recipe", "ai_recipe_check"})
 CUSTOMER_TASKS = CUSTOMER_FAST_TASKS | CUSTOMER_WRITE_TASKS

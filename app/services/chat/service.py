@@ -291,7 +291,8 @@ class ChatService:
                  food_review: Callable | None = None,
                  trend_report: Callable | None = None, trend_posts: Callable | None = None,
                  answer_feedback=None, kimchi_reader: Callable | None = None,
-                 recipe_research: Callable | None = None, product_research: Callable | None = None):
+                 recipe_research: Callable | None = None, product_research: Callable | None = None,
+                 meaning_reader: Callable | None = None):
         self.db = db
         # 2026-12-08 사용자 결정: 전통음식 레시피 조사 — (dish, region_text, amount) -> recipe_research.research 결과.
         #   블로그·유튜브 후보가 먼저, 공공데이터 레시피는 AI 검토를 통과한 참고만. 없으면 조사 없이 예전 답
@@ -316,6 +317,7 @@ class ChatService:
         self.follow_reader = follow_reader
         self.guess_reader = guess_reader      # 맞히기 놀이에서 규칙이 모르는 말 (chat/guess_talk.py, 2026-12-17)
         self.trend_reader = trend_reader      # 유행을 묻는 말인지 나누기 (chat/trend_read.py, 2026-12-17)
+        self.meaning_reader = meaning_reader  # 2026-12-20 규칙이 못 읽은 말의 뜻 (chat/meaning.py — 트렌드 간식 흐름부터)
         # 2026-11-11: 교차 확인 — (context, lines) → [{"ok","note"}] | None (Claude). 없으면 검토 없이 저장
         self.food_review = food_review
         self.shopping = shopping or default_shopping
@@ -546,6 +548,10 @@ class ChatService:
             #   최근 4차례 안에 트렌드 간식을 보였고 그 뒤 새 상품 목록이 없으면 이어서 받는다 (_ts_live)
             if state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) and (tsf := _ts.follow(text)):
                 return self._trend_snack_turn(sid, text, tsf, state, revision, persist)
+            # 2026-12-20 사용자 결정 1번: 규칙이 못 읽은 말은 AI 가 정해진 일 하나를 고르고 규칙이 문장과 대조한다 (meaning.py)
+            if state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) \
+                    and (res := self._meaning_turn(sid, text, state, revision, persist)) is not None:
+                return res
             from app.services.chat import price_talk as _pt
 
             # 2026-12-18 시험 PDF '미확인 후보를 빼면 비교할 게 하나뿐이야?': 할인·가격 질문을 검색어로 보내지 않고 구매 판단으로 잇는다
@@ -980,16 +986,12 @@ class ChatService:
         #   '첫 번째 상품 이력번호')은 새로 검색하지 않고 상품명 표기로만 답한다 — 표기가 없으면 모른다고 (shown_ask)
         # 2026-12-19 시험 PDF '매운 정도는 단위가 있어': '형부 떡볶이는 매워?'·'맵기 단위가 있어? 그것보다 매워?' —
         #   보여 준 상품 이름 + 맛·식감 질문, 일반 지식 질문은 검색하지 않고 상품명 표기와 일반 설명으로 답한다 (attr_ask)
+        #   2026-12-20: 두 길을 차례 처리기 표로 (turn_router.TALK_ROUTES — 순서·조건 그대로, 어느 길로 갔는지 기록)
         if text and not answers:
-            from app.services.chat import attr_ask
+            from app.services.chat import turn_router
 
-            if (aa_got := attr_ask.detect(text, state)) is not None:
-                return self._attr_ask_turn(sid, text, aa_got, state, revision, persist)
-        if text and not answers:
-            from app.services.chat import shown_ask
-
-            if (sa_got := shown_ask.detect(text, state)) is not None:
-                return self._shown_ask_turn(sid, text, sa_got, state, revision, persist)
+            if (res := turn_router.run(self, turn_router.TALK_ROUTES, sid, text, state, revision, persist)) is not None:
+                return res
         # 2026-12-10 사용자: 고객이 축산물 이력번호를 넣고 물으면 이력 기록으로 답한다 (번호 없이 물으면 번호를 묻고,
         #   이어지는 '등급은?'은 앞 턴 기록으로) — 조회가 안 되면 그렇다고 말하고 축산물이력제 누리집 안내
         if text and not answers:
@@ -3552,6 +3554,31 @@ class ChatService:
         state = _log_turn(state, text, stage)
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, stage, blocks)
+
+    def _meaning_turn(self, sid, text, state, revision, persist):
+        """트렌드 간식 흐름에서 규칙이 못 읽은 말 — AI 해석(meaning) → 검사 → 처리기 표(turn_router.TS_ACTS). 못 하면 None."""
+        from app.services.chat import meaning, ref_intent, search_gate, small_talk, turn_router
+        from app.services.chat import followup as fu
+        from app.services.chat import trend_snack as ts_mod
+
+        if self.meaning_reader is None or not meaning.enabled():
+            return None
+        # 다른 규칙이 받는 말은 AI 에게 묻지 않는다 (카드 질문·목록 다루기·가벼운 말·식품 이름을 대며 찾기)
+        if ref_intent.card_question(text) or fu.parse(text) or small_talk.detect(text, state) \
+                or (search_gate._FIND_SAY.search(text) and not search_gate.before(text)):
+            return None
+        conds = ((state.get("tsnack") or {}).get("conds")) or {}
+        got, how = meaning.read(self.meaning_reader, text, ts_mod.cond_line(conds))
+        turn_metrics.note("meaning", how)
+        if got is None:
+            return None
+        way = turn_router.TS_ACTS.get(got["act"])
+        turn_metrics.note("route", f"meaning_{got['act']}")
+        if way == "ts":
+            return self._trend_snack_turn(sid, text, meaning.to_follow(got), state, revision, persist)
+        if isinstance(way, tuple) and way[0] == "card" and (ask := ref_intent.card_question(way[1])) is not None:
+            return self._card_question_turn(sid, text, ask, state, revision, persist)
+        return None
 
     def _trend_snack_other_turn(self, sid, text, ts, conds, state, revision, persist):
         """'다른 느낌으로도 보여줘' — 조건은 그대로, 지금 본 것과 다른 종류를 근거 있는 이름으로 (검색은 손님이 고를 때)."""
