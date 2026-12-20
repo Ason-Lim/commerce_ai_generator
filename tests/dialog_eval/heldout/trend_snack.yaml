@@ -1,0 +1,46 @@
+# 처음 보는 문장 묶음 — 트렌드 간식 흐름 (2026-12-20, claude/dialog_level_assessment_2026-12-20.md 2번)
+# 규칙을 만들 때 쓴 문장과 섞지 않는다. 규칙을 고칠 때 이 파일의 문장을 보고 규칙에 넣지 않는다 (넣으면 평가가 아니라 암기).
+# 새 문장은 사람이나 다른 AI 가 바꿔 써서 더한다. expect = 이 말이 뜻하는 일 (meaning.ACTS 이름).
+# 지표: 알아들음(기대한 일의 처리기로 감) · 샘(식품 아닌 말로 검색) · 못 알아들음(follow_unclear) — scripts/dialog_heldout.py
+start: 요즘 뜨는 간식 뭐 있어?
+turns:
+  - say: "남들이 많이 사는 거 말고 내 입에 맞는 걸로 보고 싶어"
+    expect: taste_first
+  - say: "유행 따라가기보다는 내 스타일대로 고를래"
+    expect: taste_first
+  - say: "말랑하고 달콤한 계열이 끌려"
+    expect: taste
+  - say: "꾸덕하고 진한 단맛이 좋은데 기름진 건 별로야"
+    expect: taste
+  - say: "씹는 맛 있는 거. 버터 냄새 나는 건 질색이야"
+    expect: taste
+  - say: "짭조름하면서 바삭한 쪽으로"
+    expect: taste
+  - say: "고소한 게 당기네"
+    expect: taste
+  - say: "단 건 이제 물렸어"
+    expect: taste
+  - say: "택배비 포함해서 만오천 원 넘으면 안 돼"
+    expect: budget
+  - say: "다 합쳐서 2만원 아래로 맞춰줘"
+    expect: budget
+  - say: "한 7천 원 선에서 끝내고 싶어"
+    expect: budget
+  - say: "딱 맞는 거 없으면 그냥 없다고 솔직하게 말해줘"
+    expect: strict
+  - say: "비슷한 걸로 대충 채우지는 마"
+    expect: strict
+  - say: "이건 무슨 기준으로 뽑은 거야?"
+    expect: why
+  - say: "이 목록 왜 이렇게 나온 거야?"
+    expect: why
+  - say: "완전 다른 스타일도 구경하고 싶어"
+    expect: other
+  - say: "이런 거 말고 분위기 확 바꿔서"
+    expect: other
+  - say: "이 중에 딱 하나만 찍어줘"
+    expect: pick_one
+  - say: "그래서 결론적으로 뭐 사면 돼?"
+    expect: pick_one
+  - say: "굽거나 데우는 거 없이 바로 까먹을 수 있는 거"
+    expect: ready

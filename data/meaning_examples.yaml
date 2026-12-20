@@ -1,0 +1,52 @@
+# 말뜻 해석(meaning.py) 예시 — AI 에게 '비슷한 예시'로 함께 보낸다 (2026-12-20, Grok 동적 예시 방법을 우리 식으로).
+# 규칙
+# - 사람이 확인한 예시만 넣는다. 틀린 예시는 넣지 않는다 (예시 품질이 해석 품질이다).
+# - tests/dialog_eval/heldout/ 의 평가 문장은 넣지 않는다 (넣으면 평가가 아니라 암기) — 시험이 겹침을 막는다.
+# - 고객 대화 기록에서 문장을 옮겨 오지 않는다. AI 시험 결과에서 사람이 고른 것, 사람이 쓴 것만.
+# out 은 meaning.ACTS 의 일과 taste_pref 의 키만 쓴다.
+- say: 인기 순위 말고 내 입맛 기준으로 다시 봐줘
+  out: {act: taste_first}
+- say: 남들 사는 거 따라 사긴 싫어, 취향대로 볼래
+  out: {act: taste_first}
+- say: 쫄깃하고 달달한 게 좋아
+  out: {act: taste, want: [chewy, sweet]}
+- say: 기름진 건 부담돼서 빼고 싶어
+  out: {act: taste, avoid: [greasy]}
+- say: 크림 들어간 건 좀 질려서 싫어
+  out: {act: taste, avoid: [greasy]}
+- say: 바삭바삭한 식감이면 좋겠어
+  out: {act: taste, want: [crispy]}
+- say: 견과류처럼 고소한 쪽으로
+  out: {act: taste, want: [savory]}
+- say: 너무 달면 못 먹어
+  out: {act: taste, avoid: [too_sweet]}
+- say: 매운 건 하나도 못 먹어
+  out: {act: taste, avoid: [spicy]}
+- say: 칼칼하게 매운 걸로
+  out: {act: taste, want: [spicy]}
+- say: 배송비 합쳐서 만 이천 원까지
+  out: {act: budget}
+- say: 총 3만원 안쪽으로 맞춰 줘
+  out: {act: budget}
+- say: 없으면 없다고 해도 괜찮아
+  out: {act: strict}
+- say: 조건 안 맞는 걸 끼워 넣지는 마
+  out: {act: strict}
+- say: 이거 추천한 이유가 뭐야?
+  out: {act: why}
+- say: 어떤 근거로 고른 거야?
+  out: {act: why}
+- say: 전혀 다른 종류로도 보고 싶어
+  out: {act: other}
+- say: 비슷비슷하니까 방향을 바꿔 봐
+  out: {act: other}
+- say: 그중에 하나만 정해 줘
+  out: {act: pick_one}
+- say: 딱 하나 사라면 뭐 살래?
+  out: {act: pick_one}
+- say: 전자레인지 없이 바로 먹을 수 있는 거
+  out: {act: ready}
+- say: 고마워 잘 알려줘서
+  out: {act: smalltalk}
+- say: 김밥 추천해줘
+  out: {act: new_search}
