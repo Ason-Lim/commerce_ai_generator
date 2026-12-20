@@ -10,6 +10,9 @@
   before: [말, ...]   시작 말 뒤, 이 문장 전에 할 말 (연속 대화 장면)
   keep: [want, avoid, cap, taste_first, strict]   이 문장 뒤에도 트렌드 간식 조건에 남아 있어야 하는 것 (상태 층)
   no_search: true     상품을 찾지 않아야 한다 (실행 층)
+  must_search: true   상품을 찾아야 한다 (실행 층) · cap: 10000   저장된 총예산이 정확히 이것 (상태 층)
+  must_not_say: [낱말, ...]   답에 있으면 안 되는 낱말 (답변 층)
+  start 가 없는 파일은 새 대화 첫 문장부터 시작한다.
   must_say: [낱말, ...]   답에 있어야 하는 낱말 — 뜻이 전달됐는지 (답변 층)
   want: [키, ...] / avoid: [키, ...]   이 문장 뒤 저장된 맛 취향이 정확히 이것인지 (취향 층 — 키는 taste_pref.ATTRS·AVOIDS)
 층마다 따로 센다: 의미(expect) · 상태(keep) · 실행(no_search) · 답변(must_say). 모두 맞아야 '전체 통과'.
@@ -52,6 +55,8 @@ STAGE = {
     "summary": ("trend_snack_summary",),
     "diff": ("trend_snack_diff",),
     "unsure": ("trend_snack_unsure",),
+    "open": ("trend_snack_open",),  # 새 대화에서 맛으로 찾기 시작 — 조건을 되말하고 하나만 묻는다 (snack_find)
+    "find": ("trend_snack",),  # 그 조건으로 상품을 찾음
 }
 MARK = {"taste": "쪽으로 봤어요", "budget": "넘는 상품은 뺐고", "ready": "조리"}
 
@@ -108,14 +113,19 @@ def measure(sqlite_db, monkeypatch, path: Path, reader=None) -> dict:
         w = World(sqlite_db)
         w.s.trend_snack_foods = lambda: FOODS
         w.s.meaning_reader = reader(t) if callable(reader) and getattr(reader, "per_turn", False) else reader
-        w.ask(data["start"])
+        if data.get("start"):  # 없으면 새 대화 첫 문장부터 (2026-12-20 사용자 시험 1-1)
+            w.ask(data["start"])
         for b in t.get("before") or []:
             w.ask(b)
         r = w.ask(t["say"])
         conds = ((w.s._load(w.sid)[0].get("tsnack") or {}).get("conds")) or {}
         state_ok = all(conds.get(k) for k in t.get("keep") or [])
-        act_ok = not (t.get("no_search") and r["queries"])
-        say_ok = all(x in r["text"] for x in t.get("must_say") or [])
+        act_ok = not (t.get("no_search") and r["queries"]) and not (t.get("must_search") and not r["queries"])
+        say_ok = all(x in r["text"] for x in t.get("must_say") or []) and not any(
+            x in r["text"] for x in t.get("must_not_say") or []
+        )
+        if "cap" in t:
+            state_ok = state_ok and conds.get("cap") == t["cap"]
         # 취향 층 (2026-12-20 Grok 'gold_preferences'를 우리 식으로 — 속성·좋음/피함만, 강도는 저장하지 않으므로 보지 않음)
         taste_ok = all(set(conds.get(k) or []) == set(t[k]) for k in ("want", "avoid") if k in t)
         # 샘 = 식품 아닌 말로 찾은 결과를 손님에게 보였다 (관문이 멈추고 되물은 차례는 샘이 아니다)
