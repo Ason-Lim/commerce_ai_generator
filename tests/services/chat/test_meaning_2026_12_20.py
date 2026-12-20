@@ -122,3 +122,10 @@ def test_payload_carries_examples_but_no_products():
 
     p = json.loads(seen["p"])
     assert p["비슷한 예시"] and "상품" not in json.dumps(p, ensure_ascii=False).replace("상품명", "")
+
+
+@pytest.mark.parametrize("text", ["이제 물렸어", "단 거 질렸어", "버터는 지겨워", "느끼한 건 안 땡겨"])
+def test_negative_past_forms(text):
+    """2026-12-20 실제 AI 평가: 지난 꼴(물렸·질렸)도 피하는 말이다."""
+    got, _ = _v({"act": "taste", "want": [], "avoid": ["too_sweet"]}, text)
+    assert got and got["avoid"] == ["too_sweet"]

@@ -1,0 +1,66 @@
+# 처음 보는 문장 — Gemini 작성 (2026-12-20, 사용자가 전달). 개발에 쓰지 않는다: 규칙·예시를 이 문장에 맞춰 고치지 않는다.
+start: 요즘 뜨는 간식 뭐 있어?
+turns:
+  # taste_first: 인기·유행보다 내 입맛대로 골라 달라
+  - say: "유행 타는 거 말고 걍 내 취향대로 뽑아줘"
+    expect: taste_first
+  - say: "남들 다 먹는 거 말구 제 스타일에 맞는 걸로 추천 부탁드려요"
+    expect: taste_first
+  - say: "인기 많은 건 필요읍고 내 입에 딱 맞는 거로 봐주이소"
+    expect: taste_first
+
+  # taste: 좋아하거나 싫은 맛·식감
+  - say: "기름지고 느끼한 건 질색이고 바삭하면서 고소한 쪽이 조아"
+    expect: taste
+  - say: "넘 달달한 건 물려서 싫구요, 쫀득쫀득한 식감이었으면 좋겠어요"
+    expect: taste
+  - say: "맵찔이라 매운 건 절대 안 대고 은은하게 달콤한 걸로"
+    expect: taste
+
+  # budget: 금액 상한
+  - say: "택배비까지 다 합쳐서 만오천 원 안쪽으루"
+    expect: budget
+  - say: "총액 12,000원 넘기면 안 돼요 배송비 포함해서요"
+    expect: budget
+  - say: "배달비 빼고 걍 팔천원 이하로 끊어줘"
+    expect: budget
+
+  # strict: 맞는 게 없으면 억지로 고르지 말고 없다고 해 달라
+  - say: "조건에 딱 맞는 거 업으면 걍 패스하고 없다고 말해줘"
+    expect: strict
+  - say: "비슷한 걸로 억지로 끼워 맞추지 마시구 없으면 없다고 솔직히 알려주세요"
+    expect: strict
+  - say: "괜히 딴 거 추천하지 말고 해당되는 게 없으면 빈손으로 넘어가자"
+    expect: strict
+
+  # why: 왜 이걸 골랐는지
+  - say: "근데 이거 어떤 기준으로 뽑은 거야?"
+    expect: why
+  - say: "다른 후보들 놔두고 굳이 얘네를 고르신 이유가 뭔가요?"
+    expect: why
+  - say: "뭐땜에 이걸로 골랐는지 근거 좀 보여도"
+    expect: why
+
+  # other: 전혀 다른 종류·느낌으로 보고 싶다
+  - say: "방금 본 거랑은 완전 딴판인 분위기로 바꿔줘"
+    expect: other
+  - say: "이런 계열 말고 아예 결이 다른 스타일로 구경하고 싶어요"
+    expect: other
+  - say: "비슷한 거 말구 확 색다른 느낌으로 새로 띄워바"
+    expect: other
+
+  # pick_one: 하나만 골라 달라
+  - say: "고민되는데 걍 니가 베스트 딱 하나만 찍어줘"
+    expect: pick_one
+  - say: "여러 개 보니까 헷갈리네요, 제일 나은 걸로 단 하나만 골라주시겠어요?"
+    expect: pick_one
+  - say: "이 중에서 원픽 하나만 딱 정해줘바"
+    expect: pick_one
+
+  # ready: 조리 없이 바로 먹을 수 있는 것
+  - say: "에프 돌리거나 굽는 거 귀찮으니까 봉지 뜯자마자 먹는 걸로"
+    expect: ready
+  - say: "따로 데우거나 손질할 필요 없이 바로 입에 넣을 수 있는 완제품 원해요"
+    expect: ready
+  - say: "불 쓰는 거 딱 질색임 걍 뜯어서 바로 묵는 거로 줘"
+    expect: ready

@@ -110,8 +110,16 @@ def ready_food(name: str) -> bool:
 _BULK = re.compile(r"대용량|업소용|벌크|\d+\s*(?:kg|KG|킬로)")
 
 
-def ready_title(title: str) -> bool:
-    return not COOK.search(title or "")
+# 2026-12-20 시험 PDF 'A 기본 연속 대화': '누피 피스타치오 스프레드 300g 두쫀쿠 두바이쫀득쿠키'를 쫀득쿠키 후보로 보였다 —
+#   인기 이름을 붙인 재료·바르는 것은 그 식품 자체가 그런 것(예: 트렌드 식품이 '피스타치오스프레드')일 때만 남긴다
+FORM = re.compile(r"스프레드|홈베이킹|베이킹용|제과용|제빵용|토핑용?|시럽|분말|소스|원재료")
+
+
+def ready_title(title: str, food: str = "") -> bool:
+    t = title or ""
+    if COOK.search(t):
+        return False
+    return not (FORM.search(t) and not FORM.search(food or ""))
 
 
 def trial_title(title: str) -> bool:
@@ -200,8 +208,10 @@ def gather(today: dt.date | None = None, days: int = 7, rank_dir=None) -> dict:
     return {"foods": out, "until": today.isoformat()}
 
 
-def eligible(foods: list[dict], conds: dict) -> tuple[list[dict], list[str]]:
-    """음식 이름 단계에서 고객 조건으로 거른다 → (남은 식품, 뺀 이유 문장들)."""
+def eligible(foods: list[dict], conds: dict, seen: set | None = None) -> tuple[list[dict], list[str]]:
+    """음식 이름 단계에서 고객 조건으로 거른다 → (남은 식품, 뺀 이유 문장들).
+
+    seen 을 주면 '뺀 것'은 손님이 이미 본 식품만 말한다 (2026-12-20 시험: 보여 준 적 없는 형부떡볶이를 뺐다고 했다)."""
     keep, dropped_warm, dropped_salty = [], [], []
     for f in foods:
         if conds.get("ready") and not ready_food(f["name"]):
@@ -213,6 +223,9 @@ def eligible(foods: list[dict], conds: dict) -> tuple[list[dict], list[str]]:
         keep.append(f)
     if conds.get("trial"):
         keep.sort(key=lambda f: bool(_SET.search(f["name"])))  # 맛보기면 세트·선물 이름은 뒤로
+    if seen is not None:
+        dropped_warm = [n for n in dropped_warm if n in seen]
+        dropped_salty = [n for n in dropped_salty if n in seen]
     notes = []
     if dropped_warm:
         notes.append(f"데워 먹는 {', '.join(dropped_warm)}")
@@ -335,3 +348,137 @@ def pick_one(shown: list[dict], conds: dict) -> tuple[dict | None, list[str]]:
                 + f"라 {cap_label(cap)}을 넘어요"
             )
     return None, why
+
+
+# ── 2026-12-20 시험 PDF 'A 기본 연속 대화' A6·A9·A10: 조건 정리 · 아까와 비교 · 확인 안 된 부분 ──
+# 화면의 트렌드 간식 조건(tsnack.conds)과 보인 목록(tsnack.shown — 화면 번호 순서)을 한 곳에서 읽는다.
+_DIFF = re.compile(
+    r"(?:아까|전|이전|처음|방금|앞)\S{0,3}\s*(?:추천|거|것|목록|후보|상품)?\S{0,3}\s*(?:이랑|하고|과|와|랑|보다)?\s*"
+    r"(?:(?:지금|이번|새)\s*(?:거|것|목록|후보|추천)?\S{0,2}\s*)?(?:뭐|무엇|뭔|어떻게|어디)\S{0,2}\s*(?:가\s*)?(?:달라|다르|바뀌|변했)"
+    r"|(?:아까|전|이전|처음)\S{0,4}\s*.{0,10}차이"
+)
+_UNSURE = re.compile(
+    r"(?:확인\s*(?:이\s*)?(?:안|못)\s*(?:된|한|되는|하는)|모르는|미확인|불확실한)\s*(?:부분|것|거|점|조건|항목|게)"
+)
+
+
+def talk(text: str) -> str | None:
+    """트렌드 간식 목록 뒤의 메타 질문 — 'summary'(조건 정리) · 'diff'(아까와 비교) · 'unsure'(확인 안 된 부분)."""
+    from app.services.chat import cond_say
+
+    t = " ".join((text or "").split())
+    if not t or len(t) > 60:
+        return None
+    if _UNSURE.search(t):
+        return "unsure"
+    if _DIFF.search(t):
+        return "diff"
+    if (c := cond_say.read(t)) and c["kind"] == "one_line":
+        return "summary"
+    return None
+
+
+_ADJ = {"sweet": "달콤", "chewy": "쫀득", "crispy": "바삭", "savory": "고소", "spicy": "매콤"}
+_AVOID_SAY = {"greasy": "너무 느끼한 것", "too_sweet": "너무 단 것", "spicy": "매운 것"}
+
+
+def summary_md(conds: dict) -> str:
+    """'달콤하고 쫀득한 간식을 찾고 계세요. 너무 느끼한 것은 피하고, 배송비까지 1만 원 이하예요. 인기는 참고만 하고 입맛을 우선할게요.'"""
+    want = [_ADJ[k] for k in conds.get("want") or [] if k in _ADJ]
+    if conds.get("sweet") and "달콤" not in want and "too_sweet" not in (conds.get("avoid") or []):
+        want.insert(0, "달콤")
+    what = ("하고 ".join(want) + "한 간식" if want else "간식")
+    if conds.get("ready"):
+        what = "조리 없이 바로 먹는 " + what
+    head = "" if conds.get("taste_first") else "요즘 검색 관심이 높거나 늘어난 간식 중에서 "
+    out = [f"{head}**{what}**을 찾고 계세요."]
+    avoid = [_AVOID_SAY[k] for k in conds.get("avoid") or [] if k in _AVOID_SAY]
+    cap = f"배송비까지 **{cap_label(conds['cap'])} 이하**" if conds.get("cap") else ""
+    if avoid and cap:
+        out.append(f"{'·'.join(avoid)}은 피하고, {cap}예요.")
+    elif avoid:
+        out.append(f"{'·'.join(avoid)}은 피해요.")
+    elif cap:
+        out.append(f"{cap}예요.")
+    if conds.get("trial"):
+        out.append("처음 맛보실 거라 작은 구성을 먼저 봐요.")
+    if conds.get("taste_first"):
+        out.append("인기는 참고만 하고 입맛을 우선할게요.")
+    if conds.get("strict"):
+        out.append("조건이 다 확인되지 않은 후보는 맞는 것처럼 고르지 않을게요.")
+    return " ".join(out)
+
+
+def _short(title: str, n: int = 22) -> str:
+    t = re.sub(r"\[[^\]]*\]\s*", "", title or "").strip()
+    return t if len(t) <= n else t[:n].rstrip() + "…"
+
+
+def _foods(cards: list[dict]) -> str:
+    return "·".join(dict.fromkeys(c.get("food") or _short(c.get("title") or "", 8) for c in cards))
+
+
+def diff_md(ts: dict) -> str:
+    """'아까 추천과 뭐가 달라?' — 바로 앞 목록과 그 전 목록(또는 방금 보인 종류 이름)을 나눠 말한다."""
+    cur = ts.get("shown") or []
+    keep = cond_line(ts.get("conds") or {})
+    if ts.get("last") == "other" and ts.get("other_names"):
+        return (
+            f"방금 보여 드린 건 **상품이 아니라 다른 종류의 이름**이에요 ({' · '.join(ts['other_names'])}) — 가격·구성은 아직 확인하지 않았어요. "
+            f"그 전 추천은 **상품 {len(cur)}개**({_foods(cur)})였어요. 조건({keep})은 둘 다 같아요. "
+            "이름 중 하나를 고르시면 그 조건으로 상품을 찾을게요."
+        )
+    prev = ts.get("prev") or {}
+    old = prev.get("shown") or []
+    if not old:
+        return "지금 후보가 이번 대화에서 처음 보여 드린 목록이라 비교할 이전 추천이 없어요."
+    new_t = {c.get("title") for c in cur}
+    old_t = {c.get("title") for c in old}
+    added = [c for c in cur if c.get("title") not in old_t]
+    gone = [c for c in old if c.get("title") not in new_t]
+    lines = [
+        f"- **아까**: 상품 {len(old)}개 ({_foods(old)}) — 조건: {cond_line(prev.get('conds') or {})}",
+        f"- **지금**: 상품 {len(cur)}개 ({_foods(cur)}) — 조건: {keep}",
+    ]
+    if added:
+        lines.append("- 새로 들어온 것: " + " · ".join(_short(c["title"]) for c in added))
+    if gone:
+        lines.append("- 빠진 것: " + " · ".join(_short(c["title"]) for c in gone))
+    if not added and not gone:
+        lines.append("- 상품은 같고 조건 판정만 달라졌어요.")
+    return "아까 목록과 지금 목록을 나란히 보면 이래요.\n" + "\n".join(lines)
+
+
+def unsure_md(ts: dict) -> str:
+    """'지금 후보 중 내 조건이 확인 안 된 부분' — 화면 번호 순서대로 후보마다 모르는 것만. 맛을 짐작하지 않는다."""
+    from app.services.chat import ref_intent, taste_pref
+
+    conds = ts.get("conds") or {}
+    cur = ts.get("shown") or []
+    if not cur:
+        return "지금 보고 계신 트렌드 간식 후보가 없어요."
+    rows = []
+    for i, c in enumerate(cur, 1):
+        bits = []
+        if conds.get("want"):
+            _v, hits, _b = taste_pref.verdict(c.get("title") or "", conds)
+            miss = [taste_pref.ATTRS[k]["label"] for k in conds["want"] if taste_pref.ATTRS[k]["label"] not in hits]
+            if miss:
+                bits.append(f"{'·'.join(miss)} 표기 없음")
+        if conds.get("cap"):
+            j = judge(c, conds["cap"])
+            bits.append(
+                {
+                    "ship": "배송비 미확인이라 총액 모름",
+                    "label": "총액은 판매처 배송비 표시 기준 (결제 화면에서 최종 확인)",
+                    "over": "총액 조건을 넘음",
+                }.get(j, "")
+            )
+        bits = [b for b in bits if b]
+        rows.append(f"- {ref_intent.circled(i)} {_short(c.get('title') or '')} — " + (" · ".join(bits) if bits else "원하신 조건이 상품명·표시로 확인됨"))
+    tail = []
+    if conds.get("avoid"):
+        av = " · ".join(_AVOID_SAY.get(k, k) for k in conds["avoid"])
+        tail.append(f"{av}: 피하고 싶다고 하신 표기(버터·크림 등)가 있는 상품은 뺐지만, 실제로 어느 정도인지는 상품명으로 알 수 없어요")
+    tail.append("실제 맛·식감과 용량은 판매처의 원재료·상세 설명에서 확인해 주세요")
+    return "지금 후보에서 **상품명·판매처 표시로 확인되지 않은 부분**이에요.\n" + "\n".join(rows) + "\n\n" + "\n".join(f"- {x}" for x in tail) + "."

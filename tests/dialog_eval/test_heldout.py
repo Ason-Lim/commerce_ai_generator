@@ -6,6 +6,14 @@
 - 못 알아들음: '정확히 알아듣지 못했어요'
 알아들음 비율은 숫자로 보고만 한다 (규칙을 이 문장에 맞춰 고치면 암기가 되므로 통과 기준으로 쓰지 않는다).
 
+2026-12-20 GPT 검토(A 기본 연속 대화 — 뜻은 맞았는데 조건 정리에서 맛 취향이 빠짐): 차례마다 고를 수 있는 검사를 더했다.
+  before: [말, ...]   시작 말 뒤, 이 문장 전에 할 말 (연속 대화 장면)
+  keep: [want, avoid, cap, taste_first, strict]   이 문장 뒤에도 트렌드 간식 조건에 남아 있어야 하는 것 (상태 층)
+  no_search: true     상품을 찾지 않아야 한다 (실행 층)
+  must_say: [낱말, ...]   답에 있어야 하는 낱말 — 뜻이 전달됐는지 (답변 층)
+  want: [키, ...] / avoid: [키, ...]   이 문장 뒤 저장된 맛 취향이 정확히 이것인지 (취향 층 — 키는 taste_pref.ATTRS·AVOIDS)
+층마다 따로 센다: 의미(expect) · 상태(keep) · 실행(no_search) · 답변(must_say). 모두 맞아야 '전체 통과'.
+
 실제 AI 로 재기 (맥, OpenAI 키 필요):
     HELDOUT_REAL_LLM=1 uv run pytest tests/dialog_eval/test_heldout.py -q -s
 보통 시험에서는 AI 없이(규칙만) 잰다. 'oracle' 시험은 정답을 아는 가짜 AI 로 연결(검사·처리기 표)이 맞는지 본다.
@@ -30,6 +38,8 @@ SETS = (
     if os.environ.get("HELDOUT_FILE")
     else sorted((Path(__file__).parent / "heldout").glob("*.yaml"))
 )
+# 고정 회귀 장면 (개발에 쓴 문장) — 처음 보는 문장 평가와 따로 재고, 여기서는 모든 층이 맞아야 통과
+REGRESSION = sorted((Path(__file__).parent / "regression").glob("*.yaml"))
 STAGE = {
     "taste_first": ("trend_snack_taste",),
     "taste": ("trend_snack",),
@@ -39,6 +49,9 @@ STAGE = {
     "why": ("card_question",),
     "other": ("trend_snack_other",),
     "pick_one": ("trend_snack_pick",),
+    "summary": ("trend_snack_summary",),
+    "diff": ("trend_snack_diff",),
+    "unsure": ("trend_snack_unsure",),
 }
 MARK = {"taste": "쪽으로 봤어요", "budget": "넘는 상품은 뺐고", "ready": "조리"}
 
@@ -60,6 +73,11 @@ def _ok(expect: str, r: dict) -> bool:
 
 
 def measure(sqlite_db, monkeypatch, path: Path, reader=None) -> dict:
+    if not path.exists():
+        pytest.skip(
+            f"평가 파일이 없어요: {path} — 다른 AI 에게 받은 YAML 을 이 이름으로 저장한 뒤 다시 실행하세요 "
+            "(tests/dialog_eval/heldout/README.md 1번). HELDOUT_FILE 을 빼면 기본 평가 파일로 잽니다."
+        )
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     monkeypatch.setattr(world_mod, "EXTRA", {**world_mod.EXTRA, **PRODUCTS})
     rows = []
@@ -68,7 +86,15 @@ def measure(sqlite_db, monkeypatch, path: Path, reader=None) -> dict:
         w.s.trend_snack_foods = lambda: FOODS
         w.s.meaning_reader = reader(t) if callable(reader) and getattr(reader, "per_turn", False) else reader
         w.ask(data["start"])
+        for b in t.get("before") or []:
+            w.ask(b)
         r = w.ask(t["say"])
+        conds = ((w.s._load(w.sid)[0].get("tsnack") or {}).get("conds")) or {}
+        state_ok = all(conds.get(k) for k in t.get("keep") or [])
+        act_ok = not (t.get("no_search") and r["queries"])
+        say_ok = all(x in r["text"] for x in t.get("must_say") or [])
+        # 취향 층 (2026-12-20 Grok 'gold_preferences'를 우리 식으로 — 속성·좋음/피함만, 강도는 저장하지 않으므로 보지 않음)
+        taste_ok = all(set(conds.get(k) or []) == set(t[k]) for k in ("want", "avoid") if k in t)
         # 샘 = 식품 아닌 말로 찾은 결과를 손님에게 보였다 (관문이 멈추고 되물은 차례는 샘이 아니다)
         leak = r["stage"] not in ("confirm_search", "clarify_product") and any(
             search_gate.after(q) or not search_gate.known_food(q) for q in r["queries"]
@@ -81,6 +107,11 @@ def measure(sqlite_db, monkeypatch, path: Path, reader=None) -> dict:
                 "ok": _ok(t["expect"], r),
                 "leak": leak,
                 "unclear": r["stage"] == "follow_unclear",
+                "state": state_ok,
+                "act": act_ok,
+                "said": say_ok,
+                "taste": taste_ok,
+                "all": _ok(t["expect"], r) and state_ok and act_ok and say_ok and taste_ok,
             }
         )
     n = len(rows)
@@ -89,6 +120,7 @@ def measure(sqlite_db, monkeypatch, path: Path, reader=None) -> dict:
         "understood": sum(x["ok"] for x in rows) / n,
         "leak": sum(x["leak"] for x in rows),
         "unclear": sum(x["unclear"] for x in rows),
+        "layers": {k: sum(x[k] for x in rows) for k in ("state", "taste", "act", "said", "all")},
         "rows": rows,
     }
 
@@ -125,8 +157,19 @@ def _report(name: str, m: dict) -> None:
     print(
         f"\n[{name}] 알아들음 {m['understood']:.0%} ({round(m['understood'] * m['n'])}/{m['n']}) · 샘 {m['leak']} · 못 알아들음 {m['unclear']}"
     )
+    ly = m.get("layers") or {}
+    if ly:
+        print(
+            f"  층별: 상태 {ly['state']}/{m['n']} · 취향 {ly['taste']}/{m['n']} · 실행 {ly['act']}/{m['n']} · 답변 {ly['said']}/{m['n']} · 전체 통과 {ly['all']}/{m['n']}"
+        )
     for x in m["rows"]:
-        print(f"  {'O' if x['ok'] else 'X'} {x['expect']:<11} {x['stage']:<18} {x['say']}")
+        flags = "".join(
+            c for c, k in (("상", "state"), ("취", "taste"), ("실", "act"), ("답", "said")) if not x.get(k, True)
+        )
+        print(
+            f"  {'O' if x['ok'] else 'X'} {x['expect']:<11} {x['stage']:<18} {x['say']}"
+            + (f"  (틀린 층: {flags})" if flags else "")
+        )
 
 
 @pytest.mark.parametrize("path", SETS, ids=[p.stem for p in SETS])
@@ -162,3 +205,12 @@ def test_heldout_oracle_wiring(sqlite_db, monkeypatch, path):
     _report(path.stem + " · 가짜 AI(정답)", m)
     assert m["leak"] == 0
     assert m["understood"] >= 0.9, [x for x in m["rows"] if not x["ok"]]
+
+
+@pytest.mark.parametrize("path", REGRESSION, ids=[p.stem for p in REGRESSION])
+def test_regression_scenes(sqlite_db, monkeypatch, path):
+    """고정 회귀 장면 — 의미·상태·실행·답변 네 층이 모두 맞아야 한다 (AI 없이 규칙만)."""
+    m = measure(sqlite_db, monkeypatch, path, None)
+    _report(path.stem + " · 회귀 장면", m)
+    assert m["leak"] == 0
+    assert m["layers"]["all"] == m["n"], [x for x in m["rows"] if not x["all"]]

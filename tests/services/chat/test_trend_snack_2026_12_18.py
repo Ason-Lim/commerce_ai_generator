@@ -107,7 +107,8 @@ def test_five_turns_stay_on_trend_foods(w):
     assert r["stage"] == "trend_snack"
     assert "형부떡볶이" not in " ".join(it["title"] for it in r["items"])
     assert "호빵" not in " ".join(it["title"] for it in r["items"])
-    assert "데워 먹는 형부떡볶이, 호빵" in r["text"]
+    # 2026-12-20 시험 PDF 'A': '뺀 것'은 손님이 본 식품만 말한다 (형부떡볶이는 밀키트뿐이라 처음 목록에 없었다)
+    assert "데워 먹는 호빵" in r["text"] and "형부떡볶이" not in r["text"]
 
     r = w.ask("배송비까지 만 원 넘기기는 싫어.")
     titles = " ".join(it["title"] for it in r["items"])

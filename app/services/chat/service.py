@@ -546,6 +546,10 @@ class ChatService:
                 return self._snack_open_turn(sid, text, sof, state, revision, persist)
             # 2026-12-20 시험 PDF '1번 새로운 발견': 한 번 못 알아들어도 흐름이 끊기지 않게 — 바로 앞 차례가 아니어도
             #   최근 4차례 안에 트렌드 간식을 보였고 그 뒤 새 상품 목록이 없으면 이어서 받는다 (_ts_live)
+            # 2026-12-20 시험 PDF 'A 기본 연속 대화': 조건 정리에서 맛 취향이 빠지고 '아까 추천과 뭐가 달라?'·'지금 후보 중 확인 안 된
+            #   부분'을 식품 이름으로 되물었다 — 트렌드 간식 조건·목록 한 곳(tsnack)에서 답한다 (trend_snack.talk)
+            if state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) and (tsk := _ts.talk(text)):
+                return self._trend_snack_talk_turn(sid, text, tsk, state, revision, persist)
             if state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) and (tsf := _ts.follow(text)):
                 return self._trend_snack_turn(sid, text, tsf, state, revision, persist)
             # 2026-12-20 사용자 결정 1번: 규칙이 못 읽은 말은 AI 가 정해진 일 하나를 고르고 규칙이 문장과 대조한다 (meaning.py)
@@ -3020,6 +3024,10 @@ class ChatService:
         cook = (state.get("cook_note") or {}).get("dish") or (state.get("cook_tip") or {}).get("dish")
         has_list = bool((fu.base_set(state) or {}).get("cards"))
         lines = cond_state.lines(state, with_food=False) if (state.get("buy_conds") or state.get("brief")) else []
+        if _ts_live(state):   # 2026-12-20 시험: 트렌드 간식 흐름에서 예산만 말하고 맛 취향을 빠뜨렸다
+            from app.services.chat import trend_snack as _tsc
+
+            lines = [_tsc.cond_line((state.get("tsnack") or {}).get("conds") or {})]
         q = (query or "").strip(" .")
         md = ((f"'{q}'만으로는 어떤 식품인지 알 수 없어 상품을 찾지 않았어요." if q
                else "말씀만으로는 찾을 식품을 알 수 없어서 상품을 찾지 않았어요.")
@@ -3421,7 +3429,8 @@ class ChatService:
             and not taste_changed and shown
         avoided: list[str] = []
         if not only_pick:
-            foods, notes = ts_mod.eligible(ts["foods"], conds)
+            seen_foods = set(ts.get("seen_foods") or [])
+            foods, notes = ts_mod.eligible(ts["foods"], conds, None if ask.get("new") else seen_foods)
             if conds.get("want") or conds.get("avoid"):     # 이름에 원하는 맛이 닿는 식품부터 (트렌드 순서는 그다음)
                 foods = sorted(foods, key=lambda f: not taste_pref.name_fits(f["name"], conds))
             shown, used = [], []
@@ -3431,7 +3440,7 @@ class ChatService:
                 cards = self._fetch(f["search"], sid, "ranking")
                 if not cards:
                     continue
-                cards = [c for c in cards if hot_mod.names_food(c["title"], f["search"]) and ts_mod.ready_title(c["title"])
+                cards = [c for c in cards if hot_mod.names_food(c["title"], f["search"]) and ts_mod.ready_title(c["title"], f["name"])
                          and (not conds.get("trial") or ts_mod.trial_title(c["title"]))]
                 if conds.get("cap"):
                     cards = [c for c in cards if ts_mod.judge(c, conds["cap"]) != "over"]
@@ -3453,6 +3462,12 @@ class ChatService:
                     c["rank"] = len(shown) + 1
                     shown.append(c)
                 used.append(f)
+            # 2026-12-20 시험: 아래 요약 번호·'왜 이걸 골랐어'가 화면과 달랐다 — 화면 순서(조건 맞음 → 배송비 확인 필요,
+            #   그 안에서 맛 확인된 것 먼저)로 한 번 정하고 그 번호를 모든 설명에 쓴다
+            shown.sort(key=lambda c: (ts_mod.judge(c, conds.get("cap")) == "ship",
+                                      (c.get("taste") or ("ok",))[0] != "ok"))
+            for i, c in enumerate(shown, 1):
+                c["rank"] = i
             if not used:
                 blocks.append(B.text(ts_mod.NONE_LEFT_MD + (f" (뺀 것: {' · '.join(notes)})" if notes else "")
                                      + (f" 피하고 싶다고 하신 표기가 있는 상품({len(avoided)}개)도 뺐어요." if avoided else "")))
@@ -3524,9 +3539,9 @@ class ChatService:
                 if ask.get("none_ok") and not ask.get("one"):
                     blocks.append(B.text(
                         f"총액이 확인된 후보가 있어서 그대로 둘게요: **{best['title']}** ({money})." if sure else
-                        f"결제 화면에서 총액까지 확인된 후보는 없어요. **{best['title']}**{ts_mod.iga(best['title'])} "
-                        f"판매처 배송비 표시 기준으로만 조건에 맞아요 ({money}). 표시를 확인으로 보지 않으시면 고르지 않은 걸로 둘게요 — "
-                        "다른 일반 간식으로 대신 고르지 않았어요."))
+                        # 2026-12-20 GPT 검토: '없으면 없다고'를 결제 화면 확인 요구로 키우지 않는다 — 판매처 표시 기준으로 맞으면 맞다고 말한다
+                        f"조건에 맞는 후보가 있어요: **{best['title']}** ({money}). 총액은 판매처 배송비 표시 기준이라 "
+                        "결제 화면에서 최종 금액만 확인해 주세요. 다른 일반 간식으로 대신 채우지 않았어요."))
                 else:
                     blocks.append(B.text(
                         f"하나만 고르면 이거예요: **{best['title']}**. 트렌드 근거: {best['reason']} — 식품에 대한 검색 관심이고, "
@@ -3545,6 +3560,15 @@ class ChatService:
                 if taste_why:
                     blocks.append(B.chips(["다른 느낌으로도 보여줘"]))
         ts["seen_n"] = _shown_groups(state)
+        old_shown = list((state.get("tsnack") or {}).get("shown") or []) if not ask.get("new") else []
+        old_titles = [c.get("title") for c in old_shown]
+        if old_shown and old_titles != [c.get("title") for c in shown]:
+            ts["prev"] = {"shown": old_shown, "conds": (state.get("tsnack") or {}).get("conds") or {}}
+        elif ask.get("new"):
+            ts.pop("prev", None)
+        ts["seen_foods"] = list(dict.fromkeys([*([] if ask.get("new") else ts.get("seen_foods") or []),
+                                               *[c.get("food") for c in shown if c.get("food")]]))
+        ts["last"] = "cards"
         ts.update(conds=conds, shown=[{k: c.get(k) for k in ("title", "price", "shipping_fee", "shipping_status", "free_shipping", "total", "key", "taste",
                                                               "url", "mall", "food", "reason")} for c in shown])
         items = [{"rank": i, "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")}
@@ -3555,6 +3579,20 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, stage, blocks)
 
+    def _trend_snack_talk_turn(self, sid, text, kind, state, revision, persist):
+        """트렌드 간식 흐름의 메타 질문 — 조건 정리 · 아까와 비교 · 확인 안 된 부분 (검색 없음, tsnack 한 곳에서 읽음)."""
+        from app.services.chat import trend_snack as ts_mod
+
+        ts = state.get("tsnack") or {}
+        md = {"summary": lambda: ts_mod.summary_md(ts.get("conds") or {}),
+              "diff": lambda: ts_mod.diff_md(ts), "unsure": lambda: ts_mod.unsure_md(ts)}[kind]()
+        chips = {"summary": ["하나만 골라줘", "다른 느낌으로도 보여줘"], "diff": ["하나만 골라줘"],
+                 "unsure": ["하나만 골라줘", "다른 느낌으로도 보여줘"]}[kind]
+        stage = f"trend_snack_{kind}"
+        state = _log_turn(dict(state, pending=None), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, [B.text(md), B.chips(chips)])
+
     def _meaning_turn(self, sid, text, state, revision, persist):
         """트렌드 간식 흐름에서 규칙이 못 읽은 말 — AI 해석(meaning) → 검사 → 처리기 표(turn_router.TS_ACTS). 못 하면 None."""
         from app.services.chat import meaning, ref_intent, search_gate, small_talk, turn_router
@@ -3564,8 +3602,15 @@ class ChatService:
         if self.meaning_reader is None or not meaning.enabled():
             return None
         # 다른 규칙이 받는 말은 AI 에게 묻지 않는다 (카드 질문·목록 다루기·가벼운 말·식품 이름을 대며 찾기)
-        if ref_intent.card_question(text) or fu.parse(text) or small_talk.detect(text, state) \
-                or (search_gate._FIND_SAY.search(text) and not search_gate.before(text)):
+        # 2026-12-20 Gemini 평가: '…추천 부탁드려요'·'…있나요?'처럼 찾는 말만 있고 식품 이름이 없으면 AI 에게도 묻는다
+        #   (예전엔 찾는 말만 보고 건너뛰어 '남들'·'혹시'로 검색했다). 검색이 뽑을 검색어가 식품 이름 꼴이면 새 검색이라 묻지 않는다.
+        finding = False
+        if search_gate._FIND_SAY.search(text) and not search_gate.before(text):
+            from app.services.chat.budget import strip_budget
+
+            q, _t = shopping_terms(strip_budget(text) or text, None)   # 규칙만 — 실제 검색이 뽑을 검색어
+            finding = bool(q) and not search_gate.after(q)
+        if ref_intent.card_question(text) or fu.parse(text) or small_talk.detect(text, state) or finding:
             return None
         conds = ((state.get("tsnack") or {}).get("conds")) or {}
         got, how = meaning.read(self.meaning_reader, text, ts_mod.cond_line(conds))
@@ -3576,6 +3621,8 @@ class ChatService:
         turn_metrics.note("route", f"meaning_{got['act']}")
         if way == "ts":
             return self._trend_snack_turn(sid, text, meaning.to_follow(got), state, revision, persist)
+        if isinstance(way, tuple) and way[0] == "talk":
+            return self._trend_snack_talk_turn(sid, text, way[1], state, revision, persist)
         if isinstance(way, tuple) and way[0] == "card" and (ask := ref_intent.card_question(way[1])) is not None:
             return self._card_question_turn(sid, text, ask, state, revision, persist)
         return None
@@ -3584,7 +3631,8 @@ class ChatService:
         """'다른 느낌으로도 보여줘' — 조건은 그대로, 지금 본 것과 다른 종류를 근거 있는 이름으로 (검색은 손님이 고를 때)."""
         from app.services.chat import cat_talk, taste_pref, trend_snack as ts_mod
 
-        seen_foods = {c.get("food") for c in ts.get("shown") or []}
+        # 2026-12-20 시험: 앞서 보인 마카롱을 '다른 종류'로 또 냈다 — 이번 대화에서 본 식품은 모두 뺀다
+        seen_foods = {c.get("food") for c in ts.get("shown") or []} | set(ts.get("seen_foods") or [])
         foods, _ = ts_mod.eligible(ts.get("foods") or [], conds)
         alt = [f for f in foods if f["name"] not in seen_foods and taste_pref.name_fits(f["name"], conds)][:3]
         steady = []
@@ -3609,10 +3657,11 @@ class ChatService:
                 lines.append("\n**요즘 검색 관심이 는 다른 간식**\n" + "\n".join(f"- **{f['name']}** — {f['reason']}" for f in alt))
             if steady:
                 lines.append("\n**꾸준히 찾는 간식**\n" + "\n".join(f"- **{x['name']}** — {x['why']}" for x in steady))
-            lines.append("\n이름 기준으로 고른 거라 맛·식감은 상품에서 확인해야 해요. 고르시면 그 이름으로 찾을게요.")
+            lines.append("\n**상품이 아니라 종류 이름**이라 가격·구성과 맛·식감은 아직 확인하지 않았어요. 고르시면 그 이름으로 찾을게요.")
             md = "\n".join(lines)
             chips = [f"{n}{cap} 찾아줘" for n in [f["name"] for f in alt] + [x["name"] for x in steady]][:4]
-        ts.update(conds=conds)
+        names = [f["name"] for f in alt] + [x["name"] for x in steady]
+        ts.update(conds=conds, last="other" if names else ts.get("last"), other_names=names or ts.get("other_names"))
         state = _log_turn(dict(state, pending=None, tsnack=ts), text, "trend_snack_other")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "trend_snack_other", [B.text(md), B.chips(chips)])

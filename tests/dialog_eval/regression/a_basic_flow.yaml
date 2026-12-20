@@ -1,0 +1,31 @@
+# 고정 회귀 장면 — 2026-12-20 시험 PDF 'A. 기본 연속 대화' (개발에 쓴 문장. 처음 보는 문장 평가(heldout/)와 섞지 않는다)
+# 뜻(expect)만이 아니라 조건이 남는지(keep) · 찾지 않는지(no_search) · 답에 뜻이 담겼는지(must_say)도 본다.
+start: 요즘 뜨는 간식 뭐 있어?
+turns:
+  - say: "내가 원하는 조건을 짧게 정리해 줘."
+    before: ["인기보다 내 입맛에 맞는 게 중요해.", "달달하고 쫀득한 거. 너무 느끼한 건 싫어.", "배송비까지 만 원 안으로 찾아줘"]
+    expect: summary
+    keep: [want, avoid, cap, taste_first]
+    no_search: true
+    must_say: ["달콤", "쫀득", "느끼", "1만 원", "입맛"]
+  - say: "배송비까지 만 원 안으로 찾아줘"
+    before: ["달달하고 쫀득한 거. 너무 느끼한 건 싫어."]
+    expect: budget
+    keep: [want, avoid, cap]
+  - say: "다른 느낌으로도 보여줘."
+    before: ["달달하고 쫀득한 거. 너무 느끼한 건 싫어.", "배송비까지 만 원 안으로 찾아줘"]
+    expect: other
+    keep: [want, avoid, cap]
+    no_search: true
+  - say: "아까 추천과 뭐가 달라?"
+    before: ["달달하고 쫀득한 거. 너무 느끼한 건 싫어.", "배송비까지 만 원 안으로 찾아줘"]
+    expect: diff
+    keep: [want, avoid, cap]
+    no_search: true
+    must_say: ["아까", "지금"]
+  - say: "지금 후보 중 내 조건이 확인 안 된 부분도 알려줘"
+    before: ["달달하고 쫀득한 거. 너무 느끼한 건 싫어."]
+    expect: unsure
+    keep: [want, avoid]
+    no_search: true
+    must_say: ["①", "표기 없음"]

@@ -50,3 +50,10 @@
   out: {act: smalltalk}
 - say: 김밥 추천해줘
   out: {act: new_search}
+# 2026-12-20 summary·diff·unsure (사람이 쓴 문장 — 평가 문장과 다르게)
+- say: 내가 지금 뭘 원한다고 했는지 정리 좀
+  out: {act: summary}
+- say: 지난번 목록하고 이번 목록 차이 좀 알려 줘
+  out: {act: diff}
+- say: 여기서 아직 모르는 게 뭔지 짚어 줘
+  out: {act: unsure}

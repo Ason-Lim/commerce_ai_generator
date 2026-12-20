@@ -52,6 +52,9 @@ TS_ACTS: dict[str, object] = {
     "pick_one": "ts",
     "ready": "ts",
     "why": ("card", "왜 이걸 골랐어?"),
+    "summary": ("talk", "summary"),
+    "diff": ("talk", "diff"),
+    "unsure": ("talk", "unsure"),
 }
 
 

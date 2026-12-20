@@ -1,0 +1,79 @@
+# 처음 보는 연속 장면 — Gemini 작성 (2026-12-20, 사용자가 전달). 개발에 쓰지 않는다: 규칙·예시를 이 문장에 맞춰 고치지 않는다.
+start: 요즘 뜨는 간식 뭐 있어?
+turns:
+  # 1. summary: 누적된 조건 요약 (상태 유지 + 검색 차단)
+  - say: "지금까지 내가 정한 기준 한 번만 깔끔하게 읊어줘"
+    before:
+      - "바삭하고 고소한 게 좋아. 매운 건 질색이야."
+      - "택배비 포함해서 만 원 이하로"
+    expect: summary
+    keep: [want, avoid, cap]
+    no_search: true
+    must_say: ["바삭", "고소", "1만 원"]
+
+  - say: "현재 걸려 있는 필터 조건들 짧게 정리 부탁드려요"
+    before:
+      - "인기보다 내 입맛대로 볼래. 안 느끼하고 쫀득한 걸로."
+      - "배송비까지 다 해서 이만 원 넘지 마"
+    expect: summary
+    keep: [want, avoid, cap]
+    no_search: true
+    must_say: ["쫀득", "2만 원"]
+
+  - say: "내 조건 뭐뭐 들어가 있는지 까먹었네 다시 알려주이소"
+    before:
+      - "너무 단 건 물려서 싫어. 바삭한 걸로 줘."
+      - "총액 만 원 안쪽으로 끊어줘"
+    expect: summary
+    keep: [want, avoid, cap]
+    no_search: true
+    must_say: ["바삭", "1만 원"]
+
+  # 2. diff: 이전 추천과 현재 추천의 차이점 설명
+  - say: "방금 띄워준 게 아까 처음 거랑 정확히 뭐가 달라진 거야?"
+    before:
+      - "달달하고 쫀득한 거. 느끼한 건 싫어."
+      - "다른 느낌으로도 보여줘."
+    expect: diff
+    keep: [want, avoid]
+    no_search: true
+
+  - say: "이전 목록이랑 비교했을 때 어떤 점이 바뀐 건가요?"
+    before:
+      - "바삭하고 고소한 걸로 찾아줘."
+      - "결이 완전 다른 쪽으로 바꿔줘요."
+    expect: diff
+    keep: [want]
+    no_search: true
+
+  - say: "아까 본 후보들이랑 차이점이 뭔지 설명 좀 해바"
+    before:
+      - "배송비 포함 만 원 이하로 줘."
+      - "좀 더 색다른 분위기로 보고 싶어."
+    expect: diff
+    keep: [cap]
+    no_search: true
+
+  # 3. unsure: 현재 후보 중 확인 안 된(불확실한) 조건 질의
+  - say: "지금 나온 애들 중에 내 조건이 확실히 검증 안 된 부분도 짚어줘"
+    before:
+      - "달달하고 쫀득한 거. 느끼한 건 싫어."
+      - "배송비까지 만 원 안으로 찾아줘"
+    expect: unsure
+    keep: [want, avoid, cap]
+    no_search: true
+
+  - say: "혹시 상품명만 보고는 확인 못 한 제약 사항이 따로 있나요?"
+    before:
+      - "매운 건 절대 싫어. 조리 없이 바로 먹는 걸로."
+      - "만 원 이하로 봐줘요"
+    expect: unsure
+    keep: [avoid, cap]
+    no_search: true
+
+  - say: "이 후보들 중에서 아직 불확실하거나 내가 직접 체크해야 될 게 머야?"
+    before:
+      - "바삭하고 안 느끼한 거. 배송비 포함 이만 원 이하로"
+    expect: unsure
+    keep: [want, avoid, cap]
+    no_search: true
