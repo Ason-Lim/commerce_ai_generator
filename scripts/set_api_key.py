@@ -25,11 +25,13 @@ SHORT = {
     "푸드qr": "FOODQR_API_KEY",
     "영양": "MFDS_NUTRITION_API_KEY",
     "공공데이터포털": "MFDS_NUTRITION_API_KEY",
+    "식품정보24": "FOOD24_API_KEY",
 }
 KEYS = {
     "FOODQR_API_KEY": "공공데이터포털 — 식약처 푸드QR 정보 서비스 (비우면 MFDS_NUTRITION_API_KEY 를 쓴다)",
     "MFDS_NUTRITION_API_KEY": "공공데이터포털 — 식약처 식품영양성분DB (일반 인증키 Decoding)",
     "FOODSAFETY_API_KEY": "식품안전나라 — 레시피·품목제조보고(원재료) C002·바코드 C005",
+    "FOOD24_API_KEY": "식품정보24(foodpolis.kr) — 건강기능식품·교육·사업공고 (API 마다 활용신청)",
 }
 
 
