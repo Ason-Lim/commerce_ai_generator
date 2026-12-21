@@ -1112,6 +1112,8 @@ class RecipeChat:
         from app.services.recipe_chat.catalog_store import terms
 
         # 요청·분량 말이 시작되는 곳에서 먼저 자른다 ('유자청 만드는 법 설탕은 얼마나 넣어?' → '유자청') — 2026-11-13
+        # '이유는 모르겠으면 됐고 스테이크 레시피' → '스테이크' (2026-12-21: '이유 모르겠으면 됐고 스테이크'가 요리 이름이 됐다)
+        text = re.split(r"(?:됐고|됐으니까?|그만하고|넘어가고)[,\s]+", text)[-1]
         cut = _CUT_RE.search(text)
         if cut and cut.start() > 0:
             text = text[: cut.start()]
@@ -2202,6 +2204,226 @@ class RecipeChat:
         return RecipeTurn([B.notice("포장 전체 용량(mL)과 남은 비율(%)을 함께 알려 주세요. 예: **생크림 500mL 팩에 40% 남았어요**")],
                           state, "recipe_pack_ratio")
 
+    # ── 여러 재료를 한 문장에 · 스테이크 상담 (2026-12-21 사용자 PDF) ────────────────
+    def facts_turn(self, text: str, state: dict, recipe_sid: str, db) -> RecipeTurn | None:
+        """절마다 재료·수량·있음/없음을 나눠 기록하고, 열린 스테이크 레시피의 이어지는 말에 답한다. 아니면 None."""
+        from app.services.recipe_chat import ingredient_facts as fx
+        from app.services.recipe_chat import meat_plan as mp
+
+        entry = self.resolver.get(state.get("recipe_id"))
+        if entry is None or db is None or parsing.is_recipe_request(text):
+            return None
+        state = deepcopy(state)
+        materials = entry.materials()
+        if m := _ASK_HAVE.match(text.strip()):
+            # 2026-12-21: '소금은 있어?'는 묻는 말이다 — '있음'으로 저장하지 않고 기록을 읽어 답한다
+            hit = [x["name"] for x in materials if m["w"] in x["name"]]
+            if len(hit) == 1:
+                row = (self.stock_view(state, recipe_sid, db) or {}).get(hit[0]) or {}
+                said = (f"{row['stock']} 있다고 하셨어요" if row.get("stock") else
+                        {"absent": "없다고 하셨어요", "have": "있다고 하셨어요 (양은 아직 몰라요)", "short": "부족하다고 하셨어요",
+                         "enough": "충분하다고 하셨어요"}.get(row.get("status"), "집에 있는지 아직 말씀하지 않으셨어요"))
+                need = f" 레시피에는 {row['need']} 필요해요." if row.get("need") else ""
+                return RecipeTurn([B.text(f"**{hit[0]}**{_eun(hit[0])} {said}.{need}")], state, "recipe_answer")
+        kept = state.get("recipe_facts") or {}
+        rf = dict(kept) if kept.get("recipe_id") == entry.recipe_id else {"recipe_id": entry.recipe_id}
+        facts = fx.read(text, materials)
+        steak = mp.read(text) if mp.applies(entry) else None
+        fix = fx.piece_fix(text) if not facts and (rf.get("swap") or state.get("last_stock_ingredient_id")) else None
+        if not fx.handles(text, facts):
+            facts = []
+        if not facts and not steak and not fix:
+            return None
+        if fix:
+            return self._piece_fix(entry, text, fix, rf, state, recipe_sid, db)
+        blocks, writes, lines, chips = [], [], [], []
+        if facts:
+            got = self._facts_write(entry, text, facts, rf, state, recipe_sid, db)
+            if isinstance(got, RecipeTurn):
+                return got
+            writes, lines, state = got
+        state.update(mode="recipe", pending=None)
+        stock = dict(self.stock_view(state, recipe_sid, db) or {})
+        if steak:
+            md, chips, state = self._steak_say(entry, text, steak, rf, stock, state)
+            if md:
+                lines = [md] if steak.get("people") else lines + ([""] if lines else []) + [md]
+        state["recipe_facts"] = rf
+        if lines:
+            blocks.append(B.text("\n".join(lines)))
+        if chips:
+            blocks.append(B.chips(chips))
+        if writes:      # 저장이 된 뒤에만 '적었어요'라고 말한다
+            return RecipeTurn([], state, "recipe_facts", writes=writes, write_success_blocks=blocks)
+        return RecipeTurn(blocks, state, "recipe_facts")
+
+    def _facts_write(self, entry, text, facts, rf, state, recipe_sid, db):
+        """읽은 재료마다 재고 기록을 하나씩 — (writes, 답 줄, state). 저장소를 읽지 못하면 RecipeTurn."""
+        from app.services.chat import state_log
+        from app.services.recipe_chat import ingredient_facts as fx
+
+        try:
+            review = self._read_review(db, recipe_sid, entry)
+        except Exception:  # noqa: BLE001
+            return _storage_failed(state)
+        rows = {r["material"]["name"]: r for r in review}
+        ctx_id = f"dish:{entry.title}"
+        writes, lines = [], ["말씀하신 대로 재료마다 나눠 적었어요."]
+        ask_basis = None
+        for f in facts:
+            row = rows[f["name"]]
+            material, before = row["material"], row["record"]["state"]
+            was = parsing.stock_display(before["direct_stock"]) if (before.get("direct_stock") or {}).get("amount") else None
+            label = f["use"] or f["name"]
+            if f["use"] or f["pieces"]:
+                old = (rf.get("swap") or {}).get(f["name"]) or {}
+                new = dict(old, **{k: f[k] for k in ("use", "pieces", "basis") if f[k]})
+                rf["swap"] = dict(rf.get("swap") or {}, **{f["name"]: new})
+                state = state_log.record(state, ctx_id, f"{f['name']}.use", old or None, new, f["source"])
+            if f["no_buy"]:
+                rf["no_buy"] = list(dict.fromkeys([*(rf.get("no_buy") or []), f["name"]]))
+                state = state_log.record(state, ctx_id, f"{label}.no_buy", False, True, f["source"])
+                lines.append(f"- **{label}**: 사지 않을게요. 있는지 없는지는 바꾸지 않았어요.")
+            if f["amount"]:
+                value, unit, said = f["amount"]
+                if f["basis"] == "each" and f["pieces"]:
+                    value = str(Decimal(value) * f["pieces"])
+                    said = f"{value}{unit}"
+                got = self._stock_one(entry, material, value, unit, said, text, row, state, recipe_sid)
+                if isinstance(got, RecipeTurn):
+                    return got
+                write, tail = got
+                writes.append(write)
+                state = state_log.record(state, ctx_id, f"{label}.amount", was, said, f["source"])
+                pc = f" {f['pieces']}조각" + ("을 합쳐서" if f["basis"] != "each" else " (모두 더한 무게)") if (f["pieces"] or 0) > 1 else ""
+                lines.append(f"- **{label} {said}**{pc}: {tail}")
+                if f["pieces"] and f["pieces"] > 1 and not f["basis"]:
+                    ask_basis = said
+            elif f["status"]:
+                turn = self._quiet_judgement(entry, material, f["status"], state, recipe_sid, db)
+                writes += turn.writes
+                state = state_log.record(state, ctx_id, f"{label}.status", before.get("status"), f["status"], f["source"])
+                if f["status"] == "absent":
+                    at = fx.steps_with(entry.step_texts(), f["name"])
+                    lines.append(f"- **{label} 없음**" + (f": 레시피 {'·'.join(map(str, at))}단계에서 빼고 하시면 돼요." if at and _fat_swap(entry, f["name"]) else ""))
+                else:
+                    lines.append(f"- **{label} 있음** (양은 아직 몰라요)")
+            if f["use"]:
+                lines.append(f"  레시피의 {f['name']} 자리에 {f['use']}{_ro(f['use'])} 맞췄어요. 부위와 두께가 다르면 굽는 시간도 달라져요.")
+        if ask_basis:
+            lines.append(f"\n한 조각이 {ask_basis}이라는 뜻이었으면 말씀해 주세요.")
+        return writes, lines, state
+
+    def _quiet_judgement(self, entry, material, status, state, recipe_sid, db):
+        """있음·없음 기록만 — 상품은 찾지 않는다."""
+        token = RECORD_ONLY.set(True)
+        try:
+            return self._judgement(entry, material, status, dict(state), recipe_sid, db)
+        finally:
+            RECORD_ONLY.reset(token)
+
+    def _stock_one(self, entry, material, value, unit, said, text, row, state, recipe_sid):
+        """양 하나 저장 준비 — (write, 필요량과 견준 말) 또는 다시 말해 달라는 RecipeTurn."""
+        try:
+            proposal = with_said(validate_proposal(
+                dict(operation="set", ingredient=material["name"], amount=value, unit=unit),
+                entry.materials(), f"{material['name']} {value}{unit} (입력: {text})"), said)
+        except ValueError as exc:
+            return RecipeTurn([B.notice(str(exc), "warn")], state, "recipe_stock_unclear")
+        turn = self._stock_write(entry, material, proposal, row["record"]["revision"], None, state, recipe_sid)
+        note = next((b["data"].get("md") or b["data"].get("text") or "" for b in turn.write_success_blocks
+                     if b["type"] == "notice"), "")
+        return turn.writes[0], note.split("기록했어요.", 1)[-1].strip()
+
+    def _piece_fix(self, entry, text, fix, rf, state, recipe_sid, db):
+        """'한 조각 400g 아니고 두 조각 합쳐서' — 방금 말한 고기의 무게 기준만 고친다."""
+        from app.services.chat import state_log
+        from app.services.recipe_chat import ingredient_facts as fx
+
+        meat = fx.main_meat(entry.materials())
+        if meat is None:
+            return None
+        material = meat[0]
+        try:
+            review = self._read_review(db, recipe_sid, entry)
+        except Exception:  # noqa: BLE001
+            return _storage_failed(state)
+        row = next(r for r in review if r["material"]["name"] == material["name"])
+        prev = row["record"]["state"].get("direct_stock") or {}
+        old = dict((rf.get("swap") or {}).get(material["name"]) or {})
+        pieces = fix["pieces"] or old.get("pieces")
+        amount = fix["amount"] or ((prev["amount"], prev["unit"], None) if prev.get("amount") else None)
+        if amount is None or not (old or prev.get("amount")):
+            return None
+        value, unit = amount[0], amount[1]
+        if fix["basis"] == "each" and pieces:
+            value = str(Decimal(value) * pieces)
+        new = dict(old, basis="total" if fix["basis"] == "total" else "each", **({"pieces": pieces} if pieces else {}))
+        rf["swap"] = dict(rf.get("swap") or {}, **{material["name"]: new})
+        label = new.get("use") or material["name"]
+        state = state_log.record(state, f"dish:{entry.title}", f"{label}.basis", old.get("basis"), new["basis"], text)
+        said = f"{value}{unit}"
+        state.update(mode="recipe", pending=None, recipe_facts=rf)
+        per = ""
+        if pieces and unit == "g":
+            per = f" 한 조각은 약 {round(Decimal(value) / pieces)}g으로 볼게요."
+        md = (f"네, **{label} {f'{pieces}조각을 ' if pieces else ''}합쳐서 {said}**이에요.{per} 다른 재료 기록은 그대로예요.")
+        if (prev.get("amount"), prev.get("unit")) == (value, unit):
+            return RecipeTurn([B.text(md)], state, "recipe_facts")
+        got = self._stock_one(entry, material, value, unit, said, text, row, state, recipe_sid)
+        if isinstance(got, RecipeTurn):
+            return got
+        return RecipeTurn([], state, "recipe_facts", writes=[got[0]], write_success_blocks=[B.text(md)])
+
+    def _steak_say(self, entry, text, got, rf, stock, state):
+        """스테이크 상담 한 차례 — (답, 버튼, state). rf 는 그 자리에서 고친다."""
+        from app.services.chat import state_log
+        from app.services.recipe_chat import meat_plan as mp
+
+        ctx_id = f"dish:{entry.title}"
+
+        def put(key, value):
+            nonlocal state
+            state = state_log.record(state, ctx_id, key, rf.get(key), value, text)
+            rf[key] = value
+
+        if got.get("eater"):
+            put("eaters", [e for e in rf.get("eaters") or [] if e["who"] != got["eater"]["who"]] + [got["eater"]])
+        for k in ("mine", "pan", "thick_unknown"):
+            if got.get(k):
+                put(k, got[k])
+        sauce = [w for k, w in (("no_wine", "와인 없이"), ("not_sweet", "달지 않게")) if got.get(k)]
+        if sauce:
+            put("sauce", list(dict.fromkeys([*(rf.get("sauce") or []), *sauce])))
+        if got.get("ask") == "sides":
+            put("sides", True)
+        if n := got.get("people"):
+            base = servings_mod.base(entry.meta)
+            state = state_log.record(state, ctx_id, "servings", state.get("servings") or base, n, text)
+            state["servings"] = None if n == base else n
+        current = self._current_servings(entry, state)[0]
+        ask = got.get("ask")
+        if got.get("people"):
+            return mp.people_md(entry, rf, stock, got["people"]), ["고기는 그대로, 곁들임으로 보완해 줘"], state
+        if ask == "plan":
+            return mp.plan_md(entry, rf, stock, current), [], state
+        if ask == "ask":
+            md, chips = mp.ask_md(entry, rf, stock, current)
+            return md, chips, state
+        if ask == "time":
+            return mp.time_md(entry, rf), [], state
+        if ask == "sides":
+            return mp.sides_md(entry, rf, stock), ["최종 계획으로 정리해 줘"], state
+        if got.get("eater") or got.get("mine"):
+            return mp.eater_md(entry, rf), (["내 건 미디엄", "내 건 웰던"] if rf.get("mine") == "따로" else []), state
+        if sauce:
+            return mp.sauce_md(rf), [], state
+        if got.get("enough"):
+            return mp.enough_md(entry, rf, stock, current), [], state
+        if got.get("pan"):
+            return mp.pan_md(entry), [], state
+        return "두께는 모르시는 것으로 적었어요. 굽는 시간 대신 중심 온도로 확인하면 돼요.", ["시간만 알려 줘"], state
+
     # ── sufficiency (customer's own judgement) ────────────
     def _judgement(self, entry, material, judgement, state, recipe_sid, db):
         if not material["quantity_known"] and judgement in ("short", "enough"):
@@ -2380,7 +2602,14 @@ class RecipeChat:
         except Exception:  # noqa: BLE001
             return _storage_failed(state)
         items = shortage_review.candidates(review)
+        rf = state.get("recipe_facts") or {}
+        no_buy = set(rf.get("no_buy") or []) if rf.get("recipe_id") == entry.recipe_id else set()
+        skipped = [c["name"] for c in items if c["name"] in no_buy]     # 2026-12-21: '버터 사러 갈 생각은 없어'
+        items = [c for c in items if c["name"] not in no_buy]
         state["mode"] = "recipe"
+        if skipped and not items:
+            return RecipeTurn([B.text(f"**{'·'.join(skipped)}**은 사지 않기로 하셔서 상품을 찾지 않았어요. "
+                                      "더 부족한 재료가 있으면 말씀해 주세요.")], state, "recipe_products_none")
         if not items and (said_none := (state.get("dish_ctx") or {}).get("none")):
             # 2026-12-14 GPT 검토(삶은 문어): 준비 재료 카드에서 '없음'으로 받은 재료가 레시피 기록에 아직 없으면 그 기록을 쓴다 —
             #   화면에 '없음'이 있는데 '없다고 알려 주신 재료가 없어요'라고 답하지 않는다
@@ -2433,6 +2662,21 @@ class RecipeChat:
             names = list(needs) or names
         stage = "recipe_products" if names else "recipe_products_recheck"
         return RecipeTurn(blocks, state, stage, shopping=names, shopping_needs=needs)
+
+
+_ASK_HAVE = re.compile(r"(?:집에\s*)?(?P<w>[가-힣]{2,8}?)(?:은|는|이|가|도)?\s*(?:집에\s*)?있(?:어요?|나요?|니)\s*\?+$")
+
+
+def _eun(word: str) -> str:
+    c = ord(re.sub(r"\s*\([^)]*\)", "", word)[-1]) - 0xAC00
+    return "은" if 0 <= c < 11172 and c % 28 else "는"
+
+
+def _fat_swap(entry, name: str) -> bool:
+    """버터를 빼도 되는가 — 같은 레시피에 다른 기름이 있을 때만 '빼고 하세요'라고 말한다."""
+    if "버터" not in name:
+        return False
+    return any(re.search(r"식용유|올리브유|오일", m["name"]) for m in entry.materials())
 
 
 def _plan(status: str, judgement: str) -> list[str]:

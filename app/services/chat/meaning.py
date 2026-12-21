@@ -140,6 +140,13 @@ def read(ask, text: str, conds_label: str | None) -> tuple[dict | None, str]:
     return validate(out, t)
 
 
+# 뜻이 좁아 AI 가 서로 헷갈린 항목만 낱말을 확인한다 — '얼얼한 건 질색'(매운 것)처럼 돌려 말한 것은 AI 풀이를 받는다
+_SAID = {
+    "sticky": re.compile(r"붙|끈|찐득|쩍|엉겨"),
+    "powder": re.compile(r"고물|가루"),
+}
+
+
 def validate(out: object, text: str) -> tuple[dict | None, str]:
     if not isinstance(out, dict) or out.get("act") not in ACTS:
         return None, "bad"
@@ -154,6 +161,8 @@ def validate(out: object, text: str) -> tuple[dict | None, str]:
         avoid = [a for a in out.get("avoid") or [] if a in taste_pref.AVOIDS]
         if avoid and not _NEG.search(text):
             avoid = []  # 부정 말이 없는데 '피하기'를 고름 — 버린다
+        # 2026-12-21 사용자 PDF '간식': '콩고물 많이 묻은 게 싫어'에서 말한 적 없는 '달라붙는 것'을 저장했다 — 그 맛의 말이 있어야 한다
+        avoid = [a for a in avoid if a not in _SAID or _SAID[a].search(text)]
         if not want and not avoid:
             return None, "made_up"
         got |= {"want": want, "avoid": avoid}
@@ -197,7 +206,11 @@ def avoid_left(follow: dict, text: str) -> bool:
     tp = follow.get("taste") or {}
     if not (tp.get("want") or tp.get("avoid")):
         return False
-    return len(_NEG.findall(text or "")) > len(tp.get("avoid") or [])
+    from app.services.chat import snack_talk
+
+    # '떡 전부 싫다는 건 아니고'의 '싫다'는 피하는 말이 아니라 정정이다 (2026-12-21)
+    rest = snack_talk._NO_FIX.sub(" ", text or "")
+    return len(_NEG.findall(rest)) > len(tp.get("avoid") or [])
 
 
 def add_avoid(follow: dict, got: dict | None) -> dict:

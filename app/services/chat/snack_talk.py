@@ -50,6 +50,14 @@ _NO_OFF = re.compile(
     rf"({_KIND_WORD})\S{{0,2}}\s*(?:도|은|는)\s*(?:조금은?|좀|약간)?\s*(?:괜찮|상관\s*없|돼|좋아|먹어도)"
 )
 
+# 2026-12-21 사용자 PDF '간식': '떡 전부 싫다는 건 아니고' — 앞에서 한 제외를 푸는 정정이다 (새 제외로 읽지 않는다)
+_NO_FIX = re.compile(
+    rf"({_KIND_WORD})\S{{0,2}}\s*(?:전부|전체|모두|다|아예|무조건)?\S{{0,2}}\s*(?:싫|빼|제외|안\s*먹|못\s*먹)\S{{0,4}}\s*"
+    r"(?:(?:건|것|게|거|뜻|말|얘기)\S{0,2}\s*)?아니"
+)
+_LIMIT = re.compile(r"(한|하나|두|둘|세|셋|[1-5])\s*(?:개|가지)?\s*(?:까지만|까지|이내|이하|넘지)(?!\s*(?:원|만))")
+_LIMIT_N = {"한": 1, "하나": 1, "두": 2, "둘": 2, "세": 3, "셋": 3}
+
 
 def kind_of(word: str) -> str:
     return _ALIAS.get(word, word)
@@ -95,10 +103,15 @@ def follow(text: str) -> dict:
     """조건을 바꾸는 말 — 못 읽으면 빈 dict (trend_snack.follow 결과에 더한다)."""
     t = " ".join((text or "").split())
     out: dict = {}
+    if m := _NO_FIX.search(t):
+        out["no_off"] = [kind_of(m[1])]
+        t = " ".join(_NO_FIX.sub(" ", t).split())
     if m := _NO.search(t):
         out["no"] = [kind_of(m[1])]
     if m := _NO_OFF.search(t):
-        out["no_off"] = [kind_of(m[1])]
+        out["no_off"] = [*(out.get("no_off") or []), kind_of(m[1])]
+    if (m := _LIMIT.search(t)) and re.search(r"완제품|상품|후보|제품|추천|보여|골라", t):
+        out["limit"] = int(_LIMIT_N.get(m[1]) or m[1])
     off, also = _loose(t)
     if off:
         out["loose"] = list(dict.fromkeys(off + also))
@@ -127,8 +140,9 @@ def apply(conds: dict, got: dict) -> dict:
             c.pop("want")
     if got.get("allow"):
         c["allow"] = list(dict.fromkeys([*(c.get("allow") or []), *got["allow"]]))
-    if got.get("trend_off"):
-        c["trend_off"] = True
+    for k in ("trend_off", "limit"):
+        if got.get(k):
+            c[k] = got[k]
     return c
 
 
@@ -180,6 +194,8 @@ def changes(old: dict, new: dict) -> list[str]:
         out.append(f"**{'·'.join(add)}**은 조금 들어가도 괜찮음{keep}")
     if n.get("ready") and not o.get("ready"):
         out.append("**바로 먹는 완제품**만 (만들기 재료·스프레드 제외)")
+    if n.get("limit") and n.get("limit") != o.get("limit"):
+        out.append(f"후보는 **{n['limit']}개까지만**")
     if n.get("strict") and not o.get("strict"):
         out.append("조건이 다 확인되지 않으면 **억지로 채우지 않기**")
     if n.get("trend_off") and not o.get("trend_off"):
@@ -242,6 +258,14 @@ _SAME_PACK = re.compile(r"(?:포장|개수|갯수|수량|용량|구성)\S{0,2}\s
 _FRESH = re.compile(
     r"(?:가격|배송비)\S{0,4}\s*(?:다시|새로|최신)\s*(?:확인|찾아|봐)|(?:다시|새로)\s*(?:확인|검색)해\s*(?:줘|봐)"
 )
+# 2026-12-21 사용자 PDF '간식': '총액'·'지금까지'를 식품 이름으로 되물었다
+_SPLIT = re.compile(
+    r"(?:내|제)\s*(?:가\s*)?(?:말|얘기|이야기|조건)\S{0,3}\s*.{0,12}(?:추정|짐작|추측|해석|넘겨짚).{0,10}(?:나눠|나누|구분|따로|갈라)"
+)
+_TOTAL = re.compile(
+    r"(?:총액|결제\s*(?:할\s*)?(?:총액|금액)|최종\s*(?:금액|가격)|배송비\s*(?:까지\s*)?(?:포함|더)\S{0,2}\s*(?:금액|총액|가격))\S{0,2}\s*"
+    r"(?:기준|으로\s*(?:봐|비교|견|계산|따져)|로\s*(?:봐|비교|견|계산|따져))"
+)
 
 
 def talk(text: str) -> str | None:
@@ -251,6 +275,10 @@ def talk(text: str) -> str | None:
         return None
     if _FRESH.search(t):
         return "fresh"  # '이제 가격이랑 배송비는 다시 확인해 줘' — 같은 조건으로 다시 찾는다 ('추가로 찾지 마'는 이번에 한해 푼다)
+    if _SPLIT.search(t):
+        return "split"
+    if _TOTAL.search(t) and not re.search(r"\d|만\s*원|천\s*원", t):
+        return "total"
     if _HOLD.search(t):
         return "hold"
     if _STOP.search(t):
@@ -304,6 +332,55 @@ def changed_md(ts: dict, last_only: bool) -> str:
         + "\n".join(f"- {r}" for r in rows)
         + (f"\n\n그대로인 것: {' · '.join(keep)}." if keep else "")
     )
+
+
+def split_md(ts: dict) -> str:
+    """'내 말이랑 네가 추정한 걸 나눠봐' — 말씀하신 조건과, 우리가 상품명으로 짐작하거나 AI 가 풀이한 것을 따로 적는다."""
+    from app.services.chat import taste_pref, trend_snack
+
+    conds = ts.get("conds") or {}
+    guess = [k for k in ts.get("guess") or [] if k in [*(conds.get("want") or []), *(conds.get("avoid") or [])]]
+    said = dict(conds, **{f: [k for k in conds.get(f) or [] if k not in guess] for f in ("want", "avoid")})
+    rest = trend_snack.cond_line({k: v for k, v in said.items() if k not in ("want", "avoid", "loose")})
+    mine = [f"- 좋아하는 쪽: {_labels(said['want'])}"] if said["want"] else []
+    if conds.get("loose"):
+        mine.append(f"- 식감: {_labels(conds['loose'])} 다 괜찮음")
+    if said["avoid"]:
+        mine.append(f"- 피하고 싶은 것: {_avoids(said['avoid'])}")
+    mine += [f"- {x}" for x in rest.split(" · ") if x and x != "간식"]
+    ours = ["- 맛·식감: 상품명에 적힌 말로만 봤어요. 실제 맛은 확인하지 못했어요."]
+    for k in said["avoid"]:
+        if k in taste_pref.AVOIDS:
+            words = {"greasy": "버터·크림·치즈", "too_sweet": "꿀·시럽·연유", "powder": "콩고물·콩가루"}.get(k)
+            if words:
+                ours.append(f"- {taste_pref.AVOIDS[k]['label']}: 이름에 {words}가 있으면 그럴 수 있다고 짐작했어요.")
+    for k in guess:
+        lab = (taste_pref.AVOIDS.get(k) or taste_pref.ATTRS.get(k) or {}).get("label")
+        if lab:
+            ours.append(f"- **{lab}**: 하신 말씀을 이렇게 풀이했어요. 아니면 말씀해 주세요.")
+    return "**직접 말씀하신 것**\n" + "\n".join(mine) + "\n\n**제가 짐작한 것**\n" + "\n".join(ours)
+
+
+def total_md(shown: list[dict], conds: dict) -> str:
+    """'상품가 말고 총액 기준이야' — 후보마다 배송비까지 더한 금액. 모르면 모른다고."""
+    from app.services.chat import ref_intent, trend_snack
+
+    head = "네, 상품가가 아니라 **배송비까지 더한 결제 금액**으로 볼게요."
+    if conds.get("cap"):
+        head += f" 기준은 {trend_snack.cap_label(conds['cap'])} 이하예요."
+    if not shown:
+        return head + " 지금 보여 드린 후보는 없어요."
+    rows = []
+    for i, c in enumerate(shown, 1):
+        p = trend_snack.pay(c)
+        money = (
+            f"배송비 포함 **{trend_snack.won(p)}**"
+            + ("" if c.get("shipping_status") == "confirmed" else " (판매처 표시 기준)")
+            if p
+            else f"상품가 {trend_snack.won(c.get('price') or 0)}, 배송비를 몰라 총액은 확인 못 했어요"
+        )
+        rows.append(f"- {ref_intent.circled(i)} {trend_snack._short(c.get('title') or '')}: {money}")
+    return head + "\n" + "\n".join(rows)
 
 
 def keep_md(text: str, conds: dict) -> str:

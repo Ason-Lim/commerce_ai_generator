@@ -206,8 +206,9 @@ def foods(conds: dict, trend: list[dict]) -> list[dict]:
 
 # ---- 답 -----------------------------------------------------------------------------------------------------------
 
-_AVOID = {"greasy": "너무 느끼한 쪽", "too_sweet": "너무 단 쪽", "spicy": "매운 쪽", "sticky": "이에 너무 달라붙는 쪽"}
-SOFT = {"greasy", "too_sweet", "sticky"}  # 정도를 말한 기피 — 표기가 있어도 빼지 않고 뒤에 둔다
+_AVOID = {"greasy": "너무 느끼한 쪽", "too_sweet": "너무 단 쪽", "spicy": "매운 쪽", "sticky": "이에 너무 달라붙는 쪽",
+          "powder": "콩고물 많이 묻은 쪽"}
+SOFT = {"greasy", "too_sweet", "sticky", "powder"}  # 정도를 말한 기피 — 표기가 있어도 빼지 않고 뒤에 둔다
 
 
 def hard_avoid(conds: dict) -> dict:

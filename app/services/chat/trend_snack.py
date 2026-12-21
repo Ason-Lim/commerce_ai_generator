@@ -312,6 +312,8 @@ def cond_line(conds: dict) -> str:
         parts[0] = "간식 (요즘 뜨는 것이 아니어도 됨)"
     if conds.get("taste_first") and not conds.get("open"):
         parts[0] = "인기보다 입맛 우선 (트렌드는 참고)"
+    if conds.get("limit"):
+        parts.append(f"{conds['limit']}개까지만")
     if conds.get("strict"):
         parts.append("조건이 다 확인된 것만")
     return " · ".join(parts)
@@ -381,6 +383,7 @@ _DIFF = re.compile(
     r"(?:아까|전|이전|처음|방금|앞)\S{0,3}\s*(?:추천|거|것|목록|후보|상품)?\S{0,3}\s*(?:이랑|하고|과|와|랑|보다)?\s*"
     r"(?:(?:지금|이번|새)\s*(?:거|것|목록|후보|추천)?\S{0,2}\s*)?(?:뭐|무엇|뭔|어떻게|어디)\S{0,2}\s*(?:가\s*)?(?:달라|다르|바뀌|변했)"
     r"|(?:아까|전|이전|처음)\S{0,4}\s*.{0,10}차이"
+    r"|(?:아까|이전|처음)\s*(?:후보|목록|추천|상품)\S{0,2}\s*(?:지금|이번|새)\s*(?:후보|목록|추천|상품).{0,12}차이"
 )
 _UNSURE = re.compile(
     r"(?:확인\s*(?:이\s*)?(?:안|못)\s*(?:된|한|되는|하는)|모르는|미확인|불확실한)\s*(?:부분|것|거|점|조건|항목|게)"
@@ -411,7 +414,7 @@ def talk(text: str) -> str | None:
 
 
 _ADJ = {"sweet": "달콤", "chewy": "쫀득", "crispy": "바삭", "savory": "고소", "spicy": "매콤"}
-_AVOID_SAY = {"greasy": "너무 느끼한 것", "too_sweet": "너무 단 것", "spicy": "매운 것", "sticky": "이에 너무 달라붙는 것"}
+_AVOID_SAY = {"greasy": "너무 느끼한 것", "too_sweet": "너무 단 것", "spicy": "매운 것", "sticky": "이에 너무 달라붙는 것", "powder": "콩고물 많이 묻은 것"}
 
 
 def summary_md(conds: dict) -> str:
@@ -446,6 +449,8 @@ def summary_md(conds: dict) -> str:
         out.append("처음 맛보실 거라 작은 구성을 먼저 봐요.")
     if conds.get("taste_first"):
         out.append("인기는 참고만 하고 입맛을 우선할게요.")
+    if conds.get("limit"):
+        out.append(f"후보는 {conds['limit']}개까지만 보여 드려요.")
     if conds.get("strict"):
         out.append("조건이 다 확인되지 않은 후보는 맞는 것처럼 고르지 않을게요.")
     return " ".join(out)
