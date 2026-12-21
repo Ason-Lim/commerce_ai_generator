@@ -151,6 +151,21 @@ _PEOPLE_RE = re.compile(
     r"(?<![가-힣])(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|\d+)\s*(?:명|사람|식구)(?:이서|서|이|가|용|분)?"
     r"(?:\s*(?:이|가)?\s*(?:먹을|먹는|먹))?(?![가-힣])"
 )
+_MONEY_ONLY = re.compile(r"예산|금액|돈(?:은|이|을)?\s|비용|가격")
+
+
+def dish_sentence(text: str) -> str:
+    """요리를 찾을 말만 — 2026-12-21 밤: '스테이크 두 명 레시피. 이건 예산 아직 안 정했어.'의 뒤 문장이 요리 이름('정했어 요리')이
+    됐다. 레시피를 부탁한 문장이 따로 있으면 예산·인원만 말한 문장은 빼고, 인원 말도 뺀다. 재료를 말한 문장은 그대로 둔다."""
+    parts = [s.strip() for s in re.split(r"(?<=[.!?~])\s+|\n+", text or "") if s.strip()]
+    if len(parts) > 1 and any(parsing.is_recipe_request(s) for s in parts):
+        parts = [s for s in parts if parsing.is_recipe_request(s)
+                 or not (_MONEY_ONLY.search(s) or not re.sub(r"[\s.!?~]", "", _PEOPLE_RE.sub(" ", s)))]
+    out = re.sub(r"(?<![가-힣\d])(?:\d+|[일이삼사오육])\s*인분(?:으로)?(?![가-힣])", " ", _PEOPLE_RE.sub(" ", " ".join(parts)))
+    out = re.sub(r"^\s*(?:잠깐만?|그럼|일단)\s+", "", out)
+    return " ".join(out.split()) or (text or "")
+
+
 _CUT_RE = re.compile(r"(?:^|\s)(?:만드|만들|레시피|방법|요리\s*법|조리|끓이는|끓여|볶는|볶아|굽는|구워|부치는|부쳐|무치는|"
                      r"담그|담가|졸이는|몇|얼마|분량|재료|상품|추천|보여|알려|사야|필요|종류|용도|사용\s*용도|차이)")
 # 조리 동사 어간 — 낱말 전체가 같을 때만 끊는다 ('삶은계란'·'부추전'은 요리 이름)
@@ -450,7 +465,7 @@ class RecipeChat:
 
         # an explicit recipe request ("…만드는 법", "…요리방법") always wins
         if parsing.is_recipe_request(text) or force_recipe or llm_recipe:
-            finding = self.resolver.find(text)
+            finding = self.resolver.find(dish_sentence(text))
             serv = servings_mod.interpret(text, count=servings_mod.unit(entry.meta) != "인분") if entry else None
             if serv and serv["kind"] == "question" and not (
                     finding.kind == "card" and finding.recipe.recipe_id != entry.recipe_id

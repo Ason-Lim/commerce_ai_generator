@@ -44,6 +44,7 @@ KIND = {
     "how_much": r"topics_how_much",
     "topics": r"topics_list",
     "serve": r"item_frame",
+    "dish_back": r"dish_back",
 }
 FOODS_HERE = re.compile(
     r"^(?:(?:국산 냉압착 )?홍화씨 ?오일|홍화씨유|잼|스프레드|고소한 스프레드|저당 (?:과일 )?잼|스테이크용 소고기)$"

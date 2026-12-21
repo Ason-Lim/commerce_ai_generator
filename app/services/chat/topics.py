@@ -163,8 +163,15 @@ def _dish(state: dict) -> str | None:
     return (dish_ctx.current(state or {}) or {}).get("dish")
 
 
+def choosing(state: dict) -> str | None:
+    """어떤 요리로 할지 고르는 중인 요리 종류 — '스테이크 레시피'에 후보만 보인 뒤 (AI 추천 레시피가 없을 때, 2026-12-21 밤)."""
+    p = (state or {}).get("pending") or {}
+    words = [w for w in p.get("words") or [] if re.fullmatch(r"[가-힣]{2,}", w)]
+    return words[-1] if p.get("type") == "choose_recipe" and p.get("options") and words else None
+
+
 def _find(word: str, state: dict) -> str | None:
-    dish = _dish(state)
+    dish = _dish(state) or choosing(state)
     if "간식" in word and (state.get("tsnack") or {}).get("conds"):
         return "snack"
     w = re.sub(r"\s", "", word)
