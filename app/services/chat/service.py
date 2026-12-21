@@ -538,6 +538,13 @@ class ChatService:
             # 2026-12-18 사용자 요청: '요즘 관심받는 간식 중 하나만 맛보고 싶어'에 '간식'을 검색해 천하장사 소시지를 골랐다 —
             #   트렌드 자료(급상승·장보기 순위)에서 간식을 추려 그 식품의 상품을 찾고, 뒤따르는 조건도 그 후보 안에서 본다
             _ts_stage = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+            from app.services.chat import item_frame as _itf
+
+            if not _gs_tg.active(state) and (itf := _itf.read(text)):      # 2026-12-21 '요즘 뜨는 화과자, 맛있게 먹는 법'
+                md, chips = _itf.answer(itf)
+                state = _log_turn(dict(state, pending=None), text, "item_frame")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, "item_frame", [B.text(md), B.chips(chips)])
             if not _gs_tg.active(state) and (tsa := _ts.asked(text)):
                 return self._trend_snack_turn(sid, text, tsa, state, revision, persist)
             from app.services.chat import cat_talk as _ctk
