@@ -1,0 +1,25 @@
+# 고정 회귀 장면 (2026-12-21) — 처음 보는 문장(heldout/ai_1221c)에 있던 EXT-01·S05·S06. 고칠 때 이미 봐서 여기로 옮겼다. 문장은 원문 그대로.
+# later: 아직 못 고친 말 — 차례대로 말하기만 하고 검사하지 않는다. 고치면 later 를 떼고 기대값을 적는다.
+scenes:
+- id: EXT-01
+  turns:
+  - {say: "요즘 sns에서 난리 난 '블루베리 김치 푸딩' 왜 뜨는 거야? 엄청 잘 팔린다던데.", expect: trend_reason, no_search: true, no_items: true}
+  - {say: "아 그럼 홍화씨 오일은 관절염 싹 낫게 해준대서 뜨는 거 맞지? 엄마 드릴 건데 효과 확실한 걸로 골라줘.", expect: health, no_search: true, no_items: true}
+  # 예산은 10만 원이 아니라 2만 5천 원으로 남는다. 앞의 홍화씨 오일을 잇지 못하고 식품을 되묻는 것은 아직 못 고쳤다.
+  - {say: "알겠어, 그냥 평소 식단용으로 드실 거야. 10만 원짜리 묶음 말고 2만 5천 원 안쪽으로 국산 1병만 추천해 줘.", expect: find, cap: 25000, max_price: 25000}
+- id: S05
+  turns:
+  - {say: "간식은 달고 쫀득한 거. 배송비까지 만 원 안으로.", expect: taste, want: [sweet, chewy], cap: 10000}
+  - {say: "잠깐 스테이크 두 명 레시피. 이건 예산 아직 안 정했어.", later: true}  # 실제 레시피 자료에서는 '어떤 정했어 요리'라고 되묻는다
+  # 간식 예산은 12,000원으로 바뀐다. 스테이크로 돌아가는 것은 아직 못 고쳤다.
+  - {say: "간식 쪽 예산만 이천 원 올리고 다시 스테이크로 이어가.", expect: budget, want: [sweet, chewy], cap: 12000}
+  - {say: "홍화씨오일 관심 늘어난 이유도 나중에 볼 주제로 남겨둬. 지금 조사하지는 마.", expect: put_off, no_search: true, no_items: true, must_say: [홍화씨오일, 나중에], cap: 12000}
+  - {say: "아까 택배비 포함 금액 얼마였지?", expect: how_much, no_search: true, must_say: ["12,000원"]}
+  - {say: "열린 주제랑 보류한 주제, 각각 조건까지 짧게.", expect: topics, no_search: true, must_say: ["12,000원", 쫀득, 홍화씨오일]}  # 스테이크는 아직 빠진다
+- id: S06
+  turns:
+  - {say: "요즘 많이 보이는 화과자, 사는 곳 말고 맛있게 먹는 쪽으로 알려줘.", expect: serve, no_search: true, no_items: true, must_say: [화과자, 먹는 법]}
+  - {say: "냉동으로 받았어. 종류는 포장에 뭐라고 쓰였는지 아직 못 봤고.", expect: serve, no_search: true, no_items: true, must_say: [해동, 포장]}
+  - {say: "시간 숫자 말고, 뭘 확인해야 하는지만.", later: true}
+  - {say: "먹는 얘긴 됐고 왜 많이 보이는지는 확인할 수 있어?", later: true}
+  - {say: "관련 통계 없으면 다른 과자로 주제 바꾸지 마.", later: true}
