@@ -32,7 +32,8 @@ _TASTE = re.compile(
 _PLACE = {"회사", "사무실", "학교", "집", "기분", "스타일", "종류", "취향", "느낌", "입맛", "쪽", "편", "커피"}
 # 2026-12-21 시험 ①·②·⑥: 예산·배송비 말과 말투('존맛탱 간식 찾자 … 걸루')가 식품 이름으로 보여 요청서 전체를 버렸다
 _MONEY = re.compile(r"(?:배송비|택배비|배송|택배|총액|금액|예산|가격|포함|마넌|만원|천원|컷|이하|이내|안쪽)\S{0,3}")
-_SLANG = {"존맛탱", "존맛", "JMT", "jmt", "맛있는", "맛난", "걸루", "걸로", "거루", "거로", "것으로", "거", "걸"}
+_SLANG = {"존맛탱", "존맛", "JMT", "jmt", "맛있는", "맛난", "걸루", "걸로", "거루", "거로", "것으로", "거", "걸",
+          "절대", "극혐", "질색", "혐오", "완전", "진짜", "엄청", "정말", "거의", "아예", "살짝", "살짝만", "조금", "약간", "제일"}
 # 말끝으로 볼 꼴 — '오란다'·'망고'·'쫄면'·'누룽지'처럼 식품 이름일 수 있는 한 글자 끝은 넣지 않는다
 _TALK_END = re.compile(
     r"(?:는데|은데|한데|인데|요|까|네|줘|줄래|워|겨|려|야|해|돼|노노|는|은|던|진|워서|해서|라서|아서|어서|여서|찾자|보자|고르자"
@@ -232,8 +233,8 @@ SOFT = {"greasy", "too_sweet", "sticky", "powder"}  # 정도를 말한 기피 �
 
 def hard_avoid(conds: dict) -> dict:
     """상품을 목록에서 뺄 기피만 남긴 조건 (지금은 '매운 건 빼고'). 2026-12-21: '요즘 뜨는 간식'에서 시작한 흐름도
-    새 대화 맛 찾기와 같이 — '느끼한 건 싫어'는 크림·버터 표기 상품을 빼지 않고 뒤에 둔다."""
-    return dict(conds, avoid=[k for k in conds.get("avoid") or [] if k not in SOFT])
+    새 대화 맛 찾기와 같이 — '느끼한 건 싫어'는 크림·버터 표기 상품을 빼지 않고 뒤에 둔다. '질색·극혐·절대'(strong)는 뺀다."""
+    return dict(conds, avoid=[k for k in conds.get("avoid") or [] if k not in SOFT or k in (conds.get("strong") or [])])
 
 
 def hard_say(conds: dict) -> list[str]:
@@ -253,7 +254,8 @@ def what(conds: dict) -> str:
 
 
 def avoid_say(conds: dict) -> str:
-    return "·".join(_AVOID[k] for k in conds.get("avoid") or [] if k in _AVOID)
+    strong = conds.get("strong") or []
+    return "·".join(_AVOID[k].replace("너무 ", "") if k in strong else _AVOID[k] for k in conds.get("avoid") or [] if k in _AVOID)
 
 
 def open_md(conds: dict) -> tuple[str, list[str]]:

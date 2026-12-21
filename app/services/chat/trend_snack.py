@@ -312,6 +312,8 @@ def cond_line(conds: dict) -> str:
         parts[0] = "간식 (요즘 뜨는 것이 아니어도 됨)"
     if conds.get("taste_first") and not conds.get("open"):
         parts[0] = "인기보다 입맛 우선 (트렌드는 참고)"
+    if conds.get("trend_first"):
+        parts[0] = "요즘 검색 관심이 높거나 늘어난 간식 우선"
     if conds.get("limit"):
         parts.append(f"{conds['limit']}개까지만")
     if conds.get("strict"):
@@ -437,7 +439,10 @@ def summary_md(conds: dict) -> str:
         out.append("·".join(conds["allow"]) + "은 조금 들어가도 괜찮아요.")
     if conds.get("trend_off") and not conds.get("open"):
         out.append("요즘 뜨는 것이 아니어도 괜찮아요.")
-    avoid = [_AVOID_SAY[k] for k in conds.get("avoid") or [] if k in _AVOID_SAY]
+    strong = conds.get("strong") or []
+    if strong:
+        out.append("·".join(_AVOID_SAY[k].replace("너무 ", "") for k in strong if k in _AVOID_SAY) + "은 상품명에 그 표기가 있으면 빼요.")
+    avoid = [_AVOID_SAY[k] for k in conds.get("avoid") or [] if k in _AVOID_SAY and k not in strong]
     cap = f"배송비까지 **{cap_label(conds['cap'])} 이하**" if conds.get("cap") else ""
     if avoid and cap:
         out.append(f"{'·'.join(avoid)}은 피하고, {cap}예요.")
@@ -527,8 +532,8 @@ def unsure_md(ts: dict) -> str:
     if conds.get("avoid"):
         from app.services.chat import snack_find
 
-        soft = [k for k in conds["avoid"] if k in snack_find.SOFT]
-        hard = [k for k in conds["avoid"] if k not in snack_find.SOFT]
+        hard = snack_find.hard_avoid(conds)["avoid"]
+        soft = [k for k in conds["avoid"] if k not in hard]
         if soft:  # 2026-12-21: 두 흐름 모두 뒤에 둔다 ('느끼한 건 싫어'를 크림·버터 전면 금지로 키우지 않음)
             av = " · ".join(_AVOID_SAY.get(k, k) for k in soft)
             tail.append(f"{av}: 피하고 싶다고 하신 표기(버터·크림 등)가 있는 상품은 뒤에 뒀고, 실제로 어느 정도인지는 상품명으로 알 수 없어요")

@@ -132,7 +132,8 @@ def test_trend_why_keeps_earlier_answers(sqlite_db, say, stage):
 
 
 def test_dislike_words_read_by_rules():
-    assert taste_pref.read("쫀득한 건 좋은데 매운 거는 질색") == {"want": ["chewy"], "avoid": ["spicy"]}
+    assert taste_pref.read("쫀득한 건 좋은데 매운 거는 질색") == {
+        "want": ["chewy"], "avoid": ["spicy"], "strong": ["spicy"]}
 
 
 @pytest.mark.parametrize(

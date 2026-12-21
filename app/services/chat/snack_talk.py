@@ -45,7 +45,7 @@ KINDS: dict[str, str] = {
 }
 _ALIAS = {"초코": "초콜릿", "캔디": "사탕", "케익": "케이크", "견과류": "견과", "스낵": "과자"}
 _KIND_WORD = "|".join(sorted({*KINDS, *_ALIAS}, key=len, reverse=True))
-_NO = re.compile(rf"({_KIND_WORD})\S{{0,2}}\s*(?:(?:종류|계열|쪽|맛|들어간\s*(?:거|것|건))\S{{0,2}}\s*)?(?:은|는|도|류)?\s*(?:빼|제외|별로|말고|싫|안\s*먹)")
+_NO = re.compile(rf"({_KIND_WORD})\S{{0,2}}\s*(?:(?:종류|계열|쪽|맛|들어간\s*(?:거|것|건))\S{{0,2}}\s*)?(?:은|는|도|류)?\s*(?:빼|제외|별로|말고|싫|안\s*먹|극혐|질색)")
 NO_PHRASE = re.compile(_NO.pattern + r"\S{0,3}")
 _NO_OFF = re.compile(
     rf"({_KIND_WORD})\S{{0,2}}\s*(?:도|은|는)\s*(?:조금은?|좀|약간)?\s*(?:괜찮|상관\s*없|돼|좋아|먹어도)"
