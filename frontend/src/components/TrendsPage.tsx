@@ -10,6 +10,8 @@ import { fetchTrends, type TrendItem, type TrendView } from "../api/client";
  * '추천 상품 보기'는 대화 화면으로 돌아가 그 상품을 물어본다 (상품 검색은 고객이 누를 때만).
  */
 export const PENDING_ASK = "ai-food-pending-ask";
+/** 2026-12-21: 입력창에서 물을 때 보이던 식품 수 — 대화가 보던 목록에 이어지게 함께 보낸다 */
+export const PENDING_HOT = "ai-food-pending-hot";
 /** 2026-12-04 사용자 요청: 처음 6개, '펼치기'를 누르면 10개 더 (최대 16개). */
 export const FIRST_SHOWN = 6;
 export const MORE_SHOWN = 10;
@@ -62,25 +64,28 @@ function Card({ it }: { it: TrendItem }) {
   );
 }
 
-function askInChat(text: string) {
-  try { sessionStorage.setItem(PENDING_ASK, text); } catch { /* 저장이 막혀도 대화 화면으로는 간다 */ }
+function askInChat(text: string, seenHot = 0) {
+  try {
+    sessionStorage.setItem(PENDING_ASK, text);
+    if (seenHot > 0) sessionStorage.setItem(PENDING_HOT, String(seenHot)); else sessionStorage.removeItem(PENDING_HOT);
+  } catch { /* 저장이 막혀도 대화 화면으로는 간다 */ }
   window.location.hash = "";
 }
 
 /** 2026-12-04 사용자: 지금 뜨는 식품에서도 바로 물어보기 — 보내면 대화 화면으로 가서 그 질문에 답하고, 이어서 계속 묻는다. */
-function AskBar() {
+function AskBar({ seen }: { seen: number }) {
   const [q, setQ] = useState("");
   const send = (e: React.FormEvent) => {
     e.preventDefault();
     const text = q.trim();
-    if (text) askInChat(text);
+    if (text) askInChat(text, seen);
   };
   return (
     <form onSubmit={send} className="sticky z-10 mt-6 sm:!bottom-4" style={{ bottom: MOBILE_TAB_H + 8 }}>
-      <div className="flex items-center gap-2 rounded-full border border-line bg-surface py-1.5 pl-4 pr-1.5 shadow-sm focus-within:border-accent">
+      <div className="flex items-center gap-2 rounded-full border border-line bg-surface py-1.5 pl-4 pr-1.5 shadow-sm transition focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
         <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={200} aria-label="식품·레시피 질문"
           placeholder="뜨는 식품이 궁금하면 물어보세요 (예: 방어 추천해줘, 방어 손질법)"
-          className="min-w-0 flex-1 bg-transparent py-1.5 text-[15px] outline-none placeholder:text-stone-400" />
+          className="boxed-input min-w-0 flex-1 bg-transparent py-1.5 text-[15px] outline-none placeholder:text-stone-400" />
         <button type="submit" disabled={!q.trim()} aria-label="물어보기"
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white transition disabled:opacity-40">
           <SendHorizontal size={16} aria-hidden />
@@ -137,7 +142,7 @@ export function TrendsPage() {
               : <>펼치기 · {Math.min(view.items.length - FIRST_SHOWN, MORE_SHOWN)}개 더 보기 <ChevronDown size={16} aria-hidden /></>}
           </button>
         )}
-        {view && <AskBar />}
+        {view && <AskBar seen={Math.min(view.items.length, expanded ? FIRST_SHOWN + MORE_SHOWN : FIRST_SHOWN)} />}
         <p className="mt-8 text-[13px] leading-6 text-stone-500">
           자료: 네이버 데이터랩 · 검색이 늘어난 이유는 AI 추정이라 사실과 다를 수 있어요.
         </p>
