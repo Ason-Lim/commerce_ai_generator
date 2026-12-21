@@ -1,0 +1,55 @@
+# Held-out 테스트 세트 (2026-12-21) — 메시지 본문으로 받은 10세트 (문장·기대값 그대로)
+start: "오늘 뭐 먹지?"
+sets:
+  - name: "meal_planning_basic"
+    turns:
+      - {say: "오늘 저녁 한 끼만 간단하게 짜줘", expect: meal_plan}
+      - {say: "메인 하나랑 곁들임 정도면 돼", expect: meal_structure}
+      - {say: "너무 기름진 건 싫고, 배송 빠른 걸로", expect: taste, gold_preferences: {greasy: {polarity: negative, intensity: medium}}, keep: [meal_structure]}
+  - name: "main_side_composition"
+    turns:
+      - {say: "메인 요리 하나랑 곁들이기 좋은 거 추천해줘", expect: meal_structure}
+      - {say: "메인은 고기 쪽으로, 곁들임은 채소나 가벼운 걸로", expect: meal_structure, gold_preferences: {meat: {polarity: positive, intensity: medium}, light: {polarity: positive, intensity: medium}}}
+      - {say: "전체 배송비 포함 2만 원 안쪽으로", expect: budget, keep: [meal_structure, want]}
+  - name: "meal_kit_constraints"
+    turns:
+      - {say: "밀키트로 저녁 해결하려고", expect: meal_kit}
+      - {say: "조리 시간 20분 안쪽, 2인분", expect: attribute, keep: [meal_kit]}
+      - {say: "매운 건 빼고, 느끼하지 않은 걸로", expect: taste, gold_preferences: {spicy: {polarity: negative, intensity: medium}, greasy: {polarity: negative, intensity: medium}}, keep: [meal_kit]}
+  - name: "trending_food"
+    turns:
+      - {say: "요즘 뜨는 식품 뭐 있어?", expect: trend}
+      - {say: "그 중에서 혼밥용으로 괜찮은 거", expect: attribute}
+      - {say: "너무 단 건 별로야", expect: taste, gold_preferences: {sweet: {polarity: negative, intensity: medium}}}
+  - name: "traditional_food"
+    turns:
+      - {say: "전통 식품이나 한식 쪽으로 추천해줘", expect: traditional}
+      - {say: "반찬 위주로, 오래 두고 먹을 수 있는 거", expect: attribute}
+      - {say: "짜지 않은 걸로", expect: taste, gold_preferences: {salty: {polarity: negative, intensity: medium}}}
+  - name: "steady_seller"
+    turns:
+      - {say: "유행 타는 거 말고 계속 잘 팔리는 거로", expect: steady}
+      - {say: "간식이나 식사 대용 둘 다 괜찮아", expect: category}
+      - {say: "가성비 좋은 걸로", expect: value}
+  - name: "diverse_recommendation"
+    turns:
+      - {say: "간식 몇 개 추천해줘", expect: recommend}
+      - {say: "비슷한 종류로만 하지 말고 다양하게", expect: diversity}
+      - {say: "달달한 거 하나, 고소한 거 하나, 매콤한 거 하나 이런 식으로", expect: diversity, gold_preferences: {sweet: {polarity: positive, intensity: medium}, savory: {polarity: positive, intensity: medium}, spicy: {polarity: positive, intensity: medium}}}
+  - name: "meal_kit_strict"
+    turns:
+      - {say: "밀키트로 한 끼 해결하고 싶어", expect: meal_kit}
+      - {say: "조리 간단하고, 느끼하지 않고, 배송비 포함 1만 5천 이하", expect: multi, gold_preferences: {greasy: {polarity: negative, intensity: medium}}}
+      - {say: "이 조건에 진짜 없으면 억지로 찾지 말고 없다고 해", expect: strict, no_force: true}
+  - name: "trend_to_traditional_switch"
+    turns:
+      - {say: "요즘 뜨는 간식 보여줘", expect: trend}
+      - {say: "아 그냥 유행 말고 전통적인 거로 바꾸자", expect: other}
+      - {say: "한과나 전통 간식 쪽으로", expect: traditional}
+  - name: "full_meal_complex"
+    turns:
+      - {say: "오늘 저녁 메인 하나랑 곁들임 하나 정도로 짜줘", expect: meal_structure}
+      - {say: "메인은 고기, 곁들임은 가벼운 거", expect: meal_structure}
+      - {say: "느끼한 건 제외하고", expect: taste, gold_preferences: {greasy: {polarity: negative, intensity: medium}}}
+      - {say: "전체 2만 원 안", expect: budget}
+      - {say: "지금까지 조건 정리해줘", expect: summary, no_search: true, keep: [meal_structure, want, avoid, cap], must_say: ["메인", "곁들임", "느끼", "2만"]}

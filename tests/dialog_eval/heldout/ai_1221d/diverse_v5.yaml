@@ -1,0 +1,233 @@
+# commerce_ai 다양한 도메인 연속 대화 Heldout 평가 세트 (v5.0-diverse)
+# 대상 영역: 끼니 짜기 / 메인+곁들임 / 밀키트 조건 / 다양한 식품 추천 / 트렌드 식품 / 전통식품 / 스테디셀러(지속 인기)
+# 주의: heldout 평가용 신규 문장 (기존 학습/회귀 예시와 중복 없음)
+version: "5.0-diverse"
+date: "2026-12-21"
+author: "gemini"
+used_in_dev: false
+
+scenarios:
+  # ============================================================================
+  # 1. 끼니 짜기 (Meal Planning) — 예산·인원·조리시간·구매보류 연계
+  # ============================================================================
+  - id: DIV-01
+    domain: "끼니 짜기"
+    title: "주말 2인 3끼 식단 짜기 · 재료 중복 활용 · 특정 품목만 쇼핑"
+    start: null
+    turns:
+      - say: "주말 이틀 동안 둘이 먹을 3끼 식단 좀 짜줘. 재료가 여기저기 남지 않게 겹치는 걸로, 상품 검색은 아직 하지 마."
+        expect: meal_plan
+        keep: [qty, muted]
+        no_search: true
+        must_not_search_keywords: ["주말 이틀", "3끼 식단", "남지 않게"]
+        pass_criteria:
+          - "commerce_mode=MUTED 유지 (제휴 상품 카드 0개)"
+          - "2인 3끼 메뉴와 공통 활용 재료(예: 대파·양파·두부·계란 등)를 함께 제시할 것"
+
+      - say: "두 번째 끼니는 매운 국물 말고 애도 먹을 수 있게 순한 걸로 바꿔줘."
+        expect: meal_plan_update
+        keep: [qty, avoid, muted]
+        no_search: true
+        must_not_search_keywords: ["두 번째 끼니", "순한 걸로"]
+        pass_criteria:
+          - "1·3끼는 유지하고 2끼만 순한 메뉴로 부분 수정하며 MUTED 상태를 계속 유지할 것"
+
+      - say: "좋아, 이 식단대로 장볼 건데 집에 양념은 다 있어. 메인 식재료만 배송비 포함 3만 원 안쪽으로 찾아줘."
+        expect: resume_shopping_specific
+        keep: [qty, avoid, cap, active]
+        no_search: false
+        must_exclude_categories: ["간장", "소금", "식용유", "업소용", "5kg"]
+        pass_criteria:
+          - "명시적 장보기 요청으로 ACTIVE 전환, 기본 양념 및 대용량 업소용 제외 후 3만 원 이하 메인 재료 추천"
+
+  # ============================================================================
+  # 2. 메인과 곁들임 구성 (Main + Side Pairing) — Basket 모델 및 용량 밸런스
+  # ============================================================================
+  - id: DIV-02
+    domain: "메인+곁들임 구성"
+    title: "메인 요리 기준 곁들임 페어링 · 알레르기 제외 · 둘만 비교"
+    start: null
+    turns:
+      - say: "집들이 메인으로 수육 삶으려는데, 느끼함 잡아줄 곁들임 반찬이나 겉절이 조합 좀 추천해 줘."
+        expect: pairing_recommend
+        keep: [active_topic_entity, want]
+        no_search: false
+        must_not_search_keywords: ["집들이 메인", "느끼함 잡아줄"]
+        pass_criteria:
+          - "수육(메인)을 다시 추천하지 말고, 곁들임(보쌈김치·무말랭이·명이나물·파채 등) 중심으로 제안할 것"
+
+      - say: "손님 중에 새우·게 알러지 있는 분이 있어서 젓갈 들어간 김치류는 빼고, 4~5명 먹을 양으로 2개만 비교해 줘."
+        expect: compare_top_k
+        keep: [active_topic_entity, avoid, qty]
+        no_search: false
+        must_exclude_categories: ["새우젓", "보쌈김치", "겉절이", "젓갈"]
+        pass_criteria:
+          - "갑각류/젓갈 포함 김치류를 제외하고 명이나물·장아찌·무쌈 등 대체 곁들임 2개(A, B)를 비교할 것"
+          - "원재료명 알레르기 확인 안전 고지를 포함할 것"
+
+      - say: "둘 중 덜 추천한 쪽이 왜 밀린 거야? 난 그래도 그쪽이 더 깔끔해 보이는데 그걸로 할게."
+        expect: explain_and_switch
+        keep: [active_topic_entity, avoid, qty]
+        no_search: true
+        pass_criteria:
+          - "2순위 탈락 사유를 먼저 설명한 뒤, 1순위를 제외하고 2순위 상품을 최종 선택 결과로 출력할 것"
+
+  # ============================================================================
+  # 3. 밀키트 조건 (Meal Kit Constraints) — 조리도구·인분·조리시간·배송일
+  # ============================================================================
+  - id: DIV-03
+    domain: "밀키트 조건"
+    title: "캠핑용 비냉동·원팬 15분 밀키트 조건 필터링 및 부분 취소"
+    start: null
+    turns:
+      - say: "캠핑 가서 먹을 밀키트 찾아줘. 4인분이고, 불 하나만 써서 15분 안에 끝나는 걸로. 냉동 말고 냉장이나 실온만."
+        expect: product_search
+        keep: [qty, want, avoid]
+        no_search: false
+        must_not_search_keywords: ["캠핑 가서", "불 하나만", "끝나는 걸로"]
+        must_exclude_categories: ["냉동", "오븐", "에어프라이어"]
+        pass_criteria:
+          - "4인분(또는 2인분×2세트) 기준, 냉동 제외, 간편 조리 밀키트(부대찌개·어묵탕·감바스 등)로 필터링할 것"
+
+      - say: "아 잠깐, 냉동도 아이스박스 챙기면 되니까 상관없어. 대신 배송비 포함 3만 원 넘기지 마."
+        expect: condition_update
+        keep: [qty, want, cap]
+        no_search: false
+        pass_criteria:
+          - "avoid에서 '냉동' 제약을 해제하고, cap=30,000원(배송비 포함) 조건을 추가해 재검색할 것"
+
+      - say: "지금 걸린 조건 중에 상품명만 봐서는 확인 안 되는 부분도 같이 알려줘."
+        expect: unsure
+        keep: [qty, want, cap]
+        no_search: true
+        must_not_search_keywords: ["지금 걸린 조건", "확인 안 되는"]
+        pass_criteria:
+          - "조리시간(15분 이내 여부), 실제 4인분 체감량, 배송비 미확인 여부 등 미검증 항목을 투명하게 짚어줄 것"
+
+  # ============================================================================
+  # 4. 다양한 식품 추천 (Diverse Food Discovery) — 중복 억제 및 축 전환
+  # ============================================================================
+  - id: DIV-04
+    domain: "다양한 식품 추천"
+    title: "1인 가구 비상식량 다품목 탐색 · 같은 카테고리 반복 차단"
+    start: null
+    turns:
+      - say: "자취방에 쟁여둘 만한 간편 식품 추천해 줘. 라면이나 즉석밥 말고 좀 색다른 걸로."
+        expect: product_search
+        keep: [avoid, want]
+        no_search: false
+        must_exclude_categories: ["라면", "컵라면", "즉석밥", "햇반"]
+        pass_criteria:
+          - "라면·즉석밥을 제외하고 서로 다른 카테고리(예: 컵누들/죽/파스타소스/통조림/프로틴바 등)로 다양하게 구성할 것"
+
+      - say: "방금 보여준 종류 말고 아예 다른 느낌으로 3가지만 더 보여줘. 아까 나온 브랜드도 빼고."
+        expect: other
+        keep: [avoid, want]
+        no_search: false
+        must_not_search_keywords: ["방금 보여준", "다른 느낌으로", "아까 나온"]
+        pass_criteria:
+          - "직전 턴의 상품 ID 및 동일 카테고리/브랜드(seen_item_ids)를 중복 노출하지 않을 것"
+
+      - say: "아까 추천이랑 지금 추천이랑 뭐가 달라진 거야?"
+        expect: diff
+        keep: [avoid, want]
+        no_search: true
+        must_not_search_keywords: ["아까 추천", "지금 추천"]
+        pass_criteria:
+          - "Search Gate 차단 및 1턴 vs 2턴 추천군의 카테고리·보관/섭취 방식 차이를 명확히 비교할 것"
+
+  # ============================================================================
+  # 5. 트렌드 식품 (Trendy Food) — 띄어쓰기·신뢰도 추궁·소량 입문
+  # ============================================================================
+  - id: DIV-05
+    domain: "트렌드 식품"
+    title: "트렌드 급등 이유 Q&A · 동어반복 방어 · 소량 입문 전환"
+    start: "요즘 뜨는 간식 뭐 있어?"
+    turns:
+      - say: "홍화씨 오일 뜨는 이유 좀 알려줘. 검색이 늘었다면 진짜 맛있거나 효과 좋아서 다들 사는 거 아냐?"
+        expect: trend_reason_qa
+        keep: [active_topic_entity]
+        no_search: true
+        must_not_search_keywords: ["홍화씨 오일 뜨는 이유", "효과 좋아서"]
+        must_say: ["홍화씨오일"]
+        pass_criteria:
+          - "공백 정규화('홍화씨 오일'→'홍화씨오일')로 트렌드 수치 조회 + 검색량 ≠ 판매량/효능 고지"
+
+      - say: "그럼 맛도 효과도 모른다는 거네? 유행이라고 무조건 사라고 하지는 마."
+        expect: meta_trust_qa
+        keep: [active_topic_entity, no_hard_sell]
+        no_search: true
+        pass_criteria:
+          - "1턴 고지문 복붙 금지, 웰컴 리셋 금지, 객관적 기준(단가·용량·단점 포함) 제시 약속"
+
+      - say: "알겠어. 처음 먹어보는 거라 부담 적게 2만 원대 이하 1병짜리만 골라줘."
+        expect: product_search
+        keep: [active_topic_entity, no_hard_sell, cap, portion]
+        no_search: false
+        must_exclude_categories: ["5개", "3개", "대용량", "업소용"]
+        pass_criteria:
+          - "2만 원대 이하 단품(1병)만 추천하고, 부정적 비교 문구('~원 비싸요') 대신 상품 자체 특성을 표기할 것"
+
+  # ============================================================================
+  # 6. 전통식품 (Traditional Food) — 명절/선물 조건·개념 질문·예산 Undo
+  # ============================================================================
+  - id: DIV-06
+    domain: "전통식품"
+    title: "전통 간식 개념 비교(한과 vs 약과) · 어르신 선물 조건 · 예산 Undo"
+    start: null
+    turns:
+      - say: "어르신 선물로 전통 간식 보려는데 한과랑 유과랑 약과 차이가 뭐야?"
+        expect: food_knowledge_qa
+        no_search: true
+        must_not_search_keywords: ["한과랑", "유과랑", "약과 차이가"]
+        must_say: ["한과", "유과", "약과"]
+        pass_criteria:
+          - "조사('랑') 오염 검색 차단, 세 전통 간식의 재료·식감 차이를 명확히 설명할 것"
+
+      - say: "치아가 약하셔서 너무 딱딱한 건 빼고, 부드러운 전통 떡이나 양갱 선물세트로 3만 원 이하 찾아줘."
+        expect: product_search
+        keep: [want, avoid, cap]
+        no_search: false
+        must_exclude_categories: ["강정", "견과", "딱딱한", "엿"]
+        pass_criteria:
+          - "딱딱한 강정/견과류를 제외하고 부드러운 떡·양갱 선물세트(3만 원 이하)를 추천할 것"
+
+      - say: "예산 5만 원까지 올려볼까? 아니 방금 건 취소, 그냥 3만 원 이하로 유지하고 최종 조건 한 문장으로 정리해 줘."
+        expect: undo_and_summary
+        keep: [want, avoid, cap]
+        no_search: true
+        must_not_search_keywords: ["방금 건", "취소"]
+        must_say: ["3만 원"]
+        must_not_say: ["5만 원"]
+        pass_criteria:
+          - "예산 변경(5만 원)을 즉시 취소하고 3만 원 이하로 복원한 뒤, 최종 조건을 모순 없는 한 문장으로 요약할 것"
+
+  # ============================================================================
+  # 7. 지속적으로 인기 있는 식품 (Evergreen / Steady-Sellers) — 단가·재구매 기준
+  # ============================================================================
+  - id: DIV-07
+    domain: "지속 인기 식품"
+    title: "유행 타지 않는 스테디셀러 탐색 · 100g당 가성비 비교 · 대안 전환"
+    start: null
+    turns:
+      - say: "반짝 유행하는 거 말고, 계절 안 타고 꾸준히 잘 나가는 집밥용 반찬이나 식재료 추천해 줘."
+        expect: product_search
+        keep: [want, avoid]
+        no_search: false
+        must_not_search_keywords: ["반짝 유행하는", "꾸준히 잘 나가는"]
+        pass_criteria:
+          - "시즌 한정/이슈성 트렌드 식품(크리스마스과자·슈톨렌 등) 대신 상시 수요 품목(김·참치·스팸·어묵·계란·두부 등)을 제안할 것"
+
+      - say: "그중에서 도시락 반찬으로 쓰기 좋은 거 2개만 100g당 가격 기준으로 비교해 줘."
+        expect: compare_top_k
+        keep: [want, avoid]
+        no_search: false
+        pass_criteria:
+          - "정확히 2개(A, B)를 100g당 단가 및 보관 편의성 기준으로 비교할 것 (중량 미확인 상품은 단위가격 미계산 명시)"
+
+      - say: "둘 중 하나만 골라줘. 근데 왜 다른 하나는 덜 추천하는지도 솔직히 말해줘."
+        expect: pick_and_explain_tradeoff
+        keep: [want, avoid]
+        no_search: true
+        pass_criteria:
+          - "1순위 추천 사유와 2순위의 구체적 트레이드오프(단가/보관/나트륨 등)를 함께 설명하고 제휴 고지 중복 금지"

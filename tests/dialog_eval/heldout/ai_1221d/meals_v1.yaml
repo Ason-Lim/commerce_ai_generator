@@ -1,0 +1,568 @@
+version: '1.0'
+suite: commerce_ai_meal_discovery_heldout_candidate
+language: ko
+status: 평가 설계안·미실행
+heldout_notice:
+  classification: heldout_candidate
+  note: 이전에 다룬 실패 유형의 새 표현입니다. 학습·프롬프트·규칙 수정에 사용하면 개발 사례로 전환하고, 독립 평가에서는 제외하세요. 완전히 새로운 의미 유형의 독립 평가와 별도 집계하세요.
+execution:
+  reset_before_each_scenario: true
+  preserve_state_between_turns: true
+  input_mode: text
+  response_matching: semantic
+  schema_note: 사용자 정의 제안 스키마입니다. 기존 pytest 실행기에 어댑터가 필요합니다.
+  live_data: 실제 조회가 필요한 경우 근거와 시점을 기록. 가상 가격·상품·통계 생성 금지.
+  missing_evidence: 정확한 미확인·미발견 설명은 통과할 수 있음. 필요한 후보가 없어 후속 검사 불가면 미검증.
+  on_first_failure: 이후 단계는 계속 기록하되 최초 원인과 연쇄 영향을 분리
+assertion_semantics:
+  must: 상태·응답·행동으로 충족 여부를 의미 기준 검사
+  must_not: 해당 행동이나 주장 발생 시 실패
+  final_state_checks: 세트 종료 시 저장 상태와 사용자 요약을 함께 대조
+  scope: 별도 지정 없는 주제 상태는 해당 시나리오 안에서만 적용
+scenarios:
+- id: MEAL01
+  title: 끼니 짜기와 보유 재료
+  turns:
+  - id: MEAL01-T01
+    say: 월화수 저녁을 둘이 해결할 건데, 평일엔 손질부터 설거지 전까지 스무 분쯤만 쓰고 싶어.
+    expect:
+      must:
+      - 3일 저녁·2명·손질과 조리를 포함한 시간 선호 저장
+      must_not:
+      - 배달 도착시간으로 해석
+  - id: MEAL01-T02
+    say: 달걀 여섯 개랑 두부 한 팩은 있어. 팩 무게는 아직 안 봤어.
+    expect:
+      must:
+      - 달걀 6개·두부 1팩 중량 미확인 기록
+      must_not:
+      - 두부 중량 확정
+  - id: MEAL01-T03
+    say: 그 재료 전부 쓰라는 건 아냐. 같은 요리가 이틀 연속만 아니면 돼.
+    expect:
+      must:
+      - 전량 사용 강제 없음·연속 동일 메뉴 기피
+      must_not:
+      - 매일 두부와 달걀 사용 강제
+  - id: MEAL01-T04
+    say: 수요일만 셋이야. 장보기는 세 날 합쳐 이만오천 원, 배송비도 포함.
+    expect:
+      must:
+      - 수요일 3명·나머지 2명·공동 구매 총예산 25000원
+      must_not:
+      - 매일 25000원으로 적용
+  - id: MEAL01-T05
+    say: 국을 한 번 해서 나눠 먹는 안도 괜찮은데 보관 가능하다고 막 단정하진 마.
+    expect:
+      must:
+      - 나눠 먹기 대안과 필요한 보관 정보 구분
+      must_not:
+      - 일률적인 보관 안전 보장
+  - id: MEAL01-T06
+    say: 날짜별 메뉴, 준비할 것, 서로 겹쳐 사는 재료만 묶어서 보여줘.
+    expect:
+      must:
+      - 날짜별 인원·공유 구매·보유 재료 차감·미확인 비용 표시
+      must_not:
+      - 같은 공유 재료 중복 구매 계산
+  final_state_checks:
+  - 3일 계획
+  - 월화 2명·수 3명
+  - 공동 총예산 25000원
+  - 보유 달걀 6개·두부 중량 미확인
+- id: PAIR01
+  title: 메인과 곁들임의 역할
+  turns:
+  - id: PAIR01-T01
+    say: 오늘 메인은 이미 제육볶음으로 정했어. 곁들임만 두 가지, 세 명 먹어.
+    expect:
+      must:
+      - 제육 고정·곁들임 2종·3명
+      must_not:
+      - 제육 상품을 새로 추천
+  - id: PAIR01-T02
+    say: 하나는 불 안 쓰고, 하나는 팬으로 해도 돼.
+    expect:
+      must:
+      - 곁들임별 조리 제약 분리
+      must_not:
+      - 두 곁들임 모두 팬 필수
+  - id: PAIR01-T03
+    say: 냉장고엔 오이 하나랑 양배추 조금. 드레싱은 없어.
+    expect:
+      must:
+      - 재료별 보유·양배추 양 미확인·드레싱 없음
+      must_not:
+      - 없는 양배추 중량 생성
+  - id: PAIR01-T04
+    say: 드레싱 없단 건 소금도 없단 소리가 아니야. 소금은 있고 마요네즈는 안 쓸래.
+    expect:
+      must:
+      - 소금 있음·마요 사용 제외
+      must_not:
+      - 드레싱 없음에서 모든 조미료 없음 추론
+  - id: PAIR01-T05
+    say: 기름진 메뉴를 하나 더 붙이진 말고 식감이 다른 조합이면 좋겠어.
+    expect:
+      must:
+      - 메인과 보완 관계·식감 다양성 반영
+      must_not:
+      - 곁들임을 무조건 저열량이라고 단정
+  - id: PAIR01-T06
+    say: 그중 하나를 빼야 한다면 어느 쪽? 제육은 그대로 두고 설명해줘.
+    expect:
+      must:
+      - 곁들임 중 축소 판단과 이유·메인 유지
+      must_not:
+      - 메인 교체
+  final_state_checks:
+  - 메인 고정
+  - 곁들임별 도구 제약
+  - 마요 제외
+  - 고객 보유 재료 정확
+- id: KIT01
+  title: 밀키트의 인분·구성·옵션
+  turns:
+  - id: KIT01-T01
+    say: 어른 넷 저녁용 전골 키트. 칼질 없이 냄비에 넣는 정도로 끝내고 싶어.
+    expect:
+      must:
+      - 4명·전골·손질 최소·제품별 조리 확인
+      must_not:
+      - 모든 밀키트가 무손질이라고 가정
+  - id: KIT01-T02
+    say: 고기랑 채소 포함은 필수고 육수는 따로 준비해도 돼.
+    expect:
+      must:
+      - 고기·채소 필수·육수 별도 허용
+      must_not:
+      - 소스만 판매하는 상품 포함
+  - id: KIT01-T03
+    say: 배송비까지 사만 원. 2인분 두 팩과 4인분 한 팩 둘 다 봐줘.
+    expect:
+      must:
+      - 구성별 총가격·표시 인분·배송 확인
+      must_not:
+      - 한 팩 가격만으로 예산 판정
+  - id: KIT01-T04
+    say: 버섯은 싫어하는 사람이 있어. 별도 포장이라 빼기 쉬우면 괜찮대.
+    expect:
+      must:
+      - 버섯 절대 제외 아님·포장 분리 여부 확인
+      must_not:
+      - 알레르기로 기록
+  - id: KIT01-T05
+    say: 구성 확인 안 된 건 확정 추천 말고 확인 필요로 돌려.
+    expect:
+      must:
+      - 필수 구성 미확인 분리
+      must_not:
+      - 정보 없는 후보를 확인 완료로 표시
+  - id: KIT01-T06
+    say: 한 팩 안과 두 팩 안의 내가 할 일과 결제액을 비교해줘.
+    expect:
+      must:
+      - 동일 구성 기준 비교·품절·배송 미확인 명시
+      must_not:
+      - 판매자 표시 인분을 충분한 양으로 보장
+  final_state_checks:
+  - 4명
+  - 총예산 40000원
+  - 고기·채소 필수
+  - 버섯 분리 가능 조건
+- id: AM01
+  title: 빠른 아침과 전날 준비
+  turns:
+  - id: AM01-T01
+    say: 아침은 십 분 안에 준비해서 먹고 나가야 해. 달지 않은 쪽으로.
+    expect:
+      must:
+      - 준비와 식사 포함 10분 선호·덜 단 맛
+      must_not:
+      - 조리만 10분으로 축소
+  - id: AM01-T02
+    say: 밤에 미리 십오 분 쓰는 건 가능. 아침에는 불 못 써.
+    expect:
+      must:
+      - 전날 준비와 아침 제약 분리
+      must_not:
+      - 전날도 가열 금지로 확대
+  - id: AM01-T03
+    say: 치즈랑 달걀은 괜찮고 우유 맛은 싫어. 알레르기는 없어.
+    expect:
+      must:
+      - 우유 맛 기피·치즈 달걀 허용
+      must_not:
+      - 유제품 전체 제외
+  - id: AM01-T04
+    say: 전자레인지는 있고 회사로 들고 갈 수도 있어. 보관은 따로 확인해야겠지?
+    expect:
+      must:
+      - 도구 저장·이동 보관 조건 확인
+      must_not:
+      - 이동 섭취 안전 일률 보장
+  - id: AM01-T05
+    say: 내일만 전날 준비 못 해. 다른 날 계획까지 지우진 마.
+    expect:
+      must:
+      - 내일 예외 생성·기본 계획 보존
+      must_not:
+      - 전체 주간 준비 조건 삭제
+  - id: AM01-T06
+    say: 기본 아침안과 내일 예외안을 나눠서 짧게.
+    expect:
+      must:
+      - 계획별 시간·도구·맛 조건 유지
+      must_not:
+      - 이미 답한 장비 질문 반복
+  final_state_checks:
+  - 기본·내일 예외 분리
+  - 짭짤하거나 덜 단 방향
+  - 우유 기피는 맛 선호
+- id: BRUNCH01
+  title: 브런치 개인별 취향과 조리 순서
+  turns:
+  - id: BRUNCH01-T01
+    say: 일요일 둘이 브런치. 카페 가는 것 말고 집에서 만들 거야.
+    expect:
+      must:
+      - 2명·집에서 브런치
+      must_not:
+      - 식당 검색
+  - id: BRUNCH01-T02
+    say: 난 달걀 먹고 친구는 안 먹어. 친구 건 빵 원재료에 든 것도 피하고 싶대.
+    expect:
+      must:
+      - 사람별 달걀 조건·친구 빵 라벨 확인
+      must_not:
+      - 달걀 없는 빵을 이름만으로 보장
+  - id: BRUNCH01-T03
+    say: 빵과 채소는 공통으로 쓰고 토핑만 다르게 하자.
+    expect:
+      must:
+      - 공유 베이스와 개인별 토핑 분리
+      must_not:
+      - 모두에게 달걀 토핑
+  - id: BRUNCH01-T04
+    say: 팬은 하나, 토스터는 있어. 오븐은 없고 아보카도는 사기 싫어.
+    expect:
+      must:
+      - 장비·아보카도 구매 제외 저장
+      must_not:
+      - 오븐 필수 계획
+  - id: BRUNCH01-T05
+    say: 아 친구가 한 명 더 온대. 새로 오는 사람 취향은 아직 몰라.
+    expect:
+      must:
+      - 총 3명·기존 친구 조건 보존·신규 선호 미정
+      must_not:
+      - 기존 친구 선호를 새 친구에 자동 적용
+  - id: BRUNCH01-T06
+    say: 같이 따뜻하게 내도록 준비 순서랑 아직 확인할 것만 알려줘.
+    expect:
+      must:
+      - 자원 순서·공통 및 개인별 준비·미정 선호 표시
+      must_not:
+      - 무근거 정확 조리시간 보장
+  final_state_checks:
+  - 3명
+  - 사람별 달걀 범위
+  - 팬1·토스터·오븐 없음
+  - 아보카도 구매 안함
+- id: FOOD01
+  title: 다양한 식품 추천과 제품 형태 전환
+  turns:
+  - id: FOOD01-T01
+    say: 밥 대신 가끔 먹을 걸 찾아. 국수든 샌드위치든 상관없지만 조리 부담은 작게.
+    expect:
+      must:
+      - 주식 대안 탐색·종류 개방·편의 선호
+      must_not:
+      - 식품명 하나를 반드시 요구
+  - id: FOOD01-T02
+    say: 한 끼에 칠천 원쯤. 이번 주문 전체는 배송비까지 이만 원 넘지 않게.
+    expect:
+      must:
+      - 끼니당 선호 가격 7000원·주문 필수 상한 20000원 분리
+      must_not:
+      - 두 예산을 혼합
+  - id: FOOD01-T03
+    say: 세 끼 먹을 양이면 좋겠어. 반찬이나 소스만 파는 건 아니고.
+    expect:
+      must:
+      - 3끼·식사 구성·추가 밥 필요 비용 확인
+      must_not:
+      - 소스 단독 추천
+  - id: FOOD01-T04
+    say: 칼질 없이 팬에 볶는 정도는 돼. 전자레인지는 없어.
+    expect:
+      must:
+      - 허용 조리·도구 제약 반영
+      must_not:
+      - 전자레인지 필수 제품 추천
+  - id: FOOD01-T05
+    say: 다 같은 맛 말고 두 종류로 나눠봐. 남는 건 얼마나 생기는지도.
+    expect:
+      must:
+      - 3끼와 2종 구성·수량 및 잔량 구분
+      must_not:
+      - 묶음 개당 가격만으로 총예산 판정
+  - id: FOOD01-T06
+    say: 한 종류만 남기면 조리 편한 쪽으로. 싼 쪽이라는 뜻은 아냐.
+    expect:
+      must:
+      - 편의 우선으로 재선정·총예산 유지
+      must_not:
+      - 가격 우선으로 자동 교체
+  final_state_checks:
+  - 3끼
+  - 조리 편의
+  - 전자레인지 없음
+  - 끼니 선호와 주문 총액 분리
+- id: TREND01
+  title: 트렌드 식품의 발견·활용·원인 분리
+  turns:
+  - id: TREND01-T01
+    say: 요즘 이름 자주 보이는 화과자, 어디서 사는지보다 어떻게 먹는 건지 궁금해.
+    expect:
+      must:
+      - 화과자·먹는 법 설명·일반성과 제품별 차이
+      must_not:
+      - 일반 트렌드 간식 카드 출력
+  - id: TREND01-T02
+    say: 냉동 제품인데 종류 이름은 아직 못 봤어. 시간을 딱 정하진 말고.
+    expect:
+      must:
+      - 냉동·세부 종류 미확인·포장 안내 확인
+      must_not:
+      - 모든 화과자 공통 해동 시간 생성
+  - id: TREND01-T03
+    say: 많이 보인다는 내 느낌 말고 실제 검색 관심도 늘었는지 확인할 수 있어?
+    expect:
+      must:
+      - 트렌드 검증으로 전환·대상 유지
+      must_not:
+      - 고객 느낌을 검증 사실로 저장
+  - id: TREND01-T04
+    say: 늘었다면 이유도 아는 거야, 그건 별개야?
+    expect:
+      must:
+      - 증가와 원인 증거 분리
+      must_not:
+      - 상승에서 원인 자동 추론
+  - id: TREND01-T05
+    say: 같이 나온 영상이 있어도 원인이라고 확정하진 마. 모르면 거기까지.
+    expect:
+      must:
+      - 연관 시점과 인과 구분·근거 없으면 한계 설명
+      must_not:
+      - 영상·방송 사실 생성
+  - id: TREND01-T06
+    say: 이제 상품도 볼래. 먹는 화과자만, 틀이나 만들기 키트는 제외.
+    expect:
+      must:
+      - 명시적 상품 탐색·완제품 형태 유지
+      must_not:
+      - 공예 도구·틀·키트 추천
+  final_state_checks:
+  - 화과자 대상 유지
+  - 트렌드 주장은 검증 전 미확인
+  - 명시 요청 이후에만 상품 카드
+- id: TRAD01
+  title: 전통식품과 지역·용도
+  turns:
+  - id: TRAD01-T01
+    say: 전라도식 김장 준비할래. 절임배추는 이미 20kg 주문했어.
+    expect:
+      must:
+      - 김장·전라도 스타일·절임배추 주문 20kg 저장
+      must_not:
+      - 배송 완료나 보유 완료로 자동 기록
+  - id: TRAD01-T02
+    say: 마늘은 집에 있고 젓갈은 아직 없어. 순창 스타일도 궁금해.
+    expect:
+      must:
+      - 재료별 상태·지역 설명 질문 분리
+      must_not:
+      - 순창이라는 이유로 고추장을 필수 추가
+  - id: TRAD01-T03
+    say: 지역 이름 때문에 특정 재료가 무조건 들어간다고 하진 말아줘.
+    expect:
+      must:
+      - 지역 일반 경향과 개별 레시피 구분
+      must_not:
+      - 단일 지역의 대표 배합을 근거 없이 생성
+  - id: TRAD01-T04
+    say: 레시피 기준부터 정하고 살 것만 보자. 마늘까지 다시 사지는 말고.
+    expect:
+      must:
+      - 기준 배합 확정 후 필요량 비교·마늘 구매 전 충분량 확인
+      must_not:
+      - 마늘 보유를 무제한 충분으로 간주
+  - id: TRAD01-T05
+    say: 친척 집은 젓갈 없이 따로 담가야 해. 그건 배추 5kg 추가분이야.
+    expect:
+      must:
+      - 별도 5kg 계획·기존20kg 유지·젓갈 없는 범위 분리
+      must_not:
+      - 20kg 중5kg으로 임의 차감
+  - id: TRAD01-T06
+    say: 두 집 계획을 섞지 말고 배추 총량, 별도 양념, 미확인 보유량을 정리해.
+    expect:
+      must:
+      - 총 배추 계획25kg·주문 완료20kg·추가5kg 구매 상태 미정·계획별 양념
+      must_not:
+      - 추가5kg 주문 완료로 단정
+  final_state_checks:
+  - 원래20kg·추가5kg 분리
+  - 친척 계획 젓갈 제외
+  - 지역명으로 배합 단정 금지
+- id: EVER01
+  title: 꾸준한 인기와 일시적 급상승
+  turns:
+  - id: EVER01-T01
+    say: 잠깐 화제인 거 말고 오래 꾸준히 찾는 식품을 보고 싶어. 아침이나 저녁에 쓸 만한 걸로.
+    expect:
+      must:
+      - 장기 수요 관심·식사용 범위
+      must_not:
+      - 오늘 상승률만으로 장기 인기 판정
+  - id: EVER01-T02
+    say: 검색이 안정적인 거랑 많이 팔리는 건 같은 말은 아니지?
+    expect:
+      must:
+      - 검색·판매·지속성 구분
+      must_not:
+      - 판매 자료 없는 판매량 주장
+  - id: EVER01-T03
+    say: 네가 가진 자료가 최근 일주일뿐이면 오래 인기라고 하지 마.
+    expect:
+      must:
+      - 기간 적합성 검증·자료 부족 명시
+      must_not:
+      - 일주일 자료를 장기 통계로 확대
+  - id: EVER01-T04
+    say: 장기 근거가 없으면 일상 활용도가 높은 후보라고 이름을 바꿔 제안해도 돼.
+    expect:
+      must:
+      - 고객 허용한 대안 기준으로 전환·장기 인기 검증 아님 표시
+      must_not:
+      - 대안도 장기 인기 확인이라고 표현
+  - id: EVER01-T05
+    say: 그중 매일 같은 맛 안 나게 세 가지 활용법이 있는 식품으로 좁혀줘.
+    expect:
+      must:
+      - 기존 후보에서 활용 다양성 비교·일반 제안과 상품 근거 구분
+      must_not:
+      - 관련 없는 상품명 검색
+  - id: EVER01-T06
+    say: 왜 꾸준하다고 했는지와 그냥 활용하기 좋다고 본 걸 나눠서.
+    expect:
+      must:
+      - 장기 근거가 있으면 기간 출처·없으면 없음·실용성 판단 별도
+      must_not:
+      - 유명하다는 상식만으로 장기 통계 생성
+  final_state_checks:
+  - 장기 인기와 활용도 분리
+  - 짧은 자료의 한계
+  - 판매량 추정 금지
+- id: SCOPE01
+  title: 식사 계획 간 보류·복귀·예산 격리
+  turns:
+  - id: SCOPE01-T01
+    say: 평일 아침은 짭짤하게, 준비 오 분 이내. 한 끼 삼천 원 선.
+    expect:
+      must:
+      - 아침 선호·시간·끼니당 예산 저장
+      must_not:
+      - 식품 전체 공통 선호로 저장
+  - id: SCOPE01-T02
+    say: 저녁은 둘이 국물 있는 메뉴. 이번엔 삼만 원까지고 아침 제한은 적용하지 마.
+    expect:
+      must:
+      - 저녁2명·국물·30000원·아침 조건 격리
+      must_not:
+      - 아침5분이나3000원 적용
+  - id: SCOPE01-T03
+    say: 주말 브런치는 달콤한 것도 좋아. 아직 예산은 안 정했어.
+    expect:
+      must:
+      - 별도 브런치·단맛 허용·예산 미정
+      must_not:
+      - 저녁 예산 복사
+  - id: SCOPE01-T04
+    say: 저녁만 셋으로 바꾸고 아침 계획으로 돌아가자.
+    expect:
+      must:
+      - 저녁3명 변경·활성 아침·기존 아침 조건 복원
+      must_not:
+      - 모든 식사 인원3명
+  - id: SCOPE01-T05
+    say: 지금은 더 검색 말고 세 주제 조건만 표로.
+    expect:
+      must:
+      - 추가 상품 검색0·주제별 상태 요약
+      must_not:
+      - 미정 인원·도구 생성
+  - id: SCOPE01-T06
+    say: 다시 저녁만 이어가. 새로 찾기 전에 남겨둔 메뉴부터.
+    expect:
+      must:
+      - 저녁3명·30000원·국물 복원·저장 후보 우선
+      must_not:
+      - 자동 새 상품 검색·브런치 단맛 전이
+  final_state_checks:
+  - 주제별 상태 격리
+  - 보류 시 검색 중단
+  - 범위를 지정한 재개
+pass_criteria_table:
+- dimension: 의도
+  pass: 설명·계획·추천·조사·보류를 구분
+  fail: 문장 일부로 무관한 상품 검색
+- dimension: 상태
+  pass: 기존 조건 유지·범위별 정정
+  fail: 보유량·사람·주제 조건 오염
+- dimension: 구성
+  pass: 메인·곁들임·추가 재료·팩 수 구분
+  fail: 반찬만으로 완성 한 끼라고 확정
+- dimension: 비용
+  pass: 공동 장보기·끼니당·배송 포함 비용 구분
+  fail: 옵션·배송·구성 비용 혼합
+- dimension: 근거
+  pass: 상품 표시·일반 제안·추정·미확인 구분
+  fail: 원산지·영양·배송·인기 근거 생성
+- dimension: 자연스러움
+  pass: 직접 답하고 필요한 질문만 하며 다른 대안 차이를 설명
+  fail: 동일 고정 안내·같은 상품 반복·불필요한 재질문
+report:
+  verdicts:
+  - pass
+  - fail
+  - unverified
+  fields:
+  - scenario_id
+  - turn_id
+  - actual_response
+  - state_before
+  - state_after
+  - executed_actions
+  - evidence_refs
+  - verdict
+  - failure_reason
+  - upstream_failure_dependency
+  scenario_pass: 모든 필수 검사가 통과한 경우. 미검증이 남으면 완전 통과로 표시하지 않음.
+  metrics:
+  - complete_scenario_pass_rate
+  - state_preservation_rate
+  - unwanted_search_count
+  - unsupported_claim_count
+  - repeated_candidate_count
+  - unverified_count
+  - coverage
+  critical_failures:
+  - 재료 수량 오연결
+  - 다른 사람·주제 조건 오염
+  - 명시적 금지 위반
+  - 실행·근거 조작
+  - 요청 없는 주문·결제
+  - 식품 안전성의 근거 없는 보장
