@@ -42,6 +42,14 @@ _FIND = re.compile(
 _NO_BUY = re.compile(
     r"(?:살|구매|사려)\S{0,2}\s*(?:생각|마음)?\S{0,2}\s*(?:없|말고|아니)|(?:제품|상품)\S{0,2}\s*(?:안|말고|빼)"
 )
+# 2026-12-21 사용자 PDF '홍화씨오일': '제품 추천은 말고'의 '추천'을 보고 이유 질문이 아니라고 읽어 상품 두 개를 보여 줬고,
+#   '바로 상품 보여주진 마'는 '상품 … 보여'만 읽었다 — 상품을 내지 말라는 말을 먼저 떼어 읽는다
+_BAN = re.compile(
+    r"(?:제품|상품|파는\s*(?:거|것|곳)|살\s*(?:거|것))?\S{0,2}\s*(?:바로\s*)?(?:추천|소개|검색)\S{0,3}\s*"
+    r"(?:말고|말아|마(?![가-힣])|빼고|됐고|필요\s*없|안\s*해도|하지\s*(?:마|말)|하진\s*(?:마|말))"
+    r"|(?:제품|상품|파는\s*(?:거|것|곳)|살\s*(?:거|것))\S{0,2}\s*(?:바로\s*)?"
+    r"(?:보여\s*주?지\S{0,1}|보여\s*주진|찾지\S{0,1}|찾진|꺼내지\S{0,1}|들이밀지\S{0,1}|내밀지\S{0,1}|권하지\S{0,1})\s*(?:마|말)"
+)
 _AWAY = re.compile(
     r"레시피|만드는|만들어|끓이|굽는|보관|선물|간식|디저트|안주|저녁|점심|아침|먹고\s*싶|먹을|고마워|안녕|처음부터|그만"
 )
@@ -113,6 +121,9 @@ def read(text: str, bare: bool = False, known: dict[str, str] | None = None) -> 
     from app.services.chat import trend_facts, trend_judge
 
     t = " ".join((text or "").split())
+    t = " ".join(
+        _BAN.sub(" ", t).split()
+    )  # '제품 추천은 말고' — 묻는 말과 하지 말라는 말을 나눈다 (금지는 no_buy 가 기억)
     if not 4 <= len(t) <= 80 or _NOT.search(t):
         return None
     named = trend_facts.match(t, known or {})
@@ -161,6 +172,8 @@ def retarget(text: str, prev: str | None, open_: bool, known: dict[str, str]) ->
     if not 1 <= len(words) <= 3 or not re.fullmatch(r"[가-힣A-Za-z ]{2,20}", name):
         return None
     name = " ".join(words[:-1] + [_bare(words[-1])])
+    if name in _SAME_FORM and prev and trend_facts.flat(prev).endswith(tuple(_SAME_FORM)):
+        return prev  # '씨앗 자체 말고 기름 얘기야' — 묻던 홍화씨 오일 그대로
     if name in trend_facts.FORMS:  # '아니, 오일' — 앞에서 말한 원료의 그 가공품
         return f"{prev} {name}" if prev and (fixed or open_) and " " not in prev else None
     if search_gate.before(name):
@@ -170,6 +183,9 @@ def retarget(text: str, prev: str | None, open_: bool, known: dict[str, str]) ->
     if _akin(name, prev):
         return name
     return name if (fixed or open_) and search_gate.known_food(name) else None
+
+
+_SAME_FORM = ("오일", "기름")
 
 
 def _akin(name: str, prev: str | None) -> bool:
@@ -192,6 +208,15 @@ def follow(text: str, prev: str | None = None) -> dict | None:
     t = " ".join((text or "").split())
     if not t or len(t) > 100:
         return None
+    # 상품을 본 뒤 '그 상품이 검색 증가를 일으켰다는 뜻은 아니지?' (2026-12-21) — 원인을 묻는 말이다
+    if re.search(r"(?:상품|제품)\S{0,2}\s*.{0,8}검색.{0,12}(?:일으|때문|만들|덕분|원인|뜻)", t):
+        return {"kind": "cause"}
+    if _BAN.search(t):
+        rest = " ".join(_BAN.sub(" ", t).split())
+        if know := _know(rest):  # '추천은 말고 보관법만 알려줘'
+            return know
+        asks = _WHY.search(rest) or _METRIC.search(rest) or _HOW_MUCH.search(rest) or re.search(r"정리|나눠|\?", rest)
+        return {"kind": _kind(rest)} if asks else {"kind": "ban"}
     if know := _know(t):  # 효과·보관·종류를 물었는데 '왜 늘었는지'를 되풀이했다 (2026-12-21)
         return know
     if len(t) > 80:
@@ -209,7 +234,9 @@ def follow(text: str, prev: str | None = None) -> dict | None:
         return None
     if any(search_gate._JOSA.sub("", w) in search_gate._known_words() for w in re.findall(r"[가-힣]+", t)):
         return None
-    if len(t.split()) < 3:  # '육포'·'고구마 말랭이'처럼 새 식품 이름만 말했을 수 있다
+    if len(t.split()) < 3 and not re.search(
+        r"이유|원인|배경|정리", t
+    ):  # '육포'·'고구마 말랭이'처럼 새 식품 이름만 말했을 수 있다
         return None
     return {"kind": _kind(t)}
 
@@ -296,7 +323,7 @@ _NO_CAUSE = "**왜 늘었는지**는 확인된 자료가 없어 짐작해서 정
 
 
 def no_buy(text: str | None) -> bool:
-    return bool(_NO_BUY.search(text or ""))
+    return bool(_NO_BUY.search(text or "") or _BAN.search(text or ""))
 
 
 _ASK_NAME = "어떤 식품이 왜 떴는지 궁금하세요? 식품 이름을 말씀해 주시면 확인된 자료로 답할게요."
@@ -355,6 +382,11 @@ def answer(
         if _KEEP.search(text or ""):
             out.append(storage_md(kw))
         return "\n\n".join(out), chips
+    if kind == "ban":
+        return (
+            f"네, {name} 상품은 보여 드리지 않을게요. 관련 글이 없으면 **없다고만** 말씀드리고 상품으로 대신하지 않을게요. "
+            "상품이 필요해지면 그때 말씀해 주세요."
+        ), []
     if kind == "find":
         return "어떤 식품의 제품을 볼까요? 식품 이름을 말씀해 주시면 바로 찾아볼게요.", []
     if kind == "times" and (m := _TIMES.search(text or "")):
@@ -398,6 +430,16 @@ def answer(
         + f"{_NO_CAUSE} 영상이나 기사가 같은 때 나왔더라도 **시기가 겹친 것**이지 그것 때문이라는 증거는 아니에요. "
         "누가 확실하다고 적은 글도 날짜·출처를 확인할 수 있어야 근거가 돼요."
     ), chips
+
+
+# 상품을 보여 준 뒤 다시 이유 이야기로 — 묻던 식품은 그대로다
+_BACK = re.compile(
+    r"검색\s*(?:증가|관심|량|이\s*(?:늘|는))|(?:이유|원인|배경)\S{0,2}\s*(?:설명|얘기|이야기|으로|로)|왜\s*(?:늘|떴|뜬|뜨)"
+)
+
+
+def back(text: str | None) -> bool:
+    return bool(_BACK.search(text or ""))
 
 
 def find_note(text: str) -> str | None:

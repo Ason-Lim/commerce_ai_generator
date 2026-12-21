@@ -241,3 +241,9 @@ def test_other_food_after_compare(chat):
     chat.ask("잼이랑 스프레드 차이가 뭐야?")
     assert any("두부" in q for q in chat.ask("알겠어. 그럼 두부 추천해줘")["queries"])
     assert food_compare.follow("상품 추천해줘", {"a": "잼", "b": "스프레드"}) == {"kind": "find"}
+
+
+def test_ban_keeps_the_other_question():
+    """'추천은 말고'(주제별 상태 고침)와 보관·효과 답이 함께 산다."""
+    assert trend_why.follow("추천은 말고 보관법만 알려줘", "홍화씨오일") == {"kind": "storage"}
+    assert trend_why.follow("추천은 말고", "홍화씨오일") == {"kind": "ban"}
