@@ -444,6 +444,10 @@ class ChatService:
             at = 1 if (blocks[0].get("data") or {}).get("affiliate") else 0
             response = dict(response, blocks=blocks[:at] + [B.notice(next_say.CARE_LIST, "warn")] + blocks[at:])
         _CARE.on = False
+        from app.services.chat import narrow as _narrow_mod
+
+        if _narrow_mod.enabled() and not answers and stage.startswith("shopping"):
+            response = self._narrow_offer(response, (message or chip or "").strip())
         if stage.startswith("shopping") and stage != "shopping_hot" and not answers \
                 and getattr(_QA_MISSING, "text", None) == (message or chip or "").strip():
             blocks = list(response.get("blocks") or [])
@@ -490,6 +494,12 @@ class ChatService:
         if fresh:
             state = close_context(state)
         _CARE.on = bool(state.get("check_label"))
+        # 2026-12-21 사용자 승인 시험판: 넓혀 온 대화를 정리해 좁혀 찾기 (narrow.py · CHAT_NARROW=on 일 때만)
+        if text and not answers and not getattr(_ASK_REF, "ref", None) and not getattr(_ABOUT, "key", None):
+            from app.services.chat import narrow as _narrow
+
+            if _narrow.enabled() and (nw := _narrow.detect(text, state)) is not None:
+                return self._narrow_turn(sid, text, nw, state, revision, persist)
         if text and not answers and not getattr(_ASK_REF, "ref", None) and not getattr(_ABOUT, "key", None):
             from app.services.chat import about_us
             from app.services.chat import need as _need
@@ -1653,6 +1663,35 @@ class ChatService:
         state = _log_turn(dict(state, small_talk={"kind": got["kind"], "n": got["n"]}), text, f"small_talk_{got['kind']}")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, f"small_talk_{got['kind']}", [B.text(md), *([B.chips(chips)] if chips else [])])
+
+    def _narrow_turn(self, sid, text, got, state, revision, persist):
+        """좁혀 생각하기 (narrow.py) — 정리해서 보여 주거나, 고른 검색을 정해 둔 조건 그대로 다시 찾는다."""
+        from app.services.chat import narrow
+
+        if got["kind"] == "recap":
+            md, picks = narrow.recap(state)
+            blocks = [B.text(md)] + ([B.chips(picks)] if picks else [])
+            state = _log_turn(dict(state, pending=None), text, "narrow_recap")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "narrow_recap", blocks)
+        res = self._shopping_turn(sid, got["label"], state, revision, persist, {},
+                                  lead_blocks=[B.notice(narrow.pick_note(state, got["label"]))])
+        if note := narrow.few_note(narrow.count_items(res.get("blocks") or [])):
+            res = dict(res, blocks=list(res.get("blocks") or []) + [B.notice(note, "warn")])
+        return res
+
+    def _narrow_offer(self, response: dict, said: str) -> dict:
+        """상품 목록 아래에 '지금까지 이야기 정리해서 좁혀 보기' 칩 (서로 다른 검색이 3·5·7번째일 때, 시험판)."""
+        from app.services.chat import narrow
+
+        try:
+            state, _rev, _persist = self._load(response.get("session_id") or "")
+            if narrow.detect(said, state) is not None or not narrow.should_offer(state, response):
+                return response
+        except Exception:  # noqa: BLE001 — 칩이 대화를 막지 않는다
+            log.warning("narrow offer skipped")
+            return response
+        return dict(response, blocks=list(response.get("blocks") or []) + [B.chips([narrow.LABEL])])
 
     def _attr_ask_turn(self, sid, text, got, state, revision, persist):
         """보여 준 상품의 맛·식감 질문과 맵기 일반 질문 (attr_ask.py) — 새 검색 없음."""
