@@ -1,0 +1,24 @@
+# 고정 회귀 장면 (2026-12-21) — 처음 보는 문장 평가에 썼던 이어지는 대화. 문장은 원문 그대로이고, 답을 고친 뒤에는 평가가 아니라 회귀다.
+# later: 이번에 고치지 않은 말 (주제 바꾸기·스테이크 재료와 중량·정정) — 차례대로 말하기만 하고 검사하지 않는다.
+scenes:
+- id: U01
+  turns:
+  - {say: "입이 심심해서 그런데 꾸덕하거나 기름진 건 질색이고, 쫀득하면서 은은하게 단 간식 좀 찾아줘. 에프 돌려야 하는 생지 같은 건 빼고.", expect: taste, want: [chewy], avoid: [greasy], must_not_query: [심심, 질색, 생지, 빼고], must_exclude: [생지]}
+  - {say: "배송비까지 다 합쳐서 만 원 언더로 끊어줘. 스프레드나 베이킹 재료 말고 바로 뜯어먹는 완제품만.", expect: budget, want: [chewy], avoid: [greasy], cap: 10000, must_not_query: [언더, 끊어, 스프레드, 베이킹], must_exclude: [스프레드, 분말, 믹스, 시럽, 생지, 키트]}
+  - {say: "방금 나온 거 중에 내 조건(배송비 포함 만 원·안 느끼함)이 확실히 검증 안 된 부분만 딱 집어줘.", expect: unsure, want: [chewy], avoid: [greasy], cap: 10000, no_search: true}
+  - {say: "그럼 아까 거랑 결이 완전 다른 쪽으로 바꿔줘. 방금 본 종류는 중복 없이 다 빼고.", expect: other, want: [chewy], avoid: [greasy], cap: 10000, must_not_query: [결이, 종류], no_repeat: true}
+- id: U02
+  turns:
+  - {say: "잼과 스프레드 차이점이 무언가요? 그리고 마멀레이드랑은 또 어떻게 달라요?", expect: compare, no_search: true, no_items: true, must_say: [과일, 스프레드, 마멀레이드]}
+  - {say: "오 그렇구나. 그럼 빵에 발라 먹을 건데 너무 달지 않은 저당 과일 잼으로만 2개 추천해 줘. 유리병이나 잼 만드는 생과일 같은 건 빼고.", expect: shop, must_query: [잼], must_not_query: [유리병, 생과일], must_exclude: [유리병, 공병, 유자차, 대추차, 사과 5kg]}
+  - {say: "아 잠깐, 과일 잼 말고 견과류 스프레드로 바꿀래. 근데 땅콩 말고 피스타치오나 아몬드로, 300g 이하 소용량으로만.", later: true, expect: shop, must_query: [스프레드], must_not_query: [땅콩], must_exclude: [땅콩, 피넛, 1kg]}
+- id: U03
+  turns:
+  - {say: "홍화씨 오일 뜨는 이유 좀 알려줘. 진짜 많이 팔려서 유행하는 거야?", expect: trend_reason, no_search: true, must_say: [홍화씨오일, 10.7배], must_not_say: [찾지 못했어요]}
+  - {say: "홍화씨오일이 뜨는 이유를 정확히 모른다는 거네? 그럼 보통 어디에 좋아서 먹는지랑 보관법만 간단히 알려줘.", expect: knowledge, no_search: true, no_claim: true, must_say: [보관], must_not_say: [홍화씨오일이 이유]}
+  - {say: "알겠어. 처음 먹어보는 거라 10만 원 넘는 대용량 묶음은 부담돼. 3만 원 이하로 1병짜리 국산 냉압착 제품만 찾아줘.", expect: shop, topic: 홍화씨, max_price: 30000, must_exclude: ["5개", "3개", 업소용]}
+- id: U04
+  turns:
+  - {say: "주말에 집에서 양식 스테이크 구워 먹을 건데, 상품 검색은 띄우지 말고 필요한 재료랑 굽는 순서만 깔끔하게 정리해 줘.", later: true, expect: recipe, no_search: true, no_items: true, must_say: [재료, 굽]}
+  - {say: "버터랑 로즈마리는 집에 있고 고기만 사면 돼. 2인분 기준 채끝이나 등심으로 400~500g 정도만 찾아줘. 2kg 업소용은 빼고.", later: true, expect: shop, must_not_query: [버터, 로즈마리, 업소용], must_exclude: [버터, 로즈마리, 업소용, 2kg, 5kg]}
+  - {say: "보여준 고기 중에 미디엄 레어로 굽기 좋은 두꺼운 걸로 하나만 딱 골라줘. 왜 다른 건 덜 추천하는지도 같이 말해줘.", later: true, expect: pick_one, no_search: true}

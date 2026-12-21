@@ -383,7 +383,7 @@ _DIFF = re.compile(
     r"|(?:아까|전|이전|처음)\S{0,4}\s*.{0,10}차이"
 )
 _UNSURE = re.compile(
-    r"(?:확인\s*(?:이\s*)?(?:안|못)\s*(?:된|한|되는|하는)|모르는|미확인|불확실한)\s*(?:부분|것|거|점|조건|항목|게)"
+    r"(?:(?:확인|검증)\s*(?:이\s*)?(?:안|못)\s*(?:된|한|되는|하는)|모르는|미확인|불확실한)\s*(?:부분|것|거|점|조건|항목|게)"
 )
 
 
@@ -410,7 +410,7 @@ def talk(text: str) -> str | None:
     return None
 
 
-_ADJ = {"sweet": "달콤", "chewy": "쫀득", "crispy": "바삭", "savory": "고소", "spicy": "매콤"}
+_ADJ = {"sweet": "달콤", "chewy": "쫀득", "crispy": "바삭", "savory": "고소", "spicy": "매콤", "mild": "담백"}
 _AVOID_SAY = {"greasy": "너무 느끼한 것", "too_sweet": "너무 단 것", "spicy": "매운 것", "sticky": "이에 너무 달라붙는 것"}
 
 

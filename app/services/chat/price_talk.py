@@ -182,6 +182,8 @@ def told_final(text: str) -> int | None:
     t = " ".join((text or "").split())
     if _TOLD.search(t):
         return None
+    if re.search(r"(?:원|만|천)\s*(?:이하|이내|안|아래|밑|언더|컷|미만|까지|정도|쯤)", t):
+        return None  # '배송비 포함 1만 5천 아래'는 알려 준 값이 아니라 한도다 (2026-12-21)
     m = re.fullmatch(r"(?:배송비\s*(?:까지|포함)\S*|다\s*해서|최종|총)\s*" + _AMT + r"\S{0,4}[.!]?", t)
     return _won(m["amt"]) if m else None
 

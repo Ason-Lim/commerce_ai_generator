@@ -76,8 +76,21 @@ def craving(text: str) -> bool:
     return True
 
 
+def _no_kind() -> re.Pattern:
+    from app.services.chat import snack_talk
+
+    return snack_talk.NO_PHRASE
+
+
+def only_no(text: str) -> bool:
+    """새 대화의 '초코 말고'·'초콜릿 계열은 빼고요' — 뺄 종류만 말했다. 그 말로 상품을 찾지 않는다."""
+    t = " ".join((text or "").split())
+    return bool(_no_kind().search(t)) and not re.sub(r"다른\s*(?:거|것|걸)\S{0,2}|[요은는\s.,!~]", "", _no_kind().sub("", t))
+
+
 def named(text: str) -> bool:
     """맛·간식·대화 말을 빼고 식품 이름일 수 있는 말이 남는가 ('달콤한 고구마 간식' → True)."""
+    text = _no_kind().sub(" ", text or "")  # '초코 계열 말고 …'의 초코는 찾는 이름이 아니라 뺄 종류 (2026-12-21)
     from app.services.chat import search_gate, snack_open
 
     from app.services.chat.budget import strip_budget
@@ -122,6 +135,8 @@ def read(text: str) -> dict | None:
         return None
     got = trend_snack.follow(text) or {}
     tp = got.get("taste") or {}
+    if got.get("no") and _SNACK.search(text) and not crave:
+        return got  # '초코 계열 말고 간식 추천해 줘' — 뺄 종류도 조건이다 (2026-12-21)
     if crave:
         return got if tp.get("want") or tp.get("avoid") else None
     if not _SNACK.search(text) and not (tp.get("want") and tp.get("avoid")):
@@ -174,7 +189,11 @@ def foods(conds: dict, trend: list[dict]) -> list[dict]:
     """원하는 맛에 맞는 간식 종류 — 맛·식감 표에서 모두 맞는 것과 이름에 그 맛이 닿는 트렌드 식품 (겹치면 트렌드 근거를 쓴다)."""
     from app.services.chat import guess
 
-    want = conds.get("want") or []
+    # 2026-12-21 '담백한 간식': 담백한 종류를 고를 자료가 없다 — 다른 맛으로 종류를 고르고, 담백만 말했으면 그 표기로 찾는다
+    want = [k for k in conds.get("want") or [] if k != "mild"]
+    if not want and not conds.get("loose") and "mild" in (conds.get("want") or []):
+        return [{"name": "담백한 과자", "search": "담백한 과자", "reason": "상품명에 '담백' 표기가 있는지 봤어요",
+                 "kind": "taste", "what": None}]
     by_name = {f["name"]: f for f in trend}
     if not want and not conds.get("loose"):
         return list(trend)
@@ -241,6 +260,9 @@ def open_md(conds: dict) -> tuple[str, list[str]]:
     md = f"**{what(conds)}**으로 찾아볼게요."
     if av := avoid_say(conds):
         md += f" {av}은 피해서 볼게요."
+    if conds.get("no"):
+        no = "·".join(conds["no"])
+        md += f" {no}{'은' if (ord(no[-1]) - 0xAC00) % 28 else '는'} 빼고 볼게요."
     if not conds.get("want"):
         return md + " 어떤 맛이나 식감이 좋으세요?", list(taste_pref.TASTE_CHIPS)
     return md + " 예산도 정해 두셨나요?", ["배송비까지 1만 원 안으로", "예산은 상관없어"]

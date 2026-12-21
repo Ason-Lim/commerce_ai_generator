@@ -41,6 +41,8 @@ ATTRS: dict[str, dict] = {
         "say": r"매콤|매운\s*(?:거|것|쪽|맛)|얼큰|칼칼",
         "mark": r"매운|매콤|불닭|청양|마라|핫\s*칠리|땡초",
     },
+    # 2026-12-21 남은 빈틈 '담백한 걸로' — 어떤 종류가 담백한지는 자료가 없어 상품명에 '담백'이라고 적힌 것만 확인으로 친다
+    "mild": {"label": "담백", "say": r"담백", "mark": r"담백"},
 }
 # 피하고 싶은 것 (말 → 상품명 표기)
 AVOIDS: dict[str, dict] = {
@@ -58,7 +60,12 @@ AVOIDS: dict[str, dict] = {
     # 2026-12-21 기본 연속 대화 16: '쫀득한 건 좋은데 이에 너무 달라붙는 건 싫어' — 쫀득 선호는 두고 끈적임만 피한다
     "sticky": {"label": "이에 너무 달라붙는 것", "say": r"달라붙|들러붙|끈적", "mark": r"끈적"},
 }
+# '로우슈가 잼'의 슈가, '무설탕'의 설탕은 단맛을 피하는 표기다 (2026-12-21)
+LESS_SWEET = re.compile(r"무가당|무설탕|저당|저당질|당\s*제로|제로\s*슈가|슈가\s*(?:프리|제로)|로우\s*슈가|설탕\s*무첨가|덜\s*단")
 _NEG = r"(?:싫|시러|별로|별루|말고|빼|제외|안\s*좋|못\s*먹|피하|부담|패스|사절|노노|질색)"
+_BOTH_NO = re.compile(
+    rf"(?P<a>[가-힣]*(?:한|운|은|는|단|달달|짠))\s*(?:거|것|건|맛)\s*(?:이랑|랑|하고|과|와|이나|나)\s+(?P<b>[가-힣]+\s*(?:거|것|건)\S?\s*(?:둘\s*다\s*|다\s*|모두\s*)?(?P<no>{_NEG}).*)"
+)
 _NOT_GREASY = re.compile(r"(?:안|덜)\s*느끼|느끼하지\s*(?:는\s*|만\s*)?않")
 _NOT_STICKY = re.compile(r"(?:안|덜)\s*끈적|끈적이지\s*(?:는\s*|만\s*)?않|달라붙지\s*(?:는\s*|만\s*)?않")  # '느끼하지 않은 간식' (2026-12-20)
 # 2026-12-21 남은 빈틈: '안'·'덜'이 앞에 오는 부정 — '안 달고 쫀득한 거'를 달콤 선호로, '안 매운 걸로'를 못 읽었다.
@@ -90,7 +97,7 @@ _OTHER = re.compile(
     r"다른\s*(?:느낌|스타일|종류|계열|맛|쪽|방향|분위기|것도|거도|걸로)|색다른|분위기\s*(?:바꿔|다른)|(?:느낌|방향)\s*(?:을|를)?\s*바꿔"
 )
 _STRICT = re.compile(
-    r"(?:없다면|없으면)\s*(?:그냥|솔직하게|굳이)?\s*(?:없다고|말해|솔직)|억지로\s*(?:고르지|추천하지|끼워|채우지)|"
+    r"(?:없다면|없으면)\s*(?:그냥|솔직하게|굳이)?\s*(?:없다고|말해|솔직)|억지로\s*(?:고르지|추천하지|끼워|채우지|찾지|하지|권하지|보여\s*주지|맞추지)|"
     r"(?:조건|맞는\s*(?:게|것|거))\S{0,4}\s*없으면\s*없다|못\s*찾\S{0,2}면\s*못\s*찾았다"
 )
 
@@ -100,6 +107,8 @@ def read(text: str) -> dict | None:
     t = " ".join((text or "").split())
     if not t or len(t) > 80:
         return None
+    # '너무 단 거랑 느끼한 건 둘 다 별로야' — 이어 붙인 앞말에도 같은 부정이 걸린다 (2026-12-21: 단맛을 좋아한다고 읽었다)
+    t = _BOTH_NO.sub(lambda m: f"{m['a']} 거 {m['no']}, {m['b']}", t)
     out: dict = {}
     avoid = []
     for key, a in AVOIDS.items():
@@ -169,11 +178,12 @@ def verdict(title: str, conds: dict) -> tuple[str, list[str], list[str]]:
     t = title or ""
     hits = [ATTRS[k]["label"] for k in conds.get("want") or [] if re.search(ATTRS[k]["mark"], t)]
     hits += [ATTRS[k]["label"] for k in conds.get("loose") or [] if re.search(ATTRS[k]["mark"], t)]
+    plain = LESS_SWEET.sub(" ", t)
     allow = conds.get("allow") or []    # '크림은 조금 괜찮아' — 그 표기는 피할 표기로 치지 않는다
     bad = [
         m
         for k in conds.get("avoid") or []
-        if (m := next((x[0] for x in re.finditer(AVOIDS[k]["mark"], t) if not any(a in x[0] for a in allow)), None))
+        if (m := next((x[0] for x in re.finditer(AVOIDS[k]["mark"], plain) if not any(a in x[0] for a in allow)), None))
     ]
     if bad:
         return "avoid", hits, bad

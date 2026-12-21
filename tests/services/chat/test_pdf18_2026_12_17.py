@@ -176,12 +176,19 @@ def test_new_wishes_still_search(text):
 
 @pytest.mark.parametrize(
     "text",
-    ["금액 상한은 그대로 놔둔 거 맞지", "가망 없으면 없다고 해도 돼", "없더라도 조건을 바꾸지는 마.", "에휴 망했네"],
+    ["금액 상한은 그대로 놔둔 거 맞지", "없더라도 조건을 바꾸지는 마.", "에휴 망했네"],
 )
 def test_no_target_asks_back(sqlite_db, text):
     assert not talk_more.target_ok(text)
     got = play(sqlite_db, "구운란 추천해 줘", text)[1]
     assert got["queries"] == [] and got["stage"] == "follow_unclear"
+
+
+def test_saying_none_is_fine_is_remembered(sqlite_db):
+    """2026-12-21: 되묻던 것을 '없으면 없다고 말하기' 조건으로 받는다 — 상품을 찾지 않는 것은 그대로."""
+    assert not talk_more.target_ok("가망 없으면 없다고 해도 돼")
+    got = play(sqlite_db, "구운란 추천해 줘", "가망 없으면 없다고 해도 돼")[1]
+    assert got["queries"] == [] and got["stage"] == "item_strict"
 
 
 def test_ai_saying_new_is_not_blocked(sqlite_db):

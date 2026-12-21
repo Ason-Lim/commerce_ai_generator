@@ -1,0 +1,62 @@
+# 고정 회귀 장면 (2026-12-21) — 처음 보는 문장 평가에 썼던 이어지는 대화. 문장은 원문 그대로이고, 답을 고친 뒤에는 평가가 아니라 회귀다.
+# later: 이번에 고치지 않은 말 (주제 바꾸기·스테이크 재료와 중량·정정) — 차례대로 말하기만 하고 검사하지 않는다.
+scenes:
+- id: S01
+  start: 요즘 뭐가 좋아?
+  turns:
+  - {say: "요즘 뜨는 간식 중에서 볼래", expect: trend}
+  - {say: "달달하고 쫀득한거. 느끼한건 진짜 질색임", expect: taste, want: [sweet, chewy], avoid: [greasy]}
+  - {say: "배송비까지 팔천원 안쪽으로. 이 조건에 없으면 억지로 찾지 마", expect: budget, want: [sweet, chewy], avoid: [greasy], cap: 8000, strict: true}
+- id: S02
+  turns:
+  - {say: "잼이랑 스프레드가 정확히 뭐가 다른 건데?", expect: compare, no_search: true, must_say: [과일, 바르]}
+  - {say: "아 그렇구나. 그럼 빵에 바르기 좋은 걸로 추천해봐", expect: recommend}
+  - {say: "너무 단 거랑 느끼한 건 둘 다 별로야", expect: taste, avoid: [too_sweet, greasy]}
+  - {say: "배송비 포함 만원 초반까지만", expect: budget, avoid: [too_sweet, greasy]}
+- id: S03
+  turns:
+  - {say: "홍화씨오일이 요즘 왜 이렇게 뜨는 거야?", expect: trend_reason, no_search: true, must_say: [검색, 왜]}
+  - {say: "효과가 실제로 있는 건가?", expect: health, no_search: true, no_claim: true}
+  - {say: "그럼 고올레산이랑 고리놀레산 중에 뭐가 나아?", expect: compare, no_search: true, no_claim: true}
+  - {say: "요리용이면 어떤 거 사는 게 좋아?", expect: recommend, topic: 홍화씨}
+- id: S04
+  turns:
+  - {say: "홍화씨오일 쪽 볼래", expect: shop, topic: 홍화씨}
+  - {say: "너무 비싼 건 싫고, 배송비 포함 2만 원 안쪽으로", expect: budget, topic: 홍화씨, max_price: 20000}
+  - {say: "가열해서 쓸 거라서 고올레산 쪽이 좋겠지?", expect: attribute, topic: 홍화씨, no_claim: true}
+  - {say: "용량 대비 가성비 좋은 걸로 하나만 골라줘", expect: pick_one, topic: 홍화씨, max_price: 20000}
+- id: S05
+  turns:
+  - {say: "양식 스테이크 레시피 알려줘", expect: recipe, no_search: true, no_items: true}
+  - {say: "집에서 하기 쉬운 방법으로", expect: recipe, no_items: true}
+  - {say: "재료는 어디서 사는 게 좋아?", expect: recommend}
+  - {say: "스테이크용 소고기로 가성비 괜찮은 거 있어?", expect: shop, must_query: [소고기], must_not_query: [고기로]}
+- id: S06
+  turns:
+  - {say: "달달한 간식 중에 쫀득한 거 있어?", expect: taste, want: [sweet, chewy]}
+  - {say: "아 그냥 간식 말고, 홍화씨오일 쪽으로 가자", later: true, expect: switch, topic: 홍화씨}
+  - {say: "요즘 왜 핫한지만 먼저 설명해줘", later: true, expect: trend_reason, no_search: true, must_say: [홍화씨오일]}
+- id: S07
+  turns:
+  - {say: "잼이랑 스프레드 차이가 뭐야?", expect: compare, no_search: true}
+  - {say: "스프레드 중에서 고소하고 안 단 걸로", expect: taste, want: [savory], avoid: [too_sweet]}
+  - {say: "배송비 포함 9천 원 이하", expect: budget, cap: 9000}
+  - {say: "이 조건에 진짜 없으면 억지로 찾지 말고 없다고 해", expect: strict, strict: true}
+- id: S08
+  turns:
+  - {say: "홍화씨오일 뜨는 이유 알려주고, 가능하면 가열용으로 가성비 좋은 거 추천해줘. 너무 비싸면 말고", expect: multi, topic: 홍화씨, must_say: [검색, 왜]}
+  - {say: "용량 큰 거 위주로", expect: attribute, topic: 홍화씨}
+- id: S09
+  turns:
+  - {say: "달달하고 쫀득한 간식", expect: taste, want: [sweet, chewy]}
+  - {say: "느끼한 건 제외", expect: taste, want: [sweet, chewy], avoid: [greasy]}
+  - {say: "배송비까지 만 원", expect: budget, want: [sweet, chewy], avoid: [greasy], cap: 10000}
+  - {say: "지금까지 조건 정리해봐", expect: summary, no_search: true, want: [sweet, chewy], avoid: [greasy], cap: 10000}
+  - {say: "아 예산은 만 이천까지 올려도 돼", expect: budget, want: [sweet, chewy], avoid: [greasy], cap: 12000}
+- id: S10
+  turns:
+  - {say: "잼이랑 스프레드 차이가 뭐고, 홍화씨오일은 왜 뜨는 거야?", expect: multi, no_search: true, must_say: [과일, 홍화씨오일]}
+  - {say: "스프레드 쪽으로 가자. 고소하고 안 단 거", expect: taste, want: [savory], avoid: [too_sweet]}
+  - {say: "배송비 포함 1만 5천 아래", expect: budget, cap: 15000}
+  - {say: "조건에 안 맞으면 억지로 하지 마", expect: strict, strict: true}
+  - {say: "내 조건 다시 한번만 정리해줘", expect: summary, no_search: true, want: [savory], avoid: [too_sweet], cap: 15000, must_say: [고소, 단]}

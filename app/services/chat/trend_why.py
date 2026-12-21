@@ -187,18 +187,24 @@ def maybe(text: str | None) -> bool:
 
 def follow(text: str, prev: str | None = None) -> dict | None:
     """바로 앞이 이 답일 때의 이어지는 말. 다른 부탁·새 식품 이름이면 None. prev: 지금 이야기하는 식품."""
-    from app.services.chat import search_gate, trend_facts
+    from app.services.chat import food_compare, search_gate, trend_facts
 
     t = " ".join((text or "").split())
-    if not t or len(t) > 80:
+    if not t or len(t) > 100:
         return None
+    if know := _know(t):  # 효과·보관·종류를 물었는데 '왜 늘었는지'를 되풀이했다 (2026-12-21)
+        return know
+    if len(t) > 80:
+        return None
+    if prev and _FOR_COOK.search(t):  # '요리용이면 어떤 거 사는 게 좋아?'
+        return {"kind": "find"}
     if prev and trend_facts.flat(prev) in trend_facts.flat(t):  # '홍화씨오일 제품도 볼래' — 새 식품이 아니다
         if _FIND.search(t) and not _NO_BUY.search(t):
             return {"kind": "find"}
         t = re.sub(r"\s*".join(map(re.escape, trend_facts.flat(prev))), "그것", t, flags=re.I)
     if _FIND.search(t) and not _NO_BUY.search(t):
         words = [w for w in re.findall(r"[가-힣]+", t) if search_gate._JOSA.sub("", w) in search_gate._known_words()]
-        return None if words else {"kind": "find"}
+        return None if words or food_compare.concepts_in(t) else {"kind": "find"}
     if _AWAY.search(t):
         return None
     if any(search_gate._JOSA.sub("", w) in search_gate._known_words() for w in re.findall(r"[가-힣]+", t)):
@@ -206,6 +212,55 @@ def follow(text: str, prev: str | None = None) -> dict | None:
     if len(t.split()) < 3:  # '육포'·'고구마 말랭이'처럼 새 식품 이름만 말했을 수 있다
         return None
     return {"kind": _kind(t)}
+
+
+_HEALTH = re.compile(r"효과|효능|(?:(?:어디|몸|건강)\S{0,2}\s*(?:에\s*)?|(?:뭐|무엇)에\s*)좋(?:아|은|다|나|을)|좋아서\s*(?:먹|찾)")
+_KEEP = re.compile(r"보관")
+_FOR_COOK = re.compile(
+    r"(?:요리|가열|볶음|튀김|부침|구이|샐러드)\S{0,4}\s*.{0,8}(?:어떤|뭘|뭐|무엇)\S{0,2}\s*(?:거|것|걸|제품|상품)?\S{0,2}\s*.{0,4}(?:사|고르|골라|좋)"
+)
+
+
+def _know(t: str) -> dict | None:
+    from app.services.chat import item_talk
+
+    if _FIND.search(t) and not _NO_BUY.search(t):
+        return None
+    if item_talk.OIL.search(t):
+        return {"kind": "oil"}
+    if _HEALTH.search(t) and not re.search(r"(?:영상|방송|광고|기사|행사|입소문)\S{0,2}\s*효과", t):
+        return {"kind": "health"}
+    return {"kind": "storage"} if _KEEP.search(t) else None
+
+
+def stuck(text: str) -> bool:
+    """이유를 다시 물은 것도 아닌데 '왜 늘었는지'로 답하게 된 말 — 같은 답을 되풀이하지 않는다."""
+    return not re.search(
+        r"왜|이유|원인|때문|배경|계기|탓|덕|영상|방송|기사|뉴스|유튜브|틱톡|인스타|광고|논문|연예인|글|증거|근거|확실|맞(?:아|지|나)|거지|건가",
+        text or "",
+    )
+
+
+STUCK_MD = (
+    "그 부분은 제가 가진 검색 자료로는 답할 수 없어요. 확인된 것은 앞에서 말씀드린 검색량과 순위뿐이에요. "
+    "보관 방법, 종류 차이, 상품은 물어보시면 바로 이어서 답할게요."
+)
+
+
+def storage_md(kw: str | None) -> str:
+    if kw and re.search(r"(?:오일|기름|유)$", kw):
+        return (
+            "**보관법**: 기름은 빛·열·공기에 닿으면 산화해서 맛과 냄새가 변해요. 뚜껑을 꼭 닫아 **서늘하고 어두운 곳**에 두고, "
+            "불 옆은 피하고, 연 뒤에는 되도록 빨리 드세요. 냉장 여부와 기한은 **제품 라벨의 보관 방법이 먼저**예요."
+        )
+    return "**보관법**: 제품마다 달라서 **포장에 적힌 보관 방법과 기한**이 먼저예요. 표시가 없으면 판매처에 확인해 주세요."
+
+
+def health_md(kw: str | None) -> str:
+    return (
+        f"**효과**: {kw or '이 식품'}이 몸에 좋다거나 어디에 듣는다는 말은 제가 확인할 수 없어서 말씀드리지 않을게요. "
+        "검색이 늘었다는 것도 효과가 있다는 근거는 아니에요. 드시는 약이 있거나 치료 중이시면 먼저 의사·약사와 상의해 주세요."
+    )
 
 
 _HOW_MUCH = re.compile(
@@ -291,6 +346,15 @@ def answer(
                 else ""
             )
         ), chips
+    if kind == "oil":
+        from app.services.chat import item_talk
+
+        return item_talk.oil_md(kw, bool(re.search(r"가열|볶|튀기|튀김|부침|굽", text or ""))), chips
+    if kind in ("health", "storage"):
+        out = [health_md(kw)] if kind == "health" else []
+        if _KEEP.search(text or ""):
+            out.append(storage_md(kw))
+        return "\n\n".join(out), chips
     if kind == "find":
         return "어떤 식품의 제품을 볼까요? 식품 이름을 말씀해 주시면 바로 찾아볼게요.", []
     if kind == "times" and (m := _TIMES.search(text or "")):
@@ -339,4 +403,11 @@ def answer(
 def find_note(text: str) -> str | None:
     """'캡슐은 빼' — 검색으로 넘기면서 거르지 못하는 조건은 그렇다고 말한다."""
     m = re.search(r"([가-힣A-Za-z]{2,8}?)(?:은|는|도)?\s*(?:빼|제외|말고)", text or "")
+    notes = []
+    if re.search(r"가열|볶음|볶을|튀김|튀길|부침|요리용", text or ""):
+        notes.append("**가열 요리에 써도 되는지**는 상품명만으로 확인하지 못해요. 판매처 상세의 사용법을 확인해 주세요.")
+    if re.search(r"비싸(?:면|지\s*않)|비싼\s*(?:건|거|것)", text or ""):
+        return " ".join([*notes, "너무 비싼 기준은 **금액**을 말씀해 주시면 그 안에서 다시 골라 드릴게요."])
+    if notes:
+        return " ".join(notes)
     return f"'{m[1]}' 제외는 자동으로 걸러 드리지 못해요 — 상품명과 상세 정보에서 확인해 주세요." if m else None

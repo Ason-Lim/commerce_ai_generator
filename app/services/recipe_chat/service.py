@@ -645,7 +645,8 @@ class RecipeChat:
 
     # ── recipe selection / guide ──────────────────────────
     def _ask_which_recipe(self, alternatives, words, state, finding=None):
-        state.update(mode="recipe", pending={"type": "choose_recipe", "words": words})
+        state.update(mode="recipe", pending={"type": "choose_recipe", "words": words,
+                                              "options": [list(a) for a in alternatives or []]})
         # the dish kind is the last word ('된장으로 끓이는 찌개' → '찌개'); other words only narrowed the search
         # 2026-11-04: 서술어·대명사('보관해'·'알려줘'·'거')는 요리 이름이 아니다 ('어떤 보관해 요리를 만들까요?')
         names = [w for w in (words or []) if not _NOT_DISH_WORD.search(w)]

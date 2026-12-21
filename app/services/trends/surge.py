@@ -387,6 +387,9 @@ NOT_PUBLIC_RE = re.compile(r"\d[\d,]*\s*원|%|암|질병|질환|효능|효과|�
                            r"|다이어트|체중|혈당|혈압|콜레스테롤|항산화|해독|디톡스|에\s*좋(?:은|다|아)")
 
 
+CAUSE_PUBLIC_TOP = 10  # AI 추정 계기를 손님에게도 보일 수 있는 순위 — 그 아래는 운영자 화면에만
+
+
 def ai_cause(keyword: str, blog: dict, ask: Callable[[str], dict] | None) -> dict | None:
     if ask is None or blog.get("status") != "ok":
         return None
@@ -455,8 +458,11 @@ def run(*, datalab: DataLab, blog_search: Callable[[str], list[dict]] | None, ra
         add_youtube({"data_until": end, "items": items}, youtube_search, youtube_top)
         items.sort(key=lambda x: (x["status"] == "surging", x["cross"]["n"], x["ratio_recent"],
                                   -(x["rank"] or 999)), reverse=True)
-    for it in items[:10]:
+    # 2026-12-21: 11위 아래도 추정해 두되 운영자 화면에만 — 손님 화면·글에는 상위 10개의 추정만 나간다 (_public)
+    for n, it in enumerate(items):
         it["cause"] = ai_cause(it["keyword"], it["blog"], ask)
+        if it["cause"] and n >= CAUSE_PUBLIC_TOP:
+            it["cause"].update(public=False, hidden="rank")
     return {
         "generated_at": started.isoformat(timespec="seconds"), "data_until": end, "window": [start, end],
         "universe": {"total": len(kws), "food_rank": sum(1 for k in kws if k["from"] == "naver_food_rank"),
