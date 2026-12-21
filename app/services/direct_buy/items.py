@@ -52,7 +52,8 @@ ITEMS: tuple[Item, ...] = (
     Item("truffle_oil", "트러플 오일", ("트러플 오일", "트러플오일", "트러플 소스"), "truffle oil", "ok"),
     Item("pasta", "파스타 면", ("파스타", "스파게티", "펜네", "링귀네"), "dried italian pasta", "ok"),
     Item("chocolate", "초콜릿", ("초콜릿", "초콜렛"), "dark chocolate bar", "ok", allow="milk|butter|honey"),
-    Item("jam", "잼", ("잼", "마멀레이드"), "fruit jam jar", "ok"),
+    # 2026-12-21 사용자 시험: 'fruit jam jar'로 찾아 잼이 아니라 빈 보관병이 나왔다 — 검색어에서 jar 를 빼고 잼 낱말을 요구
+    Item("jam", "잼", ("잼", "마멀레이드"), "fruit jam", "ok", must=r"\bjams?\b|preserves?|marmalade|confiture|fruit spread"),
     Item("hot_sauce", "핫소스", ("핫소스", "핫 소스", "타바스코"), "hot sauce", "ok"),
     Item("tea", "차(티백·잎차)", ("홍차", "얼그레이", "허브티", "말차"), "loose leaf tea", "ok"),
     # 2026-11-27 추가 — 국내 해외직구몰(쿠팡 로켓직구 등)에서 많이 파는 가공식품 품목명만 조사해 넣음 (가격·상품 정보는 저장 안 함)
@@ -146,7 +147,20 @@ def query_for(it: Item, term: str | None) -> str:
     return " ".join(words[:2] + [it.query]).strip()
 
 
+# 식품이 아닌 용기·도구 (2026-12-21: 'Jam Jar'·'Preserve Jar' 빈 병) — 어느 품목이든 뺀다
+NOT_FOOD = re.compile(
+    r"\b(?:empty|mason|canning|storage|glass)\s+(?:jam\s+|preserve\s+)?jars?\b|\bjars?\s+(?:with\s+lids?|set|only|\d+\s*(?:pack|pcs))"
+    r"|\b(?:lids|jar\s+opener|funnel|dispenser|container)\b|(?:jam|preserve|honey)\s+jars\b",
+    re.I,
+)
+
+
 def relevant(it: Item, title: str | None) -> bool:
+    if NOT_FOOD.search(title or ""):
+        return False
+    # 'Kilner Jam Jar' — 잼'병'이면 무게(oz·g) 표기가 없다
+    if re.search(r"\b(?:jam|preserve)\s+jars?\b", title or "", re.I) and not re.search(r"\d\s*(?:oz|g|kg|lb)\b", title or "", re.I):
+        return False
     return not it.must or bool(re.search(it.must, title or "", re.I))
 
 

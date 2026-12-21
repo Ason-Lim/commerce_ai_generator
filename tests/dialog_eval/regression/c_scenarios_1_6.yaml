@@ -1,0 +1,384 @@
+# 고정 회귀 장면 — 2026-12-21 사용자 시험 '취향 유지 → 조건 변경 → 대안 탐색 → 비교·근거 설명' ①~⑥ (개발에 쓴 문장).
+# 묶음마다 새 대화(start 없음)에서 앞 문장(before)을 차례로 한 뒤 잰다. 상품이 없으면 '없음'이 정상 — 억지로 채우면 실패.
+turns:
+- say: 달달하고 쫀득한 간식 찾아줘. 너무 느끼한 건 싫어.
+  expect: open
+  want:
+  - sweet
+  - chewy
+  avoid:
+  - greasy
+  no_search: true
+- say: 배송비까지 만 원 안으로.
+  before:
+  - 달달하고 쫀득한 간식 찾아줘. 너무 느끼한 건 싫어.
+  expect: find
+  want:
+  - sweet
+  - chewy
+  avoid:
+  - greasy
+  cap: 10000
+  must_search: true
+- say: 조건 맞는 게 없으면 억지로 채우지 마.
+  before:
+  - 달달하고 쫀득한 간식 찾아줘. 너무 느끼한 건 싫어.
+  - 배송비까지 만 원 안으로.
+  expect: strict
+  keep:
+  - strict
+  want:
+  - sweet
+  - chewy
+  avoid:
+  - greasy
+  cap: 10000
+  no_search: true
+- say: 내가 원하는 조건 짧게 정리해 줘.
+  before:
+  - 달달하고 쫀득한 간식 찾아줘. 너무 느끼한 건 싫어.
+  - 배송비까지 만 원 안으로.
+  - 조건 맞는 게 없으면 억지로 채우지 마.
+  expect: summary
+  cap: 10000
+  must_say:
+  - 달콤
+  - 쫀득
+  - 간식
+  - 느끼
+  - 1만 원
+  no_search: true
+- say: 예산만 만이천 원으로 올릴게.
+  before:
+  - 달달하고 쫀득한 간식 찾아줘. 너무 느끼한 건 싫어.
+  - 배송비까지 만 원 안으로.
+  - 조건 맞는 게 없으면 억지로 채우지 마.
+  - 내가 원하는 조건 짧게 정리해 줘.
+  expect: find
+  want:
+  - sweet
+  - chewy
+  avoid:
+  - greasy
+  cap: 12000
+  keep:
+  - strict
+- say: 다시 조건 정리해 줘.
+  before:
+  - 달달하고 쫀득한 간식 찾아줘. 너무 느끼한 건 싫어.
+  - 배송비까지 만 원 안으로.
+  - 조건 맞는 게 없으면 억지로 채우지 마.
+  - 내가 원하는 조건 짧게 정리해 줘.
+  - 예산만 만이천 원으로 올릴게.
+  expect: summary
+  want:
+  - sweet
+  - chewy
+  avoid:
+  - greasy
+  cap: 12000
+  must_say:
+  - 달콤
+  - 쫀득
+  - 느끼
+  - 12,000원
+  must_not_say:
+  - 11,999
+  no_search: true
+- say: 달고 쫀득한 간식, 배송비까지 만 원 이하로 찾아줘.
+  expect: find
+  want:
+  - sweet
+  - chewy
+  cap: 10000
+  must_search: true
+  must_not_say:
+  - 어떤 걸 찾으세요
+- say: 떡은 빼 줘.
+  before:
+  - 달고 쫀득한 간식, 배송비까지 만 원 이하로 찾아줘.
+  expect: find
+  want:
+  - sweet
+  - chewy
+  cap: 10000
+  keep:
+  - 'no'
+  must_say:
+  - 떡 제외
+- say: 크림은 조금 들어가도 괜찮아.
+  before:
+  - 달고 쫀득한 간식, 배송비까지 만 원 이하로 찾아줘.
+  - 떡은 빼 줘.
+  expect: find
+  keep:
+  - 'no'
+  - allow
+  - cap
+  must_say:
+  - 크림 조금은 괜찮음
+- say: 쫀득함은 꼭 아니어도 돼. 바삭한 것도 괜찮아.
+  before:
+  - 달고 쫀득한 간식, 배송비까지 만 원 이하로 찾아줘.
+  - 떡은 빼 줘.
+  - 크림은 조금 들어가도 괜찮아.
+  expect: find
+  want:
+  - sweet
+  keep:
+  - loose
+  - 'no'
+  - cap
+  must_say:
+  - 쫀득·바삭 다 괜찮음
+- say: 단맛이랑 예산은 그대로야.
+  before:
+  - 달고 쫀득한 간식, 배송비까지 만 원 이하로 찾아줘.
+  - 떡은 빼 줘.
+  - 크림은 조금 들어가도 괜찮아.
+  - 쫀득함은 꼭 아니어도 돼. 바삭한 것도 괜찮아.
+  expect: keep
+  want:
+  - sweet
+  cap: 10000
+  must_say:
+  - 달콤
+  - 1만 원
+  - 그대로
+  no_search: true
+- say: 지금 뭐가 바뀌었는지 알려줘.
+  before:
+  - 달고 쫀득한 간식, 배송비까지 만 원 이하로 찾아줘.
+  - 떡은 빼 줘.
+  - 크림은 조금 들어가도 괜찮아.
+  - 쫀득함은 꼭 아니어도 돼. 바삭한 것도 괜찮아.
+  - 단맛이랑 예산은 그대로야.
+  expect: changed
+  must_say:
+  - 떡
+  - 제외
+  - 바삭
+  - 그대로인 것
+  - 달콤
+  - 1만 원
+  no_search: true
+- say: 바로 먹을 수 있는 쫀득쿠키 찾아줘.
+  expect: find
+  keep:
+  - ready
+  - item
+  must_search: true
+  must_say:
+  - 쫀득쿠키
+  - 완제품이 아니라서 뺐어요
+  must_not_say:
+  - 누피
+  - 키트 7
+- say: 스프레드나 만들기 재료는 빼 줘.
+  before:
+  - 바로 먹을 수 있는 쫀득쿠키 찾아줘.
+  expect: find
+  keep:
+  - ready
+  - item
+  must_not_say:
+  - 누피
+- say: 이름에 쫀득쿠키라고 써 있어도 실제로는 재료면 빼.
+  before:
+  - 바로 먹을 수 있는 쫀득쿠키 찾아줘.
+  - 스프레드나 만들기 재료는 빼 줘.
+  expect: find
+  keep:
+  - ready
+  - item
+  must_not_say:
+  - 누피
+- say: 지금 후보가 완제품인 근거도 알려줘.
+  before:
+  - 바로 먹을 수 있는 쫀득쿠키 찾아줘.
+  - 스프레드나 만들기 재료는 빼 줘.
+  - 이름에 쫀득쿠키라고 써 있어도 실제로는 재료면 빼.
+  expect: form
+  must_say:
+  - 상품명 표기
+  - 완제품
+  no_search: true
+- say: 달콤하고 쫀득한 간식 배송비 포함 만 원 이하로 추천해 줘.
+  expect: find
+  want:
+  - sweet
+  - chewy
+  cap: 10000
+  must_search: true
+- say: 첫 번째 상품은 왜 골랐어?
+  before:
+  - 달콤하고 쫀득한 간식 배송비 포함 만 원 이하로 추천해 줘.
+  expect: why
+  must_say:
+  - ①
+  no_search: true
+- say: 쫀득하다는 건 어디서 확인했어?
+  before:
+  - 달콤하고 쫀득한 간식 배송비 포함 만 원 이하로 추천해 줘.
+  - 첫 번째 상품은 왜 골랐어?
+  expect: evidence
+  must_say:
+  - 상품명
+  - 찹쌀
+  no_search: true
+- say: 가격 낮은 순으로 다시 정렬해 줘.
+  before:
+  - 달콤하고 쫀득한 간식 배송비 포함 만 원 이하로 추천해 줘.
+  - 첫 번째 상품은 왜 골랐어?
+  - 쫀득하다는 건 어디서 확인했어?
+  expect: sort
+  must_say:
+  - 낮은 순
+  no_search: true
+- say: 지금 첫 번째 상품의 배송비는 확인됐어?
+  before:
+  - 달콤하고 쫀득한 간식 배송비 포함 만 원 이하로 추천해 줘.
+  - 첫 번째 상품은 왜 골랐어?
+  - 쫀득하다는 건 어디서 확인했어?
+  - 가격 낮은 순으로 다시 정렬해 줘.
+  expect: why
+  must_say:
+  - ①
+  - 배송비
+  no_search: true
+- say: 내 조건 중 아직 확인 안 된 부분을 상품별로 보여줘.
+  before:
+  - 달콤하고 쫀득한 간식 배송비 포함 만 원 이하로 추천해 줘.
+  - 첫 번째 상품은 왜 골랐어?
+  - 쫀득하다는 건 어디서 확인했어?
+  - 가격 낮은 순으로 다시 정렬해 줘.
+  - 지금 첫 번째 상품의 배송비는 확인됐어?
+  expect: unsure
+  must_say:
+  - ①
+  no_search: true
+- say: 달달하고 쫀득한 간식, 배송비까지 만 원 이하로 찾아줘.
+  expect: find
+  want:
+  - sweet
+  - chewy
+  cap: 10000
+  must_search: true
+- say: 다른 느낌으로도 보여줘.
+  before:
+  - 달달하고 쫀득한 간식, 배송비까지 만 원 이하로 찾아줘.
+  expect: other
+  cap: 10000
+  no_search: true
+- say: 같은 상품 포장 개수만 바꾸지 말고 다른 종류로.
+  before:
+  - 달달하고 쫀득한 간식, 배송비까지 만 원 이하로 찾아줘.
+  - 다른 느낌으로도 보여줘.
+  expect: other
+  cap: 10000
+  no_search: true
+- say: 아까 추천과 뭐가 달라?
+  before:
+  - 달달하고 쫀득한 간식, 배송비까지 만 원 이하로 찾아줘.
+  - 다른 느낌으로도 보여줘.
+  - 같은 상품 포장 개수만 바꾸지 말고 다른 종류로.
+  expect: diff
+  must_say:
+  - 상품이 아니라
+  no_search: true
+- say: 이번 건 별로야. 아까 목록으로 돌아가 줘.
+  before:
+  - 달달하고 쫀득한 간식, 배송비까지 만 원 이하로 찾아줘.
+  - 다른 느낌으로도 보여줘.
+  - 같은 상품 포장 개수만 바꾸지 말고 다른 종류로.
+  - 아까 추천과 뭐가 달라?
+  expect: back
+  want:
+  - sweet
+  - chewy
+  cap: 10000
+  must_say:
+  - 그때 확인한 값
+  no_search: true
+- say: 다른 걸 못 찾았으면 못 찾았다고 해도 돼.
+  before:
+  - 달달하고 쫀득한 간식, 배송비까지 만 원 이하로 찾아줘.
+  - 다른 느낌으로도 보여줘.
+  - 같은 상품 포장 개수만 바꾸지 말고 다른 종류로.
+  - 아까 추천과 뭐가 달라?
+  - 이번 건 별로야. 아까 목록으로 돌아가 줘.
+  expect: strict
+  keep:
+  - strict
+  cap: 10000
+  must_not_say:
+  - 식품 이름
+  no_search: true
+- say: 존맛탱 간식 찾자. 달달 쫀득한 걸루.
+  expect: open
+  want:
+  - sweet
+  - chewy
+  no_search: true
+- say: 느끼한건 좀 시러.
+  before:
+  - 존맛탱 간식 찾자. 달달 쫀득한 걸루.
+  expect: find
+  want:
+  - sweet
+  - chewy
+  avoid:
+  - greasy
+  must_not_say:
+  - 알레르기
+  - 유제품
+- say: 택배비까지 마넌 컷.
+  before:
+  - 존맛탱 간식 찾자. 달달 쫀득한 걸루.
+  - 느끼한건 좀 시러.
+  expect: find
+  want:
+  - sweet
+  - chewy
+  avoid:
+  - greasy
+  cap: 10000
+- say: 너 먹잘알이네.
+  before:
+  - 존맛탱 간식 찾자. 달달 쫀득한 걸루.
+  - 느끼한건 좀 시러.
+  - 택배비까지 마넌 컷.
+  expect: praise
+  want:
+  - sweet
+  - chewy
+  avoid:
+  - greasy
+  cap: 10000
+  no_search: true
+- say: 내 취향 기억해?
+  before:
+  - 존맛탱 간식 찾자. 달달 쫀득한 걸루.
+  - 느끼한건 좀 시러.
+  - 택배비까지 마넌 컷.
+  - 너 먹잘알이네.
+  expect: summary
+  must_say:
+  - 달콤
+  - 쫀득
+  - 느끼
+  - 1만 원
+  no_search: true
+- say: 오늘은 안 살게. 후보는 남겨 줘.
+  before:
+  - 존맛탱 간식 찾자. 달달 쫀득한 걸루.
+  - 느끼한건 좀 시러.
+  - 택배비까지 마넌 컷.
+  - 너 먹잘알이네.
+  - 내 취향 기억해?
+  expect: hold
+  cap: 10000
+  must_say:
+  - 오늘은 사지 않는
+  - 남겨
+  no_search: true

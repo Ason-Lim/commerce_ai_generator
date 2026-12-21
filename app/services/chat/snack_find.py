@@ -26,13 +26,16 @@ _OTHER_AIM = re.compile(
     r"|에어프라이어|전자레인지|편의점|카페|빵집|애들|아이(?!스)|아기|학생|비건|무설탕|단백질|칼로리|강아지|고양이|반려|보관"
 )
 _TASTE = re.compile(
-    r"(?:달달|달콤|쫀득|쫄깃|찰진|말랑|바삭|파삭|아삭|고소|매콤|매운|얼큰|칼칼|느끼|짭짤|담백|촉촉|부드러|새콤|상큼|폭신)"
+    r"(?:달고(?!나)|달아|달달|달콤|쫀득|쫄깃|찰진|말랑|바삭|파삭|아삭|고소|매콤|매운|얼큰|칼칼|느끼|짭짤|담백|촉촉|부드러|새콤|상큼|폭신)"
     r"(?:하|한|해|운|쫀득)?[가-힣]{0,3}|단(?:맛|거|것|건|걸)?[은는이가을를도]?|달지|식감\S?|맛\S{0,2}"
 )
 _PLACE = {"회사", "사무실", "학교", "집", "기분", "스타일", "종류", "취향", "느낌", "입맛", "쪽", "편", "커피"}
+# 2026-12-21 시험 ①·②·⑥: 예산·배송비 말과 말투('존맛탱 간식 찾자 … 걸루')가 식품 이름으로 보여 요청서 전체를 버렸다
+_MONEY = re.compile(r"(?:배송비|택배비|배송|택배|총액|금액|예산|가격|포함|마넌|만원|천원|컷|이하|이내|안쪽)\S{0,3}")
+_SLANG = {"존맛탱", "존맛", "JMT", "jmt", "맛있는", "맛난", "걸루", "걸로", "거루", "거로", "것으로", "거", "걸"}
 # 말끝으로 볼 꼴 — '오란다'·'망고'·'쫄면'·'누룽지'처럼 식품 이름일 수 있는 한 글자 끝은 넣지 않는다
 _TALK_END = re.compile(
-    r"(?:는데|은데|한데|인데|요|까|네|줘|줄래|워|겨|려|야|해|돼|노노|는|은|던|진|워서|해서|라서|아서|어서|여서"
+    r"(?:는데|은데|한데|인데|요|까|네|줘|줄래|워|겨|려|야|해|돼|노노|는|은|던|진|워서|해서|라서|아서|어서|여서|찾자|보자|고르자"
     r"|(?:싶|싫|좋|하|한|된|없|있|는|별로)(?:다|고|지|나|니|면|게|어|아|음|던|을|는|은)\S?)$"
 )
 _NO_CAP = re.compile(
@@ -55,7 +58,8 @@ def named(text: str) -> bool:
         base = search_gate._JOSA.sub("", w) or w
         if w in search_gate._known_words():
             return True  # '약과' — 끝의 '과'는 조사가 아니다
-        if len(base) < 2 or base in _PLACE or _SNACK.match(w) or _TASTE.fullmatch(w):
+        if len(base) < 2 or base in _PLACE or _SNACK.match(w) or _TASTE.fullmatch(w) or w in _SLANG \
+                or _MONEY.fullmatch(w):
             continue
         if base in search_gate._known_words():
             return True
@@ -94,6 +98,33 @@ def read(text: str) -> dict | None:
     return got if tp.get("want") or tp.get("avoid") else None
 
 
+_FIND = re.compile(r"찾아|추천|보여\s*줘|골라")
+
+
+def named_snack(text: str) -> str | None:
+    """'바로 먹을 수 있는 쫀득쿠키 찾아줘' → '쫀득쿠키' (2026-12-21 시험 ③). 간식 이름 하나 + 바로 먹기·맛 조건 + 찾는 말일 때만.
+    조건 말 없이 '쫀득쿠키 찾아줘'만이면 예전 검색이 그대로 받는다."""
+    from app.services.chat import search_gate, trend_snack
+
+    t = " ".join((text or "").split())
+    if not t or len(t) > 50 or not _FIND.search(t) or _OTHER_AIM.search(t):
+        return None
+    names = []
+    for w in re.findall(r"[가-힣A-Za-z]+", t):
+        base = search_gate._JOSA.sub("", w) or w
+        if len(base) < 2 or _SNACK.fullmatch(base) or search_gate._meta_word(w):
+            continue
+        # '쫀득쿠키'는 맛 말로 시작해도 간식 이름 ('쫀득한'은 이름이 아님)
+        if trend_snack.SWEET_TITLE.search(base) and trend_snack.is_snack(base):
+            names.append(base)
+    if len(names) != 1:
+        return None
+    rest = t.replace(names[0], " ")      # '두바이쫀득쿠키 추천해줘'의 '쫀득'은 이름이지 조건이 아니다
+    if not trend_snack.follow_words(rest).get("ready"):
+        return None     # 맛만 붙은 '바삭한 과자 추천해 줘'는 예전 맛 흐름이 받는다
+    return names[0]
+
+
 def go(text: str, conds: dict) -> bool:
     """'그 조건으로 찾아줘' · 예산을 물은 뒤의 '예산은 상관없어'."""
     t = " ".join((text or "").split())
@@ -112,23 +143,24 @@ def foods(conds: dict, trend: list[dict]) -> list[dict]:
 
     want = conds.get("want") or []
     by_name = {f["name"]: f for f in trend}
-    if not want:
+    if not want and not conds.get("loose"):
         return list(trend)
-    hot = [f for f in trend if taste_pref.verdict(f["name"], {"want": want})[0] == "ok"]
+    hot = [f for f in trend if taste_pref.verdict(f["name"], {"want": want, "loose": conds.get("loose")})[0] == "ok"]
     table = []
     for f in guess.foods():
         if "snack" not in f["tags"] or "drink" in f["tags"]:
             continue
-        ok = all(
-            (_TAGS[k] in f["tags"]) if k in _TAGS else bool(re.search(taste_pref.ATTRS[k]["mark"], f["name"]))
-            for k in want
-        )
+        def has(k):
+            return (_TAGS[k] in f["tags"]) if k in _TAGS else bool(re.search(taste_pref.ATTRS[k]["mark"], f["name"]))
+
+        loose = conds.get("loose") or []
+        ok = all(has(k) for k in want) and (not loose or any(has(k) for k in loose))
         if ok and f["name"] not in by_name:
             table.append(
                 {
                     "name": f["name"],
                     "search": f["query"],
-                    "reason": f"{taste_pref.label({'want': want})} 쪽으로 떠올린 종류예요 (종류의 일반적인 특성)",
+                    "reason": f"{taste_pref.label({'want': want, 'loose': conds.get('loose')})} 쪽으로 떠올린 종류예요 (종류의 일반적인 특성)",
                     "kind": "taste",
                     "what": None,
                 }
@@ -141,15 +173,20 @@ def foods(conds: dict, trend: list[dict]) -> list[dict]:
 
 # ---- 답 -----------------------------------------------------------------------------------------------------------
 
-_AVOID = {"greasy": "너무 느끼한 쪽", "too_sweet": "너무 단 쪽", "spicy": "매운 쪽"}
-SOFT = {"greasy", "too_sweet"}  # 정도를 말한 기피 — 표기가 있어도 빼지 않고 뒤에 둔다
+_AVOID = {"greasy": "너무 느끼한 쪽", "too_sweet": "너무 단 쪽", "spicy": "매운 쪽", "sticky": "이에 너무 달라붙는 쪽"}
+SOFT = {"greasy", "too_sweet", "sticky"}  # 정도를 말한 기피 — 표기가 있어도 빼지 않고 뒤에 둔다
 
 
 def what(conds: dict) -> str:
     from app.services.chat import trend_snack
 
+    if conds.get("item"):   # '바로 먹을 수 있는 쫀득쿠키'
+        return ("바로 먹는 " if conds.get("ready") else "") + conds["item"]
     want = [trend_snack._ADJ[k] for k in conds.get("want") or [] if k in trend_snack._ADJ]
-    return "하고 ".join(want) + "한 간식" if want else "간식"
+    out = "하고 ".join(want) + "한 간식" if want else "간식"
+    if conds.get("loose"):  # '쫀득함은 꼭 아니어도 돼. 바삭한 것도 괜찮아'
+        out += " (식감은 " + "·".join(trend_snack._ADJ[k] for k in conds["loose"] if k in trend_snack._ADJ) + " 다 괜찮음)"
+    return out
 
 
 def avoid_say(conds: dict) -> str:
@@ -177,7 +214,9 @@ def lead_md(conds: dict, ask: dict) -> str:
             md += f" {av}을 피하는 것도 그대로예요." if av else ""
         return md
     cap = f" 배송비까지 {trend_snack.cap_label(conds['cap'])} 이하로" if conds.get("cap") else ""
-    return f"**{what(conds)}**을{cap} 찾아봤어요." + (f" {av}은 피해서 봤어요." if av else "")
+    w = what(conds)
+    c = ord(w[-1]) - 0xAC00
+    return f"**{w}**{'을' if 0 <= c < 11172 and c % 28 else '를'}{cap} 찾아봤어요." + (f" {av}은 피해서 봤어요." if av else "")
 
 
 def none_md(conds: dict, kinds: int) -> tuple[str, list[str]]:

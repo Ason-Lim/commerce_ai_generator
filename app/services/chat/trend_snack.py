@@ -72,9 +72,11 @@ def follow(text: str) -> dict | None:
 
     t = " ".join((text or "").split())
     out = {k: v for k, v in follow_words(t).items() if v}
-    b = budget.parse_budget(t)
+    # 2026-12-21 시험 ⑥ '택배비까지 마넌 컷' — 말투만 바꿔 읽는다 (예산 읽기 자체는 budget.py)
+    b = budget.parse_budget(re.sub(r"(?<![가-힣])마넌", "만 원", t))
     if b and b.get("max") and not b.get("none") and not b.get("min"):
-        out["cap"] = int(b["max"] / 1.1) if b.get("soft") else b["max"]
+        # 2026-12-21 시험 1-5: '만이천 원으로'(정도) → 13,200/1.1 이 11,999 로 잘렸다 — 반올림
+        out["cap"] = round(b["max"] / 1.1) if b.get("soft") else b["max"]
     if re.search(r"(?:하나|한\s*개|1개)(?:만)?\s*(?:만\s*)?(?:골라|추천|정해|찍어)|하나만\s*줘|뭐\s*(?:살까|사야)", t):
         out["one"] = True
     if re.search(r"(?:없다면|없으면)\s*(?:굳이\s*)?(?:고르지|추천하지|사지|없다고)|굳이\s*(?:고르지|안\s*골라)", t):
@@ -88,6 +90,18 @@ def follow(text: str) -> dict | None:
             out["sweet"] = True
         if tp.get("strict"):
             out["none_ok"] = True
+    # 2026-12-21 시험 ②·기본 연속 대화: 종류 빼기·식감 풀기·크림 조금 허용·완제품만·트렌드 풀기 (snack_talk)
+    from app.services.chat import snack_talk
+
+    for k, v in snack_talk.follow(t).items():
+        out.setdefault(k, v)
+    if out.get("loose") and out.get("taste"):  # '바삭한 것도 괜찮아'의 바삭은 꼭 원하는 맛이 아니다
+        tp = dict(out["taste"], want=[w for w in out["taste"].get("want") or [] if w not in out["loose"]])
+        if not tp["want"]:
+            tp.pop("want")
+        out["taste"] = tp
+        if "sweet" not in (tp.get("want") or []) and "sweet" in out["loose"]:
+            out.pop("sweet", None)
     return out or None
 
 
@@ -272,7 +286,7 @@ def cap_label(cap: int) -> str:
 
 
 def cond_line(conds: dict) -> str:
-    parts = ["간식" if conds.get("open") else "요즘 검색 관심이 높거나 늘어난 간식"]
+    parts = [conds.get("item") or "간식" if conds.get("open") else "요즘 검색 관심이 높거나 늘어난 간식"]
     if conds.get("trial"):
         parts.append("맛보기")
     if conds.get("sweet") and "sweet" not in (conds.get("want") or []):
@@ -285,6 +299,12 @@ def cond_line(conds: dict) -> str:
 
     if lab := taste_pref.label(conds):
         parts.append(lab)
+    if conds.get("allow"):
+        parts.append("·".join(conds["allow"]) + " 조금은 괜찮음")
+    if conds.get("no"):
+        parts.append("·".join(conds["no"]) + " 제외")
+    if conds.get("trend_off") and not conds.get("open"):
+        parts[0] = "간식 (요즘 뜨는 것이 아니어도 됨)"
     if conds.get("taste_first") and not conds.get("open"):
         parts[0] = "인기보다 입맛 우선 (트렌드는 참고)"
     if conds.get("strict"):
@@ -363,7 +383,10 @@ _UNSURE = re.compile(
 
 
 # 2026-12-20 사용자 시험 3단계: '내 조건만 정리해 줘'
-_SUM = re.compile(r"조건\S{0,3}\s*(?:좀|다시|한\s*번)?\s*(?:정리|요약)|조건\S{0,2}\s*(?:뭐였|뭐라고|뭐야|뭐지)")
+_SUM = re.compile(
+    r"조건\S{0,3}\s*(?:좀|다시|한\s*번)?\s*(?:더\s*)?(?:짧게\s*)?(?:정리|요약|알려)|조건\S{0,2}\s*(?:뭐였|뭐라고|뭐야|뭐지)"
+    r"|(?:내|제)\s*(?:취향|조건|입맛)\S{0,2}\s*(?:기억|알아|아직|뭐)"  # 2026-12-21 시험 6-5 '내 취향 기억해?'
+)
 
 
 def talk(text: str) -> str | None:
@@ -383,7 +406,7 @@ def talk(text: str) -> str | None:
 
 
 _ADJ = {"sweet": "달콤", "chewy": "쫀득", "crispy": "바삭", "savory": "고소", "spicy": "매콤"}
-_AVOID_SAY = {"greasy": "너무 느끼한 것", "too_sweet": "너무 단 것", "spicy": "매운 것"}
+_AVOID_SAY = {"greasy": "너무 느끼한 것", "too_sweet": "너무 단 것", "spicy": "매운 것", "sticky": "이에 너무 달라붙는 것"}
 
 
 def summary_md(conds: dict) -> str:
@@ -392,10 +415,20 @@ def summary_md(conds: dict) -> str:
     if conds.get("sweet") and "달콤" not in want and "too_sweet" not in (conds.get("avoid") or []):
         want.insert(0, "달콤")
     what = ("하고 ".join(want) + "한 간식" if want else "간식")
+    if conds.get("item"):
+        what = (("하고 ".join(want) + "한 ") if want else "") + conds["item"]
     if conds.get("ready"):
         what = "조리 없이 바로 먹는 " + what
-    head = "" if conds.get("taste_first") or conds.get("open") else "요즘 검색 관심이 높거나 늘어난 간식 중에서 "
+    head = "" if conds.get("taste_first") or conds.get("open") or conds.get("trend_off") else "요즘 검색 관심이 높거나 늘어난 간식 중에서 "
     out = [f"{head}**{what}**을 찾고 계세요."]
+    if conds.get("loose"):
+        out.append("식감은 " + "·".join(_ADJ[k] for k in conds["loose"] if k in _ADJ) + " 모두 괜찮아요.")
+    if conds.get("no"):
+        out.append("·".join(conds["no"]) + "은 빼요.")
+    if conds.get("allow"):
+        out.append("·".join(conds["allow"]) + "은 조금 들어가도 괜찮아요.")
+    if conds.get("trend_off") and not conds.get("open"):
+        out.append("요즘 뜨는 것이 아니어도 괜찮아요.")
     avoid = [_AVOID_SAY[k] for k in conds.get("avoid") or [] if k in _AVOID_SAY]
     cap = f"배송비까지 **{cap_label(conds['cap'])} 이하**" if conds.get("cap") else ""
     if avoid and cap:

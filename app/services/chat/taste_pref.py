@@ -18,7 +18,7 @@ import re
 ATTRS: dict[str, dict] = {
     "sweet": {
         "label": "달콤",
-        "say": r"달달|달콤|단맛|단\s*(?:거|것|쪽)|스위트",
+        "say": r"달달|달콤|단맛|단\s*(?:거|것|쪽)|스위트|(?<![가-힣])달고(?!나)",
         "mark": r"달콤|달달|꿀|시럽|초코|초콜릿|카라멜|캐러멜|딸기|단팥|팥|흑당|연유|허니|슈가|설탕|잼|머랭|케이크|쿠키|약과|양갱",
     },
     "chewy": {
@@ -55,14 +55,16 @@ AVOIDS: dict[str, dict] = {
         "mark": r"꿀|시럽|연유|슈가|설탕\s*코팅|카라멜|캐러멜|초코\s*코팅",
     },
     "spicy": {"label": "매운 것", "say": r"매운\s*(?:거|것|건)|매운\s*맛", "mark": ATTRS["spicy"]["mark"]},
+    # 2026-12-21 기본 연속 대화 16: '쫀득한 건 좋은데 이에 너무 달라붙는 건 싫어' — 쫀득 선호는 두고 끈적임만 피한다
+    "sticky": {"label": "이에 너무 달라붙는 것", "say": r"달라붙|들러붙|끈적", "mark": r"끈적"},
 }
-_NEG = r"(?:싫|별로|말고|빼|제외|안\s*좋|못\s*먹|피하|부담)"
-_NOT_GREASY = re.compile(r"(?:안|덜)\s*느끼|느끼하지\s*(?:는\s*)?않은")  # '느끼하지 않은 간식' (2026-12-20)
+_NEG = r"(?:싫|시러|별로|말고|빼|제외|안\s*좋|못\s*먹|피하|부담)"
+_NOT_GREASY = re.compile(r"(?:안|덜)\s*느끼|느끼하지\s*(?:는\s*|만\s*)?않")
+_NOT_STICKY = re.compile(r"(?:안|덜)\s*끈적|끈적이지\s*(?:는\s*|만\s*)?않|달라붙지\s*(?:는\s*|만\s*)?않")  # '느끼하지 않은 간식' (2026-12-20)
 # '크림은 조금 들어가도 돼' — 피하던 것을 푼다
 _RELAX = {
-    "greasy": re.compile(
-        r"(?:크림|버터|치즈|느끼한\s*(?:거|것|건)?)\S{0,3}\s*(?:조금|약간|좀)?\s*(?:들어가도|들어\s*있어도|있어도|괜찮|상관\s*없)"
-    )
+    # 2026-12-21 시험 2-3·기본 9: '크림은 조금 들어가도 괜찮아'는 느끼함 기피를 푸는 말이 아니다 — 그 표기만 허용 (snack_talk.allow)
+    "greasy": re.compile(r"느끼한\s*(?:거|것|건)?\S{0,3}\s*(?:조금|약간|좀)?\S?\s*(?:들어가도|있어도|괜찮|상관\s*없)")
 }
 _TASTE_FIRST = re.compile(
     r"(?:많이\s*팔리는|잘\s*팔리는|인기|유행|뜨는|많이\s*찾는)\S{0,4}\s*(?:거|것)?\s*(?:보다|말고|보단|대신).{0,12}(?:입맛|취향)"
@@ -73,7 +75,7 @@ _OTHER = re.compile(
 )
 _STRICT = re.compile(
     r"(?:없다면|없으면)\s*(?:그냥|솔직하게|굳이)?\s*(?:없다고|말해|솔직)|억지로\s*(?:고르지|추천하지|끼워|채우지)|"
-    r"(?:조건|맞는\s*(?:게|것|거))\S{0,4}\s*없으면\s*없다"
+    r"(?:조건|맞는\s*(?:게|것|거))\S{0,4}\s*없으면\s*없다|못\s*찾\S{0,2}면\s*못\s*찾았다"
 )
 
 
@@ -89,6 +91,7 @@ def read(text: str) -> dict | None:
             re.search(rf"(?:{a['say']})\S{{0,6}}\s*(?:\S+\s*){{0,2}}?{_NEG}", t)
             or re.search(rf"{_NEG}\S*\s*(?:{a['say']})", t)
             or (key == "greasy" and _NOT_GREASY.search(t))
+            or (key == "sticky" and _NOT_STICKY.search(t))
         ):
             avoid.append(key)
     # '너무 단 건 싫어'의 '단'을 달콤 선호로 읽지 않게 — 피하는 말에 쓰인 맛은 좋아함에서 뺀다
@@ -140,11 +143,20 @@ def verdict(title: str, conds: dict) -> tuple[str, list[str], list[str]]:
     """('ok'|'unknown'|'avoid', 확인된 맛, 피하는 표기). ok = 원하는 맛이 모두 상품명에 있음."""
     t = title or ""
     hits = [ATTRS[k]["label"] for k in conds.get("want") or [] if re.search(ATTRS[k]["mark"], t)]
-    bad = [m[0] for k in conds.get("avoid") or [] if (m := re.search(AVOIDS[k]["mark"], t))]
+    hits += [ATTRS[k]["label"] for k in conds.get("loose") or [] if re.search(ATTRS[k]["mark"], t)]
+    allow = conds.get("allow") or []    # '크림은 조금 괜찮아' — 그 표기는 피할 표기로 치지 않는다
+    bad = [
+        m
+        for k in conds.get("avoid") or []
+        if (m := next((x[0] for x in re.finditer(AVOIDS[k]["mark"], t) if not any(a in x[0] for a in allow)), None))
+    ]
     if bad:
         return "avoid", hits, bad
     want = conds.get("want") or []
-    if want and len(hits) == len(want):
+    got = [ATTRS[k]["label"] for k in want if re.search(ATTRS[k]["mark"], t)]
+    loose = conds.get("loose") or []
+    loose_ok = not loose or any(re.search(ATTRS[k]["mark"], t) for k in loose)
+    if (want or loose) and len(got) == len(want) and loose_ok:
         return "ok", hits, []
     return "unknown", hits, []
 
@@ -152,6 +164,8 @@ def verdict(title: str, conds: dict) -> tuple[str, list[str], list[str]]:
 def label(conds: dict) -> str | None:
     parts = [ATTRS[k]["label"] for k in conds.get("want") or []]
     s = "·".join(parts)
+    if conds.get("loose"):
+        s = (s + " · " if s else "") + "식감은 " + "·".join(ATTRS[k]["label"] for k in conds["loose"]) + " 다 괜찮음"
     av = [AVOIDS[k]["label"] for k in conds.get("avoid") or []]
     if av:
         s = (s + ", " if s else "") + " · ".join(av) + "은 피하기"
@@ -162,7 +176,7 @@ def name_fits(name: str, conds: dict) -> bool:
     """식품 이름만으로 원하는 맛 중 하나라도 표기에 닿는가 ('약과' → 달콤·쫀득). 피하는 표기가 있으면 False."""
     if any(re.search(AVOIDS[k]["mark"], name or "") for k in conds.get("avoid") or []):
         return False
-    want = conds.get("want") or []
+    want = (conds.get("want") or []) + (conds.get("loose") or [])
     return not want or any(re.search(ATTRS[k]["mark"], name or "") for k in want)
 
 
