@@ -19,6 +19,7 @@ _RANGE_MAN = re.compile(_NUM + r"\s*(?:~|-)\s*" + _NUM + r"\s*(만|천)\s*원?")
 _DAE = re.compile(_NUM + r"\s*(만|천)\s*원\s*대")
 _ONE = re.compile(_NUM + r"\s*(?:(만|천)\s*원?|원)")
 _HARD_MAX = re.compile(r"^\s*(컷|이하|이내|언더|안쪽|안으로|안에서|안|까지|미만|밑|아래|넘지\s*않|넘기기\s*(?:는\s*)?싫|넘기지\s*(?:않|말)|넘으면\s*안)")
+_DAE_MAX = re.compile(r"^\s*(?:이하|이내|까지|안쪽|안으로|아래|밑)")
 _MIN = re.compile(r"^\s*(이상|넘는|넘게|부터)")
 _SOFT = re.compile(r"^\s*(정도|쯤|내외|안팎|선|전후|언저리)")
 _NONE = re.compile(r"예산\s*(은|는)?\s*(상관\s*없|없어|없음|무관)|상관\s*없|가격\s*(은|는)?\s*상관|아무\s*거나|무관해")
@@ -90,8 +91,27 @@ def plain(text: str) -> str:
     return _BARE_MAN.sub(lambda m: "1만원" if " " in m[0] else "1만원"[: len(m[0]) + 1], out)
 
 
+# 2026-12-22 처음 보는 문장 측정: '5만 원까지 올려볼까? 아니 방금 건 취소, 그냥 3만 원 이하로 유지'에 5만 원을 적었다 —
+#   취소한 금액은 없던 것으로 읽는다 (글자 자리 그대로)
+_UNDONE = re.compile(
+    _NUM + r"\s*(?:만|천)?\s*원(?:(?!\d|주문).){0,24}?(?:취소|없던\s*(?:걸|일|것)|없었던\s*(?:걸|일|것)|무시해|잊어)[가-힣]*"
+)
+# '한 끼에 7천 원쯤. 이번 주문 전체는 2만 원 넘지 않게' — 끼니마다의 금액은 주문 예산이 아니다 (다른 금액이 함께 있을 때만)
+_PER_MEAL = re.compile(
+    r"(?:한\s*끼|끼니|끼|한\s*번|1회)(?:에|당|마다)?\s*" + _NUM + r"\s*(?:만|천)?\s*원\s*(?:정도|쯤|선|이하|안쪽|이내|까지)?"
+)
+
+
+def _own_amount(t: str) -> str:
+    """취소한 금액과 끼니마다의 금액을 지운 글 (글자 자리 그대로)."""
+    t = _UNDONE.sub(lambda m: " " * len(m[0]), t)
+    if (m := _PER_MEAL.search(t)) and _ONE.search(rest := t[: m.start()] + " " * len(m[0]) + t[m.end() :]):
+        return rest
+    return t
+
+
 def parse_budget(text: str) -> dict | None:
-    t = plain(text)
+    t = _own_amount(plain(text))
     if (no := _NOT_THIS.search(t)) and _ONE.search(rest := t[: no.start()] + " " * len(no[0]) + t[no.end() :]):
         t = rest
     elif no:
@@ -118,6 +138,9 @@ def parse_budget(text: str) -> dict | None:
             step = 10 ** (digits - 1) * {"만": 10_000, "천": 1_000}[m.group(2)]
             if "." in m.group(1):  # '1만 5천원대' → 15,000~15,999
                 step = 1_000
+            if q := _DAE_MAX.match(t[m.end():]):      # '2만 원대 이하' — 아래로는 막지 않는다
+                return {"min": None, "max": lo + step - 1, "soft": False, "label": f"{_man(lo)}대 이하",
+                        "span": (m.start(), m.end() + q.end())}
             return {"min": lo, "max": lo + step - 1, "soft": False, "label": f"{_man(lo)}대", "span": m.span()}
     m = _ONE.search(t)
     if not m:

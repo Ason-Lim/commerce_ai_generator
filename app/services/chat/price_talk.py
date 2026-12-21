@@ -362,6 +362,8 @@ def answer(kind: str, conds: dict, has_list: bool, food: str | None) -> tuple[st
             if cap
             else "네, 배송비까지 합친 금액으로 볼게요. "
         )
+        if (u := conds.get("unit_cap")) and not u.get("who"):
+            md += f"{u['per']}에는 **{u['label']}**로 따로 기억할게요. "
         md += "배송비가 확인되지 않은 상품은 예산 안이라고 단정하지 않고 따로 표시할게요."
         if has_list:
             return md, []

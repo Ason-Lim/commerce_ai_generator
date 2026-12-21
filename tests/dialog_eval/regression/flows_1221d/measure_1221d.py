@@ -2,7 +2,7 @@
 
 앞 측정기(ai_1221c)와 다른 점: 식품 지식 답·분야 판단 해석기도 OpenAI 로 붙였고, 가짜 상품 목록을 이번 묶음의 식품만큼 넓혔다.
 저장은 모두 시험용 임시 폴더(tests/conftest.py). 묶음 맨 위의 start 는 장면마다 먼저 말한다 (NO_START=1 이면 뺀다).
-실행: HELDOUT_REAL_LLM=1 ADHOC_FILE=... ADHOC_OUT=... uv run pytest tests/dialog_eval/heldout/ai_1221d/measure_1221d.py -q -s
+실행: HELDOUT_REAL_LLM=1 ADHOC_FILE=... ADHOC_OUT=... uv run pytest tests/dialog_eval/regression/flows_1221d/measure_1221d.py -q -s
 """
 
 from __future__ import annotations
@@ -52,7 +52,8 @@ SPREAD = [
     _cp("아몬드 스프레드 250g 무가당", 8500, 822),
     _cp("땅콩 스프레드 1kg 대용량", 11900, 823),
 ]
-CATALOG = StaticCatalog(load_json(Path(__file__).resolve().parents[4] / "var/recipes/recipes.json"))
+HERE = Path(__file__).resolve().parent
+CATALOG = StaticCatalog(load_json(HERE.parents[3] / "var/recipes/recipes.json"))
 
 
 SHELF_BASE = (

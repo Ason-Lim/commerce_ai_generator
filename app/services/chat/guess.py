@@ -231,6 +231,24 @@ def starts(text: str) -> bool:
     )
 
 
+# 2026-12-22 측정: 놀이가 대화를 붙잡았다 — '요즘 뜨는 식품 뭐 있어?'·'밀키트로 한 끼 해결하고 싶어'·'배송비 포함 1만 5천 이하'를
+#   힌트로 읽었다. 맛·식감 힌트가 아니라 **다른 일을 부탁한 말**이면 놀이를 조용히 닫고 그 부탁을 받는다.
+_OTHER_TASK = re.compile(
+    r"(?:밀키트|간편식|즉석식품|냉동식품|도시락)\S{0,3}\s*.{0,12}(?:해결|때우|때울|먹고\s*싶|찾|볼래|보여|살|주문)|배송비|"
+    r"없으면\s*.{0,16}없다고|(?:식단|장보기|장\s*볼)|메인\S{0,3}\s*.{0,10}(?:곁들|반찬|사이드)"
+)
+
+
+def away(text: str) -> bool:
+    """놀이 중에 나온 새 부탁인가 — 뜨는 식품 · 끼니 짜기 · 밀키트 · 구매 조건."""
+    from app.services.chat import hot, meal_talk, trend_snack
+
+    t = " ".join((text or "").split())
+    if not t or starts(t) or _LEAVE.match(t) and _FIND.search(t) or _STOP.search(t):
+        return False
+    return bool(_OTHER_TASK.search(t) or hot.is_hot_request(t) or trend_snack.asked(t) or meal_talk.start(t))
+
+
 def active(state: dict) -> dict | None:
     g = state.get("guess")
     return (

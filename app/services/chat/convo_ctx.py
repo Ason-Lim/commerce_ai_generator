@@ -77,6 +77,9 @@ _ORIGIN = re.compile(r"^(?P<place>[가-힣]{2,6}?)(?:산|에서\s*난)?\s*(?P<it
 
 def kimchi_intent(text: str, ctx: dict | None = None) -> dict | None:
     t = " ".join((text or "").split())
+    # 2026-12-22: '마늘은 집에 있고 젓갈은 아직 없어. …' — 있다고 한 재료를 상품으로 찾았다. 있는 것부터 받는다
+    if len(t) <= 80 and (m := re.match(r"^(?P<items>[가-힣 ,·]{1,20}?)(?:은|는|도)\s*(?:이미\s*)?집에\s*(?:다\s*)?있고\s", t)):
+        t = f"{m['items']}은 집에 있어"
     if not t or len(t) > 40:
         return None
     # 2026-12-09 GPT 검토: '전라도식으로 할게' — 담그는 방식 바꾸기 (상품 검색 아님)

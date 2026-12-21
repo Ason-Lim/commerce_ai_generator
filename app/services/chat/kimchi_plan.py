@@ -120,6 +120,13 @@ _KG = re.compile(r"(\d{1,3}(?:\.\d)?)\s*(?:kg|킬로|키로)", re.I)
 _BOUGHT_MAIN = re.compile(r"(?:절임\s*배추|배추|쪽파|총각무|열무|갓)\s*(?:를|을|는|은)?\s*(?:사고|샀|살\s*거|사서|구매했|주문했|준비했|있)")
 
 
+# 2026-12-22: '절임배추는 이미 20kg 주문했어' — 벌써 산 것 ('20kg 사서 김장하려고'는 살 것이라 아니다)
+_ALREADY_MAIN = re.compile(
+    r"(?:절임\s*배추|배추|쪽파|총각무|열무|갓)\s*(?:를|을|는|은)?\s*(?:이미|벌써|미리)?\s*(?:\d+(?:\.\d)?\s*(?:kg|킬로|키로|포기)(?:을|를)?)?\s*"
+    r"(?:이미\s*|벌써\s*)?(?:주문했|샀|구매했|사\s*(?:뒀|놨)|준비했)"
+)
+
+
 def stuffing_request(text: str) -> bool:
     """'김치 속재료도 추천해 줘' — 직접 담그는 맥락에서는 낱개 재료(무·갓·쪽파·젓갈…). '완성 양념'을 말하면 아님."""
     return bool(_STUFF.search(text or "")) and not _READY_MADE.search(text or "")
@@ -132,7 +139,7 @@ def amount_kg(text: str) -> float | None:
 
 
 def main_bought(text: str) -> bool:
-    return bool(_BOUGHT_MAIN.search(text or ""))
+    return bool(_BOUGHT_MAIN.search(text or "") or _ALREADY_MAIN.search(text or ""))
 
 _MAKE = re.compile(
     r"김장\s*(?:하|을\s*하|할|해|양념|재료|준비|거리)|김장(?:하려|하는데|할\s*건데|해야)|담그|담글|담가|담구|김치\s*(?:를\s*)?(?:만들|하려)"
@@ -157,7 +164,7 @@ _KO = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱
 def detect(text: str) -> dict | None:
     """{'kimchi': '파김치', 'main': '쪽파', 'query': '쪽파', 'must': '…', 'people': 4|None} 또는 None."""
     t = text or ""
-    if not (_MAKE.search(t) or _KIMCHI_NAME.search(t)) or not _ASK.search(t):
+    if not (_MAKE.search(t) or _KIMCHI_NAME.search(t)) or not (_ASK.search(t) or _ALREADY_MAIN.search(t)):
         return None
     if not _MAKE.search(t) and not re.search(r"담그|담글|만들|하려|할\s*(?:때|건데)|김장", t):
         return None  # '파김치 얼마나 사야'(완제품 구매)는 평소 쇼핑으로
@@ -271,7 +278,9 @@ def answer_text(plan: dict, got: dict) -> str:
         f"{plan['people']}인 가족" if plan.get("people") else "가정")
     lines = [f"**{plan['kimchi']}**{_eul(plan['kimchi'])} {who} 기준으로 담글 때 필요한 양과 양념이에요."]
     lines.append("")
-    if got.get("main_amount"):
+    if plan.get("skip_main") and _ALREADY_MAIN.search(plan.get("said") or ""):
+        lines.append(f"**주재료** {plan['main']} — 이미 준비하셨다고 하셔서 더 사는 목록에서는 뺐어요.")
+    elif got.get("main_amount"):
         note = f" — {got['main_note']}" if got.get("main_note") else ""
         lines.append(f"**주재료** {got['main_amount']}{note}")
     else:

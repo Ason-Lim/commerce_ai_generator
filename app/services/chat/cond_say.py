@@ -24,6 +24,9 @@ _KEEP = re.compile(
 
 def read(text: str) -> dict | None:
     t = " ".join((text or "").split())
+    # 2026-12-22: '… 취소, 그냥 3만 원 이하로 유지하고 최종 조건 한 문장으로 정리해 줘' — 앞말이 길어도 부탁은 정리다
+    if 50 < len(t) <= 120 and _ONE.search(t) and not re.search(r"찾아|추천|골라|보여", t):
+        return {"kind": "one_line"}
     if not t or len(t) > 50:
         return None
     if _ONE.search(t) or _STATUS.search(t):

@@ -188,7 +188,7 @@ def unit_won(t: str) -> dict | None:
     per = re.sub(r"\s", "", m["per"])
     who = bool(re.search(r"인당|사람|명", per))
     return {"who": who, "won": won, "per": "1인당" if who else "한 끼" if "끼" in per else "한 번",
-            "label": f"{_man(won)} {'정도' if b.get('soft') and not re.search(r'넘기|넘으|넘지|초과', m['rest']) else '이하'}"}
+            "label": f"{_man(won)} {'정도' if b.get('soft') and not re.search(r'넘기|넘으|넘지|초과', m['rest'][:24]) else '이하'}"}
 
 
 def _heads(t: str, c: dict) -> int | None:
@@ -273,10 +273,15 @@ def remember(text: str, conds: dict | None) -> dict:
         if c.get("budget"):
             c["budget_prev"] = c["budget"]
         c.update(unit_cap=unit, budget=f"{unit['won'] * c['people']:,}원 이하", budget_total=True)
+    elif unit and not unit["who"] and (b := parse_budget(t)) and b.get("max") and b["max"] > unit["won"] * 1.1:
+        # 2026-12-22: '한 끼에 7천 원쯤. 주문 전체는 배송비까지 2만 원' — 둘을 따로 적는다
+        c.update(unit_cap=unit, budget=b["label"].replace(" 정도", " 이하"), budget_total=True)
+        if re.search(r"배송비\s*(?:까지|포함|합쳐|더해)", t):
+            c["with_ship"] = True
     elif unit and (unit["who"] or (k := _TIMES.search(_UNIT_WON.sub(" ", t))) and k.group(1) != "1"):
         c["unit_cap"] = unit        # '다섯 번 먹을 걸 한 번에 2천 원' — 전체 예산으로 적지 않는다
     elif (b := parse_budget(t)) and b.get("max") and not b.get("none") and not price_talk.told(t) and price_talk.told_final(t) is None:
-        if c.get("budget"):
+        if c.get("budget") and c["budget"] != b["label"]:
             c["budget_prev"] = c["budget"]
         total = re.search(r"전체|총|모두\s*합쳐|다\s*합쳐|통틀어", t)
         c["budget"] = (
@@ -295,10 +300,14 @@ def remember(text: str, conds: dict | None) -> dict:
         r"(오늘|내일|모레)\s*(저녁|아침|점심|밤)?\s*에?\s*(?:먹을|먹으려|먹어야|드실|줄|드릴|전달할|가져갈|선물할|보낼|필요한)", t
     ):
         c["deadline"] = " ".join(x for x in (m.group(1), m.group(2)) if x)
+    if HAS_MICROWAVE.search(t) and not NO_MICROWAVE.search(t):
+        c.pop("no_microwave", None)
     if NO_MICROWAVE.search(t):      # '전자레인지는 점검 중이라 못 써' — 반대로 '데우기만 하면 되는 것'으로 적었다
         c["no_microwave"] = True
         c.pop("heat_only", None)
-    elif re.search(r"데우기\s*만|데워\s*(?:서\s*)?(?:만\s*)?먹(?!는?\s*(?:건|거|것|게)?\s*(?:은|는)?\s*(?:싫|말고|빼))|전자\s*레인지|(?<![가-힣])렌지", t):
+    elif re.search(r"데우기\s*만|데워\s*(?:서\s*)?(?:만\s*)?먹(?!는?\s*(?:건|거|것|게)?\s*(?:은|는)?\s*(?:싫|말고|빼))|전자\s*레인지|(?<![가-힣])렌지", t) \
+            and not (HAS_MICROWAVE.search(t) and not re.search(r"데우|데워|렌지로|레인지로", t)):
+        # 2026-12-22: '전자레인지는 있고'는 가진 도구를 말한 것 — 데우기만 하는 것만 찾는다는 뜻이 아니다
         c["heat_only"] = True
         if re.search(r"전자\s*레인지|(?<![가-힣])렌지", t):
             c.pop("no_microwave", None)
@@ -313,6 +322,7 @@ def remember(text: str, conds: dict | None) -> dict:
     return c
 
 
+HAS_MICROWAVE = re.compile(r"(?:전자\s*레인지|(?<![가-힣])렌지)\s*(?:는|은|도|가)?\s*(?:집에\s*|회사에\s*)?있(?!는\s*데서)")
 NO_MICROWAVE = re.compile(
     r"(?:전자\s*레인지|(?<![가-힣])렌지)(?!\s*(?:만|밖에|뿐))(?:는|은|가|이|도|를)?\s*(?:(?!있|되고|돼|만|밖에)[^,.!?]){0,14}?"
     r"(?:없(?!어도\s*되는지)|못\s*(?:써|쓰|쓴|돌)|고장|점검|안\s*(?:돼|되|써|쓰|쓸)|말고)"
@@ -362,6 +372,10 @@ def cond_lines(c: dict) -> list[str]:
         out.append("전자레인지 없이 먹는 것")
     if c.get("cold"):
         out.append("데우지 않고 먹는 것")
+    if c.get("bought"):
+        out.append(f"이미 사신 것: {'·'.join(c['bought'])}")
+    if c.get("ok_if"):
+        out.append(f"{'·'.join(c['ok_if'])}: 따로 담겨 빼기 쉬우면 괜찮음 (구성 확인 필요)")
     for who, foods in (c.get("avoid_of") or {}).items():
         out.append(f"{who}분은 {'·'.join(foods)} 빼기 (입맛)")
     if c.get("heat_only"):

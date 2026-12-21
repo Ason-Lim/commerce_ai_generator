@@ -139,6 +139,55 @@ def later(text: str, names: dict[str, str]) -> dict | None:
     return {"name": name, "goal": "왜 뜨는지" if re.search(r"이유|왜|뜨|늘어|관심|유행", t) else "살펴보기"}
 
 
+# ── 이미 산 것 · 따로 담겨 있으면 괜찮은 것 (2026-12-22) ─────────────────────────────────────────────────────────
+_BOUGHT = re.compile(
+    r"(?P<x>[가-힣]{1,10}?)(?:은|는|이|을|를|도)?\s+(?:이미|벌써|어제|아까|미리)\s*(?:(?P<n>\d+(?:\.\d+)?\s*(?:kg|g|킬로|개|봉|팩|박스|병|모))\S?\s*)?"
+    r"(?:주문|구매|사|샀|시켰)(?:했|해\s*(?:뒀|놨|놓)|\s*(?:뒀|놨|놓았|두었)|어|는|지|으)?[가-힣]*\s*[.,!~]*"
+)
+_AFTER_BUY = re.compile(r"환불|취소|반품|교환|언제\s*(?:와|오|도착)|배송|보관|[?？]")
+_OK_IF = re.compile(
+    r"(?P<x>[가-힣]{1,8}?)(?:은|는|이|가|을|를|도)\s*(?:별로\s*)?(?:싫|안\s*(?:먹|좋아)|못\s*먹|빼고\s*싶).{0,24}?"
+    r"(?:별도|따로|빼기\s*쉬|골라내|덜어내|나눠\s*담).{0,24}?(?:괜찮|상관\s*없|(?:돼|된대|되거든)(?![가-힣]))"
+)
+
+
+def bought(text: str) -> dict | None:
+    """'절임배추는 이미 20kg 주문했어' → {'item','amount','rest'}. 주문 상태를 묻는 말이면 None."""
+    from app.services.chat import search_gate
+
+    t = _t(text)
+    m = _BOUGHT.search(t) if len(t) <= 120 and not _AFTER_BUY.search(t) else None
+    if not m or not search_gate.known_food(m["x"]):
+        return None
+    rest = " ".join((t[: m.start()] + " " + t[m.end() :]).split()).strip(" ,.")
+    return {"item": m["x"], "amount": m["n"], "rest": rest if len(re.sub(r"[^가-힣]", "", rest)) >= 3 else ""}
+
+
+def keep_bought(got: dict, state: dict) -> dict:
+    c = dict(state.get("buy_conds") or {})
+    said = " ".join(x for x in (got["item"], got["amount"]) if x)
+    c["bought"] = [*[x for x in c.get("bought") or [] if x.split()[0] != got["item"]], said]
+    return dict(state, buy_conds=c)
+
+
+def bought_md(got: dict) -> str:
+    said = " ".join(x for x in (got["item"], got["amount"]) if x)
+    return f"**{said}**{'은' if _bat(got['amount'] or got['item']) else '는'} 이미 사신 것으로 적어 두고 다시 권하지 않을게요."
+
+
+def _bat(w: str) -> bool:
+    c = w[-1:]
+    return c in "gGlL" or bool(c and "가" <= c <= "힣" and (ord(c) - 0xAC00) % 28)
+
+
+def ok_if(text: str) -> str | None:
+    """'버섯은 싫어하는 사람이 있어. 별도 포장이라 빼기 쉬우면 괜찮대' → '버섯'. 아예 빼 달라는 말이 아니다."""
+    from app.services.chat import search_gate
+
+    m = _OK_IF.search(_t(text))
+    return m["x"] if m and search_gate.known_food(m["x"]) else None
+
+
 def read(text: str, state: dict, said: str, names: dict[str, str]) -> dict | None:
     """said: 알레르기 말을 떼기 전의 원문. 검색 없이 짧게 확인할 말이면 {'kind', …}."""
     from app.services.chat.domain import NOT_ALLERGY
@@ -146,6 +195,8 @@ def read(text: str, state: dict, said: str, names: dict[str, str]) -> dict | Non
     t = _t(text)
     if not t or len(t) > 120:
         return None
+    if (x := ok_if(t)) and not re.search(r"추천|찾아|골라|알레르기", t):
+        return {"kind": "ok_if", "food": x}
     if got := later(t, names):
         return dict(got, kind="later")
     if _KEEP.search(t) and not re.search(r"개인\s*정보|(?:내|제)\s*(?:기록|정보)|추천해|찾아\s*줘", t):
@@ -171,6 +222,10 @@ def remember(got: dict, state: dict) -> dict:
             else:
                 c["avoid"] = [*[x for x in c.get("avoid") or [] if x != food], food]
         return dict(state, buy_conds=c)
+    if got["kind"] == "ok_if":
+        c["ok_if"] = [*[x for x in c.get("ok_if") or [] if x != got["food"]], got["food"]]
+        c["avoid"] = [x for x in c.get("avoid") or [] if x != got["food"]]
+        return dict(state, buy_conds={k: v for k, v in c.items() if v or k != "avoid"})
     if got["kind"] == "later":
         row = {"name": got["name"], "goal": got["goal"]}
         return dict(state, later=[*[x for x in state.get("later") or [] if x != row], row][-5:])
@@ -179,6 +234,10 @@ def remember(got: dict, state: dict) -> dict:
 
 def answer(got: dict, n_cards: int) -> str:
     kind = got["kind"]
+    if kind == "ok_if":
+        md = f"네, **{got['food']}** 든 것을 아예 빼지는 않고, **따로 담겨 있어 빼기 쉬우면 괜찮은 것**으로 볼게요. "
+        md += "따로 포장됐는지는 상품명만으로 알 수 없어서 **판매처의 구성 안내에서 확인이 필요해요.**"
+        return md + (f" 보던 후보 {n_cards}개는 그대로 두었어요." if n_cards else "")
     if kind == "later":
         what = f"**{got['name']}**" + (" 왜 뜨는지" if got["goal"] == "왜 뜨는지" else "")
         return f"네, {what}는 **나중에 볼 것**으로 남겨 둘게요. 지금은 찾아보지 않았어요."
