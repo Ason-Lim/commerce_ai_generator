@@ -339,6 +339,8 @@ export default function ChatWindow() {
         // 2026-11-12: 레시피는 작성 + 다른 AI 검토로 30초를 넘길 수 있다 — 종류별 안내 문구와 기다리는 시간
         // 2026-12-07: 레시피 확인 질문('딸기를 감싼 떡인가요?')에 답하면 서버가 레시피를 새로 만든다 — 쇼핑(30초)이 아니라 레시피만큼 기다린다
         const kind = lastStage === 'recipe_ai_question' || lastStage === 'recipe_clarify'
+            // 2026-12-21: 끼니 메뉴를 고르면('두부부침으로 할게'·'둘 다 할래') 서버가 레시피를 연다
+            || (lastStage?.startsWith('meal_') && /할게|할래|하자|골라|정해/.test(shown || payload.message || ''))
             ? 'recipe' : busyKind(shown || payload.message || payload.chip);
         setWaitKind(kind);
         // '내 마음을 맞춰봐' 놀이 중의 짧은 답('바삭한 거')은 상품을 찾는 말이 아니다 (2026-12-17)
