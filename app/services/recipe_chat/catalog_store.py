@@ -242,12 +242,48 @@ def catalog_sources(env=None) -> frozenset[str] | None:
     return frozenset(x.strip() for x in raw.split(",") if x.strip())
 
 
+# 2026-12-21 사용자 결정: 영어 원서(보스턴 쿠킹스쿨 쿡북 1918, 한글 번역)는 서양식 질문에만 연결한다.
+# 일반 검색 후보(self.recipes)에는 넣지 않고, 서양식 질문일 때만 따로 찾아 보탠다.
+DEFAULT_WESTERN_SOURCES = "farmer_boston_1918"
+# 서양식이라고 직접 말한 경우 — 이 말이 있으면 원서 레시피를 먼저 보인다
+WESTERN_MARK = frozenset({"양식", "서양식", "서양", "서양요리", "미국식", "영국식", "미국", "영국", "원서", "보스턴"})
+# 서양식 요리 이름이 들어 있는 경우 — 기존 후보가 모자랄 때만 원서 레시피를 뒤에 보탠다
+WESTERN_DISH = re.compile(
+    r"스테이크|로스트|그라탱|푸딩|머핀|스콘|쿠키|케이크|파이|타르트|팬케이크|와플|샌드위치|크로켓|오믈렛|수플레|콘소메|차우더|비스크|"
+    r"홀랜다이즈|화이트소스|베샤멜|마요네즈|커스터드|셔벗|아이스크림|젤리|잼|칠리|프리카세|리조또|뇨끼|파스타|그레이비|샐러드드레싱|"
+    r"롤빵|비스킷|도넛|브라우니|크림수프|스튜|포타주|테린|파테|크레이프|프렌치토스트|에그베네딕트|콩포트|셔벗|무스|블랑망제|바바루아")
+
+
+def western_sources(env=None) -> frozenset[str]:
+    """영어 원서 출처 (RECIPE_WESTERN_SOURCES, 쉼표 구분, 비우면 연결 안 함)."""
+    source = os.environ if env is None else env
+    raw = source.get("RECIPE_WESTERN_SOURCES")
+    raw = DEFAULT_WESTERN_SOURCES if raw is None else raw
+    return frozenset(x.strip() for x in raw.split(",") if x.strip())
+
+
+def western_query(query: str) -> tuple[str | None, str]:
+    """('mark'|'dish'|None, 서양식 표시말을 뺀 검색어) — 서양식 질문인가."""
+    toks = [t for t in re.split(r"[\s,./?!~]+", query or "") if t]
+    stripped = [t for t in toks if re.sub(r"(으로|의|은|는|이|가|풍|스타일)$", "", t) not in WESTERN_MARK]
+    rest = " ".join(stripped)
+    if len(stripped) != len(toks):
+        return "mark", rest
+    if WESTERN_DISH.search(_flat(query)):
+        return "dish", rest
+    return None, rest
+
+
 class RecipeCatalog:
-    def __init__(self, recipes: list[dict], sources: frozenset[str] | None = None):
-        self.recipes = [r for r in recipes if r.get("id") and r.get("name")
+    def __init__(self, recipes: list[dict], sources: frozenset[str] | None = None,
+                 western: frozenset[str] | None = None):
+        west = western_sources() if western is None else western
+        self.recipes = [r for r in recipes if r.get("id") and r.get("name") and r.get("source") not in west
                         and (sources is None or r.get("source") in sources)]
-        self._by_id = {r["id"]: r for r in self.recipes}
+        self.western = [r for r in recipes if r.get("id") and r.get("name") and r.get("source") in west]
+        self._by_id = {r["id"]: r for r in self.recipes + self.western}
         self._vocab: frozenset[str] | None = None
+        self._west_catalog: "RecipeCatalog | None" = None
 
     def __len__(self):
         return len(self.recipes)
@@ -269,6 +305,24 @@ class RecipeCatalog:
         return self._by_id.get(recipe_id)
 
     def search(self, query: str, limit: int = 5, exclude_ids: set[str] = frozenset(), core: str = "keep",
+               by_kind: bool = True) -> list[dict]:
+        """일반 검색. 서양식 질문이면 영어 원서(한글 번역) 레시피를 보탠다 — 직접 서양식이라고 하면 먼저, 요리 이름만이면 뒤에."""
+        out = self._search_main(query, limit, exclude_ids, core, by_kind)
+        if not self.western or core == "other":
+            return out
+        kind, rest = western_query(query)
+        if not kind or not rest:
+            return out
+        if self._west_catalog is None:
+            self._west_catalog = RecipeCatalog(self.western, western=frozenset())
+        extra = self._west_catalog._search_main(rest, limit, exclude_ids, "any", False)
+        if kind == "mark":
+            merged = extra + [r for r in out if r["id"] not in {x["id"] for x in extra}]
+        else:
+            merged = out + [r for r in extra if r["id"] not in {x["id"] for x in out}][:max(limit - len(out), 0)]
+        return merged[:limit]
+
+    def _search_main(self, query: str, limit: int = 5, exclude_ids: set[str] = frozenset(), core: str = "keep",
                by_kind: bool = True) -> list[dict]:
         """core='keep' → only candidates meeting the core conditions ('고기'); 'other' → only the ones that
         fail them (shown apart as alternatives); 'any' → no core filter (old behaviour)."""
