@@ -84,14 +84,14 @@ def test_ai_fills_avoid_only_and_keeps_rule_values(sqlite_db, monkeypatch):
 
 
 def test_wrongly_liked_taste_is_dropped():
-    """규칙은 '질색'을 몰라 '매운 거'를 좋아함으로 읽었다 — AI 가 피함으로만 읽으면 좋아함을 지운다."""
-    text = "쫀득한 건 좋은데 매운 거는 질색"
+    """규칙은 '물렸어'를 몰라 '매운 거'를 좋아함으로 읽었다 — AI 가 피함으로만 읽으면 좋아함을 지운다."""
+    text = "쫀득한 건 좋은데 매운 거는 물렸어"
     rule = trend_snack.follow(text)
     assert set(rule["taste"]["want"]) == {"chewy", "spicy"} and meaning.avoid_left(rule, text)
     out = meaning.add_avoid(rule, {"act": "taste", "want": ["chewy"], "avoid": ["spicy"]})
     assert out["taste"] == {"want": ["chewy"], "avoid": ["spicy"]}
 
-    sweet = trend_snack.follow("고소한 건 좋은데 단 거는 질색")
+    sweet = trend_snack.follow("고소한 건 좋은데 단 거는 물렸어")
     assert sweet["sweet"] is True
     out = meaning.add_avoid(sweet, {"act": "taste", "want": ["savory"], "avoid": ["too_sweet"]})
     assert out["taste"] == {"want": ["savory"], "avoid": ["too_sweet"]} and "sweet" not in out

@@ -541,6 +541,15 @@ class ChatService:
                 state = _log_turn(dict(state, pending=None), text, f"cat_{ctk['kind']}")
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, f"cat_{ctk['kind']}", [B.text(md)] + ([B.chips(chips)] if chips else []))
+            from app.services.chat import trend_why as _tw
+
+            # 2026-12-21 처음 보는 문장: '홍화씨기름 뭔 바람 분 거임? 배경만'·'네 배면 400% 는 거지?'를 '영상'·'배'로 검색했다 —
+            #   검색 관심의 이유·숫자 뜻을 묻는 말은 상품을 찾지 않고 확인되는 것과 모르는 것을 나눠 답한다
+            if not _gs_tg.active(state) and not state.get("pending") and (
+                    twk := _tw.read(text, bare=not _flow_context(state)) or (
+                        _tw.follow(text) if state.get("twhy") and _ts_stage.startswith("twhy_") else None)) \
+                    and not _tw.theirs(text, self._published_trend_posts()):
+                return self._trend_why_turn(sid, text, twk, state, revision, persist)
             from app.services.chat import snack_open as _so
 
             # 2026-12-19 시험 PDF '참고 후보': '바로 먹을 수 있는 디저트를 소량으로 사고 싶어' — 넓은 말은 종류부터 (지금 뜨는 / 꾸준히 찾는)
@@ -559,22 +568,30 @@ class ChatService:
             #   부분'을 식품 이름으로 되물었다 — 트렌드 간식 조건·목록 한 곳(tsnack)에서 답한다 (trend_snack.talk)
             from app.services.chat import snack_talk as _stk
 
+            # 2026-12-21: '견과류 알러지 있어서 … 9천원 컷'의 예산만 읽고 간식을 보여 주면 안 된다 — 알레르기 안내가 먼저 받는다
+            _allergy = bool(re.search(r"알레르기|알러지|알레지", text))
+            if _allergy and state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)):
+                from app.services.chat import domain as _dom
+
+                if (_dd := _dom.by_rules(text)) is not None and _dd.domain == "health":
+                    return self._domain_turn(sid, _dd, state, text=text)
+
             # 2026-12-21 사용자 시험 ①~⑥·기본 연속 대화 36차례: 바뀐 것·그대로인 것·근거·정렬·되돌아가기·보류를 검색 없이
-            if state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) and (stk := _stk.talk(text)):
+            if not _allergy and state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) and (stk := _stk.talk(text)):
                 return self._snack_talk_turn(sid, text, stk, state, revision, persist)
-            if state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) and (tsk := _ts.talk(text)):
+            if not _allergy and state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) and (tsk := _ts.talk(text)):
                 return self._trend_snack_talk_turn(sid, text, tsk, state, revision, persist)
             from app.services.chat import snack_find as _sf
 
             _ts_conds = (state.get("tsnack") or {}).get("conds") or {}
-            if _ts_conds.get("open") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) \
+            if not _allergy and _ts_conds.get("open") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) \
                     and not _ts.follow(text) and _sf.go(text, _ts_conds):
                 return self._trend_snack_turn(sid, text, {"go": True}, state, revision, persist)
-            if state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) and (tsf := _ts.follow(text)):
+            if not _allergy and state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) and (tsf := _ts.follow(text)):
                 tsf = self._meaning_avoid(text, tsf, state)
                 return self._trend_snack_turn(sid, text, tsf, state, revision, persist)
             # 2026-12-20 사용자 결정 1번: 규칙이 못 읽은 말은 AI 가 정해진 일 하나를 고르고 규칙이 문장과 대조한다 (meaning.py)
-            if state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) \
+            if not _allergy and state.get("tsnack") and (_ts_stage.startswith("trend_snack") or _ts_live(state)) \
                     and (res := self._meaning_turn(sid, text, state, revision, persist)) is not None:
                 return res
             # 2026-12-20 사용자 시험 1-1: 새 대화의 '달달하고 쫀득한 간식 찾아줘. 너무 느끼한 건 싫어.' — 대상·취향·기피를 모두 읽고 나서 정한다
@@ -3413,13 +3430,12 @@ class ChatService:
 
     def _snack_find_read(self, text, state):
         """맛·식감으로 간식을 찾는 새 요청 (snack_find.py) — 규칙이 먼저, 맛을 못 읽은 말만 AI 해석. 아니면 None."""
-        from app.services.chat import brief, meaning, snack_find, taste_pref
+        from app.services.chat import brief, meaning, snack_find, taste_pref, trend_snack
 
         if not state.get("check_label") and (item := snack_find.named_snack(text)):
-            from app.services.chat import trend_snack
-
             return dict(trend_snack.follow(text) or {}, item=item)     # '바로 먹을 수 있는 쫀득쿠키 찾아줘' (2026-12-21)
-        if state.get("check_label") or not snack_find.target(text, any_thing=True):
+        crave = snack_find.craving(text)        # '입이 심심한데'·'당 떨어졌어' (2026-12-21 처음 보는 문장)
+        if state.get("check_label") or not (crave or snack_find.target(text, any_thing=True)):
             return None         # 알레르기를 말한 대화는 예전 길(성분 확인 안내)이 받는다
         # 2026-12-21: '안 달고 쫀득한 간식' — 요청서는 맛 기피(느끼함·단맛·매운맛)를 담지 못해 '안 달고'를 흘렸다. 기피가 있으면 이쪽이 받는다
         shy = ((taste_pref.read(text) or {}).get("avoid"))
@@ -3427,12 +3443,14 @@ class ChatService:
             return None         # 요청서가 읽는 말은 그대로 요청서가 받는다
         if (ask := snack_find.read(text)) is not None:
             return self._meaning_avoid(text, ask, {})
+        # 출출함·기분만 말했고 맛은 모르면 검색하지 않고 맛 하나만 묻는다 (예산을 말했으면 그것은 기억)
+        ask_taste = trend_snack.follow(text) or {"crave": True} if crave else None
         if self.meaning_reader is None or not meaning.enabled() or snack_find.plain(text) \
-                or not snack_find.target(text):
-            return None
+                or not (crave or snack_find.target(text)):
+            return ask_taste
         got, how = meaning.read(self.meaning_reader, text, None)
         turn_metrics.note("meaning", f"open_{how}")
-        return meaning.to_follow(got) if got and got["act"] == "taste" else None
+        return meaning.to_follow(got) if got and got["act"] == "taste" else ask_taste
 
     def _snack_find_turn(self, sid, text, ask, state, revision, persist):
         """읽은 조건을 저장하고, 예산(맛을 모르면 맛) 하나만 묻는다. 예산까지 알면 바로 찾는다."""
@@ -3741,7 +3759,7 @@ class ChatService:
             cmp["food_only"] = True
             md = fc.CONTAINER_MD
         else:   # find
-            q = fc.find_query(cmp)
+            q = fc.find_query(cmp, got.get("key"))
             if q:   # 비교를 닫고 좁힌 대상으로 찾는다 (닫지 않으면 같은 말이 다시 비교로 들어온다)
                 self._try_commit(sid, dict(state, fcmp=None), revision, persist)
                 return self._handle_turn(sid, f"{q} 추천해 줘")
@@ -3749,6 +3767,22 @@ class ChatService:
             chips = [f"{cmp.get('a')} 찾아줘", f"{cmp.get('b')} 찾아줘"]
         stage = f"fcmp_{kind}"
         state = _log_turn(dict(state, pending=None, fcmp=cmp), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, [B.text(md)] + ([B.chips(chips)] if chips else []))
+
+    def _trend_why_turn(self, sid, text, got, state, revision, persist):
+        """검색 관심이 왜 늘었나 · 지수·배수의 뜻 (trend_why.py, 2026-12-21) — 상품을 찾지 않는다. '제품도 볼래'에서만 검색."""
+        from app.services.chat import trend_why
+
+        kw = got.get("kw") or (state.get("twhy") or {}).get("kw")
+        if got["kind"] == "find" and kw:
+            self._try_commit(sid, dict(state, twhy=None), revision, persist)
+            res = self._handle_turn(sid, f"{kw} 추천해 줘")
+            note = trend_why.find_note(text)
+            return dict(res, blocks=[B.notice(note)] + list(res.get("blocks") or [])) if note else res
+        md, chips = trend_why.answer(got["kind"], kw, text)
+        stage = f"twhy_{got['kind']}"
+        state = _log_turn(dict(state, pending=None, twhy={"kw": kw}), text, stage)
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, stage, [B.text(md)] + ([B.chips(chips)] if chips else []))
 

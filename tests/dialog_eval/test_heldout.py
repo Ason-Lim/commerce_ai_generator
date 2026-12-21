@@ -79,6 +79,15 @@ STAGE = {
     "compare": ("fcmp_concept",),
     "compare_more": ("fcmp_sugar", "fcmp_sub", "fcmp_use", "fcmp_narrow", "fcmp_container", "fcmp_find"),
     "shop": ("shopping",),
+    # 2026-12-21 처음 보는 문장에서 고친 것 — 검색 관심의 이유·숫자 뜻 (trend_why) · 알레르기 안내
+    "allergy": ("domain_health",),
+    "twhy_why": ("twhy_why",),
+    "twhy_cause": ("twhy_cause",),
+    "twhy_times": ("twhy_times",),
+    "twhy_sum": ("twhy_sum",),
+    "twhy_split": ("twhy_split",),
+    "twhy_sales": ("twhy_sales",),
+    "twhy_metric": ("twhy_metric",),
 }
 MARK = {"taste": "쪽으로 봤어요", "budget": "넘는 상품은 뺐고", "ready": "조리"}
 

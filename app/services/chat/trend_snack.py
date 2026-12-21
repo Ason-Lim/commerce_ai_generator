@@ -88,6 +88,8 @@ def follow(text: str) -> dict | None:
         out["taste"] = tp
         if "sweet" in (tp.get("want") or []):
             out["sweet"] = True
+        elif "too_sweet" in (tp.get("avoid") or []):
+            out.pop("sweet", None)  # '달달구리한 것도 패스'는 달콤한 간식을 찾는 말이 아니다
         if tp.get("strict"):
             out["none_ok"] = True
     # 2026-12-21 시험 ②·기본 연속 대화: 종류 빼기·식감 풀기·크림 조금 허용·완제품만·트렌드 풀기 (snack_talk)

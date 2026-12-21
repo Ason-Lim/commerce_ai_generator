@@ -134,7 +134,10 @@ _SUGAR = re.compile(
 _SUB = re.compile(r"같은\s*양|대신\s*(?:\S{1,6}\s*)?(?:써|쓰|넣)|바꿔\s*(?:써|넣)|대체|비율")
 _USE = re.compile(r"(?:에|으로|로)\s*(?:넣으려|넣을|쓰려|쓸|바르려|바를)|용도|속\s*재료|속재료|토핑")
 _NARROW = re.compile(r"(?:얘기|이야기|말한|말하는)\s*(?:거|건)?\S{0,3}|기준(?:으로|이야|이에요)")
-_FIND = re.compile(r"(?:상품|제품)\S{0,2}\s*(?:찾아|보여|추천|골라)|(?:찾아|추천해|보여)\s*줘|살\s*만한")
+_FIND = re.compile(
+    r"(?:상품|제품)\S{0,2}\s*(?:찾아|보여|추천|골라)|(?:찾아|추천해|보여|골라)\s*(?:줘|주세요|줄래|봐|주실)|살\s*만한"
+    r"|추천\s*(?:좀|부탁|받|할\s*만한|요|$)"
+)
 _NOT_CONTAINER = re.compile(r"(?:병|용기|보관병|유리병|빈\s*병|통)\s*(?:말고|빼고|제외)|먹는\s*(?:제품|것|거)만")
 
 
@@ -178,7 +181,9 @@ def follow(text: str, cmp: dict) -> dict | None:
     if _NOT_CONTAINER.search(t):
         return {"kind": "container"}
     if _FIND.search(t) and not _ASK.search(t):
-        return {"kind": "find"}
+        # '그럼 스프레드로 추천해 줘' — 둘 중 하나를 말했으면 그쪽을 찾는다 (둘 다·말 없음이면 어느 쪽인지 묻는다)
+        said = [k for k in keys if not re.search(rf"(?:{CONCEPTS[k]['say']})\s*(?:은|는)?\s*(?:말고|빼고|대신)", t)]
+        return {"kind": "find", "key": said[0]} if len(said) == 1 else {"kind": "find"}
     if _SUGAR.search(t) or re.search(r"둘\s*중", t) and re.search(r"적은|많은|낮은|높은|좋은", t):
         return {"kind": "sugar"}
     if _SUB.search(t):
@@ -282,9 +287,11 @@ def unknown_md(text: str) -> str:
     )
 
 
-def find_query(cmp: dict) -> str | None:
-    """'조건 맞는 상품 찾아줘' — 좁힌 대상이 있으면 그것, 아니면 None (어느 쪽인지 묻는다)."""
-    return cmp.get("detail")
+def find_query(cmp: dict, key: str | None = None) -> str | None:
+    """좁힌 대상 → 이번 문장에서 말한 쪽(key) → None (어느 쪽인지 묻는다). 좁힌 것과 다른 쪽을 말했으면 말한 쪽."""
+    if key and key != cmp.get("key"):
+        return key
+    return cmp.get("detail") or key
 
 
 CONTAINER_MD = "네, **먹는 제품만** 볼게요. 잼병·보관 용기 같은 도구는 식품 추천에서 뺄게요."

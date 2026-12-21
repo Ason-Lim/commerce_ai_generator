@@ -58,7 +58,7 @@ AVOIDS: dict[str, dict] = {
     # 2026-12-21 기본 연속 대화 16: '쫀득한 건 좋은데 이에 너무 달라붙는 건 싫어' — 쫀득 선호는 두고 끈적임만 피한다
     "sticky": {"label": "이에 너무 달라붙는 것", "say": r"달라붙|들러붙|끈적", "mark": r"끈적"},
 }
-_NEG = r"(?:싫|시러|별로|말고|빼|제외|안\s*좋|못\s*먹|피하|부담)"
+_NEG = r"(?:싫|시러|별로|별루|말고|빼|제외|안\s*좋|못\s*먹|피하|부담|패스|사절|노노|질색)"
 _NOT_GREASY = re.compile(r"(?:안|덜)\s*느끼|느끼하지\s*(?:는\s*|만\s*)?않")
 _NOT_STICKY = re.compile(r"(?:안|덜)\s*끈적|끈적이지\s*(?:는\s*|만\s*)?않|달라붙지\s*(?:는\s*|만\s*)?않")  # '느끼하지 않은 간식' (2026-12-20)
 # 2026-12-21 남은 빈틈: '안'·'덜'이 앞에 오는 부정 — '안 달고 쫀득한 거'를 달콤 선호로, '안 매운 걸로'를 못 읽었다.
@@ -68,11 +68,20 @@ _NOT = {
     "too_sweet": re.compile(rf"{_PRE}(?:달(?:고|아|게|지|달|콤)|단\s*(?:거|것|건|걸|맛|쪽|간식))"),
     "spicy": re.compile(rf"{_PRE}(?:맵|매운|매콤)|맵지\s*(?:는\s*|만\s*)?않"),
 }
+# 2026-12-21 처음 보는 문장: '안 바삭한 건 별로' — 부정이 두 번이면 그 맛을 좋아한다는 말
+def _twice(key: str) -> str:
+    say = r"맵|매운|매콤" if key == "spicy" else ATTRS[key]["say"]
+    return rf"{_PRE}(?:{say})[가-힣]{{0,4}}\s*(?:거|것|건|걸)[가-힣]?\s*(?:좀\s*|진짜\s*)?{_NEG}"
+
+
+# '달달구리한 것도 패스'·'달콤한 건 별로' — 단맛을 피한다 (달콤 선호로 읽지 않는다)
+_SWEET_NO = re.compile(rf"(?:달달|달콤|단맛)[가-힣]{{0,4}}\s*(?:(?:거|것|건|걸)[가-힣]?\s*)?(?:좀\s*|진짜\s*)?{_NEG}")
 # '크림은 조금 들어가도 돼' — 피하던 것을 푼다
 _RELAX = {
     # 2026-12-21 시험 2-3·기본 9: '크림은 조금 들어가도 괜찮아'는 느끼함 기피를 푸는 말이 아니다 — 그 표기만 허용 (snack_talk.allow)
     "greasy": re.compile(r"느끼한\s*(?:거|것|건)?\S{0,3}\s*(?:조금|약간|좀)?\S?\s*(?:들어가도|있어도|괜찮|상관\s*없)")
 }
+_TWIN = {"too_sweet": "sweet", "spicy": "spicy"}  # 피할 것 → 같은 맛의 좋아함
 _TASTE_FIRST = re.compile(
     r"(?:많이\s*팔리는|잘\s*팔리는|인기|유행|뜨는|많이\s*찾는)\S{0,4}\s*(?:거|것)?\s*(?:보다|말고|보단|대신).{0,12}(?:입맛|취향)"
     r"|(?:내|제)\s*(?:입맛|취향)(?:에|대로|으로|이)|입맛\s*(?:대로|위주|기준)|취향\s*(?:대로|위주|기준)"
@@ -100,18 +109,22 @@ def read(text: str) -> dict | None:
             or (key == "greasy" and _NOT_GREASY.search(t))
             or (key == "sticky" and _NOT_STICKY.search(t))
             or (key in _NOT and _NOT[key].search(t))
-        ):
+            or (key == "too_sweet" and _SWEET_NO.search(t))
+        ) and not (key in _TWIN and re.search(_twice(_TWIN[key]), t)):
             avoid.append(key)
     # '너무 단 건 싫어'의 '단'을 달콤 선호로 읽지 않게 — 피하는 말에 쓰인 맛은 좋아함에서 뺀다
     want = []
     for key, a in ATTRS.items():
+        if re.search(_twice(key), t):
+            want.append(key)
+            continue
         if key == "spicy" and "spicy" in avoid:
             continue
         if key == "sweet" and "too_sweet" in avoid:
             continue
         if (
             re.search(a["say"], t)
-            and not re.search(rf"(?:{a['say']})\S{{0,4}}\s*(?:거|것|건)?\s*{_NEG}", t)
+            and not re.search(rf"(?:{a['say']})\S{{0,4}}\s*(?:(?:거|것|건)[가-힣]?)?\s*{_NEG}", t)
             and not re.search(rf"{_PRE}(?:{a['say']})", t)  # '안 쫀득한 거'는 쫀득 선호가 아니다
         ):
             want.append(key)
