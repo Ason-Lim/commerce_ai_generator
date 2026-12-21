@@ -39,6 +39,11 @@ KIND = {
     "pick_one": r"pick|item_best|consult",
     "recipe": r"recipe|cook|dish",
     "multi": r"twhy|cat_why_up|fcmp|shopping|brief",
+    "find": r"twhy_find|shopping|brief",
+    "put_off": r"told_later",
+    "how_much": r"topics_how_much",
+    "topics": r"topics_list",
+    "serve": r"item_frame",
 }
 FOODS_HERE = re.compile(
     r"^(?:(?:국산 냉압착 )?홍화씨 ?오일|홍화씨유|잼|스프레드|고소한 스프레드|저당 (?:과일 )?잼|스테이크용 소고기)$"
@@ -98,6 +103,8 @@ def _wrong(t: dict, r: dict, got: dict, prev: list[str]) -> list[str]:
     names = [i["title"] for i in r["items"]]
     cap = t.get("cap")
     money = [str(cap)] + ([f"{cap // 10000}만원"] if cap and cap % 10000 == 0 else [])
+    if cap and cap > 10000 and cap % 10000 and cap % 1000 == 0:
+        money.append(f"{cap // 10000}만 {cap % 10000 // 1000}천원")
     checks = {
         "간 곳": bool(re.search(KIND[t["expect"]], r["stage"])),
         "취향": all(set(t.get(k) or []) <= got.get(k, set()) for k in ("want", "avoid")),
