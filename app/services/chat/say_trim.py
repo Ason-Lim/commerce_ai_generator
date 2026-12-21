@@ -28,6 +28,13 @@ _NOT_FOOD = re.compile(
 )
 
 
+# '초콜릿 뺀 쿠키 찾아줘' — 빼 달라는 초콜릿을 검색했다 (2026-12-21)
+_WITHOUT = re.compile(
+    r"^(?P<x>[가-힣]{2,6}?)(?:이|가|은|는|을|를)?\s*(?:안\s*들어간|안\s*든|들어가지\s*않은|뺀|없는|제외한)\s+(?P<y>[가-힣A-Za-z]{2,12})\s*"
+    r"(?P<rest>(?:좀\s*)?(?:추천|찾아|보여|골라).*)$"
+)
+
+
 def ack_only(text: str) -> bool:
     """'알겠어'·'아 그렇구나.' — 대꾸뿐인 말."""
     return not _ACK.sub("", (text or "").strip() + " ", count=1).strip()
@@ -57,6 +64,11 @@ def clean(text: str) -> str:
         t = rest.strip()
     if (m := _SIDE.match(t)) and is_food(m["x"]):
         return f"{m['x'].strip()} 추천해 줘"
+    if (m := _WITHOUT.match(t)) and is_food(m["y"]):
+        from app.services.chat import followup
+
+        if followup.family(m["x"]) and not followup.mentions(m["x"], m["y"]):
+            return f"{m['y']} {m['rest'].rstrip(' .!~')}. {m['x']} 빼고"
     if (m := _AS.match(t)) and is_food(m["x"]):
         return f"{m['x'].strip()} {m['rest']}"
     return t
