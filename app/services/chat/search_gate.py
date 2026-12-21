@@ -231,6 +231,19 @@ def after(query: str | None) -> bool:
     return not words or all(_meta_word(w) for w in words)
 
 
+_QUESTION = re.compile(r"^(?:이유|까닭|원인|배경|계기|왜|어째서|뜨는|뜬|유행|인기|차이|의미|뜻|방법)")
+
+
+def clean_query(query: str | None) -> bool:
+    """버튼에 그대로 써도 되는 검색어인가 — 질문 말('이유')이 섞였거나, 여러 낱말의 앞쪽에 주격 조사가 남았으면 아니다."""
+    words = _words(query or "")
+    if not words or any(_QUESTION.match(w) for w in words):
+        return False
+    return not any(
+        len(w) >= 3 and w[-1] in "은을이" and (ord(w[-2]) - 0xAC00) % 28 and not _food(w) for w in words[:-1] if "가" <= w[-2] <= "힣"
+    )
+
+
 def before(text: str | None) -> bool:
     """문장 전체가 기능어·꾸밈말뿐이라 찾을 식품이 없는가 — 쿠팡을 부르기 전에 본다.
     ('그럼 다른 하나로 할게'·'마음에 드는 게 없네' → True, '과자 추천해 줘'·'가지 볶음' → False)"""

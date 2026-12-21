@@ -44,7 +44,7 @@ _IS_CAT = re.compile(
     r"(?:이야|야|이에요|예요|인가요|이니|인가|맞아|맞나요|에\s*들어가|으로\s*치)"
 )
 _WHY_UP = re.compile(
-    r"^(?P<kw>[가-힣A-Za-z]{2,12}?)(?:은|는|이|가)?\s*왜\s*(?:이렇게\s*)?(?:올라|떴|뜨|오른|인기|순위가?\s*올)"
+    r"^(?P<kw>[가-힣A-Za-z]{2,14})\s*왜\s*(?:이렇게\s*)?(?:올라|떴|뜨|오른|인기|순위가?\s*올)"
 )
 _POINT = {"이거", "그거", "저거", "이건", "그건", "얘", "이게", "그게"}
 _WHY_NOKW = re.compile(
@@ -65,8 +65,12 @@ def read(text: str) -> dict | None:
     if not t or len(t) > 50:
         return None
     if m := _WHY_UP.search(t):
-        kw = m.group("kw")
-        return {"kind": "why_up", "kw": None if kw in _POINT else kw}
+        from app.services.chat import trend_why
+
+        kw = m.group("kw")      # 받침에 맞는 조사만 뗀다 — '모링가 왜 떴어'의 '가'는 조사가 아니다 (2026-12-21)
+        if re.fullmatch(r"(?:근데|그런데|요즘|요새|지금|갑자기|최근|대체|도대체)", kw):
+            return {"kind": "why_up", "kw": None}
+        return {"kind": "why_up", "kw": None if kw in _POINT else trend_why._bare(kw)}
     if _WHY_NOKW.search(t):  # '왜 갑자기 뜬 거야?' — 무엇인지는 앞 대화에서 (service 가 채운다)
         return {"kind": "why_up", "kw": None}
     if m := _IS_CAT.search(t):
@@ -114,7 +118,8 @@ def _find(part: dict, kw: str) -> dict | None:
     return None
 
 
-def answer(got: dict) -> tuple[str, list[str]]:
+def answer(got: dict, report: dict | None = None) -> tuple[str, list[str]]:
+    """report: 오늘의 급상승 리포트 — '왜 떴어?'는 홈 순위와 함께 본다 (trend_facts)."""
     from app.services.trends import tags as tagmod
 
     kind = got["kind"]
@@ -142,35 +147,17 @@ def answer(got: dict) -> tuple[str, list[str]]:
     date = part.get("rank_date")
     basis = f"네이버 식품 검색어 순위({date}, 하루 한 번)" if date else "네이버 식품 검색어 순위"
     if kind == "why_up":
-        from app.services.chat import cause_say
+        from app.services.chat import trend_facts
 
-        kw = got["kw"]
-        if not kw:
+        if not got["kw"]:
             return "어떤 식품이 왜 떴는지 궁금하세요? 식품 이름을 말씀해 주시면 확인된 자료로 답할게요.", []
-        r = _find(part, kw)
         # 2026-12-19 사용자 결정: 날짜·출처가 확인된 계기(보도·방송)만 한 줄로 — 원인 단정은 하지 않는다
-        src = cause_say.md(kw, cause_say.sources(kw))
-        if not r:
-            head = f"**{kw}**{_eun(kw)} 지금 저희 홈 카테고리 순위에서 찾지 못했어요."
-            return (
-                head + ("\n\n" + src if src else " 그래서 올랐는지, 왜 올랐는지 말씀드릴 근거가 없어요."),
-                [f"{kw} 추천해 줘"],
-            )
-        why = (
-            src
-            if src
-            else "다만 **왜 올랐는지**는 지금 자료로 확인하지 못해요 — 행사나 방송 같은 원인을 짐작해서 말하지 않을게요."
-        )
+        # 2026-12-21: 급상승 리포트도 같이 본다 — 여기서는 '근거가 없다', 상품을 찾을 때는 '10.7배'라고 했다
+        f = trend_facts.read(got["kw"], report, part)
         from app.services.trends import coupang_link
 
-        cp = coupang_link.sentence([kw], coupang_link.snapshot())
-        return (
-            f"{basis}에서 **{kw}**{_eun(kw)} 지금 **{r['rank']}위**예요 ({_change(r)}).\n\n"
-            + why
-            + "\n\n검색 관심이 높다는 뜻이지, 많이 팔렸다는 뜻은 아니에요."
-            + (f"\n\n참고로 {cp}. {coupang_link.NOTE}" if cp else ""),
-            [f"{kw} 추천해 줘", f"{kw} 선물로 볼래"],
-        )
+        cp = coupang_link.sentence([f["kw"]], coupang_link.snapshot()) if f["rank"] else None
+        return trend_facts.why_md(f) + (f"\n\n참고로 {cp}. {coupang_link.NOTE}" if cp else ""), trend_facts.why_chips(f)
     tag = got["tag"]
     tab = next((t for t in part.get("tabs") or [] if t.get("tag") == tag), None)
     if not tab or not tab.get("items"):

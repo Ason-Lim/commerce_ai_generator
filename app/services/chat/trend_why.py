@@ -6,6 +6,8 @@
 - 원인을 만들지 않는다. 순위와 날짜·출처가 확인된 계기는 예전 답(cat_talk 의 why_up)을 그대로 쓴다.
 - 검색 관심은 판매량도 사람 수도 아니다. 손님이 말한 숫자는 우리가 확인한 자료가 아니라고 밝힌다.
 - 배수 → 증가율만 계산한다 (네 배 = 300% 증가).
+- 2026-12-21 사용자 시험 '홍화씨오일이 뜨는 이유': 숫자·순위·출처는 trend_facts 한 곳에서 읽는다 (상품을 찾는 길과 같은 자료).
+  아는 식품이어도 이유를 물으면 상품부터 보여 주지 않는다. 답 뒤의 짧은 식품 이름은 묻는 대상을 고친 말로 읽는다 (retarget).
 - 이어지는 말은 바로 앞이 이 답일 때만, 새 식품 이름·레시피 같은 다른 부탁이 없을 때만 받는다. '제품도 볼래'는 검색으로 넘긴다.
 AI 호출 없음.
 """
@@ -73,17 +75,19 @@ _TIMES = re.compile(
 
 def _bare(w: str) -> str:
     """받침에 맞는 조사만 뗀다 — '모링가'의 '가'는 조사가 아니다 (받침 뒤에는 '이'가 온다)."""
-    if len(w) < 3 or w[-1] not in "은는이가을를도":
+    if len(w) < 3 or w[-1] not in "은는이가을를도" or re.search(r"(?:볶이|냉이|송이)$", w):  # '떡볶이'의 '이'는 이름
         return w
     batchim = (ord(w[-2]) - 0xAC00) % 28 != 0
     return w[:-1] if w[-1] == "도" or batchim == (w[-1] in "은이을") else w
 
 
 def _kw(t: str) -> str | None:
-    """묻는 대상 — 문장 앞쪽의 첫 이름씨 꼴 ('홍화씨기름, 요 며칠 …' → 홍화씨기름). 확실하지 않으면 None."""
-    from app.services.chat import search_gate
+    """묻는 대상 — 문장 앞쪽의 첫 이름씨 꼴 ('홍화씨기름, 요 며칠 …' → 홍화씨기름 · '모링가 가루 왜 떴어' → 모링가 가루).
+    확실하지 않으면 None."""
+    from app.services.chat import search_gate, trend_facts
 
-    for w in re.findall(r"[가-힣A-Za-z]+", t)[:4]:
+    words = re.findall(r"[가-힣A-Za-z]+", t)
+    for i, w in enumerate(words[:4]):
         base = _bare(w)
         if (
             base in _NOT_KW
@@ -96,49 +100,102 @@ def _kw(t: str) -> str | None:
             continue
         if re.search(r"(?:다|던데|는데|고|면|서|요|한|된|지)$", w) or len(base) < 2:
             return None
+        if base == w and i + 1 < len(words) and (tail := _bare(words[i + 1])) in trend_facts.FORMS:
+            return f"{w} {tail}"
         return base
     return None
 
 
-def read(text: str, bare: bool = False) -> dict | None:
+def read(text: str, bare: bool = False, known: dict[str, str] | None = None) -> dict | None:
     """새 질문 — {'kind': 'why'|…, 'kw': 이름 또는 None}. 표에 있는 유행 식품은 예전 답(trend_judge)이 받는다.
+    known: 트렌드 자료에 있는 식품 이름 (trend_facts.names) — 띄어 쓴 이름도 여기서 먼저 맞춘다.
     bare: 보던 상품이 없을 때 — 무엇인지 말하지 않은 '갑자기 뜬 배경만 정리해줘'도 받아 식품 이름을 묻는다."""
-    from app.services.chat import trend_judge
+    from app.services.chat import trend_facts, trend_judge
 
     t = " ".join((text or "").split())
     if not 4 <= len(t) <= 80 or _NOT.search(t):
         return None
-    if _METRIC.search(t):
-        return {"kind": _kind(t), "kw": None}
-    if _WHY.search(t) and _RISE.search(t) and trend_judge.food_in(t) is None:
-        kw = _kw(t)
+    named = trend_facts.match(t, known or {})
+    asks_why = bool(_WHY.search(t) and _RISE.search(t))
+    if named and _HOW_MUCH.search(t) and not _FIND.search(t):
+        return {"kind": "num", "kw": named}
+    if _METRIC.search(t) and not (named and asks_why):
+        return {"kind": _kind(t), "kw": named}
+    if asks_why and trend_judge.food_in(t) is None:
+        kw = named or _kw(t)
         if kw or (bare and not _AWAY.search(t)):
             return {"kind": "why", "kw": kw}
     return None
 
 
 def theirs(text: str, posts: list | None = None) -> bool:
-    """먼저 답하던 곳이 있는 말 — 발행된 트렌드 글 · 이 서비스의 자료 설명 · 아는 식품의 '왜 유행해?'(글 안내 뒤 상품 후보)."""
-    from app.services.chat import about_us, search_gate
+    """먼저 답하던 곳이 있는 말 — 발행된 트렌드 글 · 이 서비스의 자료 설명.
+    (2026-12-21: 아는 식품의 '왜 유행해?'에 상품 후보를 붙이던 길은 없앴다 — 상품은 달라고 할 때만)"""
+    from app.services.chat import about_us
     from app.services.trend_posts import qa
 
     if about_us.topic(text) not in (None, "why_name"):  # '이름이 왜 오르내려'의 이름은 서비스 이름이 아니다
         return True
-    if not qa.intent(text):
-        return False
-    if posts and qa.find(text, posts):
-        return True
-    kw = _kw(" ".join((text or "").split()))
-    return bool(kw and search_gate.known_food(kw) and not _NO_BUY.search(text))
+    return bool(qa.intent(text) and posts and qa.find(text, posts))
 
 
-def follow(text: str) -> dict | None:
-    """바로 앞이 이 답일 때의 이어지는 말. 다른 부탁·새 식품 이름이면 None."""
-    from app.services.chat import search_gate
+_NAME_TAIL = re.compile(
+    r"\s*(?:(?:얘기|이야기|말|말씀)(?:이)?\s*(?:야|예요|이에요|에요|인데|이었어|였어|하는\s*(?:거야|건데|거예요)|한\s*(?:거야|건데|거예요))"
+    r"|이요|이야|이에요|예요|요|야|라고|라니까)?\s*[.!?~]*$"
+)
+
+
+def retarget(text: str, prev: str | None, open_: bool, known: dict[str, str]) -> str | None:
+    """바로 앞의 이유 질문에서 대상만 고친 말 → 새 이름 ('홍화씨오일' · '씨앗 말고 홍화씨오일 얘기야' · '아니, 오일').
+    prev 와 이어진 이름이거나, 자료에 있는 이름이거나, 앞 질문이 풀리지 않았는데(open_) 아는 식품 이름만 말했을 때."""
+    from app.services.chat import search_gate, trend_facts
+
+    t = " ".join((text or "").split())
+    if not 2 <= len(t) <= 40 or (_FIND.search(t) and not _NO_BUY.search(t)) or _AWAY.search(t) or _WHY.search(t):
+        return None
+    fixed = bool(re.match(r"아니|아냐", t) or re.search(r"말고|아니(?:라|고)|얘기|이야기|말(?:이야|이에요|인데)", t))
+    t = re.sub(r"^(?:아니(?:야|요)?|아냐)[,.\s]+", "", t)
+    t = re.split(r"말고|아니라|아니고", t)[-1].strip(" ,")
+    name = _NAME_TAIL.sub("", t).strip()
+    words = name.split()
+    if not 1 <= len(words) <= 3 or not re.fullmatch(r"[가-힣A-Za-z ]{2,20}", name):
+        return None
+    name = " ".join(words[:-1] + [_bare(words[-1])])
+    if name in trend_facts.FORMS:  # '아니, 오일' — 앞에서 말한 원료의 그 가공품
+        return f"{prev} {name}" if prev and (fixed or open_) and " " not in prev else None
+    if search_gate.before(name):
+        return None
+    if (hit := trend_facts.match(name, known)) and trend_facts.flat(hit) == trend_facts.flat(name):
+        return hit if fixed or open_ or _akin(hit, prev) else None
+    if _akin(name, prev):
+        return name
+    return name if (fixed or open_) and search_gate.known_food(name) else None
+
+
+def _akin(name: str, prev: str | None) -> bool:
+    from app.services.chat import trend_facts
+
+    a, b = trend_facts.flat(name), trend_facts.flat(prev)
+    return bool(a and b and (a.startswith(b) or b.startswith(a)))
+
+
+def maybe(text: str | None) -> bool:
+    """이유·숫자를 묻는 말일 수 있나 — 트렌드 자료를 읽을지 정한다."""
+    t = text or ""
+    return bool((_WHY.search(t) and _RISE.search(t)) or _METRIC.search(t) or _HOW_MUCH.search(t))
+
+
+def follow(text: str, prev: str | None = None) -> dict | None:
+    """바로 앞이 이 답일 때의 이어지는 말. 다른 부탁·새 식품 이름이면 None. prev: 지금 이야기하는 식품."""
+    from app.services.chat import search_gate, trend_facts
 
     t = " ".join((text or "").split())
     if not t or len(t) > 80:
         return None
+    if prev and trend_facts.flat(prev) in trend_facts.flat(t):  # '홍화씨오일 제품도 볼래' — 새 식품이 아니다
+        if _FIND.search(t) and not _NO_BUY.search(t):
+            return {"kind": "find"}
+        t = re.sub(r"\s*".join(map(re.escape, trend_facts.flat(prev))), "그것", t, flags=re.I)
     if _FIND.search(t) and not _NO_BUY.search(t):
         words = [w for w in re.findall(r"[가-힣]+", t) if search_gate._JOSA.sub("", w) in search_gate._known_words()]
         return None if words else {"kind": "find"}
@@ -151,9 +208,23 @@ def follow(text: str) -> dict | None:
     return {"kind": _kind(t)}
 
 
+_HOW_MUCH = re.compile(
+    r"몇\s*배|얼마나\s*(?:늘|올랐|올라|많아|뛰)"
+    r"|(?:자료|수치|숫자|데이터)\S{0,2}\s*(?:는\s*)?(?:있어|있나|있니|있는\s*거|있지|알려|보여|말해)"
+)
+_WHERE_FROM = re.compile(
+    r"(?:수치|숫자|자료|데이터|배수|배)\S{0,3}\s*(?:는\s*)?(?:어디서|어디에서|출처)|출처\S{0,2}\s*(?:어디|뭐|알려|있)"
+    r"|(?:없다|모른다|못\s*찾았다)(?:더니|면서|며)|(?:말|답)\S{0,2}\s*(?:다르|바뀌|바뀐|안\s*맞)|앞뒤\S{0,2}\s*(?:안\s*맞|다르)"
+)
+
+
 def _kind(t: str) -> str:
-    if _TIMES.search(t) and re.search(r"%|퍼|증가|늘", t):
+    if _TIMES.search(t) and re.search(r"%|퍼|증가|늘", t) and not _WHERE_FROM.search(t):
         return "times"
+    if _WHERE_FROM.search(t):
+        return "source"
+    if _HOW_MUCH.search(t):
+        return "num"
     if re.search(r"정리|적어\s*줘|요약|이어\s*볼|한\s*문장", t):
         return "sum"
     if re.search(r"사실|가능성|가설|관측|주장|나눠", t):
@@ -169,16 +240,57 @@ _LIMIT = "검색 관심은 **판매량도, 검색한 사람 수도 아니에요*
 _NO_CAUSE = "**왜 늘었는지**는 확인된 자료가 없어 짐작해서 정하지 않을게요."
 
 
-def answer(kind: str, kw: str | None, text: str) -> tuple[str, list[str]]:
-    name = f"**{kw}**" if kw else "말씀하신 식품"
-    chips = [f"{kw} 제품도 볼래"] if kw and not _NO_BUY.search(text or "") else []
-    if kind == "why":
-        from app.services.chat import cat_talk
+def no_buy(text: str | None) -> bool:
+    return bool(_NO_BUY.search(text or ""))
 
-        md, _ = cat_talk.answer({"kind": "why_up", "kw": kw})
+
+_ASK_NAME = "어떤 식품이 왜 떴는지 궁금하세요? 식품 이름을 말씀해 주시면 확인된 자료로 답할게요."
+
+
+def answer(
+    kind: str, kw: str | None, text: str, facts: dict | None = None, quiet: bool = False
+) -> tuple[str, list[str]]:
+    """facts: trend_facts.read 의 결과 (kw 가 있을 때). quiet: 앞에서 상품은 됐다고 했다 — 상품 버튼을 붙이지 않는다."""
+    from app.services.chat import trend_facts
+
+    if kw and facts is None:
+        facts = trend_facts.read(kw, None)
+    kw = facts["kw"] if facts else kw
+    name = f"**{kw}**" if kw else "말씀하신 식품"
+    chips = [f"{kw} 제품도 볼래"] if kw and not quiet and not no_buy(text) else []
+    up = trend_facts.growth(facts) if facts else None
+    rank = trend_facts.rank_line(facts) if facts else None
+    src = facts["src"] if facts else ""
+    if kind == "why":
+        if not facts:
+            return _ASK_NAME, []
+        more = [c for c in trend_facts.why_chips(facts) if chips or not c.endswith("제품도 볼래")]
+        return trend_facts.why_md(facts), more
+    if kind == "num":
         if not kw:
-            return md, []
-        return md + ("" if "판매" in md or "팔렸" in md else f"\n\n{_LIMIT}"), chips
+            return "어떤 식품의 숫자가 궁금하세요? 식품 이름을 말씀해 주시면 가진 자료에서 확인할게요.", []
+        if up or rank:
+            return "네, 있어요.\n\n" + "\n\n".join(x for x in (up, rank) if x) + f"\n\n{_LIMIT}", chips
+        return (
+            f"제가 가진 자료에는 {name} 검색이 몇 배 늘었는지가 없어요. 확인하지 못한 숫자는 말씀드리지 않을게요.",
+            chips,
+        )
+    if kind == "source":
+        if not up and not rank:
+            return (
+                f"제가 확인한 자료에는 {name}의 숫자가 없어요. 앞에서 나온 숫자가 있다면 제 자료로 확인된 값이 아니에요."
+            ), chips
+        return (
+            "서로 다른 두 자료라서 따로 말씀드릴게요.\n"
+            f"- **검색량**: {up or f'이 식품은 급상승 목록({trend_facts.SOURCE})에 없어요.'}\n"
+            f"- **홈 카테고리 순위**: {rank or '이 식품은 목록(네이버 식품 검색어 순위)에 없어요.'}\n\n"
+            "한쪽 자료에 없다고 다른 자료에도 없는 것은 아니에요."
+            + (
+                " 앞에서 한쪽만 보고 없다고 말씀드렸다면 그 답이 모자랐던 거예요."
+                if re.search(r"없다|모른다|못\s*찾", text or "")
+                else ""
+            )
+        ), chips
     if kind == "find":
         return "어떤 식품의 제품을 볼까요? 식품 이름을 말씀해 주시면 바로 찾아볼게요.", []
     if kind == "times" and (m := _TIMES.search(text or "")):
@@ -200,16 +312,26 @@ def answer(kind: str, kw: str | None, text: str) -> tuple[str, list[str]]:
         ), chips
     if kind == "split":
         return (
-            f"나눠서 말씀드릴게요.\n- **확인된 것**: {name}의 검색 관심이 왜 달라졌는지 확인된 원인은 없어요.\n"
+            "나눠서 말씀드릴게요.\n"
+            f"- **늘었다는 사실**: {up or rank or f'{name} 검색이 늘었는지는 제가 가진 자료로 확인하지 못했어요.'}\n"
+            f"- **늘어난 이유**: 확인된 원인은 없어요.\n"
             "- **가능성(확인 안 됨)**: 방송·영상·기사, 계절, 행사 같은 일이 겹쳤을 수 있어요. 일반적인 예일 뿐 이번 이유라는 근거는 없어요."
+            + (f"\n\n{src}" if src else "")
         ), chips
     if kind == "sum":
         return (
-            f"지금까지를 정리하면 이래요.\n- **대상**: {kw or '아직 정하지 않음'}\n- **주의할 점**: {_LIMIT}\n"
-            "- **남은 질문**: 왜 늘었는지 (확인된 원인 없음)\n말씀해 주신 숫자와 기간은 제가 확인한 자료가 아니라서 사실로 적지 않았어요."
+            f"지금까지를 정리하면 이래요.\n- **대상**: {kw or '아직 정하지 않음'}\n"
+            f"- **확인한 것**: {' '.join(x for x in (up, rank) if x) or '검색이 늘었는지 확인된 자료 없음'}\n"
+            f"- **주의할 점**: {_LIMIT}\n"
+            "- **남은 질문**: 왜 늘었는지 (확인된 원인 없음)\n"
+            + (f"\n{src}\n\n" if src else "")
+            + "말씀해 주신 숫자와 기간은 제가 확인한 자료가 아니라서 사실로 적지 않았어요."
         ), chips
+    if src:
+        return "\n\n".join(x for x in (up, src) if x), chips
     return (
-        f"{_NO_CAUSE} 영상이나 기사가 같은 때 나왔더라도 **시기가 겹친 것**이지 그것 때문이라는 증거는 아니에요. "
+        (f"{up}\n\n" if up else "")
+        + f"{_NO_CAUSE} 영상이나 기사가 같은 때 나왔더라도 **시기가 겹친 것**이지 그것 때문이라는 증거는 아니에요. "
         "누가 확실하다고 적은 글도 날짜·출처를 확인할 수 있어야 근거가 돼요."
     ), chips
 

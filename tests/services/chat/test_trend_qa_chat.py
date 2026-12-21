@@ -1,5 +1,5 @@
 """대화 안의 트렌드 글 Q&A (2단계 PR2) — 게시 글이 있으면 그 글로 답하고 원문 보기 카드,
-없으면 지어내지 않고 '관련 트렌드 글이 아직 없어요' 뒤 평소 상품 추천, 사는 말은 평소 경로 그대로."""
+없으면 지어내지 않고 가진 트렌드 자료로만 답하고(상품은 버튼으로만), 사는 말은 평소 경로 그대로."""
 from __future__ import annotations
 
 from app.services.chat.service import ChatService
@@ -41,15 +41,12 @@ def test_unpublished_post_is_never_quoted(sqlite_db, tmp_path):
     assert post.why[0] not in str(res["blocks"])
 
 
-def test_no_post_says_so_then_normal_recommendation(sqlite_db):
+def test_no_post_answers_the_reason_without_products(sqlite_db):
+    """2026-12-21: 이유를 물으면 상품부터 보여 주지 않는다 (예전에는 '글이 없어요' 뒤에 상품 후보) — 상품은 버튼으로만."""
     shop = Shop()
     res = chat(sqlite_db, [], shop).handle(None, "요즘 대방어 왜 유행해?")
-    assert res["stage"].startswith("shopping") and shop.calls
-    texts = [b["data"].get("md") for b in res["blocks"] if b["type"] == "notice"]
-    assert NO_POST in texts
-    first = res["blocks"][0]
-    if (first.get("data") or {}).get("affiliate"):                  # 광고 고지는 계속 맨 위
-        assert res["blocks"][1]["data"]["md"] == NO_POST
+    assert res["stage"] == "twhy_why" and not shop.calls and "product_list" not in kinds(res)
+    assert res["blocks"][-1]["data"]["items"] == ["대방어 제품도 볼래"]
 
 
 def test_buying_sentences_keep_the_normal_path(sqlite_db, tmp_path):
@@ -79,6 +76,6 @@ def test_broken_post_source_falls_back_quietly(sqlite_db):
     res = chat(sqlite_db, []).handle(None, "고당도 사과")
     svc = ChatService(sqlite_db, shopping=Shop(), recipe_chat=RecipeChat(statement_factory=str),
                       trend_report=lambda: REPORT, trend_posts=boom)
-    assert svc.handle(None, "대방어 왜 유행해").get("stage", "").startswith("shopping")
+    assert svc.handle(None, "대방어 왜 유행해").get("stage", "") in ("cat_why_up", "twhy_why")
     assert res["stage"].startswith("shopping")
 

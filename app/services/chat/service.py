@@ -537,19 +537,30 @@ class ChatService:
             if not _gs_tg.active(state) and not state.get("pending") and (ctk := _ctk.read(text)):
                 if ctk["kind"] == "why_up" and not ctk["kw"]:   # '왜 갑자기 뜬 거야?' — 바로 앞에 본 식품
                     ctk = dict(ctk, kw=((state.get("seen") or [{}])[-1] or {}).get("query") or None)
-                md, chips = _ctk.answer(ctk)
+                report = self._surge_report() if ctk["kind"] == "why_up" else None
+                md, chips = _ctk.answer(ctk, report)
                 state = _log_turn(dict(state, pending=None), text, f"cat_{ctk['kind']}")
+                if ctk["kind"] == "why_up":     # 2026-12-21: 뒤따르는 '그 숫자는 어디서 나온 거야?'·'오일 말이야'를 잇는다
+                    state = dict(state, twhy=self._twhy_state(ctk["kw"], report))
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, f"cat_{ctk['kind']}", [B.text(md)] + ([B.chips(chips)] if chips else []))
             from app.services.chat import trend_why as _tw
 
             # 2026-12-21 처음 보는 문장: '홍화씨기름 뭔 바람 분 거임? 배경만'·'네 배면 400% 는 거지?'를 '영상'·'배'로 검색했다 —
             #   검색 관심의 이유·숫자 뜻을 묻는 말은 상품을 찾지 않고 확인되는 것과 모르는 것을 나눠 답한다
-            if not _gs_tg.active(state) and not state.get("pending") and (
-                    twk := _tw.read(text, bare=not _flow_context(state)) or (
-                        _tw.follow(text) if state.get("twhy") and _ts_stage.startswith("twhy_") else None)) \
-                    and not _tw.theirs(text, self._published_trend_posts()):
-                return self._trend_why_turn(sid, text, twk, state, revision, persist)
+            # 2026-12-21 사용자 시험 '홍화씨오일이 뜨는 이유': 바로 뒤에 식품 이름만 말하면 새 구매 요청이 아니라 묻던 대상을 고친 말이다
+            if not _gs_tg.active(state) and not state.get("pending"):
+                _tw_prev = state.get("twhy") if _ts_stage.startswith("twhy_") or _ts_stage == "cat_why_up" else None
+                _tw_names = self._trend_names(text, bool(_tw_prev))
+                if _tw_prev and (_tw_new := _tw.retarget(text, _tw_prev.get("kw"), bool(_tw_prev.get("open")), _tw_names)):
+                    return self._trend_why_turn(sid, text, {"kind": "why", "kw": _tw_new, "fixed": True}, state, revision, persist)
+                twk = _tw.read(text, bare=not _flow_context(state), known=_tw_names)
+                _tw_on = twk is None and bool(_tw_prev)
+                if _tw_on:
+                    twk = _tw.follow(text, _tw_prev.get("kw"))
+                if twk and ((_tw_on and twk["kind"] in ("num", "source"))
+                            or not _tw.theirs(text, self._published_trend_posts())):
+                    return self._trend_why_turn(sid, text, twk, state, revision, persist)
             from app.services.chat import snack_open as _so
 
             # 2026-12-19 시험 PDF '참고 후보': '바로 먹을 수 있는 디저트를 소량으로 사고 싶어' — 넓은 말은 종류부터 (지금 뜨는 / 꾸준히 찾는)
@@ -2872,7 +2883,8 @@ class ChatService:
             from app.services.trends import surge
 
             report = (self.trend_report or surge.load)()
-            return any(it.get("keyword") == name for it in (report or {}).get("items") or [])
+            flat = re.sub(r"\s+", "", name or "")       # '홍화씨 오일'과 '홍화씨오일'은 같은 이름 (2026-12-21)
+            return any(re.sub(r"\s+", "", it.get("keyword") or "") == flat for it in (report or {}).get("items") or [])
         except Exception:  # noqa: BLE001
             return False
 
@@ -3046,6 +3058,8 @@ class ChatService:
         """흐름 중 식품 이름인지 모를 말 — 찾지 않고 보던 것은 그대로, 상품으로 찾을지 한 번만 묻는다."""
         from app.services.chat import followup as fu
 
+        from app.services.chat import search_gate
+
         q = (query or "").strip(" .")
         base = fu.base_set(state) or {}
         label = _label(base.get("query") or "") if base.get("cards") else None
@@ -3054,10 +3068,11 @@ class ChatService:
                 if ts and not ts.get("shown") else "보던 **트렌드 간식** 후보는 그대로 있어요. " if ts else "")
         md = (f"'{q}' — 찾을 식품 이름인지 확실하지 않아 바로 찾지 않았어요. {keep}"
               "보던 후보에 대한 말씀이면 '가격 낮은 순으로'·'③번 빼 줘'처럼, 맛 취향이면 '달달하고 쫀득한 거'처럼 말씀해 주세요.")
-        chips = [f"{q} 상품 찾아줘"] + (["지금 조건 정리해 줘"] if label or ts else [])
+        # 2026-12-21: '홍화씨오일이 이유 상품 찾아줘' — 질문 말·조사가 섞인 검색어를 버튼으로 다시 내밀지 않는다
+        chips = ([f"{q} 상품 찾아줘"] if search_gate.clean_query(q) else []) + (["지금 조건 정리해 줘"] if label or ts else [])
         state = _log_turn(dict(state, pending=None), text, "confirm_search")
         self._try_commit(sid, state, revision, persist)
-        return self._response(sid, "confirm_search", [B.text(md), B.chips(chips)])
+        return self._response(sid, "confirm_search", [B.text(md)] + ([B.chips(chips)] if chips else []))
 
     def _clarify_product_turn(self, sid, text, query, state, revision, persist):
         """식품 이름 없이 찾을 수 없는 말 — 검색하지 않고, 지금 조건은 그대로 둔 채 무엇을 찾는지 한 번만 묻는다."""
@@ -3770,9 +3785,35 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, stage, [B.text(md)] + ([B.chips(chips)] if chips else []))
 
+    def _surge_report(self) -> dict | None:
+        """오늘의 급상승 리포트 — 못 읽으면 None (트렌드 이유 답은 홈 순위만으로 한다)."""
+        from app.services.trends import surge
+
+        try:
+            return (self.trend_report or surge.load)()
+        except Exception:  # noqa: BLE001
+            log.warning("trend report unavailable")
+            return None
+
+    def _trend_names(self, text, following: bool) -> dict[str, str]:
+        """트렌드 자료에 있는 식품 이름 — 이유·숫자를 묻는 말이거나 그 답에 이어지는 말일 때만 파일을 읽는다."""
+        from app.services.chat import cat_talk, trend_facts, trend_why
+
+        if not following and not trend_why.maybe(text):
+            return {}
+        return trend_facts.names(self._surge_report(), cat_talk._part())
+
+    @staticmethod
+    def _twhy_state(kw, report, facts=None) -> dict:
+        """이유 질문의 대상과 풀렸는지 — open: 늘었다는 자료도 못 찾았다 (다음 짧은 식품 이름은 대상을 고친 말)."""
+        from app.services.chat import trend_facts
+
+        f = facts or (trend_facts.read(kw, report) if kw else None)
+        return {"kw": f["kw"] if f else None, "open": not (f and (trend_facts.growth(f) or f["rank"]))}
+
     def _trend_why_turn(self, sid, text, got, state, revision, persist):
         """검색 관심이 왜 늘었나 · 지수·배수의 뜻 (trend_why.py, 2026-12-21) — 상품을 찾지 않는다. '제품도 볼래'에서만 검색."""
-        from app.services.chat import trend_why
+        from app.services.chat import trend_facts, trend_why
 
         kw = got.get("kw") or (state.get("twhy") or {}).get("kw")
         if got["kind"] == "find" and kw:
@@ -3780,9 +3821,15 @@ class ChatService:
             res = self._handle_turn(sid, f"{kw} 추천해 줘")
             note = trend_why.find_note(text)
             return dict(res, blocks=[B.notice(note)] + list(res.get("blocks") or [])) if note else res
-        md, chips = trend_why.answer(got["kind"], kw, text)
+        report = self._surge_report()
+        facts = trend_facts.read(kw, report) if kw else None
+        quiet = bool((state.get("twhy") or {}).get("quiet")) or trend_why.no_buy(text)
+        md, chips = trend_why.answer(got["kind"], kw, text, facts, quiet)
+        was = (state.get("twhy") or {}).get("kw")
+        if got.get("fixed") and was and trend_facts.flat(was) != trend_facts.flat(facts["kw"]):
+            md = f"**{was}** 말고 **{facts['kw']}** 말씀이군요.\n\n{md}"
         stage = f"twhy_{got['kind']}"
-        state = _log_turn(dict(state, pending=None, twhy={"kw": kw}), text, stage)
+        state = _log_turn(dict(state, pending=None, twhy=dict(self._twhy_state(kw, report, facts), quiet=quiet)), text, stage)
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, stage, [B.text(md)] + ([B.chips(chips)] if chips else []))
 
