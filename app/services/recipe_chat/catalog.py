@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from app.services.recipe_chat.catalog_store import (CONCEPT_KIND, RecipeCatalog, core_terms, covers_plain, ingredient_word,
-                                                    kind_of, requested_kind, same_kind, terms, variants_of)
+from app.services.recipe_chat.catalog_store import (CONCEPT_KIND, RecipeCatalog, adds_ingredient, core_terms, covers_plain, ingredient_word,
+                                                    kind_of, preferred_exact, preferred_for, requested_kind, same_kind, terms, variants_of)
 from app.services.recipe_chat.recipes import CATALOG_ALIASES, PACKAGED_467, Recipe, catalog_recipe, packaged_467
 
 
@@ -84,13 +84,15 @@ class RecipeResolver:
         return [x for x in found if same_kind(x[1], kind)][:limit]
 
     def _search(self, text: str, limit: int, core: str = "keep", by_kind: bool = True) -> list[tuple[str, str]]:
-        seen, out = set(), []
+        seen, out, names = set(), [], set()
         for r in self.catalog().search(text, limit=limit + 2, core=core, by_kind=by_kind):
             rid = CATALOG_ALIASES.get(r["id"], r["id"])
             if rid in seen:
                 continue
             seen.add(rid)
-            out.append((rid, packaged_467().title if rid == PACKAGED_467 else r["name"]))
+            title = packaged_467().title if rid == PACKAGED_467 else r["name"]
+            out.append((rid, f"{title} (공공 레시피)" if title in names else title))   # 같은 이름의 예비 후보를 구분한다
+            names.add(title)
         return out[:limit]
 
     def similar(self, recipe: Recipe, candidates: list[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -112,7 +114,11 @@ class RecipeResolver:
 
     def _card(self, recipe_id: str, found) -> Finding:
         recipe = self.get(recipe_id)
-        return Finding("card", recipe, self.similar(recipe, [x for x in found if x[0] != recipe_id]) if recipe else [])
+        if recipe is None:
+            return Finding("card", recipe, [])
+        near = self.similar(recipe, [x for x in found if x[0] != recipe_id])
+        spare = [x for x in found if x[0] != recipe_id and x[1] == f"{recipe.title} (공공 레시피)"]   # 같은 이름의 예비 후보
+        return Finding("card", recipe, (spare + [x for x in near if x not in spare])[:MAX_ALTERNATIVES])
 
     def _others(self, text: str, ts: list[str]) -> tuple[list[tuple[str, str]], str | None]:
         """Same dish words ('양념', '구이') but not the core condition — offered apart, never as a match."""
@@ -148,6 +154,13 @@ class RecipeResolver:
         found = pool[:MAX_CHOICES + 1]
         # 1) a catalogue recipe whose name is exactly the requested dish
         exact = [x for x in found if _compact(x[1]) == phrase]
+        # 같은 요리의 직접 정리한 레시피가 있으면 공공 레시피보다 먼저 (2026-12-21)
+        ours = (self.catalog().get(found[0][0]) or {}) if found else {}
+        if found and found[0] not in exact and (preferred_exact(ours, phrase) or (exact and preferred_for(ours, phrase))):
+            if adds_ingredient(ours, phrase):     # 재료가 더 붙은 한 종류('소시지 야채볶음')는 먼저 보이되 고르게 한다
+                rest = [x for x in found if x[0] != found[0][0] and x not in exact]
+                return Finding("choose", alternatives=[found[0], *exact, *rest][:MAX_CHOICES], words=[phrase])
+            exact.insert(0, found[0])
         if exact:
             # the same dish name made from different meats / cuts → ask which one first
             others = [(r["id"], r["name"]) for r in variants_of(self.catalog(), phrase, MAX_CHOICES - 1)

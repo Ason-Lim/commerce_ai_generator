@@ -31,6 +31,7 @@ import re
 from app.services.chat import blocks as B
 from app.services.recipe_chat import advice, discover as discover_mod, parsing, servings as servings_mod
 from app.services.recipe_chat.catalog import RecipeResolver
+from app.services.recipe_chat.recipes import ref_word
 from app.services.recipe_session import sequence_467, shortage_review
 from app.services.recipe_session.direct_stock_chat import UNCLEAR_UNITS, with_said, save_direct, validate_proposal
 from app.services.recipe_session.flow import open_state
@@ -64,7 +65,7 @@ log = logging.getLogger(__name__)
 COMPARE_RE = re.compile(r"^\s*(.{1,30}?)\s*레시피\s*(?:후보|제목·출처|제목\s*출처)\s*비교")
 AI_RECIPE_RE = re.compile(r"^\s*(.{1,30}?)\s*AI\s*제안\s*레시피")
 # 2026-11-12: 공공 레시피는 참고 — 추천 레시피 아래 '「제목」 공공 레시피 보기' 칩으로만 연다
-PUBLIC_VIEW_RE = re.compile(r"^\s*(.{1,40}?)\s*공공\s*레시피\s*(?:보기|보여\s*줘|열어\s*줘)\s*$")
+PUBLIC_VIEW_RE = re.compile(r"^\s*(.{1,40}?)\s*(?P<kind>공공|참고)\s*레시피\s*(?:보기|보여\s*줘|열어\s*줘)\s*$")
 # 2026-11-12: 추천 레시피 뒤 "블로그·카페·유튜브·인스타그램 레시피도 소개해 드릴까요?" 에 대한 답
 RECOMMENDED_RE = re.compile(r"^\s*(.{1,30}?)\s*추천\s*레시피\s*보기\s*$")
 # 2026-11-16 '유자 2kg 기준으로 바꿔 줘' — 분량 답의 줄을 누르거나 직접 말하면 그 재료 무게에 맞춰 레시피 분량을 다시 계산
@@ -370,7 +371,7 @@ class RecipeChat:
                     return self._other_recipes(state["discover"]["dish"], state, refine=ref)
             m = PUBLIC_VIEW_RE.match(text)
             if m:
-                return self._public_view(m.group(1).strip(), state, db, recipe_sid)
+                return self._public_view(m.group(1).strip(), state, db, recipe_sid, kind=m.group("kind"))
             m = COMPARE_RE.match(text)
             if m and self.discovery is not None:
                 return self._compare_candidates(m.group(1).strip(), state)
@@ -727,13 +728,20 @@ class RecipeChat:
         return RecipeTurn([B.notice(f"지금 외부 검색(네이버)이 응답하지 않아 {what}을 찾지 못했어요. 검색 결과 없이 답하지 않을게요. "
                                     "잠시 후 다시 물어봐 주세요.", "warn")], state, stage)
 
+    def _same_word(self, title: str) -> str:
+        """같은 이름의 레시피가 공공 레시피인가 — 직접 정리한 것뿐이면 '참고 레시피'."""
+        f = self.resolver.find(title)
+        recs = ([f.recipe] if f.recipe else []) + [self.resolver.get(rid) for rid, _t in f.alternatives]
+        same = [r for r in recs if r is not None and r.title == title]
+        return "참고 레시피" if same and all(ref_word(r) == "참고 레시피" for r in same) else "공공 레시피"
+
     def _catalog_relation(self, name: str) -> tuple[str | None, list[str]]:
         """(same-dish title, related titles).  Same dish = the public recipe has exactly this name;
         anything else the search finds is only 'related' (it may be another dish) — never linked as the same."""
         flat_name = re.sub(r"\s+", "", name)
         finding = self.resolver.find(name)
         titles = ([finding.recipe.title] if finding.kind == "card" and finding.recipe else []) + \
-            [t for _rid, t in finding.alternatives]
+            [t.removesuffix(" (공공 레시피)") for _rid, t in finding.alternatives]
         if not titles and hasattr(self.resolver, "related"):
             titles = [t for _rid, t in self.resolver.related(name)]     # 2026-11-01: other kinds, shown apart
         same = next((t for t in titles if re.sub(r"\s+", "", t) == flat_name), None)
@@ -784,7 +792,7 @@ class RecipeChat:
             src = d["latest"]
             when = f" {src['date'][5:].replace('-', '/')}" if src.get("date") else ""
             same, related = self._catalog_relation(d["name"])
-            link = (" · 공공 레시피 있음" if same else
+            link = (f" · {self._same_word(same)} 있음" if same else
                     f" · 관련 공공 레시피: {', '.join(related)}(다른 요리예요)" if related else "")
             words = "·".join(f"'{w}'" for w in d["trend_words"][:2])
             where = "영상" if src.get("kind") == "video" else "기사"
@@ -879,13 +887,13 @@ class RecipeChat:
                     break
                 if got and similar is None:
                     # another dish (달래굴파전 for 굴전) is a reference only — its amount is not this dish's amount
-                    similar = f"{rec.title} {got[2]}인분 {dish_mod.fmt(got[0], got[1])}"
+                    similar = f"{ref_word(rec)} {rec.title} {got[2]}인분 {dish_mod.fmt(got[0], got[1])}"
             missing.append(dish)
             if found:
                 public[dish] = found
-                refs[dish] = f"공공 레시피 {found['recipe'].title} {found['base']}인분 {dish_mod.fmt(found['src_amount'], found['unit'])}"
+                refs[dish] = f"{ref_word(found['recipe'])} {found['recipe'].title} {found['base']}인분 {dish_mod.fmt(found['src_amount'], found['unit'])}"
             elif similar:
-                refs[dish] = f"다른 요리인 공공 레시피 {similar}"
+                refs[dish] = f"다른 요리인 {similar}"
         guesses = dish_mod.estimate(getattr(self, "amount_estimator", None), missing, ing, hint=asked.get("hint"))
         for dish, g in (asked.get("fallback_per") or {}).items():
             # 2026-11-12: 메뉴 제안이 함께 준 1인분 양 — 분량 추정이 없을 때만
@@ -899,7 +907,7 @@ class RecipeChat:
             elif dish in public:          # 추정도 없을 때만 공공 레시피 분량을 쓴다 (참고라고 밝힌다)
                 f = public[dish]
                 rows.append({"dish": dish, "by": "same", "per": f["per"], "unit": f["unit"], "src_amount": f["src_amount"],
-                             "base": f["base"], "title": f["recipe"].title})
+                             "base": f["base"], "title": f["recipe"].title, "ref": ref_word(f["recipe"])})
             else:
                 rows.append({"dish": dish, "by": "none", "ref": refs.get(dish)})
         rows.sort(key=lambda r: dishes.index(r["dish"]))
@@ -922,7 +930,7 @@ class RecipeChat:
             if r["by"] == "claude":
                 why = f"추천 레시피(AI 작성·검토) {r['base']}인분 {dish_mod.fmt(r['src_amount'], unit)} 기준"
             elif r["by"] == "same":
-                why = f"참고: 공공 레시피 '{r['title']}' {r['base']}인분 {dish_mod.fmt(r['src_amount'], unit)} 기준"
+                why = f"참고: {r.get('ref') or '공공 레시피'} '{r['title']}' {r['base']}인분 {dish_mod.fmt(r['src_amount'], unit)} 기준"
             else:
                 why = (r.get("basis") or "일반 조리 기준 AI 추정 · 원문 아님") + (f" ({r['note']})" if r.get("note") else "")
                 if r.get("ref"):
@@ -941,12 +949,12 @@ class RecipeChat:
         recipe_lines = []
         for r in rows:
             pub = public.get(r["dish"])
-            ref = f" · 참고 공공 레시피 「{pub['recipe'].title}」" if pub else ""
+            ref = f" · {'참고 공공 레시피' if ref_word(pub['recipe']) == '공공 레시피' else '참고 레시피'} 「{pub['recipe'].title}」" if pub else ""
             if self._claude_first():
                 made = "추천 레시피를 볼 수 있어요" if r["by"] == "claude" else "추천 레시피(AI 작성·검토)를 만들어 보여 드려요"
                 recipe_lines.append(f"- **{r['dish']}**: '{r['dish']} 만드는 법'에서 {made}{ref}")
             elif pub:
-                recipe_lines.append(f"- **{r['dish']}**: '{r['dish']} 만드는 법'에서 공공 레시피 「{pub['recipe'].title}」를 볼 수 있어요")
+                recipe_lines.append(f"- **{r['dish']}**: '{r['dish']} 만드는 법'에서 {ref_word(pub['recipe'])} 「{pub['recipe'].title}」를 볼 수 있어요")
         if recipe_lines:
             lines.append("**레시피**\n" + "\n".join(recipe_lines))
         if shopping:
@@ -1124,7 +1132,9 @@ class RecipeChat:
         """(같은 요리의 공공 레시피 | None, 아래에 붙일 블록).  공공 레시피에 없으면 아무것도 붙이지 않는다."""
         f = finding if finding is not None and finding.kind in ("card", "choose") else self.resolver.find(dish)
         if f.kind == "card" and f.recipe is not None:
-            recs = [f.recipe]
+            # 직접 정리한 레시피가 먼저면 같은 요리의 공공 레시피는 예비 후보로 함께 적는다
+            ours = ref_word(f.recipe) == "참고 레시피"
+            recs = [f.recipe] + ([self.resolver.get(rid) for rid, _t in f.alternatives] if ours else [])
         elif f.kind == "choose":
             recs = [self.resolver.get(rid) for rid, _t in f.alternatives[:3]]
         else:
@@ -1133,15 +1143,15 @@ class RecipeChat:
         want = re.sub(r"\s+", "", dish)
         recs = [r for r in recs if r is not None and not str(r.recipe_id).startswith("ai-")
                 and getattr(r, "source_level", "") != "ai_suggestion"
-                and re.sub(r"\s+", "", r.title).endswith(want)]
+                and re.sub(r"\s+(?:만들기|끓이기)$|\s+", "", r.title).endswith(want)]
         if not recs:
             return None, []
         lines = []
         for r in recs:
             serv = next((m for m in r.meta if "인분" in m), None)
             lines.append(f"- 「{r.title}」 · {r.provider}" + (f" · {serv}" if serv else "") + f" · 재료 {len(r.ingredients)}개")
-        blocks = [B.text("**참고 · 공공 레시피**\n" + "\n".join(lines) + "\n위 추천 레시피와 재료·분량·순서가 다를 수 있어요."),
-                  B.chips([f"{r.title} 공공 레시피 보기" for r in recs])]
+        blocks = [B.text(f"**참고 · {'공공 레시피' if all(ref_word(r) == '공공 레시피' for r in recs) else '레시피'}**\n" + "\n".join(lines) + "\n위 추천 레시피와 재료·분량·순서가 다를 수 있어요."),
+                  B.chips([f"{r.title} {ref_word(r)} 보기" for r in recs])]
         return (recs[0] if f.kind == "card" else None), blocks
 
     def _recommended_recipe(self, dish, finding, state, db, recipe_sid):
@@ -1164,7 +1174,7 @@ class RecipeChat:
         if turn.stage == "recipe_ai_failed" and public is not None:
             # 추천 레시피를 만들지 못했을 때만 공공 레시피를 바로 보인다 (참고라고 밝힌다)
             alt = self._show_recipe(public, turn.state, [], db, recipe_sid)
-            alt.blocks.insert(0, B.notice(f"**{dish}** 추천 레시피를 지금 만들지 못해, 참고용 공공 레시피를 대신 보여 드려요.", "warn"))
+            alt.blocks.insert(0, B.notice(f"**{dish}** 추천 레시피를 지금 만들지 못해, 참고용 {'공공 레시피를' if ref_word(public) == '공공 레시피' else '레시피를'} 대신 보여 드려요.", "warn"))
             return alt
         if any(b["type"] == "recipe_card" for b in turn.blocks):
             turn.blocks.extend(ref)          # 2026-12-10: 레시피를 보여 주지 않은 턴(질문)에 '위 추천 레시피와 …' 참고를 붙이지 않는다
@@ -1403,15 +1413,19 @@ class RecipeChat:
                                if any(n in needs for n in names) else None)
         return turn
 
-    def _public_view(self, title, state, db, recipe_sid):
+    def _public_view(self, title, state, db, recipe_sid, kind="공공"):
         f = self.resolver.find(title)
-        recipe = f.recipe if f.kind == "card" else next(
-            (self.resolver.get(rid) for rid, t in f.alternatives if re.sub(r"\s+", "", t) == re.sub(r"\s+", "", title)), None)
+        flat = re.sub(r"\s+", "", title)
+        pool = ([f.recipe] if f.kind == "card" and f.recipe else []) + [self.resolver.get(rid) for rid, _t in f.alternatives]
+        same = [r for r in pool if r is not None and re.sub(r"\s+", "", r.title) == flat]
+        # '떡국 공공 레시피 보기'와 '떡국 참고 레시피 보기'는 이름이 같아도 다른 레시피다
+        recipe = next((r for r in same if ref_word(r) == f"{kind} 레시피"), None) or (same[0] if same else None) \
+            or (f.recipe if f.kind == "card" else None)
         if recipe is None or str(recipe.recipe_id).startswith("ai-"):
             state["mode"] = "recipe"
-            return RecipeTurn([B.text(f"「{title}」 공공 레시피를 찾지 못했어요.")], state, "recipe_unavailable")
+            return RecipeTurn([B.text(f"「{title}」 {kind} 레시피를 찾지 못했어요.")], state, "recipe_unavailable")
         turn = self._show_recipe(recipe, state, [], db, recipe_sid)
-        turn.blocks.insert(0, B.notice("참고용 공공 레시피예요. 추천 레시피와 재료·분량·순서가 다를 수 있어요."))
+        turn.blocks.insert(0, B.notice(f"참고용 {'공공 레시피예요' if ref_word(recipe) == '공공 레시피' else '레시피예요'}. 추천 레시피와 재료·분량·순서가 다를 수 있어요."))
         return turn
 
     def _stored_ai_recipe(self, dish: str):
