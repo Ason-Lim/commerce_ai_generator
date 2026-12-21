@@ -135,3 +135,33 @@ def test_each_meal_keeps_its_own_conditions(sqlite_db):
 @pytest.mark.parametrize("q", ["내 추측", "큰 김치 통", "새 밥솥"])
 def test_clean_query_one_letter_word_does_not_crash(q):
     assert search_gate.clean_query(q) in (True, False)
+
+
+# ── '셋이'·'넷이' (병합 뒤 실제 서버에서 찾은 빈틈) ──────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize(
+    ("text", "n"),
+    [
+        ("이따 점심 셋이 뭐 만들어 먹지?", 3),
+        ("넷이 뭘 먹으면 좋을까 저녁에", 4),
+        ("둘이 간단히 먹을 아침 메뉴", 2),
+        ("다섯이 같이 먹을 저녁", 5),
+        ("여섯이서 모이는 저녁 뭐 하지", 6),
+    ],
+)
+def test_counting_words_for_people(text, n):
+    assert meal_talk.facts(text)["people"] == n
+
+
+@pytest.mark.parametrize(
+    "text", ["메뉴 셋이 다 별로야", "둘 다 좋아", "셋 중에 뭐가 나아?", "하나 더 보여줘", "계란 하나 더 있어"]
+)
+def test_counting_words_that_are_not_people(text):
+    assert "people" not in meal_talk.facts(text, {"people": 2})
+
+
+def test_more_and_less_with_counting_words(sqlite_db):
+    t = Talk(sqlite_db)
+    r = t.say("이따 저녁 셋이 뭐 만들어 먹지? 계란 있어")
+    assert "저녁 · 3명" in r["text"]
+    assert "저녁 · 5명" in t.say("둘이 더 온대")["text"]
+    assert "저녁 · 4명" in t.say("하나 빠졌어")["text"]
