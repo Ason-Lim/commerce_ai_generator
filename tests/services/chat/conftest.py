@@ -150,3 +150,11 @@ def _no_seed_registry(monkeypatch, tmp_path):
     monkeypatch.setenv("SEED_VARIETY_FILE", str(tmp_path / "no_seed_varieties.json"))
     # 2026-11-11: 실제 확인된 사실 파일(app/services/ai/verified_facts.json)에도 기대지 않는다
     monkeypatch.setenv("VERIFIED_FACTS_FILE", str(tmp_path / "no_verified_facts.json"))
+
+
+@pytest.fixture(autouse=True)
+def no_real_keyword_events(monkeypatch, tmp_path):
+    """운영자가 적은 계기(data/keyword_events.csv)가 늘어도 대화 시험은 그대로 — 필요한 시험만 자기 파일을 넣는다 (2026-12-21)."""
+    from app.services.trend_posts import keyword_events
+
+    monkeypatch.setattr(keyword_events, "FILE", tmp_path / "no_keyword_events.csv")
