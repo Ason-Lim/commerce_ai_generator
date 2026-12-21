@@ -16,6 +16,7 @@ Rules
 * payload is written as JSONB through a typed column (no str(dict), no global adapter)
 * only the sources the chat uses are imported (``--sources``, default RECIPE_CATALOG_SOURCES or
   ``foodsafety,epis,cook_recipebook``; ``all`` = every source).  Rows of other sources already in the table stay.
+  The 서양식 질문 전용 출처(RECIPE_WESTERN_SOURCES, 기본 farmer_boston_1918)는 항상 함께 넣는다.
 """
 from __future__ import annotations
 
@@ -90,9 +91,11 @@ def run(json_path, database_url=None, apply=False, keep_changed=False, out=print
     doc = json.loads(Path(json_path).read_text(encoding="utf-8"))
     records = doc.get("recipes", []) if isinstance(doc, dict) else doc
     import app.core.config  # noqa: F401 — loads .env (RECIPE_CATALOG_SOURCES, DATABASE_URL)
-    from app.services.recipe_chat.catalog_store import catalog_sources
+    from app.services.recipe_chat.catalog_store import catalog_sources, western_sources
 
     wanted = catalog_sources({"RECIPE_CATALOG_SOURCES": sources} if sources else None)
+    if wanted is not None:
+        wanted = wanted | western_sources()      # 서양식 질문에만 쓰는 영어 원서(한글 번역)도 함께 넣는다 (2026-12-21)
     skipped = sum(1 for r in records if wanted is not None and r.get("source") not in wanted)
     if wanted is not None:
         records = [r for r in records if r.get("source") in wanted]

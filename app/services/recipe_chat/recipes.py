@@ -31,13 +31,14 @@ DEFAULT_CUP_ML = "200"   # 한국 계량컵.  Basis reported in card["basis"]; m
 # short provider names for the card header (the full source name stays in the footer)
 PROVIDERS = {"epis": "농식품정보누리", "foodsafety": "식품안전나라", "nongsaro_local": "농사로 향토음식",
              "nongsaro_head": "농사로 종가음식",
-             "cook_recipebook": "오늘은 나도 요리사"}
+             "cook_recipebook": "오늘은 나도 요리사",
+             "farmer_boston_1918": "보스턴 쿠킹스쿨 쿡북(1918) 번역"}
 PACKAGED_467 = "EPIS:467"
 
 
 def ref_word(recipe) -> str:
     """참고로 보일 때의 이름 — 직접 정리한 레시피는 공공 레시피가 아니다."""
-    return "참고 레시피" if recipe.provider == PROVIDERS["cook_recipebook"] else "공공 레시피"
+    return "참고 레시피" if recipe.provider in (PROVIDERS["cook_recipebook"], PROVIDERS["farmer_boston_1918"]) else "공공 레시피"
 
 
 CATALOG_ALIASES = {"epis-467": PACKAGED_467}  # the catalogue copy of the packaged snapshot
