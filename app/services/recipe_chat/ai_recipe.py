@@ -340,8 +340,11 @@ class AiRecipes:
         if references is None:
             from app.services.recipe_chat import reference_recipes
 
-            references = reference_recipes.find
+            def references(dish: str) -> list[dict]:
+                own = self._own_refs()
+                return reference_recipes.find(dish, own=own) if own else reference_recipes.find(dish)
         self.references = references
+        self.catalog: Callable[[], object] | None = None   # 레시피 목록 — RecipeChat 이 붙인다 (직접 정리한 레시피를 참고본으로)
         self.identifier = identifier
         # checker(json) -> {"matches", "problems"}: does the draft follow the customer's description? (None = off)
         self.checker = checker
@@ -352,7 +355,15 @@ class AiRecipes:
         self.sql = statement_factory
         self.model = model
         self._memory: dict[str, dict] = {}
+        self._refresh_failed: set[str] = set()
         self._lock = threading.Lock()
+
+    def _own_refs(self) -> list[dict]:
+        if self.catalog is None:
+            return []
+        from app.services.recipe_chat import reference_recipes
+
+        return reference_recipes.from_catalog(self.catalog().recipes)
 
     def _refs(self, dish: str) -> list[dict]:
         try:
@@ -362,14 +373,31 @@ class AiRecipes:
             return []
 
     def needs_refresh(self, record: dict | None) -> bool:
-        """참고본이 생기기 전에 만든 저장본(generated.references 없음)인데 지금은 그 요리의 참고본이 있다 → 다시 만든다."""
+        """참고본이 생기기 전에 만든 저장본(generated.references 없음)인데 지금은 그 요리의 참고본이 있다 → 다시 만든다.
+        2026-12-21: 직접 정리한 레시피를 참고하지 않고 만든 저장본도 그 요리를 다시 물을 때 한 번 다시 만든다."""
         if not record:
             return False
         gen = record.get("generated") or {}
-        if "references" in gen:
-            return False
         dish = record.get("name") or record.get("title") or ""
+        if _flat(dish) in self._refresh_failed:
+            return False        # 방금 다시 만들지 못했다 — 물을 때마다 기다리게 하지 않는다
+        if "references" in gen:
+            used = {r.get("id") for r in gen["references"] or []}
+            return bool(dish) and any(r.get("src") == "cook_recipebook" and r.get("id") not in used for r in self._refs(dish))
         return bool(dish and self._refs(dish))
+
+    def refresh(self, record: dict, dish: str, hints: dict | None = None, menu: list[str] | None = None) -> dict:
+        """참고본을 넣어 다시 만든다. 만들지 못하면 있던 저장본을 그대로 쓴다 (레시피가 사라지지 않게)."""
+        known = self.identify(dish, hints, menu=menu)
+        made = None
+        if known.get("known"):
+            basis = dict(known.get("basis") or {})
+            if not known.get("confirmed"):
+                basis["guessed"] = basis.get("unconfirmed") or []
+            made, _problems = self.create(dish, what=known.get("what"), basis=basis)
+        if made is None:
+            self._refresh_failed.add(_flat(record.get("name") or record.get("title") or dish))
+        return made or record
 
     def get(self, rid: str) -> dict | None:
         with self._lock:

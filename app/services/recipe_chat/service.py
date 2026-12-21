@@ -281,6 +281,8 @@ class RecipeChat:
         # ai_recipes: ai_recipe.AiRecipes — 'AI 제안 레시피' for dishes outside the public catalogue; None = off
         self.ai_recipes = ai_recipes
         self.resolver.ai = ai_recipes
+        if ai_recipes is not None:
+            ai_recipes.catalog = self.resolver.catalog     # 직접 정리한 레시피를 AI 추천 레시피의 참고본으로 (2026-12-21)
         # consultant: consult.Consultant — 'which ingredients for this texture?' questions (2026-11-01); None = off
         self.consultant = consultant
         # ai_images: ai_image.AiImages — top image for recipes without a source photo; None = none
@@ -1458,13 +1460,14 @@ class RecipeChat:
         rid = recipe_id(dish)
         record = self.ai_recipes.get(rid)
         # 2026-11-25: 공개 레시피 참고본이 생기기 전에 만든 저장본은 참고본을 넣어 한 번 다시 만든다
+        #   2026-12-21: 직접 정리한 레시피도 같다. 다시 만들지 못하면 있던 저장본을 쓴다
+        found = state.get("discover") or {}
+        same = found.get("kind") == "dish" and re.sub(r"\s+", "", found.get("dish") or "") == re.sub(r"\s+", "", dish)
+        hints = {"정식 이름 후보": found.get("full_name") if same else None,
+                 "참고 제목": [x["title"] for x in found.get("results") or [] if x.get("title")][:5] if same else None}
         if record is not None and getattr(self.ai_recipes, "needs_refresh", None) and self.ai_recipes.needs_refresh(record):
-            record = None
+            record = self.ai_recipes.refresh(record, dish, hints, menu=menu)
         if record is None:
-            found = state.get("discover") or {}
-            same = found.get("kind") == "dish" and re.sub(r"\s+", "", found.get("dish") or "") == re.sub(r"\s+", "", dish)
-            hints = {"정식 이름 후보": found.get("full_name") if same else None,
-                     "참고 제목": [x["title"] for x in found.get("results") or [] if x.get("title")][:5] if same else None}
             known = self.ai_recipes.identify(dish, hints, detail, menu=menu)
             if known.get("off"):
                 return RecipeTurn([B.notice(f"AI 해석 기능이 꺼져 있어 **{dish}** 추천 레시피를 보여 드리지 못했어요.", "warn")],
@@ -1562,8 +1565,8 @@ class RecipeChat:
         refs = (record.get("generated") or {}).get("references") or []
         if refs:
             # 2026-12-03: 자체 기본 레시피(house_dessert, public=false)는 '공개 레시피'라고 하지 않는다
-            kind = "공개 레시피" if all(r.get("public", True) for r in refs[:2]) else "레시피"
-            lead += (f"\n참고한 {kind}: " + ", ".join(f"「{r['title']}」({r['source']})" for r in refs[:2])
+            kind = "공개 레시피" if all(r.get("public", True) for r in refs[:3]) else "레시피"
+            lead += (f"\n참고한 {kind}: " + ", ".join(f"「{r['title']}」({r['source']})" for r in refs[:3])
                      + " — 그대로 옮기지 않고 AI가 가정용 분량·순서로 다시 정리했어요.")
         flat_dish = re.sub(r"\s+", "", dish)
         both = "수제비" in flat_dish and "칼국수" in flat_dish
