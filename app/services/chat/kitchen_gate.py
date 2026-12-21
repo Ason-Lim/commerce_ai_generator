@@ -204,6 +204,11 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
         if not any(st.values()) and not short and not enough and not ctx.get("only"):
             lines.append("- 재료: 있음·없음을 아직 말씀하지 않으셨어요")
         chips += ["준비 재료 보기"]
+        rf = state.get("recipe_facts") or {}
+        if recipe_open(state) and rf.get("recipe_id") == state.get("recipe_id"):
+            from app.services.recipe_chat import meat_plan
+
+            lines += meat_plan.summary_lines(rf)      # 2026-12-21: 부채살로 바꿈 · 사지 않기 · 사람별 굽기 · 소스
     tip = state.get("cook_tip") or {}
     if ctx and tip.get("dish") and tip["dish"] != ctx["dish"]:
         tip = {}  # 다른 요리의 조리 상담·조건은 지금 요리 정리에 넣지 않는다 (GPT 검토 ⑩)
@@ -295,7 +300,11 @@ def summary_md(state: dict) -> tuple[str, list[str]]:
         )
     from app.services.chat import cond_state as _cst
 
-    if bc := _cst.lines(state, with_food=False):
+    from app.services.chat import topics as _tp
+
+    # 2026-12-21 사용자 PDF '주제 전환': 요리를 정리할 때는 그 요리에 말한 구매 조건만 (간식 예산이 스테이크에 붙었다)
+    mine = dict(state, buy_conds=_tp.conds_of(state, "dish")) if ctx else state
+    if bc := _cst.lines(mine, with_food=False):
         lines.append("- 구매 조건: " + " · ".join(bc))  # 2026-12-18 시험 대화: 1만 원 상한·체험을 말했는데 '조건 없음'이라 했다
     if state.get("pair_ctx"):
         lines.append("- 소스: " + pairing.summary_md(state["pair_ctx"]).split("\n", 1)[-1].replace("\n", " "))
