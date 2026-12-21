@@ -289,6 +289,10 @@ def known_food(word: str) -> bool:
     if len(w) < 2:
         return False
     flat = re.sub(r"\s+", "", w)
+    from app.services.chat import food_compare
+
+    if flat in food_compare.CONCEPTS:  # '스프레드'·'마가린' — 우리가 설명하는 식품 이름
+        return True
     if flat in _known_words() or any(k in flat for k in _known_words() if len(k) >= 2):
         return True
     try:

@@ -48,6 +48,34 @@ _GO = re.compile(
 )
 
 
+# 2026-12-21 처음 보는 문장: '간식'이라는 말 없이 출출함·기분으로 시작하는 새 대화 — 첫 낱말('입이'·'야근해서')로 상품을 찾았다
+_CRAVE = re.compile(
+    r"(?<![가-힣])입\s*(?:이|도)?\s*(?:\S{1,3}\s*)?(?:심심|궁금)|출출|주전부리|입가심|심심풀이|집어\s*먹"
+    r"|(?<![가-힣])당\s*(?:이|도)?\s*(?:떨어|땡|당기|당겨|충전|보충)"
+    r"|(?<![가-힣])(?:단|달달한|달콤한)\s*(?:게|거|것)\S?\s*(?:\S{1,3}\s*)?(?:땡|당기|당겨|먹고\s*싶)"
+)
+_ONE_CHAR_FOOD = set("떡빵밥국귤배감김죽회콩면")
+_MEAL = re.compile(r"식사|밥\s*(?:대신|먹|해)|끼니|아침|점심|저녁|반찬|안주|요리|배달|시켜")
+
+
+def craving(text: str) -> bool:
+    """'입이 심심한데'·'당 떨어졌어'·'출출한데' — 간식을 찾는 말이고 식품 이름·다른 목적(끼니·안주·선물)이 없는가."""
+    from app.services.chat import search_gate
+
+    t = " ".join((text or "").split())
+    if not 4 <= len(t) <= 80 or not _CRAVE.search(t) or _OTHER_AIM.search(t) or _MEAL.search(t):
+        return False
+    for w in re.findall(r"[가-힣A-Za-z]+", t):
+        base = search_gate._JOSA.sub("", w) or w
+        if w in _ONE_CHAR_FOOD or base in _ONE_CHAR_FOOD or w in search_gate._known_words():
+            return False
+        if _TASTE.fullmatch(w) or search_gate._meta_word(w) or w.endswith("게") or _TALK_END.search(w):
+            continue        # '센스있게'·'패스할게'의 '게'는 식품이 아니다
+        if len(base) >= 2 and search_gate.known_food(w):
+            return False
+    return True
+
+
 def named(text: str) -> bool:
     """맛·간식·대화 말을 빼고 식품 이름일 수 있는 말이 남는가 ('달콤한 고구마 간식' → True)."""
     from app.services.chat import search_gate, snack_open
@@ -89,10 +117,13 @@ def read(text: str) -> dict | None:
     """맛·예산을 읽은 요청 (trend_snack.follow 와 같은 꼴). 맛을 못 읽으면 None."""
     from app.services.chat import trend_snack
 
-    if not target(text, any_thing=True):
+    crave = craving(text)
+    if not crave and not target(text, any_thing=True):
         return None
     got = trend_snack.follow(text) or {}
     tp = got.get("taste") or {}
+    if crave:
+        return got if tp.get("want") or tp.get("avoid") else None
     if not _SNACK.search(text) and not (tp.get("want") and tp.get("avoid")):
         # '달달하고 쫀득한 거. 느끼한 건 싫어' — 간식이라는 말이 없으면 좋아하는 맛과 피할 것을 함께 말했을 때만
         # (2026-12-21: 단맛만 받던 것을 넓힘 — '안 느끼하고 쫀득한 걸로 찾아줘'가 '느끼'를 상품으로 검색했다)

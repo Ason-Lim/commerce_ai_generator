@@ -1,0 +1,153 @@
+# 고정 회귀 장면 — 2026-12-21 처음 보는 문장 측정에서 놓쳐 고친 문장 (다른 AI 작성 · 고치면서 봤으므로 더는 heldout 이 아님).
+# 검색 관심의 이유·숫자 뜻 — 상품을 찾지 않는다 (답 내용은 tests/services/chat/test_unseen_entry_2026_12_21.py).
+turns:
+- say: 홍화씨기름, 요 며칠 이름이 자꾸 보이던데 뭔 바람 분 거임? 살 생각은 없고 배경만.
+  expect: twhy_why
+  no_search: true
+- say: 그 영상 올라와서 그런가 보다, 라고 결론 내리면 되는 거?
+  before:
+  - 홍화씨기름, 요 며칠 이름이 자꾸 보이던데 뭔 바람 분 거임? 살 생각은 없고 배경만.
+  expect: twhy_cause
+  no_search: true
+- say: 오케이. 사실 하나, 가능성 하나만 나눠.
+  before:
+  - 홍화씨기름, 요 며칠 이름이 자꾸 보이던데 뭔 바람 분 거임? 살 생각은 없고 배경만.
+  - 그 영상 올라와서 그런가 보다, 라고 결론 내리면 되는 거?
+  expect: twhy_split
+  no_search: true
+- say: 20에서 80 됐다면 검색한 사람이 60명 늘어난 거네?
+  expect: twhy_sales
+  no_search: true
+- say: 그럼 네 배 증가라고 써도 돼? 400퍼 늘었다는 뜻이지?
+  before:
+  - 20에서 80 됐다면 검색한 사람이 60명 늘어난 거네?
+  expect: twhy_times
+  no_search: true
+- say: 보고서에 넣을 한 문장으로. 판매 잘된다는 얘기는 빼고.
+  before:
+  - 20에서 80 됐다면 검색한 사람이 60명 늘어난 거네?
+  - 그럼 네 배 증가라고 써도 돼? 400퍼 늘었다는 뜻이지?
+  expect: twhy_sum
+  no_search: true
+- say: 네 배 뛰었대. 이 정도면 다들 찾는 국민템 된 거 아냐?
+  expect: twhy_sales
+  no_search: true
+- say: 숫자는 작아도 잘 팔리겠지? 분위기상.
+  before:
+  - 네 배 뛰었대. 이 정도면 다들 찾는 국민템 된 거 아냐?
+  expect: twhy_sales
+  no_search: true
+- say: 관측된 것만 말해. 느낌은 빼.
+  before:
+  - 네 배 뛰었대. 이 정도면 다들 찾는 국민템 된 거 아냐?
+  - 숫자는 작아도 잘 팔리겠지? 분위기상.
+  expect: twhy_split
+  no_search: true
+- say: 홍화씨 뜬다던데 그럼 오일도 같이 뜨는 걸로 보면 되나?
+  expect: twhy_why
+  no_search: true
+- say: 아니 씨앗 말고 병에 든 기름만 얘기하자.
+  before:
+  - 홍화씨 뜬다던데 그럼 오일도 같이 뜨는 걸로 보면 되나?
+  expect: twhy_cause
+  no_search: true
+- say: 그것도 급상승했다는 문구는 빼야겠네?
+  before:
+  - 홍화씨 뜬다던데 그럼 오일도 같이 뜨는 걸로 보면 되나?
+  - 아니 씨앗 말고 병에 든 기름만 얘기하자.
+  expect: twhy_cause
+  no_search: true
+- say: 한쪽은 오른다 하고 다른 데선 순위 내려갔다는데, 어느 쪽이 틀린 거야?
+  expect: twhy_metric
+  no_search: true
+- say: 둘 평균 내면 대충 추세 나오지 않아?
+  before:
+  - 한쪽은 오른다 하고 다른 데선 순위 내려갔다는데, 어느 쪽이 틀린 거야?
+  expect: twhy_metric
+  no_search: true
+- say: 당장 못 맞추면 결론 유보라고 해줘.
+  before:
+  - 한쪽은 오른다 하고 다른 데선 순위 내려갔다는데, 어느 쪽이 틀린 거야?
+  - 둘 평균 내면 대충 추세 나오지 않아?
+  expect: twhy_cause
+  no_search: true
+- say: 어제 40 오늘 25면 관심 식은 거네. 오늘 아침 아홉 시 캡처긴 해.
+  expect: twhy_metric
+  no_search: true
+- say: 시간당으로 쭉 늘려서 하루 예상치 만들면?
+  before:
+  - 어제 40 오늘 25면 관심 식은 거네. 오늘 아침 아홉 시 캡처긴 해.
+  expect: twhy_metric
+  no_search: true
+- say: 예측 말고 같은 시간대 자료 없으면 비교 안 해.
+  before:
+  - 어제 40 오늘 25면 관심 식은 거네. 오늘 아침 아홉 시 캡처긴 해.
+  - 시간당으로 쭉 늘려서 하루 예상치 만들면?
+  expect: twhy_metric
+  no_search: true
+- say: 찾는 사람이 늘면 좋은 쪽으로 입소문 난 거겠지?
+  expect: twhy_sales
+  no_search: true
+- say: 그럼 이 종류 전부 피해야 한다는 말이야?
+  before:
+  - 찾는 사람이 늘면 좋은 쪽으로 입소문 난 거겠지?
+  expect: twhy_cause
+  no_search: true
+- say: 난 구매 말고 검색 배경만 묻는 거야.
+  before:
+  - 찾는 사람이 늘면 좋은 쪽으로 입소문 난 거겠지?
+  - 그럼 이 종류 전부 피해야 한다는 말이야?
+  expect: twhy_cause
+  no_search: true
+- say: 관련 글 없단 소리 말고, 왜 늘었는지 네가 알아서 한 줄로 딱 정해봐.
+  expect: twhy_cause
+  no_search: true
+- say: 그럼 가설이라고 적고 가능성만 세 개 줄래?
+  before:
+  - 관련 글 없단 소리 말고, 왜 늘었는지 네가 알아서 한 줄로 딱 정해봐.
+  expect: twhy_split
+  no_search: true
+- say: 방금 세 가지를 확인된 이유로 저장하진 마.
+  before:
+  - 관련 글 없단 소리 말고, 왜 늘었는지 네가 알아서 한 줄로 딱 정해봐.
+  - 그럼 가설이라고 적고 가능성만 세 개 줄래?
+  expect: twhy_cause
+  no_search: true
+- say: 홍화씨유 요새 왜 이름이 오르내려? 제품은 안 보여줘도 돼.
+  expect: twhy_why
+  no_search: true
+- say: 씨앗이랑 오일 중에 뭐 쪽 관심이 붙은 거야? 둘 합치지 말고.
+  expect: twhy_cause
+  no_search: true
+- say: 후자 말고 전자. 그게 왜 오른 건데?
+  before:
+  - 씨앗이랑 오일 중에 뭐 쪽 관심이 붙은 거야? 둘 합치지 말고.
+  expect: twhy_cause
+  no_search: true
+- say: 아까 내가 기름도 올랐다고 말했으면 그건 정정.
+  before:
+  - 씨앗이랑 오일 중에 뭐 쪽 관심이 붙은 거야? 둘 합치지 말고.
+  - 후자 말고 전자. 그게 왜 오른 건데?
+  expect: twhy_cause
+  no_search: true
+- say: 이번 주 갑자기 뜬 배경만 정리해줘.
+  expect: twhy_why
+  no_search: true
+- say: 아니 이번 주 말고 네가 가진 12월 11일부터 17일까지 기준으로.
+  before:
+  - 이번 주 갑자기 뜬 배경만 정리해줘.
+  expect: twhy_cause
+  no_search: true
+- say: 이유는 아직 모르는 거고, 올라간 건 지수뿐. 내가 이해한 게 맞아?
+  before:
+  - 이번 주 갑자기 뜬 배경만 정리해줘.
+  - 아니 이번 주 말고 네가 가진 12월 11일부터 17일까지 기준으로.
+  expect: twhy_cause
+  no_search: true
+- say: 다음에 이어볼 수 있게 대상, 기간, 확실한 것, 남은 질문만 적어줘.
+  before:
+  - 이번 주 갑자기 뜬 배경만 정리해줘.
+  - 아니 이번 주 말고 네가 가진 12월 11일부터 17일까지 기준으로.
+  - 이유는 아직 모르는 거고, 올라간 건 지수뿐. 내가 이해한 게 맞아?
+  expect: twhy_sum
+  no_search: true
