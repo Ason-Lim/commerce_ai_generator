@@ -205,6 +205,34 @@ def _score(r: dict, ts: list[str], phrase: str) -> int:
 DEFAULT_SOURCES = "foodsafety,epis,cook_recipebook"
 
 
+# 2026-12-21 사용자 결정: 공공 레시피는 품질이 낮아 예비 후보로만 — 같은 요리면 직접 정리한 레시피가 먼저
+PREFERRED_SOURCES = frozenset({"cook_recipebook"})
+
+
+def _dish_words(name: str) -> list[str]:
+    return re.sub(r"\s+(?:만들기|끓이기)$", "", (name or "").strip()).split()
+
+
+def preferred_for(r: dict, phrase: str) -> bool:
+    """직접 정리한 레시피이고 찾는 요리와 같은가 — 꾸밈말·재료가 앞에 붙은 이름도 ('쫄깃쫄깃 매콤한 떡볶이' = 떡볶이)."""
+    if r.get("source") not in PREFERRED_SOURCES or len(phrase) < 2:
+        return False
+    words = _dish_words(r.get("name"))
+    return any(_flat("".join(words[i:])) == phrase for i in range(len(words)))
+
+
+def preferred_exact(r: dict, phrase: str) -> bool:
+    """직접 정리한 레시피이고 이름이 바로 그 요리인가 ('라면 끓이기' = 라면)."""
+    return preferred_for(r, phrase) and _flat("".join(_dish_words(r.get("name")))) == phrase
+
+
+def adds_ingredient(r: dict, phrase: str) -> bool:
+    """이름 앞에 재료가 더 붙은 한 종류인가 — '소시지 야채볶음'은 야채볶음의 한 종류, '매콤한 떡볶이'는 떡볶이 그대로."""
+    head = _flat("".join(_dish_words(r.get("name"))))[: -len(phrase)]
+    names = [ingredient_word(i.get("name", "")) for i in r.get("ingredients") or []]
+    return bool(head) and any(n and n in head for n in names)
+
+
 def catalog_sources(env=None) -> frozenset[str] | None:
     """Sources the chat may use; None = every source."""
     source = os.environ if env is None else env
@@ -277,13 +305,15 @@ class RecipeCatalog:
             return missing_action(r.get("name", ""), [st.get("text", "") for st in r.get("steps") or []]) is None
 
         # the dish named exactly always comes first (an incomplete source is still the one asked for)
-        scored.sort(key=lambda x: (_flat(x[1].get("name", "")) == phrase, covers(x[1]), complete(x[1]), x[0],
+        # the hand-edited recipe of the same dish comes before the public ones (which stay as candidates)
+        scored.sort(key=lambda x: (preferred_for(x[1], phrase), _flat(x[1].get("name", "")) == phrase, covers(x[1]), complete(x[1]), x[0],
                                    bool(x[1].get("steps")), -len(x[1].get("name", ""))), reverse=True)
         out, names = [], set()
         for _, r in scored:
-            if r["name"] in names:
+            key = (r["name"], r.get("source") in PREFERRED_SOURCES)   # 이름이 같아도 공공 레시피는 후보로 남긴다
+            if key in names:
                 continue
-            names.add(r["name"])
+            names.add(key)
             out.append(r)
             if len(out) >= limit:
                 break

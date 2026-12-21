@@ -12,7 +12,7 @@
 2026-11-02: integrated_system/scripts 에서 commerce_ai_generator/scripts 로 옮김 (내용 동일, 경로만 이 저장소 기준).
   키는 이 저장소 .env (FOODSAFETY_API_KEY · FOODSAFETY_RECIPE_SERVICE_ID · EPIS_RECIPE_API_KEY · EPIS_RECIPE_API_BASE_URL).
   농사로(local·head)는 2026-10-29 결정으로 대화에 쓰지 않는다 — NONGSARO_API_KEY 가 없으면 그 출처만 실패로 남고
-  이전 데이터가 유지된다. 평소에는 `--only fs`, `--only epis` 로 나눠 돌려도 된다.
+  이전 데이터가 유지된다. 이 스크립트가 받지 않는 출처(cook_recipebook — 직접 넣은 레시피)도 그대로 둔다. 평소에는 `--only fs`, `--only epis` 로 나눠 돌려도 된다.
   수집 뒤 DB 반영: python -m scripts.import_recipe_catalog --apply   (기본 입력이 이 파일)
 """
 from __future__ import annotations
@@ -397,6 +397,21 @@ def collect_nongsaro_head(env: dict, limit: int | None) -> list[dict]:
     return out
 
 
+def keep_previous(prev: list[dict], counts: dict) -> list[dict]:
+    """이전 목록에서 이번에 새로 받지 못한 출처의 레시피 — 유지한 건수도 counts 에 적는다.
+
+    수집 대상이 아닌 출처(cook_recipebook 처럼 직접 넣은 자료)와 0건을 받은 출처(농사로 키 없음)도 유지한다.
+    (2026-12-21: 모든 출처가 정상이면 직접 넣은 레시피 30개가 사라지던 문제)
+    """
+    fresh = {SOURCES[c][1] for c, n in counts.items() if n}
+    code_of = {src: c for c, (_fn, src) in SOURCES.items()}
+    keep = [r for r in prev if r.get("source") not in fresh]
+    for r in keep:
+        code = code_of.get(r.get("source")) or r.get("source") or "unknown"
+        counts[code] = counts.get(code, 0) + 1
+    return keep
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, help="출처별 최대 건수 (시험용)")
@@ -418,23 +433,17 @@ def main() -> int:
     if not recipes:
         print("수집된 레시피가 없어 기존 파일을 유지합니다.")
         return 1
-    # 이전 파일에서 실패한 출처는 유지 (한쪽 API 장애로 데이터가 줄지 않게)
-    if (errors or a.only) and OUT.exists():
+    # 이번에 새로 받지 못한 출처는 이전 데이터를 유지 (API 장애 · --only · 이 스크립트가 받지 않는 출처)
+    if OUT.exists():
         try:
             prev = json.loads(OUT.read_text(encoding="utf-8")).get("recipes", [])
-            # 실패했거나 이번에 수집하지 않은(--only) 출처는 이전 데이터를 그대로 둔다
-            fresh = {SOURCES[c][1] for c in counts}
-            keep = [r for r in prev if r.get("source") not in fresh]
-            recipes += keep
-            # 유지한 출처의 건수도 기록한다 (예전에는 이번에 수집한 출처만 남았다)
-            code_of = {src: c for c, (_fn, src) in SOURCES.items()}
-            for r in keep:
-                c = code_of.get(r.get("source"))
-                if c:
-                    counts[c] = counts.get(c, 0) + 1
-            print(f"  실패한 출처는 이전 데이터 {len(keep)}건 유지")
-        except Exception:  # noqa: BLE001
-            pass
+        except (OSError, ValueError, AttributeError) as e:
+            print(f"  ! 이전 파일을 읽지 못해 덮어쓰지 않고 멈춥니다: {OUT} ({type(e).__name__})")
+            return 1
+        kept = keep_previous(prev, counts)
+        recipes += kept
+        if kept:
+            print(f"  새로 받지 않은 출처는 이전 데이터 {len(kept)}건 유지")
     with_steps = sum(1 for r in recipes if r["steps"])
     doc = {"generated_at": datetime.now().isoformat(timespec="seconds"), "counts": counts,
            "errors": errors, "total": len(recipes), "recipes": recipes}

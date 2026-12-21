@@ -33,6 +33,13 @@ PROVIDERS = {"epis": "농식품정보누리", "foodsafety": "식품안전나라"
              "nongsaro_head": "농사로 종가음식",
              "cook_recipebook": "오늘은 나도 요리사"}
 PACKAGED_467 = "EPIS:467"
+
+
+def ref_word(recipe) -> str:
+    """참고로 보일 때의 이름 — 직접 정리한 레시피는 공공 레시피가 아니다."""
+    return "참고 레시피" if recipe.provider == PROVIDERS["cook_recipebook"] else "공공 레시피"
+
+
 CATALOG_ALIASES = {"epis-467": PACKAGED_467}  # the catalogue copy of the packaged snapshot
 
 _FRACTIONS = {"½": Decimal("0.5"), "⅓": Decimal(1) / 3, "⅔": Decimal(2) / 3, "¼": Decimal("0.25"), "¾": Decimal("0.75")}
