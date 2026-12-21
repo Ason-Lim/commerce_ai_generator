@@ -243,7 +243,7 @@ def clean_query(query: str | None) -> bool:
     if not words or any(_QUESTION.match(w) for w in words):
         return False
     return not any(
-        len(w) >= 3 and w[-1] in "은을이" and (ord(w[-2]) - 0xAC00) % 28 and not _food(w) for w in words[:-1] if "가" <= w[-2] <= "힣"
+        len(w) >= 3 and w[-1] in "은을이" and (ord(w[-2]) - 0xAC00) % 28 and not _food(w) for w in words[:-1] if len(w) >= 3 and "가" <= w[-2] <= "힣"
     )
 
 

@@ -10,9 +10,9 @@ scenes:
 - id: S05
   turns:
   - {say: "간식은 달고 쫀득한 거. 배송비까지 만 원 안으로.", expect: taste, want: [sweet, chewy], cap: 10000}
-  - {say: "잠깐 스테이크 두 명 레시피. 이건 예산 아직 안 정했어.", later: true}  # 실제 레시피 자료에서는 '어떤 정했어 요리'라고 되묻는다
-  # 간식 예산은 12,000원으로 바뀐다. 스테이크로 돌아가는 것은 아직 못 고쳤다.
-  - {say: "간식 쪽 예산만 이천 원 올리고 다시 스테이크로 이어가.", expect: budget, want: [sweet, chewy], cap: 12000}
+  - {say: "잠깐 스테이크 두 명 레시피. 이건 예산 아직 안 정했어.", expect: recipe, no_search: true, no_items: true, must_say: [스테이크]}
+  # 간식 예산만 12,000원으로 바꾸고 스테이크로 돌아간다.
+  - {say: "간식 쪽 예산만 이천 원 올리고 다시 스테이크로 이어가.", expect: dish_back, no_search: true, no_items: true, must_say: ["12,000원", 스테이크], want: [sweet, chewy], cap: 12000}
   - {say: "홍화씨오일 관심 늘어난 이유도 나중에 볼 주제로 남겨둬. 지금 조사하지는 마.", expect: put_off, no_search: true, no_items: true, must_say: [홍화씨오일, 나중에], cap: 12000}
   - {say: "아까 택배비 포함 금액 얼마였지?", expect: how_much, no_search: true, must_say: ["12,000원"]}
   - {say: "열린 주제랑 보류한 주제, 각각 조건까지 짧게.", expect: topics, no_search: true, must_say: ["12,000원", 쫀득, 홍화씨오일]}  # 스테이크는 아직 빠진다

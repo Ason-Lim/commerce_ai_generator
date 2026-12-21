@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 
 import contextvars
+import json
 import logging
 import re
 import threading
@@ -3920,6 +3921,14 @@ class ChatService:
         if fb := got.get("first"):      # '간식 쪽 예산만 이천 원 올리고 다시 스테이크로' — 앞 절의 예산은 그 주제에만, 검색 없이
             state, first_md = self._topic_budget_only(state, text, fb)
         state = topics.move(state, got["to"])
+        if got["to"] == "dish" and not topics._dish(state) and (kind := topics.choosing(state)):
+            # 2026-12-21 밤: 어떤 스테이크인지 아직 고르지 않았으면 고르던 자리로 돌아간다 (후보는 그대로)
+            names = [title for _rid, title in state["pending"]["options"][:4]]
+            state = _log_turn(dict(state, mode="recipe"), text, "dish_back")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "dish_back", [
+                B.text(first_md + f"네, **{kind}**로 돌아왔어요. 어떤 {kind}로 할지 고르시면 레시피를 이어 드릴게요."),
+                B.chips([f"{n} 만드는 법" for n in names])])
         if got["to"] == "dish":
             state = _log_turn(dict(state, pending=None, mode="recipe"), text, "dish_back")
             self._try_commit(sid, state, revision, persist)
@@ -4026,24 +4035,86 @@ class ChatService:
 
         last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
         m = dict(state.get("meal") or {})
-        live = last.startswith("meal_") and bool(m)
-        if live and (dish := meal_talk.pick(text, m.get("shown"))):
+        live = bool(m) and (last.startswith("meal_") or last == "recipe_unavailable" and bool(m.get("picked")))
+        dish = meal_talk.pick(text, m.get("shown")) if live else None
+        kind = meal_talk.other(text, m) if live and not dish else None
+        if kind == "any_one":       # '그중 하나만 골라서 순서로 알려줘' — 맨 앞(조건에 가장 맞는) 메뉴
+            dish = m["shown"][0]
+        if dish:
             n = m.get("people")
             state = _log_turn(dict(state, pending=None, meal=dict(m, picked=dish)), text, "meal_pick")
             self._try_commit(sid, state, revision, persist)
-            return self._handle_turn(sid, f"{dish} 레시피 알려줘." + (f" {n}명." if n else ""))
-        if meal_talk.start(text):
-            keep = {k: m[k] for k in ("people", "tools", "no_tools", "only_tools", "have", "lack") if m.get(k)}
+            res = self._handle_turn(sid, f"{dish} 레시피 알려줘." + (f" {n}명." if n else ""))
+            told = "\n".join(json.dumps(b.get("data") or {}, ensure_ascii=False) for b in res.get("blocks") or []
+                             if b.get("type") == "recipe_card")
+            note = meal_talk.pick_note(m, told) if told else ""
+            if kind == "any_one":
+                note = f"말씀하신 조건에 가장 가까운 **{dish}**{meal_talk.ro(dish)} 골랐어요. " + note
+            return dict(res, blocks=[B.text(note.strip()), *(res.get("blocks") or [])]) if note else res
+        seen = None
+        if live:        # 끼니 이야기에서 한 말('매운 건 빼고')이 상품 조건으로 새지 않게 차례 앞의 구매 조건으로 돌린다
+            from app.services.chat import topics
+
+            before = topics.BEFORE.get()
+        turned = live and meal_talk.switches(text, m)
+        starts = turned or meal_talk.start(text)
+        if live and kind in ("old", "room", "how_many", "split", "label") and not turned:
+            state = dict(state, buy_conds=dict(before)) if before is not None else state
+            if kind == "old":
+                names = meal_talk.ingredients(text)
+                m["hold"] = list(dict.fromkeys([*(m.get("hold") or []), *names]))
+                md, _chips, rows = meal_talk.answer(m, "")
+                m["shown"] = [r["dish"] for r in rows]
+                md = meal_talk.old_food(names) + (f"\n\n{'·'.join(names)} 없이 메뉴를 다시 맞췄어요.\n" + md.split("\n", 1)[-1] if names else "")
+            elif kind == "label":
+                names = meal_talk.ingredients(text)[:1]
+                m = meal_talk.merge(m, {"skip": names})
+                md = meal_talk.label(names)
+            elif kind == "room":
+                md = meal_talk.ROOM
+            elif kind == "how_many":
+                md = f"지금 **{m['people']}명**으로 기억하고 있어요." if m.get("people") else "인원은 아직 말씀하지 않으셨어요. 몇 명이 드시나요?"
+            else:
+                md = meal_talk.split(m)
+            state = _log_turn(dict(state, pending=None, meal=m), text, f"meal_{kind}")
+            self._try_commit(sid, state, revision, persist)
+            chips = [f"{d}{meal_talk.ro(d)} 할게" for d in m.get("shown") or []]
+            return self._response(sid, f"meal_{kind}", [B.text(md)] + ([B.chips(chips)] if chips else []))
+        if live and (again := meal_talk.back(text, m)):
+            m, changed, starts = again, "back", False
+        elif starts:
+            keep = {k: m[k] for k in ("people", "tools", "no_tools", "only_tools", "have", "lack", "amount") if m.get(k)}
+            if turned:      # 다른 끼니면 인원·맛·시간은 새로 듣고, 앞 끼니의 조건은 따로 둔다
+                keep = meal_talk.leave(m)
+                keep = {**keep, **meal_talk.back_plan(text, keep)}
+            elif m.get("meal") and not live:
+                keep.pop("people", None)
             got = meal_talk.facts(text, keep)
             m, changed = meal_talk.merge(keep, got), None
         elif live and (got := meal_talk.follow_facts(text, m)):
-            m, changed = meal_talk.merge(m, got), got.get("people_how") or "facts"
+            m, changed = meal_talk.merge(m, got), got.get("people_how") or ("optional" if set(got) == {"optional"} else "facts")
+        elif live and kind == "others":
+            seen = list(dict.fromkeys([*(m.get("seen") or []), *(m.get("shown") or [])]))
+            changed = "others"
+        elif live and kind == "note":       # 상품으로 찾지 않고, 반영하지 못했다고 말한다
+            state = _log_turn(dict(state, pending=None, meal=m, **({"buy_conds": dict(before)} if before is not None else {})),
+                              text, "meal_note")
+            self._try_commit(sid, state, revision, persist)
+            cond = " · ".join(meal_talk.lines(m))
+            return self._response(sid, "meal_note", [
+                B.text("그 말씀은 메뉴에 어떻게 반영할지 몰라 아직 적용하지 않았어요."
+                       + (f" 지금 기억한 조건: {cond}." if cond else "")
+                       + " 있는 재료, 못 쓰는 도구, 인원처럼 말씀해 주시면 메뉴를 다시 맞출게요."),
+                B.chips([f"{d}{meal_talk.ro(d)} 할게" for d in m.get("shown") or []] or ["다른 메뉴 보여줘"])])
         else:
             return None
+        if live and before is not None:
+            state = dict(state, buy_conds=dict(before))
         if m.get("people") and (state.get("servings") is None or changed):
             state = dict(state, servings=m["people"])
-        md, chips, rows = meal_talk.answer(m, changed)
+        md, chips, rows = meal_talk.answer(m, changed, seen)
         m["shown"] = [r["dish"] for r in rows]
+        m["seen"] = seen or []
         state = _log_turn(dict(state, pending=None, meal=m), text, "meal_menu")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "meal_menu", [B.text(md)] + ([B.chips(chips)] if chips else []))
