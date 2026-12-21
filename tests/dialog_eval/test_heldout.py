@@ -57,6 +57,28 @@ STAGE = {
     "unsure": ("trend_snack_unsure",),
     "open": ("trend_snack_open",),  # 새 대화에서 맛으로 찾기 시작 — 조건을 되말하고 하나만 묻는다 (snack_find)
     "find": ("trend_snack",),  # 그 조건으로 상품을 찾음
+    # 2026-12-21 사용자 시험 ①~⑥·기본 연속 대화 36차례 (snack_talk) — 검색 없이 답하는 말
+    "keep": ("trend_snack_keep",),
+    "changed": ("trend_snack_changed", "trend_snack_changed_last"),
+    "evidence": ("trend_snack_evidence",),
+    "form": ("trend_snack_form",),
+    "sort": ("trend_snack_sort",),
+    "back": ("trend_snack_back",),
+    "hold": ("trend_snack_hold",),
+    "stop": ("trend_snack_stop",),
+    "recheck": ("trend_snack_recheck",),
+    "over": ("trend_snack_over",),
+    "end": ("trend_snack_end",),
+    "pick_n": ("trend_snack_pick2", "trend_snack_pick3"),
+    "why_list": ("trend_snack_why", "card_question"),
+    "strong": ("trend_snack_strong",),
+    "price_meant": ("trend_snack_price_meant",),
+    "same_pack": ("trend_snack_same_pack",),
+    "praise": ("small_talk_praise",),
+    # 2026-12-21 식품 개념 비교 (food_compare) — '잼과 스프레드 차이점'
+    "compare": ("fcmp_concept",),
+    "compare_more": ("fcmp_sugar", "fcmp_sub", "fcmp_use", "fcmp_narrow", "fcmp_container", "fcmp_find"),
+    "shop": ("shopping",),
 }
 MARK = {"taste": "쪽으로 봤어요", "budget": "넘는 상품은 뺐고", "ready": "조리"}
 

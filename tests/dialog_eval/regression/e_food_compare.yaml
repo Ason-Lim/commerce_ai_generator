@@ -1,0 +1,107 @@
+# 고정 회귀 장면 — 2026-12-21 사용자 시험 '잼과 스프레드 차이점이 무언가요?' (개발에 쓴 문장).
+# 개념 비교는 상품을 찾지 않는다 · '잼과'로 검색하지 않는다 · 종류 이름만으로 덜 달다고 단정하지 않는다 · '상품 찾아줘'에서만 검색.
+turns:
+- say: 잼과 스프레드 차이점이 무언가요?
+  expect: compare
+  must_say:
+  - 과일
+  - 스프레드
+  - 한 종류
+  must_not_say:
+  - 잼과 관련
+  no_search: true
+- say: 그럼 스프레드가 덜 달아?
+  before:
+  - 잼과 스프레드 차이점이 무언가요?
+  expect: compare_more
+  must_say:
+  - 이름만으로는
+  - 영양표시
+  no_search: true
+- say: 피스타치오 스프레드 얘기야.
+  before:
+  - 잼과 스프레드 차이점이 무언가요?
+  - 그럼 스프레드가 덜 달아?
+  expect: compare_more
+  must_say:
+  - 피스타치오 스프레드
+  no_search: true
+- say: 쿠키 속에 넣으려고.
+  before:
+  - 잼과 스프레드 차이점이 무언가요?
+  - 그럼 스프레드가 덜 달아?
+  - 피스타치오 스프레드 얘기야.
+  expect: compare_more
+  must_say:
+  - 쿠키 속재료
+  no_search: true
+- say: 잼이랑 같은 양 넣으면 돼?
+  before:
+  - 잼과 스프레드 차이점이 무언가요?
+  - 그럼 스프레드가 덜 달아?
+  - 피스타치오 스프레드 얘기야.
+  - 쿠키 속에 넣으려고.
+  expect: compare_more
+  must_say:
+  - 단정할 수는 없어요
+  no_search: true
+- say: 피스타치오 스프레드 상품 찾아줘.
+  before:
+  - 잼과 스프레드 차이점이 무언가요?
+  - 그럼 스프레드가 덜 달아?
+  - 피스타치오 스프레드 얘기야.
+  - 쿠키 속에 넣으려고.
+  - 잼이랑 같은 양 넣으면 돼?
+  expect: shop
+  must_search: true
+- say: 잼이 스프레드에 포함되는 거야?
+  expect: compare
+  must_say:
+  - 한 종류
+  no_search: true
+- say: 둘 중 당류가 적은 건?
+  before:
+  - 잼이 스프레드에 포함되는 거야?
+  expect: compare_more
+  must_say:
+  - 영양표시
+  no_search: true
+- say: 이거 대신 저거 써도 돼?
+  before:
+  - 잼이 스프레드에 포함되는 거야?
+  - 둘 중 당류가 적은 건?
+  expect: compare_more
+  must_say:
+  - 단정할 수는 없어요
+  no_search: true
+- say: 잼과 스프레드 차이점이 뭐야?
+  expect: compare
+  no_search: true
+- say: 그러면 조건 맞는 상품 찾아줘.
+  before:
+  - 잼과 스프레드 차이점이 뭐야?
+  expect: compare_more
+  must_say:
+  - 어느 쪽
+  no_search: true
+- say: 잼병 말고 먹는 제품만.
+  before:
+  - 잼과 스프레드 차이점이 뭐야?
+  - 그러면 조건 맞는 상품 찾아줘.
+  expect: compare_more
+  must_say:
+  - 먹는 제품만
+  no_search: true
+- say: 버터랑 마가린 차이가 뭐야?
+  expect: compare
+  must_say:
+  - 우유
+  - 식물성
+  no_search: true
+- say: 땅콩버터는 버터랑 다른 거야?
+  before:
+  - 버터랑 마가린 차이가 뭐야?
+  expect: compare
+  must_say:
+  - 다른 식품
+  no_search: true

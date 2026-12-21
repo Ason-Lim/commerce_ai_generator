@@ -127,7 +127,9 @@ def test_other_suggests_steady_snacks(w, monkeypatch):
         ("다른 느낌으로도 보여줘.", {"other": True}),
         ("너무 단 건 싫어", {"avoid": ["too_sweet"]}),
         ("매운 건 빼고 바삭한 거", {"want": ["crispy"], "avoid": ["spicy"]}),
-        ("크림은 조금 들어가도 돼", {"relax": ["greasy"]}),
+        # 2026-12-21 사용자 시험 2-3·기본 9: 크림 조금 허용은 느끼함 기피를 푸는 말이 아니다 (snack_talk 의 allow 로)
+        ("크림은 조금 들어가도 돼", None),
+        ("느끼한 거 조금은 괜찮아", {"relax": ["greasy"]}),
         ("배송비까지 만 원 안으로.", None),
     ],
 )
