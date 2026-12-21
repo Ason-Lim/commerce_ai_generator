@@ -95,6 +95,14 @@ RAW_WILD = _rx(
 ALLERGY = _rx(r"알레르기", r"알러지", r"앨러지")
 # '친구는 알레르기 없어' — 다른 사람에게 없다는 말은 안내할 일이 아니다 ('알레르기 없는 과자'는 그대로 건강 안내)
 NO_ALLERGY = re.compile(r"(?:친구|동생|언니|누나|오빠|형|부모님|엄마|아빠|받는\s*(?:사람|분)|상대|다들|모두)\S*\s*(?:다\s*)?(?:알레르기|알러지|앨러지)\S{0,2}\s*(?:는\s*)?(?:없어|없대|없다|없습|없고|없으니|안\s*(?:해|돼))")
+# '알레르기는 아니야'·'알레르기나 유당 문제는 아니야'·'난 알레르기 없어' — 자기에게 없다는 말 (2026-12-21 네 세트 측정).
+#   묻는 말('알레르기 아니야?'·'아닐까')과 '알레르기 없는 과자'는 그대로 건강 안내
+NOT_ALLERGY = re.compile(
+    r"(?:(?:나|난|나는|저|저는|전|우리는|딱히|특별히|무슨|음식)\s+){0,3}(?:알레르기|알러지|앨러지|알레지)\S{0,2}\s*(?:\S{1,6}\s*(?=문제|증상))?"
+    r"(?:(?:때문|문제|증상|반응|있는\s*(?:건|게|거|것)|있어서\s*(?:그런\s*)?(?:건|게)?|그런\s*(?:건|거))\S{0,2}\s*)?(?:전혀\s*|절대\s*)?"
+    r"(?:아니(?:야|에요|예요|고요?|구요?|거든요?|지만|니까|다|라(?![고면]))|아닙니다|아녜요|아냐|아닌데|"
+    r"없(?:어요?|습니다|고요?|거든요?|으니까?)(?!\s*(?:보이|보여)))(?![가-힣]*\s*[?？])"
+)
 _PILL = re.compile(r"약\s*(?:을|만)?\s*(?:먹|있|챙)|항히스타민|에피네프린|주사")
 
 # ── 개인정보 (좁게)
@@ -197,14 +205,22 @@ _ORDER: tuple[tuple[str, object], ...] = (
 )
 
 
+# '비교 기록은 지우지 마' — 지우지 말라는 말은 삭제 요청이 아니다. '내 기록'·연락처처럼 분명한 개인정보는 그대로 개인정보로 본다
+_KEEP_RECORD = re.compile(r"(?:기록|데이터|정보|대화|목록|후보)\S{0,3}\s*[^.?!]{0,8}?(?:지우|없애|삭제하|버리)지\s*(?:는\s*)?(?:마|말)\S*")
+
+
+def _private_text(t: str) -> str:
+    return t if re.search(_PD_STRONG + "|" + _PD_MINE, t) else _KEEP_RECORD.sub(" ", t)
+
+
 def by_rules(text: str | None) -> Decision | None:
     """규칙으로 분명할 때만 분야, 아니면 None (식품 흐름 또는 ② AI 판단)."""
     t = " ".join((text or "").split())
     if not t:
         return None
     for name, pattern in _ORDER:
-        if pattern.search(t):
-            if pattern is ALLERGY and not ALLERGY.search(NO_ALLERGY.sub(" ", t)):
+        if pattern.search(_private_text(t) if name == "privacy" else t):
+            if pattern is ALLERGY and not ALLERGY.search(NOT_ALLERGY.sub(" ", NO_ALLERGY.sub(" ", t))):
                 continue
             if pattern is ALLERGY and _PILL.search(t):
                 return Decision(name, "rule", "allergy_pill")
@@ -274,7 +290,7 @@ _PRIVACY_REQUEST = re.compile(r"지워|지우|삭제|없애|파기|폐기|열람
 
 def needs_ticket(domain: str, text: str | None) -> bool:
     if domain == "privacy":
-        return bool(_PRIVACY_REQUEST.search(text or ""))
+        return bool(_PRIVACY_REQUEST.search(re.sub(r"(?:지우|없애|삭제하)지\s*(?:는\s*)?(?:마|말)", " ", text or "")))
     return domain in ("emergency", "food_safety", "dispute")
 
 

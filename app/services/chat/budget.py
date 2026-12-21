@@ -56,6 +56,14 @@ _KO_MAN_CHEON = re.compile(r"(?<![가-힣\d])([일이삼사오육칠팔구]?)만
                            r"(?=\s*(?:원|이하|이내|까지|정도|쯤|미만|안|아래|밑|언더|컷|으로|$))")
 
 
+_KO_CHEON_BAEK = re.compile(r"(?<![가-힣\d])([일이삼사오육칠팔구]?)천\s*([일이삼사오육칠팔구])백(?=\s*원)")
+# '10만 원짜리 묶음 말고 2만 5천 원 안쪽' — 싫다고 한 금액. 다른 금액이 함께 있을 때만 뺀다 (글자 자리 그대로)
+_NOT_THIS = re.compile(
+    _NUM + r"\s*(?:만|천)?\s*원\s*(?:짜리|대|정도|쯤)?(?:은|는|이|가|도)?\s*"
+    r"(?:(?:묶음|세트|상품|제품|구성|박스|거|것|건|게)\S{0,2}\s*)?(?:말고|빼고|싫|부담|너무\s*비|비싸|아니(?:고|라))"
+)
+
+
 def plain(text: str) -> str:
     """'1만 5천 원' → '1.5만  원' — 앞의 '1만'이나 뒤의 '5천 원'만 읽던 것 (2026-12-17 시험 PDF 1). 글자 자리(span)는 그대로."""
 
@@ -68,6 +76,8 @@ def plain(text: str) -> str:
     # 2026-12-20 처음 보는 문장 평가: '만오천 원'·'이만 삼천 원' — 'N만 M천'을 'N.M만'으로 (글자 자리 그대로)
     text = _KO_MAN_CHEON.sub(
         lambda m: f"{_KO_NUM.get(m[1], 1) if m[1] else 1}.{_KO_NUM[m[2]]}만".ljust(len(m[0])), text or "")
+    text = _KO_CHEON_BAEK.sub(
+        lambda m: f"{_KO_NUM.get(m[1], 1) if m[1] else 1}.{_KO_NUM[m[2]]}천".ljust(len(m[0])), text)
     text = _KO_MAN.sub(lambda m: f"{_KO_NUM[m[1]] * (10 if m[2] else 1)}만".rjust(len(m[0]) - len(m[3])) + m[3], text or "")
     out = _MIX.sub(one, text or "")
     # 2026-12-18 시험 대화: '처음에는 만 원까지만'·'만 원 이하'의 앞 숫자 없는 '만 원'을 읽지 못해 예산을 다시 물었다
@@ -76,6 +86,8 @@ def plain(text: str) -> str:
 
 def parse_budget(text: str) -> dict | None:
     t = plain(text)
+    if (no := _NOT_THIS.search(t)) and _ONE.search(rest := t[: no.start()] + " " * len(no[0]) + t[no.end() :]):
+        t = rest
     if _NONE.search(t):
         return {"none": True, "min": None, "max": None, "soft": False, "label": "예산 상관없음", "span": None}
     m = _RANGE.search(t) or _RANGE_MAN.search(t)

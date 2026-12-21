@@ -61,11 +61,11 @@ def conds_of(state: dict, topic: str) -> dict:
 
 
 # ── 읽기 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-_LIST = re.compile(r"(?:열린|나눈|얘기한|이야기한|지금까지)?\s*주제\S{0,3}\s*.{0,16}(?:정리|요약|알려|뭐|보여)")
+_LIST = re.compile(r"(?:열린|나눈|얘기한|이야기한|지금까지)?\s*주제\S{0,3}\s*.{0,16}(?:정리|요약|알려|뭐|보여)|(?:열린|보류한)\s*주제")
 _ONLY = re.compile(
     r"예산\S{0,3}\s*(?:은|는|을|를)?\s*(\S{1,8}?)(?:에|에게|한테|용으로|용)\s*만\s*(?:적용|쓰|써|해당|해)"
 )
-_HOW_MUCH = re.compile(r"예산\S{0,3}\s*(?:이|은|을)?\s*.{0,8}(?:얼마|몇|뭐|뭐라)")
+_HOW_MUCH = re.compile(r"(?:배송비|택배비)\S{0,2}\s*포함\S{0,3}\s*(?:금액|총액)\S{0,2}\s*(?:얼마|몇)|예산\S{0,3}\s*(?:이|은|을)?\s*.{0,8}(?:얼마|몇|뭐|뭐라)")
 _BACK = re.compile(
     r"(?:아까\s*)?(?P<to>\S{1,10}?)\s*(?:얘기|이야기|쪽|찾기)?\s*(?:으로|로)\s*(?:다시\s*)?(?:돌아가|돌아갈|넘어가|가자|가\s*줘)"
 )
@@ -79,7 +79,7 @@ def read(text: str, state: dict) -> dict | None:
         return None
     if _sets_dish(t, state):
         return {"kind": "set_dish"}
-    if _LIST.search(t):
+    if _LIST.search(t) and not re.search(r"남겨|바꾸지", t):
         return {"kind": "list"} if open_topics(state) else None
     if (m := _ONLY.search(t)) and not re.search(r"\d", t):
         return {"kind": "only"} if _find(m[1], state) else None
@@ -204,6 +204,8 @@ def open_topics(state: dict) -> list[dict]:
         rows = [serv, f"예산 {_buy_budget(conds_of(state, 'dish')) or '미정'}"]
         extra = [x.removeprefix("- ").replace("**", "") for x in meat_plan.summary_lines(rf)]
         out.append({"key": "dish", "name": f"{ctx['dish']} 준비", "lines": rows + extra})
+    for x in state.get("later") or []:
+        out.append({"key": "later", "name": f"{x['name']} (나중에 볼 것)", "lines": [f"{x['goal']} · 아직 찾아보지 않았어요"]})
     return out
 
 

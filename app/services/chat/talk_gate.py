@@ -56,6 +56,15 @@ _OFFLINE = re.compile(
 )
 _PEOPLE = re.compile(r"(\d{1,4})\s*(?:명|인(?!\s*분))(?:이|이서|이\s*먹)?")   # '1인분으로 바꿔 줘'는 레시피 인분
 _GROUP = re.compile(r"회사|사무실|단체|모임|팀|직원|행사|학교|교회")
+# 2026-12-21 네 세트 측정: '손님 한 명 더 온대'에 '알겠어요'라고만 하고 인원을 적지 않았다
+_MORE = re.compile(r"(\d{1,3})\s*명\s*(?:이\s*)?(?:더|추가|늘)|(?:더|추가로)\s*(\d{1,3})\s*명\s*(?:이\s*)?(?:와|온|오|늘)")
+_LESS = re.compile(r"(\d{1,3})\s*명\s*(?:이\s*|은\s*)?(?:못\s*(?:와|온|오)|안\s*(?:와|온|오)|빠|줄)")
+# '한 명은 해산물을 안 좋아해' — 일행 가운데 몇 사람 이야기라 전체 인원이 아니다 (5명을 1명으로 바꿔 적었다)
+_SOME_PEOPLE = re.compile(r"\d{1,3}\s*명(?:은|만|이|도)\s[^.?!]{0,20}?(?:안\s|못\s|싫|별로|빼|않|좋아)")
+_ALL_PEOPLE = re.compile(r"(?:나까지|저까지|나\s*포함(?:해서)?|저\s*포함(?:해서)?|우리까지|총|모두|전부|다\s*합쳐서?)\s*(\d{1,4})\s*명")
+# '인당 천오백 원'·'한 끼에 2천 원' — 한 사람·한 번 몫의 금액은 전체 예산이 아니다
+_UNIT_WON = re.compile(r"(?P<per>1인당|인당|한\s*사람당|한\s*명당|1명당|사람당|한\s*끼(?:에|당)?|한\s*번에|1회(?:에|당)?)\s*(?P<rest>\S.*)")
+_TIMES = re.compile(r"(\d{1,2}|두|세|네|다섯|여섯|일곱|열)\s*(?:번|끼|회)(?!째)")
 _PER = re.compile(
     r"(?:한\s*사람당|1인당|인당|한\s*명당|사람마다)\s*(한|하나|1|두|둘|2|세|셋|3|네|넷|4|다섯|5)\s*(?:개|봉|팩|세트)?\s*씩?"
     # 2026-12-19 시험 PDF 11·12: '서른 명이 하나씩 먹을 거야'를 읽지 못하고 1인당 개수를 다시 물었다
@@ -104,7 +113,11 @@ _PREF_ONLY = re.compile(
 
 def read(text: str, has_list: bool = False) -> str | None:
     t = ko_people(" ".join((text or "").split()))
-    if not t or len(t) > 60:
+    if not t:
+        return None
+    if len(t) <= 90 and not _SHOP.search(t) and (u := unit_won(t)) and u["who"] and _PEOPLE.search(t):
+        return "bulk_people"
+    if len(t) > 60:
         return None
     if _STOP.match(t):
         return "stop"
@@ -152,12 +165,40 @@ def read(text: str, has_list: bool = False) -> str | None:
     if (m := _PEOPLE.search(t)) and (_GROUP.search(t) or int(m.group(1)) >= 10 or (_CHANGE.search(t) and "명" in m.group(0))) \
             and not _SHOP.search(t):
         return "bulk_people"
+    if (_MORE.search(t) or _LESS.search(t)) and not _SHOP.search(t):
+        return "bulk_people"
     if _OFFLINE.search(t):
         return "offline"
     if _POPULAR.search(t) and (not _SHOP.search(t) or _STRONG_POPULAR.search(t)) and not re.search(r"이유|기준", t):
         return "popular"
     if _WORRY.search(t) and not _SHOP.search(t):
         return "worry"
+    return None
+
+
+def unit_won(t: str) -> dict | None:
+    """'인당 천오백 원 넘기면 안 돼' → {'who': True, 'won': 1500, 'per': '1인당', 'label': '1,500원 이하'}."""
+    from app.services.chat.budget import _man, parse_budget
+
+    m = _UNIT_WON.search(t)
+    b = parse_budget(m["rest"][:24]) if m else None
+    if not b or not b.get("max") or b.get("none") or b["span"][0] > 3:
+        return None
+    won = round(b["max"] / 1.1) if b.get("soft") else b["max"]
+    per = re.sub(r"\s", "", m["per"])
+    who = bool(re.search(r"인당|사람|명", per))
+    return {"who": who, "won": won, "per": "1인당" if who else "한 끼" if "끼" in per else "한 번",
+            "label": f"{_man(won)} {'정도' if b.get('soft') and not re.search(r'넘기|넘으|넘지|초과', m['rest']) else '이하'}"}
+
+
+def _heads(t: str, c: dict) -> int | None:
+    """이번 말로 바뀐 인원. '나까지 다섯 명'·'한 명 더'·'한 명 못 온대'."""
+    if m := _ALL_PEOPLE.search(t):
+        return int(m.group(1))
+    if m := _MORE.search(t):
+        return c["people"] + int(m.group(1) or m.group(2)) if c.get("people") else None
+    if (m := _LESS.search(t)) and c.get("people") and c["people"] > int(m.group(1)):
+        return c["people"] - int(m.group(1))
     return None
 
 
@@ -168,7 +209,15 @@ def remember(text: str, conds: dict | None) -> dict:
     c = dict(conds or {})
     c.pop("_changed", None)
     t = ko_people(" ".join((text or "").split()))
-    if (m := _PEOPLE.search(t)) and (_GROUP.search(t) or int(m.group(1)) >= 10 or c.get("people")):
+    unit = unit_won(t)
+    if n := _heads(t, c):
+        if c.get("people") and c["people"] != n:
+            c["people_prev"] = c["people"]
+        c["_changed"] = "people" if c.get("people") and c["people"] != n else "new"
+        c["people"] = n
+    elif _MORE.search(t) or _LESS.search(t):
+        c["_changed"] = "people_unknown"
+    elif (m := _PEOPLE.search(_SOME_PEOPLE.sub(" ", t))) and (_GROUP.search(t) or int(m.group(1)) >= 10 or c.get("people")):
         if c.get("people") and c["people"] != int(m.group(1)):
             c["people_prev"] = c["people"]
             c["_changed"] = "people"
@@ -177,7 +226,12 @@ def remember(text: str, conds: dict | None) -> dict:
         c["people"] = int(m.group(1))
     if _GROUP.search(t) and re.search(r"나눠|나누|돌리|간식|먹을", t):
         c["share"] = True
-    if m := _PER.search(t):
+    if not unit and c.get("_changed") == "people" and (c.get("unit_cap") or {}).get("who") and c.get("budget_total"):
+        c["budget"] = f"{c['unit_cap']['won'] * c['people']:,}원 이하"      # 1인당 금액이 정해져 있으면 인원에 맞춰 총액도 바뀐다
+    if unit and unit["who"]:
+        if c.get("people") and re.search(r"하나씩|한\s*개씩|1개씩", t):
+            c["per"] = 1
+    elif m := _PER.search(t):
         per = _N.get(m.group(1) or m.group(2), 1)
         if c.get("per") and c["per"] != per:
             c["_changed"] = "per"
@@ -215,7 +269,13 @@ def remember(text: str, conds: dict | None) -> dict:
     from app.services.chat import price_talk
 
     # 'A는 6천 원, B는 8천 원'처럼 상품 값을 알려 준 말은 예산이 아니다 (price_talk.told)
-    if (b := parse_budget(t)) and b.get("max") and not b.get("none") and not price_talk.told(t) and price_talk.told_final(t) is None:
+    if unit and unit["who"] and c.get("people"):
+        if c.get("budget"):
+            c["budget_prev"] = c["budget"]
+        c.update(unit_cap=unit, budget=f"{unit['won'] * c['people']:,}원 이하", budget_total=True)
+    elif unit and (unit["who"] or (k := _TIMES.search(_UNIT_WON.sub(" ", t))) and k.group(1) != "1"):
+        c["unit_cap"] = unit        # '다섯 번 먹을 걸 한 번에 2천 원' — 전체 예산으로 적지 않는다
+    elif (b := parse_budget(t)) and b.get("max") and not b.get("none") and not price_talk.told(t) and price_talk.told_final(t) is None:
         if c.get("budget"):
             c["budget_prev"] = c["budget"]
         total = re.search(r"전체|총|모두\s*합쳐|다\s*합쳐|통틀어", t)
@@ -235,8 +295,17 @@ def remember(text: str, conds: dict | None) -> dict:
         r"(오늘|내일|모레)\s*(저녁|아침|점심|밤)?\s*에?\s*(?:먹을|먹으려|먹어야|드실|줄|드릴|전달할|가져갈|선물할|보낼|필요한)", t
     ):
         c["deadline"] = " ".join(x for x in (m.group(1), m.group(2)) if x)
-    if re.search(r"데우기\s*만|데워\s*(?:서\s*)?(?:만\s*)?먹|전자\s*레인지|(?<![가-힣])렌지", t):
+    if NO_MICROWAVE.search(t):      # '전자레인지는 점검 중이라 못 써' — 반대로 '데우기만 하면 되는 것'으로 적었다
+        c["no_microwave"] = True
+        c.pop("heat_only", None)
+    elif re.search(r"데우기\s*만|데워\s*(?:서\s*)?(?:만\s*)?먹(?!는?\s*(?:건|거|것|게)?\s*(?:은|는)?\s*(?:싫|말고|빼))|전자\s*레인지|(?<![가-힣])렌지", t):
         c["heat_only"] = True
+        if re.search(r"전자\s*레인지|(?<![가-힣])렌지", t):
+            c.pop("no_microwave", None)
+            c.pop("cold", None)
+    if re.search(r"차갑게\s*(?:먹|드)|안\s*데우|데우지\s*않|데울\s*(?:수|데)\S*\s*없", t):
+        c["cold"] = True
+        c.pop("heat_only", None)
     if re.search(r"나트륨\S*\s*(?:이|은|이\s*좀)?\s*(?:낮|적)|저나트륨|덜\s*짠|안\s*짠", t):
         c["low_sodium"] = True  # 그록 시나리오 C — 표기·영양 표시로만 본다 (건강 효과는 말하지 않는다)
     if re.search(r"선물\s*포장|포장(?:은|이)?\s*(?:필요|해\s*줘|있어야)", t):
@@ -244,6 +313,10 @@ def remember(text: str, conds: dict | None) -> dict:
     return c
 
 
+NO_MICROWAVE = re.compile(
+    r"(?:전자\s*레인지|(?<![가-힣])렌지)(?!\s*(?:만|밖에|뿐))(?:는|은|가|이|도|를)?\s*(?:(?!있|되고|돼|만|밖에)[^,.!?]){0,14}?"
+    r"(?:없(?!어도\s*되는지)|못\s*(?:써|쓰|쓴|돌)|고장|점검|안\s*(?:돼|되|써|쓰|쓸)|말고)"
+)
 NO_BIG = re.compile(
     r"(?:큰|대용량|많은)\s*(?:묶음|구성|포장|세트|거|것|걸)\S*\s*(?:으로|은|는)?\s*(?:바꾸지|하지|사지|고르지)?\s*(?:는\s*)?(?:말|싫|빼)"
     r"|묶음\S*\s*(?:은|으로)?\s*(?:싫|말고|빼)|대용량\S*\s*(?:은|으로)?\s*(?:싫|말고|빼)"
@@ -271,6 +344,8 @@ def cond_lines(c: dict) -> list[str]:
         out.append("너무 단 건 피하기 (상품명만으로는 단맛을 가르지 못해요)")
     if c.get("share"):
         out.append("회사·모임에서 나눠 먹기 — 나눠 줄 수 있는 개별 포장 단위로 셈")
+    if u := c.get("unit_cap"):
+        out.append(f"{u['per']} {u['label']}")
     if c.get("budget"):
         out.append(("전체 " if c.get("budget_total") else "") + f"예산 {c['budget']}"
                    + (" · 배송비 포함 총액" if c.get("with_ship") else " (배송비 포함 여부 확인 필요)" if c.get("budget_total") else ""))
@@ -283,6 +358,12 @@ def cond_lines(c: dict) -> list[str]:
         out.append(f"배송지 {c['places']}곳")
     if c.get("indiv"):
         out.append("개별 포장 선호 (상품명 표기로만 확인)")
+    if c.get("no_microwave"):
+        out.append("전자레인지 없이 먹는 것")
+    if c.get("cold"):
+        out.append("데우지 않고 먹는 것")
+    for who, foods in (c.get("avoid_of") or {}).items():
+        out.append(f"{who}분은 {'·'.join(foods)} 빼기 (입맛)")
     if c.get("heat_only"):
         out.append("데우기만 하면 되는 완제품")
     if c.get("low_sodium"):
@@ -414,7 +495,7 @@ def answer(kind: str, conds: dict, last_query: str | None, has_list: bool) -> tu
         md = "**아니요, 많이 산다고 자동으로 할인되는 건 아니에요.** 수량 할인 정보는 판매처마다 달라서 저희가 확인하지 못해요."
         need = need_count(conds)
         if need and conds.get("_cards"):
-            md += f" 대신 **{need}개**를 준비하려면 몇 묶음이 필요하고 얼마가 드는지 견줘 볼게요.\n\n" + packs_md(conds["_cards"], need)
+            md += f" 대신 **{need}개**를 준비하려면 몇 묶음이 필요하고 얼마가 드는지 견줘 볼게요.\n\n" + packs_md(conds["_cards"], need, _total(conds))
         elif need:
             md += f" 대신 **{need}개**를 준비하려면 몇 묶음이 필요하고 얼마가 드는지 견줘 드릴 수 있어요."
         else:
@@ -437,7 +518,7 @@ def answer(kind: str, conds: dict, last_query: str | None, has_list: bool) -> tu
         if not conds.get("_cards"):
             return (f"**총 {need}개**가 필요해요. 어떤 상품으로 준비하실지 정해지면 상품마다 필요한 묶음 수와 상품가 합계를 "
                     "계산해 드릴게요."), []
-        return f"**총 {need}개**를 준비하려면:\n\n" + packs_md(conds["_cards"], need), []
+        return f"**총 {need}개**를 준비하려면:\n\n" + packs_md(conds["_cards"], need, _total(conds)), []
     if kind == "plan":
         # 2026-12-18 시험 PDF: 인원·총수량이 빠졌고 '식품 이름을 말씀해 주세요'를 다시 물었다 — 기억한 것만, 새 검색·상품 없이
         lines = cond_lines(conds)
@@ -458,7 +539,9 @@ def answer(kind: str, conds: dict, last_query: str | None, has_list: bool) -> tu
     # bulk_people · bulk_detail — 바뀐 것을 먼저 말하고, 인원 × 1인당 = 총수량을 늘 다시 셈한다
     lines = cond_lines(conds)
     need = need_count(conds)
-    if conds.get("_changed") == "people" and conds.get("people"):
+    if conds.get("_changed") == "people_unknown":
+        md = "처음 인원을 아직 몰라서 더하거나 빼지 못했어요. **모두 몇 명**인지 알려 주세요."
+    elif conds.get("_changed") == "people" and conds.get("people"):
         md = f"**{conds['people']}명**으로 바꿨어요."
         if need:
             md += f" 한 사람당 {conds['per']}개는 그대로라 총 **{need}개**가 필요해요."
@@ -467,7 +550,7 @@ def answer(kind: str, conds: dict, last_query: str | None, has_list: bool) -> tu
     elif need and conds.get("_changed") in ("new", None) and conds.get("people") and conds.get("per"):
         md = f"{conds['people']}명에게 {conds['per']}개씩이면 총 **{need}개**가 필요하겠네요."
     else:
-        md = "알겠어요."
+        md = f"**{conds['people']}명**으로 적어 둘게요." if conds.get("people") else "알겠어요."
     rest = [x for x in lines if not re.match(r"\d+명", x)]
     if rest:
         md += " 나머지 조건(" + " · ".join(re.sub(r"\*", "", x) for x in rest) + ")은 그대로 둘게요."
@@ -480,6 +563,10 @@ def answer(kind: str, conds: dict, last_query: str | None, has_list: bool) -> tu
     elif not q:
         md += " 어떤 식품으로 준비하실지 말씀해 주세요."
     return md, (["몇 묶음 필요한지 계산해 줘"] if q and need and has_list else [])
+
+
+def _total(c: dict) -> str | None:
+    return c.get("budget") if c.get("budget_total") else None
 
 
 def need_count(c: dict) -> int | None:
@@ -499,7 +586,7 @@ def pack_count(title: str) -> int | None:
     return sum(big) if "+" in t and len(big) >= 2 else max(big)
 
 
-def packs_md(cards: list[dict], need: int) -> str:
+def packs_md(cards: list[dict], need: int, budget: str | None = None) -> str:
     """'48개를 준비하려면' — 상품마다 필요한 묶음 수·남는 개수·상품가 합계. 개수 표기가 없으면 '확인 필요'."""
     import math
 
@@ -519,6 +606,11 @@ def packs_md(cards: list[dict], need: int) -> str:
         out.append("| 상품 | 개수(상품명 표기) | 필요한 묶음 | 남는 개수 | 상품가 합계 |\n|---|---|---|---|---|")
         out += [r for _p, r in rows]
         out.append("\n개수는 **상품명 표기 기준**이에요. 낱개 과자 수인지 개별 포장 수인지는 판매처 상세에서 확인해 주세요. 배송비는 넣지 않았어요.")
+        from app.services.chat.budget import parse_budget
+
+        cap = (parse_budget(budget or "") or {}).get("max")
+        if cap and (over := [r.split()[1] for p, r in rows if p > cap]):
+            out.append(f"{' · '.join(over)}는 상품가 합계가 전체 예산({budget})을 **넘어요.**")
     if unknown:
         out.append(f"{' · '.join(unknown)}는 상품명에 개수 표기가 없어 **배분 수량 확인 필요**로 두었어요.")
     return "\n".join(out)
