@@ -544,6 +544,9 @@ class ChatService:
                     self._try_commit(sid, state, revision, persist)
                     return self._response(sid, "budget_no_base", [B.text(_tn.NO_BASE)])
             state = _cst.remember(state, text)
+            # 2026-12-21 밤: 고른 메뉴의 조리 순서 — 열린 레시피의 단계를 묶어 차례를 정한다 (cook_order.py, 검색 없음)
+            if not _gs_tg.active(state) and (ores := self._cook_order_turn(sid, text, state, revision, persist)) is not None:
+                return ores
             # 2026-12-21 저녁: 끼니 짜는 대화 — 집 재료·도구·인원을 기억해 메뉴를 정한다 (meal_talk.py, 검색 없음)
             if not _gs_tg.active(state) and (mres := self._meal_turn(sid, text, state, revision, persist)) is not None:
                 return mres
@@ -4029,6 +4032,117 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, stage, [B.text(md)] + ([B.chips(chips)] if chips else []))
 
+    def _order_item(self, rid, servings=None) -> dict | None:
+        """레시피 → 순서 짜기에 쓸 것만 (제목·단계). 단계가 없으면 None."""
+        from app.services.recipe_chat import servings as sv
+
+        entry = self.recipe.resolver.get(rid) if rid else None
+        steps = [s for s in (entry.step_texts() if entry is not None else []) if (s or "").strip()]
+        if not steps:
+            return None
+        base = sv.base(entry.meta)
+        return {"title": entry.title, "steps": steps, "scaled": bool(servings and base and servings != base)}
+
+    def _open_dish(self, sid, dish, n) -> dict:
+        """고른 요리의 레시피를 열고 말한 인원 분량으로 맞춘다 — 전에는 '3명 분량으로 이어 드릴게요' 뒤에 2인분 카드가 나왔다."""
+        from app.services.recipe_chat import servings as sv
+
+        res = self._handle_turn(sid, f"{dish} 레시피 알려줘." + (f" {n}명." if n else ""))
+        card = next((b for b in res.get("blocks") or [] if b.get("type") == "recipe_card"), None)
+        if not card or not n:
+            return res
+        state, revision, persist = self._load(sid)
+        entry = self.recipe.resolver.get(state.get("recipe_id"))
+        base = sv.base(entry.meta) if entry is not None else None
+        if not persist or not base or base == n or sv.unit(entry.meta) != "인분" or not 1 <= n <= sv.MAX_SERVINGS:
+            return res
+        state = dict(state, servings=n)
+        data = self.recipe.card_for(entry, self.db, state.get("cup_ml"), "recipe:" + sid, n)
+        new = {**card, "data": {**card["data"], **data}}
+        _annotate_recipe_rows(SimpleNamespace(state=state, blocks=[new]))
+        self._try_commit(sid, state, revision, persist)
+        return dict(res, blocks=[new if b is card else b for b in res["blocks"]])
+
+    def _cook_order_turn(self, sid, text, state, revision, persist):
+        """고른 메뉴의 조리 순서 (cook_order.py). 받지 않는 말이면 None."""
+        from app.services.chat import cook_order as co, meal_talk
+
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        m = dict(state.get("meal") or {})
+        live = bool(m.get("shown")) and last.startswith("meal_")
+        ask = co.asks(text)
+        cook = state.get("cook_set") or {}
+        many = co.picks(text, m["shown"] if live else [], [d["dish"] for d in meal_talk.DISHES] if live or ask else [])
+        if many:
+            return self._cook_many(sid, text, many, m.get("people") if live else None, state, revision, persist)
+        unclear = live and co.both_unclear(text, m["shown"])
+        if not ask and not unclear:
+            return None
+        in_set = bool(cook.get("ids")) and state.get("recipe_id") in cook["ids"] and state.get("mode") == "recipe"
+        if ask == "burner" and not (in_set and len(cook["ids"]) > 1 and last.startswith(("cook_order", "cook_many"))):
+            return None
+        if not unclear and (in_set or kitchen_gate_recipe_open(state)) and not live:
+            ids = cook["ids"] if in_set else [state["recipe_id"]]
+            named = [r for r in ids if (e := self.recipe.resolver.get(r)) is not None and e.title.replace(" ", "") in text.replace(" ", "")]
+            ids = named if len(named) == 1 else ids
+            items = [i for i in (self._order_item(r, cook.get("people") if in_set else state.get("servings")) for r in ids) if i]
+            if not items:
+                return None
+            one = bool(cook.get("one_burner")) or ask == "burner"
+            if ask == "ahead":
+                md = co.ahead(items)
+            else:
+                md = co.together(items, one) if len(items) > 1 else co.single(items[0])
+            stage = "cook_order_ahead" if ask == "ahead" else "cook_order"
+            if in_set and one:
+                state = dict(state, cook_set=dict(cook, one_burner=True))
+            chips = (["화구가 하나뿐이야"] if len(items) > 1 and not one and ask != "ahead" else []) + \
+                    (["전날 해 둘 것과 당일 할 것 나눠줘"] if ask != "ahead" else ["지금 할 순서 알려줘"])
+        elif live and not (m.get("shown") and meal_talk.other(text, m) == "any_one"):
+            stage, chips = "meal_order_pick", [f"{d}{meal_talk.ro(d)} 할게" for d in m["shown"]]
+            md = ("어느 두 가지인지 이름을 말씀해 주세요. " if unclear else "순서를 짜려면 메뉴부터 정해야 해요. ") + ("하나를 고르시거나, 두 가지를 함께 하시려면 "
+                  f"'{m['shown'][0]}{'이랑' if (ord(m['shown'][0][-1]) - 0xAC00) % 28 else '랑'} {m['shown'][-1]} 할래'처럼 말씀해 주세요.")
+        else:
+            return None
+        from app.services.chat import topics
+
+        if (before := topics.BEFORE.get()) is not None:
+            state = dict(state, buy_conds=dict(before))
+        state = _log_turn(dict(state, pending=None), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, [B.text(md), B.chips(chips)])
+
+    def _cook_many(self, sid, text, dishes, people, state, revision, persist):
+        """두세 가지를 함께 고른 말 — 레시피를 차례로 열고 함께 만드는 순서를 붙인다. 못 연 요리는 그렇다고 말한다."""
+        from app.services.chat import cook_order as co
+
+        self._try_commit(sid, dict(state, pending=None), revision, persist)
+        cards, ids, miss = [], [], []
+        began = time.monotonic()
+        for d in dishes:
+            if ids and time.monotonic() - began > 75:       # 새 레시피는 하나에 40초쯤 — 화면이 기다리는 시간(120초)을 넘기지 않는다
+                miss.append(d)
+                continue
+            res = self._open_dish(sid, d, people)
+            card = next((b for b in res.get("blocks") or [] if b.get("type") == "recipe_card"), None)
+            rid = ((card or {}).get("data") or {}).get("recipe_id")
+            if rid and rid not in ids:
+                cards.append(card)
+                ids.append(rid)
+            elif not rid:
+                miss.append(d)
+        items = [i for i in (self._order_item(r, people) for r in ids) if i]
+        said = f"**{'·'.join(miss)}** 레시피는 지금 열지 못해 순서에서 뺐어요. 이름만 따로 말씀해 주시면 다시 찾아볼게요." if miss else ""
+        if not items:
+            md, chips = f"**{'·'.join(dishes)}** 레시피를 지금 열지 못해 순서를 짜지 못했어요. 한 가지씩 말씀해 주시면 다시 찾아볼게요.", [f"{d} 레시피 알려줘" for d in dishes]
+        else:
+            md = (co.together(items) if len(items) > 1 else co.single(items[0])) + (f"\n\n{said}" if said else "")
+            chips = (["화구가 하나뿐이야"] if len(items) > 1 else []) + ["전날 해 둘 것과 당일 할 것 나눠줘"]
+        state, revision, persist = self._load(sid)
+        state = _log_turn(dict(state, pending=None, cook_set={"ids": ids, "people": people}), text, "cook_many")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "cook_many", [B.text(md), *cards, B.chips(chips)])
+
     def _meal_turn(self, sid, text, state, revision, persist):
         """끼니 짜는 대화 (meal_talk.py) — 시작 · 사실 더하기 · 고르기. 받지 않는 말이면 None."""
         from app.services.chat import meal_talk
@@ -4044,12 +4158,18 @@ class ChatService:
             n = m.get("people")
             state = _log_turn(dict(state, pending=None, meal=dict(m, picked=dish)), text, "meal_pick")
             self._try_commit(sid, state, revision, persist)
-            res = self._handle_turn(sid, f"{dish} 레시피 알려줘." + (f" {n}명." if n else ""))
+            res = self._open_dish(sid, dish, n)
             told = "\n".join(json.dumps(b.get("data") or {}, ensure_ascii=False) for b in res.get("blocks") or []
                              if b.get("type") == "recipe_card")
             note = meal_talk.pick_note(m, told) if told else ""
             if kind == "any_one":
                 note = f"말씀하신 조건에 가장 가까운 **{dish}**{meal_talk.ro(dish)} 골랐어요. " + note
+            from app.services.chat import cook_order
+
+            if told and cook_order.asks(text):      # '하나만 골라서 순서로 알려줘'
+                rid = next(b["data"].get("recipe_id") for b in res["blocks"] if b.get("type") == "recipe_card")
+                if item := self._order_item(rid, n):
+                    res = dict(res, blocks=[*res["blocks"], B.text(cook_order.single(item))])
             return dict(res, blocks=[B.text(note.strip()), *(res.get("blocks") or [])]) if note else res
         seen = None
         if live:        # 끼니 이야기에서 한 말('매운 건 빼고')이 상품 조건으로 새지 않게 차례 앞의 구매 조건으로 돌린다
