@@ -30,7 +30,8 @@ SOURCE_LEVELS = {"source": "원문 레시피", "source_modified": "원문 변형
 DEFAULT_CUP_ML = "200"   # 한국 계량컵.  Basis reported in card["basis"]; mL shown only when chosen.
 # short provider names for the card header (the full source name stays in the footer)
 PROVIDERS = {"epis": "농식품정보누리", "foodsafety": "식품안전나라", "nongsaro_local": "농사로 향토음식",
-             "nongsaro_head": "농사로 종가음식"}
+             "nongsaro_head": "농사로 종가음식",
+             "cook_recipebook": "오늘은 나도 요리사"}
 PACKAGED_467 = "EPIS:467"
 CATALOG_ALIASES = {"epis-467": PACKAGED_467}  # the catalogue copy of the packaged snapshot
 

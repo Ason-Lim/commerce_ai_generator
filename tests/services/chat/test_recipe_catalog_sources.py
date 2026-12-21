@@ -31,8 +31,8 @@ def with_nongsaro(tmp_path):
     return p
 
 
-def test_default_sources_are_foodsafety_and_epis():
-    assert catalog_sources({}) == frozenset({"foodsafety", "epis"})
+def test_default_sources_are_foodsafety_epis_and_cookbook():
+    assert catalog_sources({}) == frozenset({"foodsafety", "epis", "cook_recipebook"})
     assert catalog_sources({"RECIPE_CATALOG_SOURCES": "all"}) is None
     assert catalog_sources({"RECIPE_CATALOG_SOURCES": "foodsafety"}) == frozenset({"foodsafety"})
 

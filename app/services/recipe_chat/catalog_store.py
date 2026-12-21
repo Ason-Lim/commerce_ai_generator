@@ -10,7 +10,7 @@ Sources (first match wins):
   * DB table recipe_catalog — production
 Search ranking follows integrated_system shared/recipe_catalog.py (name > ingredient > tag).
 
-Sources used (RECIPE_CATALOG_SOURCES, comma separated, default ``foodsafety,epis``): 2026-10-29
+Sources used (RECIPE_CATALOG_SOURCES, comma separated, default ``foodsafety,epis,cook_recipebook``): 2026-10-29
 decision — Nongsaro 향토음식·종가음식 are not used (종가음식 has almost no steps / amounts, the
 향토음식 summary field is a literature citation).  ``all`` uses every source in the file / table.
 """
@@ -202,7 +202,7 @@ def _score(r: dict, ts: list[str], phrase: str) -> int:
     return score
 
 
-DEFAULT_SOURCES = "foodsafety,epis"
+DEFAULT_SOURCES = "foodsafety,epis,cook_recipebook"
 
 
 def catalog_sources(env=None) -> frozenset[str] | None:

@@ -15,7 +15,7 @@ Rules
 * records without id / name / ingredients+steps are rejected and reported
 * payload is written as JSONB through a typed column (no str(dict), no global adapter)
 * only the sources the chat uses are imported (``--sources``, default RECIPE_CATALOG_SOURCES or
-  ``foodsafety,epis``; ``all`` = every source).  Rows of other sources already in the table stay.
+  ``foodsafety,epis,cook_recipebook``; ``all`` = every source).  Rows of other sources already in the table stay.
 """
 from __future__ import annotations
 
@@ -162,7 +162,7 @@ def main(argv=None):
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--keep-changed", action="store_true", help="report changed recipes instead of updating them")
     ap.add_argument("--sources", help="comma separated sources to import (default: RECIPE_CATALOG_SOURCES or "
-                                      "foodsafety,epis); 'all' = every source")
+                                      "foodsafety,epis,cook_recipebook); 'all' = every source")
     a = ap.parse_args(argv)
     return run(a.json, a.database_url, apply=a.apply, keep_changed=a.keep_changed, sources=a.sources)
 
