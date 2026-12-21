@@ -70,7 +70,7 @@ def lines(state: dict) -> list[str]:
 
 def _taste(t: str) -> dict:
     tp = taste_pref.read(t) or {}
-    got = {k: [x for x in tp.get(k) or [] if x != "spicy"] for k in ("want", "avoid")}
+    got = {k: [x for x in tp.get(k) or [] if x != "spicy"] for k in ("want", "avoid", "strong", "prefer", "weak")}
     out = {k: v for k, v in got.items() if v}
     return dict(out, strict=True) if tp.get("strict") else out
 
@@ -139,7 +139,7 @@ def arrange(cards: list[dict], c: dict) -> list[dict]:
 
     def key(card):
         v, hits, _bad = taste_pref.verdict(card.get("title") or "", c)
-        return rank[v], -len(hits) - bool(less_sweet(card, c))
+        return rank[v], -len(hits) - bool(less_sweet(card, c)), -taste_pref.fit(card.get("title") or "", c)
 
     return sorted(cards, key=key)
 
