@@ -37,7 +37,7 @@ html, body { background: rgb(var(--paper)); color: rgb(var(--ink)); }
 body { -webkit-font-smoothing: antialiased; word-break: keep-all; overflow-wrap: anywhere; }
 :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 /* 입력창은 파란 테두리 대신 감싸는 상자의 테두리·그림자가 은은하게 바뀐다 (focus-within) */
-textarea:focus-visible { outline: none; }
+textarea:focus-visible, .boxed-input:focus-visible { outline: none; }
 
 @layer components {
   .chip-btn { @apply inline-flex items-center rounded-full border border-line bg-surface px-4 py-2 text-[15px] leading-snug text-ink transition hover:border-ink3 disabled:opacity-40; }

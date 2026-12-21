@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Brand } from "./components/Brand";
 import { ArrowUp, ArrowRight, Plus, Sparkles, ShoppingBag, Utensils, Square, Gift, Cookie, Leaf, TrendingUp, CalendarDays, ChefHat, Lightbulb, Snowflake, Sun, MapPin, Wallet, Package, Globe, Coffee, Heart, Trophy, CloudRain, CloudSnow, type LucideIcon } from 'lucide-react';
 import { SavedProvider, useSaved } from './state/saved';
-import { PENDING_ASK } from './components/TrendsPage';
+import { PENDING_ASK, PENDING_HOT } from './components/TrendsPage';
 import { BlockRenderer } from './components/BlockRenderer';
 import { ProductDetail } from './components/ProductDetail';
 import { MobileTabBar, MOBILE_TAB_H, AiNoticeLink, PrivacyLink, ShelfLink, SiteFooter, SiteNav } from './components/SiteNav';
@@ -287,8 +287,14 @@ export default function ChatWindow() {
     // '지금 뜨는 식품'에서 '추천 상품 보기'를 누르고 돌아왔을 때 — 그 상품을 한 번만 물어본다 (2026-10-31)
     useEffect(() => {
         let ask: string | null = null;
-        try { ask = sessionStorage.getItem(PENDING_ASK); sessionStorage.removeItem(PENDING_ASK); } catch { /* 저장소 막힘 */ }
-        if (ask) void send({ message: ask });
+        let seenHot = 0;      // 2026-12-21: '지금 뜨는 식품' 입력창에서 물었으면 보이던 식품 수
+        try {
+            ask = sessionStorage.getItem(PENDING_ASK);
+            seenHot = Number(sessionStorage.getItem(PENDING_HOT)) || 0;
+            sessionStorage.removeItem(PENDING_ASK);
+            sessionStorage.removeItem(PENDING_HOT);
+        } catch { /* 저장소 막힘 */ }
+        if (ask) void send({ message: ask, ...(seenHot > 0 ? { seen_hot: seenHot } : {}) });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 

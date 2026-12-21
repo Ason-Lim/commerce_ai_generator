@@ -68,6 +68,28 @@ def _isolated_ai_cache(monkeypatch, tmp_path):
 import os as _os  # noqa: E402
 
 _os.environ.setdefault("MISS_SIGNALS", "off")
+# 2026-12-21: 시험이 운영 기록에 섞였다 — 문의 티켓·노출 중지 상품·주간 검수 문장(var/cs), 쇼핑커넥트 발급 요청(data/affiliate),
+#   답변 평가(var/chat). 모으는 때부터(모듈 단위 fixture·화면 시험 서버 포함) 임시 폴더를 쓰고, 맥 알림도 울리지 않게 한다.
+#   .env 는 이미 있는 값을 덮지 않으므로 여기서 먼저 정한다. 시험마다 새 폴더는 아래 _isolated_records.
+import atexit as _atexit  # noqa: E402
+import shutil as _shutil  # noqa: E402
+import tempfile as _tempfile  # noqa: E402
+
+_RECORDS = _tempfile.mkdtemp(prefix="cag_test_records_")
+_atexit.register(_shutil.rmtree, _RECORDS, ignore_errors=True)
+_os.environ["CS_DIR"] = _os.path.join(_RECORDS, "cs")
+_os.environ["OPERATOR_NOTIFY"] = "off"
+_os.environ["CHAT_FEEDBACK_DB"] = _os.path.join(_RECORDS, "answer_feedback.sqlite3")
+_os.environ["SC_DB_PATH"] = _os.path.join(_RECORDS, "shopping_connect.sqlite3")
+_os.environ["SC_REQUEST_QUEUE"] = "0"
+
+
+@_pytest.fixture(autouse=True)
+def _isolated_records(monkeypatch, tmp_path):
+    monkeypatch.setenv("CS_DIR", str(tmp_path / "cs"))
+    monkeypatch.setenv("CHAT_FEEDBACK_DB", str(tmp_path / "answer_feedback.sqlite3"))
+
+
 # 2026-11-24: 클릭·구매 측정 기록(var/measure)도 같은 이유로 끔 — 측정 테스트는 스스로 켠다
 _os.environ.setdefault("MEASURE", "off")
 

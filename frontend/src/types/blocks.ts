@@ -512,6 +512,8 @@ export interface ChatRequest {
   record_only?: boolean;
   /** 2026-12-17: 카드의 [이 상품 질문]으로 고른 상품 key */
   about?: string;
+  /** 2026-12-21: '지금 뜨는 식품' 화면에서 물었을 때 보이던 식품 수 */
+  seen_hot?: number;
 }
 
 /** 2026-11-11: 상품명에 중량이 여러 개(옵션 목록)이거나 증정분이 적힌 경우 — 100g당 가격은 계산하지 않는다 */

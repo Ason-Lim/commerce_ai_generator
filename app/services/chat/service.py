@@ -170,7 +170,8 @@ CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "s
                 # 2026-12-10 사용자 PDF: 새 대화 첫 질문에 지난 시험의 '쪽파·식용유 있음·새우 뺌'이 보였다 — 요리 기억도 닫는다
                 "dish_ctx", "cook_tip", "pair_ctx", "cook_note", "cook_focus", "broad_q", "origin", "brief", "trend", "talk", "check_label", "guess",
                 # 2026-12-14 조리 대화 4단계 구조 1단계: 새 기억(읽기·기억 갱신 기록)
-                "kitchen", "kitchen_last")
+                "kitchen", "kitchen_last",
+                "hot")      # 2026-12-21: 손님이 볼 수 없는 지난 급상승 목록에 '두 번째 거'를 잇지 않게
 
 
 # 3단계: 계획이 경로를 고르는 목적 (옮길 때마다 하나씩 더한다 — 시험 표에서 계획 ↔ 경로가 맞는지 확인한 뒤)
@@ -258,6 +259,7 @@ _QA_MISSING = threading.local()   # 2026-11-16: 이 요청 스레드에서 '근�
 _CARE = threading.local()         # 2026-12-17: 이 대화에서 알레르기를 말했나 — 상품 목록에 성분 표시 확인 안내를 붙인다
 _ASK_REF = threading.local()      # 2026-12-12 화면 개편 ③: 이 차례가 AI 조리 질문 버튼에서 왔으면 그 질문 표지
 _ABOUT = threading.local()        # 2026-12-17: 카드의 [이 상품 질문]으로 고른 상품 key — 이 대화에서 보여 준 상품일 때만 쓴다
+_SEEN_HOT = threading.local()     # 2026-12-21: '지금 뜨는 식품' 화면에서 물었으면 그 화면에 보이던 식품 수 (hot_follow)
 _DIRECT_TERM = threading.local()  # 2026-12-09: 이 차례 해외 직구 칸 검색 꾸밈말 ('이탈리아 올리브유' — 쿠팡 검색어와 따로)
 
 
@@ -330,18 +332,20 @@ class ChatService:
     def handle(self, session_id: str | None, message: str | None = None,
                answers: dict | None = None, chip: str | None = None, owner: str | None = None,
                fresh: bool = False, ask_ref: dict | None = None, record_only: bool = False,
-               about: str | None = None) -> dict:
+               about: str | None = None, seen_hot: int | None = None) -> dict:
         from app.services.recipe_chat.service import RECORD_ONLY
 
         from app.services.commerce.asked_for import REQUIRED
 
         token = RECORD_ONLY.set(bool(record_only))
         _ABOUT.key = about if isinstance(about, str) and len(about) <= 32 else None
+        _SEEN_HOT.n = seen_hot if isinstance(seen_hot, int) and 0 < seen_hot <= 20 else None
         origin_token = REQUIRED.set(None)       # 국내산 조건은 차례마다 새로 정한다 (앞 차례 값이 남지 않게)
         try:
             return self._handle_once(session_id, message, answers, chip, owner, fresh, ask_ref)
         finally:
             _ABOUT.key = None
+            _SEEN_HOT.n = None
             REQUIRED.reset(origin_token)
             RECORD_ONLY.reset(token)
 
@@ -496,6 +500,15 @@ class ChatService:
         state, revision, persist = self._load(sid)
         if fresh:
             state = close_context(state)
+        # 2026-12-21 사용자: '지금 뜨는 식품' 화면에서 '더 알려 줄 있나요'라고 하면 보던 목록을 몰라 되물었다
+        if text and not answers:
+            if getattr(_SEEN_HOT, "n", None):
+                state = self._seen_hot_page(state, _SEEN_HOT.n)
+            if not getattr(_ASK_REF, "ref", None) and not getattr(_ABOUT, "key", None):
+                from app.services.chat import hot_follow
+
+                if (hf := hot_follow.read(text, state)) is not None:
+                    return self._hot_follow_turn(sid, text, hf, state, revision, persist)
         _CARE.on = bool(state.get("check_label"))
         # 2026-12-21 사용자 승인 시험판: 넓혀 온 대화를 정리해 좁혀 찾기 (narrow.py · CHAT_NARROW=on 일 때만)
         if text and not answers and not getattr(_ASK_REF, "ref", None) and not getattr(_ABOUT, "key", None):
@@ -6131,6 +6144,45 @@ class ChatService:
         except Exception:  # noqa: BLE001
             return None
 
+    def _seen_hot_page(self, state, n: int) -> dict:
+        """'지금 뜨는 식품' 화면에서 보던 목록을 이 대화가 방금 보여 준 것으로 잇는다 (2026-12-21).
+        화면은 보이던 개수만 보낸다 — 식품 이름은 서버가 같은 리포트에서 읽는다."""
+        shown = [it["keyword"] for it in (self._hot_view().get("items") or [])[:n]]
+        if not shown:
+            return state
+        return _log_turn(dict(state, pending=None, hot={"shown": shown, "listed": shown, "category": None}),
+                         "지금 뜨는 식품", "shopping_hot")
+
+    def _hot_follow_turn(self, sid, text, hf, state, revision, persist):
+        """급상승 목록(상품 없이 식품만 보인 것) 뒤의 말 (hot_follow.read) — 상품 검색 없음."""
+        if hf["kind"] == "more":
+            return self._hot_more_turn(sid, text, state, revision, persist)
+        if hf["kind"] == "why":
+            return self._trend_why_turn(sid, text, {"kind": "why", "kw": hf["kw"], "fixed": True}, state, revision, persist)
+        if hf["kind"] == "say":                     # '두 번째 거 왜 떴어?' → '과메기 왜 떴어?'
+            self._try_commit(sid, state, revision, persist)
+            return self._handle_turn(sid, hf["text"])
+        hot = dict(state.get("hot") or {})
+        listed = list(hot.get("listed") or [])
+        if hf["kind"] == "category":
+            view, cat = self._hot_view(), hf["category"]
+            shown = set(hot.get("shown") or [])
+            hits = [it for it in view.get("items") or [] if it["keyword"] in shown and cat in hot_mod.food_category(it["keyword"])]
+            if hits:
+                hot["listed"] = [it["keyword"] for it in hits]
+                blocks = [B.text(f"앞에서 보여 드린 {len(shown)}개 중 **{cat}**{hot_mod.ro(cat)} 볼 식품이에요."),
+                          B.trend_list(hits, data_until=view["data_until"], title=f"{cat} — 검색이 늘어난 식품"),
+                          B.chips([it["ask"] for it in hits[:6]])]
+            else:
+                blocks = [B.text(f"앞에서 보여 드린 {len(shown)}개 중에는 **{cat}**{hot_mod.ro(cat)} 볼 식품이 없어요.")]
+        else:
+            tail = "왜 떴어?" if hf["why"] else "추천해줘"
+            blocks = [B.text("보시던 목록에서 **어떤 식품**이 궁금하세요? 식품 이름을 말씀해 주시거나 아래에서 골라 주세요."),
+                      B.chips([f"{kw} {tail}" for kw in listed[:6]])]
+        state = _log_turn(dict(state, pending=None, hot=hot), text, "shopping_hot")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "shopping_hot", blocks)
+
     def _hot_more_turn(self, sid, text, state, revision, persist):
         """급상승 '더 보여줘' (2026-12-04 첨부안) — 남은 항목을 6개씩, 다 보여 줬으면 '여기까지' + 네이버 데이터랩 안내.
         상품은 고객이 식품을 고를 때 찾는다(쿠팡 호출 0)."""
@@ -6149,6 +6201,7 @@ class ChatService:
                       B.trend_list(rest, data_until=until, title="이어서 — 검색이 늘어난 식품"),
                       B.notice("식품 이름을 말씀해 주시면 상품과 레시피를 찾아 드릴게요. " + hot_mod.sources_note(view.get("sources")))]
             hot["shown"] = shown + [it["keyword"] for it in rest]
+            hot["listed"] = [it["keyword"] for it in rest]
             left = [it for it in items if it["keyword"] not in hot["shown"]]
             blocks.append(B.chips([it["ask"] for it in rest] + ([scope_intent.HOT_MORE_CHIP] if left else [])))
         state = _log_turn(dict(state, pending=None, hot=hot), text, "shopping_hot")
