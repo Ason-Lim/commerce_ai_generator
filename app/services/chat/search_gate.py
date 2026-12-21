@@ -183,10 +183,39 @@ CLOSED = {
     # 대화·목록을 가리키는 말
     "후보", "후보들", "목록", "리스트", "기준", "조건", "조건들", "필터", "상품명", "결과", "방금거", "아까거",
 }
+# 2026-12-22 처음 보는 세 묶음 측정(113차례 중 38차례가 '관련 상품을 찾지 못했어요'): '자취방'·'유행'·'종류'·'장보기'·'전날'·'팬은'으로
+#   상품을 찾았다. 문장이 아니라 **말의 종류**로 막는다 — 그 낱말만으로는 살 식품을 가리킬 수 없는 이름씨들이다.
+NOT_FOOD = {
+    # 때
+    "아침", "점심", "저녁", "평일", "주말", "휴일", "요일", "월화", "월화수", "수목금", "월요일", "화요일", "수요일", "목요일", "금요일",
+    "토요일", "일요일", "낮에", "밤에", "새벽", "전날", "다음날", "당일", "매일", "하루", "이틀", "사흘", "일주일", "잠깐", "요새", "최근", "장기", "단기",
+    # 곳
+    "자취방", "자취", "집", "집에", "회사", "사무실", "학교", "냉장고", "캠핑장", "야외",
+    # 사람·몸
+    "어르신", "어른", "손님", "친척", "친구", "아이", "애", "가족", "식구", "집들이", "집들", "치아", "이빨", "입맛", "취향",
+    # 도구
+    "팬", "프라이팬", "후라이팬", "냄비", "전자레인지", "토스터", "오븐", "에어프라이어", "인덕션", "가스레인지", "칼질", "설거지",
+    # 끼니·차림을 가리키는 말
+    "끼", "끼니", "한끼", "식단", "메뉴", "메인", "메인요리", "곁들임", "사이드", "토핑", "요리", "장보기", "조리", "손질", "보관", "포장",
+    "구성", "인분", "식사", "대용", "냉동", "냉장", "실온", "상온",
+    # 생각·말을 가리키는 말
+    "종류", "유행", "화제", "트렌드", "인기", "자료", "근거", "이유", "까닭", "주제", "계획", "순서", "준비", "활용", "활용법", "느낌", "스타일",
+    "방식", "방법", "쪽", "편", "전부", "일부", "각각", "세", "네", "표로", "짧게", "제한", "총량", "추가분", "미확인", "차이", "의미",
+    "전통", "색다른", "간편", "간편한", "국물", "기름진", "느끼한", "담백한", "짭짤한", "달달", "달달한", "고소한", "매콤", "매콤한", "있고", "없고", "지금은", "이번엔",
+    "꾸준히", "오래", "가끔", "반짝", "캠핑", "계속", "양이면", "부드러운", "예외", "기본", "추천이랑", "아침안", "예외안",
+}
 _JOSA = re.compile(r"(?:으로|로|은|는|이|가|을|를|도|만|부터|까지|에서|에|랑|이랑|하고|과|와|의|요)$")
 # 꾸밈·동사 꼴 ('정한'·'마음에 드는'·'괜찮은'·'싶은') — 식품 이름표에 없을 때만
 _VERBISH = re.compile(
     r"(?:한|던|된|할|싶은|드는|없는|있는|맞는|좋은|괜찮은|같은|싶어|없네|있네|했어|할게|할래|해줘|해\s*줘|워준|여준|라준|해준|나온|보인|띄운)$"
+)
+# '따뜻하게'·'꾸준하다고'·'전통적인' — 어떻게·~다고 꼴 (2026-12-22)
+_HOW_SHAPE = re.compile(r"(?:하게|스럽게|하다고|적인|적으로|다는|라고|려고)$")
+# 낱말 끝으로 보아 음식일 수 있는 말 — 이름표에 없는 음식('수육'·'겉절이'·'유과')을 막지 않는다
+_FOOD_SHAPE = re.compile(
+    r"(?:찌개|전골|탕|국|볶음|구이|찜|조림|무침|절이|김치|장아찌|튀김|전|회|육|떡|빵|면|죽|밥|과|과자|청|즙|젓|젓갈|장|유|오일|기름|잼|소스|가루|양념|"
+    r"키트|고기|살|갈비|만두|묵|포|차|주|술|콩|쌀|버섯|나물|채|김|햄|치즈|우유|음료|주스|커피|케이크|쿠키|젤리|사탕|캔디|바|칩|스낵|간식|반찬|안주|야식|"
+    r"도시락|간편식|디저트|샐러드|수프|스프|피자|버거|파스타|식품|먹거리|부각|강정|정과|엿|세트)$"
 )
 
 
@@ -208,10 +237,14 @@ def _meta_word(w: str) -> bool:
     if stem and stem != w:
         return _meta_word(stem)
     base = _JOSA.sub("", w) or w
-    known = META | CLOSED | dish_ctx.FUNCTION_WORDS | svc._TIME_WORDS | svc._TALK_WORDS
+    if base != w and w not in META | CLOSED and _food(w):  # '한과'의 '과'는 조사가 아니다 (2026-12-22)
+        return False
+    if _HOW_SHAPE.search(w):
+        return True
+    known = META | CLOSED | NOT_FOOD | dish_ctx.FUNCTION_WORDS | svc._TIME_WORDS | svc._TALK_WORDS
     if w in known or base in known:
         return True
-    if re.fullmatch(r"\d+(?:\.\d+)?\s*(?:%|명|개|원|만원|인분)?", base):
+    if re.fullmatch(r"\d+(?:\.\d+)?\s*(?:%|명|개|원|만원|인분|가지|종류|끼|분)?", base):
         return True
     if (
         re.fullmatch(r"(?:[일이삼사오육칠팔구]?[십백천만])+원?", w)
@@ -315,6 +348,75 @@ def known_food(word: str) -> bool:
         return bool(_food(w) or hot.food_category(w) or dish_ctx.known(w))
     except Exception:  # noqa: BLE001 — 판단할 수 없으면 식품일 수 있다고 본다 (막지 않는다)
         return True
+
+
+_DENIED = re.compile(r"[^,.!?]*(?:건|것은|거는|게)\s*아니(?:고|야|에요|라)[^,.!?]*")
+
+
+def stray(query: str | None, text: str | None) -> bool:
+    """긴 말에서 뽑힌 낱말이 찾아 달라는 식품인지 모르겠는가 — 찾는 말이 없고, 아는 식품도 음식 꼴도 아닐 때 (쿠팡을 부르기 전).
+    짧게 이름만 말한 것('슈톨렌')과 찾는 말이 있는 것은 사전에 없어도 그대로 찾는다."""
+    words = _words(query or "")
+    rest = _DENIED.sub(" ", text or "")
+    if words and rest != (text or "") and not any(w[:2] in rest for w in words):  # '반찬이나 소스만 파는 건 아니고'의 반찬
+        return True
+    if not words or len(_words(text)) <= 4 or _FIND_SAY.search(text or ""):
+        return False
+    words = [w for w in words if not re.search(r"(?:으면|다면|하면|되면|이면)$", w)]  # '없으면'의 '면'은 국수가 아니다
+    return not any(known_food(w) or (len(w) == 1 and _food(w)) or _FOOD_SHAPE.search(_JOSA.sub("", w) or w) or _FOOD_SHAPE.search(w) for w in words)
+
+
+_WIDE = ("간식", "반찬", "안주", "디저트", "과자", "도시락", "간편식", "밀키트", "선물세트")
+_NEED = re.compile(r"추천|찾아|찾고|골라|보여|구해|살래|사려|사야|사고\s*싶|필요|(?:밀)?키트|준비하(?:려|고)|보려|주문하(?:려|고)")
+_OUT_CLAUSE = re.compile(r"[^,.!?]*?(?:말고|빼고|제외|싫|빼\s*줘)\S*")
+
+
+def rescue(text: str | None) -> str | None:
+    """앞 낱말('평일'·'자취방')로 찾지 않기로 했을 때 — 찾아 달라는 말이면 같은 문장의 식품 이름으로. 빼 달라는 절의 이름은 보지 않는다."""
+    t = re.sub(r"간편\s+식품", "간편식", _OUT_CLAUSE.sub(" ", text or ""))
+    if not _NEED.search(text or "") or re.search(r"차이|뭐가\s*달라", text or ""):
+        return None
+    if (m := re.search(r"(?<![가-힣])([가-힣]{2,6})\s*(밀키트|키트)", t)) and not _meta_word(m[1]) and not _VERBISH.search(m[1]):
+        return f"{m[1]} {m[2]}"      # '어른 넷 저녁용 전골 키트'
+
+    def bare(w: str) -> str:
+        s = _JOSA.sub("", w)
+        return s if len(s) >= 2 and (_food(s) or s in _WIDE or not _food(w)) else w
+
+    found = [tidy(bare(w)) for w in _words(t)]
+    sure = [w for w in found if len(w) >= 2 and not _meta_word(w) and (_food(w) or w in _known_words()) and w not in _WIDE and "선물" not in w]
+    return (sure or [w for w in found if w in _WIDE] or [None])[0]
+
+
+_TO_FOOD = re.compile(r"^(?:그럼\s*|아니\s*)?(?P<w>[가-힣]{2,8}?)(?:이나|나|이랑|랑)?\s+(?:\S+\s+){0,2}(?:쪽으로|쪽이\s*좋|걸로\s*바꿔)")
+
+
+def new_food(text: str | None, seen: str | None) -> str | None:
+    """보던 것과 다른 식품을 새로 부탁했나 — '부드러운 떡이나 양갱 찾아줘' · '한과나 전통 간식 쪽으로'. 재료·맛 조건('아몬드 든 걸로')은 아니다."""
+    t = " ".join((text or "").split())
+    if re.search(r"들어간|들어\s*있|든\s|넣은|맛으로|\S맛", t):
+        return None
+    got = rescue(t) if re.search(r"찾아|추천|골라|보여", t) else None
+    if got is None and (m := _TO_FOOD.match(t)) and _food(m["w"]) and not _meta_word(m["w"]):
+        got = m["w"]
+    return got if got and got not in _WIDE and got not in (seen or "") else None
+
+
+def tidy(query: str) -> str:
+    """검색어 끝에 남은 말끝을 뗀다 — '간식이나' → '간식', '한과나' → '한과', '빵과' → '빵'. 떼고 남은 말이 음식일 때만."""
+
+    def one(w: str) -> str:
+        if len(w) >= 3 and w[-1] in "나랑든" and (stem := re.sub(r"(?:이나|이랑|이든|나|랑|든)$", "", w)) and len(stem) >= 2 and _food(stem):
+            return stem
+        if len(w) < 2 or _food(w) or w in _known_words():
+            return w
+        for tail in ("이나", "이랑", "이든", "든", "나", "랑", "과", "와"):
+            stem = w.removesuffix(tail)
+            if stem != w and stem and (_food(stem) or stem in _known_words() or stem in ("간식", "반찬", "안주", "디저트", "고기", "채소", "국수")):
+                return stem
+        return w
+
+    return " ".join(one(w) for w in (query or "").split())
 
 
 def unsure(query: str | None, text: str | None, context: bool, titles: list[str] | None = None) -> bool:

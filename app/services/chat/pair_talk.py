@@ -16,6 +16,14 @@ import math
 import re
 
 _KINDS = (
+    (
+        # 2026-12-22: '둘 중 덜 추천한 쪽이 왜 밀린 거야? 난 그쪽이 더 깔끔해 보이는데 그걸로 할게' — 이유를 말하고 그쪽을 고른다
+        "why_switch",
+        re.compile(
+            r"(?:덜\s*추천(?:한|하는|해\s*준)?|안\s*고른|밀린|2순위(?:인|로\s*둔)?)\s*(?:쪽|거|것|상품|게|건).{0,60}?"
+            r"(?:그쪽|그걸|그거|그\s*상품|그게|그건)\S{0,2}\s*(?:으로|로)?\s*(?:할게|할래|갈게|정할게|고를게|살게)"
+        ),
+    ),
     ("pair", re.compile(r"(?:두\s*개|2\s*개|둘|두\s*가지)\s*만\s*(?:\S+\s*)?(?:비교|견줘|견주|골라\s*비교)")),
     ("pick", re.compile(r"둘\s*중(?:에)?\s*(?:에서\s*)?(?:하나|뭐|어느|어떤)")),
     (
@@ -33,6 +41,8 @@ _KINDS = (
 
 def read(text: str) -> str | None:
     t = " ".join((text or "").split())
+    if 50 < len(t) <= 100 and _KINDS[0][1].search(t):
+        return _KINDS[0][0]
     if not t or len(t) > 50:
         return None
     return next((k for k, rx in _KINDS if rx.search(t)), None)
@@ -146,6 +156,9 @@ def answer(
         pair = {"keys": [keys[i] for i in idx], "rec": None, "chosen": None}
         if kind == "pair":
             return pair_md(cards, idx, conds), pair, None
+    if kind == "why_switch" and len(idx) < 2 and len(cards) >= 2:  # 견준 쌍이 없으면 보여 준 순서의 앞 두 개
+        idx = [0, 1]
+        pair = {"keys": [keys[0], keys[1]], "rec": keys[0], "chosen": None}
     if len(idx) < 2:
         return (
             "아직 견준 두 상품이 없어요. **'두 개만 비교해 줘'**라고 하시면 먼저 두 개로 좁힐게요.",
@@ -164,6 +177,17 @@ def answer(
             a,
         )
     rec = keys.index(pair["rec"]) if pair.get("rec") in keys else None
+    if kind == "why_switch":
+        rec = rec if rec is not None else min(idx, key=lambda i: _score(cards[i], conds, excludes))
+        other = next(i for i in idx if i != rec)
+        pair.update(rec=keys[rec], chosen=keys[other])
+        return (
+            f"{list_talk.mark(other)}를 뒤에 둔 이유는, {list_talk.mark(rec)}가 {_why(cards[rec], cards[other], conds)}. "
+            f"{list_talk.mark(other)}가 나쁘다는 뜻은 아니에요. 말씀대로 **{list_talk.mark(other)}**로 정할게요. "
+            "배송비와 구성은 판매처에서 확인해 주세요.",
+            pair,
+            other,
+        )
     if kind == "why_other":
         if rec is None:
             return (

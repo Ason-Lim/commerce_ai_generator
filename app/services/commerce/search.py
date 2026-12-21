@@ -136,10 +136,14 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     fresh_item = fresh_request(search_text, query)
     if fresh_item and not re.search(r"(?:^|\s)생\s*" + re.escape(fresh_item), query):
         query = f"생 {query}"                   # 2026-11-21: '생 올리브'의 '생'이 검색어에서 빠져 '올리브'와 같은 답이 나왔다
-    label = _label(query)
     from app.services.chat import search_gate
 
-    if search_gate.after(query):
+    if (tidy := search_gate.tidy(query)) != query:      # 2026-12-22: '간식이나'·'빵과'로 찾았다
+        query, terms = tidy, [tidy if t == query else search_gate.tidy(t) for t in terms] if terms else terms
+    if (search_gate.after(query) or search_gate.stray(query, search_text)) and (better := search_gate.rescue(search_text)):
+        query, terms = better, [better, *[t for t in terms or [] if t != better and not search_gate.after(t)]]                 # '평일 저녁 반찬으로 삼배체굴 …' — '평일'이 아니라 '삼배체굴'
+    label = _label(query)
+    if search_gate.after(query) or search_gate.stray(query, search_text):
         # 2026-12-20 Gemini 평가(층별 검사 '실행'): '근데'·'조건'·'이전'처럼 식품 아닌 말만 남은 검색어로 쿠팡을 부르고 결과를
         #   버렸다 (손님에게는 안 보였지만 호출은 나갔다). 부르기 전에 멈춘다 — 대화 쪽은 이 검색어를 보고 되묻는다.
         return dict(query=query, label=label, terms=terms, priority=priority, budget=budget, picked=[], partner_list=[],

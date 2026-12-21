@@ -27,7 +27,7 @@ def test_korean_numbers():
 
 @pytest.fixture
 def w(sqlite_db, monkeypatch):
-    monkeypatch.setattr(world_mod, "EXTRA", {**world_mod.EXTRA, "회사": SN})
+    monkeypatch.setattr(world_mod, "EXTRA", {**world_mod.EXTRA, "회사": SN, "과자": SN})
     return World(sqlite_db)
 
 
