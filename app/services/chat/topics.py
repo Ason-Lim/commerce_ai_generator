@@ -67,8 +67,11 @@ _ONLY = re.compile(
 )
 _HOW_MUCH = re.compile(r"(?:배송비|택배비)\S{0,2}\s*포함\S{0,3}\s*(?:금액|총액)\S{0,2}\s*(?:얼마|몇)|예산\S{0,3}\s*(?:이|은|을)?\s*.{0,8}(?:얼마|몇|뭐|뭐라)")
 _BACK = re.compile(
-    r"(?:아까\s*)?(?P<to>\S{1,10}?)\s*(?:얘기|이야기|쪽|찾기)?\s*(?:으로|로)\s*(?:다시\s*)?(?:돌아가|돌아갈|넘어가|가자|가\s*줘)"
+    r"(?:아까\s*)?(?P<to>\S{1,10}?)\s*(?:얘기|이야기|쪽|찾기)?\s*(?:으로|로)\s*(?:다시\s*)?"
+    r"(?:돌아가|돌아갈|넘어가|가자|가\s*줘|이어\s*(?:가|갈|서|줘|주|하))"
 )
+# '간식 쪽 예산만 이천 원 올리고 다시 스테이크로 이어가' — 돌아가기 앞 절의 예산 바꾸기 (2026-12-21 저녁)
+_FIRST_END = re.compile(r"(?:고|며|서|한\s*다음에?|한\s*뒤에?)\s*(?:다시\s*|이제\s*|그리고\s*)?$")
 _NEW = re.compile(r"\d|찾아|추천|이하|이내|까지\s*(?:해|찾)")
 
 
@@ -89,8 +92,36 @@ def read(text: str, state: dict) -> dict | None:
     if (m := _BACK.search(t)) and (key := _find(m["to"], state)) and key in ("snack", "dish"):
         if key == "snack" and not re.search(r"간식", m["to"]):
             return None
-        return {"kind": "back", "to": key}
+        got = {"kind": "back", "to": key}
+        if fb := first_budget(t[: m.start()], key, state):
+            got["first"] = fb
+        return got
     return None
+
+
+def first_budget(head: str, to: str, state: dict) -> dict | None:
+    """돌아가기 앞 절에서 바꾼 예산 — {'topic', 'max', 'label'}. 어느 주제의 예산인지 모르면 None (바꾸지 않는다).
+
+    주제 이름(간식·요리 이름)을 말했으면 그 주제, 말하지 않았으면 지금 떠나는 주제의 예산이다.
+    """
+    from app.services.chat import budget
+
+    h = head.strip()
+    if not h or not _FIRST_END.search(h) or not re.search(r"예산|가격|금액|원", h):
+        return None
+    b = budget.parse_budget(h)
+    if not b or not b.get("max") or b.get("none"):
+        return None
+    if "간식" in h and (state.get("tsnack") or {}).get("conds"):
+        topic = "snack"
+    elif (dish := _dish(state)) and (re.search(r"요리|레시피|고기|재료", h) or any(len(w) >= 2 and w in h for w in dish.split())):
+        topic = "dish"
+    elif (now := state.get("topic_now")) in ("snack", "dish") and now != to:
+        topic = now
+    else:
+        return None
+    cap = round(b["max"] / 1.1) if b.get("soft") else int(b["max"])   # '만 2천 원으로'는 12,000원 (조금 넘는 폭은 넣지 않는다)
+    return {"topic": topic, "max": cap, "label": b["label"].replace(" 정도", " 이하")}
 
 
 def _sets_dish(t: str, state: dict) -> bool:

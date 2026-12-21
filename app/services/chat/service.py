@@ -543,6 +543,9 @@ class ChatService:
                     self._try_commit(sid, state, revision, persist)
                     return self._response(sid, "budget_no_base", [B.text(_tn.NO_BASE)])
             state = _cst.remember(state, text)
+            # 2026-12-21 저녁: 끼니 짜는 대화 — 집 재료·도구·인원을 기억해 메뉴를 정한다 (meal_talk.py, 검색 없음)
+            if not _gs_tg.active(state) and (mres := self._meal_turn(sid, text, state, revision, persist)) is not None:
+                return mres
             if not _gs_tg.active(state) and (tn := _tn.read(text, state, _said_raw, self._trend_names(text, bool(
                     _tn._LATER.search(text) or _tn._NOT_NOW.search(text))))) is not None \
                     and not (tn["kind"] in ("keep", "taste_only") and _ts_live(state)):
@@ -592,9 +595,16 @@ class ChatService:
             _ts_stage = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
             from app.services.chat import item_frame as _itf
 
-            if not _gs_tg.active(state) and (itf := _itf.read(text)):      # 2026-12-21 '요즘 뜨는 화과자, 맛있게 먹는 법'
+            from app.services.chat import more_ask as _mra
+
+            # 2026-12-21 사용자 스크린샷: '더 알려 줄 있나요'를 '알려'라는 식품으로 읽었다 — 앞 이야기를 잇는다
+            if not _gs_tg.active(state) and _mra.asked(text) and _ts_stage != "shopping_hot":   # 뜨는 식품 목록 뒤는 그 흐름이 잇는다
+                return self._tell_more_turn(sid, text, state, revision, persist)
+            _itf_prev = state.get("item_frame") if _ts_stage in _itf.STAGES else None
+            if not _gs_tg.active(state) and (itf := _itf.read(text) or _itf.follow(text, _itf_prev)):
+                # 2026-12-21 '요즘 뜨는 화과자, 맛있게 먹는 법' — 구글 답과 견줘 먹는 법·음료·보관에 먼저 답한다
                 md, chips = _itf.answer(itf)
-                state = _log_turn(dict(state, pending=None), text, "item_frame")
+                state = _log_turn(dict(state, pending=None, item_frame=_itf.told(_itf_prev, itf)), text, "item_frame")
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "item_frame", [B.text(md), B.chips(chips)])
             if not _gs_tg.active(state) and (tsa := _ts.asked(text)):
@@ -3205,6 +3215,9 @@ class ChatService:
             state = _log_turn(dict(state, pending=None), text, "clarify_product")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "clarify_product", [B.text("네. 더 찾으실 식품이 있으면 이름을 말씀해 주세요.")])
+        # 2026-12-21 사용자 스크린샷: "'알려'만으로는 어떤 식품인지…" — 말 조각(알려·있나요)을 식품 이름처럼 되읊지 않는다
+        if re.fullmatch(r"(?:알려|말해|설명|얘기|보여|찾아|있|없|해|줘|주)[가-힣]{0,3}", q):
+            q = ""
         md = ((f"'{q}'만으로는 어떤 식품인지 알 수 없어 상품을 찾지 않았어요." if q
                else "말씀만으로는 찾을 식품을 알 수 없어서 상품을 찾지 않았어요.")
               + " 찾으시는 식품 이름을 알려 주세요."
@@ -3903,17 +3916,20 @@ class ChatService:
             state = _log_turn(dict(state, pending=None), text, f"topics_{got['kind']}")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, f"topics_{got['kind']}", [B.text(topics.answer(got, state))])
+        first_md = ""
+        if fb := got.get("first"):      # '간식 쪽 예산만 이천 원 올리고 다시 스테이크로' — 앞 절의 예산은 그 주제에만, 검색 없이
+            state, first_md = self._topic_budget_only(state, text, fb)
         state = topics.move(state, got["to"])
         if got["to"] == "dish":
             state = _log_turn(dict(state, pending=None, mode="recipe"), text, "dish_back")
             self._try_commit(sid, state, revision, persist)
             row = next(x for x in topics.open_topics(state) if x["key"] == "dish")
             return self._response(sid, "dish_back", [
-                B.text(f"네, **{dish_ctx.current(state)['dish']}**로 돌아왔어요. 지금 조건: {' · '.join(row['lines'])}."),
+                B.text(first_md + f"네, **{dish_ctx.current(state)['dish']}**로 돌아왔어요. 지금 조건: {' · '.join(row['lines'])}."),
                 B.chips(["지금 조건 정리해 줘", "부족한 재료만 보여줘"])])
         ts = dict(state.get("tsnack") or {})
         shown = list(ts.get("shown") or [])
-        blocks = [B.text(f"네, **간식**으로 돌아왔어요. 조건은 그대로예요: {ts_mod.cond_line(ts.get('conds') or {})}."
+        blocks = [B.text(first_md + f"네, **간식**으로 돌아왔어요. 조건은 {'이래요' if fb else '그대로예요'}: {ts_mod.cond_line(ts.get('conds') or {})}."
                          + (" 아까 보던 후보도 그대로 두었어요. 새로 찾지는 않았어요." if shown else ""))]
         if shown:
             for i, c in enumerate(shown, 1):
@@ -3924,6 +3940,31 @@ class ChatService:
         state = _log_turn(dict(state, pending=None, mode="shopping", tsnack=ts), text, "trend_snack_back")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "trend_snack_back", blocks)
+
+    def _topic_budget_only(self, state, text, fb):
+        """돌아가기 앞 절에서 바꾼 예산을 그 주제에만 적는다 — (state, 앞에 붙일 말). 상품은 새로 찾지 않는다."""
+        from app.services.chat import state_log, topics
+        from app.services.chat import trend_snack as ts_mod
+
+        before = topics.BEFORE.get()
+        if before is not None:      # 차례 처음에 읽힌 예산(cond_state.remember)이 지금 주제로 새지 않게 돌려놓는다
+            state = dict(state, buy_conds=dict(before))
+        if fb["topic"] == "snack":
+            ts = dict(state.get("tsnack") or {})
+            conds = dict(ts.get("conds") or {})
+            state = state_log.record(state, "snack", "cap", conds.get("cap"), fb["max"], text, "customer")
+            conds["cap"] = fb["max"]
+            ts["conds"] = conds
+            state = dict(state, tsnack=ts)
+            return state, f"**간식** 예산은 배송비 포함 **{ts_mod.cap_label(fb['max'])} 이하**로 바꿔 두었어요. 간식은 새로 찾지 않았어요.\n\n"
+        label = fb["label"]
+        if state.get("topic_now") == "dish":
+            state = dict(state, buy_conds=dict(state.get("buy_conds") or {}, budget=label))
+        else:
+            box = dict(state.get("topic_conds") or {})
+            box["dish"] = dict(box.get("dish") or {}, budget=label)
+            state = dict(state, topic_conds=box)
+        return state, f"**{topics._dish(state)}** 예산은 **{label}**로 적었어요.\n\n"
 
     def _trend_snack_talk_turn(self, sid, text, kind, state, revision, persist):
         """트렌드 간식 흐름의 메타 질문 — 조건 정리 · 아까와 비교 · 확인 안 된 부분 (검색 없음, tsnack 한 곳에서 읽음)."""
@@ -3978,6 +4019,63 @@ class ChatService:
         state = _log_turn(dict(state, pending=None, fcmp=cmp), text, stage)
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, stage, [B.text(md)] + ([B.chips(chips)] if chips else []))
+
+    def _meal_turn(self, sid, text, state, revision, persist):
+        """끼니 짜는 대화 (meal_talk.py) — 시작 · 사실 더하기 · 고르기. 받지 않는 말이면 None."""
+        from app.services.chat import meal_talk
+
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        m = dict(state.get("meal") or {})
+        live = last.startswith("meal_") and bool(m)
+        if live and (dish := meal_talk.pick(text, m.get("shown"))):
+            n = m.get("people")
+            state = _log_turn(dict(state, pending=None, meal=dict(m, picked=dish)), text, "meal_pick")
+            self._try_commit(sid, state, revision, persist)
+            return self._handle_turn(sid, f"{dish} 레시피 알려줘." + (f" {n}명." if n else ""))
+        if meal_talk.start(text):
+            keep = {k: m[k] for k in ("people", "tools", "no_tools", "only_tools", "have", "lack") if m.get(k)}
+            got = meal_talk.facts(text, keep)
+            m, changed = meal_talk.merge(keep, got), None
+        elif live and (got := meal_talk.follow_facts(text, m)):
+            m, changed = meal_talk.merge(m, got), got.get("people_how") or "facts"
+        else:
+            return None
+        if m.get("people") and (state.get("servings") is None or changed):
+            state = dict(state, servings=m["people"])
+        md, chips, rows = meal_talk.answer(m, changed)
+        m["shown"] = [r["dish"] for r in rows]
+        state = _log_turn(dict(state, pending=None, meal=m), text, "meal_menu")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "meal_menu", [B.text(md)] + ([B.chips(chips)] if chips else []))
+
+    def _tell_more_turn(self, sid, text, state, revision, persist):
+        """'더 알려 줄 거 있나요' (more_ask.py) — 바로 앞 이야기를 잇는다. 이을 것이 없으면 무엇이 궁금한지 묻는다 (검색 없음)."""
+        from app.services.chat import dish_ctx, item_frame, more_ask, topics
+        from app.services.chat import followup as fu
+
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        prev = state.get("item_frame") if last in item_frame.STAGES else None
+        got = item_frame.more(prev) if prev else None
+        stage = "more_item"
+        if got:
+            md, chips = got
+            state = dict(state, item_frame=item_frame.told(prev, {"item": prev["item"], "topics": list(item_frame.TOPICS)}))
+        elif (ctx := dish_ctx.current(state)) and topics.of_stage(last) == "dish":
+            stage = "more_dish"
+            md = (f"**{ctx['dish']}** 이야기를 더 이어 갈 수 있어요. 집에 없는 재료를 알려 주시면 살 것만 모아 드리고, "
+                  "인원이 바뀌면 분량을 다시 맞춰 드려요.")
+            chips = ["부족한 재료만 보여줘", "지금 조건 정리해 줘"]
+        elif (base := fu.base_set(state) or {}).get("cards"):
+            stage = "more_list"
+            md = (f"보던 **{_label(base.get('query') or '')}** 후보에 대해 더 볼 수 있는 건 이런 것들이에요: "
+                  "가격 낮은 순으로 다시 보기, 두 개만 골라 비교, 100g당 가격 견주기. 평점·후기·도착일은 판매처에서 확인해 주세요.")
+            chips = ["가격 낮은 순으로", "두 개만 비교해 줘", "지금 조건 정리해 줘"]
+        else:
+            stage = "more_ask"
+            md, chips = more_ask.default()
+        state = _log_turn(dict(state, pending=None), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, [B.text(md), B.chips(chips)])
 
     def _parts_turn(self, sid, parts):
         """나눠 읽은 부탁을 차례로 답해 한 답으로 잇는다 — 버튼은 마지막 답의 것만 (say_trim.parts)."""

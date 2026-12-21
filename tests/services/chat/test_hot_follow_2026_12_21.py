@@ -95,7 +95,8 @@ def test_named_food_and_other_requests_are_untouched(chat):
 
 
 def test_without_the_page_nothing_changes(chat):
-    assert chat.handle(None, message="더 알려 줄 있나요")["stage"] == "clarify_product"
+    # 2026-12-21 저녁: 이을 이야기가 없으면 '알려'를 식품처럼 되묻지 않고 무엇을 더 알고 싶은지 묻는다 (more_ask.py)
+    assert chat.handle(None, message="더 알려 줄 있나요")["stage"] == "more_ask"
     # 다음 새 대화(fresh)에는 앞서 본 목록이 이어지지 않는다
     sid = chat.handle(None, message="더 알려줘", seen_hot=6)["session_id"]
     assert chat.handle(sid, message="두 번째 거 왜 떴어?", fresh=True)["stage"] == "twhy_why"

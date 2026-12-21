@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from app.services.chat import hot, item_frame, trend_snack
@@ -21,10 +23,13 @@ def test_other_requests_are_left_alone(text):
     assert item_frame.read(text) is None
 
 
-def test_answer_keeps_item_asks_gift_and_does_not_assert_trend():
+def test_answer_tells_how_to_eat_then_offers_gift_and_does_not_assert_trend():
+    """2026-12-21 저녁: 구글 답과 견줘 — 먹는 법을 묻는데 선물로 돌리지 않는다. 시간 숫자·블로그 이름은 옮기지 않는다."""
     md, chips = item_frame.answer(item_frame.read("요즘 뜨는 화과자, 맛있게 먹는 법 알려줘"))
-    assert "화과자" in md and "크리스마스나 연말 선물로 예쁜 화과자를 추천해 드릴까요?" in md
-    assert "확인하지 못해서" in md and chips == ["선물용 화과자 추천해 줘", "화과자 찾아줘"]
+    for word in ("화과자", "찬 기운", "한입 크기", "녹차", "블랙커피", "포장 표시"):
+        assert word in md, word
+    assert not re.search(r"\d+\s*(?:분|시간)", md) and "블로그" not in md and "가장 맛있" not in md
+    assert "확인하지 못해서" in md and chips[0] == "선물용 화과자 추천해 줘"
     assert "확인하지 못해서" not in item_frame.answer(item_frame.read("화과자 먹는 법"))[0]
 
 

@@ -46,6 +46,7 @@ _MIX = re.compile(r"(?<![\d.,])(\d{1,4})\s*만\s*(?:(\d)\s*천|(\d)000)(?=\s*(?:
 
 
 _BARE_MAN = re.compile(r"(?<![\d.,가-힣])만\s?원")
+_BARE_MAN_CHEON = re.compile(r"(?<![\d.,가-힣])만\s*([1-9])\s*천")
 
 
 _KO_NUM = {"일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "팔": 8, "구": 9}
@@ -64,6 +65,9 @@ _NOT_THIS = re.compile(
 )
 
 
+_CHEAPER = re.compile(r"싼|저렴|낮은|아래|밑|덜\s*비|부담\s*없")
+
+
 def plain(text: str) -> str:
     """'1만 5천 원' → '1.5만  원' — 앞의 '1만'이나 뒤의 '5천 원'만 읽던 것 (2026-12-17 시험 PDF 1). 글자 자리(span)는 그대로."""
 
@@ -79,6 +83,8 @@ def plain(text: str) -> str:
     text = _KO_CHEON_BAEK.sub(
         lambda m: f"{_KO_NUM.get(m[1], 1) if m[1] else 1}.{_KO_NUM[m[2]]}천".ljust(len(m[0])), text)
     text = _KO_MAN.sub(lambda m: f"{_KO_NUM[m[1]] * (10 if m[2] else 1)}만".rjust(len(m[0]) - len(m[3])) + m[3], text or "")
+    # 2026-12-21 저녁: '만 2천 원으로'가 2,000원이 됐다 — 앞 숫자 없는 '만 N천'은 1.N만 (글자 자리 그대로)
+    text = _BARE_MAN_CHEON.sub(lambda m: f"1.{m[1]}만".ljust(len(m[0])), text or "")
     out = _MIX.sub(one, text or "")
     # 2026-12-18 시험 대화: '처음에는 만 원까지만'·'만 원 이하'의 앞 숫자 없는 '만 원'을 읽지 못해 예산을 다시 물었다
     return _BARE_MAN.sub(lambda m: "1만원" if " " in m[0] else "1만원"[: len(m[0]) + 1], out)
@@ -88,6 +94,12 @@ def parse_budget(text: str) -> dict | None:
     t = plain(text)
     if (no := _NOT_THIS.search(t)) and _ONE.search(rest := t[: no.start()] + " " * len(no[0]) + t[no.end() :]):
         t = rest
+    elif no:
+        # 2026-12-21 저녁: '3만원짜리 말고 더 싼 거' — 싫다는 금액만 있으면 그 금액은 예산이 아니다 (전에는 '3만원 정도'로 저장)
+        v = _won(no[1], re.match(r"\s*(만|천)?", t[no.end(1):])[1])
+        if v and _CHEAPER.search(t[no.end():]):
+            return {"min": None, "max": v - 1, "soft": False, "label": f"{_man(v)} 미만", "span": no.span()}
+        return None
     if _NONE.search(t):
         return {"none": True, "min": None, "max": None, "soft": False, "label": "예산 상관없음", "span": None}
     m = _RANGE.search(t) or _RANGE_MAN.search(t)
