@@ -73,7 +73,7 @@ def named(text: str) -> bool:
 def target(text: str, any_thing: bool = False) -> bool:
     """간식을 찾는(또는 좋아한다고 말하는) 문장이고 식품 이름·다른 목적이 없는가 — 맛은 아직 보지 않는다."""
     t = " ".join((text or "").split())
-    about = _SNACK.search(t) or (any_thing and re.search(r"(?:한|는)\s*(?:거|것|걸)(?![가-힣])", t))
+    about = _SNACK.search(t) or (any_thing and re.search(r"(?:한|는)\s*(?:거|것|걸)(?:로|루|으로)?(?![가-힣])", t))  # '쫀득한 걸로' (2026-12-21)
     return bool(5 <= len(t) <= 80 and about and not _OTHER_AIM.search(t) and not named(t))
 
 
@@ -93,8 +93,10 @@ def read(text: str) -> dict | None:
         return None
     got = trend_snack.follow(text) or {}
     tp = got.get("taste") or {}
-    if not _SNACK.search(text) and not ("sweet" in (tp.get("want") or []) and tp.get("avoid")):
-        return None  # '달달하고 쫀득한 거. 느끼한 건 싫어' — 간식이라는 말이 없으면 단맛과 피할 것을 함께 말했을 때만
+    if not _SNACK.search(text) and not (tp.get("want") and tp.get("avoid")):
+        # '달달하고 쫀득한 거. 느끼한 건 싫어' — 간식이라는 말이 없으면 좋아하는 맛과 피할 것을 함께 말했을 때만
+        # (2026-12-21: 단맛만 받던 것을 넓힘 — '안 느끼하고 쫀득한 걸로 찾아줘'가 '느끼'를 상품으로 검색했다)
+        return None
     return got if tp.get("want") or tp.get("avoid") else None
 
 
@@ -175,6 +177,16 @@ def foods(conds: dict, trend: list[dict]) -> list[dict]:
 
 _AVOID = {"greasy": "너무 느끼한 쪽", "too_sweet": "너무 단 쪽", "spicy": "매운 쪽", "sticky": "이에 너무 달라붙는 쪽"}
 SOFT = {"greasy", "too_sweet", "sticky"}  # 정도를 말한 기피 — 표기가 있어도 빼지 않고 뒤에 둔다
+
+
+def hard_avoid(conds: dict) -> dict:
+    """상품을 목록에서 뺄 기피만 남긴 조건 (지금은 '매운 건 빼고'). 2026-12-21: '요즘 뜨는 간식'에서 시작한 흐름도
+    새 대화 맛 찾기와 같이 — '느끼한 건 싫어'는 크림·버터 표기 상품을 빼지 않고 뒤에 둔다."""
+    return dict(conds, avoid=[k for k in conds.get("avoid") or [] if k not in SOFT])
+
+
+def hard_say(conds: dict) -> list[str]:
+    return [taste_pref.AVOIDS[k]["label"] for k in hard_avoid(conds)["avoid"] if k in taste_pref.AVOIDS]
 
 
 def what(conds: dict) -> str:

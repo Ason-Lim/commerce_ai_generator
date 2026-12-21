@@ -61,6 +61,13 @@ AVOIDS: dict[str, dict] = {
 _NEG = r"(?:싫|시러|별로|말고|빼|제외|안\s*좋|못\s*먹|피하|부담)"
 _NOT_GREASY = re.compile(r"(?:안|덜)\s*느끼|느끼하지\s*(?:는\s*|만\s*)?않")
 _NOT_STICKY = re.compile(r"(?:안|덜)\s*끈적|끈적이지\s*(?:는\s*|만\s*)?않|달라붙지\s*(?:는\s*|만\s*)?않")  # '느끼하지 않은 간식' (2026-12-20)
+# 2026-12-21 남은 빈틈: '안'·'덜'이 앞에 오는 부정 — '안 달고 쫀득한 거'를 달콤 선호로, '안 매운 걸로'를 못 읽었다.
+#   '안'은 낱말 머리에서만 ('만 원 안으로'의 '안'이 아니다)
+_PRE = r"(?<![가-힣])(?<!원\s)(?:안|덜)\s*"
+_NOT = {
+    "too_sweet": re.compile(rf"{_PRE}(?:달(?:고|아|게|지|달|콤)|단\s*(?:거|것|건|걸|맛|쪽|간식))"),
+    "spicy": re.compile(rf"{_PRE}(?:맵|매운|매콤)|맵지\s*(?:는\s*|만\s*)?않"),
+}
 # '크림은 조금 들어가도 돼' — 피하던 것을 푼다
 _RELAX = {
     # 2026-12-21 시험 2-3·기본 9: '크림은 조금 들어가도 괜찮아'는 느끼함 기피를 푸는 말이 아니다 — 그 표기만 허용 (snack_talk.allow)
@@ -92,6 +99,7 @@ def read(text: str) -> dict | None:
             or re.search(rf"{_NEG}\S*\s*(?:{a['say']})", t)
             or (key == "greasy" and _NOT_GREASY.search(t))
             or (key == "sticky" and _NOT_STICKY.search(t))
+            or (key in _NOT and _NOT[key].search(t))
         ):
             avoid.append(key)
     # '너무 단 건 싫어'의 '단'을 달콤 선호로 읽지 않게 — 피하는 말에 쓰인 맛은 좋아함에서 뺀다
@@ -101,7 +109,11 @@ def read(text: str) -> dict | None:
             continue
         if key == "sweet" and "too_sweet" in avoid:
             continue
-        if re.search(a["say"], t) and not re.search(rf"(?:{a['say']})\S{{0,4}}\s*(?:거|것|건)?\s*{_NEG}", t):
+        if (
+            re.search(a["say"], t)
+            and not re.search(rf"(?:{a['say']})\S{{0,4}}\s*(?:거|것|건)?\s*{_NEG}", t)
+            and not re.search(rf"{_PRE}(?:{a['say']})", t)  # '안 쫀득한 거'는 쫀득 선호가 아니다
+        ):
             want.append(key)
     if want:
         out["want"] = want

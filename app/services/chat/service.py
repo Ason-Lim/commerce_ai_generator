@@ -3413,7 +3413,7 @@ class ChatService:
 
     def _snack_find_read(self, text, state):
         """맛·식감으로 간식을 찾는 새 요청 (snack_find.py) — 규칙이 먼저, 맛을 못 읽은 말만 AI 해석. 아니면 None."""
-        from app.services.chat import brief, meaning, snack_find
+        from app.services.chat import brief, meaning, snack_find, taste_pref
 
         if not state.get("check_label") and (item := snack_find.named_snack(text)):
             from app.services.chat import trend_snack
@@ -3421,7 +3421,9 @@ class ChatService:
             return dict(trend_snack.follow(text) or {}, item=item)     # '바로 먹을 수 있는 쫀득쿠키 찾아줘' (2026-12-21)
         if state.get("check_label") or not snack_find.target(text, any_thing=True):
             return None         # 알레르기를 말한 대화는 예전 길(성분 확인 안내)이 받는다
-        if brief.read(text) is not None or (brief.active(state) and brief.follow(text, state) is not None):
+        # 2026-12-21: '안 달고 쫀득한 간식' — 요청서는 맛 기피(느끼함·단맛·매운맛)를 담지 못해 '안 달고'를 흘렸다. 기피가 있으면 이쪽이 받는다
+        shy = ((taste_pref.read(text) or {}).get("avoid"))
+        if not shy and (brief.read(text) is not None or (brief.active(state) and brief.follow(text, state) is not None)):
             return None         # 요청서가 읽는 말은 그대로 요청서가 받는다
         if (ask := snack_find.read(text)) is not None:
             return self._meaning_avoid(text, ask, {})
@@ -3437,8 +3439,14 @@ class ChatService:
         from app.services.chat import consult, snack_find, taste_pref
         from app.services.chat import followup as fu
 
+        from app.services.chat import brief as _brief
+
+        # 2026-12-21: '달달한 간식 찾아줘' 뒤의 '안 느끼하고 쫀득한 걸로' — 요청서에서 말한 맛을 잃지 않는다
+        b = _brief.active(state) or {}
+        had = (taste_pref.read(" ".join(b.get("feel") or [])) or {}) if b.get("want") == "간식" else {}
+        had = {k: v for k, v in had.items() if k in ("want", "avoid")}
         state = dict(state, brief=None, tsnack={"conds": {"open": True}})
-        conds = taste_pref.merge({"open": True}, ask.get("taste") or {})
+        conds = taste_pref.merge(taste_pref.merge({"open": True}, had), ask.get("taste") or {})
         if not ask.get("cap") and not (fu.base_set(state) or {}).get("cards") \
                 and (cap := consult.cap_of(state.get("buy_conds") or {})):
             ask = dict(ask, cap=cap)        # 상품을 보기 전에 예산부터 말했으면 그 예산으로
@@ -3539,11 +3547,12 @@ class ChatService:
                 if conds.get("want") or conds.get("avoid"):
                     for c in cards:
                         c["taste"] = taste_pref.verdict(c["title"], conds)
-                    # 맛으로 찾는 중의 '너무 느끼한 건 싫어'는 크림·버터 전체 제외가 아니다 — 빼지 않고 뒤에 둔다 (2026-12-20)
-                    soft = opened and not set(conds.get("avoid") or []) - snack_find.SOFT
-                    if not soft:
-                        avoided += [c["title"] for c in cards if c["taste"][0] == "avoid"]
-                        cards = [c for c in cards if c["taste"][0] != "avoid"]
+                    # '너무 느끼한 건 싫어'는 크림·버터 전체 제외가 아니다 — 빼지 않고 뒤에 둔다 (2026-12-20 맛 찾기,
+                    #   2026-12-21 '요즘 뜨는 간식' 흐름도 같게). '매운 건 빼고'처럼 뺄 기피만 목록에서 뺀다
+                    if (hard := snack_find.hard_avoid(conds)).get("avoid"):
+                        out = [c for c in cards if taste_pref.verdict(c["title"], hard)[0] == "avoid"]
+                        avoided += [c["title"] for c in out]
+                        cards = [c for c in cards if c not in out]
                 if not cards:
                     continue
                 cards.sort(key=lambda c: ((c.get("taste") or ("",))[0] == "avoid", (c.get("taste") or ("unknown",))[0] != "ok",
@@ -3598,7 +3607,7 @@ class ChatService:
                 if taste_changed and taste_pref.label(conds):
                     said.append(f"**{taste_pref.label(conds)}** 쪽으로 봤어요 — 맛·식감은 상품명 표기로만 확인해요.")
                 if avoided:
-                    said.append(f"피하고 싶다고 하신 표기(버터·크림 등)가 있는 상품 {len(avoided)}개는 뺐어요.")
+                    said.append(f"빼 달라고 하신 표기({'·'.join(snack_find.hard_say(conds))})가 있는 상품 {len(avoided)}개는 뺐어요.")
                 blocks.append(B.text(" ".join(["말씀하신 조건으로 **같은 트렌드 간식 안에서** 다시 골랐어요.", *[x for x in said if x]])))
             blocks.append(B.notice("조건: " + ts_mod.cond_line(conds)))
             ok = [c for c in shown if ts_mod.judge(c, conds.get("cap")) in ("ok", "label")]
@@ -3622,7 +3631,7 @@ class ChatService:
                                   for c in unk) + "는 원하신 맛·식감이 이름에 다 적혀 있지 않아 **확인하지 못했어요** (없다는 뜻은 아니에요)."
                        if unk else "")
                     + (" 조건이 다 확인된 것만 원하셔서, 확인 못 한 후보를 맞는 것처럼 고르지 않을게요." if conds.get("strict") and unk else "")))
-            if opened and (note := snack_find.avoid_note(shown)):
+            if note := snack_find.avoid_note(shown):
                 blocks.append(B.text(note))
             if not (ask.get("one") or ask.get("none_ok")):
                 from app.services.chat import trend_judge as _tjs

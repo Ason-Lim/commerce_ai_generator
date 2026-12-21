@@ -1,0 +1,38 @@
+# 고정 회귀 장면 — 2026-12-21 남은 빈틈 (개발에 쓴 문장): '안'이 앞에 오는 부정, 두 간식 흐름의 크림·버터 처리 통일.
+# 새 대화(start 없음)에서 시작. '요즘 뜨는 간식' 흐름은 before 로 연다.
+turns:
+- say: 안 느끼하고 쫀득한 걸로 찾아줘
+  expect: open
+  want: [chewy]
+  avoid: [greasy]
+  no_search: true
+  must_say: ["쫀득한 간식", "느끼한"]
+- say: 안 달고 쫀득한 간식 찾아줘
+  expect: open
+  want: [chewy]
+  avoid: [too_sweet]
+  no_search: true
+- say: 배송비까지 만 원 안으로.
+  before: ["안 느끼하고 쫀득한 걸로 찾아줘"]
+  expect: find
+  want: [chewy]
+  avoid: [greasy]
+  cap: 10000
+  must_search: true
+- say: 안 느끼하고 쫀득한 걸로
+  before: ["달달한 간식 찾아줘"]
+  expect: open
+  want: [sweet, chewy]
+  avoid: [greasy]
+  no_search: true
+- say: 안 느끼하고 쫀득한 걸로
+  before: ["요즘 뜨는 간식 뭐 있어?"]
+  expect: taste
+  want: [chewy]
+  avoid: [greasy]
+  must_not_say: ["개는 뺐어요"]
+- say: 느끼한 건 싫어
+  before: ["요즘 뜨는 간식 뭐 있어?"]
+  expect: taste
+  avoid: [greasy]
+  must_not_say: ["개는 뺐어요"]
