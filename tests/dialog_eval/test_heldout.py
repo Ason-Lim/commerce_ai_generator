@@ -12,6 +12,7 @@
   no_search: true     상품을 찾지 않아야 한다 (실행 층)
   must_search: true   상품을 찾아야 한다 (실행 층) · cap: 10000   저장된 총예산이 정확히 이것 (상태 층)
   must_not_say: [낱말, ...]   답에 있으면 안 되는 낱말 (답변 층)
+  report: {...}   파일 맨 위 — 이 묶음에서 쓸 가짜 급상승 리포트 (없으면 빈 리포트)
   start 가 없는 파일은 새 대화 첫 문장부터 시작한다.
   must_say: [낱말, ...]   답에 있어야 하는 낱말 — 뜻이 전달됐는지 (답변 층)
   want: [키, ...] / avoid: [키, ...]   이 문장 뒤 저장된 맛 취향이 정확히 이것인지 (취향 층 — 키는 taste_pref.ATTRS·AVOIDS)
@@ -88,6 +89,10 @@ STAGE = {
     "twhy_split": ("twhy_split",),
     "twhy_sales": ("twhy_sales",),
     "twhy_metric": ("twhy_metric",),
+    # 2026-12-21 '홍화씨오일이 뜨는 이유' — 가진 숫자가 있나 · 그 숫자는 어디서 나왔나
+    "twhy_num": ("twhy_num",),
+    "twhy_source": ("twhy_source",),
+    "why_up": ("twhy_why", "cat_why_up"),
 }
 MARK = {"taste": "쪽으로 봤어요", "budget": "넘는 상품은 뺐고", "ready": "조리"}
 
@@ -143,6 +148,8 @@ def measure(sqlite_db, monkeypatch, path: Path, reader=None) -> dict:
     for t in data["turns"]:
         w = World(sqlite_db)
         w.s.trend_snack_foods = lambda: FOODS
+        if data.get("report"):
+            w.s.trend_report = lambda: data["report"]
         w.s.meaning_reader = reader(t) if callable(reader) and getattr(reader, "per_turn", False) else reader
         if data.get("start"):  # 없으면 새 대화 첫 문장부터 (2026-12-20 사용자 시험 1-1)
             w.ask(data["start"])

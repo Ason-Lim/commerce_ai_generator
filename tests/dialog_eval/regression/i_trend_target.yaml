@@ -1,0 +1,58 @@
+# 고정 회귀 장면 — 2026-12-21 사용자 시험 PDF '홍화씨오일이 뜨는 이유' (띄어쓰기 · 대상 정정 · 같은 근거 · 상품은 요청할 때만).
+report:
+  generated_at: "2026-12-21T06:00:00+09:00"
+  data_until: "2026-12-20"
+  items:
+  - {keyword: 홍화씨오일, status: surging, ratio_recent: 10.71, onset: "2026-12-02"}
+turns:
+- say: 홍화씨 오일 뜨는 이유
+  expect: twhy_why
+  no_search: true
+  must_say: [홍화씨오일, 10.7배, 12월 20일까지, 네이버 데이터랩, 왜 올랐는지]
+  must_not_say: [찾지 못했어요, 근거가 없, 뼈, 관절, 지방산, 효능]
+- say: 홍화씨오일
+  before: [홍화씨 오일 뜨는 이유]
+  expect: twhy_why
+  no_search: true
+  must_say: [10.7배]
+- say: 홍화씨오일이 뜨는 이유
+  before: [홍화씨오일]
+  expect: twhy_why
+  no_search: true
+  must_say: [홍화씨오일, 10.7배]
+  must_not_say: [홍화씨오일이 이유]
+- say: 씨앗 말고 홍화씨오일 얘기야.
+  before: ["홍화씨 왜 떴어?"]
+  expect: twhy_why
+  no_search: true
+  must_say: [말씀이군요, 10.7배]
+- say: 지금 몇 배 늘었다는 자료는 있어?
+  before: [홍화씨 오일 뜨는 이유, 씨앗 말고 홍화씨오일 얘기야.]
+  expect: twhy_num
+  no_search: true
+  must_say: [10.7배, 네이버 데이터랩, 12월 20일까지]
+- say: 아까는 없다더니 그 수치는 어디서 나온 거야?
+  before: [홍화씨 오일 뜨는 이유, "지금 몇 배 늘었다는 자료는 있어?"]
+  expect: twhy_source
+  no_search: true
+  must_say: [네이버 데이터랩, 홈 카테고리 순위, 모자랐던]
+- say: 늘었다는 사실이랑 이유를 나눠서 알려줘.
+  before: [홍화씨 오일 뜨는 이유]
+  expect: twhy_split
+  no_search: true
+  must_say: [10.7배, 확인된 원인은 없어요]
+- say: 원인 모르면 모른다고 해. 상품은 안 봐도 돼.
+  before: [홍화씨 오일 뜨는 이유]
+  expect: twhy_cause
+  no_search: true
+  must_say: [확인된 자료가 없어]
+- say: 그럼 지금까지 확인한 내용만 정리해줘.
+  before: [홍화씨 오일 뜨는 이유, 원인 모르면 모른다고 해. 상품은 안 봐도 돼.]
+  expect: twhy_sum
+  no_search: true
+  must_say: [홍화씨오일, 10.7배, 남은 질문]
+- say: 홍화씨 왜 떴어?
+  expect: why_up
+  no_search: true
+  must_say: [찾지 못했어요, 합치지 않았어요]
+  must_not_say: ["10.7"]

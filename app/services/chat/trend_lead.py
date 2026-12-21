@@ -40,8 +40,9 @@ def _md(day: str | None) -> str:
 
 
 def find_item(keyword: str, report: dict | None) -> dict | None:
-    return next((it for it in (report or {}).get("items") or [] if it.get("keyword") == keyword
-                 and it.get("status") in ("surging", "new")), None)
+    from app.services.chat import trend_facts
+
+    return trend_facts.surge_item(keyword, report)      # 이유를 묻는 길(trend_why)과 같은 자료 — 띄어쓰기는 무시
 
 
 def find_post(keyword: str, posts: list) -> object | None:
