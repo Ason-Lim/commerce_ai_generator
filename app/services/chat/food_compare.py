@@ -125,7 +125,7 @@ RELATION: dict[frozenset, str] = {
 }
 
 _ASK = re.compile(
-    r"차이|다른\s*점|다른\s*거|뭐가\s*달라|어떻게\s*달라|무엇이\s*달라|다르(?:지|니|나|냐|ㄴ가|ㄴ지|게)|달라\s*\?|같은\s*거(?:야|예요|에요|니|냐)"
+    r"차이|다른\s*점|다른\s*거|뭐가\s*다른|다른\s*건(?:데|가|지)|뭐가\s*달라|어떻게\s*달라|무엇이\s*달라|다르(?:지|니|나|냐|ㄴ가|ㄴ지|게)|달라\s*\?|같은\s*거(?:야|예요|에요|니|냐)"
     r"|포함(?:되|돼|이)|속하|일종|종류(?:야|예요|에요|인가|냐|니)|\bvs\b|대신\s*(?:써|쓰|넣)"
 )
 _SUGAR = re.compile(
@@ -136,7 +136,7 @@ _USE = re.compile(r"(?:에|으로|로)\s*(?:넣으려|넣을|쓰려|쓸|바르�
 _NARROW = re.compile(r"(?:얘기|이야기|말한|말하는)\s*(?:거|건)?\S{0,3}|기준(?:으로|이야|이에요)")
 _FIND = re.compile(
     r"(?:상품|제품)\S{0,2}\s*(?:찾아|보여|추천|골라)|(?:찾아|추천해|보여|골라)\s*(?:줘|주세요|줄래|봐|주실)|살\s*만한"
-    r"|추천\s*(?:좀|부탁|받|할\s*만한|요|$)"
+    r"|추천\s*(?:좀|부탁|받|할\s*만한|요|$)|(?:추천|골라)\s*해?\s*봐"
 )
 _NOT_CONTAINER = re.compile(r"(?:병|용기|보관병|유리병|빈\s*병|통)\s*(?:말고|빼고|제외)|먹는\s*(?:제품|것|거)만")
 
@@ -169,7 +169,16 @@ def read(text: str) -> dict | None:
     kind = (
         "sugar" if _SUGAR.search(t) else "sub" if _SUB.search(t) and not re.search(r"차이|다른\s*점", t) else "concept"
     )
-    return {"a": keys[0], "b": keys[1], "kind": kind}
+    more = keys[2:] if kind == "concept" else []  # '그리고 마멀레이드랑은 또 어떻게 달라요?' (2026-12-21)
+    return {"a": keys[0], "b": keys[1], "kind": kind} | ({"more": more} if more else {})
+
+
+def _other_food(t: str) -> bool:
+    from app.services.chat import say_trim, search_gate
+
+    # 찾는 말 바로 앞이 식품 이름일 때만 ('딸기 들어간 거 추천해줘'는 견주던 것 안의 재료다)
+    m = re.search(r"([가-힣]{2,})\s*(?:좀\s*)?(?:추천|찾아|골라)", t)
+    return bool(m) and not search_gate._meta_word(m[1]) and say_trim.is_food(search_gate._JOSA.sub("", m[1]))
 
 
 def follow(text: str, cmp: dict) -> dict | None:
@@ -183,6 +192,10 @@ def follow(text: str, cmp: dict) -> dict | None:
     if _FIND.search(t) and not _ASK.search(t):
         # '그럼 스프레드로 추천해 줘' — 둘 중 하나를 말했으면 그쪽을 찾는다 (둘 다·말 없음이면 어느 쪽인지 묻는다)
         said = [k for k in keys if not re.search(rf"(?:{CONCEPTS[k]['say']})\s*(?:은|는)?\s*(?:말고|빼고|대신)", t)]
+        if not said and re.search(r"바르|발라", t) and "스프레드" in (cmp.get("a"), cmp.get("b")):
+            return {"kind": "find", "key": "스프레드", "use": "spread"}  # '빵에 바르기 좋은 걸로 추천해봐'
+        if not keys and _other_food(t):
+            return None  # '그럼 두부 추천해줘' — 견주던 것이 아닌 식품이면 평소 검색이 받는다 (2026-12-21)
         return {"kind": "find", "key": said[0]} if len(said) == 1 else {"kind": "find"}
     if _SUGAR.search(t) or re.search(r"둘\s*중", t) and re.search(r"적은|많은|낮은|높은|좋은", t):
         return {"kind": "sugar"}
@@ -221,7 +234,25 @@ def _row(k: str) -> str:
     return f"- **{k}**: {c['what']} (예: {c['ex']})"
 
 
-def concept_md(a: str, b: str) -> tuple[str, list[str]]:
+SPREAD_NOTE = (
+    "빵에 발라 드실 거라 **스프레드**로 찾았어요. 과일 맛을 원하시면 '잼으로 찾아줘'라고 말씀해 주세요."
+)
+
+
+def _many_md(keys: list[str]) -> tuple[str, list[str]]:
+    """셋 이상 — 하나씩 정의하고, 표에 있는 관계만 덧붙인다."""
+    pairs = [frozenset({x, y}) for i, x in enumerate(keys) for y in keys[i + 1 :]]
+    rel = [f"- {RELATION[p]}" for p in pairs if p in RELATION]
+    lines = [f"**{'·'.join(keys)}**의 차이를 정리하면 이래요.", *map(_row, keys)]
+    if rel:
+        lines.append("\n서로의 관계는 이래요.\n" + "\n".join(rel))
+    lines.append("\n이름만으로 어느 쪽이 덜 달다고 정할 수는 없어요. 제품의 원재료·영양표시로 확인해요.")
+    return "\n".join(lines), ["빵에 바를 거야", "조건 맞는 상품 찾아줘"]
+
+
+def concept_md(a: str, b: str, more: list[str] | None = None) -> tuple[str, list[str]]:
+    if more:
+        return _many_md([a, b, *more])
     rel = RELATION.get(frozenset({a, b}))
     lines = [
         f"**{_j(a, '과와')[:-1]}**{_j(a, '과와')[-1]} **{b}**의 차이를 정리하면 이래요."

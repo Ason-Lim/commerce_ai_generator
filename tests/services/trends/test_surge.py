@@ -338,3 +338,17 @@ def test_coupang_blog_hold_has_no_links_or_ad(data_dirs):
     assert "coupang.com" not in d["body"] and S.COUPANG_DISCLOSURE not in d["body"]
     assert templates.HOLD_LINE["blog"] in d["body"] and "쿠팡파트너스" not in d["tags"]
     assert not S.blog_draft(report, coupang=links, variant="coupang")["hold"]
+
+
+def test_cause_below_rank_ten_is_admin_only(data_dirs, tmp_path, monkeypatch):
+    """2026-12-21: 11위 아래도 계기를 추정하되 손님 화면에는 내보내지 않는다."""
+    ranks, google = data_dirs
+    names = [f"시험식품{n}호" for n in range(12)]
+    monkeypatch.setattr(S, "ai_cause", lambda kw, blog, ask: {"cause": "후기가 늘어난 듯", "public": True})
+    for n in names:
+        monkeypatch.setitem(SHAPES, n, "whittakers")
+    report = S.run(datalab=S.DataLab("id", "s", http=fake_http([]), pause=0), blog_search=blog_posts,
+                   rank_dir=ranks, google_dir=google, chat_terms=names, end=END, ask=lambda t: {})
+    assert len(report["items"]) == 13
+    assert all(i["cause"]["public"] for i in report["items"][:10])
+    assert all(i["cause"]["public"] is False and i["cause"]["hidden"] == "rank" for i in report["items"][10:])

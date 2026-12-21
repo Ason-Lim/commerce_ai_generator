@@ -780,7 +780,7 @@ def conds(b: dict) -> list[str]:
         + b["cert"]
         + (["첨가물 적게"] if b["add"] else [])
         + [f for f in b.get("feel") or [] if not (f == "순한" and b["mild"])]
-        + (["순한 맛"] if b["mild"] else [])
+        + (["담백한 맛" if "담백" in (b.get("ask") or "") else "순한 맛"] if b["mild"] else [])
         + (["가격 낮게"] if b["cheap"] else [])
         + (["혼자 먹을 양"] if b["solo"] else [])
         + (["혼자 드실 용도"] if b.get("alone") and not b["solo"] else [])

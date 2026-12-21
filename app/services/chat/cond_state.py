@@ -109,6 +109,13 @@ def view(state: dict) -> dict:
     ):
         key = next((k for k in _MUST_KEYS + _PREFER_KEYS if c.get(k) and _match(k, line)), "context")
         add(must if key in _MUST_KEYS else prefer if key in _PREFER_KEYS else context, key, line)
+    if not b:  # 간식 말고 다른 식품의 맛·'없으면 없다고' (item_talk) — 요청서가 살아 있으면 요청서 것
+        from app.services.chat import item_talk
+
+        if "too_sweet" in (item_talk.conds(state).get("avoid") or []):
+            prefer = [x for x in prefer if x["key"] != "not_sweet"]  # 같은 말을 두 번 적지 않는다
+        for t in item_talk.lines(state):
+            add(must, "item", t)
     if c.get("pay_first"):
         add(prefer, "pay_first", "이번에 낼 돈(배송비 포함 총액) 먼저")
     if c.get("ship_split"):
