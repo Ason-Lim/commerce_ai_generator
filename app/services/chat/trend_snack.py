@@ -515,7 +515,15 @@ def unsure_md(ts: dict) -> str:
         rows.append(f"- {ref_intent.circled(i)} {_short(c.get('title') or '')} — " + (" · ".join(bits) if bits else "원하신 조건이 상품명·표시로 확인됨"))
     tail = []
     if conds.get("avoid"):
-        av = " · ".join(_AVOID_SAY.get(k, k) for k in conds["avoid"])
-        tail.append(f"{av}: 피하고 싶다고 하신 표기(버터·크림 등)가 있는 상품은 {'뒤에 뒀고' if conds.get('open') else '뺐지만'}, 실제로 어느 정도인지는 상품명으로 알 수 없어요")
+        from app.services.chat import snack_find
+
+        soft = [k for k in conds["avoid"] if k in snack_find.SOFT]
+        hard = [k for k in conds["avoid"] if k not in snack_find.SOFT]
+        if soft:  # 2026-12-21: 두 흐름 모두 뒤에 둔다 ('느끼한 건 싫어'를 크림·버터 전면 금지로 키우지 않음)
+            av = " · ".join(_AVOID_SAY.get(k, k) for k in soft)
+            tail.append(f"{av}: 피하고 싶다고 하신 표기(버터·크림 등)가 있는 상품은 뒤에 뒀고, 실제로 어느 정도인지는 상품명으로 알 수 없어요")
+        if hard:
+            av = " · ".join(_AVOID_SAY.get(k, k) for k in hard)
+            tail.append(f"{av}: 빼 달라고 하신 표기가 있는 상품은 뺐어요")
     tail.append("실제 맛·식감과 용량은 판매처의 원재료·상세 설명에서 확인해 주세요")
     return "지금 후보에서 **상품명·판매처 표시로 확인되지 않은 부분**이에요.\n" + "\n".join(rows) + "\n\n" + "\n".join(f"- {x}" for x in tail) + "."
