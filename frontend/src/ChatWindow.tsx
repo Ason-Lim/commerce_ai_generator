@@ -5,6 +5,7 @@ import { SavedProvider, useSaved } from './state/saved';
 import { PENDING_ASK, PENDING_HOT } from './components/TrendsPage';
 import { BlockRenderer } from './components/BlockRenderer';
 import { ProductDetail } from './components/ProductDetail';
+import { foodPhoto } from './lib/foodPhotos';
 import { MobileTabBar, MOBILE_TAB_H, AiNoticeLink, PrivacyLink, ShelfLink, SiteFooter, SiteNav } from './components/SiteNav';
 import { TrendPostPanel } from './components/TrendPost';
 import { FlowStepper } from './components/FlowStepper';
@@ -27,7 +28,7 @@ import { BUSY_TIMEOUT_MS, TIMEOUT_MESSAGE, busyKind, openingFor, openingHold, OP
 // 2026-11-04: 운영 화면은 빌드 때 넣은 파일에 머물지 않도록, 열릴 때 /api/trend-examples 로 그날 파일을 다시 받는다
 // (받지 못하면 빌드 때 넣은 최신 파일 → 기본 예시 순으로 쓴다)
 type TrendExample = { category: string; icon?: string; keyword?: string; question: string; note?: string };
-type Example = { icon: LucideIcon; label: string; text: string; note: string };
+type Example = { icon: LucideIcon; label: string; text: string; note: string; /** 음식 참고 이미지 (2026-12-22) — 이름이 맞는 사진이 있을 때만 */ photo?: string | null };
 
 // 2026-11-22 (3-C): 하루 4칸 — 지금 오르는(TrendingUp)·때·행사(CalendarDays)·오늘의 생활(ChefHat/Snowflake/Sun)·알뜰·발견(Lightbulb)
 // 2026-12-01: 칸 안 배지(산지·제철·알뜰 장보기·보관·활용·해외 직구·주말 식탁·기념일·오늘 경기·눈·비) — app/services/trends/card_plan.py
@@ -67,6 +68,7 @@ function toExamples(rows: TrendExample[], day: string | null): ExampleSet {
             label: r.category,
             text: r.question.trim(),
             note: noteOf(r),
+            photo: foodPhoto(r.keyword),
         })),
     };
 }
@@ -515,7 +517,7 @@ export default function ChatWindow() {
                         {busy ? (
                             <button type="button" aria-label="응답 중단" className="send" onClick={() => controller.current?.abort('cancelled')}><Square size={15} /></button>
                         ) : (
-                            <button type="submit" className="send" aria-label="질문 보내기" disabled={!input.trim()}><ArrowUp size={18} /></button>
+                            <button type="submit" className={home ? 'shrink-0 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-surface transition hover:opacity-90 disabled:opacity-40' : 'send'} aria-label={home ? '물어보기 — 질문 보내기' : '질문 보내기'} disabled={!input.trim()}>{home ? '물어보기' : <ArrowUp size={18} />}</button>
                         )}
                     </div>
                 </form>
@@ -575,6 +577,12 @@ export default function ChatWindow() {
                                 return (
                                     <button key={item.text} type="button" disabled={busy} onClick={() => submit(item.text)} className="group flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 text-left transition hover:-translate-y-1 hover:border-accent/40 hover:shadow-sm">
                                         <div>
+                                            {item.photo && (
+                                                <span className="relative mb-4 block overflow-hidden rounded-xl bg-stone-100">
+                                                    <img src={item.photo} alt="" loading="lazy" className="h-24 w-full object-cover sm:h-32" />
+                                                    <span className="absolute bottom-1.5 right-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white">참고 이미지</span>
+                                                </span>
+                                            )}
                                             <div className="mb-4 flex items-center gap-2">
                                                 <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent/10 text-accent">
                                                     <Icon size={20} />

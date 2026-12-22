@@ -57,6 +57,11 @@ def caption(md: str) -> dict:
     return notice(md, "caption")
 
 
+def criteria(line: str) -> dict:
+    """2026-12-22: 무엇으로 골랐는지 상품 위 상자로 (예전에는 본문과 같은 한 줄)."""
+    return {"type": "text", "data": {"md": f"**고른 기준** {line}", "box": True}}
+
+
 def season(got: dict) -> dict:
     """2026-12-22 제철 결론 한 줄 + 열두 달 칸 (season_answer.conclusion)."""
     return {"type": "season", "data": dict(got)}

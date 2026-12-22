@@ -267,31 +267,102 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
             <MessageCircle size={14} aria-hidden />이 상품 질문
           </button>
         )}
-        {/* 나머지 근거·판매자 표기·판매 항목·출처는 접어 둔다 (카드가 길어 한 답이 화면 3쪽이 되던 문제) */}
-        {(() => {
-          const from = whys[0]?.short ? 0 : 1;          // 카드에 짧게 쓴 이유는 여기서 전체를 보여 준다
-          const more = !sponsored && whys.length > from;
-          const noSize = !sponsored && sizeUnknown(c);
-          const claims = !sponsored && !!c.sellerClaims?.length;
-          const items = !sponsored && (c.pageItems?.length ?? 0) > 1;
-          return (
-            <details className="group rounded-lg text-sm">
-              <summary className="cursor-pointer select-none py-0.5 text-xs font-semibold text-ink2 hover:text-ink">
-                근거·확인할 점 보기
-              </summary>
-              <div className="mt-2 space-y-2">
-                {more && <WhyList c={c} from={from} />}
-                {noSize && <p className="text-xs text-ink3">{SIZE_UNKNOWN}</p>}
-                {claims && <SellerClaims c={c} />}
-                {items && <PageItems items={c.pageItems} affiliate={c.affiliate} />}
-                <MallCheckNote c={c} />
-                <SourceMeta c={c} />
-              </div>
-            </details>
-          );
-        })()}
+        <CardMore c={c} sponsored={sponsored} />
       </div>
     </article>
+  );
+}
+
+/** 나머지 근거·판매자 표기·판매 항목·출처는 접어 둔다 (카드가 길어 한 답이 화면 3쪽이 되던 문제) */
+function CardMore({ c, sponsored }: { c: Candidate; sponsored?: boolean }) {
+  const whys = (c.why ?? []).filter((w) => w && typeof w === "object" && typeof w.text === "string");
+  const from = whys[0]?.short ? 0 : 1;          // 카드에 짧게 쓴 이유는 여기서 전체를 보여 준다
+  const more = !sponsored && whys.length > from;
+  const noSize = !sponsored && sizeUnknown(c);
+  const claims = !sponsored && !!c.sellerClaims?.length;
+  const items = !sponsored && (c.pageItems?.length ?? 0) > 1;
+  return (
+    <details className="group rounded-lg text-sm">
+      <summary className="cursor-pointer select-none py-0.5 text-xs font-semibold text-ink2 hover:text-ink">
+        근거·확인할 점 보기
+      </summary>
+      <div className="mt-2 space-y-2">
+        {more && <WhyList c={c} from={from} />}
+        {noSize && <p className="text-xs text-ink3">{SIZE_UNKNOWN}</p>}
+        {claims && <SellerClaims c={c} />}
+        {items && <PageItems items={c.pageItems} affiliate={c.affiliate} />}
+        <MallCheckNote c={c} />
+        <SourceMeta c={c} />
+      </div>
+    </details>
+  );
+}
+
+/** 2026-12-22: '2~3개 비교해서 추천해 줘' — 같은 항목이 같은 높이에 오게 나란히 (휴대폰에서는 위아래로).
+ *  사진은 판매처 상품 사진만, 판매자 표기는 상품명에 적힌 것만 (없으면 '적힌 것 없음'). */
+function SideCard({ c, prefHit }: { c: Candidate; prefHit?: string[] }) {
+  const { openDetail, sessionId, askAbout, aboutKey } = useChatActions();
+  const sharedSeen = useContext(SharedSeen);
+  const href = goHref({ goPath: c.goPath, url: c.url, rank: c.rank, direct: c.direct }, sessionId);
+  const { tags, name } = splitTitle(c.title);
+  const why = (c.why ?? []).find((w) => w && typeof w === "object" && typeof w.text === "string");
+  const per = c.per100g != null ? ["100g당", won(c.per100g)] : c.per100ml != null ? ["100ml당", won(c.per100ml)] : ["단위 가격", null];
+  const mall = tags.filter((t) => /로켓|쿠팡/.test(t));
+  // '국내산찹쌀 50.8%'가 있으면 같은 뜻의 '국내산 표기'는 되풀이하지 않는다
+  const marks = [...(c.labelMarks ?? []), ...(c.sellerClaims ?? []).filter((x) => !(x.startsWith("국내산") && c.labelMarks?.some((m) => /국내산|국산/.test(m))))];
+  const Row = ({ k, children }: { k: string; children: React.ReactNode }) => (
+    <div className="flex items-baseline justify-between gap-3 border-t border-line py-1.5">
+      <dt className="shrink-0 text-xs text-ink3">{k}</dt><dd className="min-w-0 text-right text-[13px] text-ink">{children}</dd>
+    </div>
+  );
+  return (
+    <li className="row-span-6 grid grid-rows-subgrid gap-2 rounded-2xl border border-line bg-surface p-4">
+      <div className="flex flex-wrap content-start items-center gap-1">
+        <RoleBadge c={c} />
+        {c.affiliate && <span className="tag bg-chip text-ink2" title={`${c.affiliateProgram ?? "제휴"} 링크 — 구매 시 일정액의 수수료를 제공받습니다`}>제휴</span>}
+        <WeightNoteTag note={c.weightNote} withDetail={false} />
+        <VarietyMixTag mix={c.varietyMix} />
+        <span className="ml-auto"><SaveButton c={c} compact /></span>
+      </div>
+      <button type="button" onClick={() => openDetail(c)} className="flex items-start gap-3 text-left hover:underline">
+        <Thumb c={c} />
+        <span className="line-clamp-4 min-w-0 text-[15px] font-bold leading-snug">
+          {c.no != null && <span className="mr-1 text-accent" aria-label={`${c.no}번`}>{CIRCLED[c.no - 1] ?? `${c.no}.`}</span>}{name}
+        </span>
+      </button>
+      <div>
+        <TotalPrice c={c} size="lg" />
+        {c.seenAt && c.seenAt !== sharedSeen && <p className="text-[11px] text-ink3">{c.seenAt} 확인 가격 · 지금은 다를 수 있어요</p>}
+      </div>
+      <dl>
+        <Row k="용량">{c.weightLabel ?? <span className="text-warn">미확인</span>}</Row>
+        <Row k={per[0]!}>{per[1] ?? <span className="text-ink3">계산 안 함</span>}</Row>
+        <Row k="배송 표시">{c.rocket ? "로켓배송" : mall.length ? mall.join(" · ") : <span className="text-ink3">로켓 표시 없음</span>}</Row>
+        <Row k="판매자 표기">{marks.length ? marks.join(" · ") : <span className="text-ink3">적힌 것 없음</span>}</Row>
+      </dl>
+      <div>
+        {why && <LeadReason w={why} />}
+        {prefHit && prefHit.length > 0 && (
+          <p className="mt-1.5 rounded-lg bg-warnSoft px-2.5 py-1.5 text-xs text-warn">내 보관함 설정: 상품명에 '{prefHit.join("·")}'가 있어요 — 원재료·알레르기 표시는 판매처에서 꼭 확인하세요</p>
+        )}
+      </div>
+      <div className="space-y-2">
+        {href && (
+          <a href={href} target="_blank" rel={c.affiliate ? "sponsored noopener" : "noopener"}
+            onClick={() => logDirectClick({ direct: c.direct, url: c.url, rank: c.rank }, sessionId)}
+            className="flex items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-surface transition hover:opacity-90">
+            판매처에서 보기 <ExternalLink size={14} aria-hidden />
+          </a>
+        )}
+        {c.cardKey && askAbout && (
+          <button type="button" onClick={() => askAbout(c)} aria-pressed={aboutKey === c.cardKey}
+            className={cx("flex w-full items-center justify-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold transition", aboutKey === c.cardKey ? "bg-chip text-ink" : "text-ink2 hover:text-accent")}>
+            <MessageCircle size={14} aria-hidden />이 상품 질문
+          </button>
+        )}
+        <CardMore c={c} />
+      </div>
+    </li>
   );
 }
 
@@ -363,6 +434,21 @@ export function ProductList({ block }: { block: ProductListBlock }) {
   const reference = items.every((c) => c.rankable === false);
   const { title, note, collapsed, range, plan_lead: lead, plan_note: planNote } = block.data;
   const cards = items.map((it) => <ProductCard key={`${it.key ?? it.rank}-${it.title}`} c={cardToCandidate(it)} prefHit={hits.get(it)} />);
+  if (block.data.side && !collapsed && items.length > 1) {
+    return (
+      <section className="my-3" aria-label="나란히 비교">
+        <h3 className="mb-2 text-[15px] font-bold">{items.length}개 나란히 비교</h3>
+        <ul className={cx("grid gap-3", items.length === 2 || items.length === 4 ? "md:grid-cols-2" : "md:grid-cols-3")}>
+          {items.map((it) => <SideCard key={`${it.key ?? it.rank}-${it.title}`} c={cardToCandidate(it)} prefHit={hits.get(it)} />)}
+        </ul>
+        <p className="mt-2 text-xs text-ink3">판매자 표기는 상품명에 적힌 그대로이고, 우리가 확인한 내용은 아니에요.</p>
+        {hidden > 0 && (
+          <p className="mt-1 text-xs text-ink3">내 보관함 설정으로 상품 {hidden}개를 숨겼어요 (순서는 그대로) ·{" "}
+            <a href="/#/me" className="underline underline-offset-2">설정에서 다시 보이게 하기</a></p>
+        )}
+      </section>
+    );
+  }
   // 2026-12-09 준비 목록 재료: 추천 가능한 1개만 먼저, 나머지는 [다른 후보 N개 보기]
   const leadAt = lead ? items.findIndex((it) => it.key === lead) : -1;
   if (leadAt >= 0 && !collapsed && items.length > 1) {

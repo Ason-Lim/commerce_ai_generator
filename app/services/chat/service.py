@@ -464,7 +464,9 @@ class ChatService:
             response = dict(response, blocks=blocks[:at] + [B.notice(next_say.CARE_LIST, "warn")] + blocks[at:])
         _CARE.on = False
         from app.services.chat import narrow as _narrow_mod
+        from app.services.chat import side_compare
 
+        response = side_compare.apply(response, message or chip or "")     # 2026-12-22: 비교를 부탁하면 바로 나란히
         if _narrow_mod.enabled() and not answers and stage.startswith("shopping"):
             response = self._narrow_offer(response, (message or chip or "").strip())
         if stage.startswith("shopping") and stage != "shopping_hot" and not answers \
@@ -7253,7 +7255,7 @@ class ChatService:
         if line and (note := criteria_note(picks)):        # 2026-11-10: 과거 확인 가격이면 기준 줄에도 알린다
             line = f"{line} · {note}"
         if line:
-            blocks.append(B.text(f"**고른 기준** {line}"))
+            blocks.append(B.criteria(line))
         if groups := picked.get("grade_groups"):
             # 2026-12-09 사용자 결정: 등급이 섞인 올리브유는 등급별 칸 — 칸마다 따로 견준 결과(역할·순서는 칸 안에서만)
             by_key = {c["key"]: c for c in picks + others}

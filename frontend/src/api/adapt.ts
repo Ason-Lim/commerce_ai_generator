@@ -98,6 +98,7 @@ export function cardToCandidate(c: ApiCard): Candidate {
     roleLabel: c.role_label ?? null,
     why: c.why ?? [],
     sellerClaims: c.seller_claims ?? [],
+    labelMarks: c.label_marks ?? [],
     saved: c.saved,
     seenAt: seenLabel(c.seen_at),
     planPick: c.plan_pick ?? null,
