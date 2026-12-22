@@ -338,6 +338,9 @@ class ChatService:
 
         from app.services.commerce.asked_for import REQUIRED
 
+        from app.services.chat import out_say
+
+        out_token = out_say.NOW.set(None)
         token = RECORD_ONLY.set(bool(record_only))
         _ABOUT.key = about if isinstance(about, str) and len(about) <= 32 else None
         _SEEN_HOT.n = seen_hot if isinstance(seen_hot, int) and 0 < seen_hot <= 20 else None
@@ -348,6 +351,7 @@ class ChatService:
             _ABOUT.key = None
             _SEEN_HOT.n = None
             REQUIRED.reset(origin_token)
+            out_say.NOW.reset(out_token)
             RECORD_ONLY.reset(token)
 
     def _handle_once(self, session_id, message, answers, chip, owner, fresh, ask_ref) -> dict:
@@ -440,6 +444,16 @@ class ChatService:
             blocks = list(response.get("blocks") or [])
             at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
             response = dict(response, blocks=blocks[:at] + [B.notice(pii.notice(pii_kinds), "warn")] + blocks[at:])
+        from app.services.chat import out_say as _outs
+
+        if (said_out := _outs.note()) and any(b.get("type") == "product_list" for b in response.get("blocks") or []) \
+                and "빼 달라고 하신" not in str(response.get("blocks")):
+            blocks = list(response["blocks"])
+            at = 1 if (blocks[0].get("data") or {}).get("affiliate") else 0
+            response = dict(response, blocks=blocks[:at] + [B.notice(said_out)] + blocks[at:])
+        if re.search(r"쇼핑백|선물\s*가방|종이\s*가방", message or "") and any(b.get("type") == "product_list" for b in response.get("blocks") or []) \
+                and "쇼핑백" not in str(response.get("blocks")):
+            response = dict(response, blocks=[*response["blocks"], B.notice(_outs.BAG)])
         # 2026-11-16 (2단계 Q&A): 트렌드 질문인데 근거 글이 없으면 지어내지 않고 알린 뒤 평소 답을 그대로 둔다
         stage = str(response.get("stage") or "")
         if getattr(_CARE, "on", False) and stage != "ask_gift" and any(b.get("type") == "product_list" for b in response.get("blocks") or []):
@@ -548,9 +562,21 @@ class ChatService:
                     self._try_commit(sid, state, revision, persist)
                     return self._response(sid, "budget_no_base", [B.text(_tn.NO_BASE)])
             state = _cst.remember(state, text)
+            from app.services.chat import out_say as _ous
+
+            _ous.begin(text, state.get("buy_conds") or {})
+            # 2026-12-22: '1인당 7천~1만 원'·'세트당 5만 원, 총 250만 원'·'…이라 가정하면' — 단체 준비의 숫자를 나눠 적고 답한다 (group_say.py)
+            if not _gs_tg.active(state) and (grp := self._group_turn(sid, text, state, revision, persist)) is not None:
+                return grp
+            # 2026-12-22: '상품 검색은 끄고 굽는 순서만'·'제품은 지금 안 봐' — 끄라는 말을 뗀 나머지에만 답한다 (mute.py)
+            if not _gs_tg.active(state) and (mut := self._mute_turn(sid, text, state, revision, persist)) is not None:
+                return mut
             # 2026-12-22: '팬 하나만 있어'·'그 메뉴로 살 수 있는 상품' — 견주거나 보여 준 메뉴를 기억하고 잇는다 (menu_talk.py)
             if not _gs_tg.active(state) and (mnu := self._menu_turn(sid, text, state, revision, persist)) is not None:
                 return mnu
+            # 2026-12-22: '2kg 업소용은 빼'·'캡슐이랑 피부용은 제외' — 뺄 것을 뗀 나머지로 찾는다 (out_say.py)
+            if not _gs_tg.active(state) and (cut := self._out_turn(sid, text, state, revision, persist)) is not None:
+                return cut
             # 2026-12-21 밤: 고른 메뉴의 조리 순서 — 열린 레시피의 단계를 묶어 차례를 정한다 (cook_order.py, 검색 없음)
             if not _gs_tg.active(state) and (ores := self._cook_order_turn(sid, text, state, revision, persist)) is not None:
                 return ores
@@ -4249,6 +4275,169 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, stage, blocks)
 
+    def _group_turn(self, sid, text, state, revision, persist):
+        """단체·선물 준비의 숫자만 말한 차례 (group_say.py, 검색 없음). 받지 않는 말이면 None."""
+        from app.services.chat import dish_ctx, group_say, topics
+
+        before, conds = dict(topics.BEFORE.get() or {}), dict(state.get("buy_conds") or {})
+        if dish_ctx.current(state):
+            return None
+        query = ((state.get("seen") or [{}])[-1] or {}).get("query")
+        if not group_say.supposed(text, before) and (got := group_say.shop(text, conds, query)):
+            return self._group_shop_turn(sid, text, got, conds, state, revision, persist)
+        if not group_say.mine(text, before, conds):
+            return None
+        md = group_say.answer(text, before, conds, query)
+        if not md:
+            return None
+        state = _log_turn(dict(state, pending=None), text, "talk_group")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "talk_group", [B.text(md)])
+
+    def _mute_turn(self, sid, text, state, revision, persist):
+        """상품을 끄라는 말이 든 차례 (mute.py). 끄라는 말이 없으면 None — 껐던 대화의 다음 차례는 상품 찾기 길에서 막는다."""
+        from app.services.chat import dish_ctx, mute, shop_hold
+
+        if not mute.asked(text) or dish_ctx.current(state) or shop_hold.read(text) == "list_only" or state.get("recipe_id"):
+            return None
+        ask, kind = mute.rest(text), mute.kind(text)
+        if str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "").startswith(("twhy", "cat_why")):
+            return None         # 이유를 묻던 중의 '상품은 안 봐도 돼'는 그 답이 이어서 받는다 (trend_why)
+        if kind == "cook" and "스테이크" not in mute.dishes(text) and shop_hold.NO_SHOP.search(text):
+            return None         # 레시피 답이 받아 상품만 붙이지 않는다
+        if kind == "drink":
+            food = ((state.get("seen") or [{}])[-1] or {}).get("query")
+            return self._plain_turn(sid, text, "mute_drink", mute.drinks_md(food, ask), state, revision, persist)
+        if kind == "cook" and (names := mute.dishes(text)):
+            if "스테이크" in names:
+                return self._plain_turn(sid, text, "mute_cook", mute.steak_md(names), state, revision, persist)
+            self._try_commit(sid, state, revision, persist)
+            return self._no_products(self._handle_turn(sid, f"{names[0]} 레시피 알려줘"))
+        if re.search(r"이유|배경|원인|왜", ask):
+            from app.services.chat import trend_why
+
+            kw = (state.get("twhy") or {}).get("kw") if re.match(r"\W*(?:다시\s*)?(?:이유|배경|원인)", ask) else None
+            if kw := kw or trend_why._kw(ask):
+                return self._trend_why_turn(sid, text, {"kind": "why", "kw": kw}, state, revision, persist)
+        if len(ask) >= 4 and (kind == "question" or re.search(r"이유|배경|원인", ask)):
+            self._try_commit(sid, state, revision, persist)
+            return self._no_products(self._handle_turn(sid, ask))
+        if len(ask) >= 8:           # 끄라는 말과 함께 조건·정리를 말했다 — 나머지는 평소 길이 받되 상품은 붙이지 않는다
+            self._try_commit(sid, state, revision, persist)
+            return self._no_products(self._handle_turn(sid, ask))
+        return self._plain_turn(sid, text, "mute_on", mute.ACK, state, revision, persist)
+
+    def _out_turn(self, sid, text, state, revision, persist):
+        """병에 듣는다는 상품을 골라 달라는 말, 빼 달라는 말이 든 차례 (out_say.py). 받지 않는 말이면 None."""
+        from app.services.chat import dish_ctx, out_say, topics as _topics, trend_why
+
+        if dish_ctx.current(state) or state.get("recipe_id"):
+            return None
+        if out_say.cure(text):
+            md = out_say.cure_md()
+            kw = trend_why._kw(re.sub(r"^(?:아|음|어|오|헐)[\s,]+", "", " ".join(text.split()))) if re.search(r"이유|왜|배경|뜨는|뜬다|떴", text) else None
+            if not kw:
+                return self._plain_turn(sid, text, "cure_no", md, state, revision, persist)
+            res = self._trend_why_turn(sid, text, {"kind": "health", "kw": kw}, state, revision, persist)
+            if not re.search(r"이유|왜|배경", text):
+                return res
+            from app.services.chat import trend_facts
+
+            why, _chips = trend_why.answer("why", kw, text, trend_facts.read(kw, self._surge_report()), True)
+            return dict(res, blocks=[*res["blocks"][:1], B.text(why), *res["blocks"][1:]])
+        if out_say.keep_rest(text):
+            return self._plain_turn(sid, text, "keep_rest", out_say.KEEP_REST, state, revision, persist)
+        conds = dict(state.get("buy_conds") or {})
+        if conds.get("mute"):
+            return None
+        words, back, free = out_say.words(text), out_say.took_back(text), out_say.freed(text)
+        if not (words or back or free or out_say.grams(text)):
+            return None
+        seen = ((state.get("seen") or [{}])[-1] or {}).get("query")
+        name = out_say.target(text)
+        if not name and re.search(r"(?:오일|기름)\S{0,2}\s*(?:도\s*)?(?:찾|추천|보여)", text):
+            name = "".join(((state.get("twhy") or {}).get("kw") or "").split()) or None
+        again = not name and bool(seen) and out_say.only(text)
+        old = dict(_topics.BEFORE.get() or {})
+        had = [*(old.get("out") or []), *(old.get("avoid") or [])]
+        in_snack = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "").startswith("trend_snack")
+        if in_snack and not (back or free):       # 간식 찾기 흐름의 '떡은 빼 줘'는 그 흐름이 종류째 다시 고른다
+            return None
+        if not name and not seen and not out_say.allergy(text) and out_say.only(text):       # 아직 찾은 것이 없다 — 고쳐 적기만 한다
+            return self._plain_turn(sid, text, "out_fixed", out_say.lead(back, free, conds, had, words), state, revision, persist)
+        if not name and not again:
+            return None
+        if out_say.allergy(text):
+            state = dict(state, check_label=True)       # 성분 표시 확인 안내만 남긴다
+        self._try_commit(sid, state, revision, persist)
+        cap = f"{b} " if (b := str(conds.get("budget") or "")).endswith("이하") else ""
+        res = self._handle_turn(sid, f"{cap}{name or seen} 추천해 줘")
+        if not (back or free):
+            return res
+        blocks = list(res.get("blocks") or [])
+        at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
+        return dict(res, blocks=[*blocks[:at], B.notice(out_say.lead(back, free, conds, had, words)), *blocks[at:]])
+
+    def _muted_turn(self, sid, text, state, revision, persist, lead_blocks):
+        """상품을 꺼 둔 대화에서 상품 찾기로 온 말 — 답이 있으면 그 답만, 없으면 꺼 둔 상태라고 알린다."""
+        from app.services.chat import mute
+
+        lead = [b for b in lead_blocks or [] if "상품 후보와 판매처 안내를" not in str((b.get("data") or {}).get("md") or "")]
+        if not lead:
+            return self._plain_turn(sid, text, "mute_still", mute.still_md(_SAID_NOW.get() or text), state, revision, persist)
+        state = _log_turn(dict(state, pending=None), text, "food_info")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "food_info", lead)
+
+    def _plain_turn(self, sid, text, stage, md, state, revision, persist):
+        state = _log_turn(dict(state, pending=None), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, [B.text(md)])
+
+    @staticmethod
+    def _no_products(res: dict) -> dict:
+        """상품 칸과 그 고지를 뗀다 (끄라고 한 대화)."""
+        blocks = [b for b in res.get("blocks") or [] if b.get("type") != "product_list" and not (b.get("data") or {}).get("affiliate")]
+        return dict(res, blocks=blocks)
+
+    def _group_shop_turn(self, sid, text, got, conds, state, revision, persist):
+        """한 몫의 값·인원이 정해진 단체 준비의 상품 — 그 값에 맞는 것만, 몇 묶음·합계와 함께 (group_say.py)."""
+        from app.services.chat import group_say
+        from app.services.commerce.search import CHECK_AT_MALL
+
+        drop = {x.get("key") for x in state.get("last_items") or []} if got["again"] else set()
+        plan = group_say.groups(got, conds)
+        each = max(1, got["few"] // len(plan)) if got["few"] else 3
+
+        def keeper(g):
+            def keep(items):
+                out = []
+                for c in items:
+                    if c.get("key") not in drop and (f := group_say.fit(c, g, conds)):
+                        out.append(dict(c, _fit=f))
+                return sorted(out, key=lambda c: group_say.order(c, conds))[:each], "말씀하신 값에 맞는 상품을 찾지 못했어요. 안 맞는 상품은 넣지 않았어요"
+            return keep
+
+        blocks, cards, state, _kept = self._ask_cards(
+            sid, [(g["name"], g["query"], keeper(g)) for g in plan], state, "·".join(dict.fromkeys(g["query"] for g in plan)))
+        if got["few"] and len(plan) > got["few"] and len(cards) > got["few"]:      # '하나만' — 찾은 것 가운데 합계가 낮은 하나
+            best = sorted(cards, key=lambda c: group_say.order(c, conds))[: got["few"]]
+            for i, c in enumerate(best, 1):
+                c["rank"] = i
+            cards = best
+            blocks = [B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in best])]
+            state = dict(state, last_items=[{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"),
+                                             "key": c.get("key")} for c in best])
+        blocks = [B.conditions(group_say.summary(conds)), *blocks]
+        if cards:
+            blocks += [B.text(group_say.fit_md(cards, conds)), B.notice(
+                ("'개별포장' 표기가 있는 것부터, " if conds.get("indiv") else "") + "상품값 합계가 낮은 순서예요. " + CHECK_AT_MALL)]
+        if docs := group_say.read(text, conds).get("docs"):
+            blocks.append(B.text(group_say.docs_md(docs)))
+        state = _log_turn(dict(state, pending=None), text, "shop_group", calls=len(plan))
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "shop_group", blocks)
+
     def _menu_turn(self, sid, text, state, revision, persist):
         """견주거나 보여 준 메뉴 뒤의 말 (menu_talk.py · menu_shop.py). 받지 않는 말이면 None."""
         from app.services.chat import menu_talk, occasion
@@ -7229,7 +7418,7 @@ class ChatService:
     def _fetch(self, q, sid, priority):
         """판매처 결과 → 카드 (사실만 덧붙임: 키·중량·100g당·로켓/무료배송 표시·판매자 문구).  실패하면 None."""
         try:
-            result = self.shopping(q, priority, sid) or {}
+            result = _without_said(self.shopping)(q, priority, sid) or {}
         except Exception:  # noqa: BLE001
             log.exception("shopping provider failed")
             return None
@@ -8059,7 +8248,7 @@ class ChatService:
         if got["buy_with"]:
             lead.append(B.text("**같이 사면 좋은 것** (일반 정보 · AI 정리)"))
             lead.append(B.chips([f"{b} 추천해줘" for b in got["buy_with"]]))
-        if got.get("varieties") and not subject:
+        if got.get("varieties") and not subject and not (state.get("buy_conds") or {}).get("mute"):
             # 2026-12-09 GPT 검토(사과): 설명은 부사·홍로·감홍인데 상품은 부사·홍로·시나노골드 — 검토에서 뺀 품종이 상품 칸에 남고
             #   설명한 감홍은 찾지 않았다. 답에 보여 준 품종만, 보여 준 순서로 찾는다
             shown_varieties = [v for vi, v in enumerate(got["varieties"]) if shown_variety.get(vi)] or got["varieties"]
@@ -8131,7 +8320,7 @@ class ChatService:
             name = v["name"]
             try:
                 got = collect(SearchRequest(text=f"{name} {food}", priority="ranking", session_id=sid, limit=MAX_PRODUCTS),
-                              shopping=self.shopping, keyword_extractor=None, annotate_prices=False)
+                              shopping=_without_said(self.shopping), keyword_extractor=None, annotate_prices=False)
             except Exception:  # noqa: BLE001 — 한 품종이 실패해도 나머지는 보여 준다
                 log.warning("variety search failed: %s", name)
                 missing.append(name)
@@ -8458,6 +8647,8 @@ class ChatService:
     def _shopping_turn(self, sid, text, state, revision, persist, memo, lead_blocks: list | None = None,
                        changed: dict | None = None, guide: tuple | None = None, market: bool = False,
                        no_dish: bool = False):
+        if (state.get("buy_conds") or {}).get("mute"):      # 2026-12-22: '상품 검색은 끄고' 뒤 — 다시 찾아 달라고 할 때까지 찾지 않는다
+            return self._muted_turn(sid, text, state, revision, persist, lead_blocks)
         # 2026-11-02 (3단계): 검색·선택은 공통 서비스(services/commerce/search.collect)가 하고, 여기서는 화면 블록·상태만 만든다.
         # collect 는 이전 이 함수와 같은 함수를 같은 순서로 부른다 — 예산은 말에서 읽어 검색어에서 빼고(2026-11-01),
         # 문장은 상품어로 검색해 관련 상품만 남기고(2026-10-31), 업체 제공 상품(2026-11-02)·쇼핑커넥트 등록부(주류 질문 제외)를
@@ -11490,6 +11681,16 @@ def _knowledge_note(know: dict) -> str:
     return (" " + ". ".join(parts) + ".") if parts else ""
 
 
+def _without_said(shopping):
+    """손님이 빼 달라고 한 상품을 판매처 결과를 받는 한 곳에서 거른다 (out_say.py, 2026-12-22)."""
+    from app.services.chat import out_say
+
+    def search(q, *args, **kwargs):
+        return out_say.keep(q, shopping(q, *args, **kwargs))
+
+    return search
+
+
 class _CallMeter:
     """쇼핑 검색 호출을 세고, 한 차례 안에서 같은 말·같은 우선순위는 한 번만 부른다 (2026-11-22 외부 검토 1)."""
 
@@ -11500,9 +11701,11 @@ class _CallMeter:
         key = (q, priority)
         if key in self._memo:
             return self._memo[key]
+        from app.services.chat import out_say
+
         self.calls += 1
         result = self.shopping(q, priority, session_id)
-        result = _without_blocked(result)
+        result = out_say.keep(q, _without_blocked(result))
         result = fillet_mod.order(q, result)      # 2026-12-04: '필렛' 검색은 썰어 파는 상품을 뒤로
         self._memo[key] = result
         return result
@@ -11573,7 +11776,7 @@ def _safe_url(url) -> str | None:
 
 _EMPTY_REASONS = frozenset({"과일 품질 신호는 제한적입니다."})
 
-PRIVATE_CARD_KEYS = frozenset({"_q", "weight_source", "weight_formula", "weight_found", "weight_verified", "volume_formula",
+PRIVATE_CARD_KEYS = frozenset({"_q", "_fit", "weight_source", "weight_formula", "weight_found", "weight_verified", "volume_formula",
                                "category", "same_name_options", "grade_note",
                                # 2026-12-18 제품 라인 관계 칸 — 칸 제목·설명으로만 보인다 (카드마다는 이유 줄)
                                "related_rel", "related_note", "related_group_note", "related_collapsed"})  # 2026-11-21: 화면에는 weight_note 로만 알림   # 서버 기록용 (화면 응답에서 뺌)

@@ -67,6 +67,12 @@ def remember(text: str, conds: dict) -> dict:
         c["shop_hold"] = True
     elif c.get("shop_hold") and ASK_SHOP.search(t) and not NO_SHOP.search(t):
         c.pop("shop_hold", None)
+    from app.services.chat import mute
+
+    if mute.asked(t):           # 2026-12-22: '상품 검색은 끄고'·'제품은 지금 안 봐' — 다시 찾아 달라고 할 때까지
+        c["mute"] = True
+    elif c.get("mute") and mute.again(t):
+        c.pop("mute", None)
     return c
 
 

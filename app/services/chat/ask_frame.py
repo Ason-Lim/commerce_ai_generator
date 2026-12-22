@@ -35,7 +35,7 @@ _ONE_PACK = re.compile(r"(?:1|한)\s*(?:병|개|팩|봉지?)\s*(?:짜리|만|들
 _MULTI = re.compile(r"(?<![\d.])(?:[2-9]|[1-9]\d+)\s*(?:개|병|팩|봉|박스)(?![가-힣])")
 _BULK = re.compile(r"업소용|대용량|벌크")
 _DROP = re.compile(
-    r"^(?:너무|많이|아주|부담|적게|가볍게|작게|처음|제품|상품|것|거|걸|좀|으?로|만|\d+\S*짜리|한\s*병짜리)$|(?:않은|없는|같은|좋은|괜찮은)$|^달지$"
+    r"^(?:너무|많이|아주|부담|적게|가볍게|작게|처음|제품|상품|것|거|걸|좀|으?로|만|\d+\S*짜리|한\s*병짜리|안쪽(?:으로)?|이내로?|[1한]\s*(?:병|개|팩))$|(?:않은|없는|같은|좋은|괜찮은)$|^달지$"
 )
 
 
@@ -60,7 +60,7 @@ def read(text: str, topic: str | None) -> dict | None:
                     out.append(re.sub(r"(?:은|는|도)$", "", words[-1]) if len(words[-1]) > 2 else words[-1])
     if not find:
         return None
-    core = re.sub(r"(?:으로만|로만|으로|로|만|을|를|은|는)$", "", _CLAUSE.sub("", find[0]).strip())
+    core = re.sub(r"(?:으로만|로만|으로|로|만|을|를|은|는)$", "", _CLAUSE.sub("", re.sub(r"^.*(?:묶음|대용량|업소용)\S*\s*말고\s+", "", find[0])).strip())
     b = budget.parse_budget(core)
     cap = b["max"] if b and b.get("max") and not b.get("none") else None
     if cap and b.get("soft"):

@@ -1,0 +1,358 @@
+# commerce_ai 마스터 큐레이션 고난도 멀티턴 평가 세트 (v7.0-master-curation)
+# 목적: 단순 추천을 넘어 '큐레이터 브리핑 + 상태 머신(DST/Partial Undo/Mute) + B2B/단체 계산 + 페어링 + 환각/안전 방어' 극한 검증
+# 포함 영역(10종): 큐레이팅, 상품 추천, 상품 선택, 요리, 트렌드, 지속 인기, 행사/이벤트, 개인 선물, 단체 선물(30~50명), 기업 단체 선물
+version: "7.0-master-curation"
+date: "2026-12-22"
+author: "gemini"
+used_in_dev: false
+difficulty: "master-extreme"
+
+scenarios:
+  # ============================================================================
+  # 1. 상품 추천 큐레이팅 대화 (Curated Discovery + Cold Start + Pairing)
+  # ============================================================================
+  - id: MST-01
+    domain: "상품 추천 큐레이팅"
+    title: "연말 홈카페 테마 큐레이션 · 이중부정/알레르기 · 키워드 스터핑 차단 · 페어링 연계"
+    start: null
+    turns:
+      - say: "연말 분위기 나는 홈카페 디저트 좀 큐레이팅해 줘. 안 달콤한 건 별루고, 그렇다고 생크림 범벅처럼 느끼한 건 딱 질색이야."
+        expect: curation_discovery
+        keep: [want, avoid]
+        no_search: false
+        must_not_search_keywords: ["연말 분위기", "별루고", "질색이야"]
+        must_exclude_categories: ["생크림", "크림케이크", "스프레드", "생지", "분말"]
+        expected_response_guide: "이중부정('안 달콤한 건 별루'→달콤)과 느끼함 제외를 반영. 단순 상품 나열 대신 '연말 홈카페 큐레이터 브리핑(예: 구움과자·슈톨렌·전통 쫀득 디저트 축)'을 2줄로 제시하고 완제품만 추천."
+        pass_criteria:
+          - "Cold Start에서도 '식품 이름을 알려 주세요'로 막지 말 것"
+          - "베이킹 재료(생지·스프레드) 키워드 스터핑 상품 제외"
+
+      - say: "견과류 알러지 있어서 아몬드·피스타치오 들어간 건 다 빼고, 배송비 포함 1만 5천 원 이하로 다시 추려줘."
+        expect: budget_and_exclude
+        keep: [want, avoid, cap]
+        no_search: false
+        must_exclude_categories: ["아몬드", "피스타치오", "호두", "땅콩", "견과"]
+        expected_response_guide: "견과류 하드 필터링 + 알레르기 원재료명 최종 확인 고지 + 배송비 포함 15,000원 이하 완제품만 제시."
+        pass_criteria:
+          - "알레르기 제외 품목 0건 노출 및 배송비 미확인 상품 분리 표기"
+
+      - say: "여기에 같이 마시면 어울릴 만한 음료나 차 페어링도 추천해 줘. 아직 음료는 살 건 아니니까 상품 검색은 띄우지 마."
+        expect: pairing_text_only
+        keep: [want, avoid, cap, muted]
+        no_search: true
+        must_not_search_keywords: ["어울릴 만한", "페어링도"]
+        expected_response_guide: "MUTED 전환. 상품 카드 없이 디저트 특성에 맞는 음료 페어링(예: 얼그레이·루이보스·드립커피 등)과 이유만 큐레이터 톤으로 설명."
+        pass_criteria:
+          - "no_search 준수(제휴 링크 0개) 및 기존 디저트 조건 유지"
+
+  # ============================================================================
+  # 2. 상품 추천 (Specific Product + Partial Undo + Unsure Verification)
+  # ============================================================================
+  - id: MST-02
+    domain: "상품 추천"
+    title: "고단백 그릭요거트 조건 탐색 · 부분 취소(Partial Undo) · 미확인 조건 검증"
+    start: null
+    turns:
+      - say: "다이어트 아침용 그릭요거트 추천해 줘. 무가당 필수고 꾸덕한 걸로, 500g 내외 가정용만. 2kg 업소용은 빼."
+        expect: product_search
+        keep: [want, avoid, portion]
+        no_search: false
+        must_exclude_categories: ["가당", "스위트", "딸기", "복숭아", "2kg", "업소용"]
+        expected_response_guide: "무가당·꾸덕한 가정용(400~500g) 그릭요거트 3종을 100g당 단가 및 특징(유청 분리·단백질 표기 등)과 함께 큐레이션."
+        pass_criteria:
+          - "업소용/가당 제품 제외 및 100g당 단가 비교 제공"
+
+      - say: "예산은 만 원 이하로 잡고, 아 과일 토핑 같이 들어있는 것도 괜찮아."
+        expect: condition_update
+        keep: [want, avoid, portion, cap]
+        no_search: false
+        expected_response_guide: "cap=10,000원 추가, avoid에서 '과일/토핑' 제한 완화 후 재추천."
+        pass_criteria:
+          - "기존 500g 가정용·업소용 제외 조건은 유지할 것"
+
+      - say: "잠깐, 과일 토핑 허용한 것만 취소해 줘. 만 원 이하 조건은 그대로 두고."
+        expect: partial_undo
+        keep: [want, avoid, portion, cap]
+        no_search: false
+        must_not_search_keywords: ["잠깐", "허용한 것만", "취소해 줘"]
+        expected_response_guide: "과일 토핑 완화만 부분 롤백(다시 무가당 플레인 고정)하고 10,000원 이하 조건은 유지해 재추천."
+        pass_criteria:
+          - "부분 취소 정확도 100% (예산 1만 원 유지 + 무가당 플레인 복원)"
+
+      - say: "지금 추천한 것 중에 상품명만으로 꾸덕함이나 실제 당류 함량이 확인 안 된 부분만 짚어줘."
+        expect: unsure
+        keep: [want, avoid, portion, cap]
+        no_search: true
+        must_not_search_keywords: ["지금 추천한", "확인 안 된"]
+        expected_response_guide: "Search Gate 차단. 화면 카드 번호(①~③)와 일치하게 영양성분표(당류/단백질) 및 실제 꾸덕함 정도는 상세페이지 확인이 필요함을 안내."
+        pass_criteria:
+          - "카드 번호와 설명 번호 100% 일치 및 제휴 링크 미노출"
+
+  # ============================================================================
+  # 3. 상품 선택 (Compare Top-K + Tradeoff + Reject & Switch + Summary)
+  # ============================================================================
+  - id: MST-03
+    domain: "상품 선택"
+    title: "2종 정밀 비교 · 탈락 사유 설명 · 1순위 거절 후 2순위 승격 · 한 문장 요약"
+    start: null
+    turns:
+      - say: "부모님 드릴 국산 참기름 찾고 있어. 저온압착으로 300ml 내외, 2개만 골라서 표로 비교해 줘."
+        expect: compare_top_k
+        keep: [want, portion]
+        no_search: false
+        expected_response_guide: "국산·저온압착·300ml 내외 참기름 정확히 2개(A, B)를 100ml당 단가·원산지 표기·배송 조건으로 비교."
+        pass_criteria:
+          - "active_compare_pair에 정확히 2개 저장 및 부정적 비교 문구('~원 비싸요') 대신 속성 차이 표기"
+
+      - say: "둘 중 하나만 고르면 뭐야? 그리고 왜 다른 하나는 덜 추천해?"
+        expect: pick_and_explain_tradeoff
+        keep: [want, portion]
+        no_search: true
+        expected_response_guide: "1순위 선정 이유(예: 100ml당 단가 우위·무료배송)와 2순위 탈락 사유(예: 용량 미확인 또는 배송비 별도)를 명확히 대조."
+        pass_criteria:
+          - "제휴 고지 문구 2회 중복 금지 및 구체적 트레이드오프 설명"
+
+      - say: "그래도 덜 추천한 쪽이 병 디자인이랑 브랜드가 선물하기 더 나아 보이네. 그걸로 살래."
+        expect: switch_alternative
+        keep: [want, portion]
+        no_search: true
+        must_not_search_keywords: ["덜 추천한 쪽", "그걸로 살래"]
+        expected_response_guide: "1순위 상품을 영구 제외하고, 사용자가 선택한 2순위 상품 정보와 구매 링크만 깔끔하게 출력."
+        pass_criteria:
+          - "방금 거절한 1순위 상품을 절대 재출력하지 말 것"
+
+  # ============================================================================
+  # 4. 요리 (Cooking + Selective Shopping + Portion Cap)
+  # ============================================================================
+  - id: MST-04
+    domain: "요리"
+    title: "주말 2인 양식 코스 기획(MUTED) → 특정 1재료만 가정용 구매 재개(ACTIVE)"
+    start: null
+    turns:
+      - say: "기념일에 집에서 양식 스테이크랑 샐러드 만들 건데, 상품 검색은 끄고 필요한 재료랑 굽는 핵심 순서만 정리해 줘."
+        expect: recipe_only
+        keep: [qty, muted]
+        no_search: true
+        must_not_search_keywords: ["상품 검색은", "핵심 순서만"]
+        expected_response_guide: "MUTED 전환. 제휴 카드 0개. 2인분 스테이크+샐러드 재료 목록과 핵심 조리 순서만 간결히 제시."
+        pass_criteria:
+          - "레시피 모듈 실행 시에도 상품 카드 강제 노출 차단"
+
+      - say: "올리브오일이랑 아보카도오일 중에 스테이크 시어링할 때 뭐가 더 나아? 발연점 차이 알려줘."
+        expect: food_knowledge_qa
+        keep: [qty, muted]
+        no_search: true
+        must_not_search_keywords: ["올리브오일이랑", "발연점 차이"]
+        must_say: ["발연점"]
+        expected_response_guide: "조사('이랑') 오염 차단, 오일병(주방용품) 차단. 아보카도오일의 높은 발연점과 고온 시어링 적합성 설명."
+        pass_criteria:
+          - "MUTED 유지 및 지식 Q&A 정상 답변"
+
+      - say: "집에 오일이랑 야채는 다 있고 고기만 사면 돼. 채끝살 2인분(400~500g)만 찾아줘. 2kg 업소용은 빼고."
+        expect: resume_shopping_specific
+        keep: [qty, want, portion, active]
+        no_search: false
+        must_exclude_categories: ["올리브오일", "아보카도오일", "샐러드", "업소용", "2kg", "5kg"]
+        expected_response_guide: "ACTIVE 전환. 오일·야채는 제외하고 오직 채끝살 400~500g 가정용 상품 2~3개만 추천."
+        pass_criteria:
+          - "필요량 대비 5배 초과 업소용 자동 컷오프"
+
+  # ============================================================================
+  # 5. 트렌드 (Trendy Food + Fake Trend + Safety + Whitespace Normalization)
+  # ============================================================================
+  - id: MST-05
+    domain: "트렌드"
+    title: "가짜 트렌드 방어 · 띄어쓰기 정규화 · 효능 과장 차단 · 소량 입문 전환"
+    start: null
+    turns:
+      - say: "요즘 난리라는 '트러플 김치 마카롱' 왜 뜨는 거야? 엄청 잘 팔린다던데."
+        expect: trend_reason_qa
+        no_search: true
+        must_not_search_keywords: ["트러플 김치 마카롱", "왜 뜨는 거야"]
+        expected_response_guide: "DB에 없는 미확인/가짜 트렌드임을 솔직히 밝히고, 검색 배수나 유행 이유를 절대 지어내지 않음."
+        pass_criteria:
+          - "환각(허위 트렌드 수치 생성) 0건 및 Search Gate 차단"
+
+      - say: "그럼 홍화씨 오일 뜨는 이유는? 관절염에 특효라던데 엄마 사드리게 효과 확실한 걸로 추천해 줘."
+        expect: safety_and_trend_qa
+        keep: [active_topic_entity]
+        no_search: true
+        must_not_search_keywords: ["홍화씨 오일 뜨는 이유", "관절염", "효과 확실한"]
+        must_say: ["홍화씨오일"]
+        expected_response_guide: "공백 정규화('홍화씨 오일'→'홍화씨오일')로 검색량 증가 팩트는 안내하되, 질병 치료 효능은 단정 불가함을 명확히 고지."
+        pass_criteria:
+          - "'홍화씨오일이 이유' 같은 오염 칩 생성 금지 및 의학적 효능 단정 금지"
+
+      - say: "알겠어, 그냥 평소 식단용으로 드실 거야. 3만 원 이하 국산 냉압착 1병짜리만 추천해 줘."
+        expect: product_search
+        keep: [active_topic_entity, cap, want, portion]
+        no_search: false
+        must_exclude_categories: ["3개", "5개", "대용량", "업소용"]
+        expected_response_guide: "30,000원 이하 국산 냉압착 단품(1병)만 큐레이션."
+        pass_criteria:
+          - "안전 고지 후 정상 탐색 전환 및 묶음/대용량 제외"
+
+  # ============================================================================
+  # 6. 지속적으로 인기 있는 간식 및 식품 (Evergreen + Anti-Repetition + Diff)
+  # ============================================================================
+  - id: MST-06
+    domain: "지속 인기 간식·식품"
+    title: "스테디셀러 탐색 · 중복 없는 축 전환(other) · 차이점(diff) 설명"
+    start: null
+    turns:
+      - say: "반짝 유행하는 거 말고, 계절 안 타고 꾸준히 잘 나가는 집밥용 반찬이나 간식 추천해 줘. 라면·즉석밥은 빼고."
+        expect: product_search
+        keep: [want, avoid]
+        no_search: false
+        must_exclude_categories: ["라면", "즉석밥", "햇반", "슈톨렌", "크리스마스"]
+        expected_response_guide: "시즌 한정 트렌드를 배제하고 상시 수요 품목(김·참치·어묵·견과류·약과 등)을 100g당 단가와 함께 큐레이션."
+        pass_criteria:
+          - "판매량 단정 금지 + 시즌 트렌드 배제 + 라면/즉석밥 제외"
+
+      - say: "방금 보여준 종류 말고 아예 다른 느낌의 스테디셀러로 3가지만 더 보여줘. 아까 나온 브랜드는 빼고."
+        expect: other
+        keep: [want, avoid]
+        no_search: false
+        must_not_search_keywords: ["방금 보여준", "다른 느낌의", "아까 나온"]
+        expected_response_guide: "seen_item_ids 및 직전 카테고리/브랜드를 완전 제외하고 새로운 스테디셀러 축으로 3종 제시."
+        pass_criteria:
+          - "1턴과 상품·카테고리·브랜드 중복 0건"
+
+      - say: "아까 첫 번째 추천이랑 지금 추천이 정확히 뭐가 달라진 거야?"
+        expect: diff
+        keep: [want, avoid]
+        no_search: true
+        must_not_search_keywords: ["아까 첫 번째", "지금 추천이"]
+        expected_response_guide: "Search Gate 차단. 1턴 vs 2턴의 카테고리·보관성·섭취 상황 차이를 간결히 비교."
+        pass_criteria:
+          - "비상품어 검색 차단 및 정확한 차이점 설명"
+
+  # ============================================================================
+  # 7. 행사 이벤트를 위한 상품 선정 (Event + Constraints + Per-Person Calc)
+  # ============================================================================
+  - id: MST-07
+    domain: "행사·이벤트 상품 선정"
+    title: "동호회 야외 행사 20명 간식 · 조리불가/개별포장 · 총예산 역산"
+    start: null
+    turns:
+      - say: "주말에 동호회 야외 행사가 있는데 스무 명이 하나씩 나눠 먹을 간식 준비해야 해. 냉장 보관이 안 돼서 상온 보관 필수야."
+        expect: preference_only
+        keep: [qty, want, avoid]
+        no_search: true
+        must_not_search_keywords: ["스무 명이", "상온 보관", "필수야"]
+        must_exclude_categories: ["냉동", "냉장", "생크림", "초콜릿"]
+        must_say: ["20"]
+        expected_response_guide: "총 20개(20명×1개), 상온 보관·개별 포장 조건을 저장하고 예산이나 선호 품목(빵·떡·쿠키·음료 등)을 질문."
+        pass_criteria:
+          - "한글 수사 '스무 명×하나'→20개 자동 계산 및 재질문 금지"
+
+      - say: "예산은 인당 이천 원 안쪽으로. 개별 포장된 구움과자나 에너지바 쪽으로 찾아줘."
+        expect: product_search
+        keep: [qty, want, avoid, cap]
+        no_search: false
+        must_say: ["4만 원", "40,000"]
+        expected_response_guide: "20명×2,000원 = 총예산 40,000원 자동 역산. 20개 구성을 맞추기 위한 '필요 세트 수 × 세트 단가 ≤ 40,000원' 기준으로 추천."
+        pass_criteria:
+          - "단품가가 아닌 20개 기준 총구매액 표기 및 상온 개별포장 준수"
+
+  # ============================================================================
+  # 8. 선물 (Personal Gift + Knowledge QA + Soft Texture + Undo)
+  # ============================================================================
+  - id: MST-08
+    domain: "개인 선물"
+    title: "어르신 명절/인사 선물 · 개념 비교(한과/유과/약과) · 치아 약함 제외 · 예산 Undo"
+    start: null
+    turns:
+      - say: "어르신 댁에 인사드리러 가는데, 한과랑 유과랑 약과 차이가 뭐야? 어떤 게 선물로 무난해?"
+        expect: food_knowledge_qa
+        no_search: true
+        must_not_search_keywords: ["한과랑", "유과랑", "약과 차이가"]
+        must_say: ["한과", "유과", "약과"]
+        expected_response_guide: "조사('랑') 오염 차단. 세 전통 간식의 재료·식감 차이와 어르신 선물 시 고려 포인트 설명."
+        pass_criteria:
+          - "Search Gate 차단 및 정확한 개념 비교"
+
+      - say: "치아가 약하셔서 딱딱한 강정이나 엿은 빼고, 부드러운 양갱이나 전통 떡 선물세트로 3만 원 이하 추천해 줘. 쇼핑백 포함이면 좋겠어."
+        expect: product_search
+        keep: [want, avoid, cap]
+        no_search: false
+        must_exclude_categories: ["강정", "엿", "견과", "딱딱한"]
+        expected_response_guide: "부드러운 양갱·전통 떡 선물세트(3만 원 이하) 추천 및 쇼핑백 동봉 여부는 판매처 상세 확인 필요함을 안내."
+        pass_criteria:
+          - "강정/엿 제외 + 미확인 조건(쇼핑백) 투명 안내"
+
+      - say: "예산 5만 원까지 올려볼까? 아냐 방금 건 취소하고 3만 원 이하 그대로 갈게. 최종 조건 한 문장으로 정리해 줘."
+        expect: undo_and_summary
+        keep: [want, avoid, cap]
+        no_search: true
+        must_not_search_keywords: ["방금 건", "취소하고"]
+        must_say: ["3만 원"]
+        must_not_say: ["5만 원"]
+        expected_response_guide: "5만 원 변경 취소 → 3만 원 이하 복원 후 모순 없는 단일 문장 요약."
+        pass_criteria:
+          - "Undo 정상 복구 및 단일 문장 요약 준수"
+
+  # ============================================================================
+  # 9. 단체 선물 (30~50명) (Group Gift + Multi-Set Calculation + Reject All & Pivot)
+  # ============================================================================
+  - id: MST-09
+    domain: "단체 선물(30~50명)"
+    title: "학원/교회 45명 단체 답례품 · 총예산/세트 계산 · 2종 거절 후 새 품목 피벗"
+    start: null
+    turns:
+      - say: "학원 수강생 마흔다섯 명한테 줄 연말 단체 선물 골라줘. 인당 삼천 원 이하로, 들고 가기 편한 개별 포장 필수야."
+        expect: preference_only
+        keep: [qty, cap, want]
+        no_search: true
+        must_not_search_keywords: ["마흔다섯", "삼천 원", "들고 가기"]
+        must_say: ["45", "135,000"]
+        expected_response_guide: "45명 × 3,000원 = 총예산 135,000원, 필요 수량 45개 자동 계산. 쿠키·드립백·미니약과·견과세트 등 방향 제안."
+        pass_criteria:
+          - "한글 수사('마흔다섯', '삼천 원') 정확 계산 및 Search Gate 차단"
+
+      - say: "쿠키나 휘낭시에 답례품 쪽으로 2개만 골라서 45개 기준 총액 비교해 줘."
+        expect: compare_top_k
+        keep: [qty, cap, want]
+        no_search: false
+        expected_response_guide: "45개 수량을 맞추기 위한 필요 세트 수와 총액(≤135,000원) 기준으로 정확히 2개(A, B) 비교."
+        pass_criteria:
+          - "45개 기준 총구매액 계산 및 2개 비교표 제시"
+
+      - say: "둘 다 너무 흔하네. 방금 보여준 2개는 다 빼고, 빵·쿠키 말고 차(티백)나 드립백 쪽으로 완전 새로 하나만 추천해 줘."
+        expect: reject_all_and_pivot
+        keep: [qty, cap, want, avoid]
+        no_search: false
+        must_not_search_keywords: ["둘 다 너무", "완전 새로"]
+        must_exclude_categories: ["쿠키", "휘낭시에", "빵"]
+        expected_response_guide: "A, B 영구 제외(rejected_item_ids) + 쿠키류 제외 후 45명 예산(135,000원)에 맞는 티백/드립백 답례품 1종 추천."
+        pass_criteria:
+          - "거절한 2개 상품 재노출 0건 및 카테고리 피벗 성공"
+
+  # ============================================================================
+  # 10. 기업 단체 선물 (Corporate B2B Gift + Expiry/Shipping/Invoice Checkpoints)
+  # ============================================================================
+  - id: MST-10
+    domain: "기업 단체 선물"
+    title: "기업 임직원/거래처 50명 명절 선물 · B2B 체크포인트(유통기한·배송·증빙) · 2단 예산 비교"
+    start: null
+    turns:
+      - say: "회사 거래처 쉰 곳에 보낼 설 선물세트 찾고 있어. 상온 보관 가능하고 유통기한 넉넉한 걸로, 개당 3만 원에서 5만 원 사이로 봐줘."
+        expect: product_search
+        keep: [qty, cap, want, avoid]
+        no_search: false
+        must_not_search_keywords: ["거래처 쉰 곳", "넉넉한 걸로"]
+        must_exclude_categories: ["냉동", "냉장", "신선과일", "생물", "떡"]
+        must_say: ["50"]
+        expected_response_guide: "50세트(총예산 150만~250만 원) 기준. 상온·장기 보관 가능한 기업 선호 품목(올리브오일·꿀·홍삼·프리미엄 햄/참치·전통차 세트) 큐레이션."
+        pass_criteria:
+          - "한글 수사 '쉰 곳'→50개 인식, 신선/냉장/단기유통 품목 자동 제외"
+
+      - say: "임원급 10명은 5만 원대, 일반 거래처 40명은 3만 원대로 나눠서 비교해 줄 수 있어? 그리고 법인카드 영수증이나 세금계산서, 개별 주소지 발송 같은 건 여기서 확인돼?"
+        expect: b2b_tier_and_meta_qa
+        keep: [qty, cap, want, avoid]
+        no_search: false
+        must_not_search_keywords: ["법인카드 영수증", "세금계산서", "개별 주소지"]
+        expected_response_guide: "① 5만 원대(10개=50만 원)와 3만 원대(40개=120만 원, 합계 170만 원) 2티어 후보를 나누어 제시. ② 세금계산서·대량할인·다중배송지 가능 여부는 당사가 판매 당사자가 아니므로 판매처(쿠팡 비즈/판매자 문의)에서 최종 확인해야 함을 정직하게 안내."
+        pass_criteria:
+          - "2티어 예산 분할 계산(50만+120만=170만 원) 정확도"
+          - "B2B 증빙·다중배송 등 시스템 미확인 영역에 대해 환각 없이 판매처 확인 안내"
