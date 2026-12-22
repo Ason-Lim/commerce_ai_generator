@@ -306,6 +306,7 @@ def remember(text: str, conds: dict | None) -> dict:
         c["no_microwave"] = True
         c.pop("heat_only", None)
     elif re.search(r"데우기\s*만|데워\s*(?:서\s*)?(?:만\s*)?먹(?!는?\s*(?:건|거|것|게)?\s*(?:은|는)?\s*(?:싫|말고|빼))|전자\s*레인지|(?<![가-힣])렌지", t) \
+            and not HEAT_ALSO.search(t) \
             and not (HAS_MICROWAVE.search(t) and not re.search(r"데우|데워|렌지로|레인지로", t)):
         # 2026-12-22: '전자레인지는 있고'는 가진 도구를 말한 것 — 데우기만 하는 것만 찾는다는 뜻이 아니다
         c["heat_only"] = True
@@ -322,6 +323,8 @@ def remember(text: str, conds: dict | None) -> dict:
     return c
 
 
+# '데워 먹는 제품도 같이 비교해 줘' — 함께 보자는 말이지 데우기만 하는 것만 찾는다는 말이 아니다 (2026-12-22)
+HEAT_ALSO = re.compile(r"(?:데워\s*(?:서\s*)?먹|데우기만\s*하)\S*\s*(?:제품|상품|거|것|쪽|완제품|간편식)?도(?![가-힣])")
 HAS_MICROWAVE = re.compile(r"(?:전자\s*레인지|(?<![가-힣])렌지)\s*(?:는|은|도|가)?\s*(?:집에\s*|회사에\s*)?있(?!는\s*데서)")
 NO_MICROWAVE = re.compile(
     r"(?:전자\s*레인지|(?<![가-힣])렌지)(?!\s*(?:만|밖에|뿐))(?:는|은|가|이|도|를)?\s*(?:(?!있|되고|돼|만|밖에)[^,.!?]){0,14}?"

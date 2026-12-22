@@ -15,6 +15,14 @@ _MIN = re.compile(r"(\d{1,3})\s*분\s*(?:완성|조리|컷|요리)")
 _NUM = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "둘": 2, "셋": 3, "넷": 4}
 
 
+# 내가 할 일 — 상품명에 적힌 말로만 (2026-12-22, 'KIT-4 덜 손대는 게 우선'을 값 낮은 순으로 받던 것)
+_LESS_WORK = re.compile(r"덜\s*(?:손|번거|귀찮|움직)|손\S{0,2}\s*(?:덜|안)\s*(?:가|대|타)|(?:준비|할\s*일|조리|손질)\S{0,2}\s*(?:적|덜|간단)|(?:편한|간편한|간단한)\s*(?:게|쪽|거|것)")
+_HEAT = re.compile(r"전자\s*레인지|데우|데워|즉석|완조리|레토르트|바로\s*먹")
+_READY = re.compile(r"손질|원팬|원\s*팬|간편\s*조리|한\s*번에|올인원")
+_ONLY_SAUCE = re.compile(r"(?:소스|양념|육수|다시팩)\s*(?:\d|$)")
+PARTS = {"고기": r"고기|돼지|소불고기|차돌|닭|햄|육류", "채소": r"채소|야채|버섯", "해물": r"해물|새우|오징어"}
+
+
 def servings(title: str) -> int | None:
     m = _SERV.search(title or "")
     return int(m[2] or m[1]) if m else None
@@ -32,6 +40,14 @@ def read(text: str, query: str | None) -> dict | None:
     t = " ".join((text or "").split())
     if len(t) > 60:
         return None
+    if re.search(r"(?:데워|데우기만)\S*\s*(?:\S+\s*)?(?:제품|상품|거|것|완제품|간편식)", t) and re.search(r"비교|견줘|같이|함께", t):
+        return {"kind": "with_heat"}
+    if _LESS_WORK.search(t) and re.search(r"우선|먼저|중요|낫|좋겠|좋아|보다", t):
+        return {"kind": "less_work"}
+    if (has := [k for k, rx in PARTS.items() if re.search(rf"(?:{rx})\S{{0,2}}(?:\s*\S+){{0,2}}\s*(?:포함|들어|있어야)", t)]) or re.search(
+        r"(?:칼질|손질|도마)\S{0,2}\s*(?:없|안)", t
+    ):
+        return {"kind": "parts", "has": has}
     out: dict = {}
     if m := re.search(r"(\d)\s*인분", t):
         out["people"] = int(m[1])
@@ -54,12 +70,93 @@ def _ship(c: dict) -> int | None:
     return c.get("shipping_fee")
 
 
+def menu_of(cards: list[dict]) -> str | None:
+    """'순두부찌개 밀키트 2인분' → 순두부찌개 — 같은 메뉴의 데워 먹는 제품을 찾을 이름."""
+    for c in cards:
+        if m := re.search(r"([가-힣]{2,8})\s*밀키트", c.get("title") or ""):
+            return m[1]
+    return None
+
+
+def heat_only(cards: list[dict], menu: str) -> list[dict]:
+    """그 메뉴 이름이 있고 밀키트·소스가 아닌 것."""
+    return [c for c in cards if menu in (c.get("title") or "") and not KIT.search(c["title"]) and not _ONLY_SAUCE.search(c["title"])]
+
+
+def heat_md(menu: str, kit: dict, ready: list[dict], cap: int | None, ship_in: bool) -> str:
+    """밀키트와 데워 먹는 제품 — 할 일과 돈을 나눠 적는다. 무게는 익히기 전후가 달라 같은 값으로 견주지 않는다."""
+
+    def line(c: dict, todo: str) -> str:
+        price = f"{c['price']:,}원" if c.get("price") else "가격 미확인"
+        s = servings(c.get("title") or "")
+        return f"{(c.get('title') or '')[:32]} · {price}{_within(c, cap, ship_in)} · {f'{s}인분 표기' if s else '인분 표기 없음'} · {todo}"
+
+    md = (f"예산은 **{'배송비까지 ' if ship_in else ''}{cap:,}원 이하**로 볼게요. " if cap else "") + f"같은 **{menu}**로 나눠 견줬어요.\n"
+    md += f"\n- **밀키트** — {line(kit, '재료를 넣고 끓이거나 볶는 조리가 필요해요')}"
+    if ready:
+        md += "".join(f"\n- **데워 먹는 제품** — {line(c, work(c.get('title') or '')[1])}" for c in ready[:2])
+    else:
+        md += f"\n- **데워 먹는 제품** — 지금 찾은 결과에서 {menu} 이름의 데워 먹는 제품을 확인하지 못했어요."
+    return md + "\n\n밀키트는 익히기 전 무게, 데워 먹는 제품은 익힌 뒤 무게라 같은 무게라도 양이 달라요. 배송비를 모르는 상품은 총액을 확정하지 않았어요."
+
+
+def work(title: str) -> tuple[int, str]:
+    """(순서, 근거) — 적힌 표기가 없으면 할 일이 적다고 말하지 않는다."""
+    if _ONLY_SAUCE.search(title or ""):
+        return 3, "소스·양념만 있는 상품이라 재료를 따로 준비해야 해요"
+    if m := _HEAT.search(title or ""):
+        return 0, f"상품명에 '{m[0]}' 표기 → 데우는 정도"
+    if m := _READY.search(title or ""):
+        return 1, f"상품명에 '{m[0]}' 표기"
+    return 2, "할 일이 얼마나 되는지 표기 없음 → 조리법 확인 필요"
+
+
+def _within(c: dict, cap: int | None, ship_in: bool) -> str:
+    """예산과의 관계 — 배송비를 모르면 예산 안이라고 하지 않는다."""
+    if not cap or not c.get("price"):
+        return ""
+    fee = _ship(c) if ship_in else 0
+    total = c["price"] + (fee or 0)
+    if total > cap:
+        return " · 예산 넘음"
+    return " · 예산 안" if fee is not None else " · 배송비를 몰라 예산 안인지 확정 못 함"
+
+
+def _work_md(got: dict, cards: list[dict], cap: int | None, ship_in: bool) -> str:
+    from app.services.chat import list_talk
+
+    rows = []
+    for i, c in enumerate(cards[:5]):
+        title = c.get("title") or ""
+        rank, why = work(title)
+        if got["kind"] == "parts" and rank != 3:
+            bits = [f"{k} 표기 있음" if re.search(PARTS[k], title) else f"{k} 표기 없음 → 확인 필요" for k in got.get("has") or []]
+            miss = sum("없음" in b for b in bits)
+            rank, why = miss, " · ".join([*bits, "칼질·도구는 조리법 확인 필요" if not _READY.search(title) else why])
+        over = _within(c, cap, ship_in)
+        money = f"{c['price']:,}원" if c.get("price") else "가격 미확인"
+        rows.append(((rank + (10 if "넘음" in over else 0), i), f"- **{list_talk.mark(i)}** {title[:30]} — {why} · {money}{over}"))
+    rows.sort(key=lambda r: r[0])
+    kept = f" 예산(**{cap:,}원 이하**{', 배송비 포함' if ship_in else ''})은 그대로 둘게요." if cap else ""
+    if got["kind"] == "parts":
+        what = "·".join(got.get("has") or [])
+        head = (f"**{what}**{'가' if what.endswith('채소') or what.endswith('고기') else '이'} 들어 있는지와 손질이 필요한지를 " if what else "손질이 필요한지를 ") \
+            + "보던 후보의 상품명으로 확인했어요." + kept  # fmt: skip
+    else:
+        head = "네, 값보다 **덜 손대는 쪽**을 먼저 볼게요. 싼 순서로 바꾸지 않았어요." + kept
+        if not any(k[0] in (0, 1) for k, _r in rows):
+            head += " 다만 상품명만으로 할 일이 적다고 확인된 것은 아직 없어요."
+    return head + "\n\n" + "\n".join(r for _k, r in rows) + "\n\n조리법을 확인하지 못한 상품은 간편하다고 말씀드리지 않아요. 판매처 상세의 조리 단계를 확인해 주세요."
+
+
 def answer(got: dict, cards: list[dict], conds: dict, people: int | None) -> str:
     from app.services.chat import list_talk
     from app.services.chat.budget import parse_budget
 
     cap = (parse_budget(conds.get("budget") or "") or {}).get("max") if conds.get("budget") else None
     ship_in = bool(conds.get("with_ship"))
+    if got["kind"] in ("less_work", "parts"):
+        return _work_md(got, cards, cap, ship_in)
     need = got.get("people") or people
     rows = []
     for i, c in enumerate(cards[:5]):

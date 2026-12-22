@@ -145,7 +145,11 @@ _ADULT_KID = re.compile(
 )
 _MORE = re.compile(r"(?:(?:(?P<d>\d{1,2})|(?P<k>한|두|세|네))\s*(?:명|사람)\S{0,2}|(?<![가-힣])(?P<c>하나|둘|셋|넷)(?:이|은)?)\s*(?:더|추가|늘)")
 _LESS = re.compile(r"(?:(?:(?P<d>\d{1,2})|(?P<k>한|두|세|네))\s*(?:명|사람)\S{0,2}|(?<![가-힣])(?P<c>하나|둘|셋|넷)(?:이|은)?)\s*(?:빠|못\s*(?:와|온|오)|안\s*(?:와|온|오)|줄)")
-_QUICK = re.compile(r"(?P<m>\d{1,3})\s*분\s*(?:안|이내|만에|컷|정도|쯤만|만\s*쓰)|빨리|후다닥|간단|금방|퇴근|바빠|바쁘|시간\s*(?:없|이\s*없)")
+_QUICK = re.compile(r"(?P<m>\d{1,3})\s*분\s*(?:안|이내|만에|컷|정도|쯤만|만\s*쓰)|빨리|후다닥|간단|금방|퇴근|바빠|바쁘|시간\s*(?:없|이\s*없)"
+                    r"|(?:요리|만들|해\s*먹|차리|조리)\S{0,3}\s*(?:은|는)?\s*(?:좀\s*|너무\s*|진짜\s*)?(?:귀찮|번거|힘들|싫)")
+_LAZY = re.compile(r"(?:요리|만들|해\s*먹|차리|조리)\S{0,3}\s*(?:은|는)?\s*(?:좀\s*|너무\s*|진짜\s*)?(?:귀찮|번거|힘들|싫)")
+# '소스는 새로 안 살래' — 장보기를 멈추는 말이 아니라 집에 있는 것으로 하겠다는 조건
+_NO_NEW = re.compile(r"(?P<w>소스|양념|조미료|재료|기름|드레싱)\S{0,2}\s*(?:새로\s*|따로\s*|더\s*)*(?:안\s*(?:살래|살게|사)|사지\s*않)\S*")
 _FEW = re.compile(r"설거지\S{0,3}\s*(?:적|줄|귀찮|싫|하기\s*싫|최소)|그릇\S{0,3}\s*(?:적|하나)|냄비\s*하나")
 _NO_RUSH = re.compile(r"시간\S{0,2}\s*(?:넉넉|많|여유|상관\s*없)|천천히\s*(?:해도|만들)")
 _NO_AHEAD = re.compile(r"(?:전날|미리)\s*.{0,8}(?:못|안\s*(?:돼|되|할)|없|싫|어려)")
@@ -189,7 +193,7 @@ def start(text: str) -> bool:
         return False
     if meal_set.SET.search(t) and not re.search(r"레시피|만드는|사고\s*싶|살래|최저가|주문해|밀키트", t):
         return True
-    if _NOT_START.search(t) or not (_START.search(t) or _START_MORE.search(t) or _set_out(t)):
+    if _NOT_START.search(t) or not (_START.search(t) or _START_MORE.search(t) or _set_out(t) or _what_eat(t)):
         return False
     if any(k in t for k in menu_plan.FALLBACK):
         return False
@@ -198,6 +202,17 @@ def start(text: str) -> bool:
         if m["w"] not in MEALS and m["w"] not in ("오늘", "내일", "간단히", "빨리", "같이", "뭐"):
             return False
     return True
+
+
+_WHAT_EAT = re.compile(r"(?:뭐|뭘|무엇을?)\s*(?:좀\s*)?먹(?:지|을까|을지|으면)")
+
+
+def _what_eat(t: str) -> bool:
+    """'오늘 뭐 먹지? 집에서 혼자 먹을 거야' (2026-12-22) — 이름 없이 묻되 집·인원·재료를 함께 말한 것. 물음뿐이면 맞히기 대화가 받는다."""
+    if not _WHAT_EAT.search(t) or re.search(r"시켜|배달|주문|외식|나가서|사\s*먹", t) or _ASK_OTHER.search(_WON.sub(" ", t)):
+        return False
+    got = facts(t, {})
+    return bool(re.search(r"집에서|집밥|해\s*먹|요리", t) or {"people", "have", "tools", "no_tools", "quick"} & set(got))
 
 
 def _set_out(t: str) -> bool:
@@ -219,6 +234,9 @@ _ASK_SOFT = re.compile(r"추천|골라|알려")
 def follow_facts(text: str, m: dict) -> dict | None:
     """끼니 이야기 바로 뒤의 사실 말 ('전자레인지는 점검 중이라 못 써', '손님 한 명 더 온대'). 다른 부탁이면 None."""
     t = _t(text)
+    if no_new := [m["w"] for m in _NO_NEW.finditer(t)]:
+        rest_got = follow_facts(_NO_NEW.sub(" ", t), m) or {}
+        return dict(rest_got, no_new=list(dict.fromkeys(no_new)))
     won = _money(t)
     rest = re.sub(r"배송\S{0,2}\s*(?:빠른|빨리)\s*(?:걸로|거로|거|것|쪽)?\S{0,2}|배송비\S{0,2}\s*포함\S{0,3}|장보기\S{0,2}", " ", _WON.sub(" ", t) if won else t)
     if not t or len(t) > 100 or _ASK_OTHER.search(rest):
@@ -449,6 +467,8 @@ def facts(text: str, now: dict | None = None) -> dict:
         out["quick"] = True
         if mins := [int(x["m"]) for x in _QUICK.finditer(fast) if x["m"]]:
             out["minutes"] = mins[0]
+    if _LAZY.search(t):
+        out["lazy"] = True
     if _FEW.search(t):
         out["few"] = True
     if (x := re.search(r"(?P<d>내일|오늘|모레|[월화수목금토일]요일)만\s", t)) and _NO_AHEAD.search(t):
@@ -512,6 +532,10 @@ def merge(now: dict | None, got: dict) -> dict:
                 "carry", "no_repeat"):
         if key in got:
             m[key] = got[key]
+    if got.get("no_new"):
+        m["no_new"] = list(dict.fromkeys([*(m.get("no_new") or []), *got["no_new"]]))
+    if got.get("lazy"):
+        m["lazy"] = True
     for key in ("people", "quick", "minutes", "few", "ahead", "meal", "mild", "own_hot", "want_hot", "soup", "cold", "flavor", "skip_who", "only_tools", "tools_here"):
         if key in got:
             m[key] = got[key]
@@ -627,6 +651,8 @@ def lines(m: dict) -> list[str]:
         out.append("못 쓰는 것: " + "·".join("불(가스·인덕션)" if x == "불" else x for x in m["no_tools"]))
     if m.get("quick"):
         out.append(f"{m['minutes']}분 안쪽" if m.get("minutes") else "빨리")
+    if m.get("no_new"):
+        out.append("새로 사지 않기: " + "·".join(m["no_new"]))
     if m.get("few"):
         out.append("설거지 적게")
     if m.get("ahead"):
@@ -776,10 +802,16 @@ def answer(m: dict, changed: str | None = None, seen: list[str] | None = None) -
         md += " 느끼한 것은 싫다고 하셔서 부침·볶음밥·햄 종류는 뺐어요."
     if m.get("carry") and rows and m.get("meal") != "도시락":
         md += f" 들고 가실 거면 {BOX_KEEP} 얼마나 두어도 되는지는 음식마다 달라 제가 말씀드릴 수 없어요."
+    if m.get("no_new") and rows:
+        md += f" {'·'.join(m['no_new'])}{'은' if (ord(m['no_new'][-1][-1]) - 0xAC00) % 28 else '는'} 새로 사지 않는 쪽으로 볼게요. 집에 어떤 양념이 있는지는 아직 몰라서, 레시피에 필요한 것이 있는지 확인해 주세요."
+    if m.get("lazy") and rows:
+        md += " 만들지 않고 드시려면 밀키트나 데워 먹는 제품으로도 볼 수 있어요."
     md += money(m)
     if q := ask_next(m):
         md += "\n\n" + q
     chips = [f"{r['dish']}{ro(r['dish'])} 할게" for r in rows[:3]]
+    if m.get("lazy"):
+        chips.append("간편하게 데워 먹는 걸로 찾아 줘")
     return md, chips, rows
 
 
