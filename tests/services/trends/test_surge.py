@@ -352,3 +352,22 @@ def test_cause_below_rank_ten_is_admin_only(data_dirs, tmp_path, monkeypatch):
     assert len(report["items"]) == 13
     assert all(i["cause"]["public"] for i in report["items"][:10])
     assert all(i["cause"]["public"] is False and i["cause"]["hidden"] == "rank" for i in report["items"][10:])
+
+
+def test_customers_see_only_confirmed_causes_with_their_source():
+    """2026-12-22 사용자 결정: 손님 화면(지금 뜨는 식품·채팅 목록)에는 날짜·출처가 확인된 계기만 출처 주소와 함께 — AI 추정은 관리자에게만."""
+    def item(kw, cause):
+        return {"keyword": kw, "status": "surging", "ratio_recent": 3.0, "onset": None, "rank_trend": {},
+                "series": [{"value": 1}], "blog": {}, "cross": {"n": 1, "of": 2}, "cause": cause, "ask": f"{kw} 추천해줘"}
+
+    ai = {"cause": "연말 선물 후기가 늘어난 듯", "kind": "선물·시즌", "label": "AI 추정 · 블로그 제목 기준", "public": True}
+    report = {"data_until": "2026-12-21", "generated_at": "2026-12-22T06:00:00+09:00",
+              "items": [item("가", ai), item("나", None), item("다", dict(ai))]}
+    report = S.with_confirmed_causes(report, lambda kw: [{"label": "12월 14일 방송 소개", "kind": "broadcast", "date": "2026-12-14",
+                                                          "url": "https://example.com/a"}] if kw == "다" else [])
+    view = S.public_view(report)
+    rows = {r["keyword"]: S.customer_item(r) for r in view["items"]}
+    assert rows["가"]["cause"] is None and rows["가"]["cause_url"] is None         # AI 추정은 public 이어도 손님에게 안 나간다
+    assert rows["나"]["cause"] is None
+    assert rows["다"]["cause"] == "12월 14일 방송 소개" and rows["다"]["cause_url"] == "https://example.com/a"
+    assert "추정" not in json.dumps(view, ensure_ascii=False)

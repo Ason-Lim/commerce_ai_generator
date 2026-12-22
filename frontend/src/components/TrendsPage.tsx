@@ -6,7 +6,7 @@ import { fetchTrends, type TrendItem, type TrendView } from "../api/client";
 
 /**
  * 지금 뜨는 식품 (2026-10-31) — 네이버 데이터랩 검색량이 평소보다 크게 늘어난 식품.
- * 2026-12-16 사용자 결정: 카드에는 배수·그래프·계기(추정)·추천 상품 보기만 — 계산 방법이 드러나는 꼬리표(순위·유튜브·블로그 단서)는 보이지 않는다.
+ * 2026-12-16 사용자 결정: 카드에는 배수·그래프·계기(12-22부터 출처가 확인된 것만)·추천 상품 보기만 — 계산 방법이 드러나는 꼬리표(순위·유튜브·블로그 단서)는 보이지 않는다.
  * '추천 상품 보기'는 대화 화면으로 돌아가 그 상품을 물어본다 (상품 검색은 고객이 누를 때만).
  */
 export const PENDING_ASK = "ai-food-pending-ask";
@@ -41,7 +41,13 @@ function Card({ it }: { it: TrendItem }) {
         </div>
         <span className="text-accent"><Spark values={it.spark} /></span>
       </div>
-      {it.cause && <p className="text-sm leading-relaxed text-ink2"><b className="font-semibold text-ink">계기(추정)</b> {it.cause}</p>}
+      {/* 2026-12-22 사용자 결정: 날짜·출처가 확인된 계기만, 출처 링크와 함께 (AI 추정은 관리자 화면에만) */}
+      {it.cause && (
+        <p className="text-sm leading-relaxed text-ink2">
+          <b className="font-semibold text-ink">계기</b> {it.cause}
+          {it.cause_url && <> · <a href={it.cause_url} target="_blank" rel="noopener noreferrer" className="underline hover:text-accent">출처</a></>}
+        </p>
+      )}
       {/* 2026-11-20: 카드의 '트렌드 글 읽기'는 뺐다. 2026-12-04: 관리자가 승인한 연결만 — 답이 있는 곳(글·상품 묶음)으로 바로 */}
       {it.link && (
         <a href={it.link.href}
@@ -144,7 +150,7 @@ export function TrendsPage() {
         )}
         {view && <AskBar seen={Math.min(view.items.length, expanded ? FIRST_SHOWN + MORE_SHOWN : FIRST_SHOWN)} />}
         <p className="mt-8 text-[13px] leading-6 text-stone-500">
-          자료: 네이버 데이터랩 · 검색이 늘어난 이유는 AI 추정이라 사실과 다를 수 있어요.
+          자료: 네이버 데이터랩 · 검색이 늘어난 계기는 날짜와 출처가 확인된 보도·방송만 적어요. 같은 시기에 있었던 일이지, 그 때문이라고 확인된 것은 아니에요.
         </p>
         <SiteFooter />
       </main>

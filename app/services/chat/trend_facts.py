@@ -133,7 +133,9 @@ def rank_line(f: dict) -> str | None:
 
 
 NO_RANK = "저희 홈 카테고리 순위 목록에는 없어요 — 그 목록에 없다는 뜻이고, 검색이 늘지 않았다는 뜻은 아니에요."
-NO_CAUSE = "다만 **왜 올랐는지**는 지금 자료로 확인하지 못해요 — 행사나 방송 같은 원인을 짐작해서 말하지 않을게요."
+# 2026-12-22 사용자 결정: 확인되지 않은 계기는 솔직하게 '찾지 못했다'고 — 짐작한 원인(AI 추정)은 손님에게 말하지 않는다
+NO_CAUSE = "최근 검색이 늘어난 건 맞지만, **왜 늘었는지** 확인된 보도나 방송은 아직 찾지 못했어요. 원인을 짐작해서 말하지 않을게요."
+NO_CAUSE_RANK = "**왜 순위가 올랐는지** 확인된 보도나 방송은 아직 찾지 못했어요. 원인을 짐작해서 말하지 않을게요."
 LIMIT = "검색 관심이 높다는 뜻이지, 많이 팔렸다는 뜻은 아니에요."
 
 
@@ -160,7 +162,7 @@ def why_md(f: dict) -> str:
         out.append(rank)
     elif f["rank_date"]:
         out.append(NO_RANK)
-    out += [f["src"] or NO_CAUSE, LIMIT]
+    out += [f["src"] or (NO_CAUSE if up else NO_CAUSE_RANK), LIMIT]
     return "\n\n".join(out)
 
 

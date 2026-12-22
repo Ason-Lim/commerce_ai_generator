@@ -634,6 +634,11 @@ def youtube_from_env(source: dict):
 
     return search
 
+def _confirmed(it: dict) -> dict | None:
+    c = it.get("cause") or {}
+    return c if c.get("label") == CONFIRMED_LABEL and c.get("cause") and c.get("url") else None
+
+
 def public_view(report: dict | None, limit: int = 20) -> dict:   # 12-04 사용자: 적어도 15~20개 (전 8개)
     if not report:
         return {"status": "empty", "items": []}
@@ -649,8 +654,9 @@ def public_view(report: dict | None, limit: int = 20) -> dict:   # 12-04 사용�
             "spark": [p["value"] for p in it["series"][-30:]],
             "cross": _public_cross(it, report), "clues": clues,
             "youtube": _public_youtube(it.get("youtube")),
-            "cause": it["cause"]["cause"] if it.get("cause") and it["cause"]["kind"] != "불명"
-                     and _public(it["cause"]) else None,
+            # 2026-12-22 사용자 결정: 손님에게는 날짜·출처가 확인된 계기만, 출처 주소와 함께 — AI 추정은 관리자 화면에만
+            "cause": c["cause"] if (c := _confirmed(it)) else None,
+            "cause_url": c.get("url") if c else None,
             "ask": it["ask"],
         })
         if len(out) >= limit:
@@ -659,7 +665,7 @@ def public_view(report: dict | None, limit: int = 20) -> dict:   # 12-04 사용�
             "generated_at": report["generated_at"], "items": out, "sources": used_sources(report)}
 
 
-CUSTOMER_KEYS = ("keyword", "status", "times", "spark", "cause", "ask", "link")
+CUSTOMER_KEYS = ("keyword", "status", "times", "spark", "cause", "cause_url", "ask", "link")
 
 
 def customer_item(it: dict) -> dict:

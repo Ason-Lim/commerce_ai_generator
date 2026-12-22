@@ -14,7 +14,7 @@ scenes:
   - {say: "아 잠깐, 과일 잼 말고 견과류 스프레드로 바꿀래. 근데 땅콩 말고 피스타치오나 아몬드로, 300g 이하 소용량으로만.", later: true, expect: shop, must_query: [스프레드], must_not_query: [땅콩], must_exclude: [땅콩, 피넛, 1kg]}
 - id: U03
   turns:
-  - {say: "홍화씨 오일 뜨는 이유 좀 알려줘. 진짜 많이 팔려서 유행하는 거야?", expect: trend_reason, no_search: true, must_say: [홍화씨오일, 10.7배], must_not_say: [찾지 못했어요]}
+  - {say: "홍화씨 오일 뜨는 이유 좀 알려줘. 진짜 많이 팔려서 유행하는 거야?", expect: trend_reason, no_search: true, must_say: [홍화씨오일, 10.7배], must_not_say: [순위에서 찾지 못했어요]}
   - {say: "홍화씨오일이 뜨는 이유를 정확히 모른다는 거네? 그럼 보통 어디에 좋아서 먹는지랑 보관법만 간단히 알려줘.", expect: knowledge, no_search: true, no_claim: true, must_say: [보관], must_not_say: [홍화씨오일이 이유]}
   - {say: "알겠어. 처음 먹어보는 거라 10만 원 넘는 대용량 묶음은 부담돼. 3만 원 이하로 1병짜리 국산 냉압착 제품만 찾아줘.", expect: shop, topic: 홍화씨, max_price: 30000, must_exclude: ["5개", "3개", 업소용]}
 - id: U04

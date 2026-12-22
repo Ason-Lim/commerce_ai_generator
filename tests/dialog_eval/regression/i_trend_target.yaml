@@ -8,8 +8,8 @@ turns:
 - say: 홍화씨 오일 뜨는 이유
   expect: twhy_why
   no_search: true
-  must_say: [홍화씨오일, 10.7배, 12월 20일까지, 네이버 데이터랩, 왜 올랐는지]
-  must_not_say: [찾지 못했어요, 근거가 없, 뼈, 관절, 지방산, 효능]
+  must_say: [홍화씨오일, 10.7배, 12월 20일까지, 네이버 데이터랩, 왜 늘었는지, 확인된 보도나 방송은 아직 찾지 못했어요]
+  must_not_say: [순위에서 찾지 못했어요, 근거가 없, 뼈, 관절, 지방산, 효능]
 - say: 홍화씨오일
   before: [홍화씨 오일 뜨는 이유]
   expect: twhy_why
@@ -45,7 +45,7 @@ turns:
   before: [홍화씨 오일 뜨는 이유]
   expect: twhy_cause
   no_search: true
-  must_say: [확인된 자료가 없어]
+  must_say: [확인된 보도나 방송은 아직 찾지 못했어요]
 - say: 그럼 지금까지 확인한 내용만 정리해줘.
   before: [홍화씨 오일 뜨는 이유, 원인 모르면 모른다고 해. 상품은 안 봐도 돼.]
   expect: twhy_sum
