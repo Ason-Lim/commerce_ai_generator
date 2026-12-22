@@ -421,8 +421,8 @@ function SizeLine({ c }: { c: Candidate }) {
   if (sizeUnknown(c)) {
     // 2026-12-22: 카드마다 되풀이하던 긴 설명은 '근거 보기' 안으로 — 모른다는 사실은 칩으로 늘 보인다.
     // 역할 배지가 이미 '표시 가격 · 용량 미확인'이면 같은 말을 또 쓰지 않는다
-    if (c.roleLabel?.includes("용량 미확인")) return null;
-    return <p><span className="tag border border-dashed border-ink3/50 text-ink2" title={SIZE_UNKNOWN}>용량 미확인</span></p>;
+    if (c.roleLabel?.includes("용량 확인 필요")) return null;
+    return <p><span className="tag border border-dashed border-ink3/50 text-ink2" title={SIZE_UNKNOWN}>용량 확인 필요</span></p>;
   }
   return (
     <p className="text-[13px] text-ink2">

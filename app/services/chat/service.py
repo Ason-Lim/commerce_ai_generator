@@ -172,6 +172,7 @@ CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "s
                 "dish_ctx", "cook_tip", "pair_ctx", "cook_note", "cook_focus", "broad_q", "origin", "brief", "trend", "talk", "check_label", "guess", "later",
                 # 2026-12-14 조리 대화 4단계 구조 1단계: 새 기억(읽기·기억 갱신 기록)
                 "kitchen", "kitchen_last",
+                "plans", "season_ctx",      # 2026-12-22: 나눠 둔 계획 · 방금 답한 제철
                 "hot")      # 2026-12-21: 손님이 볼 수 없는 지난 급상승 목록에 '두 번째 거'를 잇지 않게
 
 
@@ -555,7 +556,13 @@ class ChatService:
                 turn_metrics.note("guess", "away")
                 self._try_commit(sid, dict(state, guess=None), revision, persist)
                 state, revision, persist = self._load(sid) if persist else (dict(state, guess=None), revision, persist)
+            # 2026-12-22: '별개로 동호회 선물 30명' · '동호회만 32명으로 바꾸고 저녁으로' — 조건을 읽기 전에 어느 계획의 말인지부터 (plans.py)
+            if not _gs_tg.active(state) and (pln := self._plans_turn(sid, text, state, revision, persist)) is not None:
+                return pln
             _tp.BEFORE.set(dict(state.get("buy_conds") or {}))
+            # 2026-12-22: '제철이 아닌데 왜 추천했어?' · '배송비 모른다면서 예산 안이라며' — 앞 답을 따지는 말 (challenge.py, 검색 없음)
+            if not _gs_tg.active(state) and (chg := self._challenge_turn(sid, text, state, revision, persist)) is not None:
+                return chg
             # 2026-12-21 네 세트 측정: '천 원 올려'는 지금 예산에 더한 값으로 바꿔 읽는다 (전에는 예산이 1,000원이 됐다)
             if not _gs_tg.active(state):
                 text, _no_base = _tn.budget_step(text, state)
@@ -4706,7 +4713,8 @@ class ChatService:
             md, show = pick_say.wish_md(cards, got["wish"])
             picked = {"wish": got["wish"], "query": base.get("query")} if show else {}
         elif kind == "one":
-            md, best, memo = pick_say.one(cards, got, picked)
+            cap = (parse_budget((state.get("buy_conds") or {}).get("budget") or "") or {}).get("max")
+            md, best, memo = pick_say.one(cards, got, picked, cap)
             show, picked = [best] if best else [], dict(memo or {}, query=base.get("query"))
         elif kind == "why":
             if not picked.get("title"):
@@ -4728,6 +4736,72 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, f"list_pick_{kind}", blocks)
 
+    def _plans_turn(self, sid, text, state, revision, persist):
+        """여러 계획을 나누고 고르고 고치는 말 (plans.py, 검색 없음). 받지 않는 말이면 None."""
+        from app.services.chat import plans
+
+        got = plans.read(text, state)
+        if got is None:
+            return None
+        if got["kind"] == "list":
+            return self._plain_turn(sid, text, "plan_list", plans.list_md(state), state, revision, persist)
+        if got["kind"] == "start":
+            state = plans.start(state, got, text)
+            if plans.asks_find(got["rest"]):       # '별개로 부모님 선물 추천해 줘' — 나눈 뒤 그 부탁까지 이어 받는다
+                return self._then(sid, state, revision, persist, plans.start_md(state, False), got["rest"])
+            return self._plain_turn(sid, text, "plan_start", plans.start_md(state), state, revision, persist)
+        for e in got["edits"]:
+            state = plans.edit(state, e["name"], e["text"])
+        if got["to"]:
+            state = plans.switch(state, got["to"])
+        if got["to"] and plans.asks_find(got["rest"]):
+            return self._then(sid, state, revision, persist, plans.move_md(state, [e["name"] for e in got["edits"]], got["to"]), got["rest"])
+        return self._plain_turn(sid, text, "plan_move", plans.move_md(state, [e["name"] for e in got["edits"]], got["to"]), state, revision, persist)
+
+    def _then(self, sid, state, revision, persist, md, rest):
+        """기억을 바꿔 적고, 남은 부탁은 평소 길로 — 그 답 위에 바꾼 내용을 얹는다."""
+        self._try_commit(sid, state, revision, persist)
+        res = self._handle_turn(sid, rest)
+        return dict(res, blocks=[B.text(md), *(res.get("blocks") or [])])
+
+    def _challenge_turn(self, sid, text, state, revision, persist):
+        """앞 답을 따지거나 제철 답에 이어지는 말 (challenge.py). 받지 않는 말이면 None."""
+        from app.services.chat import challenge, dish_ctx, season_answer
+        from app.services.chat import followup as fu
+
+        cards = list((fu.base_set(state) or {}).get("cards") or [])
+        got = challenge.read(text, state, cards)
+        if got is None:
+            return None
+        if got["kind"] == "lack" and (state.get("recipe_id") or dish_ctx.current(state)):
+            self._try_commit(sid, state, revision, persist)      # 요리 중이면 없는 재료로 적는 일은 그 흐름이 한다
+            res = self._handle_turn(sid, f"{got['word']} 없어")
+            return dict(res, blocks=[B.text(challenge.lack_md(got["word"], False)), *(res.get("blocks") or [])])
+        kind, chips, ym = got["kind"], [], _ym_now()
+        ctx = state.get("season_ctx") or {"food": _label((fu.base_set(state) or {}).get("query") or "")}
+        if kind == "season":
+            md, chips = challenge.season_md(ctx, cards, ym)
+        elif kind == "explain":
+            md = challenge.explain_md(ctx)
+        elif kind == "region":
+            md = challenge.region_md(ctx, got["place"])
+        elif kind == "other":
+            md, chips = season_answer.fish_md(ym), list((season_answer.month_fish(ym) or {}).get("asks") or [])
+        elif kind == "ship":
+            bc = state.get("buy_conds") or {}
+            md = challenge.ship_md(cards, bc.get("budget") or (fu.base_set(state) or {}).get("budget"))
+        elif kind == "order":
+            md = challenge.order_md(cards)
+        elif kind == "origin":
+            md = challenge.origin_md(cards)
+        else:
+            if own := dict(state.get("own") or {}):
+                state = dict(state, own=dict(own, none=list(dict.fromkeys([*(own.get("none") or []), got["word"]]))))
+            md = challenge.lack_md(got["word"], bool(own))
+        state = _log_turn(dict(state, pending=None), text, f"challenge_{kind}")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, f"challenge_{kind}", [B.text(md), *([B.chips(chips)] if chips else [])])
+
     def _own_cook_turn(self, sid, text, state, revision, persist):
         """집에 있는 재료로 하는 요리의 기록과 이어지는 말 (own_cook.py). 받지 않는 말이면 None."""
         from app.services.chat import dish_ctx, own_cook
@@ -4737,7 +4811,8 @@ class ChatService:
         if state.get("recipe_id") or dish_ctx.current(state):
             return None
         last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
-        o = state.get("own") if last.startswith("own_") else None
+        # 다른 계획에서 이 요리로 돌아온 바로 뒤도 이어 받는다 (plans.py)
+        o = state.get("own") if last.startswith(("own_", "plan_move", "challenge_lack")) else None
         got = own_cook.follow(text, o) if o else None
         if got is not None:
             md, o, stage = own_cook.answer(got["o"], got["got"], got["acts"]), got["o"], "own_follow"
@@ -7422,6 +7497,7 @@ class ChatService:
                                                  title=f"{label} 다른 후보 {len(go_)}개", collapsed=True))
         else:
             blocks.append(B.product_list([_public(c, go=go(c)) for c in picks]))
+        bulk_list = None
         if others and not picked.get("grade_groups"):
             # 2026-11-22 사용자: 쿠팡이 준 상품은 다 보여 준다 (순서는 우리 규칙 그대로 — 고른 상품 뒤 추천 순)
             # 2026-12-08 사용자(GPT 검토 15:26): 모바일에서 길어져 '다른 후보'는 기본으로 접는다 — 눌러서 펼침
@@ -7434,16 +7510,21 @@ class ChatService:
                                              title=f"다른 후보 {len(rest)}개", collapsed=True))
             if bulk:
                 size = f" ({bulk[0]['bulk']})" if len(bulk) == 1 else ""
-                blocks.append(B.product_list([_public(c, go=go(c)) for c in bulk],
+                bulk_list = (B.product_list([_public(c, go=go(c)) for c in bulk],
                                              title=f"대용량 {len(bulk)}개{size} — 가정용으로는 큰 포장 · 대용량 보기",
                                              note="총중량·구성은 상품명 표기 기준이고, 가정용 추천과 함께 비교하지 않았어요. "
                                                   f"대용량을 찾으시면 '대용량 {query}'라고 말씀해 주세요.",
                                              collapsed=True))
+                if not (frozen and bulk[0]["rank"] > frozen[-1]["rank"]):
+                    blocks.append(bulk_list)
+                    bulk_list = None
         if frozen:                              # 2026-11-11: 냉동 상품은 따로 보기 (같은 기준으로 견주지 않음)
             # 2026-12-22: 까닭은 칸 머리말에 한 번 — 카드마다 같은 '견주지 않았어요'를 되풀이하지 않는다
             blocks.append(B.product_list([_public(_unranked(c), go=go(c)) for c in frozen], title=f"냉동 상품 {len(frozen)}개",
                                          note="생과·생물과 쓰임새가 달라 위 상품과 가격을 비교하지 않았어요. "
                                               f"냉동만 보시려면 '냉동 {query}'처럼 말씀해 주세요."))
+        if bulk_list:                           # 2026-12-22: 접은 칸은 펼친 칸 뒤에 — 보이는 번호가 끊기지 않게
+            blocks.append(bulk_list)
         for alt, group in _more_groups(more):  # 2026-11-22: 후보가 적어 바꿔 쓸 말로 더 찾은 상품 (추천순 아님) · 12-01 검색어별 칸
             if group and group[0].get("related_rel"):   # 2026-12-18: 제품 라인 관계 칸 (다른 형태·다른 맛·다른 회사 상품)
                 blocks.append(B.product_list([_public(c, go=go(c)) for c in group], title=f"{alt} {len(group)}개",
@@ -8339,12 +8420,16 @@ class ChatService:
         answer: list[str] = []
         shown_variety: dict[int, bool] = {}
         season_first = None
-        if got.get("season") and (row := line("season", 0, "**언제 맛있나요 (제철)** ", got["season"])):
+        from app.services.chat import season_answer
+
+        s_guide = season_answer.guide(query) if "제철" in tps else None
+        s_head = "**흔히 말하는 제철** " if s_guide else "**언제 맛있나요 (제철)** "
+        if got.get("season") and (row := line("season", 0, s_head, got["season"])):
             answer.append(row)
             if not held("season", 0):      # 2026-12-22: '지금 사도 맛있어?'의 결론을 첫 줄에 (보류한 줄로는 결론 내지 않음)
-                from app.services.chat import season_answer
-
-                season_first = season_answer.conclusion(got["season"], _month_now())
+                season_first = season_answer.conclusion(got["season"], _month_now(), query)
+        if s_guide and not season_first:       # AI 정리가 없어도 공식 자료로 답한다
+            season_first = season_answer.conclusion("", _month_now(), query)
         if got.get("varieties"):
             # 2026-11-11: 품종 이름을 국립종자원 품종코드 목록과 맞춰 본다 (목록 파일이 없으면 표시 없이 예전처럼)
             from app.services.reference import seed_varieties
@@ -8384,15 +8469,20 @@ class ChatService:
             answer.insert(0, f"**먼저 볼 것** {dessert_use(text)}처럼 통째로 떡에 감쌀 거라면, 감싸기 편한 크기(한입 크기)와 "
                              "무르지 않은 상태를 먼저 보세요. 아래 품종 특징은 참고로 보시고, 실제 상품의 크기·상태와 "
                              "상품 라벨의 품종명을 함께 확인하는 게 좋아요.")
+        if season_first:                   # 2026-12-22: 결론 → 괜찮은 때·권하지 않는 때 → 근거 → 상품
+            state = dict(state, season_ctx={"food": _label(query), **{k: season_first.get(k) for k in ("months", "now", "in_season", "varies")}})
+            lead.append(B.season(season_first) if season_first["months"] else B.text(season_first["md"]))
+            if season_answer.asks_now(text):
+                lead.append(B.text(season_answer.advice_md(s_guide, season_first["in_season"])))
+            if s_guide:
+                lead.append(B.text(season_answer.facts_md(s_guide)))
         if answer:
-            if season_first:
-                lead.append(B.season(season_first))
             lead.append(B.text(f"**{_label(query)}** 질문에 대한 일반 정보예요.\n\n" + "\n\n".join(answer)))
             lead.append(B.caption(food_tips_mod.LABEL + _knowledge_note(know)))
         elif not withheld and subject and subject.get("trend"):
             lead.append(B.notice(f"**{_label(query)}**{guides._eun(_label(query))[len(_label(query)):]} 어떤 식품인지, 어떻게 먹는지는 "
                                  "지금 확인된 정보로 답하지 못했어요. 제품 라벨과 판매처 안내를 확인해 주세요."))
-        elif not withheld:
+        elif not withheld and not s_guide:
             lead.append(B.notice(f"**{_label(query)}** 보관·손질 같은 일반 정보는 지금 답하지 못했어요. "
                                  "상품 후보와 판매처 안내를 함께 확인해 주세요."))
         # 2026-12-03 사용자: '딸기 모찌 만들 때 쓰는 딸기 품종' — 품종 답 뒤에 만드는 법·완제품·재료로 바로 이어 간다
@@ -9215,6 +9305,7 @@ class ChatService:
             # 2026-12-04 '두 번째 거' — last_items 는 화면 순서(추천 → 냉동 → 추가 후보 → 업체 제공 …)와 같게
             items += [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")}
                       for c in frozen_list + more_list]
+            items.sort(key=lambda it: it["rank"] or 0)      # 냉동이 접힌 대용량보다 앞 번호일 수 있다 (2026-12-22)
             if partner_list:
                 blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in partner_list],
                                              title=f"업체 제공 상품 {len(partner_list)}개",
@@ -9524,15 +9615,28 @@ class ChatService:
         return fu.chips_after(cards, more_left=self._searches_left(state) and bool(self._more_left(info)), changed=changed,
                               direct=bool(blk and blk["data"]["status"] != "blocked"), item=label or None)
 
-    def _cond_view_blocks(self, sid, label, cards, conds, *, lead: str | None = None) -> list:
+    def _cond_view_blocks(self, sid, label, cards, conds, *, lead: str | None = None, short: bool = False) -> list:
         """쌓인 보기 조건을 후보에 적용한 목록 (없으면 없다고)."""
         from app.services.chat import followup as fu
 
         go = lambda c: f"/go/{sid}/k/{c['key']}"  # noqa: E731
+        # 2026-12-22 사용자 PDF: 가격순으로 바꾸자 따로 빼 둔 대용량이 다시 섞였다 — 순서를 바꿔도 따로 둔 것은 따로
+        held = [] if explain.wants_bulk(label) else [c for c in cards if c.get("bulk")]
+        if held and len(held) < len(cards):
+            cards = [c for c in cards if not c.get("bulk")]
+        else:
+            held = []
         view, unknown, sort = fu.apply_conds(cards, conds)
+        held = fu.apply_conds(held, conds)[0]
+        if held and not view:
+            view, held = held, []
         now = fu.describe_conds(conds)
         blocks: list = [B.text(lead or f"앞서 찾은 '{label}' 후보에 **지금 조건: {now}** 을 적용했어요. 새로 찾지는 않았어요.")]
         if sort and sort["by"] == "price" and (line := fu.price_line(view, cards)):
+            if short and len(conds) == 1 and line.startswith("이미") and not lead:     # 같은 카드를 되풀이하지 않는다
+                rest = f" 대용량 {len(held)}개는 그대로 따로 두었어요." if held else ""
+                ship = "" if fu.with_ship(view) else " 상품에 표시된 값만 본 순서라, 배송비를 더하면 달라질 수 있어요."
+                return [B.text(line + ship + rest)]
             blocks.append(B.text(line))
         if not view:
             blocks.append(B.text(f"'{label}' 후보 {len(cards)}개 중 이 조건에 맞는 상품이 없어요. 조건을 바꾸거나 "
@@ -9543,9 +9647,12 @@ class ChatService:
                 way = "낮은" if sort["by"] == "cacao_low" else "높은"
                 note = f"추천 순서가 아니에요. 상품명에 표기된 카카오 함량이 {way} 순으로 늘어놓았어요."
             else:
-                what = "100g당 가격" if sort["by"] == "per100g" else "가격(배송비 포함 확인된 값)"
+                what = ("100g당 가격" if sort["by"] == "per100g" else
+                        "배송비까지 더한 값" if fu.with_ship(view) else "상품에 표시된 가격")
                 note = (f"추천 순서가 아니에요. 조건에 맞는 후보를 {what}이 낮은 순으로 늘어놓았어요. "
                         "가격은 처음 확인한 시각 기준이라 판매처에서 바뀌었을 수 있어요.")
+                if sort["by"] == "price" and not fu.with_ship(view):
+                    note += " 배송비를 모르는 상품이 있어 결제 금액 순서는 아니에요."
             if unknown:
                 note += f" 값을 계산하지 못한 {unknown}개는 맨 뒤에 두었어요."
             title = f"{now} · {len(view)}개 · 추천순 아님"
@@ -9555,6 +9662,9 @@ class ChatService:
                 note += " 배송 표시는 검색 결과 기준이에요. 받는 날은 판매처에서 확인해 주세요."
             title = f"{now} · {len(view)}개"
         blocks.append(B.product_list([_public(c, go=go(c)) for c in view], title=title, note=note))
+        if held:
+            blocks.append(B.product_list([_public(c, go=go(c)) for c in held], title=f"대용량 {len(held)}개 · 따로 둔 상품",
+                                         note="가정용으로는 큰 포장이라 위 순서에 넣지 않았어요.", collapsed=True))
         return blocks
 
     def _brand_compare_turn(self, sid, text, bc, state, revision, persist):
@@ -9771,7 +9881,7 @@ class ChatService:
                                                     if c != "해외직구"]))
             return self._followup_done(sid, text, dict(state, followup=info), revision, persist, blocks)
         cards = fu.compared(list(base.get("cards") or []))
-        correction = intent.pop("correction", False)
+        correction, also = intent.pop("correction", False), intent.pop("also", None)
         # 2026-12-18 사용자 결정: 처음 요청의 표기 조건('유기농 사과')은 정렬·망설임 대응 뒤에도 유지 — '맛만 볼래' 뒤 무농약이 맨 앞에 왔다
         label_rules = [{"kind": "include", "words": ws} for ws in fu.LABELS.values()]
         if intent in label_rules:
@@ -9781,7 +9891,14 @@ class ChatService:
             keep_rule = {"kind": "include", "words": fu.LABELS[name]}
             if keep_rule not in info["conds"] and keep_rule != intent and fu.include_view(cards, keep_rule["words"]):
                 info["conds"] = fu.merge_cond(info["conds"], keep_rule)
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        if re.search(r"순|정렬", text) and intent == {"kind": "sort", "by": "price"} and intent in info["conds"] and last in ("shopping_followup", "challenge_order"):
+            chips = ["처음 조건으로"] + [c for c in self._followup_chips(cards, info, state, changed=False) if fu.parse(c) not in info["conds"]]
+            blocks = [B.text("지금 보시는 목록이 이미 가격이 낮은 순서예요. 같은 상품이라 다시 늘어놓지 않았어요."), B.chips(list(dict.fromkeys(chips)))]
+            return self._followup_done(sid, text, dict(state, followup=info), revision, persist, blocks)
         info["conds"] = fu.merge_cond(info["conds"], intent)
+        if also:
+            info["conds"] = fu.merge_cond(info["conds"], also)
         lead = None
         if correction:
             # 2026-12-10 사용자 PDF: '이건 반쎄오 가루잖아. 파전용 찾았는데.' — 잘못을 인정하고 그 상품과 관련 비교를 빼고 다시
@@ -9793,7 +9910,8 @@ class ChatService:
             # 2026-12-09 (설계 남은 일): 보기 조건을 바꿔도 요리·등급 조건은 그대로라고 첫 줄에
             lead = (f"앞서 찾은 '{label}' 후보에 **지금 조건: {fu.describe_conds(info['conds'])}** 을 적용했어요 "
                     f"({keep} 조건은 그대로). 새로 찾지는 않았어요.")
-        blocks = self._cond_view_blocks(sid, label, cards, info["conds"], lead=lead)
+        blocks = self._cond_view_blocks(sid, label, cards, info["conds"], lead=lead,
+                                        short=bool(re.search(r"순|정렬", text)))      # '너무 비싼데'에는 상품을 다시 보여 준다
         from app.services.chat import brief as br
 
         if intent.get("kind") == "exclude" and not correction and (b := br.active(state)):
@@ -9810,7 +9928,8 @@ class ChatService:
         if {"kind": "sort", "by": "cacao_low"} in info["conds"]:   # 2026-11-24: 낮은 순으로 본 뒤 다시 높은 순으로
             chips.insert(1, "함량 높은 순으로")
         blocks.append(B.refine(B.chips(list(dict.fromkeys(chips)))))
-        return self._followup_done(sid, text, dict(state, followup=info), revision, persist, blocks)
+        state = dict(state, followup=info, last_items=_shown_items(blocks, base.get("cards") or []) or state.get("last_items") or [])
+        return self._followup_done(sid, text, state, revision, persist, blocks)
 
     def _more_turn(self, sid, text, base, info, state, revision, persist):
         from app.services.chat import followup as fu
@@ -9917,6 +10036,7 @@ class ChatService:
         if chips:
             blocks.append(B.refine(B.chips(chips)))
         state = saved_mod.push_seen(dict(state, followup=info, mode="shopping"), origin, cards, set_.get("budget"))
+        state = dict(state, last_items=_shown_items(blocks, cards) or state.get("last_items") or [])
         return self._followup_done(sid, text, state, revision, persist, blocks)
 
     @staticmethod
@@ -10077,6 +10197,14 @@ def _dedupe_card_tip(blocks: list) -> list:
             b = dict(b, data=dict(b["data"], items=items))
         out.append(b)
     return out
+
+
+def _shown_items(blocks: list, cards: list[dict]) -> list[dict]:
+    """화면에 보인 순서대로의 상품 — 순서를 바꾼 뒤의 '두 번째 거'가 옛 순서의 두 번째를 짚었다 (2026-12-22)."""
+    by_key = {str(c.get("key")): c for c in cards}
+    keys = [str(it.get("go") or "").rsplit("/k/", 1)[-1] for b in blocks if b.get("type") == "product_list"
+            for it in (b.get("data") or {}).get("items") or []]
+    return [{k: by_key[x].get(k) for k in ("rank", "url", "title", "mall", "key")} for x in keys if x in by_key]
 
 
 def _number_cards(blocks: list) -> list:
@@ -11485,6 +11613,12 @@ def _month_now() -> int:
     import datetime as _dt
 
     return _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=9))).month
+
+
+def _ym_now() -> str:
+    import datetime as _dt
+
+    return f"{_dt.datetime.now(_dt.timezone(_dt.timedelta(hours=9))).year}-{_month_now():02d}"
 
 
 def _plan_cancel_target(text: str, state: dict) -> tuple[str | None] | None:

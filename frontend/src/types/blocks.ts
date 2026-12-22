@@ -25,7 +25,7 @@ export interface TextBlock { type: "text"; data: { md?: string; text?: string; /
 export interface CookStatusBlock { type: "cook_status"; data: { dish: string; piece: string; tags: string[]; history: { label: string; tags: string[] }[] } }
 export interface NoticeBlock { type: "notice"; data: { md: string; tone?: "info" | "warn" | /** 상자 없이 작은 글씨 (2026-12-22) */ "caption"; affiliate?: boolean } }
 /** 2026-12-22 제철 결론 한 줄 + 열두 달 칸 — 달은 답에 실린 제철 한 줄에서 읽은 것 */
-export interface SeasonBlock { type: "season"; data: { md: string; months: number[]; now: number; in_season: boolean } }
+export interface SeasonBlock { type: "season"; data: { md: string; months: number[]; now: number; in_season: boolean; /** 산지마다 때가 다른 식품의 범례 말 */ legend?: string } }
 export interface VerdictBlock { type: "verdict"; data: { md: string } }
 /** 네이버쇼핑 검색 링크 (2026-11-04) — 고객 편의용, 제휴 아님 · 수수료 없음. 상품이 아니라 검색 화면으로만 연결 */
 export interface SearchLink { query: string; url: string; check: string }

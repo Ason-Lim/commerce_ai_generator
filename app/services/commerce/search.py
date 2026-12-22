@@ -473,6 +473,12 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         frozen_list = [dict(c, rank=start + n, why=[{"text": FROZEN_NOTE, "basis": "calc"}])
                        for n, c in enumerate(frozen_list, 1)]
         start = max([start] + [c["rank"] for c in frozen_list])
+        bulk = [c for c in picked["others"] if c.get("bulk")]
+        if frozen_list and bulk and not partner_list and not picked.get("grade_groups"):
+            # 2026-12-22 사용자 PDF: 펼쳐진 카드가 ①②④ 로 보였다(③은 접힌 대용량) — 접어 둔 대용량이 맨 뒤 번호
+            first = min(c["rank"] for c in bulk)
+            for n, c in enumerate([*frozen_list, *bulk], first):
+                c["rank"] = n
         more_list = [dict(c, rank=start + n, why=[{"text": c.get("related_note") or more_note(c["more_as"], c.get("more_broad")),
                                                    "basis": "note"}])
                      for n, c in enumerate(more_list, 1)]

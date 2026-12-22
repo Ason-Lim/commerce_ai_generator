@@ -1,0 +1,23 @@
+# 산지마다 잡는 때가 달라 '몇 월이 제철'이라고 한 줄로 말하면 틀리는 식품 (season_answer.py)
+# 공식 자료에서 읽은 것만 적는다. 어획·조업 기간이지 맛 평가가 아니다. 확인한 날: 2026-12-22
+랍스터:
+  aliases: [랍스터, 로브스터, 바닷가재]
+  why: 산지마다 잡는 때가 달라요
+  facts:
+    - place: 캐나다
+      md: 구역마다 잡을 수 있는 기간이 따로 있어요. 동남부의 두 구역(33·34)은 11월 마지막 월요일부터 5월 31일까지예요.
+      source: 캐나다 해양수산부 바닷가재 어업 관리 계획 (2022년 3월)
+      url: https://www.dfo-mpo.gc.ca/fisheries-peches/ifmp-gmp/maritimes/2022/inshore-lobster-homard-cotiere-eng.html
+    - place: 미국
+      md: 뉴잉글랜드에서 가장 많이 잡는 때는 5월부터 11월이에요.
+      source: 미국 해양대기청 American Lobster
+      url: https://www.fisheries.noaa.gov/species/american-lobster/seafood
+  forms: 활·자숙·냉동
+  unit: 한 마리 무게와 마릿수
+
+# 해양수산부가 그달에 뽑은 '이달의 수산물' — 자료에 '제철'이라는 말은 없어 그렇게 부르지 않는다
+_month_fish:
+  2026-12:
+    names: [굴, 숭어]
+    asks: [굴 추천해 줘, 숭어회 추천해 줘]
+    source: 해양수산부 발표 (머니투데이 2026-12-01)
