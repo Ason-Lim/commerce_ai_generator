@@ -186,6 +186,52 @@ def is_meal(name: str) -> bool:
     return bool(_MEAL.search(re.sub(r"[\d.]+\s*(?:kg|g|개|인분|팩|봉)?$", "", name or "").strip()))
 
 
+_MONEY_TALK = re.compile(
+    r"[\d,.]+|(?<![가-힣])(?:일|이|삼|사|오|육|칠|팔|구|한|두)?\s*(?:만|천|백)(?:\s*(?:[일이삼사오육칠팔구]?천|\d+천))?|원(?:\S{0,3})|배송비\S{0,3}|택배비\S{0,3}|포함\S{0,3}|합쳐\S{0,2}|합해서|전부|모두|총|예산\S{0,2}|가격\S{0,2}|금액\S{0,2}|"
+    r"이하\S{0,2}|이내\S{0,2}|안쪽\S{0,2}|안으로|안에서|미만\S{0,2}|까지\S{0,2}|정도\S{0,2}|쯤|대로|해서|해줘|해\s*줘|봐\s*줘|이제|그럼|그러면|살|사고|싶\S*|제품\S{0,2}|상품\S{0,2}|찾아\S{0,2}|보여\S{0,2}|추천\S{0,3}|줘|주세요|요|로|만|안"
+)
+
+
+def _only_budget(t: str) -> bool:
+    """금액만 말했거나 '이제 살 제품 찾아줘'처럼 무엇을 살지 이름이 없는 말 — 마지막 문장에서 금액 말을 떼고 남는 낱말이 없는가."""
+    from app.services.chat.budget import parse_budget
+
+    b = parse_budget(t)
+    if not (b and b.get("max") and not b.get("none")):
+        return False
+    parts = [x for x in re.split(r"[.,!?](?!\d)", _t(t)) if x.strip()]
+    if len(parts) > 1 and re.search(r"(?:음식|종류)\S*\s*.{0,8}비교", parts[0]):     # '지금까지는 음식 종류 비교였고, 이제 …'
+        parts = parts[1:]
+    return not re.sub(r"\s+", "", _MONEY_TALK.sub(" ", " ".join(parts)))
+
+
+def hot_top(items: list[dict], until: str | None) -> str:
+    """상황 추천과 나란히 두는 급상승 목록 — 두 목록을 섞지 않는다."""
+    if not items:
+        return "**요즘 검색이 늘어난 것**\n지금은 자료를 불러오지 못했어요."
+    rows = "\n".join(f"- **{it['keyword']}** — {_up(it)}" for it in items[:4])
+    return f"**요즘 검색이 늘어난 것** ({_day(until)}까지 자료)\n{rows}\n\n검색이 늘었다는 뜻일 뿐 맛있다거나 그날에 어울린다는 뜻은 아니에요."
+
+
+def hot_live(state: dict) -> bool:
+    """늘어난 목록 이야기(hot_*)를 하고 나서 아직 상품을 찾지 않았는가 — 사이에 못 알아들은 답이 끼어도 이어진다."""
+    stages = [str((x or {}).get("stage") or "") for x in (state.get("turns") or [])[-8:]]
+    i = max((n for n, s in enumerate(stages) if s.startswith("hot_")), default=None)
+    return i is not None and all(s.startswith(("hot_", "follow_unclear", "clarify", "kinds_", "menu_", "domain_", "occ_")) for s in stages[i:])
+
+
+def hot_budget(items: list[dict], h: dict, conds: dict) -> tuple[str, list[str]]:
+    """늘어난 목록 이야기 뒤의 예산 — 아직 무엇을 살지 정하지 않았으니 보던 다른 상품(기름 등)을 값으로 거르지 않는다."""
+    meals = [it for it in items if is_meal(it["keyword"])]
+    pool = (meals or ([] if h.get("meal_only") else items))[:3]
+    md = f"네, 예산은 **{'배송비까지 ' if conds.get('with_ship') else ''}{conds.get('budget') or '말씀하신 금액'}**로 기억할게요. 아직 **어떤 음식**을 살지 정하지 않으셔서 상품은 찾지 않았어요."
+    if pool:
+        md += "\n\n보던 목록에서는 이런 것이 있어요.\n" + "\n".join(f"- **{it['keyword']}** — {_up(it)}" for it in pool)
+        md += "\n\n**어느 것으로 찾을까요?** 다른 음식 이름을 말씀하셔도 돼요."
+        return md, [f"{it['keyword']} 찾아줘" for it in pool]
+    return md + "\n\n늘어난 목록에는 한 끼로 드실 만한 것이 없어요. **드시고 싶은 음식**을 말씀해 주세요.", ["국밥 찾아줘", "덮밥 찾아줘"]
+
+
 def hot_read(text: str) -> str | None:
     """'split'(늘어난 것·원래 많은 것) · 'meal'(한 끼만) · 'compare'(비슷한 두 종류) · 'alt'(안 뜨는 대안) · None."""
     t = _t(text)
@@ -199,6 +245,8 @@ def hot_read(text: str) -> str | None:
         return "alt"
     if re.search(r"비슷한|비슷", t) and re.search(r"비교|견줘", t):
         return "compare"
+    if re.search(r"간식|과자|디저트|주전부리", t) and re.search(r"빼|말고|제외", t) and len(t) <= 30:
+        return "meal"
     if re.search(r"한\s*끼|식사|든든|밥\s*(?:될|되)", t) and re.search(r"그\s*중|그중|만|말고|빼", t):
         return "meal"
     return None

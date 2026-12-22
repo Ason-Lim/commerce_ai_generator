@@ -208,7 +208,9 @@ def remember(text: str, conds: dict | None) -> dict:
 
     c = dict(conds or {})
     c.pop("_changed", None)
-    t = ko_people(" ".join((text or "").split()))
+    from app.services.chat import people_say
+
+    t = ko_people(people_say.whole(" ".join((text or "").split())))
     unit = unit_won(t)
     if n := _heads(t, c):
         if c.get("people") and c["people"] != n:

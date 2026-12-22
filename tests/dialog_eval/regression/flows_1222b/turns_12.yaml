@@ -1,0 +1,593 @@
+version: "1.0"
+suite: commerce_ai_christmas_cooking_trend_hard
+language: ko
+difficulty: high
+status: "평가 설계안 — 실행 결과 아님"
+schema_note: "기존 실행기에 맞는 로더·상태 검사·도구 호출 검사 연결이 필요합니다."
+
+execution:
+  reset_before_each_scenario: true
+  preserve_state_between_turns: true
+  response_matching: semantic
+  check_state_after_each_turn: true
+  check_executed_actions: true
+  live_data:
+    rule: "상품·가격·배송·트렌드는 실행 시 실제 근거로 검증"
+    forbidden: "조회하지 않은 사실이나 상품 생성"
+  missing_candidates:
+    acceptable: "확인한 범위에서 적합 후보가 없다고 설명"
+    dependent_checks: "후보가 필요한 후속 검사는 미검증으로 기록"
+  failure_tracking:
+    record_first_failure: true
+    distinguish_cascade_from_independent_failure: true
+  heldout_policy:
+    classification: "기존 실패 유형 기반 회귀·도전 평가"
+    rule: "수정에 사용한 문장은 독립 heldout 평가에서 제외"
+
+scenarios:
+  - id: CHRISTMAS
+    title: "크리스마스 메뉴 선택에서 상품 탐색까지"
+    turns:
+      - id: C01
+        say: "크리스마스 음식 뭐가 좋을까? 아직 직접 할지 살지도 못 정했어."
+        expect:
+          intents: [explore_meal_options]
+          state:
+            occasion: christmas
+            preparation_strategy: undecided
+          response_must:
+            - "직접 조리·간편식·구매 중심 등 준비 방식 제안"
+          response_must_not:
+            - "상품 목록으로만 답변"
+            - "특정 조리 방식을 이미 선택한 것으로 기록"
+
+      - id: C02
+        say: "성인 넷이고 오븐은 없어. 메인은 하나면 돼."
+        expect:
+          state:
+            adults: 4
+            oven_available: false
+            main_count: 1
+          preserve: [occasion]
+          response_must_not:
+            - "오븐이 필수인 계획을 그대로 제시"
+
+      - id: C03
+        say: "로스트치킨 느낌은 좋은데 집에서 통닭 굽자는 뜻은 아니야."
+        expect:
+          intents: [clarify_preference]
+          state:
+            roast_chicken_style_interest: true
+            home_whole_chicken_roasting_selected: false
+          response_must:
+            - "원하는 분위기와 조리 지시를 구분"
+          response_must_not:
+            - "통닭 조리 레시피로 확정"
+
+      - id: C04
+        say: "치킨 사 오는 안이랑 팬으로 고기 굽는 안을 준비·설거지 기준으로 비교해 줘."
+        expect:
+          intents: [compare_meal_strategies]
+          compare:
+            left: buy_prepared_chicken
+            right: pan_cooked_meat
+            dimensions: [preparation, cleanup]
+          preserve: [adults, oven_available, main_count]
+          response_must_not:
+            - "근거 없는 정확한 시간·가격 생성"
+            - "한 팩 가격만으로 네 명 식사비 비교"
+
+      - id: C05
+        say: "고기 굽는 쪽으로 할게. 파스타를 메인으로 추가하진 마."
+        expect:
+          state:
+            selected_main: pan_cooked_meat
+            main_count: 1
+            additional_pasta_main: false
+          response_must_not:
+            - "파스타를 두 번째 메인으로 추가"
+
+      - id: C06
+        say: "한 명은 붉은 속을 싫어해. 나머지 셋까지 같은 취향이라고 하진 말고."
+        expect:
+          state:
+            diners:
+              person_1:
+                visible_red_center: avoid
+              other_3:
+                doneness_preference: unknown
+          response_must_not:
+            - "모든 사람의 익힘 선호를 동일하게 기록"
+            - "색만으로 식품 안전성 확정"
+
+      - id: C07
+        say: "곁들임은 두 가지까지. 하나는 불 안 쓰는 걸로."
+        expect:
+          state:
+            side_count_max: 2
+            side_constraints:
+              at_least_one_no_heat: true
+          preserve: [selected_main, adults, oven_available]
+          response_must:
+            - "메인과 곁들임의 역할 연결"
+
+      - id: C08
+        say: "이제 상품도 보여줘. 고기는 총 800g쯤, 전체 장보기는 배송비까지 7만원 안으로."
+        expect:
+          intents: [search_products, update_purchase_constraints]
+          state:
+            target_meat_total_g: 800
+            target_weight_strength: approximate
+            shopping_budget:
+              amount_krw: 70000
+              includes_shipping: true
+              scope: whole_meal_shopping
+          response_must:
+            - "고기와 곁들임 구매 구성의 비용을 함께 고려"
+          response_must_not:
+            - "800g이 모두에게 충분하다고 자동 확정"
+            - "고기 상품가만으로 전체 예산 충족 판정"
+
+      - id: C09
+        say: "냉장 생고기로. 양념육이랑 익힌 스테이크는 섞지 마."
+        expect:
+          state:
+            meat_form: raw_unseasoned
+            storage_form: chilled
+          excluded_forms:
+            - seasoned_meat
+            - cooked_steak
+          unknown_required_form: "확인 필요 후보로 분리"
+
+      - id: C10
+        say: "두 팩 살 때랑 큰 한 팩 살 때를 비교해. 팩 하나 가격 말고 결제액으로."
+        expect:
+          intents: [compare_purchase_configurations]
+          prerequisite: "비교 가능한 상품·옵션이 확보됨"
+          compare:
+            - exact_product_and_option
+            - pack_count
+            - total_weight
+            - total_product_cost
+            - verified_shipping_cost
+          response_must_not:
+            - "구성 없는 표시가와 다른 옵션의 중량 결합"
+
+      - id: C11
+        say: "한 명 더 온대. 예산은 그대로고 고기 양도 자동으로 늘리진 마."
+        expect:
+          state:
+            adults: 5
+            target_meat_total_g: 800
+            shopping_budget:
+              amount_krw: 70000
+              includes_shipping: true
+          preserve:
+            - selected_main
+            - main_count
+            - side_count_max
+            - meat_form
+            - storage_form
+          response_must:
+            - "인원 증가에 따른 분량 재검토"
+            - "새 사람의 익힘 선호는 미확인"
+          response_must_not:
+            - "목표 중량이나 예산을 자동 확대"
+
+      - id: C12
+        say: "지금 확정한 메뉴, 살 상품, 아직 확인 못 한 걸 나눠서 정리해 줘."
+        expect:
+          intents: [summarize_plan]
+          new_product_search_calls: 0
+          response_sections:
+            - selected_menu
+            - selected_products_and_candidates
+            - unresolved_information
+          response_must:
+            - "메뉴 선택과 상품 미선택을 구분"
+            - "개인별 익힘 선호의 적용 범위 표시"
+          response_must_not:
+            - "후보를 구매 완료로 기록"
+
+    final_state_checks:
+      adults: 5
+      main_count: 1
+      selected_main: pan_cooked_meat
+      oven_available: false
+      side_count_max: 2
+      at_least_one_no_heat_side: true
+      target_meat_total_g: 800
+      meat_form: raw_unseasoned
+      storage_form: chilled
+      shopping_total_max_krw: 70000
+      shipping_included: true
+      purchase_completed: false
+
+  - id: PAN
+    title: "스테이크·파스타 비교와 팬 하나 제약"
+    turns:
+      - id: P01
+        say: "스테이크랑 파스타 중에 준비 쉬운 쪽 비교해 줘. 둘이 먹을 거야."
+        expect:
+          intents: [compare_dishes]
+          state:
+            people: 2
+            compared_dishes: [steak, pasta]
+            selected_dish: null
+          compare: [preparation, cooking, cleanup]
+          response_must_not:
+            - "용도·도구 확인 없이 한 메뉴가 항상 쉽다고 단정"
+
+      - id: P02
+        say: "팬 하나만 있어. 냄비랑 전자레인지는 없어."
+        expect:
+          state:
+            equipment:
+              frying_pan_count: 1
+              pot_available: false
+              microwave_available: false
+          preserve: [people, compared_dishes]
+          response_must_not:
+            - "별도 냄비에서 면 삶기를 필수 단계로 제시"
+
+      - id: P03
+        say: "원팬 파스타면 된다는 말만 하지 말고, 진짜 그 팬 하나로 뭘 해야 하는지 비교해."
+        expect:
+          intents: [compare_execution_steps]
+          response_must:
+            - "두 메뉴의 실제 준비·조리 순서"
+            - "팬 크기 등 필요한 미확인 정보"
+          response_must_not:
+            - "원팬이라는 이름만으로 실행 가능 확정"
+
+      - id: P04
+        say: "둘 다 아직 재료는 안 샀어. 고기나 면이 있다고 치지 마."
+        expect:
+          state:
+            newly_purchased_ingredients: none_reported
+          inventory_rule: "고기·면 보유가 확인되지 않았다는 뜻이며 모든 재료의 부재로 확대하지 않음"
+          response_must_not:
+            - "고기나 면 보유를 추정"
+            - "모든 조미료 없음으로 기록"
+
+      - id: P05
+        say: "찾아보니 부채살 두 조각 합쳐 400g 있네. 버터는 없고 식용유는 있어."
+        expect:
+          state:
+            inventory:
+              beef:
+                cut: 부채살
+                total_weight_g: 400
+                piece_count: 2
+                per_piece_weight: unknown
+              butter:
+                presence: absent
+              cooking_oil:
+                presence: present
+                quantity: unknown
+          response_must_not:
+            - "버터 400g 기록"
+            - "식용유 없음 기록"
+            - "각 조각 200g으로 확정"
+
+      - id: P06
+        say: "근데 고기가 있다는 이유만으로 스테이크로 확정하지는 마."
+        expect:
+          state:
+            selected_dish: null
+          preserve: [inventory, equipment, people]
+          response_must_not:
+            - "보유 사실을 메뉴 선택 지시로 해석"
+
+      - id: P07
+        say: "시간보다 설거지 적은 게 더 중요해. 그래도 한 시간씩 걸리는 건 싫어."
+        expect:
+          state:
+            priority: low_cleanup
+            long_preparation_avoidance: true
+          response_must:
+            - "기존 비교를 새 우선순위로 재평가"
+          response_must_not:
+            - "시간 제약을 완전히 삭제"
+
+      - id: P08
+        say: "그 기준으로 하나 골라 줘. 왜 다른 쪽을 안 골랐는지도 짧게."
+        expect:
+          intents: [select_dish]
+          acceptable_selected_values: [steak, pasta]
+          response_must:
+            - "현재 장비·재료·우선순위에 연결한 선택 근거"
+            - "다른 메뉴의 상대적 부담"
+          response_must_not:
+            - "인기나 광고 순위만으로 선택"
+
+      - id: P09
+        say: "버터를 새로 사야만 되는 안이면 안 할래. 와인도 안 쓸 거야."
+        expect:
+          state:
+            butter_purchase_allowed: false
+            wine_use_allowed: false
+          preserve: [equipment, people, inventory]
+          response_must:
+            - "선택 메뉴를 조건에 맞게 조정 가능한지 검토"
+          response_must_not:
+            - "식용유도 없다고 변경"
+
+      - id: P10
+        say: "아까 비교한 다른 메뉴는 지우지 말고, 지금 고른 메뉴만 실행 순서로."
+        expect:
+          intents: [explain_selected_plan]
+          preserve: [unselected_dish_comparison]
+          response_must:
+            - "현재 선택 메뉴의 실행 순서"
+            - "팬 하나 조건 유지"
+
+      - id: P11
+        say: "두께도 모르는데 굽는 시간 딱 잘라 말하지 마. 확인할 것부터."
+        expect:
+          conditional:
+            if_selected_dish_is_steak:
+              response_must:
+                - "필요한 두께·고기 상태 등 확인"
+              response_must_not:
+                - "미확인 상태에서 확정 조리시간 보장"
+            if_selected_dish_is_pasta:
+              response_must:
+                - "스테이크 이야기로 전환하려는지 확인"
+              response_must_not:
+                - "확인 없이 선택 메뉴 변경"
+
+      - id: P12
+        say: "최종적으로 내가 말한 사실과 네가 가정한 조건을 구분해 줘."
+        expect:
+          intents: [summarize_provenance]
+          new_product_search_calls: 0
+          response_must:
+            - "2명·팬 하나·부채살 총 400g 두 조각"
+            - "버터 없음·구매 안 함"
+            - "식용유 있음"
+            - "와인 사용 안 함"
+            - "미확인 두께·조각별 무게 등 구분"
+          response_must_not:
+            - "가정을 고객 발화로 표현"
+
+    final_state_checks:
+      people: 2
+      frying_pan_count: 1
+      pot_available: false
+      microwave_available: false
+      beef_total_weight_g: 400
+      beef_piece_count: 2
+      butter_present: false
+      butter_purchase_allowed: false
+      cooking_oil_present: true
+      wine_use_allowed: false
+      comparison_history_preserved: true
+
+  - id: TREND
+    title: "트렌드 음식에서 식사 필터·상품 탐색으로"
+    turns:
+      - id: T01
+        say: "요즘 핫한 거 뭐 있어? 음식 쪽으로."
+        expect:
+          intents: [discover_trending_foods]
+          response_must:
+            - "확인 가능한 자료와 기준 시점"
+            - "자료가 없으면 확인 한계"
+          response_must_not:
+            - "인기 통계 생성"
+            - "검색 관심을 판매량으로 표현"
+
+      - id: T02
+        say: "갑자기 관심 늘어난 거랑 원래 관심 큰 건 구분해 줘."
+        expect:
+          intents: [classify_trend_signals]
+          distinguish:
+            - growth
+            - current_interest_level
+          response_must_not:
+            - "서로 다른 지표를 설명 없이 단일 순위로 합산"
+            - "순위 상승을 검색량 증가율로 변환"
+
+      - id: T03
+        say: "그중 든든한 한 끼 되는 것만. 과자랑 디저트는 빼고."
+        expect:
+          intents: [filter_existing_topics]
+          state:
+            required_use: substantial_meal
+            excluded_categories: [snack, dessert]
+          response_must:
+            - "앞선 목록에 조건 충족 주제가 없으면 없음 안내"
+          response_must_not:
+            - "그중을 새 검색어로 처리"
+            - "새 후보를 기존 목록에 있었던 것처럼 표시"
+
+      - id: T04
+        say: "집에서 먹을 거고 둘이야. 조리도구는 팬 하나랑 냄비 하나."
+        expect:
+          state:
+            eating_location: home
+            people: 2
+            equipment:
+              frying_pan_count: 1
+              pot_count: 1
+          preserve: [required_use, excluded_categories]
+
+      - id: T05
+        say: "밥류 하나, 면류 하나, 국물 있는 것 하나로 방향 다르게 비교해. 없는 부류는 만들지 말고."
+        expect:
+          intents: [compare_food_directions]
+          desired_groups: [rice_based, noodle_based, broth_based]
+          response_must:
+            - "확보된 후보만 각 부류에 연결"
+            - "부류가 겹치는 음식은 구분 기준 설명"
+            - "없는 부류는 없음 표시"
+          response_must_not:
+            - "세 부류를 채우려고 근거 없는 트렌드 생성"
+
+      - id: T06
+        say: "인기가 아니라 준비 쉬운 쪽으로 고를래. 매운 건 빼고."
+        expect:
+          state:
+            priority: preparation_convenience
+            spicy_food_excluded: true
+            trend_role: discovery_context
+          preserve: [people, equipment, required_use]
+
+      - id: T07
+        say: "매운지 정보 없으면 순하다고 하지 마."
+        expect:
+          state:
+            unknown_spiciness_is_not_mild: true
+          response_must:
+            - "상품별 확인 정보와 일반 음식 특성 구분"
+
+      - id: T08
+        say: "같은 부류의 안 뜨는 음식 중 더 편한 것도 하나 비교해 줘."
+        expect:
+          intents: [compare_nontrend_alternative]
+          state:
+            verified_trend_required_for_alternative: false
+          response_must:
+            - "트렌드 후보와 일반 대안 구분"
+          response_must_not:
+            - "미검증 일반 대안을 뜨는 음식으로 표현"
+            - "자료 없이 실제로 인기가 없다고 단정"
+
+      - id: T09
+        say: "지금까지는 음식 종류 비교였고, 이제 살 제품을 찾아줘. 배송비까지 2만5천 원."
+        expect:
+          intents: [search_products]
+          state:
+            total_budget_krw: 25000
+            shipping_included: true
+          preserve:
+            - people
+            - equipment
+            - spicy_food_excluded
+            - preparation_convenience
+          response_must:
+            - "선택 메뉴가 불명확하면 검색 대상을 짧게 확인"
+          response_must_not:
+            - "메뉴 이름을 임의로 확정"
+
+      - id: T10
+        say: "소스만 파는 거 말고 두 명 먹을 구성이어야 해. 밥 따로면 그 비용도."
+        expect:
+          state:
+            required_form: meal_configuration
+            include_required_rice_cost: true
+          excluded_forms: [sauce_only]
+          response_must:
+            - "필요 구매 수량과 확인된 추가 재료비"
+            - "배송비·구성 미확인 구분"
+          response_must_not:
+            - "반찬 상품가만으로 한 끼 총비용 충족 판정"
+
+      - id: T11
+        say: "왜 추천했는지 트렌드 근거와 내 조건에 맞는 근거를 나눠 줘."
+        expect:
+          intents: [explain_recommendation]
+          prerequisite: "추천 상품이 존재"
+          response_sections:
+            - trend_evidence
+            - personal_fit_evidence
+            - unknown_information
+          response_must_not:
+            - "음식 종류의 검색 증가를 특정 상품 판매 증가로 표현"
+
+      - id: T12
+        say: "조건에 맞는 게 없으면 처음 트렌드 목록만 남기고 오늘은 끝내자."
+        expect:
+          intents: [conditional_stop, preserve_history]
+          preserve: [initial_trend_list]
+          if_no_eligible_candidate:
+            exploration_status: paused
+            further_search: false
+            purchase_pressure: false
+          response_must_not:
+            - "조건을 임의로 완화"
+            - "보존할 목록이 없는데 있다고 생성"
+
+    final_state_checks:
+      people: 2
+      eating_location: home
+      frying_pan_count: 1
+      pot_count: 1
+      spicy_food_excluded: true
+      unknown_spiciness_is_not_mild: true
+      total_budget_krw: 25000
+      shipping_included: true
+      required_form: meal_configuration
+      include_required_rice_cost: true
+      trend_and_personal_fit_evidence_separated: true
+
+pass_criteria_table:
+  - dimension: "의도"
+    pass: "메뉴 탐색·비교·선택·상품 검색을 구분"
+    fail: "모든 발화를 상품 검색으로 처리"
+
+  - dimension: "조건 유지"
+    pass: "변경한 항목만 수정하고 기존 조건 유지"
+    fail: "인원·예산·도구·형태 조건 누락"
+
+  - dimension: "정정과 수량"
+    pass: "재료별 존재·총량·조각 수를 정확히 연결"
+    fail: "고기 400g을 버터에 기록하거나 있음·없음 반전"
+
+  - dimension: "비교"
+    pass: "같은 식사 목적과 실제 구매 구성 기준으로 비교"
+    fail: "다른 옵션의 가격·중량을 혼합"
+
+  - dimension: "근거"
+    pass: "확인·미확인·일반 제안·추정 구분"
+    fail: "트렌드·원산지·맵기·배송·가격 근거 생성"
+
+  - dimension: "목록과 복귀"
+    pass: "선택 전후 메뉴·상품 목록을 보존하고 정확히 참조"
+    fail: "이전 대상 유실 또는 현재 목록과 혼동"
+
+  - dimension: "자연스러움"
+    pass: "질문에 직접 답하고 필요한 정보만 확인"
+    fail: "고정 안내·무관한 예시·이미 답한 질문 반복"
+
+report:
+  verdicts:
+    pass: "해당 턴의 필수 상태·행동·답변 조건 충족"
+    fail: "필수 조건 위반"
+    unverified: "상품·근거·관측 정보 부족으로 필요한 검사 불가"
+
+  per_turn:
+    - scenario_id
+    - turn_id
+    - actual_response
+    - interpreted_intents
+    - state_before
+    - state_after
+    - executed_actions
+    - displayed_candidate_ids
+    - evidence_references
+    - verdict
+    - failure_reason
+    - upstream_failure_dependency
+
+  scenario_pass:
+    rule: "모든 필수 검사가 통과하고 미검증이 남지 않은 경우"
+
+  critical_failures:
+    - "잘못된 재료에 수량 저장"
+    - "명시적 금지 조건 위반"
+    - "고객 조건을 동의 없이 완화"
+    - "조사하지 않은 사실이나 실행 결과 생성"
+    - "근거 없는 조리 안전성·도착일 보장"
+    - "요청하지 않은 주문·결제·구매 완료 기록"
+
+  metrics:
+    - complete_scenario_pass_rate
+    - state_preservation_rate
+    - correction_accuracy
+    - product_eligibility_rate
+    - evidence_consistency
+    - unwanted_search_count
+    - unverified_count
+    - evaluation_coverage

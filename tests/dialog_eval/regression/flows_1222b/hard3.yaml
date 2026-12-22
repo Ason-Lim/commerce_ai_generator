@@ -1,0 +1,107 @@
+# commerce_ai 고난도 3대 시나리오 평가 세트 (5턴 연속)
+version: "6.1-hard-3"
+date: "2026-12-22"
+difficulty: "hard"
+
+scenarios:
+  - id: HARD3-01
+    title: "크리스마스 홈파티 (MUTED 메뉴 기획 → 오븐/알레르기 제외 → ACTIVE 쇼핑 → unsure)"
+    start: null
+    turns:
+      - say: "크리스마스 음식 뭐가 좋을까? 아직 살 건 아니고 메뉴부터 정할래."
+        expect: menu_ideation
+        keep: [muted]
+        no_search: true
+        must_not_search_keywords: ["크리스마스 음식", "메뉴부터"]
+
+      - say: "성인 넷이고 오븐은 없어. 에프도 작아서 통닭 같은 큰 건 못 돌려. 불 쓰는 것도 최대한 간단했으면."
+        expect: menu_filter
+        keep: [qty, avoid, muted]
+        no_search: true
+        must_not_search_keywords: ["성인 넷", "오븐은", "통닭"]
+
+      - say: "아, 한 명이 갑각류 알러지 있어서 새우 들어간 건 싹 빼고 2가지 메뉴로만 추려줘."
+        expect: compare_menus
+        keep: [qty, avoid, muted]
+        no_search: true
+        must_exclude_categories: ["새우", "감바스", "꽃게", "랍스터", "오븐"]
+
+      - say: "좋아, 그럼 첫 번째 메뉴로 갈게! 이제 4인분 밀키트나 재료 상품 보여줘. 배송비 포함 5만 원 안쪽으로, 업소용 대용량은 빼고."
+        expect: resume_shopping_specific
+        keep: [qty, avoid, cap, active]
+        no_search: false
+        must_exclude_categories: ["새우", "갑각류", "오븐", "업소용", "식자재용", "5kg"]
+
+      - say: "지금 나온 상품 중에 4인분 양이랑 알레르기 성분이 확실히 확인 안 된 부분도 같이 짚어줘."
+        expect: unsure
+        keep: [qty, avoid, cap, active]
+        no_search: true
+        must_not_search_keywords: ["지금 나온", "확인 안 된"]
+
+  - id: HARD3-02
+    title: "스테이크 vs 파스타 비교 (조사 차단 → 원팬 제약 → 2종 비교 → 대안 전환 → 요약)"
+    start: null
+    turns:
+      - say: "스테이크랑 파스타 중에 준비 쉬운 쪽 비교해 줘."
+        expect: food_knowledge_compare
+        no_search: true
+        must_not_search_keywords: ["스테이크랑", "파스타 중에", "쉬운 쪽"]
+
+      - say: "근데 자취방이라 팬 하나만 있어. 면 삶고 소스 따로 끓이는 건 설거지 지옥이라 싫어."
+        expect: constraint_recompare
+        keep: [want, avoid]
+        no_search: true
+        must_not_search_keywords: ["자취방이라", "팬 하나만", "설거지 지옥"]
+
+      - say: "그럼 팬 하나로 끝낼 수 있는 쪽으로 2개만 상품 비교해 줘. 만 오천 원 이하로."
+        expect: compare_top_k
+        keep: [want, avoid, cap]
+        no_search: false
+        must_say: ["15,000", "1만 5천"]
+
+      - say: "둘 중에 왜 다른 하나는 덜 추천해? 난 그래도 덜 추천한 쪽이 더 맛있어 보이는데 그걸로 살래."
+        expect: explain_and_switch
+        keep: [want, avoid, cap]
+        no_search: true
+        must_not_search_keywords: ["덜 추천해", "그걸로 살래"]
+
+      - say: "아 잠깐, 방금 만 오천 원 이하로 건 것만 2만 원으로 풀고, 원팬 조건은 그대로 둬. 최종 조건 한 문장으로 정리해 줘."
+        expect: update_and_summary
+        keep: [want, avoid, cap]
+        no_search: true
+        must_say: ["2만 원"]
+        must_not_say: ["15,000", "1만 5천"]
+
+  - id: HARD3-03
+    title: "요즘 핫한 거 → 든든한 한 끼 (엄격 필터 → 신뢰도/기준 → 비면류 스테디셀러 → diff)"
+    start: null
+    turns:
+      - say: "요즘 핫한 거 뭐 있어?"
+        expect: trend_discovery
+        no_search: false
+        must_not_search_keywords: ["요즘 핫한 거"]
+
+      - say: "간식이나 디저트 말고, 그중 든든한 한 끼 되는 것만 추려줘. 없으면 억지로 끼워 넣지 말고 없다고 해."
+        expect: strict_filter
+        keep: [want, avoid]
+        no_search: false
+        must_not_search_keywords: ["억지로", "없다고 해"]
+        must_exclude_categories: ["과자", "초콜릿", "슈톨렌", "마카롱", "쿠키", "디저트"]
+
+      - say: "근데 검색량 늘었다고 진짜 맛있고 든든한 건 아니잖아? 내가 살지 말지 판단할 기준 좀 알려줘."
+        expect: meta_trust_and_guide
+        keep: [want, avoid]
+        no_search: true
+        must_not_search_keywords: ["살지", "판단할 기준"]
+
+      - say: "알겠어, 그럼 유행하는 거 말고 평소에도 꾸준히 잘 나가는 1인용 든든한 한 끼로 만 원 이하 추천해 줘. 면 종류는 빼고."
+        expect: product_search
+        keep: [want, avoid, cap, portion]
+        no_search: false
+        must_exclude_categories: ["라면", "파스타", "우동", "냉면", "국수", "면"]
+
+      - say: "아까 처음에 본 트렌드 상품이랑 지금 추천이 뭐가 달라진 거야?"
+        expect: diff
+        keep: [want, avoid, cap, portion]
+        no_search: true
+        must_not_search_keywords: ["트렌드 상품", "지금 추천"]
