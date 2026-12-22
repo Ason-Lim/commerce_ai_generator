@@ -4817,7 +4817,8 @@ class ChatService:
         c = dict(state.get("buy_conds") or {})
         if dish_ctx.current(state) or state.get("recipe_id"):
             return None
-        if (got := quote.read(text, c, state.get("quotes"), (state.get("chosen") or {}).get("price"))) is not None:
+        fresh = ((state.get("turns") or [{}])[-1].get("stage") or "") in ("talk_quote", "talk_sheet")      # 바로 앞 답이 견적이었나
+        if (got := quote.read(text, c, state.get("quotes"), (state.get("chosen") or {}).get("price"), fresh, bool(state.get("last_items")))) is not None:
             if got.get("more"):
                 state = dict(state, buy_conds=dict(c, maybe=got["more"]))
             md, qs = quote.answer(got, c, state.get("quotes"))
