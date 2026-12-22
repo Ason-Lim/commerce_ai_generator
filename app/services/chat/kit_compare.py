@@ -10,7 +10,8 @@ import math
 import re
 
 KIT = re.compile(r"밀키트|키트|전골|나베|찌개\s*세트|샤브")
-_SERV = re.compile(r"(\d)\s*(?:~\s*(\d))?\s*인분")
+# 2026-12-22 실제 상품명: '5팩(10인분)'을 0인분으로, '2-3인분'을 3인분으로만 읽었다
+_SERV = re.compile(r"(?<!\d)(\d{1,2})\s*(?:인분?)?\s*(?:[~∼\-–]\s*(\d{1,2}))?\s*(?:인분|인용|인\s*세트)")
 _MIN = re.compile(r"(\d{1,3})\s*분\s*(?:완성|조리|컷|요리)")
 _NUM = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "둘": 2, "셋": 3, "넷": 4}
 
@@ -26,6 +27,11 @@ PARTS = {"고기": r"고기|돼지|소불고기|차돌|닭|햄|육류", "채소"
 def servings(title: str) -> int | None:
     m = _SERV.search(title or "")
     return int(m[2] or m[1]) if m else None
+
+
+def serving_range(title: str) -> tuple[int, int] | None:
+    m = _SERV.search(title or "")
+    return (int(m[1]), int(m[2] or m[1])) if m else None
 
 
 def minutes(title: str) -> int | None:
