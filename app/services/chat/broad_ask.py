@@ -43,10 +43,10 @@ _TRAD = re.compile(
     r"전통\S{0,3}\s*(?:식품|간식|음식|먹거리|과자|디저트|다과|쪽|거|것|걸)?|한식\s*쪽|옛날\s*(?:과자|간식)"
 )
 _STEADY = re.compile(
-    r"꾸준|스테디|오래\s*(?:찾|사랑|팔)|(?:계속|늘)\s*잘\s*(?:팔|나가)|유행\s*(?:안|타지|안\s*타|타는\s*(?:거|것)\s*말고|말고)|"
+    r"꾸준|스테디|오래\s*(?:찾|사랑|팔|인기)|(?:계속|늘)\s*잘\s*(?:팔|나가)|유행\s*(?:안|타지|안\s*타|타는\s*(?:거|것)\s*말고|말고)|"
     r"(?:반짝|잠깐)\S{0,6}\s*.{0,8}말고|계절\s*안\s*타"
 )
-_ASKING = re.compile(r"추천|보여|찾|보고\s*싶|알려|쪽으로|로\s*바꾸|거로|걸로|있어|뭐|(?:간식|식품|음식|반찬)\s*(?:으로|로)\s*[.!~]*$")
+_ASKING = re.compile(r"추천|보여|찾|보고\s*싶|알려|식품\S{0,2}\s*(?:\S+\s+)?좀[\s.]|쪽으로|로\s*바꾸|거로|걸로|있어|뭐|(?:간식|식품|음식|반찬)\s*(?:으로|로)\s*[.!~]*$")
 
 
 # '냉장고에 두고 여러 끼 활용할 상품' — 잘 팔리는지를 묻는 말이 아니라 쓰임이 여럿인 것을 찾는 말 (2026-12-22)
@@ -149,6 +149,8 @@ NO_SALES = (
 def steady(text: str, uses: int = 0) -> tuple[str, list[str], list[str]]:
     """일상에서 쓰기 좋은 후보 — uses 가 있으면 쓰임이 그만큼 있는 것만."""
     want = _want(text) & {"아침", "저녁", "반찬", "간식"}
+    if want == {"간식"} and "식품" in text:  # '식품과 간식' — 간식만 보자는 말이 아니다
+        want = set()
     rows = [r for r in DAILY if (not want or r[1] & want) and len(r[2]) >= uses] or DAILY
     md = (
         NO_SALES
@@ -160,11 +162,75 @@ def steady(text: str, uses: int = 0) -> tuple[str, list[str], list[str]]:
     return md, [f"{n} 찾아줘" for n in names[:4]], names
 
 
+_NUM = {"하나": 1, "한": 1, "둘": 2, "두": 2, "셋": 3, "세": 3}
+
+
+def roles(text: str) -> dict | None:
+    """'식사용 둘, 간식 하나까지' → {'meal': 2, 'snack': 1}."""
+    t = " ".join((text or "").split())
+    n = r"\S{0,2}\s*(?P<n>하나|한|둘|두|셋|세|[1-3])"
+    a, b = re.search(rf"(?:식사|끼니|한\s*끼)(?:용|거리)?{n}", t), re.search(rf"간식(?:용)?{n}", t)
+    if not a or not b:
+        return None
+    return {k: _NUM.get(m["n"]) or int(m["n"]) for k, m in (("meal", a), ("snack", b))}
+
+
+def roles_md(want: dict, text: str) -> tuple[str, list[str], list[str]]:
+    """끼니와 간식을 나눠 — 표에서 재료가 서로 다른 것만, 단 것은 간식에서도 하나까지."""
+    meal = [r for r in DAILY if "저녁" in r[1]][: want["meal"]]
+    snack = [r for r in DAILY if "간식" in r[1] and r not in meal and r[0] not in ("식빵", "냉동만두")][: want["snack"]]
+    md = f"식사용 **{len(meal)}가지**와 간식 **{len(snack)}가지**로 나눴어요. 서로 다른 재료로만 골랐어요.\n"
+    for name, rows in (("식사용", meal), ("간식", snack)):
+        md += f"\n**{name}**\n" + "\n".join(f"- **{n}** — {' · '.join(u)}" for n, _w, u in rows) + "\n"
+    md += "\n여러 요리에 쓰이는지만 본 것이에요. 상품마다 든 원료는 제가 확인하지 못해 판매처의 원재료 표시를 봐 주세요."
+    names = [r[0] for r in meal + snack]
+    return md, [f"{n} 찾아줘" for n in names[:4]], names
+
+
+_OTHER = re.compile(r"말고\s*(?:아예\s*)?다른|(?:아예|완전히?)\s*다른|다른\s*(?:느낌|종류|거|것|걸)")
+_CHANGED = re.compile(r"(?:뭐가|무엇이|어디가|어떻게)\s*(?:\S+\s*)?(?:달라|다른|바뀌|바뀐)|차이")
+
+
+def other(text: str, names: list[str], prev: list[str]) -> tuple[str, list[str], list[str]] | None:
+    """'방금 보여준 종류 말고 다른 느낌으로 3가지만' — 보여 주지 않은 것만."""
+    t = " ".join((text or "").split())
+    if not names or not _OTHER.search(t) or _CHANGED.search(t):
+        return None
+    m = re.search(r"([1-5]|한|두|세|네)\s*가지", t)
+    n = ({"한": 1, "두": 2, "세": 3, "네": 4}.get(m[1]) or int(m[1])) if m else 3
+    rows = [r for r in DAILY if r[0] not in names and r[0] not in prev]
+    rows += [(b, set(), [w]) for _g, b, w in TRAD if b in ("양갱", "약과", "식혜", "김부각") and b not in names and b not in prev]
+    rows = rows[:n]
+    if not rows:
+        return "앞에서 보여 드린 것 말고 **새로 권할 종류가 제 표에 더 없어요.** 이름을 말씀해 주시면 그 상품을 찾아 드릴게요.", [], names
+    md = f"앞에서 보여 드린 종류는 모두 빼고 **{len(rows)}가지**를 골랐어요.\n"
+    md += "\n".join(f"- **{r[0]}** — {' · '.join(r[2])}" for r in rows)
+    md += "\n\n꾸준히 잘 팔린다는 자료는 없어서, **유행과 상관없이 두고 먹기 좋은지**만 본 것이에요."
+    return md, [f"{r[0]} 찾아줘" for r in rows[:4]], [r[0] for r in rows]
+
+
+def changed(text: str, names: list[str], prev: list[str]) -> str | None:
+    """'아까 추천이랑 지금 추천이 뭐가 달라진 거야?' — 두 목록의 이름만 견준다."""
+    t = " ".join((text or "").split())
+    if not _CHANGED.search(t) or not re.search(r"아까|처음|첫\s*번째|이전|앞", t) or not re.search(r"추천|목록|거|것", t):
+        return None
+    if not prev:
+        return "지금 목록이 처음 보여 드린 것이라 견줄 앞 목록이 없어요."
+    same = [n for n in names if n in prev]
+    md = f"**처음 추천**: {', '.join(prev)}\n**지금 추천**: {', '.join(names)}\n\n"
+    md += f"겹치는 것은 **{', '.join(same)}**이에요." if same else "겹치는 종류가 없어요. **종류가 모두 바뀌었어요.**"
+    return md + " 고른 기준은 둘 다 두고 먹기 좋은지예요. 인기나 판매량이 달라진 것은 아니에요."
+
+
 def follow(text: str, kind: str) -> str | None:
     """넓은 부탁 바로 뒤의 말 — 'uses'(활용법으로 좁히기) · 'why'(근거 나누기) · 'no_claim' · 'mild'(짜지 않은) · None."""
     from app.services.chat import search_gate
 
     t = " ".join((text or "").split())
+    if roles(t):
+        return "roles"
+    if re.search(r"같은\s*(?:식품|상품|제품|거|것)\S{0,2}\s*.{0,10}(?:포장|용량|수량)", t) and re.search(r"세지|치지|하지\s*마|묶", t):
+        return "same_pack"
     if re.search(r"찾아|보여\s*줘|살래|할게|으로\s*할", t) and not re.search(r"좁혀", t):
         return None
     if search_gate.new_food(t, None):  # '한과나 전통 간식 쪽으로' — 콕 집은 식품은 그 이름으로 찾는다
@@ -187,6 +253,11 @@ def follow(text: str, kind: str) -> str | None:
 
 
 def follow_md(got: str, kind: str, text: str) -> tuple[str, list[str], list[str]]:
+    if got == "roles":
+        return roles_md(roles(text) or {}, text)
+    if got == "same_pack":
+        return ("네, 같은 식품을 **포장이나 개수만 바꾼 것**은 새 후보로 세지 않을게요. 이름만 비슷하고 내용이 다른 상품까지 하나로 묶지는 않을게요.",
+                [], [])  # fmt: skip
     if got == "uses":
         n = 3
         if m := re.search(r"([2-5]|두|세|네)\s*가지", text):
