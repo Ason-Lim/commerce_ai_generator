@@ -554,6 +554,12 @@ class ChatService:
             # 2026-12-21 저녁: 끼니 짜는 대화 — 집 재료·도구·인원을 기억해 메뉴를 정한다 (meal_talk.py, 검색 없음)
             if not _gs_tg.active(state) and (mres := self._meal_turn(sid, text, state, revision, persist)) is not None:
                 return mres
+            # 2026-12-22: '전통 식품 쪽으로'·'꾸준히 잘 나가는 거' — 넓은 부탁은 종류 표로 답한다 (broad_ask.py, 검색 없음)
+            if not _gs_tg.active(state) and (bres := self._wide_ask_turn(sid, text, state, revision, persist)) is not None:
+                return bres
+            # 2026-12-22: 보던 밀키트를 인분·조리 시간·몇 팩으로 견준다 (kit_compare.py, 상품명에 적힌 것만)
+            if not _gs_tg.active(state) and (kres := self._kit_turn(sid, text, state, revision, persist)) is not None:
+                return kres
             # 2026-12-22: '절임배추는 이미 20kg 주문했어'의 절임배추를 다시 권했다 — 산 것은 적어 두고 나머지 부탁만 이어 간다
             if not _gs_tg.active(state) and not state.get("kimchi_ctx") and (bg := _tn.bought(text)) is not None:
                 from app.services.chat import dish_ctx as _dcx_bg
@@ -4165,6 +4171,42 @@ class ChatService:
         state = _log_turn(dict(state, pending=None, cook_set={"ids": ids, "people": people}), text, "cook_many")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "cook_many", [B.text(md), *cards, B.chips(chips)])
+
+    def _wide_ask_turn(self, sid, text, state, revision, persist):
+        """넓은 부탁 (broad_ask.py) — 전통 식품·일상에서 쓰기 좋은 후보. 받지 않는 말이면 None."""
+        from app.services.chat import broad_ask
+
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        b = dict(state.get("broad") or {})
+        if b and last.startswith("broad_") and (got := broad_ask.follow(text, b.get("kind") or "")):
+            md, chips, names = broad_ask.follow_md(got, b["kind"], text)
+            stage = "broad_follow"
+        elif kind := broad_ask.read(text):
+            md, chips, names = {"traditional": broad_ask.traditional, "steady": broad_ask.steady, "diff": broad_ask.diff}[kind](text)
+            b, stage = {"kind": kind}, f"broad_{kind}"
+        else:
+            return None
+        if names:
+            b["names"] = names
+        state = _log_turn(dict(state, pending=None, broad=b), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, [B.text(md), *([B.chips(chips)] if chips else [])])
+
+    def _kit_turn(self, sid, text, state, revision, persist):
+        """보던 밀키트 견주기 (kit_compare.py). 받지 않는 말이면 None."""
+        from app.services.chat import followup as _fu_k
+        from app.services.chat import kit_compare
+
+        base = _fu_k.base_set(state)
+        if not base or not base.get("cards") or not (got := kit_compare.read(text, base.get("query"))):
+            return None
+        conds = dict(state.get("buy_conds") or {})
+        people = got.get("people") or state.get("kit_people") or (state.get("meal") or {}).get("people")
+        md = kit_compare.answer(got, base["cards"], conds, people)
+        # 'list_' 로 시작해야 뒤의 '매운 건 빼고'가 보던 목록의 취향 말로 이어진다 (item_talk)
+        state = _log_turn(dict(state, pending=None, kit_people=people), text, "list_kit_compare")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "list_kit_compare", [B.text(md)])
 
     def _meal_turn(self, sid, text, state, revision, persist):
         """끼니 짜는 대화 (meal_talk.py) — 시작 · 사실 더하기 · 고르기. 받지 않는 말이면 None."""

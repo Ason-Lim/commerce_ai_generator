@@ -72,6 +72,24 @@ WANT = {
     "full_meal_complex-3": ("meal_menu", "느끼하지 않게", None),
     "full_meal_complex-4": ("meal_menu", "예산 2만원 이하", None),
     "full_meal_complex-5": ("meal_split", "메인 고기", None),
+    # 2026-12-22 둘째: 넓은 부탁(broad_ask.py)과 밀키트 견주기(kit_compare.py)
+    "meal_kit_constraints-2": ("list_kit_compare", "조리 시간 표기 없음 → 확인 필요", None),
+    "meal_kit_constraints-3": ("item_taste", None, None),
+    "traditional_food-1": ("broad_traditional", "약과", None),
+    "traditional_food-2": ("broad_follow", "장아찌", "식혜"),
+    "traditional_food-3": ("broad_follow", "나트륨", None),
+    "steady_seller-1": ("broad_steady", "판매량·재구매 자료를 받지 않아서", None),
+    "trend_to_traditional_switch-2": ("broad_traditional", "유과", None),
+    "trend_to_traditional_switch-3": ("shopping", None, None),
+    "KIT01-3": ("list_kit_compare", "38,800원", None),
+    "KIT01-6": ("list_kit_compare", "2팩", None),
+    "EVER01-1": ("broad_steady", "일상에서 쓰기 좋은 후보", None),
+    "EVER01-2": ("broad_follow", "같은 말이 아니에요", None),
+    "EVER01-3": ("broad_follow", "하지 않을게요", None),
+    "EVER01-4": ("broad_follow", "일상에서 쓰기 좋은 후보", None),
+    "EVER01-5": ("broad_follow", "3가지 이상", "어묵"),
+    "EVER01-6": ("broad_follow", "근거", None),
+    "DIV-06-1": ("broad_diff", "찹쌀", None),
 }
 # 식품이 아닌 말 — 어느 차례에서도 이 말로 상품을 찾지 않는다
 NOT_FOOD = re.compile(
