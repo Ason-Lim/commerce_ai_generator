@@ -91,8 +91,22 @@ def step(text: str) -> tuple[re.Match, int] | None:
     return m, -won if _DOWN.search(m["way"]) else won
 
 
+_WON = r"(?:\d[\d,.]*\s*(?:만|천)?|[일이삼사오육칠팔구]?\s*만(?:\s*[일이삼사오육칠팔구]?\s*천)?|[일이삼사오육칠팔구]?\s*천)(?:\s*\d\s*천)?\s*원"
+# '방금 만 오천 원 이하로 건 것만 2만 원으로 풀고' — 앞 금액은 바꾸기 전 값이다
+_FROM_TO = re.compile(
+    rf"(?<![가-힣\d]){_WON}\s*(?:이하|이내|까지|안쪽|밑)?\S{{0,2}}\s*(?:(?:건|걸었던|한|했던|정한|말한|잡은)\s*(?:것|거|걸|조건|예산)\S{{0,2}}|이었던\s*\S{{1,4}}|에서)\s*"
+    rf"(?P<new>{_WON}\S{{0,3}}\s*(?:이하\S{{0,2}}\s*)?(?:풀|바꿔|바꾸|바꿀|올려|올리|올릴|늘려|늘리|내려|내리|낮춰|낮추|변경|수정|해\s*줘|할게))"
+)
+
+
 def budget_step(text: str, state: dict) -> tuple[str, bool]:
     """(바꿔 읽은 문장, 지금 예산이 없어 물어야 하나). 예산보다 큰 금액('3만원 올려' ← 만 원)은 새 예산으로 읽도록 그대로 둔다."""
+    if m := _FROM_TO.search(text or ""):
+        head = text[: m.start()].rstrip()
+        new = m["new"]
+        if re.search(r"이하|이내|까지|안쪽|밑", m[0][: m.start("new") - m.start()]) and "이하" not in new:     # 상한을 바꾼 것이면 새 값도 상한
+            new = re.sub(r"원\S{0,3}", "원 이하로", new, count=1)
+        return f"{head}{'' if re.search(r'예산|금액', head) else ' 예산은'} {new}{text[m.end() :]}".strip(), False
     got = step(text)
     if not got or re.search(r"배송비\S{0,2}\s*\S{0,6}\s*(?:올|내)", text):
         return text, False

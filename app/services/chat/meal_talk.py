@@ -454,7 +454,9 @@ def facts(text: str, now: dict | None = None) -> dict:
         for m in _ENV.finditer(cl):
             if neg or pos:
                 out.setdefault("env", {})["".join(m["e"].split())] = not neg
-    n, how = _people(t, now.get("people"))
+    from app.services.chat import people_say
+
+    n, how = _people(people_say.whole(t), now.get("people"))      # '한 명은 매운 걸 못 먹어' — 모두 한 명이라는 말이 아니다
     if how:
         out["people_how"] = how
         if n:

@@ -1,0 +1,99 @@
+# 고난이도 연속 대화 테스트 (2026-12-22)
+# 특징: 제약 조건 누적, 비교 후 선택, 트렌드 → 필터, 메뉴 결정 후 상품 전환
+
+start: "뭐 좀 도와줄래?"
+
+sets:
+
+  # --------------------------------------------------
+  # 1. 크리스마스 음식 + 인원/도구 제약 → 메뉴 확정 → 상품
+  # --------------------------------------------------
+  - name: "christmas_constraint_to_product"
+    description: "시즌 질문 → 인원·조리도구 제약 → 메뉴 고른 뒤 상품 요청"
+    turns:
+      - say: "크리스마스 음식 뭐가 좋을까?"
+        expect: seasonal
+        must_say: ["크리스마스", "케이크", "파티", "메인"]
+
+      - say: "성인 넷이고 오븐은 없어"
+        expect: constraint
+        keep: [seasonal]
+        must_say: ["4", "오븐", "없는"]
+
+      - say: "그럼 그중에서 준비 부담 적은 쪽으로 메뉴 하나만 정해줘"
+        expect: pick_one
+        keep: [seasonal, constraint]
+
+      - say: "그 메뉴로 살 수 있는 상품 보여줘"
+        expect: recommend
+        keep: [meal_choice]
+
+  # --------------------------------------------------
+  # 2. 스테이크 vs 파스타 비교 + 도구 제약
+  # --------------------------------------------------
+  - name: "steak_pasta_compare_constraint"
+    description: "두 메뉴 비교 → 조리 도구 제약으로 방향 결정"
+    turns:
+      - say: "스테이크랑 파스타 중에 준비 쉬운 쪽 비교해 줘"
+        expect: compare
+        must_say: ["스테이크", "파스타", "쉬운", "준비"]
+
+      - say: "팬 하나만 있어"
+        expect: constraint
+        keep: [compare]
+        must_say: ["팬"]
+
+      - say: "그럼 그 조건에서 더 나은 쪽으로 추천해줘"
+        expect: recommend
+        keep: [constraint]
+
+      - say: "재료까지 같이 살 수 있는 구성으로"
+        expect: meal_kit_or_bundle
+        keep: [constraint, choice]
+
+  # --------------------------------------------------
+  # 3. 트렌드 → 든든한 한 끼 필터
+  # --------------------------------------------------
+  - name: "trend_to_filling_meal"
+    description: "핫한 것 질문 후 든든한 한 끼로 강하게 필터"
+    turns:
+      - say: "요즘 핫한 거 뭐 있어?"
+        expect: trend
+        must_say: ["검색", "관심", "올"]
+
+      - say: "그중 든든한 한 끼 되는 것만"
+        expect: filter
+        keep: [trend]
+        must_say: ["든든", "한 끼"]
+
+      - say: "너무 가벼운 간식은 빼줘"
+        expect: taste
+        gold_preferences:
+          light_snack: {polarity: negative, intensity: high}
+        keep: [trend, filter]
+
+      - say: "배송비 포함 2만 원 안쪽으로"
+        expect: budget
+        keep: [trend, filter, avoid]
+
+  # --------------------------------------------------
+  # 4. 위 세 흐름을 섞은 초고난이도
+  # --------------------------------------------------
+  - name: "mixed_ultra"
+    description: "시즌 + 비교 + 트렌드 필터가 한 대화에 섞임"
+    turns:
+      - say: "크리스마스에 먹기 좋은 거랑 요즘 핫한 거 둘 다 궁금해"
+        expect: multi
+        no_search: true
+
+      - say: "성인 넷이고 오븐은 없어. 준비 쉬운 쪽으로"
+        expect: constraint
+        keep: [seasonal]
+
+      - say: "스테이크랑 파스타 중에서도 팬 하나로 가능한 쪽 비교해줘"
+        expect: compare
+        keep: [constraint]
+
+      - say: "그중 든든한 한 끼 되는 것만 남기고 상품으로 보여줘"
+        expect: recommend
+        keep: [constraint, filter]
