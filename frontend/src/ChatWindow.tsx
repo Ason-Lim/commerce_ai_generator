@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Brand } from "./components/Brand";
 import { ArrowUp, ArrowRight, Plus, Sparkles, ShoppingBag, Utensils, Square, Gift, Cookie, Leaf, TrendingUp, CalendarDays, ChefHat, Lightbulb, Snowflake, Sun, MapPin, Wallet, Package, Globe, Coffee, Heart, Trophy, CloudRain, CloudSnow, type LucideIcon } from 'lucide-react';
 import { SavedProvider, useSaved } from './state/saved';
@@ -117,6 +117,7 @@ const newId = (): string =>
 const SESSION_KEY = 'ai-food-chat-session';
 // 2026-11-21: 보내기 전에 보이는 안내 (서버 app/services/privacy/pii.INPUT_HINT 와 같은 뜻)
 const PII_HINT = '이름·전화번호 등 개인정보는 적지 마세요';
+const PROMPT_MAX = 120;   // 휴대폰 한 줄 입력창이 늘어나는 끝 (약 네 줄, 그 뒤로는 안에서 넘김)
 const loadSession = (): string | null => { try { return window.localStorage.getItem(SESSION_KEY); } catch { return null; } };
 const saveSession = (sid: string | null) => {
     try { if (sid) window.localStorage.setItem(SESSION_KEY, sid); else window.localStorage.removeItem(SESSION_KEY); } catch { /* 기억 못 해도 동작에는 지장 없음 */ }
@@ -164,6 +165,7 @@ function useIsMobile(): boolean {
 export default function ChatWindow() {
     const { examples, date: examplesDate } = useLiveExamples();
     const mobile = useIsMobile();
+    const promptBox = useRef<HTMLTextAreaElement>(null);
     const [messages, setMessages] = useState<Message[]>(() => loadMessages(loadSession()));
     // 2026-11-04: 네이버 쇼핑커넥트 상품이 실제로 보였을 때만 하단 고지에 네이버 수수료 문구를 붙인다
     const hasConnect = useMemo(() => messages.some(m => (m.blocks ?? []).some(b =>
@@ -501,8 +503,31 @@ export default function ChatWindow() {
         if (wasHome.current && !home && !mobile && document.activeElement === document.body) document.getElementById('prompt')?.focus({ preventScroll: true });
         wasHome.current = home;
     }, [home, mobile]);
+    // 2026-12-22: 휴대폰 대화 중에는 한 줄 입력창 — 입력창과 안내 글이 화면 4분의 1을 넘게 차지해 상품 카드를 가렸다.
+    // 쓰는 만큼 늘어난다. 나머지 안내(광고 고지·확인 안내·링크)는 지우지 않고 대화 끝에 둔다.
+    const compact = mobile && !home;
+    useLayoutEffect(() => {
+        const el = promptBox.current;
+        if (!el) return;
+        el.style.height = '';
+        if (compact) {
+            el.style.height = 'auto';
+            el.style.height = `${Math.min(el.scrollHeight, PROMPT_MAX)}px`;
+        }
+    }, [input, compact]);
+    const hint = about ? ['예: 이거 사도 돼?', '예: 이거 사도 돼? · 양은 얼마나 돼? · 보관은?']
+        : inCooking ? ['지금 상태나 궁금한 점', '지금 상태나 궁금한 점을 말해 주세요']
+        : playing ? ['힌트나 음식 이름', '힌트나 음식 이름을 편하게 말해 주세요']
+        : inRecipe ? ['재료나 만드는 방법', '재료나 만드는 방법을 물어보세요']
+        : ['조건이나 궁금한 점', '어떤 상품을 찾으세요? 예산과 원하는 조건을 알려주세요.'];
+    const affiliateNote = <>쿠팡 파트너스 활동의 일환으로 일정액의 수수료를 제공받습니다.{hasConnect && ' 네이버 쇼핑커넥트 링크로 구매하셔도 수수료를 제공받습니다.'} 수수료는 본 사이트 무료 운영에 쓰이며, 추천 순서에는 반영하지 않아요. 가격·배송·리뷰는 확인 시점에 따라 달라질 수 있어요.</>;
+    const sendButton = busy ? (
+        <button type="button" aria-label="응답 중단" className="send shrink-0" onClick={() => controller.current?.abort('cancelled')}><Square size={15} /></button>
+    ) : (
+        <button type="submit" className={home ? 'shrink-0 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-surface transition hover:opacity-90 disabled:opacity-40' : 'send shrink-0'} aria-label={home ? '물어보기 — 질문 보내기' : '질문 보내기'} disabled={!input.trim()}>{home ? '물어보기' : <ArrowUp size={18} />}</button>
+    );
     const composer = (
-                <form onSubmit={e => { e.preventDefault(); submit(input); }} className={`rounded-3xl border bg-surface p-3 ${home ? 'home-composer mt-6 border-ink3' : 'border-line'} shadow-[0_4px_24px_#00000006] transition focus-within:border-ink3 focus-within:shadow-[0_4px_24px_#0000000f]`}>
+                <form onSubmit={e => { e.preventDefault(); submit(input); }} className={`rounded-3xl border bg-surface ${compact ? 'px-3 py-1.5' : 'p-3'} ${home ? 'home-composer mt-6 border-ink3' : 'border-line'} shadow-[0_4px_24px_#00000006] transition focus-within:border-ink3 focus-within:shadow-[0_4px_24px_#0000000f]`}>
                     <label htmlFor="prompt" className="sr-only">쇼핑 질문</label>
                     {about && (
                         <div className="mb-1 flex items-center gap-2 rounded-xl bg-chip px-3 py-1.5 text-sm" role="status">
@@ -511,15 +536,16 @@ export default function ChatWindow() {
                             <button type="button" onClick={() => setAbout(null)} aria-label="상품 고르기 풀기" className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-ink2 hover:bg-surface">×</button>
                         </div>
                     )}
-                    <textarea id="prompt" value={input} onChange={e => setInput(e.target.value)} rows={2} maxLength={4000} placeholder={about ? '예: 이거 사도 돼? · 양은 얼마나 돼? · 보관은?' : inCooking ? '지금 상태나 궁금한 점을 말해 주세요' : playing ? '힌트나 음식 이름을 편하게 말해 주세요' : inRecipe ? '재료나 만드는 방법을 물어보세요' : '어떤 상품을 찾으세요? 예산과 원하는 조건을 알려주세요.'} className="max-h-40 min-h-14 w-full resize-y bg-transparent px-2 py-1 text-sm leading-6 outline-none placeholder:text-stone-400" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(input); } }} />
-                    <div className="flex items-center justify-between px-1">
-                        <span className="text-[11px] text-stone-400">{!home && '추천 정보는 판매처에서 최종 확인해 주세요 · '}{PII_HINT} (외부 AI로 보내져요) · <PrivacyLink /> · <AiNoticeLink /></span>
-                        {busy ? (
-                            <button type="button" aria-label="응답 중단" className="send" onClick={() => controller.current?.abort('cancelled')}><Square size={15} /></button>
-                        ) : (
-                            <button type="submit" className={home ? 'shrink-0 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-surface transition hover:opacity-90 disabled:opacity-40' : 'send'} aria-label={home ? '물어보기 — 질문 보내기' : '질문 보내기'} disabled={!input.trim()}>{home ? '물어보기' : <ArrowUp size={18} />}</button>
-                        )}
+                    <div className={compact ? 'flex items-end gap-1' : undefined}>
+                        <textarea id="prompt" ref={promptBox} value={input} onChange={e => setInput(e.target.value)} rows={compact ? 1 : 2} maxLength={4000} placeholder={hint[compact ? 0 : 1]}
+                            className={`w-full bg-transparent px-2 leading-6 outline-none placeholder:text-stone-400 ${compact ? 'min-w-0 flex-1 resize-none py-1.5 text-base' : 'max-h-40 min-h-14 resize-y py-1 text-sm'}`}
+                            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(input); } }} />
+                        {compact && sendButton}
                     </div>
+                    {!compact && <div className="flex items-center justify-between px-1">
+                        <span className="text-[11px] text-stone-400">{!home && '추천 정보는 판매처에서 최종 확인해 주세요 · '}{PII_HINT} (외부 AI로 보내져요) · <PrivacyLink /> · <AiNoticeLink /></span>
+                        {sendButton}
+                    </div>}
                 </form>
     );
 
@@ -643,10 +669,14 @@ export default function ChatWindow() {
             </main>
 
             {/* 모바일: 입력창을 아래 탭 바 위에 둔다 (2026-11-17) */}
-            {!home && <footer ref={footer} style={{ bottom: mobile ? MOBILE_TAB_H : 0 }} className="sticky bottom-0 mx-auto w-full max-w-[900px] bg-gradient-to-t from-paper via-paper to-paper/90 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-8">
+            {compact && <p className="mx-auto w-full max-w-[900px] px-4 pb-3 pt-4 text-center text-[11px] leading-relaxed text-stone-500">
+                추천 정보는 판매처에서 최종 확인해 주세요 · {PII_HINT} · <AiNoticeLink /><br />{affiliateNote}</p>}
+            {!home && <footer ref={footer} style={{ bottom: mobile ? MOBILE_TAB_H : 0 }} className={`sticky bottom-0 mx-auto w-full max-w-[900px] bg-gradient-to-t from-paper via-paper to-paper/90 px-4 sm:px-8 ${compact ? 'pb-[calc(0.375rem+env(safe-area-inset-bottom))] pt-2' : 'pb-[max(1rem,env(safe-area-inset-bottom))] pt-4'}`}>
                 {composer}
                 {/* 첫 화면은 위쪽 '광고 · 제휴 링크 안내' 상자가 있으므로 생략. 대화 중에는 상품 링크가 보이므로 남긴다 (2026-11-18) */}
-                <p className="mt-3 text-center text-[10px] text-stone-400">쿠팡 파트너스 활동의 일환으로 일정액의 수수료를 제공받습니다.{hasConnect && ' 네이버 쇼핑커넥트 링크로 구매하셔도 수수료를 제공받습니다.'} 수수료는 본 사이트 무료 운영에 쓰이며, 추천 순서에는 반영하지 않아요. 가격·배송·리뷰는 확인 시점에 따라 달라질 수 있어요.</p>
+                {compact
+                    ? <p className="mt-1 whitespace-nowrap text-center text-[11px] text-stone-500">개인정보는 적지 마세요 (외부 AI로 보내져요) · <PrivacyLink /></p>
+                    : <p className="mt-3 text-center text-[10px] text-stone-400">{affiliateNote}</p>}
             </footer>}
 
             <MobileTabBar current="chat" />
