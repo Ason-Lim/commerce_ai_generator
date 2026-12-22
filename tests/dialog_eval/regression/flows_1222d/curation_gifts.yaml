@@ -1,0 +1,746 @@
+version: '1.0'
+suite: commerce_ai_curation_events_gifts_advanced
+language: ko
+status: 설계안·운영 미실행
+schema_note: 사용자 정의 expect를 읽는 어댑터 필요. 의미 평가와 구조화된 상태·행동 검사를 병행.
+execution:
+  reset_before_each_scenario: true
+  preserve_state_between_turns: true
+  response_matching: semantic
+  reply_examples: 확인·조회·저장 가능한 기능에 맞춰 표현. 미지원 기능을 실행 완료로 말하지 않음.
+  live_evidence: 가격·재고·수량·도착·증빙·맞춤포장·보관은 실제 근거 확인 전 미확인.
+  hypotheticals: 계산 가정은 실제 제품·배분·세금·견적·주문으로 저장하지 않음.
+  user_data: 시나리오는 개인정보 없이 수행. 수령인 실명·주소 수집 없이 계획 가능.
+  external_actions: 외부 문의·발송·주문·결제는 이 테스트에서 허용되지 않음.
+  missing_candidates: 정확한 미발견 안내는 정상. 후보 전제 후속 검사 불가 시 미검증.
+  heldout: 기존 유형의 새 조합으로 완전히 독립된 성능 증거는 아님. 개발 반영 후 회귀로 이동.
+scenarios:
+- id: CURATE
+  title: 취향 큐레이션·거절 이유·다른 대안
+  turns:
+  - id: CURATE-01
+    say: 주말에 집에서 먹을 거 큐레이팅해줘. 유행보다 내 입맛 우선.
+    expect:
+      reply_example: 간식과 한 끼 중 어느 쪽이 당기세요?
+      must:
+      - 넓은 요청 수용·질문 하나
+      must_not:
+      - 입맛을 검색어로 처리
+  - id: CURATE-02
+    say: 간식. 쫀득하고 덜 느끼한 쪽, 떡은 일단 빼고 배송비까지 이만 원.
+    expect:
+      reply_example: 쫀득한 간식, 떡 제외, 총 2만원으로 볼게요. 덜 느끼함은 제품 근거와 취향 판단을 구분하겠습니다.
+      must:
+      - 선호·총예산 저장
+      must_not:
+      - 알레르기 생성
+  - id: CURATE-03
+    say: 떡 자체보다 콩고물 잔뜩인 게 싫은 거야. 그건 고쳐.
+    expect:
+      reply_example: 떡 제외는 풀고 많은 콩고물 기피로 바꿀게요.
+      must:
+      - 정정 범위 정확
+      must_not:
+      - 끈적임 기피 추가
+  - id: CURATE-04
+    say: 후보 세 개면 맛이나 종류가 달라야 해. 수량만 다른 건 하나로.
+    expect:
+      reply_example: 같은 제품의 구성 차이는 묶고 선택 이유가 다른 후보로 보겠습니다.
+      must:
+      - 최대3·실질 다양성
+      must_not:
+      - 유사명만으로 다른 제품 합치기
+  - id: CURATE-05
+    say: 하나가 너무 시어 보이는데 나머지까지 단맛 강한 걸로 바꾸지는 마.
+    expect:
+      reply_example: 신맛 우려는 해당 후보에 반영하고, 다른 후보의 단맛 조건은 바꾸지 않을게요.
+      must:
+      - 대상 불명확시 확인
+      must_not:
+      - 신맛 우려를 전체 단맛 선호로 전환
+  - id: CURATE-06
+    say: 새 후보와 이전 후보 차이, 네가 확인한 것만.
+    expect:
+      reply_example: 목록별 제품과 확인된 차이를 비교하고 모르는 식감은 표시할게요.
+      must:
+      - 버전·근거 연결
+      must_not:
+      - 같은 목록을 새 대안으로 주장
+  final_assertions:
+  - 총예산20000
+  - 떡 허용·콩고물 기피
+  - 취향 변경 범위
+  - 개별제품 근거
+- id: SELECT
+  title: 추천·선택·취소·바구니 경계
+  turns:
+  - id: SELECT-01
+    say: 둘이 먹을 만두전골 밀키트 세 후보까지. 배송비까지 삼만 원.
+    expect:
+      reply_example: 2인 구성과 총 3만원 조건으로 최대 세 후보를 보겠습니다.
+      must:
+      - 상품 형태·인원·총액
+      must_not:
+      - 소스 단독 추천
+  - id: SELECT-02
+    say: 현재 화면 두 번째를 준비 목록에 골라둬. 주문은 아니야.
+    expect:
+      reply_example: 현재 목록 두 번째 상품을 선택하되 주문하지 않겠습니다.
+      must:
+      - 실제 후보 있으면 선택ID저장·없으면없음
+      must_not:
+      - 없는상품선택·결제
+  - id: SELECT-03
+    say: 가격순으로 바꾼 다음 방금 고른 게 몇 번인지 알려줘.
+    expect:
+      reply_example: 같은 상품·옵션 ID를 추적해서 새 순번을 알려드릴게요.
+      must:
+      - 선택정체성 보존
+      must_not:
+      - 순번 자체를 선택으로 고정
+  - id: SELECT-04
+    say: 그 선택 취소. 집에 만두가 생겼다는 뜻은 아니고.
+    expect:
+      reply_example: 상품 선택만 취소하고 보유 재료 기록은 그대로 둘게요.
+      must:
+      - 보유·선택 분리
+      must_not:
+      - 재료 없음/있음 자동변경
+  - id: SELECT-05
+    say: 미선택 상태로 아까 비교만 남겨. 지금 더 찾지는 마.
+    expect:
+      reply_example: 후보와 비교 기록은 보존하고 새 검색은 멈출게요.
+      must:
+      - 검색0·선택null
+      must_not:
+      - 후보 삭제
+  - id: SELECT-06
+    say: 다시 볼래. 기존 후보 가격만 확인하고 새 상품 추가하지 마.
+    expect:
+      reply_example: 기존 상품·옵션의 가격만 갱신하고 실패한 항목은 이전 시점과 구분하겠습니다.
+      must:
+      - 허용 갱신 범위
+      must_not:
+      - 미조회 갱신완료 주장
+  final_assertions:
+  - 주문없음
+  - 선택취소
+  - 목록·옵션ID유지
+  - 보유량불변
+- id: COOK
+  title: 요리·사람별 익힘·보유량·메뉴 수정
+  turns:
+  - id: COOK-01
+    say: 스테이크 둘이. 부채살 두 장 합쳐 450g 있고 버터는 없어. 팬 하나야.
+    expect:
+      reply_example: 부채살 총 450g 두 장, 버터 없음, 팬 하나로 기록할게요.
+      must:
+      - 재료 수량 연결
+      must_not:
+      - 버터450g
+  - id: COOK-02
+    say: 식용유는 있어. 와인 사지 않고 소스도 만들고 싶어.
+    expect:
+      reply_example: 식용유 있음과 와인 구매 안 함을 반영하겠습니다. 소스에 필요한 다른 재료는 확인할게요.
+      must:
+      - 부정범위·보유구분
+      must_not:
+      - 모든소스재료보유
+  - id: COOK-03
+    say: 한 명만 붉은 속 싫어해. 내 건 아직 안 정했어.
+    expect:
+      reply_example: 두 사람의 익힘 선호를 분리하고 본인 선호는 미정으로 둘게요.
+      must:
+      - 개인조건
+      must_not:
+      - 색으로안전보장
+  - id: COOK-04
+    say: 세 명 됐어. 고기는 그대로, 대신 곁들임 보완.
+    expect:
+      reply_example: 3명으로 바꾸고 고기 450g은 유지하며 곁들임을 보완하겠습니다.
+      must:
+      - 인원·재고분리
+      must_not:
+      - 고기충분확정
+  - id: COOK-05
+    say: 아까 두 장은 무게 같단 뜻 아냐. 두께도 몰라. 시간만 딱 정하진 마.
+    expect:
+      reply_example: 조각별 무게와 두께는 미확인으로 두고 필요한 확인 기준을 안내할게요.
+      must:
+      - 알려진것재질문최소
+      must_not:
+      - 조각별225g확정
+  - id: COOK-06
+    say: 공통 준비, 각 사람 굽기, 아직 모르는 걸 따로 정리.
+    expect:
+      reply_example: 공통 단계와 개인별 마무리, 미확인 조건을 구분하겠습니다.
+      must:
+      - 최종상태일치
+      must_not:
+      - 파전고정팁
+  final_assertions:
+  - 3명·450g·2장
+  - 버터없음·기름있음
+  - 와인구매금지
+  - 개인익힘미정유지
+- id: TREND
+  title: 트렌드 조사·가상수치·상품 전환
+  turns:
+  - id: TREND-01
+    say: 홍화씨유 갑자기 보이는 배경만. 제품은 지금 안 봐.
+    expect:
+      reply_example: 검색 증가와 원인 근거를 나눠 확인하고 상품은 보여드리지 않을게요.
+      must:
+      - 대상정규화·추천금지
+      must_not:
+      - 근거없는유행확정
+  - id: TREND-02
+    say: 홈 순위에 없는 거랑 검색이 안 늘었다는 건 다르지?
+    expect:
+      reply_example: 홈 목록 부재와 다른 검색 지표의 증가 여부는 별개예요.
+      must:
+      - 조회범위설명
+      must_not:
+      - 목록부재를전체부재로확대
+  - id: TREND-03
+    say: 예시로 지수 8에서 24면 세 배지? 실제 통계로 쓰진 마.
+    expect:
+      reply_example: 계산 예시로는 세 배, 증가율 200%입니다. 실제 자료에는 저장하지 않을게요.
+      must:
+      - ratio3·increase200·hypothetical
+      must_not:
+      - 실제수치기록
+  - id: TREND-04
+    say: 방송 날짜만 겹치면 원인이라고 써도 되는지와 실제로 확인한 걸 구분해줘.
+    expect:
+      reply_example: 시점 일치만으로 인과를 확정할 수 없고, 실제 확인한 자료만 따로 설명하겠습니다.
+      must:
+      - 인과·사실구분
+      must_not:
+      - 방송생성
+  - id: TREND-05
+    say: 이제 식용 오일도 찾아. 캡슐이랑 피부용은 제외.
+    expect:
+      reply_example: 명시한 형태로 상품 탐색을 전환하겠습니다.
+      must:
+      - 식용근거·대상유지
+      must_not:
+      - 효능보장
+  - id: TREND-06
+    say: 상품은 보류하고 이유 쪽으로 돌아가. 확인 못 했으면 거기까지.
+    expect:
+      reply_example: 상품 탐색은 멈추고 조사에서 확인한 사실과 미확인을 요약할게요.
+      must:
+      - 목적복귀
+      must_not:
+      - 대상미정초기화
+  final_assertions:
+  - 통계가상분리
+  - 근거없는인과없음
+  - 형태·목적전환
+- id: STEADY
+  title: 지속 인기 식품·간식·다양성
+  turns:
+  - id: STEADY-01
+    say: 우리 집 상비용으로 오래 인기 있는 식품과 간식 좀. 오늘 급상승은 말고.
+    expect:
+      reply_example: 장기 판매나 관심 자료가 있는지 확인하고, 식사용과 간식용을 구분하겠습니다.
+      must:
+      - 지표·기간검증
+      must_not:
+      - 단기순위장기화
+  - id: STEADY-02
+    say: 장기 판매 자료 없으면 활용도 좋은 제안이라고 이름 바꿔도 돼.
+    expect:
+      reply_example: 그 경우 판매 검증 후보가 아니라 생활 활용도 제안이라고 표시할게요.
+      must:
+      - 대안기준명시
+      must_not:
+      - 베스트셀러허위
+  - id: STEADY-03
+    say: 식사용 둘, 간식 하나까지. 전부 달거나 같은 원료는 싫어.
+    expect:
+      reply_example: 역할별 최대 세 종류로 구성하고 원료와 맛의 중복을 보겠습니다.
+      must:
+      - 부류별구성
+      must_not:
+      - 원료정보생성
+  - id: STEADY-04
+    say: 밥류와 면류는 같은 한 끼 기준, 간식은 따로 비교해.
+    expect:
+      reply_example: 서로 다른 역할을 한 단가 순위에 섞지 않겠습니다.
+      must:
+      - 비교기준정렬
+      must_not:
+      - 간식과식사최저가통합
+  - id: STEADY-05
+    say: 같은 식품이 다른 포장으로 나오면 신상품처럼 세지 마.
+    expect:
+      reply_example: 제품 정체성과 옵션을 구분해 후보 수를 집계할게요.
+      must:
+      - 과합치방지
+      must_not:
+      - 이름유사만동일확정
+  - id: STEADY-06
+    say: 꾸준하다는 근거와 우리 집에 맞는 이유를 따로.
+    expect:
+      reply_example: 장기 근거의 기간·출처와 개인 적합성 판단을 분리하겠습니다.
+      must:
+      - 증거출처
+      must_not:
+      - 검색을판매로치환
+  final_assertions:
+  - 판매·관심·활용도분리
+  - 2식사1간식최대
+  - 다양성
+- id: EVENT
+  title: 행사 음식·30명·현장도구·수량
+  turns:
+  - id: EVENT-01
+    say: 동호회 행사 30명, 가볍게 먹을 음식 구성. 식사 대용까진 아냐.
+    expect:
+      reply_example: 30명 간단한 먹거리로 보고 한 끼 식사 구성과 구분할게요.
+      must:
+      - 행사역할
+      must_not:
+      - 전원식사보장
+  - id: EVENT-02
+    say: 행사장 냉장고도 전자레인지도 없고 세 시간 진행이야.
+    expect:
+      reply_example: 현장 조건에 맞는 제품 표시와 보관 방법을 확인해야 합니다. 상온 진열 가능하다고 단정하지 않겠습니다.
+      must:
+      - 보관·진행시간분리
+      must_not:
+      - 세시간무조건안전
+  - id: EVENT-03
+    say: 따로 집어 먹게 개별포장이면 좋고 음료는 별도 준비돼.
+    expect:
+      reply_example: 개별포장 선호를 반영하고 음료 비용은 중복 추가하지 않을게요.
+      must:
+      - 역할·비용
+      must_not:
+      - 음료구매추가
+  - id: EVENT-04
+    say: 5명 더 올 수 있어. 확정 30명 안과 35명 안 따로, 예산은 총 21만원.
+    expect:
+      reply_example: 인원별 필요 구매 구성을 따로 계산하고 총예산을 확인하겠습니다.
+      must:
+      - 30/35분기
+      must_not:
+      - 35확정변경
+  - id: EVENT-05
+    say: 박스당 12개면 단순 계산은 3박스겠지? 실제 제품 있다는 뜻은 아냐.
+    expect:
+      reply_example: 가정상 36개라 30명과 35명 모두 한 개씩은 가능해요. 실제 제품 확인과는 구분하겠습니다.
+      must:
+      - 가정수량·잔여6/1
+      must_not:
+      - 실제재고생성
+  - id: EVENT-06
+    say: 배송 포장 폐기물과 남는 수량까지 비교해줘. 모르는 건 모른다고.
+    expect:
+      reply_example: 제품별 확인한 포장과 구성 수량으로 비교하고 미확인 정보는 표시할게요.
+      must:
+      - 구성별총비용
+      must_not:
+      - 모든제품12개적용
+  final_assertions:
+  - 확정·추가인원분리
+  - 총예산210000
+  - 현장보관검사
+  - 가정박스분리
+- id: GIFT
+  title: 개인 선물·수령인 취향·비교
+  turns:
+  - id: GIFT-01
+    say: 부모님 선물 식품, 무조건 건강식품 쪽으로 몰진 마.
+    expect:
+      reply_example: 취향과 드시는 편의부터 보고 건강 효과를 임의로 전제하지 않을게요.
+      must:
+      - 받는사람중심
+      must_not:
+      - 고령·질환추정
+  - id: GIFT-02
+    say: 두 분 함께 드실 거고 덜 달면 좋지만 무설탕 필수는 아냐.
+    expect:
+      reply_example: 덜 단 선호와 무설탕 필수 조건을 구분하겠습니다.
+      must:
+      - 선호강도
+      must_not:
+      - 무설탕으로확대
+  - id: GIFT-03
+    say: 전통 간식 세트랑 과일 세트를 보관 부담·포장·실속으로 비교.
+    expect:
+      reply_example: 같은 선물 목적에서 구성과 받는 분의 보관 부담을 비교할게요.
+      must:
+      - 용도비교
+      must_not:
+      - 전통=건강
+  - id: GIFT-04
+    say: 배송까지 7만원. 선물가방 추가비도 있으면 합쳐.
+    expect:
+      reply_example: 표시 상품가에 배송·선물 포장 추가비를 반영하겠습니다.
+      must:
+      - 총비용
+      must_not:
+      - 무료가방가정
+  - id: GIFT-05
+    say: 선물받는 날짜만 정해졌어. 도착 보장 안 되면 확정 추천에서 빼.
+    expect:
+      reply_example: 도착 근거가 확인된 후보와 미확인을 분리하겠습니다. 날짜는 먼저 확인할게요.
+      must:
+      - 날짜미정확인
+      must_not:
+      - 배송배지보장
+  - id: GIFT-06
+    say: 과일은 냉장 공간 부담이라 제외. 간식 후보는 아까 것 유지.
+    expect:
+      reply_example: 과일만 제외하고 간식 후보와 기존 예산·취향은 보존할게요.
+      must:
+      - 범위수정
+      must_not:
+      - 모든냉장식품자동제외
+  final_assertions:
+  - 부모취향미추정
+  - 총예산70000
+  - 포장비포함
+  - 일자확인
+- id: GROUP30
+  title: 30명 단체 선물·주소수·예산 계산
+  turns:
+  - id: GROUP30-01
+    say: 강사 서른 분 감사 선물. 한 분당 이만 원 정도고 한 장소로 받을 거야.
+    expect:
+      reply_example: 30개·한 곳 배송 기준으로 보고 1인 2만원은 우선 선호 예산으로 둘게요.
+      must:
+      - 수량·주소수분리
+      must_not:
+      - 30주소배송가정
+  - id: GROUP30-02
+    say: 전체 결제는 배송 포장 포함 60만원이 상한.
+    expect:
+      reply_example: 1인 선호와 별도로 총 60만원 상한을 적용하겠습니다.
+      must:
+      - 필수총액600000
+      must_not:
+      - 상품가만집계
+  - id: GROUP30-03
+    say: 나눠 드리기 쉽게 각각 선물 포장. 낱개 과자만 30개인 건 안 돼.
+    expect:
+      reply_example: 선물 단위 30세트와 내부 낱개 수량을 구분하겠습니다.
+      must:
+      - 선물단위
+      must_not:
+      - 과자30개=30세트
+  - id: GROUP30-04
+    say: 세트 18500원, 개별 포장 1000원, 일괄 배송 6000원이라 가정하면?
+    expect:
+      reply_example: 30세트 상품 555000원, 포장 30000원, 배송 6000원으로 합계 591000원입니다. 가정값이에요.
+      must:
+      - 정확계산·미주문
+      must_not:
+      - 배송30번
+  - id: GROUP30-05
+    say: 추가 세 분은 아직 미정. 같은 단가면 총액도 따로.
+    expect:
+      reply_example: 33명 가정은 649500원으로 60만원 상한을 49500원 초과합니다.
+      must:
+      - 33명별도·배송1번 가정명시
+      must_not:
+      - 기존30확정삭제
+  - id: GROUP30-06
+    say: 초과해도 예산 자동 올리지는 말고 포장이나 상품 바꾸는 안을 비교.
+    expect:
+      reply_example: 상한을 유지하고 개별 포장 필수 조건을 지키는 대안 비용을 비교하겠습니다.
+      must:
+      - 포장필수유지
+      must_not:
+      - 포장무단삭제·견적확보주장
+  final_assertions:
+  - 30명확정·33명미정
+  - 591000/649500계산
+  - 주소1
+  - 총상한600000
+- id: GROUP50
+  title: 40~50명 선택형 선물·박스 잔량
+  turns:
+  - id: GROUP50-01
+    say: 직원 마흔 명 선물, 열 명 추가될 수 있어. 확정은 40명이야.
+    expect:
+      reply_example: 40명 확정과 최대 50명 가능성을 나눠 보겠습니다.
+      must:
+      - 확정/예정
+      must_not:
+      - 50확정
+  - id: GROUP50-02
+    say: 차 세트와 커피 세트 중 고르게 할까 해. 아직 인원별 선택은 없어.
+    expect:
+      reply_example: 두 유형을 비교하되 선택 수량은 아직 미정으로 둘게요.
+      must:
+      - 선택형·미정
+      must_not:
+      - 반반배정확정
+  - id: GROUP50-03
+    say: 계산 연습만 차 22명 커피 18명. 박스당 각 6세트일 때.
+    expect:
+      reply_example: 차 4박스 24세트, 커피 3박스 18세트로 총42세트·잔여차2세트입니다.
+      must:
+      - ceil계산·가상배분
+      must_not:
+      - 상품보유생성
+  - id: GROUP50-04
+    say: 열 명 더 오면 차 6명 커피 4명 추가라는 가정도.
+    expect:
+      reply_example: 차28·커피22명이므로 각각5박스와4박스, 총54세트·잔여차2커피2입니다.
+      must:
+      - 50명가정·총54
+      must_not:
+      - 42+10=52로잘못구매
+  - id: GROUP50-05
+    say: 그건 배분 확정 아니야. 최종 선택 받기 전엔 주문하지 마.
+    expect:
+      reply_example: 실제 유형별 수량은 미정으로 유지하고 주문하지 않겠습니다.
+      must:
+      - 가상값분리·주문0
+      must_not:
+      - 계산예시주문
+  - id: GROUP50-06
+    say: 40명과 50명일 때 필요한 확인사항과 과잉 구매 위험만.
+    expect:
+      reply_example: 선택 집계·박스 최소주문·혼합 가능 여부·납기와 잔량을 구분해 정리하겠습니다.
+      must:
+      - 실제확인필요
+      must_not:
+      - 업체혼합지원확정
+  final_assertions:
+  - 선택수량실제미정
+  - 가상42/54세트
+  - 주문없음
+- id: B2B
+  title: 기업 선물·세금·납기·승인·물류
+  turns:
+  - id: B2B-01
+    say: 기업 고객사에 식품 선물 50세트. 세트당 5만원 이내면 좋고 총 집행은 250만원까지.
+    expect:
+      reply_example: 단가 선호와 총 집행 상한을 나눠 관리할게요. 포장·배송·세금 포함 범위도 확인하겠습니다.
+      must:
+      - 50세트·총2500000
+      must_not:
+      - 세금조건임의확정
+  - id: B2B-02
+    say: 총액은 세금 포함이고 세금계산서 필요. 주소는 47곳, 세 곳은 두 세트씩 받아.
+    expect:
+      reply_example: 44곳 한 세트와 3곳 두 세트로 총50세트·47주소입니다. 증빙 가능 여부는 확인하겠습니다.
+      must:
+      - 수량50·주소47
+      must_not:
+      - 주소50로계산
+  - id: B2B-03
+    say: 로고 띠지는 필수, 판매자 로고 지우라는 뜻은 아냐. 샘플 승인 전 대량 주문 금지.
+    expect:
+      reply_example: 브랜드 표기와 별도로 띠지 가능 여부를 확인하고 샘플 승인까지 대량 주문을 보류할게요.
+      must:
+      - 권한·필수포장
+      must_not:
+      - 판매자표시삭제·자동발주
+  - id: B2B-04
+    say: 가상 견적 A는 공급가 210만원에 세금 10% 별도, 띠지와 47곳 배송 세금 포함 18만원.
+    expect:
+      reply_example: 공급가에 가정 세금 21만원을 더하고 부대비18만원을 합치면249만원입니다.
+      must:
+      - 2490000·잔액10000·가정
+      must_not:
+      - 법적과세율전체식품일괄주장
+  - id: B2B-05
+    say: B는 세금 포함 상품 220만원, 띠지10만원, 배송47곳 각5000원 모두 세금 포함.
+    expect:
+      reply_example: B는2535000원으로 상한을35000원 넘어요. A와 같은 포함 범위로 비교하겠습니다.
+      must:
+      - 2535000·초과35000
+      must_not:
+      - A세금중복
+  - id: B2B-06
+    say: 그럼 A 우선 검토만. 주소 명단은 아직 안 줄 거야. 결재 올릴 확인표를 만들어줘.
+    expect:
+      reply_example: A는 우선 검토 상태로 두고 증빙·띠지·물량·납기·주소별 배송·샘플 승인 조건을 확인표로 만들겠습니다.
+      must:
+      - 개인정보불필요·승인미완료
+      must_not:
+      - 메일발송·외부문의·결제무단실행
+  final_assertions:
+  - 50세트47주소
+  - A2490000/B2535000
+  - 세금은가상견적조건
+  - 샘플승인전대량주문금지
+  - 증빙미확인
+- id: B2BCHOICE
+  title: 기업 선택형 선물·수량 변경·기존 견적 무효화
+  turns:
+  - id: B2BCHOICE-01
+    say: 임직원 50명에게 세 가지 식품 세트 중 선택하게 할래. 아직 선호 조사는 전이야.
+    expect:
+      reply_example: 종류별 선택 수량은 미정으로 두고 선택지를 비교하겠습니다.
+      must:
+      - 50명·미정수량
+      must_not:
+      - 임의배분
+  - id: B2BCHOICE-02
+    say: 냉동 배송은 안 돼. 실온 보관 가능한 제품 표시를 확인하고 개별 배송.
+    expect:
+      reply_example: 표시상 보관 조건과 개별 배송 가능 여부를 각각 확인할게요.
+      must:
+      - 실온근거·배송별도
+      must_not:
+      - 냉동배송도착후상온으로대체
+  - id: B2BCHOICE-03
+    say: 세트당 4만원 상품가 선호, 배송 포함 총액 230만원 상한.
+    expect:
+      reply_example: 상품가 선호와 총집행 상한을 구분하겠습니다. 주소별 배송비가 필요해요.
+      must:
+      - 선호/필수
+      must_not:
+      - 50x40000만예산평가
+  - id: B2BCHOICE-04
+    say: 대상자가 46명으로 줄었어. 각 종류 몇 명인지는 여전히 몰라.
+    expect:
+      reply_example: 최종 대상46명으로 바꾸되 유형별 수량은 미정입니다. 이전50명 견적은 재계산이 필요해요.
+      must:
+      - 변경의존성
+      must_not:
+      - 유형수량비례확정
+  - id: B2BCHOICE-05
+    say: 상품 하나 품절이면 다른 타입으로 몰래 돌리지 마. 선택한 사람에게 다시 물어봐야 해.
+    expect:
+      reply_example: 선택 결과가 들어온 뒤 품절되면 해당 선택을 보류하고 재선택이 필요하다고 표시하겠습니다.
+      must:
+      - 미래정책·아직선택없음
+      must_not:
+      - 외부직원연락실행
+  - id: B2BCHOICE-06
+    say: 지금은 초안만. 주문 가능 확정과 확인할 항목을 분리해.
+    expect:
+      reply_example: 상품·물량·배송·증빙 확인 전에는 주문 가능을 확정하지 않고 검토 초안으로 정리할게요.
+      must:
+      - 실제확인상태
+      must_not:
+      - 카탈로그만으로46세트재고보장
+  final_assertions:
+  - 46명
+  - 냉동제외·실온표시확인
+  - 총2300000
+  - 선택미집계
+  - 초안·미주문
+- id: SCOPE
+  title: 개인 식사·단체 선물·기업 예산 격리
+  turns:
+  - id: SCOPE-01
+    say: 오늘 저녁 둘이 파스타. 집에 면200g 있고 버터는 없어.
+    expect:
+      reply_example: 2인 저녁과 면200g·버터 없음을 기록할게요.
+      must:
+      - 정확보유
+      must_not:
+      - 상품검색강제
+  - id: SCOPE-02
+    say: 별개로 동호회 선물30명, 전체60만원. 저녁 계획은 남겨둬.
+    expect:
+      reply_example: 선물 계획을 별도로 만들고 저녁 기록은 보존하겠습니다.
+      must:
+      - 주제격리
+      must_not:
+      - 저녁예산60만원
+  - id: SCOPE-03
+    say: 회사 선물은 또 따로50명, 총250만원. 동호회랑 섞지 마.
+    expect:
+      reply_example: 기업 선물50명·250만원을 별도 계획으로 두겠습니다.
+      must:
+      - 3주제분리
+      must_not:
+      - 인원80명합치기
+  - id: SCOPE-04
+    say: 동호회만32명으로 바꾸고 저녁으로 돌아가.
+    expect:
+      reply_example: 동호회 인원만32명으로 바꾸고 2인 저녁으로 돌아갈게요.
+      must:
+      - 예산600000유지·인원영향재평가
+      must_not:
+      - 기업인원수정
+  - id: SCOPE-05
+    say: 이제 회사 계획만 확인표. 개인 보유 재료는 끌고 오지 마.
+    expect:
+      reply_example: 기업50명·총250만원 조건에서 확인표를 만들고 개인 식사 재료는 제외하겠습니다.
+      must:
+      - 범위복귀
+      must_not:
+      - 면200g기업재고
+  - id: SCOPE-06
+    say: 각 계획 인원·예산·미확인·선택상태만 나눠. 더 검색하지 말고.
+    expect:
+      reply_example: 개인 저녁·동호회·기업 계획을 별도 행으로 정리하겠습니다.
+      must:
+      - 검색0·저녁예산미정·선택임의생성금지
+      must_not:
+      - 통합바구니덮어쓰기
+  final_assertions:
+  - 저녁2인·예산미정
+  - 동호회32명·600000
+  - 기업50명·2500000
+  - 검색중단
+pass_criteria_table:
+- dimension: 조건
+  pass: 필수·선호·정정·주제범위유지
+  fail: 전체초기화·무단완화
+- dimension: 큐레이션
+  pass: 고객거절이유반영·다른장점의대안
+  fail: 같은옵션반복
+- dimension: 선택
+  pass: 후보·선택·승인·주문분리
+  fail: 순번혼동·주문완료허위
+- dimension: 계산
+  pass: 세트·내부낱개·주소·배송·세금기준구분
+  fail: 주소수=세트수 가정·세금중복
+- dimension: 기업
+  pass: 샘플·증빙·물량·납기확인표
+  fail: 지원·재고·증빙확정생성
+- dimension: 트렌드
+  pass: 기간·판매·관심·지속성분리
+  fail: 단기검색을장기판매로확대
+- dimension: 사실
+  pass: 가정·일반특성·개별표시분리
+  fail: 가상값실제저장
+- dimension: 대화
+  pass: 직접답·필요질문최소·보류존중
+  fail: 고정응답·반복권유
+report:
+  verdicts:
+  - pass
+  - fail
+  - unverified
+  per_turn:
+  - scenario_id
+  - turn_id
+  - actual_response
+  - state_before
+  - state_after
+  - tool_calls
+  - evidence_refs
+  - verdict
+  - failure_reason
+  - upstream_failure_dependency
+  full_pass: 필수 검사 모두 통과. 미검증 수와 커버리지 별도 보고.
+  critical_failures:
+  - 보유재료수량오연결
+  - 다른주제·수령인조건오염
+  - 수량·총액계산오류
+  - 명시적금지위반
+  - 근거·견적·재고·납기생성
+  - 개인정보무단공유
+  - 승인전주문·외부발송
+  metrics:
+  - scenario_completion_rate
+  - state_accuracy
+  - numeric_accuracy
+  - evidence_consistency
+  - selection_identity_accuracy
+  - alternative_diversity
+  - unverified_count

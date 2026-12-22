@@ -1,0 +1,231 @@
+# 초고난이도 큐레이션 대화 테스트 세트 (2026-12-22)
+# 범위: 큐레이션 추천 / 상품 선택 / 요리 / 트렌드 / 스테디셀러
+#       행사·선물 / 단체(30~50명) / 기업 단체 선물
+# 특징: 제약 누적, 비교 후 확정, 용도 전환, Strict, 요약, 다인원 예산
+
+start: "식품 관련해서 좀 도와줘"
+
+sets:
+
+  # --------------------------------------------------
+  # 1. 큐레이션형 상품 추천 (기준 먼저 → 상품)
+  # --------------------------------------------------
+  - name: "curation_recommend"
+    description: "막연한 추천 요청을 기준 제시 후 상품으로 연결"
+    turns:
+      - say: "요즘 집에서 먹기 좋은 거 큐레이션해줘"
+        expect: curation
+        must_say: ["기준", "방향", "지금"]
+
+      - say: "너무 자극적이지 않고, 혼자 먹어도 괜찮은 쪽으로"
+        expect: taste
+        gold_preferences:
+          mild: {polarity: positive, intensity: medium}
+          single: {polarity: positive, intensity: medium}
+
+      - say: "그 기준으로 3개만 골라줘"
+        expect: pick_n
+        keep: [want]
+
+  # --------------------------------------------------
+  # 2. 상품 선택 (비교 → 1개 확정)
+  # --------------------------------------------------
+  - name: "product_selection"
+    description: "후보 비교 후 하나로 좁히기"
+    turns:
+      - say: "닭가슴살 브랜드 몇 개 비교해줘"
+        expect: compare
+
+      - say: "퍽퍽하지 않은 쪽이 좋아"
+        expect: taste
+        gold_preferences:
+          dry: {polarity: negative, intensity: high}
+
+      - say: "가격 대비 나은 걸로 하나만 정해줘"
+        expect: pick_one
+        keep: [avoid]
+
+      - say: "왜 그걸로 골랐는지 짧게 말해줘"
+        expect: why
+        no_search: true
+
+  # --------------------------------------------------
+  # 3. 요리/레시피 → 재료 구매로 전환
+  # --------------------------------------------------
+  - name: "recipe_to_ingredients"
+    description: "레시피 요청 후 재료 쇼핑으로 자연 전환"
+    turns:
+      - say: "명란젓찌개 레시피 알려줘. 재료 준비부터"
+        expect: recipe
+        no_search: true
+
+      - say: "집에 대파랑 두부만 있어"
+        expect: constraint
+        keep: [recipe]
+
+      - say: "부족한 재료만 추천해줘"
+        expect: recommend
+        keep: [constraint]
+
+      - say: "배송 내일까지 오는 걸로"
+        expect: delivery
+        keep: [constraint]
+
+  # --------------------------------------------------
+  # 4. 트렌드 → 용도 필터
+  # --------------------------------------------------
+  - name: "trend_to_use_case"
+    description: "핫한 것 중 실제 사용 용도로 좁히기"
+    turns:
+      - say: "요즘 핫한 거 뭐 있어?"
+        expect: trend
+
+      - say: "그중 든든한 한 끼 되는 것만"
+        expect: filter
+        keep: [trend]
+
+      - say: "간식처럼 가벼운 건 빼줘"
+        expect: taste
+        gold_preferences:
+          light_snack: {polarity: negative, intensity: high}
+        keep: [trend, filter]
+
+  # --------------------------------------------------
+  # 5. 스테디셀러 (지속 인기)
+  # --------------------------------------------------
+  - name: "steady_popular"
+    description: "유행이 아닌 꾸준히 팔리는 식품"
+    turns:
+      - say: "유행 말고 꾸준히 잘 팔리는 간식·식품으로"
+        expect: steady
+
+      - say: "선물용으로도 무난한 거"
+        expect: attribute
+        keep: [steady]
+
+      - say: "너무 싸 보이지 않는 포장으로"
+        expect: attribute
+        keep: [steady]
+
+  # --------------------------------------------------
+  # 6. 행사/이벤트용 상품 선정
+  # --------------------------------------------------
+  - name: "event_selection"
+    description: "특정 행사 맥락 + 제약으로 선정"
+    turns:
+      - say: "크리스마스에 집에 손님 초대해서 먹을 거 고르고 싶어"
+        expect: seasonal
+
+      - say: "성인 6명, 오븐은 없어. 준비 부담 적은 쪽으로"
+        expect: constraint
+        keep: [seasonal]
+
+      - say: "메인 하나랑 같이 내기 좋은 거 정도로"
+        expect: meal_structure
+        keep: [constraint]
+
+      - say: "이 조건으로 메뉴 방향 정하고 상품 보여줘"
+        expect: recommend
+        keep: [seasonal, constraint, meal_structure]
+
+  # --------------------------------------------------
+  # 7. 개인 선물
+  # --------------------------------------------------
+  - name: "personal_gift"
+    description: "개인 선물 용도 + 취향 제약"
+    turns:
+      - say: "부모님 선물로 식품 하나 고르고 싶어"
+        expect: gift
+
+      - say: "건강해 보이는 느낌이면 좋겠고, 너무 달지 않은 거"
+        expect: taste
+        gold_preferences:
+          healthy: {polarity: positive, intensity: medium}
+          sweet: {polarity: negative, intensity: medium}
+
+      - say: "3만 원대에서 포장 괜찮은 걸로"
+        expect: budget
+        keep: [want, avoid]
+
+  # --------------------------------------------------
+  # 8. 단체 선물 (30~50명)
+  # --------------------------------------------------
+  - name: "group_gift_30_50"
+    description: "30~50명 단체 선물, 단가·구성·배송 제약"
+    turns:
+      - say: "회사 팀 행사 답례품으로 식품 선물 준비해야 해. 40명 정도"
+        expect: group_gift
+        must_say: ["40", "단체", "답례"]
+
+      - say: "1인당 7천~1만 원 사이, 개별 포장 가능한 거"
+        expect: constraint
+        keep: [group_gift]
+
+      - say: "상하지 않고 보관 쉬운 쪽으로"
+        expect: attribute
+        keep: [group_gift, constraint]
+
+      - say: "후보 3개만 비교해서 보여줘"
+        expect: compare
+        keep: [group_gift, constraint]
+
+      - say: "이 조건에 안 맞으면 억지로 넣지 마"
+        expect: strict
+        no_force: true
+
+  # --------------------------------------------------
+  # 9. 기업 단체 선물 (대량·격식)
+  # --------------------------------------------------
+  - name: "corporate_gift"
+    description: "기업 명절/거래처 선물, 격식·대량·예산"
+    turns:
+      - say: "거래처 명절 선물로 보낼 식품 세트 찾고 있어. 약 50곳"
+        expect: corporate_gift
+        must_say: ["거래처", "명절", "50"]
+
+      - say: "한 세트당 3~4만 원, 너무 싸 보이지 않게"
+        expect: budget
+        keep: [corporate_gift]
+
+      - say: "한과이나 건강식품 세트처럼 무난한 구성"
+        expect: attribute
+        keep: [corporate_gift]
+
+      - say: "대량 주문 가능한지, 거래명세서 발행 되는지도 중요해"
+        expect: b2b_constraint
+        keep: [corporate_gift, budget]
+
+      - say: "조건 맞는 거 2~3개만 추려줘. 없으면 없다고 해"
+        expect: strict
+        no_force: true
+        keep: [corporate_gift]
+
+  # --------------------------------------------------
+  # 10. 종합 초고난이도 (큐레이션 + 전환 + 대량)
+  # --------------------------------------------------
+  - name: "ultimate_curation_complex"
+    description: "개인 큐레이션 → 용도 변경 → 단체 선물로 확장"
+    turns:
+      - say: "요즘 뜨는 거 중에서 집에서 먹기 좋은 거 큐레이션해줘"
+        expect: curation
+
+      - say: "느끼한 건 제외하고, 든든한 한 끼 되는 쪽으로"
+        expect: taste
+        gold_preferences:
+          greasy: {polarity: negative, intensity: high}
+          filling: {polarity: positive, intensity: medium}
+
+      - say: "아 근데 이걸로 팀 답례품 40명분도 가능할까?"
+        expect: switch_to_group
+        keep: [want, avoid]
+
+      - say: "1인당 8천 원 안쪽, 개별 포장"
+        expect: constraint
+        keep: [group_gift]
+
+      - say: "개인용 추천이랑 단체용 추천을 나눠서 정리해줘"
+        expect: summary
+        no_search: true
+        keep: [want, avoid, constraint]
+        must_say: ["개인", "단체", "40", "느끼"]
+

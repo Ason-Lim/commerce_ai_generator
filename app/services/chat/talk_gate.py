@@ -54,7 +54,7 @@ _ROCKET_Q = re.compile(r"로켓\S*\s*(?:표시|배송|배지)?\S*\s*(?:있으면
 _OFFLINE = re.compile(
     r"직접\s*(?:사러|가서|살게|사도|살래|살\s*거)|매장(?:에서|에|가서)\s*(?:살|사)|(?:마트|편의점)(?:에서|에|가서)\s*(?:살|사)\s*(?:게|래|도|러)"
 )
-_PEOPLE = re.compile(r"(\d{1,4})\s*(?:명|인(?!\s*분))(?:이|이서|이\s*먹)?")   # '1인분으로 바꿔 줘'는 레시피 인분
+_PEOPLE = re.compile(r"(\d{1,4})\s*(?:명(?!\s*당)|인(?!\s*(?:분|당)))(?:이|이서|이\s*먹)?")   # '1인분으로 바꿔 줘'는 레시피 인분 · '1인당'은 인원이 아니다
 _GROUP = re.compile(r"회사|사무실|단체|모임|팀|직원|행사|학교|교회")
 # 2026-12-21 네 세트 측정: '손님 한 명 더 온대'에 '알겠어요'라고만 하고 인원을 적지 않았다
 _MORE = re.compile(r"(\d{1,3})\s*명\s*(?:이\s*)?(?:더|추가|늘)|(?:더|추가로)\s*(\d{1,3})\s*명\s*(?:이\s*)?(?:와|온|오|늘)")
@@ -63,14 +63,14 @@ _LESS = re.compile(r"(\d{1,3})\s*명\s*(?:이\s*|은\s*)?(?:못\s*(?:와|온|오
 _SOME_PEOPLE = re.compile(r"\d{1,3}\s*명(?:은|만|이|도)\s[^.?!]{0,20}?(?:안\s|못\s|싫|별로|빼|않|좋아)")
 _ALL_PEOPLE = re.compile(r"(?:나까지|저까지|나\s*포함(?:해서)?|저\s*포함(?:해서)?|우리까지|총|모두|전부|다\s*합쳐서?)\s*(\d{1,4})\s*명")
 # '인당 천오백 원'·'한 끼에 2천 원' — 한 사람·한 번 몫의 금액은 전체 예산이 아니다
-_UNIT_WON = re.compile(r"(?P<per>1인당|인당|한\s*사람당|한\s*명당|1명당|사람당|한\s*끼(?:에|당)?|한\s*번에|1회(?:에|당)?)\s*(?P<rest>\S.*)")
+_UNIT_WON = re.compile(r"(?P<per>1인당|인당|한\s*사람당|한\s*명당|한\s*분당|1명당|사람당|한\s*끼(?:에|당)?|한\s*번에|1회(?:에|당)?)\s*(?P<rest>\S.*)")
 _TIMES = re.compile(r"(\d{1,2}|두|세|네|다섯|여섯|일곱|열)\s*(?:번|끼|회)(?!째)")
 _PER = re.compile(
-    r"(?:한\s*사람당|1인당|인당|한\s*명당|사람마다)\s*(한|하나|1|두|둘|2|세|셋|3|네|넷|4|다섯|5)\s*(?:개|봉|팩|세트)?\s*씩?"
+    r"(?:한\s*사람당|1인당|인당|한\s*명당|사람마다)\s*(한|하나|1|두|둘|2|세|셋|3|네|넷|4|다섯|5)(?!\s*[\d,.]*\s*(?:천|만|백|원|\d))\s*(?:개|봉|팩|세트)?\s*씩?"
     # 2026-12-19 시험 PDF 11·12: '서른 명이 하나씩 먹을 거야'를 읽지 못하고 1인당 개수를 다시 물었다
     r"|(?:\d+\s*명|사람)(?:이|들이|이서|에게|한테)?\s*(?:각각\s*|각자\s*)?(한|하나|1|두|둘|2|세|셋|3|네|넷|4|다섯|5)\s*(?:개|봉|팩|세트)?\s*씩"
 )
-_PLACE_ONE = re.compile(r"한\s*(?:곳|군데|주소)(?:으로|로|에)|배송지\s*(?:는\s*)?(?:한\s*곳|하나)")
+_PLACE_ONE = re.compile(r"한\s*(?:곳|군데|주소|장소)(?:으로|로|에)|배송지\s*(?:는\s*)?(?:한\s*곳|하나)")
 _CHANGE = re.compile(r"바꿔|바꿀|변경|줄었|늘었|줄어|늘어|으로\s*(?:해|할)")
 _BULK_PRICE = re.compile(r"(?:대량|많이|여러\s*개)\s*(?:이면|으로\s*사면|사면)\s*\S{0,6}\s*(?:더\s*)?(?:싸|저렴|할인|깎)")
 _PLAN = re.compile(
@@ -79,10 +79,10 @@ _PLAN = re.compile(
 _N = {"한": 1, "하나": 1, "1": 1, "두": 2, "둘": 2, "2": 2, "세": 3, "셋": 3, "3": 3, "네": 4, "넷": 4, "4": 4, "다섯": 5, "5": 5}
 
 # 2026-12-18 시험 PDF(회사 과자 나눔): '서른 명'·'스물네 명'을 숫자로 읽지 못해 인원이 빠졌다
-_TENS = {"열": 10, "스물": 20, "서른": 30, "마흔": 40, "쉰": 50, "예순": 60, "일흔": 70, "여든": 80, "아흔": 90}
+_TENS = {"열": 10, "스무": 20, "스물": 20, "서른": 30, "마흔": 40, "쉰": 50, "예순": 60, "일흔": 70, "여든": 80, "아흔": 90}
 _ONES = {"한": 1, "하나": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "네": 4, "넷": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9}
 _KO_PEOPLE = re.compile(
-    r"(?<![가-힣])(?P<h>(?:[이삼사오]?백)\s*)?(?P<t>열|스물|서른|마흔|쉰|예순|일흔|여든|아흔)?\s*"
+    r"(?<![가-힣])(?P<h>(?:[이삼사오]?백)\s*)?(?P<t>열|스무|스물|서른|마흔|쉰|예순|일흔|여든|아흔)?\s*"
     r"(?P<o>한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉)?\s*(?=명)"
 )
 
@@ -186,7 +186,7 @@ def unit_won(t: str) -> dict | None:
         return None
     won = round(b["max"] / 1.1) if b.get("soft") else b["max"]
     per = re.sub(r"\s", "", m["per"])
-    who = bool(re.search(r"인당|사람|명", per))
+    who = bool(re.search(r"인당|사람|명|분당", per))
     return {"who": who, "won": won, "per": "1인당" if who else "한 끼" if "끼" in per else "한 번",
             "label": f"{_man(won)} {'정도' if b.get('soft') and not re.search(r'넘기|넘으|넘지|초과', m['rest'][:24]) else '이하'}"}
 
@@ -228,7 +228,8 @@ def remember(text: str, conds: dict | None) -> dict:
         c["people"] = int(m.group(1))
     if _GROUP.search(t) and re.search(r"나눠|나누|돌리|간식|먹을", t):
         c["share"] = True
-    if not unit and c.get("_changed") == "people" and (c.get("unit_cap") or {}).get("who") and c.get("budget_total"):
+    if not unit and c.get("_changed") == "people" and (c.get("unit_cap") or {}).get("who") and c.get("budget_total") \
+            and not c.get("total_said"):
         c["budget"] = f"{c['unit_cap']['won'] * c['people']:,}원 이하"      # 1인당 금액이 정해져 있으면 인원에 맞춰 총액도 바뀐다
     if unit and unit["who"]:
         if c.get("people") and re.search(r"하나씩|한\s*개씩|1개씩", t):
@@ -322,7 +323,15 @@ def remember(text: str, conds: dict | None) -> dict:
         c["low_sodium"] = True  # 그록 시나리오 C — 표기·영양 표시로만 본다 (건강 효과는 말하지 않는다)
     if re.search(r"선물\s*포장|포장(?:은|이)?\s*(?:필요|해\s*줘|있어야)", t):
         c["gift_wrap"] = True
-    return c
+    from app.services.chat import group_say
+
+    return group_say.remember(text, dict(conds or {}), c)     # 2026-12-22: 한 몫의 값·받는 곳·세트 수·가정한 숫자를 나눈다
+
+
+def josa(word: str, a: str, b: str) -> str:
+    """받침이 있으면 a, 없으면 b."""
+    ch = (word or " ")[-1]
+    return a if "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 else b
 
 
 # '데워 먹는 제품도 같이 비교해 줘' — 함께 보자는 말이지 데우기만 하는 것만 찾는다는 말이 아니다 (2026-12-22)
@@ -369,8 +378,11 @@ def cond_lines(c: dict) -> list[str]:
         out.append(f"{c['people']}명" + (f" · 1인당 {per}개 → 총 **{c['people'] * per}개**" if per else ""))
     elif c.get("per"):
         out.append(f"1인당 {c['per']}개")
-    if c.get("places"):
-        out.append(f"배송지 {c['places']}곳")
+    if c.get("places") == 1:
+        out.append("배송지 1곳")
+    from app.services.chat import group_say
+
+    out += group_say.lines(c)
     if c.get("indiv"):
         out.append("개별 포장 선호 (상품명 표기로만 확인)")
     if c.get("no_microwave"):
