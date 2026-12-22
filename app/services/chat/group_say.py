@@ -24,7 +24,7 @@ _WHO_RANGE = re.compile(r"(?:1인당|인당|한\s*(?:사람|명|분)당|1명당|
 _TOTAL = re.compile(rf"(?:총|전체|통틀어|모두|다\s*합쳐|합쳐서?|합계)[^.?!\d]{{0,20}}(?P<a>{_AMT}.*)")
 _GIFT = re.compile(r"거래처|고객사|협력사|기업|임직원|직원|회사|팀|단체|행사|동호회|모임|답례|선물|수강생|학원|강사")
 _ROOM = re.compile(
-    r"(?:상온|실온)\s*(?:보관|제품|에서|으로|에\s*두)|냉장\s*(?:보관|고)\S{0,2}\s*(?:안\s*(?:돼|되)|어려|못|없)|냉장고도\s*(?:\S+\s*)?없|(?:냉동|냉장)\s*배송\S*\s*(?:안\s*(?:돼|되)|말고|빼|싫)"
+    r"상하지\s*않|보관\S{0,2}\s*(?:쉬운|쉽|편한|간편)|(?:상온|실온)\s*(?:보관|제품|에서|으로|에\s*두)|냉장\s*(?:보관|고)\S{0,2}\s*(?:안\s*(?:돼|되)|어려|못|없)|냉장고도\s*(?:\S+\s*)?없|(?:냉동|냉장)\s*배송\S*\s*(?:안\s*(?:돼|되)|말고|빼|싫)"
 )
 _FIRM = re.compile(r"거래처|고객사|협력사|기업|임직원|직원|회사|단체|답례품?")
 _PLACE = re.compile(r"(?P<n>\d{1,4})\s*(?:곳|군데|개\s*사(?![가-힣])|개\s*업체)")
@@ -38,7 +38,7 @@ _MAYBE = re.compile(
 )
 _FIXED = re.compile(r"확정\S{0,3}\s*(?P<n>\d{1,4})\s*(?:명|분)|(?P<n2>\d{1,4})\s*(?:명|분)\S{0,2}\s*확정")
 _IF = re.compile(
-    r"(?:라|다)(?:고|는)?\s*가정|가정(?:하면|하자|해\s*보|하에|값|이야|이면)|가상\s*(?:의\s*)?(?:견적|계산|으로)|계산\s*(?:연습|예시)|(?:예시|연습)(?:로|삼아)\s"
+    r"(?:라|다)(?:고|는)?\s*가정|가정(?:하면|하자|해\s*보|하에|값|이야|이면)|가상\s*(?:의\s*)?(?:견적|계산|으로)|계산\s*(?:연습|예시)|단순\s*계산|(?:예시|연습)(?:로|삼아)\s"
     r"|(?:라고|다고)\s*치면|견적\s*[A-Ca-c가나다]\s*(?:안)?(?:는|은)|^(?:그리고\s*|또\s*)?[A-Ca-c]\s*(?:안|업체|견적)?\s*(?:는|은)\s.*\d"
     r"|\d+\s*명\s*(?:과|이랑|하고|이나)\s*\d+\s*명\s*(?:일\s*때|이면|기준|안)"
 )
@@ -430,11 +430,77 @@ def foods(text: str | None) -> list[str]:
     return [f"{w} 세트" if "세트" not in w and re.search(rf"{w}\s?세트", t) else w for w in out][:2]
 
 
-def shop(text: str | None, conds: dict | None, seen: str | None = None) -> dict | None:
+# 식품을 정하지 않고 '후보 3개만 비교해서 보여줘' — 하나씩 나눠 주기 쉬운 세 종류에서 하나씩 (2026-12-22)
+SHARE = ("약과", "쿠키", "드립백 커피")
+_CANDS = re.compile(r"후보|조건\S{0,2}\s*(?:에\s*)?맞는\s*(?:거|것|걸|상품)|(?:거|것)\s*(?:만\s*)?(?:추려|골라)")
+_DRINK = re.compile(r"음료\S{0,2}\s*(?:는\s*)?(?:별도|따로|이미|준비)")
+_STRICT = re.compile(r"(?:안\s*맞|맞지\s*않)\S*\s*.{0,8}(?:넣지|채우지|보여\s*주지|추천하지)|억지로\s*(?:넣|채우|고르)")
+_WASTE = re.compile(r"폐기물|쓰레기|분리\s*수거")
+
+
+_CHOOSE = re.compile(r"(?:중에?서?|가운데)\s*(?:에\s*)?(?:고르게|선택하게|고를\s*수\s*있게)")
+_NOT_YET = re.compile(
+    r"확정\S{0,2}\s*(?:아니|아냐)|(?:전에는?|전엔|까지는?)\s*(?:\S+\s+)?주문\S{0,3}\s*(?:마|말)|주문\S{0,3}\s*(?:마|말)"
+)
+_NO_RAISE = re.compile(r"예산\S{0,2}\s*.{0,10}(?:올리|늘리)지\S{0,2}\s*(?:마|말)")
+_WRAP_EACH = re.compile(r"(?:각각|한\s*분씩|따로따로|나눠\s*드리기)\S{0,2}\s*.{0,10}포장")
+
+
+def extra(text: str | None, before: dict | None, conds: dict | None) -> str | None:
+    """단체 준비 중의 숫자 아닌 조건 — 개별 포장, 음료는 따로, 억지로 넣지 말기, 포장 쓰레기, 아직 확정 아님. 받을 것이 없으면 None."""
+    t, c = " ".join((text or "").split()), conds or {}
+    if not (live(before) or live(c)) or _FEW.search(t) or re.search(r"찾아|추천", t):
+        return None
+    out = []
+    if _CHOOSE.search(t):
+        out.append(
+            "받는 분이 **직접 고르시게** 하는 것으로 볼게요. 무엇을 몇 분이 고르실지 정해지기 전에는 종류별 수량을 나누지 않을게요."
+        )
+    if _WRAP_EACH.search(t):
+        out.append(
+            "한 분께 하나씩 **따로 포장된 것**을 먼저 볼게요. 선물 포장이 되는지는 상품명 표기로만 확인할 수 있어요."
+        )
+    if re.search(r"낱개\S*\s*.{0,12}(?:안\s*(?:돼|되)|싫|빼|말고)", t):
+        out.append("**낱개만 담긴 구성**은 넣지 않을게요.")
+    if _NO_RAISE.search(t):
+        out.append(
+            "예산은 **올리지 않을게요.** 넘으면 포장이 간단한 구성이나 값이 낮은 상품으로 바꾸는 쪽을 볼게요. 식품을 정해 주시면 상품값으로 견줘 드려요."
+        )
+    if re.search(r"초안만|확인표", t):
+        out.append(
+            "따로 정리한 **확인표를 만드는 기능은 아직 없어요.** 말씀하신 조건만 아래에 적어 둘게요. "
+            "**주문 가능 수량, 받는 날, 배송비, 서류 발행**은 모두 판매처에 확인하셔야 하는 것이에요."
+        )
+    elif _NOT_YET.search(t) and "정리" not in t:  # '주문하지 말고 구성만 정리해 줘'는 정리하는 길이 받는다
+        out.append(
+            "네, **확정으로 적지 않을게요.** 저는 주문을 대신 넣지 않아요. 정하신 뒤 판매처에서 직접 주문하시면 돼요."
+        )
+    if not out:
+        rest = _DRINK.sub(" ", t)
+        if foods(rest) or _WIDE.search(rest):
+            return None
+    if not _WRAP_EACH.search(t) and re.search(r"개별\s*포장|낱개\s*포장|따로\s*집어", t):
+        out.append("**개별 포장** 표기가 있는 상품을 먼저 볼게요.")
+    if _DRINK.search(t):
+        out.append("**음료는 따로 준비**하시니 찾을 것과 예산에 넣지 않을게요.")
+    if _STRICT.search(t):
+        out.append("조건에 맞지 않는 상품은 **억지로 넣지 않을게요.** 맞는 것이 없으면 없다고 말씀드릴게요.")
+    if _WASTE.search(t):
+        out.append(
+            "**포장 쓰레기가 얼마나 나오는지**는 상품 정보에 없어 모르겠어요. 개별 포장이면 낱봉지가 늘어나요. "
+            "**남는 수량**은 식품을 정해 주시면 상품명에 적힌 개수로 상품마다 계산해 드려요."
+        )
+    if not out:
+        return None
+    rows = summary(c)
+    return " ".join(out) + ("\n\n지금 조건\n" + "\n".join(f"- {x}" for x in rows) if rows else "")
+
+
+def shop(text: str | None, conds: dict | None, seen: str | None = None, last: list | None = None) -> dict | None:
     """한 몫의 값을 정해 둔 단체 준비에서 상품을 찾아 달라는 말 — {'names', 'few', 'again'}. 아니면 None."""
     c, t = conds or {}, " ".join((text or "").split())
     if (
-        not (_ASK.search(t) or _LIKE.search(t))
+        not (_ASK.search(t) or _LIKE.search(t) or "추려" in t)
         or not count(c)
         or not (c.get("set_cap") or c.get("tiers") or (c.get("unit_cap") or {}).get("who"))
     ):
@@ -442,9 +508,11 @@ def shop(text: str | None, conds: dict | None, seen: str | None = None) -> dict 
     names = foods(t)
     if not names and c.get("tiers") and "tiers" in read(t) and seen:
         names = [seen]
+    m = _FEW.search(t)
+    if not names and _CANDS.search(t) and _ASK.search(t.replace("추려", "골라")) and not _WIDE.search(t):
+        names = list(last or SHARE)
     if not names:
         return None
-    m = _FEW.search(t)
     n = {"한": 1, "하나": 1, "두": 2, "둘": 2, "세": 3, "셋": 3}.get(m["n"], 0) or int(m["n"]) if m else 0
     return {"names": names, "few": n, "again": bool(_AGAIN.search(t))}
 

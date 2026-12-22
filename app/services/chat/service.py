@@ -570,12 +570,21 @@ class ChatService:
             # 2026-12-22: '1인당 7천~1만 원'·'세트당 5만 원, 총 250만 원'·'…이라 가정하면' — 단체 준비의 숫자를 나눠 적고 답한다 (group_say.py)
             if not _gs_tg.active(state) and (grp := self._group_turn(sid, text, state, revision, persist)) is not None:
                 return grp
+            # 2026-12-22: '가격 대비 나은 걸로 하나만'·'왜 그걸로 골랐어'·'덜 추천한 쪽으로 살래' — 보여 준 후보에 이어지는 말 (pick_say.py, 검색 없음)
+            if not _gs_tg.active(state) and (pks := self._pick_say_turn(sid, text, state, revision, persist)) is not None:
+                return pks
+            # 2026-12-22: '스테이크 둘이. 부채살 450g 있고 버터는 없어' — 집에 있는 것으로 하는 요리는 상품을 찾지 않는다 (own_cook.py)
+            if not _gs_tg.active(state) and (owc := self._own_cook_turn(sid, text, state, revision, persist)) is not None:
+                return owc
             # 2026-12-22: '상품 검색은 끄고 굽는 순서만'·'제품은 지금 안 봐' — 끄라는 말을 뗀 나머지에만 답한다 (mute.py)
             if not _gs_tg.active(state) and (mut := self._mute_turn(sid, text, state, revision, persist)) is not None:
                 return mut
             # 2026-12-22: '팬 하나만 있어'·'그 메뉴로 살 수 있는 상품' — 견주거나 보여 준 메뉴를 기억하고 잇는다 (menu_talk.py)
             if not _gs_tg.active(state) and (mnu := self._menu_turn(sid, text, state, revision, persist)) is not None:
                 return mnu
+            # 2026-12-22: '먹기 좋은 거 큐레이션해줘'·'부모님 선물로 식품 하나' — 넓은 첫 말은 종류부터 고르게 한다 (wide_say.py, 검색 없음)
+            if not _gs_tg.active(state) and (wds := self._wide_say_turn(sid, text, state, revision, persist)) is not None:
+                return wds
             # 2026-12-22: '2kg 업소용은 빼'·'캡슐이랑 피부용은 제외' — 뺄 것을 뗀 나머지로 찾는다 (out_say.py)
             if not _gs_tg.active(state) and (cut := self._out_turn(sid, text, state, revision, persist)) is not None:
                 return cut
@@ -790,6 +799,11 @@ class ChatService:
 
                 if ptk == "total_budget" and _brp.active(state):
                     ptk = None          # 요청서 대화의 예산은 요청서가 받는다
+                if ptk == "total_budget" and not _pt_cards and re.search(r"밀키트|추천|찾아|후보", text):
+                    from app.services.chat import search_gate as _sgp
+
+                    if _sgp.rescue(text) not in (None, *_sgp._WIDE):
+                        ptk = None      # 2026-12-22: '만두전골 밀키트 세 후보까지. 배송비까지 삼만 원' — 식품을 말했으면 그 예산으로 찾는다
                 if ptk and (ptk != "told" or _pt_cards):
                     return self._price_turn(sid, text, ptk, _pt_base, state, revision, persist)
             from app.services.chat import arrive_talk as _at
@@ -4285,9 +4299,11 @@ class ChatService:
         if dish_ctx.current(state):
             return None
         query = ((state.get("seen") or [{}])[-1] or {}).get("query")
-        if not group_say.supposed(text, before) and (got := group_say.shop(text, conds, query)):
-            return self._group_shop_turn(sid, text, got, conds, state, revision, persist)
+        if not group_say.supposed(text, before) and (got := group_say.shop(text, conds, query, state.get("group_names"))):
+            return self._group_shop_turn(sid, text, got, conds, dict(state, group_names=got["names"]), revision, persist)
         if not group_say.mine(text, before, conds):
+            if md := group_say.extra(text, before, conds):
+                return self._plain_turn(sid, text, "talk_group", md, state, revision, persist)
             return None
         md = group_say.answer(text, before, conds, query)
         if not md:
@@ -4457,6 +4473,9 @@ class ChatService:
         if set(got["acts"]) & {"shop", "packs", "check", "less_item", "take_item"}:
             return self._menu_shop_turn(sid, text, got, m, state, revision, persist)
         md, chips, m = menu_talk.answer(got, m)
+        if state.get("occ") and re.search(r"(?:같이|함께)\s*(?:내|먹|곁들)|곁들", text) and "곁들임" not in md:
+            more, chips = occasion.sides_md(dict(state["occ"]))      # 2026-12-22: '메인 하나랑 같이 내기 좋은 거' — 조건만 되읊었다
+            md += "\n\n" + more.split("\n\n기억한 조건")[0]
         stage = f"menu_{got['acts'][0]}"
         occ = menu_talk.to_occ(state.get("occ"), m)
         state = _log_turn(dict(state, pending=None, menu=m, **({"occ": occ} if occ else {})), text, stage)
@@ -4666,12 +4685,143 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, stage, [B.text(md), *([B.chips(chips)] if chips else [])])
 
+    def _pick_say_turn(self, sid, text, state, revision, persist):
+        """보여 준 상품에 이어지는 짧은 말 (pick_say.py). 받지 않는 말이면 None."""
+        from app.services.chat import brief, dish_ctx, pick_say
+        from app.services.chat import followup as fu
+
+        if state.get("recipe_id") or dish_ctx.current(state) or brief.active(state):
+            return None
+        if not str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "").startswith(("shopping", "list_", "product_", "item_", "mute_", "pair_pick", "follow_unclear", "guard_")):
+            return None         # 상품을 보여 준 바로 뒤가 아니다 (음료 조합·재료 이야기는 그 흐름이 받는다)
+        base = fu.base_set(state) or {}
+        cards, picked = list(base.get("cards") or []), state.get("picked") or {}
+        if picked.get("query") != base.get("query"):
+            picked = {}
+        got = pick_say.read(text, cards, picked, bool((state.get("buy_conds") or {}).get("mute")))
+        if got is None:
+            return None
+        kind, show = got["kind"], []
+        if kind == "wish":
+            md, show = pick_say.wish_md(cards, got["wish"])
+            picked = {"wish": got["wish"], "query": base.get("query")} if show else {}
+        elif kind == "one":
+            md, best, memo = pick_say.one(cards, got, picked)
+            show, picked = [best] if best else [], dict(memo or {}, query=base.get("query"))
+        elif kind == "why":
+            if not picked.get("title"):
+                return None
+            md = pick_say.why_md(picked, got["less"])
+        elif kind == "less":
+            md, o = pick_say.less_md(picked, text), picked["other"]
+            show = [c for c in cards if c.get("title") == o["title"]][:1]
+            picked = {"title": o["title"], "key": o.get("key"), "why": ["직접 고르셨어요"], "query": base.get("query")}
+        elif kind == "recheck":
+            md, show = pick_say.recheck_md(cards), cards
+        else:
+            md = pick_say.save_md(cards, got["n"])
+        blocks = [B.text(md)]
+        if show:
+            blocks = [B.notice("**광고** · " + COUPANG_DISCLOSURE), *blocks,
+                      B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in show])]
+        state = _log_turn(dict(state, pending=None, picked=picked or None), text, f"list_pick_{kind}")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, f"list_pick_{kind}", blocks)
+
+    def _own_cook_turn(self, sid, text, state, revision, persist):
+        """집에 있는 재료로 하는 요리의 기록과 이어지는 말 (own_cook.py). 받지 않는 말이면 None."""
+        from app.services.chat import dish_ctx, own_cook
+
+        if state.get("recipe_id") and state.get("mode") == "recipe" and own_cook.arrive(text):
+            return self._plain_turn(sid, text, "recipe_arrive", own_cook.ARRIVE_MD, state, revision, persist)
+        if state.get("recipe_id") or dish_ctx.current(state):
+            return None
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        o = state.get("own") if last.startswith("own_") else None
+        got = own_cook.follow(text, o) if o else None
+        if got is not None:
+            md, o, stage = own_cook.answer(got["o"], got["got"], got["acts"]), got["o"], "own_follow"
+        elif o := own_cook.begin(text):
+            md, stage = own_cook.answer(o, {}, [], True), "own_cook"
+        else:
+            return None
+        return self._plain_turn(sid, text, stage, md, dict(state, own=o), revision, persist)
+
+    def _wide_say_turn(self, sid, text, state, revision, persist):
+        """식품 이름 없는 넓은 첫 말과 바로 이어지는 조건 (wide_say.py). 받지 않는 말이면 None."""
+        from app.services.chat import dish_ctx, wide_say
+
+        if dish_ctx.current(state) or state.get("recipe_id") or (state.get("buy_conds") or {}).get("mute"):
+            return None
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        w, bc = dict(state.get("wide") or {}), state.get("buy_conds") or {}
+        budget = None
+        if bc.get("budget") and re.search(r"배송(?:비)?\s*까지", text):
+            bc = dict(bc, with_ship=True)
+            state = dict(state, buy_conds=bc)
+        if bc.get("budget"):
+            budget = f"{'배송비까지 ' if bc.get('with_ship') else ''}{bc['budget']}"
+        live = bool(w) and w["kind"] != "help" and last.startswith("wide_")
+        got = wide_say.follow(text, w) if live else None
+        if got is not None:
+            w, kind, stage = got["w"], got["w"]["kind"], "wide_follow"
+        elif kind := wide_say.start(text):
+            from app.services.chat import ask_judge, shop_ask
+            from app.services.chat import followup as fu
+
+            if kind == "gift" and ((fu.base_set(state) or {}).get("cards") or ask_judge.detect(text, state) or shop_ask.broad(text)):
+                return None         # 보던 상품에 '선물용으로'를 더하는 말, 종류를 정해 찾는 선물 길이 이미 받는 말
+            w, got, stage = wide_say.begin(kind, text), {}, f"wide_{kind}"
+        else:
+            return None
+        if kind == "help":
+            md, chips, names = wide_say.HELP, wide_say.HELP_CHIPS, []
+        elif kind == "home":
+            md, chips, names = wide_say.home(w, got.get("n") or 0)
+            if stage == "wide_home" and re.search(r"뜨는|핫한|유행하는|급상승", text):
+                from app.services.chat import broad_follow
+
+                view = self._surge_view()
+                md += "\n\n" + broad_follow.hot_top(view.get("items") or [], view.get("data_until"))
+        elif kind == "gift" and got.get("rows"):
+            md, chips, names = wide_say.gift_compare(got["rows"])
+        elif kind == "gift":
+            md, chips, names = wide_say.gift(w, text, budget, stage == "wide_gift")
+        else:
+            md, chips, names = wide_say.dessert(w, text, budget)
+            if wide_say.ALLERGY.search(text):
+                state = dict(state, check_label=True)       # 알레르기는 적지 않고 성분 표시 확인 안내만 남긴다
+        if names:
+            w["names"] = names
+        state = _log_turn(dict(state, pending=None, wide=w), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, [B.text(md), *([B.chips(chips)] if chips else [])])
+
+    def _surge_view(self) -> dict:
+        from app.services.trends import surge
+
+        try:
+            return surge.public_view((self.trend_report or surge.load)(), limit=20)
+        except Exception:  # noqa: BLE001
+            log.warning("trend report unavailable")
+            return {}
+
     def _wide_ask_turn(self, sid, text, state, revision, persist):
         """넓은 부탁 (broad_ask.py) — 전통 식품·일상에서 쓰기 좋은 후보. 받지 않는 말이면 None."""
         from app.services.chat import broad_ask, broad_follow, meal_talk
 
         last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
         b = dict(state.get("broad") or {})
+        # 2026-12-22: '방금 보여준 종류 말고 다른 느낌으로 3가지만'·'첫 번째 추천이랑 지금 추천이 뭐가 달라' — 보여 준 이름을 기억해 답한다
+        if b and last.startswith("broad_") and b.get("kind") in ("steady", "stock"):
+            names, prev = list(b.get("names") or []), list(b.get("prev") or [])
+            if md := broad_ask.changed(text, names, prev):
+                return self._plain_turn(sid, text, "broad_diff", md, state, revision, persist)
+            if oth := broad_ask.other(text, names, prev):
+                md, chips, new = oth
+                state = _log_turn(dict(state, pending=None, broad=dict(b, names=new, prev=names)), text, "broad_other")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, "broad_other", [B.text(md), *([B.chips(chips)] if chips else [])])
         if b and last.startswith("broad_") and (nxt := broad_follow.read(text, b)) is not None:
             if nxt.get("find"):         # '바로 먹는 제품 배송비 포함 만오천 원까지 찾아줘' — 좁힌 종류의 이름으로 찾는다
                 self._try_commit(sid, dict(state, pending=None, broad=None), revision, persist)   # 상품 찾기로 넘어간다 (같은 말을 다시 받지 않게)
@@ -4689,7 +4839,7 @@ class ChatService:
             state = _log_turn(dict(state, pending=None, broad=dict(nxt["b"], names=nxt["names"])), text, "broad_follow")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "broad_follow", [B.text(nxt["md"]), *([B.chips(nxt["chips"])] if nxt["chips"] else [])])
-        if b and last.startswith("broad_") and (got := broad_ask.follow(text, b.get("kind") or "")):
+        if b and last.startswith(("broad_", "kinds_")) and (got := broad_ask.follow(text, b.get("kind") or "")):
             md, chips, names = broad_ask.follow_md(got, b["kind"], text)
             stage = "broad_follow"
         elif kind := broad_ask.read(text):
@@ -6934,6 +7084,8 @@ class ChatService:
         blocks.append(B.notice(CHECK_AT_MALL))
         if popular and (seen := (state.get("seen") or [])):
             blocks.append(B.chips([f"{_label(seen[-1].get('query') or '')} 상품 다시 보기"]))
+        if (seen := (state.get("seen") or [])) and not popular:     # '왜 그걸로 골랐어?'에 답할 수 있게 (pick_say.py)
+            state = dict(state, picked={"title": it["title"], "key": it.get("key"), "why": [why] if why else [], "query": seen[-1].get("query")})
         state = _log_turn(dict(state, pending=None), text, "product_pick_one")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "product_pick_one", blocks)

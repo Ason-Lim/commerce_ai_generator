@@ -336,6 +336,9 @@ class RecipeChat:
         state = deepcopy(state)
         # 2026-12-09 사용자 PDF '레드향으로 셀러드를 만들는 방법': 흔한 오타는 요리 이름 찾기 전에 고친다
         text = _TYPO.sub(lambda m: _TYPO_FIX[m.group(0)], (text or "").strip())
+        # 2026-12-22: '명란젓찌개 레시피 알려줘. 재료 준비부터' — 어디서부터 알려 달라는 말이지 요리 이름이 아니다
+        if "레시피" in text or "만드는" in text:
+            text = re.sub(r"(?<=[.,!\s])(?:재료\s*)?(?:준비|손질)\s*부터(?:\s*(?:알려\s*줘|해\s*줘))?\s*[.!]*$", "", text).strip()
         # 2026-12-15 GPT 검토: '없어요'는 보유 상태, 상품 찾기는 행동 요청 — 구매 탐색 의도를 따로 기억한다.
         #   장보기·상품·구매를 말했으면 켜고, '아직 상품은 찾지 마'면 끈다. '○○ 없어요'는 의도가 켜져 있을 때만 상품까지
         if text and not answers and (said := shop_intent_of(text)) is not None:
@@ -565,7 +568,7 @@ class RecipeChat:
 
         if entry is None:
             # no recipe selected: a stock sentence still belongs here
-            if parsing.amounts(text) and parsing.says_have(text) and not (state.get("dish_ctx") or {}).get("dish"):
+            if parsing.amounts(text) and parsing.says_have(re.sub(r"찾고\s*있\S*", " ", text)) and not (state.get("dish_ctx") or {}).get("dish"):
                 # 2026-12-13: 준비 중인 요리(dish_ctx)가 있으면 그 요리 재료 기록이 받는다 — '어떤 요리에 쓸 재료인가요?'로 되묻지 않음
                 state["mode"] = "recipe"
                 return RecipeTurn([B.text("어떤 요리에 쓸 재료인가요? 먼저 만들 요리를 알려 주시면 보유량을 그 레시피에 맞춰 기록할게요."),
