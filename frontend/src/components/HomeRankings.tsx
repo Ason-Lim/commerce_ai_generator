@@ -345,7 +345,7 @@ export function HomeRankings({ view, onAsk, busy, surgeFull, sessionId }: {
   const stamp = pill === "surge"
     ? (data.surge.data_until ? `검색량 ${md(data.surge.data_until)}까지 자료` : "")
     : pill === "category" ? (data.categories.rank_date ? `순위 ${md(data.categories.rank_date)} 자료 · 네이버 식품 검색어` : "")
-    : pill === "coupang" ? (cp?.fetched_at ? `쿠팡 식품 베스트 · ${md(cp.fetched_at)} ${hm(cp.fetched_at)} 받음` : "")
+    : pill === "coupang" ? (cp?.fetched_at ? `쿠팡 식품 베스트 · ${md(cp.fetched_at)} ${hm(cp.fetched_at)} 확인 가격` : "")
     : "";
   // 2026-11-23 사용자 요청: 홈 '전체 보기'(→ 지금 뜨는 식품) 링크 삭제 — 지금 뜨는 식품은 네이버 급상승 식품만 보여 주므로
 
@@ -354,7 +354,8 @@ export function HomeRankings({ view, onAsk, busy, surgeFull, sessionId }: {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">{view === "home" ? "지금 순위" : "순위 전체"}</h2>
         <p className="flex items-center gap-1 text-xs text-stone-500">
-          {stamp}{stamp && " · "}{hm(data.generated_at)} 갱신
+          {/* 2026-12-22: 쿠팡 랭킹은 순위·가격을 같은 때 받으므로 시각을 여기 한 번만 (받음·갱신·상품마다 '확인'으로 세 번 보였다) */}
+          {stamp}{!(pill === "coupang" && stamp) && <>{stamp && " · "}{hm(data.generated_at)} 갱신</>}
           <button type="button" aria-label="순위 기준 설명" aria-expanded={info} onClick={() => setInfo((v) => !v)} className="text-stone-400 hover:text-ink"><Info size={14} /></button>
         </p>
       </div>
@@ -461,7 +462,7 @@ export function HomeRankings({ view, onAsk, busy, surgeFull, sessionId }: {
                 <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {cpFold.shown.map((it) => (
                     <ProductTile key={it.product_id} title={it.title} image={it.image} rocket={it.rocket} href={it.go_url}
-                      price={priceOf(it.price_krw, it.price_hidden, cp.fetched_at ? `${hm(cp.fetched_at)} 확인` : "")}
+                      price={priceOf(it.price_krw, it.price_hidden, "")}
                       onOpen={() => { rememberInterest(it.seed); rememberViewed({ key: `cp:${it.product_id}`, title: it.title, image: it.image, href: it.go_url, pid: String(it.product_id) }); }}
                       top={<span className="absolute left-2 top-2 flex items-center gap-1 rounded-md bg-white/90 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-ink">
                         {it.rank}<CoupangChange it={it} /></span>} />

@@ -7033,7 +7033,9 @@ class ChatService:
             # 트렌드 첫 문장과 합칠 때 쓰는 뒷부분 (_shopping_with_trend)
             blocks[0]["data"]["form_miss"] = {"asked": fm["asked"], "rest": f"아래는 상품명이 {found_names}인 **다른 종류**라 "
                                               f"{fm['asked']} 추천이 아니에요 — 비슷한 디저트로 참고만 해 주세요."}
-        if picked.get("bulk_held"):
+        # 2026-12-22: 첫 줄('대용량 n개는 따로')과 '대용량 보기' 칸이 이미 말하면 같은 안내를 또 쓰지 않는다
+        bulk_box = not picked.get("grade_groups") and any(c.get("bulk") for c in others)
+        if picked.get("bulk_held") and not bulk_box:
             # 2026-11-12: 대용량은 요청할 때만 — 뒤로 둔 것을 숨기지 않고 알린다
             # 2026-12-12 화면 개편 ②: 맨 뒤가 아니라 '대용량 보기' 칸으로 따로 접는다
             blocks.append(B.notice(f"대용량 상품 {picked['bulk_held']}개는 가정에서 쓰기엔 큰 포장이라 추천과 견주지 않고 "
@@ -7091,12 +7093,14 @@ class ChatService:
                 size = f" ({bulk[0]['bulk']})" if len(bulk) == 1 else ""
                 blocks.append(B.product_list([_public(c, go=go(c)) for c in bulk],
                                              title=f"대용량 {len(bulk)}개{size} — 가정용으로는 큰 포장 · 대용량 보기",
-                                             note="총중량·구성은 상품명 표기 기준이에요. 가정용 추천과 같은 기준으로 견주지 않았어요.",
+                                             note="총중량·구성은 상품명 표기 기준이고, 가정용 추천과 함께 비교하지 않았어요. "
+                                                  f"대용량을 찾으시면 '대용량 {query}'라고 말씀해 주세요.",
                                              collapsed=True))
         if frozen:                              # 2026-11-11: 냉동 상품은 따로 보기 (같은 기준으로 견주지 않음)
-            blocks.append(B.product_list([_public(c, go=go(c)) for c in frozen], title=f"냉동 상품 {len(frozen)}개",
-                                         note="생과·생물과 쓰임새가 달라 위 후보와 같은 기준(100g당 가격·가성비)으로 "
-                                              "견주지 않았어요. 냉동을 찾으시면 '냉동 " + query + "'처럼 말씀해 주세요."))
+            # 2026-12-22: 까닭은 칸 머리말에 한 번 — 카드마다 같은 '견주지 않았어요'를 되풀이하지 않는다
+            blocks.append(B.product_list([_public(_unranked(c), go=go(c)) for c in frozen], title=f"냉동 상품 {len(frozen)}개",
+                                         note="생과·생물과 쓰임새가 달라 위 상품과 가격을 비교하지 않았어요. "
+                                              f"냉동만 보시려면 '냉동 {query}'처럼 말씀해 주세요."))
         for alt, group in _more_groups(more):  # 2026-11-22: 후보가 적어 바꿔 쓸 말로 더 찾은 상품 (추천순 아님) · 12-01 검색어별 칸
             if group and group[0].get("related_rel"):   # 2026-12-18: 제품 라인 관계 칸 (다른 형태·다른 맛·다른 회사 상품)
                 blocks.append(B.product_list([_public(c, go=go(c)) for c in group], title=f"{alt} {len(group)}개",
@@ -7114,7 +7118,8 @@ class ChatService:
             from app.services.chat import product_compare
 
             blocks.append(product_compare.cta(query, len(picks) + len(others), None, extra=len(more or []),
-                                              cards=picks + others, mixed_grades=bool(picked.get("grade_groups"))))
+                                              cards=picks + others, mixed_grades=bool(picked.get("grade_groups")),
+                                              frozen=len(frozen or [])))
         blocks.append(B.notice(CHECK_AT_MALL))
         return blocks
 
@@ -7990,8 +7995,13 @@ class ChatService:
         # 2026-11-11: 제철·품종을 물었으면 그 답을 먼저 (일반 정보 · AI 정리 표시는 같다)
         answer: list[str] = []
         shown_variety: dict[int, bool] = {}
+        season_first = None
         if got.get("season") and (row := line("season", 0, "**언제 맛있나요 (제철)** ", got["season"])):
             answer.append(row)
+            if not held("season", 0):      # 2026-12-22: '지금 사도 맛있어?'의 결론을 첫 줄에 (보류한 줄로는 결론 내지 않음)
+                from app.services.chat import season_answer
+
+                season_first = season_answer.conclusion(got["season"], _month_now())
         if got.get("varieties"):
             # 2026-11-11: 품종 이름을 국립종자원 품종코드 목록과 맞춰 본다 (목록 파일이 없으면 표시 없이 예전처럼)
             from app.services.reference import seed_varieties
@@ -8032,8 +8042,10 @@ class ChatService:
                              "무르지 않은 상태를 먼저 보세요. 아래 품종 특징은 참고로 보시고, 실제 상품의 크기·상태와 "
                              "상품 라벨의 품종명을 함께 확인하는 게 좋아요.")
         if answer:
+            if season_first:
+                lead.append(B.season(season_first))
             lead.append(B.text(f"**{_label(query)}** 질문에 대한 일반 정보예요.\n\n" + "\n\n".join(answer)))
-            lead.append(B.notice(food_tips_mod.LABEL + _knowledge_note(know)))
+            lead.append(B.caption(food_tips_mod.LABEL + _knowledge_note(know)))
         elif not withheld and subject and subject.get("trend"):
             lead.append(B.notice(f"**{_label(query)}**{guides._eun(_label(query))[len(_label(query)):]} 어떤 식품인지, 어떻게 먹는지는 "
                                  "지금 확인된 정보로 답하지 못했어요. 제품 라벨과 판매처 안내를 확인해 주세요."))
@@ -8956,8 +8968,8 @@ class ChatService:
                                      + _tg_need.packs_md(_fu_need.compared(all_cards), _need, _tg_need._total(state.get("buy_conds") or {}))))
             if not budget and not _bc.get("budget"):
                 pending = {"kind": "budget", "query": label}
-                blocks.append(B.text("💬 예산이 있으면 편하게 말씀해 주세요. 예: **3만원 이하**, **5만원 정도**, **10만원대** — "
-                                     "찾은 후보 안에서 바로 다시 골라 드릴게요."))
+                blocks.append(B.refine(B.text("💬 예산이 있으면 편하게 말씀해 주세요. 예: **3만원 이하** — "
+                                              "찾은 후보 안에서 바로 다시 골라 드릴게요.")))
             # 2026-11-22 대화 이어 묻기: 조건 바꾸기 칩 + 이어 물을 때 쓸 정보 (어떤 말로 이미 찾았는지)
             if changed and changed.get("conds"):   # 앞서 고른 보기 조건(배송·빼기·정렬)을 새 후보에도 이어 적용
                 from app.services.chat import followup as fu_mod
@@ -8968,7 +8980,7 @@ class ChatService:
             followup_info = self._followup_info(label, query, got, changed, state)
             chips = self._followup_chips(all_cards, followup_info, state, changed=bool(changed))
             if chips:
-                blocks.append(B.chips(chips))
+                blocks.append(B.refine(B.chips(chips)))
         elif got["error"] is not None:
             # 2026-11-16 R3 ④: 쿠팡을 불러오지 못하면 DB 예비 경로(과거 가격) 대신 안내 + 네이버쇼핑 검색 링크 + 다시 찾기
             if connect:
@@ -9452,7 +9464,7 @@ class ChatService:
                                     if fu.parse(c) not in info["conds"]]       # 이미 적용한 조건 칩은 빼고
         if {"kind": "sort", "by": "cacao_low"} in info["conds"]:   # 2026-11-24: 낮은 순으로 본 뒤 다시 높은 순으로
             chips.insert(1, "함량 높은 순으로")
-        blocks.append(B.chips(list(dict.fromkeys(chips))))
+        blocks.append(B.refine(B.chips(list(dict.fromkeys(chips)))))
         return self._followup_done(sid, text, dict(state, followup=info), revision, persist, blocks)
 
     def _more_turn(self, sid, text, base, info, state, revision, persist):
@@ -9558,7 +9570,7 @@ class ChatService:
                 "origin": origin, "origin_search": info.get("origin_search") or origin, "conds": [], "research": []}
         chips = self._followup_chips(cards, info, state, changed=False)
         if chips:
-            blocks.append(B.chips(chips))
+            blocks.append(B.refine(B.chips(chips)))
         state = saved_mod.push_seen(dict(state, followup=info, mode="shopping"), origin, cards, set_.get("budget"))
         return self._followup_done(sid, text, state, revision, persist, blocks)
 
@@ -9696,6 +9708,9 @@ class ChatService:
                         turn_metrics.note("kitchen_polish", "ok" if not why else why)
                         blocks[i] = dict(b, data=dict(b["data"], md=md))
                         break
+        from app.services.chat import season_answer
+
+        blocks = season_answer.arrange(blocks)      # 2026-12-22: 조건 바꾸는 칸은 상품 목록 위로
         out = {"session_id": sid, "stage": stage, "blocks": with_affiliate_notice(_cta_thumbs(_number_cards(blocks)))}
         if meta:                    # 2026-11-22 외부 검토 1: 쿠팡 호출 수 (이 차례 · 세션 누적 · 다시 찾기 요청 수)
             out["meta"] = meta
@@ -10330,12 +10345,16 @@ def _base_line(query: str, found: int, n_picks: int, picked: dict) -> str:
     """2026-12-11 사용자 PDF('지금 조건 정리해 줘'): 한 줄은 '후보 7개를 같은 기준으로', 카드는 '후보 6개 중' — 대용량으로 뒤에 둔
     상품은 같은 기준 비교에 들어가지 않으므로 한 줄에서도 빼고 말한다 (12-10 수정은 '포장 크기' 문장에만 들어가 있었다)."""
     if (top := picked.get("kit_top")) and top < found:
-        return f"'{query}' 후보 {found}개 중 말씀하신 조건에 표기가 가장 잘 맞는 {top}개를 먼저 견줘서 {n_picks}개를 골랐어요."
+        return f"'{query}' 후보 {found}개 중 말씀하신 조건에 표기가 가장 잘 맞는 {top}개를 먼저 비교해 {n_picks}개를 골랐어요."
     bulk = int(picked.get("bulk_held") or 0)
     if bulk and found - bulk >= 1:
-        return (f"'{query}' 후보 {found}개 중 큰 포장 {bulk}개를 뺀 {found - bulk}개를 같은 기준으로 견줘서 "
-                f"{n_picks}개를 골랐어요.")
-    return f"'{query}' 후보 {found}개를 같은 기준으로 견줘서 {n_picks}개를 골랐어요."
+        # 2026-12-22: '3개 중 1개를 뺀 2개를 견줘서 2개를' → 고른 것과 따로 둔 것만
+        home = found - bulk
+        head = f"가정용 {home}개를 골랐어요." if home <= n_picks else f"가정용 {home}개를 비교해 {n_picks}개를 골랐어요."
+        return f"'{query}' 후보 {found}개 중 {head} 대용량 {bulk}개는 따로 모아 뒀어요."
+    if found == n_picks:
+        return f"'{query}' 후보 {found}개를 같은 기준으로 비교했어요."
+    return f"'{query}' 후보 {found}개를 같은 기준으로 비교해 {n_picks}개를 골랐어요."
 
 
 def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:

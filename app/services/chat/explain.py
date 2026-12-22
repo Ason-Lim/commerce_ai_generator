@@ -1303,6 +1303,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                                       f"{scope}후보 {n}개 중 표시 상품가만 가장 낮아요 — 상품명에 용량이 없어 더 경제적인지는 "
                                       "비교하지 못했어요 (양·구성은 판매처에서 확인)")
                      if n > 1 else "조건에 맞는 후보가 이 상품 하나예요", "calc")
+        if n > 1 and not sized:   # 2026-12-22: 카드엔 짧게(용량 미확인 칩이 바로 위에 있음), 긴 까닭은 '근거 보기' 안에
+            value["why"][0]["short"] = f"{scope}후보 {n}개 중 표시 상품가만 가장 낮아요"
         if n == 1:   # 2026-12-09 GPT 검토: 후보가 하나뿐인데 '상품가 최저'는 견준 것처럼 보인다
             value["role_label"] = "확인된 판매가"
         elif sized:

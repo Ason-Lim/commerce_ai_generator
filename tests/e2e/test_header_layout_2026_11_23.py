@@ -67,7 +67,7 @@ def browser():
         b.close()
 
 
-@pytest.mark.parametrize("width", [1280, 1024, 900, 820, 768, 700, 640])
+@pytest.mark.parametrize("width", [1280, 1024, 900, 820, 768, 700, 690, 640, 390, 360])
 def test_stepper_never_covers_logo_or_menu(site, browser, width):
     ctx = browser.new_context(viewport={"width": width, "height": 800}, locale="ko-KR")
     page = ctx.new_page()
@@ -80,6 +80,9 @@ def test_stepper_never_covers_logo_or_menu(site, browser, width):
     page.locator('header [aria-label^="진행 단계 3/5"]').wait_for()
     box = page.evaluate(BOX_JS)
     assert box["step"] and box["logo"]
+    # 2026-12-22: '3/5 후…'가 남은 질문 수로 읽혔다 — 보이는 글자에 숫자가 없고 단계 이름이 잘리지 않는다
+    shown = page.locator('header [aria-label^="진행 단계 3/5"]').inner_text().strip()
+    assert shown == ("" if 640 <= width < 700 else "후보 비교"), shown
     if box["logoVisible"]:
         assert box["logo"][1] <= box["step"][0] + 0.5, box            # 로고 오른쪽 끝 ≤ 진행 표시 왼쪽
         assert box["clipped"] is False, box

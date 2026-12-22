@@ -50,7 +50,7 @@ def _basis_unit(cards: list[dict]) -> str:
 
 
 def cta(name: str, count: int, need: dict | None, extra: int = 0, cards: list[dict] | None = None,
-        mixed_grades: bool = False) -> dict:
+        mixed_grades: bool = False, frozen: int = 0) -> dict:
     """목록 끝 비교 카드 (A안) — 무엇을 비교하는지 한 줄로. cards 를 주면 단위(100g·100ml)를 그 후보에 맞춘다."""
     from app.services.chat import blocks as B
 
@@ -64,6 +64,8 @@ def cta(name: str, count: int, need: dict | None, extra: int = 0, cards: list[di
         parts.append(PREP_CTA[key])
     if mixed_grades:   # 2026-12-09 사용자 PDF: 칸끼리 견주지 않았다면서 비교 카드는 모든 등급을 함께 — 참고용임을 밝힌다
         parts.append("등급이 다른 후보는 참고로만 나란히")
+    if frozen:  # 2026-12-22: 화면엔 5개인데 비교는 3개 — 표에서 빠지는 냉동 칸을 밝힌다
+        parts.append(f"냉동 {frozen}개는 제외")
     if extra:   # 2026-12-08 GPT 검토(머랭롤): '추가 후보 3개'가 있는데 비교 카드는 5개 — 무엇을 견주는지 밝힌다
         return B.compare_cta(f"{name} 추천 후보 {count}개, 한눈에 비교하기", " · ".join(parts) + f" · 추가 후보 {extra}개는 제외",
                              f"{name} 상품 비교")

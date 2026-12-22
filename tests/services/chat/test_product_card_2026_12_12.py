@@ -68,4 +68,4 @@ def test_chat_bulk_list_is_collapsed_and_named(sqlite_db):
     assert len(bulk) == 1 and bulk[0].get("collapsed") and bulk[0]["title"].endswith("대용량 보기")
     assert [i["title"] for i in bulk[0]["items"]] == ["백설 부침가루 1kg x 10봉"]
     assert all("10봉" not in i["title"] for d in lists if d is not bulk[0] for i in d["items"])
-    assert "아래 '대용량 보기'에 따로 두었어요" in str(res["blocks"])
+    assert "대용량 1개는 따로 모아 뒀어요" in str(res["blocks"])
