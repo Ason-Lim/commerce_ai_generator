@@ -92,7 +92,7 @@ def test_bare_name_in_new_chat_still_searches(w):
 
 
 def test_products_only_when_asked_and_quiet_is_kept(w):
-    assert chips(w, "홍화씨 오일 뜨는 이유") == ["홍화씨오일 제품도 볼래"]
+    assert chips(w, "홍화씨 오일 뜨는 이유") == ["어떤 식품인지 알려줘", "홍화씨오일 제품도 볼래"]   # 2026-12-22 계기를 못 찾으면 대신 식품 이야기
     assert chips(w, "상품은 안 봐도 돼. 원인만 말해 줘") == []
     assert chips(w, "늘었다는 사실이랑 이유를 나눠서 알려줘") == []
     r = w.ask("홍화씨오일 제품도 볼래")

@@ -164,6 +164,8 @@ def retarget(text: str, prev: str | None, open_: bool, known: dict[str, str]) ->
     t = " ".join((text or "").split())
     if not 2 <= len(t) <= 40 or (_FIND.search(t) and not _NO_BUY.search(t)) or _AWAY.search(t) or _WHY.search(t):
         return None
+    if about(t, prev):  # '홍화씨오일 어떻게 먹어?' — 대상을 고친 말이 아니라 그 식품을 묻는 말 (2026-12-22)
+        return None
     fixed = bool(re.match(r"아니|아냐", t) or re.search(r"말고|아니(?:라|고)|얘기|이야기|말(?:이야|이에요|인데)", t))
     t = re.sub(r"^(?:아니(?:야|요)?|아냐)[,.\s]+", "", t)
     t = re.split(r"말고|아니라|아니고", t)[-1].strip(" ,")
@@ -201,6 +203,29 @@ def maybe(text: str | None) -> bool:
     return bool((_WHY.search(t) and _RISE.search(t)) or _METRIC.search(t) or _HOW_MUCH.search(t))
 
 
+# 2026-12-22 사용자 결정: 계기를 못 찾았으면 '대신 어떤 식품인지, 어떻게 먹는지 알려 드릴까요?' — 그 뒤의 말을 받는다
+#   ('어떻게 먹어?'·'어떤 식품이야?'·'응 알려줘'를 상품 검색어로 보내거나 대상 이름으로 잘못 읽던 것)
+_ABOUT = re.compile(
+    r"(?:어떤|무슨)\s*(?:식품|음식|기름|오일|재료)(?!\S{0,2}\s*(?:사|고르|골라))|(?:그것|그거|이거|그게|이게|그건|이건)\S{0,2}\s*(?:[뭐머]|무엇|뭔)"
+    r"|어떻게\s*(?:먹|드|써|쓰|활용)|먹는\s*(?:법|방법)|맛있게\s*먹|어디에\s*(?:넣|써|쓰|뿌|곁들)|활용\s*(?:법|방법|해)"
+)
+_YES = re.compile(
+    r"^(?:(?:응|네|넹|예|어|그래|좋아요?|좋습니다|부탁(?:해요?|드려요|합니다)?|알려\s*(?:줘|주세요|줄래|줘요)|궁금해요?)[\s,.!~]*)+$"
+)
+
+
+def about(text: str | None, prev: str | None = None) -> bool:
+    """앞에서 말한 식품이 어떤 식품인지·어떻게 먹는지 묻거나, 그 제안에 '응 알려줘'라고 한 말."""
+    from app.services.chat import trend_facts
+
+    t = " ".join((text or "").split())
+    if not t or _WHY.search(t) or _FOR_COOK.search(t) or (_FIND.search(t) and not _NO_BUY.search(t)):
+        return False
+    if prev and (p := trend_facts.flat(prev)) and p in trend_facts.flat(t):
+        t = re.sub(r"\s*".join(map(re.escape, p)), "그것", t, flags=re.I)
+    return bool(_ABOUT.search(t) or _YES.match(t))
+
+
 def follow(text: str, prev: str | None = None) -> dict | None:
     """바로 앞이 이 답일 때의 이어지는 말. 다른 부탁·새 식품 이름이면 None. prev: 지금 이야기하는 식품."""
     from app.services.chat import food_compare, search_gate, trend_facts
@@ -208,6 +233,8 @@ def follow(text: str, prev: str | None = None) -> dict | None:
     t = " ".join((text or "").split())
     if not t or len(t) > 100:
         return None
+    if about(t, prev) and not _HEALTH.search(t) and not item_oil(t):
+        return {"kind": "about"}
     # 상품을 본 뒤 '그 상품이 검색 증가를 일으켰다는 뜻은 아니지?' (2026-12-21) — 원인을 묻는 말이다
     if re.search(r"(?:상품|제품)\S{0,2}\s*.{0,8}검색.{0,12}(?:일으|때문|만들|덕분|원인|뜻)", t):
         return {"kind": "cause"}
@@ -258,6 +285,12 @@ def _know(t: str) -> dict | None:
     if _HEALTH.search(t) and not re.search(r"(?:영상|방송|광고|기사|행사|입소문)\S{0,2}\s*효과", t):
         return {"kind": "health"}
     return {"kind": "storage"} if _KEEP.search(t) else None
+
+
+def item_oil(t: str) -> bool:
+    from app.services.chat import item_talk
+
+    return bool(item_talk.OIL.search(t or ""))
 
 
 def stuck(text: str) -> bool:
@@ -373,6 +406,8 @@ def answer(
                 else ""
             )
         ), chips
+    if kind == "about":  # 식품 이름을 모를 때만 여기서 답한다 — 이름이 있으면 식품 상담(_food_question_turn)이 받는다
+        return "어떤 식품이 궁금하세요? 식품 이름을 말씀해 주시면 어떤 식품인지, 어떻게 먹는지 알려 드릴게요.", []
     if kind == "oil":
         from app.services.chat import item_talk
 
