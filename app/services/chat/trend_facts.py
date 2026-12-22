@@ -136,6 +136,8 @@ NO_RANK = "저희 홈 카테고리 순위 목록에는 없어요 — 그 목록�
 # 2026-12-22 사용자 결정: 확인되지 않은 계기는 솔직하게 '찾지 못했다'고 — 짐작한 원인(AI 추정)은 손님에게 말하지 않는다
 NO_CAUSE = "최근 검색이 늘어난 건 맞지만, **왜 늘었는지** 확인된 보도나 방송은 아직 찾지 못했어요. 원인을 짐작해서 말하지 않을게요."
 NO_CAUSE_RANK = "**왜 순위가 올랐는지** 확인된 보도나 방송은 아직 찾지 못했어요. 원인을 짐작해서 말하지 않을게요."
+OFFER = "대신 어떤 식품인지, 어떻게 먹는지 알려 드릴까요?"
+OFFER_CHIP = "어떤 식품인지 알려줘"
 LIMIT = "검색 관심이 높다는 뜻이지, 많이 팔렸다는 뜻은 아니에요."
 
 
@@ -162,7 +164,7 @@ def why_md(f: dict) -> str:
         out.append(rank)
     elif f["rank_date"]:
         out.append(NO_RANK)
-    out += [f["src"] or (NO_CAUSE if up else NO_CAUSE_RANK), LIMIT]
+    out += [f["src"] or (NO_CAUSE if up else NO_CAUSE_RANK), LIMIT] + ([] if f["src"] else [OFFER])
     return "\n\n".join(out)
 
 
@@ -170,4 +172,5 @@ def why_chips(f: dict) -> list[str]:
     """상품은 버튼으로만 — 누르기 전에는 찾지 않는다."""
     if f["near"] and not growth(f):
         return [f"{f['near']} 얘기야", f"{f['kw']} 제품도 볼래"]
-    return [f"{f['kw']} 제품도 볼래"]
+    offer = [OFFER_CHIP] if not f["src"] and (growth(f) or f["rank"]) else []      # 2026-12-22 OFFER 의 버튼
+    return offer + [f"{f['kw']} 제품도 볼래"]

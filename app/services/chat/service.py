@@ -4552,6 +4552,13 @@ class ChatService:
         from app.services.chat import trend_facts, trend_why
 
         kw = got.get("kw") or (state.get("twhy") or {}).get("kw")
+        if got["kind"] == "about" and kw:
+            # 2026-12-22 사용자 결정: 계기를 못 찾았으면 '대신 어떤 식품인지, 어떻게 먹는지' — 식품 상담으로 답한다.
+            #   새로 찾지 않고(subject), 상품은 '제품도 볼래'를 누를 때만
+            ask = f"{kw}는 어떤 식품이고 어떻게 먹어?"
+            quiet = bool((state.get("twhy") or {}).get("quiet")) or trend_why.no_buy(text)
+            return self._food_question_turn(sid, ask, state, revision, persist,
+                                            subject={"food": kw, "text": ask, "asked": text, "trend": True, "quiet": quiet})
         if got["kind"] == "find" and kw:
             keep = dict(state.get("twhy") or {}, kw=kw, quiet=False, found=True)     # 대상은 남기고 '보여 주지 마'만 푼다
             self._try_commit(sid, dict(state, twhy=keep), revision, persist)
@@ -7656,6 +7663,9 @@ class ChatService:
         if answer:
             lead.append(B.text(f"**{_label(query)}** 질문에 대한 일반 정보예요.\n\n" + "\n\n".join(answer)))
             lead.append(B.notice(food_tips_mod.LABEL + _knowledge_note(know)))
+        elif not withheld and subject and subject.get("trend"):
+            lead.append(B.notice(f"**{_label(query)}**{guides._eun(_label(query))[len(_label(query)):]} 어떤 식품인지, 어떻게 먹는지는 "
+                                 "지금 확인된 정보로 답하지 못했어요. 제품 라벨과 판매처 안내를 확인해 주세요."))
         elif not withheld:
             lead.append(B.notice(f"**{_label(query)}** 보관·손질 같은 일반 정보는 지금 답하지 못했어요. "
                                  "상품 후보와 판매처 안내를 함께 확인해 주세요."))
@@ -7690,9 +7700,13 @@ class ChatService:
 
                 fd = _label(subject["food"])
                 lead.insert(0, B.text(f"'{subject['typo']}'는 앞서 말씀하신 **{fd}**{_eul(fd)} 물으신 거로 보고 답할게요."))
-            if link := _shown_link(state, subject["food"]):
-                lead.append(B.text(link))
-            lead.append(B.chips([f"{_label(query)} 상품 다시 보기"]))
+            if subject.get("trend"):          # 2026-12-22 '왜 떴어?' 뒤 — 아직 상품을 보여 준 적이 없다
+                if not subject.get("quiet"):
+                    lead.append(B.chips([f"{_label(query)} 제품도 볼래"]))
+            else:
+                if link := _shown_link(state, subject["food"]):
+                    lead.append(B.text(link))
+                lead.append(B.chips([f"{_label(query)} 상품 다시 보기"]))
             state = _log_turn(dict(state, pending=None), subject.get("asked") or text, "food_info")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "food_info", lead)
