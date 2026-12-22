@@ -8343,6 +8343,8 @@ class ChatService:
         from app.services.ai import guides
 
         tps = food_knowledge.topics(text)
+        if "제철" in tps:        # '굴 제철이 언제야' — 한 글자 식품은 물음말까지 식품 이름으로 남았다
+            query = re.sub(r"\s*제철\S*(?:\s*(?:언제|몇\s*월)\S*)?\s*$", "", query or "").strip() or query
         g_hit = guides.find(query, text) if ("고르기" in tps or "품종" in tps or "소개" in tps) else None
         # 2026-12-07: 종류·용도 질문('밀가루 종류와 사용용도')은 저장본에 'kinds' 가 있는 식품만 저장본으로 (딸기 품종 질문은 예전대로 AI 정리)
         kinds = bool(g_hit and "품종" in tps and "고르기" not in tps and g_hit[1].get("kinds"))
@@ -8423,8 +8425,7 @@ class ChatService:
         from app.services.chat import season_answer
 
         s_guide = season_answer.guide(query) if "제철" in tps else None
-        s_head = "**흔히 말하는 제철** " if s_guide else "**언제 맛있나요 (제철)** "
-        if got.get("season") and (row := line("season", 0, s_head, got["season"])):
+        if got.get("season") and not s_guide and (row := line("season", 0, "**언제 맛있나요 (제철)** ", got["season"])):
             answer.append(row)
             if not held("season", 0):      # 2026-12-22: '지금 사도 맛있어?'의 결론을 첫 줄에 (보류한 줄로는 결론 내지 않음)
                 season_first = season_answer.conclusion(got["season"], _month_now(), query)
@@ -8456,7 +8457,9 @@ class ChatService:
             tail = f"\n\n품종 이름은 {seed_varieties.SOURCE} 목록과 맞춰 봤어요." if checked else ""
             if lines:
                 answer.append("**품종별 차이**\n" + "\n".join(lines) + tail)
-        tips = [row for ti, t in enumerate(got["tips"]) if (row := line("tip", ti, "- ", t))]
+        # 제철 결론을 따로 말했으면 때를 말하는 AI 줄은 뺀다 ('지금은 제철이면 사도 괜찮아요'가 결론과 어긋났다)
+        when = re.compile(r"제철|지금|요즘|\d\s*월|봄|여름|가을|겨울") if season_first else None
+        tips = [row for ti, t in enumerate(got["tips"]) if not (when and when.search(str(t))) and (row := line("tip", ti, "- ", t))]
         if tips:
             answer.append("\n".join(tips))
         withheld = safety and unreviewed

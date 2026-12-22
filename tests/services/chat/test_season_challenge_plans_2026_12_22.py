@@ -47,9 +47,10 @@ def talk(sqlite_db, monkeypatch):
 # ── 제철 ───────────────────────────────────────────────────────────────────────────
 def test_lobster_season_is_not_one_answer():
     got = sa.conclusion("보통 5월부터 8월까지", 12, "랍스터")
-    assert got["varies"] and got["months"] == [5, 6, 7, 8]
+    assert got["varies"] and "33·34구역" in got["legend"] and 12 in got["months"]
     assert "정할 수 없어요" in got["md"] and "제철이 아니에요" not in got["md"]
-    assert sa.conclusion("", 12, "랍스터")["months"] == []  # AI 정리가 없어도 공식 자료로 답한다
+    assert sa.conclusion("가을~겨울", 12, "랍스터") == got  # AI 가 뭐라고 하든 확인한 자료로만
+    assert "용량이 적혀" in sa.advice_md(None, False) and "마릿수가 적혀" in sa.advice_md(sa.guide("랍스터"), False)
     assert "varies" not in sa.conclusion("보통 5월부터 8월까지", 12, "복숭아")
 
 
@@ -60,6 +61,11 @@ def test_season_answer_comes_before_products(talk):
     for w in ("산지마다", "이런 때는 괜찮아요", "이런 때는 권하지 않아요", "고를 때 볼 순서", "캐나다 해양수산부"):
         assert w in head
     assert head.index("정할 수 없어요") < head.index("이런 때는 괜찮아요") < head.index("캐나다 해양수산부")
+
+
+def test_one_letter_food_is_searched_by_name(talk):
+    talk("굴 제철이 언제야?")
+    assert talk.calls and all("제철" not in q and "언제" not in q for q in talk.calls)
 
 
 def test_open_cards_have_no_number_gap(talk):

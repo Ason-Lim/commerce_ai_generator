@@ -12,6 +12,10 @@
       md: 뉴잉글랜드에서 가장 많이 잡는 때는 5월부터 11월이에요.
       source: 미국 해양대기청 American Lobster
       url: https://www.fisheries.noaa.gov/species/american-lobster/seafood
+  # 달력 칸에는 확인한 조업 기간 하나만 칠한다 (AI 정리는 '5~8월'이라고도 '가을~겨울'이라고도 해서 쓰지 않는다)
+  bar:
+    months: [1, 2, 3, 4, 5, 11, 12]
+    legend: 캐나다 33·34구역이 잡을 수 있는 달 (11월은 끝 무렵부터)
   forms: 활·자숙·냉동
   unit: 한 마리 무게와 마릿수
 

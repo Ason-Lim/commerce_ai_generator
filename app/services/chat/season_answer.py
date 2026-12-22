@@ -103,31 +103,31 @@ def facts_md(g: dict) -> str:
 def advice_md(g: dict | None, in_season: bool) -> str:
     """'지금 사도 돼?'의 답 — 괜찮은 때 · 권하지 않는 때 · 고를 때 볼 것."""
     forms = g["forms"] if g else "생물·냉동"
+    from app.services.chat.talk_gate import josa
+
     unit = g["unit"] if g else "용량"
+    ga = josa(unit, "이", "가")
     no = "" if in_season else "제철의 맛을 꼭 바라시거나, "
     return (
-        f"**이런 때는 괜찮아요**\n- 상품에 산지, {forms} 구분, {unit}가 적혀 있고 받는 날 바로 드실 수 있을 때\n\n"
-        f"**이런 때는 권하지 않아요**\n- {no}상품에 {unit}가 적혀 있지 않거나, 받는 날을 맞추기 어려울 때\n\n"
+        f"**이런 때는 괜찮아요**\n- 상품에 산지, {forms} 구분, {unit}{ga} 적혀 있고 받는 날 바로 드실 수 있을 때\n\n"
+        f"**이런 때는 권하지 않아요**\n- {no}상품에 {unit}{ga} 적혀 있지 않거나, 받는 날을 맞추기 어려울 때\n\n"
         f"**고를 때 볼 순서**\n1. {forms} 가운데 무엇인지\n2. {unit}\n3. 배송비와 받는 날"
     )
 
 
 def conclusion(line: str, now: int, food: str | None = None) -> dict | None:
     """{"md", "months", "now", "in_season"} — 답의 첫 줄과 달력 칸. 달을 못 읽으면 None."""
-    ms = months(line)
-    if g := guide(food):
-        # 달을 읽었으면 '흔히 말하는 때'로만 칸에 칠한다 — 다른 산지의 조업 기간과 겹치거나 어긋날 수 있다
-        md = f"**지금({now}월) 사도 되는지는 제철만으로 정할 수 없어요.** {g['name']}는 {g['why']}."
-        if ms:
-            md += f" 흔히 {label(ms)}을 제철로 말하지만 모든 산지에 맞는 말은 아니에요."
+    if g := guide(food):  # AI 정리한 달은 쓰지 않는다 — 같은 랍스터를 '5~8월'·'가을~겨울'로 다르게 말했다
+        bar = g.get("bar") or {}
         return {
-            "md": md,
-            "months": ms,
+            "md": f"**지금({now}월) 사도 되는지는 제철만으로 정할 수 없어요.** {g['name']}는 {g['why']}.",
+            "months": list(bar.get("months") or []),
             "now": now,
-            "in_season": now in ms,
+            "in_season": False,
             "varies": True,
-            "legend": "흔히 말하는 때 (산지마다 다름)",
+            "legend": bar.get("legend"),
         }
+    ms = months(line)
     if not ms:
         return None
     if now in ms:
