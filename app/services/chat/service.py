@@ -551,6 +551,9 @@ class ChatService:
             # 2026-12-21 밤: 고른 메뉴의 조리 순서 — 열린 레시피의 단계를 묶어 차례를 정한다 (cook_order.py, 검색 없음)
             if not _gs_tg.active(state) and (ores := self._cook_order_turn(sid, text, state, revision, persist)) is not None:
                 return ores
+            # 2026-12-22: '스테이크랑 파스타 중 준비 쉬운 쪽' — 종류끼리의 비교는 상품을 찾지 않고 같은 칸으로 견준다 (kind_compare.py)
+            if not _gs_tg.active(state) and (kcr := self._kinds_turn(sid, text, state, revision, persist)) is not None:
+                return kcr
             # 2026-12-22: '좋은 일 있었어, 기분 내고 싶다'·'명절 상 뭐부터?'·'혼밥용' — 음식 이름이 없는 첫 마디 (occasion.py, 검색 없음)
             if not _gs_tg.active(state) and (occ := self._occasion_turn(sid, text, state, revision, persist)) is not None:
                 return occ
@@ -4183,6 +4186,50 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "cook_many", [B.text(md), *cards, B.chips(chips)])
 
+    def _kinds_turn(self, sid, text, state, revision, persist):
+        """종류끼리 비교 (kind_compare.py) 와 '요즘 핫한 거' 목록 뒤의 말 (broad_follow.hot_*). 받지 않는 말이면 None."""
+        from app.services.chat import broad_follow, kind_compare, meal_talk, occasion
+        from app.services.trends import surge
+
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        if state.get("hot") and (last == "shopping_hot" or last.startswith("hot_")) and (hk := broad_follow.hot_read(text)):
+            try:
+                view = surge.public_view((self.trend_report or surge.load)(), limit=20)
+            except Exception:  # noqa: BLE001
+                log.warning("trend report unavailable")
+                view = {}
+            md, chips, hot = broad_follow.hot_answer(hk, view.get("items") or [], view.get("data_until"), state["hot"])
+            state = _log_turn(dict(state, pending=None, hot=hot), text, f"hot_{hk}")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, f"hot_{hk}", [B.text(md), *([B.chips(chips)] if chips else [])])
+        if (got := kind_compare.read(text)) is None:
+            return None
+        stage, cond, new = "kinds_compare", None, {}
+        if state.get("meal") and last.startswith("meal_"):       # 끼니 이야기 안의 비교 — 인원·재료를 잃지 않는다
+            m = meal_talk.merge(state["meal"], {k: v for k, v in meal_talk.facts(text, state["meal"]).items()
+                                                if k in ("minutes", "tools", "no_tools", "people")}
+                                | ({"minutes": mins, "quick": True} if (mins := kind_compare.minutes(text)) else {}))
+            stage, cond, new = "meal_compare", meal_talk.lines(m), {"meal": m}
+        elif state.get("broad") and last.startswith("broad_"):
+            from app.services.chat import broad_ask
+
+            want = sorted(broad_ask._want(text) & {"아침", "저녁", "반찬", "간식"})
+            b = dict(state["broad"], names=[kind_compare.SEARCH.get(n, n) for n in got["names"]]
+                     if state["broad"].get("kind") != "steady" else state["broad"].get("names"))
+            stage, new = "broad_compare", {"broad": dict(b, want=want) if want else b}
+        else:
+            o = dict(state.get("occ") or {}) if last.startswith(("occ_", "kinds_")) else {}
+            if o:
+                cond = occasion.lines(o)
+            elif set(got["names"]) <= {"밥류", "면류"}:       # 넓은 비교 뒤의 '국물 없는 쪽, 매운 건 싫어'를 이어받는다
+                o = occasion.merge({"kind": "meal"}, occasion.facts(text))
+                o.pop("base", None)
+            new = {"occ": o} if o else {}
+        md, chips = kind_compare.answer(got, text, cond)
+        state = _log_turn(dict(state, pending=None, **new), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, [B.text(md), B.chips(chips)])
+
     def _occasion_turn(self, sid, text, state, revision, persist):
         """음식 이름이 없는 첫 마디와 바로 이어지는 조건 (occasion.py). 받지 않는 말이면 None."""
         from app.services.chat import occasion
@@ -4207,14 +4254,20 @@ class ChatService:
             md, chips = occasion.split_md(o)
         elif got["kind"] == "deadline":
             md, chips = occasion.deadline_md(o), [f"{x} 찾아줘" for x in o.get("shown") or []]
+        elif got["kind"] == "pantry":
+            o = occasion.merge(o, got["got"])
+            md, chips = occasion.pantry_md(o, got["got"]), [f"{x} 찾아줘" for x in o.get("shown") or []]
         elif got["kind"] == "back_ask":
             md = (f"네, **{got['base']}** 쪽도 그대로 남겨 뒀어요. 지금은 {'**' + o['base'] + '** 쪽을 보고 있고, ' if o.get('base') else ''}"
                   f"'{got['base']} 쪽으로 다시'라고 하시면 다른 조건은 둔 채 돌아갈게요.")
             chips = [f"{got['base']} 쪽으로 다시 보여줘"]
         else:
+            was = o.get("base")
             if got["kind"] == "back":
                 o = dict(o, base=got["base"], no_base=None)
             md, chips, names = occasion.answer(o, got["kind"] != "open", bool((got.get("got") or {}).get("not_allergy")), text)
+        if got["kind"] == "back":
+            md = f"달라진 선택: **{was + ' 쪽' if was else '정하지 않음'} 대신 {got['base']} 쪽**이에요. 다른 조건은 그대로예요.\n" + md
         if names:
             o["shown"] = names
         stage = f"occ_{got['kind']}"
@@ -4224,10 +4277,27 @@ class ChatService:
 
     def _wide_ask_turn(self, sid, text, state, revision, persist):
         """넓은 부탁 (broad_ask.py) — 전통 식품·일상에서 쓰기 좋은 후보. 받지 않는 말이면 None."""
-        from app.services.chat import broad_ask
+        from app.services.chat import broad_ask, broad_follow, meal_talk
 
         last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
         b = dict(state.get("broad") or {})
+        if b and last.startswith("broad_") and (nxt := broad_follow.read(text, b)) is not None:
+            if nxt.get("find"):         # '바로 먹는 제품 배송비 포함 만오천 원까지 찾아줘' — 좁힌 종류의 이름으로 찾는다
+                self._try_commit(sid, dict(state, pending=None, broad=None), revision, persist)   # 상품 찾기로 넘어간다 (같은 말을 다시 받지 않게)
+                self._handle_turn(sid, nxt["budget"])        # 예산을 먼저 적어 두고 그 이름으로 찾는다
+                res = self._handle_turn(sid, nxt["text"])
+                if nxt["most"]:       # '두 개까지' — 상품 칸마다가 아니라 모두 합쳐서
+                    room = nxt["most"]
+                    for blk in [b for b in res.get("blocks") or [] if b.get("type") == "product_list"]:
+                        blk["data"]["items"] = blk["data"]["items"][:room]
+                        room -= len(blk["data"]["items"])
+                    res["blocks"] = [b for b in res["blocks"] if b.get("type") != "product_list" or b["data"]["items"]]
+                note = f"좁혀 둔 종류 가운데 **{nxt['find']}**{meal_talk.ro(nxt['find'])} 찾았어요."
+                more = [B.chips([f"{n} 찾아줘" for n in nxt["rest"]])] if nxt["rest"] else []
+                return dict(res, blocks=[B.text(note), *(res.get("blocks") or []), *more])
+            state = _log_turn(dict(state, pending=None, broad=dict(nxt["b"], names=nxt["names"])), text, "broad_follow")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "broad_follow", [B.text(nxt["md"]), *([B.chips(nxt["chips"])] if nxt["chips"] else [])])
         if b and last.startswith("broad_") and (got := broad_ask.follow(text, b.get("kind") or "")):
             md, chips, names = broad_ask.follow_md(got, b["kind"], text)
             stage = "broad_follow"
@@ -4235,6 +4305,8 @@ class ChatService:
             md, chips, names = {"traditional": broad_ask.traditional, "steady": broad_ask.steady, "diff": broad_ask.diff,
                                 "stock": broad_ask.stock}[kind](text)
             b, stage = {"kind": kind}, f"broad_{kind}"
+            if kind in ("steady", "stock") and (use := broad_ask._want(text) & {"아침", "저녁", "반찬", "간식"}):
+                b["want"] = sorted(use)
         else:
             return None
         if names:

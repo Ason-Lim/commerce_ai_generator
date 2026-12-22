@@ -31,9 +31,11 @@ FOODS: dict[str, tuple] = {
     "사골곰탕": ("데워서 차리는 국", "간편", ["냄비", "전자레인지"], {"warm", "soup", "rich"}, "데우는 제품으로 국을 대신하는 쪽"),
     "한과": ("사서 바로", "사기", [], {"sweet"}, "그대로 내는 다과"),
     "국밥": ("국물", "간편", ["냄비", "전자레인지"], {"warm", "soup", "rice", "rich"}, "데워 먹는 제품이 많은 따뜻한 한 그릇"),
-    "덮밥": ("밥", "간편", ["전자레인지", "팬"], {"warm", "rice", "rich"}, "밥에 소스와 건더기를 얹는 한 그릇"),
-    "볶음밥": ("밥", "간편", ["팬", "전자레인지"], {"warm", "rice"}, "냉동 제품을 볶거나 데우는 한 그릇"),
+    "덮밥": ("밥", "둘다", ["전자레인지", "팬"], {"warm", "rice", "rich"}, "밥에 소스와 건더기를 얹는 한 그릇"),
+    "볶음밥": ("밥", "둘다", ["팬", "전자레인지"], {"warm", "rice"}, "밥과 재료를 팬에 볶는 한 그릇. 냉동 제품도 있어요"),
     "비빔밥": ("밥", "직접", [], {"rice"}, "밥에 나물과 양념장을 비비는 한 그릇"),
+    "볶음우동": ("면", "둘다", ["팬"], {"warm", "noodle", "rich"}, "국물 없이 팬에 볶는 면"),
+    "간장비빔국수": ("면", "직접", ["냄비"], {"noodle"}, "국수를 삶아 간장 양념에 비비는 면"),
     "우동": ("면", "간편", ["냄비"], {"warm", "soup", "noodle"}, "국물이 있는 면"),
     "죽": ("부드러운 한 그릇", "간편", ["전자레인지", "냄비"], {"warm", "light", "soft"}, "데워 먹는 부드러운 한 그릇"),
     "샐러드": ("차가운 한 끼", "사기", [], {"cold", "light"}, "그대로 먹는 가벼운 한 끼"),
@@ -45,7 +47,7 @@ SETS = {
     "christmas": ["소고기 스테이크", "순살치킨", "케이크", "파스타", "밀푀유나베"],
     "holiday": ["갈비찜", "모둠전", "한과", "동그랑땡", "잡채", "사골곰탕"],
     "alone": ["국밥", "덮밥", "우동", "죽", "샐러드", "볶음밥"],
-    "meal": ["국밥", "덮밥", "우동", "볶음밥", "죽", "비빔밥", "샐러드"],
+    "meal": ["국밥", "덮밥", "우동", "볶음밥", "죽", "비빔밥", "샐러드", "볶음우동", "간장비빔국수"],
     "any": ["국밥", "덮밥", "약과", "우동", "김부각", "샐러드"],
 }
 # 메인마다 어울리게 두는 곁들임 — 흔한 짝일 뿐 정답은 아니다
@@ -143,6 +145,8 @@ def facts(text: str) -> dict:
     if m := re.search(r"곁들임\S{0,2}\s*(?P<n>하나|한|둘|두|셋|세|\d)", t):
         out["sides"] = _KO.get(m["n"]) or int(m["n"])
     avoid = [k for k, rx in (("seafood", r"해물|해산물|생선|새우"), ("greasy", r"느끼|기름진"), ("hot", r"매운|매콤"), ("sweet", r"단|달달한"), ("soup", r"국물")) if re.search(rf"(?<![가-힣])(?:{rx}){_NEGA}", t)]  # fmt: skip
+    if "soup" not in avoid and re.search(r"국물\S{0,2}\s*(?:없는|없이|없었)", t):
+        avoid.append("soup")
     if avoid or re.search(r"느끼하지\s*않|안\s*느끼", t):
         out["avoid"] = avoid or ["greasy"]
     if _WINE.search(t):
@@ -174,6 +178,24 @@ def facts(text: str) -> dict:
     return out
 
 
+_STUFF = r"버터|식용유|기름|올리브유|간장|소금|설탕|고추장|된장|우유|치즈|달걀|계란|양파|김치|마늘|밀가루|소스"
+_NOT_NO = re.compile(
+    r"(?P<w>[가-힣]{2,8}?)(?:까지|도|가|이|을|를)?\s*(?:다\s*)?싫다는\s*(?:말|뜻|얘기)\S{0,2}\s*(?:아니|아냐)"
+)
+
+
+def _pantry(t: str) -> dict | None:
+    """있는 재료와 없는 재료를 따로 — 하나가 없다는 말을 비슷한 것까지 싫다는 말로 넓히지 않는다."""
+    if re.search(r"추천|찾아|비교", t):
+        return None
+    lack = re.findall(rf"(?<![가-힣])({_STUFF})\S{{0,2}}\s*(?:없|떨어졌)", t)
+    have = re.findall(rf"(?<![가-힣])({_STUFF})\S{{0,2}}\s*(?:있|남았)", t)
+    if not lack and not have:
+        return None
+    ok = m["w"] if (m := _NOT_NO.search(t)) else None
+    return {"lack": lack, "pantry": have, "ok": ok}
+
+
 def follow(text: str, occ: dict) -> dict | None:
     """상황 이야기 바로 뒤의 말 — {'kind': 'facts'|'back'|'sides'|'split'|'deadline', …}. 다른 부탁이면 None."""
     from app.services.chat import search_gate
@@ -187,6 +209,13 @@ def follow(text: str, occ: dict) -> dict | None:
         return {"kind": "split"}
     if re.search(r"메인\S{0,2}\s*.{0,10}(?:바뀌|바꾸|다르|달라).{0,10}곁들임|곁들임\S{0,2}\s*.{0,10}(?:달라|바뀌)", t):
         return {"kind": "sides"}
+    names = [n for n in FOODS if n in t]
+    if names and re.search(
+        r"(?:지우지|빼지|버리지)\s*(?:마|말)|남겨|그대로\s*(?:둬|두)", t
+    ):  # '면 쪽으로 보되 볶음밥 후보는 지우지 마'
+        return {"kind": "facts", "got": {**facts(re.sub("|".join(names), " ", t)), "keep": names}}
+    if pantry := _pantry(t):  # '버터 없어. 식용유는 있고. 크림소스까지 싫다는 말은 아니야'
+        return {"kind": "pantry", "got": pantry}
     if re.search(r"아까|앞에서|처음", t) and re.search(r"돌아|다시", t):
         base = next((w for w in ("국물", "밥", "면") if re.search(rf"(?<![가-힣]){w}", t)), None)
         if base:
@@ -208,7 +237,7 @@ def merge(occ: dict, got: dict) -> dict:
         if got.get(k):
             o[k] = list(dict.fromkeys([*(o.get(k) or []), *got[k]]))
             o[other] = [x for x in o.get(other) or [] if x not in got[k]]
-    for k in ("avoid", "want"):
+    for k in ("avoid", "want", "keep", "lack", "pantry"):
         if got.get(k):
             o[k] = list(dict.fromkeys([*(o.get(k) or []), *got[k]]))
     if got.get("roles"):
@@ -243,7 +272,7 @@ def _ok(name: str, o: dict) -> bool:
         return False
     if o.get("base") and _BASE[o["base"]] not in tags:
         return False
-    if o.get("easy") and how == "직접" or o.get("how") == "직접" and how != "직접":
+    if o.get("easy") and how == "직접" or o.get("how") == "직접" and how not in ("직접", "둘다"):
         return False
     want = set(o.get("want") or [])
     if "warm" in want and "warm" not in tags or "cold" in want and "cold" not in tags:
@@ -269,7 +298,8 @@ def rows(o: dict, n: int = 3) -> list[str]:
         if FOODS[x][0] not in used:
             out.append(x)
             used.add(FOODS[x][0])
-    return (out + [x for x in fits if x not in out])[:n] if o.get("base") else out[:n]
+    out = (out + [x for x in fits if x not in out])[:n] if o.get("base") else out[:n]
+    return out + [x for x in o.get("keep") or [] if x not in out]
 
 
 def lines(o: dict) -> list[str]:
@@ -293,6 +323,12 @@ def lines(o: dict) -> list[str]:
     out += [_WANT[w] for w in o.get("want") or []]
     if o.get("avoid"):
         out.append("빼기: " + "·".join(_AVOID[a] for a in o["avoid"]))
+    if o.get("keep"):
+        out.append("남겨 둔 후보: " + "·".join(o["keep"]))
+    if o.get("lack"):
+        out.append("없는 재료: " + "·".join(o["lack"]))
+    if o.get("pantry"):
+        out.append("있는 재료: " + "·".join(o["pantry"]))
     if o.get("no_wine"):
         out.append("술 없이")
     if o.get("easy"):
@@ -329,7 +365,7 @@ def ask(o: dict) -> str | None:
     if o["kind"] == "any":
         return "**든든한 한 끼와 간식 중** 어느 쪽이 당기세요?"
     if o["kind"] in ("alone", "meal") and not o.get("base"):
-        return "**밥, 면, 국물 중** 당기는 쪽이 있으세요?"
+        return f"**{'밥과 면' if 'soup' in (o.get('avoid') or []) else '밥, 면, 국물'} 중** 당기는 쪽이 있으세요?"
     return "하나 고르시면 그 이름으로 상품을 찾아 드릴게요."
 
 
@@ -404,6 +440,18 @@ def split_md(o: dict) -> tuple[str, list[str]]:
         chips.append(f"{name} 찾아줘")
     money = f"**{o['money']}**" if o.get("money") else "**미정**"
     return md + f"\n\n아직 상품을 찾지 않아 금액은 비워 뒀어요. 예산은 {money}으로 둘게요.", chips
+
+
+def pantry_md(o: dict, got: dict) -> str:
+    said = [f"**{'·'.join(got[k])}** {w}" for k, w in (("lack", "없음"), ("pantry", "있음")) if got.get(k)]
+    md = f"네, {', '.join(said)}으로 따로 적어 둘게요."
+    if got.get("ok"):
+        md += f" **{got['ok']}**는 싫다는 말씀이 아닌 걸로 볼게요. 빼지 않아요."
+    return (
+        md
+        + f"\n기억한 조건: {' · '.join(lines(o))}"
+        + (f"\n\n보던 메뉴는 그대로예요: {' · '.join(o['shown'])}" if o.get("shown") else "")
+    )
 
 
 def deadline_md(o: dict) -> str:

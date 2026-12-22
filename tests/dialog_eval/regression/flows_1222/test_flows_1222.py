@@ -60,9 +60,52 @@ WANT = {
     "CHRISTMAS-2": ("occ_facts", "없는 도구: 오븐 · 메인 1가지", None),
     "HOLIDAY-1": ("occ_open", "설과 추석", None),
     "HOLIDAY-2": ("occ_facts", "6명 · 전 사기 · 국 직접", None),
+    # 3번 — 종류끼리 비교
+    "STEADY-4": ("broad_compare", "실온에 두면 굳기", None),
+    "similar_compare-1": ("kinds_compare", "단백질", None),
+    "COMP-12-1": ("kinds_compare", "크림치즈", "나이프"),
+    "COMP-12-2": ("kinds_compare", "포만감은 종류만으로", None),
+    "PRODUCT-2": ("broad_compare", "두부조림", None),
+    "TRAD-2": ("broad_compare", "한과", None),
+    "HAPPY-3": ("kinds_compare", "2명", None),
+    "CHRISTMAS-3": ("kinds_compare", "비워 뒀어요", None),
+    "HOLIDAY-3": ("kinds_compare", "총중량을 맞춰", None),
+    "LOWMOOD-3": ("kinds_compare", "수프", "치료"),
+    "COMPARE-1": ("kinds_compare", "면류", None),
+    "TODAY-3": ("meal_compare", "15분 안쪽", None),
+    # 4번 — 넓은 부탁과 급상승 목록 뒤의 말
+    "STEADY-2": ("broad_follow", "아침에 쓰실 것", "두부"),
+    "STEADY-3": ("broad_follow", "기준을 바꿔서", None),
+    "STEADY-5": ("broad_follow", "판매 근거로 고른 것**: 없어요", None),
+    "steady_then_taste-2": ("broad_follow", "너무 단 것은 빼고", "고구마"),
+    "TRAD-3": ("broad_follow", "찹쌀떡", "강정"),
+    "TRAD-4": ("broad_follow", "말씀드리지 않을게요", None),
+    "TRAD-5": ("shopping", "절편", None),
+    "PRODUCT-3": ("broad_follow", "정하지 않을게요", None),
+    "PRODUCT-4": ("broad_follow", "계란 여섯 개", None),
+    "PRODUCT-5": ("shopping", "두부", "계란|달걀"),
+    "HOT-2": ("hot_split", "서로 다른 숫자", None),
+    "HOT-3": ("hot_meal", "한 끼로 드실 만한 음식이 없어요", None),
+    "HOT-4": ("hot_compare", "부족해요", None),
+    "HOT-5": ("hot_alt", "뜬다는 근거로 고른 것이 아니에요", None),
+    "COMPARE-2": ("occ_facts", "매운 것·국물", None),
+    "COMPARE-3": ("occ_facts", "남겨 둔 후보: 볶음밥", None),
+    "COMPARE-4": ("occ_pantry", "식용유** 있음", None),
+    "COMPARE-5": ("occ_back", "밥 쪽", None),
+    "TODAY-4": ("meal_menu", "새로 사지 않기: 소스", "오늘은 사지 않는"),
+    "TODAY-5": ("meal_menu", "계란 두 개", None),
+    "LOWMOOD-4": ("occ_facts", "전자레인지", None),
+    "HAPPY-4": ("occ_facts", "술 없이", None),
+    "HAPPY-5": ("occ_facts", "곁들임 1가지", None),
+    "CHRISTMAS-4": ("occ_deadline", "12월 24일", None),
+    "CHRISTMAS-5": ("occ_sides", "구운 채소", None),
+    "HOLIDAY-4": ("occ_facts", "빼기: 해물", "모둠전"),
+    "HOLIDAY-5": ("occ_split", "미정", None),
 }
 # 식품이 아닌 말 — 어느 차례에서도 이 말로 상품을 찾지 않는다
-NOT_FOOD = re.compile(r"^(?:몰라|기분|상차림|명절|크리스마스|완제품|혼밥\S*(?: .*)?|별로\S*|오늘|한 ?끼|방향.*)$")
+NOT_FOOD = re.compile(
+    r"^(?:몰라|기분|상차림|명절|크리스마스|완제품|혼밥\S*(?: .*)?|별로\S*|오늘|한 ?끼|방향.*|비슷한.*|그중.*|단품)$"
+)
 
 
 def _scenes():
