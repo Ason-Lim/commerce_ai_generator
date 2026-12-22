@@ -40,6 +40,7 @@ _SORT_PRICE = re.compile(r"^(?:(?:가격\s*)?(?:싼|저렴한|낮은|가격\s*�
                          # 2026-12-08 예시 점검: '더 저렴한 걸로.' 가 '걸로' 검색으로 갔다
                          r"(?:더\s*)?(?:싼|저렴한|값싼)\s*(?:걸로|거로|것으로|상품으로)|더\s*(?:싼|저렴한)\s*(?:거|것|상품)?|"
                          r"싼\s*(?:거|것)\s*(?:부터|먼저)|가격\s*순)" + _END)
+_FORM_SORT = re.compile(r"^(?P<w>(?:활|생|냉장|자숙|손질)\s?[가-힣]{2,8}?)\s*만\s*(?:다시\s*)?(?:가격|가격\s*(?:낮은|싼)|싼|저렴한|낮은)\s*순(?:서)?" + _END)
 _SORT_PER100G = re.compile(r"^(?:100\s*g\s*당|그램\s*당|백\s*그램\s*당)\s*(?:가격\s*)?(?:싼|저렴한|낮은)?\s*순(?:서)?" + _END)
 _SORT_CACAO = re.compile(r"^(?:카카오\s*|코코아\s*)?(?:함량|비율|%)\s*(?:이|가)?\s*(?P<dir>낮은|높은)\s*(?:순(?:서)?|거|것)?(?:부터|으로|로)?" + _END)
 _ROCKET = re.compile(r"^로켓\s*(?:배송|프레시|와우)?\s*(?:만|으로|상품만)" + _END)
@@ -180,6 +181,10 @@ def _parse(t: str) -> dict | None:
         return {"kind": "sort", "by": "per100g"}
     if m := _SORT_CACAO.match(t):
         return {"kind": "sort", "by": "cacao_low" if m["dir"] == "낮은" else "cacao_high"}
+    if m := _FORM_SORT.match(t):              # 2026-12-22: '활랍스터만 가격순으로' — 그 상태의 것만 남겨 늘어놓는다
+        w = re.sub(r"\s+", "", m["w"])
+        words = [w] + ([w.replace("랍스터", "바닷가재"), w.replace("랍스터", "로브스터")] if "랍스터" in w else [])
+        return {"kind": "include", "words": words, "also": {"kind": "sort", "by": "price"}}
     if _SORT_PRICE.match(t):
         return {"kind": "sort", "by": "price"}
     if _ROCKET.match(t):
@@ -222,9 +227,23 @@ def compared(cards: list[dict]) -> list[dict]:
     return sorted(keep, key=lambda c: c.get("rank") or 0)
 
 
+def with_ship(cards: list[dict]) -> bool:
+    """가격순을 배송비까지 더한 값으로 견줄 수 있나 — 모두 배송비가 확인됐을 때만 (한 줄에 두 가지 값을 섞지 않는다)."""
+    from app.services.chat.trend_snack import pay
+
+    return bool(cards) and all(pay(c) is not None for c in cards)
+
+
+def _shelf(c: dict) -> float | None:
+    """상품에 표시된 값 (배송비 빼고)."""
+    v = c.get("price")
+    return float(v) if isinstance(v, (int, float)) and v > 0 else _price(c)
+
+
 def _price(c: dict) -> float | None:
-    for k in ("total", "price"):
-        v = c.get(k)
+    from app.services.chat.trend_snack import pay
+
+    for v in (pay(c), c.get("total"), c.get("price")):
         if isinstance(v, (int, float)) and v > 0:
             return float(v)
     return None
@@ -236,7 +255,7 @@ def sort_view(cards: list[dict], by: str) -> tuple[list[dict], int]:
         sign = 1 if by == "cacao_low" else -1
         key = lambda c: sign * p if (p := _cacao(c)) is not None else None  # noqa: E731
     else:
-        key = _price if by == "price" else (lambda c: c.get("per100g") if isinstance(c.get("per100g"), (int, float)) else None)
+        key = (_price if with_ship(cards) else _shelf) if by == "price" else (lambda c: c.get("per100g") if isinstance(c.get("per100g"), (int, float)) else None)
     known = sorted([c for c in cards if key(c) is not None], key=key)
     unknown = [c for c in cards if key(c) is None]
     return known + unknown, len(unknown)
@@ -253,7 +272,9 @@ def price_line(view: list[dict], before: list[dict]) -> str | None:
     """가격순 보기의 첫 줄 — 이미 그 순서면 그렇다고, 값을 한 줄로 (2026-12-17 GPT 검토). 값이 없는 상품이 있으면 빼고 말한다."""
     from app.services.chat.ref_intent import circled
 
-    known = [(circled(int(c.get("rank") or 0)), p) for c in view if (p := _price(c)) is not None]
+    value = _price if with_ship(view) else _shelf
+    known = [(circled(n), p) for n, c in enumerate(view, 1)     # 카드 번호는 보이는 순서대로 새로 매긴다
+             if (p := value(c)) is not None]
     if len(known) < 2:
         return None
     shown = [c.get("key") for c in sorted(before, key=lambda c: c.get("rank") or 0)]
@@ -332,7 +353,8 @@ def describe(intent: dict) -> str:
     if kind == "exclude":
         return f"'{intent['word']}' 빼고"
     if kind == "include":
-        return f"상품명에 '{'·'.join(intent['words'])}' 표기가 있는 상품만"
+        words = intent["words"][:1] if "바닷가재" in "".join(intent["words"]) else intent["words"]
+        return f"상품명에 '{'·'.join(words)}' 표기가 있는 상품만"
     if kind in ("size", "count"):
         return intent["value"]
     if kind == "gift":

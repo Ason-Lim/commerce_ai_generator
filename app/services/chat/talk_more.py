@@ -35,7 +35,7 @@ _NEW_ONE = re.compile(
 _OTHER = re.compile(
     r"(?:친구|동료|지인|부모님|선생님|동생|언니|오빠|누나|형)\S*\s*.{0,10}(?:선물|줄\s*(?:거|것)|드릴\s*(?:거|것))"
 )
-_WHY_NONE = re.compile(r"(?:왜|무엇\s*때문|뭐\s*때문|이유)\S*\s*.{0,14}(?:없|못\s*찾|안\s*나)")
+_WHY_NONE = re.compile(r"(?:왜|무엇\s*때문|뭐\s*때문|이유)\S*\s*.{0,14}(?:없|못\s*찾|안\s*나)(?!.{0,20}(?:추천|보여\s*(?:줬|준)))")
 _END = re.compile(r"(?:\?|[가-힣]\s?(?:지|야|아|어|까|니|나|요|게|래|네|다|데|줘|마|돼|해|자|걸|냐|라))[\s.!?~]*$")
 _WANT = re.compile(
     r"추천|찾아\s*(?:줘|주|봐|줄래|달)|골라|보여\s*(?:줘|주)|사고\s*싶|먹고\s*싶|살래|사려|살까|주문|검색|구매|최저가|레시피|만드는\s*법|끓이는\s*법|얼마|파는|팔아|파니|파나|어때|궁금|"
@@ -283,9 +283,12 @@ def split_md(cards: list[dict], query: str, conds: list[str]) -> str:
 def why_md(cards: list[dict], conds: list[str]) -> str:
     head = f"지금 조건은 **{' · '.join(conds)}**이에요. " if conds else "지금 걸어 둔 조건은 없어요. "
     if cards:
+        from app.services.chat.challenge import main_cards
+
+        n = len(main_cards(cards) or cards)     # 접어 둔 대용량·냉동은 '보여 드린' 수에 넣지 않는다
         return (
             head
-            + f"맞는 상품이 아예 없는 것은 아니고, 방금 {len(cards)}개를 보여 드렸어요. 어떤 점이 맞지 않는지 알려 주시면 그 조건으로 다시 볼게요."
+            + f"맞는 상품이 아예 없는 것은 아니고, 방금 {n}개를 보여 드렸어요. 어떤 점이 맞지 않는지 알려 주시면 그 조건으로 다시 볼게요."
         )
     return (
         head

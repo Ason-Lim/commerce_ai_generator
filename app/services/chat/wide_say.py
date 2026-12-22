@@ -192,6 +192,11 @@ _GIFT_WORD = re.compile(
 )
 
 
+_WON = re.compile(
+    r"\d[\d,.]*\s*(?:만|천)?\s*원?\s*(?:에서|~)?\s*\d[\d,.]*\s*(?:만|천)\s*원?대?(?:로|쯤)?|\d[\d,.]*\s*(?:(?:만|천)\s*원?|원)대?(?:\s*(?:이하|이내|미만|안쪽|안|정도|쯤))?(?:으?로)?"
+)
+
+
 def _gift_only(t: str) -> bool:
     return not re.search(r"[가-힣]", _GIFT_WORD.sub("", t))
 
@@ -207,8 +212,8 @@ def start(text: str | None) -> str | None:
         return None
     if (
         _GIFT.search(t)
-        and _gift_only(t)
-        and not re.search(r"\d", t)
+        and _gift_only(plain := _WON.sub(" ", t))  # '부모님 선물 5만 원대로 추천해줘' — 금액은 예산으로 따로 적힌다
+        and not re.search(r"\d", plain)
         and (
             re.search(_ASK, t) or re.search(r"선물\s*(?:식품|용)|선물(?:용)?(?:으로|로)?\S{0,2}\s*(?:무난|괜찮|좋)", t)
         )
@@ -221,6 +226,11 @@ def start(text: str | None) -> str | None:
     if _CURATE.search(t) and (_EAT.search(t) or not re.search(r"간식|반찬|안주|과자|밀키트", t)):
         return "home"
     return None
+
+
+def _ro(w: str) -> str:
+    end = (ord(w[-1]) - 0xAC00) % 28 if "가" <= w[-1] <= "힣" else 0
+    return "으로" if end not in (0, 8) else "로"
 
 
 def _line(name: str, what: str) -> str:
@@ -330,7 +340,7 @@ def gift(w: dict, text: str = "", budget: str | None = None, first: bool = False
         w["eat"] = m[0]
         lead.append(f"**{m[0]}**이 함께 드시는 것으로 볼게요.")
     if budget and re.search(r"원", t):
-        lead.append(f"**{budget}**로 볼게요.")
+        lead.append(f"**{budget}**{_ro(budget)} 볼게요.")
     if re.search(r"가방|쇼핑백|추가비|포장비", t):
         lead.append(
             "선물가방 값은 상품 정보에 없는 때가 많아요. 추가비가 있으면 **상품값·배송비와 합쳐** 예산 안인지 보셔야 하고, 무료라고 짐작하지 않을게요."
@@ -412,7 +422,7 @@ def dessert(w: dict, text: str = "", budget: str | None = None) -> tuple[str, li
             + " 남은 종류에도 견과가 들어가거나 같은 시설에서 만든 상품이 있을 수 있어요. 사시기 전에 **알레르기 표시**를 꼭 확인해 주세요."
         )
     if budget and re.search(r"원", t):
-        lead.append(f"예산은 **{budget}**로 볼게요.")
+        lead.append(f"예산은 **{budget}**{_ro(budget)} 볼게요.")
     if w.get("yearend"):
         rows.sort(key=lambda r: "yearend" not in r[1])
     rows = rows[:4]
@@ -492,7 +502,10 @@ def follow(text: str | None, w: dict) -> dict | None:
             return None  # 빼 달라는 말은 out_say 가 적는다
         if _named(t):
             return None
-        if got or re.search(r"건강|원대?(?![가-힣])|원대에서|포장|가방|날짜|도착|두\s*분|싸\s*보이|고급|무난", t):
+        if got or re.search(
+            r"건강|원(?![가-힣])|원대(?:로요?|에서|면|요|이요|만)?(?![가-힣])|원\s*(?:이하|이내|미만|안쪽|정도|까지|밑)|원으로|포장|가방|날짜|도착|두\s*분|싸\s*보이|고급|무난",
+            t,
+        ):
             if re.search(r"싸\s*보이|고급|포장", t):
                 new["look"] = True
             return {"w": new, "n": 0}

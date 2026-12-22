@@ -172,6 +172,8 @@ def detect(text: str, state: dict) -> dict | None:
     t = _sp(text)
     if not t or len(t) > 120:
         return None
+    if re.search(r"제철\S{0,2}\s*(?:언제|몇\s*월|맞|이야|인가|이니|일까)", t):
+        return None  # 2026-12-22 '복숭아 제철 언제야? 지금 사도 돼?' — 제철부터 답한다 (season_answer)
     sub, shown = subject(state), shown_ask.base(state)
     buy = BUY.search(t) and not _NO_BUY.search(t)
     if (

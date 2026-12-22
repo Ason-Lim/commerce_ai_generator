@@ -140,11 +140,13 @@ def _price(c: dict) -> str:
     return f"상품가 {c['price']:,}원" + (f", {u[1]}당 {u[0]:,}원" if u else "")
 
 
-def one(cards: list[dict], got: dict, was: dict | None) -> tuple[str, dict | None, dict | None]:
+def one(cards: list[dict], got: dict, was: dict | None, cap: int | None = None) -> tuple[str, dict | None, dict | None]:
     """(답, 고른 카드, state['picked']) — 앞에서 말한 식감을 지키고, 단위 값(모르면 상품가)이 낮은 것."""
     name = got.get("wish") or (was or {}).get("wish")
     mark = mark_of(name)
     pool = [c for c in cards if c.get("price")]
+    if cap and (fit := [c for c in pool if c["price"] <= cap]):  # 말한 예산을 넘는 것은 단위 값이 낮아도 고르지 않는다
+        cards = pool = fit
     if mark:
         pool = [c for c in pool if mark.search(c.get("title") or "")]
     if not pool:
@@ -159,19 +161,25 @@ def one(cards: list[dict], got: dict, was: dict | None) -> tuple[str, dict | Non
         )
     known = [c for c in pool if item_talk.unit(c)]
     units = {item_talk.unit(c)[1] for c in known}
-    same = len(known) == len(pool) and len(units) == 1  # 단위 값을 모두 알 때만 그것으로 견준다
+    # 단위 값을 모두 알 때, 또는 둘 이상 알 때 그것끼리 견준다. 양을 모르는 것과 상품가로 견주면 100g 한 봉이 '낫다'가 된다
+    unsized = 0
+    if len(known) >= 2 and len(units) == 1:
+        unsized, pool = len(pool) - len(known), known
+    same = len(known) == len(pool) and len(units) == 1
     pool.sort(key=_worth if same else lambda c: c["price"])
     best = pool[0]
     rest = pool[1:] or [c for c in cards if c is not best and c.get("price")]
     other = rest[0] if rest else None
-    base = f"{units.copy().pop()}당 값" if same else "상품가"
+    base = f"{units.copy().pop()}당 가격" if same else "상품가"
     why = []
     if name:
         why.append(f"상품명에 **'{mark.search(best['title'])[0]}'** 표기가 있어 말씀하신 **{name}**에 가까워요")
     if len(pool) > 1:
-        why.append(f"견준 {len(pool)}개 가운데 **{base}이 가장 낮아요** ({_price(best)})")
+        why.append(f"견준 {len(pool)}개 가운데 **{base}{'이' if same else '가'} 가장 낮아요** ({_price(best)})")
     else:
         why.append(f"그 조건에 맞는 후보가 이것 하나예요 ({_price(best)})")
+    if unsized:
+        why.append(f"나머지 {unsized}개는 상품명에 양이 적혀 있지 않아 견주지 못했어요")
     less = None
     if other:
         if mark and not mark.search(other.get("title") or ""):

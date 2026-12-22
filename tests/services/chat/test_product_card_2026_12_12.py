@@ -39,7 +39,7 @@ def test_unsized_lowest_is_not_called_lowest():
         [_card("a", "휘태커스 초콜릿 선물", 12000), _card("b", "휘태커스 초콜릿 세트", 9000)], ask="휘태커스 초콜릿"
     )
     p = got["picks"][0]
-    assert p["role"] == "lowest" and p["role_label"] == "표시 가격 · 용량 미확인" and "최저" not in p["role_label"]
+    assert p["role"] == "lowest" and p["role_label"] == "표시 가격 · 용량 확인 필요" and "최저" not in p["role_label"]
     assert "더 경제적인지는 비교하지 못했어요" in p["why"][0]["text"]
 
 
