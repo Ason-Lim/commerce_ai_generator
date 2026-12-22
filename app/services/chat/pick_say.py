@@ -46,14 +46,10 @@ _LESS = re.compile(
     r"(?:덜|안)\s*추천(?:한|하신|해\s*준)\s*(?:쪽|거|걸|것|상품)|추천\s*안\s*(?:한|하신)\s*(?:쪽|거|것|상품)|(?:고르지\s*않은|안\s*고른|나머지|다른)\s*(?:쪽|하나|거|것)"
 )
 _TAKE = re.compile(r"살래|살게|할래|할게|고를래|고를게|바꿀|가자|정할|로\s*[.!]*$")
-_SAVE = re.compile(
-    r"(?P<n>첫|두|세|네|[1-9])\s*번\s*째\S{0,2}\s*.{0,14}(?:골라\s*(?:둬|두|놔)|담아|찜|저장)|(?P<n2>[1-9])\s*번\S{0,2}\s*.{0,14}(?:골라\s*(?:둬|두|놔)|담아|찜|저장)"
-)
 _RECHECK = re.compile(
     r"(?:기존|아까|앞|보던|이전)\S{0,2}\s*(?:\S+\s+)?(?:후보|상품|거|것|목록)\S{0,3}\s*(?:.{0,8}(?:가격|값)|다시)|다시\s*볼래"
 )
 _NEW = re.compile(r"새로\s*찾|(?:다른|새)\s*(?:상품|제품|거|걸)\S{0,2}\s*(?:찾|보여|추천)")
-_ORD = {"첫": 1, "두": 2, "세": 3, "네": 4}
 
 
 def _t(text: str | None) -> str:
@@ -68,7 +64,7 @@ def wish(text: str | None) -> tuple[str, re.Pattern] | None:
 
 
 def read(text: str | None, cards: list[dict], picked: dict | None, muted: bool = False) -> dict | None:
-    """{'kind': recheck|save|less|why|one|wish, …} 또는 None. cards 는 보던 후보."""
+    """{'kind': recheck|less|why|one|wish, …} 또는 None. cards 는 보던 후보."""
     from app.services.chat import search_gate
 
     t = _t(text)
@@ -82,9 +78,6 @@ def read(text: str | None, cards: list[dict], picked: dict | None, muted: bool =
         return {"kind": "recheck"}
     if muted or _NEW.search(t):
         return None
-    if m := _SAVE.search(t):
-        n = m["n"] or m["n2"]
-        return {"kind": "save", "n": _ORD.get(n) or int(n)}
     if picked and picked.get("other") and _LESS.search(t) and _TAKE.search(t):
         return {"kind": "less"}
     one = _ONE.search(t)
@@ -231,16 +224,6 @@ def less_md(p: dict, text: str) -> str:
     return (
         md
         + f"제가 덜 추천한 이유는 이것이에요.\n- {o['less']}\n\n아직 산 것은 아니에요. 아래 판매처에서 옵션, 배송비와 최종 금액을 확인하고 사시면 돼요."
-    )
-
-
-def save_md(cards: list[dict], n: int) -> str:
-    if n > len(cards):
-        return f"지금 보여 드린 상품은 **{len(cards)}개**예요. 몇 번째 상품인지 다시 알려 주세요."
-    c = cards[n - 1]
-    return (
-        f"**{_no(cards, c)} {c['title']}** 말씀이시죠? 대화로 골라 두는 기능은 아직 없어요. "
-        "상품 카드의 **♡**를 누르시면 관심 상품에 담겨요. **주문은 하지 않았어요.**"
     )
 
 

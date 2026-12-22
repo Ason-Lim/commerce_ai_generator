@@ -23,6 +23,9 @@ KEYS = (
     "wide",
     "group_names",
     "picked",
+    "chosen",
+    "quotes",
+    "sheet",
     "followup",
     "mode",
     "season_ctx",
@@ -328,7 +331,7 @@ def list_md(state: dict) -> str:
     out = []
     for n in names(state):
         v = view(state, n)
-        picked = (v.get("picked") or {}).get("title")
+        picked = (v.get("chosen") or {}).get("title")
         out.append(
             f"**{n}**\n- 인원: {_count(v) or '정하지 않음'}\n- 예산: {_budget(v) or '정하지 않음'}\n"
             f"- 아직 모르는 것: {', '.join(unknown(n, v)) or '없음'}\n- 고른 상품: {picked or '없음'}"
