@@ -10378,6 +10378,11 @@ def _shopping_terms(text: str, tokens: list[str], n_words: int, extractor) -> tu
         if len(joined) > 1:
             return " ".join(joined), tokens
     picked = _known_food_word(tokens)
+    if picked in ("키트", "밀키트"):     # 2026-12-22: '저녁용 전골 키트' — 실제 순위 자료가 있으면 '키트'만 찾았다. 앞의 음식 이름과 함께 찾는다
+        from app.services.chat import search_gate
+
+        if (named := search_gate.rescue(text)) and named.endswith(f" {picked}"):
+            return named, [named.split()[0], picked]
     if picked:                        # 2026-11-22: 식품 키워드 순위에 있는 낱말을 먼저 ('답례품', '해남절임배추')
         return picked, [picked] + [t for t in tokens if t != picked]
     rest = [t for t in tokens if t not in GENERIC_WORDS]

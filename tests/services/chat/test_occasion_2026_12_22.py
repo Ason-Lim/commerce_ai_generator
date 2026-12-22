@@ -88,3 +88,12 @@ def test_what_eat_needs_a_fact():
 def test_part_not_bought_is_not_stop():
     assert shop_hold.read("양념은 따로 안 살래") == "no_new"
     assert shop_hold.read("오늘은 안 살래") != "no_new"
+
+
+def test_kit_keeps_dish_name_when_kit_is_a_ranked_word(monkeypatch):
+    """실제 식품 순위 자료가 있으면 '전골 키트'가 '키트'로 줄었다 — 자료가 있든 없든 음식 이름을 지킨다."""
+    from app.services.chat import service
+
+    monkeypatch.setattr(service, "_known_food_word", lambda tokens: "키트")
+    query, terms = service.shopping_terms("어른 셋 저녁용 만두전골 키트. 칼질 없이 끝내고 싶어")
+    assert query == "만두전골 키트" and "만두전골" in terms
