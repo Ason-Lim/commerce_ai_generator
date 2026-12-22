@@ -86,15 +86,16 @@ def marks(card: dict, want: dict) -> dict[str, tuple[int, str]]:
     title = card.get("title") or ""
     out: dict[str, tuple[int, str]] = {}
     if need := want.get("people"):
-        s = kit_compare.servings(title)
+        lo, hi = kit_compare.serving_range(title) or (None, None)
+        said = f"{lo}인분" if lo == hi else f"{lo}~{hi}인분"
         out["people"] = (
             (1, "상품명에 인분 표기가 없어 양은 판매처에서 확인이 필요해요")
-            if s is None
-            else (0, f"상품명에 {s}인분 표기")
-            if s == need
-            else (2, f"{s}인분 표기라 말씀하신 {need}인분보다 많아요")
-            if s > need
-            else (9, f"{s}인분 표기라 {need}인분에는 모자라요")
+            if lo is None
+            else (0, f"상품명에 {said} 표기")
+            if lo <= need <= hi
+            else (2, f"{said} 표기라 말씀하신 {need}인분보다 많아요")
+            if lo > need
+            else (9, f"{said} 표기라 {need}인분에는 모자라요")
         )
     if cap := want.get("minutes"):
         m = minutes(title)

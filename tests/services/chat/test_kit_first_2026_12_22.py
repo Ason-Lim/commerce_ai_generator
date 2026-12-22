@@ -65,6 +65,21 @@ def test_minutes_only_when_written(title, mins):
     assert kit_first.minutes(title) == mins
 
 
+@pytest.mark.parametrize(
+    "title,mark",
+    [
+        ("국, 찌개 밀키트 5팩(10인분) 김치찌개", 2),
+        ("국 찌개 밀키트 10종류 15인 세트", 2),
+        ("밀푀유나베 2-3인분 1.2kg 캠핑밀키트", 0),
+        ("밀푀유나베 밀키트 3~4인분", 2),
+        ("떡볶이 밀키트 1인분", 9),
+        ("하림 닭한마리 칼국수 밀키트", 1),
+    ],
+)
+def test_servings_in_real_titles(title, mark):
+    assert kit_first.marks({"title": title}, {"people": 2})["people"][0] == mark
+
+
 def test_matching_labels_come_first_and_nothing_is_dropped():
     got, keys = order({"people": 2, "minutes": 10, "dishes": True})
     assert keys[0] == "b" and set(keys) == {c["key"] for c in CARDS}
