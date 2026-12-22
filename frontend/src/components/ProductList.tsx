@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useRef, useState } from "react";
 import { Calculator, ExternalLink, Heart, Landmark, Lightbulb, MessageCircle, Store, TrendingUp, type LucideIcon } from "lucide-react";
 import type { Candidate, PageItem, ProductListBlock, SponsoredListBlock, WhyBasis, WhyLine } from "../types/blocks";
 import { cardToCandidate } from "../api/adapt";
@@ -298,15 +298,61 @@ function CardMore({ c, sponsored }: { c: Candidate; sponsored?: boolean }) {
   );
 }
 
-/** 2026-12-22: '2~3개 비교해서 추천해 줘' — 같은 항목이 같은 높이에 오게 나란히 (휴대폰에서는 위아래로).
+/** 2026-12-22: '2~3개 비교해서 추천해 줘' — 같은 항목이 같은 높이에 오게 나란히 (휴대폰에서는 좌우로 넘긴다).
  *  사진은 판매처 상품 사진만, 판매자 표기는 상품명에 적힌 것만 (없으면 '적힌 것 없음'). */
+function sidePer(c: Candidate): [string, string | null] {
+  return c.per100g != null ? ["100g당", won(c.per100g)] : c.per100ml != null ? ["100ml당", won(c.per100ml)] : ["단위 가격", null];
+}
+
+/** 넓은 화면은 나란히, 휴대폰은 좌우로 넘긴다. 카드가 줄 높이를 함께 써서(subgrid) 넘겨도 같은 항목이 같은 자리에 온다.
+ *  넘기지 않아도 견줄 수 있게 위에 번호별 가격 단추를 둔다 — 누르면 그 상품으로 간다. */
+function SideCards({ cards }: { cards: { c: Candidate; prefHit?: string[] }[] }) {
+  const track = useRef<HTMLUListElement>(null);
+  const [index, setIndex] = useState(0);
+  const onScroll = () => {
+    const el = track.current;
+    if (!el) return;
+    const left = [...el.children].map((x) => Math.abs((x as HTMLElement).getBoundingClientRect().left - el.getBoundingClientRect().left - 16));
+    const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+    setIndex(atEnd ? left.length - 1 : left.indexOf(Math.min(...left)));
+  };
+  const go = (i: number) => {
+    const el = track.current;
+    const card = el?.children[i];
+    if (el && card) el.scrollBy({ left: card.getBoundingClientRect().left - el.getBoundingClientRect().left - 16, behavior: "smooth" });
+  };
+  return (
+    <>
+      <div className="mb-2 flex gap-1.5 overflow-x-auto md:hidden" role="group" aria-label="상품별 가격">
+        {cards.map(({ c }, i) => {
+          const [unit, per] = sidePer(c);
+          return (
+            <button key={c.cardKey ?? i} type="button" onClick={() => go(i)} aria-current={i === index}
+              className={cx("min-w-[96px] flex-1 rounded-xl border px-2 py-1.5 text-center transition", i === index ? "border-accent bg-accentSoft" : "border-line bg-surface")}>
+              <span className="block whitespace-nowrap text-sm font-bold"><span className="mr-0.5 text-accent">{CIRCLED[(c.no ?? i + 1) - 1] ?? `${c.no}.`}</span>{won(c.total ?? c.price)}</span>
+              <span className="block whitespace-nowrap text-[11px] text-ink2">{per ? `${unit} ${per}` : "단위 가격 없음"}</span>
+            </button>
+          );
+        })}
+      </div>
+      <ul ref={track} onScroll={onScroll}
+        className={cx("-mx-4 grid snap-x snap-mandatory auto-cols-[84%] grid-flow-col grid-rows-[repeat(6,auto)] gap-3 overflow-x-auto scroll-px-4 px-4 pb-1 [scrollbar-width:none]",
+          "md:mx-0 md:auto-cols-auto md:grid-flow-row md:grid-rows-none md:overflow-visible md:p-0",
+          cards.length === 2 || cards.length === 4 ? "md:grid-cols-2" : "md:grid-cols-3")}>
+        {cards.map(({ c, prefHit }, i) => <SideCard key={`${c.cardKey ?? i}-${c.title}`} c={c} prefHit={prefHit} />)}
+      </ul>
+      <p className="mt-1 text-center text-xs text-ink3 md:hidden">옆으로 넘겨 보세요 · <span aria-live="polite">{index + 1} / {cards.length}</span></p>
+    </>
+  );
+}
+
 function SideCard({ c, prefHit }: { c: Candidate; prefHit?: string[] }) {
   const { openDetail, sessionId, askAbout, aboutKey } = useChatActions();
   const sharedSeen = useContext(SharedSeen);
   const href = goHref({ goPath: c.goPath, url: c.url, rank: c.rank, direct: c.direct }, sessionId);
   const { tags, name } = splitTitle(c.title);
   const why = (c.why ?? []).find((w) => w && typeof w === "object" && typeof w.text === "string");
-  const per = c.per100g != null ? ["100g당", won(c.per100g)] : c.per100ml != null ? ["100ml당", won(c.per100ml)] : ["단위 가격", null];
+  const per = sidePer(c);
   const mall = tags.filter((t) => /로켓|쿠팡/.test(t));
   // '국내산찹쌀 50.8%'가 있으면 같은 뜻의 '국내산 표기'는 되풀이하지 않는다
   const marks = [...(c.labelMarks ?? []), ...(c.sellerClaims ?? []).filter((x) => !(x.startsWith("국내산") && c.labelMarks?.some((m) => /국내산|국산/.test(m))))];
@@ -316,7 +362,7 @@ function SideCard({ c, prefHit }: { c: Candidate; prefHit?: string[] }) {
     </div>
   );
   return (
-    <li className="row-span-6 grid grid-rows-subgrid gap-2 rounded-2xl border border-line bg-surface p-4">
+    <li className="row-span-6 grid min-w-0 snap-start grid-rows-subgrid gap-2 rounded-2xl border border-line bg-surface p-4">
       <div className="flex flex-wrap content-start items-center gap-1">
         <RoleBadge c={c} />
         {c.affiliate && <span className="tag bg-chip text-ink2" title={`${c.affiliateProgram ?? "제휴"} 링크 — 구매 시 일정액의 수수료를 제공받습니다`}>제휴</span>}
@@ -336,7 +382,7 @@ function SideCard({ c, prefHit }: { c: Candidate; prefHit?: string[] }) {
       </div>
       <dl>
         <Row k="용량">{c.weightLabel ?? <span className="text-warn">미확인</span>}</Row>
-        <Row k={per[0]!}>{per[1] ?? <span className="text-ink3">계산 안 함</span>}</Row>
+        <Row k={per[0]}>{per[1] ?? <span className="text-ink3">계산 안 함</span>}</Row>
         <Row k="배송 표시">{c.rocket ? "로켓배송" : mall.length ? mall.join(" · ") : <span className="text-ink3">로켓 표시 없음</span>}</Row>
         <Row k="판매자 표기">{marks.length ? marks.join(" · ") : <span className="text-ink3">적힌 것 없음</span>}</Row>
       </dl>
@@ -438,9 +484,7 @@ export function ProductList({ block }: { block: ProductListBlock }) {
     return (
       <section className="my-3" aria-label="나란히 비교">
         <h3 className="mb-2 text-[15px] font-bold">{items.length}개 나란히 비교</h3>
-        <ul className={cx("grid gap-3", items.length === 2 || items.length === 4 ? "md:grid-cols-2" : "md:grid-cols-3")}>
-          {items.map((it) => <SideCard key={`${it.key ?? it.rank}-${it.title}`} c={cardToCandidate(it)} prefHit={hits.get(it)} />)}
-        </ul>
+        <SideCards cards={items.map((it) => ({ c: cardToCandidate(it), prefHit: hits.get(it) }))} />
         <p className="mt-2 text-xs text-ink3">판매자 표기는 상품명에 적힌 그대로이고, 우리가 확인한 내용은 아니에요.</p>
         {hidden > 0 && (
           <p className="mt-1 text-xs text-ink3">내 보관함 설정으로 상품 {hidden}개를 숨겼어요 (순서는 그대로) ·{" "}

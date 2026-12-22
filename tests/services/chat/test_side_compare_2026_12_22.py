@@ -80,3 +80,20 @@ def test_other_answers_untouched():
 def test_criteria_box_keeps_the_name_other_answers_point_to():
     b = B.criteria("100g당 가격 · 예산 3만원 이하")
     assert b["data"]["box"] and b["data"]["md"].startswith("**고른 기준** ")
+
+
+def test_products_come_before_side_notes_and_count_is_said():
+    from app.services.public_price.kamis import UNGRADED_NOTE
+
+    r = _answer()
+    head = B.text("'새알심' 후보 7개 중 4개를 골랐어요.")
+    warn = B.notice("중량을 확인하지 못한 상품이 있어요.", "warn")
+    r["blocks"][1:1] = [head, B.notice(UNGRADED_NOTE), warn]
+    r["blocks"][5:5] = [B.refine(B.text("예산이 있으면 말씀해 주세요.")), B.refine(B.chips(["가격 낮은 순으로"]))]
+    out = side_compare.apply(r, "새알심 2~3개 비교해 줘")["blocks"]
+    assert "먼저 3개를 나란히 보여 드리고, 1개는 아래에 접어 두었어요." in out[1]["data"]["md"]
+    assert [b["type"] for b in out] == [
+        "notice", "text", "notice", "text", "product_list", "text", "chips", "product_list", "product_list", "notice", "compare_cta",
+    ]  # fmt: skip
+    assert out[2] == warn and out[4]["data"]["side"] and out[9]["data"]["md"] == UNGRADED_NOTE
+    assert len(out) == len(r["blocks"]) + 1  # 빠진 안내 없이 '1개 더' 칸만 늘었다

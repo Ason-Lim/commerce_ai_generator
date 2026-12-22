@@ -66,7 +66,15 @@ def test_side_by_side(site, browser, width):  # noqa: F811
         assert len({round(b["y"]) for b in boxes}) == 1 and boxes[0]["x"] < boxes[1]["x"] < boxes[2]["x"]
         assert max(rows) - min(rows) < 1.5  # 같은 항목은 같은 높이
     else:
-        assert boxes[0]["y"] < boxes[1]["y"] < boxes[2]["y"]
+        assert (
+            boxes[0]["x"] < width < boxes[1]["x"] + 60 and max(rows) - min(rows) < 1.5
+        )  # 옆으로 넘기고 줄 높이는 같다
+        strip = page.get_by_label("상품별 가격").get_by_role("button")
+        assert strip.count() == 3 and "30,003원" in strip.nth(2).inner_text()
+        assert side.get_by_text("1 / 3").is_visible()
+        strip.nth(2).click()
+        side.get_by_text("3 / 3").wait_for()
+        assert 0 <= cards.nth(2).bounding_box()["x"] < width / 3
     first = cards.nth(0).inner_text()
     assert "국내산찹쌀 50.8% · HACCP" in first and "국내산 표기" not in first
     assert "적힌 것 없음" in cards.nth(1).inner_text()

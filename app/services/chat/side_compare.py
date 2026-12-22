@@ -69,4 +69,37 @@ def apply(response: dict, text: str) -> dict:
             a, b = chr(0x245F + nos[0]), chr(0x245F + nos[-1])
             more["range"] = a if a == b else f"{a}~{b}"
         blocks.insert(at + 1, dict(blocks[at], data=more))
-    return dict(response, blocks=blocks)
+        blocks = _say_shown(blocks, at, len(side), len(rest))
+    return dict(response, blocks=_products_first(blocks))
+
+
+def _say_shown(blocks: list, at: int, shown: int, folded: int) -> list:
+    """'4개를 골랐어요'라고 하고 3개만 보이지 않게 — 몇 개를 펼치고 몇 개를 접었는지 이어 말한다."""
+    for i, b in enumerate(blocks[:at]):
+        md = str((b.get("data") or {}).get("md") or "")
+        if b.get("type") == "text" and "골랐어요" in md:
+            say = f"{md} 먼저 {shown}개를 나란히 보여 드리고, {folded}개는 아래에 접어 두었어요."
+            return [*blocks[:i], dict(b, data=dict(b["data"], md=say)), *blocks[i + 1 :]]
+    return blocks
+
+
+def _products_first(blocks: list) -> list:
+    """예산 안내·칩은 나란히 본 상품 바로 아래로, 공공 시세 안내는 상품 목록이 끝난 뒤로. 다른 안내·경고와 광고 고지는 제자리."""
+    from app.services.public_price.kamis import UNGRADED_NOTE
+
+    def refine(b):
+        return bool((b.get("data") or {}).get("refine"))
+
+    def price_note(b):
+        return b.get("type") == "notice" and (b.get("data") or {}).get("md") == UNGRADED_NOTE
+
+    rest = [b for b in blocks if not refine(b) and not price_note(b)]
+    lists = [i for i, b in enumerate(rest) if b.get("type") == "product_list"]
+    first, last = lists[0] + 1, lists[-1] + 1
+    return [
+        *rest[:first],
+        *filter(refine, blocks),
+        *rest[first:last],
+        *filter(price_note, blocks),
+        *rest[last:],
+    ]
