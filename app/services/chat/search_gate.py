@@ -376,7 +376,7 @@ def rescue(text: str | None) -> str | None:
     t = re.sub(r"간편\s+식품", "간편식", _OUT_CLAUSE.sub(" ", text or ""))
     if not _NEED.search(text or "") or re.search(r"차이|뭐가\s*달라", text or ""):
         return None
-    if (m := re.search(r"(?<![가-힣])([가-힣]{2,6})\s*(밀키트|키트)", t)) and not _meta_word(m[1]) and not _VERBISH.search(m[1]):
+    if (m := re.search(r"(?<![가-힣])([가-힣]{2,6})\s*(밀키트|키트)", t)) and m[1] != "인분" and not _meta_word(m[1]) and not _VERBISH.search(m[1]):
         return f"{m[1]} {m[2]}"      # '어른 넷 저녁용 전골 키트'
 
     def bare(w: str) -> str:

@@ -60,6 +60,10 @@ WANT = {
     "CHRISTMAS-2": ("occ_facts", "없는 도구: 오븐 · 메인 1가지", None),
     "HOLIDAY-1": ("occ_open", "설과 추석", None),
     "HOLIDAY-2": ("occ_facts", "6명 · 전 사기 · 국 직접", None),
+    # 밀키트 첫 말의 인분·시간·설거지 (kit_first.py)
+    "KIT-1": ("shopping", "설거지 적게**: 상품명에 적힌 상품이 없어", None),
+    "COMP-03-1": ("shopping", "10분 안**: 상품명에 적힌 상품이 없어", "퇴근"),
+    "meal_kit-1": ("shopping", "2인분**: 표기로 맞는 것 ① ② ③", None),
     # 3번 — 종류끼리 비교
     "STEADY-4": ("broad_compare", "실온에 두면 굳기", None),
     "similar_compare-1": ("kinds_compare", "단백질", None),
