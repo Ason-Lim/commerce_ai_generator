@@ -74,7 +74,12 @@ def test_side_by_side(site, browser, width):  # noqa: F811
         assert side.get_by_text("1 / 3").is_visible()
         strip.nth(2).click()
         side.get_by_text("3 / 3").wait_for()
-        assert 0 <= cards.nth(2).bounding_box()["x"] < width / 3
+        # 부드럽게 넘어가는 중일 수 있어, 세 번째 카드가 화면 안에 다 들어올 때까지 기다린다
+        page.wait_for_function(
+            "() => { const b = document.querySelectorAll('[aria-label=\"나란히 비교\"] ul > li')[2].getBoundingClientRect();"
+            " return b.left >= 0 && b.right <= innerWidth; }",
+            timeout=5000,
+        )
     first = cards.nth(0).inner_text()
     assert "국내산찹쌀 50.8% · HACCP" in first and "국내산 표기" not in first
     assert "적힌 것 없음" in cards.nth(1).inner_text()
