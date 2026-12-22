@@ -246,7 +246,15 @@ def away(text: str) -> bool:
     t = " ".join((text or "").split())
     if not t or starts(t) or _LEAVE.match(t) and _FIND.search(t) or _STOP.search(t):
         return False
-    return bool(_OTHER_TASK.search(t) or hot.is_hot_request(t) or trend_snack.asked(t) or meal_talk.start(t))
+    from app.services.chat import broad_ask
+
+    return bool(
+        _OTHER_TASK.search(t)
+        or hot.is_hot_request(t)
+        or trend_snack.asked(t)
+        or meal_talk.start(t)
+        or broad_ask.read(t)
+    )
 
 
 def active(state: dict) -> dict | None:
