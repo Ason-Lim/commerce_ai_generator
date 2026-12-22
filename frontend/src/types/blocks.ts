@@ -23,7 +23,9 @@ export interface ChipItem {
 export interface TextBlock { type: "text"; data: { md?: string; text?: string; /** 2026-12-08: 접어 둔 자세한 설명 */ more?: string; /** 펼치기 줄의 말 (없으면 '자세히') */ more_label?: string } }
 /** 2026-12-16 조리 상담: 지금 상태 한 줄 + 접어 둔 이전 기록 */
 export interface CookStatusBlock { type: "cook_status"; data: { dish: string; piece: string; tags: string[]; history: { label: string; tags: string[] }[] } }
-export interface NoticeBlock { type: "notice"; data: { md: string; tone?: "info" | "warn"; affiliate?: boolean } }
+export interface NoticeBlock { type: "notice"; data: { md: string; tone?: "info" | "warn" | /** 상자 없이 작은 글씨 (2026-12-22) */ "caption"; affiliate?: boolean } }
+/** 2026-12-22 제철 결론 한 줄 + 열두 달 칸 — 달은 답에 실린 제철 한 줄에서 읽은 것 */
+export interface SeasonBlock { type: "season"; data: { md: string; months: number[]; now: number; in_season: boolean } }
 export interface VerdictBlock { type: "verdict"; data: { md: string } }
 /** 네이버쇼핑 검색 링크 (2026-11-04) — 고객 편의용, 제휴 아님 · 수수료 없음. 상품이 아니라 검색 화면으로만 연결 */
 export interface SearchLink { query: string; url: string; check: string }
@@ -170,7 +172,7 @@ export interface ApiCard {
 export interface PageItem { label: string | null; price: number | null; current: boolean; go: string }
 
 export type WhyBasis = "calc" | "mall" | "you" | "public" | "trend" | "note";
-export interface WhyLine { text: string; basis: WhyBasis }
+export interface WhyLine { text: string; basis: WhyBasis; /** 카드에 쓰는 짧은 말 (2026-12-22) — 전체는 근거 보기 안에 */ short?: string }
 
 export interface ComparisonPair {
   pair_index: number;
@@ -416,7 +418,7 @@ export interface AnswerFeedbackBlock {
 }
 
 export type Block =
-  | TextBlock | NoticeBlock | VerdictBlock | ChipsBlock | ClarifyFormBlock
+  | TextBlock | NoticeBlock | SeasonBlock | VerdictBlock | ChipsBlock | ClarifyFormBlock
   | ComparisonPairBlock | ProductListBlock | ShippingOptionsBlock
   | CandidateCompareBlock | SponsoredListBlock | RecipeCardBlock | SearchLinksBlock | DirectBuyBlock | ProductCompareBlock
   | TrendListBlock | CompareCtaBlock | TrendPostBlock | AnswerFeedbackBlock | DishImageBlock | ConditionsBlock

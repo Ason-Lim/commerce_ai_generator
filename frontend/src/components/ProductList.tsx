@@ -1,3 +1,4 @@
+import { createContext, useContext } from "react";
 import { Calculator, ExternalLink, Heart, Landmark, Lightbulb, MessageCircle, Store, TrendingUp, type LucideIcon } from "lucide-react";
 import type { Candidate, PageItem, ProductListBlock, SponsoredListBlock, WhyBasis, WhyLine } from "../types/blocks";
 import { cardToCandidate } from "../api/adapt";
@@ -168,11 +169,28 @@ function PageItems({ items, affiliate }: { items?: PageItem[]; affiliate?: boole
   );
 }
 
+/** 한 답의 상품이 모두 같은 때 확인한 가격이면 그 시각 — 목록 위에 한 번만 쓰고 카드에서는 뺀다 (BlockRenderer, 2026-12-22) */
+export const SharedSeen = createContext<string | null>(null);
+
+/** 카드에 보이는 추천 이유 한 줄 (2026-12-22) — 나머지 이유·긴 까닭은 '근거 보기' 안에 */
+function LeadReason({ w }: { w: WhyLine }) {
+  return (
+    <p className="text-[14.5px] leading-snug text-ink">
+      <span className={cx("mr-1.5 inline-block rounded-md px-1.5 py-px align-[1px] text-[10.5px] font-medium", (BASIS_LOOK[w.basis] ?? BASIS_LOOK.mall).pill)} title={BASIS[w.basis]?.title}>
+        {BASIS[w.basis]?.label ?? "근거"}
+      </span>
+      <Emph text={w.short ?? w.text} />
+    </p>
+  );
+}
+
 const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳".split("");
 
 /** 세로로 쌓이는 개별 상품 카드 — 썸네일 왼쪽, 정보 오른쪽 */
 function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: boolean; prefHit?: string[] }) {
   const { openDetail, sessionId, askAbout, aboutKey } = useChatActions();
+  const sharedSeen = useContext(SharedSeen);
+  const whys = (c.why ?? []).filter((w) => w && typeof w === "object" && typeof w.text === "string");
   // 2026-12-04: 카드마다 판매처 이동 — 구매·결제는 판매처에서 (구매 완료처럼 보이지 않게 '판매처에서 보기')
   const href = goHref({ goPath: c.goPath, url: c.url, rank: c.rank, direct: c.direct }, sessionId);
   const { tags, name } = splitTitle(c.title);
@@ -229,16 +247,16 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
         <TotalPrice c={c} size="lg" />
         {/* 2026-12-12 화면 개편 ② (GPT 검토): 용량·단위 가격을 가격 바로 아래에 — 용량을 모르면 모른다고 (최저로 앞세우지 않음) */}
         {!sponsored && <SizeLine c={c} />}
-        {!sponsored && (c.why?.length
-          ? <WhyList c={c} upTo={2} />
+        {!sponsored && (whys.length
+          ? <LeadReason w={whys[0]} />
           : c.reasons[0] && <p className="text-sm leading-relaxed text-ink2">{c.reasons[0]}</p>)}
-        {c.seenAt && <p className="text-[11px] text-ink3">{c.seenAt} 확인 가격 · 지금은 다를 수 있어요</p>}
+        {c.seenAt && c.seenAt !== sharedSeen && <p className="text-[11px] text-ink3">{c.seenAt} 확인 가격 · 지금은 다를 수 있어요</p>}
         {unverified.length > 0 && <UnverifiedTags items={unverified} compact />}
         {!sponsored && c.planPick && <PlanPickRow c={c} />}
         {href && (
           <a href={href} target="_blank" rel={c.affiliate || sponsored ? "sponsored noopener" : "noopener"}
             onClick={() => logDirectClick({ direct: c.direct, url: c.url, rank: c.rank }, sessionId)}
-            className="mr-1.5 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm font-semibold transition hover:border-accent hover:text-accent">
+            className="mr-1.5 inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-surface transition hover:opacity-90">
             판매처에서 보기 <ExternalLink size={14} aria-hidden />
           </a>
         )}
@@ -251,16 +269,19 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
         )}
         {/* 나머지 근거·판매자 표기·판매 항목·출처는 접어 둔다 (카드가 길어 한 답이 화면 3쪽이 되던 문제) */}
         {(() => {
-          const more = !sponsored && (c.why?.length ?? 0) > 2;
+          const from = whys[0]?.short ? 0 : 1;          // 카드에 짧게 쓴 이유는 여기서 전체를 보여 준다
+          const more = !sponsored && whys.length > from;
+          const noSize = !sponsored && sizeUnknown(c);
           const claims = !sponsored && !!c.sellerClaims?.length;
           const items = !sponsored && (c.pageItems?.length ?? 0) > 1;
           return (
             <details className="group rounded-lg text-sm">
               <summary className="cursor-pointer select-none py-0.5 text-xs font-semibold text-ink2 hover:text-ink">
-                근거 더 보기{more ? ` (${(c.why?.length ?? 0) - 2}개 더)` : ""}
+                근거·확인할 점 보기
               </summary>
               <div className="mt-2 space-y-2">
-                {more && <WhyList c={c} from={2} />}
+                {more && <WhyList c={c} from={from} />}
+                {noSize && <p className="text-xs text-ink3">{SIZE_UNKNOWN}</p>}
                 {claims && <SellerClaims c={c} />}
                 {items && <PageItems items={c.pageItems} affiliate={c.affiliate} />}
                 <MallCheckNote c={c} />
@@ -274,12 +295,17 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
   );
 }
 
+const SIZE_UNKNOWN = "상품명 표기로 총량을 확정하지 못해 단위 가격은 계산하지 않았어요";
+const sizeUnknown = (c: Candidate) => !c.weightLabel && c.per100g == null && c.per100ml == null;
+
 /** 용량 · 단위 가격 한 줄 — 상품명 표기 기준. 용량을 모르면 '용량 미확인' (단위 가격 계산 안 함) */
 function SizeLine({ c }: { c: Candidate }) {
   const per = c.per100g != null ? `100g당 ${won(c.per100g)}` : c.per100ml != null ? `100ml당 ${won(c.per100ml)}` : null;
-  if (!c.weightLabel && !per) {
-    return <p className="text-[13px] text-ink2"><span className="tag bg-chip text-ink2">용량 미확인</span>
-      <span className="ml-1.5 text-ink3">상품명 표기로 총량을 확정하지 못해 단위 가격은 계산하지 않았어요</span></p>;
+  if (sizeUnknown(c)) {
+    // 2026-12-22: 카드마다 되풀이하던 긴 설명은 '근거 보기' 안으로 — 모른다는 사실은 칩으로 늘 보인다.
+    // 역할 배지가 이미 '표시 가격 · 용량 미확인'이면 같은 말을 또 쓰지 않는다
+    if (c.roleLabel?.includes("용량 미확인")) return null;
+    return <p><span className="tag border border-dashed border-ink3/50 text-ink2" title={SIZE_UNKNOWN}>용량 미확인</span></p>;
   }
   return (
     <p className="text-[13px] text-ink2">
@@ -360,7 +386,7 @@ export function ProductList({ block }: { block: ProductListBlock }) {
         <summary className="cursor-pointer select-none py-1.5 text-sm font-semibold text-ink2">
           {/* 2026-11-11: '냉동 상품 N개 따로 보기'처럼 제목이 이미 '보기'로 끝나면 '펼치기'를 붙이지 않는다 */}
           {/* 2026-12-08: 칸 번호 범위(⑤·⑥~⑧) — 접힌 칸 때문에 번호가 끊겨 보이지 않게 */}
-          {title?.endsWith("보기") ? title : `${title ?? "다른 후보"}${range ? ` (${range})` : ""} 펼치기`}
+          {title?.endsWith("보기") ? <>{title}{range && <span className="ml-1 font-normal text-ink3">{range}</span>}</> : `${title ?? "다른 후보"}${range ? ` (${range})` : ""} 펼치기`}
         </summary>
         {note && <p className="mb-2 text-xs text-ink3">{note}</p>}
         <div className="mb-2 mt-2 flex flex-col gap-3">{cards}</div>

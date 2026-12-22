@@ -71,8 +71,11 @@ def test_chat_and_rest_tell_that_bulk_was_held(sqlite_db):
              for n, (t, p) in enumerate([("부사 사과 10kg", 41400), ("부사 사과 2kg", 13000), ("부사 사과 3kg", 17500)], 1)]
     svc = ChatService(sqlite_db, shopping=FakeShopping(items=items), recipe_chat=RecipeChat(statement_factory=str))
     res = svc.handle(None, message="사과 추천")
-    notes = [b["data"]["md"] for b in res["blocks"] if b["type"] == "notice"]
-    assert any("대용량 상품 1개" in n and "대용량 사과" in n for n in notes), notes
+    # 2026-12-22: 같은 안내를 두 번 하지 않는다 — 첫 줄이 '따로 모아 뒀어요', 다시 묻는 말은 대용량 칸에
+    whole = str(res["blocks"])
+    assert "대용량 1개는 따로 모아 뒀어요" in whole and "대용량 상품 1개는" not in whole
+    bulk = [b["data"] for b in res["blocks"] if b["type"] == "product_list" and b["data"].get("collapsed")]
+    assert len(bulk) == 1 and "'대용량 사과'" in bulk[0]["note"]
     rest = search_products(SearchRequest(text="사과 추천"), shopping=FakeShopping(items=items))
     assert any("대용량 상품 1개" in w for w in rest.warnings)
 

@@ -63,5 +63,7 @@ textarea:focus-visible, .boxed-input:focus-visible { outline: none; }
 @media print {
   header.sticky, .sticky { position: static !important; }
   .fixed { position: static !important; }
-  form textarea, form button[type="submit"] { display: none !important; }
+  form:not(.home-composer) textarea, form:not(.home-composer) button[type="submit"] { display: none !important; }
+  /* 2026-12-22: PDF 로 저장하면 배경색이 빠져 '지금 메뉴'·관심 수 배지의 흰 글자가 흐린 회색으로 보였다 */
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

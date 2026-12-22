@@ -52,6 +52,7 @@ const ME_ITEM = { key: "me" as NavKey, label: "내 보관함", href: "/" + ME_HA
 export function ShelfLink({ current, count = 0 }: { current?: boolean; count?: number }) {
   return (
     <a href={"/" + ME_HASH} aria-label={`내 보관함${count ? ` (관심 상품 ${count}개)` : ""}`} aria-current={current ? "page" : undefined}
+      title={count ? `내 보관함 · 관심 상품 ${count}개` : "내 보관함"}
       className={`hidden items-center gap-1 rounded-lg p-2 text-xs sm:flex ${current ? "bg-ink text-white" : "hover:bg-stone-100"}`}>
       <UserRound size={17} aria-hidden />
       {count > 0 && <span className={`rounded-full px-1.5 text-[10px] font-bold ${current ? "bg-white text-ink" : "bg-ink text-white"}`}>{count}</span>}

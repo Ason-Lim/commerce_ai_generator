@@ -1,4 +1,5 @@
 import type { Block } from "../types/blocks";
+import { seenLabel } from "../api/adapt";
 import { Markdown } from "../lib/Markdown";
 import { AnswerFeedback } from "./AnswerFeedback";
 import { CandidateCompare } from "./CandidateCompare";
@@ -8,12 +9,13 @@ import { ClarifyForm } from "./ClarifyForm";
 import { CompareCta } from "./CompareCta";
 import { ComparisonCard } from "./ComparisonCard";
 import { ProductCompareTable } from "./ProductCompareTable";
-import { ProductList, SponsoredList } from "./ProductList";
+import { ProductList, SharedSeen, SponsoredList } from "./ProductList";
 import { DishImage } from "./DishImage";
 import { PrepCard, PrepPick } from "./PrepPlan";
 import { IngredientActions } from "./IngredientActions";
 import { RecipeCard } from "./RecipeCard";
 import { SearchLinks } from "./SearchLinks";
+import { SeasonBar } from "./SeasonBar";
 import { DirectBuyInline } from "./DirectBuy";
 import { ShippingOptions } from "./ShippingOptions";
 import { TrendList } from "./TrendList";
@@ -21,13 +23,21 @@ import { TrendPostCard } from "./TrendPost";
 
 /** blocks 배열을 순회하며 type 별 컴포넌트를 렌더링한다. 모르는 type 은 조용히 건너뛴다. */
 export function BlockRenderer({ blocks, latest = true }: { blocks: Block[]; latest?: boolean }) {
+  // 2026-12-22: 한 답의 상품 가격이 모두 같은 때 확인한 값이면, 카드마다 되풀이하지 않고 첫 목록 위에 한 번
+  const seen = new Set(blocks.flatMap((b) => (b.type === "product_list" ? b.data.items.map((it) => seenLabel(it.seen_at)) : [])));
+  const [only] = seen;
+  const shared = seen.size === 1 && only ? only : null;
+  const first = blocks.findIndex((b) => b.type === "product_list");
   return (
     <LatestAnswer.Provider value={latest}>
-      {blocks.map((b, i) => (
-        <div key={i} className="rise" style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}>
-          <BlockView block={b} />
-        </div>
-      ))}
+      <SharedSeen.Provider value={shared}>
+        {blocks.map((b, i) => (
+          <div key={i} className="rise" style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}>
+            {shared && i === first && <p className="mt-4 text-xs text-ink3">가격은 {shared} 확인 기준이에요 · 지금은 다를 수 있어요</p>}
+            <BlockView block={b} />
+          </div>
+        ))}
+      </SharedSeen.Provider>
     </LatestAnswer.Provider>
   );
 }
@@ -62,7 +72,10 @@ function BlockView({ block }: { block: Block }) {
           {block.data.hint && <span className="w-full text-xs text-ink3">{block.data.hint}</span>}
         </div>
       ) : null;
+    case "season":
+      return <SeasonBar block={block} />;
     case "notice":
+      if (block.data.tone === "caption") return <Markdown text={block.data.md} className="-mt-0.5 mb-4 text-xs leading-relaxed text-ink3" />;
       return (
         <Markdown text={block.data.md}
           className={`my-3 rounded-xl px-3.5 py-2.5 text-[15px] leading-relaxed ${block.data.affiliate ? "border border-stone-300 bg-white text-[15px] font-medium text-ink" : block.data.tone === "warn" ? "bg-warnSoft text-warn" : "bg-chip text-ink2"}`} />

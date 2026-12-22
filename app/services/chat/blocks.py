@@ -52,6 +52,21 @@ def notice(md: str, tone: str = "info") -> dict:
     return {"type": "notice", "data": {"md": md, "tone": tone}}
 
 
+def caption(md: str) -> dict:
+    """2026-12-22: 상자 없이 작은 글씨 한 줄 — 답의 흐름을 끊지 않는 덧붙임(AI 정리·검토 표시 등)."""
+    return notice(md, "caption")
+
+
+def season(got: dict) -> dict:
+    """2026-12-22 제철 결론 한 줄 + 열두 달 칸 (season_answer.conclusion)."""
+    return {"type": "season", "data": dict(got)}
+
+
+def refine(block: dict) -> dict:
+    """2026-12-22: 조건을 바꾸는 칸(예산 안내·칩) 표시 — season_answer.arrange 가 첫 상품 목록 위로 올린다."""
+    return dict(block, data=dict(block["data"], refine=True))
+
+
 def affiliate_notice(md: str) -> dict:
     """경제적 이해관계 표시 — 응답 맨 위, 본문보다 눈에 띄게 (쿠팡 파트너스 가이드 #160, 2026-11-04 확인)."""
     return {"type": "notice", "data": {"md": md, "tone": "info", "affiliate": True}}
