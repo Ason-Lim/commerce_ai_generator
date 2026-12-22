@@ -12,13 +12,13 @@ export function CompareCta({ block }: { block: CompareCtaBlock }) {
   const { label, sub, send: value, thumbs } = block.data;
   return (
     <button type="button" disabled={busy} onClick={() => send({ message: value }, value)}
-      className="my-3 flex w-full items-center gap-3 rounded-2xl border-[1.5px] border-accent bg-accentSoft px-4 py-3.5 text-left transition hover:brightness-[0.98] active:scale-[0.99] disabled:opacity-60 sm:px-5">
+      className="my-3 flex w-full flex-wrap items-center gap-3 sm:flex-nowrap rounded-2xl border-[1.5px] border-accent bg-accentSoft px-4 py-3.5 text-left transition hover:brightness-[0.98] active:scale-[0.99] disabled:opacity-60 sm:px-5">
       {thumbs && thumbs.length > 0
         // 2026-12-04 사용자: 비교할 상품 사진을 겹쳐 보여 준다 (바로 앞 목록의 사진)
         ? <span className="flex shrink-0 -space-x-3" aria-hidden>
-            {thumbs.slice(0, 4).map((u) => (
+            {thumbs.slice(0, 4).map((u, i) => (
               <img key={u} src={u} alt="" loading="lazy" referrerPolicy="no-referrer"
-                className="h-11 w-11 rounded-xl border-2 border-surface bg-white object-cover shadow-sm" />
+                className={`h-11 w-11 rounded-xl border-2 border-surface bg-white object-cover shadow-sm ${i > 2 ? "hidden sm:block" : ""}`} />
             ))}
           </span>
         : <Columns3 size={26} className="shrink-0 text-accent" aria-hidden />}
@@ -26,7 +26,7 @@ export function CompareCta({ block }: { block: CompareCtaBlock }) {
         <span className="block text-[16px] font-bold leading-snug text-accent">{label}</span>
         {sub && <span className="mt-0.5 block text-[13px] leading-snug text-ink2">{sub}</span>}
       </span>
-      <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-accent px-3.5 py-1.5 text-sm font-semibold text-surface">
+      <span className="flex w-full shrink-0 items-center justify-center gap-0.5 rounded-full sm:w-auto bg-accent px-3.5 py-1.5 text-sm font-semibold text-surface">
         비교하기 <ChevronRight size={16} aria-hidden />
       </span>
     </button>
