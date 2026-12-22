@@ -172,6 +172,7 @@ CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "s
                 "dish_ctx", "cook_tip", "pair_ctx", "cook_note", "cook_focus", "broad_q", "origin", "brief", "trend", "talk", "check_label", "guess", "later",
                 # 2026-12-14 조리 대화 4단계 구조 1단계: 새 기억(읽기·기억 갱신 기록)
                 "kitchen", "kitchen_last",
+                "quotes", "sheet", "chosen",      # 2026-12-23: 가정으로 셈한 견적 · 확인표에 적을 것 · 손님이 고른 상품
                 "plans", "season_ctx",      # 2026-12-22: 나눠 둔 계획 · 방금 답한 제철
                 "hot")      # 2026-12-21: 손님이 볼 수 없는 지난 급상승 목록에 '두 번째 거'를 잇지 않게
 
@@ -563,6 +564,13 @@ class ChatService:
             # 2026-12-22: '제철이 아닌데 왜 추천했어?' · '배송비 모른다면서 예산 안이라며' — 앞 답을 따지는 말 (challenge.py, 검색 없음)
             if not _gs_tg.active(state) and (chg := self._challenge_turn(sid, text, state, revision, persist)) is not None:
                 return chg
+            # 2026-12-23: '두 번째를 골라둬'·'고른 게 몇 번이야' (chosen.py) · '세트 18,500원이라 가정하면'·'확인표 만들어 줘' (quote.py, check_sheet.py)
+            if not _gs_tg.active(state):
+                from app.services.chat import check_sheet as _csh
+
+                state = _csh.note(state, text)
+                if (qte := self._chosen_turn(sid, text, state, revision, persist) or self._quote_turn(sid, text, state, revision, persist)) is not None:
+                    return qte
             # 2026-12-21 네 세트 측정: '천 원 올려'는 지금 예산에 더한 값으로 바꿔 읽는다 (전에는 예산이 1,000원이 됐다)
             if not _gs_tg.active(state):
                 text, _no_base = _tn.budget_step(text, state)
@@ -4705,6 +4713,9 @@ class ChatService:
         cards, picked = list(base.get("cards") or []), state.get("picked") or {}
         if picked.get("query") != base.get("query"):
             picked = {}
+        at = {str(c.get("key")): i for i, c in enumerate(state.get("last_items") or [])}
+        if at and all(k in {str(c.get("key")) for c in cards} for k in at):      # 순서를 바꾼 뒤에는 화면의 번호로 말한다
+            cards.sort(key=lambda c: at.get(str(c.get("key")), len(at)))
         got = pick_say.read(text, cards, picked, bool((state.get("buy_conds") or {}).get("mute")))
         if got is None:
             return None
@@ -4724,10 +4735,9 @@ class ChatService:
             md, o = pick_say.less_md(picked, text), picked["other"]
             show = [c for c in cards if c.get("title") == o["title"]][:1]
             picked = {"title": o["title"], "key": o.get("key"), "why": ["직접 고르셨어요"], "query": base.get("query")}
-        elif kind == "recheck":
-            md, show = pick_say.recheck_md(cards), cards
+            state = dict(state, chosen={"title": o["title"], "key": o.get("key"), "price": (show or [{}])[0].get("price"), "query": base.get("query")})
         else:
-            md = pick_say.save_md(cards, got["n"])
+            md, show = pick_say.recheck_md(cards), cards
         blocks = [B.text(md)]
         if show:
             blocks = [B.notice("**광고** · " + COUPANG_DISCLOSURE), *blocks,
@@ -4756,7 +4766,65 @@ class ChatService:
             state = plans.switch(state, got["to"])
         if got["to"] and plans.asks_find(got["rest"]):
             return self._then(sid, state, revision, persist, plans.move_md(state, [e["name"] for e in got["edits"]], got["to"]), got["rest"])
-        return self._plain_turn(sid, text, "plan_move", plans.move_md(state, [e["name"] for e in got["edits"]], got["to"]), state, revision, persist)
+        md = plans.move_md(state, [e["name"] for e in got["edits"]], got["to"])
+        from app.services.chat import check_sheet
+
+        if got["to"] and check_sheet.asked(text) and not plans.is_meal(got["to"], plans.view(state, got["to"])):
+            head = plans.move_md(state, [e["name"] for e in got["edits"]], None)
+            md = "\n\n".join(x for x in (head, check_sheet.md(state, text, got["to"])) if x)
+        return self._plain_turn(sid, text, "plan_move", md, state, revision, persist)
+
+    def _chosen_turn(self, sid, text, state, revision, persist):
+        """손님이 고른 상품을 적고, 말하고, 취소한다 (chosen.py, 검색 없음). 받지 않는 말이면 None."""
+        from app.services.chat import chosen
+
+        items, mine = list(state.get("last_items") or []), state.get("chosen") or {}
+        last = ((state.get("turns") or [{}])[-1] or {}).get("stage") or ""
+        got = chosen.read(text, items, mine, last)
+        if got is None or _plan_pick_target(text, state) is not None:      # 요리 준비 카드의 재료마다 고르는 번호는 그 흐름이 받는다
+            return None
+        if got["kind"] == "take" and (state.get("pending") or {}).get("kind") not in (None, "budget"):
+            return None                                                   # 되묻는 중의 번호는 그 답이다
+        kind = got["kind"]
+        if kind == "which" and got["sort"] and mine:      # '가격순으로 바꾼 다음 고른 게 몇 번이야' — 순서부터 바꾸고 새 번호를 말한다
+            self._try_commit(sid, state, revision, persist)
+            res = self._handle_turn(sid, got["sort"])
+            now, _, _ = self._load(sid) if persist else (state, revision, persist)
+            return dict(res, blocks=[B.text(chosen.which_md(mine, list(now.get("last_items") or []))), *(res.get("blocks") or [])])
+        show = None
+        if kind == "take":
+            if got["n"] > len(items):
+                md = f"지금 보여 드린 상품은 **{len(items)}개**예요. 몇 번째 상품인지 다시 알려 주세요." if items else \
+                    "지금 보여 드린 상품이 없어 고를 번호가 없어요. 찾으실 식품 이름을 말씀해 주세요."
+            else:
+                it = items[got["n"] - 1]
+                found = saved_mod.find_seen(state, it.get("key"))
+                show = dict(it, **(found[1] if found else {}))
+                md = chosen.take_md(show, got["n"], mine, got["heart"])
+                state = dict(state, chosen={**{k: show.get(k) for k in ("key", "title", "price")}, "query": found[0].get("query") if found else None})
+        elif kind == "which":
+            md = chosen.which_md(mine, items) if mine else chosen.none_md(state.get("picked"))
+        elif kind == "cancel":
+            md, state = chosen.cancel_md(mine, text), dict(state, chosen=None)
+        else:
+            md = chosen.ordered_md(mine)
+        return self._plain_turn(sid, text, f"list_chosen_{kind}", md, state, revision, persist)
+
+    def _quote_turn(self, sid, text, state, revision, persist):
+        """가정한 값의 합계(quote.py)와 확인표(check_sheet.py). 검색 없음. 받지 않는 말이면 None."""
+        from app.services.chat import check_sheet, dish_ctx, group_say, quote
+
+        c = dict(state.get("buy_conds") or {})
+        if dish_ctx.current(state) or state.get("recipe_id"):
+            return None
+        if (got := quote.read(text, c, state.get("quotes"), (state.get("chosen") or {}).get("price"))) is not None:
+            if got.get("more"):
+                state = dict(state, buy_conds=dict(c, maybe=got["more"]))
+            md, qs = quote.answer(got, c, state.get("quotes"))
+            return self._plain_turn(sid, text, "talk_quote", md, dict(state, quotes=qs), revision, persist)
+        if check_sheet.asked(text) and (group_say.live(c) or state.get("quotes")):
+            return self._plain_turn(sid, text, "talk_sheet", check_sheet.md(state, text), state, revision, persist)
+        return None
 
     def _then(self, sid, state, revision, persist, md, rest):
         """기억을 바꿔 적고, 남은 부탁은 평소 길로 — 그 답 위에 바꾼 내용을 얹는다."""

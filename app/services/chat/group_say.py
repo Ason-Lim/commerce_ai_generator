@@ -9,7 +9,7 @@
 - 아직 정하지 않은 수: '열 명 추가될 수 있어' — 확정 인원은 그대로 두고 따로 적는다
 - 가정·견적·계산 연습의 숫자: 조건에 넣지 않는다
 
-문장만 읽는다. 검색·AI 호출 없음. 견적 합계 계산은 하지 않는다 (숫자를 바르게 적는 것까지).
+문장만 읽는다. 검색·AI 호출 없음. 견적 합계는 quote.py, 확인표는 check_sheet.py 가 맡는다.
 """
 
 from __future__ import annotations
@@ -45,6 +45,7 @@ _IF = re.compile(
 _TIER = re.compile(
     rf"(?P<who>[가-힣]{{2,6}}(?:\s[가-힣]{{2,6}})?)?\s*(?P<n>\d{{1,4}})\s*명(?:은|에게는?|한테는?)?\s*(?P<a>{_AMT}\s*대?)"
 )
+_NO_DOC = re.compile(r"\S{0,3}\s*(?:필요\s*없|안\s*(?:필요|해도|돼도|넣)|없어도|말고|빼)")
 DOCS = (
     ("세금계산서", re.compile(r"세금\s*계산서")),
     ("거래명세서", re.compile(r"거래\s*명세서")),
@@ -130,7 +131,7 @@ def read(text: str | None, conds: dict | None = None) -> dict:
     out: dict = {}
     if not t:
         return out
-    docs = [name for name, rx in DOCS if rx.search(t)]
+    docs = [name for name, rx in DOCS if (m := rx.search(t)) and not _NO_DOC.match(t[m.end() :])]
     if docs and (live(conds) or _FIRM.search(t)):
         out["docs"] = docs
     tiers = [m for m in _TIER.finditer(t)]
@@ -306,6 +307,22 @@ def sums(c: dict) -> str | None:
     return md
 
 
+def part_md(text: str, c: dict) -> str | None:
+    """'주소는 47곳, 세 곳은 두 세트씩' — 나머지는 하나씩으로 보고 모두 몇 세트인지 맞춰 본다."""
+    m = re.search(
+        r"(\d{1,3})\s*(?:곳|군데)(?:은|는|만|에는)\s*(?:각각\s*)?(\d{1,2})\s*(?:세트|개|상자|박스)\s*씩", norm(text)
+    )
+    places = int(c.get("places") or 0)
+    if not m or int(m[1]) >= places:
+        return None
+    n, k = int(m[1]), int(m[2])
+    total = places - n + n * k
+    md = f"{n}곳은 {k}세트씩, 나머지 {places - n}곳은 1세트씩이면 모두 **{total}세트**예요."
+    if c.get("sets") and c["sets"] != total:
+        md += f" 말씀하신 {c['sets']}세트와 달라요. 어느 쪽이 맞는지 알려 주세요."
+    return md
+
+
 def docs_md(names: list[str]) -> str:
     from app.services.chat.talk_gate import josa
 
@@ -346,7 +363,10 @@ def answer(text: str, before: dict, c: dict, query: str | None = None) -> str | 
         md = "네, **가정으로 말씀하신 숫자**라 조건에는 넣지 않았어요."
         if rows:
             md += " 지금 조건은 그대로예요.\n\n" + "\n".join(f"- {x}" for x in rows)
-        return md + "\n\n이 숫자로 합계나 견적을 내 드리는 일은 아직 못 해요."
+        return (
+            md
+            + "\n\n합계를 셈하려면 **한 세트 값, 수량, 포장비, 배송비**를 알려 주세요. 말씀하신 값으로만 셈해 드려요."
+        )
     got = read(text, before)
     if not got:
         return None
@@ -358,6 +378,8 @@ def answer(text: str, before: dict, c: dict, query: str | None = None) -> str | 
         md += "\n\n" + s
     if c.get("total_said") and not c.get("with_ship"):
         md += (" " if s else "\n\n") + "전체 예산에 배송비도 넣을지 알려 주세요."
+    if s := part_md(text, c):
+        md += "\n\n" + s
     if got.get("docs"):
         md += "\n\n" + docs_md(got["docs"])
     if not query:
@@ -452,6 +474,8 @@ def extra(text: str | None, before: dict | None, conds: dict | None) -> str | No
     if not (live(before) or live(c)) or _FEW.search(t) or re.search(r"찾아|추천", t):
         return None
     out = []
+    if gone := [name for name, rx in DOCS if (m := rx.search(t)) and _NO_DOC.match(t[m.end() :])]:
+        out.append(f"네, **{'·'.join(gone)}** 이야기는 확인할 것에서 뺄게요.")
     if _CHOOSE.search(t):
         out.append(
             "받는 분이 **직접 고르시게** 하는 것으로 볼게요. 무엇을 몇 분이 고르실지 정해지기 전에는 종류별 수량을 나누지 않을게요."
@@ -466,12 +490,11 @@ def extra(text: str | None, before: dict | None, conds: dict | None) -> str | No
         out.append(
             "예산은 **올리지 않을게요.** 넘으면 포장이 간단한 구성이나 값이 낮은 상품으로 바꾸는 쪽을 볼게요. 식품을 정해 주시면 상품값으로 견줘 드려요."
         )
-    if re.search(r"초안만|확인표", t):
+    if re.search(r"품절\S*\s*.{0,24}(?:돌리|바꾸|대체하|보내)지\S{0,2}\s*(?:마|말)", t):
         out.append(
-            "따로 정리한 **확인표를 만드는 기능은 아직 없어요.** 말씀하신 조건만 아래에 적어 둘게요. "
-            "**주문 가능 수량, 받는 날, 배송비, 서류 발행**은 모두 판매처에 확인하셔야 하는 것이에요."
+            "품절되면 다른 종류로 **바꾸지 않고, 고르신 분께 다시 여쭤보는 것**으로 적어 둘게요. 아직 고르신 분은 없어요. 제가 그분들께 연락하지는 않아요."
         )
-    elif _NOT_YET.search(t) and "정리" not in t:  # '주문하지 말고 구성만 정리해 줘'는 정리하는 길이 받는다
+    if _NOT_YET.search(t) and "정리" not in t:  # '주문하지 말고 구성만 정리해 줘'는 정리하는 길이 받는다
         out.append(
             "네, **확정으로 적지 않을게요.** 저는 주문을 대신 넣지 않아요. 정하신 뒤 판매처에서 직접 주문하시면 돼요."
         )

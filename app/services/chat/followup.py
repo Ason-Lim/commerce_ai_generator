@@ -164,6 +164,7 @@ def parse(text: str) -> dict | None:
     # 보여 준 후보를 가리키거나 '정렬'이라고 한 말 — 보기 바꾸기만 받는다 (새로 찾는 조건은 아님)
     body = strip_lead(t)
     plain = re.sub(r"\s*(?:다시\s*)?(?:정렬|나열)\s*(?:해\s*)?(?=줘|주세요|줄래|봐|$)", " 보여 ", body)
+    plain = re.sub(r"(?<=순으로)\s*바꿔\s*(?=줘|주세요|줄래|봐|$)", " 보여 ", plain)      # '가격순으로 바꿔줘'
     if plain == t:
         return None
     if body != t:
