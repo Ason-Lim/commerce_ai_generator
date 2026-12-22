@@ -53,7 +53,7 @@ def test_every_path_reads_the_same_item():
 @pytest.mark.parametrize("say", ["홍화씨 오일은 왜 떴어?", "홍화씨오일이 왜 떴어?", "홍화씨오일 검색량 왜 늘었어?"])
 def test_why_says_growth_and_unknown_cause(w, say):
     r = w.ask(say)
-    assert "10.7배" in r["text"] and "왜 올랐는지" in r["text"] and not r["queries"], (r["stage"], r["text"])
+    assert "10.7배" in r["text"] and "왜 늘었는지" in r["text"] and "찾지 못했어요" in r["text"] and not r["queries"], (r["stage"], r["text"])
 
 
 def test_alias_is_said_out_loud(w):

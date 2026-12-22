@@ -160,7 +160,7 @@ def test_cat_answers(monkeypatch):
     md, _ = cat_talk.answer(cat_talk.read("선물 카테고리에서 요즘 볼 만한 게 있어?"))
     assert "곶감" in md and "늘 상위권" in md and "누구에게" in md
     md, _ = cat_talk.answer(cat_talk.read("포춘쿠키는 왜 올라왔어?"))
-    assert "**포춘쿠키**는" in md and "35계단 오름" in md and "왜 올랐는지" in md and "짐작해서 말하지 않을게요" in md
+    assert "**포춘쿠키**는" in md and "35계단 오름" in md and "왜 순위가 올랐는지" in md and "짐작해서 말하지 않을게요" in md
     md, _ = cat_talk.answer(cat_talk.read("떡국떡이 간식이야?"))
     assert "식재료" in md and "**떡국떡**은" in md
 

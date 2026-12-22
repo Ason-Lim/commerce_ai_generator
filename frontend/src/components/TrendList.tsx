@@ -1,6 +1,7 @@
 /**
  * 지금 검색이 늘어난 식품 (2026-11-06) — 대화에서 '요즘 뜨는 식품'을 물었을 때.
- * 2026-12-16 사용자 결정: 배수·그래프·계기(추정)만 보여 준다 (계산 방법이 드러나는 꼬리표는 뺌).  이름을 누르면 그 식품을 대화로 물어본다.
+ * 2026-12-16 사용자 결정: 배수·그래프·계기만 보여 준다 (계산 방법이 드러나는 꼬리표는 뺌).  이름을 누르면 그 식품을 대화로 물어본다.
+ * 2026-12-22 사용자 결정: 계기는 날짜·출처가 확인된 것만, 출처 링크와 함께 (AI 추정은 관리자 화면에만).
  */
 import { ArrowRight, TrendingUp } from "lucide-react";
 import type { TrendEntry, TrendListBlock } from "../types/blocks";
@@ -35,7 +36,12 @@ function Row({ it, n }: { it: TrendEntry; n: number }) {
               ? <>검색량이 평소의 <b className="text-accent">약 {it.times}배</b></>
               : <>최근 새로 검색되기 시작</>}
           </p>
-          {it.cause && <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink2"><span className="font-semibold text-ink">계기(AI 추정)</span> {it.cause}</p>}
+          {it.cause && (
+            <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink2">
+              <span className="font-semibold text-ink">계기</span> {it.cause}
+              {it.cause_url && <> · <a href={it.cause_url} target="_blank" rel="noopener noreferrer" className="underline hover:text-accent">출처</a></>}
+            </p>
+          )}
         </div>
         <Spark values={it.spark} />
       </div>
