@@ -811,6 +811,12 @@ def answer(got: dict, m: dict) -> tuple[str, list[str], dict]:
     return "\n\n".join(p for p in parts if p), chips, m
 
 
+def size(title: str, n: int) -> str:
+    """상품명에 적힌 인분 그대로 — '3~4인분'을 4인분이라고 줄여 말하지 않는다."""
+    x = re.search(r"(\d+)\s*[~\-]\s*(\d+)\s*인분?", title)
+    return f"{x[1]}~{x[2]}인분" if x else f"{n}인분"
+
+
 def unknowns(m: dict) -> list[str]:
     """아직 모르는 것 — 고른 메뉴와 사정에 맞춰."""
     pick = m.get("pick")

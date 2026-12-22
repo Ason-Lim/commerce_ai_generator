@@ -31,6 +31,18 @@ WANT = {
     "trend_to_filling_meal-3": ("hot_meal", "한 끼", None),
     "trend_to_filling_meal-4": ("hot_budget", "배송비까지 2만원 이하", "홍화씨"),
     "TREND-9": ("hot_budget", "배송비까지", "홍화씨오일 180"),
+    # 4·5번 — 급상승 목록 뒤 (이 시험의 가짜 자료에는 한 끼가 없다)
+    "TREND-4": ("hot_facts", "2명", "식품 이름을 알려"),
+    "TREND-5": ("hot_groups", "**면류**: 늘어난 목록에는 없음", None),
+    "TREND-6": ("hot_facts", "빼기: 매운 것", None),
+    "TREND-7": ("hot_facts", "맵기 미확인", None),
+    "TREND-8": ("hot_alt", "인기가 없다는 뜻도 아니에요", None),
+    "TREND-10": ("hot_facts", "소스만 파는 것은 빼고 2명", None),
+    "TREND-11": ("hot_why", "아직 확인하지 못한 것", "홍화씨오일 180"),
+    "TREND-12": ("hot_end", "처음 보신 늘어난 목록", None),
+    "HARD3-03-3": ("hot_criteria", "한 끼가 되는지", None),
+    "HARD3-03-4": ("list_hot_steady", "소고기국밥 1인분", "우동|제육덮밥 소스"),
+    "HARD3-03-5": ("hot_diff", "소고기국밥 1인분", None),
     # 2번 — 견주던 두 메뉴
     "steak_pasta_compare_constraint-2": ("menu_facts", "깊은 팬", "식품 이름을 알려"),
     "steak_pasta_compare_constraint-3": ("menu_pick", "고르지 않은 쪽", None),

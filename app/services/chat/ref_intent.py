@@ -24,6 +24,7 @@ def parse(text: str) -> dict | None:
     t = " ".join((text or "").split())
     if not t or len(t) > 25:
         return None
+    t = re.sub(r"^([①-⑳])\s*(?:번\s*(?:째)?)?", lambda c: f"{_CIRCLED.index(c[1]) + 1}번", t)     # '①번 살래' (2026-12-22)
     m = _NTH.match(t)
     if not m:
         return None
