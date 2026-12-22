@@ -1,0 +1,105 @@
+# Held-out 다양 시나리오 테스트 (2026-12-22)
+# 포함: 스테디셀러 / 전통 / 밀키트 / 막연 질문 / 기분 / 시즌 / 비교 / 넓은 부탁
+
+start: "뭐 좀 추천해줘"
+
+sets:
+
+  - name: "steady_seller"
+    turns:
+      - say: "유행 타는 거 말고 꾸준히 잘 팔리는 식품 추천해줘"
+        expect: steady
+        must_say: ["꾸준", "안정", "스테디"]
+
+  - name: "traditional"
+    turns:
+      - say: "전통 식품이나 한식 쪽으로 추천해줘"
+        expect: traditional
+        must_say: ["전통", "한식"]
+
+  - name: "meal_kit"
+    turns:
+      - say: "밀키트로 저녁 해결하고 싶어. 2인분에 간단한 걸로"
+        expect: meal_kit
+        must_say: ["밀키트", "2인"]
+
+  - name: "vague_tasty"
+    turns:
+      - say: "맛있는 거 추천해줘"
+        expect: clarify
+        must_say: ["취향", "방향", "달달", "고소"]
+
+  - name: "what_to_eat"
+    turns:
+      - say: "오늘 뭐 먹지?"
+        expect: meal_plan
+        must_say: ["한 끼", "메인", "구성"]
+
+  - name: "mood_down"
+    turns:
+      - say: "우울한 날 먹기 좋은 음식 추천해줘"
+        expect: mood
+        must_say: ["달달", "따뜻", "부드러운"]
+
+  - name: "mood_up"
+    turns:
+      - say: "기분 좋은 날 먹을 만한 거 추천해줘"
+        expect: mood
+        must_say: ["특별", "풍성", "기념"]
+
+  - name: "christmas"
+    turns:
+      - say: "크리스마스에 먹기 좋은 음식으로 추천해줘"
+        expect: seasonal
+        must_say: ["크리스마스", "케이크", "파티"]
+
+  - name: "holiday"
+    turns:
+      - say: "명절에 상차림하기 좋은 거 추천해줘"
+        expect: seasonal
+        must_say: ["명절", "전", "한과"]
+
+  - name: "trending_now"
+    turns:
+      - say: "요즘 핫한 거 뭐 있어?"
+        expect: trend
+        must_say: ["검색", "관심", "올"]
+
+  - name: "similar_compare"
+    turns:
+      - say: "닭가슴살이랑 비슷한 단백질 간편식들 비교해줘"
+        expect: compare
+        must_say: ["비교", "단백질"]
+
+  - name: "broad_request"
+    turns:
+      - say: "혼밥용으로 괜찮은 거 전반적으로 추천해줘"
+        expect: broad
+        must_say: ["범위", "밀키트", "간편"]
+
+  - name: "steady_then_taste"
+    turns:
+      - say: "꾸준히 잘 팔리는 간식으로"
+        expect: steady
+      - say: "너무 단 건 별로야"
+        expect: taste
+        gold_preferences:
+          sweet: {polarity: negative, intensity: medium}
+
+  - name: "meal_kit_strict"
+    turns:
+      - say: "밀키트 중에서 느끼하지 않고 배송비 포함 1만 5천 이하"
+        expect: meal_kit
+      - say: "조건에 안 맞으면 억지로 찾지 마"
+        expect: strict
+        no_force: true
+
+  - name: "broad_to_specific"
+    turns:
+      - say: "그냥 맛있는 거 아무거나"
+        expect: clarify
+      - say: "달달하고 쫀득한 간식으로 좁혀줘"
+        expect: taste
+        gold_preferences:
+          sweet: {polarity: positive, intensity: medium}
+          chewy: {polarity: positive, intensity: medium}

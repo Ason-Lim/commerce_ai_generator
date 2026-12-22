@@ -17,6 +17,11 @@ _HOLD = re.compile(
     r"(?:오늘은|이번엔|이번에는|지금은|일단)?\s*안\s*살(?:래|게|거야|래요)|안\s*사(?:려고|기로|을래)|사지\s*않을(?:래|게)"
     r"|(?:구매|쇼핑)\S*\s*(?:는\s*|은\s*)?(?:안\s*할|보류|미룰|쉴래|쉴게)|쇼핑\S*\s*하지\s*않을|다음에\s*살게"
 )
+# '소스는 새로 안 살래' — 그것 하나를 더 사지 않겠다는 말이지 장보기를 멈추겠다는 말이 아니다 (2026-12-22)
+_PART = re.compile(
+    r"(?P<w>소스|양념|조미료|기름|오일|재료|도구|드레싱|육수|향신료)\S{0,2}\s*(?:새로\s*|따로\s*|더\s*|또\s*)*(?:안\s*(?:살|사)|사지\s*않)"
+    r"|(?:새로|따로)\s*(?:안\s*(?:살|사)|사지\s*않)"
+)
 _NONE_LIKED = re.compile(
     r"마음에\s*드는\s*(?:게|것|거)\s*(?:하나도\s*)?없(?:네|어|다|는데|어요)|(?:다|전부)\s*별로(?:네|야|다|예요)"
 )
@@ -44,6 +49,8 @@ def read(text: str) -> str | None:
         return "list_only"  # '두쫀쿠 레시피 알려줘. 상품은 말고 재료만'은 레시피가 받고 상품만 붙이지 않는다
     if re.search(r"없으면\s*(?:안\s*살|사지)", t) or re.search(r"재료|도구", t):
         return None  # '맞는 게 없으면 안 살래'는 조건 (no_buy_if), '새 재료는 안 살래'는 요리 상담이 받는다
+    if (m := _PART.search(t)) and len(t) <= 30:
+        return "no_new" if m["w"] else None
     if _HOLD.search(t):
         return "hold"
     if _NONE_LIKED.search(t):
@@ -55,15 +62,21 @@ def remember(text: str, conds: dict) -> dict:
     """보류·멈춤이면 shop_hold, 상품을 다시 찾으라는 말이면 푼다."""
     c = dict(conds or {})
     t = " ".join((text or "").split())
-    if _HOLD.search(t) and not re.search(r"없으면\s*(?:안\s*살|사지)", t) or re.search(r"그만\s*(?:찾|보여|추천)", t):
+    held = _HOLD.search(t) and not _PART.search(t) and not re.search(r"없으면\s*(?:안\s*살|사지)", t)
+    if held or re.search(r"그만\s*(?:찾|보여|추천)", t):
         c["shop_hold"] = True
     elif c.get("shop_hold") and ASK_SHOP.search(t) and not NO_SHOP.search(t):
         c.pop("shop_hold", None)
     return c
 
 
-def answer(kind: str, conds: dict) -> tuple[str, list[str]]:
+def answer(kind: str, conds: dict, text: str = "") -> tuple[str, list[str]]:
     from app.services.chat import talk_gate
+
+    if kind == "no_new":
+        w = _PART.search(" ".join(text.split()))["w"]
+        josa = "은" if (ord(w[-1]) - 0xAC00) % 28 else "는"
+        return f"네, **{w}**{josa} 새로 사지 않는 걸로 볼게요. 다른 것은 그대로 이어서 볼게요.", []
 
     keep = [x for x in talk_gate.cond_lines(conds) if "유행만으로" not in x]
     if kind == "hold":

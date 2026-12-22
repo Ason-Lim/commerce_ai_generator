@@ -46,7 +46,13 @@ _STEADY = re.compile(
     r"꾸준|스테디|오래\s*(?:찾|사랑|팔)|(?:계속|늘)\s*잘\s*(?:팔|나가)|유행\s*(?:안|타지|안\s*타|타는\s*(?:거|것)\s*말고|말고)|"
     r"(?:반짝|잠깐)\S{0,6}\s*.{0,8}말고|계절\s*안\s*타"
 )
-_ASKING = re.compile(r"추천|보여|찾|보고\s*싶|알려|쪽으로|로\s*바꾸|거로|걸로|있어|뭐")
+_ASKING = re.compile(r"추천|보여|찾|보고\s*싶|알려|쪽으로|로\s*바꾸|거로|걸로|있어|뭐|(?:간식|식품|음식|반찬)\s*(?:으로|로)\s*[.!~]*$")
+
+
+# '냉장고에 두고 여러 끼 활용할 상품' — 잘 팔리는지를 묻는 말이 아니라 쓰임이 여럿인 것을 찾는 말 (2026-12-22)
+_STOCK = re.compile(
+    r"(?:여러|몇)\s*(?:끼|번|요리|메뉴)\S{0,2}\s*.{0,6}(?:활용|쓸|먹을|두고)|두고\s*두고|두루\s*(?:쓰|활용)"
+)
 
 
 def read(text: str) -> str | None:
@@ -64,7 +70,22 @@ def read(text: str) -> str | None:
         return "traditional"
     if _STEADY.search(t):
         return "steady"
+    if _STOCK.search(t) and re.search(r"추천|뭐|골라|보여|알려", t):
+        return "stock"
     return None
+
+
+def stock(text: str) -> tuple[str, list[str], list[str]]:
+    """쓰임이 여럿인 식품 — 표에 적은 쓰임만."""
+    want = _want(text) & {"아침", "저녁", "반찬", "간식"}
+    rows = [r for r in DAILY if len(r[2]) >= 3 and (not want or r[1] & want)]
+    rows.sort(key=lambda r: "저녁" not in r[1])
+    md = "한 가지로 **여러 끼에 나눠 쓰기 좋은 것**을 쓰임으로 골랐어요. 인기나 판매량을 본 것은 아니에요.\n"
+    md += "\n".join(f"- **{n}** — {' · '.join(u)}" for n, _w, u in rows[:4])
+    md += "\n\n며칠까지 두고 드실 수 있는지는 제품마다 달라요. 포장의 보관 방법과 소비기한을 확인해 주세요."
+    if not want:
+        md += "\n\n주로 **아침에 쓰실까요, 저녁 반찬으로 쓰실까요?**"
+    return md, [f"{r[0]} 찾아줘" for r in rows[:4]], [r[0] for r in rows[:4]]
 
 
 HANGWA = "한과", "우리 전통 과자를 묶어 부르는 이름이에요. 유과·약과·강정·다식 등이 모두 한과에 들어가요"
@@ -90,9 +111,23 @@ def _want(t: str) -> set[str]:
     return {w for w in ("간식", "반찬", "음료", "장", "아침", "저녁") if re.search(rf"(?<![가-힣]){w}", t)}
 
 
+# 딱딱한 것을 빼 달라는 말 — 표의 설명에 부드럽거나 말랑하다고 적은 간식과 음료만 남긴다 (2026-12-22)
+_NO_HARD = re.compile(
+    r"(?:딱딱|단단|질긴|질기)\S*\s*(?:(?:거|것|건|걸)\S{0,2}\s*)?(?:빼|말고|싫|제외|안|못|힘들|않)|치아|이가\s*(?:약|안\s*좋)|부드러운|말랑"
+)
+_TENDER = ("양갱", "인절미", "절편", "식혜", "수정과")
+TENDER_NOTE = (
+    "\n\n유과·강정·약과·김부각처럼 단단하거나 바삭한 편인 것은 뺐어요. 떡은 말랑해도 달라붙을 수 있으니 치아가 약하신 분께는 작게 잘라 드리세요. "
+    "딱딱한 정도는 상품마다 달라 상세 설명을 확인해 주세요."
+)
+
+
 def traditional(text: str) -> tuple[str, list[str], list[str]]:
     want = _want(text) & {"간식", "반찬", "음료", "장"}
     rows = [r for r in TRAD if not want or r[0] in want] or TRAD
+    tender = bool(_NO_HARD.search(text))
+    if tender:
+        rows = [r for r in TRAD if r[1] in _TENDER]
     md = "**전통 식품**으로 볼 만한 종류예요. 하나 고르시면 그 이름으로 상품을 찾아 드릴게요.\n"
     group = None
     for g, name, what in rows:
@@ -100,7 +135,7 @@ def traditional(text: str) -> tuple[str, list[str], list[str]]:
             md += f"\n**{g}**"
             group = g
         md += f"\n- **{name}** — {what}"
-    md += "\n\n어떤 게 더 낫다거나 몸에 좋다는 말은 드리지 않아요. 짜거나 단 정도는 상품마다 달라 원재료·영양정보를 확인해 주세요."
+    md += (TENDER_NOTE if tender else "") + "\n\n어떤 게 더 낫다거나 몸에 좋다는 말은 드리지 않아요. 짜거나 단 정도는 상품마다 달라 원재료·영양정보를 확인해 주세요."
     names = [r[1] for r in rows]
     return md, [f"{n} 찾아줘" for n in names[:4]], names
 

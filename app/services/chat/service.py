@@ -551,12 +551,21 @@ class ChatService:
             # 2026-12-21 밤: 고른 메뉴의 조리 순서 — 열린 레시피의 단계를 묶어 차례를 정한다 (cook_order.py, 검색 없음)
             if not _gs_tg.active(state) and (ores := self._cook_order_turn(sid, text, state, revision, persist)) is not None:
                 return ores
+            # 2026-12-22: '좋은 일 있었어, 기분 내고 싶다'·'명절 상 뭐부터?'·'혼밥용' — 음식 이름이 없는 첫 마디 (occasion.py, 검색 없음)
+            if not _gs_tg.active(state) and (occ := self._occasion_turn(sid, text, state, revision, persist)) is not None:
+                return occ
             # 2026-12-21 저녁: 끼니 짜는 대화 — 집 재료·도구·인원을 기억해 메뉴를 정한다 (meal_talk.py, 검색 없음)
             if not _gs_tg.active(state) and (mres := self._meal_turn(sid, text, state, revision, persist)) is not None:
                 return mres
             # 2026-12-22: '전통 식품 쪽으로'·'꾸준히 잘 나가는 거' — 넓은 부탁은 종류 표로 답한다 (broad_ask.py, 검색 없음)
             if not _gs_tg.active(state) and (bres := self._wide_ask_turn(sid, text, state, revision, persist)) is not None:
                 return bres
+            # 2026-12-22: '요즘 제일 핫한 먹거리 뭐야? 근데 유행한다고 다 맛있는 건 아니잖아' — 앞 문장을 식품 이름으로 읽었다
+            if not _gs_tg.active(state) and (hsk := hot_mod.with_aside(text)) is not None:
+                return self._hot_turn(sid, text, hsk["category"], state, revision, persist, lead=hsk["say"])
+            # 2026-12-22: '땅콩버터 쪽으로 2개만 골라서 100g당 가격 비교해 줘. 설탕 없는 걸로만' — 말한 식품·표기·개수를 지켜 견준다
+            if not _gs_tg.active(state) and (ures := self._unit_pick_turn(sid, text, state, revision, persist)) is not None:
+                return ures
             # 2026-12-22: 보던 밀키트를 인분·조리 시간·몇 팩으로 견준다 (kit_compare.py, 상품명에 적힌 것만)
             if not _gs_tg.active(state) and (kres := self._kit_turn(sid, text, state, revision, persist)) is not None:
                 return kres
@@ -792,7 +801,7 @@ class ChatService:
                 if shk == "list_only":
                     md, chips = _shd.list_md(_dcx_sh.current(state)), []
                 else:
-                    md, chips = _shd.answer(shk, state.get("buy_conds") or {})
+                    md, chips = _shd.answer(shk, state.get("buy_conds") or {}, text)
                 stage = f"hold_{shk}"
                 state = _log_turn(dict(state, pending=None), text, stage)
                 self._try_commit(sid, state, revision, persist)
@@ -3124,7 +3133,7 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "trend_qa", blocks)
 
-    def _hot_turn(self, sid, text, category, state, revision, persist):
+    def _hot_turn(self, sid, text, category, state, revision, persist, lead=None):
         """급상승 식품 목록 + 위 3개 식품의 상품 후보 (식품마다 2개, 첫 사유는 검색 증가 사실)."""
         from app.services.trends import surge
 
@@ -3144,6 +3153,8 @@ class ChatService:
             return self._response(sid, "shopping_hot", blocks)
         until = view["data_until"]
         what = f"{category} 중 " if category and matched else ""
+        if lead:
+            blocks.append(B.text(lead))
         blocks.append(B.text(f"{what}**평소보다 검색이 크게 늘어난 식품**이에요."))      # 2026-12-16: 비교 방법은 말하지 않는다
         if category and not matched:
             blocks.append(B.notice(f"지금 급상승 목록에는 **{category}**{hot_mod.ro(category)} 볼 식품이 없어요. 전체 목록을 보여 드려요."))
@@ -4172,6 +4183,45 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "cook_many", [B.text(md), *cards, B.chips(chips)])
 
+    def _occasion_turn(self, sid, text, state, revision, persist):
+        """음식 이름이 없는 첫 마디와 바로 이어지는 조건 (occasion.py). 받지 않는 말이면 None."""
+        from app.services.chat import occasion
+
+        turns = state.get("turns") or []
+        last = str((turns[-1] if turns else {}).get("stage") or "")
+        o = dict(state.get("occ") or {})
+        live = bool(o) and last.startswith(("occ_", "kinds_"))
+        got = occasion.follow(text, o) if live else None
+        kind = None
+        if got is None:
+            if last.startswith("meal_") or (kind := occasion.start(text)) is None:
+                return None
+            got = {"kind": "open", "got": occasion.facts(text)}
+            o = {"kind": kind}
+        names: list = []
+        if got["kind"] in ("open", "facts", "deadline"):
+            o = occasion.merge(o, got["got"])
+        if got["kind"] == "sides":
+            md, chips = occasion.sides_md(o)
+        elif got["kind"] == "split":
+            md, chips = occasion.split_md(o)
+        elif got["kind"] == "deadline":
+            md, chips = occasion.deadline_md(o), [f"{x} 찾아줘" for x in o.get("shown") or []]
+        elif got["kind"] == "back_ask":
+            md = (f"네, **{got['base']}** 쪽도 그대로 남겨 뒀어요. 지금은 {'**' + o['base'] + '** 쪽을 보고 있고, ' if o.get('base') else ''}"
+                  f"'{got['base']} 쪽으로 다시'라고 하시면 다른 조건은 둔 채 돌아갈게요.")
+            chips = [f"{got['base']} 쪽으로 다시 보여줘"]
+        else:
+            if got["kind"] == "back":
+                o = dict(o, base=got["base"], no_base=None)
+            md, chips, names = occasion.answer(o, got["kind"] != "open", bool((got.get("got") or {}).get("not_allergy")), text)
+        if names:
+            o["shown"] = names
+        stage = f"occ_{got['kind']}"
+        state = _log_turn(dict(state, pending=None, occ=o), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, [B.text(md), *([B.chips(chips)] if chips else [])])
+
     def _wide_ask_turn(self, sid, text, state, revision, persist):
         """넓은 부탁 (broad_ask.py) — 전통 식품·일상에서 쓰기 좋은 후보. 받지 않는 말이면 None."""
         from app.services.chat import broad_ask
@@ -4182,7 +4232,8 @@ class ChatService:
             md, chips, names = broad_ask.follow_md(got, b["kind"], text)
             stage = "broad_follow"
         elif kind := broad_ask.read(text):
-            md, chips, names = {"traditional": broad_ask.traditional, "steady": broad_ask.steady, "diff": broad_ask.diff}[kind](text)
+            md, chips, names = {"traditional": broad_ask.traditional, "steady": broad_ask.steady, "diff": broad_ask.diff,
+                                "stock": broad_ask.stock}[kind](text)
             b, stage = {"kind": kind}, f"broad_{kind}"
         else:
             return None
@@ -4191,6 +4242,28 @@ class ChatService:
         state = _log_turn(dict(state, pending=None, broad=b), text, stage)
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, stage, [B.text(md), *([B.chips(chips)] if chips else [])])
+
+    def _unit_pick_turn(self, sid, text, state, revision, persist):
+        """말한 식품·표기·개수를 지켜 100g당 가격으로 견준다 (unit_pick.py). 보던 목록에 그 식품이 없을 때만 새로 찾는다."""
+        from app.services.chat import followup as _fu_u
+        from app.services.chat import unit_pick
+
+        if (got := unit_pick.read(text)) is None:
+            return None
+        cards = list((_fu_u.base_set(state) or {}).get("cards") or [])
+        if not unit_pick.has_food(cards, got["food"]):
+            res = self._handle_turn(sid, f"{got['food']} 추천해 줘")
+            state, revision, persist = self._load(sid)
+            cards = list((_fu_u.base_set(state) or {}).get("cards") or [])
+            if not unit_pick.has_food(cards, got["food"]):
+                return res
+        picks, out = unit_pick.pick(got, cards)
+        blocks = [B.text(unit_pick.answer(got, picks, out, bool(re.search(r"포만감|든든", text))))]
+        if picks:
+            blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in picks]))
+        state = _log_turn(dict(state, pending=None), text, "list_unit_pick")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "list_unit_pick", blocks)
 
     def _kit_turn(self, sid, text, state, revision, persist):
         """보던 밀키트 견주기 (kit_compare.py). 받지 않는 말이면 None."""
@@ -4201,6 +4274,18 @@ class ChatService:
         if not base or not base.get("cards") or not (got := kit_compare.read(text, base.get("query"))):
             return None
         conds = dict(state.get("buy_conds") or {})
+        if got["kind"] == "with_heat":
+            from app.services.chat.budget import parse_budget
+
+            if not (menu := kit_compare.menu_of(base["cards"])):
+                return None
+            found = kit_compare.heat_only(self._fetch(f"{menu} 즉석", sid, "ranking") or [], menu)
+            kit = next(c for c in base["cards"] if menu in (c.get("title") or ""))
+            cap = (parse_budget(conds["budget"]) or {}).get("max") if conds.get("budget") else None
+            state = _log_turn(dict(state, pending=None), text, "list_kit_compare")
+            self._try_commit(sid, state, revision, persist)
+            blocks = [B.text(kit_compare.heat_md(menu, kit, found, cap, bool(conds.get("with_ship"))))]
+            return self._response(sid, "list_kit_compare", blocks)
         people = got.get("people") or state.get("kit_people") or (state.get("meal") or {}).get("people")
         md = kit_compare.answer(got, base["cards"], conds, people)
         # 'list_' 로 시작해야 뒤의 '매운 건 빼고'가 보던 목록의 취향 말로 이어진다 (item_talk)
@@ -4385,13 +4470,22 @@ class ChatService:
             return None
         if nm := item_talk.named(text):         # '스프레드 중에서 고소하고 안 단 걸로'
             self._try_commit(sid, dict(state, fcmp=None), revision, persist)
-            res = self._handle_turn(sid, f"{nm['query']} 추천해 줘")
+            from app.services.chat.budget import parse_budget as _pb_nm
+
+            # 2026-12-22: '밀키트 중에서 느끼하지 않고 배송비 포함 1만 5천 이하' — 취향만 읽고 예산 없이 찾아 19,900원 상품을 함께 보였다
+            cap = _pb_nm(text) or {}
+            cap = cap if cap.get("max") and not cap.get("none") else {}
+            res = self._handle_turn(sid, f"{nm['query']} 추천해 줘" + (f". {cap['label']}" if cap else ""))
             st, rev, per = self._load(sid)
             st = item_talk.with_conds(st, nm["food"], nm["got"])
             self._try_commit(sid, st, rev, per)
             shown = [i for b in res.get("blocks") or [] if b.get("type") == "product_list" for i in b["data"].get("items") or []]
             c = item_talk.conds(st) or nm["got"]
-            return _with_note(res, f"**{taste_pref_label(c)}** 조건으로 기억하고 봤어요.\n" + item_talk.note_md(shown, c), text=True) \
+            ship = ""
+            if cap and (st.get("buy_conds") or {}).get("with_ship") and any(
+                    not i.get("free_shipping") and i.get("shipping_fee") is None for i in shown):
+                ship = f"\n배송비를 모르는 상품은 배송비를 더해도 **{cap['label']}**인지 확정할 수 없어요. 판매처에서 총액을 확인해 주세요."
+            return _with_note(res, f"**{taste_pref_label(c)}** 조건으로 기억하고 봤어요.\n" + item_talk.note_md(shown, c) + ship, text=True) \
                 if shown else res
         if dish_ctx.current(state) or brief.active(state) or _ts_live(state) \
                 or not last.startswith(("shopping", "buy_", "price_", "item_", "consult_", "follow", "pair_", "list_", "cond_", "summary", "talk_")) \

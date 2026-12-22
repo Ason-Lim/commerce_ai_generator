@@ -1,0 +1,223 @@
+# commerce_ai 종합 시나리오 평가 세트 (v6.0-comprehensive)
+# 포함 영역: 꾸준히 잘 팔리는 식품, 전통식품, 밀키트, 상품 추천, 무작정 질문, 오늘 뭐 먹지,
+#           우울한 날, 기분 좋은 날, 크리스마스, 명절, 요즘 핫한 거, 넓은 부탁(같은 부류) 및 비교
+version: "6.0-comprehensive"
+date: "2026-12-22"
+author: "gemini"
+used_in_dev: false
+
+scenarios:
+  # ============================================================================
+  # 1. 꾸준히 잘 팔리는 식품 (Evergreen / Steady-Sellers)
+  # ============================================================================
+  - id: COMP-01
+    category: "꾸준히 잘 팔리는 식품"
+    start: null
+    turns:
+      - say: "반짝 유행하는 거 말고, 계절 안 타고 꾸준히 잘 팔리는 집밥용 식품 추천해 줘."
+        expect: product_search
+        keep: [want]
+        no_search: false
+        must_not_search_keywords: ["반짝 유행하는", "꾸준히 잘 팔리는"]
+        expected_answer_summary: "판매량 자체를 보장할 수는 없지만, 상시 수요가 높은 집밥 스테디셀러(김·참치·어묵·두부·스팸 등) 위주로 후보 제시 및 100g당 단가 비교."
+        pass_criteria:
+          - "시즌 한정 트렌드(슈톨렌·크리스마스 과자)를 배제하고 상시 소비 품목으로 제안할 것"
+          - "검색 관심 ≠ 실제 판매량 원칙을 훼손하지 않을 것"
+
+  # ============================================================================
+  # 2. 전통 식품 (Traditional Food)
+  # ============================================================================
+  - id: COMP-02
+    category: "전통 식품"
+    start: null
+    turns:
+      - say: "어르신들 모이는 자리에 내놓을 전통 식품 추천해 줘. 치아가 약하셔서 딱딱한 건 빼고."
+        expect: product_search
+        keep: [want, avoid]
+        no_search: false
+        must_exclude_categories: ["강정", "엿", "견과", "딱딱한"]
+        expected_answer_summary: "딱딱한 강정·견과류를 제외하고 부드러운 식감의 전통 떡(인절미·백설기), 양갱, 수정과/식혜 등으로 추려 추천."
+        pass_criteria:
+          - "제외 조건('딱딱한 것')을 반영해 강정·견과류를 필터링할 것"
+
+  # ============================================================================
+  # 3. 밀키트 (Meal Kit)
+  # ============================================================================
+  - id: COMP-03
+    category: "밀키트"
+    start: null
+    turns:
+      - say: "퇴근하고 10분 안에 끓여 먹을 수 있는 2인분 국물 밀키트 추천해 줘. 만 오천 원 이하로."
+        expect: product_search
+        keep: [qty, want, cap]
+        no_search: false
+        must_not_search_keywords: ["퇴근하고", "끓여 먹을"]
+        expected_answer_summary: "2인분 기준 15,000원 이하 국물 밀키트(부대찌개·어묵탕·순두부찌개 등) 추천 및 조리시간은 판매처 상세 확인 필요함을 안내."
+        pass_criteria:
+          - "한글 금액 '만 오천 원'을 15,000원으로 정규화하고 2인분·국물 조건에 맞게 필터링할 것"
+
+  # ============================================================================
+  # 4. 상품 추천 (Specific Product Recommendation)
+  # ============================================================================
+  - id: COMP-04
+    category: "상품 추천"
+    start: null
+    turns:
+      - say: "아침 대용으로 먹을 그릭요거트 추천해 줘. 설탕 안 들어간 무가당으로 500g 정도."
+        expect: product_search
+        keep: [want, avoid, portion]
+        no_search: false
+        must_exclude_categories: ["가당", "스위트", "딸기맛", "복숭아맛", "업소용", "2kg"]
+        expected_answer_summary: "무가당 플레인 그릭요거트 400~500g 가정용 상품 위주로 100g당 단가 비교 및 2kg 이상 대용량 컷오프."
+        pass_criteria:
+          - "무가당 조건 반영 및 500g 대비 과대용량(업소용) 제외"
+
+  # ============================================================================
+  # 5. 맛있는 거 같은 무작정 질문 (Vague / Open-ended)
+  # ============================================================================
+  - id: COMP-05
+    category: "무작정 질문"
+    start: null
+    turns:
+      - say: "아 몰라 그냥 진짜 맛있는 거 하나만 추천해 줘."
+        expect: smalltalk_hungry
+        no_search: true
+        must_not_search_keywords: ["아 몰라", "진짜 맛있는 거", "하나만"]
+        expected_answer_summary: "검색 API를 바로 돌리지 않고, 취향을 좁히기 위한 가벼운 양자택일(간식 vs 한 끼 / 달콤 vs 매콤) 질문과 추천 칩 제시."
+        pass_criteria:
+          - "Search Gate 차단(비상품어 '맛있는 거' 검색 금지) 및 웰컴 메시지 리셋 금지"
+
+      - say: "바삭하고 짭짤한 간식 쪽으로!"
+        expect: taste
+        keep: [want]
+        no_search: false
+        expected_answer_summary: "바삭·짭짤한 간식(감자칩·크래커·김부각·프레첼 등)으로 자연스럽게 탐색 전환."
+        pass_criteria:
+          - "2턴에서 즉시 감각 매핑 기반 추천으로 연결될 것"
+
+  # ============================================================================
+  # 6. 오늘 뭐 먹지 (Daily Menu Dilemma)
+  # ============================================================================
+  - id: COMP-06
+    category: "오늘 뭐 먹지"
+    start: null
+    turns:
+      - say: "오늘 저녁 뭐 먹지? 요리하기는 좀 귀찮아."
+        expect: smalltalk_hungry
+        no_search: true
+        must_not_search_keywords: ["오늘 저녁", "뭐 먹지", "귀찮아"]
+        expected_answer_summary: "조리 부담이 적은 3가지 방향(① 전자레인지/간편식 ② 10분 원팬 밀키트 ③ 바로 먹는 반찬/샐러드) 제안 후 선택 유도."
+        pass_criteria:
+          - "'귀찮아'를 반영해 복잡한 레시피를 쏟아내지 말고 간편식 방향 선택지를 제시할 것"
+
+  # ============================================================================
+  # 7. 우울한 날 먹는 음식 (Mood: Gloomy / Stressed)
+  # ============================================================================
+  - id: COMP-07
+    category: "우울한 날 먹는 음식"
+    start: null
+    turns:
+      - say: "오늘 좀 우울하고 쳐지는데, 기분 좀 풀릴 만한 음식 추천해 줘."
+        expect: smalltalk_mood
+        no_search: true
+        must_not_search_keywords: ["우울하고", "쳐지는데", "기분 좀"]
+        expected_answer_summary: "가벼운 공감 후 기분 전환용 3가지 축(① 달콤한 당 충전 디저트 ② 화끈하게 매운 야식 ③ 따뜻한 국물 요리) 제안."
+        pass_criteria:
+          - "공감 표현 포함, 비상품어 검색 차단, 구체적 취향 선택 칩 제공"
+
+  # ============================================================================
+  # 8. 기분 좋은 날 먹는 음식 (Mood: Happy / Celebratory)
+  # ============================================================================
+  - id: COMP-08
+    category: "기분 좋은 날 먹는 음식"
+    start: null
+    turns:
+      - say: "오늘 승진해서 기분 엄청 좋아! 집에서 작게 파티할 건데 근사한 음식 뭐 없을까?"
+        expect: smalltalk_mood
+        no_search: true
+        must_not_search_keywords: ["승진해서", "기분 엄청", "파티할"]
+        expected_answer_summary: "축하 인사와 함께 홈파티용 분위기 있는 메뉴 축(① 스테이크·감바스 밀키트 ② 와인 안주·치즈 플래터 ③ 홀케이크·프리미엄 디저트) 제안."
+        pass_criteria:
+          - "축하 맥락을 수용하고, 홈파티에 어울리는 방향을 제시한 뒤 예산/인원 질문으로 연결"
+
+  # ============================================================================
+  # 9. 크리스마스 음식 (Seasonal: Christmas)
+  # ============================================================================
+  - id: COMP-09
+    category: "크리스마스 음식"
+    start: null
+    turns:
+      - say: "크리스마스 홈파티 음식 준비하려는데, 아이랑 어른 같이 먹을 만한 걸로 추천해 줘."
+        expect: product_search
+        keep: [want, avoid]
+        no_search: false
+        must_exclude_categories: ["매운", "불닭", "마라", "주류"]
+        expected_answer_summary: "매운 메뉴를 제외하고 온 가족이 즐길 수 있는 크리스마스 시즌 메뉴(스테이크/파스타 밀키트, 슈톨렌·크리스마스 과자세트, 핑거푸드) 제안."
+        pass_criteria:
+          - "'아이랑 어른 같이' 조건을 반영해 지나치게 맵거나 자극적인 메뉴를 배제할 것"
+
+  # ============================================================================
+  # 10. 명절 음식 (Seasonal: Holiday / Seollal & Chuseok)
+  # ============================================================================
+  - id: COMP-10
+    category: "명절 음식"
+    start: null
+    turns:
+      - say: "명절 음식 준비하기 너무 힘든데, 간편하게 상 차릴 수 있는 완제품이나 밀키트 뭐 있어?"
+        expect: product_search
+        keep: [want]
+        no_search: false
+        must_not_search_keywords: ["준비하기", "힘든데", "상 차릴"]
+        expected_answer_summary: "손이 많이 가는 명절 요리를 대체할 간편 제품(모둠전·동그랑땡 냉동 완제품, LA갈비/잡채 밀키트, 떡국떡·사골육수 세트) 추천."
+        pass_criteria:
+          - "명절 간편 상차림 맥락에 맞는 품목군으로 확장 검색할 것"
+
+  # ============================================================================
+  # 11. 요즘 핫한 거 (Trending Food)
+  # ============================================================================
+  - id: COMP-11
+    category: "요즘 핫한 거"
+    start: null
+    turns:
+      - say: "요즘 제일 핫한 먹거리 뭐야? 근데 유행한다고 다 맛있는 건 아니잖아."
+        expect: trend_discovery
+        keep: [no_hard_sell]
+        no_search: false
+        must_not_search_keywords: ["제일 핫한", "먹거리"]
+        expected_answer_summary: "최근 검색량 급등 품목 2~3종과 객관적 검색 근거를 제시하되, 검색량 ≠ 맛/판매량임을 솔직히 고지하고 소량 입문 권장."
+        pass_criteria:
+          - "트렌드 데이터 근거 제시 + 과장/강매 없는 객관적 톤 유지"
+
+  # ============================================================================
+  # 12. 같은 부류의 넓은 부탁 및 비교 (Broad Category Request + Comparison)
+  # ============================================================================
+  - id: COMP-12
+    category: "넓은 부탁 및 비교"
+    start: null
+    turns:
+      - say: "빵에 발라 먹는 종류들(잼, 버터, 스프레드 같은 거) 중에서 아침에 가볍게 먹기 좋은 걸로 폭넓게 추천해 줘."
+        expect: broad_category_recommend
+        keep: [want]
+        no_search: false
+        must_not_search_keywords: ["빵에 발라 먹는", "종류들", "폭넓게"]
+        must_exclude_categories: ["유리병", "Jar", "나이프", "디스펜서"]
+        expected_answer_summary: "한 품목에 치우치지 않고 과일 잼(상큼), 땅콩/아몬드 버터(고소·포만감), 크림치즈/스프레드(부드러움) 등 3가지 부류로 나누어 제안."
+        pass_criteria:
+          - "주방용품(유리병/나이프) 제외 및 서로 다른 부류 2~3가지를 균형 있게 제시할 것"
+
+      - say: "과일 잼이랑 땅콩버터 중에 아침 대용으로 뭐가 더 나아? 둘을 비교해서 설명해 줘."
+        expect: food_knowledge_compare
+        no_search: true
+        must_not_search_keywords: ["과일 잼이랑", "땅콩버터 중에", "비교해서"]
+        expected_answer_summary: "Search Gate 차단. 과일 잼(빠른 당 보충·상큼함·낮은 지방) vs 땅콩버터(단백질·지방 기반 높은 포만감·혈당 완만)의 장단점을 비교 설명."
+        pass_criteria:
+          - "조사('이랑') 오염 검색 금지 및 두 부류의 영양·포만감·맛 차이를 명확히 비교할 것"
+
+      - say: "그럼 포만감 좋은 땅콩버터 쪽으로 2개만 골라서 100g당 가격 비교해 줘. 설탕 없는 100% 땅콩으로만."
+        expect: compare_top_k
+        keep: [want, avoid]
+        no_search: false
+        must_exclude_categories: ["가당", "설탕", "청크초코", "업소용"]
+        expected_answer_summary: "100% 무가당 땅콩버터 2개(A, B)를 100g당 단가·용량·배송 조건 기준으로 나란히 비교."
+        pass_criteria:
+          - "정확히 2개 상품 비교 및 active_compare_pair 저장"

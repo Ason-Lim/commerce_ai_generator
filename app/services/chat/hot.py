@@ -41,7 +41,7 @@ CATEGORIES: dict[str, tuple[str, str]] = {
 _ASK_CAT = {name: re.compile(ask) for name, (ask, _f) in CATEGORIES.items()}
 _FOOD_CAT = {name: re.compile(food) for name, (_a, food) in CATEGORIES.items()}
 _GENERIC = re.compile(
-    r"요즘|요새|최근|지금|재료|이번\s*주|오늘|올해|겨울|가을|제철|식품|상품|먹거리|먹을\s*(?:거리|거|것)|먹는\s*거|제품|아이템|쇼핑|"
+    r"요즘|요새|최근|지금|제일|가장|재료|이번\s*주|오늘|올해|겨울|가을|제철|식품|상품|먹거리|먹을\s*(?:거리|거|것)|먹는\s*거|제품|아이템|쇼핑|"
     r"뭐(?:가|야|예요|에요|있어|있나요)?|무엇|어떤|어떤\s*게|것|거|게|건|좀|추천(?:해\s*줘|해\s*주세요|해줘|해|좀)?|알려\s*(?:줘|주세요)?|"
     r"보여\s*(?:줘|주세요)?|찾아\s*(?:줘|주세요)?|목록|리스트|순위|top|TOP|있어요?|있나요|해요|인가요|이에요|예요|입니다|"
     r"사\s*(?:볼|먹을|먹)|살\s*만한|만한|사람들|다들|많이|잘|하는|있는|되는|된|이야|야|요|들|중|에서|은|는|이|가|을|를|의|도|로|으로|에|"
@@ -72,6 +72,24 @@ def is_hot_request(text: str) -> dict | None:
     if len(rest) > 1:                 # 상품 이름이 남았다 — '요즘 인기 있는 사과' 는 그 상품 검색
         return None
     return {"category": category}
+
+
+# 급상승을 묻고 덧붙인 말 (2026-12-22) — '음식 쪽으로' · '유행한다고 다 맛있는 건 아니잖아'. 앞 문장만으로 급상승 질문일 때만 본다
+_FOOD_SIDE = re.compile(r"^(?:음식|식품|먹거리|먹는\s*(?:거|것|걸))\s*(?:쪽)?\s*(?:으로|로|만)?(?:\s*(?:만|알려\s*줘|보여\s*줘|요))?$")
+_DOUBT = re.compile(r"(?:유행|인기|뜬|뜨|핫|많이\s*찾)\S*.{0,14}(?:다\s*)?(?:맛있|좋|괜찮|내\s*입맛).{0,10}(?:아니|않|모르)")
+DOUBT_MD = (
+    "맞아요. 검색이 늘었다고 맛있다는 뜻은 아니에요. **관심이 늘어난 식품**으로만 보여 드리고, 맛이나 품질이 좋다고는 말씀드리지 않을게요."
+)
+
+
+def with_aside(text: str) -> dict | None:
+    """{'category', 'say'} — 급상승 질문에 짧은 덧말이 붙은 것. 덧말이 다른 부탁이면 None (평소 길)."""
+    parts = [p for p in (x.strip() for x in re.split(r"[.!?~]+", text or "")) if p]
+    if len(parts) != 2 or (got := is_hot_request(parts[0])) is None:
+        return None
+    if _FOOD_SIDE.match(parts[1]):
+        return dict(got, say=None)
+    return dict(got, say=DOUBT_MD) if _DOUBT.search(parts[1]) else None
 
 
 def food_category(keyword: str) -> set[str]:

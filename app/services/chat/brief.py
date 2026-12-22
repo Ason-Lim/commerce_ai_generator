@@ -302,7 +302,7 @@ def sift(cards: list[dict], row: dict, b: dict) -> dict:
     """{'fit','unsure','over'} — 조건에 맞음 / 유기농 등 표기가 없어 확인 필요 / 값이 조금 넘음."""
     from app.services.chat import followup
     from app.services.commerce import nutrition
-    from app.services.commerce.nonfood import is_non_food_category
+    from app.services.commerce.nonfood import is_non_food_category, is_tableware
 
     out: dict[str, list] = {"fit": [], "unsure": [], "over": []}
     cap = limit(b)
@@ -315,7 +315,7 @@ def sift(cards: list[dict], row: dict, b: dict) -> dict:
             continue
         if not re.search(row["must"], title) or _SUPPLEMENT.search(title) or _PET.search(title):
             continue
-        if is_non_food_category(c.get("category")) or not price:
+        if is_non_food_category(c.get("category")) or is_tableware(title) or not price:
             continue
         if b["solo"] and (c.get("weight_g") or 0) > SOLO_G:
             continue
@@ -419,6 +419,10 @@ def unverified(b: dict) -> list[str]:
 # ── 다음 말 — 요청서를 고친다 ────────────────────────────────────────────────────────
 _SORT = re.compile(r"(높은|낮은|적은|많은)\s*순|(?:가장|제일)\s*(높은|낮은|적은|많은)")
 _CUT = re.compile(r"(\d+(?:\.\d+)?)\s*(g|그램|kcal|칼로리|mg)\s*(이하|미만|이상|넘는)", re.I)
+# '더 싼 것보다 덜 손대는 게 우선' — 값이 먼저가 아니라는 말을 값 낮은 순으로 받지 않는다 (2026-12-22)
+NOT_CHEAPER = re.compile(
+    r"(?:싼|저렴한|낮은\s*가격)\s*(?:거|것|게|쪽|걸)?\S{0,2}\s*(?:보다|말고|아니라)|(?:싼|저렴한)\s*(?:게|거|것)\S{0,2}\s*(?:중요하지\s*않|다가?\s*아니)"
+)
 _CHEAPER = re.compile(
     r"(?:더|조금|좀)\s*(?:더\s*)?(?:저렴|싼|싸|낮은\s*가격)|저렴한\s*(?:대안|버전|쪽)|가성비\s*(?:좋은|버전|로)"
     # 2026-12-18 보류 세트 M10: '부담되네 값이'
@@ -630,7 +634,7 @@ def _follow(text: str, state: dict) -> dict | None:
         }
     if b and _BIG.search(t) and len(t) <= 30:
         return {"kind": "change", "set": {"solo": True}, "say": "용량이 **1kg을 넘는 포장**은 빼고 다시 골랐어요"}
-    if _CHEAPER.search(t) and not GENERIC.search(t):
+    if _CHEAPER.search(t) and not GENERIC.search(t) and not NOT_CHEAPER.search(t):
         return {"kind": "cheaper"} if b else {"kind": "cheaper_shown"}
     if (_NOVEL.search(t) or _SPECIAL.search(t)) and _CHANGE.search(t) and not re.search(r"찾아\s*줘", t):
         if b and b["want"] == "위로":

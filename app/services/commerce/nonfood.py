@@ -52,6 +52,19 @@ _NON_FOOD_CATEGORY = re.compile(
 _FOOD_CATEGORY = re.compile(r"식품|건강|음료|과자|간식|농산|수산|축산|정육|과일|채소|쌀|양곡|커피|차(?![가-힣])|조미료|소스|오일|유제품|베이커리")
 
 
+# 2026-12-22: '수프'를 찾으면 '수프 볼 그릇 2개', '버터'를 찾으면 '버터 나이프'가 후보에 섞였다 — 이름이 그릇·식기로 끝나는 것만 본다.
+#   '도자기 그릇에 담은 …'·'컵 수프'처럼 뒤에 음식 이름이 오면 음식이다.
+_TABLEWARE = re.compile(
+    r"(?:그릇|접시|대접|나이프|수저|숟가락|젓가락|포크|머그컵?|유리컵|식판|도마|보관\s*용기|케이크\s*상자)"
+    r"(?:\s*(?:세트|[(\[]?\d+\s*(?:개|p|P|종|인용|cm|ml|구|입)\S*))*\s*$"
+)
+
+
+def is_tableware(name: str | None) -> bool:
+    """상품명이 그릇·식기로 끝나면 True (분류 이름이 없을 때의 보조 판단)."""
+    return bool(_TABLEWARE.search((name or "").strip()))
+
+
 def is_non_food_category(category: str | None) -> bool:
     """쿠팡 분류 이름이 식품 밖이면 True. 식품 말이 함께 있으면('헬스/건강식품'·'유아동 간식') 식품으로 본다."""
     text = (category or "").strip()
