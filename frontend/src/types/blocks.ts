@@ -20,7 +20,7 @@ export interface ChipItem {
 
 /* ───────── 기존 블록 ───────── */
 
-export interface TextBlock { type: "text"; data: { md?: string; text?: string; /** 2026-12-08: 접어 둔 자세한 설명 */ more?: string; /** 펼치기 줄의 말 (없으면 '자세히') */ more_label?: string } }
+export interface TextBlock { type: "text"; data: { md?: string; text?: string; /** 2026-12-08: 접어 둔 자세한 설명 */ more?: string; /** 펼치기 줄의 말 (없으면 '자세히') */ more_label?: string; /** 2026-12-22: '고른 기준' 상자 */ box?: boolean } }
 /** 2026-12-16 조리 상담: 지금 상태 한 줄 + 접어 둔 이전 기록 */
 export interface CookStatusBlock { type: "cook_status"; data: { dish: string; piece: string; tags: string[]; history: { label: string; tags: string[] }[] } }
 export interface NoticeBlock { type: "notice"; data: { md: string; tone?: "info" | "warn" | /** 상자 없이 작은 글씨 (2026-12-22) */ "caption"; affiliate?: boolean } }
@@ -152,6 +152,7 @@ export interface ApiCard {
   why?: WhyLine[];
   /** 판매자가 상품명에 적은 문구 (고당도·등급·국내산 …) — 확인되지 않음, 사유·순서에 쓰지 않음 */
   seller_claims?: string[];
+  label_marks?: string[];
   per100g?: number | null;
   /** 2026-11-11: 중량 옵션·증정분 안내 — 상세페이지를 열기 전에 알 수 있게 */
   weight_note?: WeightNote | null;
@@ -184,7 +185,7 @@ export interface ComparisonPairBlock { type: "comparison_pair"; data: { pairs: C
 export interface ProductListBlock {
   type: "product_list";
   /** title/note: 목록 머리말 · collapsed: 처음에는 접어 둠 (예: '다른 후보 6개') */
-  data: { items: ApiCard[]; compare?: boolean; title?: string; note?: string; collapsed?: boolean; /** 2026-12-08: 칸 번호 범위 (⑤ · ⑥~⑧) */ range?: string;
+  data: { items: ApiCard[]; compare?: boolean; /** 2026-12-22: 비교를 부탁한 답 — 나란히 보기 */ side?: boolean; title?: string; note?: string; collapsed?: boolean; /** 2026-12-08: 칸 번호 범위 (⑤ · ⑥~⑧) */ range?: string;
     /** 2026-12-09 준비 목록 재료: 먼저 보일 상품 1개(key) — 나머지는 [다른 후보 N개 보기] */
     plan_lead?: string | null; plan_note?: string | null };
 }
@@ -579,6 +580,8 @@ export interface Candidate {
   roleLabel?: string | null;
   why?: WhyLine[];
   sellerClaims?: string[];
+  /** 상품명에 적힌 함량·인분 그대로 (나란히 보기에서만, 2026-12-22) */
+  labelMarks?: string[];
   saved?: boolean;
   seenAt?: string | null;
   planPick?: PlanPick | null;

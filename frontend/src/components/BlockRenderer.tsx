@@ -60,6 +60,9 @@ function BlockView({ block }: { block: Block }) {
           </div>
         );
       }
+      if (block.data.box) {
+        return <Markdown text={block.data.md ?? block.data.text ?? ""} className="my-3 rounded-2xl border border-accent/25 bg-accentSoft/40 px-4 py-3 text-[15px] leading-relaxed" />;
+      }
       return <Markdown text={block.data.md ?? block.data.text ?? ""} className={`my-2.5 ${BODY}`} />;
     case "conditions":
       // 2026-12-08 사용자: 대화가 기억하는 조건을 화면에도 — 바꾸려면 말로 (버튼 없이 읽기 전용)
