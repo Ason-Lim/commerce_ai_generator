@@ -1149,7 +1149,8 @@ class ChatService:
                 return self._pair_turn(sid, text, pf, state, revision, persist)
         if text and not answers and not pending.get("kind") and is_budget_answer(text) and state.get("seen") \
                 and ((state.get("turns") or [{}])[-1] or {}).get("stage") in ("product_compare", "ask_gift", "ask_shown",
-                                                                 "shopping_followup", "follow_unclear"):
+                                                                 "shopping_followup", "follow_unclear", "shopping_budget", "buy_solo"):
+            # 2026-12-22: '2만원 이하로' 다음 '1만원 이하로' — 예산을 한 번 더 바꾸면 '로'를 검색했다
             # 2026-12-16: 비교표를 본 뒤 '1만원 이하요' — 예산 질문이 닫혀 '요'를 검색했다 → 보던 후보로 다시 고른다
             # 2026-12-18: '매운 건 빼고' 뒤 '1만 원 이하.'도 '.'으로 검색했다 — 같은 길로
             pending = {"kind": "budget", "query": state["seen"][-1].get("query")}
@@ -2469,7 +2470,14 @@ class ChatService:
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "shopping_budget_none", blocks)
         else:
+            kw = state.get("kit_want") if KIT_QUERY.search(query or "") else None
+            if kw:                  # 2026-12-22: 예산을 말해도 앞서 말한 인분·조리 시간 순서는 그대로
+                from app.services.chat import kit_first
+
+                picked = _kit_order(picked, kw, budget, query)
             blocks = self._result_blocks(sid, query, picked, budget, len(cards), rechecked=True)
+            if kw:
+                blocks.insert(0, B.text(kit_first.note(picked, kw)))
         all_cards = picked["picks"] + picked["others"]
         state = saved_mod.push_seen(dict(state, pending=None, mode="shopping"), query, all_cards, budget["label"])
         state["last_items"] = [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")}
@@ -4547,7 +4555,10 @@ class ChatService:
             # 2026-12-22: '밀키트 중에서 느끼하지 않고 배송비 포함 1만 5천 이하' — 취향만 읽고 예산 없이 찾아 19,900원 상품을 함께 보였다
             cap = _pb_nm(text) or {}
             cap = cap if cap.get("max") and not cap.get("none") else {}
-            res = self._handle_turn(sid, f"{nm['query']} 추천해 줘" + (f". {cap['label']}" if cap else ""))
+            from app.services.chat import kit_first as _kf_nm
+
+            also = _kf_nm.phrase(_kf_nm.read(text, nm["query"])) if KIT_QUERY.search(nm["query"]) else ""
+            res = self._handle_turn(sid, f"{nm['query']} 추천해 줘" + (f". {also}" if also else "") + (f". {cap['label']}" if cap else ""))
             st, rev, per = self._load(sid)
             st = item_talk.with_conds(st, nm["food"], nm["got"])
             self._try_commit(sid, st, rev, per)
@@ -8544,6 +8555,15 @@ class ChatService:
                 lead_blocks = list(lead_blocks or []) + [B.notice(
                     "상품명으로는 국물·양념이 함께 든 밀키트를 찾지 못했어요 — 아래는 반죽·면 단품이라 육수·양념은 따로 "
                     "준비해야 해요. 구성은 판매처에서 확인해 주세요.")]
+        # 2026-12-22 세 묶음 측정(KIT-1): '둘이 먹을 밀키트, 설거지는 적게'·'10분 안에'가 첫 목록 순서에 없었다 (kit_first.py)
+        from app.services.chat import kit_first
+
+        kit_want = kit_first.read(said_now, query) if KIT_QUERY.search(query or "") else {}
+        state = dict(state, kit_want=kit_want or None, **({"kit_people": kit_want["people"]} if kit_want.get("people") else {}))
+        if picked and kit_want:
+            picked = _kit_order(picked, kit_want, budget, text)
+            got = dict(got, picked=picked)
+            lead_blocks = list(lead_blocks or []) + [B.text(kit_first.note(picked, kit_want))]
         frozen_list = got.get("frozen_list") or []
         more_list = got.get("more_list") or []
         origin = got.get("origin")
@@ -9111,10 +9131,28 @@ class ChatService:
             return dict(res, stage="buy_gift_wrap", blocks=blocks)
         if kind in buy_help.SORT_KINDS or (kind == "urgent" and any(c.get("rocket") for c in cards)):
             intent = {"kind": "filter", "field": "rocket"} if kind == "urgent" else {"kind": "sort", "by": "price"}
+            kit_md = None
+            if kind == "solo" and KIT_QUERY.search(query):
+                # 2026-12-22: '혼자 먹을 10분 밀키트' — 값 순으로만 놓아 1인분·조리 시간 표기가 사라졌다
+                from app.services.chat import kit_first
+                from app.services.commerce.reselect import rechoose
+
+                want = dict(state.get("kit_want") or kit_first.read(text, query), people=1)
+                b_now = parse_budget(conds["budget"]) if conds.get("budget") else None
+                kp = _kit_order(rechoose(cards, budget=b_now, ask=query), want, b_now, query)
+                if kp.get("kit_top"):
+                    blocks = [B.text(kit_first.note(kp, want)), *self._result_blocks(sid, query, kp, b_now, len(cards))]
+                    items = [{k: c.get(k) for k in ("rank", "url", "title", "mall", "key")} for c in kp["picks"] + kp["others"]]
+                    state = saved_mod.push_seen(dict(state, pending=None, last_items=items, kit_want=want, kit_people=1), query,
+                                                kp["picks"] + kp["others"], b_now["label"] if b_now else None)
+                    state = _log_turn(state, text, "buy_solo")
+                    self._try_commit(sid, state, revision, persist)
+                    return self._response(sid, "buy_solo", blocks)
+                kit_md = kit_first.note(kp, want) if len(want) > 1 else None
             res = self._followup_turn(sid, text, intent, state, revision, persist)
             blocks = list(res.get("blocks") or [])
             at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
-            blocks.insert(at, B.text(buy_help.lead(kind, cards, query)))
+            blocks.insert(at, B.text(buy_help.lead(kind, cards, query) + (f"\n\n{kit_md}" if kit_md else "")))
             return dict(res, stage=f"buy_{kind}", blocks=blocks)
         if kind == "urgent":
             md, chips = buy_help.lead(kind, cards, query).replace(
@@ -10082,9 +10120,23 @@ def _annotate_recipe_rows(turn) -> None:
 _RECIPE_STOCK_STAGES = {"recipe_stock_saved", "recipe_shortage_shop", "recipe_judgement", "recipe_needed", "recipe_stock_query"}
 
 
+KIT_QUERY = re.compile(r"밀\s*키트|키트")
+
+
+def _kit_order(picked: dict, want: dict, budget: dict | None, ask: str) -> dict:
+    """말한 인분·조리 시간·설거지에 상품명 표기가 맞는 밀키트를 먼저 (kit_first.py). 예산 안팎이 그보다 앞선다."""
+    from app.services.chat import explain as _ex
+    from app.services.chat import kit_first
+
+    return kit_first.apply(picked, want, choose=lambda cards: _ex.choose(cards, budget=budget, ask=ask),
+                           in_budget=lambda c: picked.get("budget_miss") or _ex.fits(_ex._basis(c), budget))
+
+
 def _base_line(query: str, found: int, n_picks: int, picked: dict) -> str:
     """2026-12-11 사용자 PDF('지금 조건 정리해 줘'): 한 줄은 '후보 7개를 같은 기준으로', 카드는 '후보 6개 중' — 대용량으로 뒤에 둔
     상품은 같은 기준 비교에 들어가지 않으므로 한 줄에서도 빼고 말한다 (12-10 수정은 '포장 크기' 문장에만 들어가 있었다)."""
+    if (top := picked.get("kit_top")) and top < found:
+        return f"'{query}' 후보 {found}개 중 말씀하신 조건에 표기가 가장 잘 맞는 {top}개를 먼저 견줘서 {n_picks}개를 골랐어요."
     bulk = int(picked.get("bulk_held") or 0)
     if bulk and found - bulk >= 1:
         return (f"'{query}' 후보 {found}개 중 큰 포장 {bulk}개를 뺀 {found - bulk}개를 같은 기준으로 견줘서 "
@@ -10450,11 +10502,13 @@ def _shopping_terms(text: str, tokens: list[str], n_words: int, extractor) -> tu
         if len(joined) > 1:
             return " ".join(joined), tokens
     picked = _known_food_word(tokens)
+    if picked is None and KIT_QUERY.search(text) and re.match(r"퇴근|야근|출근|자취|캠핑|주말|평일", tokens[0]):    # 2026-12-22: '퇴근하고 … 2인분 국물 밀키트'를 '퇴근'으로 찾았다
+        picked = "밀키트"
     if picked in ("키트", "밀키트"):     # 2026-12-22: '저녁용 전골 키트' — 실제 순위 자료가 있으면 '키트'만 찾았다. 앞의 음식 이름과 함께 찾는다
         from app.services.chat import search_gate
 
-        if (named := search_gate.rescue(text)) and named.endswith(f" {picked}"):
-            return named, [named.split()[0], picked]
+        if (named := search_gate.rescue(text)) and named.endswith((" 키트", " 밀키트")):
+            return named, named.split()
     if picked:                        # 2026-11-22: 식품 키워드 순위에 있는 낱말을 먼저 ('답례품', '해남절임배추')
         return picked, [picked] + [t for t in tokens if t != picked]
     rest = [t for t in tokens if t not in GENERIC_WORDS]
