@@ -217,16 +217,22 @@ def hot_live(state: dict) -> bool:
     """늘어난 목록 이야기(hot_*)를 하고 나서 아직 상품을 찾지 않았는가 — 사이에 못 알아들은 답이 끼어도 이어진다."""
     stages = [str((x or {}).get("stage") or "") for x in (state.get("turns") or [])[-8:]]
     i = max((n for n, s in enumerate(stages) if s.startswith("hot_")), default=None)
-    return i is not None and all(s.startswith(("hot_", "follow_unclear", "clarify", "kinds_", "menu_", "domain_", "occ_")) for s in stages[i:])
+    return i is not None and all(s.startswith(("hot_", "list_hot", "follow_unclear", "clarify", "kinds_", "menu_", "domain_", "occ_")) for s in stages[i:])
 
 
 def hot_budget(items: list[dict], h: dict, conds: dict) -> tuple[str, list[str]]:
     """늘어난 목록 이야기 뒤의 예산 — 아직 무엇을 살지 정하지 않았으니 보던 다른 상품(기름 등)을 값으로 거르지 않는다."""
     meals = [it for it in items if is_meal(it["keyword"])]
+    from app.services.chat import hot_talk
+
+    if h.get("no_noodle"):
+        meals = hot_talk._pool(items, h)
     pool = (meals or ([] if h.get("meal_only") else items))[:3]
     md = f"네, 예산은 **{'배송비까지 ' if conds.get('with_ship') else ''}{conds.get('budget') or '말씀하신 금액'}**로 기억할게요. 아직 **어떤 음식**을 살지 정하지 않으셔서 상품은 찾지 않았어요."
     if pool:
         md += "\n\n보던 목록에서는 이런 것이 있어요.\n" + "\n".join(f"- **{it['keyword']}** — {_up(it)}" for it in pool)
+        if kept := hot_talk.lines(h):
+            md += f"\n\n기억한 조건: {' · '.join(kept)}"
         md += "\n\n**어느 것으로 찾을까요?** 다른 음식 이름을 말씀하셔도 돼요."
         return md, [f"{it['keyword']} 찾아줘" for it in pool]
     return md + "\n\n늘어난 목록에는 한 끼로 드실 만한 것이 없어요. **드시고 싶은 음식**을 말씀해 주세요.", ["국밥 찾아줘", "덮밥 찾아줘"]
@@ -308,5 +314,5 @@ def hot_answer(kind: str, items: list[dict], until: str | None, h: dict) -> tupl
         "\n".join(f"- **{it['keyword']}** — {_up(it)} ({_day(until)}까지)" for it in top)
         or "- 말씀하신 조건(든든한 한 끼)에 맞는 것이 없어요"
     )
-    md += "\n\n**유행과 상관없이 조건에 맞춘 것**\n- **국밥** — 데우는 제품이 많고 밥과 국물을 함께 먹는 한 끼예요. 요즘 뜬다는 근거로 고른 것이 아니에요."
+    md += "\n\n**유행과 상관없이 조건에 맞춘 것**\n- **국밥** — 데우는 제품이 많고 밥과 국물을 함께 먹는 한 끼예요. 요즘 뜬다는 근거로 고른 것이 아니에요. 늘어난 목록에 없을 뿐, 인기가 없다는 뜻도 아니에요."
     return md, [*asks(top), "국밥 찾아줘"], h

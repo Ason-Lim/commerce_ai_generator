@@ -4197,6 +4197,58 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "cook_many", [B.text(md), *cards, B.chips(chips)])
 
+    def _hot_talk_turn(self, sid, text, last, state, revision, persist):
+        """급상승 목록 뒤에 쌓는 조건·기준·근거·마무리 (hot_talk.py). 받지 않는 말이면 None."""
+        from app.services.chat import broad_follow, consult, hot_talk
+        from app.services.trends import surge
+
+        try:
+            view = surge.public_view((self.trend_report or surge.load)(), limit=20)
+        except Exception:  # noqa: BLE001
+            log.warning("trend report unavailable")
+            view = {}
+        items = view.get("items") or []
+        got = hot_talk.read(text, state["hot"], items)
+        # 목록 바로 뒤에는 상품 카드가 함께 있으니 조건 말은 목록 걸러 보기에 맡긴다
+        if got is None or last == "shopping_hot" and got["kind"] in ("facts", "why", "end", "summary", "shop"):
+            return None
+        # 상품을 보여 준 뒤의 조건 말도 그 목록을 거르는 말이다
+        if (last.startswith("list_hot") or not broad_follow.hot_live(state)) and got["kind"] in ("facts", "groups"):
+            return None
+        conds = state.get("buy_conds") or {}
+        stage = f"hot_{got['kind']}"
+        if got["kind"] in ("steady", "shop"):
+            h = hot_talk.merge(state["hot"], got["facts"])
+            cap, ship = (consult.cap_of(conds) if conds.get("budget") else None), bool(conds.get("with_ship"))
+            name, rice = got.get("name"), None
+            if name:
+                h["food"] = name
+                cards = hot_talk.fits(name, self._fetch(name, sid, "ranking") or [], h, cap, ship)[:3]
+                if h.get("rice_cost") and cards:
+                    rice = min((c for c in self._fetch("즉석밥", sid, "ranking") or [] if c.get("price") and hot_talk.RICE.search(c.get("title") or "")),
+                               key=lambda c: c["price"], default=None)
+                names = [n for n, _x, _w in hot_talk.PLAIN if n != name][:3]
+            else:
+                names = [n for n, noodle, _w in hot_talk.PLAIN if not (noodle and h.get("no_noodle"))][:3]
+                cards = hot_talk.steady_pick({n: self._fetch(n, sid, "ranking") or [] for n in names}, h, cap, ship)
+            cards = [dict(c, rank=i) for i, c in enumerate(cards, 1)]
+            h["steady"] = [c["title"] for c in cards]
+            h.pop("item", None)
+            blocks = [B.text(hot_talk.shop_md(cards, h, conds.get("budget"), name, rice))]
+            if cards:
+                blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in cards], title=f"{name or '조건에 맞춘 한 끼'} 상품 {len(cards)}개"))
+                state = saved_mod.push_seen(dict(state, mode="shopping", followup=None), name or "한 끼", cards, conds.get("budget"))
+                state["last_items"] = [{k: c.get(k) for k in ("rank", "url", "title", "mall", "key")} for c in cards]
+            else:
+                blocks.append(B.chips([f"{n} 찾아줘" for n in names]))
+            stage = f"list_hot_{got['kind']}"
+        else:
+            md, chips, h = hot_talk.answer(got, items, view.get("data_until"), state["hot"], conds.get("budget"))
+            blocks = [B.text(md), *([B.chips(chips)] if chips else [])]
+        state = _log_turn(dict(state, pending=None, hot=h), text, stage)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, blocks)
+
     def _menu_turn(self, sid, text, state, revision, persist):
         """견주거나 보여 준 메뉴 뒤의 말 (menu_talk.py · menu_shop.py). 받지 않는 말이면 None."""
         from app.services.chat import menu_talk, occasion
@@ -4291,7 +4343,7 @@ class ChatService:
 
     def _kinds_turn(self, sid, text, state, revision, persist):
         """종류끼리 비교 (kind_compare.py) 와 '요즘 핫한 거' 목록 뒤의 말 (broad_follow.hot_*). 받지 않는 말이면 None."""
-        from app.services.chat import broad_follow, kind_compare, meal_talk, occasion
+        from app.services.chat import broad_follow, hot_talk, kind_compare, meal_talk, occasion
         from app.services.trends import surge
 
         last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
@@ -4305,7 +4357,8 @@ class ChatService:
             state = _log_turn(dict(state, pending=None), text, "hot_budget")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "hot_budget", [B.text(md), B.chips(chips)])
-        if state.get("hot") and (last == "shopping_hot" or last.startswith("hot_")) and (hk := broad_follow.hot_read(text)):
+        if state.get("hot") and (last == "shopping_hot" or last.startswith("hot_")) and (hk := broad_follow.hot_read(text)) \
+                and not hot_talk.is_steady(text):
             try:
                 view = surge.public_view((self.trend_report or surge.load)(), limit=20)
             except Exception:  # noqa: BLE001
@@ -4315,6 +4368,8 @@ class ChatService:
             state = _log_turn(dict(state, pending=None, hot=hot), text, f"hot_{hk}")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, f"hot_{hk}", [B.text(md), *([B.chips(chips)] if chips else [])])
+        if state.get("hot") and (last == "shopping_hot" or broad_follow.hot_live(state) or hot_talk.after_list(state)) and (r := self._hot_talk_turn(sid, text, last, state, revision, persist)):
+            return r
         if (got := kind_compare.read(text)) is None:
             return None
         stage, cond, new = "kinds_compare", None, {}
@@ -6646,6 +6701,8 @@ class ChatService:
             elif it.get("url"):
                 blocks.append(B.text(f"[판매처에서 보기](/go/{sid}/{n})"))
             blocks.append(B.notice(CHECK_AT_MALL))
+        if nth.get("buy") and (state.get("hot") or {}).get("steady") and nth["n"] <= len(items):       # 급상승 이야기의 정리에 고른 상품을 남긴다
+            state = dict(state, hot=dict(state["hot"], item=items[nth["n"] - 1].get("title")))
         state = _log_turn(dict(state, pending=None), text, "product_ref")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "product_ref", blocks)

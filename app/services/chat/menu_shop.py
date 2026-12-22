@@ -102,7 +102,7 @@ def line(i: int, c: dict, m: dict, cap: int | None, ship: bool) -> str:
     if m.get("weight"):
         bits.append(f"{int(c['weight_g']):,}g × {k}팩" if k else "중량 표기 없음 → 몇 팩인지 확인 필요")
     elif s:
-        bits.append(f"{s}인분 표기" + (f" × {k}팩" if k else ""))
+        bits.append(f"{menu_talk.size(t, s)} 표기" + (f" × {k}팩" if k else ""))
     elif m.get("people"):
         bits.append(f"{m['people']}명 양인지 확인 필요")
     total, known = pay(c, k)
