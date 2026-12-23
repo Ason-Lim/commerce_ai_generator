@@ -38,7 +38,7 @@ _MAYBE = re.compile(
 )
 _FIXED = re.compile(r"확정\S{0,3}\s*(?P<n>\d{1,4})\s*(?:명|분)|(?P<n2>\d{1,4})\s*(?:명|분)\S{0,2}\s*확정")
 _IF = re.compile(
-    r"(?:라|다)(?:고|는)?\s*가정|가정(?:하면|하자|해\s*보|하에|값|이야|이면)|가상\s*(?:의\s*)?(?:견적|계산|으로)|계산\s*(?:연습|예시)|단순\s*계산|(?:예시|연습)(?:로|삼아)\s"
+    r"(?:라|다)(?:고|는)?\s*가정|가정(?:으로|하에)(?=\s)|가정(?:하면|하자|해\s*보|하에|값|이야|이면)|가상\s*(?:의\s*)?(?:견적|계산|으로)|계산\s*(?:연습|예시)|단순\s*계산|(?:예시|연습)(?:로|삼아)\s"
     r"|(?:라고|다고)\s*치면|견적\s*[A-Ca-c가나다]\s*(?:안)?(?:는|은)|^(?:그리고\s*|또\s*)?[A-Ca-c]\s*(?:안|업체|견적)?\s*(?:는|은)\s.*\d"
     r"|\d+\s*명\s*(?:과|이랑|하고|이나)\s*\d+\s*명\s*(?:일\s*때|이면|기준|안)"
 )
@@ -372,7 +372,8 @@ def answer(text: str, before: dict, c: dict, query: str | None = None) -> str | 
         return None
     if set(got) == {"docs"}:
         rows = summary(c)
-        return docs_md(got["docs"]) + ("\n\n지금 조건은 그대로 둘게요: " + " · ".join(rows) + "." if rows else "")
+        wait = "\n\n**샘플을 확인해 승인하시기 전에는 대량 주문을 하지 않는 것**으로 볼게요. 제가 주문을 넣지는 않아요." if re.search(r"샘플|시제품", text) and re.search(r"전에?|금지|승인", text) else ""
+        return docs_md(got["docs"]) + wait + ("\n\n지금 조건은 그대로 둘게요: " + " · ".join(rows) + "." if rows else "")
     md = "이렇게 적어 둘게요.\n\n" + "\n".join(f"- {x}" for x in summary(c))
     if s := sums(c):
         md += "\n\n" + s
@@ -523,7 +524,7 @@ def shop(text: str | None, conds: dict | None, seen: str | None = None, last: li
     """한 몫의 값을 정해 둔 단체 준비에서 상품을 찾아 달라는 말 — {'names', 'few', 'again'}. 아니면 None."""
     c, t = conds or {}, " ".join((text or "").split())
     if (
-        not (_ASK.search(t) or _LIKE.search(t) or "추려" in t)
+        not (_ASK.search(t) or _LIKE.search(t) or "추려" in t or _CANDS.search(t) and _FEW.search(t))
         or not count(c)
         or not (c.get("set_cap") or c.get("tiers") or (c.get("unit_cap") or {}).get("who"))
     ):
@@ -532,7 +533,7 @@ def shop(text: str | None, conds: dict | None, seen: str | None = None, last: li
     if not names and c.get("tiers") and "tiers" in read(t) and seen:
         names = [seen]
     m = _FEW.search(t)
-    if not names and _CANDS.search(t) and _ASK.search(t.replace("추려", "골라")) and not _WIDE.search(t):
+    if not names and _CANDS.search(t) and (_ASK.search(t.replace("추려", "골라")) or _FEW.search(t)) and not _WIDE.search(t):
         names = list(last or SHARE)
     if not names:
         return None
@@ -587,6 +588,8 @@ def fit(card: dict, g: dict, c: dict) -> dict | None:
     n = 1 if whole else pack_count(title) or 1
     k = math.ceil(g["n"] / n)
     each = k * price / g["n"]
+    if n == 1 and c.get("indiv") and re.search(r"대용량|벌크|업소용|식자재", title) and not re.search(r"개별\s*포장|낱개", title):
+        return None  # 한 분에 큰 봉지 하나씩은 '개별 포장'이 아니다 (2026-12-23)
     if g.get("hi") and each > g["hi"] or g.get("lo") and each < g["lo"]:
         return None
     return {"k": k, "left": k * n - g["n"], "sum": k * price, "n": n}

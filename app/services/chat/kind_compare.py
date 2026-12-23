@@ -91,6 +91,21 @@ def _chip(name: str) -> str:
     return f"{SEARCH.get(name, name)} 찾아줘"
 
 
+def pick(names: list[str]) -> str:
+    """'하나 추천해' — 꼭 필요한 도구가 적은 쪽. 같으면 가를 근거가 없다고 말한다."""
+
+    def tools(n: str) -> int:
+        k = KINDS[n]["tool"]
+        need = len(set(re.findall(r"팬|냄비|오븐|에어프라이어|전자레인지|찜기", re.sub(r"\([^)]*없이[^)]*\)", "", k))))
+        return need
+
+    rank = sorted(names, key=tools)
+    if len(rank) < 2 or tools(rank[0]) == tools(rank[1]):
+        return "\n준비와 설거지만으로는 **하나를 앞세울 차이가 없어요.** 드시고 싶은 쪽으로 고르셔도 괜찮아요.\n"
+    a, b = rank[0], rank[-1]
+    return f"\n**하나만 고르면 {a}예요.** {KINDS[a]['tool'].split(' (')[0]} 하나로 끝나서, {KINDS[b]['tool'].split(' (')[0]}까지 쓰는 {b}보다 씻을 것이 적어요.\n"
+
+
 def answer(got: dict, text: str, cond: list[str] | None = None) -> tuple[str, list[str]]:
     """같은 칸으로 견준 표 + 종류만으로 말할 수 없는 것. cond 는 앞에서 기억한 조건(인원·도구·예산)."""
     names, t = got["names"], text or ""
@@ -109,6 +124,8 @@ def answer(got: dict, text: str, cond: list[str] | None = None) -> tuple[str, li
         if k.get("add"):
             md += f"\n- 더 필요한 것: {k['add']}"
         md += "\n"
+    if re.search(r"(?:하나|한\s*가지)\S{0,2}\s*(?:만\s*)?(?:추천|골라|정해)", t):
+        md += pick(names)
     if cond:
         md += f"\n기억한 조건은 그대로예요: {' · '.join(cond)}\n"
     notes = []

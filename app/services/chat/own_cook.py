@@ -26,11 +26,11 @@ _TOOL = re.compile(
     r"(?P<n>팬|프라이팬|냄비|오븐|에어프라이어|전자레인지|버너)\s*(?:은|는|이|가)?\s*(?P<q>하나|한\s*개|두\s*개|둘|없)"
 )
 _PEOPLE = re.compile(
-    r"(?<![가-힣])(?P<n>혼자|둘|셋|넷)이?(?:서)?(?=[\s.,]|$)|(?P<n2>한|두|세|네|다섯|\d+)\s*(?:명|인분|사람)"
+    r"(?<![가-힣])(?P<n>혼자|둘|셋|넷)(?:이?(?:서)?|으?로(?=\s*(?:바꾸|바꿔|늘|줄|하)))(?=[\s.,]|$)|(?P<n2>한|두|세|네|다섯|\d+)\s*(?:명|인분|사람)"
 )
 _NO_BUY = re.compile(rf"(?P<n>{_STUFF})\s*(?:은|는|을|를)?\s*(?:사지\s*(?:않|말)|안\s*사)")
 _FIND = re.compile(r"추천|찾아|찾고|사려|살래|살게|비교|얼마|레시피|주문")
-_SPLIT = re.compile(r"(?:공통|각\s*사람|사람마다|모르는\s*(?:거|것|걸)).{0,30}(?:정리|나눠|따로)")
+_SPLIT = re.compile(r"(?:공통|각\s*사람|사람마다|모르는\s*(?:거|것|걸)).{0,30}(?:정리|나눠|따로)|사실\S{0,2}\s*.{0,12}(?:가정|추정|짐작)\S{0,2}\s*.{0,6}(?:나눠|구분|정리)")
 
 
 def _t(text: str | None) -> str:
@@ -66,6 +66,8 @@ def facts(text: str | None) -> dict:
     if re.search(r"(?:내\s*(?:건|거|것)|나는|저는|제\s*(?:건|거))\S{0,2}\s*.{0,8}(?:안\s*정|미정|모르|못\s*정)", t):
         unknown.append("본인 고기의 익힘")
     if re.search(r"무게\S{0,2}\s*(?:가\s*)?같(?:단|다는)?\s*(?:뜻|말)?\S{0,2}\s*(?:아냐|아니)", t):
+        unknown.append("한 장씩의 무게")
+    if re.search(r"(?:각\s*장|한\s*장|장마다)\S{0,2}\s*(?:의\s*)?무게\S{0,2}\s*(?:는\s*)?(?:몰라|모르|안\s*재)", t):
         unknown.append("한 장씩의 무게")
     if re.search(r"두께\S{0,2}\s*(?:몰라|모르|안\s*재)", t):
         unknown.append("고기 두께")
@@ -108,7 +110,7 @@ def follow(text: str | None, o: dict) -> dict | None:
         return None
     got, acts = facts(t), []
     if _SPLIT.search(t):
-        acts.append("split")
+        acts.append("facts" if re.search(r"사실", t) else "split")
     if re.search(r"소스", t) and re.search(r"만들|하고\s*싶|어떻게", t):
         acts.append("sauce")
     if re.search(r"곁들임|곁들일|사이드", t):
@@ -147,6 +149,8 @@ def sauce_md(o: dict) -> str:
 
 def answer(o: dict, got: dict, acts: list[str], first: bool = False) -> str:
     dish = o["dish"]
+    if "facts" in acts:
+        return facts_md(o)
     if "split" in acts:
         return split_md(o)
     md = (
@@ -181,6 +185,21 @@ def answer(o: dict, got: dict, acts: list[str], first: bool = False) -> str:
             else "더 있는 재료를 알려 주시면 그것으로 맞춰 볼게요."
         )
     return md + ("\n\n" + "\n\n".join(more) if more else "")
+
+
+def facts_md(o: dict) -> str:
+    """말씀하신 사실과 우리가 짐작한 것을 가른다 — 한 장의 무게처럼 말하지 않은 숫자는 나눠 적지 않는다."""
+    unknown, m = list(o.get("unknown") or []), _meat(o)
+    if o.get("people") and m:
+        unknown.append(f"{m}이 {o['people']}명에게 넉넉한지")
+    return (
+        "**말씀하신 사실**\n"
+        + "\n".join(f"- {x}" for x in rows(o))
+        + "\n\n**제가 짐작한 것** (사실이 아니에요)\n- 소금·후추가 집에 있다는 것\n- 곁들임으로 모자란 양을 채울 수 있다는 것"
+        + "\n\n**아직 모르는 것**\n"
+        + ("\n".join(f"- {x}" for x in unknown) or "- 없어요")
+        + "\n\n합친 무게를 장 수로 나눠 한 장의 무게를 정하지 않았어요."
+    )
 
 
 def split_md(o: dict) -> str:

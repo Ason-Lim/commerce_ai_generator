@@ -55,6 +55,8 @@ def asks(text: str | None) -> str | None:
     t = _t(text)
     if not t or len(t) > 100 or _NOT.search(t):
         return None
+    if re.search(r"(?:가능하고|가능해|가능한데|돼\s|되고|괜찮고)", t) and not re.search(r"나눠|구분|알려|정리|뭐|\?", t):
+        return None  # '전날 밤 준비는 가능하고 아침엔 불 안 써' — 순서를 묻는 말이 아니라 조건 (2026-12-23)
     if _AHEAD.search(t) or re.search(r"(?:전날|밤)\S{0,2}\s*.{0,12}(?:당일|아침).{0,12}(?:나눠|구분|정리)", t):
         return "ahead"
     if _BURNER.search(t):
