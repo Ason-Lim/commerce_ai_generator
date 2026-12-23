@@ -129,3 +129,8 @@ def _no_local_nutrition(monkeypatch, tmp_path):
 
     monkeypatch.setattr(ingredients, "PATH", tmp_path / "no_ingredients.csv")
     monkeypatch.setattr(ingredients, "QR_PATH", tmp_path / "no_foodqr.csv")
+    from app.services.commerce import haccp, recalls     # 2026-12-23: 회수 목록도 맥에만, 인증 조회는 시험이 켠다
+
+    monkeypatch.setattr(recalls, "PATH", tmp_path / "no_recalls.csv")
+    monkeypatch.setattr(haccp, "KEY_ENVS", ())
+    haccp._CACHE.clear()

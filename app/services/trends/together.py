@@ -113,6 +113,7 @@ def _resolver():
 def pool(today: dt.date, now: dt.datetime, posts=None, snap=None) -> list[dict]:
     """쿠팡 식품 랭킹(메모리 10분) + 승인된 트렌드 글 상품. 같은 상품번호는 한 번."""
     items = cb.ranked(today, now, 100, snap=snap)["items"]
+    from app.services.commerce import recalls
     from app.services.cs import blocked as cs_blocked
 
     out = [{**it, "source": "coupang_best"} for it in items]       # cb.ranked 가 노출 중지 상품을 이미 뺌
@@ -127,7 +128,7 @@ def pool(today: dt.date, now: dt.datetime, posts=None, snap=None) -> list[dict]:
                 continue
             for n, p in enumerate(post.products, 1):
                 pid = product_id(p.url)
-                if pid in seen:
+                if pid in seen or recalls.find(p.title):
                     continue
                 seen.add(pid)
                 hidden = p.price_krw is None or policy.is_stale(p.price_checked_at, now)

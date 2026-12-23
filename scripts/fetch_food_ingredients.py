@@ -6,7 +6,7 @@
 영양 자료(var/nutrition/snacks.csv)와 **품목제조보고번호**로 잇는다 — 이름이 비슷한 다른 제품의 원재료를 붙이지 않으려고.
 그래서 대화는 '영양 자료와 같은 제품으로 확인된 상품'에만 원재료를 말한다 (commerce/ingredients.py).
 공공데이터만 담는다 — 쿠팡 상품 정보는 담지 않는다. 키는 .env 의 FOODSAFETY_API_KEY (화면에 쓰지 않음).
-축산물(우유·발효유·햄 등)은 이 자료에 없다 (축산물 품목제조보고는 다른 자료).
+축산물(우유·발효유·햄 등)은 이 자료에 없다 → scripts/fetch_livestock_ingredients.py 가 같은 파일에 더한다 (C006).
 """
 
 from __future__ import annotations

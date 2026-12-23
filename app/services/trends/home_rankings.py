@@ -283,6 +283,7 @@ def picks_part(view: str, now: dt.datetime, *, posts=None, rank_dir: Path | None
         for p in post.products:
             pid = product_id(p.url)
             seen_count[pid] = seen_count.get(pid, 0) + 1
+    from app.services.commerce import recalls
     from app.services.cs import blocked as cs_blocked
 
     cards: list[dict] = []
@@ -293,7 +294,7 @@ def picks_part(view: str, now: dt.datetime, *, posts=None, rank_dir: Path | None
         taken = 0
         for n, p in enumerate(post.products, 1):
             pid = product_id(p.url)
-            if pid in used or taken >= PER_POST:
+            if pid in used or taken >= PER_POST or recalls.find(p.title):    # 2026-12-23 회수·판매중지 제품과 같은 이름
                 continue
             used.add(pid)
             taken += 1

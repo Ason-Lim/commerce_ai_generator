@@ -288,8 +288,22 @@ def label_answer(cards: list[dict], query: str, asked: str) -> tuple[str, list[s
             if has
             else f"- 상품명에 **{n}** 표기가 있는 후보는 없어요."
         )
+    head = "상품명 표기로만 볼 수 있어요. 인증서까지 확인한 것은 아니에요."
+    if "HACCP" in names:  # 2026-12-23: 인증원 기록 (같은 제품으로 확인된 상품만)
+        from app.services.commerce import haccp
+
+        if got := haccp.for_cards(cards):
+            head = "인증원 기록에서 찾은 상품과 상품명 표기를 나눠서 말씀드릴게요."
+            lines += [
+                f"- **{c.get('title')}** — 한국식품안전관리인증원 기록에 **HACCP 인증번호 {r['no']}**"
+                + (f"({r['company']})" if r["company"] else "")
+                + "로 올라 있어요."
+                for c, r in got
+            ]
+            lines.append("- 나머지 상품은 인증 기록을 확인하지 못했어요. 인증이 없다는 뜻은 아니에요.")
     md = (
-        "상품명 표기로만 볼 수 있어요. 인증서까지 확인한 것은 아니에요.\n\n"
+        head
+        + "\n\n"
         + "\n".join(lines)
         + "\n\n판매처 상세에서 **인증 번호**(예: 친환경·유기농 인증 번호, HACCP 지정 번호)를 꼭 확인해 주세요."
     )
