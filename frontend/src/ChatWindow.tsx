@@ -6,6 +6,7 @@ import { PENDING_ASK, PENDING_HOT } from './components/TrendsPage';
 import { BlockRenderer } from './components/BlockRenderer';
 import { ProductDetail } from './components/ProductDetail';
 import { foodPhoto } from './lib/foodPhotos';
+import { CategoryBand } from './components/CategoryArt';
 import { MobileTabBar, MOBILE_TAB_H, AiNoticeLink, PrivacyLink, ShelfLink, SiteFooter, SiteNav } from './components/SiteNav';
 import { TrendPostPanel } from './components/TrendPost';
 import { FlowStepper } from './components/FlowStepper';
@@ -27,18 +28,18 @@ import { BUSY_TIMEOUT_MS, TIMEOUT_MESSAGE, busyKind, openingFor, openingHold, OP
 // 파일은 commerce_ai_generator/scripts/update_trend_examples.py가 매일 10시에 만든다.
 // 2026-11-04: 운영 화면은 빌드 때 넣은 파일에 머물지 않도록, 열릴 때 /api/trend-examples 로 그날 파일을 다시 받는다
 // (받지 못하면 빌드 때 넣은 최신 파일 → 기본 예시 순으로 쓴다)
-type TrendExample = { category: string; icon?: string; keyword?: string; question: string; note?: string };
-type Example = { icon: LucideIcon; label: string; text: string; note: string; /** 음식 참고 이미지 (2026-12-22) — 이름이 맞는 사진이 있을 때만 */ photo?: string | null };
+type TrendExample = { category: string; icon?: string; keyword?: string; question: string; note?: string; /** 사진이 없을 때 쓸 그림 종류 (서버가 식품 이름으로 정함) */ art?: string };
+type Example = { icon: LucideIcon; label: string; text: string; note: string; /** 음식 참고 이미지 (2026-12-22) — 이름이 맞는 사진이 있을 때만 */ photo?: string | null; /** 사진이 없는 날에도 카드가 비지 않게 (2026-12-23) */ art?: string };
 
 // 2026-11-22 (3-C): 하루 4칸 — 지금 오르는(TrendingUp)·때·행사(CalendarDays)·오늘의 생활(ChefHat/Snowflake/Sun)·알뜰·발견(Lightbulb)
 // 2026-12-01: 칸 안 배지(산지·제철·알뜰 장보기·보관·활용·해외 직구·주말 식탁·기념일·오늘 경기·눈·비) — app/services/trends/card_plan.py
 const ICONS: Record<string, LucideIcon> = { Gift, Cookie, Utensils, Leaf, ShoppingBag, TrendingUp, CalendarDays, ChefHat, Lightbulb, Snowflake, Sun, MapPin, Wallet, Package, Globe, Coffee, Heart, Trophy, CloudRain, CloudSnow, Sparkles };
 
 const FALLBACK_EXAMPLES: Example[] = [
-    { icon: Gift, label: '선물용', text: '부모님 선물로 좋은 식품 추천해줘', note: '받는 분 취향까지 고려해서' },
-    { icon: Cookie, label: '간식/디저트', text: '두바이 쫀득쿠키 추천해줘', note: '가격부터 배송까지 한 번에' },
-    { icon: Utensils, label: '레시피/요리', text: '파스타 레시피로 장보기', note: '있는 재료는 빼고, 필요한 만큼' },
-    { icon: Leaf, label: '캠핑', text: '캠핑 갈 때 챙길 먹거리 추천해줘', note: '보관·조리 편의까지 함께' }
+    { icon: Gift, label: '선물용', text: '부모님 선물로 좋은 식품 추천해줘', note: '받는 분 취향까지 고려해서', art: 'gift' },
+    { icon: Cookie, label: '간식/디저트', text: '두바이 쫀득쿠키 추천해줘', note: '가격부터 배송까지 한 번에', art: 'snack' },
+    { icon: Utensils, label: '레시피/요리', text: '파스타 레시피로 장보기', note: '있는 재료는 빼고, 필요한 만큼', art: 'cook' },
+    { icon: Leaf, label: '캠핑', text: '캠핑 갈 때 챙길 먹거리 추천해줘', note: '보관·조리 편의까지 함께', art: 'meat' }
 ];
 
 const trendFiles = import.meta.glob<TrendExample[]>('./data/trend_examples_*.json', { eager: true, import: 'default' });
@@ -69,6 +70,7 @@ function toExamples(rows: TrendExample[], day: string | null): ExampleSet {
             text: r.question.trim(),
             note: noteOf(r),
             photo: foodPhoto(r.keyword),
+            art: r.art,
         })),
     };
 }
@@ -520,7 +522,9 @@ export default function ChatWindow() {
         : playing ? ['힌트나 음식 이름', '힌트나 음식 이름을 편하게 말해 주세요']
         : inRecipe ? ['재료나 만드는 방법', '재료나 만드는 방법을 물어보세요']
         : ['조건이나 궁금한 점', '어떤 상품을 찾으세요? 예산과 원하는 조건을 알려주세요.'];
-    const affiliateNote = <>쿠팡 파트너스 활동의 일환으로 일정액의 수수료를 제공받습니다.{hasConnect && ' 네이버 쇼핑커넥트 링크로 구매하셔도 수수료를 제공받습니다.'} 수수료는 본 사이트 무료 운영에 쓰이며, 추천 순서에는 반영하지 않아요. 가격·배송·리뷰는 확인 시점에 따라 달라질 수 있어요.</>;
+    // 수수료를 받는다는 말은 접지 않는다 — 접는 것은 덧붙인 설명뿐이다 (2026-12-23)
+    const affiliateFee = <>쿠팡 파트너스 활동의 일환으로 일정액의 수수료를 제공받습니다.{hasConnect && ' 네이버 쇼핑커넥트 링크로 구매하셔도 수수료를 제공받습니다.'}</>;
+    const affiliateMore = '수수료는 본 사이트 무료 운영에 쓰이며, 추천 순서에는 반영하지 않아요. 가격·배송·리뷰는 확인 시점에 따라 달라질 수 있어요.';
     const sendButton = busy ? (
         <button type="button" aria-label="응답 중단" className="send shrink-0" onClick={() => controller.current?.abort('cancelled')}><Square size={15} /></button>
     ) : (
@@ -603,6 +607,7 @@ export default function ChatWindow() {
                                 return (
                                     <button key={item.text} type="button" disabled={busy} onClick={() => submit(item.text)} className="group flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 text-left transition hover:-translate-y-1 hover:border-accent/40 hover:shadow-sm">
                                         <div>
+                                            {!item.photo && <CategoryBand tag={item.art ?? ''} />}
                                             {item.photo && (
                                                 <span className="relative mb-4 block overflow-hidden rounded-xl bg-stone-100">
                                                     <img src={item.photo} alt="" loading="lazy" className="h-24 w-full object-cover sm:h-32" />
@@ -670,13 +675,16 @@ export default function ChatWindow() {
 
             {/* 모바일: 입력창을 아래 탭 바 위에 둔다 (2026-11-17) */}
             {compact && <p className="mx-auto w-full max-w-[900px] px-4 pb-3 pt-4 text-center text-[11px] leading-relaxed text-stone-500">
-                추천 정보는 판매처에서 최종 확인해 주세요 · {PII_HINT} · <AiNoticeLink /><br />{affiliateNote}</p>}
+                추천 정보는 판매처에서 최종 확인해 주세요 · {PII_HINT} · <AiNoticeLink /><br />{affiliateFee} {affiliateMore}</p>}
             {!home && <footer ref={footer} style={{ bottom: mobile ? MOBILE_TAB_H : 0 }} className={`sticky bottom-0 mx-auto w-full max-w-[900px] bg-gradient-to-t from-paper via-paper to-paper/90 px-4 sm:px-8 ${compact ? 'pb-[calc(0.375rem+env(safe-area-inset-bottom))] pt-2' : 'pb-[max(1rem,env(safe-area-inset-bottom))] pt-4'}`}>
                 {composer}
                 {/* 첫 화면은 위쪽 '광고 · 제휴 링크 안내' 상자가 있으므로 생략. 대화 중에는 상품 링크가 보이므로 남긴다 (2026-11-18) */}
                 {compact
                     ? <p className="mt-1 whitespace-nowrap text-center text-[11px] text-stone-500">개인정보는 적지 마세요 (외부 AI로 보내져요) · <PrivacyLink /></p>
-                    : <p className="mt-3 text-center text-[10px] text-stone-400">{affiliateNote}</p>}
+                    : <details className="mt-2 text-center text-[11px] leading-relaxed text-stone-500">
+                        <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">{affiliateFee} <span className="whitespace-nowrap underline underline-offset-2">자세히 보기</span></summary>
+                        <p className="mt-1">{affiliateMore}</p>
+                    </details>}
             </footer>}
 
             <MobileTabBar current="chat" />

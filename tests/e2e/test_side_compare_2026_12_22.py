@@ -53,7 +53,7 @@ def test_side_by_side(site, browser, width):  # noqa: F811
     page.route("**/api/trend-examples", lambda r: r.fulfill(json=EXAMPLES))
     page.goto(site)
     page.get_by_text("이름없는음식 비교해서").wait_for()
-    assert page.get_by_text("참고 이미지").count() == 3  # 이름이 맞는 사진이 없으면 아이콘만
+    assert page.get_by_text("참고 이미지").count() == 3  # 이름이 맞는 사진이 없으면 종류 그림
     page.fill("#prompt", "새알심 2~3개 비교해서 추천해 줘")
     page.get_by_role("button", name="물어보기").click()
     side = page.get_by_label("나란히 비교")

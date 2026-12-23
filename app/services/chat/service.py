@@ -10449,9 +10449,10 @@ class ChatService:
                         turn_metrics.note("kitchen_polish", "ok" if not why else why)
                         blocks[i] = dict(b, data=dict(b["data"], md=md))
                         break
-        from app.services.chat import season_answer
+        from app.services.chat import pick_cards, season_answer
 
         blocks = season_answer.arrange(blocks)      # 2026-12-22: 조건 바꾸는 칸은 상품 목록 위로
+        blocks = pick_cards.attach(blocks, stage)   # 2026-12-23: 종류 목록은 누르는 카드로 (글과 버튼은 그대로)
         out = {"session_id": sid, "stage": stage, "blocks": with_affiliate_notice(_cta_thumbs(_number_cards(blocks)))}
         if meta:                    # 2026-11-22 외부 검토 1: 쿠팡 호출 수 (이 차례 · 세션 누적 · 다시 찾기 요청 수)
             out["meta"] = meta

@@ -126,6 +126,9 @@ def same_ingredient(ingredient: str, title: str) -> tuple[bool, str | None]:
     return True, None
 
 
+# 2026-12-23 사용자 PDF: 재료 '청주'에 '(청주오스코) 오후권 1인권'이 나왔다 — 지명이 같은 시설 이용권은 재료가 아니다
+_TICKET = re.compile(r"입장권|이용권|관람권|탑승권|숙박권|(?:오전|오후|종일|주간|야간|\d\s*인)\s*권")
+
 _COUNT_UNITS = ("개", "알", "구", "과", "마리", "장", "쪽", "톨")
 
 
@@ -140,10 +143,13 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
             want = Decimal(str(need["amount"]))
         except InvalidOperation:
             want = None
-    kept, other_forms, other_items = [], {}, 0
+    kept, other_forms, other_items, tickets = [], {}, 0, 0
     # 2026-12-07: '생딸기' 재료의 상품명은 보통 '딸기' — 과일 앞 '생'은 떼고 견준다 ('생크림'·'생강'은 그대로)
     match_name = re.sub(r"^생\s*(?=(?:딸기|블루베리|체리|망고|키위|복숭아|귤|포도|샤인머스캣|청포도|라즈베리)$)", "", name)
     for card in cards:
+        if _TICKET.search(card.get("title") or ""):
+            tickets += 1
+            continue
         same, form = same_ingredient(match_name, card.get("title") or "")
         if not same:
             if form:
@@ -215,6 +221,8 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
         notes.append(f"다른 형태 상품({forms})은 같은 재료로 보지 않아 뺐어요")
     if other_items:
         notes.append(f"재료 이름이 제목에 없는 상품 {other_items}개는 뺐어요")
+    if tickets:
+        notes.append(f"식품이 아닌 이용권 {tickets}개는 뺐어요")
     if huge:
         notes.append(f"필요량의 10배가 넘는 큰 포장 {huge}개는 뺐어요 — 필요하면 '대용량 {name}'이라고 말씀해 주세요")
     return kept, head + (" " + ". ".join(notes) + "." if notes else "")
