@@ -24,7 +24,7 @@ _KG = re.compile(
 )
 _FREE = re.compile(r"(?P<w>[가-힣]{1,8}?)\s*(?:제외|빼\s*달라는\s*(?:거|건|것))\S{0,2}\s*(?:풀|취소|없던)")
 _NOT_IT = re.compile(
-    r"(?P<w>[가-힣]{1,8}?)\s*자체보다\S*\s*(?P<y>[가-힣]{2,8}?)(?:이|가)?\s*(?:잔뜩|많|범벅|너무)\S*\s*.{0,8}?싫"
+    r"(?P<w>[가-힣]{1,8}?)\s*(?:자체보다|(?:전체|전부|종류)\s*(?:가\s*)?말고)\S*\s*(?P<y>[가-힣]{2,8}?)(?:이|가)?\s*(?:잔뜩|많|범벅|너무)\S*\s*.{0,8}?싫"
 )
 _OKAY = re.compile(
     r"(?P<w>[가-힣]{1,8}?)\s*(?:토핑\s*)?(?:같이\s*)?(?:들어\s*있는|들어간|든)\s*(?:거|것|건)도\s*(?:괜찮|좋|상관없)"
@@ -211,6 +211,10 @@ def begin(text: str, conds: dict) -> None:
 def keep(q: str, result):
     """판매처 결과에서 뺄 상품을 거른다. 찾는 식품 자신은 빼지 않는다."""
     now = NOW.get()
+    if isinstance(result, dict) and result.get("items"):
+        from app.services.chat import core_say
+
+        result = dict(result, items=core_say.eaten_only(q, result["items"]))  # '유과'에 유과 틀·재료가 섞이지 않게 (2026-12-23)
     if not now or not isinstance(result, dict) or not result.get("items"):
         return result
     from app.services.chat import explain

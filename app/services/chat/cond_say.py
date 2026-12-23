@@ -111,7 +111,7 @@ def one_line(state: dict) -> str:
     if hype:
         tails.append("유행만으로는 권하지 않아요")
     if not food and excl:
-        tails.append("·".join(excl) + "는 빼요")
+        tails.append("·".join(excl) + ("은" if _bat(excl[-1]) else "는") + " 빼요")
     if not food and budget:
         out = main + ("고, " + ", ".join(tails) + "." if tails else ("에요." if main.endswith("이") else "예요."))
     else:

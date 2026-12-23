@@ -121,6 +121,8 @@ def read(text: str, bare: bool = False, known: dict[str, str] | None = None) -> 
     from app.services.chat import trend_facts, trend_judge
 
     t = " ".join((text or "").split())
+    if _LIST_ASK.search(t):
+        return None
     t = " ".join(
         _BAN.sub(" ", t).split()
     )  # '제품 추천은 말고' — 묻는 말과 하지 말라는 말을 나눈다 (금지는 no_buy 가 기억)
@@ -226,12 +228,15 @@ def about(text: str | None, prev: str | None = None) -> bool:
     return bool(_ABOUT.search(t) or _YES.match(t))
 
 
+_LIST_ASK = re.compile(r"(?:늘어난|많아진|커진|높아진)\s*(?:음식|식품|간식|먹거리|메뉴)\S{0,2}\s*(?:뭐|뭘|무엇|알려|추천|있)")
+
+
 def follow(text: str, prev: str | None = None) -> dict | None:
     """바로 앞이 이 답일 때의 이어지는 말. 다른 부탁·새 식품 이름이면 None. prev: 지금 이야기하는 식품."""
     from app.services.chat import food_compare, search_gate, trend_facts
 
     t = " ".join((text or "").split())
-    if not t or len(t) > 100:
+    if not t or len(t) > 100 or _LIST_ASK.search(t):  # '요즘 관심 늘어난 음식 뭐 있어?' — 까닭이 아니라 목록 (2026-12-23)
         return None
     if about(t, prev) and not _HEALTH.search(t) and not item_oil(t):
         return {"kind": "about"}

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 _ASK = re.compile(
-    r"확인표|점검표|체크\s*리스트|초안만|(?:확인|체크)할\s*(?:항목|것|거|사항)\S*\s*.{0,12}(?:정리|나눠|분리|알려|적어|뽑아)|결재\s*(?:올릴|용)"
+    r"확인표|점검표|검토표|검토서|체크\s*리스트|초안만|(?:확인|체크)할\s*(?:항목|것|거|사항)\S*\s*.{0,12}(?:정리|나눠|분리|알려|적어|뽑아)|결재\s*(?:올릴|용)"
 )
 _SAMPLE = re.compile(r"샘플\S*\s*(?:\S+\s*){0,2}(?:승인|확인|받|보고|먼저|전)")
 _CHOOSE = re.compile(r"(?:중에?서?|가운데)\s*(?:에\s*)?(?:고르게|선택하게|고를\s*수\s*있게)")
@@ -53,6 +53,7 @@ def asked(text: str | None) -> bool:
 
 def md(state: dict, text: str = "", name: str | None = None) -> str:
     from app.services.chat import group_say, quote
+    from app.services.chat.talk_gate import josa
 
     c, s, qs = state.get("buy_conds") or {}, state.get("sheet") or {}, state.get("quotes") or {}
     docs, chosen = s.get("docs") or [], state.get("chosen") or {}
@@ -62,12 +63,14 @@ def md(state: dict, text: str = "", name: str | None = None) -> str:
     if chosen.get("title"):
         done.append(f"골라 둔 상품: {chosen['title']}")
     out = [f"**{name + ' ' if name else ''}확인표 (초안)**", "**정한 것**\n" + _li(done or ["아직 적은 조건이 없어요"])]
-    rows = []
+    rows, n = [], group_say.count(c)
     for k, q in sorted((qs.get("by") or {}).items()):
         total = quote.total_of(q, c)
         if total is None:
             continue
         say = f"{'견적 ' + k if k != quote.ONE else '말씀하신 값'}: 합계 {total:,}원"
+        if q.get("n") and not q.get("shelf") and (not n or n[0] != q["n"]):
+            say += f" ({q['n']}{q.get('unit') or '개'} 기준)"
         if gap := quote.against(total, q.get("cap") or quote.cap_of(c), c):
             say += f". {re.sub(r'[*]', '', gap)}"
         if s.get("prefer") == k:
@@ -75,9 +78,13 @@ def md(state: dict, text: str = "", name: str | None = None) -> str:
         rows.append(say)
     if rows:
         out.append("**가정으로 셈한 견적** (받은 견적이 아니에요)\n" + _li(rows))
-    n = group_say.count(c)
+    maybe = "" if n else _said(qs)
     ask = [
-        f"{n[0]}{'개' if n[1] == '명' else n[1]}를 살 수 있는지" if n and n[1] != "곳" else "필요한 수량을 살 수 있는지"
+        f"{n[0]}{'개' if n[1] == '명' else n[1]}를 살 수 있는지"
+        if n and n[1] != "곳"
+        else f"{maybe}{josa(maybe, '을', '를')} 살 수 있는지 (수량은 확정 전)"
+        if maybe
+        else "필요한 수량을 살 수 있는지"
     ]
     ask += ["실제 상품값과 배송비", f"{c['deadline']}까지 받을 수 있는지" if c.get("deadline") else "받는 날"]
     places = int(c.get("places") or 0)
@@ -106,7 +113,7 @@ def md(state: dict, text: str = "", name: str | None = None) -> str:
     out.append("**판매처에 확인할 것** (아직 확인된 것은 없어요)\n" + _li(ask))
     miss = []
     if not n:
-        miss.append("인원이나 수량")
+        miss.append(f"수량: 견적에서 말씀하신 {maybe} (확정 전)" if maybe else "인원이나 수량")
     if not c.get("budget") and not c.get("set_cap"):
         miss.append("예산")
     elif c.get("budget_total") and not c.get("with_ship"):
@@ -130,6 +137,16 @@ def md(state: dict, text: str = "", name: str | None = None) -> str:
     if re.search(r"주소|명단|연락처", text):
         out.append("받는 분 주소나 명단은 여기에 적지 않으셔도 돼요.")
     return "\n\n".join(out)
+
+
+def _said(qs: dict) -> str:
+    """견적에서 말한 수량 — '50개' · '50개나 100개'. 정한 수량이 아니다."""
+    got = {}
+    for q in (qs.get("by") or {}).values():
+        if not q.get("shelf"):  # 고른 상품 하나의 셈은 손님이 말한 수량이 아니다
+            for x in q.get("ns") or ([q["n"]] if q.get("n") else []):
+                got[f"{x}{q.get('unit') or '개'}"] = x
+    return " 또는 ".join(sorted(got, key=got.get))
 
 
 def _li(rows: list[str]) -> str:

@@ -19,7 +19,7 @@ from app.services.chat import item_talk
 _WISH = (
     (
         "퍽퍽하지 않은 쪽",
-        re.compile(r"(?:퍽퍽|뻑뻑)\S*\s*(?:않|안|거\s*말|싫|덜)|(?:안|덜)\s*(?:퍽퍽|뻑뻑)|촉촉한"),
+        re.compile(r"(?:퍽퍽|뻑뻑)\S*\s*(?:(?:건|거|것)\S{0,2}\s*)?(?:않|안|말|싫|덜|빼|별로)|(?:안|덜)\s*(?:퍽퍽|뻑뻑)|촉촉한"),
         re.compile(r"촉촉|수비드|부드러|소프트"),
     ),
     (
@@ -60,7 +60,7 @@ def wish(text: str | None) -> tuple[str, re.Pattern] | None:
     t = _t(text)
     if item_talk._taste(t):  # 바삭한 것처럼 취향 기억이 아는 말은 그쪽이 받는다
         return None
-    return next(((name, mark) for name, rx, mark in _WISH if rx.search(t) and _SIDE.search(t)), None)
+    return next(((name, mark) for name, rx, mark in _WISH if rx.search(t) and (_SIDE.search(t) or _ONE.search(t))), None)
 
 
 def read(text: str | None, cards: list[dict], picked: dict | None, muted: bool = False) -> dict | None:

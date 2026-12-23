@@ -73,12 +73,14 @@ def _won(m: re.Match) -> int:
     return round(float(m["n"].replace(",", "")) * _MUL.get(m["u"] or "", 1))
 
 
-_COUNT_BOX = re.compile(r"(?<![\d.,])(\d{1,4})\s*(?:박스|상자|묶음|팩|병)\s*(?:이?면|일\s*때|기준|사|살|주문|구매)")
+_COUNT_BOX = re.compile(r"(?<![\d.,])(\d{1,4})\s*(박스|상자|묶음|팩|병)\s*(?:이?면|일\s*때|기준|사|살|주문|구매)")
 
 
 def counts(text: str) -> list[int]:
     t = _WON.sub(" ", text or "")
-    return (list(dict.fromkeys(int(m["n"]) for m in _COUNT.finditer(t))) or [int(n) for n in _COUNT_BOX.findall(t)])[:3]
+    return (list(dict.fromkeys(int(m["n"]) for m in _COUNT.finditer(t))) or [int(n) for n, _ in _COUNT_BOX.findall(t)])[
+        :3
+    ]
 
 
 def parse(text: str | None, name: str | None = None, goods: bool = False) -> dict | None:
@@ -155,13 +157,17 @@ def parse(text: str | None, name: str | None = None, goods: bool = False) -> dic
             if "goods" in x["what"]:
                 x["tax"] = float(sep["r"]) if sep["r"] else 0
     goods_at = next((i for i, x in enumerate(items) if "goods" in x["what"]), None)
-    who = _NAME.search(t)
+    who, bare = _NAME.search(t), _WON.sub(" ", t)
     return {
         "name": name or (who["k"].upper() if who else ONE),
         "items": items,
         "goods": goods_at is not None,
         "ns": counts(t),
-        "unit": "세트" if "세트" in t else "개",
+        "unit": "세트"
+        if "세트" in t
+        else box[2]
+        if not _COUNT.search(bare) and (box := _COUNT_BOX.search(bare))
+        else "개",
         "cap": cap,
         **({"to": True} if to else {}),
         "ship_in": bool(_SHIP_IN.search(t)) and not any("ship" in x["what"] for x in items),
@@ -342,7 +348,7 @@ def read(
         add = [x for x in kinds(t) if x[0] in {k for k, _ in box["rows"]}]
         if add and re.search(r"추가|더|늘", t):
             return {"kind": "box_add", "add": add}
-        if re.search(r"과잉|남는|남을|남아|여분", t):
+        if re.search(r"과잉|남는|남을|남아|여분|위험", t):
             return {"kind": "box_risk"}
     q = parse(text)
     if q and q["goods"] and q["name"] != ONE and re.search(r"견적|업체", t) and not re.search(r"추천|찾아|보여", t):
@@ -495,6 +501,8 @@ def answer(got: dict, c: dict, quotes: dict | None) -> tuple[str, dict]:
             qs["more"] = ns[-1]
             head = f"확정은 **{base}명** 그대로 두고, {got['more']}명이 더 오는 경우를 따로 셈했어요.\n\n"
             return head + _many(q, ns, c), qs
+        if not base:  # 수량 없이 말한 견적에 이제 수량을 말했다
+            qs["by"][q["name"]] = dict(q, n=ns[0], ns=ns)
         return _many(q, ns, c), qs
     return alt_md(q, qs.get("more") or base, c), qs
 

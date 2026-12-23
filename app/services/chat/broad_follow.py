@@ -25,6 +25,17 @@ TEXTURE = {
     "찹쌀떡": ("쫀득", None),
 }
 WHAT = {n: w for _g, n, w in broad_ask.TRAD} | {"찹쌀떡": "찹쌀 반죽에 팥소를 넣은 떡"}
+MICRO = {  # 전자레인지로 준비하는 흔한 방법 — 제품마다 되는지는 포장의 조리법으로 확인한다 (2026-12-23)
+    "계란": "계란찜",
+    "두부": "데워서 간장 곁들이기",
+    "김": "데운 밥에 싸 먹기",
+    "참치캔": "그릇에 덜어 데운 밥과 섞기 (캔째 넣지 않기)",
+    "냉동만두": "물을 조금 뿌려 데우기",
+    "오트밀": "우유나 물을 부어 데우기",
+    "식빵": "굽지 않고 샌드위치로",
+    "고구마": "씻어서 익히기",
+}
+_ONLY_MICRO = re.compile(r"전자\s*레인지\S{0,2}\s*(?:정도\S{0,2}|만|밖에)|전자\s*레인지\S{0,2}\s*(?:\S+\s*)?(?:쓸|사용|돼|되)")
 SWEET = {"고구마"}  # 일상 후보 가운데 재료 자체가 단 편인 것
 KEEP = {
     "참치캔": "뜯기 전에는 실온에 두는 제품이 많아요",
@@ -48,11 +59,22 @@ def _daily(b: dict) -> list[tuple]:
     rows = [r for r in broad_ask.DAILY if not b.get("want") or r[1] & set(b["want"])]
     if b.get("no_sweet"):
         rows = [r for r in rows if r[0] not in SWEET]
+    if b.get("micro"):
+        rows = [(r[0], r[1], [MICRO[r[0]]]) for r in rows if r[0] in MICRO]
     return [r for r in rows if r[0] not in (b.get("have") or {})]
 
 
 def _list(rows: list[tuple]) -> str:
     return "\n".join(f"- **{n}** — {' · '.join(u)}" for n, _w, u in rows)
+
+
+def _micro(b: dict, rows: list[tuple]) -> dict:
+    cond = [f"{'·'.join(b['want'])}에 쓰기" if b.get("want") else None, "덜 단 쪽" if b.get("no_sweet") else None, "전자레인지로 준비"]
+    md = f"네, **{' · '.join(x for x in cond if x)}**로 좁혔어요. 판매 순위가 아니라 준비하기 쉬운지로 고른 것이에요.\n{_list(rows)}"
+    md += "\n\n모든 제품을 전자레인지에 넣을 수 있는 것은 아니에요. 포장의 조리법과 용기 표시를 확인해 주세요."
+    if b.get("no_sweet"):
+        md += " 단맛은 영양정보의 당류로 확인하셔야 해요."
+    return {"md": md, "chips": _chips([r[0] for r in rows]), "names": [r[0] for r in rows], "b": b}
 
 
 def _texture(t: str) -> tuple[str | None, str | None]:
@@ -131,13 +153,20 @@ def read(text: str, b: dict) -> dict | None:
         return {"md": md, "chips": _chips(got), "names": got, "b": b}
     if (
         kind in ("steady", "stock")
-        and re.search(r"(?:단|달달한|달콤한)\s*(?:거|것|건|걸|맛)", t)
+        and re.search(r"(?:단|달달한|달콤한)\s*(?:거|것|건|걸|게|맛)", t)
         and re.search(r"별로|싫|빼|말고|안|덜", t)
     ):
         b["no_sweet"] = True
+        if _ONLY_MICRO.search(t):
+            b["micro"] = True
         rows = _daily(b)
+        if b.get("micro"):
+            return _micro(b, rows)
         md = f"네, **너무 단 것은 빼고** 볼게요.\n{_list(rows)}\n\n단맛 정도는 제품마다 달라요. 고르실 때 영양정보의 당류를 확인해 주세요."
         return {"md": md, "chips": _chips([r[0] for r in rows]), "names": [r[0] for r in rows], "b": b}
+    if kind in ("steady", "stock") and _ONLY_MICRO.search(t) and not search_gate.new_food(t, None):
+        b["micro"] = True
+        return _micro(b, _daily(b))
     if kind != "traditional" and re.search(r"보관|오래\s*(?:두|가|되)", t) and re.search(r"좋|쪽|편|오래", t):
         b["keep"] = True
         pool = [n for n in (names or [r[0] for r in broad_ask.DAILY]) if n in KEEP] or list(KEEP)
