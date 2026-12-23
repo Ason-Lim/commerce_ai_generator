@@ -146,3 +146,34 @@ def test_choice_reader_leaves_other_words():
 
 def test_change_to_price_order():
     assert followup.parse("가격순으로 바꿔줘") == {"kind": "sort", "by": "price"}
+
+
+def test_sheet_shows_the_quoted_count_as_not_settled(talk):
+    talk("개당 11,000원, 50개, 배송비 3만원이면 총 얼마야?")
+    md = _md(talk("확인표 만들어줘"))
+    assert "합계 580,000원 (50개 기준)" in md and "- 50개를 살 수 있는지 (수량은 확정 전)" in md
+    assert "- 수량: 견적에서 말씀하신 50개 (확정 전)" in md and "인원이나 수량" not in md
+    assert "50개" not in md.split("**가정으로")[0]  # 정한 것에는 적지 않는다
+    assert talk.calls == []
+
+
+def test_sheet_shows_a_count_told_later(talk):
+    talk("개당 1만원 배송비 3만원이면 총 얼마야?")
+    assert "- 인원이나 수량" in _md(talk("확인표 만들어줘"))  # 수량을 말한 적이 없다
+    talk("40개")
+    md = _md(talk("확인표 만들어줘"))
+    assert "합계 430,000원 (40개 기준)" in md and "견적에서 말씀하신 40개 (확정 전)" in md
+
+
+def test_sheet_shows_every_quoted_count(talk):
+    talk("개당 1만원, 배송비 3만원, 50개랑 100개면 각각 얼마야?")
+    md = _md(talk("확인표 만들어줘"))
+    assert "50개 또는 100개 (확정 전)" in md and "합계 530,000원 (50개 기준)" in md
+
+
+def test_sheet_does_not_take_one_chosen_item_as_a_count(talk):
+    talk("만두전골 밀키트 추천해줘")
+    talk("2번으로 할게")
+    talk("배송비 3000원이면 총 얼마야?")
+    md = _md(talk("확인표 만들어줘"))
+    assert "확정 전" not in md and "- 인원이나 수량" in md
