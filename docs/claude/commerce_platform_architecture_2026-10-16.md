@@ -116,7 +116,7 @@ b2b 는 core 데이터를 **읽기만** 합니다. 그래서 B2B 를 사내망�
 - 콘솔 분석·제안서는 신뢰 등급이 낮은 공고에 경고와 `[확인 필요: 공고 원문 대조]` 를 붙인다.
 
 ### 수집
-- 나라장터: `https://apis.data.go.kr/1230000/ad/BidPublicInfoService/getBidPblancListInfo{Thng|Servc}PPSSrch`
+- 나라장터: `https://apis.data.go.kr/1230000/ad/BidPublicInfoService02/getBidPblancListInfo{Thng|Servc}PPSSrch02`, 첨부파일은 `getBidPblancListInfoAtchFileInfo02` (2026-12-23 새 주소)
   (물품·용역, 공고명 검색어 = 임직원 선물·명절 선물·선물세트·기념품·온누리상품권·모바일상품권·복지몰·창립기념). `G2B_SERVICE_KEY` 필요
 - 은행·보험사처럼 API 가 없는 민간 공고: 직접 등록 + 원문 첨부 (HWPX·PDF·DOCX·TXT 텍스트 추출 → 조건 재추출)
 - 정기 실행: `scripts/collect_bids.py` + `deploy/weekly_bid_collect.yml` (기존 weekly_crawler.yml 대체)
