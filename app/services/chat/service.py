@@ -2492,7 +2492,8 @@ class ChatService:
         last = next((s for s in reversed(state.get("seen") or []) if s.get("query") == query), None)
         if budget.get("none"):
             blocks = [B.text("알겠어요. 예산 없이 고른 후보 그대로예요. 다른 조건(양·배송·선물용)이 있으면 말씀해 주세요.")]
-            state = _log_turn(dict(state, pending=None), text, "shopping_budget")
+            free = {k: v for k, v in (state.get("buy_conds") or {}).items() if k != "budget"}      # 풀어 준 예산을 다음 보기에 다시 걸지 않는다
+            state = _log_turn(dict(state, pending=None, buy_conds=free), text, "shopping_budget")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "shopping_budget", blocks)
         if not last:
@@ -2534,10 +2535,7 @@ class ChatService:
                 blocks = [B.conditions(lines),
                           B.text(f"예산 **{budget['label']}** 안에서 말씀하신 조건에 맞는 '{_label(query)}' 상품을 **찾지 못했어요.** "
                                  "예산을 조금 올리거나 다른 조건을 풀어 보시겠어요?")]
-                near = sorted([c for c in cards if c.get("price")], key=lambda c: c["price"])[:2]
-                if near:
-                    blocks += [B.text("조건에는 맞지 않지만, 값이 가장 가까운 것을 참고로만 보여 드릴게요. 추천은 아니에요."),
-                               B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in near], title="조건에 맞지 않아요 — 참고용")]
+                blocks += self._near_price_blocks(sid, cards)
                 state = _log_turn(dict(state, pending=None), text, "shopping_budget_none")
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "shopping_budget_none", blocks)
@@ -9173,6 +9171,8 @@ class ChatService:
         outs, rest = want_food.split(text)
         blocked = want_food.hits(shopping_terms(text)[0], outs)
         got, was = want_food.conditions_only(text), want_food.live(state)
+        if not only_live and not got and not blocked and (taste := want_food.waiting(state)) and want_food.just_food(text):   # 물어본 식품에 답했다
+            got, was = {"taste": {}, "budget": False, "out": [], "feel": []}, {"food": shopping_terms(text)[0], "taste": taste}
         if only_live and not (got and was):
             return None
         if got and (got["budget"] or outs) and (b := brief.active(state)):       # 요청서로 고른 목록 — 뺄 것과 예산만 바꿔 다시 고른다
@@ -9187,6 +9187,9 @@ class ChatService:
         if not blocked and not (got and was):
             from app.services.chat import followup
 
+            if want_food.wish(text) and not brief.active(state) and not (followup.base_set(state) or {}).get("cards"):   # '고소했으면'을 상품 이름으로 찾지 않는다
+                return self._plain_turn(sid, text, "want_ask", want_food.ask_food(got["taste"]), dict(state, want_food={"food": None, "taste": got["taste"]}),
+                                        revision, persist)
             if got and not got["taste"].get("want") and not brief.active(state) and not (followup.base_set(state) or {}).get("cards") and not want_food.named(shopping_terms(text)[0]):   # '매운 거 싫음'의 '싫음'을 찾지 않는다
                 return self._clarify_product_turn(sid, text, None, state, revision, persist)
             return None
@@ -9196,13 +9199,14 @@ class ChatService:
             state = dict(state, buy_conds=conds)
         if got and was:
             food, taste = was["food"], taste_pref.merge(was.get("taste") or {}, got["taste"])
+            first = not (state.get("want_food") or {}).get("food")
             cap = consult.cap_of(cond_state.checkable(state))
             lines = cond_state.lines(state, with_food=False)
             feel = list(dict.fromkeys([*(was.get("feel") or []), *got["feel"]]))
             state = dict(state, want_food={"food": food, "taste": taste, "feel": feel})
             ask = want_food.query(food, taste) + (f" {cap}원 이하" if cap else "")
             return self._shopping_turn(sid, ask, state, revision, persist, memo,
-                                       lead_blocks=[B.text(want_food.lead(food, taste, lines, outs, feel))])
+                                       lead_blocks=[B.text(want_food.lead(food, taste, lines, outs, feel, first=first))])
         if want_food.named(rest):         # '달콤하고 쫀득한 간식 찾아줘. 크림 많은 건 싫어' — 남은 말로 다시 읽는다
             self._try_commit(sid, state, revision, persist)
             return self._handle_turn(sid, rest)
@@ -9752,7 +9756,8 @@ class ChatService:
                 from app.services.chat import followup as fu_mod
 
                 blocks += self._cond_view_blocks(sid, label, fu_mod.compared(all_cards), changed["conds"],
-                                                 lead=f"앞서 고른 조건 **{fu_mod.describe_conds(changed['conds'])}** 을 "
+                                                 budget=(kept := self._view_budget(state)),
+                                                 lead=f"앞서 고른 조건 **{self._now_conds(changed['conds'], kept)}** 을 "
                                                       f"새로 찾은 '{label}' 후보에 이어서 적용했어요.")
             followup_info = self._followup_info(label, query, got, changed, state)
             chips = self._followup_chips(all_cards, followup_info, state, changed=bool(changed))
@@ -9956,8 +9961,34 @@ class ChatService:
         return fu.chips_after(cards, more_left=self._searches_left(state) and bool(self._more_left(info)), changed=changed,
                               direct=bool(blk and blk["data"]["status"] != "blocked"), item=label or None)
 
-    def _cond_view_blocks(self, sid, label, cards, conds, *, lead: str | None = None, short: bool = False) -> list:
-        """쌓인 보기 조건을 후보에 적용한 목록 (없으면 없다고)."""
+    @staticmethod
+    def _view_budget(state) -> dict | None:
+        """보기를 바꿀 때도 지킬 예산 (2026-12-23: 예산을 말한 뒤 '견과류는 빼줘' 하면 예산 밖 상품이 다시 나왔다)."""
+        from app.services.chat import cond_state
+
+        budget = parse_budget(cond_state.checkable(state).get("budget") or "")
+        return budget if budget and not budget.get("none") else None
+
+    @staticmethod
+    def _now_conds(conds, budget) -> str:
+        from app.services.chat import followup as fu
+
+        return " · ".join(x for x in (f"예산 {budget['label']}" if budget else "", fu.describe_conds(conds)) if x)
+
+    @staticmethod
+    def _in_budget(cards, budget) -> list:
+        """예산 안의 상품 — 예산 답과 같은 기준(배송비를 알면 더한 값)."""
+        return [c for c in cards if c.get("price") and explain.fits(explain._basis(c), budget)] if budget else list(cards)
+
+    @staticmethod
+    def _near_price_blocks(sid, cards) -> list:
+        near = sorted([c for c in cards if c.get("price")], key=lambda c: c["price"])[:2]
+        return [B.text("조건에는 맞지 않지만, 값이 가장 가까운 것을 참고로만 보여 드릴게요. 추천은 아니에요."),
+                B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in near], title="조건에 맞지 않아요 — 참고용")] if near else []
+
+    def _cond_view_blocks(self, sid, label, cards, conds, *, lead: str | None = None, short: bool = False,
+                          budget: dict | None = None) -> list:
+        """쌓인 보기 조건과 말한 예산을 후보에 적용한 목록 (없으면 없다고)."""
         from app.services.chat import followup as fu
 
         go = lambda c: f"/go/{sid}/k/{c['key']}"  # noqa: E731
@@ -9971,7 +10002,14 @@ class ChatService:
         held = fu.apply_conds(held, conds)[0]
         if held and not view:
             view, held = held, []
-        now = fu.describe_conds(conds)
+        now = self._now_conds(conds, budget)
+        if budget and (over := view + held):
+            view, held = self._in_budget(view, budget), self._in_budget(held, budget)
+            if held and not view:
+                view, held = held, []
+            if not view:
+                return [B.text(f"앞서 찾은 '{label}' 후보에는 **지금 조건: {now}** 에 모두 맞는 상품이 없어요. 새로 찾지는 않았어요. "
+                               "예산을 조금 올리거나 다른 조건을 풀어 보시겠어요?")] + self._near_price_blocks(sid, over)
         blocks: list = [B.text(lead or f"앞서 찾은 '{label}' 후보에 **지금 조건: {now}** 을 적용했어요. 새로 찾지는 않았어요.")]
         if sort and sort["by"] == "price" and (line := fu.price_line(view, cards)):
             if short and len(conds) == 1 and line.startswith("이미") and not lead:     # 같은 카드를 되풀이하지 않는다
@@ -10240,7 +10278,7 @@ class ChatService:
         info["conds"] = fu.merge_cond(info["conds"], intent)
         if also:
             info["conds"] = fu.merge_cond(info["conds"], also)
-        lead = None
+        lead, budget = None, self._view_budget(state)
         if correction:
             # 2026-12-10 사용자 PDF: '이건 반쎄오 가루잖아. 파전용 찾았는데.' — 잘못을 인정하고 그 상품과 관련 비교를 빼고 다시
             gone = len(cards) - len(fu.exclude_view(cards, intent["word"]))
@@ -10249,9 +10287,9 @@ class ChatService:
                     + " 새로 찾지는 않았어요.")
         elif (keep := _kept_purpose(state, label)):
             # 2026-12-09 (설계 남은 일): 보기 조건을 바꿔도 요리·등급 조건은 그대로라고 첫 줄에
-            lead = (f"앞서 찾은 '{label}' 후보에 **지금 조건: {fu.describe_conds(info['conds'])}** 을 적용했어요 "
+            lead = (f"앞서 찾은 '{label}' 후보에 **지금 조건: {self._now_conds(info['conds'], budget)}** 을 적용했어요 "
                     f"({keep} 조건은 그대로). 새로 찾지는 않았어요.")
-        blocks = self._cond_view_blocks(sid, label, cards, info["conds"], lead=lead,
+        blocks = self._cond_view_blocks(sid, label, cards, info["conds"], lead=lead, budget=budget,
                                         short=bool(re.search(r"순|정렬", text)))      # '너무 비싼데'에는 상품을 다시 보여 준다
         from app.services.chat import brief as br
 
@@ -10305,16 +10343,17 @@ class ChatService:
                                        "원산지를 확인하지 못했거나 수입산이라 뺐어요."))
         shown_more = more
         dropped = 0
-        if more and info.get("conds"):            # 보기 조건(배송·빼기)은 더 찾은 상품에도 (정렬은 칸 안에서만)
-            keep = [c for c in info["conds"] if c["kind"] != "sort"]
-            shown_more, _, _ = fu.apply_conds(more, keep)
+        budget = self._view_budget(state)
+        if more and (info.get("conds") or budget):            # 보기 조건(배송·빼기)은 더 찾은 상품에도 (정렬은 칸 안에서만)
+            keep = [c for c in info.get("conds") or [] if c["kind"] != "sort"]
+            shown_more = self._in_budget(fu.apply_conds(more, keep)[0], budget)
             dropped = len(more) - len(shown_more)
         if shown_more:
             start = max([c.get("rank") or 0 for c in base.get("cards") or []] or [0])
             shown_more = [dict(c, rank=start + n, why=[{"text": more_note(c["more_as"], c.get("more_broad")), "basis": "note"}])
                           for n, c in enumerate(shown_more, 1)]
             said = "·".join(f"'{a}'" for a in more_as)
-            cond_note = f" 지금 조건({fu.describe_conds(info['conds'])})에 맞지 않는 {dropped}개는 뺐어요." if dropped else ""
+            cond_note = f" 지금 조건({self._now_conds(info['conds'], budget)})에 맞지 않는 {dropped}개는 뺐어요." if dropped else ""
             blocks.append(B.text(f"'{label}'를 다른 검색어 {said}(으)로 더 찾아봤어요.{cond_note}"))
             for alt, group in _more_groups(shown_more):      # 2026-12-01 검색어별 칸 (섞지 않음)
                 blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in group],
@@ -10329,7 +10368,7 @@ class ChatService:
         else:
             tried = "·".join(f"'{a}'" for a in alts[:2])
             if more and dropped:
-                blocks.append(B.text(f"{tried}(으)로 더 찾았지만 지금 조건({fu.describe_conds(info['conds'])})에 맞는 상품이 없었어요."))
+                blocks.append(B.text(f"{tried}(으)로 더 찾았지만 지금 조건({self._now_conds(info['conds'], budget)})에 맞는 상품이 없었어요."))
             else:
                 blocks.append(B.text(f"{tried}(으)로도 찾아봤지만 새로 보여 드릴 상품이 없었어요." if alts else
                                      f"'{label}'를 더 찾아볼 다른 검색어가 없어요."))
@@ -10356,6 +10395,8 @@ class ChatService:
 
         if (state.get("brief") or {}).get("avoid"):
             state = dict(state, brief=dict(state["brief"], avoid=[]))
+        if (state.get("buy_conds") or {}).get("budget") and not set_.get("budget"):      # 처음에 없던 예산은 함께 푼다
+            state = dict(state, buy_conds={k: v for k, v in state["buy_conds"].items() if k != "budget"})
         cards = list(set_.get("cards") or [])
         main = fu.compared(cards)
         picked = {"picks": [c for c in main if c.get("role")], "others": [c for c in main if not c.get("role")],
