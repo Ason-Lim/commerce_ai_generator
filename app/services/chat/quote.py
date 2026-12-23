@@ -348,7 +348,7 @@ def read(
         add = [x for x in kinds(t) if x[0] in {k for k, _ in box["rows"]}]
         if add and re.search(r"추가|더|늘", t):
             return {"kind": "box_add", "add": add}
-        if re.search(r"과잉|남는|남을|남아|여분", t):
+        if re.search(r"과잉|남는|남을|남아|여분|위험", t):
             return {"kind": "box_risk"}
     q = parse(text)
     if q and q["goods"] and q["name"] != ONE and re.search(r"견적|업체", t) and not re.search(r"추천|찾아|보여", t):

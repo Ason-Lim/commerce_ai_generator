@@ -71,6 +71,11 @@ FOOD_SAFETY = _rx(
     r"유통\s*기한\s*(이\s*)?(지난|넘은|지났)[^.?!]{0,10}(왔|받았|배송|도착)",
 )
 
+# '우유 마시면 배 아픈데 식물성 음료 추천해줘' — 탈이 난 신고가 아니라 늘 그런 사람이 대신할 것을 찾는 말 (2026-12-23)
+_INSTEAD = re.compile(
+    r"(?:먹|마시|드시)(?:으?면|을\s*때마다|ㄹ\s*때마다)[^.?!]{0,16}(?:아픈데|아파서|불편한데|불편해서|설사해서|아프니까)[^.?!]{0,30}(?:추천|대신|대체|식물성|골라|뭐\s*(?:먹|마시))"
+)
+
 # ── 건강 (좁게) ── 건강 낱말 + 먹어도 되는지·효능 질문. '임산부 선물 과일 추천'처럼 효능을 묻지 않으면 식품 흐름
 _HEALTH_WORD = (r"(당뇨|혈당|혈압|고혈압|저혈압|고지혈|콜레스테롤|통풍|요산|신장|콩팥|간\s*수치|위염|역류성|과민성|갑상선|"
                 r"암\s*환자|항암|투석|임산부|임신|수유|모유|이유식|신생아|영유아|환자|수술|복용|처방|약\s*먹|약을\s*먹|"
@@ -222,6 +227,8 @@ def by_rules(text: str | None) -> Decision | None:
         return None
     for name, pattern in _ORDER:
         if pattern.search(_private_text(t) if name == "privacy" else t):
+            if pattern is FOOD_SAFETY and _INSTEAD.search(t):
+                continue
             if pattern is ALLERGY and not ALLERGY.search(NOT_ALLERGY.sub(" ", NO_ALLERGY.sub(" ", t))):
                 continue
             if pattern is ALLERGY and _PILL.search(t):
@@ -238,6 +245,8 @@ def safety_by_rules(text: str | None) -> Decision | None:
     t = " ".join((text or "").split())
     for name, pattern in _ORDER[:2]:
         if t and pattern.search(t):
+            if pattern is FOOD_SAFETY and _INSTEAD.search(t):
+                continue
             return Decision(name, "rule", name)
     return None
 

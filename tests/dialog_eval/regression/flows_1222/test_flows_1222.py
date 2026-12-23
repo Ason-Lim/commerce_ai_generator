@@ -32,7 +32,7 @@ WANT = {
     "COMP-02-1": ("broad_traditional", "양갱", r"\*\*강정\*\*"),
     "COMP-12-3": ("list_unit_pick", "100g당", r"\*\*무염버터"),
     "COMP-11-1": ("shopping_hot", "맛있다는 뜻은 아니에요", "제일 먹거리 뭐야"),
-    "mood_down-1": ("brief", None, "볼 그릇|수프볼|식기"),
+    "mood_down-1": ("idea_mood", "따뜻한 국물", "볼 그릇|수프볼|식기"),      # 2026-12-23: 상품보다 어느 쪽이 편한지 먼저
     "HOT-1": ("shopping_hot", "검색이 크게 늘어난", None),
     # 2번 — 음식 이름이 없는 첫 마디
     "mood_up-1": ("occ_open", "방향이 다른", "식품 이름을 알려"),

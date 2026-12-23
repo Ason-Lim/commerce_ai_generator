@@ -77,6 +77,9 @@ DISHES: list[dict] = [
     {"dish": "닭백숙", "need": ["닭"], "tools": ["냄비"], "tags": {"one_pot", "soup"}},
     {"dish": "양배추전", "need": ["양배추"], "tools": ["팬"], "tags": {"quick"}},
     {"dish": "양파계란덮밥", "need": ["양파", "계란", "밥"], "tools": ["팬"], "tags": {"one_pot"}},
+    {"dish": "연어구이", "need": ["연어"], "tools": ["에어프라이어", "팬", "오븐"], "tags": {"nice", "one_pot"}},
+    {"dish": "통삼겹구이", "need": ["돼지고기"], "tools": ["에어프라이어", "오븐"], "tags": {"nice", "one_pot"}},
+    {"dish": "닭다리구이", "need": ["닭"], "tools": ["에어프라이어", "오븐"], "tags": {"nice", "one_pot"}},
     {"dish": "토마토계란볶음", "need": ["토마토", "계란"], "tools": ["팬"], "tags": {"quick", "one_pot", "light", "brunch"}},
 ]
 # 재료 이름 — 표의 재료 + 흔한 냉장고 재료 (같은 말: '달걀'→계란, '햄'→스팸 …)
@@ -110,14 +113,14 @@ _START = re.compile(
 _START_MORE = re.compile(
     r"(?:끼|끼니|식단|아침|점심|저녁|브런치|야식|도시락|식사)\S{0,3}\s*(?:\S+\s+){0,5}?(?:짜\s*(?:줘|주세요|줄래|볼|보|자)|구성해|맞춰\s*줘)"
     r"|(?:아침|점심|저녁|브런치|끼니)\S{0,2}\s*(?:\S+\s+){0,3}?(?:준비해서\s*먹|해결할|해결하려|만들\s*거|해\s*먹을\s*거|차려\s*먹)"
-    r"|(?:둘|셋|넷|\d\s*명|혼자)\S{0,2}\s*브런치"
+    r"|(?:둘|셋|넷|\d\s*명|혼자)\S{0,2}\s*(?:집에서\s*)?브런치"
 )
 # 상품을 찾지 말라는 말 — '상품'이라는 낱말만 보고 상품 부탁으로 읽지 않게 먼저 뗀다
 _MUTED = re.compile(r"[^,.!?]*(?:상품|검색|추천)\S{0,2}\s*(?:검색\S{0,2}\s*)?(?:은|는)?\s*(?:아직\s*|지금은?\s*)?(?:하지\s*(?:는\s*)?(?:마|말)|말고|찾지\s*마|안\s*해도)[^,.!?]*")
 _WON = re.compile(r"(?:예산\S{0,2}\s*)?(?:전체\s*|총\s*)?(?:배송비\s*(?:까지\s*)?(?:포함\S{0,2}\s*)?)?(?:\d[\d,.]*|[일이삼사오육칠팔구만천]+)?\s*(?:만|천)?\s*\d*\s*천?\s*원\S{0,2}\s*(?:이하|안쪽|이내|안|선|정도|까지)?\S{0,2}")
 _KO_MIN = {"오": 5, "십": 10, "십오": 15, "이십": 20, "스무": 20, "이십오": 25, "삼십": 30, "사십": 40}
 _NOT_START = re.compile(r"유명|레시피|만드는\s*(?:법|방법)|사고\s*싶|살래|사야|살\s*(?:것|거)|장\s*보|주문|구매|최저가|얼마|가격|상품|배송|간편하|간편식|데워\s*먹|밀키트")
-_CLAUSE = re.compile(r"[,.!?~·]|(?<=[가-힣])(?<!냉장)(?<!냉동)(?:고|는데|은데|지만|니까|라서|어서|이고)\s+")
+_CLAUSE = re.compile(r"[,.!?~·]|(?<=[가-힣])(?<!냉장)(?<!냉동)(?:고|는데|은데|(?<!레인)지만|니까|라서|어서|이고)\s+")
 _NEG = re.compile(r"없|떨어졌|다\s*썼|다\s*먹었|못\s*(?:써|쓰|씀|쓴)|안\s*(?:돼|되|써|쓰)|고장|점검|수리|빼고|말고|싫")
 _POS = re.compile(r"있|남았|남아|생겼|쓸\s*수|써도|쓸게|사\s*왔|사\s*뒀|샀|찾았|뿐|(?:쓰|넣)(?:고|자|을래|을게|을\s*거)|쓸래|쓸\s*거")
 _SKIP = re.compile(r"빼|말고|싫|안\s*(?:먹|쓸|넣)|못\s*먹")       # '없다'와 다르다 — 있지만 이번에는 쓰지 않는다
@@ -126,7 +129,7 @@ _NOT_MUST = re.compile(r"(?:꼭|무조건|전부|모두|다)\s*.{0,10}(?:아니|
 _AMT = (r"(?P<amt>\d+(?:\.\d+)?\s*(?:kg|g|ml|L|개|모|봉지|봉|팩|장|캔|단|통|공기|쪽|마리|알|줄)"
         r"|(?:한|두|세|네|다섯|여섯|열|반)\s*(?:개|모|봉지|봉|팩|장|캔|줌|단|통|공기|쪽|마리|알|줄)|반\s*(?:개|모|통|단)?|조금|약간|많이|넉넉히)")
 _ENV = re.compile(r"(?P<e>냉장고|보냉\s*가방|아이스\s*팩|보온\s*도시락|보온병)(?!에)")
-_BY_TOOL = r"(?:로|으로)(?:만)?\s*(?:되는|돼|되|가능|할\s*수|만들|돌려|데우|하는|해\s*먹)"
+_BY_TOOL = r"(?:로|으로)(?:만\s|(?:만)?\s*(?:되는|돼|되|가능|할\s*수|만들|돌려|데우|하는|해\s*먹))"
 _HOT = r"(?:매운|매콤|맵|얼큰|칼칼)"
 _MILD = re.compile(_HOT + r"\S{0,2}\s*(?:(?:거|건|것|걸|음식|맛)\S{0,2}\s*)?(?:은|는|을)?\s*(?:다\s*|좀\s*)?(?:빼|못|싫|안|말고|별로|힘들|제외)|안\s*(?:맵|매운|매콤)|맵지\s*않")
 _WANT_HOT = re.compile(r"(?<!안 )(?<!안)" + _HOT + r"\S{0,3}\s*(?:(?:거|게|것|걸|쪽)\S{0,2}\s*)?(?:이|가)?\s*(?:당기|땡기|좋|먹고\s*싶|괜찮)")
@@ -136,7 +139,7 @@ _NUM = {"한": 1, "혼자": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "네": 4,
 _N = r"\d{1,2}|한|두|세|네|다섯|여섯|일곱|여덟"
 _PEOPLE = re.compile(
     r"(?<![가-힣\d])(?:(?P<n>" + _N + r")\s*(?:명|사람|식구|인분)(?!\s*(?:은|는|이|만)?\s*(?:[가-힣]+(?:을|를)\s*)?(?:안|못|싫))"
-    r"|(?P<solo>혼자|(?:둘|셋|넷|다섯|여섯)이서|(?:둘|셋|넷|다섯|여섯)(?:이|만)?(?=\s*(?:$|[,.!~?]|먹|뭐|뭘|무엇|무슨|같이|함께|간단|모여|나눠\s*먹|이?[야고]|있|살|해|에서|올|와|서|저녁|점심|아침|브런치|될|돼|됐|국물|메뉴|으?로\s*바꾸))))"
+    r"|(?P<solo>혼자|(?:둘|셋|넷|다섯|여섯)이서|(?:둘|셋|넷|다섯|여섯)(?:이|만)?(?=\s*(?:$|[,.!~?]|먹|뭐|뭘|무엇|무슨|같이|함께|간단|모여|나눠\s*먹|이?[야고]|있|살|해|집에|기념일|에서|올|와|서|저녁|점심|아침|브런치|될|돼|됐|국물|메뉴|으?로\s*바꾸))))"
 )
 _ALL = re.compile(r"(?:나|저|우리)?\s*(?:까지|포함\S{0,2}|모두|총|전부|다\s*(?:해서|합쳐|합해)\S{0,2})\s*(?P<n>" + _N + r")\s*(?:명|사람)")
 _ADULT_KID = re.compile(
@@ -145,7 +148,7 @@ _ADULT_KID = re.compile(
 )
 _MORE = re.compile(r"(?:(?:(?P<d>\d{1,2})|(?P<k>한|두|세|네))\s*(?:명|사람)\S{0,2}|(?<![가-힣])(?P<c>하나|둘|셋|넷)(?:이|은)?)\s*(?:더|추가|늘)")
 _LESS = re.compile(r"(?:(?:(?P<d>\d{1,2})|(?P<k>한|두|세|네))\s*(?:명|사람)\S{0,2}|(?<![가-힣])(?P<c>하나|둘|셋|넷)(?:이|은)?)\s*(?:빠|못\s*(?:와|온|오)|안\s*(?:와|온|오)|줄)")
-_QUICK = re.compile(r"(?P<m>\d{1,3})\s*분\s*(?:안|이내|만에|컷|정도|쯤만|만\s*쓰)|빨리|후다닥|간단|금방|퇴근|바빠|바쁘|시간\s*(?:없|이\s*없)"
+_QUICK = re.compile(r"(?P<m>\d{1,3})\s*분\s*(?:안|이내|만에|컷|정도|쯤만|만\s*쓰|$|[.,](?!\d))|빨리|후다닥|간단|금방|퇴근|바빠|바쁘|시간\s*(?:없|이\s*없)"
                     r"|(?:요리|만들|해\s*먹|차리|조리)\S{0,3}\s*(?:은|는)?\s*(?:좀\s*|너무\s*|진짜\s*)?(?:귀찮|번거|힘들|싫)")
 _LAZY = re.compile(r"(?:요리|만들|해\s*먹|차리|조리)\S{0,3}\s*(?:은|는)?\s*(?:좀\s*|너무\s*|진짜\s*)?(?:귀찮|번거|힘들|싫)")
 # '소스는 새로 안 살래' — 장보기를 멈추는 말이 아니라 집에 있는 것으로 하겠다는 조건
@@ -454,6 +457,8 @@ def facts(text: str, now: dict | None = None) -> dict:
         for m in _ENV.finditer(cl):
             if neg or pos:
                 out.setdefault("env", {})["".join(m["e"].split())] = not neg
+    if re.search(r"근사|특별한|멋진|분위기\s*(?:있|나)", t):
+        out["nice"] = True
     from app.services.chat import people_say
 
     n, how = _people(people_say.whole(t), now.get("people"))      # '한 명은 매운 걸 못 먹어' — 모두 한 명이라는 말이 아니다
@@ -538,7 +543,7 @@ def merge(now: dict | None, got: dict) -> dict:
         m["no_new"] = list(dict.fromkeys([*(m.get("no_new") or []), *got["no_new"]]))
     if got.get("lazy"):
         m["lazy"] = True
-    for key in ("people", "quick", "minutes", "few", "ahead", "meal", "mild", "own_hot", "want_hot", "soup", "cold", "flavor", "skip_who", "only_tools", "tools_here"):
+    for key in ("people", "quick", "minutes", "few", "ahead", "meal", "mild", "own_hot", "want_hot", "soup", "cold", "flavor", "skip_who", "only_tools", "tools_here", "nice"):
         if key in got:
             m[key] = got[key]
     return m
@@ -559,6 +564,8 @@ def _fits(d: dict, m: dict) -> bool:
     """조건에 어긋나지 않는 요리 — 도구 · 없는/안 쓸 재료 · 매운맛 · 국물 · 도시락."""
     out = {*(m.get("lack") or []), *(m.get("skip") or []), *(m.get("hold") or [])}
     tags = d["tags"]
+    if "nice" in tags and not m.get("nice"):      # 특별한 날 요리는 그렇게 말했을 때만
+        return False
     if m.get("no_greasy"):
         from app.services.chat import meal_set
 
@@ -581,7 +588,7 @@ def menu(m: dict, n: int = 3, seen: list[str] | None = None) -> list[dict]:
     fits = [(i, d) for i, d in enumerate(DISHES) if _fits(d, m) and d["dish"] not in (seen or [])]
     if sum(bool(have & set(d["need"])) for _i, d in fits) >= min(n, 2):      # 거의 없을 때만 다른 재료의 요리로 채운다
         fits = [(i, d) for i, d in fits if have & set(d["need"])]
-    want = {"quick": "quick", "few": "one_pot", "ahead": "ahead", "want_hot": "hot", "cold": "cold"}
+    want = {"quick": "quick", "few": "one_pot", "ahead": "ahead", "want_hot": "hot", "cold": "cold", "nice": "nice"}
     rows = []
     for i, d in fits:
         got = [x for x in d["need"] if x in have]

@@ -111,6 +111,19 @@ def season_md(ctx: dict, cards: list[dict], ym: str) -> tuple[str, list[str]]:
     return md, chips
 
 
+FACTS = re.compile(r"(?:확인한|확인된)\s*(?:사실|것|내용).{0,12}(?:정정|고칠|바로잡)|(?:정정|바로잡)\S{0,3}\s*(?:부분|것|내용)\S{0,2}\s*.{0,8}(?:만|정리|알려)")
+
+
+def facts_md(ctx: dict) -> str:
+    """앞 답을 따진 뒤 '확인한 사실과 정정할 부분만' — 상품을 더하지 않는다 (2026-12-23)."""
+    body = explain_md(ctx).split("말씀드릴게요. ", 1)[-1]
+    return (
+        f"상품은 더 보여 드리지 않을게요.\n\n**확인한 사실**\n{body}\n\n**정정할 부분**\n"
+        f"- 앞에서 보여 드린 {ctx['food']} 상품은 **제철이라서 고른 것이 아니에요.** 추천처럼 들리게 말씀드린 점을 바로잡을게요.\n"
+        "- 산지와 잡은 때를 모르는 상품은 제철인지 아닌지 정할 수 없어요."
+    )
+
+
 def explain_md(ctx: dict) -> str:
     """상품 없이 제철 이야기만."""
     food, g, now = ctx["food"], season_answer.guide(ctx["food"]), ctx.get("now")
