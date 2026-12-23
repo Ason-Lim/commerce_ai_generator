@@ -52,7 +52,7 @@ def _t(text: str) -> str:
 
 
 def _chips(names: list[str]) -> list[str]:
-    return [f"{n} 찾아줘" for n in names[:4]]
+    return [f"{n} 찾아줘" for n in names[:9]]
 
 
 def _daily(b: dict) -> list[tuple]:
@@ -191,13 +191,13 @@ def read(text: str, b: dict) -> dict | None:
         if want:
             b["want"] = sorted(want)
         rows = _daily(b)
-        use = "·".join(b.get("want") or [])
+        use = "·".join(w for w in ("아침", "저녁", "간식", "반찬") if w in (b.get("want") or []))
         md = f"네, **{use}에 쓰실 것**으로 볼게요. " if want else ""
         if re.search(r"(?:꾸준|인기|순위)\S*.{0,14}(?:마|말|않)", t):
             md += "최근 일주일 순위만 보고 꾸준하다고 하지 않을게요. 오래 팔린 기록은 제가 가진 자료에 없어요. "
         if plain:
             md += "오래 잘 팔린 식품 목록 대신 **활용하기 좋은 종류**로 기준을 바꿔서 보여 드릴게요. "
-        md += f"아래는 {use + '에 ' if use else ''}쓰임으로 고른 것이에요.\n{_list(rows)}"
+        md += f"어디에 쓰이는지를 보고 골랐어요.\n{_list(rows)}"
         return {"md": md, "chips": _chips([r[0] for r in rows]), "names": [r[0] for r in rows], "b": b}
     return None
 
