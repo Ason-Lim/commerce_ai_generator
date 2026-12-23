@@ -21,6 +21,9 @@ KEY_ENVS = (
 )  # 공공데이터포털 키는 계정에 하나
 API = "haccp"
 _TTL = 24 * 3600
+# 2026-12-23 맥 실제 호출: 답이 오면 0.5초 안, 가끔 아예 안 온다 → 오래 기다리지 않고 한 번 더 묻는다
+TIMEOUT = 2
+TRIES = 2
 _CACHE: dict[str, tuple[float, dict | None]] = {}
 
 
@@ -71,22 +74,30 @@ def by_report(report: str, *, http=None) -> dict | None:
         raise Unavailable("하루 한도")
     if http is None:
         import requests as http
-    public_usage.record(API, "call")
-    try:
-        r = http.get(
-            URL,
-            params={"ServiceKey": key, "prdlstReportNo": report, "returnType": "json", "numOfRows": 10, "pageNo": 1},
-            timeout=4,
-        )
-        if r.status_code != 200:
-            raise Unavailable(f"HTTP {r.status_code}")
-        got = parse(r.json(), report)
-    except Unavailable:
-        public_usage.record(API, "failure")
-        raise
-    except Exception as e:  # noqa: BLE001 — 주소(키 포함)를 남기지 않는다
-        public_usage.record(API, "failure")
-        raise Unavailable(type(e).__name__) from None
+    got = why = None
+    for _ in range(TRIES):
+        public_usage.record(API, "call")
+        try:
+            r = http.get(
+                URL,
+                params={
+                    "ServiceKey": key,
+                    "prdlstReportNo": report,
+                    "returnType": "json",
+                    "numOfRows": 10,
+                    "pageNo": 1,
+                },
+                timeout=TIMEOUT,
+            )
+            if r.status_code != 200:
+                raise Unavailable(f"HTTP {r.status_code}")
+            got, why = parse(r.json(), report), None
+            break
+        except Exception as e:  # noqa: BLE001 — 주소(키 포함)를 남기지 않는다
+            why = str(e) if isinstance(e, Unavailable) else type(e).__name__
+            public_usage.record(API, "failure")
+    if why is not None:
+        raise Unavailable(why)
     _CACHE[report] = (time.time(), got)
     return got
 

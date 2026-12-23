@@ -60,3 +60,15 @@ def test_answer(on, monkeypatch):
     md = buy_help.label_answer(cards, "단백질바", "HACCP 인증 받은 거야?")[0]
     assert "2016-6-0123" in md and "인증이 없다는 뜻은 아니에요" in md and "API" not in md
     assert "2016-6-0123" not in buy_help.label_answer(cards, "단백질바", "유기농 맞아?")[0]
+
+
+def test_asks_once_more_when_no_answer_comes(on):
+    class Flaky(Http):
+        def get(self, url, **kw):
+            if not self.sent:
+                self.sent.append(kw["params"])
+                raise TimeoutError
+            return super().get(url, **kw)
+
+    http = Flaky(OK)
+    assert haccp.by_report("19830487051189", http=http)["no"] == "2016-6-0123" and len(http.sent) == 2
