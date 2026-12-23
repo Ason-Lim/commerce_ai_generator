@@ -9504,6 +9504,8 @@ class ChatService:
         party_q = None
         if got["error"] is not None:
             blocks.append(B.notice(f"'{query}' 상품을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", "warn"))
+        if got.get("recall_note"):      # 2026-12-23: 찾은 상품이 있든 없든 알린다
+            blocks.append(B.notice(got["recall_note"] + ".", "warn"))
         if got["preview"]:
             blocks.append(B.notice("미리 보기: 업체 상품은 허락 전 **예시 데이터**예요. 실제 상품·가격이 아니에요.", "warn"))
         if connect_on_site() and not connect and (terms or _content_tokens(label)) and not is_alcohol_request(text):

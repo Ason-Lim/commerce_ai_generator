@@ -9,7 +9,7 @@
 
 개인정보
 * 담당자 연락처는 Fernet 암호화. 서류 파일도 Fernet 으로 암호화해 디스크(var/seller_join/)에 — 운영자 화면에서만 연다.
-* 판독(OCR)은 이 서버의 Tesseract 로(외부 전송 없음). 국세청 조회는 사업자등록번호만 보낸다.
+* 판독(OCR)은 이 서버의 Tesseract 로(외부 전송 없음). 국세청·공정위(통신판매업 등록) 조회는 사업자등록번호만 보낸다.
 * AI(선택, SELLER_JOIN_PROVIDER)에는 '주력 상품' 설명 글만 보낸다 — 이름·연락처·서류는 보내지 않는다.
 * 보존: 반려·철회·체험 뒤 승인 안 됨 → 결정 90일 뒤 서류·연락처 파기(purge). 승인되면 서류는 셀러 계약 기간 동안.
 """
@@ -197,6 +197,72 @@ def nts_status(biz_no: str, *, http=None, env=None) -> dict | None:
         return None
 
 
+FTC_URL = "https://apis.data.go.kr/1130000/MllBsDtl_4Service/getMllBsInfoDetail_4"
+FTC_KEYS = ("DATA_GO_KR_SERVICE_KEY", "KAT_REALTIME_API_KEY", "NTS_SERVICE_KEY")  # 공공데이터포털 키는 계정에 하나
+
+
+def ftc_records(biz_no: str, *, http=None, env=None) -> list[dict] | None:
+    """공정위 통신판매사업자 등록 (2026-12-23 · 공공데이터포털 15126315). 사업자등록번호만 보낸다.
+    [{'no': 신고번호, 'status', 'name', 'date'}] — 등록이 없으면 [], 못 물었으면 None. 대표자·연락처·주소는 받자마자 버린다."""
+    from urllib.parse import unquote
+
+    src = os.environ if env is None else env
+    key = next((v for k in FTC_KEYS if (v := (src.get(k) or "").strip())), "")
+    if not key:
+        return None
+    if http is None:
+        import requests
+
+        http = requests
+    try:
+        r = http.get(FTC_URL, params={"serviceKey": unquote(key), "pageNo": 1, "numOfRows": 20, "resultType": "json",
+                                      "brno": biz_no}, timeout=10, allow_redirects=False)  # fmt: skip
+        if r.status_code != 200:
+            return None
+        data = r.json()
+        data = data.get("response", data)
+        body = data.get("body", data)
+        code = str((data.get("header") or data).get("resultCode") or "")
+        if code not in ("00", "0"):
+            return None
+        rows = body.get("items") or []
+        rows = rows.get("item", rows) if isinstance(rows, dict) else rows
+        rows = [rows] if isinstance(rows, dict) else rows
+        # 다른 사업자의 줄이 섞여 와도 쓰지 않는다
+        return [{"no": str(x.get("prmmiMnno") or ""), "status": str(x.get("operSttusCdNm") or ""),
+                 "name": str(x.get("bzmnNm") or ""), "date": str(x.get("dclrDate") or "")}
+                for x in rows if re.sub(r"\D", "", str(x.get("brno") or "")) == biz_no]  # fmt: skip
+    except Exception:  # noqa: BLE001 — 조회 실패는 '확인 못 함'
+        return None
+
+
+def _same_trade(a: str, b: str) -> bool:
+    x, y = (re.sub(r"\(주\)|㈜|주식회사|\(유\)|유한회사|[^0-9A-Za-z가-힣]", "", s or "").lower() for s in (a, b))
+    return bool(x and y) and (x in y or y in x)
+
+
+def mail_order_item(trade_name: str, submitted: bool, records: list[dict] | None) -> dict:
+    """신고증 제출 여부 + 공정위 등록 대조. 어긋나면 '확인 필요' — 반려는 사람이 한다."""
+    label = "통신판매업 신고증"
+    miss = "제출하지 않았어요 — 신고 면제 대상인지 확인 필요"
+    if records is None:
+        return _item("mail_order", label, *(("ok", "제출함 (내용은 운영자 확인)") if submitted else ("check", miss)))
+    if not records:
+        return _item("mail_order", label, "check",
+                     ("제출함 · 공정위 등록에서 이 사업자등록번호를 찾지 못했어요 — 신고증과 대조해 주세요" if submitted
+                      else miss + " · 공정위 등록에도 없어요"))  # fmt: skip
+    live = [r for r in records if "정상" in r["status"]]
+    r = max(live or records, key=lambda x: x["date"])
+    found = f"공정위 등록 {r['no'] or '번호 없음'} · {r['status'] or '상태 미확인'}"
+    if not submitted:
+        return _item("mail_order", label, "check", f"제출하지 않았어요 · {found}")
+    if not live:
+        return _item("mail_order", label, "check", f"제출함 · {found} — 영업 상태를 확인해 주세요")
+    if not _same_trade(trade_name, r["name"]):
+        return _item("mail_order", label, "check", f"제출함 · {found} · 등록된 상호는 '{r['name']}' — 신청 상호와 달라요")
+    return _item("mail_order", label, "ok", f"제출함 · {found} · 상호도 같아요")
+
+
 def ocr_text(path: Path, typ: str) -> str | None:
     """이 서버의 Tesseract 로 서류 판독 (외부 전송 없음). 없거나 실패면 None."""
     import tempfile
@@ -280,12 +346,7 @@ def analyze(eng, join_id: str, *, http=None, env=None, ocr=None, ai=None, ai_nam
             items.append(_item("ocr", "사업자등록증 판독", "ok" if doc_match else "check",
                                ("등록번호가 신청과 같아요" if doc_match else "등록번호를 서류에서 찾지 못했어요")
                                + (" · 상호도 같아요" if name_hit else " · 상호는 사람이 확인해 주세요")))  # fmt: skip
-    if "mail_order" in files:
-        items.append(_item("mail_order", "통신판매업 신고증", "ok", "제출함 (내용은 운영자 확인)"))
-    else:
-        items.append(
-            _item("mail_order", "통신판매업 신고증", "check", "제출하지 않았어요 — 신고 면제 대상인지 확인 필요")
-        )
+    items.append(mail_order_item(j["trade_name"], "mail_order" in files, ftc_records(bno, http=http, env=env)))
     url = j["store_url"] or ""
     host = re.sub(r"^https://([^/]+).*$", r"\1", url).lower()
     if not url:

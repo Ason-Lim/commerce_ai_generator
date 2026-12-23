@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS public_api_usage (
   failures  INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (day, api)
 )"""
-LABELS = {"mtrace": "축산물 이력 조회 (축산물통합이력정보)"}
+LABELS = {"mtrace": "축산물 이력 조회 (축산물통합이력정보)", "haccp": "HACCP 제품별 인증 조회"}
 _ready: set[str] = set()
 _warned: set[tuple[str, str]] = set()
 

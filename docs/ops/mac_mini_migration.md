@@ -39,7 +39,7 @@ cd ~/commerce_ai_generator
 ./ops/launchd/install_api.sh        # 운영 서버: 지금 켜고, 로그인할 때마다·꺼지면 다시 켬
 ./ops/launchd/install_backup.sh     # 매일 03:20 백업
 ./ops/launchd/install_collect_bids.sh  # 04:00 입찰 수집 (그 밖의 install_*.sh 도 맥북과 같게)
-./ops/launchd/install_dataset_daily.sh; ./ops/launchd/install_privacy_retention.sh
+./ops/launchd/install_dataset_daily.sh; ./ops/launchd/install_privacy_retention.sh; ./ops/launchd/install_food_recalls.sh
 ./ops/launchd/install_warm_food.sh; ./ops/launchd/install_weekly_improve.sh
 ```
 맥북의 예약 작업은 끕니다(같은 일을 두 번 하지 않게): 맥북에서 각 `install_*.sh --remove`.

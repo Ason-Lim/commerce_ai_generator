@@ -105,7 +105,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     budget = parse_budget(text)
     search_text = strip_budget(text) if budget and not budget.get("none") else text
     # 2026-11-24: '카카오 70% 이상' 은 상품어가 아니라 거르는 조건 — 검색어에서 떼고 아래에서 상품명 표기 함량으로 거른다
-    from app.services.commerce import cacao
+    from app.services.commerce import cacao, recalls
 
     cacao_cond = cacao.parse_condition(search_text)
     if cacao_cond:
@@ -428,6 +428,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     partner_cards = [ChatService._partner_card(it, query) for it in
                      (partner_feed.offers(lambda t: partner_match(t, partner_terms), preview=allow_preview)
                       if partner_terms else [])]
+    partner_cards, _ = recalls.visible(partner_cards)     # 2026-12-23: 업체 상품도 회수·판매중지 제품과 이름이 같으면 뺀다
     if brand:                                   # 업체 제공 상품도 손님이 말한 브랜드만
         partner_cards = [c for c in partner_cards if brands_mod.in_title(brand, c["title"])]
     if origin is not None:                       # 업체 상품은 산지 칸까지 보고 같은 기준으로
@@ -514,7 +515,8 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                                         sauce_mod.note(sauce_rule[0], len(cards), *sauce_counts) if sauce_rule else None,
                                         (line_info or {}).get("note") if picked else None),
                 searched_as=searched_as, cacao=cacao_info, brand_miss=brand_miss, origin=origin,
-                line=line_info, line_chips=(line_info or {}).get("chips") or [] if picked else [])
+                line=line_info, line_chips=(line_info or {}).get("chips") or [] if picked else [],
+                recall_note=recalls.note(text))      # 2026-12-23: 이름을 대고 찾은 제품이 회수 목록에 있으면 왜 안 보이는지
 
 
 def _join_notes(*notes: str | None) -> str | None:
