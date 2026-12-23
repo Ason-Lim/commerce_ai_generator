@@ -5,7 +5,7 @@
 
 1) 나라장터 OpenAPI (조달청 나라장터 입찰공고정보서비스 v1.3, 공공데이터포털 일반 인증키 → .env G2B_SERVICE_KEY)
    https://apis.data.go.kr/1230000/ad/BidPublicInfoService02/getBidPblancListInfo{Thng|Servc|Etc}PPSSrch02
-   공고게시일 기준 · 7일 단위 · totalCount 까지 페이지 · 공고 첨부파일 링크 저장 · 오류 코드별 안내
+   공고게시일 기준 · 6일 단위 · totalCount 까지 페이지 · 공고 첨부파일 링크 저장 · 오류 코드별 안내
 2) 공고 직접 등록 (URL·제목·본문 붙여넣기)  — 은행·보험사 등 API 가 없는 민간 공고용
 3) CSV/JSON 업로드                             — b2b.bids.import_file
 4) 기존 smallbiz-monitor DB 가져오기           — legacy_unverified 로 표시
@@ -29,12 +29,14 @@ G2B_BASE = "https://apis.data.go.kr/1230000/ad/BidPublicInfoService02"
 # 조달청 OpenAPI 참고자료 '나라장터 입찰공고정보서비스' v1.3 (2026-11-10) — 나라장터 검색조건 오퍼레이션
 G2B_OPS = {"물품": "getBidPblancListInfoThngPPSSrch02", "용역": "getBidPblancListInfoServcPPSSrch02",
            "기타": "getBidPblancListInfoEtcPPSSrch02"}
-G2B_FILES_OP = "getBidPblancListInfoAtchFileInfo02"   # 새 주소에서는 첨부파일 이름·링크를 공고별로 따로 조회한다
+G2B_FILES_OP = "getBidPblancListInfoAtchFileInfo02"   # 공고 목록에 첨부 링크가 없을 때 공고별로 조회한다 (공지로는 목록에서 빠질 예정, 12-23 확인 때는 아직 있음)
 G2B_FILES_MAX_FAILS = 3                # 첨부 조회가 잇달아 이만큼 실패하면 이번 수집에서는 그만 묻는다
 G2B_KINDS = ("물품", "용역")            # 선물 · 기념품 · 통합구매 대행은 대부분 물품/용역 공고
 G2B_ROWS = 100                         # 한 페이지 건수
 G2B_MAX_PAGES = 10                     # 검색어 하나당 최대 페이지 (1,000건)
-G2B_WINDOW_DAYS = 7                    # 조회기간을 7일 단위로 나눠 요청 (2026-11-10 부터 한 번에 7일까지만 조회된다)
+# 2026-11-10 부터 한 번에 시작일·종료일을 넣어 날짜 7개까지만 조회된다 (하나라도 넘으면 '입력범위값 초과').
+# 0시에서 0시까지 6일씩 끊으면 날짜 7개이고, 구간 사이에 빠지는 시각도 없다.
+G2B_WINDOW_DAYS = 6
 # 기존 targets.py GIFT_KEYWORDS 를 공고명 검색에 맞게 정리
 # 2026-11-30 ① 공고 수집어: 기념품 공고 사전(gift_lexicon.json notice_terms)에서 — 판촉물·사은품·답례품·웰컴키트·굿즈·
 # 통합구매·구매대행·폐쇄몰 등. 다른 검색어를 품는 말('홍보 기념품' ⊃ '기념품')은 빼서 같은 공고를 두 번 부르지 않는다.
@@ -177,7 +179,12 @@ class G2BCollector:
             data = r.json()
         except ValueError:
             raise G2BError(_g2b_error_from_text(text) or f"JSON 이 아닌 응답: {text[:120]}") from None
-        resp = data.get("response") or {}
+        resp = data.get("response") if isinstance(data, dict) else None
+        if not isinstance(resp, dict):        # 오류는 {"nkoneps.com.response.ResponseError": {"header": …}} 로 온다
+            resp = next((v for v in data.values() if isinstance(v, dict) and v.get("header")), None) \
+                if isinstance(data, dict) else None
+            if resp is None:                  # 모르는 형식을 '0건'으로 넘기지 않는다
+                raise G2BError("알 수 없는 응답 형식이에요. 나라장터 API 공지를 확인해 주세요.")
         header = resp.get("header") or {}
         code = str(header.get("resultCode") or "00")
         if code not in ("00", "0"):
@@ -195,11 +202,12 @@ class G2BCollector:
         return items, total
 
     def fetch(self, keyword: str, kind: str, start: datetime, end: datetime, rows: int = G2B_ROWS) -> list[dict]:
-        """조회기간을 7일 단위로 나누고, 각 기간을 totalCount 까지 페이지를 넘겨 모은다."""
+        """조회기간을 0시 기준 6일 단위로 나누고, 각 기간을 totalCount 까지 페이지를 넘겨 모은다."""
         out: list[dict] = []
         w_start = start
         while w_start < end:
-            w_end = min(end, w_start + timedelta(days=G2B_WINDOW_DAYS))
+            day0 = w_start.replace(hour=0, minute=0, second=0, microsecond=0)
+            w_end = min(end, day0 + timedelta(days=G2B_WINDOW_DAYS))
             page, got = 1, 0
             while page <= G2B_MAX_PAGES:
                 items, total = self.fetch_page(keyword, kind, w_start, w_end, page, rows)

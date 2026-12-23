@@ -179,7 +179,7 @@ class XmlErrorSession:
 
 def test_g2b_pages_until_total_count_and_keeps_documents():
     s = PagedSession(250)
-    res = collectors.G2BCollector(KEY, session=s).run(["선물세트"], days=7, kinds=("물품",),
+    res = collectors.G2BCollector(KEY, session=s).run(["선물세트"], days=3, kinds=("물품",),
                                                         today=datetime(2026, 10, 29))
     assert [c[1]["pageNo"] for c in s.calls] == [1, 2, 3] and res["found"] == 250
     b = store.get("G2B-R26BK00000000-000")
@@ -187,11 +187,11 @@ def test_g2b_pages_until_total_count_and_keeps_documents():
     assert "개찰 2026-11-30 11:00:00" in b.summary
 
 
-def test_g2b_long_period_is_split_into_7_day_windows():
+def test_g2b_long_period_is_split_so_each_request_spans_at_most_7_dates():
     s = PagedSession(0)
     collectors.G2BCollector(KEY, session=s).run(["선물세트"], days=17, kinds=("물품",), today=datetime(2026, 10, 29))
     windows = [(c[1]["inqryBgnDt"], c[1]["inqryEndDt"]) for c in s.calls]
-    assert len(windows) == 3 and windows[0] == ("202610120000", "202610190000") and windows[-1][1] == "202610290000"
+    assert len(windows) == 3 and windows[0] == ("202610120000", "202610180000") and windows[-1][1] == "202610290000"
 
 
 def test_g2b_key_error_is_explained_and_stops_early():
@@ -331,3 +331,27 @@ def test_file_lookup_stops_early_but_bids_are_still_saved():
     assert any("공고 6건은 첨부 링크를 받지 못했어요" in line for line in res["log"])
     s = V2Session(Status403Resp(), total=6, prefix="R26BK7")       # 권한 오류는 한 번이면 충분
     assert _collect(s)["found"] == 6 and len(s.file_calls) == 1
+
+
+def test_windows_never_exceed_7_calendar_dates_and_leave_no_gap():
+    for days in (3, 6, 7, 10, 14):
+        s = PagedSession(0)
+        now = datetime(2026, 12, 23, 9, 47)
+        collectors.G2BCollector(KEY, session=s).run(["기념품"], days=days, kinds=("물품",), today=now)
+        w = [tuple(datetime.strptime(c[1][k], "%Y%m%d%H%M") for k in ("inqryBgnDt", "inqryEndDt")) for c in s.calls]
+        assert all((b.date() - a.date()).days + 1 <= 7 for a, b in w)
+        assert all(w[i][1] == w[i + 1][0] for i in range(len(w) - 1))
+        assert (w[-1][1] - w[0][0]).days == days and w[-1][1] == now
+
+
+@pytest.mark.parametrize("data, want", [
+    ({"nkoneps.com.response.ResponseError": {"header": {"resultCode": "07", "resultMsg": "입력범위값 초과 에러"}}},
+     "결과코드 07: 입력범위값 초과 에러"),
+    ({"other": "x"}, "알 수 없는 응답 형식"),
+])
+def test_error_envelope_is_a_failure_not_zero_results(data, want):
+    class Err:
+        def get(self, url, params=None, timeout=None):
+            return FakeResp(data)
+    res = collectors.G2BCollector(KEY, session=Err()).run(["기념품"], days=3, kinds=("물품",), today=datetime(2026, 12, 23))
+    assert res["log"][0].startswith("[실패]") and want in res["log"][0]
