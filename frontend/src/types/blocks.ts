@@ -20,7 +20,8 @@ export interface ChipItem {
 
 /* ───────── 기존 블록 ───────── */
 
-export interface TextBlock { type: "text"; data: { md?: string; text?: string; /** 2026-12-08: 접어 둔 자세한 설명 */ more?: string; /** 펼치기 줄의 말 (없으면 '자세히') */ more_label?: string; /** 2026-12-22: '고른 기준' 상자 */ box?: boolean } }
+export interface TextBlock { type: "text"; data: { md?: string; text?: string; /** 2026-12-08: 접어 둔 자세한 설명 */ more?: string; /** 펼치기 줄의 말 (없으면 '자세히') */ more_label?: string; /** 2026-12-22: '고른 기준' 상자 */ box?: boolean; /** 2026-12-23: 종류 목록을 누르는 카드로 (app/services/chat/pick_cards.py) */ picks?: PickList } }
+export interface PickList { head: string; items: { name: string; what: string; group?: string | null; /** 누르면 보낼 말 */ say: string }[]; /** 작게 보이는 안내 */ note?: string; tail?: string }
 /** 2026-12-16 조리 상담: 지금 상태 한 줄 + 접어 둔 이전 기록 */
 export interface CookStatusBlock { type: "cook_status"; data: { dish: string; piece: string; tags: string[]; history: { label: string; tags: string[] }[] } }
 export interface NoticeBlock { type: "notice"; data: { md: string; tone?: "info" | "warn" | /** 상자 없이 작은 글씨 (2026-12-22) */ "caption"; affiliate?: boolean } }

@@ -18,10 +18,14 @@ export async function sendChat(req: ChatRequest, signal?: AbortSignal): Promise<
   // 2026-12-12 ① 재료 행: 카드가 이 답에 없어도 열린 레시피 카드의 재료 행을 같은 기록으로 고친다
   if (raw && raw.recipe_rows && typeof window !== "undefined")
     window.dispatchEvent(new CustomEvent(RECIPE_ROWS_EVENT, { detail: raw.recipe_rows }));
+  // 2026-12-23: 살 재료 상품을 이미 보여 준 답 — 카드의 자동 찾기가 같은 상품을 한 번 더 찾지 않게 알린다 (버튼·칩·직접 쓴 말 모두)
+  if (raw?.stage === "recipe_products" && /(?:부족|구매할|살)\S*\s*재료\S*\s*상품/.test(req.message ?? "") && typeof window !== "undefined")
+    window.dispatchEvent(new CustomEvent(RECIPE_SHOPPED_EVENT, { detail: { recipe_id: raw.recipe_rows?.recipe_id ?? null } }));
   return normalize(raw);
 }
 
 export const RECIPE_ROWS_EVENT = "recipe-rows";
+export const RECIPE_SHOPPED_EVENT = "recipe-shopped";
 
 /** 판매처 이동 — 서버가 직전 추천 결과의 URL 로만 리다이렉트한다 (/go/{sid}/{rank}) */
 export const goUrl = (sid: string | null, rank: number) => (sid ? `/go/${sid}/${rank}` : null);

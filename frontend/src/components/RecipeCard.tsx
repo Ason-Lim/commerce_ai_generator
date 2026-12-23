@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, BookOpen, Check, CheckCircle2, ChefHat, ChevronDown, ChevronUp, Clock, Flame, Lightbulb, ListChecks, Loader2, ShoppingBasket, Wrench } from "lucide-react";
 import type { RecipeCardBlock, RecipeEasyStep, RecipeRowLive, RecipeEasyView, RecipeGeneralTips, RecipeHero, RecipeStockStatus, RecipeSupplement } from "../types/blocks";
-import { fetchRecipeEasy, RECIPE_ROWS_EVENT } from "../api/client";
+import { fetchRecipeEasy, RECIPE_ROWS_EVENT, RECIPE_SHOPPED_EVENT } from "../api/client";
 import { useChatActions } from "./ChatActions";
 import { cx } from "../lib/format";
 
@@ -282,6 +282,22 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
   const allSet = touched.current && undecided === 0 && Object.keys(saving).length === 0;
   const wantKey = allSet ? [...shortage].sort().join("|") : null;
   const [autoDone, setAutoDone] = useState<string | null>(null);   // 마지막으로 찾은 살 재료 목록
+  // 2026-12-23 사용자 PDF: '구매할 재료 상품 보기'를 누르면 그 말이 장보기 뜻으로 기록돼, 자동 찾기가 이어서 같은 상품을 또 찾았다 (답이 두 번).
+  // 손님이 먼저 찾았으면 지금 살 재료 목록은 찾은 것으로 적는다. 목록이 바뀌면 예전처럼 다시 찾는다
+  const [shopped, setShopped] = useState(0);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<{ recipe_id: string | null }>).detail?.recipe_id;
+      if (!id || id === d.recipe_id) setShopped((n) => n + 1);
+    };
+    window.addEventListener(RECIPE_SHOPPED_EVENT, on);
+    return () => window.removeEventListener(RECIPE_SHOPPED_EVENT, on);
+  }, [d.recipe_id]);
+  const shortKey = [...shortage].sort().join("|");
+  useEffect(() => {
+    if (shopped) setAutoDone(shortKey);     // 이 답에 실린 최신 재료 상태까지 반영된 뒤의 목록
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shopped]);
   const [held, setHeld] = useState<string | null>(null);           // '잠깐, 더 고칠게요' — 이 목록으론 찾지 않음
   const autoWaiting = intent && !!wantKey && wantKey !== autoDone && wantKey !== held && !busy;
   // '있어요'(양 미확인)만으로는 필요한 양이 있는지 모른다 — '바로 만들 수 있어요'로 단정하지 않는다

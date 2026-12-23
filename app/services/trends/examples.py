@@ -33,6 +33,26 @@ def _usable(rows) -> list[dict] | None:
     return ok[:4]
 
 
+_MEAT = re.compile(r"치킨|통닭|갈비|스테이크")
+_COOKED = re.compile(r"레시피|해 먹으려")
+
+
+def art(row: dict) -> str:
+    """사진이 없는 예시 카드에 그릴 그림 종류 (2026-12-23) — 화면 CategoryArt 의 이름. 정하지 못하면 냄비(cook)."""
+    from app.services.trends import tags
+
+    kw = row.get("keyword") or ""
+    if _COOKED.search(row["question"]):
+        return "cook"
+    if _MEAT.search(kw):
+        return "meat"
+    try:
+        got = tags.tags_for(kw) if kw else []
+    except (OSError, ValueError):
+        got = []
+    return next((t for t in ("fruit", "seafood", "meat", "snack", "cook", "health", "gift") if t in got), "cook")
+
+
 def latest(path: Path | None = None) -> dict:
     base = path or folder()
     try:
@@ -45,5 +65,5 @@ def latest(path: Path | None = None) -> dict:
         except (OSError, ValueError):
             continue
         if items:
-            return {"date": _NAME.match(p.name).group(1), "items": items}
+            return {"date": _NAME.match(p.name).group(1), "items": [dict(r, art=art(r)) for r in items]}
     return {"date": None, "items": []}

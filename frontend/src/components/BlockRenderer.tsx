@@ -11,6 +11,7 @@ import { ComparisonCard } from "./ComparisonCard";
 import { ProductCompareTable } from "./ProductCompareTable";
 import { ProductList, SharedSeen, SponsoredList } from "./ProductList";
 import { DishImage } from "./DishImage";
+import { PickCards, chipsAfterPicks } from "./PickCards";
 import { PrepCard, PrepPick } from "./PrepPlan";
 import { IngredientActions } from "./IngredientActions";
 import { RecipeCard } from "./RecipeCard";
@@ -34,7 +35,7 @@ export function BlockRenderer({ blocks, latest = true }: { blocks: Block[]; late
         {blocks.map((b, i) => (
           <div key={i} className="rise" style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}>
             {shared && i === first && <p className="mt-4 text-xs text-ink3">가격은 {shared} 확인 기준이에요 · 지금은 다를 수 있어요</p>}
-            <BlockView block={b} />
+            <BlockView block={b} prev={blocks[i - 1]} next={blocks[i + 1]} />
           </div>
         ))}
       </SharedSeen.Provider>
@@ -45,9 +46,10 @@ export function BlockRenderer({ blocks, latest = true }: { blocks: Block[]; late
 // 2026-12-16 가독성: 문단 사이를 줄 간격보다 넓게 — 짧은 문단 1~2개가 한눈에 나뉘어 보이게
 const BODY = "space-y-2.5 text-[16.5px] leading-[1.7]";
 
-function BlockView({ block }: { block: Block }) {
+function BlockView({ block, prev, next }: { block: Block; prev?: Block; next?: Block }) {
   switch (block.type) {
     case "text":
+      if (block.data.picks) return <PickCards picks={block.data.picks} chips={next?.type === "chips" ? next : undefined} body={BODY} />;
       // 2026-12-08: 추천 위 설명은 한 줄 + '자세히' (후보 번호별 이유는 접어 둔다 — 모바일에서 길어짐)
       if (block.data.more) {
         return (
@@ -101,8 +103,11 @@ function BlockView({ block }: { block: Block }) {
       return <ClarifyForm block={block} />;
     case "shipping_options":
       return <ShippingOptions block={block} />;
-    case "chips":
-      return <ChipsRow block={block} />;
+    case "chips": {
+      // 바로 위 카드와 같은 말의 버튼은 되풀이하지 않는다 (2026-12-23)
+      const rest = prev?.type === "text" && prev.data.picks ? chipsAfterPicks(block, prev.data.picks) : block;
+      return rest.data.items.length ? <ChipsRow block={rest} /> : null;
+    }
     case "recipe_card":
       return <RecipeCard block={block} />;
     case "dish_image":
