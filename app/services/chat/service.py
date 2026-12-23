@@ -4844,7 +4844,7 @@ class ChatService:
 
     def _situation_turn(self, sid, text, state, revision, persist):
         """상황으로 물은 부탁, 앞 답에 이어지는 말, 메인을 정한 상차림 (2026-12-23). 받지 않는 말이면 None."""
-        from app.services.chat import batch_log, carry_say, course_plan, dish_ctx, idea_say, swap_say, topics
+        from app.services.chat import batch_log, carry_say, course_plan, dish_ctx, eat_safe, idea_say, swap_say, topics
         from app.services.chat import followup as fu
 
         last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
@@ -4857,6 +4857,8 @@ class ChatService:
             return self._plain_turn(sid, text, "cooking_tip", batch_log.md(state["batch"]), state, revision, persist)
         if re.search(r"(?:두|세|각)\s*주제\S{0,2}\s*.{0,8}(?:조건|나눠|정리)", text) and len(topics.open_topics(state)) >= 2:
             return self._plain_turn(sid, text, "topics_list", topics.list_md(state), state, revision, persist)
+        if kind := eat_safe.read(text):     # '작년에 산 만두 먹어도 돼?' — '사도 되나'로 읽지 않는다
+            return self._plain_turn(sid, text, eat_safe.STAGE, eat_safe.md(kind, text), state, revision, persist)
         if state.get("recipe_id") or dish_ctx.current(state) or (state.get("pending") or {}).get("kind") not in (None, "budget"):
             return None
         if (core := self._core_turn(sid, text, last, state, revision, persist)) is not None:
