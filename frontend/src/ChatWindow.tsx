@@ -5,8 +5,8 @@ import { SavedProvider, useSaved } from './state/saved';
 import { PENDING_ASK, PENDING_HOT } from './components/TrendsPage';
 import { BlockRenderer } from './components/BlockRenderer';
 import { ProductDetail } from './components/ProductDetail';
-import { foodPhoto } from './lib/foodPhotos';
-import { CategoryBand } from './components/CategoryArt';
+import { photosFor } from './lib/foodPhotos';
+import { CategoryArt } from './components/CategoryArt';
 import { MobileTabBar, MOBILE_TAB_H, AiNoticeLink, PrivacyLink, ShelfLink, SiteFooter, SiteNav } from './components/SiteNav';
 import { TrendPostPanel } from './components/TrendPost';
 import { FlowStepper } from './components/FlowStepper';
@@ -29,18 +29,20 @@ import { BUSY_TIMEOUT_MS, TIMEOUT_MESSAGE, busyKind, openingFor, openingHold, OP
 // 2026-11-04: 운영 화면은 빌드 때 넣은 파일에 머물지 않도록, 열릴 때 /api/trend-examples 로 그날 파일을 다시 받는다
 // (받지 못하면 빌드 때 넣은 최신 파일 → 기본 예시 순으로 쓴다)
 type TrendExample = { category: string; icon?: string; keyword?: string; question: string; note?: string; /** 사진이 없을 때 쓸 그림 종류 (서버가 식품 이름으로 정함) */ art?: string };
-type Example = { icon: LucideIcon; label: string; text: string; note: string; /** 음식 참고 이미지 (2026-12-22) — 이름이 맞는 사진이 있을 때만 */ photo?: string | null; /** 사진이 없는 날에도 카드가 비지 않게 (2026-12-23) */ art?: string };
+type Example = { icon: LucideIcon; label: string; text: string; note: string; /** 음식 참고 이미지 (2026-12-22) — 이름이 맞는 사진, 없으면 종류 사진 */ photo?: string | null; /** 사진이 없는 날에도 카드가 비지 않게 (2026-12-23) */ art?: string };
 
 // 2026-11-22 (3-C): 하루 4칸 — 지금 오르는(TrendingUp)·때·행사(CalendarDays)·오늘의 생활(ChefHat/Snowflake/Sun)·알뜰·발견(Lightbulb)
 // 2026-12-01: 칸 안 배지(산지·제철·알뜰 장보기·보관·활용·해외 직구·주말 식탁·기념일·오늘 경기·눈·비) — app/services/trends/card_plan.py
 const ICONS: Record<string, LucideIcon> = { Gift, Cookie, Utensils, Leaf, ShoppingBag, TrendingUp, CalendarDays, ChefHat, Lightbulb, Snowflake, Sun, MapPin, Wallet, Package, Globe, Coffee, Heart, Trophy, CloudRain, CloudSnow, Sparkles };
 
-const FALLBACK_EXAMPLES: Example[] = [
+const FALLBACK_ROWS: (Example & { keyword?: string })[] = [
     { icon: Gift, label: '선물용', text: '부모님 선물로 좋은 식품 추천해줘', note: '받는 분 취향까지 고려해서', art: 'gift' },
-    { icon: Cookie, label: '간식/디저트', text: '두바이 쫀득쿠키 추천해줘', note: '가격부터 배송까지 한 번에', art: 'snack' },
-    { icon: Utensils, label: '레시피/요리', text: '파스타 레시피로 장보기', note: '있는 재료는 빼고, 필요한 만큼', art: 'cook' },
+    { icon: Cookie, label: '간식/디저트', text: '두바이 쫀득쿠키 추천해줘', note: '가격부터 배송까지 한 번에', keyword: '쿠키', art: 'snack' },
+    { icon: Utensils, label: '레시피/요리', text: '파스타 레시피로 장보기', note: '있는 재료는 빼고, 필요한 만큼', keyword: '파스타', art: 'cook' },
     { icon: Leaf, label: '캠핑', text: '캠핑 갈 때 챙길 먹거리 추천해줘', note: '보관·조리 편의까지 함께', art: 'meat' }
 ];
+const FALLBACK_PHOTOS = photosFor(FALLBACK_ROWS);
+const FALLBACK_EXAMPLES: Example[] = FALLBACK_ROWS.map((r, i) => ({ ...r, photo: FALLBACK_PHOTOS[i] }));
 
 const trendFiles = import.meta.glob<TrendExample[]>('./data/trend_examples_*.json', { eager: true, import: 'default' });
 
@@ -62,14 +64,15 @@ const noteOf = (r: TrendExample): string => {
 
 function toExamples(rows: TrendExample[], day: string | null): ExampleSet {
     const date = day?.match(/(\d{4})-(\d{2})-(\d{2})/);
+    const photos = photosFor(rows.slice(0, 4));
     return {
         date: date ? date[0] : null,
-        examples: rows.slice(0, 4).map(r => ({
+        examples: rows.slice(0, 4).map((r, i) => ({
             icon: ICONS[r.icon ?? ''] ?? ShoppingBag,
             label: r.category,
             text: r.question.trim(),
             note: noteOf(r),
-            photo: foodPhoto(r.keyword),
+            photo: photos[i],
             art: r.art,
         })),
     };
@@ -607,17 +610,18 @@ export default function ChatWindow() {
                                 return (
                                     <button key={item.text} type="button" disabled={busy} onClick={() => submit(item.text)} className="group flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 text-left transition hover:-translate-y-1 hover:border-accent/40 hover:shadow-sm">
                                         <div>
-                                            {!item.photo && <CategoryBand tag={item.art ?? ''} />}
                                             {item.photo && (
                                                 <span className="relative mb-4 block overflow-hidden rounded-xl bg-stone-100">
-                                                    <img src={item.photo} alt="" loading="lazy" className="h-24 w-full object-cover sm:h-32" />
+                                                    <img src={item.photo} alt="" loading="lazy" className="h-32 w-full object-cover sm:h-40" />
                                                     <span className="absolute bottom-1.5 right-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white">참고 이미지</span>
                                                 </span>
                                             )}
                                             <div className="mb-4 flex items-center gap-2">
-                                                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent/10 text-accent">
-                                                    <Icon size={20} />
-                                                </span>
+                                                {item.photo ? (
+                                                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent/10 text-accent">
+                                                        <Icon size={20} />
+                                                    </span>
+                                                ) : <CategoryArt tag={item.art ?? ''} size={44} />}
                                                 <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-600">
                                                     {item.label}
                                                 </span>

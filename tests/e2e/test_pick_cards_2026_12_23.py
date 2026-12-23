@@ -1,4 +1,4 @@
-"""종류 목록은 누르는 카드 · 많으면 분류 탭 · 사진 없는 예시 카드는 그림 띠 · PC 고지는 한 줄 + 자세히 (2026-12-23)."""
+"""종류 목록은 누르는 카드 · 많으면 분류 탭 · 예시 카드는 늘 음식 사진 · PC 고지는 한 줄 + 자세히 (2026-12-23)."""
 
 from __future__ import annotations
 
@@ -22,13 +22,21 @@ ANSWER = {
     "stage": "broad_traditional",
     "blocks": pick_cards.attach([B.text(MD), B.chips(CHIPS)], "broad_traditional"),
 }
-EXAMPLES = {
-    "date": "2099-01-01",
-    "items": [
-        {"category": "지금 오르는", "icon": "TrendingUp", "keyword": k, "question": f"{k} 추천해 줘", "note": "x", "art": a}
-        for k, a in (("대게", "seafood"), ("치킨", "meat"), ("냉동블루베리", "fruit"), ("모르는것", "없는그림"))
-    ],
-}
+
+
+def _examples(*rows):
+    items = [
+        {
+            "category": "지금 오르는",
+            "icon": "TrendingUp",
+            "keyword": k,
+            "question": f"{k} 추천해 줘",
+            "note": "x",
+            "art": a,
+        }
+        for k, a in rows
+    ]
+    return {"date": "2099-01-01", "items": items}
 
 
 @pytest.mark.parametrize("width", [360, 1280])
@@ -49,7 +57,10 @@ def test_cards_tabs_and_send(site, browser, width):  # noqa: F811
     assert cards.count() == 8
     # 카드가 이미 보여 주는 버튼은 되풀이하지 않고, 좁히기 버튼만 남는다
     assert page.get_by_role("button", name="약과 찾아줘").count() == 0
-    assert page.get_by_role("button", name="선물용으로").is_visible() and page.get_by_role("button", name="간식 더 보기").is_visible()
+    assert (
+        page.get_by_role("button", name="선물용으로").is_visible()
+        and page.get_by_role("button", name="간식 더 보기").is_visible()
+    )
     tabs = page.get_by_role("group", name="종류 골라 보기")
     tabs.get_by_role("button", name="반찬").click()
     assert cards.count() == 2 and tabs.get_by_role("button", name="반찬").get_attribute("aria-pressed") == "true"
@@ -78,11 +89,51 @@ def test_pc_notice_keeps_fee_and_folds_the_rest(site, browser):  # noqa: F811
     page.close()
 
 
-def test_every_example_card_has_a_picture(site, browser):  # noqa: F811
+@pytest.mark.parametrize(
+    ("rows", "files"),
+    [
+        # 이름이 맞는 사진. '대맛조개미역국'은 미역국 사진
+        (
+            (("대게", "seafood"), ("치킨", "meat"), ("대맛조개미역국", "cook"), ("유자", "fruit")),
+            ["snow-crab", "fried-chicken", "seaweed-soup", "yuzu"],
+        ),
+        # 맞는 사진이 없으면 종류 사진. 같은 종류가 겹쳐도 다른 사진이고, 건새우에 생새우 사진을 쓰지 않는다
+        (
+            (("시금치무침", "cook"), ("도라지", "cook"), ("건새우", "seafood"), ("냉동블루베리", "fruit")),
+            ["korean-table", "vegetable-mix", "seafood-mix", "blueberry"],
+        ),
+    ],
+)
+def test_example_cards_have_food_photos(site, browser, rows, files):  # noqa: F811
     page = browser.new_page(viewport={"width": 1280, "height": 900})
-    page.route("**/api/trend-examples", lambda r: r.fulfill(json=EXAMPLES))
+    page.route("**/api/trend-examples", lambda r: r.fulfill(json=_examples(*rows)))
     page.goto(site)
-    page.get_by_text("대게 추천해 줘").wait_for()
-    assert page.locator("[data-art]").evaluate_all("els => els.map(e => e.dataset.art)") == ["seafood", "meat", "cook"]
-    assert page.get_by_text("참고 이미지").count() == 1  # 냉동블루베리 = 블루베리 사진. 그림에는 적지 않는다
+    page.get_by_text(f"{rows[0][0]} 추천해 줘").wait_for()
+    cards = page.locator("button", has_text="추천해 줘")
+    srcs = cards.locator("img").evaluate_all("els => els.map(e => e.getAttribute('src').split('/').pop())")
+    assert len(srcs) == 4 and all(s.startswith(f) for s, f in zip(srcs, files, strict=True)), srcs
+    assert page.get_by_text("참고 이미지").count() == 4
+    page.close()
+
+
+def test_unknown_kind_shows_small_icon_not_a_big_empty_band(site, browser):  # noqa: F811
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    rows = (("대게", "seafood"), ("치킨", "meat"), ("모르는것", "없는종류"))
+    page.route("**/api/trend-examples", lambda r: r.fulfill(json=_examples(*rows)))
+    page.goto(site)
+    page.get_by_text("모르는것 추천해 줘").wait_for()
+    card = page.locator("button", has_text="모르는것 추천해 줘")
+    assert card.locator("img").count() == 0
+    assert card.locator("[data-art]").bounding_box()["height"] <= 48
+    page.close()
+
+
+def test_recipe_question_uses_the_dish_photo(site, browser):  # noqa: F811
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    data = _examples(("대맛조개", "cook"), ("대게", "seafood"), ("치킨", "meat"))
+    data["items"][0]["question"] = "대맛조개미역국 레시피 알려줘"
+    page.route("**/api/trend-examples", lambda r: r.fulfill(json=data))
+    page.goto(site)
+    card = page.locator("button", has_text="대맛조개미역국 레시피")
+    assert "seaweed-soup" in card.locator("img").get_attribute("src")
     page.close()
