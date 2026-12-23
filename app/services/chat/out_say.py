@@ -211,6 +211,10 @@ def begin(text: str, conds: dict) -> None:
 def keep(q: str, result):
     """판매처 결과에서 뺄 상품을 거른다. 찾는 식품 자신은 빼지 않는다."""
     now = NOW.get()
+    if isinstance(result, dict) and result.get("items"):
+        from app.services.chat import core_say
+
+        result = dict(result, items=core_say.eaten_only(q, result["items"]))  # '유과'에 유과 틀·재료가 섞이지 않게 (2026-12-23)
     if not now or not isinstance(result, dict) or not result.get("items"):
         return result
     from app.services.chat import explain
