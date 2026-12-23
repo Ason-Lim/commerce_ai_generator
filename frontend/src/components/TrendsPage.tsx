@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Brand } from "./Brand";
 import { ArrowRight, ChevronDown, ChevronUp, SendHorizontal, TrendingUp } from "lucide-react";
 import { MobileTabBar, MOBILE_TAB_H, ShelfLink, SiteFooter, SiteNav } from "./SiteNav";
+import { CategoryArt } from "./CategoryArt";
+import { photosFor } from "../lib/foodPhotos";
 import { fetchTrends, type TrendItem, type TrendView } from "../api/client";
 
 /**
@@ -20,26 +22,32 @@ function Spark({ values }: { values: number[] }) {
   const w = 120, h = 36, max = Math.max(...values, 1);
   const pts = values.map((v, i) => `${(i * w) / Math.max(values.length - 1, 1)},${h - 2 - (v * (h - 4)) / max}`).join(" ");
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="h-9 w-28 shrink-0" aria-hidden>
-      <polyline fill="none" stroke="currentColor" strokeWidth="2" points={pts} />
+    <svg viewBox={`0 0 ${w} ${h}`} className="h-8 w-full" preserveAspectRatio="none" aria-hidden>
+      <polyline fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" points={pts} />
     </svg>
   );
 }
 
-function Card({ it }: { it: TrendItem }) {
+/** 2026-12-23 (Stitch 시안에서 고른 것): 두 줄 배치 · 배수 배지 · 진한 버튼. 사진은 이름이나 종류가 맞을 때만, 모르는 상표는 작은 그림 */
+function Card({ it, photo }: { it: TrendItem; photo: string | null }) {
   const ask = () => askInChat(it.ask);
   return (
-    <li className="card flex flex-col gap-3 p-4 sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-lg font-bold leading-snug">{it.keyword}</h2>
-          <p className="mt-1 text-[15px] text-ink2">
-            {it.status === "surging" && it.times
-              ? <>검색량이 평소의 <b className="text-accent">약 {it.times}배</b></>
-              : <>최근 새로 검색되기 시작했어요</>}
+    <li className="card flex flex-col gap-3 p-4">
+      <div className="flex gap-4">
+        {photo
+          ? <img src={photo} alt="" loading="lazy" className="h-28 w-28 shrink-0 rounded-xl bg-chip object-cover" />
+          : it.art
+            ? <CategoryArt tag={it.art} size={112} />
+            : <span aria-hidden className="flex h-28 w-28 shrink-0 items-center justify-center rounded-xl bg-accentSoft text-accent"><TrendingUp size={40} /></span>}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <p>
+            <span className="inline-block rounded-full bg-accentSoft px-2.5 py-1 text-[13px] font-semibold text-accent">
+              {it.status === "surging" && it.times ? <>검색량 평소의 약 {it.times}배</> : <>최근 새로 검색돼요</>}
+            </span>
           </p>
+          <h2 className="mt-1.5 text-lg font-bold leading-snug">{it.keyword}</h2>
+          <span className="mt-auto block pt-2 text-accent"><Spark values={it.spark} /></span>
         </div>
-        <span className="text-accent"><Spark values={it.spark} /></span>
       </div>
       {/* 2026-12-22 사용자 결정: 날짜·출처가 확인된 계기만, 출처 링크와 함께 (AI 추정은 관리자 화면에만) */}
       {it.cause && (
@@ -60,9 +68,9 @@ function Card({ it }: { it: TrendItem }) {
           <ArrowRight size={16} className="shrink-0 text-accent" aria-hidden />
         </a>
       )}
-      <div>
+      <div className="mt-auto">
         <button type="button" onClick={ask}
-          className="flex w-full items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 py-2.5 text-sm font-semibold transition hover:border-ink3">
+          className="flex w-full items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-paper transition hover:opacity-90">
           추천 상품 보기 <ArrowRight size={15} aria-hidden />
         </button>
       </div>
@@ -110,10 +118,12 @@ export function TrendsPage() {
     fetchTrends(ctrl.signal).then(setView).catch((e) => { if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : "오류"); });
     return () => ctrl.abort();
   }, []);
+  const shown = (view?.items ?? []).slice(0, expanded ? FIRST_SHOWN + MORE_SHOWN : FIRST_SHOWN);
+  const photos = photosFor(shown.map((it) => ({ keyword: it.keyword, art: it.art })), true);
   useEffect(() => { document.title = "Trending | AI 식품 추천"; }, []);
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-10 border-b border-stone-200/70 bg-paper/95 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-line bg-paper/95 backdrop-blur">
         {/* 대화 화면과 같은 머리줄 (2026-11-18 헤더 B안): 로고는 본문 왼쪽 끝, 메뉴는 오른쪽 */}
         <div className="mx-auto flex h-[64px] w-full max-w-[900px] items-center justify-between gap-3 px-4 sm:px-8">
           <Brand />
@@ -123,8 +133,8 @@ export function TrendsPage() {
       <main className="mx-auto w-full max-w-[900px] px-4 pt-8 sm:px-8 sm:!pb-12" style={{ paddingBottom: MOBILE_TAB_H + 32 }}>
         <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight sm:text-3xl"><TrendingUp className="text-accent" />지금 뜨는 식품</h1>
         {/* 2026-12-16 사용자 요청: 계산 방법(비교 기간·함께 보는 신호)은 첫 안내에 쓰지 않는다 — 뜻과 기준일만. 출처는 맨 아래 한 줄 */}
-        <p className="mt-3 text-[15px] leading-7 text-stone-600">
-          평소보다 검색량이 크게 늘어난 식품이에요.{view?.data_until && <span className="whitespace-nowrap text-stone-500"> {view.data_until} 기준</span>}
+        <p className="mt-3 text-[15px] leading-7 text-ink2">
+          평소보다 검색량이 크게 늘어난 식품이에요.{view?.data_until && <span className="whitespace-nowrap text-ink3"> {view.data_until} 기준</span>}
         </p>
         {/* 2026-11-23 사용자 요청: 지금 뜨는 식품은 예전처럼 급상승 식품만 — 급상승·카테고리·쿠팡 식품 랭킹 탭(창 3-C 전체 화면)은 뺌.
             홈 '지금 순위'는 그대로. */}
@@ -136,8 +146,8 @@ export function TrendsPage() {
           </p>
         )}
         {view && view.items.length > 0 && (
-          <ul id="hot-list" className="mt-6 grid gap-4">
-            {view.items.slice(0, expanded ? FIRST_SHOWN + MORE_SHOWN : FIRST_SHOWN).map((it) => <Card key={it.keyword} it={it} />)}
+          <ul id="hot-list" className="mt-6 grid gap-3 sm:grid-cols-2">
+            {shown.map((it, i) => <Card key={it.keyword} it={it} photo={photos[i]} />)}
           </ul>
         )}
         {view && view.items.length > FIRST_SHOWN && (
@@ -149,8 +159,9 @@ export function TrendsPage() {
           </button>
         )}
         {view && <AskBar seen={Math.min(view.items.length, expanded ? FIRST_SHOWN + MORE_SHOWN : FIRST_SHOWN)} />}
-        <p className="mt-8 text-[13px] leading-6 text-stone-500">
+        <p className="mt-8 text-[13px] leading-6 text-ink3">
           자료: 네이버 데이터랩 · 검색이 늘어난 계기는 날짜와 출처가 확인된 보도·방송만 적어요. 같은 시기에 있었던 일이지, 그 때문이라고 확인된 것은 아니에요.
+          {photos.some(Boolean) && " 사진은 식품 종류를 알아보기 쉽게 넣은 참고 이미지예요."}
         </p>
         <SiteFooter />
       </main>

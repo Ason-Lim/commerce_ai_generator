@@ -18,6 +18,7 @@ from urllib.parse import quote
 from app.services.trend_posts import frame, policy
 from app.services.trend_posts.model import KST, VALID_IMAGE, Post, PostProduct, kind_products, main_products, parse_time
 
+FONT = "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css"   # 앱 index.html 과 같게
 CHECK_AT_MALL = "가격은 판매처에서 확인해 주세요"
 SITE = "AI 식품 추천"
 
@@ -27,65 +28,99 @@ ME_ITEM = ("me", "내 보관함", "/#/me")
 _PERSON_SVG = ('<svg width=17 height=17 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 aria-hidden=true>'
                '<circle cx=12 cy=8 r=5></circle><path d="M20 21a8 8 0 0 0-16 0"></path></svg>')
 
-CSS = """body{margin:0;font-family:system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif;background:#f6f7f4;color:#1d211d;line-height:1.65}
-main{max-width:720px;margin:0 auto;padding:20px 18px 60px}a{color:#24533a}nav{font-size:14px;margin-bottom:14px}
-h1{font-size:24px;line-height:1.35;margin:6px 0 8px}h2{font-size:18px;margin:28px 0 8px}
-.ad{background:#fff4d6;border:1px solid #e8c766;border-radius:10px;padding:10px 12px;font-size:15px;font-weight:600;margin:0 0 14px}
-.meta{color:#5d635c;font-size:13px}.card{background:#fff;border:1px solid #e3e5df;border-radius:12px;padding:12px 14px;margin:8px 0}
-.price{font-size:14px;color:#3b403a}.muted{color:#6b706a;font-size:13px}ul{padding-left:20px}
-.pcard{display:flex;gap:14px;align-items:flex-start}.thumb{width:84px;height:84px;flex:0 0 84px;border-radius:10px;object-fit:cover;background:#eef0ea;border:1px solid #e3e5df}
+# 2026-12-23: 색은 앱(frontend/src/index.css)과 같은 값 — 어두운 화면도 같이
+# 앱 Brand.tsx 와 같은 로고 · SiteNav 와 같은 아래 탭 아이콘(lucide)
+_MARK = ('<svg width=32 height=32 viewBox="0 0 32 32" aria-hidden=true style="flex:none"><rect width=32 height=32 rx=9 fill="var(--ink)"/>'
+         '<path d="M7 21.5L13 15.5L17 18.5L24.5 10.5M19.8 10.2H24.8V15.2" fill=none stroke="var(--paper)" stroke-width=2.6 '
+         'stroke-linecap=round stroke-linejoin=round /><circle cx=13 cy=15.5 r=2.1 fill="var(--accent)" stroke="var(--paper)" stroke-width=1.2 /></svg>')
+_TAB_PATHS = {
+    "chat": '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+    "hot": '<path d="M22 7l-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+    "posts": '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0V11h4"/><path d="M18 14h-8M15 18h-5M10 6h8v4h-8z"/>',
+    "me": '<circle cx=12 cy=8 r=5 /><path d="M20 21a8 8 0 0 0-16 0"/>',
+}
+
+
+def _tab_icon(key: str) -> str:
+    return ('<svg width=20 height=20 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round '
+            f'stroke-linejoin=round aria-hidden=true>{_TAB_PATHS[key]}</svg>')
+
+
+CSS = """:root{--paper:#f7f6f2;--bar:rgba(247,246,242,.95);--surface:#fff;--chip:#f0efea;--line:#e6e4dd;--ink:#17181c;--ink2:#4a4d55;--ink3:#8a8d95;--accent:#1f6f43;--accent-soft:#e3f2e8;--warn-soft:#fff4dc;--warn-line:#e8c766;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--paper:#121316;--bar:rgba(18,19,22,.95);--surface:#1b1d21;--chip:#24272c;--line:#2b2e34;--ink:#f2f2f0;--ink2:#c3c5cb;--ink3:#8b8f98;--accent:#5fd18f;--accent-soft:#183326;--warn-soft:#2e2611;--warn-line:#5a4a1e;color-scheme:dark}}
+body{margin:0;font-family:'Pretendard Variable',Pretendard,system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif;background:var(--paper);color:var(--ink);line-height:1.65;word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
+main{max-width:720px;margin:0 auto;padding:28px 18px 60px}a{color:var(--accent)}nav{font-size:14px;margin-bottom:14px}
+h1{font-size:26px;line-height:1.35;letter-spacing:-.02em;margin:6px 0 8px}h2{font-size:20px;letter-spacing:-.01em;margin:36px 0 10px}
+.ad{background:var(--warn-soft);border:1px solid var(--warn-line);border-radius:10px;padding:10px 12px;font-size:15px;font-weight:600;margin:0 0 14px}
+.meta{color:var(--ink2);font-size:13px}.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0}
+.price{font-size:14px;color:var(--ink2)}.muted{color:var(--ink2);font-size:13px}ul{padding-left:20px}
+.pcard{display:flex;gap:14px;align-items:flex-start}.thumb{width:84px;height:84px;flex:0 0 84px;border-radius:10px;object-fit:cover;background:var(--chip);border:1px solid var(--line)}
 .pcard .info{min-width:0;flex:1}
-.hero{margin:10px 0 16px}.hero img{display:block;width:100%;max-height:340px;object-fit:contain;border-radius:12px;background:#fff;border:1px solid #e3e5df}
-.hero figcaption{font-size:12px;color:#6b706a;margin-top:4px}
-.list .card{display:flex;gap:12px;align-items:flex-start}.list .lthumb{width:72px;height:72px;flex:0 0 72px;border-radius:10px;object-fit:cover;background:#eef0ea;border:1px solid #e3e5df}
-.list .ltext{min-width:0;flex:1}
-.sum{background:#fff;border:1px solid #e3e5df;border-radius:12px;padding:10px 14px 10px 32px;margin:10px 0}
+.hero{margin:10px 0 16px}.hero img{display:block;width:100%;max-height:380px;object-fit:contain;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.hero figcaption{font-size:12px;color:var(--ink2);margin-top:4px}
+.wide main,.wide .top .in{max-width:836px}
+.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:22px}
+.list .card{position:relative;display:flex;flex-direction:column;margin:0;padding:0;overflow:hidden;border-radius:18px;transition:border-color .15s}
+.list .card:hover,.list .card:focus-within{border-color:var(--ink3)}
+.list .lthumb{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:var(--chip);border-bottom:1px solid var(--line)}
+.list .lproduct{object-fit:contain;background:#fff}
+.list .lnone{display:flex;align-items:center;justify-content:center;padding:0 20px;box-sizing:border-box;font-size:26px;font-weight:700;letter-spacing:-.02em;text-align:center;color:var(--accent);background:var(--accent-soft)}
+.list .ltext{min-width:0;flex:1;display:flex;flex-direction:column;padding:16px}
+.list .lmeta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.list .times{font-size:13px;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:3px 10px}
+.list a.t::after{content:"";position:absolute;inset:0}
+.list .lsum{margin:6px 0 12px;font-size:15px;color:var(--ink2);line-height:1.6;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.list .lfoot{margin-top:auto;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.list .lfoot .tags{margin:0;position:relative;z-index:1}.list .read{margin-left:auto;font-size:14px;font-weight:600;white-space:nowrap}
+.back{display:inline-block;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 14px;font-size:14px;color:var(--ink2);text-decoration:none}
+.sumh{margin:18px 0 0;padding:14px 18px 0;background:var(--chip);border-radius:16px 16px 0 0;font-weight:700}
+.sum{background:var(--chip);border-radius:0 0 16px 16px;padding:6px 18px 14px 36px;margin:0 0 18px}
 .intro{line-height:1.75;margin:10px 0}
-.tags{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.tags a{font-size:13px;color:#1f6f43;background:#eef5ee;border-radius:999px;padding:3px 10px;text-decoration:none}
-.ask{margin-top:28px;border:1px solid #e3e5df;border-radius:12px;padding:12px 14px;background:#fff}.ask h3{margin:0 0 8px}
-.askchips{display:flex;flex-wrap:wrap;gap:8px}.askchip{border:1px solid #cfd8cc;border-radius:999px;padding:6px 12px;font-size:14px;text-decoration:none;color:#1d211d;background:#f6f8f4}
-.hotcta{display:flex;align-items:center;gap:10px;margin-top:12px;padding:14px 16px;border-radius:12px;background:#fff4e5;
- border:1px solid #f5c98a;color:#7a3e00;text-decoration:none}.hotcta b{flex:1;font-size:15.5px}.hotk{font-size:13px;font-weight:600}
-.hotcta .hotgo{font-size:20px;font-weight:700}.hotcta:hover{background:#ffe9cc}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.tags a{font-size:13px;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:3px 10px;text-decoration:none}
+.ask{margin-top:28px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)}.ask h3{margin:0 0 8px}
+.askchips{display:flex;flex-wrap:wrap;gap:8px}.askchip{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px;text-decoration:none;color:var(--ink);background:var(--chip)}
+.hotcta{display:flex;align-items:center;gap:10px;margin-top:12px;padding:14px 16px;border-radius:16px;background:var(--accent-soft);
+ color:var(--accent);text-decoration:none}.hotcta b{flex:1;font-size:15.5px}.hotk{font-size:13px;font-weight:600}
+.hotcta .hotgo{font-size:20px;font-weight:700}.hotcta:hover{filter:brightness(.97)}
 .askform{display:flex;gap:8px;margin-top:10px;align-items:flex-end}
-.askform textarea{flex:1;min-width:0;min-height:44px;max-height:160px;box-sizing:border-box;border:1px solid #d9dcd5;border-radius:12px;padding:11px 12px;font:inherit;line-height:1.4;resize:vertical;background:#fff}
+.askform textarea{flex:1;min-width:0;min-height:44px;max-height:160px;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font:inherit;line-height:1.4;resize:vertical;background:var(--surface)}
 .askform .go{margin-top:0;height:44px;padding:0 16px;flex-shrink:0;display:inline-flex;align-items:center;border:0;cursor:pointer}
 .fig{margin:12px 0}.fig img{width:100%;max-width:640px;height:auto;border-radius:12px;display:block}
 .fig figcaption{font-size:12.5px;margin-top:4px}
-h3{font-size:15px;margin:16px 0 4px;color:#3b403a}.tbl{overflow-x:auto}
-table.pt{border-collapse:collapse;width:100%;font-size:14px;background:#fff}
-table.pt th,table.pt td{border-bottom:1px solid #e3e5df;padding:8px 6px;text-align:left;vertical-align:top}
-table.pt .tthumb{flex:0 0 48px;width:48px;height:48px;border-radius:8px;object-fit:cover;border:1px solid #e3e5df}
+h3{font-size:15px;margin:16px 0 4px;color:var(--ink2)}.tbl{overflow-x:auto}
+table.pt{border-collapse:collapse;width:100%;font-size:14px;background:var(--surface)}
+table.pt th,table.pt td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
+table.pt .tthumb{flex:0 0 48px;width:48px;height:48px;border-radius:8px;object-fit:cover;border:1px solid var(--line)}
 table.pt .tc{display:flex;gap:10px;align-items:flex-start}table.pt .tx{min-width:0;flex:1;line-height:1.45}
-table.pt th{font-size:13px;color:#5d635c;font-weight:600}table.pt .go{margin-top:0;padding:5px 10px;font-size:13px;white-space:nowrap}
+table.pt th{font-size:13px;color:var(--ink2);font-weight:600}table.pt .go{margin-top:0;padding:5px 10px;font-size:13px;white-space:nowrap}
 table.pt td.price{min-width:110px}table.pt td.price .unit{white-space:nowrap}table.pt td[data-k="중량·수량"]{min-width:72px}
 table.pt td.t{min-width:200px}table.pt td[data-k="배송 표시"]{min-width:140px;max-width:230px}
 table.pt td[data-k="배송 표시"] .unit{display:block;white-space:normal;line-height:1.4;margin-top:2px}
-table.pt .pos{font-weight:400;color:#1f6f43;font-size:12.5px}
-.spark{margin:6px 0 10px}.spark svg{max-width:100%;height:auto;background:#f7f8f5;border-radius:8px}.spark figcaption{font-size:12.5px;color:#6b706a}
-details.notes{margin:18px 0;border-top:1px solid #e3e5df;padding-top:8px}details.notes summary{cursor:pointer;color:#5d635c;font-weight:600}
-@media (max-width:639px){table.pt thead{display:none}table.pt,table.pt tbody,table.pt tr,table.pt td{display:block;width:auto}
- table.pt tr{border:1px solid #e3e5df;border-radius:12px;margin:8px 0;padding:8px 10px;overflow:hidden}
+table.pt .pos{font-weight:400;color:var(--accent);font-size:12.5px}
+.spark{margin:6px 0 10px}.spark svg{max-width:100%;height:auto;background:var(--chip);border-radius:8px}.spark figcaption{font-size:12.5px;color:var(--ink2)}
+details.notes{margin:18px 0;border-top:1px solid var(--line);padding-top:8px}details.notes summary{cursor:pointer;color:var(--ink2);font-weight:600}
+@media (max-width:639px){table.pt{background:none}table.pt thead{display:none}table.pt,table.pt tbody,table.pt tr,table.pt td{display:block;width:auto}
+ table.pt tr{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin:8px 0;padding:8px 10px;overflow:hidden}
  table.pt td{border:0;padding:2px 0}table.pt td.n{display:none}table.pt td.t{font-weight:600;margin-bottom:4px}
- table.pt td[data-k]::before{content:attr(data-k) " · ";color:#6b706a;font-size:13px}table.pt td.g{margin-top:6px}}
-.go{display:inline-block;margin-top:6px;padding:7px 12px;border-radius:8px;background:#1d211d;color:#fff;text-decoration:none;font-size:14px}
-.fb{margin-top:28px;padding:14px 16px;border:1px solid #e3e5df;border-radius:12px;background:#fff}.fb h2{margin:0 0 8px;font-size:17px}
+ table.pt td[data-k]::before{content:attr(data-k) " · ";color:var(--ink2);font-size:13px}table.pt td.g{margin-top:6px}}
+.go{display:inline-block;margin-top:6px;padding:8px 14px;border-radius:999px;font-weight:600;background:var(--ink);color:var(--paper);text-decoration:none;font-size:14px}
+.fb{margin-top:28px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.fb h2{margin:0 0 8px;font-size:17px}
 .fbrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.fb [hidden]{display:none}.fbrow .muted{width:100%;font-size:13px}
-.fb button{font:inherit;font-size:14px;padding:6px 12px;border-radius:999px;border:1px solid #d9dcd5;background:#fff;color:#1d211d;cursor:pointer}
-.fb button[aria-pressed=true]{background:#1d211d;color:#fff;border-color:#1d211d}.fbnote{font-size:12px;margin:8px 0 0}.fbmsg{margin:6px 0 0;font-size:13px}
-small.unit{color:#5d635c;font-size:12px}
-.list a.t{font-size:17px;font-weight:700;text-decoration:none;color:#1d211d}
-.top{position:sticky;top:0;z-index:5;background:rgba(246,247,244,.95);border-bottom:1px solid #e3e5df}
-.top .in{max-width:720px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px}
-.logo{font-weight:700;font-size:17px;color:#1d211d;text-decoration:none}
-.menu{display:flex;gap:8px}.menu a{padding:7px 14px;border-radius:999px;color:#4d534c;text-decoration:none;font-size:14px}
-.menu a[aria-current=page]{background:#1d211d;color:#fff;font-weight:600}
-.foot{margin-top:40px;padding-top:12px;border-top:1px solid #e3e5df;font-size:12px}.foot a{color:#6b706a}
-.tabbar{display:none}.right{display:flex;align-items:center;gap:6px}.me{display:flex;padding:7px;border-radius:8px;color:#4d534c}
-@media (max-width:639px){.menu{display:none}.me{display:none}main{padding-bottom:96px}
- .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;height:60px;padding-bottom:env(safe-area-inset-bottom);background:rgba(246,247,244,.96);border-top:1px solid #e3e5df;z-index:5}
- .tabbar a{flex:1;display:flex;align-items:center;justify-content:center;font-size:12px;color:#6b706a;text-decoration:none}
- .tabbar a[aria-current=page]{color:#24533a;font-weight:700}}"""
+.fb button{font:inherit;font-size:14px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.fb button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}.fbnote{font-size:12px;margin:8px 0 0}.fbmsg{margin:6px 0 0;font-size:13px}
+small.unit{color:var(--ink2);font-size:12px}
+.list a.t{font-size:17px;font-weight:700;text-decoration:none;color:var(--ink)}
+.top{position:sticky;top:0;z-index:5;background:var(--bar);border-bottom:1px solid var(--line)}
+.top .in{max-width:720px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;height:64px;padding:0 18px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:22px;line-height:1;letter-spacing:-.045em;color:var(--ink);text-decoration:none}.logo i{font-style:normal;color:var(--accent)}
+.menu{display:flex;gap:8px;margin:0}.menu a{padding:7px 14px;border-radius:999px;color:var(--ink2);text-decoration:none;font-size:14px}
+.menu a[aria-current=page]{background:var(--ink);color:var(--paper);font-weight:600}
+.foot{margin-top:40px;padding-top:12px;border-top:1px solid var(--line);font-size:12px}.foot a{color:var(--ink2)}
+.tabbar{display:none}.right{display:flex;align-items:center;gap:6px}.me{display:flex;padding:7px;border-radius:8px;color:var(--ink2)}
+@media (max-width:639px){.list{grid-template-columns:minmax(0,1fr)}.menu{display:none}.me{display:none}main{padding-bottom:96px}
+ .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;height:60px;padding-bottom:env(safe-area-inset-bottom);background:var(--bar);border-top:1px solid var(--line);z-index:5}
+ .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--ink2);text-decoration:none}
+ .tabbar a[aria-current=page]{color:var(--accent);font-weight:700}}"""
 
 
 def _kst(v, with_time: bool = False) -> str:
@@ -133,7 +168,7 @@ def post_url(post: Post) -> str:
 def _menu(current: str, cls: str) -> str:
     items = NAV_ITEMS + ((ME_ITEM,) if cls == "tabbar" else ())
     return (f'<nav class={cls} aria-label="주요 메뉴">'
-            + "".join(f'<a href="{href}"' + (' aria-current=page' if key == current else "") + f">{label}</a>"
+            + "".join(f'<a href="{href}"' + (' aria-current=page' if key == current else "") + f">{_tab_icon(key) if cls == 'tabbar' else ''}{label}</a>"
                       for key, label, href in items) + "</nav>")
 
 
@@ -146,10 +181,10 @@ def site_url() -> str:
 _FOOT = '<footer class=foot><a href="/#/privacy">개인정보처리방침</a></footer>'
 
 
-def _page(title: str, body: str, description: str = "", current: str = "posts", head: str = "") -> str:
+def _page(title: str, body: str, description: str = "", current: str = "posts", head: str = "", wide: bool = False) -> str:
     """앱(대화·지금 뜨는 식품)과 같은 공통 머리줄 — 로고는 본문 왼쪽 끝, 메뉴는 오른쪽 (2026-11-18 헤더 B안),
     모바일은 아래 탭. head: canonical·구조화 데이터 같은 <head> 추가분."""
-    top = (f'<header class=top><div class=in><a class=logo href="/#">{SITE}</a>'
+    top = (f'<header class=top><div class=in><a class=logo href="/#" aria-label="trendguide — {SITE} 처음 화면">{_MARK}<span>trend<i>guide</i></span></a>'
            f'<span class=right>{_menu(current, "menu")}<a class=me href="/#/me" aria-label="내 보관함">{_PERSON_SVG}</a></span>'
            '</div></header>')
     return (f"<!doctype html><html lang=ko><head><meta charset=utf-8>"
@@ -157,7 +192,8 @@ def _page(title: str, body: str, description: str = "", current: str = "posts", 
             f"<title>{escape(title)} | {SITE}</title>"
             + (f"<meta name=description content=\"{escape(description)}\">" if description else "")
             + head
-            + f"<style>{CSS}</style></head><body>{top}<main>{body}{_FOOT}</main>{_menu(current, 'tabbar')}</body></html>")
+            + f'<link rel=stylesheet href="{FONT}">'
+            + f"<style>{CSS}</style></head><body{' class=wide' if wide else ''}>{top}<main>{body}{_FOOT}</main>{_menu(current, 'tabbar')}</body></html>")
 
 
 def _canonical(path: str) -> str:
@@ -240,7 +276,7 @@ def cover(post: Post) -> dict | None:
 def post_page(post: Post, now: datetime | None = None) -> str:
     now = now or datetime.now(timezone.utc)
     e = escape
-    parts = ['<nav><a href="/trends">← 트렌드 글 목록</a></nav><article>']
+    parts = ['<nav><a class=back href="/trends">← 트렌드 글 목록</a></nav><article>']
     hold = post.conclusion == "hold"              # 2026-11-20 구매 보류 결론 — 상품 링크·고지·가격 문구 없음
     if post.disclosure and post.products and not hold:
         parts.append(f'<p class=ad role=note>{e(post.disclosure)}</p>')
@@ -576,7 +612,7 @@ def _report_body(post: Post, now: datetime) -> list[str]:
     ai_plain = bool(post.writer) and not post.writer.get("lead")
     summary_shown = bool(post.summary_lines and not ai_plain)
     if summary_shown:
-        out.append(_ul(post.summary_lines, cls="sum"))
+        out.append("<p class=sumh>핵심 요약</p>" + _ul(post.summary_lines, cls="sum"))
     elif post.summary and not post.writer:
         out.append(f"<p>{e(post.summary)}</p>")
     body_unknown, note_unknown = _unknown_split(post) if not hold else (list(post.data_unknown), [])
@@ -782,6 +818,15 @@ def tags_html(tags: list[str]) -> str:
     return ("<p class=tags>" + "".join(f'<a href="/trends?tag={quote(t)}">#{escape(t)}</a>' for t in tags) + "</p>")
 
 
+_TIMES = re.compile(r"평소의 약 (\d+(?:\.\d+)?)배")
+
+
+def search_times(post: Post) -> str | None:
+    """목록 배지 '검색 약 N배' — 글 본문(관심 변화)에 이미 적힌 값만. 글을 쓴 때의 값이라 날짜 옆에 둔다."""
+    m = next((m for x in post.data_change if (m := _TIMES.search(x))), None)
+    return m.group(1) if m else None
+
+
 def index_page(posts: list[Post], tag: str | None = None) -> str:
     e = escape
     if tag:                                       # 2026-12-04 태그별 글 목록
@@ -796,10 +841,14 @@ def index_page(posts: list[Post], tag: str | None = None) -> str:
     body.append("<div class=list>")
     for p in posts:
         hero = cover(p)
-        thumb = (f'<img class=lthumb src="{e(hero["src"])}" alt="" loading=lazy'
-                 + (" referrerpolicy=no-referrer" if hero["kind"] == "product" else "") + ">") if hero else ""
-        body.append(f'<div class=card>{thumb}<div class=ltext><a class=t href="{post_url(p)}">{e(p.title)}</a>'
-                    f'<div class=meta>{e(_kst(p.approved_at))}</div><div>{e(p.summary)}</div>'
-                    + (tags_html(p.tags[:4]) if p.tags else "") + '</div></div>')
+        product = bool(hero) and hero["kind"] == "product"      # 상품 사진은 잘리지 않게 흰 바탕에 통째로
+        thumb = (f'<img class="lthumb{" lproduct" if product else ""}" src="{e(hero["src"])}" alt="" loading=lazy'
+                 + (" referrerpolicy=no-referrer" if product else "") + ">") if hero else (
+                     f'<div class="lthumb lnone" aria-hidden=true>{e(p.topic)}</div>')      # 사진 없는 글: 주제 이름 칸
+        times = search_times(p)
+        body.append(f'<div class=card>{thumb}<div class=ltext><div class=lmeta><span class=meta>{e(_kst(p.approved_at))}</span>'
+                    + (f"<span class=times>검색 약 {times}배</span>" if times else "") + "</div>"
+                    f'<a class=t href="{post_url(p)}">{e(p.title)}</a><p class=lsum>{e(p.summary)}</p>'
+                    f'<div class=lfoot>{tags_html(p.tags[:3]) if p.tags else ""}<span class=read aria-hidden=true>글 읽기 →</span></div></div></div>')
     body.append("</div>")
-    return _page("트렌드 글", "".join(body), "검색이 갑자기 늘어난 식품 트렌드 글", head=_canonical("/trends"))
+    return _page("트렌드 글", "".join(body), "검색이 갑자기 늘어난 식품 트렌드 글", head=_canonical("/trends"), wide=True)

@@ -640,6 +640,8 @@ def _confirmed(it: dict) -> dict | None:
 
 
 def public_view(report: dict | None, limit: int = 20) -> dict:   # 12-04 사용자: 적어도 15~20개 (전 8개)
+    from app.services.trends import examples
+
     if not report:
         return {"status": "empty", "items": []}
     out = []
@@ -658,6 +660,7 @@ def public_view(report: dict | None, limit: int = 20) -> dict:   # 12-04 사용�
             "cause": c["cause"] if (c := _confirmed(it)) else None,
             "cause_url": c.get("url") if c else None,
             "ask": it["ask"],
+            "art": examples.known_art(it["keyword"]),     # 2026-12-23 카드 사진 종류 (모르면 None — 엉뚱한 사진을 붙이지 않게)
         })
         if len(out) >= limit:
             break
@@ -665,7 +668,7 @@ def public_view(report: dict | None, limit: int = 20) -> dict:   # 12-04 사용�
             "generated_at": report["generated_at"], "items": out, "sources": used_sources(report)}
 
 
-CUSTOMER_KEYS = ("keyword", "status", "times", "spark", "cause", "cause_url", "ask", "link")
+CUSTOMER_KEYS = ("keyword", "status", "times", "spark", "cause", "cause_url", "ask", "link", "art")
 
 
 def customer_item(it: dict) -> dict:

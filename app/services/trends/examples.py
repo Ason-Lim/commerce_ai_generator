@@ -37,20 +37,24 @@ _MEAT = re.compile(r"치킨|통닭|갈비|스테이크")
 _COOKED = re.compile(r"레시피|해 먹으려")
 
 
-def art(row: dict) -> str:
-    """사진이 없는 예시 카드에 그릴 그림 종류 (2026-12-23) — 화면 CategoryArt 의 이름. 정하지 못하면 냄비(cook)."""
+def known_art(keyword: str) -> str | None:
+    """식품 이름으로 아는 그림 종류. 모르는 이름(상표·상품명)이면 None."""
     from app.services.trends import tags
 
-    kw = row.get("keyword") or ""
-    if _COOKED.search(row["question"]):
-        return "cook"
-    if _MEAT.search(kw):
+    if _MEAT.search(keyword):
         return "meat"
     try:
-        got = tags.tags_for(kw) if kw else []
+        got = tags.tags_for(keyword) if keyword else []
     except (OSError, ValueError):
         got = []
-    return next((t for t in ("fruit", "seafood", "meat", "snack", "cook", "health", "gift") if t in got), "cook")
+    return next((t for t in ("fruit", "seafood", "meat", "snack", "cook", "health", "gift") if t in got), None)
+
+
+def art(row: dict) -> str:
+    """사진이 없는 예시 카드에 그릴 그림 종류 (2026-12-23) — 화면 CategoryArt 의 이름. 정하지 못하면 냄비(cook)."""
+    if _COOKED.search(row["question"]):
+        return "cook"
+    return known_art(row.get("keyword") or "") or "cook"
 
 
 def latest(path: Path | None = None) -> dict:

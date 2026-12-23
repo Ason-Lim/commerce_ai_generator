@@ -99,7 +99,7 @@ def test_method_is_not_shown_to_customers(sqlite_db):
     import json
 
     res = svc(sqlite_db).handle(None, message="요즘 뜨는 식품")
-    assert set(blocks_of(res, "trend_list")[0]["data"]["items"][0]) <= {"keyword", "status", "times", "spark", "cause", "cause_url", "ask", "link"}
+    assert set(blocks_of(res, "trend_list")[0]["data"]["items"][0]) <= {"keyword", "status", "times", "spark", "cause", "cause_url", "ask", "link", "art"}   # art: 식품 종류(카드 사진용)
     flat = json.dumps(res, ensure_ascii=False)
     for word in ("한 달 전", "유튜브", "블로그", "상대 지수", "검색어 순위", "식품 순위"):
         assert word not in flat, word
