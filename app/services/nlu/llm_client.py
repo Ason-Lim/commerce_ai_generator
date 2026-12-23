@@ -170,6 +170,8 @@ class LLMClient:
         self.thinking = thinking
         # 2026-11-12: provider="anthropic" (Claude) — 모델은 이 값, 없으면 ANTHROPIC_MODEL (레시피 작성은 claude-sonnet-5-5)
         self.model = model
+        # 2026-12-23: Ollama 가 답에 적어 준 모델 이름 — 모델을 견주는 시험이 정한 모델로 돌았는지 확인할 때 쓴다
+        self.served_model: str | None = None
         # 2026-11-21: 고객 문장이 들어가는 작업은 DeepSeek 대신 OpenAI(실패하면 Claude) — 위 customer_route
         self.fallback: tuple[str, str] | None = None
         if self.provider == "deepseek":
@@ -245,7 +247,7 @@ class LLMClient:
             return self._get("DEEPSEEK_MODEL").strip()
         if self.provider == "openai":
             return self._get("OPENAI_MODEL", "gpt-4o-mini") or "gpt-4o-mini"
-        return self._get("OLLAMA_MODEL", "qwen2.5:7b")
+        return self._get("OLLAMA_MODEL").strip() or "qwen2.5:7b"
 
     def _chat_json(self, user_text: str, temperature: float) -> dict:
         try:
@@ -363,9 +365,9 @@ class LLMClient:
     # ── Ollama ────────────────────────────────────────────
     def _ollama(self, user_text: str, temperature: float) -> str:
         url = self._get("OLLAMA_BASE_URL", "http://localhost:11434") + "/api/chat"
-        model = self._get("OLLAMA_MODEL", "qwen2.5:7b")
+        # 2026-12-23: 부르는 곳이 정한 모델(model=)을 쓴다 — 전에는 OLLAMA_MODEL 만 봐서 다른 모델을 견줘도 같은 모델이 돌았다
         body = {
-            "model": model,
+            "model": self._model_name(),
             "stream": False,
             "format": "json",            # ★ JSON 모드 강제
             "options": {"temperature": temperature},
@@ -381,7 +383,9 @@ class LLMClient:
             post = requests.post
         r = post(url, json=body, timeout=120)
         r.raise_for_status()
-        return r.json()["message"]["content"]
+        data = r.json()
+        self.served_model = data.get("model")
+        return data["message"]["content"]
 
     # ── OpenAI ────────────────────────────────────────────
     def _openai(self, user_text: str, temperature: float) -> str:
