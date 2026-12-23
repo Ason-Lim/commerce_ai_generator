@@ -3,9 +3,9 @@
 기존 크롤러는 사이트 접속만 시도하고, 하드코딩된 SIMULATED_NEW_GIFTS 목록을 무작위로 '새 공고'로 넣었다.
 여기서는 실제 응답에서 나온 공고만 저장한다. 결과가 없으면 0건이라고 그대로 보고한다.
 
-1) 나라장터 OpenAPI (조달청 나라장터 입찰공고정보서비스 v1.2, 공공데이터포털 일반 인증키 → .env G2B_SERVICE_KEY)
-   https://apis.data.go.kr/1230000/ad/BidPublicInfoService/getBidPblancListInfo{Thng|Servc|Etc}PPSSrch
-   공고게시일 기준 · 30일 단위 · totalCount 까지 페이지 · 공고 규격서 링크 저장 · 오류 코드별 안내
+1) 나라장터 OpenAPI (조달청 나라장터 입찰공고정보서비스 v1.3, 공공데이터포털 일반 인증키 → .env G2B_SERVICE_KEY)
+   https://apis.data.go.kr/1230000/ad/BidPublicInfoService02/getBidPblancListInfo{Thng|Servc|Etc}PPSSrch02
+   공고게시일 기준 · 7일 단위 · totalCount 까지 페이지 · 공고 첨부파일 링크 저장 · 오류 코드별 안내
 2) 공고 직접 등록 (URL·제목·본문 붙여넣기)  — 은행·보험사 등 API 가 없는 민간 공고용
 3) CSV/JSON 업로드                             — b2b.bids.import_file
 4) 기존 smallbiz-monitor DB 가져오기           — legacy_unverified 로 표시
@@ -24,14 +24,17 @@ from app.admin.b2b import bids as store
 from app.admin.b2b.gift_monitor import classify
 from app.admin.shared.config import get_settings
 
-G2B_BASE = "https://apis.data.go.kr/1230000/ad/BidPublicInfoService"
-# 조달청 OpenAPI 참고자료 '나라장터 입찰공고정보서비스' v1.2 (2026-04) — 나라장터 검색조건 오퍼레이션
-G2B_OPS = {"물품": "getBidPblancListInfoThngPPSSrch", "용역": "getBidPblancListInfoServcPPSSrch",
-           "기타": "getBidPblancListInfoEtcPPSSrch"}
+# 2026-12-23 새 주소로 옮김 (조달청 공지 2026-11-03: 주소와 오퍼레이션 이름 끝에 02, 옛 주소는 90일 뒤 중단)
+G2B_BASE = "https://apis.data.go.kr/1230000/ad/BidPublicInfoService02"
+# 조달청 OpenAPI 참고자료 '나라장터 입찰공고정보서비스' v1.3 (2026-11-10) — 나라장터 검색조건 오퍼레이션
+G2B_OPS = {"물품": "getBidPblancListInfoThngPPSSrch02", "용역": "getBidPblancListInfoServcPPSSrch02",
+           "기타": "getBidPblancListInfoEtcPPSSrch02"}
+G2B_FILES_OP = "getBidPblancListInfoAtchFileInfo02"   # 새 주소에서는 첨부파일 이름·링크를 공고별로 따로 조회한다
+G2B_FILES_MAX_FAILS = 3                # 첨부 조회가 잇달아 이만큼 실패하면 이번 수집에서는 그만 묻는다
 G2B_KINDS = ("물품", "용역")            # 선물 · 기념품 · 통합구매 대행은 대부분 물품/용역 공고
 G2B_ROWS = 100                         # 한 페이지 건수
 G2B_MAX_PAGES = 10                     # 검색어 하나당 최대 페이지 (1,000건)
-G2B_WINDOW_DAYS = 30                   # 조회기간을 30일 단위로 나눠 요청 (긴 기간 오류 방지)
+G2B_WINDOW_DAYS = 7                    # 조회기간을 7일 단위로 나눠 요청 (2026-11-10 부터 한 번에 7일까지만 조회된다)
 # 기존 targets.py GIFT_KEYWORDS 를 공고명 검색에 맞게 정리
 # 2026-11-30 ① 공고 수집어: 기념품 공고 사전(gift_lexicon.json notice_terms)에서 — 판촉물·사은품·답례품·웰컴키트·굿즈·
 # 통합구매·구매대행·폐쇄몰 등. 다른 검색어를 품는 말('홍보 기념품' ⊃ '기념품')은 빼서 같은 공고를 두 번 부르지 않는다.
@@ -107,6 +110,24 @@ def g2b_documents(it: dict) -> list[dict]:
     return out
 
 
+def g2b_files(items: list[dict]) -> list[dict]:
+    """첨부파일정보조회 응답 → [{name, url}] (atchSno 순서, 같은 링크는 한 번)."""
+    def order(it: dict) -> int:
+        try:
+            return int(it.get("atchSno") or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    out, seen = [], set()
+    for it in sorted(items, key=order):
+        name = (it.get("atchFileNm") or "").strip()
+        url = (it.get("atchFileUrl") or "").strip().replace("&amp;", "&")
+        if name and url.startswith(("https://", "http://")) and url not in seen:
+            seen.add(url)
+            out.append({"name": name, "url": url})
+    return out
+
+
 class G2BCollector:
     def __init__(self, service_key: str | None = None, base: str | None = None, session=None):
         import os
@@ -121,13 +142,22 @@ class G2BCollector:
     def fetch_page(self, keyword: str, kind: str, start: datetime, end: datetime, page: int = 1,
                    rows: int = G2B_ROWS) -> tuple[list[dict], int]:
         """한 페이지 → (공고 목록, 전체 건수).  inqryDiv=1 은 공고게시일시 기준 조회."""
-        params = {
-            "ServiceKey": self.key, "type": "json", "numOfRows": rows, "pageNo": page, "inqryDiv": 1,
+        return self._call(G2B_OPS[kind], {
+            "numOfRows": rows, "pageNo": page, "inqryDiv": 1,
             "inqryBgnDt": start.strftime("%Y%m%d%H%M"), "inqryEndDt": end.strftime("%Y%m%d%H%M"),
             "bidNtceNm": keyword,
-        }
+        })
+
+    def fetch_files(self, bid_no: str, bid_ord: str) -> list[dict]:
+        """공고 하나의 첨부파일 → [{name, url}].  inqryDiv=2 는 입찰공고번호 기준 조회."""
+        items, _ = self._call(G2B_FILES_OP, {"numOfRows": G2B_ROWS, "pageNo": 1, "inqryDiv": 2,
+                                             "bidNtceNo": bid_no, "bidNtceOrd": bid_ord})
+        return g2b_files(items)
+
+    def _call(self, op: str, query: dict) -> tuple[list[dict], int]:
+        params = {"ServiceKey": self.key, "type": "json", **query}
         try:
-            r = self.http.get(f"{self.base}/{G2B_OPS[kind]}", params=params, timeout=20)
+            r = self.http.get(f"{self.base}/{op}", params=params, timeout=20)
         except requests.RequestException as e:      # 주소(키 포함)를 메시지에 남기지 않는다
             raise G2BError(f"접속 실패 ({type(e).__name__})") from None
         text = getattr(r, "text", "") or ""
@@ -165,7 +195,7 @@ class G2BCollector:
         return items, total
 
     def fetch(self, keyword: str, kind: str, start: datetime, end: datetime, rows: int = G2B_ROWS) -> list[dict]:
-        """조회기간을 30일 단위로 나누고, 각 기간을 totalCount 까지 페이지를 넘겨 모은다."""
+        """조회기간을 7일 단위로 나누고, 각 기간을 totalCount 까지 페이지를 넘겨 모은다."""
         out: list[dict] = []
         w_start = start
         while w_start < end:
@@ -214,6 +244,8 @@ class G2BCollector:
         start = end - timedelta(days=days)
         new = upd = found = 0
         seen: set[str] = set()
+        files_failed = files_in_row = 0
+        files_stop = False
         for kind in kinds:
             for kw in keywords or GIFT_KEYWORDS:
                 try:
@@ -235,6 +267,20 @@ class G2BCollector:
                     seen.add(row["bid_id"])
                     found += 1
                     old = store.get(row["bid_id"])
+                    if not row["documents"]:
+                        ok = False
+                        if not files_stop:
+                            try:
+                                row["documents"] = self.fetch_files(it["bidNtceNo"], it.get("bidNtceOrd") or "000")
+                                ok, files_in_row = True, 0
+                            except Exception as e:  # noqa: BLE001 — 첨부를 못 받아도 공고는 저장한다
+                                why = str(e) if isinstance(e, G2BError) else type(e).__name__
+                                log.append(f"[첨부 실패] {row['bid_id']}: {why}")
+                                files_in_row += 1
+                                files_stop = getattr(e, "fatal", False) or files_in_row >= G2B_FILES_MAX_FAILS
+                        files_failed += not ok
+                        if not row["documents"] and old:      # 이번에 못 받았으면 전에 저장한 링크를 지우지 않는다
+                            row["documents"] = old.documents
                     n = store.normalize(row, "나라장터 OpenAPI", "verified")
                     n.documents = row["documents"]
                     if old:
@@ -242,6 +288,8 @@ class G2BCollector:
                     store.save(n)
                     upd += bool(old)
                     new += not old
+        if files_failed:
+            log.append(f"[첨부] 공고 {files_failed}건은 첨부 링크를 받지 못했어요. 다음 수집 때 다시 받습니다.")
         log.append(f"[완료] 고유 공고 {found}건 · 신규 {new}건 · 갱신 {upd}건 (기간 {start:%Y-%m-%d}~{end:%Y-%m-%d})")
         return {"source": "나라장터 OpenAPI", "new": new, "updated": upd, "found": found, "log": log}
 

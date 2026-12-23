@@ -33,7 +33,7 @@ class FakeSession:
 
     def get(self, url, params=None, timeout=None):
         self.calls.append((url, params))
-        if "Thng" in url and params["bidNtceNm"] == "선물세트":
+        if "Thng" in url and params.get("bidNtceNm") == "선물세트":
             return FakeResp({"response": {"body": {"items": [{
                 "bidNtceNo": "R26BK00000001", "bidNtceOrd": "000", "bidNtceNm": "2026년 설 명절 임직원 선물세트 구매",
                 "ntceInsttNm": "한국테스트공사", "dminsttNm": "한국테스트공사", "bidNtceDt": "2026-10-10 10:00:00",
@@ -59,7 +59,7 @@ def test_g2b_collector_saves_only_real_response_items():
     s = FakeSession()
     res = collectors.G2BCollector(KEY, session=s).run(["선물세트", "기념품"], days=7, today=datetime(2026, 10, 16))
     assert res["found"] == 1 and res["new"] == 1
-    assert "/ad/BidPublicInfoService/getBidPblancListInfoThngPPSSrch" in s.calls[0][0]
+    assert "/ad/BidPublicInfoService02/getBidPblancListInfoThngPPSSrch02" in s.calls[0][0]
     assert s.calls[0][1]["inqryBgnDt"] == "202610090000"
     b = store.get("G2B-R26BK00000001-000")
     assert b.verification == "verified" and b.budget == 95_000_000 and b.agency == "한국테스트공사"
@@ -187,11 +187,11 @@ def test_g2b_pages_until_total_count_and_keeps_documents():
     assert "개찰 2026-11-30 11:00:00" in b.summary
 
 
-def test_g2b_long_period_is_split_into_30_day_windows():
+def test_g2b_long_period_is_split_into_7_day_windows():
     s = PagedSession(0)
-    collectors.G2BCollector(KEY, session=s).run(["선물세트"], days=75, kinds=("물품",), today=datetime(2026, 10, 29))
+    collectors.G2BCollector(KEY, session=s).run(["선물세트"], days=17, kinds=("물품",), today=datetime(2026, 10, 29))
     windows = [(c[1]["inqryBgnDt"], c[1]["inqryEndDt"]) for c in s.calls]
-    assert len(windows) == 3 and windows[0][0] == "202608150000" and windows[-1][1] == "202610290000"
+    assert len(windows) == 3 and windows[0] == ("202610120000", "202610190000") and windows[-1][1] == "202610290000"
 
 
 def test_g2b_key_error_is_explained_and_stops_early():
@@ -270,3 +270,64 @@ def test_connection_error_hides_url():
     res = collectors.G2BCollector("b" * 64, session=Down()).run(["선물세트"], days=7, kinds=("물품",),
                                                                 today=datetime(2026, 10, 29))
     assert "접속 실패 (ConnectionError)" in res["log"][0] and "SECRET" not in "\n".join(res["log"])
+
+
+# ── 새 주소 BidPublicInfoService02 (2026-12-23): 첨부파일은 공고별로 따로 조회 ──────────────
+
+class V2Session:
+    """목록에는 첨부 항목이 없고, 첨부파일정보조회가 이름·링크를 준다. files 가 예외면 첨부 조회만 실패."""
+
+    def __init__(self, files, total=1, prefix="R26BK9"):
+        self.files, self.total, self.prefix, self.file_calls = files, total, prefix, []
+
+    def get(self, url, params=None, timeout=None):
+        if url.endswith("/getBidPblancListInfoAtchFileInfo02"):
+            self.file_calls.append(dict(params))
+            if isinstance(self.files, Exception):
+                raise self.files
+            if not isinstance(self.files, list):
+                return self.files
+            items = self.files
+        else:
+            items = [{"bidNtceNo": f"{self.prefix}{i:07d}", "bidNtceOrd": "001", "bidNtceNm": f"기념품 구매 {i}",
+                      "dminsttNm": "테스트기관", "bidClseDt": "2026-12-30 10:00:00"} for i in range(self.total)]
+        return FakeResp({"response": {"header": {"resultCode": "00"}, "body": {"items": items, "totalCount": len(items)}}})
+
+
+FILES = [{"atchSno": "2", "atchFileNm": "규격서.pdf", "atchFileUrl": "https://www.g2b.go.kr/f?a=1&amp;s=2"},
+         {"atchSno": "1", "atchFileNm": "공고서.hwpx", "atchFileUrl": "https://www.g2b.go.kr/f?a=1&amp;s=1"},
+         {"atchSno": "3", "atchFileNm": "링크없음.hwp", "atchFileUrl": ""}]
+
+
+def _collect(session):
+    return collectors.G2BCollector(KEY, session=session).run(["기념품"], days=3, kinds=("물품",), today=datetime(2026, 12, 23))
+
+
+def test_files_are_looked_up_by_bid_number_and_kept_when_lookup_fails():
+    import requests as _rq
+
+    s = V2Session(FILES)
+    _collect(s)
+    call = s.file_calls[0]
+    assert (call["inqryDiv"], call["bidNtceNo"], call["bidNtceOrd"]) == (2, "R26BK90000000", "001")
+    want = [{"name": "공고서.hwpx", "url": "https://www.g2b.go.kr/f?a=1&s=1"},
+            {"name": "규격서.pdf", "url": "https://www.g2b.go.kr/f?a=1&s=2"}]
+    assert store.get("G2B-R26BK90000000-001").documents == want
+    # 다음 날 첨부 조회가 실패하거나 비어 와도 저장된 링크는 남는다
+    res = _collect(V2Session(_rq.ConnectionError(f"url: ?ServiceKey={KEY}")))
+    text = "\n".join(res["log"])
+    assert res["updated"] == 1 and "[첨부 실패]" in text and "[완료]" in text and KEY not in text
+    assert store.get("G2B-R26BK90000000-001").documents == want
+    _collect(V2Session([]))
+    assert store.get("G2B-R26BK90000000-001").documents == want
+
+
+def test_file_lookup_stops_early_but_bids_are_still_saved():
+    import requests as _rq
+
+    s = V2Session(_rq.ReadTimeout("x"), total=6, prefix="R26BK8")
+    res = _collect(s)
+    assert res["found"] == 6 and len(s.file_calls) == collectors.G2B_FILES_MAX_FAILS
+    assert any("공고 6건은 첨부 링크를 받지 못했어요" in line for line in res["log"])
+    s = V2Session(Status403Resp(), total=6, prefix="R26BK7")       # 권한 오류는 한 번이면 충분
+    assert _collect(s)["found"] == 6 and len(s.file_calls) == 1
