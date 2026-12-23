@@ -98,18 +98,8 @@ const FALLBACK = ART.cook;
 export function CategoryArt({ tag, size = 56 }: { tag: string; size?: number }) {
   const art = ART[tag] ?? FALLBACK;
   return (
-    <span aria-hidden className="flex items-center justify-center rounded-[22px]" style={{ width: size, height: size, background: art.bg }}>
+    <span aria-hidden data-art={ART[tag] ? tag : "cook"} className="flex shrink-0 items-center justify-center rounded-[30%]" style={{ width: size, height: size, background: art.bg }}>
       <svg viewBox="0 0 64 64" width={size * 0.82} height={size * 0.82}>{art.svg}</svg>
-    </span>
-  );
-}
-
-/** 홈 예시 카드 — 이름이 맞는 음식 사진이 없을 때 같은 자리를 채우는 그림 띠 (2026-12-23). 사진이 아니라서 '참고 이미지'라고 적지 않는다. */
-export function CategoryBand({ tag }: { tag: string }) {
-  const art = ART[tag] ?? FALLBACK;
-  return (
-    <span aria-hidden data-art={ART[tag] ? tag : "cook"} className="mb-4 flex h-24 w-full items-center justify-center rounded-xl sm:h-32" style={{ background: art.bg }}>
-      <svg viewBox="0 0 64 64" className="h-20 w-20 sm:h-24 sm:w-24">{art.svg}</svg>
     </span>
   );
 }
