@@ -122,6 +122,8 @@ export interface TrendItem {
   keyword: string; status: "surging" | "new"; times: number | null; spark: number[]; cause: string | null; cause_url?: string | null; ask: string;
   /** 2026-12-04 승인된 연결 — 이 키워드에 답하는 트렌드 글(또는 글 안 상품 묶음) */
   link?: { title: string; reason: string; href: string; relation: "guide" | "products" } | null;
+  /** 2026-12-23 사진이 없을 때 그릴 그림 종류 (CategoryArt) — 모르는 식품이면 null */
+  art?: string | null;
 }
 export interface TrendView {
   status: "ok" | "none" | "empty"; data_until?: string; generated_at?: string; items: TrendItem[];

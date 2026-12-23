@@ -27,7 +27,23 @@ ME_ITEM = ("me", "내 보관함", "/#/me")
 _PERSON_SVG = ('<svg width=17 height=17 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 aria-hidden=true>'
                '<circle cx=12 cy=8 r=5></circle><path d="M20 21a8 8 0 0 0-16 0"></path></svg>')
 
-CSS = """body{margin:0;font-family:system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif;background:#f6f7f4;color:#1d211d;line-height:1.65}
+# 2026-12-23: 앱(Brand.tsx · SiteNav.tsx)과 같은 로고 · 아래 탭 아이콘 — 트렌드 글만 다른 사이트처럼 보이던 것
+_LOGO = ('<svg width=32 height=32 viewBox="0 0 32 32" aria-hidden=true><rect width=32 height=32 rx=9 fill="#17181c"></rect>'
+         '<g fill=none stroke="#f7f6f2" stroke-width=2.6 stroke-linecap=round stroke-linejoin=round>'
+         '<path d="M7 21.5 L13 15.5 L17 18.5 L24.5 10.5"></path><path d="M19.8 10.2 H24.8 V15.2"></path></g>'
+         '<circle cx=13 cy=15.5 r=2.1 fill="#1f6f43" stroke="#f7f6f2" stroke-width=1.2></circle></svg>'
+         '<span class=word>trend<b>guide</b></span>')
+# 앱 frontend/index.html 과 같은 글꼴 주소
+_FONT = "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css"
+_TAB_ICONS = {
+    "chat": '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path>',
+    "hot": '<path d="M22 7 13.5 15.5 8.5 10.5 2 17"></path><path d="M16 7h6v6"></path>',
+    "posts": ('<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2"></path>'
+              '<path d="M18 14h-8M15 18h-5M10 6h8v4h-8z"></path>'),
+    "me": '<circle cx=12 cy=8 r=5></circle><path d="M20 21a8 8 0 0 0-16 0"></path>',
+}
+
+CSS = """body{margin:0;font-family:'Pretendard Variable',Pretendard,system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif;background:#f7f6f2;color:#17181c;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
 main{max-width:720px;margin:0 auto;padding:20px 18px 60px}a{color:#24533a}nav{font-size:14px;margin-bottom:14px}
 h1{font-size:24px;line-height:1.35;margin:6px 0 8px}h2{font-size:18px;margin:28px 0 8px}
 .ad{background:#fff4d6;border:1px solid #e8c766;border-radius:10px;padding:10px 12px;font-size:15px;font-weight:600;margin:0 0 14px}
@@ -37,8 +53,16 @@ h1{font-size:24px;line-height:1.35;margin:6px 0 8px}h2{font-size:18px;margin:28p
 .pcard .info{min-width:0;flex:1}
 .hero{margin:10px 0 16px}.hero img{display:block;width:100%;max-height:340px;object-fit:contain;border-radius:12px;background:#fff;border:1px solid #e3e5df}
 .hero figcaption{font-size:12px;color:#6b706a;margin-top:4px}
-.list .card{display:flex;gap:12px;align-items:flex-start}.list .lthumb{width:72px;height:72px;flex:0 0 72px;border-radius:10px;object-fit:cover;background:#eef0ea;border:1px solid #e3e5df}
-.list .ltext{min-width:0;flex:1}
+.wide main,.wide .top .in{max-width:836px}.wide h1{font-size:28px;margin-top:12px}
+.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}
+.list .card{position:relative;display:flex;flex-direction:column;margin:0;padding:0;border-radius:18px;overflow:hidden}
+.list .card:hover{border-color:#8a8d95}.list .lthumb{display:block;width:100%;height:210px;object-fit:cover;background:#f0efea}
+.list .ltext{min-width:0;flex:1;display:flex;flex-direction:column;padding:14px 16px}
+.list .lsum{margin:4px 0 12px;font-size:15px;color:#4a4d55}
+.list .lfoot{margin-top:auto;border-top:1px solid #e6e4dd;padding-top:10px;display:flex;align-items:center;gap:10px}
+.list .lfoot .tags{margin:0;flex:1}.list .tags a{position:relative;z-index:1}.list .more{margin-left:auto;white-space:nowrap;font-size:14px;font-weight:600}
+.list a.t::after{content:"";position:absolute;inset:0}
+@media (max-width:639px){.list{grid-template-columns:minmax(0,1fr);gap:12px}.list .lthumb{height:180px}}
 .sum{background:#fff;border:1px solid #e3e5df;border-radius:12px;padding:10px 14px 10px 32px;margin:10px 0}
 .intro{line-height:1.75;margin:10px 0}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.tags a{font-size:13px;color:#1f6f43;background:#eef5ee;border-radius:999px;padding:3px 10px;text-decoration:none}
@@ -74,18 +98,18 @@ details.notes{margin:18px 0;border-top:1px solid #e3e5df;padding-top:8px}details
 .fb button{font:inherit;font-size:14px;padding:6px 12px;border-radius:999px;border:1px solid #d9dcd5;background:#fff;color:#1d211d;cursor:pointer}
 .fb button[aria-pressed=true]{background:#1d211d;color:#fff;border-color:#1d211d}.fbnote{font-size:12px;margin:8px 0 0}.fbmsg{margin:6px 0 0;font-size:13px}
 small.unit{color:#5d635c;font-size:12px}
-.list a.t{font-size:17px;font-weight:700;text-decoration:none;color:#1d211d}
-.top{position:sticky;top:0;z-index:5;background:rgba(246,247,244,.95);border-bottom:1px solid #e3e5df}
-.top .in{max-width:720px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px}
-.logo{font-weight:700;font-size:17px;color:#1d211d;text-decoration:none}
-.menu{display:flex;gap:8px}.menu a{padding:7px 14px;border-radius:999px;color:#4d534c;text-decoration:none;font-size:14px}
+.list a.t{font-size:18px;line-height:1.4;font-weight:700;text-decoration:none;color:#17181c}
+.top{position:sticky;top:0;z-index:5;background:rgba(247,246,242,.95);border-bottom:1px solid #e6e4dd}
+.top .in{max-width:720px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;height:64px;padding:0 18px}
+.logo{display:flex;align-items:center;gap:10px;flex-shrink:0;color:#17181c;text-decoration:none}.word{font-size:22px;font-weight:800;line-height:1;letter-spacing:-.045em}.word b{font-weight:inherit;color:#1f6f43}
+.menu,.tabbar{margin:0}.menu{display:flex;gap:8px}.menu a{white-space:nowrap;padding:6px 14px;border-radius:999px;color:#4d534c;text-decoration:none;font-size:14px}
 .menu a[aria-current=page]{background:#1d211d;color:#fff;font-weight:600}
 .foot{margin-top:40px;padding-top:12px;border-top:1px solid #e3e5df;font-size:12px}.foot a{color:#6b706a}
 .tabbar{display:none}.right{display:flex;align-items:center;gap:6px}.me{display:flex;padding:7px;border-radius:8px;color:#4d534c}
 @media (max-width:639px){.menu{display:none}.me{display:none}main{padding-bottom:96px}
- .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;height:60px;padding-bottom:env(safe-area-inset-bottom);background:rgba(246,247,244,.96);border-top:1px solid #e3e5df;z-index:5}
- .tabbar a{flex:1;display:flex;align-items:center;justify-content:center;font-size:12px;color:#6b706a;text-decoration:none}
- .tabbar a[aria-current=page]{color:#24533a;font-weight:700}}"""
+ .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;height:60px;padding-bottom:env(safe-area-inset-bottom);background:rgba(247,246,242,.96);border-top:1px solid #e6e4dd;z-index:5}
+ .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.4;font-size:11px;color:#6b706a;text-decoration:none}
+ .tabbar a[aria-current=page]{color:#1f6f43;font-weight:700}}"""
 
 
 def _kst(v, with_time: bool = False) -> str:
@@ -132,8 +156,12 @@ def post_url(post: Post) -> str:
 
 def _menu(current: str, cls: str) -> str:
     items = NAV_ITEMS + ((ME_ITEM,) if cls == "tabbar" else ())
+    def icon(key: str) -> str:
+        return (f'<svg width=20 height=20 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round '
+                f'stroke-linejoin=round aria-hidden=true>{_TAB_ICONS[key]}</svg>') if cls == "tabbar" else ""
+
     return (f'<nav class={cls} aria-label="주요 메뉴">'
-            + "".join(f'<a href="{href}"' + (' aria-current=page' if key == current else "") + f">{label}</a>"
+            + "".join(f'<a href="{href}"' + (' aria-current=page' if key == current else "") + f">{icon(key)}{label}</a>"
                       for key, label, href in items) + "</nav>")
 
 
@@ -146,10 +174,11 @@ def site_url() -> str:
 _FOOT = '<footer class=foot><a href="/#/privacy">개인정보처리방침</a></footer>'
 
 
-def _page(title: str, body: str, description: str = "", current: str = "posts", head: str = "") -> str:
+def _page(title: str, body: str, description: str = "", current: str = "posts", head: str = "",
+          wide: bool = False) -> str:
     """앱(대화·지금 뜨는 식품)과 같은 공통 머리줄 — 로고는 본문 왼쪽 끝, 메뉴는 오른쪽 (2026-11-18 헤더 B안),
     모바일은 아래 탭. head: canonical·구조화 데이터 같은 <head> 추가분."""
-    top = (f'<header class=top><div class=in><a class=logo href="/#">{SITE}</a>'
+    top = (f'<header class=top><div class=in><a class=logo href="/#" aria-label="trendguide — {SITE} 처음 화면">{_LOGO}</a>'
            f'<span class=right>{_menu(current, "menu")}<a class=me href="/#/me" aria-label="내 보관함">{_PERSON_SVG}</a></span>'
            '</div></header>')
     return (f"<!doctype html><html lang=ko><head><meta charset=utf-8>"
@@ -157,7 +186,8 @@ def _page(title: str, body: str, description: str = "", current: str = "posts", 
             f"<title>{escape(title)} | {SITE}</title>"
             + (f"<meta name=description content=\"{escape(description)}\">" if description else "")
             + head
-            + f"<style>{CSS}</style></head><body>{top}<main>{body}{_FOOT}</main>{_menu(current, 'tabbar')}</body></html>")
+            + f'<link rel=stylesheet href="{_FONT}">'
+            + f"<style>{CSS}</style></head><body{' class=wide' if wide else ''}>{top}<main>{body}{_FOOT}</main>{_menu(current, 'tabbar')}</body></html>")
 
 
 def _canonical(path: str) -> str:
@@ -799,7 +829,8 @@ def index_page(posts: list[Post], tag: str | None = None) -> str:
         thumb = (f'<img class=lthumb src="{e(hero["src"])}" alt="" loading=lazy'
                  + (" referrerpolicy=no-referrer" if hero["kind"] == "product" else "") + ">") if hero else ""
         body.append(f'<div class=card>{thumb}<div class=ltext><a class=t href="{post_url(p)}">{e(p.title)}</a>'
-                    f'<div class=meta>{e(_kst(p.approved_at))}</div><div>{e(p.summary)}</div>'
-                    + (tags_html(p.tags[:4]) if p.tags else "") + '</div></div>')
+                    f'<div class=meta>{e(_kst(p.approved_at))}</div><div class=lsum>{e(p.summary)}</div>'
+                    '<div class=lfoot>' + (tags_html(p.tags[:3]) if p.tags else "")
+                    + '<span class=more aria-hidden=true>글 읽기 →</span></div></div></div>')
     body.append("</div>")
-    return _page("트렌드 글", "".join(body), "검색이 갑자기 늘어난 식품 트렌드 글", head=_canonical("/trends"))
+    return _page("트렌드 글", "".join(body), "검색이 갑자기 늘어난 식품 트렌드 글", head=_canonical("/trends"), wide=True)

@@ -3,6 +3,8 @@ import { Brand } from "./Brand";
 import { ArrowRight, ChevronDown, ChevronUp, SendHorizontal, TrendingUp } from "lucide-react";
 import { MobileTabBar, MOBILE_TAB_H, ShelfLink, SiteFooter, SiteNav } from "./SiteNav";
 import { fetchTrends, type TrendItem, type TrendView } from "../api/client";
+import { foodPhoto } from "../lib/foodPhotos";
+import { CategoryArt } from "./CategoryArt";
 
 /**
  * 지금 뜨는 식품 (2026-10-31) — 네이버 데이터랩 검색량이 평소보다 크게 늘어난 식품.
@@ -20,26 +22,38 @@ function Spark({ values }: { values: number[] }) {
   const w = 120, h = 36, max = Math.max(...values, 1);
   const pts = values.map((v, i) => `${(i * w) / Math.max(values.length - 1, 1)},${h - 2 - (v * (h - 4)) / max}`).join(" ");
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="h-9 w-28 shrink-0" aria-hidden>
+    <svg viewBox={`0 0 ${w} ${h}`} className="h-8 w-24 shrink-0" aria-hidden>
       <polyline fill="none" stroke="currentColor" strokeWidth="2" points={pts} />
     </svg>
   );
+}
+
+/** 2026-12-23 시안 반영: 카드 왼쪽 그림 — 이름이 맞는 음식 사진만 쓰고, 없으면 종류 그림, 종류도 모르면 오름 표시.
+ *  다른 식품 사진으로 대신하지 않는다 (그 상품처럼 보인다). */
+function Thumb({ it }: { it: TrendItem }) {
+  const photo = foodPhoto(it.keyword);
+  if (photo) return (
+    <span className="relative h-20 w-20 shrink-0 overflow-hidden rounded-3xl">
+      <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" />
+      <span className="absolute inset-x-0 bottom-0 bg-black/55 py-0.5 text-center text-[11px] leading-tight text-white">참고 이미지</span>
+    </span>
+  );
+  if (it.art) return <CategoryArt tag={it.art} size={80} />;
+  return <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-3xl bg-chip text-accent"><TrendingUp size={30} aria-hidden /></span>;
 }
 
 function Card({ it }: { it: TrendItem }) {
   const ask = () => askInChat(it.ask);
   return (
     <li className="card flex flex-col gap-3 p-4 sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex items-center gap-3.5">
+        <Thumb it={it} />
+        <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold leading-snug">{it.keyword}</h2>
-          <p className="mt-1 text-[15px] text-ink2">
-            {it.status === "surging" && it.times
-              ? <>검색량이 평소의 <b className="text-accent">약 {it.times}배</b></>
-              : <>최근 새로 검색되기 시작했어요</>}
+          <p className="mt-1.5 inline-block rounded-full bg-accentSoft px-2.5 py-1 text-[13px] font-semibold text-accent">
+            {it.status === "surging" && it.times ? <>검색량 평소의 약 {it.times}배</> : <>최근 새로 검색되기 시작</>}
           </p>
         </div>
-        <span className="text-accent"><Spark values={it.spark} /></span>
       </div>
       {/* 2026-12-22 사용자 결정: 날짜·출처가 확인된 계기만, 출처 링크와 함께 (AI 추정은 관리자 화면에만) */}
       {it.cause && (
@@ -60,9 +74,10 @@ function Card({ it }: { it: TrendItem }) {
           <ArrowRight size={16} className="shrink-0 text-accent" aria-hidden />
         </a>
       )}
-      <div>
+      <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-3">
+        <span className="text-accent"><Spark values={it.spark} /></span>
         <button type="button" onClick={ask}
-          className="flex w-full items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 py-2.5 text-sm font-semibold transition hover:border-ink3">
+          className="flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-surface transition hover:opacity-90">
           추천 상품 보기 <ArrowRight size={15} aria-hidden />
         </button>
       </div>
@@ -136,13 +151,13 @@ export function TrendsPage() {
           </p>
         )}
         {view && view.items.length > 0 && (
-          <ul id="hot-list" className="mt-6 grid gap-4">
+          <ul id="hot-list" className="mt-6 grid gap-3 sm:gap-4 md:grid-cols-2">
             {view.items.slice(0, expanded ? FIRST_SHOWN + MORE_SHOWN : FIRST_SHOWN).map((it) => <Card key={it.keyword} it={it} />)}
           </ul>
         )}
         {view && view.items.length > FIRST_SHOWN && (
           <button type="button" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded} aria-controls="hot-list"
-            className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 py-3 text-sm font-semibold transition hover:border-ink3">
+            className="mx-auto mt-4 flex w-full items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-6 py-3 text-sm font-semibold transition hover:border-ink3 sm:w-auto">
             {expanded
               ? <>접기 <ChevronUp size={16} aria-hidden /></>
               : <>펼치기 · {Math.min(view.items.length - FIRST_SHOWN, MORE_SHOWN)}개 더 보기 <ChevronDown size={16} aria-hidden /></>}
