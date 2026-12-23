@@ -33,7 +33,8 @@ const NAMES: Record<string, string> = {
 const DISHES: [string, string][] = [
   ["미역국", "seaweed-soup"], ["치킨", "fried-chicken"], ["김치찌개", "kimchi-stew"], ["떡볶이", "tteokbokki"], ["국밥", "gukbap"],
   ["비빔밥", "bibimbap"], ["파스타", "pasta"], ["스테이크", "steak"], ["군만두", "fried-dumpling"], ["만두", "dumpling"],
-  ["김밥", "kimbap"], ["라멘", "ramen"], ["슈톨렌", "stollen"], ["크리스마스케이크", "christmas-cake"], ["쿠키", "cookie"], ["초콜릿", "chocolate"],
+  ["김밥", "kimbap"], ["라멘", "ramen"], ["슈톨렌", "stollen"], ["크리스마스케이크", "christmas-cake"],
+  ["크리스마스과자세트", "christmas-cookies"], ["크리스마스과자", "christmas-cookies"], ["크리스마스쿠키", "christmas-cookies"], ["과자세트", "cookie"], ["쿠키", "cookie"], ["초콜릿", "chocolate"],
 ];
 
 /** 맞는 음식 사진이 없는 날 쓰는 종류 사진 — 서버가 정한 그림 종류(art)로 고른다. 여러 장이라 한 화면에서 겹치지 않는다 */
@@ -41,7 +42,7 @@ const KINDS: Record<string, string[]> = {
   seafood: ["seafood-mix", "fish-mix"],
   fruit: ["fruit-mix", "fruit-basket"],
   meat: ["beef-cuts", "beef"],
-  snack: ["cookie", "nuts", "chocolate"],
+  snack: ["cookie", "chocolate", "nuts"],
   cook: ["korean-table", "vegetable-mix", "korean-dishes"],
   health: ["supplement"],
   gift: ["gift-box", "fruit-basket"],
