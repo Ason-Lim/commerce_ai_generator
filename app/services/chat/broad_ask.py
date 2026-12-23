@@ -26,6 +26,24 @@ TRAD = [
     ("장", "된장", "콩으로 쑨 메주를 발효한 장"),
     ("장", "고추장", "고춧가루·찹쌀·메주로 담근 장"),
 ]
+# 목록에 붙이는 짧은 말 — 만드는 법(TRAD) 대신 맛·식감·쓰는 곳. 흔한 모습일 뿐 상품마다 다르다 (2026-12-23 사용자 의견: 사전식 설명은 고르는 데 도움이 안 된다)
+SHORT = {
+    "약과": "달고 촉촉한 과자",
+    "유과": "가볍게 바삭한 과자",
+    "강정": "고소하고 바삭한 과자",
+    "양갱": "부드럽고 단 간식",
+    "인절미": "말랑하고 콩고물이 고소한 떡",
+    "절편": "담백하고 쫀득한 떡",
+    "식혜": "달고 시원하게 마시는 쌀 음료",
+    "수정과": "계피와 생강 향이 나는 단 음료",
+    "장아찌": "짭짤한 밥반찬 · 고기에 곁들이기",
+    "김부각": "바삭한 밥반찬 · 간식",
+    "젓갈": "짭짤한 밥반찬",
+    "된장": "찌개 · 나물 무침",
+    "고추장": "비빔밥 · 떡볶이 · 양념",
+}
+FIRST = ("약과", "유과", "양갱", "식혜", "수정과", "장아찌", "김부각", "된장", "고추장")  # 처음에 보일 것 — 나머지는 무리를 고르면
+TRAD_KEEP = ("약과", "양갱", "장아찌", "김부각", "된장", "고추장")  # 철이나 명절이 아니어도 쓰는 것
 # 일상에서 쓰기 좋은 후보 — 이름 · 쓰는 곳 · 쓰임 (사람이 정리한 흔한 쓰임. 판매량·검색량 근거가 아니다)
 DAILY = [
     ("계란", {"아침", "저녁", "반찬"}, ["계란말이", "계란찜", "볶음밥"]),
@@ -53,7 +71,7 @@ _TRAD = re.compile(
 )
 _STEADY = re.compile(
     r"꾸준|스테디|오래\s*(?:찾|사랑|팔|인기)|(?:계속|늘)\s*잘\s*(?:팔|나가)|유행\s*(?:안|타지|안\s*타|타는\s*(?:거|것)\s*말고|말고)|"
-    r"(?:반짝|잠깐)\S{0,6}\s*.{0,8}말고|계절\s*안\s*타"
+    r"(?:반짝|잠깐)\S{0,6}\s*.{0,8}말고|계절\s*안\s*타|(?:평소|일상)\s*장\s*보기"
 )
 _ASKING = re.compile(r"추천|보여|찾|보고\s*싶|알려|식품\S{0,2}\s*(?:\S+\s+)?좀[\s.]|쪽으로|로\s*바꾸|거로|걸로|있어|뭐|(?:간식|식품|음식|반찬)\s*(?:으로|로)\s*[.!~]*$")
 
@@ -131,48 +149,79 @@ TENDER_NOTE = (
 )
 
 
-def traditional(text: str) -> tuple[str, list[str], list[str]]:
-    want = _want(text) & {"간식", "반찬", "음료", "장"}
-    rows = [r for r in TRAD if not want or r[0] in want] or TRAD
-    tender = bool(_NO_HARD.search(text))
-    if tender:
-        rows = [r for r in TRAD if r[1] in _TENDER]
-    md = "**전통 식품**으로 볼 만한 종류예요. 하나 고르시면 그 이름으로 상품을 찾아 드릴게요.\n"
-    group = None
-    for g, name, what in rows:
+def _grouped(rows: list[tuple]) -> str:
+    md, group = "", None
+    for g, name, _what in rows:
         if g != group:
             md += f"\n**{g}**"
             group = g
-        md += f"\n- **{name}** — {what}"
-    md += (TENDER_NOTE if tender else "") + "\n\n어떤 게 더 낫다거나 몸에 좋다는 말은 드리지 않아요. 짜거나 단 정도는 상품마다 달라 원재료·영양정보를 확인해 주세요."
+        md += f"\n- **{name}** — {SHORT[name]}"
+    return md
+
+
+def traditional(text: str) -> tuple[str, list[str], list[str]]:
+    """처음에는 무리마다 몇 가지만, '간식만'처럼 무리를 고르면 그 무리를 모두 보여 준다."""
+    want = _want(text) & {"간식", "반찬", "음료", "장"}
+    tender = bool(_NO_HARD.search(text))
+    if tender:
+        rows = [r for r in TRAD if r[1] in _TENDER]
+    else:
+        rows = [r for r in TRAD if (r[0] in want if want else r[1] in FIRST)]
+    groups = [g for g in ("간식", "음료", "반찬", "장") if g in want]
+    md = (f"**전통 식품** 가운데 **{'·'.join(groups)}**만 모았어요.\n" if groups and not tender else "**전통 식품**을 종류별로 추렸어요.\n") + _grouped(rows)
+    md += (TENDER_NOTE if tender else "") + "\n\n달거나 짠 정도는 상품마다 달라요. 고르실 때 원재료·영양정보를 확인해 주세요."
+    names, more = [r[1] for r in rows], []
+    if want or tender:
+        md += "\n\n마음에 드는 이름을 고르시면 상품을 찾아 드릴게요."
+    else:
+        md += "\n\n**간식, 음료, 반찬, 장 가운데 어느 쪽을 찾으세요?** 바로 이름을 고르셔도 돼요."
+        more = ["간식만 보여줘", "반찬만 보여줘"]
+    return md, [*(f"{n} 찾아줘" for n in names), *more], names
+
+
+NO_SALES = "실제로 **꾸준히 잘 팔리는지**는 판매량·재구매 자료를 받지 않아서 말씀드릴 수 없어요."
+
+
+def in_traditional(text: str) -> bool:
+    """'전통 식품' 바로 뒤의 '꾸준히 잘 팔리는 거' — 전통 식품 안에서 고를 말인가. 장보기나 끼니를 말하면 아니다."""
+    return not re.search(r"장\s*보기|평소|일상|일반|전통\S*\s*(?:\S+\s*)?말고|과자|스낵", text) and not _want(text) & {"아침", "저녁"}
+
+
+def steady_traditional(text: str, seen: list[str] | None = None) -> tuple[str, list[str], list[str]]:
+    """보던 전통 식품 안에서 — 판매 근거는 없으니 '철이나 명절이 아니어도 쓰는 것'만 말한다."""
+    want = _want(text) & {"간식", "반찬", "음료", "장"}
+    before = {g for g, n, _w in TRAD if n in (seen or [])}
+    if not want and len(before) == 1:  # '반찬만 보여줘' 다음이면 반찬 안에서
+        want = before
+    rows = [r for r in TRAD if (not want or r[0] in want) and r[1] in TRAD_KEEP] or [r for r in TRAD if r[0] in want]
+    md = "보시던 **전통 식품** 안에서, 유행이나 명절과 상관없이 먹고 쓰기 좋은 것으로 골랐어요.\n" + _grouped(rows)
+    md += f"\n\n{NO_SALES}\n\n전통 식품 말고 **평소 장보기에서 고를 것**을 찾으셨으면 말씀해 주세요."
     names = [r[1] for r in rows]
-    return md, [f"{n} 찾아줘" for n in names[:4]], names
-
-
-NO_SALES = (
-    "**꾸준히 잘 팔리는지**는 판매량·재구매 자료를 받지 않아서 말씀드릴 수 없어요. 제가 가진 검색 관심 자료도 최근 몇 주치라 "
-    "'오래 인기'라고 할 근거가 되지 않아요."
-)
+    return md, [*(f"{n} 찾아줘" for n in names), "평소 장보기용으로 보여줘"], names
 
 
 def steady(text: str, uses: int = 0) -> tuple[str, list[str], list[str]]:
-    """일상에서 쓰기 좋은 후보 — uses 가 있으면 쓰임이 그만큼 있는 것만."""
+    """일상에서 쓰기 좋은 후보 — uses 가 있으면 쓰임이 그만큼 있는 것만. 할 수 있는 답을 먼저, 모르는 것은 뒤에 한 문장."""
     want = _want(text) & {"아침", "저녁", "반찬", "간식"}
     if want == {"간식"} and "식품" in text:  # '식품과 간식' — 간식만 보자는 말이 아니다
         want = set()
     rows = [r for r in DAILY if (not want or r[1] & want) and len(r[2]) >= uses] or DAILY
     if re.search(r"과자|스낵", text) and not re.search(r"식품|간식", text):
         rows = COOKIES
-    md = (
-        NO_SALES
-        + "\n\n대신 유행과 상관없이 " + (
-            "**맛과 식감이 서로 다른 과자**로 골랐어요.\n" if rows is COOKIES else "**일상에서 쓰기 좋은 후보**로 이름을 바꿔 드릴게요. 여러 요리에 쓰이는지만 본 것이에요.\n"
-        )
+    rows = rows[:6]
+    cookies, more = rows[0] in COOKIES, []
+    md = "유행과 상관없이 " + (
+        "**맛과 식감이 서로 다른 과자**로 골랐어요.\n" if cookies else "**일상에서 쓰기 좋은 후보**로 골랐어요. 여러 요리에 쓰이는지를 봤어요.\n"
     )
     md += "\n".join(f"- **{n}** — {' · '.join(u)}" for n, _w, u in rows)
-    md += "\n\n하나 고르시면 그 이름으로 상품을 찾아 드릴게요."
+    md += f"\n\n{NO_SALES}"
+    if want or cookies:
+        md += "\n\n마음에 드는 이름을 고르시면 상품을 찾아 드릴게요."
+    else:
+        md += "\n\n**아침에 드실까요, 저녁 반찬으로 쓰실까요?** 바로 이름을 고르셔도 돼요."
+        more = ["아침에 먹을 거야", "저녁 반찬으로 쓸 거야", "다른 종류 보여줘"]
     names = [r[0] for r in rows]
-    return md, [f"{n} 찾아줘" for n in names[:4]], names
+    return md, [*(f"{n} 찾아줘" for n in names), *more], names
 
 
 _NUM = {"하나": 1, "한": 1, "둘": 2, "두": 2, "셋": 3, "세": 3}
@@ -242,6 +291,8 @@ def follow(text: str, kind: str) -> str | None:
     t = " ".join((text or "").split())
     if roles(t):
         return "roles"
+    if kind == "traditional" and re.fullmatch(r"(?:그럼\s*)?(?:전통\s*)?(?:간식|음료|반찬|장)\s*(?:쪽)?(?:만|으로|로)?\s*(?:보여\s*줘|볼래|볼게|좁혀\s*줘)\S{0,2}[.!]?", t):
+        return "group"
     if re.search(r"같은\s*(?:식품|상품|제품|거|것)\S{0,2}\s*.{0,10}(?:포장|용량|수량)", t) and re.search(r"세지|치지|하지\s*마|묶", t):
         return "same_pack"
     if re.search(r"찾아|보여\s*줘|살래|할게|으로\s*할", t) and not re.search(r"좁혀", t):

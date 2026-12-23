@@ -80,3 +80,68 @@ def test_kit_packs_total_and_unknown_ship():
     assert "4인분 × **1팩** = 상품가 32,900원 (배송비 미확인) · 예산 안인지 확정 못 함" in md
     assert "2인분 × **2팩** = 상품가 35,800원 + 배송비 3,000원 = **38,800원** · 예산 안" in md
     assert "몇 팩이 필요한지 확인 필요" in md
+
+
+# ── 2026-12-23 사용자 의견: 앞의 이야기를 이어받고, 할 수 있는 답부터, 적게 보여 주고 좁히기를 묻는다 ──
+def _md(r):
+    return "\n".join(b["data"]["md"] for b in r["blocks"] if b.get("type") == "text")
+
+
+def _chips(r):
+    return [c for b in r["blocks"] if b.get("type") == "chips" for c in b["data"]["items"]]
+
+
+@pytest.fixture
+def talk(sqlite_db):
+    from tests.dialog_eval.world import World
+
+    w = World(sqlite_db)
+
+    def ask(text):
+        r = w.s.handle(w.sid, message=text)
+        w.sid = r["session_id"]
+        return r
+
+    return ask
+
+
+def test_steady_stays_inside_traditional(talk):
+    talk("전통 식품 쪽으로 보여줘")
+    r = talk("꾸준히 잘 팔리는 거 추천해줘")
+    md = _md(r)
+    assert md.startswith("보시던 **전통 식품** 안에서") and "**된장**" in md and "**계란**" not in md
+    assert md.index("**약과**") < md.index("말씀드릴 수 없어요")
+    assert "평소 장보기용으로 보여줘" in _chips(r)
+    assert "**계란**" in _md(talk("평소 장보기용으로 보여줘"))
+
+
+def test_steady_keeps_the_chosen_group(talk):
+    talk("전통 식품 쪽으로 보여줘")
+    assert "**젓갈**" in _md(talk("반찬만 보여줘"))
+    md = _md(talk("꾸준히 잘 나가는 걸로 추천해줘"))
+    assert "**장아찌**" in md and "**약과**" not in md
+
+
+def test_steady_leaves_traditional_when_the_use_is_named(talk):
+    talk("전통 식품 쪽으로 보여줘")
+    assert "**오트밀**" in _md(talk("아침에 먹기 좋은 꾸준한 식품 추천해줘"))
+
+
+def test_every_shown_name_has_a_button_and_lists_are_short():
+    for text, most in (("전통 식품 쪽으로 보여줘", 9), ("꾸준히 잘 팔리는 거 추천해줘", 6)):
+        md, chips, names = (broad_ask.traditional if "전통" in text else broad_ask.steady)(text)
+        assert len(names) <= most and [f"{n} 찾아줘" for n in names] == chips[: len(names)]
+        assert md.rstrip().endswith("고르셔도 돼요.") and "?**" in md
+        assert not md.split("\n")[0].endswith("없어요.")
+
+
+@pytest.mark.parametrize("chip", ["간식만 보여줘", "반찬만 보여줘"])
+def test_traditional_chips_are_answered(talk, chip):
+    talk("전통 식품 쪽으로 보여줘")
+    assert talk(chip)["stage"] == "broad_follow"
+
+
+@pytest.mark.parametrize("chip", ["아침에 먹을 거야", "저녁 반찬으로 쓸 거야", "다른 종류 보여줘"])
+def test_steady_chips_are_answered(talk, chip):
+    talk("꾸준히 잘 팔리는 거 추천해줘")
+    assert talk(chip)["stage"] in ("broad_follow", "broad_other")

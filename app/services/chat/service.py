@@ -5181,8 +5181,11 @@ class ChatService:
         elif kind := broad_ask.read(text):
             md, chips, names = {"traditional": broad_ask.traditional, "steady": broad_ask.steady, "diff": broad_ask.diff,
                                 "stock": broad_ask.stock}[kind](text)
-            b, stage = {"kind": kind}, f"broad_{kind}"
-            if kind in ("steady", "stock") and (use := broad_ask._want(text) & {"아침", "저녁", "반찬", "간식"}):
+            stay = kind == "steady" and b.get("kind") == "traditional" and last.startswith("broad_") and broad_ask.in_traditional(text)
+            if stay:        # 2026-12-23: '전통 식품' 다음의 '꾸준히 잘 팔리는 거' — 보던 전통 식품 안에서 고른다
+                md, chips, names = broad_ask.steady_traditional(text, b.get("names"))
+            b, stage = {"kind": "traditional" if stay else kind}, f"broad_{kind}"
+            if not stay and kind in ("steady", "stock") and (use := broad_ask._want(text) & {"아침", "저녁", "반찬", "간식"}):
                 b["want"] = sorted(use)
         else:
             return None
