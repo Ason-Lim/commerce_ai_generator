@@ -4859,6 +4859,8 @@ class ChatService:
             return self._plain_turn(sid, text, "topics_list", topics.list_md(state), state, revision, persist)
         if state.get("recipe_id") or dish_ctx.current(state) or (state.get("pending") or {}).get("kind") not in (None, "budget"):
             return None
+        if (core := self._core_turn(sid, text, last, state, revision, persist)) is not None:
+            return core
         if (got := idea_say.read(text)) is not None:
             if idea_say.ALLERGY.search(text):
                 state = dict(state, check_label=True)       # 무슨 알레르기인지는 남기지 않는다
@@ -4879,6 +4881,53 @@ class ChatService:
             return self._course_turn(sid, text, cp, state, revision, persist)
         base = fu.base_set(state) or {}
         return self._carry_turn(sid, text, list(base.get("cards") or []), base.get("query"), last, state, revision, persist)
+
+    def _core_turn(self, sid, text, last, state, revision, persist):
+        """종류를 고른 뒤 상품 찾기 · 한과와 유과 · 인원에 맞춘 밀키트 비교 (core_say.py, 2026-12-23). 받지 않는 말이면 None."""
+        from app.services.chat import core_say
+        from app.services.chat import followup as fu
+
+        if name := core_say.pick(text, last):
+            self._try_commit(sid, state, revision, persist)
+            return self._handle_turn(sid, f"{name} 찾아줘")
+        if md := core_say.hangwa(text, last):
+            return self._plain_turn(sid, text, "broad_diff", md, dict(state, broad={"kind": "traditional", "names": ["유과", "약과"]}), revision, persist)
+        base, bc = fu.base_set(state) or {}, dict(state.get("buy_conds") or {})
+        cards, query = list(base.get("cards") or []), base.get("query")
+        if not cards:
+            return None
+        if got := core_say.kit(text, query, last, state.get("kit_pick"), bc.get("people")):
+            at = {str(c.get("key")): i for i, c in enumerate(state.get("last_items") or [])}
+            cards.sort(key=lambda c: at.get(str(c.get("key")), len(at)))
+            if got.get("cap"):
+                bc.update(budget=f"{got['cap']:,}원 이하", with_ship=True)
+            keep = {"people": got["people"], "cap": got.get("cap"), "fast": got["kind"] == "fast" or got.get("fast")}
+            return self._plain_turn(sid, text, "list_kit_people", core_say.kit_md(got, cards), dict(state, kit_pick=keep, buy_conds=bc), revision, persist)
+        if name := core_say.others(text, query):
+            return self._other_goods_turn(sid, text, name, cards, bc, state, revision, persist)
+        return None
+
+    def _other_goods_turn(self, sid, text, name, cards, bc, state, revision, persist):
+        """같은 종류 안에서 아직 보여 주지 않은 상품만 — 예산은 그대로, 없으면 없다고 한다."""
+        from app.services.chat import core_say, kit_compare
+        from app.services.chat.budget import parse_budget
+
+        cap, ship = (parse_budget(bc.get("budget") or "") or {}).get("max"), bool(bc.get("with_ship"))
+        seen = {c.get("key") for c in cards} | {c.get("title") for c in cards}
+        new, unsure = [], []
+        for c in self._fetch(name, sid, "ranking") or []:
+            fee = kit_compare._ship(c) if ship else 0
+            if c.get("key") in seen or c.get("title") in seen or name not in (c.get("title") or "") or cap and (c.get("price") or 0) + (fee or 0) > cap:
+                continue
+            (unsure if cap and fee is None else new).append(c)
+        show = [dict(c, rank=i) for i, c in enumerate([*new, *unsure][:5], 1)]
+        blocks = [B.text(core_say.others_md(name, new, unsure, cap, ship))]
+        if show:
+            blocks = [B.notice("**광고** · " + COUPANG_DISCLOSURE), *blocks, B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in show])]
+            state = saved_mod.push_seen(dict(state, last_items=[{k: c.get(k) for k in ("rank", "url", "title", "mall", "key")} for c in show]), name, show)
+        state = _log_turn(dict(state, pending=None), text, "list_others", calls=1)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "list_others", blocks)
 
     def _swap_turn(self, sid, text, sw, state, revision, persist):
         from app.services.chat import swap_say
