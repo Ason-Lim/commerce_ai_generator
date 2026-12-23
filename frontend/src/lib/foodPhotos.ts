@@ -64,7 +64,8 @@ export function foodPhoto(keyword?: string | null, question?: string): string | 
 }
 
 /** 카드 한 벌의 사진 — 이름이 맞는 사진을 먼저 정하고, 남은 칸은 아직 안 쓴 종류 사진으로 채운다.
- *  repeat: 이름이 맞으면 같은 사진을 또 써도 된다 ('지금 뜨는 식품'에 김이 여러 상표로 오를 때) */
+ *  repeat('지금 뜨는 식품'): 이름이 맞으면 같은 사진을 또 쓴다 (김이 여러 상표로 오를 때). 견과류 사진은 이름이 맞을 때만 —
+ *  간식 종류 사진으로 쓰면 '케이크시트' 같은 다른 간식에 붙는다 */
 export function photosFor(rows: { keyword?: string; question?: string; art?: string | null }[], repeat = false): (string | null)[] {
   const used = new Set<string>();
   const out = rows.map(r => {
@@ -76,7 +77,7 @@ export function photosFor(rows: { keyword?: string; question?: string; art?: str
   return out.map((p, i) => {
     if (p) return p;
     const kind = rows[i].art;
-    const next = (kind ? KINDS[kind] ?? [] : []).map(url).find(u => u && !used.has(u)) ?? null;
+    const next = (kind ? KINDS[kind] ?? [] : []).filter(n => !(repeat && n === "nuts")).map(url).find(u => u && !used.has(u)) ?? null;
     if (next) used.add(next);
     return next;
   });
