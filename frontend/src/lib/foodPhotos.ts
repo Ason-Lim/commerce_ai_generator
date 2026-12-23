@@ -33,7 +33,8 @@ const NAMES: Record<string, string> = {
 const DISHES: [string, string][] = [
   ["미역국", "seaweed-soup"], ["치킨", "fried-chicken"], ["김치찌개", "kimchi-stew"], ["떡볶이", "tteokbokki"], ["국밥", "gukbap"],
   ["비빔밥", "bibimbap"], ["파스타", "pasta"], ["스테이크", "steak"], ["군만두", "fried-dumpling"], ["만두", "dumpling"],
-  ["김밥", "kimbap"], ["라멘", "ramen"], ["슈톨렌", "stollen"], ["크리스마스케이크", "christmas-cake"], ["쿠키", "cookie"], ["초콜릿", "chocolate"],
+  ["김밥", "kimbap"], ["라멘", "ramen"], ["슈톨렌", "stollen"], ["크리스마스케이크", "christmas-cake"],
+  ["크리스마스과자세트", "christmas-cookies"], ["크리스마스과자", "christmas-cookies"], ["크리스마스쿠키", "christmas-cookies"], ["과자세트", "cookie"], ["쿠키", "cookie"], ["초콜릿", "chocolate"],
 ];
 
 /** 맞는 음식 사진이 없는 날 쓰는 종류 사진 — 서버가 정한 그림 종류(art)로 고른다. 여러 장이라 한 화면에서 겹치지 않는다 */
@@ -41,7 +42,7 @@ const KINDS: Record<string, string[]> = {
   seafood: ["seafood-mix", "fish-mix"],
   fruit: ["fruit-mix", "fruit-basket"],
   meat: ["beef-cuts", "beef"],
-  snack: ["cookie", "nuts", "chocolate"],
+  snack: ["cookie", "chocolate", "nuts"],
   cook: ["korean-table", "vegetable-mix", "korean-dishes"],
   health: ["supplement"],
   gift: ["gift-box", "fruit-basket"],
@@ -63,7 +64,8 @@ export function foodPhoto(keyword?: string | null, question?: string): string | 
 }
 
 /** 카드 한 벌의 사진 — 이름이 맞는 사진을 먼저 정하고, 남은 칸은 아직 안 쓴 종류 사진으로 채운다.
- *  repeat: 이름이 맞으면 같은 사진을 또 써도 된다 ('지금 뜨는 식품'에 김이 여러 상표로 오를 때) */
+ *  repeat('지금 뜨는 식품'): 이름이 맞으면 같은 사진을 또 쓴다 (김이 여러 상표로 오를 때). 견과류 사진은 이름이 맞을 때만 —
+ *  간식 종류 사진으로 쓰면 '케이크시트' 같은 다른 간식에 붙는다 */
 export function photosFor(rows: { keyword?: string; question?: string; art?: string | null }[], repeat = false): (string | null)[] {
   const used = new Set<string>();
   const out = rows.map(r => {
@@ -75,7 +77,7 @@ export function photosFor(rows: { keyword?: string; question?: string; art?: str
   return out.map((p, i) => {
     if (p) return p;
     const kind = rows[i].art;
-    const next = (kind ? KINDS[kind] ?? [] : []).map(url).find(u => u && !used.has(u)) ?? null;
+    const next = (kind ? KINDS[kind] ?? [] : []).filter(n => !(repeat && n === "nuts")).map(url).find(u => u && !used.has(u)) ?? null;
     if (next) used.add(next);
     return next;
   });

@@ -66,3 +66,4 @@
 | napa-cabbage.jpg | https://images.unsplash.com/photo-1779738192854-92a3daec9b45 |
 | ramen.jpg | https://images.unsplash.com/photo-1773817728546-f1a6c392d0f0 |
 | green-tea.jpg | https://images.unsplash.com/photo-1641997829221-a7d363722a1b |
+| christmas-cookies.jpg | https://images.unsplash.com/photo-1639610806386-661d00972b55 |

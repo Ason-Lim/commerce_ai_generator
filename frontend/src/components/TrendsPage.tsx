@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Brand } from "./Brand";
 import { ArrowRight, ChevronDown, ChevronUp, SendHorizontal, TrendingUp } from "lucide-react";
 import { MobileTabBar, MOBILE_TAB_H, ShelfLink, SiteFooter, SiteNav } from "./SiteNav";
-import { CategoryArt } from "./CategoryArt";
 import { photosFor } from "../lib/foodPhotos";
 import { fetchTrends, type TrendItem, type TrendView } from "../api/client";
 
@@ -28,7 +27,7 @@ function Spark({ values }: { values: number[] }) {
   );
 }
 
-/** 2026-12-23 (Stitch 시안에서 고른 것): 두 줄 배치 · 배수 배지 · 진한 버튼. 사진은 이름이나 종류가 맞을 때만, 모르는 상표는 작은 그림 */
+/** 2026-12-23 (Stitch 시안에서 고른 것): 두 줄 배치 · 배수 배지 · 진한 버튼. 사진은 이름이나 종류가 맞을 때만, 없으면 오름 표시 */
 function Card({ it, photo }: { it: TrendItem; photo: string | null }) {
   const ask = () => askInChat(it.ask);
   return (
@@ -36,9 +35,7 @@ function Card({ it, photo }: { it: TrendItem; photo: string | null }) {
       <div className="flex gap-4">
         {photo
           ? <img src={photo} alt="" loading="lazy" className="h-28 w-28 shrink-0 rounded-xl bg-chip object-cover" />
-          : it.art
-            ? <CategoryArt tag={it.art} size={112} />
-            : <span aria-hidden className="flex h-28 w-28 shrink-0 items-center justify-center rounded-xl bg-accentSoft text-accent"><TrendingUp size={40} /></span>}
+          : <span aria-hidden className="flex h-28 w-28 shrink-0 items-center justify-center rounded-xl bg-accentSoft text-accent"><TrendingUp size={40} /></span>}
         <div className="flex min-w-0 flex-1 flex-col">
           <p>
             <span className="inline-block rounded-full bg-accentSoft px-2.5 py-1 text-[13px] font-semibold text-accent">
