@@ -40,6 +40,7 @@ _FEEL_BAD = re.compile(
     r"퍽퍽|질긴|질기|딱딱|기름진|비린|비리"
 )  # 상품명으로는 알 수 없는 느낌 — 적어 두고 확인하라고 알린다
 _LIKED = re.compile(r".*(?:자체|좋은데|좋지만|괜찮은데|괜찮지만)")
+_WISH = re.compile(r"[했았었였](?:으면|음)")  # '고소했으면'·'바삭했으면 좋겠어' — 바라는 맛이지 상품 이름이 아니다
 _HERE = ("price_total_budget", "shopping", "clarify_product", "out_fixed", "want_ask")
 
 
@@ -177,6 +178,33 @@ def live(state: dict | None) -> dict | None:
     return w if w and w.get("food") and last in _HERE else None
 
 
+def wish(text: str | None) -> bool:
+    """'밍밍한 건 말고 고소했으면'처럼 식품 이름 없이 바라는 맛만 말했나."""
+    got = conditions_only(text)
+    return bool(got and got["taste"].get("want") and _WISH.search(text or ""))
+
+
+def waiting(state: dict | None) -> dict | None:
+    """바라는 맛을 듣고 식품을 물어본 바로 다음 차례면 그 취향."""
+    w = (state or {}).get("want_food") or {}
+    stages = [str((t or {}).get("stage") or "") for t in ((state or {}).get("turns") or [])[-2:]]
+    asked = stages[-1:] == ["want_ask"] or stages == ["want_ask", "clarify_product"]  # 사이에 예산만 더 말한 때도
+    return w["taste"] if w.get("taste") and not w.get("food") and asked else None
+
+
+def just_food(text: str | None) -> bool:
+    """물어본 식품에 답한 짧은 말인가 ('과자'·'과자로 찾아줘')."""
+    t = _clean(text)
+    return bool(t) and len(t) <= 20 and named(t) and not _ASK.search(t) and not _AVOID.search(t)
+
+
+def ask_food(taste: dict) -> str:
+    from app.services.chat import taste_pref
+
+    said = "·".join(f"{taste_pref.ATTRS[k]['label']}한" for k in taste.get("want") or [])
+    return f"**{said}** 쪽으로 볼게요. 어떤 식품을 찾으세요? '과자'나 '간식'처럼 종류만 말씀하셔도 돼요."
+
+
 def put(state: dict, food: str, text: str) -> dict:
     """찾은 식품을 적는다. 다른 식품이면 취향은 새로 시작한다."""
     from app.services.chat import taste_pref
@@ -202,14 +230,17 @@ def query(food: str, taste: dict) -> str:
     return f"{want[-1]}한 {food}" if want and want[-1] not in food else food
 
 
-def lead(food: str, taste: dict, lines: list[str], out: list[str], feel: list[str] | None = None) -> str:
+def lead(
+    food: str, taste: dict, lines: list[str], out: list[str], feel: list[str] | None = None, first: bool = False
+) -> str:
     from app.services.chat import taste_pref
 
     said = [x for x in (taste_pref.label(taste), *lines) if x]
     if out and not any(w in x for x in lines for w in out):
         said.append(f"{'·'.join(out)} 빼기")
     said += [f"{w}{'' if w[-1] in '긴진린' else '한'} 것 피하기" for w in feel or []]
-    md = f"찾으시던 **{food}** 그대로 이어서 봤어요.\n\n지금 조건: {' · '.join(said)}"
+    head = f"말씀하신 취향으로 **{food}** 쪽을 찾아봤어요." if first else f"찾으시던 **{food}** 그대로 이어서 봤어요."
+    md = f"{head}\n\n지금 조건: {' · '.join(said)}"
     return md + ("\n\n맛과 식감은 상품명에 적힌 것만 볼 수 있어요." if taste or feel else "")
 
 
