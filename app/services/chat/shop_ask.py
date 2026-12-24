@@ -46,6 +46,7 @@ _GROUPS: tuple[tuple[str, re.Pattern], ...] = (
     ("반찬", re.compile(r"반찬")),
     ("에어간식", re.compile(r"간식")),
     ("간식", re.compile(r"간식")),
+    ("넓은간식", re.compile(r"간식")),
     ("과일", re.compile(r"과일")),
 )
 # 조건·상황·요청 말 — 이 말들을 모두 지우고 남는 낱말이 없어야 '넓은 말'로 본다
@@ -64,6 +65,22 @@ _PARTICLES = re.compile(
     r"^(?:도|은|는|이|가|을|를|와|과|랑|이랑|로|으로|에|에서|에게|한테|용|의|만|고|면|들|인데|라서|이라서|해)*$"
 )
 _NOT_SHOP = re.compile(r"레시피|만드는\s*법|끓이는\s*법|보관|효능|칼로리|왜|뭔가요|무슨\s*뜻|차이|맛집|식당|어디서|곳")
+
+
+# 2026-12-24: '간식 추천해줘'가 '간식'이라는 낱말로 찾아 소시지와 핫도그만 나왔다 — 먹을 사람·때·유행을 말하지 않은 말만
+_JUST_SNACK = re.compile(
+    r"^(?:그럼|그러면|그냥|혹시|오늘|지금)?\s*(?:맛있는|맛난|괜찮은|좋은|먹을(?:\s*만한)?|집에서\s*먹을)?\s*간식(?:거리)?(?:을|를|은|이나|으로)?\s*"
+    r"(?:좀|하나|몇\s*개|뭐가?|어떤\s*게|이하로|이하|안에서|안으로|정도로?|까지|괜찮은\s*거|좋은\s*거)*\s*"
+    r"(?:추천|골라|찾아|보여|사고\s*싶|살래|있어|있을까|좋을까|좋아)[가-힣\s]*[?.!~]*$"
+)
+# 이름에 간식이 들어도 사람이 먹는 과자·견과·떡이 아닌 것
+_NOT_SNACK = re.compile(r"강아지|애견|반려|고양이|애묘|햄스터|(?<![가-힣])펫|사료|만들기|재료|믹스(?!\s*넛)|파우더|틀(?![가-힣])|수납|보관함|장난감")
+
+
+def _no_money(t: str) -> str:
+    from app.services.chat.budget import strip_budget
+
+    return " ".join(re.sub(r"(?:예산|가격)(?:은|이)?", " ", strip_budget(t)).split())
 
 
 @lru_cache(maxsize=1)
@@ -120,6 +137,8 @@ def broad(text: str, today: dt.date | None = None) -> dict | None:
         if group == "에어간식" and not _AIR.search(t):
             continue
         if group == "간식" and not (ATTR.search(t) or _SEASON.search(t)):
+            continue
+        if group == "넓은간식" and not _JUST_SNACK.match(_no_money(t)):
             continue
         if group == "반찬" and not re.search(r"재료|제철", t):  # '밑반찬 추천'은 반찬 상품을 찾는 말
             continue
@@ -244,8 +263,10 @@ def keep(cards: list[dict], row: dict, plan: dict) -> tuple[list[dict], str | No
         c
         for c in cards
         if re.search(row["must"], c.get("title") or "")
-        and (plan["group"] == "밀키트" or not PROCESSED.search(c.get("title") or ""))
+        and (plan["group"] in ("밀키트", "넓은간식") or not PROCESSED.search(c.get("title") or ""))
     ]
+    if plan["group"] == "넓은간식":
+        got = [c for c in got if not _NOT_SNACK.search(c.get("title") or "")]
     if plan["group"] in ("반찬", "국거리", "수산물") and not plan["baby"]:
         got = [c for c in got if not _BABY.search(c.get("title") or "")]
     if not got:
@@ -288,6 +309,7 @@ def label(plan: dict) -> str:
         "밀키트": "해산물 밀키트",
         "에어간식": "에어프라이어 간식",
         "간식": "간식",
+        "넓은간식": "간식",
         "특산물": "지역 특산물",
     }[plan["group"]]
 
