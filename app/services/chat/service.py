@@ -449,7 +449,13 @@ class ChatService:
             response = dict(response, blocks=blocks[:at] + [B.notice(pii.notice(pii_kinds), "warn")] + blocks[at:])
         from app.services.chat import out_say as _outs
 
-        if (said_out := _outs.note()) and any(b.get("type") == "product_list" for b in response.get("blocks") or []) \
+        has_goods = any(b.get("type") == "product_list" for b in response.get("blocks") or [])
+        if (wheat := _outs.wheat_note(has_goods)) and (has_goods or response.get("stage") in ("shopping", "brief")):
+            # 2026-12-24: 글루텐을 뺀 차례 — 남은 상품이 안전하다고 읽히지 않게 늘 알린다
+            blocks = list(response["blocks"])
+            at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
+            response = dict(response, blocks=blocks[:at] + [B.notice(wheat, "warn")] + blocks[at:])
+        elif (said_out := _outs.note()) and any(b.get("type") == "product_list" for b in response.get("blocks") or []) \
                 and "빼 달라고 하신" not in str(response.get("blocks")):
             blocks = list(response["blocks"])
             at = 1 if (blocks[0].get("data") or {}).get("affiliate") else 0
@@ -4445,6 +4451,11 @@ class ChatService:
         name = out_say.target(text)
         if not name and re.search(r"(?:오일|기름)\S{0,2}\s*(?:도\s*)?(?:찾|추천|보여)", text):
             name = "".join(((state.get("twhy") or {}).get("kw") or "").split()) or None
+        from app.services.chat import brief as _brief_out
+        from app.services.commerce import wheat_free
+
+        if not name and _brief_out.read(text) is None:       # 2026-12-24: '밀가루 안 들어간 간식 추천해줘'에 밀가루를 찾았다
+            name = wheat_free.goods(text)
         again = not name and bool(seen) and out_say.only(text)
         in_snack = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "").startswith("trend_snack")
         if in_snack and not (back or free):       # 간식 찾기 흐름의 '떡은 빼 줘'는 그 흐름이 종류째 다시 고른다
@@ -11620,6 +11631,10 @@ def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, l
     from app.services.chat import about_us
 
     text = about_us.drop_easy(_drop_talk(text or ""))
+    from app.services.commerce import made_out
+
+    if (kept := made_out.strip(text)) != text and _content_tokens(kept):       # 2026-12-24: '통조림 말고 복숭아'에 통조림을 찾았다
+        text = kept
     if m := _FOR_MEAL.match(text):      # 2026-12-22: '밀키트로 저녁 해결하려고'를 문장째 찾았다
         text = m["what"]
     # 2026-12-18 사용자 의견 문서: '무국 끓일 무 사야 해'를 '무국'으로 찾았다 — '<요리> 끓일/만들 <재료>'는 재료를 찾는다
@@ -12513,7 +12528,7 @@ def _without_said(shopping):
     from app.services.chat import out_say
 
     def search(q, *args, **kwargs):
-        return out_say.keep(q, shopping(q, *args, **kwargs))
+        return out_say.keep(q, shopping(out_say.ask_as(q), *args, **kwargs))
 
     return search
 
@@ -12531,7 +12546,7 @@ class _CallMeter:
         from app.services.chat import out_say
 
         self.calls += 1
-        result = self.shopping(q, priority, session_id)
+        result = self.shopping(out_say.ask_as(q), priority, session_id)
         result = out_say.keep(q, _without_blocked(result))
         result = fillet_mod.order(q, result)      # 2026-12-04: '필렛' 검색은 썰어 파는 상품을 뒤로
         self._memo[key] = result

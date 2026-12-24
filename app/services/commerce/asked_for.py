@@ -10,6 +10,8 @@ from __future__ import annotations
 import contextvars
 import re
 
+from app.services.commerce import made_out
+
 # ── 과일을 찾을 때 ──────────────────────────────────────────────────────────
 FRUITS = (
     "사과|배|귤|감귤|포도|청포도|샤인머스캣|샤인머스켓|딸기|참외|수박|복숭아|단감|홍시|키위|바나나|망고|자두|체리|블루베리|"
@@ -37,11 +39,12 @@ _ASK_OTHER = re.compile(
 
 def fruit(query: str | None, text: str | None) -> str | None:
     """생과일을 찾는 말이면 그 과일 ('선키스트 오렌지' → '오렌지'). 주스·잼·칩처럼 만든 것을 찾으면 None."""
+    query, text = made_out.strip(query), made_out.strip(text)       # '통조림 말고'의 통조림은 찾는 것이 아니다
     said = f"{query or ''} {text or ''}"
     if _MADE.search(said) or _ASK_OTHER.search(said):
         return None
     words = [w for w in re.split(r"[^가-힣A-Za-z0-9]+", query or "") if w]
-    hit = [w for w in words if w in FRUITS]
+    hit = [w for w in dict.fromkeys(w[1:] if w[0] == "생" and w[1:] in FRUITS else w for w in words) if w in FRUITS]
     return hit[0] if len(hit) == 1 else None
 
 
