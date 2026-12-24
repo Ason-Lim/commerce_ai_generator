@@ -315,6 +315,25 @@ def variety(text: str) -> str | None:
     return got
 
 
+_USES = "국거리|구이|불고기|찌개|장조림|수육|샤브샤브|스테이크|선물세트|육회|갈비찜|보쌈"
+
+
+def whole_name(kind: str, text: str) -> str:
+    """'한우 국거리'라고 했는데 '한우'로만 찾아 구이용과 선물세트만 나왔다 — 식품 바로 옆에 붙여 말한 쓰임을 함께 찾는다."""
+    from app.services.commerce import as_asked
+
+    t, uses = _t(text), "|".join([_USES, *sorted(as_asked._CUTS, key=len, reverse=True)])
+    if re.search(uses, kind):
+        return kind
+    m = re.search(rf"(?<![가-힣]){re.escape(kind)}\s*({uses})(용?)(?=\s|[,.!?]|$|[은는이가을를도로])", t) or re.search(
+        rf"(?<![가-힣])({uses})(용?)(?:\s*(?:으로|로)\s*(?:쓸|쓰는|먹을|할|해\s*먹을|살))?\s*{re.escape(kind)}(?![가-힣]{{2}})",
+        t,
+    )
+    if not m or re.match(r"\S*\s*(?:말고|빼|싫|제외|대신|아닌)", t[m.end() :]):
+        return kind
+    return f"{kind} {m[1]}{m[2]}"
+
+
 def group_of(name: str) -> str | None:
     """식품의 큰 갈래 — 고기에서 과일로 넘어가면 '말고'여도 냉장·양념 이야기는 가져가지 않는다."""
     from app.services.commerce import as_asked
@@ -1090,7 +1109,7 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
         if not any(kinds) and not _has_food(state):
             kinds = [_named_in(t, got["avoid"])]
             out = dict(out, named=bool(kinds[0]))
-        got["kinds"] = list(dict.fromkeys(k for k in kinds if k))[:3]
+        got["kinds"] = list(dict.fromkeys(whole_name(k, t) for k in kinds if k))[:3]
         got["named"] = (
             bool(out.get("named"))
             and bool(got["kinds"])
@@ -1305,6 +1324,43 @@ def find_lead(state: dict, got: dict, kinds: list[str]) -> str:
     ):
         md += "\n\n상품 이름과 가격만 볼 수 있어서, 이름에 적히지 않은 조건은 종류를 고를 때만 반영했어요. 사기 전에 상세 페이지에서 확인해 주세요."
     return md
+
+
+def firm_cap(state: dict, text: str) -> dict:
+    """'예산 2만원으로 줄여줘'는 2만 원을 넘기지 말라는 말이다 — '정도'·'쯤'이 없으면 한 푼도 더 보지 않는다."""
+    from app.services.chat.budget import parse_budget
+
+    now = str((state.get("buy_conds") or {}).get("budget") or "")
+    if (
+        not now.endswith(" 정도")
+        or (parse_budget(text) or {}).get("label") != now
+        or not re.search(r"예산|줄[여이]|낮[춰추]|내려|까지|안(?:으로|에서|쪽)|총", text)
+        or re.search(r"정도|쯤|안팎|내외|전후|언저리|가량", text)
+    ):
+        return state
+    return dict(state, buy_conds=dict(state["buy_conds"], budget=now.replace(" 정도", " 이하")))
+
+
+def none_fits(blocks: list[dict], cap: int | None) -> list[dict]:
+    """보여 줄 상품이 모두 예산을 넘으면 값이 가까운 두 개. 하나라도 예산 안이면 빈 목록."""
+    if not cap:
+        return []
+
+    def pay(x: dict) -> int:  # 상품을 고를 때와 같은 기준 — 배송비를 알면 더한 값
+        return x["total"] if x.get("shipping_status") == "confirmed" and x.get("total") else x["price"]
+
+    items = [x for b in blocks if b.get("type") == "product_list" for x in b["data"].get("items") or []]
+    items = [x for x in items if x.get("price")]
+    if any(pay(x) <= cap for x in items):
+        return []
+    return sorted(items, key=pay)[:2]
+
+
+def none_md(kind: str, label: str) -> str:
+    return (
+        f"**{label}**에 맞는 '{kind}' 상품을 이번 검색에서는 **찾지 못했어요.** 아래는 추천이 아니라, 값이 가장 가까운 것을 참고로 보여 드리는 거예요.\n\n"
+        "예산을 조금 올리시거나, 더 적은 양이나 다른 종류로 찾아볼 수 있어요."
+    )
 
 
 def chips(kinds: list[str]) -> list[str]:

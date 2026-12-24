@@ -118,11 +118,25 @@ def _closed(word: str) -> bool:
     return (ord(word[-1]) - 0xAC00) % 28 > 0
 
 
+def _variety(query: str | None) -> str | None:
+    """찾는 말에 적힌 품종 이름 — '감홍 사과' → '감홍'."""
+    from app.services.chat import first_read
+
+    name = first_read.variety(made_out.strip(query) or "")
+    return name.split()[0] if name else None
+
+
+def _bare(card: dict) -> str:
+    return "".join((card.get("title") or "").split())
+
+
 def mark(cards: list[dict], query: str | None, text: str | None) -> list[dict]:
     """맞지 않는 상품에 off_ask(까닭)를 붙인다. 상품과 순서는 그대로."""
     from app.services.chat import first_traits
 
     look = reader(query, text)
+    if (kind := _variety(query)) and any(kind in _bare(c) for c in cards):      # '감홍 사과'에 부사가 1번이었다 (2026-12-24)
+        cards = [c if kind in _bare(c) else dict(c, off_ask=f"상품명에 '{kind}' 표기가 없어요") for c in cards]
     if look is None:
         return first_traits.mark(cards)
     cards = [dict(c, off_ask=why) if (why := look(c.get("title") or "")) else c for c in cards]
@@ -133,6 +147,8 @@ def none_note(cards: list[dict], query: str) -> str | None:
     """받은 상품이 모두 맞지 않으면 추천처럼 보이지 않게 먼저 밝힌다."""
     from app.services.chat import first_traits
 
+    if cards and (kind := _variety(query)) and not any(kind in _bare(c) for c in cards):
+        return f"상품명에 **'{kind}'** 표기가 있는 상품은 이번 검색에 없었어요. 아래는 다른 품종일 수 있으니 상세 페이지에서 확인해 주세요"
     if not cards or not all(c.get("off_ask") for c in cards):
         return first_traits.unseen(cards)
     if first_traits.WANT.get():
