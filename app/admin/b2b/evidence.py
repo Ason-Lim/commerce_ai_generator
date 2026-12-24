@@ -98,8 +98,10 @@ def infer_category(name: str) -> str | None:
 
 @lru_cache
 def engine(url: str | None = None):
+    from app.services.corpmall.store import ensure  # 처음 여는 순간이 겹쳐도 표를 한 번만 만든다
+
     eng = sqlalchemy.create_engine(url or get_settings().b2b_db_url, future=True)
-    meta.create_all(eng)
+    ensure(eng, meta)
     return eng
 
 

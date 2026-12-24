@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import re
 from datetime import date
@@ -4694,16 +4695,20 @@ def quote_requests(bid: str | None = Query(None, max_length=80)):
         "ai": ai.stats(eng), "compare": ai.compare(eng, bid) if bid else []})  # fmt: skip
 
 
-def b2b_ai_tick() -> dict:
-    """밀린 요청을 AI 가 처리하고, 답이 모인 공고의 견적을 후보로 넘긴다. 보낸 바로 뒤와 정해진 시각마다 부른다."""
+def b2b_ai_tick(bid_id: str | None = None) -> dict:
+    """AI 가 요청을 처리하고, 답이 모인 공고의 견적을 후보로 넘긴다. 보낸 바로 뒤에는 그 공고만, 정해진 시각에는 모두."""
+    from app.services.seller import store
     from app.services.seller import wholesale_ai as ai
 
     eng = ai.engine()
-    done, handed = ai.sweep(eng), 0
-    for bid in ai.bids_open(eng):
+    done, handed = ai.sweep(eng, bid_id=bid_id), 0
+    for bid in ai.bids_open(eng) if bid_id is None else [bid_id] if bid_id else []:
         for qid in ai.finish(eng, bid):
-            _quote_candidate(qid, ai.w.AI_BY)
-            handed += 1
+            try:
+                _quote_candidate(qid, ai.w.AI_BY)
+                handed += 1
+            except (HTTPException, store.SellerError):  # 그 사이 거두거나 끝난 견적 — 나머지는 계속한다
+                logging.getLogger(__name__).info("b2b ai: quote %s not handed", qid)
     return {**done, "handed": handed}
 
 
@@ -4727,7 +4732,7 @@ def b2b_ai_run(body: _AiRunIn, tasks: BackgroundTasks):
 
     words = seller_index.query_words(str(body.terms.get("item") or ""))
     got = _wholesale_call(lambda w, eng: ai.run(eng, words, body.terms, bid_id=body.bid_id, buyer=_buyer()))
-    tasks.add_task(b2b_ai_tick)
+    tasks.add_task(b2b_ai_tick, body.bid_id)
     return got
 
 
@@ -4735,14 +4740,14 @@ def b2b_ai_run(body: _AiRunIn, tasks: BackgroundTasks):
 def quote_requests_send(body: _QuoteAskIn, tasks: BackgroundTasks):
     """셀러 센터의 '받은 요청'에 올린다. 문자·메일은 보내지 않는다."""
     got = _wholesale_call(lambda w, eng: w.send_requests(eng, body.seller_ids, body.terms, bid_id=body.bid_id, buyer=_buyer(), by="operator"))  # fmt: skip
-    tasks.add_task(b2b_ai_tick)
+    tasks.add_task(b2b_ai_tick, body.bid_id)
     return got
 
 
 @router.post("/admin/api/b2b-quote-requests/{request_id}", dependencies=[api])
 def quote_requests_revise(request_id: str, body: _QuoteTermsIn, tasks: BackgroundTasks):
-    got = _wholesale_call(lambda w, eng: {"version": w.revise_request(eng, request_id, body.terms, by="operator")})
-    tasks.add_task(b2b_ai_tick)
+    got = _wholesale_call(lambda w, eng: {"version": w.revise_request(eng, request_id, body.terms, by="operator"), "bid": w.bid_of(eng, request_id)})
+    tasks.add_task(b2b_ai_tick, got.pop("bid"))
     return got
 
 

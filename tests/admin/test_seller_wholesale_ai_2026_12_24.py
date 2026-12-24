@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import random
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -429,3 +431,109 @@ def test_operator_run_answers_and_hands_over(eng):
     assert b2b_ai_tick()["handed"] == 0
     b = client.post("/seller/api/wholesale", json={"key": k}).json()["wholesale"]
     assert b["ai_mode"] == "on" and b["requests"][0]["ai"]["action"] == "sent"
+
+
+# ── 가상 시험(scripts/simulate_b2b_ai.py)에서 찾은 것 ──
+def test_two_requests_at_once_cannot_pass_the_daily_limit(eng):
+    """AI 답을 함께 기다리던 두 요청이 같은 순간에 끝나도 하루 양은 하나 몫만 나간다."""
+    sid, k = _seller(eng, auto_max="50")
+    ids = [_send(eng, sid, bid=b, item="삼겹살 냉장", qty="40")[sid] for b in ("B1", "B2")]
+    gate = threading.Barrier(2, timeout=5)
+
+    def together(*_):
+        gate.wait()
+        return same()
+
+    with ThreadPoolExecutor(2) as pool:
+        got = list(pool.map(lambda r: ai.answer_request(eng, r, together), ids))
+    assert sorted(got) == ["retry", "sent"]
+    ai.sweep(eng, same)
+    assert sum(q["by_ai"] for r in w.board(eng, k, IP)["requests"] for q in r["quotes"]) == 1
+
+
+def test_unclear_offer_does_not_block_the_right_one(eng):
+    sid, k = _seller(eng)
+    w.save_offer(
+        eng, k, IP, cases.PORK | {"item": "삼겹살", "spec": "찌개용", "tiers": [{"from": "10", "price": "9000"}]}
+    )
+    rid = _send(eng, sid)[sid]
+    assert ai.answer_request(eng, rid, same) == "sent" and _req(eng, k)["quotes"][0]["unit_price"] == 18000
+
+
+def test_seller_is_found_by_any_name_of_the_item(eng):
+    a, _ = _seller(eng, "가", item="삼겹살")
+    _seller(eng, "나", item="포기김치", spec="국산 배추", tax="taxable_incl")
+    got = ai.run(
+        eng,
+        seller_index.query_words("돼지고기 삼겹살"),
+        _ask(item="돼지고기 삼겹살"),
+        bid_id="B1",
+        buyer="우리",
+        ask=same,
+    )
+    assert [p["seller_id"] for p in got["picks"]] == [a] and got["dropped"] == []
+
+
+def test_sellers_who_can_meet_quantity_come_first(eng):
+    for i in range(5):
+        _seller(eng, f"가{i}", tiers=[{"from": "100", "price": "10000"}])
+    z, _ = _seller(eng, "하")
+    got = ai.pick_sellers(eng, [], w.check_request(_ask(item="냉장 삼겹살")), same)
+    assert got["picks"][0]["seller_id"] == z and len(got["picks"]) == 5
+
+
+def test_frozen_is_never_sent_when_storage_was_not_said(eng):
+    sid, k = _seller(eng, item="냉동 삼겹살", storage="냉동", spec="구이용 6mm")
+    rid = _send(eng, sid, item="삼겹살", spec="구이용", storage="")[sid]
+    assert ai.answer_request(eng, rid, same) == "human"
+    q = {"unit_price": "9000", "unit": "kg", "pack": "", "min_qty": "10", "ship_fee": "0", "origin": "국내산", "processing": "구이용 6mm",
+         "storage": "냉동", "tax": "exempt", "lead_days": "2", "by_weight": False, "note": "",
+         "valid_until": (w._today() + timedelta(days=9)).isoformat()}  # fmt: skip
+    w.submit_quote(eng, k, IP, rid, 1, q)
+    assert ai.compare(eng, "B1")[0]["rank"] == []
+
+
+def test_waiting_ends_before_quotes_run_out(eng, monkeypatch):
+    a, _ = _seller(eng, "가")
+    b, _ = _seller(eng, "나", auto_ok=False)
+    today = w._today()
+    _send(eng, a, b, reply_by=(today + timedelta(days=15)).isoformat())
+    ai.sweep(eng, same)
+    assert ai.finish(eng, "B1") == []
+    monkeypatch.setattr(w, "_today", lambda: today + timedelta(days=6))
+    assert len(ai.finish(eng, "B1")) == 1
+
+
+def test_reply_deadline_must_come_before_delivery(eng):
+    _seller(eng)
+    due = (w._today() + timedelta(days=5)).isoformat()
+    with pytest.raises(sel.SellerError, match="납기보다 늦어요"):
+        ai.run(eng, [], _ask(due=due, reply_by=due), bid_id="B1", buyer="우리", ask=same)
+
+
+def test_the_same_pair_is_asked_once(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ai, "_SEEN", {})
+    monkeypatch.setattr(ai, "_call", lambda *x: calls.append(x) or {"verdict": "same"})
+    for _ in range(3):
+        ai.ask_ai("p", {"요청": "가"}, "wholesale_match")
+    ai.ask_ai("p", {"요청": "나"}, "wholesale_match")
+    ai.ask_ai("p", {"글": "가"}, "wholesale_read")
+    ai.ask_ai("p", {"글": "가"}, "wholesale_read")
+    assert len(calls) == 4
+
+
+def test_seller_who_is_full_today_comes_last(eng):
+    full, _ = _seller(eng, "가", auto_max="50")
+    ai.answer_request(eng, _send(eng, full, bid="old", qty="40")[full], never)
+    free = [_seller(eng, f"나{i}")[0] for i in range(5)]
+    got = ai.pick_sellers(eng, [], w.check_request(_ask()), never)
+    assert sorted(p["seller_id"] for p in got["picks"]) == sorted(free)
+
+
+def test_a_passing_error_is_tried_again(eng, monkeypatch):
+    sid, _ = _seller(eng)
+    _send(eng, sid)
+    real, left = ai.answer_request, [1]
+    monkeypatch.setattr(ai, "answer_request", lambda e, r, k: 1 / 0 if left and left.pop() else real(e, r, k))
+    assert ai.sweep(eng, never) == {"sent": 1}
