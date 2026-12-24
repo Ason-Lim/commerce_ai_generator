@@ -97,6 +97,20 @@ def _before(event: str) -> str:
     return f"{event}{_j(event, '을', '를')} 앞두고 찾는 사람이 늘어난 것으로 보여요"
 
 
+def _around(event: str) -> str:
+    return f"{event} 무렵에 찾는 사람이 늘어난 것으로 보여요"
+
+
+def retell(items: list[dict], today: dt.date) -> None:
+    """행사가 지났으면 '앞두고'를 '무렵에'로 — 리포트는 그대로 두고 읽을 때마다 고친다 (2026-12-24 동지가 지난 뒤에도
+    팥죽에 '동지를 앞두고'가 나왔다). 행사 날짜(event_date)가 없는 옛 리포트는 적힌 문장 그대로."""
+    for it in items:
+        for box, key in ((it.get("season"), "text"), (it.get("cause"), "cause")):
+            day = (box or {}).get("event_date")
+            if day:
+                box[key] = (_around if today.isoformat() > day else _before)(box["event"])
+
+
 def guess(item: dict, items: list[dict], rows: list[dict]) -> dict | None:
     spikes = _spikes(item)
     if not spikes:
@@ -122,7 +136,7 @@ def guess(item: dict, items: list[dict], rows: list[dict]) -> dict | None:
     else:
         text, kind = known[0][0]["cause"]["cause"], known[0][0]["cause"]["kind"]
     return {"cause": text, "kind": kind, "confidence": "low", "label": LABEL, "public": False, "hidden": "guess",
-            "basis": basis}  # fmt: skip
+            "basis": basis, **({"event": found[0]["event"], "event_date": found[0]["date"]} if found else {})}  # fmt: skip
 
 
 def season(item: dict, items: list[dict], rows: list[dict]) -> dict | None:
@@ -133,7 +147,8 @@ def season(item: dict, items: list[dict], rows: list[dict]) -> dict | None:
     found = _event(item, items, spikes[-1], rows, [item["cause"]["cause"]] if kind in SEASON_KINDS else [])
     if not found:
         return None
-    return {"text": _before(found[0]["event"]), "event": found[0]["event"], "with": found[1][:3]}
+    row, movers = found
+    return {"text": _before(row["event"]), "event": row["event"], "event_date": row["date"], "with": movers[:3]}
 
 
 def fill(items: list[dict], rows: list[dict] | None = None) -> None:

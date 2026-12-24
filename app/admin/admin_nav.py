@@ -5,8 +5,12 @@
 """
 from __future__ import annotations
 
+import hashlib
 import html as _html
 import re
+from pathlib import Path
+
+_WEB = Path(__file__).resolve().parent / "web"
 
 GROUPS: list[tuple[str, str, list[tuple[str, str]]]] = [
     ("ai", "AI추천 운영", [("/admin", "운영 현황"), ("/admin/evidence", "근거"), ("/admin/ai", "AI"), ("/admin/improve", "개선"),
@@ -99,9 +103,25 @@ def with_icon(page: str, path: str) -> str:
     return page.replace("</head>", icon_link(gid) + "</head>", 1) if gid in ICONS else page
 
 
+_STATIC = re.compile(r'(["\'])/admin/static/([\w.]+)\1')
+
+
+def with_versions(page: str) -> str:
+    """공용 CSS·JS 주소에 파일 내용 표시(?v=)를 붙인다 — 파일이 바뀌면 주소도 바뀌어 브라우저가 옛 파일을 다시 쓰지 않는다
+    (2026-12-24 새 화면에 옛 CSS 가 섞여 급상승 목록의 글자가 겹쳤다)."""
+
+    def one(m: re.Match) -> str:
+        file = _WEB / m[2]
+        if not file.is_file():
+            return m[0]
+        return f"{m[1]}/admin/static/{m[2]}?v={hashlib.sha256(file.read_bytes()).hexdigest()[:10]}{m[1]}"
+
+    return _STATIC.sub(one, page)
+
+
 def apply(page: str, path: str) -> str:
     """페이지 HTML 의 위 탭을 5개 영역 메뉴로 바꾼다. 위 탭이 없는 페이지는 그대로(탭 아이콘만 넣음)."""
-    page = with_icon(page, path)
+    page = with_versions(with_icon(page, path))
     if not _TOP.search(page):
         return page
     page = _TOP.sub(lambda _: render(path), page, count=1)
