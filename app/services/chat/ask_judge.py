@@ -27,6 +27,7 @@ BUY = re.compile(
 _NO_BUY = re.compile(
     r"유통기한|소비기한|상한|상했|곰팡이|냄새|남은|해동|익히|생으로|날것|임신|임산부|수유|당뇨|혈압|알레르기|약이랑|약을"
 )
+_BUYING = re.compile(r"사도|살\s*만|돈\s*값|값어치|사는\s*게|살까")  # 없으면 먹어도 되는지만 물은 말
 _THIS = re.compile(r"이거|그거|저거|이것|그것|이건|그건|요거|이게|그게|이\s*(?:제품|상품)|그\s*(?:제품|상품)")
 _PEOPLE = re.compile(r"(\d{1,2})\s*(?:명|인분|식구|사람)")
 _KO_N = {"두": 2, "둘": 2, "세": 3, "셋": 3, "네": 4, "넷": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8}
@@ -208,6 +209,7 @@ def detect(text: str, state: dict) -> dict | None:
                 "people": people(t),
                 "diet": bool(_DIET.search(t)),
                 "collab": bool(re.search(r"콜라보|협업|셰프|쉐프", t)),
+                "eat": not _BUYING.search(t) and not _DIET.search(t),
             }
         if shown and _last_stage(state) not in ("trend_judge", STAGE):
             return {"kind": "buy_shown", "people": people(t)}
@@ -453,6 +455,12 @@ def named_md(d: dict, p: dict | None, pos: dict | None = None) -> list[str]:
             "- **후기** — 최근 사진 후기에서 실제 양과 '다시 샀다'는 말이 있는지"
         )
         out.append(f"{NO_TASTE} 제품 이름을 알려 주시면 값과 양을 견줘 드릴게요.")
+        return out
+    if d.get("eat"):  # '두부 먹어도 돼?' — 먹어도 되는지를 물었는데 '사셔도 괜찮아요'라고 답하지 않는다 (2026-12-24)
+        out.append(
+            f"**{name}** — 저희는 실물과 보관 상태를 볼 수 없어 먹어도 된다고 말씀드릴 수 없어요. "
+            "포장의 소비기한과 보관 방법을 먼저 확인해 주세요. 언제 샀고 어디에 두었는지 모르면 드시지 않는 편이 좋아요."
+        )
         return out
     if d["diet"] and _ZERO.search(name):
         out.append(

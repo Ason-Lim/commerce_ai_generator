@@ -2628,7 +2628,7 @@ class ChatService:
             row = next((f for f in tjm.foods() if any(tjm._flat(a) in tjm._flat(aj["name"]) for a in f["aliases"])), None)
             facts = aj["diet"] and aq._ZERO.search(aj["name"])
             p = None
-            if not facts and not aj.get("collab"):
+            if not facts and not aj.get("collab") and not aj.get("eat"):
                 words = aj["name"].split()
                 must = lambda t, w=words: all(x in re.sub(r"\s+", "", t) for x in w)  # noqa: E731
                 p = aq.prices(self._ask_prices(sid, [aj["name"]], must))
@@ -4862,6 +4862,8 @@ class ChatService:
             return self._plain_turn(sid, text, "cooking_tip", batch_log.md(state["batch"]), state, revision, persist)
         if re.search(r"(?:두|세|각)\s*주제\S{0,2}\s*.{0,8}(?:조건|나눠|정리)", text) and len(topics.open_topics(state)) >= 2:
             return self._plain_turn(sid, text, "topics_list", topics.list_md(state), state, revision, persist)
+        if last == eat_safe.STAGE and eat_safe.follow(text):        # '뚜껑 부풀진 않았어'·'그럼 익혀 먹을까' — 방금 물은 음식 이야기
+            return self._plain_turn(sid, text, eat_safe.STAGE, eat_safe.follow_md(text), state, revision, persist)
         if kind := eat_safe.read(text):     # '작년에 산 만두 먹어도 돼?' — '사도 되나'로 읽지 않는다
             return self._plain_turn(sid, text, eat_safe.STAGE, eat_safe.md(kind, text), state, revision, persist)
         if state.get("recipe_id") or dish_ctx.current(state) or (state.get("pending") or {}).get("kind") not in (None, "budget"):
@@ -10472,6 +10474,10 @@ class ChatService:
         if decision.domain == "food":
             return response
         sid = response.get("session_id") or ""
+        if decision.domain == "food_safety" and decision.by == "ai" and not domain_mod.reported(message):
+            from app.services.chat import eat_safe        # 탈이 났다거나 산 상품이 이상하다는 말이 없으면 신고로 접수하지 않는다
+
+            return self._response(sid, eat_safe.STAGE, [B.text(eat_safe.UNSURE), B.chips([eat_safe.REPORT_CHIP])])
         state, _rev, _ = self._load(sid) if sid else ({}, 0, False)
         return self._domain_turn(sid, decision, state, text=message, owner=owner)
 
