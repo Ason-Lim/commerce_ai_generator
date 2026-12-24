@@ -55,8 +55,12 @@ def record(kind: str, *, text: str | None, sid: str | None = None, stage: str | 
     if not enabled():
         return
     try:
+        from app.services.privacy import allergy         # 2026-12-24: 알레르기를 말한 부분은 남기지 않는다
+
         now = datetime.now(KST)
-        row = {"at": now.isoformat(timespec="seconds"), "kind": kind, "text": (text or "")[:200],
+        if detail.get("before"):
+            detail["before"] = allergy.scrub(detail["before"], allergy.HIDDEN)
+        row = {"at": now.isoformat(timespec="seconds"), "kind": kind, "text": allergy.scrub(text, allergy.HIDDEN)[:200],
                "sid": (sid or "")[:8], "stage": stage, **detail}
         path = _dir() / f"{now:%Y-%m-%d}.jsonl"
         with _LOCK:
@@ -177,7 +181,9 @@ def _observe(sid: str, text: str, response: dict) -> None:
     blocks = response.get("blocks") or []
     dumped = json.dumps(blocks, ensure_ascii=False)
     shown = _shown(blocks)
-    asked = words(text)
+    from app.services.privacy import allergy
+
+    asked = words(allergy.scrub(text))
     now = time.time()
 
     # 다시 찾기: 직전에 상품을 보여 줬고 3분 안에 '다른 거' 또는 같은 낱말로 다시 찾음

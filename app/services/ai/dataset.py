@@ -163,10 +163,10 @@ class DatasetStore:
                 session_id: str | None = None, turn_id: str | None = None) -> bool:
         if not task or task not in tasks() or not isinstance(output, dict):
             return False
-        from app.services.privacy import pii
+        from app.services.privacy import allergy, pii
 
         text = normalize(user_text)
-        if not text or len(text) > MAX_INPUT:
+        if not text or len(text) > MAX_INPUT or allergy.told(text):      # 2026-12-24: 알레르기를 말한 문장도 담지 않는다
             return False
         masked, kinds = pii.mask(text)
         if kinds or "***" in masked:                 # 개인정보 모양이 있었던 문장은 담지 않는다
