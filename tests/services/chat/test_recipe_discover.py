@@ -371,7 +371,7 @@ def test_titles_that_name_the_core_ingredients_confirm_them(make_ai):
     sent = json.loads(calls[-1])
     assert sent["확인된 핵심 재료"] == CORE and sent["조리 방식"] == "굽지 않고 냉장 굳히기"
     assert "핵심 재료: 피스타치오 페이스트, 카다이프, 마시멜로(검색 결과 제목" in md(res)
-    assert "조리 방식: 굽지 않고 냉장 굳히기(AI 판단(제목에서 확인 못 함))" in md(res)
+    assert "조리 방식: 굽지 않고 냉장 굳히기" in md(res) and "제목에서 확인 못 함" not in md(res)
 
 
 def test_ai_recipe_runs_the_card_servings_stock_shortage_and_products(make_ai, shopping, sqlite_db):
@@ -387,7 +387,9 @@ def test_ai_recipe_runs_the_card_servings_stock_shortage_and_products(make_ai, s
     ident = [c for c in calls if isinstance(c, tuple)]
     assert '"정식 이름 후보": "두바이 쫀득 쿠키"' in ident[0][1] and '"고객 설명"' in ident[-1][1]
     sent = json.loads(calls[-1])
-    assert sent["고객 설명"] == DESCRIBE and sent["확인된 핵심 재료"] == CORE
+    # 2026-12-24: 손님 문장은 OpenAI 로만 — 작성 AI(Claude)에는 정리된 설명·핵심 재료만 간다
+    assert "고객 설명" not in sent and DESCRIBE not in calls[-1]
+    assert sent["어떤 요리"] and sent["확인된 핵심 재료"] == CORE
     assert card["generated"]["servings"] == "2인분" and card["generated"]["ingredients"] == 6 and card["generated"]["steps"] == 4
     assert card["generated"]["model"] == "test-model"
     text = md(svc.handle(sid, message="1인분으로 바꿔 줘"))
