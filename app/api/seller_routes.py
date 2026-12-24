@@ -27,6 +27,15 @@
   POST /seller/api/detail/submit    {key, product_id} → 운영팀 검수 요청 (고시 빈칸 있으면 거절)
   POST /seller/api/detail/view   {key, product_id} → 미리보기 HTML (iframe sandbox 로 보임)
   POST /seller/api/shop/view     {key} → ⑧ 미니숍 미리보기 HTML (승인된 상세페이지만, 고객 노출 없음)
+  ── 도매 조건 · 받은 견적 요청 (2026-12-24) ──
+  POST /seller/api/wholesale            {key} → 도매 조건·받은 요청·보낸 견적·입찰 이용 동의·오늘 할 일
+  POST /seller/api/wholesale/save       {key, offer_id?, fields} → 도매 조건 등록·고치기
+  POST /seller/api/wholesale/offer      {key, offer_id, action: confirm|on|off|delete}
+  POST /seller/api/wholesale/consent    {key, on, version} → 입찰 이용 동의·거두기
+  POST /seller/api/wholesale/quote      {key, request_id, version, fields} → 견적 보내기
+  POST /seller/api/wholesale/withdraw   {key, quote_id} → 견적 거두기
+  POST /seller/api/wholesale/decline    {key, request_id, version, note} → 이번에는 어려움
+  POST /seller/api/wholesale/read       {key, text} → 말로 적은 조건을 AI 가 칸으로 나눔 (저장 안 함)
   ── ③ SCM (2026-11-25) ──
   POST /seller/api/stock            {key, product_id, stock?, sold_out, restock_on?} → 재고·품절
   POST /seller/api/suppliers        {key} → 내 공급사 · 상품별 공급사 연결 · 재고
@@ -704,3 +713,101 @@ def seller_design_image(body: DesignImageIn, request: Request):
 def seller_design_logo(body: DesignLogoIn, request: Request):
     sd, eng = _sd()
     return _detail(lambda: _ok(**sd.upload_logo(eng, body.key, _client(request), body.data)))
+
+
+# ── 도매 조건 · 받은 견적 요청 (2026-12-24) — 규칙은 app/services/seller/wholesale.py ──
+class OfferSaveIn(KeyIn):
+    offer_id: str | None = Field(None, max_length=12)
+    fields: dict
+
+
+class ReadIn(KeyIn):
+    text: str = Field(..., max_length=1000)
+
+
+class OfferActIn(KeyIn):
+    offer_id: str = Field(..., max_length=12)
+    action: str = Field(..., max_length=10)
+
+
+class BidConsentIn(KeyIn):
+    on: bool
+    version: str = Field("", max_length=20)
+
+
+class QuoteIn(KeyIn):
+    request_id: str = Field(..., max_length=12)
+    version: int
+    fields: dict
+
+
+class QuoteBackIn(KeyIn):
+    quote_id: str = Field(..., max_length=12)
+
+
+class DeclineIn(KeyIn):
+    request_id: str = Field(..., max_length=12)
+    version: int
+    note: str = Field("", max_length=200)
+
+
+def _wholesale(body: KeyIn, request: Request, fn=None):
+    """할 일을 하고, 늘 바뀐 뒤의 전체 상태를 돌려준다."""
+    from app.services.seller import wholesale, wholesale_ai
+
+    eng, client = wholesale_ai.engine(), _client(request)
+
+    def run():
+        if fn:
+            fn(wholesale, eng, client)
+        got = wholesale.board(eng, body.key, client)
+        wholesale_ai.attach(eng, got["requests"])
+        return _ok(wholesale=got | {"ai_mode": wholesale_ai.mode()})
+
+    return _detail(run)
+
+
+@router.post("/seller/api/wholesale")
+def seller_wholesale(body: KeyIn, request: Request):
+    return _wholesale(body, request)
+
+
+@router.post("/seller/api/wholesale/read")
+def seller_wholesale_read(body: ReadIn, request: Request):
+    from app.services.seller import wholesale_ai
+
+    return _detail(lambda: _ok(**wholesale_ai.read_offer(wholesale_ai.engine(), body.key, _client(request), body.text)))
+
+
+@router.post("/seller/api/wholesale/save")
+def seller_wholesale_save(body: OfferSaveIn, request: Request):
+    return _wholesale(body, request, lambda w, e, c: w.save_offer(e, body.key, c, body.fields, body.offer_id))
+
+
+@router.post("/seller/api/wholesale/offer")
+def seller_wholesale_offer(body: OfferActIn, request: Request):
+    return _wholesale(body, request, lambda w, e, c: w.touch_offer(e, body.key, c, body.offer_id, body.action))
+
+
+@router.post("/seller/api/wholesale/consent")
+def seller_wholesale_consent(body: BidConsentIn, request: Request):
+    return _wholesale(body, request, lambda w, e, c: w.set_consent(e, body.key, c, body.on, body.version))
+
+
+@router.post("/seller/api/wholesale/quote")
+def seller_wholesale_quote(body: QuoteIn, request: Request):
+    return _wholesale(
+        body, request, lambda w, e, c: w.submit_quote(e, body.key, c, body.request_id, body.version, body.fields)
+    )
+
+
+@router.post("/seller/api/wholesale/withdraw")
+def seller_wholesale_withdraw(body: QuoteBackIn, request: Request):
+    return _wholesale(body, request, lambda w, e, c: w.withdraw_quote(e, body.key, c, body.quote_id))
+
+
+@router.post("/seller/api/wholesale/decline")
+def seller_wholesale_decline(body: DeclineIn, request: Request):
+    return _wholesale(
+        body, request, lambda w, e, c: w.decline(e, body.key, c, body.request_id, body.version, body.note)
+    )

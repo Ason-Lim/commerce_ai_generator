@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from datetime import date
 from typing import Annotated, Literal
@@ -27,7 +28,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -4652,3 +4653,135 @@ def recipe_drafts_image_delete(did: int, name: str):
 from app.admin.b2b import seller_routes as _seller_routes
 
 router.include_router(_seller_routes.router)
+
+
+# ── 입점 셀러에게 견적 요청 (2026-12-24) — 입찰 이용에 동의한 셀러만. 규칙은 app/services/seller/wholesale.py ──
+# 셀러 자료를 쓰는 관리자 API 는 이 파일에만 둔다(시험 test_seller_data_not_wired_into_customer_or_recommendation_paths).
+class _QuoteAskIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    seller_ids: list[str] = Field(..., min_length=1, max_length=5)
+    bid_id: str = Field("", max_length=80)
+    terms: dict
+
+
+class _QuoteTermsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    terms: dict
+
+
+def _wholesale_call(fn):
+    from app.services.seller import store, wholesale, wholesale_ai
+
+    return _seller_call(store, lambda: fn(wholesale, wholesale_ai.engine()))
+
+
+@router.get("/admin/api/b2b-joined-sellers", dependencies=[api])
+def joined_sellers(q: str = Query("", max_length=80), near: str = Query("", max_length=80)):
+    """동의한 입점 셀러의 도매 조건에서 찾기. near = 납품 지역."""
+    from app.admin.b2b import seller_index
+
+    sido, _rest = seller_index.region_terms(near)
+    words = seller_index.query_words(q)
+    return _wholesale_call(lambda w, eng: {"items": w.for_bids(eng, words, sido), "agreed": w.agreed_count(eng)})
+
+
+@router.get("/admin/api/b2b-quote-requests", dependencies=[api])
+def quote_requests(bid: str | None = Query(None, max_length=80)):
+    from app.services.seller import wholesale_ai as ai
+
+    return _wholesale_call(lambda w, eng: {
+        "items": ai.attach(eng, w.requests(eng, bid)), "units": w.UNITS, "storage": w.STORAGE,
+        "ai": ai.stats(eng), "compare": ai.compare(eng, bid) if bid else []})  # fmt: skip
+
+
+def b2b_ai_tick() -> dict:
+    """밀린 요청을 AI 가 처리하고, 답이 모인 공고의 견적을 후보로 넘긴다. 보낸 바로 뒤와 정해진 시각마다 부른다."""
+    from app.services.seller import wholesale_ai as ai
+
+    eng = ai.engine()
+    done, handed = ai.sweep(eng), 0
+    for bid in ai.bids_open(eng):
+        for qid in ai.finish(eng, bid):
+            _quote_candidate(qid, ai.w.AI_BY)
+            handed += 1
+    return {**done, "handed": handed}
+
+
+class _AiRunIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    bid_id: str = Field("", max_length=80)
+    terms: dict
+
+
+def _buyer() -> str:
+    from app.admin.b2b import proposal, rfq
+
+    return rfq.company(proposal.load_profile())["name"] or "셀러 센터 운영사"
+
+
+@router.post("/admin/api/b2b-ai/run", dependencies=[api])
+def b2b_ai_run(body: _AiRunIn, tasks: BackgroundTasks):
+    """AI 에게 맡기기: 맞는 셀러를 고르고, 켜져 있으면 요청까지 보낸다. 연습 중이면 고른 결과만 돌려준다."""
+    from app.admin.b2b import seller_index
+    from app.services.seller import wholesale_ai as ai
+
+    words = seller_index.query_words(str(body.terms.get("item") or ""))
+    got = _wholesale_call(lambda w, eng: ai.run(eng, words, body.terms, bid_id=body.bid_id, buyer=_buyer()))
+    tasks.add_task(b2b_ai_tick)
+    return got
+
+
+@router.post("/admin/api/b2b-quote-requests", dependencies=[api])
+def quote_requests_send(body: _QuoteAskIn, tasks: BackgroundTasks):
+    """셀러 센터의 '받은 요청'에 올린다. 문자·메일은 보내지 않는다."""
+    got = _wholesale_call(lambda w, eng: w.send_requests(eng, body.seller_ids, body.terms, bid_id=body.bid_id, buyer=_buyer(), by="operator"))  # fmt: skip
+    tasks.add_task(b2b_ai_tick)
+    return got
+
+
+@router.post("/admin/api/b2b-quote-requests/{request_id}", dependencies=[api])
+def quote_requests_revise(request_id: str, body: _QuoteTermsIn, tasks: BackgroundTasks):
+    got = _wholesale_call(lambda w, eng: {"version": w.revise_request(eng, request_id, body.terms, by="operator")})
+    tasks.add_task(b2b_ai_tick)
+    return got
+
+
+@router.post("/admin/api/b2b-quote-requests/{request_id}/close", dependencies=[api])
+def quote_requests_close(request_id: str):
+    _wholesale_call(lambda w, eng: w.close_request(eng, request_id, by="operator"))
+    return {"ok": True}
+
+
+@router.post("/admin/api/b2b-quotes/{quote_id}/candidate", dependencies=[api])
+def quote_to_candidate(quote_id: str):
+    return _quote_candidate(quote_id, "operator")
+
+
+def _quote_candidate(quote_id: str, by: str) -> dict:
+    """받은 견적을 제안서 후보로. 단가는 부가세 포함으로 맞추고, 한 번에 드는 배송비는 메모로만 남긴다."""
+    from app.admin.b2b import evidence
+    from app.admin.b2b.models import Candidate
+
+    got = _wholesale_call(lambda w, eng: w.hand_over(eng, quote_id, by=by))
+    q, t = got["quote"], got["terms"]
+    notes = [f"셀러 센터 견적: {q['unit_price']:,}원 / {q['unit']}" + (f" ({q['pack']})" if q["pack"] else ""),
+             q["tax_label"], f"배송비 {q['ship_fee']:,}원 (한 번 배송, 단가에 넣지 않음)", f"요청 수량 {t['qty']}{t['unit']}"]  # fmt: skip
+    if q["by_weight"]:
+        notes.append("실제 무게로 정산")
+    evidence.upsert_candidate(
+        Candidate(
+            candidate_id="sellerquote-" + got["request_id"], supplier=got["seller_name"], name=t["item"],
+            option=f"{q['processing']} / {q['unit']}", price_kind="supplier_quote", unit_price_quote=got["price_with_vat"],
+            min_order_qty=math.ceil(float(q["min_qty"])), delivery_days=q["lead_days"],
+            quote_valid_until=date.fromisoformat(q["valid_until"]), origin=q["origin"], notes=notes, source="manual",
+        )
+    )  # fmt: skip
+    return {"ok": True}
+
+
+@router.delete("/admin/api/b2b-quotes/{quote_id}/candidate", dependencies=[api])
+def quote_candidate_remove(quote_id: str):
+    from app.admin.b2b import evidence
+
+    rid = _wholesale_call(lambda w, eng: w.take_back(eng, quote_id, by="operator"))
+    return {"ok": bool(rid) and evidence.delete_candidate("sellerquote-" + rid)}
