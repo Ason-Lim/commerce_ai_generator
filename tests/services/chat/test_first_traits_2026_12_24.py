@@ -1,0 +1,224 @@
+"""읽은 조건을 상품 고를 때 쓰고, 다른 식품으로 넘어가면 앞 조건을 접는다 (chat/first_traits.py · first_read.py).
+
+새 23묶음에서 받은 것은 실패 종류뿐이고, 아래 문장은 모두 새로 지었다.
+"""
+
+import json
+import re
+
+import pytest
+
+from app.services.chat import first_read as fr
+from app.services.chat import first_traits as ft
+from tests.dialog_eval.world import World
+from tests.services.chat.test_evoo_retry_2026_11_22 import _cp
+
+SHELF = (
+    (
+        "삼겹살",
+        [
+            _cp("양념 삼겹살 주물럭 500g", 7900, 1),
+            _cp("냉동 삼겹살 국내산 한돈 500g", 8900, 2),
+            _cp("국내산 한돈 냉장 삼겹살 구이용 500g", 12900, 3),
+            _cp("냉장 삼겹살 스페인산 500g", 9900, 4),
+        ],
+    ),
+    ("상추", [_cp("상추 200g 산지직송", 3900, 11), _cp("친환경 상추 150g", 4200, 12)]),
+    ("어묵", [_cp("사각 어묵 400g", 3900, 21), _cp("모둠 어묵 2kg 대용량", 11900, 22)]),
+    ("약과", [_cp("미니약과 1kg 봉지", 9900, 31), _cp("찹쌀약과 개별포장 20개입 600g", 12900, 32)]),
+    ("유과", [_cp("찹쌀유과 300g", 8900, 41)]),
+)
+
+
+def _ok(**kw):
+    return {"confidence": "high", **kw}
+
+
+def _world(db, *outs):
+    w, rows = World(db), iter(outs)
+    w.asked = []
+
+    def ask(text):
+        w.asked.append(json.loads(text))
+        return next(rows)
+
+    def shop(query, priority, session_id):
+        w.shop.calls.append(query)
+        items = next((x for rx, x in SHELF if re.search(rx, query)), [])
+        return {"items": [dict(i) for i in items], "recommendation_path": "canonical_provider"}
+
+    w.s.first_reader = ask
+    w.s.shopping = shop
+    return w
+
+
+def _titles(r):
+    return [x["title"] for x in r["items"]]
+
+
+def _state(w):
+    return w.s._load(w.sid)[0]
+
+
+PORK = _ok(act="find", new=True, place="집들이", people=6, keep=["냉장", "국내산"], avoid=["양념된 것"], kinds=["삼겹살"], named=True)  # fmt: skip
+PORK_SAY = "집들이에 여섯 명이 구워 먹을 삼겹살인데 냉장이고 국내산이면 좋겠고 양념된 것 말고"
+
+
+def test_read_conditions_choose_the_product(sqlite_db):
+    w = _world(sqlite_db, PORK)
+    r = w.ask(PORK_SAY)
+    assert _titles(r)[0] == "국내산 한돈 냉장 삼겹살 구이용 500g"
+    assert "양념 삼겹살 주물럭 500g" not in _titles(r)[:1]
+    assert _state(w)["want_food"]["marks"] == ["국내산", "냉장"] or set(_state(w)["want_food"]["marks"]) == {
+        "국내산",
+        "냉장",
+    }
+
+
+def test_another_food_leaves_the_first_ones_conditions(sqlite_db):
+    w = _world(
+        sqlite_db,
+        PORK,
+        _ok(act="find", kinds=["상추"], named=True),
+        _ok(act="resume", kinds=["삼겹살"]),
+    )
+    w.ask(PORK_SAY + " 3만 원 이하")
+    assert _state(w)["buy_conds"].get("budget")
+    r = w.ask("같이 싸 먹게 상추도 좀 있어야겠네요 상추 찾아줘")
+    st = _state(w)
+    assert "상추" in _titles(r)[0] and "냉장" not in r["queries"][0] and "국내산" not in r["queries"][0]
+    assert not st["buy_conds"].get("budget") and not st["talk_read"].get("keep")
+    assert st["talk_read"]["people"] == 6 and st["talk_read"]["place"] == "집들이"  # 같은 자리에 쓸 것이다
+    r = w.ask("그럼 고기 쪽으로 다시 가 봅시다")
+    st = _state(w)
+    assert "삼겹살" in r["queries"][-1] and st["buy_conds"].get("budget")
+    assert set(st["talk_read"]["keep"]) == {"냉장", "국내산"}
+
+
+def test_swapping_the_food_keeps_the_conditions(sqlite_db):
+    w = _world(sqlite_db, PORK)
+    w.ask(PORK_SAY)
+    st = _state(w)
+    assert fr.turn_to(st, "삼겹살 말고 어묵으로 바꿔줘") == st
+    assert fr.turn_to(st, "목살도 보여줘") == st
+    assert fr.turn_to(st, "어묵 찾아줘")["want_food"]["food"] == "어묵"
+
+
+def test_our_own_kinds_are_choices_not_new_subjects(sqlite_db):
+    w = _world(sqlite_db, _ok(act="find", new=True, who="할머니", keep=["개별 포장"], kinds=["약과", "유과"]))
+    r = w.ask("할머니 노인정에 들고 가실 거 개별 포장이면 해요")
+    assert _titles(r)[0] == "찹쌀약과 개별포장 20개입 600g"
+    st = _state(w)
+    for say in ("유과 찾아줘", "어묵 찾아줘"):
+        assert fr.turn_to(st, say) == st
+
+
+def test_opposite_condition_replaces_the_old_one():
+    st = fr.keep({}, {"act": "find", "keep": ["냉장"], "avoid": ["양념된 것"], "text": ""})
+    st = fr.keep(st, {"act": "change", "keep": ["냉동"], "avoid": [], "text": ""})
+    assert st["talk_read"]["keep"] == ["냉동"] and st["talk_read"]["avoid"] == ["양념된 것"]
+    st = fr.keep(st, {"act": "change", "keep": ["양념된 걸로"], "avoid": [], "text": ""})
+    assert st["talk_read"]["keep"] == ["냉동", "양념된 걸로"] and not st["talk_read"].get("avoid")
+
+
+@pytest.mark.parametrize(
+    ("row", "label"),
+    [("냉장", "냉장"), ("냉동 아닌", "냉동 아닌 것"), ("호주산", "호주산"), ("낱개로 된", "개별 포장"), ("아이가 좋아할", None), ("냉장고에 넣기 편한", None)],
+)  # fmt: skip
+def test_what_a_title_can_show(row, label):
+    got = ft.of(row)
+    assert (got.label if got else None) == label
+
+
+@pytest.mark.parametrize(
+    ("row", "label"),
+    [("냉동", "냉동 아닌 것"), ("큰 봉지", "큰 묶음이 아닌 것"), ("수입산", "국내산"), ("훈제한 거", "훈제 아닌 것"), ("냄새 심한 것", None), ("매운 것", None)],
+)  # fmt: skip
+def test_what_a_title_can_refuse(row, label):
+    got = ft.refused(row)
+    assert (got.label if got else None) == label
+
+
+def _cards(*titles):
+    return [{"key": str(i), "title": t, "price": 1000} for i, t in enumerate(titles)]
+
+
+def test_titles_are_marked_only_by_what_they_say():
+    ft.WANT.set((ft.refused("설탕"), ft.of("개별 포장")))
+    try:
+        got = ft.mark(_cards("설탕 무첨가 두유 스틱", "설탕 두유 1병", "두유 1L"))
+        assert [c["title"] for c in got] == ["설탕 무첨가 두유 스틱", "두유 1L"]
+        assert "off_ask" not in got[0] and "개별 포장" in got[1]["off_ask"]
+        none = ft.mark(_cards("두유 1L", "두유 2병"))
+        assert not any(c.get("off_ask") for c in none)  # 아무 데도 없으면 줄 세우지 않고 못 찾았다고 밝힌다
+        assert "개별 포장" in ft.unseen(none)
+    finally:
+        ft.WANT.set(())
+
+
+def test_a_question_gets_an_explanation(sqlite_db):
+    w = _world(
+        sqlite_db,
+        PORK,
+        _ok(act="change", kinds=["어묵"], named=True),
+        _ok(act="explain", food="어묵", say="국물에는 도톰한 어묵을 많이 써요. 볶음에는 얇은 사각 어묵이 양념이 잘 배요. 3분이면 익어요."),
+    )  # fmt: skip
+    w.ask(PORK_SAY)
+    r = w.ask("근데 어묵은 국에 넣는 거랑 볶는 거랑 뭐가 다른 거야")
+    assert r["stage"] == "fr_explain" and not r["queries"]
+    assert "사각 어묵" in r["text"] and "3분" not in r["text"] and "삼겹살** 조건은 그대로" in r["text"]
+    assert "설명" in w.asked[2]["꼭"]
+
+
+@pytest.mark.parametrize("say", ["상추랑 깻잎 차이 알려주고 하나 추천해줘", "기준이 뭐든 삼겹살 찾아줘"])
+def test_asking_for_a_product_too_is_still_shopping(say):
+    assert not fr.lacking(_ok(act="find", kinds=["상추"], named=True), say, {})
+
+
+def test_must_have_is_not_a_refusal():
+    got, _ = fr.validate(
+        _ok(act="find", avoid=["냉장", "뼈 있는 거"], kinds=["닭고기"], named=True),
+        "닭고기 냉장이어야 해요, 뼈 있는 거 빼고",
+    )
+    assert got["keep"] == ["냉장"] and got["avoid"] == ["뼈 있는 거"]
+
+
+def test_cleared_conditions_do_not_pile_up():
+    st = {}
+    for x in ("부드러운", "안 부서지는", "예쁜 상자에 든", "아침에 먹을", "냄새 적은", "낱개로 된", "가벼운"):
+        st = fr.keep(st, {"act": "change", "keep": [x], "avoid": [], "text": ""})
+    assert len(st["talk_read"]["keep"]) <= 6
+
+
+def test_time_only_comparison_points_to_the_package():
+    got, how = fr.validate(
+        _ok(act="compare", pair=["현미", "백미"], say="현미는 오래 불려야 해요. 백미는 짧게 불려도 돼요."),
+        "현미랑 백미 불리는 시간 달라?",
+    )
+    assert how == "compare" and "포장" in fr.compare_md(got)
+
+
+def test_loosened_wish_is_gone(sqlite_db):
+    w = _world(sqlite_db, PORK)
+    w.ask(PORK_SAY)
+    r = w.ask("국내산 아니어도 괜찮으니까 다시 볼래")
+    st = _state(w)
+    assert st["talk_read"]["keep"] == ["냉장"] and st["want_food"]["marks"] == ["냉장"]
+    assert "냉장 삼겹살 스페인산 500g" in _titles(r)
+
+
+def test_allowing_a_taste_is_not_wanting_it(sqlite_db):
+    w = _world(sqlite_db, _ok(act="find", new=True, place="야근", avoid=["단 것"], kinds=["어묵", "유과"]))
+    w.ask("야근하면서 먹을 거요 단 것 말고")
+    r = w.ask("단맛은 조금 있어도 돼")
+    assert r["queries"] == ["어묵"] and not _state(w)["talk_read"].get("avoid")
+
+
+@pytest.mark.parametrize("say", ["전부 해서 이만 원 선에서", "총 이만원 밑으로", "총액 2만원 안으로"])
+def test_budget_only_goes_on_with_the_chosen_food(sqlite_db, say):
+    w = _world(sqlite_db, _ok(act="find", new=True, place="야근", kinds=["김말이튀김", "어묵"]))
+    w.ask("야근하면서 먹을 거요")
+    assert _state(w)["want_food"]["food"] == "어묵"  # 상품이 있던 종류가 남는다
+    r = w.ask(say)
+    assert r["queries"] == ["어묵"] and r["items"]
+    assert len(w.asked) == 1 and "2만원" in _state(w)["buy_conds"]["budget"]

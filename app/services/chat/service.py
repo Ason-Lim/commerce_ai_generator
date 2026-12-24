@@ -370,6 +370,9 @@ class ChatService:
 
         _fr.SAID.set(message or chip)
         _fr.FOUND.set(False)
+        from app.services.chat import first_traits as _ftr0
+
+        _ftr0.WANT.set(())
 
         # 2026-11-22 (검토 의견 3): 입구에서 가린 일이 있으면 이 차례는 학습 데이터에 담지 않는다 (가린 뒤 문장만 보면 놓침)
         pii_token = _dataset.PII_SEEN.set(bool(pii_kinds))
@@ -590,10 +593,11 @@ class ChatService:
 
             state = _cch0.note_who(state, text)
 
-            if state.get("talk_read"):          # 첫 문장 읽기 시험판이 적은 조건도 함께 푼다 (first_read.py)
-                from app.services.chat import first_read as _fr0
+            if state.get("talk_read") or self.first_reader is not None:     # 첫 문장 읽기 시험판이 적은 조건도 함께 푼다 (first_read.py)
+                from app.services.chat import first_read as _fr0, first_traits as _ftr
 
-                state = _fr0.sync(state, text)
+                state = _fr0.sync(_fr0.turn_to(state, text), text)
+                _ftr.ready(state)
             _ous.begin(text, state.get("buy_conds") or {})
             # 2026-12-24: '예산만 올려줘'·'유과로 바꿔줘'·'아까 걸로 돌아가자' — 바뀐 조건만 고치고 나머지는 지킨다 (cond_change.py)
             if not _gs_tg.active(state) and (chd := self._cond_change_turn(sid, text, state, revision, persist)) is not None:
@@ -9262,6 +9266,12 @@ class ChatService:
             md = " ".join(said) + (f"\n\n지금 조건: {' · '.join(now)}" if now else "") + "\n\n어떤 식품을 찾으세요? 이름만 말씀해 주시면 바로 볼게요."
             state = dict(state, want_food=None) if "reset" in ops else state
             return self._plain_turn(sid, text, "cond_changed", md, state, revision, persist)
+        if (state.get("talk_read") or {}).get("kinds"):         # 시험판이 골라 둔 종류로 다시 찾는다 — 무엇을 찾는지 되묻지 않는다
+            from app.services.chat import first_read, first_traits
+
+            first_read.FOUND.set(True)
+            first_traits.ready(state)
+            state = first_traits.origin_now(state)
         cap = consult.cap_of(cond_state.checkable(state))
         ask = " ".join([*(want.get("marks") or []), want_food.query(want["food"], want.get("taste") or {})]) + (f" {cap}원 이하" if cap else "")
         out_say.begin(ask, state.get("buy_conds") or {})
@@ -9296,14 +9306,16 @@ class ChatService:
             return self._plain_turn(sid, text, stage, md, put(draft=got["draft"]), revision, persist)
         if act == "compare":
             return self._plain_turn(sid, text, stage, fr.compare_md(got), put(draft=got["say"]), revision, persist)
+        if act == "explain":
+            return self._plain_turn(sid, text, stage, fr.explain_md(got, state), state, revision, persist)
         if act == "cook":
             new = put(have=got["have"], gone=got["gone"], tools=got["tools"] or memo.get("tools"))
             return self._plain_turn(sid, text, stage, fr.cook_md(fr.memo(new), got["ideas"]), new, revision, persist)
         if fixed := {"health": fr.HEALTH, "order": fr.ORDER, "unknown_fact": fr.UNKNOWN}.get(act) or (act == "chat" and fr.chat_md(state)):
             return self._plain_turn(sid, text, stage, fixed, state, revision, persist)
         # 찾기·조건 바꾸기·돌아가기·정리
-        state = fr.keep(state, got)
-        from app.services.chat import taste_pref, want_food
+        state = fr.keep(fr.come_back(state, got, text), got)
+        from app.services.chat import first_traits, taste_pref, want_food
         from app.services.chat.budget import parse_budget
 
         cap = parse_budget(text) or {}
@@ -9316,20 +9328,24 @@ class ChatService:
         if not kinds:
             return self._plain_turn(sid, text, "want_ask", fr.ask_md(state), state, revision, persist)
         taste = taste_pref.merge(cond_change.taste_of(state) if act != "find" else {}, got.get("taste") or {})
-        state = dict(state, want_food={"food": kinds[0], "taste": taste}, pending=None)
+        first_traits.ready(state)
+        state = first_traits.origin_now(state)
+        state = dict(state, want_food={"food": kinds[0], "taste": taste, "marks": first_traits.words(state, kinds[0])}, pending=None)
         if self._try_commit(sid, state, revision, persist) is not False:      # 상품이 하나도 없는 차례도 읽은 조건은 남긴다
             state, revision, persist = self._load(sid) if persist else (state, revision, persist)
         from app.services.chat.miss_signals import shown_counts
 
         fr.FOUND.set(True)
         cap = consult.cap_of(cond_state.checkable(state))
-        for i, kind in enumerate(kinds[:1] if got.get("named") or not got.get("kinds") else kinds[:2]):     # 우리가 고른 종류에 상품이 없으면 다음 종류까지만 본다
+        for i, kind in enumerate(kinds[:1] if got.get("named") else kinds[:2]):     # 우리가 고른 종류에 상품이 없으면 다음 종류까지만 본다
             if i:
+                if persist:         # 앞 종류를 찾으며 대화가 한 번 저장됐다 — 그 위에 이어 적는다
+                    state, revision, persist = self._load(sid)
                 kinds = [kind, *[k for k in kinds if k != kind]]
                 state = dict(state, want_food=dict(state["want_food"], food=kind), talk_read=dict(fr.memo(state), kinds=kinds))
                 if self._try_commit(sid, state, revision, persist) is not False:
                     state, revision, persist = self._load(sid) if persist else (state, revision, persist)
-            ask = want_food.query(kind, got.get("taste") or {}) + (f" {cap}원 이하" if cap else "")
+            ask = " ".join([*first_traits.words(state, kind), want_food.query(kind, got.get("taste") or {})]) + (f" {cap}원 이하" if cap else "")
             out_say.begin(ask, state.get("buy_conds") or {})
             if (state.get("buy_conds") or {}).get("not_hot"):
                 out_say.also("매운 것")

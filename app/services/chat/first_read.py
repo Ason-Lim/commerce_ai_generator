@@ -46,11 +46,12 @@ ACTS = {
     "order": "주문, 결제, 예약을 대신 해 달라고 하거나, 주문 전에 확인할 것을 묻는다",
     "unknown_fact": "후기, 판매량, 재고, 도착일, 성분처럼 상품 이름과 가격만으로는 알 수 없는 것을 묻는다",
     "compare": "두 식품이나 조리법이 어떻게 다른지 궁금해한다 (사려는 것이 아님)",
+    "explain": "사거나 골라 달라는 말 없이 식품의 맛, 종류, 쓰임, 고르는 기준, 조리법, 보관법, 까닭을 묻는다",
     "chat": "날씨, 옷, 인사처럼 먹을 것과 상관없는 말이다. 입이 심심하다거나 기운이 없다거나 음식을 버리게 된다는 말은 find 다",
     "other": "위의 어느 것도 아니거나, 이미 보여 준 상품 하나를 번호나 이름으로 짚어 묻는다. '양갱 쪽이 끌리네'처럼 식품 종류를 고르는 말은 change 다",
 }
 # 요리·간식 흐름처럼 저마다의 길이 있는 대화에서도 받는 일 — 상품을 새로 찾지 않는 것만
-ASIDE = ("eat_safe", "calc", "write", "order", "compare", "chat")
+ASIDE = ("eat_safe", "calc", "write", "order", "compare", "chat")  # explain 은 요리·김치 흐름의 답이 더 자세하다
 SPOIL = ("old", "thaw", "spoiled", "soft")
 
 PROMPT = (
@@ -70,7 +71,7 @@ act (하나만)
  "have": ["집에 있는 재료"], "gone": ["없다고 한 재료"], "tools": ["쓸 수 있는 도구"], "ideas": [{"name": "메뉴", "how": "만드는 법 한 줄"}],
  "food": "먹어도 되는지 묻는 음식", "spoil": "old|thaw|spoiled|soft",
  "count": "모두 몇 개인지의 식", "count_unit": "개", "each_won": 하나 값, "pack": 한 묶음에 든 수, "pack_won": 한 묶음 값, "cap_won": 가진 돈, "split": 나눠 낼 사람 수,
- "draft": "완성한 글", "pair": ["비교할 둘"], "say": "차이 설명"}
+ "draft": "완성한 글", "pair": ["비교할 둘"], "say": "설명"}
 
 지킬 것
 - 입력에 '꼭'이 있으면 그 말대로 빠진 칸을 채운다.
@@ -79,6 +80,8 @@ act (하나만)
 - avoid 에는 빼거나 피하라고 한 것만 적는다. 좋다거나 괜찮다고 한 것은 적지 않는다.
 - '냄새 약한', '손에 안 묻는', '덜 단'처럼 바라는 상태는 avoid 가 아니라 keep 이다. 금액과 정렬 순서는 어디에도 적지 않는다.
 - drop 에는 손님이 이 문장에서 그만두거나 풀겠다고 한 조건만 '지금 조건'의 글자 그대로 적는다. 다시 강조하거나 새로 하나를 더 빼는 말이면 비워 둔다.
+- 꼭 있어야 하거나 그래야 한다고 한 것('냉장이어야 해', '꼭 국산')은 avoid 가 아니라 keep 이다.
+- resume 이고 '앞서 찾은 것'이 있으면 돌아갈 식품을 그 가운데에서 골라 kinds 첫째로 적는다.
 - new 는 지금 찾던 것과 상관없는 새 부탁일 때만 true.
 - kinds 는 act 가 find, change, resume 일 때 세 개까지. 쇼핑몰에서 찾을 수 있는 구체적인 식품 이름으로 적는다. 선물이어도 먹을 수 있는 것만 고른다.
   '찾는 것'이 '아직 없음'이면, 손님이 종류를 말하지 않았거나 빼 달라는 말만 했어도 상황에 어울리는 식품을 두세 개 반드시 고른다.
@@ -92,7 +95,7 @@ act (하나만)
 - ideas 는 cook 일 때 두세 개를 반드시 적는다. 재료나 도구만 덧붙인 말이어도 바뀐 것에 맞춰 다시 적는다. have 에서 gone 을 뺀 재료와 물, 소금, 기름만 쓰고, 말한 도구로 할 수 있는 것만.
 - draft 는 write 일 때만. 손님의 부탁을 옮기지 말고, 상대에게 바로 보낼 수 있는 글을 새로 써서 넣는다. 고쳐 달라는 말이면 '방금 쓴 글'을 고친다.
   말한 줄 수와 말투를 지키고, 말하지 않은 사실은 넣지 않는다.
-- say 는 compare 일 때만 두 문장. 널리 알려진 맛, 재료, 만드는 법의 차이만 쓴다. 건강 효과, 숫자, 시간이 더 걸리고 덜 걸리는 것은 쓰지 않는다.
+- say 는 compare 와 explain 일 때 두세 문장. find 나 change 여도 차이나 까닭을 함께 물었으면 적는다. 묻는 것에 바로 답한다. 널리 알려진 맛, 재료, 만드는 법의 차이만 쓴다. 건강 효과, 숫자, 시간이 더 걸리고 덜 걸리는 것은 쓰지 않는다.
 - spoil: 오래됨, 밖에 둠, 냉장고 고장은 old. 녹았거나 다시 얼림은 thaw. 냄새, 색, 곰팡이, 부풂은 spoiled. 과일이나 채소가 무름은 soft.
 - 확실하지 않으면 confidence 를 "low" 로 한다.
 
@@ -108,6 +111,7 @@ act (하나만)
 문장 "두부 반 모랑 애호박 있는데 불은 못 써" → {"act":"cook","confidence":"high","have":["두부 반 모","애호박"],"gone":["불"],"ideas":[{"name":"전자레인지 두부찜","how":"두부와 얇게 썬 애호박에 소금을 뿌려 전자레인지에 익힌다"},{"name":"애호박 두부무침","how":"익힌 애호박과 으깬 두부를 소금으로 무친다"}]}
 집 재료 ["두부 반 모","애호박"], 문장 "두부가 쉬었네 버려야겠다" → {"act":"cook","confidence":"high","gone":["두부"],"ideas":[{"name":"애호박전","how":"애호박을 얇게 썰어 소금을 뿌리고 기름에 부친다"}]}
 문장 "옆집에 떡 돌리면서 붙일 쪽지 한 줄만" → {"act":"write","confidence":"high","draft":"옆집에 이사 온 사람이에요. 떡 맛있게 드세요!"}
+문장 "그 어묵은 국에 넣는 거랑 볶는 거랑 따로 있나" → {"act":"explain","confidence":"high","food":"어묵","say":"국물에는 도톰하고 모양이 있는 어묵을, 볶음에는 얇고 넓적한 사각 어묵을 많이 써요. 서로 바꿔 써도 되지만 얇은 것은 국물에서 쉽게 풀어져요."}
 방금 쓴 글 "떡 맛있게 드세요!", 문장 "좀 더 공손하게" → {"act":"write","confidence":"high","draft":"정성껏 준비한 떡이니 맛있게 드시면 감사하겠습니다."}"""
 )
 
@@ -225,6 +229,85 @@ def memo(state: dict) -> dict:
     return dict((state or {}).get("talk_read") or {})
 
 
+def turn_to(state: dict, text: str) -> dict:
+    """다른 식품을 새로 찾는 말이면 앞 식품의 조건과 예산을 접는다. '…로 바꿔줘'와 우리가 권한 종류를 고르는 말은 조건을 지킨다."""
+    from app.services.chat import cond_change, cond_state
+
+    if busy(state) or not (now := cond_change.food_of(state)):
+        return state
+    t = _t(text)
+    name = _picked_name(t) or ((m := _ASKED.match(t)) and kind_ok(re.sub(r"(?:도|은|는|을|를)$", "", m[1]), [])) or None
+    if not name or not search_known(name) or not apart(state, now, name, t):
+        return state
+    out = fold(state, name)
+    return dict(out, buy_conds=cond_state.remember(out, t).get("buy_conds") or {})
+
+
+def search_known(name: str) -> bool:
+    from app.services.chat import search_gate
+    from app.services.commerce import as_asked
+
+    if re.search(r"(?<![꽃대홍참돌털])게$", name):  # '싸 먹게'의 '먹게'
+        return False
+    return name in _PLAIN_FOOD or as_asked.is_raw_food(name) or bool(search_gate.known_food(name))
+
+
+_SAME_WAY = re.compile(r"같은\s*(?:조건|예산|걸로)|그대로|똑같|조건은|아까|다시|바꿔|바꾸|대신|말고|처럼")
+
+
+def apart(state: dict, now: str, name: str, text: str) -> bool:
+    """지금 찾던 것과 따로인 새 식품인가."""
+    from app.services.chat import cond_change
+    from app.services.commerce import as_asked
+
+    m = memo(state)
+    if (
+        _SAME_WAY.search(text)
+        or cond_change._same(now, name)
+        or any(cond_change._same(k, name) for k in m.get("kinds") or [])
+    ):
+        return False
+    if any(now.endswith(c) for c in as_asked._CUTS) and any(name.endswith(c) for c in as_asked._CUTS):
+        return False  # 삼겹살을 보다가 '목살도 보여줘'
+    ours = now in (m.get("kinds") or []) and not m.get("named")
+    return not ours  # 상황만 듣고 우리가 고른 종류였으면, 이름을 말한 것은 그 안에서 고른 것이다
+
+
+def fold(state: dict, name: str) -> dict:
+    """앞 식품의 조건·예산·맛을 접는다. 빼 달라는 식품과 자리·인원·드릴 분은 함께 간다. 앞 것은 cond_hist 에 남아 있다."""
+    from app.services.chat import cond_change
+
+    m = {k: v for k, v in memo(state).items() if k not in ("keep", "kinds", "named")}
+    outs = ((state or {}).get("buy_conds") or {}).get("out") or []
+    m["avoid"] = [x for x in m.get("avoid") or [] if x in outs]  # '냉동'·'양념된 것'은 앞 식품 이야기다
+    new = cond_change.shelve(state)
+    return dict(
+        new,
+        cond_who=state.get("cond_who"),
+        want_food={"food": name, "taste": {}},
+        talk_read={k: v for k, v in m.items() if v},
+    )
+
+
+def come_back(state: dict, got: dict, text: str) -> dict:
+    """앞서 찾던 식품으로 돌아가는 말이면 그때 조건을 다시 편다. 새 식품을 찾는 말이면 앞 조건을 접는다."""
+    from app.services.chat import cond_change
+
+    now, name = cond_change.food_of(state), next(iter(got.get("kinds") or []), None)
+    if not now or not name or got.get("new") or cond_change._same(now, name):
+        return state
+    if got["act"] == "resume" and cond_change.find_back(state, name):
+        new, _ = cond_change.apply(state, {"ops": {"back": name}, "out": [], "taste": {}}, text)
+        got["kinds"], got["named"] = [new["want_food"]["food"]], True
+        return new
+    if got["act"] == "find" and got.get("named") and apart(state, now, name, _t(text)):
+        from app.services.chat import cond_state
+
+        new = fold(state, name)
+        return dict(new, buy_conds=cond_state.remember(new, text).get("buy_conds") or {})
+    return state
+
+
 def _now(state: dict) -> dict:
     """AI 에게 보내는 지금 조건 — 이름표와 값만."""
     from app.services.chat import cond_state
@@ -254,11 +337,22 @@ def payload(text: str, state: dict, more: str = "") -> str:
         "앞 말": [b for b in before if b and not out_say.allergy(b)],
         "지금 조건": _now(state) or "없음",
     }
+    past = [
+        h["food"]
+        for h in (state or {}).get("cond_hist") or []
+        if h.get("food") and h["food"] != cond_change.food_of(state)
+    ]
+    if past and not busy(state):
+        row["앞서 찾은 것"] = list(dict.fromkeys(reversed(past)))[:4]
     if not busy(state) and not cond_change.food_of(state) and not memo(state).get("have"):
         row["찾는 것"] = "아직 없음"
     if more:
         row["꼭"] = more
     return json.dumps(row, ensure_ascii=False)
+
+
+# '총 만팔천원 밑으로'·'이만 원 선에서' — 금액에 딸린 말이 새 식품 이름으로 읽히지 않게
+_CAP_TAIL = re.compile(r"(?<=원)\s*(?:밑|선|안쪽?|언저리)(?:으로|에서|에)?(?![가-힣])|(?:^|\s)총액?(?:은|이)?\s")
 
 
 def read(ask, text: str, state: dict) -> tuple[dict | None, str]:
@@ -267,7 +361,7 @@ def read(ask, text: str, state: dict) -> tuple[dict | None, str]:
 
     if (
         memo(state).get("kinds")
-        and (c := want_food.conditions_only(text))
+        and (c := want_food.conditions_only(_CAP_TAIL.sub(" ", text)))
         and not (_WISH.search(text) and not c["taste"])
     ):
         # 예산·맛·빼기만 더한 말 — AI 없이 골라 둔 종류로 다시 찾는다. '사과잼은 괜찮더라'의 사과잼은 뺄 것이 아니다
@@ -276,7 +370,15 @@ def read(ask, text: str, state: dict) -> tuple[dict | None, str]:
             for x in c["out"]
             if not _dropped(f"{x} 빼기", text) and not _AMONG.search(text) and not _OTHERS.search(text)
         ]
-        return {"act": "change", "new": False, "avoid": outs, "taste": c["taste"]}, "rules"
+        # '단맛은 조금 있어도 돼'는 달콤한 것을 찾는 말이 아니다
+        taste = {} if re.search(r"있어도|상관\s*없|(?:은|는|도)\s*괜찮", text) else c["taste"]
+        return {
+            "act": "change",
+            "new": False,
+            "avoid": outs,
+            "taste": taste,
+            "named": memo(state).get("named"),
+        }, "rules"
     try:
         out = ask(payload(text, state))
         if more := lacking(out, text, state):  # 종류나 메뉴를 빠뜨린 때만 한 번 더 묻는다
@@ -313,7 +415,7 @@ def _again(ask, text: str, state: dict, more: str) -> dict | None:
 
 def _picked_name(text: str) -> str | None:
     """찾아 달라는 말 앞에 콕 집은 식품 이름. 빼 달라는 말이 섞인 절은 보지 않는다."""
-    from app.services.chat import out_say, search_gate
+    from app.services.chat import out_say
 
     for part in re.split(r"[,.!?]", text):
         if (
@@ -324,20 +426,25 @@ def _picked_name(text: str) -> str | None:
             continue
         words = [out_say._strip(w) for w in part[: m.start()].split()]
         for w in reversed(words):
-            if (
-                len(w) >= 2
-                and not _WIDE.match(w)
-                and w not in out_say._NOT_FOOD - set(_PLAIN_FOOD)
-                and (w in _PLAIN_FOOD or search_gate.known_food(w))
-            ):
+            if len(w) >= 2 and not _WIDE.match(w) and w not in out_say._NOT_FOOD - set(_PLAIN_FOOD) and search_known(w):
                 return w
     return None
 
 
-_SUGARY = re.compile(r"쿠키|초코|초콜릿|케이크|마카롱|양갱|약과|사탕|젤리|카라멜|캐러멜|마들렌|도넛|타르트|푸딩|꿀떡")
+_SUGARY = re.compile(
+    r"카스텔라|인절미|찹쌀떡|경단|한과|유과|붕어빵|호떡|단팥|쿠키|초코|초콜릿|케이크|마카롱|양갱|약과|사탕|젤리|카라멜|캐러멜|마들렌|도넛|타르트|푸딩|꿀떡"
+)
 _NOT_SWEET = re.compile(
     r"짭|짠\s*(?:거|것|쪽|맛)|달다구리[^,.]*(?:별로|싫|안)|단\s*(?:거|것|건|맛)[은는이]?\s*(?:싫|별로|빼|말고)|달지\s*않|안\s*단"
 )
+
+
+# 설명을 묻는 말과, 상품을 바라는 말
+_WONDER = re.compile(
+    r"차이|다른\s*(?:점|거야|건가|가요)|뭐가\s*다르|어떻게\s*(?:다르|달라|먹|보관|굽|구워|구우|삶|끓|익히|고르|골라|손질|녹)|무슨\s*(?:뜻|맛)|설명해|"
+    r"까닭|이유가|왜\s|기준(?:이|은)\s*(?:뭐|뭔|무엇)|뭘\s*보고\s*(?:골|고)|(?:이|가|은|는)\s*뭐(?:야|예요|지|죠)"
+)
+_GET = re.compile(r"찾아|추천|보여|골라\s*(?:줘|주)|사고\s*싶|살\s*만한|뭐\s*(?:살|사)|뭐가\s*(?:좋|나)")
 
 
 def lacking(out: object, text: str, state: dict) -> str:
@@ -350,6 +457,8 @@ def lacking(out: object, text: str, state: dict) -> str:
     pick = (new or [food])[0]
     if act == "change" and _NOT_SWEET.search(text) and _SUGARY.search(pick):
         return f"'{pick}'은 단 식품이라 손님 말과 맞지 않는다. 달지 않은 식품으로 kinds 를 다시 고른다"
+    if act in ("find", "change", "resume") and _WONDER.search(text) and not _GET.search(text):
+        return "손님은 상품이 아니라 설명을 묻는다. act 를 explain 으로 하고 say 에 묻는 것의 답을 적는다. 두 식품의 차이면 compare 와 pair 다"
     if act == "summary" and m.get("draft") and re.search(r"줄여|고쳐|짧게|말투|한\s*줄로", text):
         return "'방금 쓴 글'을 고쳐 달라는 말이다. act 를 write 로 하고 draft 에 고친 글을 적는다"
     if (
@@ -438,6 +547,9 @@ _GOODS = re.compile(
 _ASKED = re.compile(r"^([가-힣]{2,10})\s*(?:좀\s*)?(?:찾아|추천|봐\s*줘|골라|보여|먹고\s*싶|사고\s*싶|땡|당겨)")
 
 
+_MUST = re.compile(r"(?:이어|여|어|아|해|돼)야\s*(?:해|돼|되|하|만|함|합|좋)|으로만|꼭|반드시|무조건")
+
+
 def _sides(avoid: list[str], wish: list[str], text: str) -> tuple[list[str], list[str]]:
     """빼라는 것과 바라는 것을 문장으로 다시 가른다 — '냄새 약한 걸로'·'달달한 것만'을 피하기로 적은 적이 있다."""
     out: list[str] = []
@@ -454,6 +566,9 @@ def _sides(avoid: list[str], wish: list[str], text: str) -> tuple[list[str], lis
             continue
         at = text.find(a)
         clause = re.split(r"[,.!?]", text[at:], maxsplit=1)[0] if at >= 0 else ""
+        if _MUST.search(clause) and not _REFUSE.search(clause) and not re.search(r"피해|줄여|조심", clause):
+            good.append(a)  # '냉장이어야 해요 냉동은 싫고'의 냉장을 피하기로 뒤집은 적이 있다
+            continue
         if _FREED.search(clause) and not _REFUSE.search(clause):
             continue  # '바삭하게 말린 동결건조 칩은 괜찮아'
         if _WISH.search(a):
@@ -497,6 +612,11 @@ _SWEET = re.compile(r"달|단\s*(?:거|것|맛|건)|^단$")
 _HOT = re.compile(r"매운|매콤|맵|얼큰")
 
 
+_LOOSE = re.compile(
+    r"\s*(?:(?:이|가|은|는|으로|로)\s*)?(?:아니어도|아니라도|아니더라도|안\s*(?:돼도|되도|해도)|없어도|상관\s*없|필요\s*없|포기|말고|빼도)"
+)
+
+
 def sync(state: dict, text: str) -> dict:
     """풀겠다는 말을 이 시험판이 적은 것과 규칙이 적은 것에서 함께 지운다."""
     if not (m := memo(state)):
@@ -512,6 +632,8 @@ def sync(state: dict, text: str) -> dict:
         if others:  # '사과잼은 괜찮더라 다른 잼만 빼자' — 잼은 그대로 뺀다
             return others["ok"] not in x
         if refused and _dropped(f"{x} 빼기", t):
+            return False
+        if not refused and (at := t.find(x)) >= 0 and _LOOSE.match(t[at + len(x) :]):  # '국내산 아니어도 괜찮아'
             return False
         for rx in (_SWEET, _HOT):  # '단맛은 조금 있어도 돼'·'그중 덜 매운 쪽으로' 앞에 적은 같은 맛 이야기
             if rx.search(x) and (hit := rx.search(t)):
@@ -529,6 +651,13 @@ def sync(state: dict, text: str) -> dict:
     m["keep"] = [x for x in m.get("keep") or [] if stays(x, False)]
     if conds.get("out"):
         conds["out"] = [x for x in conds["out"] if stays(x, True)]
+    if (
+        conds.get("no_big")
+        and (hit := re.search(r"큰|대용량|넉넉", t))
+        and _FREED.search(t[hit.start() :])
+        and not _REFUSE.search(t)
+    ):
+        conds.pop("no_big")
     if conds.get("not_hot") and not stays("매운 것", True):
         conds.pop("not_hot")
     if others:
@@ -683,6 +812,8 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
     if out.get("confidence") != "high":
         return None, "low"
     t, m = _t(text), memo(state or {})
+    if act == "summary" and _GET.search(t) and (_has_food(state) or out.get("kinds")):
+        act = "change"  # '정리하고 거기 맞춰 추천해 줘' — 조건은 답 첫머리에 함께 보인다
     if act == "change" and m.get("have") and not _has_food(state) and not out.get("kinds"):
         act = "cook"  # '볶는 건 말고'·'냄비도 없어서' — 집 재료로 하던 요리 이야기다
     if act == "compare" and _has_food(state) and any(not _said(x, t) for x in out.get("pair") or [None]):
@@ -744,6 +875,7 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
         got["kinds"] = list(dict.fromkeys(k for k in kinds if k))[:3]
         got["named"] = bool(out.get("named")) and bool(got["kinds"]) and _flat(got["kinds"][0]) in _flat(t)
         got["keep"] = [x for x in got["keep"] if _flat(x) not in {_flat(k) for k in got["kinds"]}]
+        got["say"], got["timed"] = plain_say(out.get("say"), t) if _WONDER.search(t) else ("", False)
     elif act == "cook":
         got |= {k: _list(out, k, t, 8) for k in ("have", "gone", "tools")}
         got["have"], got["gone"] = pantry(m, got["have"], got["gone"], t)
@@ -815,16 +947,26 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
             return None, "bad"
         got["draft"] = draft
     elif act == "compare":
-        say = _t(str(out.get("say") or ""))
-        # 불리거나 익히는 시간은 잴 때마다 다르게 답했다 — 그 문장은 빼고 포장 안내를 보라고 한다
-        parts = re.split(r"(?<=[.])\s+", say)
-        say = " ".join(x for x in parts if not _TIME.search(x))
-        got["timed"] = bool(_TIME.search(t)) or len(parts) != len(re.split(r"(?<=[.])\s+", say))
+        say, got["timed"] = plain_say(out.get("say"), t)
         pair = _list(out, "pair", t, 2)
-        if len(pair) != 2 or not 10 <= len(say) <= 260 or _CLAIM.search(say):
+        if len(pair) != 2 or not say and not got["timed"]:
             return None, "bad"
         got |= {"pair": pair, "say": say}
+    elif act == "explain":
+        say, got["timed"] = plain_say(out.get("say"), t)
+        if not say and not got["timed"]:
+            return None, "bad"
+        got |= {"say": say, "keeps": bool(re.search(r"보관|냉장고|상온|얼려|며칠|언제까지", t))}
     return got, act
+
+
+def plain_say(value: object, text: str) -> tuple[str, bool]:
+    """(보여도 되는 일반 설명, 시간 이야기를 뺐나). 숫자와 건강 효과는 문장째 버린다 — 시간은 잴 때마다 다르게 답했다."""
+    parts = [x for x in re.split(r"(?<=[.!?])\s+", _t(str(value or ""))) if x]
+    left = [x for x in parts if not _TIME.search(x) and not _CLAIM.search(x) and not _LINK.search(x)]
+    say = " ".join(left[:4])
+    timed = bool(_TIME.search(text)) or any(_TIME.search(x) for x in parts)
+    return (say if 10 <= len(say) <= 320 else ""), timed
 
 
 _KO = {
@@ -860,20 +1002,29 @@ def _food_like(word: str) -> bool:
 
 def keep(state: dict, got: dict) -> dict:
     """찾기·조건 바꾸기에서 읽은 것을 적는다. 상품 이름으로 거를 수 있는 것은 buy_conds.out 에, 나머지는 talk_read 에."""
-    from app.services.chat import cond_state
+    from app.services.chat import cond_state, first_traits, topics
 
     m = {} if got.get("new") else memo(state)
     conds = dict(state.get("buy_conds") or {})
+    if got.get("new"):
+        conds = {k: v for k, v in conds.items() if k in (*topics.SHARED, "out")}
+        conds = cond_state.remember({"buy_conds": conds}, got.get("text") or "").get("buy_conds") or {}
     drop = got.get("drop") or []
 
     def left(rows):
         return [x for x in rows or [] if not any(d == _flat(x) or (len(d) > 1 and d in _flat(x)) for d in drop)]
 
-    m["avoid"] = list(dict.fromkeys([*left(m.get("avoid")), *got.get("avoid", [])]))[-10:]
-    known = _flat(" ".join(cond_state.lines(state))) if not got.get("new") else ""
-    m["keep"] = list(dict.fromkeys([*left(m.get("keep")), *[x for x in got.get("keep", []) if _flat(x) not in known]]))[
-        -8:
-    ]
+    added = [*got.get("keep", []), *got.get("avoid", [])]
+    m["avoid"] = list(dict.fromkeys([*first_traits.newer(left(m.get("avoid")), added), *got.get("avoid", [])]))[-8:]
+    known = _flat(" ".join(cond_state.lines({"buy_conds": conds} if got.get("new") else state)))
+    m["keep"] = list(
+        dict.fromkeys(
+            [
+                *first_traits.newer(left(m.get("keep")), added),
+                *[x for x in got.get("keep", []) if _flat(x) not in known],
+            ]
+        )
+    )[-6:]
     if m.get("place") and not left([m["place"]]) and _CHANGED.search(got.get("text") or ""):
         m["place"] = None
     for k in ("place", "people"):
@@ -882,11 +1033,11 @@ def keep(state: dict, got: dict) -> dict:
     if any(re.search(r"큰\s*(?:봉|묶|것|거|상자|박스|포장)|대용량", x) for x in got.get("avoid", [])):
         conds["no_big"] = True
     outs = [x for x in left(conds.get("out"))]
-    outs += [x for x in got.get("avoid", []) if _food_like(x) and x not in outs]
+    outs += [x for x in got.get("avoid", []) if _food_like(x) and x not in outs and not first_traits.about_state(x)]
     if outs or conds.get("out"):
         conds["out"] = outs[-12:]
     if got.get("kinds"):
-        m["kinds"] = got["kinds"]
+        m["kinds"], m["named"] = got["kinds"], bool(got.get("named"))
     out = dict(state, buy_conds=conds, talk_read={k: v for k, v in m.items() if v})
     if got.get("new"):
         out |= {"want_food": None, "cond_who": None, "followup": None}
@@ -897,29 +1048,35 @@ def keep(state: dict, got: dict) -> dict:
 
 def rows(state: dict) -> list[str]:
     """조건 정리에 더할 줄 (cond_state.view)."""
-    from app.services.chat import cond_state
+    from app.services.chat import cond_state, first_traits
 
     m = memo(state)
     outs = {_flat(x) for x in cond_state.excludes(state)}
     out = [f"상황: {m['place']}"] if m.get("place") else []
     out += [f"{m['people']}명"] if m.get("people") else []
     out += [f"'{x}' 피하기" for x in m.get("avoid") or [] if _flat(x) not in outs]
-    return out + [f"'{x}'" for x in m.get("keep") or []]
+    marks = ((state or {}).get("want_food") or {}).get("marks") or []  # '냉장 표기' 줄이 이미 있다
+    return out + [f"'{x}'" for x in m.get("keep") or [] if not ((t := first_traits.of(x)) and t.word in marks)]
 
 
 # ── 답 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 def find_lead(state: dict, got: dict, kinds: list[str]) -> str:
-    from app.services.chat import cond_state
+    from app.services.chat import cond_state, first_traits
 
     now = cond_state.lines(state, with_food=False)
-    md = f"**이렇게 이해했어요:** {' · '.join(now)}\n\n" if now else ""
+    md = f"{got['say']} (AI가 정리한 일반적인 설명이에요.)\n\n" if got.get("say") else ""
+    md += f"**이렇게 이해했어요:** {' · '.join(now)}\n\n" if now else ""
     if got.get("named"):
         md += f"**{kinds[0]}** 쪽으로 찾아봤어요."
     else:
         rest = f" {'·'.join(kinds[1:])}도 어울려요." if kinds[1:] else ""
         md += f"말씀하신 상황에 맞춰 **{kinds[0]}**부터 찾아봤어요.{rest}"
+    if seen := [t.label for t in first_traits.read(state)]:
+        md += f"\n\n상품명에서 **{'·'.join(seen)}**인지 보고, 어긋나는 상품은 빼거나 뒤로 두었어요."
     m = memo(state)
-    if m.get("keep") or rows(state):
+    if any(not first_traits.of(x) for x in m.get("keep") or []) or any(
+        not first_traits.refused(x) for x in m.get("avoid") or []
+    ):
         md += "\n\n상품 이름과 가격만 볼 수 있어서, 이름에 적히지 않은 조건은 종류를 고를 때만 반영했어요. 사기 전에 상세 페이지에서 확인해 주세요."
     return md
 
@@ -990,7 +1147,24 @@ def compare_md(got: dict) -> str:
     last = ord(a[-1]) - 0xAC00
     wait = "\n\n불리거나 익히는 시간은 상품마다 달라서 포장에 적힌 안내를 따라 주세요." if got.get("timed") else ""
     with_ = "과" if 0 <= last <= 11171 and last % 28 else "와"
+    if not got["say"]:
+        return f"**{a}{with_} {b}의 차이**{wait}"
     return f"**{a}{with_} {b}의 차이**\n\n{got['say']}{wait}\n\nAI가 정리한 일반적인 설명이에요."
+
+
+def explain_md(got: dict, state: dict) -> str:
+    from app.services.chat import cond_state
+
+    body = [got["say"]] if got["say"] else []
+    if got.get("keeps"):
+        body.append("보관 방법과 기한은 상품마다 달라서 포장에 적힌 표시를 따라 주세요.")
+    elif got.get("timed"):
+        body.append("걸리는 시간은 상품마다 달라서 포장에 적힌 안내를 따라 주세요.")
+    if got["say"]:
+        body.append("AI가 정리한 일반적인 설명이에요.")
+    if food := cond_state.food(state) if not busy(state) else None:
+        body.append(f"찾으시던 **{food}** 조건은 그대로 두었어요.")
+    return "\n\n".join(body)
 
 
 def cook_md(m: dict, ideas: list[dict]) -> str:

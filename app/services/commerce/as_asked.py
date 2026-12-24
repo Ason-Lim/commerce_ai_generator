@@ -116,14 +116,21 @@ def _closed(word: str) -> bool:
 
 def mark(cards: list[dict], query: str | None, text: str | None) -> list[dict]:
     """맞지 않는 상품에 off_ask(까닭)를 붙인다. 상품과 순서는 그대로."""
+    from app.services.chat import first_traits
+
     look = reader(query, text)
     if look is None:
-        return cards
-    return [dict(c, off_ask=why) if (why := look(c.get("title") or "")) else c for c in cards]
+        return first_traits.mark(cards)
+    cards = [dict(c, off_ask=why) if (why := look(c.get("title") or "")) else c for c in cards]
+    return first_traits.mark(cards)  # 앞에서 말한 '양념 안 된'·'개별 포장'도 (2026-12-24, 첫 문장 읽기 시험판이 적었을 때만)
 
 
 def none_note(cards: list[dict], query: str) -> str | None:
     """받은 상품이 모두 맞지 않으면 추천처럼 보이지 않게 먼저 밝힌다."""
+    from app.services.chat import first_traits
+
     if not cards or not all(c.get("off_ask") for c in cards):
-        return None
+        return first_traits.unseen(cards)
+    if first_traits.WANT.get():
+        return "말씀하신 조건에 모두 맞는다고 상품명으로 확인되는 상품이 없었어요. 어긋난 점을 상품마다 적어 두었어요"
     return f"상품명으로 찾으신 **{query}**{'이라고' if _closed(query) else '라고'} 확인되는 상품이 없었어요. 아래는 가공했거나 부위·보관이 다른 상품이에요"

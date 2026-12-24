@@ -237,7 +237,9 @@ def test_plain_conditions_reuse_the_kinds_without_ai(sqlite_db):
     w.ask("야간 근무 때 책상에 두고 집어 먹을 게 필요해")
     r = w.ask("가격은 3만 원까지 괜찮아.")
     st = w.s._load(w.sid)[0]
-    assert r["stage"] == "shopping" and "쿠키" in "".join(r["queries"]) and len(w.asked) == 1
+    assert (
+        r["stage"] == "shopping" and r["queries"] == ["약과"] and len(w.asked) == 1
+    )  # 쿠키는 상품이 없어 약과로 넘어갔다
     assert st["buy_conds"]["budget"] and st["talk_read"]["place"] == "야간 근무"
 
 
