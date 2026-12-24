@@ -8377,7 +8377,7 @@ class ChatService:
         ask = text
         if (prev := state.get("broad_q")) and last_stage in ("shop_broad", "shop_who") and shop_ask.more_cond(text):
             ask = f"{text} {prev}"                         # '3만원 이하요'·'1kg으로' — 앞에서 물은 넓은 말에 조건을 더한다
-        if (plan := shop_ask.broad(ask)) and (plan["conds"] or hot_mod.is_hot_request(text) is None):   # '요즘 유행하는 과일 뭐야'는 급상승 답
+        if (plan := shop_ask.without(shop_ask.broad(ask))) and (plan["conds"] or hot_mod.is_hot_request(text) is None):   # '요즘 유행하는 과일 뭐야'는 급상승 답
             turn_metrics.note("shop_ask", "broad")
             return self._broad_turn(sid, text, plan, dict(state, broad_q=ask[:80]), revision, persist)
         return None
