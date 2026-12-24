@@ -82,12 +82,16 @@ def card_question(text: str) -> dict | None:
         kind = "weight"
     if not kind:
         return None
-    m = _ORD_ANY.search(t)
-    n = None
-    if m:
-        n = (_KO.get(m["ko"] or "") or _KO.get(m["ko2"] or "") or (int(m["num"]) if m["num"] else 0)
-             or (_CIRCLED.index(m["c"]) + 1 if m["c"] else 0)) or None
-    return {"kind": kind, "n": n}
+    return {"kind": kind, "n": number(t)}
+
+
+def number(text: str) -> int | None:
+    """문장이 짚은 번호 — '3번은 왜 비싸요?' → 3."""
+    m = _ORD_ANY.search(text or "")
+    if not m:
+        return None
+    return (_KO.get(m["ko"] or "") or _KO.get(m["ko2"] or "") or (int(m["num"]) if m["num"] else 0)
+            or (_CIRCLED.index(m["c"]) + 1 if m["c"] else 0)) or None
 
 
 # ── 2026-12-08 GPT 검토(단감): '아까 17브릭스짜리 보여줘' 가 '17브릭스짜리' 새 검색으로 갔다 ─────────────────────────

@@ -118,17 +118,25 @@ def brix_md(text: str, cards: list[dict]) -> str | None:
 
 def about(text: str, card: dict, cards: list[dict], state: dict) -> dict | None:
     """카드의 [이 상품 질문]을 누르고 보낸 말 — 그 상품으로 답한다. 새로 찾는 말이면 None (2026-12-17)."""
-    from app.services.chat import ask_judge, next_say
+    from app.services.chat import ask_judge, next_say, price_why, ref_intent
 
     t = _t(text)
     title = card.get("title") or ""
-    if re.search(r"추천|찾아\s*(?:줘|주)|검색|최저가|레시피|만드는\s*법|비슷한|대안|다른\s*(?:거|것|상품|제품)", t):
+    if (q := ref_intent.card_question(t)) and q["kind"] == "why" and q["n"] in (None, card.get("rank")):
+        return {"kind": "say", "op": "about", "md": price_why.why_picked(card), "chips": []}
+    # 2026-12-24 사용자 PDF: '왜 이리 비싸요?'에 확인하지 못한다고만 했다 — 카드에 있는 값·양으로 나눠 보고 견준다
+    why = price_why.read(re.sub(re.escape(title), " ", t))
+    if why == "tell":  # '설명만 해달랬지 다른 거 찾으란 건 아니야'
+        return {"kind": "say", "op": "about", "md": price_why.answer(why, card, cards), "chips": []}
+    if re.search(r"추천|찾아\s*(?:줘|주)|검색|최저가|(?:낮은|싼|높은|적은|많은)\s*순|레시피|만드는\s*법|비슷한|대안|다른\s*(?:거|것|상품|제품)", t):
         return None
     if ask_judge.BUY.search(t) and not ask_judge._NO_BUY.search(t):
         return {"kind": "say", "op": "about", "md": ask_judge.nth_md(0, card, cards), "chips": []}
     if (got := detect(t, state)) is not None:
         return got
     attrs = [k for k, rx in next_say.ATTRS.items() if rx.search(t)]
+    if why and not _food(price_why.new_words(t, title)):
+        return {"kind": "say", "op": "about", "md": price_why.answer(why, card, cards), "chips": list(price_why.CHIPS)}
     if attrs:
         md = next_say.nth_md({"n": card.get("rank") or 1, "attrs": attrs}, card, len(cards))
         md[0] = f"**{title}**"
@@ -141,7 +149,7 @@ def about(text: str, card: dict, cards: list[dict], state: dict) -> dict | None:
         "op": "about",
         "md": [
             f"**{title}** 말씀이시죠. 제가 아는 것은 상품명과 {price}, 배송 표시까지예요. 물으신 내용은 이 정보로는 **확인하지 못해요.**",
-            "판매처 상세 화면을 확인해 주세요. 값, 양, 보관, 포장, 사도 될지는 여기서 바로 물어보셔도 돼요.",
+            "판매처 상세 화면을 확인해 주세요. 값이 비싼 편인지, 양이 얼마나 되는지, 함께 보여 드린 상품과 무엇이 다른지는 여기서 셈해 드릴 수 있어요.",
         ],
         "chips": [],
     }

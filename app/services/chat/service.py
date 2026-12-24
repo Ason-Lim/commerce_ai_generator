@@ -519,6 +519,11 @@ class ChatService:
 
             _said_raw, text = text, _tn.without_denial(text)    # 2026-12-21 네 세트 측정: '알레르기는 아니야'를 알레르기로 읽지 않는다
 
+        if text and not answers and getattr(_ABOUT, "key", None):
+            from app.services.chat import price_why as _pwl
+
+            if _pwl.list_say(text):      # 2026-12-24: 상품을 골라 둔 채 '3만원 이하로' — 보던 목록에서 다시 고르는 말
+                _ABOUT.key = None
         _SAID_NOW.set(text)
         state, revision, persist = self._load(sid)
         if fresh:
@@ -933,6 +938,14 @@ class ChatService:
             _last_stage = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
             from app.services.chat import ref_intent as _ri0
 
+            from app.services.chat import price_why as _pw
+
+            # 2026-12-24: 상품을 고르지 않고 '3번은 왜 비싸요?'·'왜 이리 비싸요?' — 까닭을 물었는데 값 순서로 다시 늘어놓았다
+            if state.get("mode") == "shopping" and not _brc.active(state) and not _dcx.current(state) \
+                    and (pw_base := _fu0.base_set(state)) and (pw_cards := [c for c in pw_base.get("cards") or [] if c.get("title")]) \
+                    and (pw := _pw.unpicked(text, pw_cards, (state.get("talk") or {}).get("kind") == "price_which")) is not None:
+                turn_metrics.note("price_why", "ask")
+                return self._next_say_turn(sid, text, pw, state, revision, persist)
             # 보여 준 카드의 사실을 묻는 말('위에서 제일 맛있는 건?')은 원래 카드 질문(card_question)이 받는다
             if (bh := buy_help.read(text)) and (_ri0.card_question(text) is None
                                                 or bh in ("nosweet", "trial", "pricey", "solo", "budget_ship")) \
@@ -2785,7 +2798,10 @@ class ChatService:
             from app.services.chat import talk_more
 
             blocks, chips = [B.text(x) for x in ns["md"]], ns["chips"]
-            talk = talk or {"kind": "say"}             # 다음 말도 이 이야기의 이어짐으로 본다
+            talk = {"kind": "price_which"} if ns["op"] == "price_which" else (
+                talk if talk and talk.get("kind") != "price_which" else {"kind": "say"})     # 다음 말도 이 이야기의 이어짐으로 본다
+            if ns["op"] in ("about", "price_which") and (state.get("pending") or {}).get("kind") == "budget":
+                keep["pending"] = state["pending"]     # 2026-12-24: 상품 하나를 물은 뒤에도 '3만원 이하'는 보던 목록의 예산이다
             if ns["op"] == "ask_cert" and len(ns["md"]) > 2:
                 blocks.append(B.search_links([talk_more.CERT_SOURCE], title="확인한 자료", badge="제휴 아님 · 수수료 없음", note="자료 화면으로 연결돼요."))
             if ns["op"] in ("no_repeat", "admit_limit"):
