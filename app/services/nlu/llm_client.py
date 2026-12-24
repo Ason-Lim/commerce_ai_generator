@@ -73,6 +73,8 @@ THINKING_BY_TASK: dict[str, bool] = {
     "meaning_read": False,
     # 2026-12-24 첫 문장부터 말뜻 읽기 시험판 (chat/first_read.py)
     "first_read": False,
+    # 2026-12-24 레시피를 보면서 이어 묻는 말 (chat/recipe_talk.py)
+    "recipe_talk": False,
 }
 
 
@@ -100,6 +102,8 @@ CUSTOMER_FAST_TASKS = frozenset({
     "meaning_read",
     # 2026-12-24 첫 문장부터 말뜻 읽기 시험판 — 손님 문장·바로 앞 말·지금 조건 (상품명은 보내지 않음)
     "first_read",
+    # 2026-12-24 레시피를 보면서 이어 묻는 말 — 손님 문장·바로 앞 말·지금 레시피의 재료와 순서
+    "recipe_talk",
 })
 CUSTOMER_WRITE_TASKS = frozenset({"food_knowledge", "recipe_consult", "menu_plan", "ai_recipe", "ai_recipe_check"})
 CUSTOMER_TASKS = CUSTOMER_FAST_TASKS | CUSTOMER_WRITE_TASKS
@@ -401,7 +405,7 @@ class LLMClient:
         #   짧은 정리는 정한 시간 그대로, 긴 답은 쓰다가 끊기지 않게 적어도 WRITE_TIMEOUT. 늦으면 Claude 로 넘어가거나 예전 길로 간다.
         if self.task in CUSTOMER_TASKS:
             wait = self.timeout if self.task in CUSTOMER_FAST_TASKS else max(self.timeout, WRITE_TIMEOUT)
-            once = self.fallback or self.task in ("follow_read", "trend_read", "guess_read", "first_read")
+            once = self.fallback or self.task in ("follow_read", "trend_read", "guess_read", "first_read", "recipe_talk")
             kwargs.update(timeout=wait, max_retries=0 if once else 1)
         client = self._openai_client(**kwargs)
         model = self._model_name()

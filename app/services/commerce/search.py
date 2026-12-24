@@ -149,7 +149,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     # 2026-12-24 사용자 PDF('크리스마스 케익'에 쿠키, '만들기 키트'에 완제품): 상품 종류부터 맞춘다 (bake_kind.py)
     bake = None if pasted else bake_kind.asked(search_text, query)
     if bake:
-        query = bake_kind.query_of(bake, query)
+        query = bake_kind.query_of(bake, query, search_text)
         terms = [query] if bake["form"] == "done" else []
     label = _label(query)
     # 2026-12-24 사용자 PDF: 상표·별명·판매자 이름은 상품명에 그 이름이 있는 것만 권한다 (표: data/hot_names.csv)
@@ -210,7 +210,11 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     try:
         cards = fetch(query)
         first_cards = list(cards)
-        if bake and sum(bake_kind.fits(bake, c["title"]) for c in cards) < BAKE_MIN and (q := bake_kind.more_query(bake, query)):
+        # 2026-12-24 사용자 PDF: 케이크는 10개를 받아 종류를 가리면 몇 개 안 남는다 — 맞는 것이 모일 때까지 두 번 더
+        need = (bake_kind.DONE_MIN if bake["form"] == "done" else BAKE_MIN) if bake else 0
+        for q in bake_kind.more_queries(bake, query) if bake else []:
+            if not bake_kind.SEEN.get() and bake_kind.good(bake, cards, text) >= need:
+                break
             have = {c["key"] for c in cards} | {_title_key(c["title"]) for c in cards}
             cards += [c for c in fetch(q) if c["key"] not in have and _title_key(c["title"]) not in have]
         if named:                                # 별명('한효주김')은 상품명에 없다 — 실제 상품 이름으로도 찾는다 (최대 2번 더)
@@ -359,8 +363,10 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
 
     cards = as_asked.mark(cards, query, text)
     bake_dropped: dict = {}
+    bake_more = None
     if bake:
-        cards, bake_dropped = bake_kind.split(bake, cards, exact_keys)
+        cards, bake_more = bake_kind.unseen(bake, cards)
+        cards, bake_dropped = bake_kind.split(bake, cards, exact_keys, text)
     cards, grade_info = grade_filter(query, cards)
     grade_unknown = list((grade_info or {}).get("unknown_cards") or [])
     # 2026-11-21: 쿠팡 분류가 분명히 식품 밖(신발·가전·문구…)이면 뺀다 — '엑스트라 버전'에 신발·커팅기가 추천됐다
@@ -463,7 +469,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
             origin["foreign"] += len(got_m["foreign"])
             asked_for.note_words(origin, got_m)
     if bake:                                     # 더 찾은 상품도 같은 종류만
-        more_list = bake_kind.split(bake, more_list)[0]
+        more_list = bake_kind.split(bake, more_list, ask=text)[0]
         more_as = [a for a in more_as if any(c.get("more_as") == a for c in more_list)]
     if line_info and line_info.get("in_line") and more_list and cards:
         more_list, moved = product_line.sort_more(line, more_list, text)   # 더 찾은 상품도 같은 관계로 나눈다
@@ -571,7 +577,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                                         _named_note(hot_names, named, picked) if named and picked else None,
                                         sauce_mod.note(sauce_rule[0], len(cards), *sauce_counts) if sauce_rule else None,
                                         (line_info or {}).get("note") if picked else None,
-                                        bake_kind.note(bake, found, bake_dropped, [c.get("title") for c in cards]) if bake and picked else None),
+                                        bake_kind.note(bake, found, bake_dropped, [c.get("title") for c in cards], bake_more) if bake and picked else None),
                 searched_as=searched_as, cacao=cacao_info, brand_miss=brand_miss, name_miss=name_miss, origin=origin,
                 line=line_info, line_chips=[*((line_info or {}).get("chips") or []), *(bake_kind.chips(bake, bake_dropped) if bake else [])] if picked else [],
                 bake=bake,

@@ -298,8 +298,10 @@ class ChatService:
                  trend_report: Callable | None = None, trend_posts: Callable | None = None,
                  answer_feedback=None, kimchi_reader: Callable | None = None,
                  recipe_research: Callable | None = None, product_research: Callable | None = None,
-                 meaning_reader: Callable | None = None, first_reader: Callable | None = None):
+                 meaning_reader: Callable | None = None, first_reader: Callable | None = None,
+                 recipe_reader: Callable | None = None):
         self.db = db
+        self.recipe_reader = recipe_reader    # 2026-12-24: 레시피를 보면서 이어 묻는 말 (chat/recipe_talk.py) — 없으면 규칙만
         self.first_reader = first_reader      # 2026-12-24 시험판: 첫 문장부터 말뜻 읽기 (chat/first_read.py) — 없으면 예전 그대로
         # 2026-12-08 사용자 결정: 전통음식 레시피 조사 — (dish, region_text, amount) -> recipe_research.research 결과.
         #   블로그·유튜브 후보가 먼저, 공공데이터 레시피는 AI 검토를 통과한 참고만. 없으면 조사 없이 예전 답
@@ -626,6 +628,10 @@ class ChatService:
             # 2026-12-24: '예산만 올려줘'·'유과로 바꿔줘'·'아까 걸로 돌아가자' — 바뀐 조건만 고치고 나머지는 지킨다 (cond_change.py)
             if not _gs_tg.active(state) and (chd := self._cond_change_turn(sid, text, state, revision, persist)) is not None:
                 return chd
+            # 2026-12-24 사용자: 홈파티 메뉴 → 레시피 → 재료 차이·바꾸기·실패했을 때로 잇는 대화 (party_menu.py · recipe_talk.py)
+            if not _gs_tg.active(state) and ((pty := self._party_menu_turn(sid, text, state, revision, persist)) is not None
+                                             or (pty := self._recipe_talk_turn(sid, text, state, revision, persist)) is not None):
+                return pty
             # 2026-12-24 시험판: 규칙이 다 읽지 못한 말은 AI 가 하려는 일과 조건을 먼저 읽는다 (first_read.py)
             from app.services.chat import broad_follow as _bff
 
@@ -4300,6 +4306,9 @@ class ChatService:
             named = [r for r in ids if (e := self.recipe.resolver.get(r)) is not None and e.title.replace(" ", "") in text.replace(" ", "")]
             ids = named if len(named) == 1 else ids
             items = [i for i in (self._order_item(r, cook.get("people") if in_set else state.get("servings")) for r in ids) if i]
+            from app.services.chat import recipe_talk
+
+            items = recipe_talk.to_shown(items, state) if len(ids) == 1 else items      # 바꾼 재료 이름으로
             if not items:
                 return None
             one = bool(cook.get("one_burner")) or ask == "burner"
@@ -9331,7 +9340,12 @@ class ChatService:
         conds = [x for x in cond_state.lines(state, with_food=False) if not x.startswith("맛·식감:")]
         cap = consult.cap_of(cond_state.checkable(state))
         ask = bake_kind.ask_of(want, f"{cap}원 이하 추천해 줘" if cap else "추천해 줘")
-        return self._shopping_turn(sid, ask, state, revision, persist, {}, lead_blocks=[B.text(cake_talk.lead(got, conds))])
+        seen = frozenset(c.get("key") for c in state.get("last_items") or [] if c.get("key")) if got.get("more") else frozenset()
+        token = bake_kind.SEEN.set(seen)        # '더 보여 주세요' — 방금 본 상품은 빼고 새로 찾은 것을 보인다
+        try:
+            return self._shopping_turn(sid, ask, state, revision, persist, {}, lead_blocks=[B.text(cake_talk.lead(got, conds))])
+        finally:
+            bake_kind.SEEN.reset(token)
 
     def _cond_change_turn(self, sid, text, state, revision, persist):
         """이어지는 말에서 바뀐 조건만 고쳐 다시 찾는다 (cond_change.py). 받지 않는 말이면 None."""
@@ -9386,6 +9400,126 @@ class ChatService:
         if (state.get("buy_conds") or {}).get("not_hot"):
             out_say.also("매운 것")
         return self._shopping_turn(sid, ask, state, revision, persist, {}, lead_blocks=[B.text(cond_change.lead(state, said))])
+
+    def _party_menu_turn(self, sid, text, state, revision, persist):
+        """홈파티·손님상 메뉴 (party_menu.py) — 짜기·고치기·고른 요리의 레시피 열기. 받지 않는 말이면 None."""
+        from app.services.chat import cond_state, party_menu
+
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        p = dict(state.get("party_menu") or {})
+        if p and last != "party_pick" and (dish := party_menu.pick(text, p if last.startswith("party_") else dict(p, shown=[]))):
+            people = party_menu.facts(text).get("people") or p.get("people")
+            self._try_commit(sid, _log_turn(dict(state, pending=None), text, "party_pick"), revision, persist)
+            return self._open_dish(sid, dish, people)
+        got = party_menu.follow(text, p) if p and (last == "party_menu" or party_menu.turn_main(text)) else None
+        changed = got is not None
+        p = party_menu.merge(p, got) if changed else party_menu.start(text)
+        if not p:
+            return None
+        outs = [w for w in cond_state.excludes(state) if w in party_menu.KNOWN]
+        md, chips, p = party_menu.answer(party_menu.merge(p, {"avoid": outs}), changed)
+        state = _log_turn(dict(state, pending=None, party_menu=p), text, "party_menu")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "party_menu", [B.text(md), B.chips(chips)] if chips else [B.text(md)])
+
+    def _recipe_talk_turn(self, sid, text, state, revision, persist):
+        """레시피를 연 뒤 이어서 묻는 말 (recipe_talk.py). 맡지 않는 말이면 None — 예전 길로 간다."""
+        from app.services.chat import cond_state, recipe_talk as rt
+
+        entry = self.recipe.resolver.get(state["recipe_id"]) if state.get("recipe_id") and state.get("mode") == "recipe" else None
+        sh = rt.sheet(entry, state) if entry is not None else None
+        got = rt.rules(text, sh["title"] if sh else None, sh["materials"] if sh else [], state.get("rtalk"))
+        if got is not None and got["kind"] in ("again", "shop") or got is None and sh is None:
+            return self._recipe_again(sid, text, got, entry, state, revision, persist) if got else None
+
+        def say(md, chips=(), **kw):
+            new = _log_turn(dict(state, pending=None, **kw), text, rt.STAGE)
+            self._try_commit(sid, new, revision, persist)
+            return self._response(sid, rt.STAGE, [B.text(md), B.chips(list(chips))] if chips else [B.text(md)])
+
+        if got is not None:
+            kind, title = got["kind"], sh["title"] if sh else None
+            if kind == "open" or kind == "variant":
+                if entry is not None:
+                    state = rt.keep_home(state, entry, got["dish"])
+                self._try_commit(sid, _log_turn(dict(state, pending=None), text, rt.STAGE), revision, persist)
+                people = self.recipe._current_servings(entry, state)[0] if entry is not None else None
+                return self._open_dish(sid, got["dish"], people)
+            if kind == "who":
+                own = str(entry.recipe_id).startswith("ai-")
+                return say(f"**{title}** 레시피는 일반 조리 지식으로 **AI가 쓰고 재료와 순서가 어긋나지 않는지 검사한 제안**이에요. 특정 요리사나 블로그의 레시피가 아니에요."
+                           if own else f"**{title}** 레시피의 출처는 **{entry.provider}**예요.")
+            if kind == "fat":
+                return say("이 레시피의 열량은 계산해 둔 값이 없어서 숫자로는 말씀드리지 못해요. 가볍게 드시려면 한 번에 만드는 분량을 줄이거나, "
+                           "샐러드나 구운 채소를 곁들이고 면과 기름진 재료를 조금 덜 담아 보세요.", ["1인분으로 바꿔 줘", "곁들일 음식 추천해줘"])
+            if kind == "step":
+                n, steps = got["n"], sh["steps"]
+                return say(f"**{n}단계**: {steps[n - 1]}" if 1 <= n <= len(steps) else f"이 레시피는 {len(steps)}단계까지 있어요.",
+                           [f"{n + 1}단계 알려줘"] if 1 <= n < len(steps) else [])
+            if kind == "trouble":
+                return say(got["md"])
+            memo = {"names": got.get("names") or [got.get("new")], "dish": got.get("dish") or title or (state.get("rtalk") or {}).get("dish")}
+            if kind == "fit":
+                chips = ["그걸로 레시피 알려줘"] if entry is None else []
+                return say(rt.fit_md(got["names"]), chips, rtalk=memo)
+            if kind == "compare":
+                now = [n for n in got["names"] if sh and any(n in rt.kin_in(m) for m in sh["materials"])]
+                other = [n for n in got["names"] if n not in now]
+                chips = [f"{n}{rt.ro(n)} 바꿔서 알려줘" for n in other[:1]] if now else [] if sh else ["까르보나라에는 뭐가 더 어울려?"]
+                return say(rt.compare_md(got["names"], title), chips, rtalk=memo)
+            if kind == "may":
+                return say(rt.may_md(got), [f"{got['new']}{rt.ro(got['new'])} 바꿔서 알려줘"], rtalk=memo)
+            if got["new"] in rt.kin_in(got["old"]):
+                return say(f"지금 레시피가 이미 **{got['new']}** 기준이에요.")
+            new_state = rt.swap_state(state, got["old"], got["new"])
+            steps = [i for i, x in enumerate(rt.sheet(entry, new_state)["steps"], 1) if got["new"] in x]
+            need = next((self.recipe._need(entry, m, state)["amount"] for m in entry.materials()
+                         if m.get("quantity_known") and rt.to_shown(m["name"], state) == got["old"]), None)
+            return say(rt.swap_md(got["old"], got["new"], need, title, steps), ["바꾼 레시피 전체 보여줘"],
+                       recipe_swap=new_state["recipe_swap"], rtalk=memo)
+        if not rt.worth(text, state, entry):
+            return None
+        out, how = rt.read(self.recipe_reader, text, state, sh) if self.recipe_reader is not None else (None, "off")
+        turn_metrics.note("recipe_talk", how)
+        outs = cond_state.excludes(state)
+        if out is None and rt.pairs(text):
+            out = rt.pair_rule(text, sh["title"], outs)
+        if out is None:
+            return None
+        if out["act"] == "change":
+            state = rt.keep_home(state, entry, out["dish"])
+            self._try_commit(sid, _log_turn(dict(state, pending=None), text, rt.STAGE), revision, persist)
+            return self._open_dish(sid, out["dish"], self.recipe._current_servings(entry, state)[0])
+        if out["act"] == "pair" and not (out := dict(out, ideas=[i for i in out["ideas"] if not any(o and o in i[0] for o in outs)]))["ideas"]:
+            return None
+        return say(rt.md(out, sh["title"]), rt.chips(out))
+
+    def _recipe_again(self, sid, text, got, entry, state, revision, persist):
+        """'처음 레시피 다시 보여줘' — 지금 레시피 카드를 다시, '필요한 재료 상품 찾아줘' — 부족하다고 한 것이 없으면 주재료."""
+        from copy import deepcopy
+
+        from app.services.recipe_chat.service import RecipeTurn
+
+        if got["kind"] == "again" and got["first"]:
+            home = state.get("recipe_home") or {}
+            if entry.title in (home.get("names") or []) and (first := self.recipe.resolver.get(home.get("id"))) is not None:
+                entry = first       # '생크림 까르보나라'를 본 뒤의 '처음 레시피' — 바꾸기 전 까르보나라
+            state = dict(state, recipe_swap=None)
+        state = deepcopy(state)
+        recipe_sid = "recipe:" + sid
+        if got["kind"] == "shop":
+            view = self.recipe.stock_view(state, recipe_sid, self.db) or {}
+            if any(v["status"] in ("absent", "short") for v in view.values()) or (state.get("dish_ctx") or {}).get("none"):
+                return None
+        turn = self.recipe._show_recipe(entry, state, [], self.db, recipe_sid)
+        if got["kind"] == "shop":
+            turn = self.recipe._with_ingredient_products(turn)
+            if not turn.shopping:
+                return None
+            names = "·".join(turn.shopping_needs or turn.shopping)
+            turn = RecipeTurn([B.text(f"**{entry.title}**의 주재료 상품을 찾아봤어요: {names}\n집에 있는 재료를 알려 주시면 그것은 빼고 찾아 드려요.")],
+                              turn.state, "recipe_products", shopping=turn.shopping, shopping_needs=turn.shopping_needs)
+        return self._render_recipe_turn(sid, text, None, self.recipe._swapped(turn), revision, persist)
 
     def _first_read_turn(self, sid, text, state, revision, persist):
         """AI 가 읽은 일을 규칙이 검사해 답한다 (first_read.py). 맡지 않는 말이면 None — 예전 길로 간다."""
@@ -12536,6 +12670,8 @@ def naver_search_links(label: str, text: str, picks: list[dict] | None = None) -
     said = _ex.parse_weight(text or "")["weight"]
     if said:
         size = _kg(said)
+    elif any(c.get("made_of") for c in picks):      # 2026-12-24: '생크림 케이크 1.6kg'처럼 찾게 하지 않는다 — 케이크는 호수로 고른다
+        size = None
     elif ref and ref.get("weight_g") and ref["weight_g"] <= _ex._house_limits(text or base, ref.get("title") or "")[0]:
         size = _kg(ref.get("weight_g"))
     else:

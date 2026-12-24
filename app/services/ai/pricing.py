@@ -42,7 +42,7 @@ TASK_LABELS = {
     "trend_cause": "급상승 원인", "admin_llm": "관리자·B2B", "stock_chat": "보유량 해석", "untagged": "기타",
     "chat_intent": "문장 뜻 읽기", "cs_domain": "분야 판단", "shop_terms": "상품 검색어", "menu_plan": "메뉴 조합",
     "follow_read": "이어지는 말 분류", "trend_read": "유행 질문 구분", "guess_read": "맞히기 놀이 말 구분",
-    "first_read": "첫 문장 말뜻 읽기 (시험판)",
+    "first_read": "첫 문장 말뜻 읽기 (시험판)", "recipe_talk": "레시피 이어 묻는 말",
 }
 
 

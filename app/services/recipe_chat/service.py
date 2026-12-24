@@ -313,7 +313,9 @@ class RecipeChat:
     # ── entry ─────────────────────────────────────────────
     def handle(self, text: str | None, answers: dict | None, state: dict, recipe_sid: str,
                db, *, force_recipe: bool = False) -> RecipeTurn | None:
-        turn = self._handle(text, answers, state, recipe_sid, db, force_recipe=force_recipe)
+        from app.services.chat import recipe_talk      # 2026-12-24: '파르미지아노로 바꿔서' — 기록은 레시피 이름으로, 답은 바꾼 이름으로
+
+        turn = self._handle(recipe_talk.to_source(text, state), answers, state, recipe_sid, db, force_recipe=force_recipe)
         entry = self.resolver.get((turn.state or {}).get("recipe_id")) if turn is not None else None
         word = servings_mod.unit(entry.meta) if entry is not None else "인분"
         if word != "인분":
@@ -329,6 +331,20 @@ class RecipeChat:
                 data = block.get("data") or {}
                 if isinstance(data.get("md"), str):
                     data["md"] = ai_words(data["md"])
+        return self._swapped(turn)
+
+    @staticmethod
+    def _swapped(turn: RecipeTurn | None) -> RecipeTurn | None:
+        """손님이 바꾼 재료를 답과 상품 찾기에 비춘다 (recipe_talk.py). 바꾼 것이 없으면 그대로."""
+        from app.services.chat import recipe_talk
+
+        if turn is None or not recipe_talk.swaps(turn.state) or turn.stage == "recipe_other":
+            return turn
+        for name in ("blocks", "write_success_blocks", "shopping", "shopping_needs", "shopping_must", "panel"):
+            if value := getattr(turn, name, None):
+                setattr(turn, name, recipe_talk.to_shown(value, turn.state))
+        if any(b.get("type") == "recipe_card" for b in turn.blocks):
+            turn.blocks.append(B.notice(recipe_talk.swap_note(turn.state), "info"))
         return turn
 
     def _handle(self, text: str | None, answers: dict | None, state: dict, recipe_sid: str,
@@ -2037,7 +2053,9 @@ class RecipeChat:
                               "stock": parsing.stock_display(stock) if stock.get("amount") else None,
                               "need": need["amount"] if m.get("quantity_known") else None,
                               "known": bool(m.get("quantity_known"))}
-        return out
+        from app.services.chat import recipe_talk
+
+        return recipe_talk.to_shown(out, state)
 
     def _read_review(self, db, recipe_sid, entry):
         with db.read() as conn:
@@ -2234,6 +2252,11 @@ class RecipeChat:
 
     # ── 여러 재료를 한 문장에 · 스테이크 상담 (2026-12-21 사용자 PDF) ────────────────
     def facts_turn(self, text: str, state: dict, recipe_sid: str, db) -> RecipeTurn | None:
+        from app.services.chat import recipe_talk
+
+        return self._swapped(self._facts_turn(recipe_talk.to_source(text, state), state, recipe_sid, db))
+
+    def _facts_turn(self, text: str, state: dict, recipe_sid: str, db) -> RecipeTurn | None:
         """절마다 재료·수량·있음/없음을 나눠 기록하고, 열린 스테이크 레시피의 이어지는 말에 답한다. 아니면 None."""
         from app.services.recipe_chat import ingredient_facts as fx
         from app.services.recipe_chat import meat_plan as mp
@@ -2800,7 +2823,11 @@ _RECOMMEND = re.compile(r"추천\s*(?:해|좀|부탁)")
 _NOT_DISH = re.compile(r"(?:거나|하고|하며|싶[다어지]?|않[아고]?|말고|[었았였]어?|겠|는데|니까|해서|해)$")
 
 
+_POINTING = re.compile(r"(?:그|이|저)(?:걸|거|것|게|건|요리|메뉴)?(?:으?로)?|처음|원래|아까|방금|다시|앞|본|보던")
+
+
 def plausible_dish(dish: str | None) -> bool:
     """요리 이름으로 볼 수 있는가 — '가루 바꾸거나'·'넣고 싶지' 같은 서술·조건 말은 아님 (2026-12-14)."""
     words = [w for w in re.split(r"\s+", (dish or "").strip()) if w]
-    return bool(words) and not any(_NOT_DISH.search(w) for w in words)
+    # 2026-12-24: '그걸로 레시피 알려줘'·'처음 레시피 다시 보여줘'에 '그걸'·'처음'이라는 요리를 만들었다
+    return bool(words) and not all(_POINTING.fullmatch(w) for w in words) and not any(_NOT_DISH.search(w) for w in words)
