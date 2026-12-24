@@ -109,4 +109,6 @@ def test_allergy_is_never_written_down(w):
     for text in ("단백질 간식 찾아줘", "견과류 알레르기 있어서 견과류는 빼줘", "만 원 안쪽으로"):
         w.ask(text)
         st = w.s._load(w.sid)[0]
-        assert "견과" not in str(st.get("buy_conds") or {}) and "견과" not in str(st.get("want_food") or {})
+        # 2026-12-24 사용자 결정: 빼 달라고 한 식품 이름은 그 대화 동안 적어 두고, 알레르기라는 말은 남기지 않는다
+        assert "알레르기" not in str(st) and "견과" not in str(st.get("want_food") or {})
+    assert st["buy_conds"]["out"] == ["견과류"]

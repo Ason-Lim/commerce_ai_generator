@@ -23,6 +23,8 @@ _KG = re.compile(
     re.I,
 )
 _FREE = re.compile(r"(?P<w>[가-힣]{1,8}?)\s*(?:제외|빼\s*달라는\s*(?:거|건|것))\S{0,2}\s*(?:풀|취소|없던)")
+# '새우는 다시 넣어도 돼' (2026-12-24)
+_PUT_BACK = re.compile(r"(?P<w>[가-힣]{1,8}?)(?:은|는|도|를|을)?\s*(?:이제\s*)?다시\s*(?:넣어\s*(?:줘|주|도)|포함)")
 _NOT_IT = re.compile(
     r"(?P<w>[가-힣]{1,8}?)\s*(?:자체보다|(?:전체|전부|종류)\s*(?:가\s*)?말고)\S*\s*(?P<y>[가-힣]{2,8}?)(?:이|가)?\s*(?:잔뜩|많|범벅|너무)\S*\s*.{0,8}?싫"
 )
@@ -76,6 +78,28 @@ _FAMILY = {
     "콩고물": r"콩고물|콩가루|인절미",
     "과일": r"과일|사과|(?<![가-힣])배(?![가-힣])|딸기|복숭아|블루베리|망고|샤인머스캣|포도|한라봉|감귤|레몬|토핑",
 }
+# 한 글자 식품 — '새우랑 게는 빼줘'에서 새우만 기억하고 게를 놓쳤다 (2026-12-24). 상품명에서는 그 식품을 뜻하는 꼴만 본다
+_ONE = {
+    "게": r"꽃게|대게|홍게|참게|돌게|털게|킹크랩|크랩|게살|게장|게맛살|(?<![가-힣])게(?![가-힣])",
+    "굴": r"생굴|깐굴|석화|굴전|굴국|굴밥|굴소스|굴튀김|어리굴젓|(?<![가-힣])굴(?![가-힣])",
+}
+_FAMILY |= _ONE
+# '매운 게는'의 게는 '것'이다 — 앞말이 꾸미는 말이면 식품으로 읽지 않는다
+_MODIFIES = re.compile(r"(?:[은는던]|[가-힣]*(?:운|한|른|큰|단|짠|쓴|신|찬|된|린|간|든|온|난|본|산|긴|좋을|싫을|을))$")
+_FOOD_LIST = re.compile(r"(?:이랑|랑|이나|나|하고|과|와)$")
+# 쉼표로 이어 말할 때 함께 뺄 재료 ('새우, 게는 빼줘') — 찾는 상품 이름('밀키트, 새우는 빼고')과 섞이지 않게 재료만
+_INGREDIENT = re.compile(
+    r"새우|게|꽃게|굴|조개|홍합|전복|오징어|문어|낙지|고등어|견과류?|땅콩|아몬드|호두|잣|우유|치즈|계란|달걀|버섯|오이|당근|가지|고수|양파|마늘|파|콩|팥|돼지고기|소고기|닭고기|해산물|해물"
+)
+
+
+def _is_food(token: str, prev: str, between: str) -> bool:
+    """한 글자 식품이 정말 식품인가 — '새우랑 게'는 식품, '비싼 게 있으면'·'매운 게는'의 게는 '것'."""
+    if _FOOD_LIST.search(prev) or between.strip() in ("·", "/") or _INGREDIENT.fullmatch(prev):
+        return True
+    return len(token) > 1 and not _MODIFIES.search(prev)
+
+
 _FAMILY["마사지용"] = _FAMILY["피부용"]
 _FAMILY["벌크"] = _FAMILY["대용량"]
 
@@ -105,6 +129,8 @@ def _strip(token: str) -> str:
         return base
     if len(token) >= 3 and re.search(r"(?:랑|나|와|과)$", token):
         return token[:-1]
+    if len(token) == 2 and token[0] in _ONE and token[-1] in "는를도만랑나와은을이":
+        return token[0]
     if len(token) == 2 and token[-1] in "은을이도" and token[0] in "떡엿김":
         return token[0]
     return trend_why._bare(token)
@@ -132,6 +158,8 @@ def _spans(t: str) -> list[tuple[int, int, list[str]]]:
         at = v.start()
         for i in range(len(toks) - 1, max(-1, len(toks) - 7), -1):
             w = _name(toks[i][0])
+            if w in _ONE and i and not _is_food(toks[i][0], toks[i - 1][0], t[toks[i - 1][1] + len(toks[i - 1][0]) : toks[i][1]]):
+                w = None
             if w is None and not names:
                 continue
             if not w:
@@ -142,6 +170,11 @@ def _spans(t: str) -> list[tuple[int, int, list[str]]]:
                     break
             names.insert(0, w)
             at = toks[i][1]
+        if names and at == start + len(t[start:at]) - len(t[start:at].lstrip()):
+            # 절이 이름으로 시작하고 쉼표 앞도 재료뿐이면 이어 말한 것이다
+            while (m := re.search(rf"(?:^|(?<=[\s,.!?]))({_INGREDIENT.pattern}),\s*$", t[:at])) and _ok(m[1]):
+                names.insert(0, m[1])
+                at = m.start()
         if names:
             got.append((at, v.end(), names))
     return got
@@ -174,7 +207,13 @@ def allergy(text: str | None) -> bool:
 def freed(text: str | None) -> list[str]:
     """다시 넣어도 된다는 말 — '떡 제외는 풀고'·'떡 자체보다 콩고물 잔뜩인 게 싫은 거야'·'과일 들어 있는 것도 괜찮아'."""
     t = " ".join((text or "").split())
-    return [m["w"] for rx in (_FREE, _NOT_IT, _OKAY) if (m := rx.search(t)) and _ok(m["w"])]
+    return [m["w"] for rx in (_FREE, _PUT_BACK, _NOT_IT, _OKAY) if (m := rx.search(t)) and _ok(m["w"])]
+
+
+def not_yet_out(text: str | None, had: list[str]) -> bool:
+    """뺀 적 없는 재료를 '다시 넣어도 돼?'라고 묻는 말('라면에 계란 다시 넣어도 돼?')은 조건을 푸는 말이 아니다."""
+    m = _PUT_BACK.search(" ".join((text or "").split()))
+    return bool(m) and m["w"] not in had
 
 
 def took_back(text: str | None) -> str | None:
@@ -186,7 +225,8 @@ def took_back(text: str | None) -> str | None:
 def remember(text: str, conds: dict) -> dict:
     c = dict(conds or {})
     free = freed(text)
-    add = [] if allergy(text) else [w for w in words(text) if w not in free]
+    # 2026-12-24 사용자 결정: 알레르기를 말하며 빼 달라고 한 식품도 그 대화 동안 뺀다 (식품 이름만, 알레르기라는 말은 남기지 않는다)
+    add = [w for w in words(text) if w not in free]
     if m := _NOT_IT.search(" ".join((text or "").split())):
         add += [y] if (y := _name(m["y"])) else []
     if back := took_back(text):
@@ -235,6 +275,14 @@ def keep(q: str, result):
 def label(now: dict) -> str:
     kg = f"{now['g'] / 1000:g}kg 이상" if now.get("g") else None
     return "·".join([*now["out"], *([kg] if kg else [])])
+
+
+def will_skip(named: list[str]) -> str:
+    """알레르기를 말하며 빼 달라고 했을 때 — 무엇을 어디까지 빼는지 (2026-12-24)."""
+    return (
+        f"이 대화에서는 상품명에 **{'·'.join(named)}** 표기가 있는 상품을 빼고 찾을게요. "
+        f"상품명에 없이 재료로 들어간 것은 가려내지 못해요. 다시 보고 싶으시면 '{named[0]} 다시 넣어 줘'라고 말씀해 주세요."
+    )
 
 
 def note() -> str | None:
