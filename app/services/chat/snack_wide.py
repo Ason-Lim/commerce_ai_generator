@@ -98,12 +98,23 @@ def only(plan: dict, name: str | None) -> dict:
     """한 종류만 남긴 계획. 이름이 없거나 뺀 종류면 그대로."""
     rows = [*plan["rows"], *plan["more"]]
     one = [r for r in rows if r["name"] == name]
-    return dict(plan, rows=one, more=[r for r in rows if r["name"] != name], only=name) if one else plan
+    rest = [r for r in [*plan["more"], *plan["rows"]] if r["name"] != name]  # '다른 종류는?'에는 아직 안 보인 종류부터
+    return dict(plan, rows=one, more=rest, only=name) if one else plan
+
+
+def _only_left_out(state: dict | None) -> bool:
+    """'과자는 빼줘'만 말하고 맛은 아직 고르지 않은 때 — '만원 이하 간식 추천해줘'가 맛으로 찾는 길로 가 예산을 잃었다."""
+    s = state or {}
+    conds = (s.get("tsnack") or {}).get("conds") or {}
+    stage = str(((s.get("turns") or [{}])[-1] or {}).get("stage") or "")
+    return stage == "trend_snack_open" and bool(conds.get("no")) and not [k for k, v in conds.items() if v and k not in ("open", "no")]
 
 
 def follow(text: str, state: dict | None) -> dict | None:
     """{'plan': 다시 찾을 계획} · {'ask': 한 종류를 찾는 말} · None."""
     t = _t(text)
+    if t and _only_left_out(state) and (plan := shop_ask.without(shop_ask.broad(t))) and plan["group"] == GROUP:
+        return {"plan": plan, "q": t[:80]} if (plan := settle(plan, state)) else None
     if not t or len(t) > 40 or (plan := last(state)) is None:
         return None
     if (free := parse_budget(t)) and free.get("none"):
