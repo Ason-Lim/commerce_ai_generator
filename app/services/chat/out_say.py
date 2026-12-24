@@ -13,9 +13,12 @@ from __future__ import annotations
 import re
 from contextvars import ContextVar
 
+from app.services.commerce import made_out, wheat_free
+
 # 이번 차례에 거를 말과 무게. hit 는 실제로 뺀 상품 이름 (고객 알림용)
 NOW: ContextVar[dict | None] = ContextVar("out_say_now", default=None)
 
+_FLOUR = re.compile(r"(?<!글루텐프리 )(?:밀가루|통밀|호밀|우리밀)")
 _ALLERGY = re.compile(r"알레르기|알러지|알레지")
 _VERB = re.compile(r"제외|빼(?:고|줘|주|자|면|달|(?=\s|[.!,]|$))|치워|걸러|거르")
 _KG = re.compile(
@@ -192,6 +195,8 @@ def words(text: str | None) -> list[str]:
         return []
     free = freed(t)
     got = [w for w in dict.fromkeys(w for _a, _b, ws in _spans(t) for w in ws) if w not in free]
+    if (wheat := wheat_free.told(t)) and wheat not in free:  # '글루텐 없는'·'밀가루 안 들어간'도 빼 달라는 말이다
+        return [*got, wheat] if wheat not in got else got
     if grams(t) or allergy(t) or took_back(t):
         return got
     # 이미 받던 꼴('초콜릿 빼고')만 있으면 하던 대로 둔다 (service._said_out)
@@ -231,6 +236,8 @@ def remember(text: str, conds: dict) -> dict:
     free = freed(text)
     # 2026-12-24 사용자 결정: 알레르기를 말하며 빼 달라고 한 식품도 그 대화 동안 뺀다 (식품 이름만, 알레르기라는 말은 남기지 않는다)
     add = [w for w in words(text) if w not in free]
+    if (wheat := wheat_free.asked(text)) and wheat not in [*free, *add]:  # '글루텐프리 과자'를 찾은 뒤의 '빵도 추천해줘'
+        add.append(wheat)
     if m := _NOT_IT.search(" ".join((text or "").split())):
         add += [y] if (y := _name(m["y"])) else []
     if back := took_back(text):
@@ -250,10 +257,14 @@ def remember(text: str, conds: dict) -> dict:
 def begin(text: str, conds: dict) -> None:
     """이 차례에 거를 것을 정한다 — 적어 둔 것 + (알레르기면 이번 말에서만)."""
     was = (NOW.get() or {}).get("once") or []  # 한 차례 안에서 말을 바꿔 다시 찾을 때도 이어진다
-    once = list(dict.fromkeys([*was, *(words(text) if allergy(text) else [])]))
+    wheat = wheat_free.asked(text)
+    once = list(dict.fromkeys([*was, *(words(text) if allergy(text) else []), *([wheat] if wheat and wheat not in freed(text) else [])]))
     out = list(dict.fromkeys([*(conds.get("out") or []), *once]))
-    now = {"out": out, "g": conds.get("out_g"), "hit": [], "once": once, "seek": seek(text, out, conds.get("_seek"))}
-    NOW.set(now if out or conds.get("out_g") else None)
+    # '통조림 말고 옥수수' — 이 차례에만 거른다 (한 차례 안에서 말을 바꿔 다시 찾을 때도 이어진다)
+    made = made_out.rx(text) or (NOW.get() or {}).get("made")
+    forms = made_out.names(text) or (NOW.get() or {}).get("forms") or []
+    now = {"out": out, "g": conds.get("out_g"), "hit": [], "once": once, "seek": seek(text, out, conds.get("_seek")), "made": made, "forms": forms}
+    NOW.set(now if out or conds.get("out_g") or made else None)
 
 
 def also(word: str) -> None:
@@ -271,9 +282,22 @@ def seek(text: str, out: list[str], was: list[str] | None) -> list[str]:
     from app.services.privacy import allergy as told
 
     left, asked_out = rest(told.scrub(text)), words(text)
-    if named := [w for w in out if w not in asked_out and _rx(w).search(left)]:
+    # 글루텐을 뺀 뒤의 '쿠키 추천해줘'는 글루텐프리 쿠키를 찾는 말이다 — 밀가루를 직접 찾을 때만 푼다
+    if named := [
+        w for w in out if w not in asked_out and (_FLOUR if w in wheat_free.WORDS else _rx(w)).search(left)
+    ]:
         return named
     return [] if target(text) else [w for w in was or [] if w in out and w not in asked_out]
+
+
+def ask_as(q: str) -> str:
+    """판매처에 물을 말 — 글루텐을 뺀 대화의 '쿠키'는 '글루텐프리 쿠키'."""
+    now = NOW.get() or {}
+    return wheat_free.query(q) if _wheat(now) else q
+
+
+def _wheat(now: dict) -> str | None:
+    return next((w for w in now.get("out") or [] if w in wheat_free.WORDS and w not in (now.get("seek") or [])), None)
 
 
 def barred(name: str | None) -> bool:
@@ -294,11 +318,12 @@ def keep(q: str, result):
     from app.services.chat import explain
 
     rxs = [r for w in now["out"] if not (r := _rx(w)).search(q or "") or w not in now["seek"]]
+    wheat = _wheat(now)
     left = []
     for it in result["items"]:
         title = re.sub(r"<[^>]+>", "", str(it.get("product_name") or it.get("title") or it.get("name") or ""))
         heavy = now["g"] and ((explain.parse_weight(title) or {}).get("weight") or 0) >= now["g"]
-        if heavy or any(r.search(title) for r in rxs):
+        if heavy or any(r.search(title) for r in rxs) or wheat and wheat_free.bad(title) or now.get("made") and now["made"].search(title):
             if title not in now["hit"]:
                 now["hit"].append(title)
         else:
@@ -308,15 +333,26 @@ def keep(q: str, result):
 
 def label(now: dict) -> str:
     kg = f"{now['g'] / 1000:g}kg 이상" if now.get("g") else None
-    return "·".join([*now["out"], *([kg] if kg else [])])
+    return "·".join([*dict.fromkeys([*now["out"], *(now.get("forms") or [])]), *([kg] if kg else [])])
 
 
 def will_skip(named: list[str]) -> str:
     """알레르기를 말하며 빼 달라고 했을 때 — 무엇을 어디까지 빼는지 (2026-12-24)."""
+    if wheat := next((w for w in named if w in wheat_free.WORDS), None):
+        other = [w for w in named if w not in wheat_free.WORDS]
+        return (f"상품명에 **{'·'.join(other)}** 표기가 있는 상품도 뺄게요. " if other else "") + wheat_free.will_skip(wheat)
     return (
         f"이 대화에서는 상품명에 **{'·'.join(named)}** 표기가 있는 상품을 빼고 찾을게요. "
         f"상품명에 없이 재료로 들어간 것은 가려내지 못해요. 다시 보고 싶으시면 '{named[0]} 다시 넣어 줘'라고 말씀해 주세요."
     )
+
+
+def wheat_note(shown: bool) -> str | None:
+    """글루텐을 뺀 차례의 안내 — 뺀 것이 없어도 '확인된 것은 아니다'를 늘 알린다. 상품이 없으면 뺀 것이 있을 때만."""
+    now = NOW.get() or {}
+    hit = len([t for t in now.get("hit") or [] if wheat_free.bad(t)])
+    word = _wheat(now)
+    return wheat_free.note(word, hit, shown) if word and (shown or hit) else None
 
 
 def note() -> str | None:
@@ -421,6 +457,9 @@ def lead(back: str | None, free: list[str], conds: dict, had: list[str], said: l
         out.append(f"**{'·'.join(was)}** 빼기는 풀었어요.")
     elif free:
         out.append(f"**{'·'.join(free)}** 든 것도 함께 볼게요.")
+    if wheat := next((w for w in new if w in wheat_free.WORDS), None):
+        out.append(wheat_free.will_skip(wheat))
+        new = [w for w in new if w not in wheat_free.WORDS]
     if new:
         out.append(f"{'대신 ' if was else ''}상품명에 **{'·'.join(new)}** 표기가 있으면 뺄게요.")
     return " ".join(out) + keep

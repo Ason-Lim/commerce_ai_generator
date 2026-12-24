@@ -30,6 +30,8 @@ from __future__ import annotations
 import os
 import re
 
+from app.services.commerce import wheat_free
+
 FOLLOWUP_SEARCH_MAX = 10
 RESEARCH_KINDS = ("size", "count", "gift", "more")
 
@@ -311,6 +313,7 @@ _FAMILY = (
     (re.compile(r"^(?:매운|매콤|얼큰|칼칼)"), re.compile(r"(?<!안)(?<!안 )(?<!덜 )(?:매운|매콤|얼큰|칼칼|청양|땡초|불닭|마라|똠얌"
                                                    r"|육개장|부대찌개|수라부대|짬뽕|김치\s*찌개|수라김치|돼지김치|김치찜|닭볶음탕|매운탕|낙곱새|쭈꾸미|주꾸미)")),
     (re.compile(r"^초콜릿$|^초코$"), re.compile(r"초콜릿|초콜렛|초코|쇼콜라|카카오|브라우니")),    # 2026-12-17: '초콜릿 빼고' 뒤에 초코칩 쿠키가 남았다
+    (re.compile(r"^(?:글루텐|밀가루|밀)$"), wheat_free.RX),    # 2026-12-24: 글루텐을 빼 달라는데 약과를 권했다
     (re.compile(r"해산물|해물"), re.compile(r"해산물|해물|새우|오징어|조개|홍합|문어|낙지|게살|꽃게|굴(?!비)|전복")),
 )
 

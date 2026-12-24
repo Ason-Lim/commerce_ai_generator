@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 
+from app.services.commerce import made_out
+
 _VEG = (
     "고구마|감자|토마토|마늘|양파|버섯|배추|브로콜리|무|단호박|호박|당근|오이|시금치|상추|깻잎|대파|쪽파|부추|고추|파프리카|"
     "피망|가지|콩나물|숙주|미나리|생강|연근|우엉|도라지|더덕|아스파라거스|셀러리|비트"
@@ -62,6 +64,7 @@ def _item(word: str, items: list[str]) -> str | None:
 
 def reader(query: str | None, text: str | None):
     """상품명 → 뒤에 둘 까닭(없으면 None)을 돌려주는 함수. 이 검색에 볼 것이 없으면 None."""
+    query, text = made_out.strip(query), made_out.strip(text)       # '마른안주 말고 오징어' (2026-12-24)
     words = [w for w in re.split(r"[^가-힣A-Za-z0-9+]+", _TAILS.sub("", query or "")) if w]
     said = f"{query or ''} {text or ''}"
     if not words:

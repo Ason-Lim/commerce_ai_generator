@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import re
 
+from app.services.commerce import made_out
+
 # 피하겠다는 말. '없는'은 넣지 않는다 — '설탕 없는 요거트'는 그대로 찾는 편이 낫다
 _AVOID = re.compile(
     r"싫|별로|질색|극혐|말고|제외|빼(?!빼로)|패스|아웃|치아라|치워|왜\s*(?:자꾸\s*)?나와|(?:안|못)\s*먹|턱\S*\s*아파"
@@ -104,7 +106,7 @@ def split(text: str | None) -> tuple[list[str], str]:
     """(피할 식품 이름, 피하는 절을 뺀 나머지 말)."""
     out: list[str] = []
     rest = []
-    text = _clean(text)
+    text = made_out.strip_cut(_clean(text))
     if (m := _WITHOUT.search(text)) and not _ASK.search(text[m.start() :]):  # '유제품 없는 간식'에 유제품을 찾았다 (2026-12-24)
         out.append(m["w"])
         text = text[: m.start()] + text[m.end() :]
