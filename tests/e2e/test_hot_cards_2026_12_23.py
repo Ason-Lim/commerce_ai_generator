@@ -68,3 +68,21 @@ def test_card_groups_names_and_offers_two_buttons(site, browser):  # noqa: F811
     page.wait_for_timeout(300)
     assert sent[-1]["message"] == "조미김 고를 때 뭘 봐야 해?"
     page.close()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_season_guess_is_marked(site, browser, width):  # noqa: F811
+    """2026-12-24: 명절·계절 수요는 '추정' 표시로, 확인된 계기가 있으면 그것만."""
+    text = "크리스마스를 앞두고 찾는 사람이 늘어난 것으로 보여요"
+    rows = [dict(ITEMS[0], keyword="케이크시트", guess=text),
+            dict(ITEMS[1], cause="보도에 나왔어요", cause_url="https://a.kr/1", guess=text)]  # fmt: skip
+    page = browser.new_page(viewport={"width": width, "height": 900})
+    page.route("**/api/trends/surge", lambda r: r.fulfill(json={"status": "ok", "data_until": "2026-12-23", "items": rows}))
+    page.goto(site + "/#/hot")
+    cards = page.locator("#hot-list > li")
+    cards.first.wait_for()
+    first, second = cards.nth(0), cards.nth(1)
+    assert first.get_by_text("추정", exact=True).is_visible() and text in first.inner_text() and "보도·방송" not in first.inner_text()
+    assert text not in second.inner_text() and "계기 보도에 나왔어요" in second.inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    page.close()

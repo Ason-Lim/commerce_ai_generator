@@ -146,7 +146,7 @@ async function main(){
   CAUSE={rows:h.cause_sources||[],onset:it&&it.onset||null,cands:it&&it.cause_candidates||null}; renderCause();
   LINK={rows:h.post_links||[],cands:h.link_candidates||[],posts:h.link_posts||[]}; renderLinks();
   // 관심 이력 · 시세
-  const st=(h.stages||[]).map(s=>`<span class="pill ${s.stage==="정점"?"p-err":s.stage==="하락"?"p-off":"p-ok"}">${esc(s.stage)} ${esc(s.date.slice(5))}${s.rank?` · ${s.rank}위`:""}</span>`).join(" ");
+  const st=(h.stages||[]).map(s=>`<span class="pill ${s.stage==="정점"?"p-err":s.stage==="하락"?"p-off":"p-ok"}">${esc(s.stage)} ${esc(s.date)}${s.rank?` · ${s.rank}위`:""}</span>`).join(" ");
   const comp=(h.companions||[]).map(c=>`<a class="pill ${c.related?"p-hold":"p-off"}" href="${esc(kwUrl(c.keyword,keep))}">${esc(c.keyword)}${c.change!=null?` ${c.change>0?"+":""}${c.change}`:""}</a>`).join(" ");
   ZOOM={series:h.series||[],marks:h.surge_days||[],price:h.price&&h.price.status==="ok"?h.price:null,
     ds:it&&it.series?it.series:[],onset:it&&it.onset||null,center:null,half:Number(Q.get("zw"))||14,pick:null};
@@ -242,7 +242,8 @@ function renderCands(){
     <p class="note">${c.spikes.length?`검색이 뛴 날 ${c.spikes.map(esc).join(", ")} · `:""}본 곳 ${esc(src(c.checked)||"없음")}${c.failed&&src(c.failed)?` · <span style="color:#b42318">검색 실패 ${esc(src(c.failed))}</span>`:""}${(c.failed||[]).includes("instagram")?" · 인스타그램은 조회 권한이 없거나 응답이 없어 보지 못함":""}. 날짜가 맞는 것만 모았고 원인이라고 확인한 것은 아니에요. 손님 화면에는 나가지 않아요.</p>
     ${(c.rows||[]).length?`<ul class="clist">${c.rows.map((r,i)=>`<li><div><span class="pill ${r.match==="clue"?"p-off":"p-hold"}">${esc(CSRC[r.kind]||r.kind)}</span> <a href="${href(r.url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(r.title)} ↗</a></div>
       <div class="meta">${esc(r.date)} · ${esc(r.source||"")} · ${esc(lagText(r))}${r.same>1?` · 비슷한 기사 ${r.same}건`:""}${r.likes!=null?` · 좋아요 ${esc(r.likes)}개`:""}${r.kind==="news"&&r.match==="name"&&!r.in_title?" · 제목에는 이름이 없고 본문에만 나와요":""}${r.match==="clue"?` · <b>간접 단서</b> (이 식품 이름은 없고, 함께 자주 나온 말로 찾았어요)`:""}</div>
-      <div class="acts">${used.has(r.url)?'<span class="note">출처로 적었어요</span>':`<button class="btn" type="button" data-cand="${i}">출처로 적기</button>`}</div></li>`).join("")}</ul>`:`<p class="note">${esc(why[c.status]||"")}</p>`}`;
+      <div class="acts">${used.has(r.url)?'<span class="note">출처로 적었어요</span>':`<button class="btn" type="button" data-cand="${i}">출처로 적기</button>`}</div></li>`).join("")}</ul>`:`<p class="note">${esc(why[c.status]||"")}</p>`}${c.related?`<p style="margin:10px 0 4px"><b>'${esc(c.related.keyword)}'의 후보</b> <small class="note">이름이 이어지고 같은 날(${esc(c.related.day.slice(5))}) 뛴 식품이라 함께 보여요.</small></p>
+      <ul class="clist">${c.related.rows.map(r=>`<li><div><span class="pill p-off">${esc(CSRC[r.kind]||r.kind)}</span> <a href="${href(r.url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(r.title)} ↗</a></div><div class="meta">${esc(r.date)} · ${esc(r.source||"")} · ${esc(lagText(r))}</div></li>`).join("")}</ul>`:""}`;
 }
 $("#cause-cands").addEventListener("click",e=>{const b=e.target.closest("[data-cand]");if(!b)return;const r=CAUSE.cands.rows[+b.dataset.cand];
   resetForm();$("#c-date").value=r.date||"";$("#c-url").value=r.url;$("#c-kind").value={news:"press",youtube:"youtube",instagram:"sns"}[r.kind]||"press";

@@ -136,9 +136,20 @@ NO_RANK = "저희 홈 카테고리 순위 목록에는 없어요 — 그 목록�
 # 2026-12-22 사용자 결정: 확인되지 않은 계기는 솔직하게 '찾지 못했다'고 — 짐작한 원인(AI 추정)은 손님에게 말하지 않는다
 NO_CAUSE = "최근 검색이 늘어난 건 맞지만, **왜 늘었는지** 확인된 보도나 방송은 아직 찾지 못했어요. 원인을 짐작해서 말하지 않을게요."
 NO_CAUSE_RANK = "**왜 순위가 올랐는지** 확인된 보도나 방송은 아직 찾지 못했어요. 원인을 짐작해서 말하지 않을게요."
+# 2026-12-24 사용자 결정: 계절·명절 수요는 '추정'이라고 밝히고 말한다 (행사 달력 + 함께 늘어난 식품 — 방송·연예인 이야기는 아님)
+GUESS_HEAD = "**왜 늘었는지** 확인된 보도나 방송은 아직 찾지 못했어요."
 OFFER = "대신 어떤 식품인지, 어떻게 먹는지 알려 드릴까요?"
 OFFER_CHIP = "어떤 식품인지 알려줘"
 LIMIT = "검색 관심이 높다는 뜻이지, 많이 팔렸다는 뜻은 아니에요."
+
+
+def guess_line(f: dict | None) -> str | None:
+    """'**추정**: 크리스마스를 앞두고 …' — 확인된 계기가 없을 때만."""
+    s = ((f or {}).get("item") or {}).get("season") if f and not f.get("src") else None
+    if not s:
+        return None
+    near = f" 같은 때 {', '.join(s['with'])} 검색도 함께 늘었어요." if s.get("with") else ""
+    return f"**추정**: {s['text']}.{near} 확인된 이유는 아니에요."
 
 
 def why_md(f: dict) -> str:
@@ -164,7 +175,12 @@ def why_md(f: dict) -> str:
         out.append(rank)
     elif f["rank_date"]:
         out.append(NO_RANK)
-    out += [f["src"] or (NO_CAUSE if up else NO_CAUSE_RANK), LIMIT] + ([] if f["src"] else [OFFER])
+    guess = guess_line(f)
+    if guess:
+        out.append(f"{GUESS_HEAD}\n\n{guess}")
+    else:
+        out.append(f["src"] or (NO_CAUSE if up else NO_CAUSE_RANK))
+    out += [LIMIT] + ([] if f["src"] else [OFFER])
     return "\n\n".join(out)
 
 

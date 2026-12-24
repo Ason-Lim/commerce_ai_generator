@@ -64,12 +64,12 @@ function surgeDetailHtml(it){ // 급상승 리포트 한 줄의 근거 (예전 '
    <div class="grid2" style="margin-top:12px">
     <div><p class="k">② 블로그 — 시작일 전후 제목 (본문은 가져오지 않음)</p>${b.status==="ok"&&!(b.around_onset||[]).length?'<p class="note">없음 — 네이버는 최신 글 100개까지만 줘서, 글이 많은 식품은 시작일 무렵 글이 안 보일 수 있어요.</p>':TITLES(b.around_onset)}
       <p class="k">최근 글</p>${TITLES(b.latest)}
-      <p class="note">${b.status==="ok"?`최근 ${b.posts}건이 ${b.span_days}일 동안 · 하루 ${b.per_day_recent}건(최근 7일) / ${b.per_day_before}건(그 전) · 단서 ${esc(Object.entries(b.clues||{}).map(([k,v])=>k+" "+v).join(", ")||"없음")}`:"블로그 결과 없음"}</p></div>
+      <p class="note">${b.status==="ok"?`최근 ${b.posts}건이 ${b.span_days}일 동안 · 하루 ${b.per_day_recent}건(최근 7일) / ${b.per_day_before}건(그 전) · 단서 ${esc(Object.entries(b.clues||{}).map(([k,v])=>k+" "+v).join(", ")||"없음")}`:b.status==="none"?"네이버가 주는 최신 글 100개의 제목에 이 이름이 든 글이 없어요 (글이 전혀 없다는 뜻은 아니에요).":"블로그 결과 없음"}</p></div>
     <div><p class="k">③ 구글 트렌드 (rising 식품 검색어, 최근 14일)</p>${g.status==="ok"?`<ul class="list">${g.hits.map(h=>`<li>${esc(h.date)} · ${esc(h.query)} (${esc(h.type)} ${esc(h.value)})</li>`).join("")}</ul>`:`<p class="note">${g.status==="unavailable"?"구글 트렌드 데이터 미연결":"해당 없음"}</p>`}
       <p class="k">네이버 식품 키워드 순위 (빈 날은 순위 밖 또는 수집 없음)</p>
       <p class="mono">${(rk.series||[]).map(s=>`${s.date.slice(5)} ${s.rank??"·"}`).join("  ")||"없음"}</p>
       <p class="k">④ 교차 확인</p><p>${Object.entries(cr.parts||{}).map(([k,v])=>`<span class="pill ${v?"p-ok":"p-off"}">${esc(k)}</span>`).join(" ")||'<span class="note">없음</span>'}</p>
-      ${it.cause?`<p class="k">계기 (${esc(it.cause.label||"AI 추정")})</p><p>${esc(it.cause.cause)}</p>`:""}
+      ${it.cause?`<p class="k">계기 (${esc(it.cause.label||"AI 추정")})</p><p>${esc(it.cause.cause)}</p>${(it.cause.basis||[]).length?`<p class="note">근거: ${it.cause.basis.map(esc).join(" · ")}. 확인된 원인이 아니라 추정이에요.</p>`:""}${it.season?`<p class="note">고객 화면에 '추정'으로 보이는 문장: ${esc(it.season.text)}</p>`:""}`:'<p class="k">계기</p><p class="note">추정할 근거를 찾지 못했어요.</p>'}
       ${it.ask?`<p class="note">고객 화면 링크: "${esc(it.ask)}"</p>`:""}</div>
    </div>`}
 

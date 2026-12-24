@@ -381,6 +381,7 @@ def answer(
     up = trend_facts.growth(facts) if facts else None
     rank = trend_facts.rank_line(facts) if facts else None
     src = facts["src"] if facts else ""
+    guess = trend_facts.guess_line(facts)
     if kind == "why":
         if not facts:
             return _ASK_NAME, []
@@ -451,7 +452,8 @@ def answer(
             "나눠서 말씀드릴게요.\n"
             f"- **늘었다는 사실**: {up or rank or f'{name} 검색이 늘었는지는 제가 가진 자료로 확인하지 못했어요.'}\n"
             f"- **늘어난 이유**: 확인된 원인은 없어요.\n"
-            "- **가능성(확인 안 됨)**: 방송·영상·기사, 계절, 행사 같은 일이 겹쳤을 수 있어요. 일반적인 예일 뿐 이번 이유라는 근거는 없어요."
+            + (f"- {guess}" if guess else
+               "- **가능성(확인 안 됨)**: 방송·영상·기사, 계절, 행사 같은 일이 겹쳤을 수 있어요. 일반적인 예일 뿐 이번 이유라는 근거는 없어요.")
             + (f"\n\n{src}" if src else "")
         ), chips
     if kind == "sum":
@@ -460,11 +462,14 @@ def answer(
             f"- **확인한 것**: {' '.join(x for x in (up, rank) if x) or '검색이 늘었는지 확인된 자료 없음'}\n"
             f"- **주의할 점**: {_LIMIT}\n"
             "- **남은 질문**: 왜 늘었는지 (확인된 원인 없음)\n"
+            + (f"- {guess}\n" if guess else "")
             + (f"\n{src}\n\n" if src else "")
             + "말씀해 주신 숫자와 기간은 제가 확인한 자료가 아니라서 사실로 적지 않았어요."
         ), chips
     if src:
         return "\n\n".join(x for x in (up, src) if x), chips
+    if guess:
+        return "\n\n".join(x for x in (up, trend_facts.GUESS_HEAD, guess) if x), chips
     return (
         (f"{up}\n\n" if up else "")
         + f"{_NO_CAUSE} 영상이나 기사가 같은 때 나왔더라도 **시기가 겹친 것**이지 그것 때문이라는 증거는 아니에요. "

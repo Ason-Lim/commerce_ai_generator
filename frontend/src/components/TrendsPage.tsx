@@ -59,11 +59,16 @@ function Card({ it, photo }: { it: TrendItem; photo: string | null }) {
       </div>
       {/* 2026-12-24: 같은 상품을 부르는 검색어는 한 카드에 — 배수는 대표 검색어 것만 */}
       {!!it.aliases?.length && <p className="break-keep text-[13px] text-ink2"><b className="font-semibold text-ink">관련 검색어</b> {it.aliases.join(" · ")}</p>}
-      {/* 2026-12-22 사용자 결정: 날짜·출처가 확인된 계기만, 출처 링크와 함께 (AI 추정은 관리자 화면에만) */}
+      {/* 날짜·출처가 확인된 계기는 출처 링크와 함께, 명절·계절 수요는 '추정' 표시로 (2026-12-24 사용자 결정) */}
       {it.cause && (
         <p className="text-sm leading-relaxed text-ink2">
           <b className="font-semibold text-ink">계기</b> {it.cause}
           {it.cause_url && <> · <a href={it.cause_url} target="_blank" rel="noopener noreferrer" className="underline hover:text-accent">출처</a></>}
+        </p>
+      )}
+      {!it.cause && it.guess && (
+        <p className="text-sm leading-relaxed text-ink2">
+          <span className="mr-1 rounded-full bg-chip px-2 py-0.5 text-[12.5px] font-semibold text-ink2">추정</span>{it.guess}
         </p>
       )}
       {/* 2026-11-20: 카드의 '트렌드 글 읽기'는 뺐다. 2026-12-04: 관리자가 승인한 연결만 — 답이 있는 곳(글·상품 묶음)으로 바로 */}
@@ -176,7 +181,7 @@ export function TrendsPage() {
         )}
         {view && <AskBar top={view.items[0]} seen={Math.min(view.items.length, expanded ? FIRST_SHOWN + MORE_SHOWN : FIRST_SHOWN)} />}
         <p className="mt-8 text-[13px] leading-6 text-ink3">
-          자료: 네이버 데이터랩 · 검색이 늘어난 계기는 날짜와 출처가 확인된 보도·방송만 적어요. 같은 시기에 있었던 일이지, 그 때문이라고 확인된 것은 아니에요.
+          자료: 네이버 데이터랩 · 검색이 늘어난 계기는 날짜와 출처가 확인된 보도·방송이에요. 같은 시기에 있었던 일이지, 그 때문이라고 확인된 것은 아니에요. '추정'은 명절이나 계절 수요로 짐작한 것이에요.
           {photos.some(Boolean) && " 사진은 알아보기 쉽게 넣은 참고 이미지이고 실제 상품이 아니에요."}
         </p>
         <SiteFooter />

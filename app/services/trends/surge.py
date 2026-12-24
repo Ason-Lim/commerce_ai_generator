@@ -88,6 +88,21 @@ def rank_history(rank_dir: str | Path, days: int = 21) -> dict[str, dict[str, in
     return {f.stem[5:]: read_ranks(f) for f in files}
 
 
+def with_daily_ranks(report: dict | None, rank_dir: str | Path, days: int = 21) -> dict | None:
+    """관리자 목록용 사본 — 순위 칸만 하루 단위 폴더 값으로 (리포트 기준일까지). 저장된 리포트는 그대로 둔다."""
+    if not report or not report.get("data_until"):
+        return report
+    files = [f for f in rank_files(rank_dir) if f.stem[5:] <= report["data_until"]][-days:]
+    if not files:
+        return report
+    history = {f.stem[5:]: read_ranks(f) for f in files}
+    items = []
+    for it in report.get("items") or []:
+        ev = rank_evidence(it["keyword"], history)
+        items.append({**it, "rank_trend": ev, "rank": (ev.get("last") or {}).get("rank")})
+    return {**report, "items": items}
+
+
 def universe(rank_dir: str | Path | None, chat_terms: list[str] | None = None, top: int = 500) -> list[dict]:
     """[{'keyword', 'rank', 'from'}] — latest food ranking (top ``top``) + what customers searched here."""
     out, seen = [], set()
@@ -450,7 +465,7 @@ def _public(cause: dict) -> bool:
 def fill_causes(items: list[dict], ask: Callable[[str], dict] | None, causes: dict | None = None) -> None:
     """이유 후보(뛴 날 앞뒤의 뉴스·유튜브·인스타그램, 2026-12-24)를 모으고, 그것까지 보고 AI 추정을 적는다.
     causes: {news, blog, video, video_top, social, instagram_new} — 없으면 전처럼 블로그 제목만 본다."""
-    from app.services.trends import cause_candidates
+    from app.services.trends import cause_candidates, cause_guess
 
     if causes:
         for n, it in enumerate(items):
@@ -462,6 +477,7 @@ def fill_causes(items: list[dict], ask: Callable[[str], dict] | None, causes: di
         it["cause"] = ai_cause(it["keyword"], it.get("blog") or {}, ask, it.get("cause_candidates"))
         if it["cause"] and n >= CAUSE_PUBLIC_TOP:
             it["cause"].update(public=False, hidden="rank")
+    cause_guess.fill(items)     # 2026-12-24 빈 칸에는 함께 뛴 검색어·행사 근거가 있을 때만 '추정' (관리자 화면 전용)
 
 
 # ── pipeline ─────────────────────────────────────────────────────────────────
@@ -719,6 +735,8 @@ def public_view(report: dict | None, limit: int = 20) -> dict:   # 12-04 사용�
             # 2026-12-22 사용자 결정: 손님에게는 날짜·출처가 확인된 계기만, 출처 주소와 함께 — AI 추정은 관리자 화면에만
             "cause": c["cause"] if (c := _customer_cause(it)) else None,
             "cause_url": c.get("url") if c else None,
+            # 2026-12-24 사용자 결정: 확인된 계기가 없으면 계절·명절 수요만 '추정'으로 (행사 달력과 이어질 때 — cause_guess.season)
+            "guess": (it.get("season") or {}).get("text") if not c else None,
             "ask": it["ask"],
             "art": examples.known_art(it["keyword"]),     # 2026-12-23 카드 사진 종류 (모르면 None — 엉뚱한 사진을 붙이지 않게)
             **hot_names.labels(it["keyword"], events),
@@ -728,7 +746,7 @@ def public_view(report: dict | None, limit: int = 20) -> dict:   # 12-04 사용�
             "generated_at": report["generated_at"], "items": out, "sources": used_sources(report)}
 
 
-CUSTOMER_KEYS = ("keyword", "status", "times", "spark", "cause", "cause_url", "ask", "link", "art",
+CUSTOMER_KEYS = ("keyword", "status", "times", "spark", "cause", "cause_url", "guess", "ask", "link", "art",
                  "display", "what", "aliases", "event", "more")
 
 

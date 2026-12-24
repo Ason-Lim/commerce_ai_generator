@@ -406,3 +406,15 @@ def test_refresh_recomputes_the_onset_of_a_saved_report(tmp_path, monkeypatch):
     monkeypatch.setattr(S, "save", lambda rep, src: saved.update(rep))
     S.refresh_causes({})
     assert saved["items"][0]["onset"] == "2026-12-20"
+
+
+def test_admin_list_reads_the_daily_rank_folder(tmp_path):
+    """2026-12-24: 목록은 묶음 순위로 '488→419(▲69)', 하루 단위로는 329→426 으로 내려가는 중이었다."""
+    for day, rank in (("2026-12-21", 329), ("2026-12-23", 426), ("2026-12-24", 1)):
+        (tmp_path / f"food_{day}.csv").write_text(f"date,rank,keyword\n{day},{rank},서울우유생크림\n", encoding="utf-8-sig")
+    rep = {"data_until": "2026-12-23", "items": [{"keyword": "서울우유생크림", "rank": 419, "rank_trend": {"status": "ok"}},
+                                                 {"keyword": "없는식품", "rank": 7, "rank_trend": {"status": "ok"}}]}  # fmt: skip
+    a, b = S.with_daily_ranks(rep, tmp_path)["items"]
+    assert (a["rank_trend"]["first"]["rank"], a["rank_trend"]["last"]["rank"], a["rank"]) == (329, 426, 426)
+    assert b["rank"] is None and b["rank_trend"]["status"] == "none"
+    assert rep["items"][0]["rank"] == 419  # 리포트는 그대로

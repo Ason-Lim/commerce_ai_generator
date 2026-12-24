@@ -188,6 +188,9 @@ def _order(r: dict):
     return (r["match"] != "name", not r["in_title"], abs(r["lag"]), r["lag"] > 0, -r["same"], r["date"] or "")
 
 
+QUIZ = re.compile(r"퀴즈|캐시워크|캐시닥|오퀴즈|돈버는")  # 정답 낱말일 뿐인 앱 퀴즈 기사 (12-24 '생크림'에 카카오뱅크 퀴즈가 섞임)
+
+
 def find(
     item: dict,
     *,
@@ -226,7 +229,7 @@ def find(
         for sort in ("sim", "date"):
             for h in ask("news", news, form, sort):
                 when = fit(h.get("date"), spikes)
-                if when and named(f"{h.get('title')} {h.get('desc') or ''}"):
+                if when and not QUIZ.search(h.get("title") or "") and named(f"{h.get('title')} {h.get('desc') or ''}"):
                     rows.append(_row("news", h, when, "name", named(h.get("title") or "")))
     direct = _merge(rows)
     if video and len(direct) < YT_ENOUGH:
