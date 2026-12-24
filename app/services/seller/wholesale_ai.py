@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -98,8 +99,25 @@ def _model() -> str:
     return (os.getenv("B2B_AI_MODEL") or os.getenv("OPENAI_FAST_MODEL") or DEFAULT_OPENAI_FAST).strip()
 
 
+_SEEN: dict[tuple, dict] = {}  # 고를 때 물은 것을 답할 때 또 묻지 않게. 서버를 다시 켜면 비워진다
+_SEEN_MAX = 5000
+
+
 def ask_ai(prompt: str, payload: dict, task: str) -> dict:
     """OpenAI 로만. 다른 회사로 넘기지 않고, 학습 자료로 모으지도 않는다(고객 작업 표에 넣지 않은 까닭)."""
+    if task != "wholesale_match":
+        return _call(prompt, payload, task)
+    key = (_model(), prompt, json.dumps(payload, ensure_ascii=False, sort_keys=True))
+    got = _SEEN.get(key)
+    if got is None:
+        got = _call(prompt, payload, task)
+        if len(_SEEN) >= _SEEN_MAX:
+            _SEEN.clear()
+        _SEEN[key] = got
+    return got
+
+
+def _call(prompt: str, payload: dict, task: str) -> dict:
     from app.services.nlu.llm_client import LLMClient
 
     if not (os.getenv("OPENAI_API_KEY") or "").strip():
@@ -272,6 +290,11 @@ def sido_of(text: str) -> str | None:
     return hits.pop() if len(hits) == 1 else None
 
 
+def _frozen_unasked(terms: dict, storage: str) -> bool:
+    """'삼겹살'만 적은 요청에 냉동을 보내면 값이 싸서 냉장을 이긴다 (가상 시험에서 찾음)."""
+    return storage == "냉동" and "냉동" not in _want(terms)
+
+
 # ── 규칙: 보내도 되는가 ─────────────────────────────────────────────────
 def gate(terms: dict, o: dict, *, used: Decimal, today: date) -> list[str]:
     """사람에게 넘길 까닭. 비어 있으면 규칙은 모두 통과."""
@@ -295,6 +318,8 @@ def gate(terms: dict, o: dict, *, used: Decimal, today: date) -> list[str]:
         out.append("AI가 하루에 답해도 되는 양을 넘어요")
     if terms["storage"] and terms["storage"] != o["storage"]:
         out.append("보관 방법이 달라요")
+    if _frozen_unasked(terms, o["storage"]):
+        out.append("냉동인데 요청에 냉장·냉동이 적혀 있지 않아요")
     sido = sido_of(terms["region"])
     if re.search(r"지점|개소|곳|층|계단|각각|순회|\d\s*군데", terms["region"]):
         out.append("납품 장소에 덧붙은 조건을 확인해야 해요")
@@ -370,7 +395,7 @@ def decide(terms: dict, offers: list[dict], ask, *, used: dict[str, Decimal] | N
     want = w._flat(terms["item"])
     live = [o for o in offers if o["is_on"]]
     live.sort(key=lambda o: -len(set(want) & set(w._flat(o["item"]))))  # 이름이 비슷한 것부터 AI 에게 묻는다
-    good, near, off = [], [], []
+    good, near, off, rival = [], [], [], False
     for o in live[:MAX_OFFERS]:
         verdict, why = match(terms, o, ask)
         if verdict == "different":
@@ -379,7 +404,9 @@ def decide(terms: dict, offers: list[dict], ask, *, used: dict[str, Decimal] | N
         reasons = why if verdict == "unsure" else []
         reasons = reasons + gate(terms, o, used=used.get(o["offer_id"], Decimal(0)), today=today)
         near.append(reasons) if reasons else good.append(o)
-    if len(good) == 1 and not near:
+        # 요청의 말을 다 갖춘 다른 조건이 있을 때만 '둘 이상'이다. 말이 안 맞는 조건은 모두 맞는 조건을 막지 않는다
+        rival = rival or bool(reasons and not uncovered(terms, o))
+    if len(good) == 1 and not rival:
         o = good[0]
         return {"action": "quote", "offer_id": o["offer_id"], "quote": build_quote(terms, o, today), "reasons": []}
     if good:
@@ -402,6 +429,14 @@ def _used_today(c, seller_id: str) -> dict[str, Decimal]:
 def _offers(c, seller_id: str) -> list[dict]:
     q = select(w.t_offer).where(w.t_offer.c.seller_id == seller_id).order_by(w.t_offer.c.created_at)
     return [w._offer_view(r) for r in c.execute(q).mappings()]
+
+
+def _alone(c, seller_id: str) -> None:
+    """이 셀러의 하루 양 확인과 견적 쓰기 사이에 다른 처리가 끼어들지 못하게 잠근다 (가상 시험에서 찾음)."""
+    if c.dialect.name == "sqlite":  # SQLite 는 첫 쓰기 전까지 거래를 시작하지 않아, 읽은 값이 그 사이 바뀔 수 있다
+        c.exec_driver_sql("BEGIN IMMEDIATE")
+    else:
+        c.execute(select(store.t_seller.c.seller_id).where(store.t_seller.c.seller_id == seller_id).with_for_update())
 
 
 def _record(c, r, action: str, reasons: list[str], quote: dict | None = None) -> None:
@@ -442,6 +477,7 @@ def answer_request(eng, request_id: str, ask=ask_ai) -> str:
         d = {"action": "retry", "reasons": ["AI 연결이 안 돼 다시 시도할 예정이에요"], "quote": None}
     try:
         with eng.begin() as c:  # AI 를 기다리는 동안 바뀐 것이 없을 때만 적는다
+            _alone(c, r["seller_id"])
             now = w._request(c, request_id)
             if now["version"] != r["version"] or now["status"] != "open" or now["declined_at"] is not None:
                 return "skip"
@@ -462,18 +498,20 @@ def answer_request(eng, request_id: str, ask=ask_ai) -> str:
         return "skip"
 
 
-def pending(eng) -> list[str]:
-    """아직 AI 가 보지 않았거나 다시 봐야 하는 열린 요청."""
+def pending(eng, bid_id: str | None = None) -> list[str]:
+    """아직 AI 가 보지 않았거나 다시 봐야 하는 열린 요청. 셀러가 직접 답했거나 거절한 것은 뺀다."""
     with eng.connect() as c:
-        done = {(r.request_id, r.version) for r in c.execute(select(t_run).where(t_run.c.action != "retry"))}
-        rows = c.execute(select(w.t_request).where(w.t_request.c.status == "open")).mappings().all()
-    return [r["request_id"] for r in rows if (r["request_id"], r["version"]) not in done]
+        q = select(w.t_request.c.request_id, w.t_request.c.version).where(w.t_request.c.status == "open", w.t_request.c.declined_at.is_(None))  # fmt: skip
+        rows = c.execute(q if bid_id is None else q.where(w.t_request.c.bid_id == bid_id)).all()
+        done = {(x.request_id, x.version) for x in c.execute(select(t_run.c.request_id, t_run.c.version).where(t_run.c.action != "retry"))}  # fmt: skip
+        done |= {(x.request_id, x.request_version) for x in c.execute(select(w.t_quote.c.request_id, w.t_quote.c.request_version))}  # fmt: skip
+    return [x.request_id for x in rows if (x.request_id, x.version) not in done]
 
 
-def sweep(eng, ask=ask_ai) -> dict[str, int]:
-    """밀린 요청을 모두 처리한다 (정해진 시각마다, 또는 요청을 보낸 바로 뒤)."""
+def sweep(eng, ask=ask_ai, bid_id: str | None = None) -> dict[str, int]:
+    """밀린 요청을 처리한다. 요청을 보낸 바로 뒤에는 그 공고 것만, 정해진 시각에는 모두."""
     out: dict[str, int] = {}
-    for rid in pending(eng) if mode() != "off" else []:
+    for rid in pending(eng, bid_id) if mode() != "off" else []:
         try:
             got = answer_request(eng, rid, ask)
         except Exception:  # noqa: BLE001 — 한 건이 깨져도 나머지는 처리한다
@@ -487,30 +525,66 @@ def sweep(eng, ask=ask_ai) -> dict[str, int]:
 def pick_sellers(eng, words: list[list[str]], terms: dict, ask=ask_ai) -> dict:
     """요청을 보낼 셀러. 맞는 곳 먼저, 확실하지 않은 곳 다음, 어긋나는 곳은 뺀다. 가격은 순서에 쓰지 않는다."""
     since = store.now() - timedelta(days=30)
-    found = w.for_bids(eng, words, sido_of(terms["region"]))
+    today = w._today()
+    found = w.for_bids(eng, [[""]], sido_of(terms["region"]))  # 이름 찾기는 아래에서. '배추김치'로 '포기김치'도 찾게
     with eng.connect() as c:
         load: dict[str, int] = {}
         for r in c.execute(select(w.t_request.c.seller_id, w.t_request.c.sent_at)).all():
             at = r.sent_at if r.sent_at.tzinfo else r.sent_at.replace(tzinfo=store.KST)
             load[r.seller_id] = load.get(r.seller_id, 0) + (at >= since)
-    found.sort(key=lambda x: (load.get(x["seller_id"], 0), x["name"]))  # 요청을 적게 받은 곳부터
-    picks, dropped, down = [], [], False
-    for s in found[:MAX_LOOK]:
-        best, why = "different", []
-        for o in s["offers"]:
-            if o["delivers"] is False:
-                why.append("배송 지역 밖이에요")
-                continue
+    look, dropped = [], []
+    for s in found:
+        near = [o for o in s["offers"] if _related(terms, o, words)]
+        why = ["배송 지역 밖이에요" for o in near if o["delivers"] is False]
+        near = [o for o in near if o["delivers"] is not False]
+        fits = [o for o in near if not conflicts(_want(terms), _have(o))]
+        why += [x for o in near if o not in fits for x in conflicts(_want(terms), _have(o))]
+        row = {"seller_id": s["seller_id"], "name": s["name"], "fit": "different", "why": why, "offers": fits}
+        if fits:
+            # 말이 다 맞고 수량·납기도 되는 곳, 그다음 요청을 적게 받은 곳부터. 가격은 보지 않는다
+            row["order"] = (all(uncovered(terms, o) for o in fits), not any(_can(terms, o, today) for o in fits),
+                            load.get(s["seller_id"], 0), s["name"])  # fmt: skip
+            look.append(row)
+        elif near or why:
+            dropped.append(row)
+    look.sort(key=lambda x: x["order"])
+
+    def judge(row: dict) -> bool:
+        down, why = False, []
+        for o in row["offers"]:
             try:
                 verdict, reasons = match(terms, o, ask)
             except AiDown:
                 verdict, reasons, down = "unsure", ["AI가 확인하지 못했어요"], True
             why += reasons
-            best = min(best, verdict, key=("same", "unsure", "different").index)
-        row = {"seller_id": s["seller_id"], "name": s["name"], "fit": best, "why": list(dict.fromkeys(why))[:4]}
-        (dropped if best == "different" else picks).append(row)
-    picks.sort(key=lambda x: x["fit"] != "same")
-    return {"picks": picks[: w.MAX_SEND], "dropped": dropped, "ai_down": down}
+            row["fit"] = min(row["fit"], verdict, key=("same", "unsure", "different").index)
+        row["why"] = [] if row["fit"] == "same" else row["why"] + why
+        return down
+
+    with ThreadPoolExecutor(5) as pool:
+        down = any(list(pool.map(judge, look[:MAX_LOOK])))
+    picks = sorted((x for x in look[:MAX_LOOK] if x["fit"] != "different"), key=lambda x: x["fit"] != "same")
+    dropped += [x for x in look[:MAX_LOOK] if x["fit"] == "different"]
+    view = lambda x: {k: x[k] for k in ("seller_id", "name", "fit")} | {"why": list(dict.fromkeys(x["why"]))[:4]}  # noqa: E731
+    return {"picks": [view(x) for x in picks[: w.MAX_SEND]], "dropped": [view(x) for x in dropped], "ai_down": down}
+
+
+_LOOSE = {"돼지", "소", "냉장", "냉동", "실온", "국내산", "수입산", "포기"}
+
+
+def _related(terms: dict, o: dict, words: list[list[str]]) -> bool:
+    """이름이 조금이라도 닿는 조건만 견준다. 찾는 말이 모두 맞거나, 품목 낱말 하나가 같거나 한쪽에 들어 있으면 된다."""
+    hay = w._flat(f"{o['item']} {o['spec']}")
+    if words and all(any(x in hay for x in g) for g in words):
+        return True
+    core = lambda t: {x for x in _atoms(t) - _LOOSE if not x.endswith("산")}  # noqa: E731
+    a, b = core(terms["item"]), core(o["item"])
+    return bool(a & b) or any(len(x) > 1 and len(y) > 1 and (x in y or y in x) for x in a for y in b)
+
+
+def _can(terms: dict, o: dict, today: date) -> bool:
+    due = due_day(terms["due"], today)
+    return terms["unit"] == o["unit"] and Decimal(terms["qty"]) >= Decimal(o["tiers"][0]["from"]) and (due is None or _arrives(o, due, today))  # fmt: skip
 
 
 def run(eng, words: list[list[str]], raw: dict, *, bid_id: str, buyer: str, ask=ask_ai) -> dict:
@@ -519,6 +593,9 @@ def run(eng, words: list[list[str]], raw: dict, *, bid_id: str, buyer: str, ask=
     if m == "off":
         raise store.SellerError("AI 자동 처리가 꺼져 있어요")
     terms = w.check_request(raw)
+    due = due_day(terms["due"], w._today())
+    if due and due[0] == "day" and terms["reply_by"] >= due[1].isoformat():
+        raise store.SellerError("답변 기한이 납기보다 늦어요. 납기 전날까지로 정해 주세요")
     got = pick_sellers(eng, words, terms, ask)
     sent = {"sent": 0, "already": 0}
     if m == "on" and got["picks"]:
@@ -548,6 +625,8 @@ def compare(eng, bid_id: str) -> list[dict]:
                 why.append("과세·면세 모름")
             if r["storage"] and q["storage"] != r["storage"]:
                 why.append("보관 방법이 다름")
+            if _frozen_unasked(r, q["storage"]):
+                why.append("냉동인데 요청에 냉장·냉동이 적혀 있지 않음")
             due = due_day(r["due"], w._today())
             if due is None or (due[0] == "lead" and q["lead_days"] > due[1]) or (due[0] == "day" and w._today() + timedelta(days=q["lead_days"]) > due[1]):  # fmt: skip
                 why.append("납기를 맞출 수 있는지 확인 필요")
@@ -556,10 +635,18 @@ def compare(eng, bid_id: str) -> list[dict]:
             )
             row = {"request_id": r["request_id"], "quote_id": q["quote_id"], "seller_name": r["seller_name"],
                    "total": (q["total"] or {}).get("total"), "handed": q["handed"], "kept_out": q["kept_out"], "why": list(dict.fromkeys(why))}  # fmt: skip
+            left_days = [(date.fromisoformat(q["valid_until"]) - w._today()).days]
+            if due and due[0] == "day":
+                left_days.append((due[1] - w._today()).days - q["lead_days"])
+            row["left"] = min(left_days)  # 이 견적으로 주문할 수 있는 날이 며칠 남았나
             (left if why else rank).append(row)
         rank.sort(key=lambda x: (x["total"], x["request_id"]))
         waiting = sum(1 for r in rows if r["state"] in ("waiting", "recheck") and not r["late"])
-        out.append({"item": rows[0]["item"], "rank": rank, "check": left, "waiting": waiting, "done": not waiting})
+        # 답을 기다리다 유효기간이나 납기를 놓치지 않게, 하루 전에는 받은 것으로 마친다
+        ending = any(x["left"] <= 1 for x in rank)
+        out.append(
+            {"item": rows[0]["item"], "rank": rank, "check": left, "waiting": waiting, "done": not waiting or ending}
+        )
     return out
 
 
