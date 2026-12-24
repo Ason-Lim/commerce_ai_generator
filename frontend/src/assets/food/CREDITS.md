@@ -109,7 +109,6 @@
 | peanut-butter.jpg | https://images.unsplash.com/photo-1564988208558-9270de7c5848 |
 | yogurt.jpg | https://images.unsplash.com/photo-1571212515416-fef01fc43637 |
 | olive-oil.jpg | https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5 |
-| rice.jpg | https://images.unsplash.com/photo-1586201375761-83865001e31c |
 | ginger.jpg | https://images.unsplash.com/photo-1758055660285-d32b7b3b1e77 |
 | shiitake.jpg | https://images.unsplash.com/photo-1755108906864-fdaadb8ab5f1 |
 | potato.jpg | https://images.unsplash.com/photo-1518977676601-b53f82aba655 |

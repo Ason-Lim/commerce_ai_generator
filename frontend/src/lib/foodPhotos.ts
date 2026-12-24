@@ -36,7 +36,7 @@ const NAMES: Record<string, string> = {
   참치회: "tuna-sashimi", 방어회: "sashimi", 대방어회: "sashimi", 광어회: "sashimi",
   양갈비: "lamb-chop", LA갈비: "galbi", 소갈비: "galbi", 등갈비: "pork-ribs", 닭고기: "chicken", 생닭: "chicken", 등심: "beef-cuts", 안심: "beef-cuts",
   찹쌀떡: "mochi", 모찌: "mochi", 호빵: "steamed-bun", 찐빵: "steamed-bun", 케이크: "cake", 땅콩버터: "peanut-butter", 그릭요거트: "yogurt", 요거트: "yogurt",
-  아몬드: "almond", 호두: "walnut", 올리브오일: "olive-oil", 올리브유: "olive-oil", 쌀: "rice", 백미: "rice",
+  아몬드: "almond", 호두: "walnut", 올리브오일: "olive-oil", 올리브유: "olive-oil",
   생강: "ginger", 표고버섯: "shiitake", 감자: "potato", 시금치: "spinach",
   웨이파: "fried-rice", 오설록해리포터: "tea", 홍차: "tea", 티백: "tea",
 };
