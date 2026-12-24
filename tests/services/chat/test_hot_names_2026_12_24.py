@@ -77,3 +77,13 @@ def test_product_search_says_what_a_hard_name_is(sqlite_db):
     assert "**웨이파**는 돼지와 닭 농축액으로 만든 중국요리 조미료예요." in say("웨이파 추천해줘")
     assert "**소문난 할아버지김**은" in say("소문난 할아버지김 추천해줘")
     assert "크림이에요" not in say("생크림 추천해줘")  # 누구나 아는 식품은 설명하지 않는다
+
+
+def test_seasoned_gim_products_are_not_dropped():
+    """'고르는 법'이 묻는 '조미김' — 상품명에는 '도시락김'·'재래김'이라고만 적혀 있다."""
+    from app.services.chat.service import relevant
+
+    for title in ("양반 들기름김 5g 20봉", "곰곰 광천 도시락김 4g 16개", "해농 오롯이 재래김 20g", "동원 양반 조미김"):
+        assert relevant(title, ["조미김"]), title
+    for title in ("구운 김밥김 100매", "광천 김가루 1kg", "포기김치 3kg", "햇돌 생김 100장", "고구마 튀김"):
+        assert not relevant(title, ["조미김"]), title
