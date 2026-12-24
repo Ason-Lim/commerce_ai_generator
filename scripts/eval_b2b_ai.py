@@ -21,6 +21,7 @@ def main() -> int:
     ap.add_argument("--repeat", type=int, default=3)
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--env", default=str(ROOT / ".env"))
+    ap.add_argument("--set", default="all", choices=("all", "first", "new"))
     ap.add_argument("--out", default="")
     a = ap.parse_args()
     from dotenv import load_dotenv
@@ -31,6 +32,9 @@ def main() -> int:
     from tests.admin import b2b_ai_cases as cases
 
     w._today = lambda: cases.TODAY  # 장면의 날짜에 맞춘다
+
+    MATCH = (cases.MATCH if a.set != "new" else []) + (cases.MATCH_NEW if a.set != "first" else [])
+    READ = (cases.READ if a.set != "new" else []) + (cases.READ_NEW if a.set != "first" else [])
 
     def match(job):
         name, change, offers, (want, price), _ = job
@@ -63,12 +67,12 @@ def main() -> int:
                 "dropped": dropped, "fields": got, "ai": raw}  # fmt: skip
 
     with ThreadPoolExecutor(a.workers) as pool:
-        m = list(pool.map(match, cases.MATCH * a.repeat))
-        r = list(pool.map(read, cases.READ * a.repeat))
+        m = list(pool.map(match, MATCH * a.repeat))
+        r = list(pool.map(read, READ * a.repeat))
     count = lambda rows, *k: sum(1 for x in rows if x["result"] in k)  # noqa: E731
     autos = [x for x in m if x.get("want") == "auto"]
     out = {
-        "model": ai._model(), "repeat": a.repeat,
+        "model": ai._model(), "repeat": a.repeat, "set": a.set,
         "match": {"total": len(m), "wrong_send": count(m, "wrong_send"), "missed": count(m, "missed"), "down": count(m, "down"),
                   "auto_ok": count(autos, "ok"), "auto_total": len(autos)},
         "read": {"total": len(r), "ok": count(r, "ok"), "blank": count(r, "blank"), "wrong": count(r, "wrong"), "down": count(r, "down")},

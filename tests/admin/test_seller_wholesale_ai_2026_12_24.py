@@ -143,12 +143,19 @@ def test_random_requests_never_break_the_sellers_limits(frozen):
     assert sent > 200
 
 
+@pytest.mark.parametrize("case", [c for c in cases.MATCH + cases.MATCH_NEW if c[3][0] == "human"], ids=lambda c: c[0])
+def test_ai_alone_can_never_cause_a_wrong_send(case, frozen):
+    """AI 가 모든 물건을 '같다'고 해도 보내면 안 되는 장면은 하나도 나가지 않는다."""
+    d = ai.decide(cases.terms(case[1]), cases.offers(case[2]), same, today=cases.TODAY)
+    assert d["action"] == "human", d
+
+
 # ── 날짜와 지역 ──
 @pytest.mark.parametrize(
     ("text", "want"),
     [("2027-01-20", ("day", date(2027, 1, 20))), ("1월 20일까지", ("day", date(2027, 1, 20))), ("2027. 1. 5.", ("day", date(2027, 1, 5))),
      ("주문 뒤 3일 이내", ("lead", 3)), ("12/30", ("day", date(2026, 12, 30))), ("2월 30일", None), ("빠를수록 좋음", None), ("1월 중", None),
-     ("1월 5일~20일", None), ("매주 화요일", None), ("8월 1일", None), ("계약 후 30일", None)],
+     ("1월 5일~20일", None), ("매주 화요일", None), ("8월 1일", None), ("계약 후 30일", None), ("1월 20일 새벽 6시까지", None), ("1월 20일(수)까지", ("day", date(2027, 1, 20)))],
 )  # fmt: skip
 def test_due_is_read_or_left_to_people(text, want):
     assert ai.due_day(text, cases.TODAY) == want
@@ -326,8 +333,18 @@ def test_reading_fills_only_what_was_written():
     made_up = FULL | {"tiers": [{"from": 10, "price": 100}], "areas": ["전국"], "origin": "스페인산", "ship_fee": 3000, "tax": "taxable_incl",
                       "storage": "냉동", "days": ["월"], "unit": "박스", "note": "선입금 필수입니다"}  # fmt: skip
     got, dropped = ai.check_read(text, made_up)
-    assert not any(got[k] for k in ("tiers", "areas", "origin", "ship_fee", "tax", "storage", "days", "unit", "note"))
+    assert not any(got[k] for k in ("tiers", "areas", "origin", "ship_fee", "tax", "storage", "unit", "note"))
+    assert got["days"] == ["화", "금"]  # 요일은 AI 가 아니라 글에 적힌 대로
     assert {"단가", "배송 지역", "원산지", "배송비"} <= set(dropped)
+
+
+@pytest.mark.parametrize(
+    ("text", "on", "off"),
+    [("서울 월수금 배송", "월수금", ""), ("월수금", "월수금", ""), ("수량 많으면 할인, 당일 배송", "", ""), ("화·목 배송", "화목", ""),
+     ("월요일은 쉬어요", "", "월"), ("1월 5일부터, 금액 협의", "", ""), ("매일 배송, 토·일 휴무", "월화수목금", "토일")],
+)  # fmt: skip
+def test_days_come_from_the_text(text, on, off):
+    assert ai._days_in(text) == (set(on), set(off))
 
 
 @pytest.mark.parametrize("junk", [{}, {"tiers": "x", "areas": None, "days": None}, {"tiers": [1, {"price": {}}], "item": ["a"], "lead_days": "NaN"}])  # fmt: skip
