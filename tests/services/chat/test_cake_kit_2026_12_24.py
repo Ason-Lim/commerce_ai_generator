@@ -297,7 +297,8 @@ def test_more_shows_only_what_was_not_seen_when_there_is_enough(world):
 def test_famous_bakery_question_is_honest_and_puts_named_shops_first(world):
     say(world, "크리스마스 케이크를 추천해 주세요")
     r = say(world, "유명 제과점 케이크도 파나요?")
-    assert "얼마나 유명한지는 제가 확인할 수 없어서" in md(r) and "스타벅스" in first(r)["title"]
+    assert "얼마나 유명한지는 제가 확인할 수 없어서" in md(r) and bake_kind.maker_of(first(r)["title"])
+    assert "**크리스마스 케이크**로 찾았어요" in md(r)
     assert "크리스마스 케이크" in world.shop.calls
 
 
@@ -347,3 +348,23 @@ def test_a_very_cheap_cake_is_not_put_first_and_the_reason_is_not_called_a_title
     cards = [{"key": x, "title": f"초코 케이크 {x}", "price": p} for x, p in prices]
     got = bake_kind.split(want, cards)[0]
     assert [bool(c.get("off_ask")) for c in got] == [True, False, False, False] and got[0]["off_plain"]
+
+
+def test_without_an_event_title_plain_cakes_still_come_before_a_single_slice():
+    """실제 상품 확인: '더 보여 주세요'에 5,800원짜리 53g 롤케이크가 1번이었다."""
+    want = bake_kind.read("크리스마스 케이크 추천해 줘")
+    cards = [
+        {"key": "a", "title": "말차 롤케이크 (냉동), 53g, 1개", "price": 5800, "weight_g": 53},
+        {"key": "b", "title": "[조선호텔] 바스크치즈케이크 600g", "price": 34000, "weight_g": 600},
+        {"key": "c", "title": "생크림쉬폰케이크 [CA6001CT00001]", "price": 24500, "category": "Travel"},
+    ]
+    got, dropped = bake_kind.split(want, cards, ask="크리스마스 케이크")
+    assert [bool(c.get("off_ask")) for c in got] == [True, False, True] and "교환권" in got[2]["off_ask"]
+    assert "600g" in got[1]["made_of"]
+    assert "'크리스마스'라고 적힌 것이 없어" in bake_kind.note(want, 3, dropped)
+
+
+def test_the_event_and_the_flavour_stay_in_the_search():
+    want = bake_kind.read("크리스마스 제과점 케이크 추천해 줘")
+    assert bake_kind.query_of(want, "제과점 케이크") == "크리스마스 케이크"
+    assert bake_kind.near("파르팜 스틱프로마벨 치즈케이크 30gx24개", "초코 케이크") == "상품명에 '초코' 표기가 없어요"

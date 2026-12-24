@@ -175,7 +175,7 @@ def lead(got: dict, conds: list[str]) -> str:
     elif want.get("no_oven") or want.get("decorate"):
         out.append("**오븐 없이 꾸미기만** 한다는 조건으로 키트를 다시 봤어요.")
     else:
-        out.append(f"**{name}**{ro} 찾았어요.")
+        out.append(f"**{want['event'] + ' ' if want.get('event') else ''}{name}**{ro} 찾았어요.")
     if want["form"] == "deco":
         out.append("먹을 수 있는 장식만 봤어요. 초나 토퍼처럼 먹지 않는 장식은 여기서 찾아 드리지 않아요.")
     if got.get("famous"):

@@ -1465,6 +1465,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             c = dict(c, over_budget=True)     # 2026-12-24: '한과 3만 원 이하'의 다른 후보에 36,900원 — 화면에서 따로 접는다
         if c.get("off_ask"):
             why = why + [{"text": c["off_ask"] + ("" if c.get("off_plain") else " (상품명 표기 기준)"), "basis": "note"}]
+        elif c.get("made_of"):                   # 뒤에 둔 까닭이 없는 케이크·키트에도 크기 안내는 붙인다
+            why = why + [{"text": c["made_of"], "basis": "mall"}]
         if c["key"] in blemish_keys:
             why = why + [{"text": "선물을 찾으셔서 흠과·못난이 표기 상품은 먼저 고르지 않았어요 (판매자 표기)", "basis": "you"}]
         if c["key"] in combo_keys:
