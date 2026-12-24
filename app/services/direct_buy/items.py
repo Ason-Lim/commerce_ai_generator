@@ -164,6 +164,13 @@ def relevant(it: Item, title: str | None) -> bool:
     return not it.must or bool(re.search(it.must, title or "", re.I))
 
 
+# 2026-12-24 사용자 PDF: '간편 까르보나라 파스타'에 이탈리아 건면 6개가 붙었다 — 소스가 든 간편식·디저트를 찾는 말에는 재료를 붙이지 않는다
+NOT_THIS = {
+    "pasta": re.compile(r"까르보나라|카르보나라|크림|토마토|로제|알리오|봉골레|볼로네제|미트|소스|밀키트|간편|새우|해산물|명란|투움바"),
+    "chocolate": re.compile(r"케이크|케익|빵|쿠키|우유|아이스크림|도넛|머핀|브라우니|라떼"),
+    "candy": re.compile(r"케이크|케익"),
+    "cookie": re.compile(r"케이크|케익"),
+}
 _INTENT = re.compile(r"직구|해외|수입산|외국\s*(거|것|제품|상품)")
 
 
@@ -183,6 +190,8 @@ def match(label: str | None, text: str | None = None) -> Item | None:
     if best is None:
         return None
     it = best[1]
+    if not _INTENT.search(text or "") and (rx := NOT_THIS.get(it.key)) and rx.search(lab):
+        return None
     if it.status == "blocked" and not _INTENT.search(text or ""):
         return None
     return it

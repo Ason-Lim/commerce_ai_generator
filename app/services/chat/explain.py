@@ -1365,7 +1365,9 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         all_rockets = [c for c in pool if c.get("rocket")]
         # 2026-12-07 GPT 검토: 더 싼 로켓 상품(①)이 이미 다른 이유로 뽑혔는데 '로켓배송 중 가장 저렴해요'라고 했다 — 전체에서 최저일 때만
         cheapest = len(all_rockets) > 1 and min(all_rockets, key=_basis)["key"] == best["key"]
-        take(best, "fast", "쿠팡이 로켓배송으로 표시한 상품" + (" 중 가장 저렴해요" if cheapest else "이에요"), "mall")
+        # 2026-12-24: 배지는 '로켓프레시'인데 설명은 '로켓배송'이었다
+        mark = "로켓프레시" if not cheapest and "로켓프레시" in (best.get("title") or "") else "로켓배송"
+        take(best, "fast", f"쿠팡이 {mark}{'로' if mark == '로켓프레시' else '으로'} 표시한 상품" + (" 중 가장 저렴해요" if cheapest else "이에요"), "mall")
 
     # 3) 넉넉한 양
     if value and value.get("weight_g"):
@@ -1434,7 +1436,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             basis_note = (f"상품명 표기 {p['volume_formula']} 계산" if p.get("volume_formula") else "상품명 표기 기준")
             extra.append({"text": f"{_vtext(p['volume_ml'])}{per} ({basis_note})", "basis": "calc"})
         if p.get("off_ask"):                     # 맞는 상품이 없어 고른 것 — 다른 상품이라고 먼저 밝힌다
-            p["why"] = [{"text": p["off_ask"] + " (상품명 표기 기준)", "basis": "note"}, *p["why"]]
+            p["why"] = [{"text": p["off_ask"] + ("" if p.get("off_plain") else " (상품명 표기 기준)"), "basis": "note"}, *p["why"]]
         if p["key"] in bulk_kept:
             extra.insert(0, {"text": f"대용량({bulk_kept[p['key']]}) 포장이에요 — 다른 후보의 양을 몰라 함께 두었지만 가정용으로는 큰 포장이에요",
                              "basis": "calc"})
@@ -1462,7 +1464,9 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             why = [{"text": f"예산 {budget['label']} 밖이에요 ({basis_word}{won(_basis(c))})", "basis": "you"}]
             c = dict(c, over_budget=True)     # 2026-12-24: '한과 3만 원 이하'의 다른 후보에 36,900원 — 화면에서 따로 접는다
         if c.get("off_ask"):
-            why = why + [{"text": c["off_ask"] + " (상품명 표기 기준)", "basis": "note"}]
+            why = why + [{"text": c["off_ask"] + ("" if c.get("off_plain") else " (상품명 표기 기준)"), "basis": "note"}]
+        elif c.get("made_of"):                   # 뒤에 둔 까닭이 없는 케이크·키트에도 크기 안내는 붙인다
+            why = why + [{"text": c["made_of"], "basis": "mall"}]
         if c["key"] in blemish_keys:
             why = why + [{"text": "선물을 찾으셔서 흠과·못난이 표기 상품은 먼저 고르지 않았어요 (판매자 표기)", "basis": "you"}]
         if c["key"] in combo_keys:

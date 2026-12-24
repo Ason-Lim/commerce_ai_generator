@@ -48,8 +48,14 @@ def test_the_file_holds_the_four_sources_with_their_terms():
     recipes = d["recipes"]
     assert len(recipes) == 173  # 2026-12-03 자체 디저트 8개(house_dessert) · 2026-12-10 반쎄오(house_dish)
     counts = {s: sum(r["src"] == s for r in recipes) for s in d["sources"]}
-    assert counts == {"recipekorea_free77": 77, "lkk_korean50": 50, "kobe_korean20": 20, "textualchef_italian17": 17,
-                      "house_dessert": 8, "house_dish": 1}
+    assert counts == {
+        "recipekorea_free77": 77,
+        "lkk_korean50": 50,
+        "kobe_korean20": 20,
+        "textualchef_italian17": 17,
+        "house_dessert": 8,
+        "house_dish": 1,
+    }
     assert all(d["sources"][s].get("short") and d["sources"][s].get("terms") for s in d["sources"])
     assert len({r["id"] for r in recipes}) == 173
     for r in recipes:
@@ -195,10 +201,16 @@ def test_textual_chef_italian_recipes_are_found_by_dish_name():
 
 def test_house_dessert_recipes_found_by_other_names_and_not_called_public():
     """2026-12-03 과일 모찌 유행: 공개 DB 에 없는 디저트 8종 — 다른 이름으로도 찾고, 카드엔 '공개 레시피'라 하지 않는다."""
-    for dish, title in [("딸기모찌", "딸기 모찌(딸기 찹쌀떡)"), ("샤인머스캣 모찌", "과일 모찌(샤인머스캣·귤·키위)"),
-                        ("초코 모찌", "초코 모찌(초코 찹쌀떡)"), ("초코 크루아상", "초코 크로와상(퍼프 페이스트리로 간단히)"),
-                        ("크레페", "크레페(기본 반죽)"), ("딸기 크레페", "딸기 생크림 크레페"),
-                        ("바나나 크레페", "초코 바나나 크레페"), ("크레이프 케이크", "밀크레이프(크레페 케이크)")]:
+    for dish, title in [
+        ("딸기모찌", "딸기 모찌(딸기 찹쌀떡)"),
+        ("샤인머스캣 모찌", "과일 모찌(샤인머스캣·귤·키위)"),
+        ("초코 모찌", "초코 모찌(초코 찹쌀떡)"),
+        ("초코 크루아상", "초코 크로와상(퍼프 페이스트리로 간단히)"),
+        ("크레페", "크레페(기본 반죽)"),
+        ("딸기 크레페", "딸기 생크림 크레페"),
+        ("바나나 크레페", "초코 바나나 크레페"),
+        ("크레이프 케이크", "밀크레이프(크레페 케이크)"),
+    ]:
         assert R.find(dish)[0]["title"] == title, dish
     c = R.cite(R.find("딸기 모찌"))
     assert c[0]["public"] is False and c[0]["source"] == "우리 기본 레시피"
@@ -206,3 +218,74 @@ def test_house_dessert_recipes_found_by_other_names_and_not_called_public():
     for r in R.data()["recipes"]:
         if r["src"] == "house_dessert":
             assert r["scale"] == "가정용" and r["steps"] and r["tips"] and r.get("aliases")
+
+
+def test_a_kind_name_alone_takes_no_special_dish_as_its_reference():
+    """2026-12-24 실제 AI: '케이크 만드는 법'에 크레페 케이크가 참고본이 되어 크레페를 말아 굳히는 레시피가 나왔다."""
+    assert [R.find(d) for d in ("케이크", "쿠키", "샐러드", "찌개")] == [[], [], [], []]
+    assert R.find("크레페 케이크")[0]["title"].startswith("밀크레이프")
+    assert R.find("동태찌개") and R.find("김밥")
+    ai, _seen = build()
+    made_from_crepe = {"name": "케이크", "generated": {"references": [{"id": R.find("크레페 케이크")[0]["id"]}]}}
+    assert ai.needs_refresh(made_from_crepe) is True
+    assert ai.needs_refresh({"name": "케이크", "generated": {"references": []}}) is False
+
+
+def test_a_good_first_draft_is_not_thrown_away_for_a_size_or_a_verb():
+    """2026-12-24 실제 AI 6번: '크레페(지름 20cm)'의 숫자와 '아래로 가게 놓고'의 '가게' 때문에 첫 초안이 모두 버려졌다."""
+    assert R.no_size("크레페(지름 20cm)") == "크레페" and R.no_size("대파(국물용)") == "대파(국물용)"
+    assert "20cm" not in json.dumps(R.brief(R.find("크레페 케이크")[0])["재료"], ensure_ascii=False)
+    draft = {
+        "title": "크레페 롤케이크",
+        "summary": "크레페를 말아 만든 롤케이크예요.",
+        "servings": "2인분",
+        "ingredients": [
+            {"name": "크레페(지름 20cm)", "amount": "4장"},
+            {"name": "생크림", "amount": "200mL"},
+            {"name": "딸기", "amount": "6개"},
+        ],
+        "tools": ["볼"],
+        "steps": [
+            "볼에 생크림을 넣고 단단하게 휘핑해 주세요.",
+            "크레페에 생크림을 바르고 딸기를 올려 말아 주세요.",
+            "이음매가 아래로 가게 놓고 냉장고에서 1시간 굳혀 주세요.",
+        ],
+        "tips": [],
+    }
+    record, problems = AI.validate(draft, "크레페 롤케이크")
+    assert problems == [] and record["ingredients"][0]["name"] == "크레페"
+    assert AI._PERSON.search("유명 가게 레시피예요") and AI._PERSON.search("이 가게의 비법")
+
+
+@pytest.mark.parametrize(
+    "tools, step, tip",
+    [
+        (["볼", "오븐 팬", "오븐"], "오븐 팬에 반죽을 올려 주세요.", ""),
+        (["볼", "오븐 팬", "오븐"], "팬에 반죽을 간격을 두고 올려 주세요.", ""),
+        (["볼", "파운드틀", "오븐"], "반죽을 틀에 부어 주세요.", ""),
+        (["볼", "오븐", *"가나다라마바사아", "랩"], "반죽을 랩으로 싸 주세요.", ""),
+        (["볼", "오븐"], "반죽을 떠 놓아 주세요.", "윗면이 빨리 타면 온도를 10℃ 낮춰 주세요."),
+    ],
+)
+def test_a_draft_is_not_thrown_away_for_how_a_baking_tool_is_written(tools, step, tip):
+    """2026-12-24 실제 AI: '오븐 팬'·'파운드틀'·11번째에 적힌 '랩'·'10℃ 낮추기' 때문에 쿠키와 크레페 케이크가 두 번 다 떨어져 실패했다."""
+    draft = {
+        "title": "기본 쿠키",
+        "summary": "버터 쿠키예요.",
+        "servings": "2인분",
+        "ingredients": [{"name": n, "amount": a} for n, a in (("박력분", "150g"), ("버터", "80g"), ("설탕", "50g"))],
+        "tools": tools,
+        "steps": ["볼에 버터와 설탕, 박력분을 섞어 주세요.", step, "오븐에서 180℃로 12분 구워 주세요."],
+        "tips": [tip] if tip else [],
+    }
+    assert AI.validate(draft, "쿠키")[1] == []
+
+
+def test_a_frying_pan_still_has_to_be_listed():
+    rec = {
+        "ingredients": [{"name": "달걀"}],
+        "steps": [{"text": "프라이팬에 달걀을 부쳐 주세요."}],
+        "tips": [],
+        "tools": ["오븐 팬"],
+    }
+    assert any("프라이팬" in p for p in AI.consistency(rec))
