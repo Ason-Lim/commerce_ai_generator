@@ -1,0 +1,117 @@
+"""'간식 추천해줘'에 여러 종류를 함께 찾고, 뺀 식품과 예산을 지킨다 (chat/snack_wide.py)."""
+
+import re
+
+import pytest
+
+from app.services.chat import shop_ask
+from tests.dialog_eval.world import World
+from tests.services.chat.test_evoo_retry_2026_11_22 import _cp
+
+SHELF = (
+    ("견과", [_cp("하루견과 100g 10봉", 12900, 1), _cp("구운 아몬드 200g", 5900, 2)]),
+    ("떡", [_cp("밀떡볶이 떡 1kg", 3900, 11), _cp("흑임자 인절미 떡 500g", 8900, 12), _cp("강아지 간식 떡 100g", 3000, 13)]),
+    ("약과", [_cp("미니약과 1kg", 9900, 21), _cp("견과 약과 선물 500g", 7900, 22)]),
+    ("말린", [_cp("말린 망고 100g", 4900, 31)]),
+    ("과자|간식", [_cp("쌀과자 300g", 4900, 41), _cp("아몬드 쿠키 200g", 7000, 42), _cp("버터쿠키 틴 1kg", 24900, 43), _cp("새우맛 과자 90g", 1500, 44)]),
+)
+
+
+@pytest.fixture(params=[False, True], ids=["규칙만", "첫문장읽기"])
+def w(request, sqlite_db):
+    w = World(sqlite_db)
+
+    def shop(query, priority, session_id):
+        w.shop.calls.append(query)
+        items = next((x for rx, x in SHELF if re.search(rx, query)), [])
+        return {"items": [dict(i) for i in items], "recommendation_path": "canonical_provider"}
+
+    def read(text):
+        raise StopIteration  # AI 가 답하지 않아도 규칙만으로 되어야 한다
+
+    w.s.shopping = shop
+    w.s.first_reader = read if request.param else None
+    return w
+
+
+def _say(w, *says):
+    for s in says:
+        w.shop.calls.clear()
+        r = w.ask(s)
+    return r, [x["title"] for x in r["items"]], [int(x["price"]) for x in r["items"]]
+
+
+def test_snack_is_looked_up_by_kind(w):
+    _, titles, _ = _say(w, "간식 추천해줘")
+    assert w.shop.calls == ["과자", "견과류", "떡 간식"]
+    assert {"쌀과자 300g", "하루견과 100g 10봉", "흑임자 인절미 떡 500g"} <= set(titles)
+    assert not [t for t in titles if "떡볶이" in t or "강아지" in t]
+
+
+@pytest.mark.parametrize(
+    "says",
+    [
+        ("만원 이하 간식 추천해줘",),
+        ("만원 이하로 간식 사고 싶어",),
+        ("간식 예산 만원으로 추천해줘",),
+        ("예산은 만원이야", "간식 추천해줘"),
+        ("간식 추천해줘", "만원으로 줄여줘"),
+        ("간식 5만원 이하 추천해줘", "만원으로 줄여줘"),
+        ("간식 5만원 이하 추천해줘", "만원으로 줄여줘", "다른 종류는 없어?"),
+        ("간식 5만원 이하 추천해줘", "만원으로 줄여줘", "과자로 할래"),
+        ("간식 5만원 이하 추천해줘", "만원으로 줄여줘", "다른 종류는 없어?", "과자 추천해 줘"),
+    ],
+)
+def test_budget_is_kept(w, says):
+    _, titles, prices = _say(w, *says)
+    assert titles and max(prices) <= 10000
+
+
+@pytest.mark.parametrize(
+    ("no", "query", "word"),
+    [("견과류는 빼줘", "견과류", "견과|아몬드"), ("과자는 빼줘", "과자", "과자|쿠키"), ("떡은 별로야", "떡 간식", "떡")],
+)
+def test_left_out_kind_stays_out(w, no, query, word):
+    _, titles, _ = _say(w, no, "간식 추천해줘")
+    assert titles and query not in w.shop.calls and not [t for t in titles if re.search(word, t)]
+    _, titles, prices = _say(w, "만원 이하로")
+    assert titles and max(prices) <= 10000 and not [t for t in titles if re.search(word, t)]
+
+
+def test_other_kinds_are_new_ones(w):
+    _, titles, _ = _say(w, "간식 추천해줘", "다른 종류는 없어?")
+    assert w.shop.calls == ["약과", "말린 과일"] and "말린 망고 100g" in titles
+
+
+def test_budget_of_another_food_is_not_used(w):
+    _, _, prices = _say(w, "한우 2만원 이하 추천해줘", "간식 추천해줘")
+    assert max(prices) == 24900
+
+
+def test_nothing_in_budget_says_so(w):
+    r, titles, _ = _say(w, "간식 천원 이하 추천해줘")
+    assert not titles and "찾지 못했어요" in r["text"]
+
+
+def test_gluten_left_out_keeps_its_own_way(w):
+    r, titles, _ = _say(w, "글루텐 빼줘", "간식 추천해줘")
+    assert not titles and "글루텐" in r["text"]
+
+
+@pytest.mark.parametrize("say", ["강아지 간식 추천해줘", "아이 간식 추천해줘", "간식 만드는 법 알려줘", "요즘 유행하는 간식 추천해줘"])
+def test_other_snack_talk_is_untouched(say):
+    assert (shop_ask.broad(say) or {}).get("group") != "넓은간식"
+
+
+@pytest.mark.parametrize("says", [("새우는 빼줘", "간식 추천해줘"), ("새우 없는 간식 추천해줘",), ("간식 추천해줘", "새우는 빼줘")])
+def test_left_out_food_stays_out(w, says):
+    _, titles, _ = _say(w, *says)
+    assert titles and not [t for t in titles if "새우" in t]
+    _, titles, prices = _say(w, "만원 이하로")
+    assert titles and max(prices) <= 10000 and not [t for t in titles if "새우" in t]
+
+
+def test_budget_can_be_dropped(w):
+    _, _, prices = _say(w, "만원 이하 간식 추천해줘", "예산 상관없어")
+    assert max(prices) == 24900
+    assert "budget" not in w.s._load(w.sid)[0]["buy_conds"]

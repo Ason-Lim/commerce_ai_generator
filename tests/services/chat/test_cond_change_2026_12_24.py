@@ -177,4 +177,4 @@ def test_history_keeps_no_customer_sentence(w):
 
 def test_searching_without_dairy_looks_for_the_snack(w):
     r = w.ask("유제품 없는 간식 찾아줘")
-    assert r["queries"] == ["간식"] and "'유제품' 빼기" in _lines(w)
+    assert r["queries"] == ["과자", "견과류", "떡 간식"] and "'유제품' 빼기" in _lines(w)

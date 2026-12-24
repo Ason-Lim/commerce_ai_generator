@@ -635,7 +635,13 @@ class ChatService:
             # 2026-12-24 시험판: 규칙이 다 읽지 못한 말은 AI 가 하려는 일과 조건을 먼저 읽는다 (first_read.py)
             from app.services.chat import broad_follow as _bff
 
-            if moved := _bff.cap_moved(text, state, reader=self.first_reader is not None):     # 여러 종류의 선물세트를 보여 준 뒤 '3만원으로 줄여줘' — 새로 찾지 않고 보던 상품에서 고른다
+            from app.services.chat import snack_wide as _snw
+
+            if not _gs_tg.active(state) and (snw := _snw.follow(text, state)):     # 여러 간식을 보여 준 뒤 '만원으로 줄여줘'·'과자로 할래'·'다른 종류는 없어?'
+                if snw.get("plan"):
+                    return self._broad_turn(sid, text, snw["plan"], state, revision, persist)
+                text = snw["ask"]
+            elif moved := _bff.cap_moved(text, state, reader=self.first_reader is not None):     # 여러 종류의 선물세트를 보여 준 뒤 '3만원으로 줄여줘' — 새로 찾지 않고 보던 상품에서 고른다
                 from app.services.chat import first_read as _fr1
 
                 state, text = _fr1.firm_cap(state, text), moved
@@ -8505,7 +8511,11 @@ class ChatService:
             ask = f"{text} {prev}"                         # '3만원 이하요'·'1kg으로' — 앞에서 물은 넓은 말에 조건을 더한다
         if (plan := shop_ask.without(shop_ask.broad(ask))) and (plan["conds"] or hot_mod.is_hot_request(text) is None):   # '요즘 유행하는 과일 뭐야'는 급상승 답
             turn_metrics.note("shop_ask", "broad")
-            return self._broad_turn(sid, text, plan, dict(state, broad_q=ask[:80]), revision, persist)
+            from app.services.chat import snack_wide
+
+            plan = snack_wide.settle(plan, state)       # 2026-12-24: '간식' — 앞서 뺀 종류와 말한 예산을 지킨다
+            if plan:
+                return self._broad_turn(sid, text, plan, dict(state, broad_q=ask[:80]), revision, persist)
         return None
 
     def _ask_cards(self, sid, groups, state, together):
@@ -8541,6 +8551,9 @@ class ChatService:
 
         groups = [(r["name"], shop_ask.query_of(r, plan), lambda items, r=r: shop_ask.keep(items, r, plan)) for r in plan["rows"]]
         product_blocks, cards, state, _kept = self._ask_cards(sid, groups, state, shop_ask.label(plan))
+        if plan["group"] == "넓은간식":                      # 실제로 거른 예산만 남긴다 — '만원으로'는 1만원 이하로 걸렀다
+            bc = {k: v for k, v in (state.get("buy_conds") or {}).items() if k != "budget"}
+            state = dict(state, buy_conds=dict(bc, budget=plan["budget"]["label"]) if plan["budget"] else bc)
         state = dict(state, origin=_origin_state(state.get("broad_q") or text, shop_ask.label(plan), plan["origin"])
                      if plan["domestic"] else None)
         blocks: list = [B.conditions(plan["conds"])] if plan["conds"] else []
