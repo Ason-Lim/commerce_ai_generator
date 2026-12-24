@@ -86,6 +86,13 @@ def reader(query: str | None, text: str | None):
     return lambda title: next((why for f in checks if (why := f(title or ""))), None)
 
 
+def is_raw_food(word: str) -> bool:
+    """이름 하나로 된 과일·채소·수산물인가 — '블루베리'를 '베리'로 잘라 다른 열매를 찾지 않게."""
+    from app.services.commerce.asked_for import FRUITS
+
+    return word in FRUITS or word in _VEG or word in _FISH
+
+
 def _made(title: str, item: str, made: re.Pattern) -> str | None:
     if m := made.search(title):
         return f"상품명에 '{m.group(0).strip()}' 표기가 있어요. 손질하지 않은 {item}{'이' if _closed(item) else '가'} 아니라 가공한 상품으로 보여요"

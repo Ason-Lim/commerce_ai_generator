@@ -398,7 +398,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         from app.services.chat import turn_metrics       # 2026-11-23 3-D ②: 후보 적을 때 더 찾기 시도·성공
         if cacao_cond:                          # 더 찾은 상품도 같은 함량 조건으로
             more_list, _ = cacao.filter_cards(more_list, cacao_cond)
-        more_list = [c for c in as_asked.mark(more_list, query, text) if not c.get("off_ask")]
+        more_list = [c for c in as_asked.mark(asked_for.only_fruit(more_list, query, text), query, text) if not c.get("off_ask")]
         more_as = [a for a in more_as if any(c.get("more_as") == a for c in more_list)]
         turn_metrics.flag("more_tried", bool(more_tried))
         turn_metrics.flag("more_found", bool(more_list))
@@ -646,8 +646,10 @@ def keeps_head(query: str, alt: str) -> bool:
 
 def coupang_gaps_siblings(query: str) -> list[str]:
     """2026-11-22 캡슐레이션효소: 끝말이 같은 다른 순위 키워드 (coupang_gaps.sibling_queries)."""
-    from app.services.commerce import coupang_gaps
+    from app.services.commerce import as_asked, coupang_gaps
 
+    if as_asked.is_raw_food(query):              # 2026-12-24: '블루베리'의 추가 후보에 하스카프베리 영양제
+        return []
     try:
         return coupang_gaps.sibling_queries(query)
     except Exception:  # noqa: BLE001 — 순위 파일 문제로 검색을 막지 않는다
