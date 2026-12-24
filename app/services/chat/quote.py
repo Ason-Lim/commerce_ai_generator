@@ -336,6 +336,8 @@ def read(
     """{'kind': quote·again·box·box_add·box_risk·alt} — 견적을 셈할 말이 아니면 None."""
     from app.services.chat import group_say, quote_pair
 
+    if re.search(r"(?:하루|인당|1인당|매일)\S*\s*(?:\S+\s*)?개씩", text or ""):  # '12명이 사흘, 인당 하루 2개씩' — 날수를 곱해야 해서 여기서 셈하면 12개로 틀린다
+        return None
     t, qs = _t(text), quotes or {}
     if (two := quote_pair.read(t, qs, fresh, cards, group_say.live(conds))) is not None:
         return two

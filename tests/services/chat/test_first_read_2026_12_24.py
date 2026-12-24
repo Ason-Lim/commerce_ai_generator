@@ -239,3 +239,92 @@ def test_plain_conditions_reuse_the_kinds_without_ai(sqlite_db):
     st = w.s._load(w.sid)[0]
     assert r["stage"] == "shopping" and "쿠키" in "".join(r["queries"]) and len(w.asked) == 1
     assert st["buy_conds"]["budget"] and st["talk_read"]["place"] == "야간 근무"
+
+
+# ── 셋째 측정에서 찾은 문제 ─────────────────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("food", "say", "spoil"),
+    [
+        ("고등어", "고등어가 좀 물러졌는데 먹어도 되나", "spoiled"),
+        ("자두", "자두가 물러졌는데 먹어도 되나", "soft"),
+        ("자두", "자두를 밖에 뒀는데 먹어도 되나", "old"),
+    ],
+)
+def test_cut_and_eat_is_only_for_soft_produce(food, say, spoil):
+    assert fr.validate(_ok(act="eat_safe", food=food, spoil="soft"), say)[0]["spoil"] == spoil
+
+
+def test_another_food_does_not_get_the_last_foods_answer(sqlite_db):
+    w = _world(
+        sqlite_db, _ok(act="eat_safe", food="자두", spoil="soft"), _ok(act="eat_safe", food="고등어", spoil="old")
+    )
+    w.ask("자두가 물러졌는데 먹어도 되나")
+    r = w.ask("그럼 어제부터 밖에 있던 고등어는 어때 먹어도 될까")
+    assert "잘라" not in str(r) and "소비기한" in str(r)
+
+
+@pytest.mark.parametrize(
+    ("say", "avoid", "keep"),
+    [
+        ("단맛은 조금 있어도 돼", ["호두"], []),
+        ("호두는 괜찮더라", [], ["덜 달고"]),
+        ("땅콩도 빼줘", ["호두"], ["덜 달고"]),
+    ],
+)
+def test_let_go_everywhere(say, avoid, keep):
+    st = {"talk_read": {"avoid": ["호두"], "keep": ["덜 달고"]}, "buy_conds": {"out": ["호두"]}}
+    got = fr.sync(st, say)
+    assert (got["talk_read"].get("avoid") or [], got["talk_read"].get("keep") or []) == (avoid, keep)
+    assert got["buy_conds"]["out"] == avoid
+
+
+def test_only_the_narrow_kind_is_refused():
+    got = fr.sync(
+        {"talk_read": {"kinds": ["젤리"]}, "buy_conds": {"out": ["치즈"]}}, "치즈 중에서도 블루치즈만 빼면 될 듯"
+    )
+    assert got["buy_conds"]["out"] == ["블루치즈"] and got["talk_read"]["kinds"] == ["치즈"]
+
+
+def test_missing_kinds_are_asked_once_more(sqlite_db):
+    w = _world(sqlite_db, _ok(act="find", place="산책"), _ok(act="find", place="산책", kinds=["양갱"]))
+    r = w.ask("산책 나가면서 주머니에 넣을 만한 게 필요해")
+    assert "양갱" in "".join(r["queries"]) and w.asked[1]["꼭"]
+
+
+def test_new_head_count_keeps_the_price():
+    st = {"talk_read": {"calc": {"count": "9*2", "count_unit": "개", "each_won": 700}}}
+    assert fr.sums(fr.validate(_ok(act="calc", count="11*2"), "두 명 늘어서 열한 명이야", st)[0])["won"] == 15400
+
+
+def test_budget_without_spaces_and_long_who():
+    got, _ = fr.validate(
+        _ok(act="find", keep=["이만원밑으로"], kinds=["양갱"]), "이사한집에보낼건데이만원밑으로좋은거있나"
+    )
+    assert got["cap"] == "2만원 이하" and got["keep"] == []
+    got, _ = fr.validate(
+        _ok(act="change", who="고모가 대신 받고 이모는 안 받으셔"), "고모가 대신 받고 이모는 안 받으셔"
+    )
+    assert got["who"] == "고모"
+
+
+def test_cooking_time_is_not_compared():
+    got, _ = fr.validate(
+        _ok(act="compare", pair=["보리", "귀리"], say="보리는 알이 단단하고 구수합니다. 귀리는 더 오래 불려야 합니다."),
+        "보리랑 귀리 불릴 때 뭐가 달라",
+    )
+    assert "오래" not in got["say"] and "포장" in fr.compare_md(got)
+
+
+def test_reset_clears_everything(sqlite_db):
+    w = _world(sqlite_db, _ok(act="find", new=True, place="야간 근무", avoid=["호두"], kinds=["약과"]))
+    w.ask("야간 근무 때 집어 먹을 건데 호두는 빼고")
+    r = w.ask("조건 다 지우고 처음부터 다시")
+    assert "호두' 피하기" not in str(r) and not w.s._load(w.sid)[0].get("talk_read")
+
+
+def test_days_are_not_forgotten_by_the_quote():
+    from app.services.chat import quote
+
+    assert quote.read("사흘 행사에 9명, 인당 하루 2개씩이면 총 몇 개야? 개당 700원으로 예산도", {}, None) is None

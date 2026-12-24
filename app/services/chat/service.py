@@ -590,6 +590,10 @@ class ChatService:
 
             state = _cch0.note_who(state, text)
 
+            if state.get("talk_read"):          # 첫 문장 읽기 시험판이 적은 조건도 함께 푼다 (first_read.py)
+                from app.services.chat import first_read as _fr0
+
+                state = _fr0.sync(state, text)
             _ous.begin(text, state.get("buy_conds") or {})
             # 2026-12-24: '예산만 올려줘'·'유과로 바꿔줘'·'아까 걸로 돌아가자' — 바뀐 조건만 고치고 나머지는 지킨다 (cond_change.py)
             if not _gs_tg.active(state) and (chd := self._cond_change_turn(sid, text, state, revision, persist)) is not None:
@@ -9232,6 +9236,8 @@ class ChatService:
             return self._plain_turn(sid, text, "cond_back_unknown", md, state, revision, persist)
         before = state
         state, said = cond_change.apply(state, got, text)
+        if "reset" in ops:
+            state = dict(state, talk_read=None)
         if "ask_budget" in ops:         # 얼마인지 말하지 않았다 — 다른 조건은 먼저 고쳐 두고 금액만 묻는다
             md, chips = cond_change.ask_budget(state, ops["ask_budget"])
             state = _log_turn(state if said else dict(before, pending=None), text, cond_change.ASKED)
@@ -9266,7 +9272,7 @@ class ChatService:
             return dict(state, talk_read={k: v for k, v in {**memo, **kw}.items() if v})
 
         if act == "eat_safe":
-            md = eat_safe.md(got["spoil"], text) if eat_safe.read(text) or not memo.get("food") else eat_safe.follow_md(text)
+            md = eat_safe.follow_md(text) if got["same"] and (eat_safe.follow(text) or not eat_safe.read(text)) else eat_safe.md(got["spoil"], text)
             return self._plain_turn(sid, text, eat_safe.STAGE, md, put(food=got["food"]), revision, persist)
         if act == "calc":
             return self._plain_turn(sid, text, stage, fr.calc_md(got), put(calc=fr.calc_memo(got)), revision, persist)
@@ -9285,8 +9291,9 @@ class ChatService:
         from app.services.chat import taste_pref, want_food
         from app.services.chat.budget import parse_budget
 
-        if act in ("find", "change") and (cap := parse_budget(text)) and cap.get("max") and not consult.cap_of(cond_state.checkable(state)):
-            state = dict(state, buy_conds=dict(state.get("buy_conds") or {}, budget=cap["label"]))     # '만오천원밑으로괜찮은거머잇음'
+        cap = parse_budget(text) or {}
+        if act in ("find", "change") and (label := cap.get("label") if cap.get("max") else got.get("cap")) and not consult.cap_of(cond_state.checkable(state)):
+            state = dict(state, buy_conds=dict(state.get("buy_conds") or {}, budget=label))     # '만오천원밑으로괜찮은거머잇음'
         if act == "summary":
             return self._plain_turn(sid, text, "cond_show", cond_change.show_md(state), state, revision, persist)
         outs = cond_state.excludes(state)
@@ -9498,10 +9505,12 @@ class ChatService:
             #   상품을 보여 주지 않고 무엇을 찾는지 묻는다 (조리 상담 중이면 상담으로 이어 가자고)
             # 2026-12-19: '총 .'·'정한'·'다른'·'재료 목록'도 (search_gate.after)
             return self._clarify_product_turn(sid, text, got.get("query"), state, revision, persist)
+        from app.services.chat import first_read as _fr1
+
         _pk = got.get("picked") or {}
         _pk_titles = [c.get("title") for c in ((_pk.get("picks") or []) + (_pk.get("others") or []) if isinstance(_pk, dict) else _pk)
                       if isinstance(c, dict)]
-        if search_gate.unsure(got.get("query"), text, _flow_context(state), _pk_titles):
+        if not _fr1.FOUND.get() and search_gate.unsure(got.get("query"), text, _flow_context(state), _pk_titles):
             # 2026-12-20 시험 PDF '1번 새로운 발견': 보던 후보가 있는 중 '입맛'·'없다고 해'·'다른 느낌으로도'를 찾았다 —
             #   아는 식품 이름이 없고 맞는 상품도 없으면 바로 보여 주지 않고 한 번 묻는다 (누르면 예전처럼 찾는다)
             return self._confirm_search_turn(sid, text, got.get("query"), state, revision, persist)
