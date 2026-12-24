@@ -169,12 +169,14 @@ def my_dashboard(eng, token: str, client: str, *, period: str = "week", at: date
     """셀러 화면 — 대시보드 + 알림·확인 요청·문의 수."""
     from app.services.cs import tickets
     from app.services.seller import chat as seller_chat
+    from app.services.seller import wholesale
 
     s = store.resolve(eng, token, client)
     d = build(eng, s["seller_id"], period=period, at=at)
     alerts = scm._alerts_for(scm.engine(), s["seller_id"], at or store.now())
     d["alerts"] = {"sold_out": len(alerts["sold_out"]), "delayed": alerts["delayed_orders"],
                    "no_tracking": alerts["no_tracking"], "new_orders": alerts["new_orders"]}  # fmt: skip
+    d["wholesale"] = wholesale.todo_of(wholesale.engine(), s["seller_id"])
     sig = health.signals(eng, dict(s), at or store.now())
     d["confirm"] = {"ask": sig["change_days"] >= health.ASK_DAYS, "change_days": sig["change_days"]}
     try:

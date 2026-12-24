@@ -23,7 +23,7 @@ h2{margin:0;font-size:22px;letter-spacing:-.02em} h3{margin:0 0 8px;font-size:15
 .bidline b{font-size:15.5px} .bidline span{color:var(--ink2);font-size:13px}
 .find{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) minmax(0,1.2fr) auto;gap:10px;align-items:end}
 label.f{display:grid;gap:4px;font-size:12.5px;color:var(--ink2);min-width:0}
-input[type=text],select,textarea{border:1px solid #c9d2dc;background:#fff;border-radius:10px;padding:8px 11px;font-size:14.5px;width:100%;min-width:0;min-height:40px}
+input[type=text],input[type=date],select,textarea{border:1px solid #c9d2dc;background:#fff;border-radius:10px;padding:8px 11px;font-size:14.5px;width:100%;min-width:0;min-height:40px}
 textarea{line-height:1.6}
 .btn{border:1px solid #c9d2dc;background:#fff;border-radius:10px;padding:7px 13px;font-size:13.5px;cursor:pointer;font-weight:600;white-space:nowrap;min-height:36px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 .btn.primary{background:var(--ink);color:#fff;border-color:var(--ink)} .btn:hover{border-color:var(--acc)} .btn:disabled{opacity:.55;cursor:default}
@@ -31,7 +31,7 @@ textarea{line-height:1.6}
 .chk{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--ink2);margin-top:10px}
 details.terms{margin-top:12px;border-top:1px solid var(--line);padding-top:10px} details.terms summary{cursor:pointer;font-weight:650;font-size:13.5px}
 .tg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0} .tg small,.hint{color:var(--ink3);font-size:12px}
-.tabs{display:flex;gap:4px;background:#e4e9ef;border-radius:12px;padding:4px;margin-bottom:14px;width:max-content;max-width:100%}
+.tabs{overflow-x:auto;display:flex;gap:4px;background:#e4e9ef;border-radius:12px;padding:4px;margin-bottom:14px;width:max-content;max-width:100%}
 .tabs button{border:0;background:transparent;border-radius:9px;padding:7px 16px;cursor:pointer;font-weight:650;color:var(--ink2);white-space:nowrap}
 .tabs button[aria-selected=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .sum{color:var(--ink2);font-size:13.5px;margin:0 0 10px}
@@ -61,7 +61,7 @@ dialog::backdrop{background:rgba(10,20,30,.45)}
  aside nav.tabs-top,aside nav.tabs-sub{display:flex!important;overflow-x:auto;gap:6px;padding-bottom:6px;margin-bottom:4px;border:0;scrollbar-width:none}
  aside nav.tabs-top a,aside nav.tabs-sub a{flex:none;white-space:nowrap}
  main{padding:16px 12px 48px} .find{grid-template-columns:1fr 1fr} .find label:first-child,.find .btn{grid-column:1/-1}
- input[type=text],select,textarea{font-size:16px}
+ input[type=text],input[type=date],select,textarea{font-size:16px}
  .tg,.dg{grid-template-columns:1fr} .tabs{width:100%} .tabs button{flex:1;padding:7px 6px}
  .row{grid-template-columns:minmax(0,1fr)} .row .act{flex-direction:row;flex-wrap:wrap} .row .act .btn,.row .act select{flex:1;width:auto}
  .btn{min-height:42px}
@@ -104,10 +104,12 @@ dialog::backdrop{background:rgba(10,20,30,.45)}
   <div class="tabs" role="tablist">
     <button role="tab" id="tab-find" aria-selected="true">찾은 업체</button>
     <button role="tab" id="tab-short" aria-selected="false">후보함 <span id="nShort"></span></button>
+    <button role="tab" id="tab-ask" aria-selected="false">견적 요청 <span id="nAsk"></span></button>
     <button role="tab" id="tab-link" aria-selected="false">업체 연결표</button>
   </div>
 
   <section id="p-find">
+    <div id="joined"></div>
     <div id="known"></div>
     <div id="found"><div class="panel empty">제품명이나 지역을 넣고 찾기를 눌러 주세요.</div></div>
     <div class="pager" id="pager" hidden><button class="btn" id="prev">이전</button><span id="page"></span><button class="btn" id="next">다음</button></div>
@@ -115,6 +117,10 @@ dialog::backdrop{background:rgba(10,20,30,.45)}
   <section id="p-short" hidden>
     <label class="chk" id="allWrap" style="margin:0 0 10px" hidden><input type="checkbox" id="allShort"> 다른 공고에서 담은 곳도 보기</label>
     <div id="shortRows"></div>
+  </section>
+  <section id="p-ask" hidden>
+    <p class="sum">입찰 이용에 동의한 입점 셀러에게 보낸 요청이에요. 셀러 센터에만 올라가고 문자나 메일은 가지 않아요. 받은 가격은 내부에서만 보세요.</p>
+    <div id="askRows"></div>
   </section>
   <section id="p-link" hidden>
     <p class="sum">여러 명부에 따로 적힌 같은 업체를 묶은 기록이에요. 원래 명부는 바뀌지 않아요. 후보함에서 ‘같은 업체 확인’으로 이어요.</p>
@@ -127,6 +133,22 @@ dialog::backdrop{background:rgba(10,20,30,.45)}
   <div class="note" id="draftTodo" hidden></div>
   <textarea id="draft" aria-label="견적 요청서 초안"></textarea>
   <div class="acts"><button class="btn primary" id="copy">글 복사</button><button class="btn" id="asked">요청함으로 표시</button><span class="hint" id="draftMsg" role="status">자동으로 보내지 않아요. 확인한 뒤 직접 보내 주세요.</span></div>
+</dialog>
+
+<dialog id="dAsk" aria-labelledby="dAskH"><div class="dh"><h3 id="dAskH"></h3><button class="btn" data-close>닫기</button></div>
+  <p class="note">셀러에게 그대로 보이는 내용이에요. 예산이나 다른 업체의 가격은 적지 마세요.</p>
+  <form id="askForm"><div id="askTo"></div><div class="dg">
+    <label class="f w">품목 *<input type="text" id="a_item" maxlength="80"></label>
+    <label class="f">수량 *<input type="text" id="a_qty" maxlength="10" inputmode="decimal"></label>
+    <label class="f">단위 *<select id="a_unit"></select></label>
+    <label class="f">규격·손질<input type="text" id="a_spec" maxlength="100"></label>
+    <label class="f">보관<select id="a_storage"><option value="">정하지 않음</option></select></label>
+    <label class="f">납품 지역 *<input type="text" id="a_region" maxlength="80"></label>
+    <label class="f">납기 *<input type="text" id="a_due" maxlength="60"></label>
+    <label class="f">답변 기한 *<input type="date" id="a_reply_by"></label>
+    <label class="f">참고할 내용<input type="text" id="a_note" maxlength="200"></label>
+  </div><div class="err" id="askErr" role="alert" style="margin-top:12px" hidden></div>
+  <div class="acts"><button class="btn primary" id="askGo"></button></div></form>
 </dialog>
 
 <dialog id="dEdit" aria-labelledby="dEditH"><div class="dh"><h3 id="dEditH"></h3><button class="btn" data-close>닫기</button></div>
@@ -165,8 +187,8 @@ const terms=()=>Object.fromEntries([["item",$("#q").value.trim()],...T.map(k=>[k
 function termSum(){const v=terms();$("#termsum").textContent=[v.quantity,v.region&&"납품 "+v.region,v.due,v.storage].filter(Boolean).join(" · ")||"수량, 납품 지역, 납기를 적으면 요청서에 들어가요"}
 T.forEach(k=>$("#t_"+k).addEventListener("input",termSum));
 
-function tab(w){for(const k of["find","short","link"]){$("#tab-"+k).setAttribute("aria-selected",k===w);$("#p-"+k).hidden=k!==w}if(w==="short")loadShort();if(w==="link")loadLinks()}
-for(const k of["find","short","link"])$("#tab-"+k).onclick=()=>tab(k);
+function tab(w){for(const k of["find","short","ask","link"]){$("#tab-"+k).setAttribute("aria-selected",k===w);$("#p-"+k).hidden=k!==w}if(w==="short")loadShort();if(w==="ask")loadAsk();if(w==="link")loadLinks()}
+for(const k of["find","short","ask","link"])$("#tab-"+k).onclick=()=>tab(k);
 document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
 
 // ── 공고 조건 ──
@@ -188,7 +210,7 @@ function sellerRow(r){FOUND[r.ref]=r;const prod=r.products.length?`<p class="why
 function knownBox(k){if(!k)return;const el=$("#known");
   el.innerHTML=(k.unavailable.length?`<div class="note">읽지 못한 명부: ${k.unavailable.map(esc).join(", ")}</div>`:"")+(k.items.length?`<h3>이미 우리 명부에 있는 곳 ${num(k.total)}곳</h3>`+k.items.map(r=>{FOUND[r.ref]={...r,products:[]};
    return `<div class="row"><div><h4>${esc(r.name)} <span class="tag">${esc(r.book_label)}</span></h4><p>${esc([r.phone&&"전화 "+r.phone,r.address,r.note].filter(Boolean).join(" · "))}</p><p>${esc(r.reason)}</p></div><div class="act">${addBtn(r.ref)}</div></div>`}).join("")+`<h3 style="margin-top:18px">공공 명부에서 찾은 곳</h3>`:"")}
-async function find(){clear();const q=$("#q").value.trim();LAST=q;$("#found").innerHTML='<div class="panel empty">찾는 중이에요</div>';$("#pager").hidden=true;
+async function find(){clear();const q=$("#q").value.trim();LAST=q;if(!offset)findJoined(q);$("#found").innerHTML='<div class="panel empty">찾는 중이에요</div>';$("#pager").hidden=true;
   const p=new URLSearchParams({q,region:$("#region").value.trim(),kind:$("#kind").value,near:$("#t_region").value.trim(),include_unknown:$("#unknown").checked,offset,limit:LIMIT});
   let d;try{d=await api("/admin/api/b2b-sellers?"+p)}catch(e){$("#found").innerHTML="";return err(e)}
   if(q!==LAST)return;if(d.known)knownBox(d.known);
@@ -234,6 +256,41 @@ $("#asked").onclick=async()=>{try{await post("/admin/api/b2b-shortlist/"+CUR.id,
 $("#saveEdit").onclick=async()=>{const contact=Object.fromEntries(["name","phone","email","biz_no"].map(k=>[k,$("#c_"+k).value.trim()]));
   try{await post("/admin/api/b2b-shortlist/"+CUR.id,{contact,memo:$("#c_memo").value.trim()});$("#dEdit").close();loadShort()}catch(e){$("#editMsg").textContent=e.message}};
 
+// ── 입점 셀러에게 견적 요청 ──
+let JOINED=[],ASKS=[],AMETA={units:[],storage:[]},REVISE=null;
+const won=n=>num(n)+"원",A=["item","qty","unit","spec","storage","region","due","reply_by","note"];
+async function findJoined(q){$("#joined").innerHTML="";let d;try{d=await api("/admin/api/b2b-joined-sellers?"+new URLSearchParams({q,near:$("#t_region").value.trim()}))}catch(e){return err(e)}
+  if(q!==LAST)return;JOINED=d.items;if(!JOINED.length)return;
+  $("#joined").innerHTML=`<h3>입찰 이용에 동의한 입점 셀러 ${num(JOINED.length)}곳</h3>`+JOINED.map(s=>`<div class="row"><div><h4>${esc(s.name)} <span class="tag product">도매 조건 등록</span>${s.trial?'<span class="tag warn">입점 심사 전</span>':""}</h4>
+   ${s.offers.map(o=>`<p class="why">${esc([o.item,o.spec].filter(Boolean).join(", "))}: ${o.tiers.map(t=>`${num(t.from)}${esc(o.unit)}부터 ${won(t.price)}`).join(" · ")}${o.pack?` (한 ${esc(o.unit)} ${esc(o.pack)})`:""}</p>
+   <p>${esc([o.origin,o.storage,o.tax_label,"배송 "+o.areas.join(", ")+(o.area_note?` (${o.area_note})`:""),o.lead_days?`도착까지 ${o.lead_days}일`:"당일 도착"].join(" · "))} · ${esc(o.confirmed)}에 판매자가 확인${o.delivers===false?' <span class="tag warn">납품 지역 밖</span>':""}${o.stale?' <span class="tag warn">확인한 지 30일 넘음</span>':""}</p>`).join("")}</div>
+   <div class="act"><button class="btn primary" data-ask="${esc(s.seller_id)}">견적 요청하기</button></div></div>`).join("")+`<div style="height:10px"></div>`}
+function askDialog(title,to,v){$("#dAskH").textContent=title;$("#askTo").innerHTML=to;
+  if(!$("#a_unit").options.length){for(const u of AMETA.units)$("#a_unit").add(new Option(u,u));for(const u of AMETA.storage)$("#a_storage").add(new Option(u,u))}
+  for(const k of A)$("#a_"+k).value=v[k]||"";if(!$("#a_unit").value)$("#a_unit").value="개";$("#askGo").textContent=REVISE?"바꾼 조건 알리기":"셀러 센터로 보내기";$("#askErr").hidden=true;$("#dAsk").showModal()}
+$("#joined").addEventListener("click",e=>{const b=e.target.closest("[data-ask]");if(!b)return;REVISE=null;const t=terms(),m=(t.quantity||"").replace(/,/g,"").match(/^\s*(\d+(?:\.\d)?)\s*(kg|박스|개|팩|세트)?/i);
+  const by=new Date(Date.now()+5*864e5+324e5).toISOString().slice(0,10);
+  askDialog("입점 셀러에게 견적 요청",`<p class="hint" style="margin:0 0 6px">받을 셀러 (5곳까지, 서로에게는 보이지 않아요)</p>`+JOINED.map(s=>`<label class="chk" style="margin:0 14px 10px 0"><input type="checkbox" value="${esc(s.seller_id)}"${s.seller_id===b.dataset.ask?" checked":""}> ${esc(s.name)}</label>`).join(""),
+   {item:t.item,qty:m?m[1]:"",unit:m&&m[2]?m[2].toLowerCase():"",storage:t.storage,region:t.region,due:t.due,note:t.note,reply_by:by})});
+$("#askForm").onsubmit=async e=>{e.preventDefault();const b=$("#askGo"),v=Object.fromEntries(A.map(k=>[k,$("#a_"+k).value.trim()]));b.disabled=true;$("#askErr").hidden=true;
+  try{if(REVISE)await post("/admin/api/b2b-quote-requests/"+REVISE,{terms:v});
+   else{const ids=[...document.querySelectorAll("#askTo input:checked")].map(x=>x.value);if(!ids.length)throw new Error("받을 셀러를 골라 주세요");if(ids.length>5)throw new Error("한 번에 5곳까지 보낼 수 있어요");await post("/admin/api/b2b-quote-requests",{seller_ids:ids,bid_id:BID,terms:v})}
+   $("#dAsk").close();tab("ask")}catch(x){$("#askErr").textContent=x.message;$("#askErr").hidden=false}finally{b.disabled=false}};
+function quoteRow(q){const t=q.total,left=q.handed&&q.state!=="submitted";return `<p class="why" style="margin-top:8px"><b>${won(q.unit_price)}</b> / ${esc(q.unit)}${q.pack?` (${esc(q.pack)})`:""} · 배송비 ${won(q.ship_fee)} · ${esc(q.tax_label)} <span class="tag ${q.state==="submitted"?"product":"warn"}">${esc(q.state_label)}</span></p>
+   ${t?`<p>${esc(t.label)} <b>${won(t.total)}</b> (물건값 ${won(t.goods)}${t.vat?`, 부가세 ${won(t.vat)}`:""}, 배송비 ${won(t.ship)})${t.below_min?' <span class="tag warn">최소 주문량보다 적음</span>':""}${q.tax==="unknown"?' <span class="tag warn">과세·면세 확인 필요</span>':""}</p>`:'<p class="need">요청과 파는 단위가 달라 합계를 계산하지 않았어요</p>'}
+   <p>${esc([q.origin,q.processing,q.storage,`최소 ${num(q.min_qty)}${q.unit}`,q.lead_days?`도착까지 ${q.lead_days}일`:"당일 도착",q.valid_until+"까지 유효",q.note].filter(Boolean).join(" · "))}</p>
+   ${left?'<p class="need">이 견적이 제안서 후보에 아직 남아 있어요. 빼 주세요.</p>':""}${q.handed?`<div class="acts" style="margin-top:6px"><span class="tag product">제안서 후보에 있음</span><button class="btn" data-k="unhand" data-q="${esc(q.quote_id)}">후보에서 빼기</button></div>`:q.state==="submitted"?`<div class="acts" style="margin-top:6px"><button class="btn primary" data-k="hand" data-q="${esc(q.quote_id)}">제안서 후보로 넘기기</button></div>`:""}`}
+async function loadAsk(){let d;try{d=await api("/admin/api/b2b-quote-requests"+(BID?"?"+new URLSearchParams({bid:BID}):""))}catch(e){return err(e)}
+  ASKS=d.items;AMETA=d;$("#nAsk").textContent=ASKS.filter(r=>r.state!=="closed").length||"";
+  $("#askRows").innerHTML=ASKS.length?ASKS.map(r=>{const[now,...old]=r.quotes,open=r.state!=="closed";return `<div class="row" data-id="${esc(r.request_id)}"><div><h4>${esc(r.seller_name)} <span class="tag ${r.state==="answered"?"product":["waiting","recheck"].includes(r.state)?"warn":""}">${esc(r.state_label)}</span>${r.late?'<span class="tag warn">기한 지남</span>':""}</h4>
+   <p>${esc([`${r.item} ${num(r.qty)}${r.unit}`,r.spec,r.storage,r.region,"납기 "+r.due,"답변 기한 "+r.reply_by].filter(Boolean).join(" · "))}</p>${r.decline_note?`<p>까닭: ${esc(r.decline_note)}</p>`:""}
+   ${now?quoteRow(now):""}${old.length?`<details style="margin-top:6px"><summary class="hint" style="cursor:pointer">지난 견적 ${old.length}건</summary>${old.map(quoteRow).join("")}</details>`:""}<p class="hint">${esc(r.sent)}에 보냄${r.version>1?` · ${esc(r.changed)}에 조건 바꿈`:""}</p></div>
+   <div class="act">${open?'<button class="btn" data-k="revise">조건 바꾸기</button><button class="btn" data-k="close">마감</button>':""}</div></div>`}).join(""):'<div class="panel empty">아직 보낸 요청이 없어요. 찾은 업체의 입점 셀러에서 ‘견적 요청하기’를 눌러 주세요.</div>'}
+$("#askRows").addEventListener("click",async e=>{const b=e.target.closest("button[data-k]");if(!b)return;clear();const id=sid(e),r=ASKS.find(x=>x.request_id===id),k=b.dataset.k,u="/admin/api/b2b-quotes/"+b.dataset.q+"/candidate";
+  try{if(k==="revise"){REVISE=id;return askDialog(`${r.seller_name} 요청 조건 바꾸기`,r.quotes.length?'<p class="hint" style="margin:0 0 10px">답변 기한이 아닌 조건을 바꾸면 받은 견적은 ‘재확인 필요’가 돼요.</p>':"",r)}
+   if(k==="close"){if(!confirm("이 요청을 마감할까요? 셀러가 더는 견적을 보낼 수 없어요."))return;await post("/admin/api/b2b-quote-requests/"+id+"/close")}
+   if(k==="hand")await post(u);if(k==="unhand")await api(u,{method:"DELETE"});loadAsk()}catch(x){err(x)}});
+
 // ── 업체 연결표 ──
 async function same(s){const d=await api("/admin/api/b2b-links/suggest?"+new URLSearchParams({ref:s.ref}));$("#sameErr").hidden=true;$("#dSameH").textContent=`${s.name}, 다른 명부에도 있나요?`;
   const line=r=>`<b>${esc(r.name)}</b> <span class="tag">${esc(r.book_label)}</span><p>${esc([r.phone,r.address].filter(Boolean).join(" · "))}</p>`;
@@ -254,7 +311,7 @@ $("#linkRows").addEventListener("click",async e=>{if(!e.target.matches("[data-re
 (async()=>{try{META=await api("/admin/api/b2b-sellers/info")}catch(e){return err(e)}
   for(const k of META.index.kinds)$("#kind").add(new Option(`${k.kind} (${num(k.n)})`,k.kind));for(const s of META.storage)$("#t_storage").add(new Option(s,s));
   if(META.index.missing)err(new Error(META.index.missing));
-  await loadShort();termSum();
+  await loadShort();await loadAsk();termSum();
   if(BID){try{fillTerms(await api("/admin/api/b2b-sellers/terms?"+new URLSearchParams({bid:BID})));$("#terms").open=innerWidth>860;if($("#q").value&&!META.index.missing)find()}catch(e){err(e)}}
 })();
 </script>

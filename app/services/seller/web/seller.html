@@ -50,6 +50,19 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
 .sd-tpl .sw{display:flex;height:22px;border-radius:6px;overflow:hidden;margin-bottom:6px}.sd-tpl .sw i{flex:1}.sd-tpl b{display:block;font-size:13px;margin-bottom:2px}.sd-tpl em{display:inline-block;font-style:normal;font-size:10.5px;color:var(--accent);background:var(--accent-s);border-radius:99px;padding:0 6px;margin-bottom:4px}.sd-tpl small{color:var(--ink2);font-size:11.5px}
 .sd-sec{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px;background:#fafaf7}.sd-sec .row{margin:0}.sd-prods{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;max-height:120px;overflow:auto;margin-top:6px}
 .sd-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:14px}@media(max-width:900px){.sd-wrap{grid-template-columns:1fr}}
+/* 도매 (2026-12-24) */
+.ws-sel{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;min-height:46px}
+.ws-card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}.ws-card h3{font-size:16px;margin:0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ws-card p{margin:4px 0 0;overflow-wrap:anywhere}.ws-card.off{background:#fafaf7}
+.ws-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px;margin:10px 0 0}.ws-facts div{min-width:0;overflow-wrap:anywhere}.ws-facts dt{font-size:12.5px}.ws-facts dd{font-weight:600}
+@media(max-width:620px){.ws-facts{grid-template-columns:1fr 1fr}}
+.ws-chips{display:flex;gap:6px;flex-wrap:wrap}.ws-chips label{display:inline-flex;align-items:center;font-weight:500;font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;min-height:36px;background:#fff}
+.ws-chips input{position:absolute;opacity:0;width:1px;height:1px}.ws-chips label:has(:checked){background:var(--accent-s);border-color:var(--accent);color:var(--accent);font-weight:700}.ws-chips label:has(:focus-visible){outline:2px solid var(--accent)}
+.ws-tier{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}.ws-form{border-top:1px solid var(--line);margin-top:14px;padding-top:4px}
+.ws-check{display:flex;gap:8px;align-items:flex-start;font-weight:500;margin-top:12px}.ws-check input{width:18px;height:18px;margin-top:3px;flex:none}
+.ws-text{margin:8px 0;padding-left:18px;font-size:14px}.badge.mut{background:#eeede8;color:var(--ink2)}
+#wsForm [hidden]{display:none}#wsForm .field,#rqList .field{align-content:start}
+#ws-h,#rq-h,#wsForm{scroll-margin-top:12px}
 </style>
 </head>
 <body>
@@ -67,7 +80,7 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
   </section>
 
   <div id="body" hidden>
-    <nav class="nav" aria-label="바로 가기"><a href="#dash-h">대시보드</a><a href="#help-h">사용법 도우미</a><a href="#pr-h">내 상품</a><a href="#pf-h">상품 올리기</a><a href="#nv-h">스마트스토어 가져오기</a><a href="#dp-h">AI 상세페이지</a><a href="#sd-h">미니숍 디자인</a><a href="#ms-h">미니숍 공개</a><a href="#od-h">주문·발주·송장</a><a href="#ask-h">운영팀에 묻기</a><a href="#" id="logout">나가기</a></nav>
+    <nav class="nav" aria-label="바로 가기"><a href="#dash-h">대시보드</a><a href="#rq-h">받은 견적 요청</a><a href="#ws-h">도매 조건</a><a href="#help-h">사용법 도우미</a><a href="#pr-h">내 상품</a><a href="#pf-h">상품 올리기</a><a href="#nv-h">스마트스토어 가져오기</a><a href="#dp-h">AI 상세페이지</a><a href="#sd-h">미니숍 디자인</a><a href="#ms-h">미니숍 공개</a><a href="#od-h">주문·발주·송장</a><a href="#ask-h">운영팀에 묻기</a><a href="#" id="logout">나가기</a></nav>
     <section class="box" aria-labelledby="dash-h">
       <div class="row" style="margin:0;justify-content:space-between"><h2 id="dash-h" style="margin:0">대시보드</h2>
         <div class="tabs" role="group" aria-label="기간"><button type="button" data-p="day" aria-pressed="false">오늘</button><button type="button" data-p="week" aria-pressed="true">7일</button><button type="button" data-p="month" aria-pressed="false">30일</button></div></div>
@@ -87,6 +100,47 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
       <h3 style="font-size:15px;margin:16px 0 6px">상품별 판매</h3>
       <div style="overflow-x:auto"><table><thead><tr><th>상품</th><th>상태</th><th class="num">주문</th><th class="num">수량</th><th class="num">금액(추정)</th><th class="num">전 기간</th><th class="num">재고</th></tr></thead><tbody id="d_table"></tbody></table></div>
       <p class="note" id="d_note"></p>
+    </section>
+
+    <section class="box" aria-labelledby="rq-h">
+      <h2 id="rq-h">받은 견적 요청</h2>
+      <p class="note" style="margin:0">운영사가 입찰에 낼 물건을 <b>사려고</b> 보낸 요청이에요. 보낸 견적은 운영팀만 보고, 발주가 아니에요.</p>
+      <div class="cards" id="rqTodo" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))"></div>
+      <div id="rqMsg" role="status"></div>
+      <div id="rqList"></div>
+    </section>
+
+    <section class="box" aria-labelledby="ws-h">
+      <div class="row" style="margin:0;justify-content:space-between"><h2 id="ws-h" style="margin:0">도매 조건</h2><button type="button" class="sub" id="wsNew">조건 등록</button></div>
+      <p class="note" style="margin:4px 0 0">많이 사는 곳에 팔 때의 단가와 배송 조건이에요. 손님 화면에는 나오지 않아요.</p>
+      <div id="wsMsg" role="status"></div>
+      <form id="wsForm" class="ws-form" hidden>
+        <div class="field" id="wsFromWrap"><label for="w_from">내 상품에서 불러오기</label><select id="w_from" class="ws-sel"></select></div>
+        <div class="grid2">
+          <div class="field"><label for="w_item">품목 *</label><input id="w_item" maxlength="60" placeholder="예: 냉장 삼겹살"></div>
+          <div class="field"><label for="w_spec">부위·규격·손질</label><input id="w_spec" maxlength="100" placeholder="예: 구이용 10mm, 1kg씩 진공 포장"></div>
+          <div class="field"><label for="w_origin">원산지 *</label><input id="w_origin" maxlength="60" placeholder="예: 국내산"></div>
+          <div class="field"><label for="w_storage">보관 *</label><select id="w_storage" class="ws-sel"></select></div>
+          <div class="field"><label for="w_unit">파는 단위 *</label><select id="w_unit" class="ws-sel"></select></div>
+          <div class="field"><label for="w_pack">한 단위에 든 양</label><input id="w_pack" maxlength="40" placeholder="박스·팩·세트면 꼭 적어 주세요 (예: 10kg)"></div>
+        </div>
+        <div class="field"><label>수량별 단가 *</label><span class="note">첫 줄의 수량이 최소 주문량이에요. 많이 살 때 싸지면 아래 줄도 적어 주세요.</span><div id="wsTiers"></div></div>
+        <div class="grid2">
+          <div class="field"><label for="w_tax">과세·면세 *</label><select id="w_tax" class="ws-sel"></select></div>
+          <div class="field"><label for="w_lead">주문 뒤 도착까지 (일) *</label><input id="w_lead" inputmode="numeric" maxlength="2" placeholder="예: 2"></div>
+        </div>
+        <div class="field"><label>배송할 수 있는 지역 *</label><div class="ws-chips" id="wsAreas"></div></div>
+        <div class="grid2">
+          <div class="field"><label for="w_area_note">배송 지역 덧붙임</label><input id="w_area_note" maxlength="100" placeholder="예: 경기는 성남·하남만"></div>
+          <div class="field"><label for="w_daily">하루에 보낼 수 있는 양</label><input id="w_daily" maxlength="40" placeholder="예: 300kg"></div>
+        </div>
+        <div class="field"><label>배송하는 요일</label><div class="ws-chips" id="wsDays"></div></div>
+        <div class="field"><label for="w_note">덧붙일 말</label><input id="w_note" maxlength="200"></div>
+        <div class="row"><button type="submit">저장</button><button type="button" class="sub" id="wsCancel">그만두기</button></div>
+        <div id="wsFormMsg" role="alert"></div>
+      </form>
+      <div id="wsList"></div>
+      <div class="ws-card" id="wsConsent"></div>
     </section>
 
     <section class="box" aria-labelledby="help-h">
@@ -355,7 +409,7 @@ document.addEventListener("input",(e)=>{const t=e.target;if(t&&t.matches&&t.matc
   async function enter(code){
     const j = await post("/seller/api/me", {key: code});
     if (!j.ok) { keep(null); msg($("gateMsg"), j.error || "들어가지 못했어요", "err"); return; }
-    KEY = code; keep(code); show(j.seller); loadChannel(); await loadScm(); loadProducts(); loadHealth(); loadBilling(); loadAsks(); loadDash(); loadBiz(); loadNv(); loadDesign();
+    KEY = code; keep(code); show(j.seller); loadChannel(); await loadScm(); loadProducts(); loadHealth(); loadBilling(); loadAsks(); loadDash(); loadBiz(); loadNv(); loadDesign(); loadWs();
   }
 
   // ── 대시보드 (2026-11-25) ──
@@ -379,7 +433,8 @@ document.addEventListener("input",(e)=>{const t=e.target;if(t&&t.matches&&t.matc
     const f = d.orders_flow, p = d.products, a = d.alerts;
     $("d_flow").innerHTML = li("발주 전 (새 주문)", num(f.new) + "건", f.new) + li("발주서 나감 · 송장 대기", num(f.po) + "건") + li("송장 등록", num(f.shipped) + "건") + li("발송 지연", num(f.delayed) + "건", f.delayed);
     $("d_prod").innerHTML = li("판매 중", num(p.on_sale)) + li("품절", num(p.sold_out), p.sold_out) + li("판매 꺼둠", num(p.off)) + li("검수 대기", num(p.pending)) + li("반려", num(p.rejected), p.rejected);
-    $("d_todo").innerHTML = li("품절 상품", num(a.sold_out), a.sold_out) + li("송장 없는 발주", num(a.no_tracking), a.no_tracking) + li("답 기다리는 문의", d.asks.open == null ? "–" : num(d.asks.open)) + li("받은 답", d.asks.answered == null ? "–" : num(d.asks.answered))
+    const w = d.wholesale || {};
+    $("d_todo").innerHTML = (w.answer || w.recheck ? li("답할 견적 요청", num(w.answer + w.recheck) + "건", true) : "") + li("품절 상품", num(a.sold_out), a.sold_out) + li("송장 없는 발주", num(a.no_tracking), a.no_tracking) + li("답 기다리는 문의", d.asks.open == null ? "–" : num(d.asks.open)) + li("받은 답", d.asks.answered == null ? "–" : num(d.asks.answered))
       + (d.confirm.ask ? li("상품 정보 확인 요청", `${d.confirm.change_days}일째 변화 없음`, true) : "");
     $("d_visit").innerHTML = d.visits.clicks == null ? `<li><span>${esc(d.visits.note)}</span><b></b></li>` : li("클릭", num(d.visits.clicks));
     $("d_table").innerHTML = d.by_product.length ? d.by_product.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.state_label)}</td><td class="num">${num(r.orders)}</td><td class="num">${num(r.qty)}</td><td class="num">${r.amount == null ? "가격 없음" : won(r.amount)}</td><td class="num">${num(r.prev_qty)}</td><td class="num">${r.stock == null ? (r.state === "sold_out" ? "품절" : "–") : num(r.stock)}${r.restock_on ? `<div class="note">입고 ${esc(r.restock_on)}</div>` : ""}</td></tr>`).join("")
@@ -873,6 +928,140 @@ document.addEventListener("input",(e)=>{const t=e.target;if(t&&t.matches&&t.matc
     $("syncMsg").querySelector(".msg").style.whiteSpace = "pre-line";
     await loadScm(); loadProducts(); loadHealth();
   };
+  // ── 도매 조건 · 받은 견적 요청 (2026-12-24) ──
+  let WS = null, WEDIT = null, QOPEN = null;
+  const opts = (list, blank) => (blank ? `<option value="">${esc(blank)}</option>` : "") + (Array.isArray(list) ? list.map((x) => [x, x]) : Object.entries(list)).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("");
+  const wNum = (v) => Number(v).toLocaleString("ko-KR", {maximumFractionDigits: 1});
+  const wUnit = (x) => x.unit + (x.pack ? ` (${x.pack})` : "");
+  const fact = (k, v) => v === "" || v == null ? "" : `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`;
+  async function wsCall(path, body, box, ok){
+    let j; try { j = await post("/seller/api/wholesale" + path, Object.assign({key: KEY}, body)); } catch (e) { j = {ok: false, error: "연결이 끊겼어요. 잠시 뒤 다시 해 주세요"}; }
+    if (!j.ok) { msg($(box), j.error || "입력한 값을 확인해 주세요", "err"); return false; }
+    WS = j.wholesale; showWs(); if ($(box)) msg($(box), ok || "", "ok"); return true;
+  }
+  async function loadWs(){ await wsCall("", {}, "wsMsg"); }
+
+  function offerCard(o){
+    const tiers = o.tiers.map((t) => `${wNum(t.from)}${o.unit}부터 ${won(t.price)}`).join(" · ");
+    return `<div class="ws-card${o.is_on ? "" : " off"}" data-offer="${esc(o.offer_id)}"><h3>${esc(o.item)} ${o.is_on ? "" : '<span class="badge mut">꺼 둠</span>'}${o.is_on && o.stale ? '<span class="badge">다시 확인해 주세요</span>' : ""}</h3>
+      <p>${esc(tiers)}</p><dl class="ws-facts">${fact("규격", o.spec)}${fact("원산지", o.origin)}${fact("보관", o.storage)}${fact("파는 단위", wUnit(o))}${fact("과세·면세", o.tax_label)}${fact("배송 지역", o.areas.join(", ") + (o.area_note ? ` (${o.area_note})` : ""))}${fact("배송 요일", o.days.join("·"))}${fact("도착까지", o.lead_days ? o.lead_days + "일" : "당일")}${fact("하루 최대", o.daily_max)}</dl>
+      ${o.note ? `<p>${esc(o.note)}</p>` : ""}<p class="note">${esc(o.confirmed)}에 확인한 조건</p>
+      <div class="row" style="margin-top:8px"><button type="button" class="sub" data-w="edit">고치기</button>${o.stale ? '<button type="button" class="sub" data-w="confirm">조건 그대로예요</button>' : ""}<button type="button" class="sub" data-w="${o.is_on ? "off" : "on"}">${o.is_on ? "끄기" : "켜기"}</button><button type="button" class="sub" data-w="delete">지우기</button></div></div>`;
+  }
+  function quoteLine(q){
+    const t = q.total;
+    return `<p><b>${won(q.unit_price)}</b> / ${esc(wUnit(q))} · 배송비 ${won(q.ship_fee)} · ${esc(q.tax_label)} · ${esc(q.valid_until)}까지 유효 <span class="badge${q.state === "submitted" ? " ok" : " mut"}">${esc(q.state_label)}</span></p>`
+      + (t ? `<p>${esc(t.label)} <b>${won(t.total)}</b> <span class="note">물건값 ${won(t.goods)}${t.vat ? ` + 부가세 ${won(t.vat)}` : ""} + 배송비 ${won(t.ship)}</span></p>` : '<p class="note">요청과 파는 단위가 달라 합계는 계산하지 않았어요.</p>');
+  }
+  function requestCard(r){
+    const live = r.quotes.find((q) => q.state === "submitted" || q.state === "recheck" || q.state === "expired"), old = r.quotes.filter((q) => q !== live), open = r.state !== "closed", hot = r.state === "waiting" || r.state === "recheck";
+    return `<div class="ws-card${open ? "" : " off"}" data-req="${esc(r.request_id)}"><h3>${esc(r.item)} ${wNum(r.qty)}${esc(r.unit)} <span class="badge${r.state === "answered" ? " ok" : hot ? "" : " mut"}">${esc(r.state_label)}</span>${r.late ? '<span class="badge">답변 기한 지남</span>' : ""}</h3>
+      <p class="note">사는 쪽: ${esc(r.buyer)} · ${esc(r.sent)}에 받음${r.version > 1 ? ` · ${esc(r.changed)}에 조건 바뀜` : ""}</p>
+      <dl class="ws-facts">${fact("답변 기한", r.reply_by)}${fact("납기", r.due)}${fact("납품 지역", r.region)}${fact("규격", r.spec)}${fact("보관", r.storage)}${fact("참고", r.note)}</dl>
+      ${r.state === "recheck" ? '<p class="msg err">요청 조건이 바뀌었어요. 바뀐 조건에 맞춰 견적을 다시 보내 주세요.</p>' : ""}${live ? `<div style="margin-top:10px">${quoteLine(live)}</div>` : ""}
+      ${old.length ? `<details style="margin-top:8px"><summary class="note" style="cursor:pointer">지난 견적 ${old.length}건</summary>${old.map((q) => `<p class="note">${esc(q.submitted)}</p>${quoteLine(q)}`).join("")}</details>` : ""}
+      ${open ? `<div class="row" style="margin-top:10px">${QOPEN === r.request_id ? "" : `<button type="button"${hot ? "" : ' class="sub"'} data-q="open">${r.quotes.length ? "견적 다시 쓰기" : "견적 쓰기"}</button>`}${r.state === "answered" ? `<button type="button" class="sub" data-q="back" data-id="${esc(live.quote_id)}">견적 거두기</button>` : r.state === "declined" ? "" : '<button type="button" class="sub" data-q="no">이번에는 어려워요</button>'}</div>` : ""}
+      ${QOPEN === r.request_id ? quoteForm(r) : ""}</div>`;
+  }
+  function quoteForm(r){
+    return `<form class="ws-form" id="qForm" data-r="${esc(r.request_id)}" data-v="${r.version}">${r.prefill ? `<p class="note" style="margin-top:10px">${esc(r.prefill.from)}에서 불러온 값이에요. 이번 요청에 맞는지 확인해 주세요.</p>` : ""}
+      <div class="grid2"><div class="field"><label for="q_unit_price">단가 (원) *</label><input id="q_unit_price" inputmode="numeric" maxlength="12"></div>
+        <div class="field"><label for="q_unit">단가의 단위 *</label><select id="q_unit" class="ws-sel">${opts(WS.choices.units)}</select></div>
+        <div class="field"><label for="q_pack">한 단위에 든 양</label><input id="q_pack" maxlength="40" placeholder="박스·팩·세트면 꼭 적어 주세요"></div>
+        <div class="field"><label for="q_min_qty">최소 주문량 *</label><input id="q_min_qty" inputmode="decimal" maxlength="10"></div>
+        <div class="field"><label for="q_ship_fee">배송비 (원, 한 번 배송) *</label><input id="q_ship_fee" inputmode="numeric" maxlength="12" placeholder="무료면 0"></div>
+        <div class="field"><label for="q_lead_days">주문 뒤 도착까지 (일) *</label><input id="q_lead_days" inputmode="numeric" maxlength="2"></div>
+        <div class="field"><label for="q_origin">원산지 *</label><input id="q_origin" maxlength="60"></div>
+        <div class="field"><label for="q_processing">규격·손질 *</label><input id="q_processing" maxlength="100" placeholder="예: 구이용 10mm"></div>
+        <div class="field"><label for="q_storage">보관 *</label><select id="q_storage" class="ws-sel">${opts(WS.choices.storage, "고르기")}</select></div>
+        <div class="field"><label for="q_tax">과세·면세 *</label><select id="q_tax" class="ws-sel">${opts(WS.choices.tax, "고르기")}</select><span class="note">참고: ${esc(r.tax_hint)}</span></div>
+        <div class="field"><label for="q_valid_until">견적 유효기간 *</label><input id="q_valid_until" type="date" min="${esc(WS.today)}"></div>
+        <div class="field"><label for="q_note">덧붙일 말</label><input id="q_note" maxlength="200"></div></div>
+      <label class="ws-check"><input type="checkbox" id="q_by_weight"> 실제 무게로 정산해요 (합계는 예상 금액으로 보여요)</label>
+      <div class="msg ok" id="qSum" hidden></div>
+      <div class="row"><button type="submit">견적 보내기</button><button type="button" class="sub" data-q="close">그만두기</button></div><div id="qMsg" role="alert"></div></form>`;
+  }
+  const QF = ["unit_price", "unit", "pack", "min_qty", "ship_fee", "lead_days", "origin", "processing", "storage", "tax", "valid_until", "note"];
+  const clean = (v) => String(v).replace(/[,\s]/g, "");
+  function quoteSum(r){
+    const p = Number(clean($("q_unit_price").value)), s = clean($("q_ship_fee").value), box = $("qSum");
+    if (!p || s === "" || isNaN(Number(s)) || $("q_unit").value !== r.unit) { box.hidden = true; return; }
+    const goods = Math.round(p * Number(r.qty)), vat = $("q_tax").value === "taxable_excl" ? Math.round(goods / 10) : 0;
+    box.hidden = false; box.textContent = `요청한 ${wNum(r.qty)}${r.unit}이면 ${$("q_by_weight").checked ? "예상 합계" : "합계"} ${won(goods + vat + Number(s))}이에요 (물건값 ${won(goods)}${vat ? ", 부가세 " + won(vat) : ""}, 배송비 ${won(Number(s))}).`;
+  }
+  function openQuote(r){
+    QOPEN = r.request_id; showWs();
+    const f = (r.prefill && r.prefill.fields) || {};
+    $("q_unit").value = r.unit; if (r.storage) $("q_storage").value = r.storage; $("q_processing").value = r.spec;
+    for (const k of QF) if (f[k] != null && f[k] !== "") $("q_" + k).value = f[k];
+    $("q_by_weight").checked = !!f.by_weight; quoteSum(r); $("q_unit_price").focus();
+  }
+  $("rqList").addEventListener("input", () => { const r = WS.requests.find((x) => x.request_id === QOPEN); if (r) quoteSum(r); });
+
+  function showWs(){
+    const typing = {}, form = $("qForm");  // 다른 단추를 눌러 다시 그려도 쓰던 견적은 남긴다
+    if (form && form.dataset.r === QOPEN) form.querySelectorAll("input,select").forEach((x) => typing[x.id] = x.type === "checkbox" ? x.checked : x.value);
+    const t = WS.todo, tile = (k, n) => `<div class="card"><div class="k">${k}</div><div class="v"${n ? ' style="color:var(--warn)"' : ""}>${n}</div></div>`;
+    $("rqTodo").innerHTML = tile("답할 요청", t.answer) + tile("조건이 바뀐 요청", t.recheck) + tile("3일 안에 끝나는 견적", t.ending) + tile("다시 확인할 도매 조건", t.stale);
+    $("rqList").innerHTML = WS.requests.length ? WS.requests.map(requestCard).join("") : `<p class="note" style="margin-top:12px">${WS.consent.on ? "아직 받은 요청이 없어요." : "아래 ‘도매 조건’에서 입찰 이용에 동의하면 요청을 받을 수 있어요."}</p>`;
+    for (const [id, v] of Object.entries(typing)) if ($(id)) $(id)[typeof v === "boolean" ? "checked" : "value"] = v;
+    $("wsList").innerHTML = WS.offers.length ? WS.offers.map(offerCard).join("") : '<p class="note" style="margin-top:12px">아직 등록한 조건이 없어요.</p>';
+    const c = WS.consent;
+    $("wsConsent").innerHTML = `<h3>운영사 입찰에 쓰는 것 <span class="badge${c.on ? " ok" : " mut"}">${c.on ? esc(c.at) + " 동의함" : c.changed ? "안내가 바뀜" : "동의 안 함"}</span></h3><ul class="ws-text">${c.text.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`
+      + (c.on ? '<button type="button" class="sub" data-c="off">동의 거두기</button>' : '<label class="ws-check"><input type="checkbox" id="wsAgree"> 위 내용을 읽었고 동의해요 (선택)</label><div class="row"><button type="button" data-c="on">동의하기</button></div>');
+    if (!$("w_unit").options.length) {
+      $("w_unit").innerHTML = opts(WS.choices.units); $("w_storage").innerHTML = opts(WS.choices.storage, "고르기"); $("w_tax").innerHTML = opts(WS.choices.tax, "고르기");
+      const chips = (id, list) => $(id).innerHTML = list.map((x) => `<label><input type="checkbox" value="${esc(x)}">${esc(x)}</label>`).join("");
+      chips("wsAreas", WS.choices.areas); chips("wsDays", WS.choices.days);
+      $("wsTiers").innerHTML = [0, 1, 2, 3, 4].map((i) => `<div class="ws-tier"${i > 2 ? " hidden" : ""}><input inputmode="decimal" maxlength="10" data-tf aria-label="${i + 1}번째 줄 수량" placeholder="${i ? "이만큼부터" : "최소 주문량"}"><input inputmode="numeric" maxlength="12" data-tp aria-label="${i + 1}번째 줄 단가" placeholder="단가 (원)"></div>`).join("");
+    }
+  }
+  const WF = {w_item: "item", w_spec: "spec", w_origin: "origin", w_storage: "storage", w_unit: "unit", w_pack: "pack", w_tax: "tax", w_lead: "lead_days", w_area_note: "area_note", w_daily: "daily_max", w_note: "note"};
+  function openOffer(o){
+    WEDIT = o ? o.offer_id : null; const f = o || {unit: "kg", tiers: [], areas: [], days: []};
+    for (const [id, k] of Object.entries(WF)) $(id).value = f[k] == null ? "" : f[k];
+    document.querySelectorAll("#wsTiers .ws-tier").forEach((row, i) => { const t = f.tiers[i]; row.querySelector("[data-tf]").value = t ? t.from : ""; row.querySelector("[data-tp]").value = t ? t.price : ""; row.hidden = i > 2 && !t; });
+    document.querySelectorAll("#wsAreas input").forEach((x) => x.checked = f.areas.includes(x.value)); document.querySelectorAll("#wsDays input").forEach((x) => x.checked = f.days.includes(x.value));
+    $("wsFromWrap").hidden = !!o || !PRODS.length; $("w_from").innerHTML = '<option value="">직접 적기</option>' + PRODS.map((p, i) => `<option value="${i}">${esc(p.name)} ${esc(p.volume)}</option>`).join("");
+    msg($("wsFormMsg"), ""); msg($("wsMsg"), ""); $("wsForm").hidden = false; $("wsForm").scrollIntoView(); $("w_item").focus({preventScroll: true});
+  }
+  $("w_from").addEventListener("change", () => { const p = PRODS[$("w_from").value]; if (!p) return; $("w_item").value = p.name.slice(0, 60); $("w_spec").value = p.volume; $("w_origin").value = (p.declared && p.declared.origin) || ""; });
+  $("wsAreas").addEventListener("change", (e) => { const all = e.target.value === "전국"; if (e.target.checked) document.querySelectorAll("#wsAreas input").forEach((x) => { if ((x.value === "전국") !== all) x.checked = false; }); });
+  $("wsNew").onclick = () => { if (WS) openOffer(null); };
+  $("wsCancel").onclick = () => { $("wsForm").hidden = true; };
+  $("wsForm").addEventListener("submit", async (e) => {
+    e.preventDefault(); const f = {}, on = (id) => [...document.querySelectorAll(`#${id} input:checked`)].map((x) => x.value);
+    for (const [id, k] of Object.entries(WF)) f[k] = $(id).value;
+    f.tiers = [...document.querySelectorAll("#wsTiers .ws-tier")].map((row) => ({from: row.querySelector("[data-tf]").value, price: row.querySelector("[data-tp]").value})); f.areas = on("wsAreas"); f.days = on("wsDays");
+    if (await wsCall("/save", {offer_id: WEDIT, fields: f}, "wsFormMsg")) { $("wsForm").hidden = true; msg($("wsMsg"), "저장했어요", "ok"); $("ws-h").scrollIntoView(); }
+  });
+  $("wsList").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-w]"); if (!b) return; const id = b.closest("[data-offer]").dataset.offer, o = WS.offers.find((x) => x.offer_id === id), a = b.dataset.w;
+    if (a === "edit") return openOffer(o);
+    if (a === "delete" && !confirm(`‘${o.item}’ 조건을 지울까요?`)) return;
+    wsCall("/offer", {offer_id: id, action: a}, "wsMsg", {on: "켰어요", off: "꺼 두었어요. 운영팀에 보이지 않아요", confirm: "오늘 확인한 조건으로 바꿨어요", delete: "지웠어요"}[a]);
+  });
+  $("wsConsent").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-c]"); if (!b) return; const on = b.dataset.c === "on";
+    if (on && !$("wsAgree").checked) { msg($("wsMsg"), "안내를 읽고 동의 칸을 눌러 주세요", "err"); $("wsAgree").focus(); return; }
+    if (!on && !confirm("동의를 거둘까요? 새 견적 요청이 오지 않아요.")) return;
+    wsCall("/consent", {on, version: WS.consent.version}, "wsMsg", on ? "동의했어요. 등록한 조건에 맞는 견적 요청을 받을 수 있어요." : "동의를 거뒀어요.");
+  });
+  $("rqList").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-q]"); if (!b) return; const r = WS.requests.find((x) => x.request_id === b.closest("[data-req]").dataset.req), a = b.dataset.q; msg($("rqMsg"), "");
+    if (a === "open") return openQuote(r);
+    if (a === "close") { QOPEN = null; return showWs(); }
+    if (a === "back" && confirm("보낸 견적을 거둘까요?")) await wsCall("/withdraw", {quote_id: b.dataset.id}, "rqMsg", "견적을 거뒀어요");
+    if (a === "no") { const note = prompt("까닭을 적어 주시면 다음 요청에 참고할게요 (비워도 돼요)"); if (note !== null) { QOPEN = null; await wsCall("/decline", {request_id: r.request_id, version: r.version, note: note.slice(0, 200)}, "rqMsg", "이번에는 어렵다고 알렸어요"); } }
+    refreshDash();
+  });
+  $("rqList").addEventListener("submit", async (e) => {
+    e.preventDefault(); const id = QOPEN, btn = e.target.querySelector("[type=submit]"), f = {by_weight: $("q_by_weight").checked}; for (const k of QF) f[k] = $("q_" + k).value;
+    btn.disabled = true; QOPEN = null;
+    const j = await wsCall("/quote", {request_id: id, version: Number(e.target.dataset.v), fields: f}, "qMsg");
+    if (j) { msg($("rqMsg"), "견적을 보냈어요", "ok"); $("rq-h").scrollIntoView(); refreshDash(); } else { QOPEN = id; btn.disabled = false; }
+  });
+
   // # 뒤 코드는 서버로 가지 않는다 — 읽자마자 주소창에서 지운다
   function fromHash(){
     const m = location.hash.match(/k=([A-Za-z0-9_-]{24})/);
