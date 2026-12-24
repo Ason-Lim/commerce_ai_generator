@@ -59,9 +59,20 @@ def _names(title: str) -> list[str]:
     return list(dict.fromkeys(parts + ([whole] if whole else [])))
 
 
+# 종류 이름만 말한 것 — 이름에 그 말이 든 요리가 그 종류의 기본은 아니다 (2026-12-24: '케이크 만드는 법'에 크레페 케이크가 참고본이 되어
+#   크레페를 말아 굳히는 레시피가 나왔다. '샐러드'에는 석화 샐러드, '찌개'에는 동태찌개가 붙어 있었다)
+_KIND_NAME = re.compile(r"(?:케이크|케익|쿠키|빵|떡|파이|샐러드|피자|찌개|전골|볶음|구이|조림|튀김|무침|덮밥|볶음밥|샌드위치)")
+
+
+def kind_only(dish: str) -> bool:
+    return _KIND_NAME.fullmatch(_flat(dish)) is not None
+
+
 def _score(dish: str, r: dict) -> int:
     d = _flat(dish)
     if len(d) < 2:
+        return 0
+    if kind_only(d) and d not in _names(r.get("title") or "") + [_flat(a) for a in r.get("aliases") or []]:
         return 0
     if r.get("src") == OWN and re.search(r"[와과]\s", r.get("title") or "") and d != _flat(r["title"]):
         return 0  # '만두와 핫도그'(한 접시 간식)는 만두 빚는 법의 참고가 아니다
@@ -139,8 +150,16 @@ def source_name(r: dict, *, short: bool = False) -> str:
     return (src.get("short") if short else None) or src.get("name") or "공개 레시피"
 
 
+_SIZE = re.compile(r"\s*\([^()]*\d+(?:\.\d+)?\s*(?:cm|mm|센티(?:미터)?|인치|호)[^()]*\)")
+
+
+def no_size(name: str) -> str:
+    """'크레페(지름 20cm)' → '크레페' — 크기는 재료 이름이 아니다 (작성 AI 가 그대로 옮기면 '이름에 숫자' 검사에 걸린다)."""
+    return _SIZE.sub("", name).strip()
+
+
 def ingredient_names(refs: list[dict]) -> list[str]:
-    return [i["name"] for r in refs for g in r.get("groups") or [] for i in g.get("items") or [] if i.get("name")]
+    return [no_size(i["name"]) for r in refs for g in r.get("groups") or [] for i in g.get("items") or [] if i.get("name")]
 
 
 def brief(r: dict) -> dict:
@@ -150,7 +169,7 @@ def brief(r: dict) -> dict:
         head = "" if g.get("name") in (None, "", "재료") else f"[{g['name']}] "
         for i in g.get("items") or []:
             note = f" ({i['note']})" if i.get("note") else ""
-            items.append(f"{head}{i['name']} {i.get('amount') or ''}".strip() + note)
+            items.append(f"{head}{no_size(i['name'])} {i.get('amount') or ''}".strip() + note)
     out = {
         "출처": source_name(r),
         "요리": r.get("title"),

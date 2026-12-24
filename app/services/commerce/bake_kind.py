@@ -12,6 +12,8 @@
 
 from __future__ import annotations
 
+import contextvars
+import datetime as _dt
 import re
 
 # ── 표기 ────────────────────────────────────────────────────────────────────
@@ -80,12 +82,14 @@ _DECO_NOT_FOOD = re.compile(
 _MIX = re.compile(r"믹스(?!베리|넛|과일|드)|프리믹스|가루|파우더(?!리)")
 _SHEET = re.compile(r"시트|제누와즈|제노와즈")
 _SNACK = re.compile(
-    r"몽쉘|오예스|초코파이|카스타드|후레쉬베리|빅파이|롱스|하이면|봉지과자|스낵|케이크(?:맛|향|모양|과자)|케이크쿠키|과자케이크"
+    r"리틀데비|쿠크다스|빈츠|마가렛트|몽쉘|오예스|초코파이|카스타드|후레쉬베리|빅파이|롱스|하이면|봉지과자|스낵|케이크(?:맛|향|모양|과자)|케이크쿠키|과자케이크"
 )
 _CAKE = re.compile(
     r"케이크|바움쿠헨|티라미수|티라미스|갸또|가토|몽블랑|자허토르테|부쉬드노엘|뷔슈드노엘|밀크레이프|크레이프"
 )
 _COOKIE = re.compile(r"쿠키|비스킷|과자")
+# 이름에만 '케이크'가 든 상표 — '맘스케이크 데일리 머핀'은 머핀이다 (12-24 사용자 PDF)
+_CAKE_BRAND = re.compile(r"맘스케이크|얌얌케이크")
 _CAKE_SHOP = re.compile(r"케익(?:팩토리|하우스)")
 
 
@@ -119,7 +123,7 @@ def kind(title: str | None) -> tuple[str | None, str]:
         return None, "snack"
     if _DECO.search(t):
         return "케이크", "deco"
-    if _CAKE.search(t):
+    if _CAKE.search(_CAKE_BRAND.sub("", t)):
         # '바움쿠헨 쿠키 세트'처럼 과자가 함께 적힌 것은 케이크라고 확신할 수 없지만, 케이크 이름이 있으면 후보로 둔다
         return "케이크", "done"
     if _COOKIE.search(t):
@@ -153,12 +157,22 @@ _NO_OVEN = re.compile(
 _DECORATE = re.compile(
     r"꾸미기\s*만|꾸미기만|꾸미는\s*(?:것|거|걸)\s*만|장식만\s*(?:하|할)|꾸미기(?:형|용)|꾸미기\s*키트"
 )
-_MAKER = re.compile(r"제과점|빵집|베이커리|과자점|동네\s*가게")
+_MAKER = re.compile(r"제과점|빵집|베이커리|과자점|동네\s*가게|(?<![가-힣])호텔")
+# '만들기 키트는 빼고 케이크만' — 빼 달라는 말을 찾아 달라는 말로 읽어 키트만 보여 줬다 (12-24 사용자 PDF)
+_NO_KIT = re.compile(
+    r"(?:(?:케이크|쿠키)\s*)?(?:(?:만들기|만드는|꾸미기|DIY)\s*(?:용\s*)?(?:키트|킷|세트|상품|거|것|건|걸)?|(?<![밀가-힣])키트)\s*(?:는|은|를|을|가|이|도)?\s*"
+    r"(?:다\s*|좀\s*|모두\s*)?(?:빼|뺀|말고|제외|싫|필요\s*없|안\s*(?:살|사|볼|봐)|아니(?:고|라)|아닌)\S*(?:\s*(?:주세요|줘|주고|주시고))?",
+    re.I,
+)
+
+
+def no_kit(text: str | None) -> bool:
+    return bool(_NO_KIT.search(spell(text)))
 
 
 def read(text: str | None) -> dict | None:
     """'크리스마스 케익 만들기 키트' → {"form": "kit", "item": "케이크", "event": "크리스마스", …}. 케이크·키트 말이 아니면 None."""
-    t = spell(text)
+    t = _NO_KIT.sub(" ", spell(text))
     if _PET.search(t) or re.search(r"밀\s*키트", t) or _TOY.search(re.sub(r"\s+", "", t)):
         return None
     form = item = None
@@ -204,7 +218,7 @@ def _other_item(t: str) -> str | None:
 
 def bare_kit(text: str | None) -> bool:
     """무엇을 만드는지 말하지 않은 '만드는 키트' — 앞에서 보던 품목으로 잇는다."""
-    t = spell(text)
+    t = _NO_KIT.sub(" ", spell(text))
     return (
         bool(_KIT_SAY.search(t))
         and not _HOW.search(t)
@@ -242,7 +256,7 @@ def asked(text: str, query: str) -> dict | None:
     return want
 
 
-def query_of(want: dict, query: str) -> str:
+def query_of(want: dict, query: str, text: str = "") -> str:
     """쇼핑몰에 보낼 검색어."""
     head = f"{want['event']} " if want.get("event") else ""
     if want["form"] == "kit":
@@ -252,6 +266,9 @@ def query_of(want: dict, query: str) -> str:
         return f"{flavor.group(0) + ' ' if flavor else ''}케이크 시트"
     if want["form"] == "deco":
         return "케이크 장식"
+    # '초코 케이크 찾아 주세요'에서 검색어가 '초코'만 남아 맛이 빠진 '케이크'로 찾았다 (12-24)
+    if (q := spell(query).strip()) and "케이크" not in q and re.search(rf"{re.escape(q)}\s*케이크", spell(text)):
+        query = f"{q} 케이크"
     # 완제품 — 맛 이름은 두고, 가게 종류와 꾸밈말, 조사만 뗀다
     q = re.sub(
         r"(?:동네\s*)?(?:제과점|빵집|베이커리|과자점)(?:에서|의)?\s*|완제품\s*|(?:사는|파는|시판|그냥|걍)\s*",
@@ -259,7 +276,37 @@ def query_of(want: dict, query: str) -> str:
         spell(query),
     ).strip()
     q = re.sub(r"(?<=케이크)(?:로|를|는|가|도|만|요|야)(?=\s|$)", "", q)
-    return q if "케이크" in q else f"{head}케이크"
+    if "케이크" not in q:
+        return f"{head}케이크"
+    return q if _EVENT.search(q) else f"{head}{q}"      # 앞에서 말한 행사가 검색어에서 빠지지 않게
+
+
+DONE_MIN = 6
+_TASTE = re.compile(r"초코|초콜릿|딸기|치즈|생크림|고구마|당근|녹차|말차|망고|블루베리|티라미수|레드벨벳|쌀")
+
+
+def good(want: dict, cards: list[dict], ask: str) -> int:
+    """종류가 맞고 뒤로 미룰 까닭도 없는 상품 수."""
+    return sum(
+        fits(want, c.get("title"))
+        and not (want["form"] == "done" and near(c.get("title"), ask))
+        and not (want.get("maker") and not maker_of(c.get("title")))
+        for c in cards
+    )
+
+
+def more_queries(want: dict, query: str) -> list[str]:
+    """더 찾을 말 — 쿠팡은 한 번에 10개만 준다. 완제품 케이크는 홀케이크·크림 이름으로 나눠 찾는다 (최대 2번)."""
+    if want["form"] != "done":
+        return [q] if (q := more_query(want, query)) else []
+    # 12-24 실제 검색으로 고름: '제과점 케이크'는 빵·도넛, '크리스마스 홀케이크'는 토퍼, '… 냉동'은 조각뿐이었다
+    if want.get("maker"):
+        return ["호텔 케이크", "홀케이크"]
+    if query == "케이크" or want.get("event"):
+        return ["홀케이크", "호텔 케이크"] if not _TASTE.search(query) else [f"{_TASTE.search(query).group(0)} 케이크"]
+    if (m := _TASTE.search(query)) and query == f"{m.group(0)} 케이크":
+        return [f"{m.group(0)} 홀케이크", *([f"{m.group(0)} 생크림 케이크"] if m.group(0) != "생크림" else [])]
+    return []
 
 
 def more_query(want: dict, query: str) -> str | None:
@@ -295,8 +342,8 @@ def fits(want: dict, title: str | None) -> bool:
 
 def same_cake(query: str, title: str | None) -> bool:
     """'케이크'·'크리스마스 케이크'면 바움쿠헨·티라미수·'치즈케익'도 관련 상품이다. 맛을 말했으면('딸기 케이크') 그 맛이 이름에 있어야 한다."""
-    left = re.sub(r"케이크|추천|" + _EVENT.pattern, "", _flat(query))
-    return kind(title)[1] == "done" and left in _flat(title)
+    left = re.sub(r"케이크|추천|" + _EVENT.pattern, "", _flat(query)).replace("초콜릿", "초코")
+    return kind(title)[1] == "done" and left in _flat(title).replace("초콜릿", "초코")
 
 
 # '베이킹'만으로는 굽는 상품인지 알 수 없다 — 상표('웰베이킹')나 '도시락케이크 … 베이킹키트'처럼도 쓴다
@@ -316,7 +363,7 @@ def kit_way(title: str | None) -> str | None:
 
 _PARTS = (("시트", r"시트|제누와즈"), ("크림", r"크림|휘핑"), ("초콜릿", r"초콜릿|초코"), ("과일", r"딸기|과일|망고|블루베리|체리|샤인머스캣"),
           ("장식", r"토퍼|스프링클|레터링|데코|장식|마시멜로"), ("상자", r"상자|박스"))  # fmt: skip
-_SIZE = re.compile(r"(?:미니|\d+\s*호|\d+\s*(?:인분|인용)|1인|[lL]\s*사이즈)")
+_SIZE = re.compile(r"(?:미니|\d+\s*호|\d+\s*(?:인분|인용)|1인|[lL]\s*사이즈|\d+\s*개입|(?<![\d.])\d+(?:\.\d+)?\s*k?g(?![가-힣A-Za-z]))")
 
 
 def _no_side(title: str | None) -> str:
@@ -342,7 +389,55 @@ def made_of(want: dict, title: str | None) -> str:
     return "크기와 구성이 상품명에 없어요. 판매처에서 확인해 주세요"
 
 
-def split(want: dict, cards: list[dict], keep: frozenset | set = frozenset()) -> tuple[list[dict], dict]:
+# 케이크이기는 하지만 '초코 케이크 찾아 주세요'에 먼저 권할 것은 아닌 것 — 손님이 그 말을 했으면 그대로 둔다.
+_NEAR = re.compile(
+    r"단백질|프로틴|컵케이크|머핀|카스[테텔]라|파운드|브라우니|슈톨렌|스톨렌|파네토네|찹쌀떡|모찌|떡케이크|앙금플라워|앙금|백설기|도시락케이크|단팥빵|크림빵|오믈렛|조각케이크|떠먹는"
+)
+_PIECES = re.compile(r"(\d{2,3})\s*(?:개입|개|입|봉)(?![가-힣])")
+MANY_PIECES = 20
+_SMALL_G = 150
+_USE_BY = re.compile(r"(?:유통|소비)\s*기한\s*[:~]?\s*(?:20)?(\d{2})[-./](\d{1,2})[-./](\d{1,2})")
+_MANY_SAY = re.compile(r"답례|단체|나눠|돌릴|행사|대량|대용량|많이|낱개|개별|간식")
+
+
+def near(title: str | None, ask: str | None) -> str | None:
+    """찾는 케이크와 거리가 있는 까닭 — 상품명에 적힌 말로만."""
+    t, a = _flat(title), _flat(ask)
+    if (m := _NEAR.search(t)) and m.group(0) not in a:
+        return f"상품명에 '{m.group(0)}'{'이' if _batchim(m.group(0)) else ''}라고 적혀 있어요"
+    taste = re.search(rf"({_TASTE.pattern})케이크", a)
+    if taste and (word := taste.group(1).replace("초콜릿", "초코")) not in t.replace("초콜릿", "초코").replace("쵸코", "초코"):
+        return f"상품명에 '{word}' 표기가 없어요"
+    if "초코" in a and "화이트" not in a and "화이트초코" in t and not re.search(r"초코|초콜릿", re.sub(r"화이트초코(?:릿)?", "", t)):
+        return "초코가 아니라 화이트초코 맛이에요"
+    if m := _USE_BY.search(title or ""):
+        y, mon, day = map(int, m.groups())
+        if (2000 + y, mon, day) < _now().timetuple()[:3]:
+            return f"상품명에 적힌 기한({m.group(1)}-{m.group(2)}-{m.group(3)})이 지났어요"
+    n = max((int(x) for x in _PIECES.findall(title or "")), default=0)
+    if n >= MANY_PIECES and not _MANY_SAY.search(ask or ""):
+        return f"작은 것이 {n}개 든 묶음이에요"
+    return None
+
+
+# '더 보여 주세요' — 방금 본 상품. 새로 찾은 것이 있으면 그것만 보인다
+SEEN: contextvars.ContextVar[frozenset] = contextvars.ContextVar("bake_seen", default=frozenset())
+NEW_MIN = 2
+
+
+def unseen(want: dict, cards: list[dict]) -> tuple[list[dict], int | None]:
+    """(남길 상품, 뺀 수) — '더 보여 주세요'가 아니면 뺀 수가 None, 새로 찾은 것이 적으면 0."""
+    if not (seen := SEEN.get()):
+        return cards, None
+    new = [c for c in cards if c.get("key") not in seen]
+    if sum(fits(want, c.get("title")) and not near(c.get("title"), "") for c in new) < NEW_MIN:
+        return cards, 0
+    return new, len(cards) - len(new)
+
+
+def split(
+    want: dict, cards: list[dict], keep: frozenset | set = frozenset(), ask: str = ""
+) -> tuple[list[dict], dict]:
     """맞는 종류만 남기고, 뺀 것은 종류별로 센다. 크기·구성이 다른 상품이라 100g당 값은 견주지 않는다."""
     kept, dropped = [], {}
     for c in cards:
@@ -368,24 +463,65 @@ def split(want: dict, cards: list[dict], keep: frozenset | set = frozenset()) ->
         )
     if want.get("maker") and not any(maker_of(c.get("title")) for c in kept):
         want = dict(want, maker=False)  # 한 개도 없으면 앞에 둘 것도 없다 — 없다는 말은 note 가 한다
-    return [_mark(want, c) for c in kept], dropped
+    out = [_mark(want, c, ask) for c in kept]
+    if want["form"] == "done" and out and all(c.get("off_ask") for c in out):
+        # 행사 표기만 없는 케이크가 단백질·한 조각짜리와 같은 줄에 서지 않게 — 행사 표기가 없다는 말은 note 가 한 번 한다
+        plain = [{k: v for k, v in c.items() if k != "off_ask"} if c["off_ask"] == _no_event(want) else c for c in out]
+        if any(not c.get("off_ask") for c in plain):
+            out, dropped["no_event"] = plain, 1
+    return _tiny(want, out), dropped
 
 
-def _mark(want: dict, card: dict) -> dict:
+def _no_event(want: dict) -> str:
+    return f"상품명에 '{want.get('event')}' 표기가 없어요"
+
+
+_VOUCHER = re.compile(r"travel|여행|티켓|쿠폰|상품권", re.I)
+
+
+def _tiny(want: dict, cards: list[dict]) -> list[dict]:
+    """값이 다른 케이크의 3분의 1도 안 되면 한 조각 크기일 때가 많다 — 가장 싸다고 맨 앞에 세우지 않는다.
+
+    크기를 단정하지 않고 확인할 것만 말한다. ('초코 케이크'에 3,900원짜리가 1번이었다, 12-24)
+    """
+    rest = sorted(c["price"] for c in cards if c.get("price") and not c.get("off_ask"))
+    if want["form"] != "done" or len(rest) < 4:
+        return cards
+    mid = rest[len(rest) // 2]
+    return [
+        dict(c, off_ask="다른 케이크보다 값이 많이 낮아 작은 크기일 수 있어요. 판매처에서 크기를 확인해 주세요", off_plain=True)
+        if c.get("price") and not c.get("off_ask") and c["price"] * 3 < mid
+        else c
+        for c in cards
+    ]
+
+
+def _mark(want: dict, card: dict, ask: str = "") -> dict:
     """말한 조건이 상품명에서 확인되지 않으면 까닭을 붙인다 (explain.choose 가 확인되는 상품을 앞에 둔다)."""
     title = card.get("title")
+    if want["form"] == "done" and (why := near(title, ask)):
+        return dict(card, off_ask=why)
+    if want["form"] == "done" and _VOUCHER.search(card.get("category") or ""):
+        # 'travel' 로 분류된 '…쉬폰 [CA6001CT00001]' — 배송되는 케이크인지 알 수 없다
+        return dict(card, off_ask="집으로 오는 케이크가 아니라 모바일 교환권일 수 있어요. 판매처에서 확인해 주세요", off_plain=True)
+    if want["form"] == "done" and 0 < (card.get("weight_g") or 0) <= _SMALL_G:
+        return dict(card, off_ask=f"{card['weight_g']:g}g짜리 작은 상품이에요")
     if want["form"] == "kit" and (want.get("no_oven") or want.get("decorate")) and kit_way(title) is None:
         return dict(card, off_ask="오븐 없이 꾸미기만 하는 키트인지 상품명으로는 알 수 없어요")
     if want.get("maker") and not maker_of(title):
-        return dict(card, off_ask="상품명에 제과점 이름이 없어요")
+        return dict(card, off_ask="상품명에 제과점이나 호텔, 카페 이름이 없어요")
+    if want.get("maker"):
+        return card
     if want["form"] == "kit" and (want.get("no_oven") or want.get("decorate")):
         return card
     if want.get("event") and want["event"] in _SEASON and want["event"] not in _flat(title):
-        return dict(card, off_ask=f"상품명에 '{want['event']}' 표기가 없어요")
+        return dict(card, off_ask=_no_event(want))
     return card
 
 
+# 제과점·호텔·카페 이름 — 상품명에 있는지만 본다. 유명한지, 직접 파는지는 알 수 없다
 _MAKER_NAME = re.compile(
+    r"스타벅스|파리바[게케]뜨|뚜레쥬르|투썸(?:플레이스)?|성심당|이성당|나폴레옹과자점|김영모|아티제|빌리엔젤|도레도레|베키아에누보|베즐리|파미유|폴\s?바셋|[가-힣A-Za-z]{1,8}호텔|"
     r"[가-힣A-Za-z]{1,10}(?:제과점|제과|베이커리|과자점|제빵소|빵집)|[가-힣A-Za-z]{0,10}(?:케익|케이크)(?:팩토리|하우스)"
 )
 
@@ -396,7 +532,7 @@ def maker_of(title: str | None) -> str | None:
     return m.group(0) if m else None
 
 
-def note(want: dict, kept: int, dropped: dict, titles: list | tuple = ()) -> str | None:
+def note(want: dict, kept: int, dropped: dict, titles: list | tuple = (), more: int | None = None) -> str | None:
     """무엇을 견줬고 무엇을 뺐는지 한 줄. 마침표는 붙이는 쪽이 단다."""
     what = {
         "done": "바로 먹는 케이크",
@@ -413,17 +549,41 @@ def note(want: dict, kept: int, dropped: dict, titles: list | tuple = ()) -> str
     if out and kept:
         line += f". {'·'.join(out)}{'은' if _batchim(out[-1]) else '는'} 다른 상품이라 뺐어요"
     if want.get("maker") and kept:
-        has = any(maker_of(t) for t in titles)
-        line += f". {'상품명에 제과점 이름이 적힌 것을 앞에 두었어요' if has else '상품명에 제과점 이름이 적힌 케이크는 찾지 못해 일반 케이크를 보여 드려요'}"
+        names = list(dict.fromkeys(n for t in titles if fits(want, t) and (n := maker_of(t))))[:4]
+        line += (
+            f". 상품명에 제과점이나 호텔, 카페 이름이 적힌 것을 앞에 두었어요({', '.join(names)})"
+            if names
+            else ". 상품명에 제과점 이름이 적힌 케이크는 찾지 못해 일반 케이크를 보여 드려요"
+        )
     if want["form"] == "kit" and (want.get("no_oven") or want.get("decorate")) and kept:
         if any(kit_way(t) == "ready" for t in titles):
             line += ". 상품명에 시트나 꾸미기 표기가 있는 것을 앞에 두었어요"
         else:
             line += ". 오븐 없이 꾸미기만 하면 된다고 상품명으로 알 수 있는 키트는 찾지 못했어요"
         line += ". 굽는 단계가 없는지는 판매처 설명에서 확인해 주세요"
+    if more is not None and kept:
+        line += f". 방금 보신 {more}개는 빼고 새로 찾은 것만 보여 드려요" if more else ". 새로 찾은 상품이 적어 앞에서 보신 것도 함께 보여 드려요"
+    if dropped.get("no_event") and kept:
+        line += f". 상품명에 '{want['event']}'{'이' if _batchim(want['event']) else ''}라고 적힌 것이 없어 일반 케이크를 보여 드려요"
+    if want["form"] == "done" and want.get("event") == "크리스마스" and kept and (late := _late()):
+        line += f". {late}"
     if dropped.get("bake"):
         line += f"{'. ' if line else ''}믹스나 반죽을 구워야 하는 상품 {dropped['bake']}개도 뺐어요"
     return line or None
+
+
+def _now() -> _dt.datetime:
+    return _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=9)))
+
+
+def _late() -> str | None:
+    """크리스마스 직전 — 도착일은 알 수 없으니 확인할 것만 말한다."""
+    now = _now()
+    if now.month != 12 or not 20 <= now.day <= 25:
+        return None
+    if now.day >= 24:
+        return "지금 주문하면 크리스마스에 받지 못할 수 있으니 판매처의 도착 예정일을 먼저 확인해 주세요"
+    return "크리스마스에 맞춰 받을 수 있는지는 판매처의 도착 예정일에서 확인해 주세요"
 
 
 def _batchim(word: str) -> bool:
