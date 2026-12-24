@@ -434,7 +434,7 @@ class ChatService:
                 if occ_dish:
                     blocks.append(B.chips([f"{occ} {core} 만드는 법"]))
                 response = dict(response, blocks=blocks)
-            if response.get("stage") == "shopping" and (feel := feel_words(message or "")) and not any(
+            if response.get("stage") == "shopping" and not _fr.FOUND.get() and (feel := feel_words(message or "")) and not any(
                     re.search(r"다시 찾았어요|지금 조건:|지금은 따로 정한", str((b.get("data") or {}).get("md") or "")) for b in response.get("blocks") or []) and any(
                     b.get("type") == "product_list" for b in response.get("blocks") or []):
                 blocks = list(response["blocks"])
@@ -9276,34 +9276,38 @@ class ChatService:
         if act == "compare":
             return self._plain_turn(sid, text, stage, fr.compare_md(got), put(draft=got["say"]), revision, persist)
         if act == "cook":
-            have = [x for x in dict.fromkeys([*(memo.get("have") or []), *got["have"]]) if x not in got["gone"]]
-            gone = [x for x in dict.fromkeys([*(memo.get("gone") or []), *got["gone"]]) if x not in got["have"]]
-            new = put(have=have, gone=gone, tools=got["tools"] or memo.get("tools"))
+            new = put(have=got["have"], gone=got["gone"], tools=got["tools"] or memo.get("tools"))
             return self._plain_turn(sid, text, stage, fr.cook_md(fr.memo(new), got["ideas"]), new, revision, persist)
         if fixed := {"health": fr.HEALTH, "order": fr.ORDER, "unknown_fact": fr.UNKNOWN}.get(act) or (act == "chat" and fr.chat_md(state)):
             return self._plain_turn(sid, text, stage, fixed, state, revision, persist)
         # 찾기·조건 바꾸기·돌아가기·정리
         state = fr.keep(state, got)
+        from app.services.chat import taste_pref, want_food
+        from app.services.chat.budget import parse_budget
+
+        if act in ("find", "change") and (cap := parse_budget(text)) and cap.get("max") and not consult.cap_of(cond_state.checkable(state)):
+            state = dict(state, buy_conds=dict(state.get("buy_conds") or {}, budget=cap["label"]))     # '만오천원밑으로괜찮은거머잇음'
         if act == "summary":
             return self._plain_turn(sid, text, "cond_show", cond_change.show_md(state), state, revision, persist)
         outs = cond_state.excludes(state)
-        kinds = [k for k in got["kinds"] or fr.memo(state).get("kinds") or [cond_change.food_of(state)] if k and fr.kind_ok(k, outs)]
+        kinds = [k for k in got.get("kinds") or fr.memo(state).get("kinds") or [cond_change.food_of(state)] if k and fr.kind_ok(k, outs)]
         if not kinds:
             return self._plain_turn(sid, text, "want_ask", fr.ask_md(state), state, revision, persist)
-        state = dict(state, want_food={"food": kinds[0], "taste": cond_change.taste_of(state) if act != "find" else {}}, pending=None)
+        taste = taste_pref.merge(cond_change.taste_of(state) if act != "find" else {}, got.get("taste") or {})
+        state = dict(state, want_food={"food": kinds[0], "taste": taste}, pending=None)
         if self._try_commit(sid, state, revision, persist) is not False:      # 상품이 하나도 없는 차례도 읽은 조건은 남긴다
             state, revision, persist = self._load(sid) if persist else (state, revision, persist)
         from app.services.chat.miss_signals import shown_counts
 
         fr.FOUND.set(True)
         cap = consult.cap_of(cond_state.checkable(state))
-        for i, kind in enumerate(kinds[:1] if got.get("named") else kinds[:2]):     # 우리가 고른 종류에 상품이 없으면 다음 종류까지만 본다
+        for i, kind in enumerate(kinds[:1] if got.get("named") or not got.get("kinds") else kinds[:2]):     # 우리가 고른 종류에 상품이 없으면 다음 종류까지만 본다
             if i:
                 kinds = [kind, *[k for k in kinds if k != kind]]
-                state = dict(state, want_food=dict(state["want_food"], food=kind))
+                state = dict(state, want_food=dict(state["want_food"], food=kind), talk_read=dict(fr.memo(state), kinds=kinds))
                 if self._try_commit(sid, state, revision, persist) is not False:
                     state, revision, persist = self._load(sid) if persist else (state, revision, persist)
-            ask = kind + (f" {cap}원 이하" if cap else "")
+            ask = want_food.query(kind, got.get("taste") or {}) + (f" {cap}원 이하" if cap else "")
             out_say.begin(ask, state.get("buy_conds") or {})
             if (state.get("buy_conds") or {}).get("not_hot"):
                 out_say.also("매운 것")

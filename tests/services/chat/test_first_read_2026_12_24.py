@@ -193,3 +193,49 @@ def test_tools_told_later_are_not_searched(sqlite_db):
     w.ask("새로 사지 말고 감자로 때우고 싶은데 뭐가 되려나")
     r = w.ask("아 찜기는 쓸 수 있어 그걸로 되려나")
     assert r["stage"] == "fr_cook" and not r["queries"]
+
+
+# ── 둘째 측정에서 찾은 문제 ─────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_only_food_and_the_named_food_first():
+    got, _ = fr.validate(_ok(act="find", kinds=["디퓨저", "양갱"]), "돌잔치 답례로 뭐가 좋지")
+    assert got["kinds"] == ["양갱"]
+    got, _ = fr.validate(_ok(act="find", kinds=["쌀국수"], avoid=["건더기"]), "우동 먹고 싶은데 건더기는 말고")
+    assert got["kinds"][0] == "우동" and got["named"]
+
+
+def test_refusal_written_as_a_wish_is_moved():
+    got, _ = fr.validate(
+        _ok(act="change", keep=["국물 흐르거나", "촉촉한"]), "국물 흐르거나 뜨거운 건 눈치 보여. 촉촉한 걸로 호두 빼고"
+    )
+    assert got["avoid"] == ["국물 흐르거나"] and got["keep"] == ["촉촉한"]
+
+
+def test_pantry_follows_what_ran_out():
+    m = {"have": ["가지 두 개", "애호박 조금", "참치 한 캔"]}
+    assert fr.pantry(m, [], ["다 떨어졌네"], "애호박 보니까 다 떨어졌네") == (["가지 두 개", "참치 한 캔"], ["애호박"])
+    assert fr.pantry(m, ["참치랑 가지만"], [], "참치랑 가지만 쓸게")[0] == m["have"]
+
+
+def test_religion_is_not_a_hospital_matter():
+    say = "절에 다녀서 고기는 안 먹어"
+    assert fr.validate(_ok(act="health", avoid=["고기"], kinds=["두부"]), say)[0]["act"] == "find"
+    assert fr.validate(_ok(act="health", kinds=["두부"]), "수술 앞두고 뭐 먹지")[0]["act"] == "health"
+
+
+def test_changed_price_keeps_the_count():
+    state = {"talk_read": {"calc": {"count": "8", "count_unit": "줄", "each_won": 3000, "split": 4}}}
+    got, _ = fr.validate(_ok(act="calc", count="3500", count_unit="원"), "한 줄에 삼천오백이래", state)
+    assert fr.sums(got) | {} == {"n": 8, "won": 28000, "share": 7000}
+    got, _ = fr.validate(_ok(act="calc", cap_won=20000), "이만 원이면 하나에 얼마까지 돼", state)
+    assert fr.sums(got)["each_most"] == 2500
+
+
+def test_plain_conditions_reuse_the_kinds_without_ai(sqlite_db):
+    w = _world(sqlite_db, _ok(act="find", new=True, place="야간 근무", kinds=["쿠키", "약과"]))
+    w.ask("야간 근무 때 책상에 두고 집어 먹을 게 필요해")
+    r = w.ask("가격은 3만 원까지 괜찮아.")
+    st = w.s._load(w.sid)[0]
+    assert r["stage"] == "shopping" and "쿠키" in "".join(r["queries"]) and len(w.asked) == 1
+    assert st["buy_conds"]["budget"] and st["talk_read"]["place"] == "야간 근무"
