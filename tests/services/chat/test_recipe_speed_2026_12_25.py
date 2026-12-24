@@ -70,6 +70,10 @@ def test_plain_words_before_a_name_do_not_make_another_ingredient():
         )[1]
 
     assert problems("무가당 코코아 가루", "코코아 가루를 뿌려 주세요.") == []
+    assert problems("잘 익은 묵은지", "묵은지를 썰어 넣어 주세요.") == []
+    assert problems("닭볶음탕용 닭", "닭을 넣고 끓여 주세요.") == []
+    assert problems("삶지 않고 쓰는 라자냐 면", "라자냐 면을 깔아 주세요.") == []
+    assert problems("닭볶음탕용 닭", "고기를 넣고 끓여 주세요.")
     assert problems("라자냐 시트", "라자냐 시트를 깔아 주세요.") == []
     assert problems("무가당 코코아 가루", "설탕을 뿌려 주세요.")  # 정말 안 쓰면 그대로 돌려보낸다
     assert problems("케이크 시트", "케이크 시트를 깔아 주세요.")  # 만들어야 하는 것은 그대로
@@ -82,6 +86,7 @@ def test_loose_minced_meat_is_not_judged_as_a_patty():
         )
 
     assert not done("마파두부", "다진 돼지고기를 넣고 익을 때까지 볶아 주세요.")
+    assert not done("마파두부", "다진 돼지고기를 볶다가 소스를 붓고 5분 끓여 주세요.")
     assert done("마파두부", "다진 돼지고기를 넣고 볶아 주세요.")
     assert done("햄버그스테이크", "다진 돼지고기를 치대 빚고 익을 때까지 구워 주세요.")
     assert not done("햄버그스테이크", "빚은 고기를 굽고 중심이 75°C인지 확인해 주세요.")
@@ -118,3 +123,22 @@ def test_how_long_the_writer_thinks_is_sent_to_claude(effort, sent):
 
     LLMClient("p", provider="anthropic", env={"ANTHROPIC_API_KEY": "k"}, http_post=post, effort=effort).chat_json("x")
     assert {k: v for k, v in bodies[0].items() if k in ("output_config", "thinking")} == sent
+
+
+@pytest.mark.parametrize(
+    ("setting", "effort"),
+    [({}, "low"), ({"RECIPE_AI_EFFORT": "medium"}, "medium"), ({"RECIPE_AI_EFFORT": "default"}, None)],
+)
+def test_the_recipe_writer_thinks_little_unless_told_otherwise(monkeypatch, setting, effort):
+    from app.services.nlu import llm_client
+
+    seen = {}
+    real = llm_client.LLMClient.__init__
+
+    def init(self, *a, **k):
+        real(self, *a, **k)
+        seen[k.get("cache")] = self.effort
+
+    monkeypatch.setattr(llm_client.LLMClient, "__init__", init)
+    ai_recipe.from_env({"ANTHROPIC_API_KEY": "k", "OPENAI_API_KEY": "k", **setting})
+    assert seen["ai_recipe"] == effort and seen["ai_recipe_review"] is None

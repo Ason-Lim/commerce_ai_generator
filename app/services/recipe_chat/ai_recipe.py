@@ -139,7 +139,7 @@ OVEN_STEP = re.compile(r"오븐|굽|구워|구우|에어\s*프라이어")
 # a preparation made in the recipe is not something to buy ('코코아 반죽 200g' — 2026-11-01 real run)
 INTERMEDIATE = re.compile(r"(반죽|필링|토핑|아이싱|글레이즈|크러스트|(?<!라자냐)(?<!라자냐용)(?<!페이스트리)시트|베이스|양념장|소스물)$")
 # 재료 이름 앞의 꾸밈말 — 재료표에 '무가당 코코아 가루', 단계에 '코코아 가루'면 같은 재료다
-_PLAIN = re.compile(r"^(?:무가당|무염|가염|건식|건조|손질|냉동|냉장|해동|저염|굵은|고운|신선한|통|생|플레인|실온|상온)\s+")
+_PLAIN = re.compile(r"^(?:무가당|무염|가염|건식|건조|손질|냉동|냉장|해동|저염|굵은|고운|신선한|통|생|플레인|실온|상온|(?:[가-힣]+\s+)*[가-힣]+(?:용|은|는|한))\s+")
 
 DESCRIPTION_CHECK_PROMPT = """너는 레시피 검수자다. 고객이 설명한 요리와 레시피 초안이 서로 맞는지 본다. JSON 하나만 출력한다.
 {"matches": true 또는 false, "problems": ["어긋나는 점(50자 이내)", ...]}
@@ -181,7 +181,7 @@ def _tool_of(word: str) -> str | None:
 def _plain_in(name: str, flat_steps: str) -> bool:
     """'무가당 코코아 가루' → 단계에 '코코아 가루'가 있으면 같은 재료."""
     short = _PLAIN.sub("", re.sub(r"\(.*?\)", "", name or "").strip())
-    return short != (name or "").strip() and len(_norm(short)) >= 2 and _norm(short) in flat_steps
+    return short != (name or "").strip() and (len(_norm(short)) >= 2 or short == "닭") and _norm(short) in flat_steps
 
 
 def _short_names(items: list, steps: list[str], tips: list[str]) -> tuple[list, list[str], list[str]]:
@@ -698,7 +698,10 @@ def from_env(env=None, db=None, statement_factory=None) -> AiRecipes:
         kw = {"model": claude_model} if provider == "anthropic" else (
             {"model": source["RECIPE_AI_MODEL"].strip()} if provider in ("openai", "ollama")
             and (source.get("RECIPE_AI_MODEL") or "").strip() else {})
-        effort = {"effort": (source.get("RECIPE_AI_EFFORT") or "").strip() or None} if provider == "anthropic" else {}
+        # 2026-12-25 실제 AI 로 잼: 기본값(high)은 작성 한 번 24.6초, low 12.4초. off(생각 안 함)는 7.8초지만 생닭 씻기·덜 익힌 달걀
+        #   같은 의견이 남아 쓰지 않는다. default 면 모델 기본값
+        think = (source.get("RECIPE_AI_EFFORT") or "low").strip().lower()
+        effort = {"effort": None if think == "default" else think} if provider == "anthropic" else {}
         client = LLMClient(PROMPT, provider=provider, env=source, cache="ai_recipe", cache_days=90, timeout=90.0, **kw, **effort)
         # 2026-12-24: 설명 대조에는 손님 문장이 그대로 들어간다. 작성이 Claude 여도 고객 문장 길(customer_route: OpenAI)로 보낸다
         by_route = provider == "anthropic" and (has_ds or customer_route(
