@@ -33,7 +33,7 @@ _KO_AMOUNT_WORDS = {"한": 1, "두": 2, "세": 3, "네": 4, "반": Fraction(1, 2
 #   change ("2인분으로 바꿔 줘"), correction ("1인분 말고 2인분으로"), question ("1인분이면 충분할까요?"),
 #   unclear (several numbers, or no change / question wording) → ask, never guess.
 _NEGATED = re.compile(r"\s*(?:이|가|은|는)?\s*(?:말고|말구|아니고|아니라|아닌|대신|빼고)")
-_CHANGE = re.compile(r"바꿔|바꾸|바꿀|변경|기준으로|맞춰|계산해|알려|보여|만들어|만들래|만들게|먹을\s*양|"
+_CHANGE = re.compile(r"바꿔|바꾸|바꿀|늘려|늘리|줄여|줄이|변경|기준으로|맞춰|계산해|알려|보여|만들어|만들래|만들게|먹을\s*양|"
                      r"(?:으로|로)\s*(?:해|하자|할게|할래|부탁|주세요|줘|요|$)")
 _QUESTION = re.compile(r"\?|까요|을까|ㄹ까|할까|될까|되나|되나요|인가요|나요\b|괜찮|충분|모자라|부족|몇\s*인분")
 _CONDITIONAL = re.compile(r"(?:하|바꾸|이|라|으로|로)면")

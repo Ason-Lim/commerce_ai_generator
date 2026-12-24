@@ -162,7 +162,7 @@ def build_default_service() -> ChatService:
         domain_client = LLMClient(domain_mod.AI_PROMPT, provider="deepseek", timeout=15.0, cache="cs_domain", cache_days=30,
                                   task="cs_domain", thinking=False)
         domain_reader = lambda text: domain_client.chat_json(text, temperature=0)  # noqa: E731
-    follow_reader = trend_reader = guess_reader = meaning_reader = None
+    follow_reader = trend_reader = guess_reader = meaning_reader = recipe_reader = None
     if ready:      # 2026-12-17: 규칙이 못 알아들은 이어지는 말만 — 정해진 일 중 하나 고르기 (고객 작업 → OpenAI·장애 시 Claude)
         from app.services.chat import follow_ai
         from app.services.nlu.llm_client import LLMClient
@@ -186,6 +186,12 @@ def build_default_service() -> ChatService:
         meaning_client = LLMClient(meaning.PROMPT, provider="deepseek", timeout=meaning.TIMEOUT, cache="meaning_read",
                                    cache_days=30, task="meaning_read", thinking=False)
         meaning_reader = lambda text: meaning_client.chat_json(text, temperature=0)  # noqa: E731
+        from app.services.chat import recipe_talk      # 2026-12-24: 레시피를 보면서 이어 묻는 말
+
+        if recipe_talk.enabled():
+            recipe_client = LLMClient(recipe_talk.PROMPT, provider="deepseek", timeout=recipe_talk.TIMEOUT, cache="recipe_talk",
+                                      cache_days=30, task=recipe_talk.TASK, thinking=False)
+            recipe_reader = lambda text: recipe_client.chat_json(text, temperature=0)  # noqa: E731
     from app.services.chat import first_read      # 2026-12-24 시험판: 첫 문장부터 말뜻 읽기 (CHAT_FIRST_READ=on 일 때만)
 
     first_reader = None
@@ -202,7 +208,8 @@ def build_default_service() -> ChatService:
     return ChatService(db, nlu_loader=load_food_nlu, recipe_chat=recipe, keyword_extractor=keyword_extractor,
                        food_tips=food_tips, food_review=food_review, domain_reader=domain_reader,
                        follow_reader=follow_reader, trend_reader=trend_reader, guess_reader=guess_reader, kimchi_reader=kimchi_reader, recipe_research=_recipe_research(ready),
-                       product_research=_product_research(), meaning_reader=meaning_reader, first_reader=first_reader)
+                       product_research=_product_research(), meaning_reader=meaning_reader, first_reader=first_reader,
+                       recipe_reader=recipe_reader)
 
 
 def _product_research():
