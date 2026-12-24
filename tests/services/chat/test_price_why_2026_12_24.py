@@ -181,3 +181,36 @@ def test_reads_only_price_and_amount_words():
     assert price_why.read("착한 가격 맞아요?") == "why"
     assert price_why.read("완전 비싼데요") == "why"
     assert price_why.read("설탕이 너무 많지 않아요?") is None
+
+
+# ── 상품을 고르지 않고 단가를 물었을 때 — '단가'의 '단'을 단맛으로 읽었다 ─────────────────────────────────
+@pytest.mark.parametrize(
+    "ask",
+    ["단가도 싼 거예요?", "단가는 어때요?", "단가가 제일 싼 건 뭐예요?", "100g당 얼마예요?", "양에 비해 싼 거예요?"],
+)
+def test_unit_price_of_the_list(gim, ask):
+    calls = len(gim.shop.calls)
+    text = md(gim.say(ask))
+    assert "단맛" not in text and "5,918원으로 가장 싸요" in text
+    assert "나머지 4개는 양이 분명하지 않거나" in text
+    assert len(gim.shop.calls) == calls
+
+
+def test_unit_price_of_a_numbered_product(gim):
+    text = md(gim.say("6번 단가는 싼 편이에요?"))
+    assert "384개** 말씀이시죠" in text and "가장 싼 편이 아니에요" in text
+
+
+def test_unit_price_when_no_amount_is_known(sqlite_db):
+    t = Talk(sqlite_db, {"조미김": [GIM[0], *GIM[4:]]}, "조미김 추천해줘")
+    assert "아직 말씀드리기 어려워요" in md(t.say("단가도 싼 거예요?"))
+
+
+def test_order_by_unit_price(gim):
+    r = gim.say("단가 낮은 순으로")
+    assert r["stage"] == "shopping_followup" and "100g당 가격 낮은 순" in md(r)
+
+
+@pytest.mark.parametrize("ask", ["이거 단가요?", "너무 달지 않아요?"])
+def test_sweetness_is_still_sweetness(gim, ask):
+    assert "단맛은" in md(gim.say(ask))

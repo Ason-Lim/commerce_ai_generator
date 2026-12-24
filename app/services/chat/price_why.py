@@ -29,7 +29,7 @@ _ONE_PIECE = re.compile(
     r"(?<![가-힣\d])(?:(?:한|1)\s*(?:봉지|봉|개|팩|통|캔|병|장|포|알)|하나|낱개)\S{0,2}\s*.{0,6}(?:원이|원인|원\s*\?|얼마|값|가격)"
 )
 _UNIT = re.compile(
-    r"단가|가성비|(?:양|용량|개수)\S{0,2}\s*(?:에\s*)?(?:비해|비하면|대비|치고)|(?:100\s*(?:g|ml)|그램)\s*당"
+    r"단가(?!요?[\s?!.~]*$)|가성비|(?:양|용량|개수)\S{0,2}\s*(?:에\s*)?(?:비해|비하면|대비|치고)|(?:100\s*(?:g|ml)|그램)\s*당"
     r"|(?<!더\s)(?<!더)(?:싼|저렴한)\s*(?:거|건|편|가격|값)\S{0,3}\s*(?:예요|에요|야|이야|인가|인가요|맞|\?|요\?)"
 )
 _CHEAPER = re.compile(r"(?:더|좀)\s*(?:싼|저렴한|싸게)|덜\s*비싼|싼\s*(?:거|것|건|걸)\S{0,2}\s*(?:없|있|로|보)")
@@ -418,6 +418,50 @@ _ONLY_NUMBER = re.compile(
 )
 
 
+_RATE_ASK = re.compile(
+    r"단가(?!요?[\s?!.~]*$)|가성비\S{0,2}\s*(?:어때|어떤|괜찮)|(?:양|용량)\S{0,2}\s*(?:에\s*)?(?:비해|비하면|대비|치고)|100\s*(?:g|ml)\s*당"
+)
+_NOT_RATE = re.compile(
+    r"추천|찾아|골라|보여|비교|견줘|순으로|낮은\s*순|싼\s*순|검색|기준|무조건|항상|좋(?:아|은|나|을)|뜻|의미|중요|믿"
+)  # '100g당 싼 게 무조건 좋아?'는 방법을 묻는 말
+
+
+def asks_rate(text: str | None) -> bool:
+    """'단가도 싼 거예요?' — 보던 상품들의 같은 양 값을 물은 말. 찾거나 다시 놓아 달라는 말은 아니다."""
+    t = " ".join((text or "").split())
+    return len(t) <= 40 and bool(_RATE_ASK.search(t)) and not _NOT_RATE.search(t)
+
+
+def rates(cards: list[dict]) -> list[str]:
+    """상품을 고르지 않고 단가를 물었을 때 — 같은 양의 값이 싼 순서와, 셈하지 못한 상품 수."""
+    units = [p[0] for c in cards if (p := _per(c))]
+    unit = max(set(units), key=units.count) if units else None
+    # 냉동·업체 상품은 추천 목록에서도 따로 견준다
+    got = [
+        c
+        for c in cards
+        if (p := _per(c)) and p[0] == unit and not any(c.get(k) for k in ("frozen", "partner", "off_ask"))
+    ]
+    got = sorted(got, key=lambda c: _per(c)[1])
+    if not got:
+        return [
+            "**어느 것이 단가가 싼지는 아직 말씀드리기 어려워요.** 보여 드린 상품은 상품명에 양이 분명하지 않아 같은 양으로 견줄 수 없어요.",
+            "판매처 화면에 적힌 양을 알려 주시면 셈해 드릴게요.",
+        ]
+    low = got[0]
+    if len(got) == 1:
+        head = f"양이 확인되는 상품은 **{_name(low)}** 하나라 싼 편인지 견줄 수 없어요. {unit}당 {_won(_per(low)[1])}이에요."
+    else:
+        least = min((c for c in cards if _pay(c)), key=_pay)
+        head = f"**{unit}당 값은 {_name(low)} 쪽이 {_won(_per(low)[1])}으로 가장 싸요.**"
+        if least.get("key") != low.get("key"):
+            head += f" 내는 돈이 가장 적은 것은 {_name(least)}({_won(_pay(least))})이라 서로 달라요."
+    rows = "\n".join(f"- {_name(c)} — {unit}당 {_won(_per(c)[1])} ({_won(_pay(c))}, {_amount(c)})" for c in got[:4])
+    rest = len(cards) - len(got)
+    note = f"나머지 {rest}개는 양이 분명하지 않거나 같은 기준으로 견주기 어려워 뺐어요. " if rest else ""
+    return [head, f"{rows}\n\n{note}배송비가 확인되지 않은 상품은 빼고 셈한 값이에요."]
+
+
 def list_say(text: str | None) -> bool:
     """상품을 골라 둔 채 '3만원 이하로'·'가격 낮은 순으로' — 그 상품이 아니라 보던 목록에 하는 말."""
     from app.services.chat.budget import parse_budget
@@ -434,12 +478,15 @@ def unpicked(text: str, cards: list[dict], asked: bool = False) -> dict | None:
     asked: 바로 앞에서 어느 상품인지 물었다 → '7번'만 말해도 그 답이다."""
     from app.services.chat import ref_intent, talk_more
 
-    if not asks_why(text) and not (asked and _ONLY_NUMBER.fullmatch(text or "")):
+    rate = asks_rate(text)
+    if not asks_why(text) and not rate and not (asked and _ONLY_NUMBER.fullmatch(text or "")):
         return None
     if talk_more._food(new_words(text, " ".join(c.get("title") or "" for c in cards))):
         return None
     n = ref_intent.number(text)
     if n is None:
+        if rate:
+            return {"kind": "say", "op": "about", "md": rates(cards), "chips": list(CHIPS)}
         if len(cards) > 1:
             return {"kind": "say", "op": "price_which", "md": which(cards), "chips": list(CHIPS)}
         md = answer("why", cards[0], cards)
@@ -447,5 +494,5 @@ def unpicked(text: str, cards: list[dict], asked: bool = False) -> dict | None:
         card = next((c for c in cards if c.get("rank") == n), None)
         if card is None:
             return None
-        md = answer("why", card, cards)
+        md = answer("unit" if rate else "why", card, cards)
     return {"kind": "say", "op": "about", "md": md, "chips": list(CHIPS)}
