@@ -247,6 +247,7 @@ async function openDetail(id){
      <h4 style="margin-top:8px">리스크</h4><ul>${c.risks.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><div class="basis">${esc(c.basis)}</div></div>
    <div class="actions">
      <a class="btn primary" href="/admin/b2b?q=${encodeURIComponent(b.bid_id+" 분석해줘")}">콘솔에서 분석·제안서</a>
+     <a class="btn" href="/admin/b2b/sellers?bid=${encodeURIComponent(b.bid_id)}">이 조건으로 판매자 찾기</a>
      <label class="btn up">제안요청서 첨부 (HWPX·PDF·DOCX·TXT)<input type="file" id="att" accept=".hwpx,.pdf,.docx,.txt" hidden></label>
      ${b.trusted?"":`<button class="btn" id="verify" type="button">원문 대조 완료로 표시</button>`}
    </div><div class="basis" id="dmsg"></div>`;
