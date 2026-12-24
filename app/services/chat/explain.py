@@ -747,6 +747,8 @@ def _name_scope(value: dict, lim: str, house: list[dict], every: list[dict], per
 def _alt_text(c: dict, ref: dict | None, kg: bool = False) -> str:
     """'다른 선택'의 사유 (2026-11-04): 양이 다른 상품끼리 총액만 견주면 '10kg보다 56,100원 저렴'처럼 오해가 생긴다.
     둘 다 중량 표기가 있으면 100g당으로, 같은 중량이면 총액으로, 아니면 견줄 수 없다고 말한다."""
+    if c.get("made_of"):                         # 2026-12-24: 케이크·키트는 크기와 구성이 달라 양으로 견주지 않는다 (bake_kind.py)
+        return c["made_of"]
     if ref is None:
         return "다른 구성으로 비교해 볼 만한 후보예요"
     label = ref.get("role_label") if ref["role"] == "value" and ref.get("role_label") else ROLE_LABEL[ref["role"]]
@@ -1061,7 +1063,7 @@ COMBO_SNACK = re.compile(r"과자|스낵|쿠키|크런치|칩스?|젤리|사탕|
 #   (모두 표기가 없으면 거르지 않는다 — 상품명에 안 적었을 뿐일 수 있음)
 REQUIRED_ATTR = re.compile(r"통밀|호밀|현미|귀리|통곡물|유기농|무농약|무설탕|무가당|저당|글루텐\s*프리|비건|무첨가|무항생제")
 # 냉동이 보관 상태일 뿐인 품목 — 빵·떡·만두처럼 냉동으로도 흔히 파는 가공식품은 냉동이라는 이유로 따로 나누지 않는다
-KEEP_FROZEN_ASK = re.compile(r"빵|브레드|피타|베이글|또띠아|토르티야|난\b|떡|만두|피자|케이크|와플|크루아상|스콘|머핀|"
+KEEP_FROZEN_ASK = re.compile(r"빵|브레드|피타|베이글|또띠아|토르티야|난\b|떡|만두|피자|케이크|케익|바움쿠헨|티라미수|와플|크루아상|스콘|머핀|"
                              r"도넛|파이|번\b|바게트|치아바타|포카치아")
 
 
@@ -1322,8 +1324,12 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             value["why"][0]["short"] = f"{scope}후보 {n}개 중 표시 상품가만 가장 낮아요"
         if n == 1:   # 2026-12-09 GPT 검토: 후보가 하나뿐인데 '상품가 최저'는 견준 것처럼 보인다
             value["role_label"] = "확인된 판매가"
-        elif sized:
+        elif sized or best.get("made_of"):
             value["role_label"] = "표시가 최저"
+        if best.get("made_of"):
+            value["why"] = [*([dict(value["why"][0], text=f"{scope}후보 {n}개 중 표시 상품가가 가장 낮아요. 크기와 구성은 서로 달라요")] if n > 1 else []),
+                            {"text": best["made_of"], "basis": "mall"}]
+            value["why"][0].pop("short", None)
 
     # 1-2) 당도 표기 — 판매자가 당도 숫자를 적은 상품 (가정용 양 안에서 먼저, 100g당 → 가격 순)
     sweet = [c for c in pool if free_(c) and brix_stated(c.get("title") or "")]

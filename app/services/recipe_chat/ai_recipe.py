@@ -535,8 +535,10 @@ class AiRecipes:
         basis = basis or {}
         from app.services.recipe_chat import cook_knowledge
 
+        # 2026-12-24: 손님이 쓴 문장(detail)은 작성 AI 에 보내지 않는다. 손님 문장은 OpenAI 로만 가야 하는데 작성은 Claude 다.
+        #   OpenAI 가 그 설명에서 정리한 '어떤 요리'·핵심 재료·조리 방식만 보내고, 어긋나면 아래 설명 대조가 돌려보낸다.
         payload = {"요리": dish[:30], "어떤 요리": what, "확인된 핵심 재료": basis.get("core") or None,
-                   "조리 방식": basis.get("method"), "고객 설명": (detail or "")[:100] or None,
+                   "조리 방식": basis.get("method"),
                    "요리 경험 지식 (지킬 것)": cook_knowledge.guidance(dish) or None}
         from app.services.recipe_chat import reference_recipes
 
@@ -623,18 +625,22 @@ def from_env(env=None, db=None, statement_factory=None) -> AiRecipes:
     if provider == "deepseek" and not has_ds:
         provider = None
     if provider:
-        from app.services.nlu.llm_client import LLMClient
+        from app.services.nlu.llm_client import LLMClient, customer_route
 
         claude_model = (source.get("RECIPE_AI_MODEL") or "claude-sonnet-5-5").strip()
         kw = {"model": claude_model} if provider == "anthropic" else (
             {"model": source["RECIPE_AI_MODEL"].strip()} if provider in ("openai", "ollama")
             and (source.get("RECIPE_AI_MODEL") or "").strip() else {})
         client = LLMClient(PROMPT, provider=provider, env=source, cache="ai_recipe", cache_days=90, timeout=90.0, **kw)
-        reviewer = LLMClient(DESCRIPTION_CHECK_PROMPT, provider=provider, env=source, cache="ai_recipe_check",
-                             cache_days=90, timeout=60.0, **kw)
+        # 2026-12-24: 설명 대조에는 손님 문장이 그대로 들어간다. 작성이 Claude 여도 고객 문장 길(customer_route: OpenAI)로 보낸다
+        by_route = provider == "anthropic" and (has_ds or customer_route(
+            "ai_recipe_check", lambda name, default="": source.get(name) or default) is not None)
+        ask_provider, ask_kw = ("deepseek", {}) if by_route else (provider, kw)
+        reviewer = LLMClient(DESCRIPTION_CHECK_PROMPT, provider=ask_provider, env=source, cache="ai_recipe_check",
+                             cache_days=90, timeout=60.0, **ask_kw)
         checker = (LLMClient(IDENTIFY_PROMPT, provider="deepseek", env=source, cache="ai_recipe_identify", cache_days=90)
-                   if has_ds else LLMClient(IDENTIFY_PROMPT, provider=provider, env=source, cache="ai_recipe_identify",
-                                            cache_days=90, **kw))
+                   if has_ds else LLMClient(IDENTIFY_PROMPT, provider=ask_provider, env=source, cache="ai_recipe_identify",
+                                            cache_days=90, **ask_kw))
         generator = lambda text: client.chat_json(text, temperature=0.3)  # noqa: E731
         identifier = lambda text: checker.chat_json(text, temperature=0)  # noqa: E731
         described = lambda text: reviewer.chat_json(text, temperature=0)  # noqa: E731

@@ -125,6 +125,7 @@ export interface ApiCard {
   /** 2026-11-12: 액체 용량(ml)·100ml당 — 중량이 없을 때만 (g 와 섞지 않음) */
   volume_ml?: number | null;
   per100ml?: number | null;
+  made_of?: string | null;
   delivery_terms?: string | null;
   is_sponsored?: boolean;
   /** 수수료가 발생하는 제휴 링크 (쿠팡 파트너스 등) */
@@ -554,6 +555,7 @@ export interface Candidate {
   weightLabel?: string | null;  // "1.2kg"
   per100g?: number | null;      // 100g당 가격
   per100ml?: number | null;     // 100ml당 가격 (액체, 2026-11-12)
+  madeOf?: string | null;       // 케이크·키트: 상품명에 적힌 크기·구성 (2026-12-24)
   weightNote?: WeightNote | null; // 중량 옵션·증정분 안내 (2026-11-11)
   varietyMix?: VarietyMix | null; // 여러 품종 구성 (2026-11-11)
   unitLabel?: string | null;    // "개당 약 4,635원"

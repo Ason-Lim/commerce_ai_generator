@@ -149,7 +149,7 @@ def test_public_reference_is_only_the_same_dish(make_ai):
     from types import SimpleNamespace
 
     svc, _calls = make_ai(known=True)
-    recs = {t: SimpleNamespace(recipe_id=t, title=t, provider="식품안전나라", meta=[], ingredients=[], source_level="public")
+    recs = {t: SimpleNamespace(recipe_id=t, title=t, provider="식품안전나라", meta=[], ingredients=["재료"], source_level="public")
             for t in ("도라지 유자청생채", "유자등갈비구이", "참치김치찌개", "김치찌개")}
     svc.recipe.resolver.get = lambda rid: recs.get(rid)
     choose = SimpleNamespace(kind="choose", recipe=None, alternatives=[("도라지 유자청생채", ""), ("유자등갈비구이", "")])

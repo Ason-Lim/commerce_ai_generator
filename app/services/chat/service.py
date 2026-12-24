@@ -620,6 +620,9 @@ class ChatService:
                 state = _fr0.sync(_fr0.turn_to(state, text), text)
                 _ftr.ready(state)
             _ous.begin(text, state.get("buy_conds") or {})
+            # 2026-12-24 사용자 PDF: 케이크·만들기 키트 — 사는 것인지 만드는 것인지부터 (cake_talk.py)
+            if not _gs_tg.active(state) and (cak := self._cake_turn(sid, text, state, revision, persist)) is not None:
+                return cak
             # 2026-12-24: '예산만 올려줘'·'유과로 바꿔줘'·'아까 걸로 돌아가자' — 바뀐 조건만 고치고 나머지는 지킨다 (cond_change.py)
             if not _gs_tg.active(state) and (chd := self._cond_change_turn(sid, text, state, revision, persist)) is not None:
                 return chd
@@ -8052,7 +8055,7 @@ class ChatService:
 
     def _products(self, queries, sid, priority, terms=None, must=None):
         blocks, cards = [], []
-        from app.services.commerce import asked_for
+        from app.services.commerce import asked_for, kitchen_names
 
         home = bool(asked_for.REQUIRED.get())    # '국내산 재료로 …' — 재료 상품에도 같은 원산지 기준
         for q in queries:
@@ -8065,6 +8068,7 @@ class ChatService:
                 continue
             if must and must.get(q):      # '백숙용 오리' 검색에 섞이는 닭 상품은 뺀다 (2026-11-23)
                 items = [c for c in items if re.search(must[q], c.get("title") or "")]
+            items = kitchen_names.only_same(q, items)      # 재료 '달걀'에 라면·계란틀이 나왔다 (2026-12-24)
             if terms:
                 items = [c for c in items if relevant(c["title"], terms)]
                 if not items:
@@ -9275,6 +9279,32 @@ class ChatService:
             log.warning("chat state not saved for plan use")
         return self._response(sid, "plan_use", [B.text(md), B.chips([f"{use}용 {ing_name} 추천해 줘"])])
 
+    def _cake_turn(self, sid, text, state, revision, persist):
+        """케이크·만들기 키트 대화 (cake_talk.py). 받지 않는 말이면 None — 하던 길로 간다."""
+        from app.services.chat import cake_talk, cond_state, consult, out_say
+        from app.services.commerce import bake_kind
+
+        if out_say.allergy(text) or (state.get("buy_conds") or {}).get("mute") or (got := cake_talk.read(text, state)) is None:
+            return None
+        if got["kind"] == "again":
+            return self._handle_turn(sid, got["text"])
+        if got["kind"] == "box":
+            state = _log_turn(dict(state, pending=None), text, "bake_box")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "bake_box", [B.text(cake_talk.BOX_MD), B.chips(cake_talk.BOX_CHIPS)])
+        if got["kind"] in ("frozen", "in_box"):
+            cards = state.get("last_items") or []
+            md = cake_talk.frozen_md(cards) if got["kind"] == "frozen" else cake_talk.in_box_md(text, cards)
+            return self._plain_turn(sid, text, f"bake_{got['kind']}", md, state, revision, persist)
+        want = {k: v for k, v in got["want"].items() if k != "food"}
+        name = cake_talk.food_name(want)
+        talk = {k: v for k, v in (state.get("talk_read") or {}).items() if k != "kinds"}      # 시험판이 골라 둔 종류는 이제 지난 것
+        state = dict(state, want_food={"food": name, "taste": {}}, talk_read=talk or None)
+        conds = [x for x in cond_state.lines(state, with_food=False) if not x.startswith("맛·식감:")]
+        cap = consult.cap_of(cond_state.checkable(state))
+        ask = bake_kind.ask_of(want, f"{cap}원 이하 추천해 줘" if cap else "추천해 줘")
+        return self._shopping_turn(sid, ask, state, revision, persist, {}, lead_blocks=[B.text(cake_talk.lead(got, conds))])
+
     def _cond_change_turn(self, sid, text, state, revision, persist):
         """이어지는 말에서 바뀐 조건만 고쳐 다시 찾는다 (cond_change.py). 받지 않는 말이면 None."""
         from app.services.chat import brief, cond_change, cond_state, consult, convo_ctx, dish_ctx, out_say, topics, want_food
@@ -9616,6 +9646,10 @@ class ChatService:
             # 2026-12-10 안전망(GPT 검토): '함께'·'같이'처럼 행동·꾸밈말만 남은 검색어로는 상품을 보여 주지 않는다
             return self._dish_related_turn(sid, text, _dctx.current(state), state, revision, persist)
         query, terms, label, budget = got["query"], got["terms"], got["label"], got["budget"]
+        if got.get("bake"):                    # 뒤따르는 '오븐 없어'·'사진 속 딸기도 와?'를 이을 조건 (cake_talk.py)
+            from app.services.commerce import bake_kind
+
+            state = dict(state, bake=dict(got["bake"], food=bake_kind.spell(cond_change.food_of(state)) or label))
         picked, partner_list, connect = got["picked"], got["partner_list"], got["connect"]
         mirror = state.get("plan") if (state.get("plan") or {}).get("mirror") else None
         if picked and mirror and (mi := prep_plan.item(mirror, label)) and (mi_must := mi.get("must")):
@@ -9791,7 +9825,7 @@ class ChatService:
         # 2026-12-22 세 묶음 측정(KIT-1): '둘이 먹을 밀키트, 설거지는 적게'·'10분 안에'가 첫 목록 순서에 없었다 (kit_first.py)
         from app.services.chat import carry_say, kit_first
 
-        kit_want = kit_first.read(said_now, query) if KIT_QUERY.search(query or "") else {}
+        kit_want = kit_first.read(said_now, query) if KIT_QUERY.search(query or "") and not got.get("bake") else {}
         state = dict(state, kit_want=kit_want or None, **({"kit_people": kit_want["people"]} if kit_want.get("people") else {}))
         if picked and kit_want:
             picked = _kit_order(picked, kit_want, budget, text)
@@ -9968,7 +10002,7 @@ class ChatService:
             if origin and origin["unsure"]:      # 상품 목록 중 맨 끝 — 번호를 붙이지 않고 last_items·비교 묶음에도 넣지 않는다
                 blocks.append(_origin_unsure_block(sid, origin["unsure"]))
             nav = naver_search_block(label, text, picked["picks"])
-            dbk = None if origin is not None else \
+            dbk = None if origin is not None or (got.get("bake") or {}).get("form", "done") != "done" else \
                 direct_buy_block(label, text, picked["picks"] + picked["others"], sid)   # 2026-11-27 품목표에 맞으면 해외 직구 칸 (순위·후보와 별개)
             if dbk and dbk["data"]["status"] != "blocked" and _DIRECT_PRICE.search(text or ""):
                 # 2026-12-09 (사용자 PDF·GPT 검토 '린돌리바 … 해외 직구 가격은 얼마인가요?'): 직구 칸은 상품 이름이 아니라 품목
@@ -11696,12 +11730,14 @@ def _and_josa(tok: str) -> str:
 
 def _query_words(text: str) -> str:
     """검색어: 요청 말('추천해 줘')과 분명한 조사만 뺀 상품어 ('사과를 추천해 줘' → '사과', '두바이 쫀득쿠키')."""
+    from app.services.commerce import kitchen_names
+
     out = []
     for tok in re.split(r"[\s,.!?~]+", text or ""):
         tok = _unglue(tok)
         if _VERB_MOD.match(tok):            # 2026-12-10 '찐빵 만드는 밀가루' → '찐빵 밀가루' ('만드' 남지 않게)
             continue
-        tok = _QUERY_PARTICLE.sub("", tok) if len(tok) > 2 else _and_josa(tok)
+        tok = kitchen_names.strip_only(_QUERY_PARTICLE.sub("", tok) if len(tok) > 2 else _and_josa(tok))      # 12-24 '박력분만'
         if tok and tok not in _SHOP_STOP and (len(tok) >= 2 or tok in _ONE_CHAR_FOODS):
             out.append(tok)
     return " ".join(out)
@@ -12080,9 +12116,15 @@ def relevant(title: str, terms: list[str]) -> bool:
     """A result belongs to the request when it carries (most of) one of its words — '휘태커스초콜릿' ~ '휘태커스 다크 초콜릿'."""
     if _PLANTING.search(title or "") and not any(_PLANTING_ASK.search(t or "") for t in terms):
         return False
+    from app.services.commerce import kitchen_names
+
     have = _bigrams(title)
     for term in terms:
         word = re.sub(r"\s+", "", term or "")
+        if (same := kitchen_names.same(term, title)) is not None:      # 2026-12-24: 달걀 = 계란 = 대란, 박력분 = 박력 밀가루
+            if same:
+                return True
+            continue
         if _only_lookalike(word, title):
             continue
         if len(word) == 1:

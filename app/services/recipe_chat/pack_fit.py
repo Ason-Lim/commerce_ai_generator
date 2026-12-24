@@ -106,6 +106,10 @@ def _spell(text: str) -> str:
 def same_ingredient(ingredient: str, title: str) -> tuple[bool, str | None]:
     """(same?, the other form when not).  Every word of the ingredient name must be in the title (spelling variants
     allowed) and the title must not be another form of it ('피스타치오 페이스트' ≠ '피스타치오 스프레드')."""
+    from app.services.commerce import kitchen_names
+
+    if (known := kitchen_names.same(_core(ingredient), title)) is not None:      # 박력분 = 박력 밀가루, 달걀 = 대란 (2026-12-24)
+        return known, None
     core = _spell(_core(ingredient))
     flat_t = re.sub(r"\s+", "", _spell(title or ""))
     forms = set(FORMS) | {"페이스트", "스프레드"}
@@ -209,10 +213,12 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
             "알기 어려워요 — 상품 상세에서 과수·개수를 확인해 주세요."
             if need.get("amount") and need.get("unit") in _COUNT_UNITS and need.get("display") else
             f"**{name}** — 레시피에 비교할 수 있는 필요량이 없어(예: 약간·컵), 포장 용량만 표시했어요.")
+    if not kept:                             # 2026-12-24: '소포장부터 보여 드려요'라고 하고 아래에 '찾지 못했어요'라고 했다
+        head = f"**{name}** — 이번 검색에서 같은 재료로 볼 수 있는 상품을 찾지 못했어요."
     fits = sum(1 for c in kept if c["fit"] == "fits")
     unknown = sum(1 for c in kept if c["fit"] == "unknown")
     notes = []
-    if want is not None and not fits:
+    if kept and want is not None and not fits:
         notes.append("필요량에 맞는 가정용 포장은 찾지 못했어요")
     if unknown and not (want is None and need.get("unit") in _COUNT_UNITS):   # 개수 필요량은 위 머리말이 이미 안내
         notes.append(f"용량이 제목에 없는 {unknown}개는 적합 여부를 판단하지 않았어요")
@@ -280,6 +286,4 @@ def apply(blocks: list[dict], needs: dict | None) -> list[dict]:
         out.append(B.text(line))
         if kept:
             out.append(dict(block, data=dict(block["data"], items=kept)))
-        else:
-            out.append(B.text(f"'{key}' 상품 중 같은 재료로 볼 수 있는 상품을 찾지 못했어요."))
     return out

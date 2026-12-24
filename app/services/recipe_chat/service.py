@@ -1173,7 +1173,9 @@ class RecipeChat:
         want = re.sub(r"\s+", "", dish)
         recs = [r for r in recs if r is not None and not str(r.recipe_id).startswith("ai-")
                 and getattr(r, "source_level", "") != "ai_suggestion"
-                and re.sub(r"\s+(?:만들기|끓이기)$|\s+", "", r.title).endswith(want)]
+                and re.sub(r"\s+(?:만들기|끓이기)$|\s+", "", r.title).endswith(want)
+                # 2026-12-24 사용자 PDF: '케익' 아래에 '팬케익'이, 재료가 0개인 레시피가 참고로 붙었다
+                and r.ingredients and not (re.match(r"케(?:이크|익)", want) and re.search(r"(?:팬|핫)\s*케(?:이크|익)", r.title))]
         if not recs:
             return None, []
         lines = []
@@ -1568,7 +1570,7 @@ class RecipeChat:
         lead = (f"**{dish}** 추천 레시피예요(AI 작성·검토). 일반 조리 지식으로 만든 제안이라 특정 블로그·유명인의 "
                 f"레시피가 아니에요.{checked} 집에 없는 재료는 '없어요'로 알려 주시면 구매할 재료로 모아 드리고, '구매할 재료 상품 보기'로 상품을 볼 수 있어요.")
         basis = (record.get("generated") or {}).get("basis") or {}
-        method = (f" · 조리 방식: {basis['method']}({basis.get('method_from') or 'AI 판단'})" if basis.get("method") else "")
+        method = (f" · 조리 방식: {basis['method']}{'(' + basis['method_from'] + ')' if basis.get('method_from') and 'AI 판단' not in basis['method_from'] else ''}" if basis.get("method") else "")
         if basis.get("core"):
             lead += (f"\n만들기 전에 확인한 기준 — 핵심 재료: {', '.join(basis['core'])}({basis.get('core_from') or '확인'}){method}. "
                      "재료·도구·단계·팁이 서로 어긋나지 않는지 검사했어요.")
