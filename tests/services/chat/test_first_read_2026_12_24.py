@@ -388,3 +388,54 @@ def test_not_ok_is_not_ok():
     assert got["avoid"] == ["가지"] and got["drop"] == []
     st = {"talk_read": {"avoid": ["오이"]}, "buy_conds": {"out": ["오이"]}}
     assert fr.sync(st, "오이는 안 돼요")["buy_conds"]["out"] == ["오이"]
+
+
+# ── 다섯째 측정에서 찾은 문제 ───────────────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("say", "avoid", "keep", "want"),
+    [
+        (
+            "이동 중에 하나씩 먹을 거 찾는데 비린 건 싫고",
+            ["비린 건"],
+            ["이동 중에 하나씩 먹을 거"],
+            (["비린 건"], ["이동 중에 하나씩 먹을 거"]),
+        ),
+        ("낱개 포장 품목 알려 주세요", ["낱개 포장"], [], ([], ["낱개 포장"])),
+        ("동생이차에서먹을거야가루날리는건빼줘", [], ["가루 날리는"], (["가루 날리는"], [])),
+    ],
+)
+def test_wish_and_refusal_are_not_flipped(say, avoid, keep, want):
+    got, _ = fr.validate(_ok(act="change", avoid=avoid, keep=keep), say)
+    assert (got["avoid"], got["keep"]) == want
+
+
+def test_snack_with_a_budget_is_not_a_sum():
+    got, _ = fr.validate(
+        _ok(act="calc", count="7", count_unit="명", cap_won=40000, split=7), "일곱 명이 먹을 과자 예산 사만 원"
+    )
+    assert (got["act"], got["kinds"], got["people"]) == ("find", ["과자"], 7)
+
+
+def test_rejected_draft_is_asked_again():
+    say, rows = "옆자리에 붕어빵 돌린다고 단톡에 남길 말 짧게", []
+
+    def ask(row):
+        rows.append(json.loads(row))
+        return _ok(act="write", draft=say if len(rows) == 1 else "붕어빵 따뜻할 때 하나씩 가져가세요!")
+
+    got, _ = fr.read(ask, say, {})
+    assert got["draft"].startswith("붕어빵") and rows[1]["꼭"]
+
+
+def test_leftover_packs_use_the_last_count():
+    state = {"talk_read": {"calc": {"count": "7*2", "count_unit": "봉"}}}
+    got, _ = fr.validate(_ok(act="calc", count="5-7*2", pack=5), "한 상자 다섯 봉이면 남는 건", state)
+    assert fr.sums(got)["left"] == 1
+
+
+def test_taken_out_taste_is_not_wanted():
+    from app.services.chat import taste_pref
+
+    assert "sweet" not in (taste_pref.read("단 거 뺀 조건 그대로") or {}).get("want", [])

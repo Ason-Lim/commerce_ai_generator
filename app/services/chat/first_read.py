@@ -82,6 +82,7 @@ act (하나만)
 - new 는 지금 찾던 것과 상관없는 새 부탁일 때만 true.
 - kinds 는 act 가 find, change, resume 일 때 세 개까지. 쇼핑몰에서 찾을 수 있는 구체적인 식품 이름으로 적는다. 선물이어도 먹을 수 있는 것만 고른다.
   '찾는 것'이 '아직 없음'이면, 손님이 종류를 말하지 않았거나 빼 달라는 말만 했어도 상황에 어울리는 식품을 두세 개 반드시 고른다.
+  남겨서 버리게 된다는 말에는 한 번에 먹는 작은 포장 식품을 고른다.
   '간식', '먹을거리', '선물'처럼 넓은 말은 쓰지 않는다. 손님이 식품 이름을 말했으면 그것을 첫째로 적고 named 를 true 로 한다.
   상황(누가, 어디서, 조리할 수 있는지), avoid, keep 에 모두 맞는 것만 고른다. 술과 건강기능식품은 고르지 않는다.
 - count 는 숫자와 + - * / ( ) 만으로 쓴 식이다. 같은 숫자를 두 번 곱하지 않는다. 금액은 식에 넣지 않는다.
@@ -282,7 +283,24 @@ def read(ask, text: str, state: dict) -> tuple[dict | None, str]:
             out = _again(ask, text, state, more) or out
     except Exception:  # noqa: BLE001 — AI 가 안 되면 예전 길로
         return None, "error"
-    return validate(out, text, state)
+    got, how = validate(out, text, state)
+    if (
+        got is None
+        and (more := _FIX.get(str(out.get("act")) if isinstance(out, dict) else ""))
+        and out.get("confidence") == "high"
+    ):
+        try:
+            again = validate(ask(payload(text, state, more)), text, state)  # 맞게 읽고도 칸 하나가 틀려 버린 때
+        except Exception:  # noqa: BLE001
+            return got, how
+        got, how = again if again[0] else (got, how)
+    return got, how
+
+
+_FIX = {
+    "write": "act 를 write 로 하고 draft 에는 받는 사람이 읽을 글만 새로 쓴다. 부탁한 말을 옮기지 않는다",
+    "calc": "count 에는 모두 몇 개인지만 식으로 적는다. 빼거나 남는 수는 우리가 센다",
+}
 
 
 def _again(ask, text: str, state: dict, more: str) -> dict | None:
@@ -395,13 +413,20 @@ _TAG = re.compile(r"^(?:드릴\s*분|상황|맛·식감|찾는\s*것)\s*:")
 
 
 def _refused_later(word: str, text: str) -> bool:
-    at = text.find(word)
-    if at < 0:
+    """바라는 것으로 적힌 말이 실은 빼 달라는 말인가 — 바로 뒤에 '…건 빼줘'가 붙은 때만."""
+    if (at := text.find(word)) >= 0:
+        rest = text[at + len(word) :]
+    elif (at := _flat(text).find(_flat(word))) >= 0:  # 띄어 쓰지 않은 문장
+        rest = _flat(text)[at + len(_flat(word)) :][:8]
+    else:
         return False
-    rest = re.split(r"[,.!?]", text[at + len(word) :], maxsplit=1)[0]
-    no = re.search(r"빼|말고|제외|싫|별로|눈치|부담|힘[은이]?\s*(?:전혀\s*)?없", f"{word}{rest}")
-    before = f"{word}{rest}"[: no.start()] if no else ""
-    return bool(no) and not re.search(r"로\s|좋|괜찮|원하|있는데|인데", before)
+    rest = re.split(r"[,.!?]", rest, maxsplit=1)[0]
+    no = re.search(r"빼|말고|제외|싫|별로|눈치|부담|힘[은이]?\s*(?:전혀\s*)?없", rest)
+    return (
+        bool(no)
+        and len(rest[: no.start()].split()) <= 5
+        and not re.search(r"로\s|좋|괜찮|원하|는데|인데|이고|하고\s*\S+\s*(?:건|거|것)", rest[: no.start()])
+    )
 
 
 _CARE = re.compile(
@@ -433,6 +458,8 @@ def _sides(avoid: list[str], wish: list[str], text: str) -> tuple[list[str], lis
             continue  # '바삭하게 말린 동결건조 칩은 괜찮아'
         if _WISH.search(a):
             good.append(re.sub(r"\s*(?:거|것|건|걸)?(?:로|만|는|은)?$", "", a) or a)
+        elif not _REFUSE.search(text) and re.search(r"찾|알려|추천|보여|골라|부탁", clause):
+            good.append(a)  # '개별 포장 품목 알려 주세요'를 피하기로 뒤집은 적이 있다
         elif _REFUSE.search(text) or not re.search(
             rf"{re.escape(a)}\s*(?:거|것|건|걸)?(?:만|로|면|이면|\s*좋|\s*괜찮)", text
         ):
@@ -629,6 +656,7 @@ def pantry(m: dict, have: list[str], gone: list[str], text: str) -> tuple[list[s
 
 
 _TIME = re.compile(r"시간|오래|짧|빨리|불리|불려|불림")
+_COUNTS = re.compile(r"얼마|몇|계산|셈|총|당|치면|이면|필요|모자|남")
 PRICES = ("each_won", "pack", "pack_won", "cap_won", "split")
 _CLAIM = re.compile(r"효능|효과|치료|예방|다이어트|혈당|혈압|면역|항암|해독|\d")
 _LINK = re.compile(r"https?:|www\.|@|\d{2,4}-\d{3,4}")
@@ -659,6 +687,12 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
         act = "cook"  # '볶는 건 말고'·'냄비도 없어서' — 집 재료로 하던 요리 이야기다
     if act == "compare" and _has_food(state) and any(not _said(x, t) for x in out.get("pair") or [None]):
         act = "resume"  # '차는 그냥 궁금했던 거야'
+    if act == "calc" and not m.get("calc") and not _COUNTS.search(t) and (name := _named_in(t, [])):
+        n = _expr(out.get("count"))
+        act, out = (
+            "find",
+            dict(out, kinds=[name], named=True, people=int(n[1]) if n else None),
+        )  # '여섯 명이서 나눌 과자 예산 삼만 원'
     got: dict = {"act": act, "new": bool(out.get("new")) and act == "find", "text": t}
     if act in ("find", "change", "resume", "summary"):
         got |= {"who": _said(out.get("who"), t, 16), "place": _said(out.get("place"), t, 24)}
@@ -743,6 +777,8 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
         got["same"] = bool(m.get("food")) and got["food"] == m["food"]
     elif act == "calc":
         was = m.get("calc") or {}
+        if not _expr(out.get("count")) and was.get("count") and out.get("pack"):
+            out = dict(out, count=was["count"], count_unit=was.get("count_unit"))  # '한 상자 여섯 팩이면 남는 건'
         if _t(str(out.get("count_unit") or "")) == "원":  # 개수 칸에 금액 식('10*2000')이나 값('2500')만 적은 적이 있다
             many, _, each = str(out.get("count") or "").replace(" ", "").rpartition("*")
             out = dict(
@@ -843,6 +879,8 @@ def keep(state: dict, got: dict) -> dict:
     for k in ("place", "people"):
         if got.get(k):
             m[k] = got[k]
+    if any(re.search(r"큰\s*(?:봉|묶|것|거|상자|박스|포장)|대용량", x) for x in got.get("avoid", [])):
+        conds["no_big"] = True
     outs = [x for x in left(conds.get("out"))]
     outs += [x for x in got.get("avoid", []) if _food_like(x) and x not in outs]
     if outs or conds.get("out"):
