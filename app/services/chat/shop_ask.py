@@ -319,6 +319,9 @@ def label(plan: dict) -> str:
 
 def intro(plan: dict) -> str:
     what = label(plan)
+    if plan.get("only"):
+        r = plan["rows"][0]
+        return f"**{r['name']}** 쪽에서 {plan['budget']['label'] + ' ' if plan['budget'] else ''}상품을 골라 봤어요.\n\n- **{r['name']}** — {r['note']}"
     lines = [
         f"**{what}**{_eun(what)} 종류가 많아서, 먼저 **{'·'.join(r['name'] for r in plan['rows'])}** 쪽으로 골라 봤어요.",
         "",

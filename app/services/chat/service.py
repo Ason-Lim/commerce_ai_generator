@@ -42,6 +42,7 @@ from app.services.chat.budget import is_budget_answer, parse_budget
 from app.services.chat.state_store import ChatStateStore, new_state
 from app.services.recipe_chat import parsing
 from app.services.recipe_chat.service import RecipeChat, RecipeTurn
+from app.services.chat.snack_talk import SNACK_NAMES
 from app.services.recipe_session.store import RevisionConflict
 
 log = logging.getLogger(__name__)
@@ -169,7 +170,7 @@ def _shortlist(blocks: list[dict], keep: int) -> list[dict]:
 CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "servings", "dish_purchase", "menu_plan",
                 "consult", "discover",
                 # 2026-12-10 사용자 PDF: 새 대화 첫 질문에 지난 시험의 '쪽파·식용유 있음·새우 뺌'이 보였다 — 요리 기억도 닫는다
-                "dish_ctx", "cook_tip", "pair_ctx", "cook_note", "cook_focus", "broad_q", "origin", "brief", "trend", "talk", "check_label", "guess", "later",
+                "dish_ctx", "cook_tip", "pair_ctx", "cook_note", "cook_focus", "broad_q", "broad_only", "origin", "brief", "trend", "talk", "check_label", "guess", "later",
                 # 2026-12-14 조리 대화 4단계 구조 1단계: 새 기억(읽기·기억 갱신 기록)
                 "kitchen", "kitchen_last",
                 "quotes", "sheet", "chosen",      # 2026-12-23: 가정으로 셈한 견적 · 확인표에 적을 것 · 손님이 고른 상품
@@ -8554,7 +8555,8 @@ class ChatService:
         def keep(items, r):
             if q := snack_wide.more_query(r, plan, items):      # 간식: 예산 안 상품이 없으면 그 종류만 한 번 더 찾는다
                 again.append(q)
-                items = [*items, *(self._fetch(q, sid, "ranking") or [])]
+                had = {c.get("title") for c in items}
+                items = [*items, *(c for c in self._fetch(q, sid, "ranking") or [] if c.get("title") not in had)]
             return shop_ask.keep(items, r, plan)
 
         groups = [(r["name"], shop_ask.query_of(r, plan), lambda items, r=r: keep(items, r)) for r in plan["rows"]]
@@ -8588,7 +8590,7 @@ class ChatService:
         home = "국내산 " if plan["domestic"] else ""       # 버튼으로 이어 가도 말한 조건이 그대로
         chips = [f"{home}{r['name']} 추천해 줘" for r in plan["rows"][:3] + plan["more"][:2]]
         blocks.append(B.chips(chips))
-        state = _log_turn(state, text, "shop_broad", calls=len(groups) + len(again))
+        state = _log_turn(dict(state, broad_only=plan.get("only")), text, "shop_broad", calls=len(groups) + len(again))
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "shop_broad", blocks)
 
@@ -12215,6 +12217,7 @@ def _bigrams(text: str) -> set[str]:
 
 # 부류 이름으로 물을 때 상품명에 그 말이 없어도 같은 부류로 보는 말 (예: '소고기' ← '앞다리 샤브샤브용 한우')
 _KIND_WORDS = {
+    "과자": SNACK_NAMES,      # '해태 홈런볼 초코'도 과자다 (2026-12-24)
     "소고기": ("한우", "소고기", "쇠고기", "등심", "안심", "채끝", "갈비", "갈비살", "양지", "사태", "차돌", "우둔", "부채살",
               "살치", "척아이", "목심", "앞다리", "불고기", "국거리", "샤브", "청정우", "와규", "육우"),
     "돼지고기": ("돼지", "한돈", "삼겹", "목살", "목심", "항정", "앞다리", "뒷다리", "등갈비", "갈매기", "가브리"),
