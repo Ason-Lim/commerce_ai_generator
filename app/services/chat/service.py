@@ -2061,6 +2061,10 @@ class ChatService:
             # 2026-11-01: recipe shortage products — package size vs the need, small household packs first
             from app.services.recipe_chat import pack_fit
             product_blocks = pack_fit.apply(product_blocks, getattr(turn, "shopping_needs", None))
+            # 2026-12-24: '**베이컨**' 바로 아래에 '**베이컨** — 2인분 기준 필요량'이 또 나왔다 — 짧은 머리말은 뺀다
+            heads = [str((b.get("data") or {}).get("md") or "") if b.get("type") == "text" else "" for b in product_blocks]
+            product_blocks = [b for i, b in enumerate(product_blocks) if not (
+                re.fullmatch(r"\*\*[^*]+\*\*", heads[i]) and i + 1 < len(heads) and heads[i + 1].startswith(heads[i] + " — "))]
             # 2026-11-09 A안: 목록 끝에 비교 카드 — 같은 재료 상품이 2개 이상일 때만
             if turn.stage == "recipe_dish_purchase" and len(turn.shopping) == 1:
                 from app.services.chat import product_compare
@@ -9472,7 +9476,7 @@ class ChatService:
                 return say(rt.compare_md(got["names"], title), chips, rtalk=memo)
             if kind == "may":
                 return say(rt.may_md(got), [f"{got['new']}{rt.ro(got['new'])} 바꿔서 알려줘"], rtalk=memo)
-            if got["new"] in rt.kin_in(got["old"]):
+            if rt.same(got["new"], got["old"]):
                 return say(f"지금 레시피가 이미 **{got['new']}** 기준이에요.")
             new_state = rt.swap_state(state, got["old"], got["new"])
             steps = [i for i, x in enumerate(rt.sheet(entry, new_state)["steps"], 1) if got["new"] in x]
@@ -9516,12 +9520,13 @@ class ChatService:
                 return None
         turn = self.recipe._show_recipe(entry, state, [], self.db, recipe_sid)
         if got["kind"] == "shop":
-            turn = self.recipe._with_ingredient_products(turn)
+            turn = self.recipe._swapped(self.recipe._with_ingredient_products(turn, most=5))
             if not turn.shopping:
                 return None
             names = "·".join(turn.shopping_needs or turn.shopping)
             turn = RecipeTurn([B.text(f"**{entry.title}**의 주재료 상품을 찾아봤어요: {names}\n집에 있는 재료를 알려 주시면 그것은 빼고 찾아 드려요.")],
-                              turn.state, "recipe_products", shopping=turn.shopping, shopping_needs=turn.shopping_needs)
+                              turn.state, "recipe_products", shopping=turn.shopping, shopping_needs=turn.shopping_needs,
+                              shopping_must=turn.shopping_must)
         return self._render_recipe_turn(sid, text, None, self.recipe._swapped(turn), revision, persist)
 
     def _first_read_turn(self, sid, text, state, revision, persist):

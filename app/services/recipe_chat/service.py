@@ -338,6 +338,7 @@ class RecipeChat:
         """손님이 바꾼 재료를 답과 상품 찾기에 비춘다 (recipe_talk.py). 바꾼 것이 없으면 그대로."""
         from app.services.chat import recipe_talk
 
+        turn = _shop_whole(turn)
         if turn is None or not recipe_talk.swaps(turn.state) or turn.stage == "recipe_other":
             return turn
         for name in ("blocks", "write_success_blocks", "shopping", "shopping_needs", "shopping_must", "panel"):
@@ -1371,7 +1372,7 @@ class RecipeChat:
         turn.blocks.insert(at + 1, B.chips([f"{main[0]} {dish_mod.fmt(main[1] * k, main[2])} 기준으로 바꿔 줘" for k in (2, 3)]))
         return turn
 
-    def _with_ingredient_products(self, turn: RecipeTurn, query: str | None = None) -> RecipeTurn:
+    def _with_ingredient_products(self, turn: RecipeTurn, query: str | None = None, most: int = 3) -> RecipeTurn:
         """레시피 카드의 주재료(기본양념 뺀 앞의 3가지) 상품을 같은 답에 붙인다. 분량이 g·mL 로 적힌 재료는 포장 용량과 견준다."""
         from app.services.recipe_chat import dish_shopping as dish_mod
 
@@ -1402,7 +1403,7 @@ class RecipeChat:
                 serv = card.get("servings") or ""
                 needs[name] = {"name": name, "amount": str(amount), "unit": unit,
                                "display": f"{dish_mod.fmt(amount, unit)}", "basis": serv or "레시피"}
-            if len(names) == 3:
+            if len(names) == most:
                 break
         if not names:
             return turn
@@ -2821,6 +2822,33 @@ def _bare_have(text: str, name: str) -> bool:
 RECORD_ONLY: contextvars.ContextVar[bool] = contextvars.ContextVar("recipe_record_only", default=False)
 _RECOMMEND = re.compile(r"추천\s*(?:해|좀|부탁)")
 _NOT_DISH = re.compile(r"(?:거나|하고|하며|싶[다어지]?|않[아고]?|말고|[었았였]어?|겠|는데|니까|해서|해)$")
+
+
+# 2026-12-24 사이트 확인: '계란 노른자'로 찾으니 전란액·난백액(흰자)이, '베이컨'에 상표가 베이컨인 햄이 먼저 나왔다
+_EGG_PART = re.compile(r"(?:계란|달걀)?\s*(?:노른자|흰자)")
+_SHOP_WHOLE = {
+    "계란": r"^(?!.*(?:액상|액란|전란|난백|난황|흰자|노른자|구운|훈제|반숙|감동란|맥반석|분말|가루|지단|찜|장조림|과자)).*(?:계란|달걀|유정란|특란|대란|왕란)",
+    "베이컨": r"^(?!.*(?:맛|향|칩|비츠|시즈닝)).*베이컨(?!\s*리얼리즘)",
+}
+
+
+def _shop_whole(turn):
+    """재료 상품 찾기의 이름을 살 수 있는 것으로 — 노른자·흰자는 계란으로, 이름만 비슷한 상품은 뺀다."""
+    if turn is None or not turn.shopping:
+        return turn
+    names, needs = [], dict(turn.shopping_needs or {})
+    for q in turn.shopping:
+        new = "계란" if _EGG_PART.fullmatch(q.strip()) else q
+        if new != q and q in needs:
+            old = needs.pop(q)
+            needs.setdefault(new, dict(old, name=new))
+        if new not in names:
+            names.append(new)
+    turn.shopping = names
+    turn.shopping_needs = needs or turn.shopping_needs
+    if rules := {q: _SHOP_WHOLE[q] for q in names if q in _SHOP_WHOLE and not (turn.shopping_must or {}).get(q)}:
+        turn.shopping_must = {**(turn.shopping_must or {}), **rules}
+    return turn
 
 
 _POINTING = re.compile(r"(?:그|이|저)(?:걸|거|것|게|건|요리|메뉴)?(?:으?로)?|처음|원래|아까|방금|다시|앞|본|보던")
