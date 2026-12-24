@@ -55,6 +55,9 @@ function rankChart(series,marks){ // 전체 기간 순위 (1위가 위) + 급상
 // 키워드 상세 주소: kw(필수) · date(급상승 리포트 날짜) · start·end(조회 기간 — end 가 기준일, 그 뒤 자료는 안 읽음)
 function kwUrl(kw,o){const q=new URLSearchParams({kw});Object.entries(o||{}).forEach(([k,v])=>{if(v)q.set(k,v)});return "/admin/trends/keyword?"+q.toString()}
 const TITLES=arr=>arr&&arr.length?`<ul class="list">${arr.map(p=>`<li><a href="${href(p.link)}" target="_blank" rel="noopener noreferrer nofollow">${esc(p.title)}</a> <small>${esc(p.date)} · ${esc(p.source)}</small></li>`).join("")}</ul>`:'<p class="note">없음</p>';
+// 2026-12-24 이유 후보 — 뛴 날 앞뒤의 뉴스·유튜브·인스타그램 (관리자 화면에만)
+function candText(c){if(!c)return"";const n=(c.rows||[]).length;
+  return n?`<small><span class="pill p-hold">이유 후보 ${n}개</span></small>`:`<small class="note">${c.status==="gradual"?"하루에 뛴 날 없이 서서히 늘었어요":c.status==="none"?"날짜가 맞는 후보를 찾지 못했어요":c.status==="failed"?"이유 후보 검색이 안 됐어요":""}</small>`}
 function surgeDetailHtml(it){ // 급상승 리포트 한 줄의 근거 (예전 '비교 분석' 칸 그대로)
   const b=it.blog||{}, g=it.google||{}, rk=it.rank_trend||{}, cr=it.cross||{parts:{}};
   return `<p class="k">① 데이터랩 검색량 (최근 60일, 이 키워드만 단독 조회한 상대 지수)</p>${it.series&&it.series.length?spark(it.series,it.onset):'<p class="note">지수 자료 없음</p>'}

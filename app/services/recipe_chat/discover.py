@@ -496,6 +496,37 @@ class InstagramHashtags:
         return dict(out)
 
 
+    def searched_tags(self) -> list[str]:
+        """2026-12-24: 최근 7일에 찾은 해시태그 이름 — 메타가 세는 한도(30개)를 그대로 본다."""
+        status, data = self._get(f"{self.BASE}/{self.user}/recently_searched_hashtags",
+                                 {"fields": "name", "limit": 30, "access_token": self.token})
+        if status != 200 or not isinstance(data, dict):
+            raise SearchError(f"Instagram 해시태그 한도 조회 실패 (HTTP {status})")
+        return [str(x.get("name") or x.get("id")) for x in data.get("data") or []]
+
+    def top(self, tag: str) -> list[dict]:
+        """2026-12-24 급상승 이유 후보: 인기 게시물의 날짜·주소·좋아요 수 (글 내용·계정 이름은 받지 않음)."""
+        tag = re.sub(r"[^\w가-힣]", "", tag or "")
+        status, data = self._get(f"{self.BASE}/ig_hashtag_search",
+                                 {"user_id": self.user, "q": tag, "access_token": self.token})
+        if status != 200 or not isinstance(data, dict) or not data.get("data"):
+            raise SearchError(f"Instagram 해시태그 조회 실패 (HTTP {status})")
+        status, media = self._get(f"{self.BASE}/{data['data'][0].get('id')}/top_media",
+                                  {"user_id": self.user, "fields": "timestamp,permalink,like_count", "limit": 50,
+                                   "access_token": self.token})
+        if status != 200 or not isinstance(media, dict):
+            raise SearchError(f"Instagram 인기 게시물 조회 실패 (HTTP {status})")
+        out = []
+        for m in media.get("data") or []:
+            try:
+                day = dt.datetime.strptime(str(m.get("timestamp")), "%Y-%m-%dT%H:%M:%S%z").astimezone(KST).date().isoformat()
+            except ValueError:
+                continue
+            if str(m.get("permalink") or "").startswith("https://"):
+                out.append({"link": m["permalink"], "date": day, "likes": m.get("like_count")})
+        return out
+
+
 def emergence(series: dict[str, float], today: dt.date) -> dict | None:
     """Is a dish *new*?  From its own NAVER DataLab search index (daily, relative to its own peak = 100) over the
     last two years: weekly means; 'new' when the year-old weeks are near zero and the recent month is not.
