@@ -191,7 +191,10 @@ def consistency(record: dict, *, core: list[str] | None = None, method: str | No
         c = _ing_core(n)
         if c and c not in flat_steps and not _found_in(re.sub(r"\(.*?\)", "", n), flat_steps):
             problems.append(f"재료 '{n}'이(가) 단계에 나오지 않음")
+    flour = any(re.search(r"박력|중력|강력", n) for n in names)
     for c in core or []:
+        if flour and _ing_core(c) == "밀가루":      # 박력분을 적었는데 '밀가루가 없음'으로 떨어졌다 (12-24 실제 AI)
+            continue
         if not any(_ing_core(c) in _ing_core(n) or _ing_core(n) in _ing_core(c) for n in names if _ing_core(n)):
             problems.append(f"확인된 핵심 재료 '{c}'이(가) 재료표에 없음")
     tools = {t for t in (_tool_of(x) for x in record.get("tools") or []) if t}

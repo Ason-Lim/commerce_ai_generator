@@ -64,6 +64,8 @@ def _switch(want: dict, was: dict | None, t: str) -> dict:
     if was and not re.search(r"그냥|걍", t):
         if was["form"] != want["form"] and was.get("event") and want["form"] in ("done", "kit"):
             keep["event"] = want.get("event") or was["event"]
+        if want["form"] == "done" == was["form"] and want.get("maker"):      # '유명 제과점 케이크도 파나요?' — 보던 행사는 그대로
+            keep["event"] = want.get("event") or was.get("event")
         if want["form"] == "kit" == was["form"] and want["item"] == was["item"]:
             keep |= {k: want.get(k) or was.get(k) for k in ("no_oven", "decorate")}
             keep["event"] = want.get("event") or was.get("event")
@@ -86,6 +88,8 @@ def read(text: str | None, state: dict) -> dict | None:
         was and _TO_PRODUCT.search(t) and bake_kind.read(t) is None
     ):  # 이미 상품을 보고 있을 때 — 되묻지 않고 같은 조건으로 다시 찾는다
         return {"kind": "find", "want": was, "was": was}
+    if bake_kind.no_kit(t) and not _ASIDE.search(t) and (was or bake_kind.read(t)):
+        return _without_kit(t, was)
     if was and (_IN_BOX.search(t)) and not re.search(r"찾아|추천", t) and not (_SHIP.search(t) and parse_budget(t)):
         return {"kind": "in_box", "want": was}
     want = bake_kind.read(t)
@@ -104,7 +108,7 @@ def read(text: str | None, state: dict) -> dict | None:
             want = _switch(want, was, t)
             if want["form"] == "done" and (name := _flavor(t)):
                 want["name"] = name
-            return {"kind": "find", "want": want, "was": was}
+            return {"kind": "find", "want": want, "was": was, "famous": bool(want.get("maker") and _FAMOUS.search(t))}
     if not was or len(t) > 60:
         return None
     if was["form"] == "kit" and (bake_kind._NO_OVEN.search(t) or bake_kind._DECORATE.search(t)):
@@ -122,6 +126,21 @@ def read(text: str | None, state: dict) -> dict | None:
     if _FROZEN_OK.search(t):
         return {"kind": "frozen", "want": was}
     return None
+
+
+_MORE = re.compile(r"더\s*(?:보여|찾아|추천|알려|있)|다른\s*(?:것|거|케이크)")
+_FAMOUS = re.compile(r"유명|이름\s*난|인기|잘\s*나가|맛집")
+
+
+def _without_kit(t: str, was: dict | None) -> dict:
+    """'만들기 키트는 빼고 케이크만 더 보여 주세요' — 보던 행사와 맛은 그대로 두고 완제품만."""
+    now = bake_kind.read(t)
+    want = {"form": "done", "item": "케이크", "event": None, "no_oven": False, "decorate": False, "maker": False}
+    want |= {k: v for k, v in (now or {}).items() if v and k in ("event", "maker")}
+    want["event"] = want["event"] or (was or {}).get("event")
+    if name := _flavor(t) or (was or {}).get("name"):
+        want["name"] = name
+    return {"kind": "find", "want": want, "was": was, "no_kit": True, "more": bool(was and was["form"] == "done" and _MORE.search(t))}
 
 
 _FLAVOR = re.compile(
@@ -145,7 +164,9 @@ def lead(got: dict, conds: list[str]) -> str:
     name = food_name(want)
     ro = "로" if not bake_kind._batchim(name) else "으로"
     out = []
-    if got.get("ship"):
+    if got.get("no_kit"):
+        out.append(f"만들기 키트는 빼고 **{want['event'] + ' ' if want.get('event') else ''}{name}**만 찾았어요.")
+    elif got.get("ship"):
         out.append(f"예산만 바꾸고 **{name}** 조건은 그대로 두고 다시 봤어요.")
     elif was.get("event") and not want.get("event"):
         out.append(f"{was['event']} 조건은 빼고 **{name}**{ro} 넓혀서 찾았어요.")
@@ -157,6 +178,10 @@ def lead(got: dict, conds: list[str]) -> str:
         out.append(f"**{name}**{ro} 찾았어요.")
     if want["form"] == "deco":
         out.append("먹을 수 있는 장식만 봤어요. 초나 토퍼처럼 먹지 않는 장식은 여기서 찾아 드리지 않아요.")
+    if got.get("famous"):
+        out.append(
+            "얼마나 유명한지는 제가 확인할 수 없어서, 상품명에 제과점이나 호텔, 카페 이름이 적힌 케이크를 찾아봤어요. 찾는 곳이 있으면 이름을 말씀해 주세요."
+        )
     if got.get("seller"):
         out.append(
             "판매자 이름으로 가게를 찾아 드리는 기능은 없어요. 대신 케이크 상품을 찾아봤어요. 어느 가게가 직접 파는지는 판매처에서 확인해 주세요."

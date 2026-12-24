@@ -9310,7 +9310,12 @@ class ChatService:
         conds = [x for x in cond_state.lines(state, with_food=False) if not x.startswith("맛·식감:")]
         cap = consult.cap_of(cond_state.checkable(state))
         ask = bake_kind.ask_of(want, f"{cap}원 이하 추천해 줘" if cap else "추천해 줘")
-        return self._shopping_turn(sid, ask, state, revision, persist, {}, lead_blocks=[B.text(cake_talk.lead(got, conds))])
+        seen = frozenset(c.get("key") for c in state.get("last_items") or [] if c.get("key")) if got.get("more") else frozenset()
+        token = bake_kind.SEEN.set(seen)        # '더 보여 주세요' — 방금 본 상품은 빼고 새로 찾은 것을 보인다
+        try:
+            return self._shopping_turn(sid, ask, state, revision, persist, {}, lead_blocks=[B.text(cake_talk.lead(got, conds))])
+        finally:
+            bake_kind.SEEN.reset(token)
 
     def _cond_change_turn(self, sid, text, state, revision, persist):
         """이어지는 말에서 바뀐 조건만 고쳐 다시 찾는다 (cond_change.py). 받지 않는 말이면 None."""
@@ -12507,6 +12512,8 @@ def naver_search_links(label: str, text: str, picks: list[dict] | None = None) -
     said = _ex.parse_weight(text or "")["weight"]
     if said:
         size = _kg(said)
+    elif any(c.get("made_of") for c in picks):      # 2026-12-24: '생크림 케이크 1.6kg'처럼 찾게 하지 않는다 — 케이크는 호수로 고른다
+        size = None
     elif ref and ref.get("weight_g") and ref["weight_g"] <= _ex._house_limits(text or base, ref.get("title") or "")[0]:
         size = _kg(ref.get("weight_g"))
     else:

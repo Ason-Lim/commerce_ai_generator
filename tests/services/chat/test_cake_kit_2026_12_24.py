@@ -106,7 +106,7 @@ def test_plain_cake_drops_only_the_event(world):
     say(world, "크리스마스 케익")
     n = len(world.shop.calls)
     r = say(world, "그냥 케익으로 검색해줘")
-    assert world.shop.calls[n:] == ["케이크"] and "크리스마스 조건은 빼고" in md(r)
+    assert world.shop.calls[n] == "케이크" and "크리스마스 조건은 빼고" in md(r)
     assert titles(r) and not [t for t in titles(r) if "토퍼" in t or "시트" in t or "믹스" in t]
 
 
@@ -153,9 +153,9 @@ def test_changing_the_budget_does_not_bring_back_price_per_100g(world):
 
 
 def test_shop_words_and_a_repeat_request(world):
-    assert "제과점 이름이 적힌 것을 앞에" in md(say(world, "제과점 케이크"))
+    assert "제과점이나 호텔, 카페 이름이 적힌 것을 앞에" in md(say(world, "제과점 케이크"))
     n = len(world.shop.calls)
-    assert titles(say(world, "상품으로 찾아 주세요")) and world.shop.calls[n:] == ["케이크"]
+    assert titles(say(world, "상품으로 찾아 주세요")) and world.shop.calls[n] == "케이크"
     r = say(world, "쿠팡에 입점한 케인 판재자(제과점)은 없나요?")
     assert "가게를 찾아 드리는 기능은 없어요" in md(r) and titles(r)
 
@@ -226,3 +226,124 @@ def test_customer_words_go_to_openai_even_when_claude_writes(monkeypatch):
     made.clear()
     ai_recipe.from_env(env | {"DEEPSEEK_API_KEY": "x", "DEEPSEEK_MODEL": "m"})
     assert made["ai_recipe_check"] == made["ai_recipe_identify"] == "openai"
+
+
+# ── 2026-12-24 밤 사용자 PDF: 키트 제외, 초코 케이크, 제과점 ────────────────────────────
+
+CHOCO = [
+    ("데일리얌 단백질 케이크 얌얌케이크 화이트초코맛 1BOX, 8개, 200g", 19900),
+    ("맘스케이크 우리밀 데일리 머핀 딥초코, 24개, 40g", 19900),
+    ("우리밀 카스테라 초코 부드럽고 촉촉한 디저트 맘스케이크 건강 간식, 30g, 30개", 23900),
+    ("파미유 초코무스 케이크 5개입 (냉동)", 18810),
+    ("베즐리 진한 초코 수플레 케이크 (냉동)", 18960),
+    ("베키아에누보 파베 초콜릿 생크림 케이크 (냉동)", 29900),
+]
+
+
+@pytest.fixture
+def choco(world):
+    def shop(q, _p, _s):
+        world.shop.calls.append(q)
+        rows = CHOCO if "초코" in q else []
+        return {"items": [_cp(t, p, 3000 + i) for i, (t, p) in enumerate(rows)], "recommendation_path": "canonical_provider"}
+
+    world.s.shopping = shop
+    return world
+
+
+def test_leaving_out_the_kit_does_not_search_for_kits(world):
+    say(world, "크리스마스 케이크를 추천해 주세요")
+    n = len(world.shop.calls)
+    r = say(world, "만들기 키트는 빼고 케이크만 더 보여 주세요")
+    assert world.shop.calls[n:][0] == "크리스마스 케이크" and not [q for q in world.shop.calls[n:] if "키트" in q]
+    assert titles(r) and not [t for t in titles(r) if "키트" in t] and "만들기 키트는 빼고" in md(r)
+
+
+@pytest.mark.parametrize(
+    "text, form", [("만들기 키트 말고 케이크", "done"), ("만드는 건 말고 초코 케이크", "done"), ("완제품 말고 케이크 만들기 키트", "kit")]
+)
+def test_what_is_left_out_is_not_what_is_wanted(text, form):
+    assert bake_kind.read(text)["form"] == form
+
+
+def test_choco_cake_keeps_its_flavour_and_real_cakes_come_first(choco):
+    r = say(choco, "초코 케이크 찾아 주세요")
+    assert choco.shop.calls[0] == "초코 케이크"
+    got = titles(r)
+    assert all("냉동" in t for t in got[:3]) and not [t for t in got[:3] if "단백질" in t]
+    assert not [t for t in got if "머핀" in t or "카스테라" in t]
+    assert "중량이 없어" not in json.dumps(r["blocks"], ensure_ascii=False)
+    links = next(b for b in r["blocks"] if b["type"] == "search_links")["data"]["links"]
+    assert not [x for x in links if "kg" in x["query"]]
+
+
+def test_protein_cake_is_fine_when_that_is_what_was_asked():
+    t = CHOCO[0][0]
+    assert bake_kind.near(t, "초코 케이크") and bake_kind.near(t, "단백질 화이트초코 케이크") is None
+
+
+def test_more_shows_only_what_was_not_seen_when_there_is_enough(world):
+    cards = [dict(_cp(t, 1000, i), key=str(i), title=t) for i, (t, _p) in enumerate(CHOCO)]
+    want = bake_kind.read("초코 케이크")
+    token = bake_kind.SEEN.set(frozenset({"3"}))
+    try:
+        left, n = bake_kind.unseen(want, cards)
+        assert n == 1 and "3" not in [c["key"] for c in left]
+        assert bake_kind.unseen(want, cards[:4]) == (cards[:4], 0)
+    finally:
+        bake_kind.SEEN.reset(token)
+
+
+def test_famous_bakery_question_is_honest_and_puts_named_shops_first(world):
+    say(world, "크리스마스 케이크를 추천해 주세요")
+    r = say(world, "유명 제과점 케이크도 파나요?")
+    assert "얼마나 유명한지는 제가 확인할 수 없어서" in md(r) and "스타벅스" in first(r)["title"]
+    assert "크리스마스 케이크" in world.shop.calls
+
+
+def test_ready_made_pasta_gets_no_dry_pasta_from_abroad():
+    from app.services.direct_buy import items
+
+    assert items.match("까르보나라 파스타", "간편 까르보나라 파스타") is None
+    assert items.match("파스타", "파스타 추천").key == "pasta" and items.match("초콜릿 케이크", "초콜릿 케이크") is None
+    assert items.match("까르보나라 파스타", "까르보나라 파스타 직구").key == "pasta"
+
+
+def test_two_servings_is_read_without_the_last_letter():
+    from app.services.chat.side_compare import label_marks
+
+    assert label_marks("풀무원 까르보나라 스파게티 2인") == ["2인"] and label_marks("2인용 냄비") == []
+
+
+# 실제 쿠팡 검색에서 본 상품명 (가격·순서는 적지 않는다)
+@pytest.mark.parametrize(
+    "title, form, why",
+    [
+        ("조선호텔 화이트포레스트케이크 크리스마스시즌한정케이크 선물용으로도활용", "done", None),
+        ("영화 속 그 꾸덕한 초코 케이크 코만스 마틸다 케이크 820g", "done", None),
+        ("사르르티라미수생크림쉬폰", "done", None),
+        ("[로켓프레시] 불란셔 제빵소 달달초코 케이크 (냉동)", "done", None),
+        ("릿치스밀 초코생크림 토르테 조각 케이크 (냉동)", "done", "조각케이크"),
+        ("아임홈팩토리 순수우유 생크림 케이크 [유통기한 26-10-22]", "done", "지났어요"),
+        ("파르팜 스틱프로마벨 치즈케이크 30gx24개, 24개, 30g", "done", "24개"),
+        ("빚고을 좋은 일 가득한 날 꽃떡케이크 3호 생신 선물", "done", "떡케이크"),
+        ("[파이브온] 크라운 쿠크다스 쵸코케이크 202g 3pcs", "snack", None),
+        ("맘스케이크 청주오믈렛 카스테라 3가지맛세트 36개입, 18g, 36개", "other", None),
+        ("조화 마음을 전하는 특별한 비누장미꽃 왕관 케이크 중형", "other", None),
+        ("크림클레이 모형케이크 셀프돌상 이벤트케이크", "other", None),
+        ("장가네제과 생크림 [노오븐 케이크만들기 홈베이킹 DIY케이크]", "kit", None),
+    ],
+)
+def test_real_titles(title, form, why):
+    assert bake_kind.kind(title)[1] == form
+    if form == "done":
+        got = bake_kind.near(title, "케이크 추천")
+        assert got is None if why is None else why in got
+
+
+def test_a_very_cheap_cake_is_not_put_first_and_the_reason_is_not_called_a_title_mark():
+    want = bake_kind.read("초코 케이크")
+    prices = (("가", 3900), ("나", 18900), ("다", 29900), ("라", 33000))
+    cards = [{"key": x, "title": f"초코 케이크 {x}", "price": p} for x, p in prices]
+    got = bake_kind.split(want, cards)[0]
+    assert [bool(c.get("off_ask")) for c in got] == [True, False, False, False] and got[0]["off_plain"]
