@@ -172,7 +172,7 @@ def test_a_question_gets_an_explanation(sqlite_db):
 
 @pytest.mark.parametrize("say", ["상추랑 깻잎 차이 알려주고 하나 추천해줘", "기준이 뭐든 삼겹살 찾아줘"])
 def test_asking_for_a_product_too_is_still_shopping(say):
-    assert not fr.lacking(_ok(act="find", kinds=["상추"], named=True), say, {})
+    assert "act 를 explain" not in fr.lacking(_ok(act="find", kinds=["상추"], named=True), say, {})
 
 
 def test_must_have_is_not_a_refusal():
@@ -333,3 +333,86 @@ def test_sums_have_no_empty_pack_line():
 def test_unknown_things_are_not_explained():
     got, how = fr.validate(_ok(act="explain", say=""), "무슨무슨이라는 품종은 뭐야")
     assert how == "explain" and "정확히 알지 못해서" in fr.explain_md(got, {})
+
+
+# ── 세 번째로 잰 뒤 고친 것 ─────────────────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("say", "want"),
+    [
+        ("부사 말고 감홍으로 볼래", "감홍 사과"),
+        ("설향 있어요?", "설향 딸기"),
+        ("호박고구마로 바꿔줘", "호박고구마"),
+        ("감홍은 별로", None),
+        ("추청하는 가게", None),
+    ],
+)
+def test_named_variety(say, want):
+    assert fr.variety(say) == want
+
+
+def test_said_variety_is_not_swapped_by_ai(sqlite_db):
+    w = _world(
+        sqlite_db, _ok(act="find", kinds=["사과"], named=True, keep=["낱개"]), _ok(act="change", kinds=["홍로 사과"])
+    )
+    w.ask("아침마다 하나씩 먹을 사과인데 낱개로 된 게 좋아요")
+    w.ask("부사 말고 감홍으로 볼래")
+    st = _state(w)
+    assert st["want_food"]["food"] == "감홍 사과" and st["talk_read"]["named"]
+
+
+def test_food_asked_for_is_not_barred_by_rules():
+    st = {"buy_conds": {"out": ["삼겹살"]}, "want_food": {"food": "삼겹살"}}
+    got, _ = fr.validate(_ok(act="change", avoid=["삼겹살"], kinds=["삼겹살"]), "삼겹살 양념 빼고 볼게", st)
+    assert fr.keep(st, got)["buy_conds"].get("out") == [] and got["kinds"] == ["삼겹살"]
+    got, _ = fr.validate(_ok(act="change", avoid=["삼겹살"], kinds=["어묵"]), "삼겹살이랑 유과는 빼고 볼게", st)
+    assert fr.keep(st, got)["buy_conds"]["out"] == ["삼겹살"]
+
+
+def test_coming_back_keeps_the_wishes(sqlite_db):
+    w = _world(
+        sqlite_db,
+        PORK,
+        _ok(act="find", kinds=["상추"], named=True),
+        _ok(act="find", kinds=["삼겹살"], named=True, drop=["냉장"]),
+    )
+    w.ask(PORK_SAY)
+    w.ask("같이 싸 먹게 상추도 좀 있어야겠네요 상추 찾아줘")
+    w.ask("역시 냉장 삼겹살부터 다시 정해야겠어요")
+    assert set(_state(w)["talk_read"]["keep"]) == {"냉장", "국내산"}
+
+
+def test_history_keeps_the_first_food():
+    from app.services.chat import cond_change
+
+    st = {"want_food": {"food": "삼겹살"}, "buy_conds": {"budget": "3만원 이하"}}
+    st = cond_change.record(st, "shopping")
+    for n in range(20):
+        st = cond_change.record(
+            dict(st, want_food={"food": "상추"}, buy_conds={"budget": f"{n + 1}천원 이하"}), "shopping"
+        )
+    assert len(st["cond_hist"]) <= cond_change.HIST_MAX
+    assert cond_change.find_back(st, "삼겹살")["conds"]["budget"] == "3만원 이하"
+
+
+def test_budget_change_is_not_a_sum():
+    st = {"want_food": {"food": "어묵"}, "talk_read": {"calc": {"count": "4*3", "count_unit": "개"}}}
+    out = _ok(act="calc", count="4*3", cap_won=20000)
+    assert fr.validate(out, "예산은 이만 원으로 올릴게요", st)[1] == "change"
+    assert fr.validate(out, "이만 원까지면 하나에 얼마야", st)[1] == "calc"
+
+
+def test_explanation_is_not_left_out():
+    say = "국물용이랑 볶음용 어묵 차이 알려주고 하나 골라줘"
+    assert "설명" in fr.lacking(_ok(act="find", kinds=["어묵"], named=True), say, {})
+    text = "국물용은 도톰하고 볶음용은 얇은 편이에요."
+    got, _ = fr.validate(_ok(act="find", kinds=["어묵"], named=True, say=text), say, {})
+    assert text in fr.find_lead({}, got, ["어묵"])
+
+
+def test_budget_only_after_nothing_was_found(sqlite_db):
+    w = _world(sqlite_db, _ok(act="find", new=True, place="야근", kinds=["김말이튀김", "초코머핀"]))
+    w.ask("야근하면서 먹을 거요")
+    r = w.ask("총 만팔천원 밑으로")
+    assert r["stage"] == "shopping" and r["queries"] and len(w.asked) == 1

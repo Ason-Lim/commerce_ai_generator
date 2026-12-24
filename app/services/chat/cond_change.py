@@ -249,7 +249,11 @@ def record(state: dict, stage: str) -> dict:
     snap = snapshot(out)
     if snap.get("food") or snap.get("conds"):
         if not hist or hist[-1] != snap:
-            out["cond_hist"] = [*hist, snap][-HIST_MAX:]
+            rows = [*hist, snap]
+            while len(rows) > HIST_MAX:  # 같은 식품의 옛 장부터 버린다 — 긴 대화에서 앞 식품으로 돌아갈 수 있게
+                foods = [h.get("food") for h in rows]
+                rows.pop(next((i for i, f in enumerate(foods[:-2]) if f in foods[i + 1 :]), 0))
+            out["cond_hist"] = rows
     return out
 
 
