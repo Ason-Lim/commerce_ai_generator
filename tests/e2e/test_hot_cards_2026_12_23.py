@@ -1,4 +1,4 @@
-"""'지금 뜨는 식품' 카드: PC 두 줄·휴대폰 한 줄, 이름이나 종류가 맞을 때만 음식 사진 (2026-12-23 시안 반영)."""
+"""'지금 뜨는 식품' 카드: PC 두 줄·휴대폰 한 줄, 이름이 맞을 때만 음식 사진 (2026-12-23 시안 반영)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ pytest.importorskip("playwright.sync_api")
 from app.services.trend_posts import render  # noqa: E402
 from tests.e2e.test_header_layout_2026_11_23 import browser, site  # noqa: E402, F401
 
-ROWS = [("대게", "seafood"), ("한효주김", "seafood"), ("오설록해리포터", None), ("오징어튀김", None), ("크리스마스과자세트", "snack")]
+ROWS = [("대게", "seafood"), ("한효주김", "seafood"), ("지리델피아", None), ("오징어튀김", None), ("크리스마스과자세트", "snack")]
 ROWS += [(k, "snack") for k in ("없는간식가", "없는간식나", "케이크시트")] + [("하루견과", "snack")]
 ITEMS = [
     {"keyword": k, "status": "surging", "times": 5.0, "spark": [1, 2, 5], "cause": None, "ask": f"{k} 추천해줘", "art": a}
@@ -44,4 +44,25 @@ def test_trend_posts_tab_bar_sits_on_the_bottom(browser):  # noqa: F811
     page.set_content(render.index_page([]), wait_until="domcontentloaded")
     box = page.locator("nav.tabbar").bounding_box()
     assert box["y"] + box["height"] == 844 and box["x"] == 0 and box["width"] == 390
+    page.close()
+
+
+def test_card_groups_names_and_offers_two_buttons(site, browser):  # noqa: F811
+    """2026-12-24: 읽기 쉬운 이름 · 한 줄 설명 · 관련 검색어 · 상품 보기와 고르는 법."""
+    row = dict(ITEMS[1], keyword="소문난할아버지김", display="소문난 할아버지김", what="양념해 구운 조미김이에요.",
+               aliases=["할아버지김", "한효주김"], event=None, more={"label": "고르는 법", "ask": "조미김 고를 때 뭘 봐야 해?"})
+    page = browser.new_page(viewport={"width": 390, "height": 900})
+    sent = []
+    page.route("**/api/trends/surge", lambda r: r.fulfill(json={"status": "ok", "data_until": "2026-12-23", "items": [row]}))
+    page.route("**/api/chat*", lambda r: (sent.append(r.request.post_data_json), r.fulfill(status=503, json={})))
+    page.goto(site + "/#/hot")
+    card = page.locator("#hot-list > li").first
+    card.wait_for()
+    text = card.inner_text()
+    assert "소문난 할아버지김" in text and "할아버지김 · 한효주김" in text and "조미김이에요" in text
+    assert "소문난 할아버지김" in page.get_by_label("식품·레시피 질문").get_attribute("placeholder")
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    card.get_by_role("button", name="고르는 법").click()
+    page.wait_for_timeout(300)
+    assert sent[-1]["message"] == "조미김 고를 때 뭘 봐야 해?"
     page.close()

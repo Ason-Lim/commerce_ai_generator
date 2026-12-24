@@ -640,14 +640,21 @@ def _confirmed(it: dict) -> dict | None:
 
 
 def public_view(report: dict | None, limit: int = 20) -> dict:   # 12-04 사용자: 적어도 15~20개 (전 8개)
-    from app.services.trends import examples
+    from app.services.trends import examples, hot_names
 
     if not report:
         return {"status": "empty", "items": []}
     out = []
+    events, first = hot_names.events_for(report["data_until"]), {}
     for it in report["items"]:
-        if it["status"] not in ("surging", "new"):
+        if it["status"] not in ("surging", "new") or hot_names.hidden(it["keyword"]):
             continue
+        # 2026-12-24: 같은 상품을 부르는 검색어는 먼저 나온 카드에 '관련 검색어'로 — 배수는 그 카드 것만 (더하지 않는다)
+        if (same := first.get(hot_names.group(it["keyword"]))) is not None:
+            same["aliases"].append(hot_names.display(it["keyword"]))
+            continue
+        if len(out) >= limit:
+            break
         clues = [k for k, _n in sorted((it["blog"].get("clues") or {}).items(), key=lambda x: -x[1])][:2]
         out.append({
             "keyword": it["keyword"], "status": it["status"],
@@ -661,14 +668,15 @@ def public_view(report: dict | None, limit: int = 20) -> dict:   # 12-04 사용�
             "cause_url": c.get("url") if c else None,
             "ask": it["ask"],
             "art": examples.known_art(it["keyword"]),     # 2026-12-23 카드 사진 종류 (모르면 None — 엉뚱한 사진을 붙이지 않게)
+            **hot_names.labels(it["keyword"], events),
         })
-        if len(out) >= limit:
-            break
+        first[hot_names.group(it["keyword"])] = out[-1]
     return {"status": "ok" if out else "none", "data_until": report["data_until"],
             "generated_at": report["generated_at"], "items": out, "sources": used_sources(report)}
 
 
-CUSTOMER_KEYS = ("keyword", "status", "times", "spark", "cause", "cause_url", "ask", "link", "art")
+CUSTOMER_KEYS = ("keyword", "status", "times", "spark", "cause", "cause_url", "ask", "link", "art",
+                 "display", "what", "aliases", "event", "more")
 
 
 def customer_item(it: dict) -> dict:
