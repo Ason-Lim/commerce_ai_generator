@@ -348,7 +348,7 @@ def condition_summary(items: list[dict], want: dict, picked: set | None = None) 
             lines.append(f"- {label}: {' '.join(groups[k])}")
     oks = [it for it in items if check(it.get("title") or "", want) == "ok"]
     if picked is not None and oks and not any(int(it.get("rank") or 0) in picked for it in oks):
-        lines.append("- 조건이 확인된 상품은 예산·추천 기준에서 밀려 아래 '다른 후보'에 있어요 — 가격을 확인해 보세요.")
+        lines.append("- 조건이 확인된 상품은 예산·추천 기준에서 밀려 아래 접어 둔 목록에 있어요 — 가격을 확인해 보세요.")
     if not groups["ok"]:
         lines.append(
             "- 상품명에 조건이 모두 적힌 상품은 찾지 못했어요. 근내지방도 표기가 없는 상품은 판매처 상세의 등급판정 내용을 확인해 주세요."

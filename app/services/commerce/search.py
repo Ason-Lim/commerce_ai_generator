@@ -338,6 +338,10 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     cards = finished_vs_mix(query, text, cards)
     # 2026-12-16 사용자: '오렌지'에 오렌지 소다가, '국내산'에 노르웨이 고등어·남방대구가 추천됐다 (asked_for.py)
     cards, fruit_note = asked_for.fresh_fruit(cards, query, text)
+    # 2026-12-24: '마늘'에 다진마늘, '한우 안심'에 등심이 1번 — 맞지 않는 까닭을 붙이고 choose 가 뒤에 둔다 (as_asked.py)
+    from app.services.commerce import as_asked
+
+    cards = as_asked.mark(cards, query, text)
     cards, grade_info = grade_filter(query, cards)
     grade_unknown = list((grade_info or {}).get("unknown_cards") or [])
     # 2026-11-21: 쿠팡 분류가 분명히 식품 밖(신발·가전·문구…)이면 뺀다 — '엑스트라 버전'에 신발·커팅기가 추천됐다
@@ -394,6 +398,8 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         from app.services.chat import turn_metrics       # 2026-11-23 3-D ②: 후보 적을 때 더 찾기 시도·성공
         if cacao_cond:                          # 더 찾은 상품도 같은 함량 조건으로
             more_list, _ = cacao.filter_cards(more_list, cacao_cond)
+        more_list = [c for c in as_asked.mark(asked_for.only_fruit(more_list, query, text), query, text) if not c.get("off_ask")]
+        more_as = [a for a in more_as if any(c.get("more_as") == a for c in more_list)]
         turn_metrics.flag("more_tried", bool(more_tried))
         turn_metrics.flag("more_found", bool(more_list))
 
@@ -470,6 +476,9 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     if origin is not None:
         connect = asked_for.split(connect, query)["keep"]
 
+    if budget and not budget.get("none"):       # 2026-12-24: 냉동 칸·추가 후보에도 말한 예산을 지킨다
+        frozen_list, more_list = ([c for c in cs if explain.fits(explain._basis(c), budget)] for cs in (frozen_list, more_list))
+        more_as = [a for a in more_as if any(c.get("more_as") == a for c in more_list)]
     found = len(cards)                          # 견준 후보 수 (화면 머리말 '후보 n개를 같은 기준으로…')
     picked = None
     if cards:
@@ -497,7 +506,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         frozen_list = [dict(c, rank=start + n, why=[{"text": FROZEN_NOTE, "basis": "calc"}])
                        for n, c in enumerate(frozen_list, 1)]
         start = max([start] + [c["rank"] for c in frozen_list])
-        bulk = [c for c in picked["others"] if c.get("bulk")]
+        bulk = [c for c in picked["others"] if c.get("bulk") or c.get("over_budget")]      # 접어 두는 칸 (12-24 예산 밖도)
         if frozen_list and bulk and not partner_list and not picked.get("grade_groups"):
             # 2026-12-22 사용자 PDF: 펼쳐진 카드가 ①②④ 로 보였다(③은 접힌 대용량) — 접어 둔 대용량이 맨 뒤 번호
             first = min(c["rank"] for c in bulk)
@@ -534,6 +543,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 fresh_miss=fresh_note(fresh_item) if fresh_miss else None,
                 search_note=_join_notes(search_note(query, searched_as, grade_info) if (picked or grade_unknown) else None,
                                         cacao.note(cacao_info) if cacao_info else None, grade_mix,
+                                        as_asked.none_note(cards, query),
                                         *((fruit_note, asked_for.note(origin)) if picked else ()),
                                         _named_note(hot_names, named, picked) if named and picked else None,
                                         sauce_mod.note(sauce_rule[0], len(cards), *sauce_counts) if sauce_rule else None,
@@ -636,8 +646,10 @@ def keeps_head(query: str, alt: str) -> bool:
 
 def coupang_gaps_siblings(query: str) -> list[str]:
     """2026-11-22 캡슐레이션효소: 끝말이 같은 다른 순위 키워드 (coupang_gaps.sibling_queries)."""
-    from app.services.commerce import coupang_gaps
+    from app.services.commerce import as_asked, coupang_gaps
 
+    if as_asked.is_raw_food(query):              # 2026-12-24: '블루베리'의 추가 후보에 하스카프베리 영양제
+        return []
     try:
         return coupang_gaps.sibling_queries(query)
     except Exception:  # noqa: BLE001 — 순위 파일 문제로 검색을 막지 않는다
@@ -884,8 +896,8 @@ def grade_choose(query: str, cards: list[dict], budget, text: str) -> dict | Non
         picks += part["picks"]
         others += part["others"]
         groups.append({"grade": g, "picks": [c["key"] for c in part["picks"]], "others": [c["key"] for c in part["others"]]})
-    for rank, c in enumerate([c for g in groups for k in g["picks"] + g["others"]
-                              for c in picks + others if c["key"] == k], 1):
+    ordered = [c for g in groups for k in g["picks"] + g["others"] for c in picks + others if c["key"] == k]
+    for rank, c in enumerate(sorted(ordered, key=lambda c: bool(c.get("over_budget"))), 1):     # 예산 밖은 맨 뒤 칸
         c["rank"] = rank
     first = parts[0]
     return dict(first, picks=picks, others=others, pool=len(cards), total=sum(p.get("total") or 0 for p in parts),

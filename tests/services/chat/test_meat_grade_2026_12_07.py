@@ -125,7 +125,7 @@ def test_chat_answers_grades_then_searches_with_conditions(sqlite_db):
     assert "판매자 표기" in text and "근내지방도 7·8·9" in text
     assert "예산(**5만원 이하**)을 그대로" in text
     assert shop.calls[1] == "1++ 살치살 스테이크"
-    assert "조건 확인: ③" in text and "'다른 후보'에 있어요" in text
+    assert "조건 확인: ⑤" in text and "접어 둔 목록에 있어요" in text  # 2026-12-24: 예산 밖이라 맨 뒤 칸
     assert "장어" not in text
 
 

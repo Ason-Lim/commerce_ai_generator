@@ -7751,10 +7751,17 @@ class ChatService:
 
     def _result_blocks(self, sid, query, picked, budget, found, rechecked=False, frozen: list | None = None,
                        more: list | None = None, more_as: list | None = None, more_few: bool = True):
+        # 2026-12-24: '한과 3만 원 이하'의 다른 후보에 36,900원짜리가 섞였다 — 예산 밖 상품은 견준 수에도 넣지 않고 따로 접는다
+        over = [c for c in picked["others"] if c.get("over_budget")]
+        if over:
+            picked, found = dict(picked, others=[c for c in picked["others"] if not c.get("over_budget")]), found if rechecked else max(found - len(over), 1)
         picks, others = picked["picks"], picked["others"]
+        off = sum(1 for c in others if c.get("off_ask"))     # 2026-12-24: 찾은 식품과 다른 상품은 견준 수에서 뺀다
         go = lambda c: f"/go/{sid}/k/{c['key']}"  # noqa: E731
         head, head_more = ((f"예산 **{budget['label']}** 에 맞춰 앞서 찾은 '{query}' 후보 {found}개를 다시 견줬어요.", None)
-                           if rechecked else _head_split(query, found, len(picks), picked))
+                           if rechecked else _head_split(query, max(found - off, 1), len(picks), picked))
+        if off and not rechecked and picks:
+            head += f" 상품명이 찾으신 것과 다른 {off}개는 뒤에 두었어요."
         blocks = [B.text(head, more=head_more)]
         if fm := picked.get("form_miss"):
             # 2026-12-08 GPT 검토(머랭롤): 머랭쿠키만 나왔는데 머랭롤 추천처럼 보였다 — 다른 종류라고 먼저 밝힌다
@@ -7839,6 +7846,10 @@ class ChatService:
                                               f"냉동만 보시려면 '냉동 {query}'처럼 말씀해 주세요."))
         if bulk_list:                           # 2026-12-22: 접은 칸은 펼친 칸 뒤에 — 보이는 번호가 끊기지 않게
             blocks.append(bulk_list)
+        if over:
+            blocks.append(B.product_list([_public(c, go=go(c)) for c in over], title=f"예산 밖 상품 {len(over)}개 — 참고용",
+                                         note=f"말씀하신 {budget['label'] if budget else '예산'}에 맞지 않아 추천에 넣지 않았어요.",
+                                         collapsed=True))
         for alt, group in _more_groups(more):  # 2026-11-22: 후보가 적어 바꿔 쓸 말로 더 찾은 상품 (추천순 아님) · 12-01 검색어별 칸
             if group and group[0].get("related_rel"):   # 2026-12-18: 제품 라인 관계 칸 (다른 형태·다른 맛·다른 회사 상품)
                 blocks.append(B.product_list([_public(c, go=go(c)) for c in group], title=f"{alt} {len(group)}개",
@@ -11424,7 +11435,7 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
     held = sum(1 for c in picked.get("others") or [] if c.get("held"))
     # 2026-12-08: 고객이 말한 조건(통밀 등) 표기가 없어 뒤로 둔 상품은 단가 비교 범위·이유에서 따로 말한다
     cards = [c for c in list(picked.get("picks") or []) + list(picked.get("others") or [])
-             if not c.get("held") and not c.get("attr_miss")]
+             if not c.get("held") and not c.get("attr_miss") and not c.get("off_ask")]
     weighed = sum(1 for c in cards if c.get("per100g"))
     unit = picked.get("unit") or "100g"       # 2026-12-08: 3kg 이상끼리면 '1kg당' (explain.kg_unit)
     if any(c.get("role") == "value" and c.get("per100g") for c in picked.get("picks") or []) and 1 < weighed < len(cards):
@@ -11434,10 +11445,10 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
         others = [c for c in picked.get("others") or [] if not c.get("held")]
         p_known = [i for i, c in enumerate(picks, 1) if c.get("per100g")]
         p_unknown = [i for i, c in enumerate(picks, 1) if not c.get("per100g")]
-        o_unknown = sum(1 for c in others if not c.get("per100g") and not c.get("attr_miss"))
+        o_unknown = sum(1 for c in others if not c.get("per100g") and not c.get("attr_miss") and not c.get("off_ask"))
         # 2026-12-08 GPT 검토(단감 2차): '다른 후보 4개' 중 ⑤~⑦은 중량 미확인, ⑧은 중량은 확인됐지만 단가가 높은 상품 — 이유를 나눈다
         _opt = lambda c: (c.get("weight_note") or {}).get("kind") == "options"   # noqa: E731
-        _ok = lambda c: not c.get("attr_miss")   # noqa: E731
+        _ok = lambda c: not c.get("attr_miss") and not c.get("off_ask")   # noqa: E731
         o_nums_unknown = [len(picks) + j for j, c in enumerate(others, 1) if not c.get("per100g") and not _opt(c) and _ok(c)]
         o_nums_option = [len(picks) + j for j, c in enumerate(others, 1) if not c.get("per100g") and _opt(c) and _ok(c)]
         o_nums_pricier = [len(picks) + j for j, c in enumerate(others, 1) if c.get("per100g") and _ok(c)]
@@ -11492,7 +11503,7 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
         return full, None
     rest = full[len(base):].strip()
     cards = [c for c in list(picked.get("picks") or []) + list(picked.get("others") or [])
-             if not c.get("held") and not c.get("attr_miss")]
+             if not c.get("held") and not c.get("attr_miss") and not c.get("off_ask")]
     weighed = sum(1 for c in cards if c.get("per100g"))
     # 2026-12-10 GPT 검토(해물파전 부침가루): 한 줄은 '중량 확인 4개', 카드는 '후보 3개 중' — 대용량으로 따로 둔 상품은
     # 단가 비교에 들어가지 않으므로 한 줄의 수에서도 뺀다 (비교 모집단을 카드와 같게)
