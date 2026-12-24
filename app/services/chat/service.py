@@ -9418,7 +9418,8 @@ class ChatService:
         """레시피를 연 뒤 이어서 묻는 말 (recipe_talk.py). 맡지 않는 말이면 None — 예전 길로 간다."""
         from app.services.chat import cond_state, recipe_talk as rt
 
-        entry = self.recipe.resolver.get(state["recipe_id"]) if state.get("recipe_id") and state.get("mode") == "recipe" else None
+        entry = self.recipe.resolver.get(state["recipe_id"]) if state.get("recipe_id") and (
+            state.get("mode") == "recipe" or rt.asks_again(text)) else None      # 상품을 보다가도 '처음 레시피 다시'는 그 레시피로
         sh = rt.sheet(entry, state) if entry is not None else None
         got = rt.rules(text, sh["title"] if sh else None, sh["materials"] if sh else [], state.get("rtalk"))
         if got is not None and got["kind"] in ("again", "shop") or got is None and sh is None:
