@@ -152,15 +152,11 @@ def lead(got: dict, conds: list[str]) -> str:
     elif was and was.get("form") != want["form"]:
         out.append(f"이번에는 **{name}**{ro} 바꿔 찾았어요.")
     elif want.get("no_oven") or want.get("decorate"):
-        out.append("**오븐 없이 꾸미기만** 하는 키트를 먼저 봤어요.")
+        out.append("**오븐 없이 꾸미기만** 한다는 조건으로 키트를 다시 봤어요.")
     else:
         out.append(f"**{name}**{ro} 찾았어요.")
     if want["form"] == "deco":
         out.append("먹을 수 있는 장식만 봤어요. 초나 토퍼처럼 먹지 않는 장식은 여기서 찾아 드리지 않아요.")
-    if want["form"] == "kit" and (want.get("no_oven") or want.get("decorate")) and not got.get("ship"):
-        out.append(
-            "상품명에 시트나 꾸미기 표기가 있는 것을 앞에 두었어요. 그래도 굽는 단계가 없는지는 판매처 설명에서 확인해 주세요."
-        )
     if got.get("seller"):
         out.append(
             "판매자 이름으로 가게를 찾아 드리는 기능은 없어요. 대신 케이크 상품을 찾아봤어요. 어느 가게가 직접 파는지는 판매처에서 확인해 주세요."

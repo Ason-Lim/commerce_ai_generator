@@ -171,7 +171,17 @@ def test_no_shop_name_in_the_titles_is_said_plainly(world):
 
 def test_a_brand_name_is_not_a_baking_step():
     assert bake_kind.kit_way("웰베이킹 케이크 만들기 키트") is None
-    assert bake_kind.kit_way("케이크 베이킹 키트") == "bake"
+    assert bake_kind.kit_way("X-mas 도시락케이크 만들기세트 / 크리스마스 베이킹키트") is None
+    assert bake_kind.kit_way("케이크 만들기 키트 베이킹 믹스 포함") == "bake"
+
+
+def test_no_decorating_kit_in_the_titles_is_said_plainly(world):
+    world.s.shopping = lambda *_a: {"items": [_cp("크리스마스 트리 케이크 만들기 키트", 8500, 1), _cp("케이크 만들기 키트 1호", 16000, 2)],
+                                    "recommendation_path": "canonical_provider"}  # fmt: skip
+    say(world, "케익 만들기 키트")
+    r = say(world, "오븐 없어. 아이랑 꾸미기만 할 거야")
+    assert len(titles(r)) == 2 and "키트는 찾지 못했어요" in md(r) and "앞에 두었어요" not in md(r)
+    assert "굽는 단계가 없는지는 판매처 설명에서 확인" in md(r)
 
 
 def test_cake_box_is_not_food(world):
