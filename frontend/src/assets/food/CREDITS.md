@@ -67,3 +67,9 @@
 | ramen.jpg | https://images.unsplash.com/photo-1773817728546-f1a6c392d0f0 |
 | green-tea.jpg | https://images.unsplash.com/photo-1641997829221-a7d363722a1b |
 | christmas-cookies.jpg | https://images.unsplash.com/photo-1639610806386-661d00972b55 |
+| whipped-cream.jpg | https://images.unsplash.com/photo-1786695100341-e27df495e65e |
+| ginseng.jpg | https://images.unsplash.com/photo-1695798790639-c3c4294373ab |
+| canned-food.jpg | https://images.unsplash.com/photo-1738618140037-09e11c8e644a |
+| party-table.jpg | https://images.unsplash.com/photo-1767096088534-a000c3501c3a |
+| fish-cake.jpg | https://images.unsplash.com/photo-1790317776552-c0d42f8ee8ca |
+| tea.jpg | https://images.unsplash.com/photo-1546648596-d8318bfcf491 |

@@ -238,7 +238,7 @@ def hot_top(items: list[dict], until: str | None) -> str:
     """상황 추천과 나란히 두는 급상승 목록 — 두 목록을 섞지 않는다."""
     if not items:
         return "**요즘 검색이 늘어난 것**\n지금은 자료를 불러오지 못했어요."
-    rows = "\n".join(f"- **{it['keyword']}** — {_up(it)}" for it in items[:4])
+    rows = "\n".join(f"- **{it.get('display') or it['keyword']}** — {_up(it)}" for it in items[:4])
     return f"**요즘 검색이 늘어난 것** ({_day(until)}까지 자료)\n{rows}\n\n검색이 늘었다는 뜻일 뿐 맛있다거나 그날에 어울린다는 뜻은 아니에요."
 
 
