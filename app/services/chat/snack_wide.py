@@ -1,0 +1,118 @@
+"""'간식 추천해줘'에 여러 종류를 함께 보여 주고, 앞서 말한 조건을 지키며 이어 간다 (2026-12-24 실제 상품 확인).
+
+'간식'이라는 낱말로만 찾으면 소시지와 핫도그만 나왔다. 그래서 과자·견과·떡처럼 종류를 나눠 찾는다 (shop_ask '넓은간식').
+- 앞에서 빼 달라고 한 종류('견과류는 빼줘')는 제안하지 않고, 다른 종류의 상품 이름에 있어도 뺀다.
+- 상품을 아직 찾지 않았을 때 말한 예산('예산은 만원이야')은 이 찾기에 쓴다. 다른 식품을 찾을 때 쓴 예산은 가져오지 않는다.
+- 보여 준 뒤의 '만원으로 줄여줘'·'과자로 할래'·'다른 종류는 없어?'를 이어받는다. AI 호출 없음.
+"""
+
+from __future__ import annotations
+
+import re
+
+from app.services.chat import shop_ask, snack_talk
+from app.services.chat.budget import parse_budget, strip_budget
+
+GROUP = "넓은간식"
+_OTHER = re.compile(
+    r"^(?:그럼|그러면|혹시|이거\s*말고)?\s*(?:다른|또\s*다른)\s*(?:종류|간식)(?:은|는|도|로|를|을)?\s*(?:더\s*)?"
+    r"(?:없\S{0,3}|있\S{0,3}|보여\s*\S{1,3}|추천\S{0,3}(?:\s*\S{1,3})?|찾아\s*\S{1,3})?[\s?.!~]*$"
+)
+_PICK_TAIL = (
+    r"(?:류)?\s*(?:쪽)?(?:이|가|으로|로|만|을|를)?\s*(?:좋겠\S{1,3}|좋아\S?|할\s*(?:래|게)\S?|할까\S?|해\s*(?:줘|주세요)|"
+    r"(?:좀\s*)?(?:더\s*)?(?:보여|찾아|추천해|골라)\s*(?:줘|주세요|줄래\S?))[\s.!?~]*$"
+)
+_MONEY_ONLY = re.compile(
+    r"^(?:그럼|그러면|음|아니)?\s*(?:이하|이내|까지|안쪽|안|정도|선)?(?:으?로|에서)?\s*(?:만)?\s*"
+    r"(?:줄[여이]\S*|낮[춰추]\S*|내[려리]\S*|올[려리]\S*|늘[려리]\S*|바[꿔꾸]\S*|해|찾아|보여|골라)?\s*(?:줘|주세요|줄래)?\S?[\s.!?~]*$"
+)
+
+
+def _t(text: str | None) -> str:
+    return " ".join((text or "").split())
+
+
+def _cap(text: str) -> dict | None:
+    """말한 금액을 상한으로 읽는다 ('만원으로'·'예산은 만원이야' → 1만원 이하)."""
+    b = parse_budget(text)
+    if not b or b.get("none") or not b.get("max"):
+        return None
+    return parse_budget(b["label"].replace(" 정도", " 이하")) or b
+
+
+def told(state: dict | None) -> tuple[list[str], dict | None]:
+    """이 대화에서 빼 달라고 한 종류와, 아직 다른 식품에 쓰지 않은 예산."""
+    s = state or {}
+    no = ["견과"] if s.get("check_label") else []  # 알레르기를 말한 대화 — 견과는 권하지 않는다
+    for turn in s.get("turns") or []:
+        got = snack_talk.follow((turn or {}).get("text") or "")
+        no = [k for k in [*no, *(got.get("no") or [])] if k not in (got.get("no_off") or [])]
+    cap = None
+    for turn in reversed(s.get("turns") or []):
+        if str((turn or {}).get("stage") or "").startswith("shopping"):
+            break
+        b = parse_budget((turn or {}).get("text") or "")
+        if b:
+            cap = _cap(turn["text"])
+            break
+    return list(dict.fromkeys(no)), cap
+
+
+def settle(plan: dict | None, state: dict | None, budget: dict | None = None) -> dict | None:
+    """넓은 간식 계획에 앞서 말한 조건을 더한다. 다른 묶음은 그대로."""
+    if not plan or plan["group"] != GROUP:
+        return plan
+    from app.services.commerce import wheat_free
+
+    out = ((state or {}).get("buy_conds") or {}).get("out") or []
+    if any(w in wheat_free.WORDS for w in out):  # 글루텐을 뺀 대화는 '글루텐프리 과자'로 찾는 길이 안내까지 맡는다
+        return None
+    no, cap = told(state)
+    rows = [r for r in [*plan["rows"], *plan["more"]] if not snack_talk.kind_hit(r["name"], no)]
+    if not rows:
+        return None
+    budget = budget or plan["budget"] or cap
+    old = [plan["budget"]["label"]] if plan["budget"] else []
+    conds = ([budget["label"]] if budget else []) + [c for c in plan["conds"] if c not in old]
+    notes = list(plan["notes"])
+    if no:
+        notes.append(f"{'·'.join(no)} 종류는 빼고 찾았어요. 상품명만 본 것이라 원재료에 들었는지는 판매처에서 확인해 주세요.")
+    n = shop_ask.SHOW
+    return dict(plan, rows=rows[:n], more=rows[n:], budget=budget, conds=conds, no=no, notes=notes)
+
+
+def last(state: dict | None) -> dict | None:
+    """바로 앞에서 여러 간식을 보여 주었으면 그때의 계획."""
+    s = state or {}
+    if str(((s.get("turns") or [{}])[-1] or {}).get("stage") or "") != "shop_broad" or not s.get("broad_q"):
+        return None
+    plan = shop_ask.without(shop_ask.broad(s["broad_q"]))
+    return settle(plan, s, told(s)[1]) if plan and plan["group"] == GROUP else None      # 가장 나중에 말한 예산이 먼저
+
+
+def follow(text: str, state: dict | None) -> dict | None:
+    """{'plan': 다시 찾을 계획} · {'ask': 한 종류를 찾는 말} · None."""
+    t = _t(text)
+    if not t or len(t) > 40 or (plan := last(state)) is None:
+        return None
+    if cap := _cap(t):
+        rest = re.sub(r"(?:예산|가격)(?:은|을|만)?", " ", strip_budget(t))
+        if rest.strip() == t or _MONEY_ONLY.match(rest.strip()):
+            return {"plan": settle(plan, state, cap)}
+    if _OTHER.match(t):
+        rows = plan["more"]
+        return {"plan": dict(plan, rows=rows, more=plan["rows"])} if rows else None
+    for r in [*plan["rows"], *plan["more"]]:
+        if re.match(rf"^(?:그럼|그러면|음)?\s*{re.escape(r['name'])}{_PICK_TAIL}", t):
+            return {"ask": ask_for(r, plan)}
+    return None
+
+
+def ask_for(row: dict, plan: dict) -> str:
+    """한 종류만 찾는 말 — 말한 예산을 그대로 붙인다."""
+    name = "견과류" if row["name"] == "견과" else row["name"]
+    return f"{plan['budget']['label'] + ' ' if plan['budget'] else ''}{name} 추천해 줘"
+
+
+def allowed(title: str, plan: dict) -> bool:
+    return not snack_talk.kind_hit(title, plan.get("no"))
