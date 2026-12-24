@@ -207,6 +207,16 @@ def _plan(t: str, group: str, month: int) -> dict | None:
     }
 
 
+def without(plan: dict | None) -> dict | None:
+    """빼 달라고 한 식품이 이름인 종류는 제안하지 않는다 ('게는 빼줘' 뒤의 해산물 밀키트에서 꽃게탕, 2026-12-24). 남는 종류가 없으면 None."""
+    from app.services.chat import out_say
+
+    if not plan:
+        return None
+    rows = [r for r in [*plan["rows"], *plan["more"]] if not (out_say.barred(r["name"]) or out_say.barred(r["query"]))]
+    return dict(plan, rows=rows[:SHOW], more=rows[SHOW:]) if rows else None
+
+
 def query_of(row: dict, plan: dict) -> str:
     q = row["query"]
     if plan["attrs"]:

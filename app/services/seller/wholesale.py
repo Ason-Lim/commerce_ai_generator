@@ -718,6 +718,11 @@ def requests(eng, bid_id: str | None = None) -> list[dict]:
     return out
 
 
+def bid_of(eng, request_id: str) -> str:
+    with eng.connect() as c:
+        return _request(c, request_id)["bid_id"]
+
+
 def hand_over(eng, quote_id: str, *, by: str) -> dict:
     """제안서 후보로 넘길 값. 유효한 견적만 넘긴다. 후보에 적는 일은 부르는 쪽(운영자 화면)이 한다."""
     by = _by(by)

@@ -237,6 +237,9 @@ def remember(text: str, conds: dict) -> dict:
         c["avoid"] = [w for w in c["avoid"] if w not in free]
     if g := grams(text):
         c["out_g"] = g
+    c.pop("_seek", None)
+    if again := seek(text, c["out"], (conds or {}).get("_seek")):
+        c["_seek"] = again
     return {k: v for k, v in c.items() if k not in ("out", "avoid") or v}
 
 
@@ -245,7 +248,27 @@ def begin(text: str, conds: dict) -> None:
     was = (NOW.get() or {}).get("once") or []  # 한 차례 안에서 말을 바꿔 다시 찾을 때도 이어진다
     once = list(dict.fromkeys([*was, *(words(text) if allergy(text) else [])]))
     out = list(dict.fromkeys([*(conds.get("out") or []), *once]))
-    NOW.set({"out": out, "g": conds.get("out_g"), "hit": [], "once": once} if out or conds.get("out_g") else None)
+    now = {"out": out, "g": conds.get("out_g"), "hit": [], "once": once, "seek": seek(text, out, conds.get("_seek"))}
+    NOW.set(now if out or conds.get("out_g") else None)
+
+
+def seek(text: str, out: list[str], was: list[str] | None) -> list[str]:
+    """빼 달라고 했지만 손님이 직접 다시 찾은 식품 ('게는 빼줘' 뒤의 '꽃게탕 찾아줘'). 다른 식품을 찾으면 다시 뺀다.
+
+    2026-12-24: '새우랑 게는 빼줘' 뒤의 '해산물 밀키트'에 우리가 고른 종류 '꽃게탕'까지 '찾는 식품'으로 보아 꽃게 상품 6개가 나왔다.
+    """
+    from app.services.privacy import allergy as told
+
+    left, asked_out = rest(told.scrub(text)), words(text)
+    if named := [w for w in out if w not in asked_out and _rx(w).search(left)]:
+        return named
+    return [] if target(text) else [w for w in was or [] if w in out and w not in asked_out]
+
+
+def barred(name: str | None) -> bool:
+    """우리가 고른 종류 이름이 빼 달라고 한 식품인가 ('게'를 뺐는데 '꽃게탕')."""
+    now = NOW.get() or {}
+    return any(_rx(w).search(name or "") for w in now.get("out") or [] if w not in (now.get("seek") or []))
 
 
 def keep(q: str, result):
@@ -259,7 +282,7 @@ def keep(q: str, result):
         return result
     from app.services.chat import explain
 
-    rxs = [r for w in now["out"] if not (r := _rx(w)).search(q or "")]
+    rxs = [r for w in now["out"] if not (r := _rx(w)).search(q or "") or w not in now["seek"]]
     left = []
     for it in result["items"]:
         title = re.sub(r"<[^>]+>", "", str(it.get("product_name") or it.get("title") or it.get("name") or ""))
