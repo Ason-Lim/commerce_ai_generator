@@ -13,6 +13,7 @@ import os
 import statistics
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -20,6 +21,25 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 DISHES = ["까르보나라", "해산물 까르보나라", "감바스", "닭볶음탕", "김치볶음밥", "소고기 미역국", "라자냐", "티라미수"]
+MORE = ["잡채", "마파두부", "제육볶음", "팬케이크"]
+
+
+THREAD = threading.local()
+
+
+def watch_checks() -> None:
+    """규칙 검사가 초안을 떨어뜨린 까닭을 요리마다 모은다."""
+    from app.services.recipe_chat import ai_recipe
+
+    real = ai_recipe.validate
+
+    def validate(*a, **k):
+        record, problems = real(*a, **k)
+        if problems:
+            THREAD.why.append(problems)
+        return record, problems
+
+    ai_recipe.validate = validate
 
 
 def one(dish: str, effort: str, env: dict) -> dict:
@@ -42,6 +62,8 @@ def one(dish: str, effort: str, env: dict) -> dict:
     made.generator = timed("작성", made.generator)
     if made.reviewer:
         made.reviewer = timed("검토", made.reviewer)
+    why: list[list[str]] = []
+    THREAD.why = why
     t0 = time.monotonic()
     known = made.identify(dish)
     record, problems = made.create(dish, what=known.get("what"), basis=known.get("basis"))
@@ -51,6 +73,7 @@ def one(dish: str, effort: str, env: dict) -> dict:
         "model": made.model,
         "total": round(time.monotonic() - t0, 1),
         "steps": spent,
+        "rejected": why,
     }
     if record is None:
         return {**row, "failed": problems}
@@ -71,7 +94,7 @@ def main() -> None:
     p.add_argument("--env", default=".env")
     p.add_argument("--out", required=True)
     p.add_argument("--efforts", default="high,medium,low,off")
-    p.add_argument("--dishes", default=",".join(DISHES))
+    p.add_argument("--dishes", default=",".join(DISHES + MORE))
     p.add_argument("--workers", type=int, default=4)
     a = p.parse_args()
 
@@ -80,6 +103,7 @@ def main() -> None:
     # 저장한 답·비용 기록이 운영 자료와 섞이지 않게 임시 폴더로
     os.environ["AI_CACHE"] = "off"
     os.environ["AI_CACHE_DB"] = str(Path(tempfile.mkdtemp()) / "ai.sqlite3")
+    watch_checks()
     env = {k: v for k, v in dotenv_values(a.env).items() if v}
     jobs = [(d.strip(), e.strip()) for e in a.efforts.split(",") for d in a.dishes.split(",")]
     with ThreadPoolExecutor(a.workers) as pool:
@@ -90,7 +114,7 @@ def main() -> None:
         write = [s for r in mine for n, s in r["steps"] if n == "작성"]
         print(
             f"{e:7} 전체 중앙 {statistics.median(r['total'] for r in mine):5.1f}초 (최대 {max(r['total'] for r in mine)})"
-            f" · 작성 한 번 {statistics.median(write):5.1f}초 · 다시 씀 {sum(r.get('attempts', 2) > 1 for r in mine)}/{len(mine)}"
+            f" · 작성 한 번 {statistics.median(write):5.1f}초 · 규칙에서 떨어짐 {sum(len(r['rejected']) for r in mine)} · 다시 씀 {sum(r.get('attempts', 2) > 1 for r in mine)}/{len(mine)}"
             f" · 의견 남음 {sum((r.get('review') or {}).get('status') == 'notes' for r in mine)} · 실패 {sum('failed' in r for r in mine)}"
         )
 
