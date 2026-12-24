@@ -143,6 +143,12 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     if (search_gate.after(query) or search_gate.stray(query, search_text)) and (better := search_gate.rescue(search_text)):
         query, terms = better, [better, *[t for t in terms or [] if t != better and not search_gate.after(t)]]                 # '평일 저녁 반찬으로 삼배체굴 …' — '평일'이 아니라 '삼배체굴'
     label = _label(query)
+    # 2026-12-24 사용자 PDF: 상표·별명·판매자 이름은 상품명에 그 이름이 있는 것만 권한다 (표: data/hot_names.csv)
+    from app.services.trends import hot_names
+
+    named = hot_names.product_names(query)
+    if named and terms:
+        terms = list(dict.fromkeys([*terms, *(hot_names.norm(n) for n in named["find"])]))
     if search_gate.after(query) or search_gate.stray(query, search_text):
         # 2026-12-20 Gemini 평가(층별 검사 '실행'): '근데'·'조건'·'이전'처럼 식품 아닌 말만 남은 검색어로 쿠팡을 부르고 결과를
         #   버렸다 (손님에게는 안 보였지만 호출은 나갔다). 부르기 전에 멈춘다 — 대화 쪽은 이 검색어를 보고 되묻는다.
@@ -195,11 +201,15 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     try:
         cards = fetch(query)
         first_cards = list(cards)
+        if named:                                # 별명('한효주김')은 상품명에 없다 — 실제 상품 이름으로도 찾는다 (최대 2번 더)
+            for q in [n for n in map(hot_names.norm, named["find"]) if n != hot_names.norm(query)][:MORE_CALLS]:
+                have = {c["key"] for c in cards} | {_title_key(c["title"]) for c in cards}
+                cards += [c for c in fetch(q) if c["key"] not in have and _title_key(c["title"]) not in have]
         # 2026-11-22: 쿠팡은 '엑스트라버진 올리브유'(붙여 씀)에 0건을 돌려줬다 ('올리브유 엑스트라'·'버진 올리브유'는 나옴).
         # 같은 날 오후에는 같은 말에 **건전지·클렌징 폼·놀이공원 표 같은 무관한 10개**를 돌려줬다(쿠팡이 맞는 상품이
         # 없을 때 채우는 결과로 보임) → 0건이거나 쓸 상품이 하나도 없으면 띄어 쓴 말 → 등급 말을 뺀 품목 이름
         # (또는 바꿔 쓸 말 표) 순으로 한 번씩만 다시 찾는다 (쿠팡 호출 최대 2번 더).
-        if not usable(cards, query):
+        if not named and not usable(cards, query):
             coupang_gaps.record(query, "zero" if not cards else "filtered")
             gap_logged = True
             from app.services.chat import turn_metrics   # 2026-11-23 3-D ②: 자동 다시 찾기 시도·성공
@@ -302,6 +312,13 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 coupang_gaps.record(query, "filtered")   # 받았지만 그 브랜드 상품이 없음
                 gap_logged = True
         cards = hit
+    name_miss, name_other = None, []
+    if named and error is None:
+        hit = {c["key"] for c in hot_names.only_named(query, cards)} | exact_keys
+        name_other = [c for c in cards if c["key"] not in hit and not is_non_food_category(c.get("category"))]
+        cards = [c for c in cards if c["key"] in hit]
+        if not cards:
+            name_miss = {"name": named["name"]}
     # 2026-12-18 사용자 PDF('비요뜨 초코링'): 다른 회사 초코링 시리얼·요거트 세트·토핑 단독이 비요뜨와 한 줄로 100g당 가격 비교됐다.
     # 표(data/product_lines.yaml)에 있는 제품 라인을 찾으면 본품끼리만 견주고, 다른 형태·다른 맛·다른 회사 상품은 관계 안내와
     # 함께 아래 칸에 따로 둔다 (버리지 않음). 브랜드 표(brands)가 맞은 질문은 그 규칙이 먼저.
@@ -362,7 +379,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     more_as: list[str] = []
     more_tried: list[str] = []
     kind_alts: list[str] = []
-    if error is None and cards and len(cards) <= FEW_RESULTS and more_on_few_on():
+    if error is None and cards and not named and len(cards) <= FEW_RESULTS and more_on_few_on():
         few_alts = [a for a in dict.fromkeys(retry_queries(searched_as or query, purpose="few")
                                              + size_variants(searched_as or query, cards)
                                              + coupang_gaps_siblings(searched_as or query))
@@ -382,7 +399,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
 
     # 2026-11-25 (3-D 남은 항목): 쿠팡 0건 — 다시 찾기까지 했는데 추천 후보가 없으면, 범위를 넓힌 말(broaden)로 찾은 상품을
     # **추천 후보가 아닌 '추가 후보' 칸에만** 보인다(안내 문구 필수). 추천 후보·순서는 그대로 0. 끄기: COUPANG_BROADEN_ON_ZERO=off.
-    if error is None and not cards and not grade_unknown and not brand_miss and broaden_on_zero_on():
+    if error is None and not cards and not grade_unknown and not brand_miss and not named and broaden_on_zero_on():
         broad_alts = [a for a in retry_queries(searched_as or query, purpose="few")
                       if a not in (query, searched_as) and keeps_head(searched_as or query, a)
                       and (coupang_gaps.is_broaden(searched_as or query, a) or coupang_gaps.is_broaden(query, a))]
@@ -395,7 +412,8 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
 
     # 2026-11-30 (검색어를 스스로 바꾸기 1단계): 그래도 비었으면 **처음 받은 상품** 중 검색어 조각만 맞는 것을 '추가 후보'
     # 칸에만(추천 후보 아님, 안내 줄 필수). 쿠팡을 다시 부르지 않는다. 끄기: COUPANG_PARTIAL_ON_ZERO=off.
-    if error is None and not cards and not grade_unknown and not more_list and not brand_miss and coupang_gaps.partial_on():
+    if error is None and not cards and not grade_unknown and not more_list and not brand_miss and not named \
+            and coupang_gaps.partial_on():
         more_list = partial_cards(query, first_cards, text=text)
         if cacao_cond:
             more_list, _ = cacao.filter_cards(more_list, cacao_cond)
@@ -424,6 +442,11 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     if line_related and cards:                   # 제품 라인 관계 칸 (추천 후보 아님) — 관계 안내가 이유 줄
         order = {rel: n for n, rel in enumerate(product_line.GROUP_ORDER)}
         more_list = more_list + sorted(line_related, key=lambda c: order.get(c.get("related_rel"), 9))
+    if named and named["other"] and cards:       # 같은 종류지만 이름이 다른 상품은 견주지 않고 따로 (이름이 맞는 상품이 있을 때만)
+        more_list = more_list + [dict(
+            c, more_as=named["other"], related_rel="name", related_collapsed=True,
+            related_note=f"상품명에 '{named['name']}'과 이어지는 이름이 없는 다른 상품이에요",
+            related_group_note="찾으신 이름의 상품이 아니라서 위 상품과 견주지 않았어요.") for c in name_other[:MORE_MAX]]
     partner_terms = terms or _content_tokens(label)
     partner_cards = [ChatService._partner_card(it, query) for it in
                      (partner_feed.offers(lambda t: partner_match(t, partner_terms), preview=allow_preview)
@@ -512,11 +535,23 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 search_note=_join_notes(search_note(query, searched_as, grade_info) if (picked or grade_unknown) else None,
                                         cacao.note(cacao_info) if cacao_info else None, grade_mix,
                                         *((fruit_note, asked_for.note(origin)) if picked else ()),
+                                        _named_note(hot_names, named, picked) if named and picked else None,
                                         sauce_mod.note(sauce_rule[0], len(cards), *sauce_counts) if sauce_rule else None,
                                         (line_info or {}).get("note") if picked else None),
-                searched_as=searched_as, cacao=cacao_info, brand_miss=brand_miss, origin=origin,
+                searched_as=searched_as, cacao=cacao_info, brand_miss=brand_miss, name_miss=name_miss, origin=origin,
                 line=line_info, line_chips=(line_info or {}).get("chips") or [] if picked else [],
                 recall_note=recalls.note(text))      # 2026-12-23: 이름을 대고 찾은 제품이 회수 목록에 있으면 왜 안 보이는지
+
+
+def _named_note(hot_names, named: dict, picked: dict) -> str | None:
+    """찾은 이름과 상품명이 다르면 밝힌다 — 같은 제품이라고 말하지 않는다 (확인하지 못했다)."""
+    titles = [c["title"] for c in picked["picks"] + picked["others"]]
+    shown = [n for n in named["find"] if hot_names.norm(n) != hot_names.norm(named["name"])
+             and any(hot_names.in_title(n, t) for t in titles)]
+    if not shown or any(hot_names.in_title(named["name"], t) for t in titles):
+        return None
+    return (f"상품명에 **{named['name']}**이라고 적힌 상품은 없어서 **{'·'.join(shown)}** 이름이 적힌 상품을 골랐어요. "
+            "같은 제품인지는 확인하지 못했어요")
 
 
 def _join_notes(*notes: str | None) -> str | None:

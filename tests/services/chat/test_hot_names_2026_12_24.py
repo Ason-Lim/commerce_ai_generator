@@ -43,7 +43,7 @@ def test_ingredient_codes_are_left_out_for_customers_only():
 
 def test_unknown_names_are_not_explained_and_events_are_dates_only():
     events = H.events_for("2026-12-23")
-    unknown = H.labels("지리델피아", events)
+    unknown = H.labels("모르는상표", events)
     assert unknown["what"] is None and unknown["event"] is None
     assert unknown["more"] is None  # 모르는 상표는 AI에게 설명시키지 않는다
     assert H.labels("팥죽", events)["event"] == "동지 12/22"
