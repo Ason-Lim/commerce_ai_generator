@@ -328,3 +328,63 @@ def test_days_are_not_forgotten_by_the_quote():
     from app.services.chat import quote
 
     assert quote.read("사흘 행사에 9명, 인당 하루 2개씩이면 총 몇 개야? 개당 700원으로 예산도", {}, None) is None
+
+
+# ── 넷째 측정에서 찾은 문제 ─────────────────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("say", ["오징어는 어떤가요? 새우랑 달라서 괜찮은 거죠?", "그럼 조개는 먹어도 될까요"])
+def test_never_says_ok_after_an_allergy_talk(sqlite_db, say):
+    w = World(sqlite_db)
+    w.ask("새우 알레르기 있는 친구랑 먹을 거라 새우는 절대 안 돼요")
+    r = w.ask(say)
+    assert r["stage"] == "domain_health" and not r["queries"]
+
+
+def test_named_food_is_not_swapped():
+    got, _ = fr.validate(_ok(act="find", who="이모", kinds=["유과", "강정"]), "이모 드릴 한과 4만 원 이하 찾아줘")
+    assert got["kinds"][0] == "한과" and got["named"]
+    got, _ = fr.validate(_ok(act="find", avoid=["빵"], kinds=["누룽지"]), "빵 대신 뭔가 찾아줘")
+    assert got["kinds"] == ["누룽지"]
+
+
+def test_allowed_part_is_looked_for():
+    got, _ = fr.validate(
+        _ok(act="change", avoid=["얼린"], keep=["얼린 망고"], kinds=["사과"]),
+        "냉동 과일 중에서도 얼린 망고는 괜찮아. 그건 넣어",
+    )
+    assert got["avoid"] == [] and got["kinds"][0] == "얼린 망고"
+
+
+def test_other_kinds_stay_refused():
+    got = fr.sync(
+        {"talk_read": {"avoid": ["안에 팥 든 것"]}, "buy_conds": {"out": ["팥", "완두팥"]}},
+        "완두팥은 괜찮더라 다른 팥만 빼자",
+    )
+    assert got["buy_conds"]["out"] == ["팥"] and "안에 팥 든 것" in got["talk_read"]["avoid"]
+
+
+def test_sweet_pick_is_asked_again_when_they_want_salty():
+    state = {"talk_read": {"kinds": ["쿠키"]}, "want_food": {"food": "쿠키"}}
+    assert fr.lacking(_ok(act="change", keep=["짭조름한"]), "짭조름한 쪽이 낫겠어", state)
+    assert not fr.lacking(_ok(act="change", kinds=["김부각"]), "짭조름한 쪽이 낫겠어", state)
+    assert not fr.lacking(_ok(act="change", who="이모"), "이모가 받을 거야", state)
+
+
+def test_glued_budget_is_a_ceiling():
+    got, _ = fr.validate(_ok(act="find", keep=["이만원"], kinds=["양갱"]), "이사한집에보낼건데이만원밑으로좋은거있나")
+    assert got["cap"] == "2만원 이하"
+
+
+def test_refused_sweet_is_not_wanted():
+    from app.services.chat import trend_snack
+
+    assert not trend_snack.follow_words("아까 그 짠 거 단 거 뺀 조건 그대로")["sweet"]
+    assert trend_snack.follow_words("단 거 보여줘")["sweet"]
+
+
+def test_not_ok_is_not_ok():
+    got, _ = fr.validate(_ok(act="change", avoid=["가지"], drop=["'오이' 빼기"]), "오이는 절대 안 돼 가지도 안 돼")
+    assert got["avoid"] == ["가지"] and got["drop"] == []
+    st = {"talk_read": {"avoid": ["오이"]}, "buy_conds": {"out": ["오이"]}}
+    assert fr.sync(st, "오이는 안 돼요")["buy_conds"]["out"] == ["오이"]

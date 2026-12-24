@@ -1083,6 +1083,8 @@ class ChatService:
             from app.services.chat import domain as domain_mod
 
             decision = domain_mod.by_rules(text) if not answers else domain_mod.safety_by_rules(text)
+            if decision is None and not answers and state.get("check_label") and domain_mod.asks_ok(text):
+                decision = domain_mod.Decision("health", "rule", "allergy")
             # 2026-12-17 U07·U11: 하던 이야기의 이어짐('위염기가 있는데'·'품절이네, 집에서 만들 수 있어?')이면 그 답을 잇는다
             if decision is not None and decision.domain in ("health", "stock") and not answers:
                 from app.services.chat import next_say
@@ -9286,6 +9288,8 @@ class ChatService:
             md = eat_safe.follow_md(text) if got["same"] and (eat_safe.follow(text) or not eat_safe.read(text)) else eat_safe.md(got["spoil"], text)
             return self._plain_turn(sid, text, eat_safe.STAGE, md, put(food=got["food"]), revision, persist)
         if act == "calc":
+            if got["per"] and got["count"] and not got.get("cap_won") and (cap := consult.cap_of(cond_state.checkable(state))):
+                got["cap_won"] = cap        # '배송비 포함하면 병당 얼마까지' — 앞에서 말한 예산으로 센다
             return self._plain_turn(sid, text, stage, fr.calc_md(got), put(calc=fr.calc_memo(got)), revision, persist)
         if act == "write":
             md = f"이렇게 써 봤어요.\n\n> {got['draft'].replace(chr(10), chr(10) + '> ')}\n\n길이나 말투를 바꾸고 싶으시면 말씀해 주세요."

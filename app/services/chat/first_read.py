@@ -270,7 +270,11 @@ def read(ask, text: str, state: dict) -> tuple[dict | None, str]:
         and not (_WISH.search(text) and not c["taste"])
     ):
         # 예산·맛·빼기만 더한 말 — AI 없이 골라 둔 종류로 다시 찾는다. '사과잼은 괜찮더라'의 사과잼은 뺄 것이 아니다
-        outs = [x for x in c["out"] if not _dropped(f"{x} 빼기", text) and not _AMONG.search(text)]
+        outs = [
+            x
+            for x in c["out"]
+            if not _dropped(f"{x} 빼기", text) and not _AMONG.search(text) and not _OTHERS.search(text)
+        ]
         return {"act": "change", "new": False, "avoid": outs, "taste": c["taste"]}, "rules"
     try:
         out = ask(payload(text, state))
@@ -289,11 +293,47 @@ def _again(ask, text: str, state: dict, more: str) -> dict | None:
     return out if isinstance(out, dict) and not lacking(out, text, state) else None
 
 
+def _picked_name(text: str) -> str | None:
+    """찾아 달라는 말 앞에 콕 집은 식품 이름. 빼 달라는 말이 섞인 절은 보지 않는다."""
+    from app.services.chat import out_say, search_gate
+
+    for part in re.split(r"[,.!?]", text):
+        if (
+            not (m := re.search(r"찾아|추천|골라|보여|먹고\s*싶|사고\s*싶", part))
+            or _REFUSE.search(part)
+            or "대신" in part
+        ):
+            continue
+        words = [out_say._strip(w) for w in part[: m.start()].split()]
+        for w in reversed(words):
+            if (
+                len(w) >= 2
+                and not _WIDE.match(w)
+                and w not in out_say._NOT_FOOD - set(_PLAIN_FOOD)
+                and (w in _PLAIN_FOOD or search_gate.known_food(w))
+            ):
+                return w
+    return None
+
+
+_SUGARY = re.compile(r"쿠키|초코|초콜릿|케이크|마카롱|양갱|약과|사탕|젤리|카라멜|캐러멜|마들렌|도넛|타르트|푸딩|꿀떡")
+_NOT_SWEET = re.compile(
+    r"짭|짠\s*(?:거|것|쪽|맛)|달다구리[^,.]*(?:별로|싫|안)|단\s*(?:거|것|건|맛)[은는이]?\s*(?:싫|별로|빼|말고)|달지\s*않|안\s*단"
+)
+
+
 def lacking(out: object, text: str, state: dict) -> str:
     """꼭 있어야 할 칸이 비었나 — 다시 물을 말. 없으면 빈 말."""
     if not isinstance(out, dict) or out.get("confidence") != "high":
         return ""
     act, m = out.get("act"), memo(state)
+    food = str((m.get("kinds") or [""])[0])
+    new = [str(k) for k in out.get("kinds") or [] if k] if isinstance(out.get("kinds"), list) else []
+    pick = (new or [food])[0]
+    if act == "change" and _NOT_SWEET.search(text) and _SUGARY.search(pick):
+        return f"'{pick}'은 단 식품이라 손님 말과 맞지 않는다. 달지 않은 식품으로 kinds 를 다시 고른다"
+    if act == "summary" and m.get("draft") and re.search(r"줄여|고쳐|짧게|말투|한\s*줄로", text):
+        return "'방금 쓴 글'을 고쳐 달라는 말이다. act 를 write 로 하고 draft 에 고친 글을 적는다"
     if (
         act in ("find", "change", "resume")
         and not out.get("kinds")
@@ -305,11 +345,11 @@ def lacking(out: object, text: str, state: dict) -> str:
         if m.get("have"):
             return "집에 있는 재료로 요리하던 대화다. act 를 cook 으로 하고 ideas 를 두 개 이상 적는다"
         return "kinds 에 어울리는 식품을 두세 개 적는다"
-    return (
-        "ideas 를 두 개 이상 적는다. 없는 재료와 도구의 이름은 ideas 에 쓰지 않는다"
-        if act == "cook" and not out.get("ideas")
-        else ""
-    )
+    if act == "cook":
+        got, _ = validate(out, text, state)
+        if got is None or not got.get("ideas"):  # 비었거나, 없는 재료가 든 메뉴뿐이라 모두 버렸다
+            return "ideas 를 두 개 이상 적는다. 지금 남은 재료만 쓰고, 없는 재료와 도구의 이름은 ideas 에 쓰지 않는다"
+    return ""
 
 
 _PLAIN_FOOD = ("과자", "빵", "과일", "음료", "떡", "아이스크림", "초콜릿", "라면", "국수", "만두")
@@ -342,7 +382,7 @@ def _list(out: dict, key: str, text: str, most: int = 5) -> list[str]:
 
 
 _REFUSE = re.compile(
-    r"빼|뺀|뺄|뺐|말고|제외|치워|싫|시러|별로|패스|피하|극혐|질색|사절|못\s*먹|안\s*먹|그만|부담|눈치|아웃|됐고|없는|없이|끊"
+    r"빼|뺀|뺄|뺐|말고|제외|치워|싫|시러|별로|패스|피하|극혐|질색|사절|못\s*먹|안\s*먹|그만|부담|눈치|아웃|됐고|없는|없이|끊|안\s*(?:돼|되|됨|됩|좋|맞)|절대|못\s*써"
 )
 _WISH = re.compile(r"(?:^|\s)(?:안|덜|못)\s|지\s*않|약한|적은|없는|아닌|(?:^|\s)덜")
 _MONEY = re.compile(r"예산|\d\s*원|만\s*원|천\s*원|배송비")
@@ -350,7 +390,7 @@ _NOISE = re.compile(r"순으로|순서|[:：]|^더\s*(?:싼|저렴)|(?:빼기|�
 _FREED = re.compile(
     r"괜찮|상관\s*없|돼|되[겠고니]|될\s*듯|풀|취소|넣|포함|먹어도|있어도|들어가도|좋|아니다|그냥|역시|다시"
 )
-_CHANGED = re.compile(r"말고|아니|대신|바꿔|바뀌|바꿀|안\s*[가-힣]*(?:가|간|와|온|먹)|먼저|빼고|필요\s*없")
+_CHANGED = re.compile(r"말고|아니(?!면)|대신|바꿔|바뀌|바꿀|안\s*[가-힣]*(?:가|간|와|온|먹)|먼저|빼고|필요\s*없")
 _TAG = re.compile(r"^(?:드릴\s*분|상황|맛·식감|찾는\s*것)\s*:")
 
 
@@ -387,6 +427,10 @@ def _sides(avoid: list[str], wish: list[str], text: str) -> tuple[list[str], lis
     for a in avoid:
         if _MONEY.search(a) or _NOISE.search(a) or re.match(r"아무|(?:싫|별로|그냥|다)\S?$", a):
             continue
+        at = text.find(a)
+        clause = re.split(r"[,.!?]", text[at:], maxsplit=1)[0] if at >= 0 else ""
+        if _FREED.search(clause) and not _REFUSE.search(clause):
+            continue  # '바삭하게 말린 동결건조 칩은 괜찮아'
         if _WISH.search(a):
             good.append(re.sub(r"\s*(?:거|것|건|걸)?(?:로|만|는|은)?$", "", a) or a)
         elif _REFUSE.search(text) or not re.search(
@@ -407,10 +451,18 @@ def _dropped(row: str, text: str) -> str | None:
     if at < 0:
         return None
     clause = re.split(r"[,.!?]|\s(?:근데|그런데)\s", text[at:], maxsplit=1)[0]
+    if re.search(r"안\s*(?:돼|되|됨|됩|좋|괜찮|맞)|절대|못\s*먹", clause):  # '가지는 안 돼'는 푸는 말이 아니다
+        return None
     return _flat(name) if _FREED.search(clause) or (not refused and _CHANGED.search(clause)) else None
 
 
 # '초콜릿 중에서도 다크만 빼면' — 넓은 이름은 풀고 좁은 이름만 뺀다
+_BUT_OK = re.compile(
+    r"중에서?도?\s*(?P<only>[^,.!?]{2,20}?)(?:은|는|이면|면)?\s*(?:괜찮|먹어도|넣|돼|좋)"
+)  # '건과일 중에서도 동결건조 칩은 괜찮아'
+_OTHERS = re.compile(
+    r"(?P<ok>[가-힣]{2,8}?)(?:은|는)?\s*(?:괜찮|돼|좋|먹어도)[^,.!?]*?다른\s*(?P<no>[가-힣]{1,6}?)(?:만|은|는|을|를)?\s*(?:빼|싫|말고)"
+)
 _AMONG = re.compile(
     r"(?P<wide>[가-힣]{1,8})\s*(?:중에서도?|중에도?|가운데서?)\s*(?P<only>[가-힣]{1,8}?)(?:만|은|는)?\s*(?:빼|싫|말고)"
 )
@@ -425,10 +477,13 @@ def sync(state: dict, text: str) -> dict:
     t, conds = _t(text), dict((state or {}).get("buy_conds") or {})
     among = _AMONG.search(t)
     wide = among["wide"] if among else None
+    others = _OTHERS.search(t)
 
     def stays(x: str, refused: bool) -> bool:
         if wide and _flat(x) == wide:
             return False
+        if others:  # '사과잼은 괜찮더라 다른 잼만 빼자' — 잼은 그대로 뺀다
+            return others["ok"] not in x
         if refused and _dropped(f"{x} 빼기", t):
             return False
         for rx in (_SWEET, _HOT):  # '단맛은 조금 있어도 돼'·'그중 덜 매운 쪽으로' 앞에 적은 같은 맛 이야기
@@ -449,6 +504,13 @@ def sync(state: dict, text: str) -> dict:
         conds["out"] = [x for x in conds["out"] if stays(x, True)]
     if conds.get("not_hot") and not stays("매운 것", True):
         conds.pop("not_hot")
+    if others:
+        m["keep"] = [
+            *m["keep"],
+            f"{others['ok']}은 괜찮음" if (ord(others["ok"][-1]) - 0xAC00) % 28 else f"{others['ok']}는 괜찮음",
+        ]
+        if not any(others["no"] in x for x in m["avoid"]):
+            m["avoid"] = [*m["avoid"], others["no"]]
     if among:
         m["avoid"] = [*m["avoid"], among["only"]]
         conds["out"] = [*(conds.get("out") or []), among["only"]]
@@ -597,7 +659,7 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
         act = "cook"  # '볶는 건 말고'·'냄비도 없어서' — 집 재료로 하던 요리 이야기다
     if act == "compare" and _has_food(state) and any(not _said(x, t) for x in out.get("pair") or [None]):
         act = "resume"  # '차는 그냥 궁금했던 거야'
-    got: dict = {"act": act, "new": bool(out.get("new")) and act == "find"}
+    got: dict = {"act": act, "new": bool(out.get("new")) and act == "find", "text": t}
     if act in ("find", "change", "resume", "summary"):
         got |= {"who": _said(out.get("who"), t, 16), "place": _said(out.get("place"), t, 24)}
         if not got["who"] and out.get("who"):  # '아버지가 대신 가고 할아버진 안 가셔'를 통째로 적은 적이 있다
@@ -610,7 +672,10 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
             for x in _list(out, k, t)
             if _MONEY.search(x) or re.search(r"원\s*(?:밑|아래|이하|안|까지)", x)
         ]
-        got["cap"] = next((b["label"] for x in money if (b := parse_budget(x)) and b.get("max")), None)
+        told = [
+            t[t.find(x) : t.find(x) + len(x) + 4] if x in t else x for x in money
+        ]  # '만오천원' 뒤의 '밑으로'까지 읽는다
+        got["cap"] = next((b["label"] for x in told if (b := parse_budget(x)) and b.get("max")), None)
         avoid, wish = _sides(_list(out, "avoid", t), _list(out, "keep", t), t)
         got |= {"avoid": avoid, "keep": wish}
         drop = out.get("drop") if isinstance(out.get("drop"), list) else []
@@ -626,7 +691,13 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
             kind_ok(k, [*got["avoid"], *gone])
             for k in (out.get("kinds") if isinstance(out.get("kinds"), list) else [])[:3]
         ]
-        if (
+        if ok := _BUT_OK.search(t):
+            kinds.insert(0, kind_ok(" ".join(ok["only"].split()[-2:]), got["avoid"]))
+            out = dict(out, named=bool(kinds[0]))
+        elif act == "find" and (said := _picked_name(t)) and not any(k and said in k for k in kinds):
+            kinds.insert(0, kind_ok(said, got["avoid"]))  # '부모님 드릴 한과 찾아줘'에 유과를 먼저 찾은 적이 있다
+            out = dict(out, named=bool(kinds[0]))
+        elif (
             (act == "find" or not _has_food(state))
             and (m_ := _ASKED.match(t))
             and not re.search(r"(?:거|것|걸|만|로)$", m_[1])
@@ -767,7 +838,7 @@ def keep(state: dict, got: dict) -> dict:
     m["keep"] = list(dict.fromkeys([*left(m.get("keep")), *[x for x in got.get("keep", []) if _flat(x) not in known]]))[
         -8:
     ]
-    if m.get("place") and not left([m["place"]]):
+    if m.get("place") and not left([m["place"]]) and _CHANGED.search(got.get("text") or ""):
         m["place"] = None
     for k in ("place", "people"):
         if got.get(k):
