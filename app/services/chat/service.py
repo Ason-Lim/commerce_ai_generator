@@ -458,7 +458,13 @@ class ChatService:
             response = dict(response, blocks=blocks[:at] + [B.notice(pii.notice(pii_kinds), "warn")] + blocks[at:])
         from app.services.chat import out_say as _outs
 
-        if (said_out := _outs.note()) and any(b.get("type") == "product_list" for b in response.get("blocks") or []) \
+        has_goods = any(b.get("type") == "product_list" for b in response.get("blocks") or [])
+        if (wheat := _outs.wheat_note(has_goods)) and (has_goods or response.get("stage") in ("shopping", "brief")):
+            # 2026-12-24: 글루텐을 뺀 차례 — 남은 상품이 안전하다고 읽히지 않게 늘 알린다
+            blocks = list(response["blocks"])
+            at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
+            response = dict(response, blocks=blocks[:at] + [B.notice(wheat, "warn")] + blocks[at:])
+        elif (said_out := _outs.note()) and any(b.get("type") == "product_list" for b in response.get("blocks") or []) \
                 and "빼 달라고 하신" not in str(response.get("blocks")):
             blocks = list(response["blocks"])
             at = 1 if (blocks[0].get("data") or {}).get("affiliate") else 0
@@ -528,6 +534,11 @@ class ChatService:
 
             _said_raw, text = text, _tn.without_denial(text)    # 2026-12-21 네 세트 측정: '알레르기는 아니야'를 알레르기로 읽지 않는다
 
+        if text and not answers and getattr(_ABOUT, "key", None):
+            from app.services.chat import price_why as _pwl
+
+            if _pwl.list_say(text):      # 2026-12-24: 상품을 골라 둔 채 '3만원 이하로' — 보던 목록에서 다시 고르는 말
+                _ABOUT.key = None
         _SAID_NOW.set(text)
         state, revision, persist = self._load(sid)
         if fresh:
@@ -950,6 +961,14 @@ class ChatService:
             _last_stage = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
             from app.services.chat import ref_intent as _ri0
 
+            from app.services.chat import price_why as _pw
+
+            # 2026-12-24: 상품을 고르지 않고 '3번은 왜 비싸요?'·'왜 이리 비싸요?' — 까닭을 물었는데 값 순서로 다시 늘어놓았다
+            if state.get("mode") == "shopping" and not _brc.active(state) and not _dcx.current(state) \
+                    and (pw_base := _fu0.base_set(state)) and (pw_cards := [c for c in pw_base.get("cards") or [] if c.get("title")]) \
+                    and (pw := _pw.unpicked(text, pw_cards, (state.get("talk") or {}).get("kind") == "price_which")) is not None:
+                turn_metrics.note("price_why", "ask")
+                return self._next_say_turn(sid, text, pw, state, revision, persist)
             # 보여 준 카드의 사실을 묻는 말('위에서 제일 맛있는 건?')은 원래 카드 질문(card_question)이 받는다
             if (bh := buy_help.read(text)) and (_ri0.card_question(text) is None
                                                 or bh in ("nosweet", "trial", "pricey", "solo", "budget_ship")) \
@@ -2804,7 +2823,10 @@ class ChatService:
             from app.services.chat import talk_more
 
             blocks, chips = [B.text(x) for x in ns["md"]], ns["chips"]
-            talk = talk or {"kind": "say"}             # 다음 말도 이 이야기의 이어짐으로 본다
+            talk = {"kind": "price_which"} if ns["op"] == "price_which" else (
+                talk if talk and talk.get("kind") != "price_which" else {"kind": "say"})     # 다음 말도 이 이야기의 이어짐으로 본다
+            if ns["op"] in ("about", "price_which") and (state.get("pending") or {}).get("kind") == "budget":
+                keep["pending"] = state["pending"]     # 2026-12-24: 상품 하나를 물은 뒤에도 '3만원 이하'는 보던 목록의 예산이다
             if ns["op"] == "ask_cert" and len(ns["md"]) > 2:
                 blocks.append(B.search_links([talk_more.CERT_SOURCE], title="확인한 자료", badge="제휴 아님 · 수수료 없음", note="자료 화면으로 연결돼요."))
             if ns["op"] in ("no_repeat", "admit_limit"):
@@ -4448,6 +4470,11 @@ class ChatService:
         name = out_say.target(text)
         if not name and re.search(r"(?:오일|기름)\S{0,2}\s*(?:도\s*)?(?:찾|추천|보여)", text):
             name = "".join(((state.get("twhy") or {}).get("kw") or "").split()) or None
+        from app.services.chat import brief as _brief_out
+        from app.services.commerce import wheat_free
+
+        if not name and _brief_out.read(text) is None:       # 2026-12-24: '밀가루 안 들어간 간식 추천해줘'에 밀가루를 찾았다
+            name = wheat_free.goods(text)
         again = not name and bool(seen) and out_say.only(text)
         in_snack = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "").startswith("trend_snack")
         if in_snack and not (back or free):       # 간식 찾기 흐름의 '떡은 빼 줘'는 그 흐름이 종류째 다시 고른다
@@ -11713,6 +11740,10 @@ def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, l
     from app.services.chat import about_us
 
     text = about_us.drop_easy(_drop_talk(text or ""))
+    from app.services.commerce import made_out
+
+    if (kept := made_out.strip(text)) != text and _content_tokens(kept):       # 2026-12-24: '통조림 말고 복숭아'에 통조림을 찾았다
+        text = kept
     if m := _FOR_MEAL.match(text):      # 2026-12-22: '밀키트로 저녁 해결하려고'를 문장째 찾았다
         text = m["what"]
     # 2026-12-18 사용자 의견 문서: '무국 끓일 무 사야 해'를 '무국'으로 찾았다 — '<요리> 끓일/만들 <재료>'는 재료를 찾는다
@@ -12606,7 +12637,7 @@ def _without_said(shopping):
     from app.services.chat import out_say
 
     def search(q, *args, **kwargs):
-        return out_say.keep(q, shopping(q, *args, **kwargs))
+        return out_say.keep(q, shopping(out_say.ask_as(q), *args, **kwargs))
 
     return search
 
@@ -12624,7 +12655,7 @@ class _CallMeter:
         from app.services.chat import out_say
 
         self.calls += 1
-        result = self.shopping(q, priority, session_id)
+        result = self.shopping(out_say.ask_as(q), priority, session_id)
         result = out_say.keep(q, _without_blocked(result))
         result = fillet_mod.order(q, result)      # 2026-12-04: '필렛' 검색은 썰어 파는 상품을 뒤로
         self._memo[key] = result
