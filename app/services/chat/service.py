@@ -629,7 +629,13 @@ class ChatService:
             # 2026-12-24 시험판: 규칙이 다 읽지 못한 말은 AI 가 하려는 일과 조건을 먼저 읽는다 (first_read.py)
             from app.services.chat import broad_follow as _bff
 
-            if moved := _bff.cap_moved(text, state, reader=self.first_reader is not None):     # 여러 종류의 선물세트를 보여 준 뒤 '3만원으로 줄여줘' — 새로 찾지 않고 보던 상품에서 고른다
+            from app.services.chat import snack_wide as _snw
+
+            if not _gs_tg.active(state) and (snw := _snw.follow(text, state)):     # 여러 간식을 보여 준 뒤 '만원으로 줄여줘'·'과자로 할래'·'다른 종류는 없어?'
+                if snw.get("plan"):
+                    return self._broad_turn(sid, text, snw["plan"], state, revision, persist)
+                text = snw["ask"]
+            elif moved := _bff.cap_moved(text, state, reader=self.first_reader is not None):     # 여러 종류의 선물세트를 보여 준 뒤 '3만원으로 줄여줘' — 새로 찾지 않고 보던 상품에서 고른다
                 from app.services.chat import first_read as _fr1
 
                 state, text = _fr1.firm_cap(state, text), moved
@@ -8496,7 +8502,11 @@ class ChatService:
             ask = f"{text} {prev}"                         # '3만원 이하요'·'1kg으로' — 앞에서 물은 넓은 말에 조건을 더한다
         if (plan := shop_ask.without(shop_ask.broad(ask))) and (plan["conds"] or hot_mod.is_hot_request(text) is None):   # '요즘 유행하는 과일 뭐야'는 급상승 답
             turn_metrics.note("shop_ask", "broad")
-            return self._broad_turn(sid, text, plan, dict(state, broad_q=ask[:80]), revision, persist)
+            from app.services.chat import snack_wide
+
+            plan = snack_wide.settle(plan, state)       # 2026-12-24: '간식' — 앞서 뺀 종류와 말한 예산을 지킨다
+            if plan:
+                return self._broad_turn(sid, text, plan, dict(state, broad_q=ask[:80]), revision, persist)
         return None
 
     def _ask_cards(self, sid, groups, state, together):
@@ -8532,6 +8542,9 @@ class ChatService:
 
         groups = [(r["name"], shop_ask.query_of(r, plan), lambda items, r=r: shop_ask.keep(items, r, plan)) for r in plan["rows"]]
         product_blocks, cards, state, _kept = self._ask_cards(sid, groups, state, shop_ask.label(plan))
+        if plan["group"] == "넓은간식":                      # 실제로 거른 예산만 남긴다 — '만원으로'는 1만원 이하로 걸렀다
+            bc = {k: v for k, v in (state.get("buy_conds") or {}).items() if k != "budget"}
+            state = dict(state, buy_conds=dict(bc, budget=plan["budget"]["label"]) if plan["budget"] else bc)
         state = dict(state, origin=_origin_state(state.get("broad_q") or text, shop_ask.label(plan), plan["origin"])
                      if plan["domestic"] else None)
         blocks: list = [B.conditions(plan["conds"])] if plan["conds"] else []
@@ -11610,7 +11623,13 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
                                  "확인하지 못해 단가 비교에서 뺐어요. ")
                     line += "마음에 드는 상품이 있으면 판매처에서 중량을 확인해 보세요."
                 if o_nums_pricier and o_nums_pricier[-1] <= 20:
-                    line += f" **{circ(o_nums_pricier)}은** 중량은 확인됐지만 {unit}당 가격이 추천 상품보다 높아 뒤에 두었어요."
+                    # 2026-12-24 실제 사이트('김'): ③·④보다 싼 ⑦·⑧을 '추천 상품보다 높다'고 했다 — 모두보다 높을 때만 그렇게 말한다
+                    paid = {i: c["per100g"] for i, c in enumerate(picks, 1) if c.get("per100g")}
+                    lows = [others[n - len(picks) - 1]["per100g"] for n in o_nums_pricier]
+                    best = min(paid, key=paid.get)
+                    than = "추천 상품" if min(lows) >= max(paid.values()) else circ([best])
+                    if min(lows) >= paid[best]:
+                        line += f" **{circ(o_nums_pricier)}은** 중량은 확인됐지만 {unit}당 가격이 {than}보다 높아 뒤에 두었어요."
     n_picks_shown = len([c for c in picked.get("picks") or [] if not c.get("held")])
     o_attr = [n_picks_shown + j for j, c in enumerate([c for c in picked.get("others") or [] if not c.get("held")], 1)
               if c.get("attr_miss")]
@@ -11634,6 +11653,8 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
         return full, None
     rest = full[len(base):].strip()
     cards, weighed = _weighed_of(picked)
+    # 2026-12-24: 표기가 있는 상품이 5개인데 '6개 중 4개'라고 했다 — 따로 둔 대용량을 세지 않았다고 밝힌다
+    big = f"대용량 {picked['bulk_held']}개는 따로 두고, " if picked.get("bulk_held") else ""
     # 2026-12-10 GPT 검토(해물파전 부침가루): 한 줄은 '중량 확인 4개', 카드는 '후보 3개 중' — 대용량으로 따로 둔 상품은
     # 단가 비교에 들어가지 않으므로 한 줄의 수에서도 뺀다 (비교 모집단을 카드와 같게) — _weighed_of 가 처음부터 뺀다
     if rest.startswith("포장 크기가 달라") and weighed:
@@ -11641,14 +11662,14 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
         short = f"'{query}' 후보 {found}개 중 중량이 확인된 {weighed}개를 {unit}당 가격으로 견주고, {n_picks}개를 골랐어요."
         if word := next((c["attr_miss"] for c in picked.get("others") or [] if c.get("attr_miss")), None):
             # 2026-12-08 GPT 검토(통밀 포켓빵): 조건 확인 → 중량 확인 → 가격 순서를 한 줄에 그대로
-            short = (f"'{query}' 후보 {found}개 중 상품명에 '{word}' 표기가 있는 {len(cards)}개를 먼저 보고, 그중 중량이 확인된 "
+            short = (f"'{query}' 후보 {found}개 중 {big}상품명에 '{word}' 표기가 있는 {len(cards)}개를 먼저 보고, 그중 중량이 확인된 "
                      f"{weighed}개를 {unit}당 가격으로 견줘 {n_picks}개를 골랐어요.")
         # 한 줄과 같은 말을 펼친 곳에서 되풀이하지 않는다 — 가격 기준(상품가·배송비)만 남긴다
         rest = re.sub(r"^포장 크기가 달라 .*?견줬어요 \(배송비가 확인되지 않은 상품은 배송비 별도\)\.",
                       "단가는 상품가 기준이에요 (배송비가 확인되지 않은 상품은 배송비 별도).", rest, count=1)
     elif word := next((c["attr_miss"] for c in picked.get("others") or [] if c.get("attr_miss")), None):
         # 2026-12-08 GPT 검토: '후보 4개 중 2개'·'후보 3개 중 최저'가 어긋나 보였다 — 조건으로 좁힌 범위부터
-        short = f"'{query}' 전체 {found}개 중 상품명에 '{word}' 표기가 있는 {len(cards)}개를 우선 검토해 {n_picks}개를 골랐어요."
+        short = f"'{query}' 전체 {found}개 중 {big}상품명에 '{word}' 표기가 있는 {len(cards)}개를 우선 검토해 {n_picks}개를 골랐어요."
     else:
         short = base
     return short, rest
