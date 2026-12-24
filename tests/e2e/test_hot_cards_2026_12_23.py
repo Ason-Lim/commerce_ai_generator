@@ -10,7 +10,7 @@ from app.services.trend_posts import render  # noqa: E402
 from tests.e2e.test_header_layout_2026_11_23 import browser, site  # noqa: E402, F401
 
 ROWS = [("대게", "seafood"), ("한효주김", "seafood"), ("지리델피아", None), ("오징어튀김", None), ("크리스마스과자세트", "snack")]
-ROWS += [(k, "snack") for k in ("없는간식가", "없는간식나", "케이크시트")] + [("하루견과", "snack")]
+ROWS += [(k, "snack") for k in ("없는간식가", "없는간식나", "없는간식다")] + [("하루견과", "snack")]
 ITEMS = [
     {"keyword": k, "status": "surging", "times": 5.0, "spark": [1, 2, 5], "cause": None, "ask": f"{k} 추천해줘", "art": a}
     for k, a in ROWS

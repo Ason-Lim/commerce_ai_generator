@@ -5,7 +5,7 @@
 const files = import.meta.glob<string>("../assets/food/*.jpg", { eager: true, import: "default" });
 
 const NAMES: Record<string, string> = {
-  랍스터: "lobster", 바닷가재: "lobster", 로브스터: "lobster",
+  랍스터: "lobster", 바닷가재: "lobster", 로브스터: "lobster", 랍스터테일: "lobster",
   새알심: "saealsim", 찹쌀새알심: "saealsim",
   팥죽: "patjuk", 동지팥죽: "patjuk",
   명란젓찌개: "roe-stew", 명란찌개: "roe-stew",
@@ -37,7 +37,7 @@ const DISHES: [string, string][] = [
   ["비빔밥", "bibimbap"], ["파스타", "pasta"], ["스테이크", "steak"], ["군만두", "fried-dumpling"], ["만두", "dumpling"],
   ["김밥", "kimbap"], ["라멘", "ramen"], ["슈톨렌", "stollen"], ["크리스마스케이크", "christmas-cake"],
   ["크리스마스과자세트", "christmas-cookies"], ["크리스마스과자선물세트", "christmas-cookies"], ["크리스마스과자", "christmas-cookies"], ["크리스마스쿠키", "christmas-cookies"], ["과자세트", "cookie"], ["쿠키", "cookie"], ["초콜릿", "chocolate"],
-  ["볶음밥", "fried-rice"], ["생크림", "whipped-cream"], ["홈파티세트", "party-table"], ["어묵탕", "fish-cake"], ["꼬치어묵", "fish-cake"],
+  ["볶음밥", "fried-rice"], ["생크림", "whipped-cream"], ["홈파티세트", "party-table"], ["치즈플래터", "cheese-platter"], ["케이크시트", "sponge-cake"], ["어묵탕", "fish-cake"], ["꼬치어묵", "fish-cake"],
 ];
 
 /** 맞는 음식 사진이 없는 날 쓰는 종류 사진 — 서버가 정한 그림 종류(art)로 고른다. 여러 장이라 한 화면에서 겹치지 않는다 */

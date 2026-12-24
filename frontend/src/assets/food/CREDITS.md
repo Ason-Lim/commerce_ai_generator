@@ -77,3 +77,5 @@
 | grocery-bags.jpg | https://images.unsplash.com/photo-1652262968340-b735524f9ae4 |
 | grocery-table.jpg | https://images.unsplash.com/photo-1706267701238-b4d69fc8f640 |
 | grocery-apples.jpg | https://images.unsplash.com/photo-1588964895597-cfccd6e2dbf9 |
+| cheese-platter.jpg | https://images.unsplash.com/photo-1700760933443-84ef4f5feac4 |
+| sponge-cake.jpg | https://images.unsplash.com/photo-1675227977042-a572dac762be |
