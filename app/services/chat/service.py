@@ -4396,6 +4396,10 @@ class ChatService:
         if conds.get("mute"):
             return None
         words, back, free = out_say.words(text), out_say.took_back(text), out_say.freed(text)
+        old = dict(_topics.BEFORE.get() or {})
+        had = [*(old.get("out") or []), *(old.get("avoid") or [])]
+        if free and out_say.not_yet_out(text, had):
+            free = []
         if not (words or back or free or out_say.grams(text)):
             return None
         seen = ((state.get("seen") or [{}])[-1] or {}).get("query")
@@ -4403,8 +4407,6 @@ class ChatService:
         if not name and re.search(r"(?:오일|기름)\S{0,2}\s*(?:도\s*)?(?:찾|추천|보여)", text):
             name = "".join(((state.get("twhy") or {}).get("kw") or "").split()) or None
         again = not name and bool(seen) and out_say.only(text)
-        old = dict(_topics.BEFORE.get() or {})
-        had = [*(old.get("out") or []), *(old.get("avoid") or [])]
         in_snack = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "").startswith("trend_snack")
         if in_snack and not (back or free):       # 간식 찾기 흐름의 '떡은 빼 줘'는 그 흐름이 종류째 다시 고른다
             return None
@@ -7878,7 +7880,10 @@ class ChatService:
         with self.db.write() as conn:
             for write in writes:
                 write(conn)
-            ChatStateStore(conn, self.db.sql).save(sid, state, revision)
+            from app.services.privacy import allergy
+
+            # 2026-12-24 사용자 요청: '견과 알레르기 있는 동료 선물 3만 원 이하' — 알레르기를 말한 부분은 대화 기록에 남기지 않는다
+            ChatStateStore(conn, self.db.sql).save(sid, allergy.clean(state, _SAID_NOW.get()), revision)
 
     def _recipe_turn(self, text, answers, state, recipe_sid, memo) -> RecipeTurn | None:
         db = self.db or _NoDb()
@@ -10522,6 +10527,12 @@ class ChatService:
         out = domain_answers.blocks_for(decision.domain, decision.cue, last_query, ticket=ticket)
         if hidden:
             out.append(B.notice(f"말씀하신 상품(**{hidden[:60]}**)은 확인이 끝날 때까지 이 사이트에서 잠시 보여 드리지 않아요.", "info"))
+        if decision.cue in ("allergy", "allergy_pill") and text:
+            from app.services.chat import out_say
+
+            kept = (state.get("buy_conds") or {}).get("out") or []
+            if named := [w for w in out_say.words(text) if w in kept]:
+                out.append(B.notice(out_say.will_skip(named), "info"))
         return self._response(sid, "domain_" + decision.domain, out)
 
     @staticmethod

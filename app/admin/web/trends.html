@@ -292,7 +292,7 @@ function render(){
     <td>${esc(it.onset||"-")}</td><td>${rankText(it.rank_trend)}</td><td>${blogText(it.blog)}</td>
     <td>${it.google&&it.google.status==="ok"?'<span class="pill p-ok">있음</span>':it.google&&it.google.status==="unavailable"?"미연결":"없음"}</td>
     <td>${it.cross.n}/${it.cross.of}<small>${Object.entries(it.cross.parts).filter(([,v])=>v).map(([k])=>k).join(" · ")||"함께 움직인 신호 없음"}</small></td>
-    <td>${it.cause?esc(it.cause.cause)+`<small>${esc(it.cause.kind)} · ${esc(it.cause.confidence)}${it.cause.hidden==="rank"?" · 고객 화면·블로그 제외(11위 아래)":it.cause.public===false?" · 고객 화면·블로그 제외(가격·건강 주장)":""}</small>`:'<span class="note">—</span>'}</td></tr>`}).join("")
+    <td>${it.cause?esc(it.cause.cause)+`<small>${esc(it.cause.kind)} · ${esc(it.cause.confidence)}${it.cause.hidden==="rank"?" · 고객 화면·블로그 제외(11위 아래)":it.cause.public===false?" · 고객 화면·블로그 제외(가격·건강 주장)":""}</small>`:'<span class="note">—</span>'}${candText(it.cause_candidates)}</td></tr>`}).join("")
     :`<tr><td colspan="10" class="note">평소보다 크게 늘어난 키워드가 없어요.</td></tr>`;
   document.querySelectorAll("#rows tr.click").forEach(tr=>{const go=e=>{if(e.target.classList.contains("pick"))return;const it=REPORT.items[+tr.dataset.i];goKw(kwUrl(it.keyword,{date:repDate(),end:repDate()}))};tr.onclick=go;tr.onkeydown=e=>{if(e.key==="Enter")go(e)}});
 }

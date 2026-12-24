@@ -344,7 +344,7 @@ def test_cause_below_rank_ten_is_admin_only(data_dirs, tmp_path, monkeypatch):
     """2026-12-21: 11위 아래도 계기를 추정하되 손님 화면에는 내보내지 않는다."""
     ranks, google = data_dirs
     names = [f"시험식품{n}호" for n in range(12)]
-    monkeypatch.setattr(S, "ai_cause", lambda kw, blog, ask: {"cause": "후기가 늘어난 듯", "public": True})
+    monkeypatch.setattr(S, "ai_cause", lambda kw, blog, ask, found=None: {"cause": "후기가 늘어난 듯", "public": True})
     for n in names:
         monkeypatch.setitem(SHAPES, n, "whittakers")
     report = S.run(datalab=S.DataLab("id", "s", http=fake_http([]), pause=0), blog_search=blog_posts,
