@@ -113,8 +113,9 @@ def read(text: str) -> str | None:
 
 
 def _name(c: dict) -> str:
-    t = re.sub(r"\s+", " ", c.get("title") or "").strip()
-    return t if len(t) <= 26 else t[:25] + "…"
+    from app.services.chat.price_why import short
+
+    return short(c.get("title"))
 
 
 def _pay(c: dict) -> int | None:
