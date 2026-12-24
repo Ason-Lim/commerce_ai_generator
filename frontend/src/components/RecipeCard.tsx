@@ -643,7 +643,7 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
               AI가 일반 조리 지식으로 만든 제안 레시피예요. 특정 블로그·유명인의 레시피를 재현한 것이 아니며, 재료 분량·조리 시간은 검증하지 않았어요.
               외부 원문의 분량을 옮긴 것이 아니에요.
               {d.generated && ` AI 생성: ${[d.generated.servings && `${d.generated.servings} 기준`, `재료 ${d.generated.ingredients}개`,
-                `${d.generated.steps}단계`, d.generated.at, d.generated.model].filter(Boolean).join(" · ")}.`}
+                `${d.generated.steps}단계`, d.generated.at].filter(Boolean).join(" · ")}.`}
               {/* 2026-12-11 GPT 검토: '이견 없음'이 실제 조리 검증으로 읽히지 않게 */}
               {d.generated?.review?.status === 'ok' && ' 재료·분량·순서가 서로 맞는지 다른 AI로 검토했어요(실제로 만들어 본 것은 아니에요).'}
               {d.generated?.review?.status === 'failed' && ' 다른 AI의 검토는 이번에 되지 않았어요.'}

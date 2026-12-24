@@ -101,6 +101,10 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     from app.services.privacy import pii
 
     text = fix_typos(pii.mask(req.text.strip())[0])     # 2026-11-21: MCP 경로도 개인정보 모양은 가리고 찾는다
+    from app.services.commerce import bake_kind
+
+    pasted = explain.looks_like_title(text)             # 붙여 넣은 상품명은 표기를 바꾸지 않는다
+    text = text if pasted else bake_kind.spell(text)    # 2026-12-24 사용자 PDF: '케익'은 1개, '케이크'는 10개를 받았다
     priority = req.priority or _priority(text, nlu_parse)
     budget = parse_budget(text)
     search_text = strip_budget(text) if budget and not budget.get("none") else text
@@ -142,6 +146,11 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         query, terms = tidy, [tidy if t == query else search_gate.tidy(t) for t in terms] if terms else terms
     if (search_gate.after(query) or search_gate.stray(query, search_text)) and (better := search_gate.rescue(search_text)):
         query, terms = better, [better, *[t for t in terms or [] if t != better and not search_gate.after(t)]]                 # '평일 저녁 반찬으로 삼배체굴 …' — '평일'이 아니라 '삼배체굴'
+    # 2026-12-24 사용자 PDF('크리스마스 케익'에 쿠키, '만들기 키트'에 완제품): 상품 종류부터 맞춘다 (bake_kind.py)
+    bake = None if pasted else bake_kind.asked(search_text, query)
+    if bake:
+        query = bake_kind.query_of(bake, query)
+        terms = [query] if bake["form"] == "done" else []
     label = _label(query)
     # 2026-12-24 사용자 PDF: 상표·별명·판매자 이름은 상품명에 그 이름이 있는 것만 권한다 (표: data/hot_names.csv)
     from app.services.trends import hot_names
@@ -201,6 +210,9 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     try:
         cards = fetch(query)
         first_cards = list(cards)
+        if bake and sum(bake_kind.fits(bake, c["title"]) for c in cards) < BAKE_MIN and (q := bake_kind.more_query(bake, query)):
+            have = {c["key"] for c in cards} | {_title_key(c["title"]) for c in cards}
+            cards += [c for c in fetch(q) if c["key"] not in have and _title_key(c["title"]) not in have]
         if named:                                # 별명('한효주김')은 상품명에 없다 — 실제 상품 이름으로도 찾는다 (최대 2번 더)
             for q in [n for n in map(hot_names.norm, named["find"]) if n != hot_names.norm(query)][:MORE_CALLS]:
                 have = {c["key"] for c in cards} | {_title_key(c["title"]) for c in cards}
@@ -295,6 +307,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
             keep_terms.append(base)              # 2026-12-09: 등급 표기 없는 상품은 아래 grade_filter 가 '등급 확인 필요'로
         # 2026-11-24: 함량 조건이 있으면 '드림카카오 82%'처럼 상품명에 '다크초콜릿'이 없어도 함량 표기 초콜릿은 관련 상품
         cards = [c for c in cards if relevant(c["title"], keep_terms) or c["key"] in exact_keys
+                 or (bake and bake_kind.same_cake(query, c["title"]))
                  or (cacao_cond and cacao.is_cacao_product(c["title"]))]
         # 2026-11-12: Jev 관련성 보조 — 기본 꺼짐(RELEVANCE_ASSIST=off). 실패·지연이면 카드 그대로 (규칙이 기본)
         from app.services.commerce import relevance_assist
@@ -336,12 +349,18 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         sauce_counts = [n_other, n_not]
     cards = processed_seafood_filter(query, cards)
     cards = finished_vs_mix(query, text, cards)
+    from app.services.commerce import kitchen_names
+
+    cards = kitchen_names.only_same(query, cards)       # 2026-12-24: '달걀'에 계란틀·펀칭기, '박력분'에 핫케익믹스
     # 2026-12-16 사용자: '오렌지'에 오렌지 소다가, '국내산'에 노르웨이 고등어·남방대구가 추천됐다 (asked_for.py)
     cards, fruit_note = asked_for.fresh_fruit(cards, query, text)
     # 2026-12-24: '마늘'에 다진마늘, '한우 안심'에 등심이 1번 — 맞지 않는 까닭을 붙이고 choose 가 뒤에 둔다 (as_asked.py)
     from app.services.commerce import as_asked
 
     cards = as_asked.mark(cards, query, text)
+    bake_dropped: dict = {}
+    if bake:
+        cards, bake_dropped = bake_kind.split(bake, cards, exact_keys)
     cards, grade_info = grade_filter(query, cards)
     grade_unknown = list((grade_info or {}).get("unknown_cards") or [])
     # 2026-11-21: 쿠팡 분류가 분명히 식품 밖(신발·가전·문구…)이면 뺀다 — '엑스트라 버전'에 신발·커팅기가 추천됐다
@@ -372,7 +391,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
             # 2026-12-07 GPT 검토: 냉동은 보관 상태 — 고기(스테이크·한우 등)는 냉동 원육도 같은 후보로 견준다
             and not explain.MEAT_ASK.search(query or "")
             # 2026-12-08 GPT 검토(통밀 포켓빵): 빵·떡·만두는 냉동도 같은 제품 — '생과·생물' 기준을 쓰지 않는다
-            and not explain.KEEP_FROZEN_ASK.search(f"{query or ''} {text or ''}")):
+            and not bake and not explain.KEEP_FROZEN_ASK.search(f"{query or ''} {text or ''}")):
         # 붙여 넣은 상품명과 같은 상품은 냉동이어도 추천 후보에 둔다 (고객이 그 상품을 찾음)
         frozen_list = [dict(c, frozen=True) for c in cards if explain.is_frozen(c["title"]) and c["key"] not in exact_keys]
         cards = [c for c in cards if not explain.is_frozen(c["title"]) or c["key"] in exact_keys]
@@ -398,6 +417,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         from app.services.chat import turn_metrics       # 2026-11-23 3-D ②: 후보 적을 때 더 찾기 시도·성공
         if cacao_cond:                          # 더 찾은 상품도 같은 함량 조건으로
             more_list, _ = cacao.filter_cards(more_list, cacao_cond)
+        more_list = kitchen_names.only_same(query, more_list)
         more_list = [c for c in as_asked.mark(asked_for.only_fruit(more_list, query, text), query, text) if not c.get("off_ask")]
         more_as = [a for a in more_as if any(c.get("more_as") == a for c in more_list)]
         turn_metrics.flag("more_tried", bool(more_tried))
@@ -442,6 +462,9 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
             origin["unsure"] += [c for c in got_m["unsure"] if c["key"] not in seen_o]
             origin["foreign"] += len(got_m["foreign"])
             asked_for.note_words(origin, got_m)
+    if bake:                                     # 더 찾은 상품도 같은 종류만
+        more_list = bake_kind.split(bake, more_list)[0]
+        more_as = [a for a in more_as if any(c.get("more_as") == a for c in more_list)]
     if line_info and line_info.get("in_line") and more_list and cards:
         more_list, moved = product_line.sort_more(line, more_list, text)   # 더 찾은 상품도 같은 관계로 나눈다
         line_related = line_related + moved
@@ -543,13 +566,15 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 fresh_miss=fresh_note(fresh_item) if fresh_miss else None,
                 search_note=_join_notes(search_note(query, searched_as, grade_info) if (picked or grade_unknown) else None,
                                         cacao.note(cacao_info) if cacao_info else None, grade_mix,
-                                        as_asked.none_note(cards, query),
+                                        None if bake else as_asked.none_note(cards, query),
                                         *((fruit_note, asked_for.note(origin)) if picked else ()),
                                         _named_note(hot_names, named, picked) if named and picked else None,
                                         sauce_mod.note(sauce_rule[0], len(cards), *sauce_counts) if sauce_rule else None,
-                                        (line_info or {}).get("note") if picked else None),
+                                        (line_info or {}).get("note") if picked else None,
+                                        bake_kind.note(bake, found, bake_dropped) if bake and picked else None),
                 searched_as=searched_as, cacao=cacao_info, brand_miss=brand_miss, name_miss=name_miss, origin=origin,
-                line=line_info, line_chips=(line_info or {}).get("chips") or [] if picked else [],
+                line=line_info, line_chips=[*((line_info or {}).get("chips") or []), *(bake_kind.chips(bake, bake_dropped) if bake else [])] if picked else [],
+                bake=bake,
                 recall_note=recalls.note(text))      # 2026-12-23: 이름을 대고 찾은 제품이 회수 목록에 있으면 왜 안 보이는지
 
 
@@ -763,6 +788,9 @@ BROAD_NOTE = "'{alts}'는 찾으신 조건보다 넓은 말이에요 — 조건�
 # '엑스트라 버전'은 '엑스트라버진'(올리브유 등급)의 흔한 오타 — 그대로 찾으면 '와이드핏VER' 신발이 걸린다.
 _TYPOS = ((re.compile(r"엑스트라\s*(?:버[전젼진]|virgin)", re.IGNORECASE), "엑스트라버진"),
           (re.compile(r"(?<![가-힣])엑버(?![가-힣])"), "엑스트라버진"))
+
+
+BAKE_MIN = 3        # 케이크·키트: 종류가 맞는 상품이 이보다 적으면 한 번 더 찾는다
 
 
 def fix_typos(text: str) -> str:

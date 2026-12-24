@@ -64,6 +64,7 @@ export function cardToCandidate(c: ApiCard): Candidate {
     weightLabel: weightLabel(g) ?? volumeLabel(c.volume_ml),
     per100g: c.per100g !== undefined ? c.per100g : serverWeighed ? null : per100g(total ?? c.price, g),
     per100ml: c.per100ml ?? null,
+    madeOf: c.made_of ?? null,
     weightNote: c.weight_note ?? null,
     varietyMix: c.variety_mix ?? null,
     unitLabel: c.unit_price && c.unit_count ? `${c.unit_count}개 · 개당 약 ${won(c.unit_price)}` : null,

@@ -12,4 +12,7 @@ JOIN_RE = re.compile(r"입점|셀러\s*(?:등록|가입|신청)|판매자\s*(?:�
 def asks_to_join(text: str) -> bool:
     """'입점하고 싶어요' — 쇼핑 질문('입점 상품 추천')은 아니게."""
     t = text or ""
+    # 2026-12-24 사용자 PDF: '쿠팡에 입점한 케익 판매자(제과점)는 없나요?'는 팔려는 말이 아니라 사려는 말이다
+    if re.search(r"입점\s*(?:한|된|해\s*있는|돼\s*있는)\s*\S+.*(?:없|있|찾|알려|보여|어디)", t):
+        return False
     return bool(JOIN_RE.search(t)) and not re.search(r"추천|골라|사고\s*싶|구매", t)
