@@ -235,3 +235,41 @@ def test_small_pack_says_it_costs_more_per_100g(sqlite_db, ask):
 def test_small_pack_that_is_cheaper_per_100g_has_no_warning(gim):
     got = md(gim.say("왜 이리 비싸요?", pick="384개"))
     assert "작은 묶음이 부담이 적어요" in got and "더 비싸요" not in got
+
+
+# ── 다듬은 문구: 잘린 상품명·배송비 안내 (2026-12-24 사이트 확인) ─────────────────────────────
+@pytest.mark.parametrize(
+    "title, want",
+    [
+        ("광천김 3대째 달인 재래 전장김, 20g, 10개", "광천김 3대째 달인 재래 전장김, 20g, 10개"),
+        ("지도표성경 재래 전장김, 37g, 5개", "지도표성경 재래 전장김, 37g, 5개"),
+        (
+            "국내산 햇김으로 두 번 구운 고소한 바삭바삭 재래 도시락김, 5g, 384개",
+            "국내산 햇김으로 두 번 구운…, 5g, 384개",
+        ),
+        ("곰곰 광천 도시락김", "곰곰 광천 도시락김"),
+        ("", ""),
+    ],
+)
+def test_short_title_keeps_amount(title, want):
+    assert price_why.short(title) == want
+
+
+def test_short_title_never_stops_inside_a_number():
+    got = price_why.short("바삭바삭 고소한 재래 도시락김 선물세트 1200g 대용량 선물용 명절 특가 구성")
+    assert got == "바삭바삭 고소한 재래 도시락김 선물세트…"
+
+
+def test_shipping_note_says_shipping_was_left_out(sqlite_db):
+    t = Talk(sqlite_db, {"조미김": SMALL_DEARER}, "조미김 추천해줘")
+    for ask in ("단가도 싼 거예요?", "왜 이리 비싸요?"):
+        got = md(t.say(ask))
+        assert "배송비는 확인되지 않아 빼고 셈했어요." in got
+        assert "상품은 빼고 셈한" not in got
+    assert "20g, 10개" in got
+
+
+def test_shipping_note_when_only_some_are_known():
+    known = {"shipping_status": "confirmed", "total": 1000}
+    assert price_why._ship_all([known, {}]) == "배송비가 확인되지 않은 상품은 배송비를 빼고 셈한 값이에요."
+    assert price_why._ship_all([known]) == "배송비까지 더한 금액이에요."

@@ -128,9 +128,31 @@ def _mark(card: dict) -> str:
     return circled(int(card["rank"])) if card.get("rank") else "다른 상품"
 
 
+_SPEC = re.compile(
+    r"[\s,]*(?<![\d.])\d[\d,.]*\s*(?:kg|g|ml|l|개입|개|봉지|봉|팩|매|입|캔|병|박스|세트|장|포|통)"
+    r"(?:[\s,x×X*]*\d[\d,.]*\s*(?:kg|g|ml|l|개입|개|봉지|봉|팩|매|입|캔|병|박스|세트|장|포|통))*\s*$",
+    re.I,
+)
+
+
+def short(title: str | None) -> str:
+    """긴 상품명 줄이기 — 끝의 중량·개수는 남기고 이름 쪽을 줄인다. '20g, 10개'가 '20g, 1…'로 잘리면 1개로 보인다."""
+    t = " ".join((title or "").split())
+    if len(t) <= 26:
+        return t
+    m = _SPEC.search(t)
+    name, spec = (t[: m.start()], t[m.start() :]) if m and m.start() and len(m[0]) <= 18 else (t, "")
+    room = max(25 - len(spec), 12)
+    if len(name) <= room + 4:  # 몇 글자 줄이자고 이름을 자르지 않는다
+        return name + spec if spec else name
+    cut = name[:room]
+    if name[room] != " " and re.search(r"\d[^\s]*$", cut):  # 숫자 가운데서 자르지 않는다
+        cut = re.sub(r"\S*\d\S*$", "", cut) or cut
+    return cut.rstrip(" ,") + "…" + spec
+
+
 def _short(card: dict) -> str:
-    t = " ".join((card.get("title") or "").split())
-    return t if len(t) <= 26 else t[:25] + "…"
+    return short(card.get("title"))
 
 
 def _name(card: dict) -> str:
@@ -170,6 +192,12 @@ def _ship(card: dict) -> str:
     if st == "free_label" or card.get("free_shipping"):
         return "판매처에 무료배송 표시가 있어요."
     return "배송비는 확인되지 않아 빼고 셈했어요."
+
+
+def _ship_all(cards: list[dict]) -> str:
+    """여러 상품의 값을 함께 적을 때 — 뺀 것은 상품이 아니라 배송비다."""
+    lines = {_ship(c) for c in cards}
+    return lines.pop() if len(lines) == 1 else "배송비가 확인되지 않은 상품은 배송비를 빼고 셈한 값이에요."
 
 
 def _split_line(card: dict) -> str:
@@ -408,8 +436,8 @@ def why_picked(card: dict) -> list[str]:
 
 def which(cards: list[dict]) -> list[str]:
     """상품을 고르지 않고 '왜 이리 비싸요?' — 값을 나눠 보여 주고 어느 상품인지 하나만 묻는다."""
-    rows = []
-    for c in [c for c in cards if c.get("role")][:4] or cards[:3]:
+    rows, shown = [], [c for c in cards if c.get("role")][:4] or cards[:3]
+    for c in shown:
         per = _per(c)
         rows.append(
             f"- **{_name(c)}** — {_won(_pay(c))}"
@@ -417,7 +445,7 @@ def which(cards: list[dict]) -> list[str]:
         )
     return [
         "**어느 상품이 비싸게 느껴지셨어요?** 번호로 말씀해 주시면 까닭을 나눠서 말씀드릴게요. 내는 돈이 커도 양이 많아서일 수 있어, 양과 함께 적어 드려요.",
-        "\n".join(rows) + "\n\n배송비가 확인되지 않은 상품은 빼고 셈한 값이에요.",
+        "\n".join(rows) + f"\n\n{_ship_all(shown)}",
     ]
 
 
@@ -467,7 +495,7 @@ def rates(cards: list[dict]) -> list[str]:
     rows = "\n".join(f"- {_name(c)} — {unit}당 {_won(_per(c)[1])} ({_won(_pay(c))}, {_amount(c)})" for c in got[:4])
     rest = len(cards) - len(got)
     note = f"나머지 {rest}개는 양이 분명하지 않거나 같은 기준으로 견주기 어려워 뺐어요. " if rest else ""
-    return [head, f"{rows}\n\n{note}배송비가 확인되지 않은 상품은 빼고 셈한 값이에요."]
+    return [head, f"{rows}\n\n{note}{_ship_all(got[:4])}"]
 
 
 def list_say(text: str | None) -> bool:
