@@ -236,12 +236,12 @@ const CSRC={news:"뉴스",youtube:"유튜브",instagram:"인스타그램",blog:"
 const lagText=r=>r.lag===0?`검색이 뛴 날(${r.spike.slice(5)})과 같은 날`:r.lag<0?`뛴 날(${r.spike.slice(5)}) ${-r.lag}일 전`:`뛴 날(${r.spike.slice(5)}) ${r.lag}일 뒤`;
 function renderCands(){
   const c=CAUSE.cands, box=$("#cause-cands"); if(!c){box.innerHTML="";return}
-  const used=new Set(CAUSE.rows.map(r=>r.url)), src=a=>(a||[]).filter(x=>x!=="blog").map(x=>CSRC[x]||x).join("·");
+  const used=new Set(CAUSE.rows.map(r=>r.url)), src=a=>(a||[]).filter(x=>x!=="blog"&&!(a===c.failed&&x==="instagram")).map(x=>CSRC[x]||x).join("·");
   const why={gradual:"하루에 크게 뛴 날이 없어요. 서서히 늘어 날짜로 후보를 고르지 못했어요.",none:"뛴 날 앞뒤로 이 식품 이름이 든 기사나 영상을 찾지 못했어요.",failed:"검색이 안 돼 후보를 찾지 못했어요.",unavailable:"후보를 찾을 검색이 연결되지 않았어요."};
   box.innerHTML=`<h3 style="margin:0 0 4px;font-size:15px">로봇이 찾은 이유 후보</h3>
-    <p class="note">${c.spikes.length?`검색이 뛴 날 ${c.spikes.map(esc).join(", ")} · `:""}본 곳 ${esc(src(c.checked)||"없음")}${c.failed&&src(c.failed)?` · <span style="color:#b42318">검색 실패 ${esc(src(c.failed))}</span>`:""}. 날짜가 맞는 것만 모았고 원인이라고 확인한 것은 아니에요. 손님 화면에는 나가지 않아요.</p>
+    <p class="note">${c.spikes.length?`검색이 뛴 날 ${c.spikes.map(esc).join(", ")} · `:""}본 곳 ${esc(src(c.checked)||"없음")}${c.failed&&src(c.failed)?` · <span style="color:#b42318">검색 실패 ${esc(src(c.failed))}</span>`:""}${(c.failed||[]).includes("instagram")?" · 인스타그램은 조회 권한이 없거나 응답이 없어 보지 못함":""}. 날짜가 맞는 것만 모았고 원인이라고 확인한 것은 아니에요. 손님 화면에는 나가지 않아요.</p>
     ${(c.rows||[]).length?`<ul class="clist">${c.rows.map((r,i)=>`<li><div><span class="pill ${r.match==="clue"?"p-off":"p-hold"}">${esc(CSRC[r.kind]||r.kind)}</span> <a href="${href(r.url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(r.title)} ↗</a></div>
-      <div class="meta">${esc(r.date)} · ${esc(r.source||"")} · ${esc(lagText(r))}${r.same>1?` · 비슷한 기사 ${r.same}건`:""}${r.likes!=null?` · 좋아요 ${esc(r.likes)}개`:""}${r.match==="clue"?` · <b>간접 단서</b> (이 식품 이름은 없고, 함께 자주 나온 말로 찾았어요)`:""}</div>
+      <div class="meta">${esc(r.date)} · ${esc(r.source||"")} · ${esc(lagText(r))}${r.same>1?` · 비슷한 기사 ${r.same}건`:""}${r.likes!=null?` · 좋아요 ${esc(r.likes)}개`:""}${r.kind==="news"&&r.match==="name"&&!r.in_title?" · 제목에는 이름이 없고 본문에만 나와요":""}${r.match==="clue"?` · <b>간접 단서</b> (이 식품 이름은 없고, 함께 자주 나온 말로 찾았어요)`:""}</div>
       <div class="acts">${used.has(r.url)?'<span class="note">출처로 적었어요</span>':`<button class="btn" type="button" data-cand="${i}">출처로 적기</button>`}</div></li>`).join("")}</ul>`:`<p class="note">${esc(why[c.status]||"")}</p>`}`;
 }
 $("#cause-cands").addEventListener("click",e=>{const b=e.target.closest("[data-cand]");if(!b)return;const r=CAUSE.cands.rows[+b.dataset.cand];

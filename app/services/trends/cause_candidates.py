@@ -26,7 +26,7 @@ LOOKBACK = 21  # 이 날 수 안에서 뛴 날을 찾는다
 JUMP, RISE = 1.6, 0.15  # 앞 3일 중앙값의 배수 · 기간 최고값 대비 오른 폭
 MAX_SPIKES = 3
 BEFORE, AFTER = 3, 1  # 뛴 날의 며칠 전 ~ 며칠 뒤까지를 '맞는 날짜'로 보는가
-MAX_ROWS, MAX_CLUE_ROWS = 6, 2
+MAX_ROWS, MAX_BODY_ROWS, MAX_CLUE_ROWS = 6, 2, 2  # 본문 요약에만 이름이 있는 기사는 2개까지
 YT_ENOUGH = 2  # 이름이 든 기사가 이만큼 있으면 유튜브 검색(하루 한도가 작다)은 하지 않는다
 IG_WEEK, IG_RESERVE = 30, 6  # 메타: 7일에 서로 다른 해시태그 30개 — 레시피 쪽 몫을 남긴다
 
@@ -37,8 +37,13 @@ _STOP = set(
 요리 효능 효과 칼로리 정리 총정리 비교 종류 차이 진짜 솔직 내돈내산 먹는법 오늘 아침 점심 저녁 겨울 가을 여름 봄 선물 세트 선물세트 할인 특가
 핫딜 쿠팡 네이버 스토어 스마트스토어 온라인 택배 배송 무료 최저가 정보 소개 이유 어디 어디서 살까 언제 얼마 지금 요즘 바로 그냥 이렇게 있는 없는 하는
 좋은 맛있는 맛있게 간단 간단한 초간단 집에서 우리 정말 역시 드디어 직접 함께 그리고 먹어본 먹고 가능 확인 재입고 품절 대란 화제 유명한 유명해진
-시간 주소 예약 반한 극찬 언급 언급한 소개한 찾는 인생 별미 밀키트 대박 최고 도착 개봉기 언박싱 영상 쇼츠 shorts vlog 브이로그 일상 크리스마스 연말 파티 금요일 토요일 일요일 월요일 화요일 수요일 목요일 알려드립니다""".split()
+시간 주소 예약 반한 극찬 언급 언급한 소개한 찾는 인생 별미 밀키트 대박 최고 도착 개봉기 언박싱 카페 케이크 디저트 음식 조미료 일본 메뉴 특식 아이와 영상 쇼츠 shorts vlog 브이로그 일상 크리스마스 연말 파티 금요일 토요일 일요일 월요일 화요일 수요일 목요일 알려드립니다""".split()
 )
+
+
+def _why(exc: Exception) -> str:
+    """기록용 — 우리 검색 오류는 HTTP 번호까지, 나머지는 종류만 (주소에 든 열쇠가 기록에 남지 않게)."""
+    return str(exc) if type(exc).__name__ == "SearchError" else type(exc).__name__
 
 
 def _day(text: str | None) -> dt.date | None:
@@ -94,30 +99,27 @@ def spaced(keyword: str, titles: Iterable[str]) -> str:
 
 
 def matcher(keyword: str, form: str | None = None) -> Callable[[str], bool]:
-    """글에 그 식품 이름이 있는가. '한효주 김' 이 '한효주 김고은' 에, '팥' 이 '팥죽' 에 붙지 않게 짧은 끝말은 경계를 본다."""
+    """글에 그 식품 이름이 있는가. '팥' 이 '팥죽' 에, '한효주 김' 이 '한효주 김고은' 에, '할아버지김' 이 '할아버지 김일성' 에
+    붙지 않게 — 짧은 이름이나 띄어 쓴 한 글자 끝말은 그 뒤가 낱말의 끝이어야 한다."""
     words = (form or keyword or "").split()
     name = re.sub(r"\s+", "", keyword or "")
     if not name:
         return lambda _t: False
-    short = len(name) <= 2 or len(words[-1]) == 1
-    body = r"[\s'\"‘’“”·\-]*".join(map(re.escape, name))
-    rx = re.compile(
-        (r"(?<![가-힣A-Za-z0-9])" if len(name) <= 2 else "")
-        + body
-        + (_PARTICLE + r"(?![가-힣A-Za-z0-9])" if short else ""),
-        re.I,
-    )
-    long_words = [flat(w) for w in words]
-
-    def match(text: str) -> bool:
-        if rx.search(text or ""):
-            return True
-        # 띄어 쓴 낱말이 모두 두 글자 이상이면 떨어져 있어도 된다 ('오설록이 해리포터와')
-        return (
-            len(long_words) >= 2 and all(len(w) >= 2 for w in long_words) and all(w in flat(text) for w in long_words)
-        )
-
-    return match
+    gap, end = r"[\s'\"‘’“”·\-]*", _PARTICLE + r"(?![가-힣A-Za-z0-9])"
+    if len(name) <= 2:
+        body = r"(?<![가-힣A-Za-z0-9])" + gap.join(map(re.escape, name)) + end
+    else:
+        head, last = gap.join(map(re.escape, name[:-1])), re.escape(name[-1])
+        tail_alone = len(words[-1]) == 1
+        body = f"{head}(?:{last}{end if tail_alone else ''}|{gap}{last}{end})"
+        if not tail_alone:  # '애슐리 홈파티 세트' 처럼 끝 낱말이 두 글자 이상이면 경계를 보지 않는다
+            body += "|" + gap.join(map(re.escape, name[:-2])) + gap + re.escape(name[-2:])
+    parts = [body]
+    if len(words) == 2 and all(len(w) >= 2 for w in words):  # 가까이 떨어져 있어도 된다 ('오설록이 해리포터와')
+        a, b = map(re.escape, words)
+        parts.append(f"{a}.{{0,12}}{b}|{b}.{{0,12}}{a}")
+    rx = re.compile("|".join(parts), re.I)
+    return lambda text: bool(rx.search(text or ""))
 
 
 def clue_words(keyword: str, titles: list[str], form: str | None = None, limit: int = 3) -> list[str]:
@@ -168,7 +170,10 @@ def _merge(rows: list[dict]) -> list[dict]:
             (
                 o
                 for o in out
-                if o["kind"] == r["kind"] == "news" and words and len(words & o["_w"]) / len(words | o["_w"]) >= 0.5
+                if o["kind"] == r["kind"] == "news"
+                and words
+                and len(words & o["_w"]) >= 2
+                and len(words & o["_w"]) / min(len(words), len(o["_w"])) >= 0.5
             ),
             None,
         )
@@ -201,7 +206,7 @@ def find(
         try:
             got = call(*args) or []
         except Exception as exc:  # noqa: BLE001 — 한 곳이 안 돼도 나머지는 찾는다
-            log.info("cause candidates %s failed: %s", name, type(exc).__name__)
+            log.info("cause candidates %s failed: %s", name, _why(exc))
             if name not in out["failed"]:
                 out["failed"].append(name)
             return []
@@ -237,13 +242,15 @@ def find(
         out["clues"] = words
         for a, b in combinations(words, 2):
             for h in ask("news", news, f"{a} {b}", "sim"):
-                text = flat(f"{h.get('title')} {h.get('desc') or ''}")
+                text = flat(h.get("title") or "")  # 요약까지 보면 무관한 기사가 섞인다 (12-24 실제 시험)
                 when = fit(h.get("date"), spikes)
                 if when and a in text and b in text:
                     rows.append(_row("news", h, when, "clue", False))
     merged = sorted(_merge(rows), key=_order)
     clue = [r for r in merged if r["match"] == "clue"][:MAX_CLUE_ROWS]
-    keep = [r for r in merged if r["match"] == "name"][:MAX_ROWS] + clue
+    titled = [r for r in merged if r["match"] == "name" and r["in_title"]][:MAX_ROWS]
+    body = [r for r in merged if r["match"] == "name" and not r["in_title"]][:MAX_BODY_ROWS]
+    keep = (titled + body)[:MAX_ROWS] + clue
     out["rows"] = [{k: v for k, v in r.items() if k != "_w"} for r in keep]
     tried = [x for x in out["checked"] if x != "blog"]
     out["status"] = "ok" if keep else "none" if tried else "failed" if out["failed"] else "unavailable"
@@ -258,7 +265,7 @@ def add_instagram(items: list[dict], social, new_tags: int = 3) -> None:
     try:
         used = set(social.searched_tags())
     except Exception as exc:  # noqa: BLE001 — 남은 한도를 모르면 쓰지 않는다
-        log.info("instagram budget unknown: %s", type(exc).__name__)
+        log.info("instagram budget unknown: %s", _why(exc))
         for it in items:
             (it.get("cause_candidates") or {}).setdefault("failed", []).append("instagram")
         return
@@ -280,7 +287,7 @@ def add_instagram(items: list[dict], social, new_tags: int = 3) -> None:
         try:
             posts = social.top(tag)
         except Exception as exc:  # noqa: BLE001
-            log.info("instagram failed: %s", type(exc).__name__)
+            log.info("instagram failed: %s", _why(exc))
             c["failed"].append("instagram")
             continue
         c["checked"].append("instagram")

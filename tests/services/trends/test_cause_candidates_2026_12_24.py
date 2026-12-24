@@ -55,6 +55,11 @@ def test_only_dates_around_a_spike_fit():
     [
         ("한효주김", "한효주 김", "'한효주 김' 또 품절", True),
         ("한효주김", "한효주 김", "한효주 김고은 재회", False),
+        ("할아버지김", "할아버지김", "할아버지 김일성의 그림자", False),
+        ("할아버지김", "할아버지김", "소문난 할아버지 김, 또 품절", True),
+        ("할아버지김", "할아버지김", "한효주 할아버지김!", True),
+        ("애슐리홈파티세트", "애슐리 홈파티세트", "애슐리 홈파티 세트 출시", True),
+        ("치즈플래터", "치즈 플래터", "치즈볼이 인기였고 새로 나온 치킨과 감자튀김을 담은 플래터", False),
         ("팥", "팥", "국산 팥이 비싸졌다", True),
         ("팥", "팥", "동지 팥죽 나눔", False),
         ("팥", "팥", "통팥 앙금", False),
@@ -236,3 +241,22 @@ def test_customers_see_only_press_and_broadcast_and_never_candidates(kinds, show
     rep = S.with_confirmed_causes(_report(), lambda _k: events)
     view = S.public_view(rep)
     assert view["items"][0]["cause"] == shown and "비밀 후보" not in json.dumps(view, ensure_ascii=False)
+
+
+def test_clue_words_must_be_in_the_title_and_body_only_articles_are_capped():
+    blogs = [hit(f"지리델피아 교회 요한계시록 {n}", "2026-12-20") for n in range(5)]
+    church = hit("중학생부터 88세까지 암송시험 도전", "2026-12-20", desc="교회에서 요한계시록을")
+    body = [
+        hit(t, "2026-12-20", desc="지리델피아 소식") for t in ("가을 산행", "새 도로 개통", "겨울 축제", "장터 소개")
+    ]
+    item = {"keyword": "지리델피아", "series": GIM, "blog": {}}
+    assert C.find(item, news=lambda _q, _s: [church], blog=lambda _k: blogs)["status"] == "none"
+    assert len(C.find(item, news=lambda _q, _s: body, blog=lambda _k: blogs)["rows"]) == C.MAX_BODY_ROWS
+
+
+def test_photo_captions_of_one_event_become_one_row():
+    titles = ["액운 막는 동지 팥죽", "동지 팥죽 만들어요", "동지 팥죽 쑤는 풍경", "대전 신흥사 동지 팥죽"]
+    got = C.find(
+        {"keyword": "팥죽", "series": GIM, "blog": {}}, news=lambda _q, _s: [hit(t, "2026-12-20") for t in titles]
+    )
+    assert [r["same"] for r in got["rows"]] == [4]
