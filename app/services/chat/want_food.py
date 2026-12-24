@@ -138,6 +138,7 @@ def leftover(text: str | None) -> list[str]:
     from app.services.chat import search_gate
 
     t = _FEEL_BAD.sub(" ", _BUDGET.sub(" ", split(text)[1]))
+    t = re.sub(r"지\s*(?:는\s*|도\s*)?않\S*", " ", t)  # '너무 달지 않은 걸로'의 '않은' (2026-12-24)
     return [
         w
         for w in re.findall(r"[가-힣A-Za-z]{2,}", t)
