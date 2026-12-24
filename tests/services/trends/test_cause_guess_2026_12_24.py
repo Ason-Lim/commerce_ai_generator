@@ -1,5 +1,8 @@
 """빈 계기 칸의 추정 — 근거가 있을 때만, 관리자 화면에만 (2026-12-24 사용자 요청)."""
 
+import datetime as dt
+import json
+
 from app.services.trends import cause_candidates, cause_guess
 from app.services.trends import surge as S
 
@@ -118,3 +121,29 @@ def test_each_food_gets_its_own_event():
              item("랍스터테일", kind="선물·시즌", text="특별한 날 음식을 찾는 때예요")]  # fmt: skip
     cause_guess.fill(items, ROWS)
     assert [(it["season"] or {}).get("event") for it in items] == ["동지"] * 2 + ["크리스마스"] * 3 + [None]
+
+
+def test_past_event_is_told_as_around_that_time(tmp_path, monkeypatch):
+    """12-24: 동지(12-22)가 지났는데 팥죽에 '동지를 앞두고'가 나왔다. 리포트를 만든 뒤 날이 바뀌어도 맞아야 한다."""
+    items = [item("팥죽"), item("케이크시트"), item("크리스마스과자선물세트")]
+    cause_guess.fill(items, ROWS)
+    rep = {"status": "ok", "data_until": "2026-12-23", "generated_at": "x", "items": items}
+    monkeypatch.setattr(S, "failed", lambda _r: False)
+    monkeypatch.setattr(S, "report_dir", lambda _env=None: tmp_path)
+    (tmp_path / "surge_2026-12-24.json").write_text(json.dumps(rep, ensure_ascii=False), encoding="utf-8")
+
+    def told(day):
+        monkeypatch.setattr(S, "now_kst", lambda: dt.datetime.fromisoformat(f"{day}T09:00:00+09:00"))
+        got = S.load()["items"]
+        assert [it["season"]["text"] for it in got] == [it["cause"]["cause"] for it in got]
+        return [it["season"]["text"].split(" 찾는")[0] for it in got[:2]]
+
+    assert told("2026-12-22") == ["동지를 앞두고", "크리스마스를 앞두고"]
+    assert told("2026-12-24") == ["동지 무렵에", "크리스마스를 앞두고"]
+    assert told("2026-12-26") == ["동지 무렵에", "크리스마스 무렵에"]
+
+
+def test_old_report_without_event_date_keeps_its_text():
+    it = {"season": {"text": "동지를 앞두고", "event": "동지", "with": []}, "cause": None}
+    cause_guess.retell([it, {}], dt.date(2026, 12, 26))
+    assert it["season"]["text"] == "동지를 앞두고"

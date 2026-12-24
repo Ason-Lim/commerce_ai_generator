@@ -570,12 +570,20 @@ def load(date: str | None = None, env=None) -> dict | None:
     folder = report_dir(env)
     if date:
         path = folder / f"surge_{date}.json"
-        return with_confirmed_causes(json.loads(path.read_text(encoding="utf-8"))) if path.exists() else None
+        return _as_read(json.loads(path.read_text(encoding="utf-8"))) if path.exists() else None
     for path in sorted(folder.glob("surge_????-??-??.json"), reverse=True):
         report = json.loads(path.read_text(encoding="utf-8"))
         if not failed(report):
-            return with_confirmed_causes(report)
+            return _as_read(report)
     return None
+
+
+def _as_read(report: dict) -> dict:
+    """읽을 때 고치는 것 — 지난 행사의 추정 문장('앞두고' → '무렵에')과 사람이 적은 확인된 출처."""
+    from app.services.trends import cause_guess
+
+    cause_guess.retell(report.get("items") or [], now_kst().date())
+    return with_confirmed_causes(report)
 
 
 def made_today(env=None) -> bool:

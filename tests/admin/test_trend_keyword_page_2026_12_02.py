@@ -54,6 +54,23 @@ def test_pages_and_shared_static(admin_client):
     assert admin_client.get("/admin/static/admin.html").status_code == 404
 
 
+def test_shared_files_get_a_new_address_when_they_change(admin_client, tmp_path, monkeypatch):
+    """2026-12-24 새 화면에 브라우저가 갖고 있던 옛 CSS 가 섞여 급상승 목록의 글자가 겹쳤다."""
+    import re
+
+    from app.admin import admin_nav
+
+    for url in ("/admin/trends", "/admin/trends/keyword?kw=대방어", "/admin/trends/compare"):
+        got = re.findall(r'"(/admin/static/trends_common\.(?:css|js)\?v=[0-9a-f]{10})"', admin_client.get(url, headers=H).text)
+        assert len(got) == 2 and all(admin_client.get(u).status_code == 200 for u in got)
+    monkeypatch.setattr(admin_nav, "_WEB", tmp_path)
+    seen = set()
+    for text in ("a{}", "b{}"):
+        (tmp_path / "x.css").write_text(text, encoding="utf-8")
+        seen.add(admin_nav.with_versions('<link href="/admin/static/x.css">'))
+    assert len(seen) == 2 and admin_nav.with_versions('"/admin/static/no.css"') == '"/admin/static/no.css"'
+
+
 def test_trends_page_routes_every_keyword_click_to_detail():
     html = (WEB / "trends.html").read_text(encoding="utf-8")
     assert 'id="detail"' not in html and 'id="khist"' not in html and "khist(" not in html   # 예전 두 칸은 없앰

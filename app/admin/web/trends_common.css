@@ -72,6 +72,9 @@ main>.subtabs{order:-10}   /* 위 탭 줄은 칸 순서를 바꿔도 늘 맨 위
 #cmp-bar .chip button{border:0;background:none;cursor:pointer;color:var(--ink3);font-size:15px;line-height:1}
 .cmp-add{border:1px solid var(--line);background:#fff;border-radius:999px;font-size:11px;padding:0 7px;margin-left:6px;cursor:pointer;color:var(--acc);vertical-align:middle}
 .cmp-add:hover{background:var(--acc-s)}
-/* 2026-12-07 사용자: 급상승 목록 칸이 좁아 '2026-11-' / '25' 처럼 글자가 내려갔다 — 키워드~교차 확인은 한 줄로, 계기 칸만 줄바꿈 (좁으면 표가 가로로 스크롤) */
-#sr-day-box td:nth-child(-n+9):not(:nth-child(6)),#sr-range-box td{white-space:nowrap}
-#sr-day-box td:nth-child(6){min-width:280px;white-space:normal}
+/* 2026-12-07 사용자: 급상승 목록 칸이 좁아 '2026-11-' / '25' 처럼 글자가 내려갔다 — 짧은 칸은 한 줄로, 계기 칸은 줄바꿈 (좁으면 표가 가로로 스크롤) */
+#sr-day-box td:not(:nth-child(6)):not(:nth-child(8)):not(:nth-child(10)),#sr-range-box td{white-space:nowrap}
+/* 2026-12-24 사용자: 계기 문장이 '식품 순위' 위로 겹치고 블로그 칸이 오른쪽에서 잘렸다 — 긴 글이 든 세 칸(계기·블로그·교차 확인)은 줄바꿈 */
+#sr-day-box td:nth-child(6){min-width:260px;max-width:420px}#sr-day-box td{word-break:keep-all;overflow-wrap:anywhere}
+#sr-day-box td:nth-child(8){min-width:112px}#sr-day-box td:nth-child(10){min-width:96px}
+#sr-day-box th,#sr-day-box td{padding-left:9px;padding-right:9px}
