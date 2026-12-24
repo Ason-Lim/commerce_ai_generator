@@ -8,6 +8,7 @@
 * **우리 예산은 요청에 넣을 칸이 없다.** 셀러에게는 다른 셀러의 견적이나 요청받은 곳의 수도 알리지 않는다.
 * **격리.** 셀러 쪽 함수는 코드로 셀러를 정하고, 남의 조건·요청·견적은 '없는 …'으로 답한다.
 * 금액은 규칙으로 계산한다. 과세·면세는 셀러가 고르고 여기서는 힌트만 준다. 셀러가 쓴 글은 자료일 뿐 지시로 읽지 않는다.
+* **AI 자동 처리**는 ``wholesale_ai.py``. 셀러가 조건마다 허락한 범위 안에서만 견적을 보내고, 여기의 검사와 기록을 똑같이 거친다.
 * 노출 없음: 손님 화면·추천과 연결하지 않는다.
 """
 
@@ -59,6 +60,7 @@ QUOTE_STATE = {
 MAX_OFFERS = 300
 MAX_TIERS = 5
 MAX_SEND = 5  # 한 번에 요청할 수 있는 셀러 수
+AI_BY = "ai:wholesale"
 VALID_MAX_DAYS = 180
 STALE_DAYS = 30  # 확인한 지 이만큼 지나면 다시 확인을 부탁
 SOON_DAYS = 3  # 곧 끝나는 견적
@@ -68,6 +70,7 @@ CONSENT_TEXT = (
     "쓰는 곳: 운영사가 공공기관·기업 입찰에 낼 물건을 살 때, 공급할 업체를 찾고 견적을 요청하는 일",
     "쓰는 자료: 상호와 여기에 등록한 도매 조건 (꺼 둔 조건은 빼요)",
     "보는 사람: 운영팀만. 다른 셀러와 손님에게는 보이지 않아요",
+    "요청과 등록 조건이 맞는지는 AI가 견줘요. 연락처를 가린 조건 글을 OpenAI로 보내요. AI가 견적까지 보내는 것은 셀러가 조건마다 허락했을 때만이에요",
     "동의하지 않아도 셀러 센터는 그대로 쓸 수 있고, 언제든 거둘 수 있어요",
     "거두면 새 요청이 오지 않아요. 이미 받은 요청과 보낸 견적은 남고, 견적은 따로 거둘 수 있어요",
 )
@@ -119,7 +122,10 @@ t_quote = Table(
     Column("fields", JSON, nullable=False),
     Column("submitted_at", DateTime(timezone=True), nullable=False),
     Column("withdrawn_at", DateTime(timezone=True)),
+    Column("by", String(10), nullable=False, default="seller"),  # seller | ai
+    Column("offer_id", String(12)),  # AI 가 어느 도매 조건으로 답했는지
     Column("handed_at", DateTime(timezone=True)),  # 운영자가 제안서 후보로 넘긴 때
+    Column("kept_out", Boolean, nullable=False, default=False),  # 운영자가 후보에서 뺀 견적 — AI 가 다시 넣지 않는다
     UniqueConstraint("request_id", "no"),
 )
 
@@ -128,6 +134,11 @@ def engine(url: str | None = None):
     eng = store.engine(url)
     corp.ensure(eng, meta)
     return eng
+
+
+def _by(by: str | None) -> str:
+    """도매 요청은 운영자나, 정해진 규칙을 거치는 도매 AI만 다룬다. 다른 AI·자동 작업은 거부."""
+    return AI_BY if by == AI_BY else store._operator(by)
 
 
 def _id(prefix: str) -> str:
@@ -225,7 +236,7 @@ def _tiers(raw) -> list[dict]:
 
 
 OFFER_KEYS = {"item", "spec", "origin", "storage", "unit", "pack", "tiers", "tax", "areas", "area_note", "days",
-              "lead_days", "daily_max", "note"}  # fmt: skip
+              "lead_days", "daily_max", "note", "ship_fee", "auto_ok", "auto_max"}  # fmt: skip
 
 
 def check_offer(raw: dict) -> dict:
@@ -233,6 +244,11 @@ def check_offer(raw: dict) -> dict:
     areas = _many(raw.get("areas"), AREAS, "배송 지역")
     if not areas:
         raise store.SellerError("배송할 수 있는 지역을 골라 주세요")
+    auto = bool(raw.get("auto_ok"))
+    if auto and not _txt(raw.get("spec"), 100):
+        raise store.SellerError("AI가 견적을 보내려면 부위·규격·손질을 적어 주세요")
+    if auto and raw.get("tax") == "unknown":
+        raise store.SellerError("AI가 견적을 보내려면 과세·면세를 정해 주세요")
     return {
         "item": _need(raw.get("item"), 60, "품목"),
         "spec": _txt(raw.get("spec"), 100),
@@ -248,6 +264,9 @@ def check_offer(raw: dict) -> dict:
         "lead_days": _int(raw.get("lead_days"), "주문 뒤 도착까지 걸리는 날", 0, 60),
         "daily_max": _txt(raw.get("daily_max"), 40),
         "note": _txt(raw.get("note"), 200),
+        "ship_fee": _int(raw.get("ship_fee"), "배송비", 0, 100_000_000, allow_none=not auto),
+        "auto_ok": auto,
+        "auto_max": _qty(raw.get("auto_max"), "AI가 하루에 답해도 되는 양") if auto else "",
     }
 
 
@@ -348,8 +367,8 @@ def _quote_view(q, version: int, latest: int, *, operator: bool = False) -> dict
     state = quote_state(q, version, latest, _today())
     d = {"quote_id": q["quote_id"], "no": q["no"], **q["fields"], "tax_label": TAX[q["fields"]["tax"]],
          "state": state, "state_label": QUOTE_STATE[state], "submitted": _day(q["submitted_at"]),
-         "total": quote_total(q["request_terms"], q["fields"])}  # fmt: skip
-    return d | {"handed": q["handed_at"] is not None} if operator else d
+         "total": quote_total(q["request_terms"], q["fields"]), "by_ai": q["by"] == "ai"}  # fmt: skip
+    return d | {"handed": q["handed_at"] is not None, "kept_out": q["kept_out"]} if operator else d
 
 
 def _quotes(c, request_ids: list[str]) -> dict[str, list]:
@@ -527,22 +546,39 @@ def _open_request(c, request_id: str, seller_id: str, version: int):
     return r
 
 
+def add_quote(c, r, f: dict, *, by: str = "seller", offer_id: str | None = None) -> str:
+    """견적 한 줄 더하기 — 셀러가 보낸 것도 AI 가 보낸 것도 여기로만 들어온다."""
+    last = (_quotes(c, [r["request_id"]]).get(r["request_id"]) or [None])[0]
+    if last and last["withdrawn_at"] is None and last["request_version"] == r["version"] and last["fields"] == f:
+        return last["quote_id"]  # 같은 견적을 두 번 누름
+    qid = _id("Q")
+    c.execute(
+        t_quote.insert().values(
+            quote_id=qid,
+            request_id=r["request_id"],
+            seller_id=r["seller_id"],
+            no=last["no"] + 1 if last else 1,
+            request_version=r["version"],
+            request_terms=r["terms"],
+            fields=f,
+            submitted_at=store.now(),
+            by=by,
+            offer_id=offer_id,
+        )
+    )
+    here = t_request.c.request_id == r["request_id"]
+    c.execute(t_request.update().where(here).values(declined_at=None, decline_note=None))
+    who = AI_BY if by == "ai" else "seller"
+    store._event(c, r["seller_id"], "quote_sent", who, {"request_id": r["request_id"], "quote_id": qid})
+    return qid
+
+
 def submit_quote(eng, token: str, client: str, request_id: str, version: int, raw: dict) -> None:
     s = store.resolve(eng, token, client)
     f = check_quote(raw)
     try:
         with eng.begin() as c:
-            r = _open_request(c, request_id, s["seller_id"], version)
-            last = (_quotes(c, [request_id]).get(request_id) or [None])[0]
-            if last and last["withdrawn_at"] is None and last["request_version"] == version and last["fields"] == f:
-                return  # 같은 견적을 두 번 누름
-            qid = _id("Q")
-            c.execute(t_quote.insert().values(quote_id=qid, request_id=request_id, seller_id=s["seller_id"],
-                                              no=last["no"] + 1 if last else 1, request_version=version,
-                                              request_terms=r["terms"], fields=f, submitted_at=store.now()))  # fmt: skip
-            here = t_request.c.request_id == request_id
-            c.execute(t_request.update().where(here).values(declined_at=None, decline_note=None))
-            store._event(c, s["seller_id"], "quote_sent", "seller", {"request_id": request_id, "quote_id": qid})
+            add_quote(c, _open_request(c, request_id, s["seller_id"], version), f)
     except IntegrityError as e:  # 거의 동시에 두 번 들어온 경우 — 먼저 들어온 것만 남는다
         raise store.SellerError("방금 보낸 견적이 있어요. 새로 고쳐 확인해 주세요") from e
 
@@ -554,6 +590,11 @@ def withdraw_quote(eng, token: str, client: str, quote_id: str) -> None:
         if q["withdrawn_at"] is None:
             c.execute(t_quote.update().where(t_quote.c.quote_id == quote_id).values(withdrawn_at=store.now()))
             store._event(c, s["seller_id"], "quote_withdrawn", "seller", {"quote_id": quote_id})
+            if q["by"] == "ai" and q["offer_id"]:  # AI 가 보낸 것을 거두면 그 조건의 자동 견적을 멈춘다
+                here = t_offer.c.offer_id == q["offer_id"]
+                o = c.execute(select(t_offer.c.fields).where(here)).scalar()
+                if o:
+                    c.execute(t_offer.update().where(here).values(fields={**o, "auto_ok": False}))
 
 
 def decline(eng, token: str, client: str, request_id: str, version: int, note: str) -> None:
@@ -597,7 +638,7 @@ def for_bids(eng, words: list[list[str]], sido: str | None = None) -> list[dict]
 
 def send_requests(eng, seller_ids: list[str], raw: dict, *, bid_id: str, buyer: str, by: str) -> dict:
     """셀러 센터의 '받은 요청'에만 올린다. 문자·메일은 보내지 않는다."""
-    by = store._operator(by)
+    by = _by(by)
     terms = check_request(raw)
     ids = list(dict.fromkeys(seller_ids))
     if not 1 <= len(ids) <= MAX_SEND:
@@ -679,7 +720,7 @@ def requests(eng, bid_id: str | None = None) -> list[dict]:
 
 def hand_over(eng, quote_id: str, *, by: str) -> dict:
     """제안서 후보로 넘길 값. 유효한 견적만 넘긴다. 후보에 적는 일은 부르는 쪽(운영자 화면)이 한다."""
-    by = store._operator(by)
+    by = _by(by)
     with eng.begin() as c:
         q = c.execute(select(t_quote).where(t_quote.c.quote_id == quote_id)).mappings().first()
         if q is None:
@@ -712,7 +753,7 @@ def take_back(eng, quote_id: str, *, by: str) -> str | None:
     with eng.begin() as c:
         here = and_(t_quote.c.quote_id == quote_id, t_quote.c.handed_at.is_not(None))
         rid = c.execute(select(t_quote.c.request_id).where(here)).scalar()
-        c.execute(t_quote.update().where(here).values(handed_at=None))
+        c.execute(t_quote.update().where(here).values(handed_at=None, kept_out=True))
     return rid
 
 

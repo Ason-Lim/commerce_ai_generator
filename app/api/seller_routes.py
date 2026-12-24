@@ -35,6 +35,7 @@
   POST /seller/api/wholesale/quote      {key, request_id, version, fields} → 견적 보내기
   POST /seller/api/wholesale/withdraw   {key, quote_id} → 견적 거두기
   POST /seller/api/wholesale/decline    {key, request_id, version, note} → 이번에는 어려움
+  POST /seller/api/wholesale/read       {key, text} → 말로 적은 조건을 AI 가 칸으로 나눔 (저장 안 함)
   ── ③ SCM (2026-11-25) ──
   POST /seller/api/stock            {key, product_id, stock?, sold_out, restock_on?} → 재고·품절
   POST /seller/api/suppliers        {key} → 내 공급사 · 상품별 공급사 연결 · 재고
@@ -720,6 +721,10 @@ class OfferSaveIn(KeyIn):
     fields: dict
 
 
+class ReadIn(KeyIn):
+    text: str = Field(..., max_length=1000)
+
+
 class OfferActIn(KeyIn):
     offer_id: str = Field(..., max_length=12)
     action: str = Field(..., max_length=10)
@@ -748,14 +753,16 @@ class DeclineIn(KeyIn):
 
 def _wholesale(body: KeyIn, request: Request, fn=None):
     """할 일을 하고, 늘 바뀐 뒤의 전체 상태를 돌려준다."""
-    from app.services.seller import wholesale
+    from app.services.seller import wholesale, wholesale_ai
 
-    eng, client = wholesale.engine(), _client(request)
+    eng, client = wholesale_ai.engine(), _client(request)
 
     def run():
         if fn:
             fn(wholesale, eng, client)
-        return _ok(wholesale=wholesale.board(eng, body.key, client))
+        got = wholesale.board(eng, body.key, client)
+        wholesale_ai.attach(eng, got["requests"])
+        return _ok(wholesale=got | {"ai_mode": wholesale_ai.mode()})
 
     return _detail(run)
 
@@ -763,6 +770,13 @@ def _wholesale(body: KeyIn, request: Request, fn=None):
 @router.post("/seller/api/wholesale")
 def seller_wholesale(body: KeyIn, request: Request):
     return _wholesale(body, request)
+
+
+@router.post("/seller/api/wholesale/read")
+def seller_wholesale_read(body: ReadIn, request: Request):
+    from app.services.seller import wholesale_ai
+
+    return _detail(lambda: _ok(**wholesale_ai.read_offer(wholesale_ai.engine(), body.key, _client(request), body.text)))
 
 
 @router.post("/seller/api/wholesale/save")

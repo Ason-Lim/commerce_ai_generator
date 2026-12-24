@@ -28,7 +28,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -4670,9 +4670,9 @@ class _QuoteTermsIn(BaseModel):
 
 
 def _wholesale_call(fn):
-    from app.services.seller import store, wholesale
+    from app.services.seller import store, wholesale, wholesale_ai
 
-    return _seller_call(store, lambda: fn(wholesale, wholesale.engine()))
+    return _seller_call(store, lambda: fn(wholesale, wholesale_ai.engine()))
 
 
 @router.get("/admin/api/b2b-joined-sellers", dependencies=[api])
@@ -4687,21 +4687,63 @@ def joined_sellers(q: str = Query("", max_length=80), near: str = Query("", max_
 
 @router.get("/admin/api/b2b-quote-requests", dependencies=[api])
 def quote_requests(bid: str | None = Query(None, max_length=80)):
-    return _wholesale_call(lambda w, eng: {"items": w.requests(eng, bid), "units": w.UNITS, "storage": w.STORAGE})
+    from app.services.seller import wholesale_ai as ai
+
+    return _wholesale_call(lambda w, eng: {
+        "items": ai.attach(eng, w.requests(eng, bid)), "units": w.UNITS, "storage": w.STORAGE,
+        "ai": ai.stats(eng), "compare": ai.compare(eng, bid) if bid else []})  # fmt: skip
+
+
+def b2b_ai_tick() -> dict:
+    """밀린 요청을 AI 가 처리하고, 답이 모인 공고의 견적을 후보로 넘긴다. 보낸 바로 뒤와 정해진 시각마다 부른다."""
+    from app.services.seller import wholesale_ai as ai
+
+    eng = ai.engine()
+    done, handed = ai.sweep(eng), 0
+    for bid in ai.bids_open(eng):
+        for qid in ai.finish(eng, bid):
+            _quote_candidate(qid, ai.w.AI_BY)
+            handed += 1
+    return {**done, "handed": handed}
+
+
+class _AiRunIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    bid_id: str = Field("", max_length=80)
+    terms: dict
+
+
+def _buyer() -> str:
+    from app.admin.b2b import proposal, rfq
+
+    return rfq.company(proposal.load_profile())["name"] or "셀러 센터 운영사"
+
+
+@router.post("/admin/api/b2b-ai/run", dependencies=[api])
+def b2b_ai_run(body: _AiRunIn, tasks: BackgroundTasks):
+    """AI 에게 맡기기: 맞는 셀러를 고르고, 켜져 있으면 요청까지 보낸다. 연습 중이면 고른 결과만 돌려준다."""
+    from app.admin.b2b import seller_index
+    from app.services.seller import wholesale_ai as ai
+
+    words = seller_index.query_words(str(body.terms.get("item") or ""))
+    got = _wholesale_call(lambda w, eng: ai.run(eng, words, body.terms, bid_id=body.bid_id, buyer=_buyer()))
+    tasks.add_task(b2b_ai_tick)
+    return got
 
 
 @router.post("/admin/api/b2b-quote-requests", dependencies=[api])
-def quote_requests_send(body: _QuoteAskIn):
+def quote_requests_send(body: _QuoteAskIn, tasks: BackgroundTasks):
     """셀러 센터의 '받은 요청'에 올린다. 문자·메일은 보내지 않는다."""
-    from app.admin.b2b import proposal, rfq
-
-    buyer = rfq.company(proposal.load_profile())["name"] or "셀러 센터 운영사"
-    return _wholesale_call(lambda w, eng: w.send_requests(eng, body.seller_ids, body.terms, bid_id=body.bid_id, buyer=buyer, by="operator"))  # fmt: skip
+    got = _wholesale_call(lambda w, eng: w.send_requests(eng, body.seller_ids, body.terms, bid_id=body.bid_id, buyer=_buyer(), by="operator"))  # fmt: skip
+    tasks.add_task(b2b_ai_tick)
+    return got
 
 
 @router.post("/admin/api/b2b-quote-requests/{request_id}", dependencies=[api])
-def quote_requests_revise(request_id: str, body: _QuoteTermsIn):
-    return _wholesale_call(lambda w, eng: {"version": w.revise_request(eng, request_id, body.terms, by="operator")})
+def quote_requests_revise(request_id: str, body: _QuoteTermsIn, tasks: BackgroundTasks):
+    got = _wholesale_call(lambda w, eng: {"version": w.revise_request(eng, request_id, body.terms, by="operator")})
+    tasks.add_task(b2b_ai_tick)
+    return got
 
 
 @router.post("/admin/api/b2b-quote-requests/{request_id}/close", dependencies=[api])
@@ -4712,11 +4754,15 @@ def quote_requests_close(request_id: str):
 
 @router.post("/admin/api/b2b-quotes/{quote_id}/candidate", dependencies=[api])
 def quote_to_candidate(quote_id: str):
+    return _quote_candidate(quote_id, "operator")
+
+
+def _quote_candidate(quote_id: str, by: str) -> dict:
     """받은 견적을 제안서 후보로. 단가는 부가세 포함으로 맞추고, 한 번에 드는 배송비는 메모로만 남긴다."""
     from app.admin.b2b import evidence
     from app.admin.b2b.models import Candidate
 
-    got = _wholesale_call(lambda w, eng: w.hand_over(eng, quote_id, by="operator"))
+    got = _wholesale_call(lambda w, eng: w.hand_over(eng, quote_id, by=by))
     q, t = got["quote"], got["terms"]
     notes = [f"셀러 센터 견적: {q['unit_price']:,}원 / {q['unit']}" + (f" ({q['pack']})" if q["pack"] else ""),
              q["tax_label"], f"배송비 {q['ship_fee']:,}원 (한 번 배송, 단가에 넣지 않음)", f"요청 수량 {t['qty']}{t['unit']}"]  # fmt: skip
