@@ -347,6 +347,15 @@ def test_days_come_from_the_text(text, on, off):
     assert ai._days_in(text) == (set(on), set(off))
 
 
+def test_misplaced_answers_seen_in_the_real_run_are_repaired():
+    got, _ = ai.check_read(
+        "브라질산 냉동 닭다리살 40kg부터 영남 배송", {"origin": "브라질", "areas": ["전국"], "area_note": "영남 배송"}
+    )
+    assert got["origin"] == "브라질산" and got["areas"] == ["부산", "대구", "울산", "경북", "경남"]
+    got, _ = ai.check_read("삼겹살 서울 배송, 영남은 안 가요", {"areas": [], "area_note": "영남 제외"})
+    assert got["areas"] == [] and "영남" in got["area_note"]
+
+
 @pytest.mark.parametrize("junk", [{}, {"tiers": "x", "areas": None, "days": None}, {"tiers": [1, {"price": {}}], "item": ["a"], "lead_days": "NaN"}])  # fmt: skip
 def test_reading_survives_odd_answers(junk):
     got, _ = ai.check_read("냉장 삼겹살 10kg 18000원", junk)

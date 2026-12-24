@@ -661,6 +661,7 @@ def numbers_in(text: str) -> set[Decimal]:
     return out
 
 
+_COUNTRY = {"미국", "호주", "스페인", "독일", "캐나다", "브라질", "칠레", "중국", "베트남", "태국", "뉴질랜드", "멕시코", "네덜란드", "덴마크", "오스트리아"}  # fmt: skip
 _AREA_WORDS = {"수도권": ("서울", "인천", "경기"), "충청": ("충북", "충남"), "전라": ("전북", "전남"), "경상": ("경북", "경남"),
                "호남": ("광주", "전북", "전남"), "영남": ("부산", "대구", "울산", "경북", "경남"), "전국": ("전국",)}  # fmt: skip
 
@@ -728,6 +729,8 @@ def check_read(text: str, got: dict) -> tuple[dict, list[str]]:
         words(key, n, label)
     if out["note"] and "나머지품목" in w._flat(str(got.get("note"))):
         out["note"] = ""
+    if out["origin"] in _COUNTRY:
+        out["origin"] += "산"
     out["storage"] = got.get("storage") if got.get("storage") in w.STORAGE and str(got.get("storage")) in flat else ""
     unit = str(got.get("unit") or "")
     said = {"kg": r"kg|킬로|키로|㎏", "박스": r"박스|상자|box", "개": r"\d개|개당|낱개", "팩": r"팩", "세트": r"세트"}
@@ -752,7 +755,12 @@ def check_read(text: str, got: dict) -> tuple[dict, list[str]]:
             dropped.append(label)
     allowed = {a for a in w.AREAS if a in flat} | {a for k, v in _AREA_WORDS.items() if k in flat for a in v}
     asked = [a for a in got.get("areas") or [] if isinstance(a, str)]
-    areas = _area_lists(text, {a for a in asked if a in allowed})
+    picked = {a for a in asked if a in allowed}
+    if not picked and re.fullmatch(r"\s*(\S+?)\s*(?:지역)?\s*(?:배송)?\s*", note := str(got.get("area_note") or "")):
+        picked = {
+            a for k, v in _AREA_WORDS.items() if k in note and k in text for a in v
+        }  # '영남'을 덧붙임에만 적은 답
+    areas = _area_lists(text, picked)
     out["areas"] = [a for a in w.AREAS if a in areas]
     if set(asked) - areas:
         dropped.append("배송 지역")
