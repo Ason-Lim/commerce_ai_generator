@@ -101,6 +101,7 @@ def _is_food(token: str, prev: str, between: str) -> bool:
 
 
 _FAMILY["마사지용"] = _FAMILY["피부용"]
+_FAMILY["매운 것"] = r"매운|매콤|불닭|청양|마라|핫\s*칠리|땡초"
 _FAMILY["벌크"] = _FAMILY["대용량"]
 
 
@@ -250,6 +251,13 @@ def begin(text: str, conds: dict) -> None:
     out = list(dict.fromkeys([*(conds.get("out") or []), *once]))
     now = {"out": out, "g": conds.get("out_g"), "hit": [], "once": once, "seek": seek(text, out, conds.get("_seek"))}
     NOW.set(now if out or conds.get("out_g") else None)
+
+
+def also(word: str) -> None:
+    """이 차례에 함께 거를 말을 더한다 — '너무 맵지 않게'를 새로 찾을 때도 지킨다 (2026-12-24)."""
+    now = NOW.get() or {"out": [], "g": None, "hit": [], "once": [], "seek": []}
+    if word not in now["out"]:
+        NOW.set(dict(now, out=[*now["out"], word]))
 
 
 def seek(text: str, out: list[str], was: list[str] | None) -> list[str]:

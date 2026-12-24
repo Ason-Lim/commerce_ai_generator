@@ -78,7 +78,7 @@ def test_avoided_food_is_not_searched(w):
     r = w.ask("견과류는 싫고, 덜 달고 짭짤한 걸로 바꿔줘.")
     assert r["queries"] and not any("견과" in q for q in r["queries"])
     assert not any("견과" in i["title"] or "아몬드" in i["title"] for i in r["items"])
-    assert w.ask("프레첼로 보여줘. 아까 말한 예산 안에서.")["queries"] == ["프레첼로"]
+    assert w.ask("프레첼로 보여줘. 아까 말한 예산 안에서.")["queries"] == ["프레첼"]  # 12-24: 조사를 떼고 앞의 조건을 지킨다
 
 
 def test_avoided_food_without_a_topic_is_asked_back(w):
@@ -94,9 +94,10 @@ def test_sweet_typo_is_avoided(w):
 
 
 def test_dairy_free_snack_goes_on(w):
-    w.ask("유제품 없는 간식")
-    assert w.ask("치즈 들어간 거 왜 나와. 유제품 빼라니까")["queries"] == ["유제품 없는 간식"]
-    assert w.ask("같은 조건으로 달달한 것만")["queries"][-1] == "유제품 없는 간식"
+    assert w.ask("유제품 없는 간식")["queries"] == ["간식"]  # 12-24: 유제품은 빼기로 적고 간식을 찾는다
+    assert w.ask("치즈 들어간 거 왜 나와. 유제품 빼라니까")["queries"] == ["간식"]
+    r = w.ask("같은 조건으로 달달한 것만")
+    assert r["queries"][-1] == "간식" and "'유제품' 빼기" in r["text"]
 
 
 def test_excluded_ingredient_is_kept_for_the_next_turn(w):

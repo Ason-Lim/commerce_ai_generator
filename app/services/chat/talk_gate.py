@@ -202,6 +202,10 @@ def _heads(t: str, c: dict) -> int | None:
     return None
 
 
+# '매운 거 제외'·'매운 거 싫음'·'매운 거는 치아라' — 답은 바뀌어도 조건으로 남지 않았다 (2026-12-24)
+_HOT_OUT = re.compile(r"매운\s*(?:거|것|건|맛)\S{0,2}\s*(?:다\s*|좀\s*)?(?:싫(?!\S*\s*(?:아니|않))|빼|제외|별로|치아라|치워|아웃|못\s*먹)")
+
+
 def remember(text: str, conds: dict | None) -> dict:
     """문장에서 구매 조건을 읽어 기억에 더한다 — 상품이 정해지지 않아도 (사람 수·1인당·배송지·회원 아님·총예산)."""
     from app.services.chat.budget import parse_budget
@@ -255,7 +259,7 @@ def remember(text: str, conds: dict | None) -> dict:
         c["solo"] = True
     if re.search(r"맛만|맛보기|조금만|처음\s*(?:먹어|맛|사)|소량", t) or (re.search(r"작은\s*구성", t) and not solo):
         c["trial"] = True
-    if re.search(r"맵지\s*(?:는|도)?\s*(?:않|말)|덜\s*맵|안\s*매운|순한\s*맛", t):
+    if re.search(r"맵지\s*(?:는|도)?\s*(?:않|말)|덜\s*맵|안\s*매운|순한\s*맛", t) or _HOT_OUT.search(t):
         c["not_hot"] = True
     if NO_BIG.search(t) or _FIRST_SMALL.search(t):
         c["no_big"] = True
@@ -266,7 +270,7 @@ def remember(text: str, conds: dict | None) -> dict:
     if re.search(r"양(?:은|이)?\s*많아도\s*(?:괜찮|돼|상관)|대용량도\s*(?:괜찮|돼)", t):
         c["big_ok"] = True  # 맛보기는 그대로 — 양 선호만 바뀐다 (시험 9-4)
     if re.search(
-        r"단\s*(?:거|것|건|게)\s*싫|단맛이?\s*(?:강한|센)\s*(?:건|거|것)?\s*싫|너무\s*달지\s*않|달지\s*않은|덜\s*단", t
+        r"단\s*(?:거|것|건|게)\s*싫|단맛이?\s*(?:강한|센)\s*(?:건|거|것)?\s*싫|너무\s*달지\s*않|달지\s*않은|덜\s*단|덜\s*달[고게아]", t
     ):
         c["not_sweet"] = True
     from app.services.chat import price_talk

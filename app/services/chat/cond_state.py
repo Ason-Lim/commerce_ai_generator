@@ -72,9 +72,9 @@ def food(state: dict) -> str | None:
         from app.services.chat import brief
 
         return brief.label(b)
-    seen = (state or {}).get("seen") or []
-    q = (seen[-1] or {}).get("query") if seen else None
-    return q or None
+    from app.services.chat import cond_change
+
+    return cond_change.food_of(state) or None  # 상품이 없었어도 찾던 식품 (2026-12-24)
 
 
 def view(state: dict) -> dict:
@@ -115,12 +115,25 @@ def view(state: dict) -> dict:
         key = next((k for k in _MUST_KEYS + _PREFER_KEYS if c.get(k) and _match(k, line)), "context")
         add(must if key in _MUST_KEYS else prefer if key in _PREFER_KEYS else context, key, line)
     if not b:  # 간식 말고 다른 식품의 맛·'없으면 없다고' (item_talk) — 요청서가 살아 있으면 요청서 것
-        from app.services.chat import item_talk
+        from app.services.chat import item_talk, taste_pref
 
         if "too_sweet" in (item_talk.conds(state).get("avoid") or []):
             prefer = [x for x in prefer if x["key"] != "not_sweet"]  # 같은 말을 두 번 적지 않는다
-        for t in item_talk.lines(state):
+        rows = item_talk.lines(state)
+        for t in rows:
             add(must, "item", t)
+        want = (state or {}).get("want_food") or {}
+        taste = dict(want.get("taste") or {})
+        if want.get("food") and not rows:  # 찾던 식품에 말한 맛·표기·드릴 분도 함께 (2026-12-24 cond_change)
+            twice = {"too_sweet": c.get("not_sweet"), "spicy": "매운 것" in excludes(state)}
+            for k in ("avoid", "strong"):
+                taste[k] = [x for x in taste.get(k) or [] if not twice.get(x)]
+            if lab := taste_pref.label(taste):
+                add(must, "item", f"맛·식감: {lab}")
+            for m in want.get("marks") or []:
+                add(must, "mark", f"{m} 표기")
+        if who := ((state or {}).get("cond_who") or {}).get("who"):
+            add(context, "who", f"드릴 분: {who}")
     if c.get("pay_first"):
         add(prefer, "pay_first", "이번에 낼 돈(배송비 포함 총액) 먼저")
     if c.get("ship_split"):
