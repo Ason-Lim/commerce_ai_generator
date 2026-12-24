@@ -1190,6 +1190,10 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             pool = [c for c in pool if c["key"] not in combo_keys]
         else:
             combo_keys = {}
+    # 2026-12-24: 가공품·다른 부위·다른 보관 상태(as_asked.mark)는 맞는 상품이 있으면 뒤에 — 단가가 싸도 1번이 아니다
+    off_keys = {c["key"]: c["off_ask"] for c in pool if c.get("off_ask")}
+    if off_keys and len(off_keys) < len(pool):
+        pool = [c for c in pool if c["key"] not in off_keys]
     season_keys: dict[str, str] = {}
     for c in pool:
         if claimed := season_mismatch(c.get("title") or "", ask):
@@ -1400,6 +1404,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             per = f", 100ml당 {won(p['per100ml'])}" if p.get("per100ml") else ""
             basis_note = (f"상품명 표기 {p['volume_formula']} 계산" if p.get("volume_formula") else "상품명 표기 기준")
             extra.append({"text": f"{_vtext(p['volume_ml'])}{per} ({basis_note})", "basis": "calc"})
+        if p.get("off_ask"):                     # 맞는 상품이 없어 고른 것 — 다른 상품이라고 먼저 밝힌다
+            p["why"] = [{"text": p["off_ask"] + " (상품명 표기 기준)", "basis": "note"}, *p["why"]]
         if p["key"] in bulk_kept:
             extra.insert(0, {"text": f"대용량({bulk_kept[p['key']]}) 포장이에요 — 다른 후보의 양을 몰라 함께 두었지만 가정용으로는 큰 포장이에요",
                              "basis": "calc"})
@@ -1424,6 +1430,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             basis_word = "" if c.get("shipping_status") == "confirmed" and c.get("total") is not None else "상품가 "
             why = [{"text": f"예산 {budget['label']} 밖이에요 ({basis_word}{won(_basis(c))})", "basis": "you"}]
             c = dict(c, over_budget=True)     # 2026-12-24: '한과 3만 원 이하'의 다른 후보에 36,900원 — 화면에서 따로 접는다
+        if c.get("off_ask"):
+            why = why + [{"text": c["off_ask"] + " (상품명 표기 기준)", "basis": "note"}]
         if c["key"] in blemish_keys:
             why = why + [{"text": "선물을 찾으셔서 흠과·못난이 표기 상품은 먼저 고르지 않았어요 (판매자 표기)", "basis": "you"}]
         if c["key"] in combo_keys:
@@ -1488,7 +1496,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             why = why + [{"text": "상품명에 냉동 표기 — 보관·해동 방법은 판매처에서 확인해 주세요", "basis": "mall"}]
         others.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[],
                            **({"held": "processed"} if c["key"] in processed_keys else {})))
-    others.sort(key=lambda c: (bool(c.get("over_budget")),
+    others.sort(key=lambda c: (bool(c.get("over_budget")), bool(c.get("off_ask")) and not c.get("bulk"),
                                c["key"] in blemish_keys or c["key"] in sliced_keys or c["key"] in processed_keys
                                or c["key"] in combo_keys or c["key"] in attr_keys or c["key"] in form_keys
                                or c["key"] in season_keys,
