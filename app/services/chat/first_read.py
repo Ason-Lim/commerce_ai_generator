@@ -1307,6 +1307,43 @@ def find_lead(state: dict, got: dict, kinds: list[str]) -> str:
     return md
 
 
+def firm_cap(state: dict, text: str) -> dict:
+    """'예산 2만원으로 줄여줘'는 2만 원을 넘기지 말라는 말이다 — '정도'·'쯤'이 없으면 한 푼도 더 보지 않는다."""
+    from app.services.chat.budget import parse_budget
+
+    now = str((state.get("buy_conds") or {}).get("budget") or "")
+    if (
+        not now.endswith(" 정도")
+        or (parse_budget(text) or {}).get("label") != now
+        or not re.search(r"예산|줄[여이]|낮[춰추]|내려|까지|안(?:으로|에서|쪽)|총", text)
+        or re.search(r"정도|쯤|안팎|내외|전후|언저리|가량", text)
+    ):
+        return state
+    return dict(state, buy_conds=dict(state["buy_conds"], budget=now.replace(" 정도", " 이하")))
+
+
+def none_fits(blocks: list[dict], cap: int | None) -> list[dict]:
+    """보여 줄 상품이 모두 예산을 넘으면 값이 가까운 두 개. 하나라도 예산 안이면 빈 목록."""
+    if not cap:
+        return []
+
+    def pay(x: dict) -> int:  # 상품을 고를 때와 같은 기준 — 배송비를 알면 더한 값
+        return x["total"] if x.get("shipping_status") == "confirmed" and x.get("total") else x["price"]
+
+    items = [x for b in blocks if b.get("type") == "product_list" for x in b["data"].get("items") or []]
+    items = [x for x in items if x.get("price")]
+    if any(pay(x) <= cap for x in items):
+        return []
+    return sorted(items, key=pay)[:2]
+
+
+def none_md(kind: str, label: str) -> str:
+    return (
+        f"**{label}**에 맞는 '{kind}' 상품을 이번 검색에서는 **찾지 못했어요.** 아래는 추천이 아니라, 값이 가장 가까운 것을 참고로 보여 드리는 거예요.\n\n"
+        "예산을 조금 올리시거나, 더 적은 양이나 다른 종류로 찾아볼 수 있어요."
+    )
+
+
 def chips(kinds: list[str]) -> list[str]:
     return [*[f"{k} 찾아줘" for k in kinds[1:3]], "지금 조건 정리해 줘"]
 

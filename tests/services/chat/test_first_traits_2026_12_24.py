@@ -10,7 +10,7 @@ import pytest
 
 from app.services.chat import first_read as fr
 from app.services.chat import first_traits as ft
-from tests.dialog_eval.world import World
+from tests.dialog_eval.world import World, md
 from tests.services.chat.test_evoo_retry_2026_11_22 import _cp
 
 SHELF = (
@@ -416,3 +416,69 @@ def test_budget_only_after_nothing_was_found(sqlite_db):
     w.ask("야근하면서 먹을 거요")
     r = w.ask("총 만팔천원 밑으로")
     assert r["stage"] == "shopping" and r["queries"] and len(w.asked) == 1
+
+
+# ── 예산 안에 드는 상품이 없을 때 (2026-12-24 맥에서 실제 상품으로 확인하다 찾음) ────────────────────────────────
+
+BEEF = [
+    _cp("한우 국거리 1등급 1kg", 99700, 1),
+    _cp("한우 사태 국거리 600g", 45900, 2),
+    _cp("한우 국거리 500g", 38900, 3),
+]
+
+
+FIVE = _ok(act="find", new=True, cap=50000, kinds=["한우 국거리"], named=True)
+
+
+def _beef(db, items, *outs):
+    w = _world(db, *outs)
+    w.s.shopping = lambda query, priority, session_id: {
+        "items": [dict(i) for i in items],
+        "recommendation_path": "canonical_provider",
+    }
+    return w
+
+
+def test_nothing_in_budget_is_not_recommended(sqlite_db):
+    """'2만원으로 줄여줘'에 99,700원짜리가 1번 추천으로 나왔다 — 없다고 말하고 값이 가까운 것만 참고로."""
+    w = _beef(sqlite_db, BEEF, FIVE, _ok(act="change", cap=20000, kinds=["한우 국거리"]))
+    w.ask("한우 국거리 5만원 이하 추천해줘")
+    raw = w.s.handle(w.sid, message="예산 2만원으로 줄여줘")
+    lists = [b["data"] for b in raw["blocks"] if b["type"] == "product_list"]
+    text = md(raw)
+    assert "2만원 이하" in text and "찾지 못했어요" in text
+    assert [[x["price"] for x in d["items"]] for d in lists] == [[38900, 45900]]
+    assert "참고용" in lists[0]["title"] and "비교했어요" not in text
+
+
+def test_lowered_budget_shows_what_fits(sqlite_db):
+    w = _beef(
+        sqlite_db,
+        [*BEEF, _cp("한우 양지 국거리 300g", 19800, 4), _cp("한우 국거리 320g", 21500, 5)],
+        FIVE,
+        _ok(act="change", cap=20000, kinds=["한우 국거리"]),
+    )
+    w.ask("한우 국거리 5만원 이하 추천해줘")
+    r = w.ask("예산 2만원으로 줄여줘")
+    assert _titles(r)[0] == "한우 양지 국거리 300g" and "찾지 못했어요" not in r["text"]
+    assert _state(w)["buy_conds"]["budget"] == "2만원 이하"  # '정도'가 아니라 21,500원은 예산 밖이다
+    assert "한우 국거리 320g" not in _titles(r)
+
+
+@pytest.mark.parametrize(
+    "say, label",
+    [
+        ("예산 2만원으로 줄여줘", "2만원 이하"),
+        ("예산 2만원 정도로 줄여줘", "2만원 정도"),
+        ("2만원짜리로", "2만원 정도"),
+    ],
+)
+def test_lowering_is_a_limit_unless_about(say, label):
+    assert fr.firm_cap({"buy_conds": {"budget": "2만원 정도"}}, say)["buy_conds"]["budget"] == label
+
+
+def test_cheapest_first_when_nothing_fits_the_budget(sqlite_db):
+    """규칙이 답하는 첫 문장도 '가격이 낮은 순'이라고 했으면 그 순서여야 한다."""
+    r = _beef(sqlite_db, BEEF).ask("한우 국거리 2만원 이하 추천해줘")
+    prices = [x["price"] for x in r["items"]]
+    assert "가격이 낮은 순" in r["text"] and prices == sorted(prices)

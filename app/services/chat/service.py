@@ -9358,6 +9358,8 @@ class ChatService:
         cap = parse_budget(text) or {}
         if act in ("find", "change") and (label := cap.get("label") if cap.get("max") else got.get("cap")) and not consult.cap_of(cond_state.checkable(state)):
             state = dict(state, buy_conds=dict(state.get("buy_conds") or {}, budget=label))     # '만오천원밑으로괜찮은거머잇음'
+        if act in ("find", "change"):
+            state = fr.firm_cap(state, text)
         if act == "summary":
             return self._plain_turn(sid, text, "cond_show", cond_change.show_md(state), state, revision, persist)
         outs = cond_state.excludes(state)
@@ -9388,11 +9390,14 @@ class ChatService:
                 out_say.also("매운 것")
             res = self._shopping_turn(sid, ask, state, revision, persist, {}, lead_blocks=[B.text(fr.find_lead(state, got, kinds))])
             shown = shown_counts(res.get("blocks") or [])
-            if shown["n_main"] or shown["n_extra"] or shown["n_collapsed"]:
+            if (shown["n_main"] or shown["n_extra"] or shown["n_collapsed"]) and not fr.none_fits(res.get("blocks") or [], cap):
                 break
         blocks = [b for b in res.get("blocks") or [] if b.get("type") != "chips"]
+        if near := fr.none_fits(blocks, cap):       # 2026-12-24 맥 확인: '2만원으로 줄여줘'에 99,700원짜리가 1번 추천으로 나왔다
+            label = str((state.get("buy_conds") or {}).get("budget") or f"{cap:,}원 이하")
+            blocks = [B.text(fr.find_lead(state, got, kinds)), B.text(fr.none_md(kinds[0], label)), B.product_list(near, title="예산을 넘어요 — 참고용")]
         at = next((i for i, b in enumerate(blocks) if b.get("type") == "product_list" and (b["data"].get("items") or [])), None)
-        if at is not None and (say := first_traits.seen_md(state, blocks[at]["data"]["items"][0])):
+        if at is not None and not near and (say := first_traits.seen_md(state, blocks[at]["data"]["items"][0])):
             blocks.insert(at, B.text(say))
         return dict(res, blocks=[*blocks, B.chips(fr.chips(kinds))])
 
