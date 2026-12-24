@@ -267,12 +267,20 @@ def _unit_verdict(card: dict, cards: list[dict]) -> str:
 UNKNOWN = "값이 이렇게 정해진 까닭(원가, 품질, 할인)은 저희가 받는 자료에 없어요."
 
 
+def _small_cost(card: dict, small: dict) -> str:
+    """작은 묶음은 내는 돈이 적어도 같은 양의 값은 더 비쌀 수 있다 — 권하면서 그 말을 빼지 않는다."""
+    (unit, mine), (_, less) = _per(card), _per(small)
+    if less - mine <= mine * SAME:
+        return "부담이 적어요."
+    return f"내는 돈은 적어요. 다만 {unit}당으로는 {_won(less)}이라 고르신 상품보다 {_won(less - mine)} 더 비싸요."
+
+
 def _next(card: dict, cards: list[dict]) -> str:
     small = _smaller(card, cards)
     if small:
         chose = "양이 가장 많은 상품으로 골라 드린 거라, " if card.get("role") == "ample" else ""
         return (
-            f"{chose}조금씩 드실 거면 **{_name(small)}**({_amount(small)}, {_won(_pay(small))})처럼 작은 묶음이 부담이 적어요. "
+            f"{chose}조금씩 드실 거면 **{_name(small)}**({_amount(small)}, {_won(_pay(small))})처럼 작은 묶음이 {_small_cost(card, small)} "
             "쓰실 금액을 말씀해 주시면 그 안에서 다시 골라 드릴게요."
         )
     return "쓰실 금액이나 필요한 양을 말씀해 주시면 그 안에서 다시 골라 드릴게요."

@@ -214,3 +214,24 @@ def test_order_by_unit_price(gim):
 @pytest.mark.parametrize("ask", ["이거 단가요?", "너무 달지 않아요?"])
 def test_sweetness_is_still_sweetness(gim, ask):
     assert "단맛은" in md(gim.say(ask))
+
+
+# ── 작은 묶음을 권할 때 같은 양의 값도 말한다 (2026-12-24 사이트 확인에서 빠져 있던 말) ──────────────
+SMALL_DEARER = [
+    _cp("소문난삼부자 재래 식탁김, 15g, 30개", 26630, 921),
+    _cp("광천김 3대째 달인 재래 전장김, 20g, 10개", 13710, 922),
+    _cp("지도표성경 재래 전장김, 37g, 10개", 23310, 923),
+]
+
+
+@pytest.mark.parametrize("ask", ["왜 이리 비싸요?", "단가도 싼 거예요?", "맛있어서 비싼 거예요?"])
+def test_small_pack_says_it_costs_more_per_100g(sqlite_db, ask):
+    t = Talk(sqlite_db, {"조미김": SMALL_DEARER}, "조미김 추천해줘")
+    got = md(t.say(ask, pick="소문난삼부자"))
+    assert "내는 돈은 적어요. 다만 100g당으로는 6,855원이라 고르신 상품보다 937원 더 비싸요." in got
+    assert "부담이 적어요" not in got
+
+
+def test_small_pack_that_is_cheaper_per_100g_has_no_warning(gim):
+    got = md(gim.say("왜 이리 비싸요?", pick="384개"))
+    assert "작은 묶음이 부담이 적어요" in got and "더 비싸요" not in got
