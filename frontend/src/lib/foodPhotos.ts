@@ -5,7 +5,7 @@
 const files = import.meta.glob<string>("../assets/food/*.jpg", { eager: true, import: "default" });
 
 const NAMES: Record<string, string> = {
-  랍스터: "lobster", 바닷가재: "lobster", 로브스터: "lobster",
+  랍스터: "lobster", 바닷가재: "lobster", 로브스터: "lobster", 랍스터테일: "lobster",
   새알심: "saealsim", 찹쌀새알심: "saealsim",
   팥죽: "patjuk", 동지팥죽: "patjuk",
   명란젓찌개: "roe-stew", 명란찌개: "roe-stew",
@@ -28,7 +28,7 @@ const NAMES: Record<string, string> = {
   계란: "egg", 달걀: "egg", 두부: "tofu", 빵: "bread", 녹차: "green-tea", 회: "sashimi", 모둠회: "sashimi",
   양송이: "button-mushroom", 양송이버섯: "button-mushroom", 과일바구니: "fruit-basket", 과일선물세트: "fruit-basket",
   산양삼: "ginseng", 인삼: "ginseng", 수삼: "ginseng", 비상식량: "canned-food", 통조림: "canned-food",
-  오설록해리포터: "tea", 홍차: "tea", 티백: "tea",
+  웨이파: "fried-rice", 오설록해리포터: "tea", 홍차: "tea", 티백: "tea",
 };
 
 /** 앞에 무엇이 붙어도 같은 요리로 보이는 이름만 — '대맛조개미역국'·'떡만두'. 재료('…새우')는 넣지 않는다 (건새우처럼 달라 보인다) */
@@ -37,7 +37,7 @@ const DISHES: [string, string][] = [
   ["비빔밥", "bibimbap"], ["파스타", "pasta"], ["스테이크", "steak"], ["군만두", "fried-dumpling"], ["만두", "dumpling"],
   ["김밥", "kimbap"], ["라멘", "ramen"], ["슈톨렌", "stollen"], ["크리스마스케이크", "christmas-cake"],
   ["크리스마스과자세트", "christmas-cookies"], ["크리스마스과자선물세트", "christmas-cookies"], ["크리스마스과자", "christmas-cookies"], ["크리스마스쿠키", "christmas-cookies"], ["과자세트", "cookie"], ["쿠키", "cookie"], ["초콜릿", "chocolate"],
-  ["생크림", "whipped-cream"], ["홈파티세트", "party-table"], ["어묵탕", "fish-cake"], ["꼬치어묵", "fish-cake"],
+  ["볶음밥", "fried-rice"], ["생크림", "whipped-cream"], ["홈파티세트", "party-table"], ["치즈플래터", "cheese-platter"], ["케이크시트", "sponge-cake"], ["어묵탕", "fish-cake"], ["꼬치어묵", "fish-cake"],
 ];
 
 /** 맞는 음식 사진이 없는 날 쓰는 종류 사진 — 서버가 정한 그림 종류(art)로 고른다. 여러 장이라 한 화면에서 겹치지 않는다 */
@@ -66,9 +66,20 @@ export function foodPhoto(keyword?: string | null, question?: string): string | 
   return name ? url(name) : null;
 }
 
+/** 어떤 식품인지 모를 때 쓰는 장보기 사진 — 특정 식품으로 보이지 않게 여러 가지가 담긴 것 (2026-12-24 사용자 요청: 빈 그림 자리를 사진으로) */
+const GENERAL = ["grocery-bags", "grocery-table", "grocery-apples"];
+
+/** 사진이 그 식품 자체가 아닐 때 사진 위에 적는 말 — 조미료는 만든 요리, 모르는 이름은 장보기 사진 */
+export function photoNote(photo: string | null, keyword: string): string | null {
+  if (!photo) return null;
+  if (GENERAL.some(n => url(n) === photo)) return "참고 사진";
+  return photo === url("fried-rice") && !bare(keyword).endsWith("볶음밥") ? "요리 예시" : null;
+}
+
 /** 카드 한 벌의 사진 — 이름이 맞는 사진을 먼저 정하고, 남은 칸은 아직 안 쓴 종류 사진으로 채운다.
  *  repeat('지금 뜨는 식품'): 이름이 맞으면 같은 사진을 또 쓰고(김이 여러 상표로 오를 때), 종류 사진은 쓰지 않는다 —
- *  상표 이름이 많아 '서울우유생크림'에 비빔밥, '산양삼'에 알약이 붙었다 (2026-12-24) */
+ *  상표 이름이 많아 '서울우유생크림'에 비빔밥, '산양삼'에 알약이 붙었다 (2026-12-24).
+ *  무엇인지 모르는 이름은 장보기 사진으로 채우고 photoNote 로 '참고 사진'이라고 적는다 */
 export function photosFor(rows: { keyword?: string; question?: string; art?: string | null }[], repeat = false): (string | null)[] {
   const used = new Set<string>();
   const out = rows.map(r => {
@@ -77,8 +88,12 @@ export function photosFor(rows: { keyword?: string; question?: string; art?: str
     used.add(p);
     return p;
   });
+  if (repeat) {
+    let n = 0;
+    return out.map(p => p ?? url(GENERAL[n++ % GENERAL.length]));
+  }
   return out.map((p, i) => {
-    if (p || repeat) return p;
+    if (p) return p;
     const kind = rows[i].art;
     const next = (kind ? KINDS[kind] ?? [] : []).map(url).find(u => u && !used.has(u)) ?? null;
     if (next) used.add(next);

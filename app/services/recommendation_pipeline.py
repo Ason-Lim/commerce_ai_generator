@@ -116,7 +116,7 @@ def normalize_priority(priority: str) -> tuple[str, bool]:
 
 
 _INTERNAL_REASON_RE = re.compile(r"\s*(?:식품 카테고리 신호가 제한적입니다\.|\S+ 카테고리로 분류되었습니다\.|인증 정보는 아직 확인되지 않았습니다\."
-                                 r"|속성: [^.]*?(?=\s*(?:인증 신호:|$))|인증 신호: [^.]*$)")
+                                 r"|속성: [^.]*?(?=\s*(?:인증 신호:|인증 정보는|$))|인증 신호: [^.]*$)")
 
 
 def present_recommendation_reason(value, item=None):

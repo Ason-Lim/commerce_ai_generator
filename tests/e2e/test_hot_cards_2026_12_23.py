@@ -10,7 +10,7 @@ from app.services.trend_posts import render  # noqa: E402
 from tests.e2e.test_header_layout_2026_11_23 import browser, site  # noqa: E402, F401
 
 ROWS = [("대게", "seafood"), ("한효주김", "seafood"), ("지리델피아", None), ("오징어튀김", None), ("크리스마스과자세트", "snack")]
-ROWS += [(k, "snack") for k in ("없는간식가", "없는간식나", "케이크시트")] + [("하루견과", "snack")]
+ROWS += [(k, "snack") for k in ("없는간식가", "없는간식나", "없는간식다")] + [("하루견과", "snack")]
 ITEMS = [
     {"keyword": k, "status": "surging", "times": 5.0, "spark": [1, 2, 5], "cause": None, "ask": f"{k} 추천해줘", "art": a}
     for k, a in ROWS
@@ -30,9 +30,11 @@ def test_cards(site, browser, width, columns):  # noqa: F811
     assert len({round(cards.nth(i).bounding_box()["x"]) for i in range(cards.count())}) == columns
     src = [c.locator("img").get_attribute("src") if c.locator("img").count() else "" for c in cards.all()]
     assert "snow-crab" in src[0] and "gim" in src[1]
-    assert src[2] == "" and "gim" not in src[3]  # 모르는 상표에 엉뚱한 사진을 붙이지 않는다
+    # 모르는 상표에는 엉뚱한 식품 사진 대신 장보기 사진 + '참고 사진' (2026-12-24)
+    assert "grocery" in src[2] and "grocery" in src[3] and src[2] != src[3]
+    assert "참고 사진" in cards.nth(2).inner_text() and "참고 사진" not in cards.nth(1).inner_text()
     assert "christmas-cookies" in src[4]  # 견과류 사진이 붙던 것
-    assert src[7] == "" and "nuts" in src[8]  # 견과류 사진은 이름이 맞을 때만
+    assert "grocery" in src[7] and "nuts" in src[8]  # 견과류 사진은 이름이 맞을 때만
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     page.close()
 

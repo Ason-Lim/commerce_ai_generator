@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Brand } from "./Brand";
 import { ArrowRight, ChevronDown, ChevronUp, SendHorizontal, TrendingUp } from "lucide-react";
 import { MobileTabBar, MOBILE_TAB_H, ShelfLink, SiteFooter, SiteNav } from "./SiteNav";
-import { photosFor } from "../lib/foodPhotos";
+import { photoNote, photosFor } from "../lib/foodPhotos";
 import { fetchTrends, type TrendItem, type TrendView } from "../api/client";
 
 /**
@@ -29,14 +29,20 @@ function Spark({ values }: { values: number[] }) {
 
 const TAG = "inline-block rounded-full bg-chip px-2.5 py-1 text-[13px] font-semibold text-ink2";
 
-/** 2026-12-23 (Stitch 시안에서 고른 것): 두 줄 배치 · 배수 배지 · 진한 버튼. 사진은 이름이 맞을 때만, 없으면 오름 표시 */
+/** 2026-12-23 (Stitch 시안에서 고른 것): 두 줄 배치 · 배수 배지 · 진한 버튼. 사진은 이름이 맞을 때만, 모르는 이름은 '참고 사진'이라고 적은 장보기 사진 */
 function Card({ it, photo }: { it: TrendItem; photo: string | null }) {
   const ask = () => askInChat(it.ask);
+  const note = photoNote(photo, it.keyword);
   return (
     <li className="card flex flex-col gap-3 p-4">
       <div className="flex gap-4">
         {photo
-          ? <img src={photo} alt="" loading="lazy" className="h-28 w-28 shrink-0 rounded-xl bg-chip object-cover" />
+          ? (
+            <span className="relative h-28 w-28 shrink-0">
+              <img src={photo} alt="" loading="lazy" className="h-full w-full rounded-xl bg-chip object-cover" />
+              {note && <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/65 px-2 py-0.5 text-[12px] font-medium text-white">{note}</span>}
+            </span>
+          )
           : <span aria-hidden className="flex h-28 w-28 shrink-0 items-center justify-center rounded-xl bg-accentSoft text-accent"><TrendingUp size={40} /></span>}
         <div className="flex min-w-0 flex-1 flex-col">
           <p className="flex flex-wrap gap-1.5">

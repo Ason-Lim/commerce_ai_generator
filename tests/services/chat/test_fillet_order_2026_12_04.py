@@ -116,3 +116,12 @@ def test_internal_reason_hidden():
     assert pr("식품 카테고리 신호가 제한적입니다. 인증 정보는 아직 확인되지 않았습니다.") == ""
     assert pr("수산 카테고리로 분류되었습니다. 속성: 국산 인증 신호: MSC") == ""
     assert pr("가격 대비 100g당 가장 저렴해요") == "가격 대비 100g당 가장 저렴해요"
+
+
+def test_internal_attribute_words_do_not_reach_the_card():
+    """2026-12-24 실제 AI 확인: 비상식량 후보의 추천 이유가 '속성: gift' 로 보였다."""
+    from app.services.food_intelligence.food_intelligence_engine import build_food_intelligence_reason
+    from app.services.recommendation_pipeline import present_recommendation_reason
+
+    for item in ({"food_attributes": ["gift"]}, {"food_attributes": ["gift"], "food_certification_labels": ["HACCP"]}):
+        assert present_recommendation_reason("가격이 좋아요. " + build_food_intelligence_reason(item)) == "가격이 좋아요."
