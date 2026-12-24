@@ -11605,7 +11605,13 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
                                  "확인하지 못해 단가 비교에서 뺐어요. ")
                     line += "마음에 드는 상품이 있으면 판매처에서 중량을 확인해 보세요."
                 if o_nums_pricier and o_nums_pricier[-1] <= 20:
-                    line += f" **{circ(o_nums_pricier)}은** 중량은 확인됐지만 {unit}당 가격이 추천 상품보다 높아 뒤에 두었어요."
+                    # 2026-12-24 실제 사이트('김'): ③·④보다 싼 ⑦·⑧을 '추천 상품보다 높다'고 했다 — 모두보다 높을 때만 그렇게 말한다
+                    paid = {i: c["per100g"] for i, c in enumerate(picks, 1) if c.get("per100g")}
+                    lows = [others[n - len(picks) - 1]["per100g"] for n in o_nums_pricier]
+                    best = min(paid, key=paid.get)
+                    than = "추천 상품" if min(lows) >= max(paid.values()) else circ([best])
+                    if min(lows) >= paid[best]:
+                        line += f" **{circ(o_nums_pricier)}은** 중량은 확인됐지만 {unit}당 가격이 {than}보다 높아 뒤에 두었어요."
     n_picks_shown = len([c for c in picked.get("picks") or [] if not c.get("held")])
     o_attr = [n_picks_shown + j for j, c in enumerate([c for c in picked.get("others") or [] if not c.get("held")], 1)
               if c.get("attr_miss")]
@@ -11629,6 +11635,8 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
         return full, None
     rest = full[len(base):].strip()
     cards, weighed = _weighed_of(picked)
+    # 2026-12-24: 표기가 있는 상품이 5개인데 '6개 중 4개'라고 했다 — 따로 둔 대용량을 세지 않았다고 밝힌다
+    big = f"대용량 {picked['bulk_held']}개는 따로 두고, " if picked.get("bulk_held") else ""
     # 2026-12-10 GPT 검토(해물파전 부침가루): 한 줄은 '중량 확인 4개', 카드는 '후보 3개 중' — 대용량으로 따로 둔 상품은
     # 단가 비교에 들어가지 않으므로 한 줄의 수에서도 뺀다 (비교 모집단을 카드와 같게) — _weighed_of 가 처음부터 뺀다
     if rest.startswith("포장 크기가 달라") and weighed:
@@ -11636,14 +11644,14 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
         short = f"'{query}' 후보 {found}개 중 중량이 확인된 {weighed}개를 {unit}당 가격으로 견주고, {n_picks}개를 골랐어요."
         if word := next((c["attr_miss"] for c in picked.get("others") or [] if c.get("attr_miss")), None):
             # 2026-12-08 GPT 검토(통밀 포켓빵): 조건 확인 → 중량 확인 → 가격 순서를 한 줄에 그대로
-            short = (f"'{query}' 후보 {found}개 중 상품명에 '{word}' 표기가 있는 {len(cards)}개를 먼저 보고, 그중 중량이 확인된 "
+            short = (f"'{query}' 후보 {found}개 중 {big}상품명에 '{word}' 표기가 있는 {len(cards)}개를 먼저 보고, 그중 중량이 확인된 "
                      f"{weighed}개를 {unit}당 가격으로 견줘 {n_picks}개를 골랐어요.")
         # 한 줄과 같은 말을 펼친 곳에서 되풀이하지 않는다 — 가격 기준(상품가·배송비)만 남긴다
         rest = re.sub(r"^포장 크기가 달라 .*?견줬어요 \(배송비가 확인되지 않은 상품은 배송비 별도\)\.",
                       "단가는 상품가 기준이에요 (배송비가 확인되지 않은 상품은 배송비 별도).", rest, count=1)
     elif word := next((c["attr_miss"] for c in picked.get("others") or [] if c.get("attr_miss")), None):
         # 2026-12-08 GPT 검토: '후보 4개 중 2개'·'후보 3개 중 최저'가 어긋나 보였다 — 조건으로 좁힌 범위부터
-        short = f"'{query}' 전체 {found}개 중 상품명에 '{word}' 표기가 있는 {len(cards)}개를 우선 검토해 {n_picks}개를 골랐어요."
+        short = f"'{query}' 전체 {found}개 중 {big}상품명에 '{word}' 표기가 있는 {len(cards)}개를 우선 검토해 {n_picks}개를 골랐어요."
     else:
         short = base
     return short, rest

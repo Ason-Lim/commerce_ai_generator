@@ -39,6 +39,15 @@ def _without_approx(text: str) -> str:
     return _APPROX_COUNT_RE.sub(" ", text or "")
 # 2026-11-11: '\b' 대신 '영문자가 뒤따르지 않음' — '4kg내외'·'10kg박스'처럼 한글이 바로 붙어도 읽는다
 _WEIGHT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(kg|g)(?![A-Za-z])", re.IGNORECASE)
+# 2026-12-24 실제 사이트: '크래커 1키로 … 당류0g'을 중량 미확인으로 두고, 더 비싼 상품을 '단가 최저'라고 했다 —
+#   한글 단위는 kg·g 로 읽고, 당류 함량과 0g 은 파는 양이 아니라 뺀다
+_KG_WORD = re.compile(r"(?<=\d)\s*(?:(?:킬로|키로)(?:그램|그람)?(?!\s*(?:칼로리|미터|와트|cal))|㎏)")
+_G_WORD = re.compile(r"(?<=\d)\s*(?:그램|그람)")
+_NOT_AMOUNT = re.compile(r"당류\s*(?:함량\s*)?\d+(?:\.\d+)?\s*g(?![A-Za-z])|(?<![\d.,])0(?:\.0+)?\s*(?:kg|g)(?![A-Za-z])", re.IGNORECASE)
+
+
+def _plain_weight(text: str) -> str:
+    return _NOT_AMOUNT.sub(" ", _G_WORD.sub("g", _KG_WORD.sub("kg", text)))
 
 
 # 2026-11-12: 포장 단위 수량 — 쉼표 앞뒤('1kg, 2개' · '2개, 1kg') 또는 바로 뒤('100g 10팩').  낱알 수(입·구·과)는 제외
@@ -141,7 +150,7 @@ _PACKS = re.compile(r"(\d+)\s*(?:포|스틱|티백)(?![가-힣])")
 _OPTION_ONE = re.compile(r",\s*\d+(?:\.\d+)?\s*(?:kg|g)\s*,\s*1\s*개\s*$", re.IGNORECASE)
 
 
-def parse_weight(title: str) -> dict:
+def parse_weight(title: str, words: bool = True) -> dict:
     """상품명에서 중량(g)을 읽고, 어떻게 읽었는지 함께 돌려준다 (2026-11-03 p32).
 
     kind:
@@ -154,7 +163,7 @@ def parse_weight(title: str) -> dict:
       'none'       중량 표기 없음                                     → weight = None
       'bonus'      증정분 표기 ('3kg+1kg', '1kg 증정', '1+1')           → weight = None, bonus = {...} (2026-11-11)
     곱하기 결과와 나머지 표기가 모두 같은 값이면('500g x 2 총 1kg') 그 값으로 본다."""
-    text = title or ""
+    text = _plain_weight(title or "") if words else title or ""     # 손님 문장(asked_amount)은 kg·g 만 읽던 그대로
     if _FISH_TITLE.search(text):
         if fy := _fish_yield(text):
             return {"weight": None, "kind": "yield", "formula": None, "found": [fy["raw"], fy["after"]], "yield": fy}
@@ -270,7 +279,7 @@ def parse_volume(title: str) -> dict:
     kind: single · multiplied('1L x 2', '190ml, 12개') · ambiguous(서로 다른 용량 여러 개) · count_unclear('200ml 24팩')
           · bonus('1+1') · has_weight(중량 표기가 있으면 용량은 쓰지 않음) · none"""
     text = title or ""
-    if _WEIGHT_RE.search(text):
+    if _WEIGHT_RE.search(_plain_weight(text)):
         return {"volume": None, "kind": "has_weight", "formula": None, "found": []}
     vols = list(_VOLUME_RE.finditer(text))
     if not vols:
@@ -961,7 +970,7 @@ def asked_amount(ask: str) -> dict | None:
     text = _PER_UNIT.sub(" ", ask or "")
     if _AMOUNT_RANGE.search(text):
         return None
-    w = parse_weight(text)
+    w = parse_weight(text, words=False)
     if w["weight"] and w["kind"] == "single":
         return {"field": "weight_g", "value": w["weight"], "text": _wtext(w["weight"])}
     v = parse_volume(text)
