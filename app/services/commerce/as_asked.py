@@ -71,9 +71,10 @@ def reader(query: str | None, text: str | None):
         return None
     last = words[-1]
     checks = []
-    if "냉장" in words:
+    stored = next((s for w in words for s in ("냉장", "냉동") if re.match(rf"{s}(?!고|실)", w)), None)  # '냉장삼겹살'
+    if stored == "냉장":
         checks.append(lambda t: "냉장을 찾으셨는데 상품명에 냉동 표기가 있어요" if "냉동" in t and "냉장" not in t else None)
-    elif "냉동" in words:
+    elif stored == "냉동":
         checks.append(lambda t: "냉동을 찾으셨는데 상품명에 냉장 표기가 있어요" if "냉장" in t and "냉동" not in t else None)
     cut = next((c for c in sorted(_CUTS, key=len, reverse=True) if last.endswith(c)), None)
     if cut and not _CUT_MADE.search(said):

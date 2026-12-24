@@ -543,6 +543,16 @@ class ChatService:
         state, revision, persist = self._load(sid)
         if fresh:
             state = close_context(state)
+        if self.first_reader is not None and text and not answers:       # 시험판: '다 취소' — 예산까지 모두 비우고, 남은 말만 새로 읽는다
+            from app.services.chat import first_read as _frw
+
+            if (wiped := _frw.wiped(state, text)) is not None:
+                state, left = wiped
+                if not left:
+                    md = "앞에서 말씀하신 **조건을 모두 지웠어요.** 어떤 식품을 찾으세요?"
+                    return self._plain_turn(sid, text, "cond_changed", md, state, revision, persist)
+                text = left
+                _frw.SAID.set(left)
         # 2026-12-21 사용자: '지금 뜨는 식품' 화면에서 '더 알려 줄 있나요'라고 하면 보던 목록을 몰라 되물었다
         if text and not answers:
             if getattr(_SEEN_HOT, "n", None):
@@ -9380,7 +9390,11 @@ class ChatService:
             shown = shown_counts(res.get("blocks") or [])
             if shown["n_main"] or shown["n_extra"] or shown["n_collapsed"]:
                 break
-        return dict(res, blocks=[*[b for b in res.get("blocks") or [] if b.get("type") != "chips"], B.chips(fr.chips(kinds))])
+        blocks = [b for b in res.get("blocks") or [] if b.get("type") != "chips"]
+        at = next((i for i, b in enumerate(blocks) if b.get("type") == "product_list" and (b["data"].get("items") or [])), None)
+        if at is not None and (say := first_traits.seen_md(state, blocks[at]["data"]["items"][0])):
+            blocks.insert(at, B.text(say))
+        return dict(res, blocks=[*blocks, B.chips(fr.chips(kinds))])
 
     def _want_food_turn(self, sid, text, state, revision, persist, memo, only_live=False):
         """피하겠다는 식품을 찾지 않고, 이름 없이 조건만 더한 말은 찾던 식품으로 잇는다 (want_food.py). 받지 않는 말이면 None."""

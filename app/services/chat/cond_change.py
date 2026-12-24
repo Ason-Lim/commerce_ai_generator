@@ -203,7 +203,7 @@ def _conds(state: dict) -> dict:
     return {k: v for k, v in (state.get("buy_conds") or {}).items() if k != "said" and not k.startswith("_")}
 
 
-TALK = ("avoid", "keep", "place", "people", "kinds", "named")  # 첫 문장 읽기 시험판이 적은 것 (first_read.py)
+TALK = ("avoid", "keep", "place", "people", "kinds", "named", "hide")  # 첫 문장 읽기 시험판이 적은 것 (first_read.py)
 
 
 def snapshot(state: dict) -> dict:

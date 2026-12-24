@@ -230,3 +230,106 @@ def test_price_talk_about_shown_products_is_not_taken(sqlite_db, say):
     w.ask("야근하면서 먹을 거요")
     assert not fr.worth(say, _state(w))
     assert fr.worth("다크초콜릿은 왜 밀크초콜릿보다 쓴 거야", _state(w))
+
+
+# ── 두 번째로 잰 뒤 고친 것 (받은 것은 실패 종류뿐, 문장은 새로 지음) ──────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("say", ["아 그냥 다 취소요", "처음부터 다시 할게요", "말한 거 전부 없던 걸로 해줘"])
+def test_wiping_everything_drops_the_budget_too(sqlite_db, say):
+    w = _world(sqlite_db, PORK)
+    w.ask(PORK_SAY + " 3만 원 이하")
+    r = w.ask(say)
+    st = _state(w)
+    assert not r["queries"] and "모두 지웠어요" in r["text"]
+    assert not st.get("talk_read") and not (st.get("buy_conds") or {}).get("budget")
+
+
+def test_wiping_then_a_new_food(sqlite_db):
+    w = _world(sqlite_db, PORK, _ok(act="find", kinds=["어묵"], named=True))
+    w.ask(PORK_SAY + " 3만 원 이하")
+    r = w.ask("다 취소하고 어묵 찾아줘")
+    st = _state(w)
+    assert r["queries"] == ["어묵"] and not st["buy_conds"].get("budget")
+    assert not (st.get("talk_read") or {}).get("place") and not (st.get("talk_read") or {}).get("keep")
+
+
+@pytest.mark.parametrize("say", ["주문 다 취소해 줘", "예산은 다 취소하고", "방금 말한 거 다 취소"])
+def test_other_cancels_are_not_a_wipe(say):
+    assert fr.wiped({"talk_read": {"keep": ["냉장"]}}, say) is None
+
+
+def test_meat_to_fruit_leaves_meat_conditions(sqlite_db):
+    w = _world(sqlite_db, PORK, _ok(act="change", kinds=["사과"], named=True))
+    w.ask(PORK_SAY + " 3만 원 이하")
+    w.ask("삼겹살 말고 사과로 볼래요")
+    st = _state(w)
+    assert st["want_food"]["food"] == "사과"
+    assert not st["talk_read"].get("keep") and not st["buy_conds"].get("budget")
+
+
+def test_answer_says_what_the_title_really_shows():
+    st = {"talk_read": {"keep": ["냉장", "1.5kg"]}, "buy_conds": {"budget": "2만원 이하", "with_ship": True}}
+    yes = ft.seen_md(st, {"title": "냉장 삼겹살 500g", "price": 9000})
+    assert "**냉장** 표기가 있어요" in yes and "**3개**" in yes and "27,000원" in yes and "11,000원" in yes
+    no = ft.seen_md(st, {"title": "한돈 삼겹살 1.5kg", "price": 9000, "shipping_fee": 0})
+    assert "확인되지 않아요" in no and "표기가 있어요" not in no and "배송비" not in no
+
+
+def test_storage_must_be_written_to_come_first():
+    ft.WANT.set((ft.of("냉장"),))
+    try:
+        got = ft.mark(_cards("한돈 삼겹살 500g", "냉장 삼겹살 500g", "냉동 삼겹살 500g"))
+        assert [bool(c.get("off_ask")) for c in got] == [True, False, True]
+    finally:
+        ft.WANT.set(())
+
+
+def test_glued_storage_word_is_split():
+    got, _ = fr.validate(_ok(act="find", kinds=["냉장삼겹살"], named=True), "냉장삼겹살 두툼한 거 있을까")
+    assert got["kinds"] == ["삼겹살"] and "냉장" in got["keep"] and got["named"]
+    from app.services.commerce import as_asked
+
+    assert as_asked.reader("냉장삼겹살", "냉장삼겹살 추천해줘")("냉동 삼겹살 1kg")
+
+
+@pytest.mark.parametrize(("row", "title", "ok"), [("1.5cm 두께", "삼겹살 15mm 구이용", True), ("5mm", "대패 0.5cm", True), ("1cm", "삼겹살 11cm", False)])  # fmt: skip
+def test_thickness_numbers(row, title, ok):
+    assert bool(re.search(ft.of(row).need, title)) is ok
+
+
+def test_the_food_asked_for_is_not_a_refusal():
+    got, _ = fr.validate(
+        _ok(act="find", avoid=["어묵", "당면"], kinds=["어묵"], named=True), "어묵인데 당면 없는 걸로 있나요"
+    )
+    assert got["avoid"] == ["당면"] and got["kinds"] == ["어묵"]
+    got, _ = fr.validate(
+        _ok(act="change", avoid=["어묵"], kinds=["유과"]), "어묵은 빼고 다른 거", {"want_food": {"food": "어묵"}}
+    )
+    assert got["avoid"] == ["어묵"]
+
+
+def test_one_product_is_put_away_not_its_kind(sqlite_db):
+    w = _world(
+        sqlite_db,
+        _ok(act="find", new=True, place="야근", kinds=["어묵"]),
+        _ok(act="change", avoid=["모둠 어묵"]),
+    )
+    r = w.ask("야근하면서 먹을 거요")
+    assert "모둠 어묵 2kg 대용량" in _titles(r)
+    r = w.ask("그 모둠 어묵은 하나만 빼줘요")
+    st = _state(w)
+    assert _titles(r) == ["사각 어묵 400g"], r
+    assert st["talk_read"]["hide"] == ["모둠 어묵 2kg 대용량"] and not st["talk_read"].get("avoid")
+
+
+def test_sums_have_no_empty_pack_line():
+    got, _ = fr.validate(_ok(act="calc", count="4*3", pack=1, pack_won=2500), "넷이서 세 개씩, 하나에 2500원")
+    md = fr.calc_md(got)
+    assert "묶음" not in md and "30,000원" in md
+    assert "금액" in fr.lacking(_ok(act="calc", count="4*3"), "넷이서 세 개씩, 하나에 2500원", {})
+
+
+def test_unknown_things_are_not_explained():
+    got, how = fr.validate(_ok(act="explain", say=""), "무슨무슨이라는 품종은 뭐야")
+    assert how == "explain" and "정확히 알지 못해서" in fr.explain_md(got, {})

@@ -153,7 +153,7 @@ def test_conditions_are_let_go_only_when_said(say, drop, left):
     ],
 )
 def test_packs_and_money_are_counted_by_us(row, words):
-    md = fr.calc_md(fr.validate(_ok(act="calc", **row), "셈해 줘")[0])
+    md = fr.calc_md(fr.validate(_ok(act="calc", **row), "12개 한 묶음이거나 낱개일 때 셈해 줘")[0])
     assert all(w in md for w in words), md
 
 
