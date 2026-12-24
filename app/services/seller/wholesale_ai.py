@@ -510,14 +510,21 @@ def pending(eng, bid_id: str | None = None) -> list[str]:
 
 def sweep(eng, ask=ask_ai, bid_id: str | None = None) -> dict[str, int]:
     """밀린 요청을 처리한다. 요청을 보낸 바로 뒤에는 그 공고 것만, 정해진 시각에는 모두."""
+    got: dict[str, str] = {}
+    for _ in range(2):  # 잠금이 겹치는 것 같은 잠깐의 오류는 한 번 더 해 본다
+        for rid in pending(eng, bid_id) if mode() != "off" else []:
+            if got.get(rid, "error") != "error":
+                continue
+            try:
+                got[rid] = answer_request(eng, rid, ask)
+            except Exception:  # noqa: BLE001 — 한 건이 깨져도 나머지는 처리한다
+                log.exception("wholesale sweep failed")
+                got[rid] = "error"
+        if "error" not in got.values():
+            break
     out: dict[str, int] = {}
-    for rid in pending(eng, bid_id) if mode() != "off" else []:
-        try:
-            got = answer_request(eng, rid, ask)
-        except Exception:  # noqa: BLE001 — 한 건이 깨져도 나머지는 처리한다
-            log.exception("wholesale sweep failed")
-            got = "error"
-        out[got] = out.get(got, 0) + 1
+    for x in got.values():
+        out[x] = out.get(x, 0) + 1
     return out
 
 
@@ -532,6 +539,7 @@ def pick_sellers(eng, words: list[list[str]], terms: dict, ask=ask_ai) -> dict:
         for r in c.execute(select(w.t_request.c.seller_id, w.t_request.c.sent_at)).all():
             at = r.sent_at if r.sent_at.tzinfo else r.sent_at.replace(tzinfo=store.KST)
             load[r.seller_id] = load.get(r.seller_id, 0) + (at >= since)
+        used = {s["seller_id"]: _used_today(c, s["seller_id"]) for s in found}
     look, dropped = [], []
     for s in found:
         near = [o for o in s["offers"] if _related(terms, o, words)]
@@ -541,8 +549,8 @@ def pick_sellers(eng, words: list[list[str]], terms: dict, ask=ask_ai) -> dict:
         why += [x for o in near if o not in fits for x in conflicts(_want(terms), _have(o))]
         row = {"seller_id": s["seller_id"], "name": s["name"], "fit": "different", "why": why, "offers": fits}
         if fits:
-            # 말이 다 맞고 수량·납기도 되는 곳, 그다음 요청을 적게 받은 곳부터. 가격은 보지 않는다
-            row["order"] = (all(uncovered(terms, o) for o in fits), not any(_can(terms, o, today) for o in fits),
+            # 말이 다 맞고 수량·납기·오늘 남은 양도 되는 곳, 그다음 요청을 적게 받은 곳부터. 가격은 보지 않는다
+            row["order"] = (all(uncovered(terms, o) for o in fits), not any(_can(terms, o, today, used[s["seller_id"]]) for o in fits),
                             load.get(s["seller_id"], 0), s["name"])  # fmt: skip
             look.append(row)
         elif near or why:
@@ -582,7 +590,10 @@ def _related(terms: dict, o: dict, words: list[list[str]]) -> bool:
     return bool(a & b) or any(len(x) > 1 and len(y) > 1 and (x in y or y in x) for x in a for y in b)
 
 
-def _can(terms: dict, o: dict, today: date) -> bool:
+def _can(terms: dict, o: dict, today: date, used: dict[str, Decimal]) -> bool:
+    """수량·납기가 되고, 오늘 AI 가 답할 양이 남은 조건. 다 찬 셀러에게 요청이 몰려 사람 일이 쌓이지 않게 한다."""
+    if o["auto_ok"] and used.get(o["offer_id"], Decimal(0)) + Decimal(terms["qty"]) > Decimal(o["auto_max"] or 0):
+        return False
     due = due_day(terms["due"], today)
     return terms["unit"] == o["unit"] and Decimal(terms["qty"]) >= Decimal(o["tiers"][0]["from"]) and (due is None or _arrives(o, due, today))  # fmt: skip
 

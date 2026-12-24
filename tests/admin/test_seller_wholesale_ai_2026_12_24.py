@@ -521,3 +521,19 @@ def test_the_same_pair_is_asked_once(monkeypatch):
     ai.ask_ai("p", {"글": "가"}, "wholesale_read")
     ai.ask_ai("p", {"글": "가"}, "wholesale_read")
     assert len(calls) == 4
+
+
+def test_seller_who_is_full_today_comes_last(eng):
+    full, _ = _seller(eng, "가", auto_max="50")
+    ai.answer_request(eng, _send(eng, full, bid="old", qty="40")[full], never)
+    free = [_seller(eng, f"나{i}")[0] for i in range(5)]
+    got = ai.pick_sellers(eng, [], w.check_request(_ask()), never)
+    assert sorted(p["seller_id"] for p in got["picks"]) == sorted(free)
+
+
+def test_a_passing_error_is_tried_again(eng, monkeypatch):
+    sid, _ = _seller(eng)
+    _send(eng, sid)
+    real, left = ai.answer_request, [1]
+    monkeypatch.setattr(ai, "answer_request", lambda e, r, k: 1 / 0 if left and left.pop() else real(e, r, k))
+    assert ai.sweep(eng, never) == {"sent": 1}
