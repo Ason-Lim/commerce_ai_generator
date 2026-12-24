@@ -185,3 +185,22 @@ def test_ai_does_not_see_private_words_from_the_turn_before():
         "마늘 넣어도 돼?", {"turns": [{"text": "나 새우 알레르기 있어"}, {"text": "까르보나라 레시피"}]}, sh
     )
     assert "알레르기" not in out and "까르보나라 레시피" in out
+
+
+@pytest.mark.parametrize(
+    "say,word", [("이 레시피 누가 만든 거야?", "AI가 쓰고"), ("이거 살찔까?", "숫자로는 말씀드리지 못해요")]
+)
+def test_questions_about_the_recipe_itself(sqlite_db, say, word):
+    out, _ = talk(sqlite_db, OPEN, say)
+    assert word in md(out[1])
+
+
+def test_before_guests_uses_the_prepared_order(sqlite_db):
+    out, _ = talk(sqlite_db, OPEN, "손님 오기 전에 어디까지 해 두면 좋아?")
+    assert out[1]["stage"] == "cook_order_ahead"
+
+
+def test_ai_answers_whether_it_is_needed_and_never_stores_raw_egg(sqlite_db):
+    r, seen = ask(sqlite_db, "후추는 꼭 넣어야 해?", {"act": "answer", "confidence": "high",
+                  "say": "아니요, 빼도 만들 수 있어요. 향은 조금 약해져요. 노른자는 미리 섞어 두시면 편해요."})  # fmt: skip
+    assert seen and "빼도 만들 수 있어요" in md(r) and "미리" not in md(r)

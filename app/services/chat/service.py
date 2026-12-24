@@ -9432,6 +9432,13 @@ class ChatService:
                 self._try_commit(sid, _log_turn(dict(state, pending=None), text, rt.STAGE), revision, persist)
                 people = self.recipe._current_servings(entry, state)[0] if entry is not None else None
                 return self._open_dish(sid, got["dish"], people)
+            if kind == "who":
+                own = str(entry.recipe_id).startswith("ai-")
+                return say(f"**{title}** 레시피는 일반 조리 지식으로 **AI가 쓰고 재료와 순서가 어긋나지 않는지 검사한 제안**이에요. 특정 요리사나 블로그의 레시피가 아니에요."
+                           if own else f"**{title}** 레시피의 출처는 **{entry.provider}**예요.")
+            if kind == "fat":
+                return say("이 레시피의 열량은 계산해 둔 값이 없어서 숫자로는 말씀드리지 못해요. 가볍게 드시려면 한 번에 만드는 분량을 줄이거나, "
+                           "샐러드나 구운 채소를 곁들이고 면과 기름진 재료를 조금 덜 담아 보세요.", ["1인분으로 바꿔 줘", "곁들일 음식 추천해줘"])
             if kind == "step":
                 n, steps = got["n"], sh["steps"]
                 return say(f"**{n}단계**: {steps[n - 1]}" if 1 <= n <= len(steps) else f"이 레시피는 {len(steps)}단계까지 있어요.",

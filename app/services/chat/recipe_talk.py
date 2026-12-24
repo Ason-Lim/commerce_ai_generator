@@ -136,6 +136,11 @@ _AGAIN = re.compile(
 _STEP = re.compile(
     r"^(?:그럼\s*)?(\d{1,2})\s*(?:단계|번째\s*(?:단계|순서))\S{0,2}\s*(?:다시|한\s*번\s*더|자세히)?\s*(?:알려|보여|설명|뭐)"
 )
+_WHO = re.compile(r"레시피\S{0,2}\s*(?:누가|어디서|출처)|(?:누가|어디서)\s*(?:만든|쓴|가져온|나온)\s*레시피")
+_FAT = re.compile(r"살\s*(?:이\s*)?(?:찔|쪄|찌)")
+_MUST = re.compile(
+    r"꼭|안\s*(?:넣|쓰)|빼도|없어도|왜|이유|대신"
+)  # 순서가 아니라 까닭·생략을 묻는 말 — 단계 문장만 되읊지 않는다
 _WHOLE = re.compile(r"^(?:바꾼|지금|이)\s*레시피\s*(?:전체\s*)?(?:를\s*)?(?:보여|알려)")
 _ALL_ITEMS = re.compile(
     r"^(?:(?:그럼|이제|이|레시피|요리)\s*)*(?:필요한|들어가는|전체|모든|레시피)\s*재료\S{0,2}\s*(?:상품\S{0,2}\s*|전부\s*|다\s*|좀\s*)*(?:찾아|추천|보여|사고|살래|주문|구매)"
@@ -215,6 +220,10 @@ def rules(text: str, title: str | None, materials: list[str], memo: dict | None)
     groups = {KIN[n]["group"] for n in names}
     if title and (_AGAIN.search(t) or _WHOLE.search(t)):
         return {"kind": "again", "first": bool(re.search(r"처음|원래", t))}
+    if title and _WHO.search(t):
+        return {"kind": "who"}
+    if title and _FAT.search(t):
+        return {"kind": "fat"}
     if title and (m := _STEP.search(t)):
         return {"kind": "step", "n": int(m[1])}
     if title and _ALL_ITEMS.search(t):
@@ -462,7 +471,9 @@ def worth(text: str, state: dict, entry) -> bool:
     if meat_plan.applies(entry) and meat_plan.read(t):
         return False
     named, steps = parsing.mentioned_materials(t, materials), entry.step_texts()
-    if advice.when_to_add(t, steps, named) or advice.timing_answer(t, steps, named) or advice.how_long(t, steps, named):
+    if not _MUST.search(t) and (
+        advice.when_to_add(t, steps, named) or advice.timing_answer(t, steps, named) or advice.how_long(t, steps, named)
+    ):
         return False
     return bool(title)
 
@@ -484,11 +495,16 @@ def _nums(text: str) -> set[str]:
     return set(re.findall(r"\d+(?:\.\d+)?", text or ""))
 
 
+_EGG = re.compile(r"계란|달걀|노른자|흰자")
+_KEEP_EGG = re.compile(r"미리|전날|보관|두시면|두었|둔\s|남겨\s*두")  # 날계란을 두는 이야기는 AI 말로 하지 않는다
+
+
 def clean(value: object, source: str, most: int = 4) -> str:
     """보여도 되는 문장만 — 자료에 없는 숫자, 건강·안전·값·사람 이야기가 든 문장은 문장째 버린다."""
     from app.services.recipe_chat.ai_recipe import _PERSON
 
     parts = [p for p in re.split(r"(?<=[.!?])\s+", _t(str(value or ""))) if p]
+    parts = [p for p in parts if not (_EGG.search(p) and _KEEP_EGG.search(p))]
     ok = [p for p in parts if not _NO.search(p) and not _PERSON.search(p) and _nums(p) <= _nums(source)]
     return " ".join(ok[:most])
 
@@ -524,7 +540,11 @@ def validate(out: object, text: str, sh: dict) -> dict | None:
         # 하나는 손님 말에, 다른 하나는 손님 말이나 지금 레시피에 있어야 한다
         if len(seen) != 2 or not any(_near(n, text) for n, _p in seen) or not all(_near(n, source) for n, _p in seen):
             return None
-        return got | {"rows": seen}
+        # 위 표에 적은 말을 되풀이하는 문장은 뺀다
+        say = " ".join(
+            x for x in re.split(r"(?<=[.!?])\s+", got["say"]) if not all(_flat(n) in _flat(x) for n, _p in seen)
+        )
+        return got | {"rows": seen, "say": say}
     if act == "change":
         dish = _name(out.get("new_dish"))
         if not dish or not plausible_dish(dish) or _flat(dish) == _flat(title):
