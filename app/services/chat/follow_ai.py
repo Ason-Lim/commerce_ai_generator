@@ -163,8 +163,19 @@ def read(ask, text: str, ctx: dict) -> tuple[dict | None, str]:
             w = " ".join(str(out.get(key) or "").split())
             if not 1 <= len(w) <= 20 or re.sub(r"\s", "", w) not in re.sub(r"\s", "", text):
                 return None, "made_up"
+            if op == "exclude" and _wants(w, text):
+                return None, "made_up"
             got[key] = w
     return got, got["op"]
+
+
+def _wants(word: str, text: str) -> bool:
+    """'국물 있는 거로 먹고 싶은데, 너무 맵지 않았으면'의 국물은 바라는 것이다 — 빼라는 말은 다른 절에 있다 (2026-12-24)."""
+    at = text.find(word)
+    if at < 0:
+        return False
+    clause = re.split(r"[,.!?]|데\s|지만\s", text[at + len(word) :], maxsplit=1)[0]
+    return bool(re.search(r"있는|있으면|들어간|들어\s*있|좋|싶|땡|당기|원해", clause)) and not _NEG.search(clause)
 
 
 def _number(n: object, text: str, total: int) -> int | None:
