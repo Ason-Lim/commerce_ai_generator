@@ -221,6 +221,26 @@ _MONEY_TALK = re.compile(
 )
 
 
+_CAP_MOVED = re.compile(
+    r"^(?:그럼|그러면|음|아|아니|좀)?[\s,]*(?:예산(?:은|을|만)?\s*)?[^가-힣]*[\d,.일이삼사오육칠팔구십백천만\s]+원\s*(?:이하|까지|안쪽|선)?(?:으?로)?\s*(?:좀\s*|만\s*)?"
+    r"(?:줄[여이]|낮[춰추]|내[려리]|올[려리]|늘[려리]|바[꿔꾸])[가-힣\s]{0,8}[.!~?]*$"
+)
+
+
+def cap_moved(text: str, state: dict | None) -> str | None:
+    """종류를 골라 보여 준 바로 뒤 예산만 바꾼 말 → '예산 3만원 이하로 해줘' (보던 상품에서 다시 고르는 길이 읽는 말)."""
+    from app.services.chat.budget import parse_budget
+
+    s = state or {}
+    last = str(((s.get("turns") or [{}])[-1] or {}).get("stage") or "")
+    if last not in ("shop_broad", "shop_who") or not s.get("seen") or not _CAP_MOVED.match(_t(text)):
+        return None
+    b = parse_budget(text)
+    if not (b and b.get("max") and not b.get("none") and not b.get("min")):
+        return None
+    return f"예산 {b['label'].replace(' 정도', ' 이하')}로 해줘"
+
+
 def _only_budget(t: str) -> bool:
     """금액만 말했거나 '이제 살 제품 찾아줘'처럼 무엇을 살지 이름이 없는 말 — 마지막 문장에서 금액 말을 떼고 남는 낱말이 없는가."""
     from app.services.chat.budget import parse_budget

@@ -624,7 +624,11 @@ class ChatService:
             if not _gs_tg.active(state) and (chd := self._cond_change_turn(sid, text, state, revision, persist)) is not None:
                 return chd
             # 2026-12-24 시험판: 규칙이 다 읽지 못한 말은 AI 가 하려는 일과 조건을 먼저 읽는다 (first_read.py)
-            if self.first_reader is not None and (frd := self._first_read_turn(sid, text, state, revision, persist)) is not None:
+            from app.services.chat import broad_follow as _bff
+
+            if moved := _bff.cap_moved(text, state):     # 여러 종류의 선물세트를 보여 준 뒤 '3만원으로 줄여줘' — 새로 찾지 않고 보던 상품에서 고른다
+                text = moved
+            elif self.first_reader is not None and (frd := self._first_read_turn(sid, text, state, revision, persist)) is not None:
                 return frd
             # 2026-12-23: '비 오는 날 국물 3가지'·'위염인데 점심'·'가정용으로 살 만한 것만'·'제육볶음은 정했어, 곁들임 둘' (idea_say · carry_say · course_plan · swap_say · batch_log)
             if not _gs_tg.active(state):
@@ -7529,6 +7533,15 @@ class ChatService:
         items = list(state.get("last_items") or [])
         hits = ref_intent.recall_matches(term, items) if term else []
         blocks: list = []
+        if term and not hits and (past := saved_mod.past_seen(state, term)):       # 2026-12-24: 사과 다음에 샤인머스캣을 보고 '아까 사과 다시' 하면 없다고 했다
+            cards = [dict(c, rank=n) for n, c in enumerate(past["cards"], 1)]
+            blocks = [B.text(f"앞서 찾으신 **'{past['query']}'** 상품이에요. 가격은 그때 확인한 값이라 지금은 다를 수 있어요."),
+                      B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in cards[:5]]), B.notice(CHECK_AT_MALL)]
+            state = saved_mod.push_seen(dict(state, pending=None), past["query"], cards, past.get("budget"))
+            state["last_items"] = [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")} for c in cards]
+            state = _log_turn(state, text, "product_recall")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "product_recall", blocks)
         if not term:
             blocks.append(B.text(f"앞서 보여 드린 상품 {len(items)}개 중 어느 상품인지 알려 주세요. "
                                  "'2번 보여줘'처럼 번호나, '아까 17브릭스짜리 보여줘'처럼 상품명에 적힌 말로 짚어 주시면 다시 보여 드릴게요."))
@@ -9358,6 +9371,8 @@ class ChatService:
         cap = parse_budget(text) or {}
         if act in ("find", "change") and (label := cap.get("label") if cap.get("max") else got.get("cap")) and not consult.cap_of(cond_state.checkable(state)):
             state = dict(state, buy_conds=dict(state.get("buy_conds") or {}, budget=label))     # '만오천원밑으로괜찮은거머잇음'
+        if act in ("find", "change"):
+            state = fr.firm_cap(state, text)
         if act == "summary":
             return self._plain_turn(sid, text, "cond_show", cond_change.show_md(state), state, revision, persist)
         outs = cond_state.excludes(state)
@@ -9388,11 +9403,14 @@ class ChatService:
                 out_say.also("매운 것")
             res = self._shopping_turn(sid, ask, state, revision, persist, {}, lead_blocks=[B.text(fr.find_lead(state, got, kinds))])
             shown = shown_counts(res.get("blocks") or [])
-            if shown["n_main"] or shown["n_extra"] or shown["n_collapsed"]:
+            if (shown["n_main"] or shown["n_extra"] or shown["n_collapsed"]) and not fr.none_fits(res.get("blocks") or [], cap):
                 break
         blocks = [b for b in res.get("blocks") or [] if b.get("type") != "chips"]
+        if near := fr.none_fits(blocks, cap):       # 2026-12-24 맥 확인: '2만원으로 줄여줘'에 99,700원짜리가 1번 추천으로 나왔다
+            label = str((state.get("buy_conds") or {}).get("budget") or f"{cap:,}원 이하")
+            blocks = [B.text(fr.find_lead(state, got, kinds)), B.text(fr.none_md(kinds[0], label)), B.product_list(near, title="예산을 넘어요 — 참고용")]
         at = next((i for i, b in enumerate(blocks) if b.get("type") == "product_list" and (b["data"].get("items") or [])), None)
-        if at is not None and (say := first_traits.seen_md(state, blocks[at]["data"]["items"][0])):
+        if at is not None and not near and (say := first_traits.seen_md(state, blocks[at]["data"]["items"][0])):
             blocks.insert(at, B.text(say))
         return dict(res, blocks=[*blocks, B.chips(fr.chips(kinds))])
 

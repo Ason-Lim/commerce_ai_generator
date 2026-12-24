@@ -1430,6 +1430,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         p["reason"] = p["why"][0]["text"]
         p["evidence"] = []          # 근거 없는 설명 문구(판매 주장 포함)는 ✓ 근거로 내보내지 않는다
 
+    if budget_miss:       # 2026-12-24: '가격이 낮은 순으로 보여 드려요'라고 하면서 99,700원이 38,900원보다 앞에 나왔다
+        picks.sort(key=lambda c: (c.get("role") != "exact", _basis(c)))
     chosen = {p["key"] for p in picks}
     others = []
     for c in cards:
