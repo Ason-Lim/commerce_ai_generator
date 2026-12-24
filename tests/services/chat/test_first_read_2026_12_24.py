@@ -109,3 +109,87 @@ def test_broken_ai_falls_back(sqlite_db):
     w.s.first_reader = boom
     say = "동생 공연 끝나고 대기실에 먹을 거 좀 놓으려고요"
     assert w.ask(say)["stage"] == World(sqlite_db).ask(say)["stage"]
+
+
+# ── 첫 측정(2026-12-24)에서 찾은 문제 ──────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("say", "avoid", "got_avoid", "got_keep"),
+    [
+        ("손에 안 묻는 걸로 부탁해요", ["손에 안 묻는 걸로"], [], ["손에 안 묻는"]),
+        ("새콤한 것만 보고 싶어", ["새콤한 것"], [], []),
+        ("오이 들어간 거 빼고 볼래", ["오이 들어간 거"], ["오이"], []),
+        ("삼만원 말고 2만원 밑으로", ["2만원 밑으로"], [], []),
+    ],
+)
+def test_wishes_are_not_refusals(say, avoid, got_avoid, got_keep):
+    got, _ = fr.validate(_ok(act="change", avoid=avoid), say)
+    assert (got["avoid"], got["keep"]) == (got_avoid, got_keep)
+
+
+@pytest.mark.parametrize(
+    ("say", "drop", "left"),
+    [
+        ("오이도 빼줘", ["'가지' 빼기"], []),
+        ("가지는 꼭 빼줘", ["'가지' 빼기"], []),
+        ("가지는 넣어도 돼", ["'가지' 빼기"], ["가지"]),
+        ("가지전은 괜찮고 다른 가지는 빼줘", ["'가지전' 빼기", "'가지' 피하기"], ["가지전"]),
+        ("동생 말고 언니 줄 거야", ["드릴 분: 동생"], ["동생"]),
+        ("예산은 상관없어", ["예산 3만원 이하"], []),
+    ],
+)
+def test_conditions_are_let_go_only_when_said(say, drop, left):
+    assert fr.validate(_ok(act="change", drop=drop), say)[0]["drop"] == left
+
+
+@pytest.mark.parametrize(
+    ("row", "words"),
+    [
+        ({"count": "7*3", "pack": 12, "pack_won": 8000}, ["21개", "2묶음", "3개 남아요", "16,000원"]),
+        ({"count": "6", "each_won": 3000, "split": 4}, ["6개", "18,000원", "4,500원"]),
+        ({"cap_won": 30000, "pack": 12, "pack_won": 8000}, ["3묶음", "36개", "6,000원 남아요"]),
+        ({"count": "5*2", "each_won": 2500, "cap_won": 20000}, ["25,000원", "5,000원 모자라요"]),
+    ],
+)
+def test_packs_and_money_are_counted_by_us(row, words):
+    md = fr.calc_md(fr.validate(_ok(act="calc", **row), "셈해 줘")[0])
+    assert all(w in md for w in words), md
+
+
+def test_wish_beside_a_budget_is_read():
+    state = {"want_food": {"food": "양갱"}}
+    assert fr.worth("손 안 더러워지는 걸로 삼만원까지요", state)
+    assert not fr.worth("3만 원 이하로", state) and not fr.worth("너무 달지 않은 걸로", state)
+
+
+def test_echoed_request_is_not_a_draft():
+    say = "옆집에 떡 돌린다고 문 앞에 붙일 쪽지 짧게"
+    assert fr.validate(_ok(act="write", draft=say), say)[0] is None
+    assert fr.validate(_ok(act="write", draft="떡 맛있게 드세요!"), say)[0]["draft"]
+    assert fr.validate(_ok(act="write", draft="토요일에 귤 가져갈게요."), "모임에 토요일에 귤 가져갈게요라고 쓸 말")[0]
+
+
+def test_sentence_made_by_rules_is_not_read():
+    token = fr.SAID.set("혼자 먹을 거라 조금만 있으면 돼")
+    try:
+        assert not fr.worth("작은 구성부터 상황에 어울리게 골라 주세요", {})
+    finally:
+        fr.SAID.reset(token)
+
+
+def test_degree_words_are_not_food():
+    from app.services.chat import out_say
+
+    assert out_say.words("너무 단 건 빼고요") == [] and out_say.words("냄새 강하게 나는 것도 빼 주세요") == []
+
+
+def test_tools_told_later_are_not_searched(sqlite_db):
+    w = _world(
+        sqlite_db,
+        _ok(act="cook", have=["감자"], ideas=[{"name": "감자조림", "how": "감자를 소금으로 간해 졸인다"}]),
+        _ok(act="cook", tools=["찜기"]),
+    )
+    w.ask("새로 사지 말고 감자로 때우고 싶은데 뭐가 되려나")
+    r = w.ask("아 찜기는 쓸 수 있어 그걸로 되려나")
+    assert r["stage"] == "fr_cook" and not r["queries"]

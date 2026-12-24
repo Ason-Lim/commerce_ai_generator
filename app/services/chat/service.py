@@ -366,6 +366,10 @@ class ChatService:
 
         message, pii_kinds = pii.mask(message) if message else (message, [])
         from app.services.ai import dataset as _dataset
+        from app.services.chat import first_read as _fr
+
+        _fr.SAID.set(message or chip)
+        _fr.FOUND.set(False)
 
         # 2026-11-22 (검토 의견 3): 입구에서 가린 일이 있으면 이 차례는 학습 데이터에 담지 않는다 (가린 뒤 문장만 보면 놓침)
         pii_token = _dataset.PII_SEEN.set(bool(pii_kinds))
@@ -443,6 +447,7 @@ class ChatService:
         finally:
             _dataset.PII_SEEN.reset(pii_token)
             turn_metrics.stop(metrics_token)
+            _fr.SAID.set(None)
         metrics["ms"] = int((time.monotonic() - started) * 1000)
         if pii_kinds:
             blocks = list(response.get("blocks") or [])
@@ -9264,14 +9269,12 @@ class ChatService:
             md = eat_safe.md(got["spoil"], text) if eat_safe.read(text) or not memo.get("food") else eat_safe.follow_md(text)
             return self._plain_turn(sid, text, eat_safe.STAGE, md, put(food=got["food"]), revision, persist)
         if act == "calc":
-            new = put(count=got["count"] and got["count"][0], won=got["won"] and got["won"][0])
-            return self._plain_turn(sid, text, stage, fr.calc_md(got), new, revision, persist)
+            return self._plain_turn(sid, text, stage, fr.calc_md(got), put(calc=fr.calc_memo(got)), revision, persist)
         if act == "write":
             md = f"이렇게 써 봤어요.\n\n> {got['draft'].replace(chr(10), chr(10) + '> ')}\n\n길이나 말투를 바꾸고 싶으시면 말씀해 주세요."
             return self._plain_turn(sid, text, stage, md, put(draft=got["draft"]), revision, persist)
         if act == "compare":
-            return self._plain_turn(sid, text, stage, f"**{got['pair'][0]}와(과) {got['pair'][1]}의 차이**\n\n{got['say']}\n\nAI가 정리한 일반적인 설명이에요.",
-                                    state, revision, persist)
+            return self._plain_turn(sid, text, stage, fr.compare_md(got), put(draft=got["say"]), revision, persist)
         if act == "cook":
             have = [x for x in dict.fromkeys([*(memo.get("have") or []), *got["have"]]) if x not in got["gone"]]
             gone = [x for x in dict.fromkeys([*(memo.get("gone") or []), *got["gone"]]) if x not in got["have"]]
@@ -9290,12 +9293,24 @@ class ChatService:
         state = dict(state, want_food={"food": kinds[0], "taste": cond_change.taste_of(state) if act != "find" else {}}, pending=None)
         if self._try_commit(sid, state, revision, persist) is not False:      # 상품이 하나도 없는 차례도 읽은 조건은 남긴다
             state, revision, persist = self._load(sid) if persist else (state, revision, persist)
+        from app.services.chat.miss_signals import shown_counts
+
+        fr.FOUND.set(True)
         cap = consult.cap_of(cond_state.checkable(state))
-        ask = kinds[0] + (f" {cap}원 이하" if cap else "")
-        out_say.begin(ask, state.get("buy_conds") or {})
-        if (state.get("buy_conds") or {}).get("not_hot"):
-            out_say.also("매운 것")
-        res = self._shopping_turn(sid, ask, state, revision, persist, {}, lead_blocks=[B.text(fr.find_lead(state, got, kinds))])
+        for i, kind in enumerate(kinds[:1] if got.get("named") else kinds[:2]):     # 우리가 고른 종류에 상품이 없으면 다음 종류까지만 본다
+            if i:
+                kinds = [kind, *[k for k in kinds if k != kind]]
+                state = dict(state, want_food=dict(state["want_food"], food=kind))
+                if self._try_commit(sid, state, revision, persist) is not False:
+                    state, revision, persist = self._load(sid) if persist else (state, revision, persist)
+            ask = kind + (f" {cap}원 이하" if cap else "")
+            out_say.begin(ask, state.get("buy_conds") or {})
+            if (state.get("buy_conds") or {}).get("not_hot"):
+                out_say.also("매운 것")
+            res = self._shopping_turn(sid, ask, state, revision, persist, {}, lead_blocks=[B.text(fr.find_lead(state, got, kinds))])
+            shown = shown_counts(res.get("blocks") or [])
+            if shown["n_main"] or shown["n_extra"] or shown["n_collapsed"]:
+                break
         return dict(res, blocks=[*[b for b in res.get("blocks") or [] if b.get("type") != "chips"], B.chips(fr.chips(kinds))])
 
     def _want_food_turn(self, sid, text, state, revision, persist, memo, only_live=False):
@@ -10607,6 +10622,10 @@ class ChatService:
         from app.services.chat import miss_signals as ms
 
         sensitive = domain_mod.sensitive_hint(message)
+        from app.services.chat import first_read
+
+        if not sensitive and first_read.FOUND.get():        # AI 가 이미 먹을 것을 찾는 말로 읽었다
+            return response
         if not sensitive:
             if not stage.startswith("shopping"):
                 return response
