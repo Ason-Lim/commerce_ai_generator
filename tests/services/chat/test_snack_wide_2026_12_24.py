@@ -134,3 +134,46 @@ def test_one_more_look_when_the_kind_has_nothing_in_budget(w):
     _, titles, _ = _say(w, "만원 이하 간식 추천해줘")
     assert titles == ["고래밥 초코송이 미니믹스", "구운 아몬드 250g"]
     assert w.shop.calls == ["과자", "견과류", "아몬드", "떡 간식"]
+
+
+def _shelf(w, found):
+    def shop(query, priority, session_id):
+        w.shop.calls.append(query)
+        return {"items": [dict(i) for i in found.get(query, [])], "recommendation_path": "canonical_provider"}
+
+    w.s.shopping = shop
+
+
+REAL = {
+    "과자": [_cp("해태 홈런볼 초코", 5200, 1), _cp("10종 스낵 과자세트", 13800, 2), _cp("탕비실 과자 세트", 19900, 3)],
+    "쌀과자": [_cp("쌀과자 200g", 3900, 4), _cp("해태 홈런볼 초코", 5200, 1)],
+    "견과류": [_cp("하루견과 100g 30봉", 31900, 5)],
+    "아몬드": [_cp("구운 아몬드 250g", 7900, 6)],
+    "떡 간식": [_cp("카스테라 인절미", 9900, 7)],
+}
+
+
+@pytest.mark.parametrize("pick", ["과자로 할래", "과자 추천해 줘"])
+def test_picked_kind_keeps_what_was_shown_in_budget(w, pick):
+    """'만원으로 줄여줘'에 보인 홈런볼이 '과자로 할래'에서 사라지고 1만원 넘는 과자만 나왔다."""
+    _shelf(w, REAL)
+    r, titles, prices = _say(w, "간식 추천해줘", "만원으로 줄여줘", pick)
+    assert titles == ["해태 홈런볼 초코", "쌀과자 200g"] and "종류가 많아서" not in r["text"]
+    _, titles, _ = _say(w, "5천원 이하로")  # 고른 종류는 그대로
+    assert titles == ["쌀과자 200g"]
+    _, titles, prices = _say(w, "다른 종류는 없어?")
+    assert not [t for t in titles if "과자" in t or "홈런볼" in t] and all(p <= 5000 for p in prices)
+
+
+def test_picked_nuts_keep_the_second_look(w):
+    _shelf(w, REAL)
+    _, titles, _ = _say(w, "만원 이하 간식 추천해줘", "견과로 할래")
+    assert titles == ["구운 아몬드 250g"]
+
+
+def test_snack_names_without_the_word(w):
+    _shelf(w, REAL)
+    _, titles, _ = _say(w, "만원 이하 과자 추천해줘")
+    assert titles[0] == "해태 홈런볼 초코"
+    _, titles, _ = _say(w, "과자는 빼줘", "간식 추천해줘")
+    assert not [t for t in titles if "홈런볼" in t]

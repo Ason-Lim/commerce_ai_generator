@@ -90,7 +90,15 @@ def last(state: dict | None) -> dict | None:
     if str(((s.get("turns") or [{}])[-1] or {}).get("stage") or "") != "shop_broad" or not s.get("broad_q"):
         return None
     plan = shop_ask.without(shop_ask.broad(s["broad_q"]))
-    return settle(plan, s, told(s)[1]) if plan and plan["group"] == GROUP else None      # 가장 나중에 말한 예산이 먼저
+    plan = settle(plan, s, told(s)[1]) if plan and plan["group"] == GROUP else None  # 가장 나중에 말한 예산이 먼저
+    return only(plan, s.get("broad_only")) if plan else None
+
+
+def only(plan: dict, name: str | None) -> dict:
+    """한 종류만 남긴 계획. 이름이 없거나 뺀 종류면 그대로."""
+    rows = [*plan["rows"], *plan["more"]]
+    one = [r for r in rows if r["name"] == name]
+    return dict(plan, rows=one, more=[r for r in rows if r["name"] != name], only=name) if one else plan
 
 
 def follow(text: str, state: dict | None) -> dict | None:
@@ -99,24 +107,26 @@ def follow(text: str, state: dict | None) -> dict | None:
     if not t or len(t) > 40 or (plan := last(state)) is None:
         return None
     if (free := parse_budget(t)) and free.get("none"):
-        return {"plan": settle(plan, state, free)}
+        return {"plan": only(settle(plan, state, free), plan.get("only"))}
     if cap := _cap(t):
         rest = re.sub(r"(?:예산|가격)(?:은|을|만)?", " ", strip_budget(t))
         if rest.strip() == t or _MONEY_ONLY.match(rest.strip()):
-            return {"plan": settle(plan, state, cap)}
+            return {"plan": only(settle(plan, state, cap), plan.get("only"))}
     if _OTHER.match(t):
         rows = plan["more"]
-        return {"plan": dict(plan, rows=rows, more=plan["rows"])} if rows else None
+        n = shop_ask.SHOW
+        return {"plan": dict(plan, rows=rows[:n], more=[*rows[n:], *plan["rows"]], only=None)} if rows else None
     for r in [*plan["rows"], *plan["more"]]:
         if re.match(rf"^(?:그럼|그러면|음)?\s*{re.escape(r['name'])}{_PICK_TAIL}", t):
-            return {"ask": ask_for(r, plan)}
+            if plan["budget"]:  # 방금 보여 준 예산 안 상품이 사라지지 않게 같은 기준으로 그 종류만 다시 찾는다
+                return {"plan": only(plan, r["name"])}
+            return {"ask": ask_for(r)}
     return None
 
 
-def ask_for(row: dict, plan: dict) -> str:
-    """한 종류만 찾는 말 — 말한 예산을 그대로 붙인다."""
-    name = "견과류" if row["name"] == "견과" else row["name"]
-    return f"{plan['budget']['label'] + ' ' if plan['budget'] else ''}{name} 추천해 줘"
+def ask_for(row: dict) -> str:
+    """한 종류만 찾는 말."""
+    return f"{'견과류' if row['name'] == '견과' else row['name']} 추천해 줘"
 
 
 def allowed(title: str, plan: dict) -> bool:
@@ -127,5 +137,7 @@ def more_query(row: dict, plan: dict, items: list[dict]) -> str | None:
     """예산 때문에 한 종류가 비었을 때만 더 찾을 말. 종류에 맞는 상품이 아예 없으면 더 찾지 않는다."""
     if plan["group"] != GROUP or not plan["budget"]:
         return None
+    if plan.get("only"):  # 한 종류만 고른 뒤에는 고를 것을 넉넉히
+        return MORE.get(row["name"])
     free = shop_ask.keep(items, row, dict(plan, budget=None))[0]
     return MORE.get(row["name"]) if free and not shop_ask.keep(items, row, plan)[0] else None
