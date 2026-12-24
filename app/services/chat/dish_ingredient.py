@@ -95,8 +95,10 @@ def answer_md(found: dict) -> str:
     if found.get("kind") == "powder":
         return f"**{dish}**용으로 **{found['ingredient']}** 상품을 찾았어요 — 요리 이름이 아니라 가루로 찾았어요."
     if flour:
+        # 2026-12-24: 크레페 케이크에도 '바삭한 쿠키는…'이 붙었다 — 쿠키 이야기는 쿠키에만
+        extra = _EXTRA[flour] + " — " if flour != "박력분" or "쿠키" in dish else ""
         head = (
-            f"**{dish} 반죽 가루**는 보통 **{flour}**을 많이 써요. {_EXTRA[flour]} — 쓰실 레시피에 적힌 종류가 기준이에요 "
+            f"**{dish} 반죽 가루**는 보통 **{flour}**을 많이 써요. {extra}쓰실 레시피에 적힌 종류가 기준이에요 "
             "(일반 조리 정보)."
         )
     else:

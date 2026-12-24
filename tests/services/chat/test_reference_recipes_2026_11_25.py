@@ -255,3 +255,37 @@ def test_a_good_first_draft_is_not_thrown_away_for_a_size_or_a_verb():
     record, problems = AI.validate(draft, "크레페 롤케이크")
     assert problems == [] and record["ingredients"][0]["name"] == "크레페"
     assert AI._PERSON.search("유명 가게 레시피예요") and AI._PERSON.search("이 가게의 비법")
+
+
+@pytest.mark.parametrize(
+    "tools, step, tip",
+    [
+        (["볼", "오븐 팬", "오븐"], "오븐 팬에 반죽을 올려 주세요.", ""),
+        (["볼", "오븐 팬", "오븐"], "팬에 반죽을 간격을 두고 올려 주세요.", ""),
+        (["볼", "파운드틀", "오븐"], "반죽을 틀에 부어 주세요.", ""),
+        (["볼", "오븐", *"가나다라마바사아", "랩"], "반죽을 랩으로 싸 주세요.", ""),
+        (["볼", "오븐"], "반죽을 떠 놓아 주세요.", "윗면이 빨리 타면 온도를 10℃ 낮춰 주세요."),
+    ],
+)
+def test_a_draft_is_not_thrown_away_for_how_a_baking_tool_is_written(tools, step, tip):
+    """2026-12-24 실제 AI: '오븐 팬'·'파운드틀'·11번째에 적힌 '랩'·'10℃ 낮추기' 때문에 쿠키와 크레페 케이크가 두 번 다 떨어져 실패했다."""
+    draft = {
+        "title": "기본 쿠키",
+        "summary": "버터 쿠키예요.",
+        "servings": "2인분",
+        "ingredients": [{"name": n, "amount": a} for n, a in (("박력분", "150g"), ("버터", "80g"), ("설탕", "50g"))],
+        "tools": tools,
+        "steps": ["볼에 버터와 설탕, 박력분을 섞어 주세요.", step, "오븐에서 180℃로 12분 구워 주세요."],
+        "tips": [tip] if tip else [],
+    }
+    assert AI.validate(draft, "쿠키")[1] == []
+
+
+def test_a_frying_pan_still_has_to_be_listed():
+    rec = {
+        "ingredients": [{"name": "달걀"}],
+        "steps": [{"text": "프라이팬에 달걀을 부쳐 주세요."}],
+        "tips": [],
+        "tools": ["오븐 팬"],
+    }
+    assert any("프라이팬" in p for p in AI.consistency(rec))

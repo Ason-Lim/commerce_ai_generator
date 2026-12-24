@@ -159,9 +159,9 @@ REVIEW_PROMPT = """너는 가정 요리 레시피 검수자다. 다른 AI가 쓴
 # tools — the words a step can use, grouped as one tool
 TOOLS = {
     "오븐": r"오븐", "전자레인지": r"전자\s*레인지", "에어프라이어": r"에어\s*프라이어", "냄비": r"냄비|소스팬",
-    "프라이팬": r"프라이팬|(?<![가-힣])팬(?!케이크)", "찜기": r"찜기", "믹서": r"믹서|블렌더|핸드\s*블렌더",
+    "프라이팬": r"프라이팬|(?<![가-힣])(?<!오븐 )(?<!오븐용 )(?<!베이킹 )(?<!케이크 )(?<!쿠키 )(?<!원형 )(?<!사각 )팬(?!케이크|닝)", "찜기": r"찜기", "믹서": r"믹서|블렌더|핸드\s*블렌더",
     "거품기": r"거품기|휘퍼", "체": r"(?<![가-힣])체(?:에|로|를)", "볼": r"(?<![가-힣])볼(?:에|을|을|로|에서|\b)",
-    "틀": r"(?<![가-힣])틀(?:에|을|로)|몰드|머핀\s*틀|실리콘\s*틀", "짤주머니": r"짤주머니", "밀대": r"밀대",
+    "틀": r"(?:(?<![가-힣])|[가-힣]{2})틀(?:에|을|로)|몰드|(?:케이크|원형|사각)\s*팬|머핀\s*틀|실리콘\s*틀", "짤주머니": r"짤주머니", "밀대": r"밀대",
     "유산지": r"유산지|종이\s*포일|테프론\s*시트", "랩": r"(?<![가-힣])랩(?:을|으로|에)", "냉장고": r"냉장고|냉장실|냉장",
     "냉동실": r"냉동실|냉동", "주걱": r"주걱", "가위": r"가위", "밀폐 용기": r"밀폐\s*용기|밀폐\s*통", "트레이": r"트레이|쟁반", "도마": r"도마", "칼": r"(?<![가-힣])칼(?:로|을)",
 }
@@ -198,7 +198,9 @@ def consistency(record: dict, *, core: list[str] | None = None, method: str | No
     used_steps = {k for k, rx in _TOOL_RX.items() if rx.search(steps)}
     used_tips = {k for k, rx in _TOOL_RX.items() if rx.search(tip_text)}
     # basic kitchen items (fridge, knife, board) need not be listed; anything else used must be
-    for k in sorted((used_steps | used_tips) - tools - {"냉장고", "냉동실", "칼", "도마"}):
+    # 2026-12-24 실제 AI: 도구에 '오븐 팬'을 적고 단계에 '팬'이라고만 쓴 쿠키가 '프라이팬 없음'으로 두 번 떨어졌다
+    pan = {"프라이팬"} if "프라이팬" not in steps + tip_text and any("팬" in x for x in record.get("tools") or []) else set()
+    for k in sorted((used_steps | used_tips) - tools - pan - {"냉장고", "냉동실", "칼", "도마"}):
         problems.append(f"단계·팁에 쓴 도구 '{k}'이(가) 도구 목록에 없음")
     for k in sorted(tools - used_steps - {"냉장고", "냉동실", "도마", "칼"}):
         problems.append(f"도구 '{k}'을(를) 단계에서 쓰지 않음")
@@ -211,7 +213,8 @@ def consistency(record: dict, *, core: list[str] | None = None, method: str | No
             if rx.search(method) and not rx.search(steps):
                 problems.append(f"확인된 조리 방식({label})이 단계에 없음")
     temps_steps = set(re.findall(r"(\d{2,3})\s*(?:도|℃|°C)", steps))
-    for t in re.findall(r"(\d{2,3})\s*(?:도|℃|°C)", tip_text):
+    # '온도를 10℃ 낮추세요'는 굽는 온도가 아니라 차이다
+    for t in re.findall(r"(\d{2,3})\s*(?:도|℃|°C)(?!\s*(?:정도\s*|가량\s*|쯤\s*)?(?:낮|높|올리|올려|내리|내려|줄))", tip_text):
         if t not in temps_steps:
             problems.append(f"팁의 온도 {t}도가 단계와 다름")
     return problems
@@ -247,7 +250,7 @@ def validate(draft, dish: str, *, model: str | None = None, generated_at: str | 
     servings = (draft.get("servings") or "").strip()
     if not re.fullmatch(r"\d{1,2}\s*(인분|개 분량|개)", servings):
         servings = ""
-    tools = [t.strip() for t in draft.get("tools") or [] if isinstance(t, str) and 0 < len(t.strip()) <= 15][:10]
+    tools = [t.strip() for t in draft.get("tools") or [] if isinstance(t, str) and 0 < len(t.strip()) <= 15][:14]
     if problems:
         return None, problems
     rid = recipe_id(dish)
@@ -465,7 +468,9 @@ class AiRecipes:
         question = (out.get("question") or "").strip()[:60] or None
         method = (out.get("method") or "").strip()[:40] or None
         core = [c.strip() for c in out.get("core_ingredients") or [] if isinstance(c, str) and 1 <= len(c.strip()) <= 15
-                and not INTERMEDIATE.search(_ing_core(c))][:4]
+                and not INTERMEDIATE.search(_ing_core(c))
+                # '크레페 케이크'의 크레페는 부쳐야 하는 것이지 사 오는 재료가 아니다
+                and not (re.fullmatch(r"크레페|크레이프", c.strip()) and _flat(c) != _flat(dish))][:4]
         known = out.get("known") is True and bool(what)
         titles = hints.get("참고 제목") or []
         title_text = _norm(" ".join([dish, hints.get("정식 이름 후보") or "", *titles]))
