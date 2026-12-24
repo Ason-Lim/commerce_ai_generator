@@ -792,7 +792,14 @@ BULK_EXCEPTIONS = (              # (품목 말, 중량 기준 g, 용량 기준 m
     # 2026-12-10 사용자 결정(찐빵 밀가루 PDF — 곰표 2.5kg×2): 밀가루도 쌀·물처럼 한 번에 많이 산다 — 쌀과 같은 기준(20kg까지 가정용 예외,
     #   가성비 1위 범위 10kg). 쌀가루·부침가루는 이 예외가 아님
     (re.compile(r"밀가루|중력분|강력분|박력분"), 20000, None),
+    # 2026-12-24 사용자 PDF('조미김 고를 때 뭘 봐야 해?'에 384개 130,490원·400개 172,500원): 김은 가벼워 1.92kg 도 가정용으로 봤다 —
+    #   1kg(5g짜리 200개)을 넘으면 대용량, 가성비 1위는 그 절반인 500g 안에서
+    (re.compile(r"(?<![가-힣])(?:조미|도시락|재래|파래|구운|곱창|돌|식탁|광천|양반|김밥|맛|햇)?김(?![가-힣])"), 1000, None),
 )
+# 김 말고도 가벼운 낱개 포장(스틱·젤리)은 무게로 대용량이 드러나지 않는다 — 200개 이상이면서 10만 원 이상인 묶음
+#   (커피믹스 220개 3만 원대처럼 집에서 흔히 사는 묶음은 넣지 않으려고 둘 다 맞을 때만)
+BULK_COUNT = 200
+BULK_COUNT_PRICE = 100_000
 BULK_TITLE = re.compile(r"업소용|대용량|벌크|식자재|업장용|도매용|대포장")
 BULK_ASK = re.compile(
     r"대용량|업소|식당|가게|매장|단체|대가족|행사|급식|도매|벌크|박스\s*단위|넉넉|많이|대량"
@@ -926,6 +933,9 @@ def bulk_size(card: dict, ask: str = "") -> str | None:
     중량·용량을 알면 그 값으로만 판단한다('2kg 대용량'은 가정용 양 — 판매자 문구보다 표기 중량).  모를 때만 낱말로."""
     title = card.get("title") or ""
     limit_g, limit_ml = _bulk_limits(ask, title)
+    count = card.get("unit_count") or 0
+    if count >= BULK_COUNT and _basis(card) >= BULK_COUNT_PRICE:
+        return f"{count:,}개"
     if card.get("weight_g"):
         return _wtext(card["weight_g"]) if card["weight_g"] > limit_g else None
     if card.get("volume_ml"):
