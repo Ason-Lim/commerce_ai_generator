@@ -27,6 +27,8 @@ const NAMES: Record<string, string> = {
   김: "gim", 구운김: "gim", 팥: "red-bean", 붉은팥: "red-bean", 적두: "red-bean", 오징어: "squid", 배추: "napa-cabbage", 절임배추: "napa-cabbage",
   계란: "egg", 달걀: "egg", 두부: "tofu", 빵: "bread", 녹차: "green-tea", 회: "sashimi", 모둠회: "sashimi",
   양송이: "button-mushroom", 양송이버섯: "button-mushroom", 과일바구니: "fruit-basket", 과일선물세트: "fruit-basket",
+  산양삼: "ginseng", 인삼: "ginseng", 수삼: "ginseng", 비상식량: "canned-food", 통조림: "canned-food",
+  오설록해리포터: "tea", 홍차: "tea", 티백: "tea",
 };
 
 /** 앞에 무엇이 붙어도 같은 요리로 보이는 이름만 — '대맛조개미역국'·'떡만두'. 재료('…새우')는 넣지 않는다 (건새우처럼 달라 보인다) */
@@ -34,7 +36,8 @@ const DISHES: [string, string][] = [
   ["미역국", "seaweed-soup"], ["치킨", "fried-chicken"], ["김치찌개", "kimchi-stew"], ["떡볶이", "tteokbokki"], ["국밥", "gukbap"],
   ["비빔밥", "bibimbap"], ["파스타", "pasta"], ["스테이크", "steak"], ["군만두", "fried-dumpling"], ["만두", "dumpling"],
   ["김밥", "kimbap"], ["라멘", "ramen"], ["슈톨렌", "stollen"], ["크리스마스케이크", "christmas-cake"],
-  ["크리스마스과자세트", "christmas-cookies"], ["크리스마스과자", "christmas-cookies"], ["크리스마스쿠키", "christmas-cookies"], ["과자세트", "cookie"], ["쿠키", "cookie"], ["초콜릿", "chocolate"],
+  ["크리스마스과자세트", "christmas-cookies"], ["크리스마스과자선물세트", "christmas-cookies"], ["크리스마스과자", "christmas-cookies"], ["크리스마스쿠키", "christmas-cookies"], ["과자세트", "cookie"], ["쿠키", "cookie"], ["초콜릿", "chocolate"],
+  ["생크림", "whipped-cream"], ["홈파티세트", "party-table"], ["어묵탕", "fish-cake"], ["꼬치어묵", "fish-cake"],
 ];
 
 /** 맞는 음식 사진이 없는 날 쓰는 종류 사진 — 서버가 정한 그림 종류(art)로 고른다. 여러 장이라 한 화면에서 겹치지 않는다 */
@@ -64,8 +67,8 @@ export function foodPhoto(keyword?: string | null, question?: string): string | 
 }
 
 /** 카드 한 벌의 사진 — 이름이 맞는 사진을 먼저 정하고, 남은 칸은 아직 안 쓴 종류 사진으로 채운다.
- *  repeat('지금 뜨는 식품'): 이름이 맞으면 같은 사진을 또 쓴다 (김이 여러 상표로 오를 때). 견과류 사진은 이름이 맞을 때만 —
- *  간식 종류 사진으로 쓰면 '케이크시트' 같은 다른 간식에 붙는다 */
+ *  repeat('지금 뜨는 식품'): 이름이 맞으면 같은 사진을 또 쓰고(김이 여러 상표로 오를 때), 종류 사진은 쓰지 않는다 —
+ *  상표 이름이 많아 '서울우유생크림'에 비빔밥, '산양삼'에 알약이 붙었다 (2026-12-24) */
 export function photosFor(rows: { keyword?: string; question?: string; art?: string | null }[], repeat = false): (string | null)[] {
   const used = new Set<string>();
   const out = rows.map(r => {
@@ -75,9 +78,9 @@ export function photosFor(rows: { keyword?: string; question?: string; art?: str
     return p;
   });
   return out.map((p, i) => {
-    if (p) return p;
+    if (p || repeat) return p;
     const kind = rows[i].art;
-    const next = (kind ? KINDS[kind] ?? [] : []).filter(n => !(repeat && n === "nuts")).map(url).find(u => u && !used.has(u)) ?? null;
+    const next = (kind ? KINDS[kind] ?? [] : []).map(url).find(u => u && !used.has(u)) ?? null;
     if (next) used.add(next);
     return next;
   });

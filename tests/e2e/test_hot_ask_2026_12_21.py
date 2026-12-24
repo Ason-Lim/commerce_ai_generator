@@ -60,9 +60,9 @@ def test_ask_from_hot_page(site, browser, width, expand, seen, tmp_path):  # noq
     page.keyboard.press("Enter")
     page.wait_for_timeout(300)
     assert "seen_hot" not in sent[1] and sent[1]["session_id"] == "s-hot-0001"
-    # 카드의 [추천 상품 보기]는 그 식품을 묻는 말 — 목록 수를 보내지 않는다
+    # 카드의 [상품 보기]는 그 식품을 묻는 말 — 목록 수를 보내지 않는다
     page.goto(site + "/#/hot")
-    page.get_by_role("button", name="추천 상품 보기").first.click()
+    page.get_by_role("button", name="상품 보기").first.click()
     page.wait_for_timeout(300)
     assert sent[-1]["message"] == "식품1 추천해줘" and "seen_hot" not in sent[-1]
     page.close()

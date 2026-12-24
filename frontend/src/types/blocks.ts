@@ -469,6 +469,8 @@ export interface DishImageBlock {
 /** 지금 검색이 늘어난 식품 (2026-11-06, '요즘 뜨는 식품') — 서버 급상승 리포트의 고객용 항목 */
 export interface TrendEntry {
   keyword: string; status: "surging" | "new"; times: number | null; spark: number[]; cause: string | null; cause_url?: string | null; ask: string;
+  /** 2026-12-24 읽기 쉬운 이름 · 무엇인지 한 줄(확인한 것만) · 같은 상품을 부르는 다른 검색어 · 행사 날짜 · 두 번째 버튼 */
+  display?: string; what?: string | null; aliases?: string[]; event?: string | null; more?: { label: string; ask: string } | null;
 }
 export interface TrendListBlock {
   type: "trend_list";
