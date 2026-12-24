@@ -8537,10 +8537,18 @@ class ChatService:
 
     def _broad_turn(self, sid, text, plan, state, revision, persist):
         """넓은 말 — 품목 2~3개를 먼저 제안하고, 말한 조건에 맞는 상품만 품목마다 보여 준다."""
-        from app.services.chat import shop_ask
+        from app.services.chat import shop_ask, snack_wide
         from app.services.commerce.search import CHECK_AT_MALL
 
-        groups = [(r["name"], shop_ask.query_of(r, plan), lambda items, r=r: shop_ask.keep(items, r, plan)) for r in plan["rows"]]
+        again: list[str] = []
+
+        def keep(items, r):
+            if q := snack_wide.more_query(r, plan, items):      # 간식: 예산 안 상품이 없으면 그 종류만 한 번 더 찾는다
+                again.append(q)
+                items = [*items, *(self._fetch(q, sid, "ranking") or [])]
+            return shop_ask.keep(items, r, plan)
+
+        groups = [(r["name"], shop_ask.query_of(r, plan), lambda items, r=r: keep(items, r)) for r in plan["rows"]]
         product_blocks, cards, state, _kept = self._ask_cards(sid, groups, state, shop_ask.label(plan))
         if plan["group"] == "넓은간식":                      # 실제로 거른 예산만 남긴다 — '만원으로'는 1만원 이하로 걸렀다
             bc = {k: v for k, v in (state.get("buy_conds") or {}).items() if k != "budget"}
@@ -8571,7 +8579,7 @@ class ChatService:
         home = "국내산 " if plan["domestic"] else ""       # 버튼으로 이어 가도 말한 조건이 그대로
         chips = [f"{home}{r['name']} 추천해 줘" for r in plan["rows"][:3] + plan["more"][:2]]
         blocks.append(B.chips(chips))
-        state = _log_turn(state, text, "shop_broad", calls=len(groups))
+        state = _log_turn(state, text, "shop_broad", calls=len(groups) + len(again))
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "shop_broad", blocks)
 
