@@ -157,7 +157,7 @@ def test_set8_small_option_and_dates(snack):
     )
     assert got[1]["stage"] == "card_question"
     assert got[2]["stage"] == got[3]["stage"] == "buy_trial"
-    assert got[4]["stage"] == "buy_when" and all(g["queries"] in ([], ["간식"]) for g in got)
+    assert got[4]["stage"] == "buy_when" and all(not g["queries"] for g in got[1:])
 
 
 @pytest.mark.parametrize(

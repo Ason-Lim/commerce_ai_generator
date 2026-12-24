@@ -8542,6 +8542,9 @@ class ChatService:
 
         groups = [(r["name"], shop_ask.query_of(r, plan), lambda items, r=r: shop_ask.keep(items, r, plan)) for r in plan["rows"]]
         product_blocks, cards, state, _kept = self._ask_cards(sid, groups, state, shop_ask.label(plan))
+        if plan["group"] == "넓은간식":                      # 실제로 거른 예산만 남긴다 — '만원으로'는 1만원 이하로 걸렀다
+            bc = {k: v for k, v in (state.get("buy_conds") or {}).items() if k != "budget"}
+            state = dict(state, buy_conds=dict(bc, budget=plan["budget"]["label"]) if plan["budget"] else bc)
         state = dict(state, origin=_origin_state(state.get("broad_q") or text, shop_ask.label(plan), plan["origin"])
                      if plan["domestic"] else None)
         blocks: list = [B.conditions(plan["conds"])] if plan["conds"] else []

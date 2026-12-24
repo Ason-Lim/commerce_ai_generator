@@ -53,7 +53,7 @@ def told(state: dict | None) -> tuple[list[str], dict | None]:
             break
         b = parse_budget((turn or {}).get("text") or "")
         if b:
-            cap = _cap(turn["text"])
+            cap = b if b.get("none") else _cap(turn["text"])  # '예산 상관없어'도 가장 나중 말이면 지킨다
             break
     return list(dict.fromkeys(no)), cap
 
@@ -72,6 +72,7 @@ def settle(plan: dict | None, state: dict | None, budget: dict | None = None) ->
     if not rows:
         return None
     budget = budget or plan["budget"] or cap
+    budget = None if (budget or {}).get("none") else budget
     old = [plan["budget"]["label"]] if plan["budget"] else []
     conds = ([budget["label"]] if budget else []) + [c for c in plan["conds"] if c not in old]
     notes = list(plan["notes"])
@@ -95,6 +96,8 @@ def follow(text: str, state: dict | None) -> dict | None:
     t = _t(text)
     if not t or len(t) > 40 or (plan := last(state)) is None:
         return None
+    if (free := parse_budget(t)) and free.get("none"):
+        return {"plan": settle(plan, state, free)}
     if cap := _cap(t):
         rest = re.sub(r"(?:예산|가격)(?:은|을|만)?", " ", strip_budget(t))
         if rest.strip() == t or _MONEY_ONLY.match(rest.strip()):

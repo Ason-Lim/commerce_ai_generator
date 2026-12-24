@@ -13,7 +13,7 @@ SHELF = (
     ("떡", [_cp("밀떡볶이 떡 1kg", 3900, 11), _cp("흑임자 인절미 떡 500g", 8900, 12), _cp("강아지 간식 떡 100g", 3000, 13)]),
     ("약과", [_cp("미니약과 1kg", 9900, 21), _cp("견과 약과 선물 500g", 7900, 22)]),
     ("말린", [_cp("말린 망고 100g", 4900, 31)]),
-    ("과자|간식", [_cp("쌀과자 300g", 4900, 41), _cp("아몬드 쿠키 200g", 7000, 42), _cp("버터쿠키 틴 1kg", 24900, 43)]),
+    ("과자|간식", [_cp("쌀과자 300g", 4900, 41), _cp("아몬드 쿠키 200g", 7000, 42), _cp("버터쿠키 틴 1kg", 24900, 43), _cp("새우맛 과자 90g", 1500, 44)]),
 )
 
 
@@ -101,3 +101,17 @@ def test_gluten_left_out_keeps_its_own_way(w):
 @pytest.mark.parametrize("say", ["강아지 간식 추천해줘", "아이 간식 추천해줘", "간식 만드는 법 알려줘", "요즘 유행하는 간식 추천해줘"])
 def test_other_snack_talk_is_untouched(say):
     assert (shop_ask.broad(say) or {}).get("group") != "넓은간식"
+
+
+@pytest.mark.parametrize("says", [("새우는 빼줘", "간식 추천해줘"), ("새우 없는 간식 추천해줘",), ("간식 추천해줘", "새우는 빼줘")])
+def test_left_out_food_stays_out(w, says):
+    _, titles, _ = _say(w, *says)
+    assert titles and not [t for t in titles if "새우" in t]
+    _, titles, prices = _say(w, "만원 이하로")
+    assert titles and max(prices) <= 10000 and not [t for t in titles if "새우" in t]
+
+
+def test_budget_can_be_dropped(w):
+    _, _, prices = _say(w, "만원 이하 간식 추천해줘", "예산 상관없어")
+    assert max(prices) == 24900
+    assert "budget" not in w.s._load(w.sid)[0]["buy_conds"]
