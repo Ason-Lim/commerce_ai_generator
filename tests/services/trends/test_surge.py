@@ -371,3 +371,38 @@ def test_customers_see_only_confirmed_causes_with_their_source():
     assert rows["나"]["cause"] is None
     assert rows["다"]["cause"] == "12월 14일 방송 소개" and rows["다"]["cause_url"] == "https://example.com/a"
     assert "추정" not in json.dumps(view, ensure_ascii=False)
+
+
+# 2026-12-24 관리자 화면 검토: 12-20 에 뛴 김이 '추정 시작 12-04' 로 나왔다 (실제 데이터랩 지수)
+GIM = [2.4, 2.726, 2.82, 3.23, 5.768, 2.519, 3.264, 2.825, 4.025, 8.405, 3.61, 6.42, 2.336, 2.528, 2.677, 2.795, 2.272,
+       2.573, 4.8, 2.163, 100.0, 66.79, 48.084, 32.38]  # fmt: skip
+
+
+def _days_to(end, n):
+    end_d = S.dt.date.fromisoformat(end)
+    return [(end_d - S.dt.timedelta(days=k)).isoformat() for k in range(n - 1, -1, -1)]
+
+
+def test_onset_is_the_day_this_rise_started_not_an_earlier_ripple():
+    assert S.onset_day(_days_to("2026-12-23", len(GIM)), GIM, 2.76) == "2026-12-20"
+
+
+def test_onset_of_a_gradual_rise_keeps_its_first_high_day_through_a_short_dip():
+    vals = [10.0] * 14 + [10, 22, 25, 19, 30, 45, 60, 80, 90, 100]
+    assert S.onset_day(_days_to("2026-12-23", len(vals)), vals, 10.0) == "2026-12-15"
+    assert S.onset_day(_days_to("2026-12-23", 20), [10.0] * 20, 10.0) is None
+
+
+def test_refresh_recomputes_the_onset_of_a_saved_report(tmp_path, monkeypatch):
+    monkeypatch.setenv("TREND_SURGE_DIR", str(tmp_path))
+    days = _days_to("2026-12-23", len(GIM))
+    item = {"keyword": "소문난할아버지김", "status": "surging", "ratio_recent": 17.78, "onset": "2026-12-04", "baseline": 2.76,
+            "series": [{"date": d, "value": v} for d, v in zip(days, GIM)], "blog": {}, "rank_trend": {}}  # fmt: skip
+    saved = {}
+    monkeypatch.setattr(S, "load", lambda **kw: {"data_until": "2026-12-23", "items": [item]})
+    monkeypatch.setattr(S, "fill_causes", lambda *a, **kw: None)
+    monkeypatch.setattr(S, "cause_ask_from_env", lambda src: None)
+    monkeypatch.setattr(S, "causes_from_env", lambda *a: {})
+    monkeypatch.setattr(S, "save", lambda rep, src: saved.update(rep))
+    S.refresh_causes({})
+    assert saved["items"][0]["onset"] == "2026-12-20"
