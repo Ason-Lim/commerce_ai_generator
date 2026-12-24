@@ -220,7 +220,13 @@ def trends_report(request: Request, date: str | None = Query(None, pattern=r"^\d
     admin = request_ok(request)
     if not admin and not guest_trends_on():
         raise HTTPException(401, "관리자 로그인이 필요해요")
-    return {"report": surge.load(date), "dates": surge.history_dates()[-120:], "job": dict(_TREND_JOB),   # 12-04 30→120일
+    from app.services.trends import period
+
+    rank_dir, kind = period.rank_dir_from_env()
+    report = surge.load(date)
+    if kind == "daily":       # 2026-12-24 목록의 순위도 상세 화면과 같은 하루 단위 자료로 (리포트 안의 값은 '최근 30일 묶음')
+        report = surge.with_daily_ranks(report, rank_dir)
+    return {"report": report, "dates": surge.history_dates()[-120:], "job": dict(_TREND_JOB),   # 12-04 30→120일
             "guest": not admin}
 
 
