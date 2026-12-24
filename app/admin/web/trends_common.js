@@ -62,7 +62,7 @@ function surgeDetailHtml(it){ // 급상승 리포트 한 줄의 근거 (예전 '
   const b=it.blog||{}, g=it.google||{}, rk=it.rank_trend||{}, cr=it.cross||{parts:{}};
   return `<p class="k">① 데이터랩 검색량 (최근 60일, 이 키워드만 단독 조회한 상대 지수)</p>${it.series&&it.series.length?spark(it.series,it.onset):'<p class="note">지수 자료 없음</p>'}
    <div class="grid2" style="margin-top:12px">
-    <div><p class="k">② 블로그 — 시작일 전후 제목 (본문은 가져오지 않음)</p>${TITLES(b.around_onset)}
+    <div><p class="k">② 블로그 — 시작일 전후 제목 (본문은 가져오지 않음)</p>${b.status==="ok"&&!(b.around_onset||[]).length?'<p class="note">없음 — 네이버는 최신 글 100개까지만 줘서, 글이 많은 식품은 시작일 무렵 글이 안 보일 수 있어요.</p>':TITLES(b.around_onset)}
       <p class="k">최근 글</p>${TITLES(b.latest)}
       <p class="note">${b.status==="ok"?`최근 ${b.posts}건이 ${b.span_days}일 동안 · 하루 ${b.per_day_recent}건(최근 7일) / ${b.per_day_before}건(그 전) · 단서 ${esc(Object.entries(b.clues||{}).map(([k,v])=>k+" "+v).join(", ")||"없음")}`:"블로그 결과 없음"}</p></div>
     <div><p class="k">③ 구글 트렌드 (rising 식품 검색어, 최근 14일)</p>${g.status==="ok"?`<ul class="list">${g.hits.map(h=>`<li>${esc(h.date)} · ${esc(h.query)} (${esc(h.type)} ${esc(h.value)})</li>`).join("")}</ul>`:`<p class="note">${g.status==="unavailable"?"구글 트렌드 데이터 미연결":"해당 없음"}</p>`}

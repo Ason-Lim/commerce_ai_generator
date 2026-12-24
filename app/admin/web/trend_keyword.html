@@ -130,14 +130,14 @@ async function main(){
   const sd=h.surge_detail, it=sd&&sd.item, last=(h.series||[]).length?h.series[h.series.length-1][0]:null;
   const pr=h.price||{}, plast=pr.status==="ok"&&pr.series.length?pr.series[pr.series.length-1][0]:null;
   $("#kpis").innerHTML=[["기준일",esc(h.end||"최신")],["조회 기간",h.period?`${esc(h.period.start)} ~ ${esc(h.period.end)}`:"전체"],
-    ["500위 안",`${h.days_listed}일`],["최고 순위",h.best?`${h.best.rank}위 <small>${esc(h.best.date)}</small>`:"—"],
+    ["500위 안 (전체 기간)",`${h.days_listed}일`],["최고 순위 (전체 기간)",h.best?`${h.best.rank}위 <small>${esc(h.best.date)}</small>`:"—"],
     ["급상승 목록에 든 날",`${(h.surge_days||[]).length}일`],["쇼핑 링크",h.has_link==null?"모름":h.has_link?"있음":"없음"]]
     .map(([k,v])=>`<div class="kpi"><span>${k}</span><b>${v}</b></div>`).join("");
   $("#dates").innerHTML=`자료별 마지막 날짜 — 식품 순위 ${esc(last||"없음")} · 급상승 리포트 ${esc(sd?sd.date:"없음")}${sd&&sd.data_until?` (데이터랩 ${esc(sd.data_until)}까지)`:""} · 시세 ${esc(plast||"없음")}${h.source&&h.source.note?`<br><span style="color:#b42318">${esc(h.source.note)}</span>`:""}`;
   // 급상승 근거
   const days=(h.surge_days||[]).slice(-12).map(d=>{const on=sd&&sd.date===d.date;return `<a class="pill ${on?"p-err":"p-off"}" href="${esc(kwUrl(KW,{...keep,date:d.date,end:keep.end||""}))}" title="이 날 리포트로 보기">${esc(d.date.slice(5))} ${d.ratio_peak??""}배</a>`}).join(" ");
   $("#surge-out").innerHTML=it?`<p><b>${esc(sd.date)} 리포트</b> · ${pill(SURGE_ST,it.status)} 평소의 ${it.ratio_recent}배 (최고 ${it.ratio_peak}배)${it.onset?` · 추정 시작 ${esc(it.onset)}`:""} <small class="note">추정 시작일은 나중에 되짚은 날짜, 리포트 날짜가 처음 감지한 날이에요.</small></p>
-      ${days?`<p class="chips"><span class="note">다른 날 리포트:</span> ${days}</p>`:""}${surgeDetailHtml(it)}`
+      ${days?`<p class="chips"><span class="note">다른 날 리포트:</span> ${days}</p>`:""}${surgeDetailHtml(dayRanks(h,it,sd.date))}`
     :`<p class="note">${sd?`${esc(sd.date)} 급상승 리포트에는 이 키워드가 없어요.`:"이 키워드는 (기준일 이하) 급상승 목록에 든 날이 없어요."} 아래 순위 이력은 볼 수 있어요.</p>${days?`<p class="chips">${days}</p>`:""}`;
   // 2026-12-07 광고·쇼핑몰 노출 가능성 (블로그·유튜브는 그대로인데 검색·순위만 꾸준히 오름)
   if(h.ad_signal){const a=h.ad_signal;$("#surge-out").insertAdjacentHTML("afterbegin",`<div class="adsig" role="note"><b>광고·쇼핑몰 노출로 오른 것일 수 있어요</b>
@@ -266,6 +266,9 @@ function renderCause(){
     :`<p class="note">아직 확인된 원인이 없어요. 위 찾아보기 링크로 검색해 출처를 아래에 적거나, Claude 에게 "'${esc(KW)}' 왜 떴는지 같이 찾아 줘"라고 하세요 — Claude 가 찾은 출처는 같은 파일에 적혀 여기 바로 보여요.</p>`;
   if(!EDIT)resetForm();
 }
+// 2026-12-24 리포트 안의 순위는 '최근 30일 묶음' 폴더 값이라 위 '최고 순위'(하루 단위)와 달랐다 — 하루 단위 자료가 있으면 그것으로 보인다
+function dayRanks(h,it,date){const rows=(h.series||[]).filter(s=>s[0]<=date).slice(-21);
+  return h.source&&h.source.kind==="daily"&&rows.length?{...it,rank_trend:{...(it.rank_trend||{}),series:rows.map(s=>({date:s[0],rank:s[1]}))}}:it}
 function resetForm(){EDIT=null;EDIT_PUB="";["c-date","c-url","c-where","c-label","c-public","c-note"].forEach(i=>$("#"+i).value="");$("#c-kind").value="press";$("#c-kws").value=KW;
   $("#cause-form-h").textContent="출처 적기";$("#c-cancel").hidden=true;timing()}
 function timing(){const d=$("#c-date").value,sp=CAUSE.cands&&CAUSE.cands.spikes||[];

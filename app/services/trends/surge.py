@@ -199,6 +199,32 @@ class DataLab:
 
 
 # ── metrics ───────────────────────────────────────────────────────────────────
+ONSET_DAYS = 21     # 시작일은 최근 21일 안에서만 찾는다
+ONSET_SHARE = 0.1   # 최근 최고점의 10%도 안 되는 작은 출렁임은 시작으로 보지 않는다
+ONSET_GAP = 2       # 오르는 중에 이틀까지 잠깐 내려간 것은 이어진 것으로 본다
+
+
+def onset_day(days: list[str], values: list[float], base: float) -> str | None:
+    """이번 상승이 시작된 날 — 최근 7일 최고점에서 거꾸로 거슬러, 높은 날이 끊기기 직전까지.
+
+    2026-12-24: 예전에는 21일 안에서 평소의 2배를 처음 넘긴 날이라, 12-20 에 뛴 김이 '12-04부터'로 나왔다
+    (12-04 은 최고점의 6%짜리 하루 출렁임)."""
+    if not values:
+        return None
+    first, last7 = max(len(values) - ONSET_DAYS, 0), values[-7:]
+    top = len(values) - len(last7) + last7.index(max(last7))
+    need = max(2 * base, ONSET_SHARE * values[top])
+    if values[top] <= 0 or values[top] < need:
+        return None
+    start = top
+    for i in range(top - 1, first - 1, -1):
+        if values[i] >= need:
+            start = i
+        elif start - i > ONSET_GAP:
+            break
+    return days[start]
+
+
 def metrics(points: dict[str, float], end: str) -> dict:
     """Self-relative: recent level and 7-day peak against the keyword's own baseline (days -35..-8)."""
     end_d = dt.date.fromisoformat(end)
@@ -213,7 +239,7 @@ def metrics(points: dict[str, float], end: str) -> dict:
     peak = max(last7) if last7 else 0.0
     peak_day = days[-7:][last7.index(peak)] if last7 else None
     b = max(baseline, floor)
-    onset = next((d for d, v in zip(days[-21:], values[-21:]) if v >= 2 * b and v > floor), None)
+    onset = onset_day(days, values, b)
     r_recent, r_peak = recent / b, peak / b
     if baseline <= floor and recent > floor * 3:
         status = "new"                      # hardly searched before, now searched
@@ -1016,6 +1042,12 @@ def refresh_causes(source: dict) -> dict | None:
         return [{"title": h.title, "link": h.link, "date": h.date, "source": h.source}
                 for h in naver.search(keyword, kind="blog", display=100, sort="date")]
 
+    for it in report["items"]:      # 시작일 계산이 바뀌면 이미 만든 리포트도 같은 기준으로 (저장된 검색량으로 다시 계산)
+        pts = it.get("series") or []
+        if pts:
+            vals = [float(p.get("value") or 0) for p in pts]
+            base = max(float(it.get("baseline") or 0), max(vals) * 0.01, 0.01)
+            it["onset"] = onset_day([p["date"] for p in pts], vals, base)
     causes = causes_from_env(source, naver, blog_search)
     fill_causes(report["items"], cause_ask_from_env(source), causes)
     report.setdefault("sources", {})["cause_search"] = [k for k in ("news", "video", "social") if causes.get(k)]
