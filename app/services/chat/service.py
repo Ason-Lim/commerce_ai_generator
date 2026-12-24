@@ -640,7 +640,7 @@ class ChatService:
 
             if not _gs_tg.active(state) and (snw := _snw.follow(text, state)):     # 여러 간식을 보여 준 뒤 '만원으로 줄여줘'·'과자로 할래'·'다른 종류는 없어?'
                 if snw.get("plan"):
-                    return self._broad_turn(sid, text, snw["plan"], state, revision, persist)
+                    return self._broad_turn(sid, text, snw["plan"], dict(state, broad_q=snw.get("q") or state.get("broad_q")), revision, persist)
                 text = snw["ask"]
             elif moved := _bff.cap_moved(text, state, reader=self.first_reader is not None):     # 여러 종류의 선물세트를 보여 준 뒤 '3만원으로 줄여줘' — 새로 찾지 않고 보던 상품에서 고른다
                 from app.services.chat import first_read as _fr1
