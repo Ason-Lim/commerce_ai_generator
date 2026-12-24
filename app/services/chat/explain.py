@@ -1215,6 +1215,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     else:
         season_keys = {}
     attr_keys: dict[str, str] = {}
+    attr_none = None
     if attrs := required_attrs(ask):
         for c in pool:
             flat = re.sub(r"\s+", "", c.get("title") or "")
@@ -1225,6 +1226,9 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         if attr_keys and len(attr_keys) < len(pool):
             pool = [c for c in pool if c["key"] not in attr_keys]
         else:
+            if attr_keys:       # 2026-12-24: 추천한 상품 어디에도 그 표기가 없으면 없다고 말한다 (화면 안내)
+                flats = [re.sub(r"\s+", "", c.get("title") or "") for c in pool]
+                attr_none = "·".join(a for a in attrs if not any(a in f for f in flats)) or None
             attr_keys = {}
     form_keys: dict[str, str] = {}
     form_miss = None
@@ -1514,11 +1518,11 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             why = why + [{"text": "상품명에 냉동 표기 — 보관·해동 방법은 판매처에서 확인해 주세요", "basis": "mall"}]
         others.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[],
                            **({"held": "processed"} if c["key"] in processed_keys else {})))
-    others.sort(key=lambda c: (bool(c.get("over_budget")), bool(c.get("off_ask")) and not c.get("bulk"),
+    # 2026-12-24: 화면은 대용량을 맨 뒤 칸에 접는다 — 번호도 같은 순서라야 안내의 '④은'과 '④번'이 화면의 ④를 가리킨다
+    others.sort(key=lambda c: (bool(c.get("over_budget")), c["key"] in bulk_keys, bool(c.get("off_ask")),
                                c["key"] in blemish_keys or c["key"] in sliced_keys or c["key"] in processed_keys
                                or c["key"] in combo_keys or c["key"] in attr_keys or c["key"] in form_keys
-                               or c["key"] in season_keys,
-                               c["key"] in bulk_keys))   # 흠과(선물)·썬 회(필렛)·대용량, 예산 밖은 맨 뒤로
+                               or c["key"] in season_keys))   # 흠과(선물)·썬 회(필렛)·대용량, 예산 밖은 맨 뒤로
     for rank, c in enumerate(picks + others, 1):
         c["rank"] = rank
     amount_miss = None
@@ -1535,7 +1539,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                 c["why"] = list(c.get("why") or []) + [{"text": msg + " (판매자 표기)", "basis": "note"}]
     return {"picks": picks, "others": others, "pool": n, "total": len(priced), "budget_miss": budget_miss,
             "bulk_held": len(bulk_keys), "amount_miss": amount_miss, "unit": U,
-            "attr": "·".join(attrs) if attr_keys else None, "form_miss": form_miss}
+            "attr": "·".join(attrs) if attr_keys else None, "attr_none": attr_none, "form_miss": form_miss}
 
 
 def criteria_line(picks: list[dict], budget: dict | None, unit: str = "100g", attr: str | None = None) -> str:

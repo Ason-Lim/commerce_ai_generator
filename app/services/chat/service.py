@@ -7838,6 +7838,9 @@ class ChatService:
             # 2026-12-12 화면 개편 ②: 맨 뒤가 아니라 '대용량 보기' 칸으로 따로 접는다
             blocks.append(B.notice(f"대용량 상품 {picked['bulk_held']}개는 가정에서 쓰기엔 큰 포장이라 추천과 견주지 않고 "
                                    f"아래 '대용량 보기'에 따로 두었어요. 대용량이 필요하면 '대용량 {query}'라고 말씀해 주세요."))
+        if (none := picked.get("attr_none")) and none != "글루텐프리":     # 글루텐은 wheat_free 안내가 늘 붙는다
+            blocks.append(B.notice(f"아래 추천 상품의 상품명에는 **'{none}'** 표기가 없어요. {none} 상품인지는 확인하지 못했으니 "
+                                   "판매처에서 원재료를 확인해 주세요.", "warn"))
         if note := explain.amount_miss_note(picked.get("amount_miss")):   # 2026-11-21: 말씀하신 양이 없으면 없다고
             blocks.append(B.notice(note))
         if picked["budget_miss"]:
@@ -11832,7 +11835,7 @@ def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, l
     if not tokens:
         return text, None
     query, terms = _shopping_terms(text, tokens, n_words, extractor)
-    return _with_head_noun(query, terms, tokens)
+    return _with_asked_attr(*_with_head_noun(query, terms, tokens), text)
 
 
 # 2026-12-08 (빵 이름 30번 검색 비교): '빵'은 한 글자라 검색어에서 빠져 '소금 빵'→'소금'(소금), '크림 빵'→'크림'(화장품),
@@ -11852,6 +11855,19 @@ def _join_bread(text: str) -> str:
 
 _QTY_GLUE = re.compile(r"([가-힣])(\d+(?:\.\d+)?\s*(?:kg|KG|Kg|g|ml|mL|ML|l|L|개입|개|입|팩|봉|박스|포기|키로|킬로))")
 _USE_MOD = re.compile(r"^[가-힣]{1,6}용$")       # '김장용'·'선물용'·'가정용' — 쓰임새 말 (상품어 아님)
+
+
+def _with_asked_attr(query: str, terms: list[str] | None, text: str) -> tuple[str, list[str] | None]:
+    """2026-12-24 실제 사이트: '무설탕 과자 추천해 줘'에서 AI 가 '과자'만 뽑아 일반 과자만 나왔다 — 상품어 바로 앞의 조건 말을 붙인다."""
+    from app.services.chat import explain
+
+    if not query or explain.REQUIRED_ATTR.search(query):
+        return query, terms
+    said = re.search(rf"((?:(?:{explain.REQUIRED_ATTR.pattern})(?:인|으로|로)?\s*)+){re.escape(query)}", text)
+    if not said:
+        return query, terms
+    attrs = explain.required_attrs(said[1])
+    return " ".join([*attrs, query]), [*attrs, *(terms or [query])]
 
 
 def _with_head_noun(query: str, terms: list[str] | None, tokens: list[str]) -> tuple[str, list[str] | None]:
