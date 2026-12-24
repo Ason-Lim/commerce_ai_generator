@@ -299,7 +299,8 @@ def same_cake(query: str, title: str | None) -> bool:
     return kind(title)[1] == "done" and left in _flat(title)
 
 
-_BAKED = re.compile(r"믹스|반죽|오븐|굽기|구워|생지|박력|(?<!웰)(?<!홈)베이킹")  # '웰베이킹'은 상표 이름이다
+# '베이킹'만으로는 굽는 상품인지 알 수 없다 — 상표('웰베이킹')나 '도시락케이크 … 베이킹키트'처럼도 쓴다
+_BAKED = re.compile(r"믹스|반죽|오븐|굽기|구워|생지|박력|베이킹(?:파우더|소다)")
 _READY = re.compile(r"시트|제누와즈|꾸미기|레터링")
 
 
@@ -414,6 +415,12 @@ def note(want: dict, kept: int, dropped: dict, titles: list | tuple = ()) -> str
     if want.get("maker") and kept:
         has = any(maker_of(t) for t in titles)
         line += f". {'상품명에 제과점 이름이 적힌 것을 앞에 두었어요' if has else '상품명에 제과점 이름이 적힌 케이크는 찾지 못해 일반 케이크를 보여 드려요'}"
+    if want["form"] == "kit" and (want.get("no_oven") or want.get("decorate")) and kept:
+        if any(kit_way(t) == "ready" for t in titles):
+            line += ". 상품명에 시트나 꾸미기 표기가 있는 것을 앞에 두었어요"
+        else:
+            line += ". 오븐 없이 꾸미기만 하면 된다고 상품명으로 알 수 있는 키트는 찾지 못했어요"
+        line += ". 굽는 단계가 없는지는 판매처 설명에서 확인해 주세요"
     if dropped.get("bake"):
         line += f"{'. ' if line else ''}믹스나 반죽을 구워야 하는 상품 {dropped['bake']}개도 뺐어요"
     return line or None
