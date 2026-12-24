@@ -526,3 +526,22 @@ def test_food_seen_before_the_last_one_comes_back(sqlite_db):
     r = w.ask("아까 사과 다시 보여줘")
     assert _titles(r)[0] == "감홍 사과 3kg" and "없어요" not in r["text"]
     assert _state(w)["last_items"][0]["title"] == "감홍 사과 3kg"  # 이어서 '1번'이라고 하면 사과다
+
+
+GIFTS = [_cp("황금향 선물세트 3kg", 34900, 1), _cp("곶감 선물세트 30구", 22500, 2), _cp("사과 소과 1kg", 6180, 3)]
+
+
+@pytest.mark.parametrize("reader", [True, False])
+@pytest.mark.parametrize("say", ["3만원으로 줄여줘", "예산 삼만원으로 낮춰줄래"])
+def test_gift_set_stays_when_the_budget_moves(sqlite_db, reader, say):
+    """'과일 선물세트'를 보던 중 예산만 줄였는데 낱개 과일을 새로 찾았다 — 보던 선물세트에서 다시 고른다."""
+    w = _beef(sqlite_db, GIFTS, *[_ok(act="change", cap=30000, kinds=["과일"])] * 2)
+    if not reader:
+        w.s.first_reader = None
+    w.ask("과일 선물세트 5만원 이하 추천해줘")
+    r = w.ask(say)
+    assert _titles(r) == ["곶감 선물세트 30구"], r["text"]
+
+
+def test_use_with_a_verb_is_read_too():
+    assert fr.whole_name("한우", "국거리로 쓸 한우 추천해줘") == "한우 국거리"

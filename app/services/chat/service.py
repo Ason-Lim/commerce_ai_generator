@@ -624,7 +624,11 @@ class ChatService:
             if not _gs_tg.active(state) and (chd := self._cond_change_turn(sid, text, state, revision, persist)) is not None:
                 return chd
             # 2026-12-24 시험판: 규칙이 다 읽지 못한 말은 AI 가 하려는 일과 조건을 먼저 읽는다 (first_read.py)
-            if self.first_reader is not None and (frd := self._first_read_turn(sid, text, state, revision, persist)) is not None:
+            from app.services.chat import broad_follow as _bff
+
+            if moved := _bff.cap_moved(text, state):     # 여러 종류의 선물세트를 보여 준 뒤 '3만원으로 줄여줘' — 새로 찾지 않고 보던 상품에서 고른다
+                text = moved
+            elif self.first_reader is not None and (frd := self._first_read_turn(sid, text, state, revision, persist)) is not None:
                 return frd
             # 2026-12-23: '비 오는 날 국물 3가지'·'위염인데 점심'·'가정용으로 살 만한 것만'·'제육볶음은 정했어, 곁들임 둘' (idea_say · carry_say · course_plan · swap_say · batch_log)
             if not _gs_tg.active(state):

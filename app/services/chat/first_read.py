@@ -326,7 +326,8 @@ def whole_name(kind: str, text: str) -> str:
     if re.search(uses, kind):
         return kind
     m = re.search(rf"(?<![가-힣]){re.escape(kind)}\s*({uses})(용?)(?=\s|[,.!?]|$|[은는이가을를도로])", t) or re.search(
-        rf"(?<![가-힣])({uses})(용?)(?:으로\s*쓸)?\s*{re.escape(kind)}(?![가-힣]{{2}})", t
+        rf"(?<![가-힣])({uses})(용?)(?:\s*(?:으로|로)\s*(?:쓸|쓰는|먹을|할|해\s*먹을|살))?\s*{re.escape(kind)}(?![가-힣]{{2}})",
+        t,
     )
     if not m or re.match(r"\S*\s*(?:말고|빼|싫|제외|대신|아닌)", t[m.end() :]):
         return kind
