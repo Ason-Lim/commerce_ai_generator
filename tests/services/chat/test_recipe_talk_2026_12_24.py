@@ -204,3 +204,39 @@ def test_ai_answers_whether_it_is_needed_and_never_stores_raw_egg(sqlite_db):
     r, seen = ask(sqlite_db, "후추는 꼭 넣어야 해?", {"act": "answer", "confidence": "high",
                   "say": "아니요, 빼도 만들 수 있어요. 향은 조금 약해져요. 노른자는 미리 섞어 두시면 편해요."})  # fmt: skip
     assert seen and "빼도 만들 수 있어요" in md(r) and "미리" not in md(r)
+
+
+# ── 첫 문장 읽기(CHAT_FIRST_READ=on, 지금 사이트)와 함께 ───────────────────────────────────────────────────────────
+A = ["크리스마스 홈파티 메뉴 짜줘", "4명이고 파스타 위주로 해줘", OPEN, "페코리노 로마노랑 파르미지아노 레지아노 차이가 뭐야?", "파르미지아노로 바꿔서 알려줘",
+     "바꾼 레시피 전체 보여줘", "계란이 스크램블처럼 되면 어떡해?"]  # fmt: skip
+B = [OPEN, "해산물 까르보나라로 바꿔줘", "처음 레시피 다시 보여줘", "후추는 꼭 넣어야 해?", "곁들일 음식 추천해줘"]
+
+
+@pytest.mark.parametrize("says", [A, B])
+@pytest.mark.parametrize("act", ["find", "explain", "change", "cook"])
+def test_first_read_does_not_take_the_recipe_talk(sqlite_db, says, act):
+    """2026-12-24 사이트에서 '까르보나라 레시피 알려줘'가 상품·설명으로 갔다 — AI 가 어떻게 읽어도 레시피가 열려야 한다."""
+    wrong = {
+        "act": act,
+        "confidence": "high",
+        "foods": ["까르보나라"],
+        "food": "까르보나라",
+        "say": "까르보나라는 계란과 치즈로 만드는 파스타예요.",
+    }
+    out, shop = talk(sqlite_db, *says, first_reader=lambda _t: wrong)
+    assert shop.calls == []
+    assert not any(r["stage"].startswith(("fr_", "shopping")) for r in out)
+    assert any(b["type"] == "recipe_card" for b in out[says.index(OPEN)]["blocks"])
+
+
+def test_first_read_still_gets_other_first_words():
+    from app.services.chat import first_read
+
+    assert first_read.recipe_ask("김치찌개 끓이는 법") and first_read.recipe_ask("까르보나라 레시피 알려줘. 4명.")
+    for say in (
+        "집에 계란이랑 두부 있는데 레시피 알려줘",
+        "케이크 만들기 키트 추천",
+        "레시피 말고 상품 보여줘",
+        "다이어트 레시피 뭐 있어",
+    ):
+        assert not first_read.recipe_ask(say)

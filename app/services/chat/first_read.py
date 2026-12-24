@@ -219,6 +219,22 @@ def busy(state: dict) -> bool:
 _WON = re.compile(r"[\d,일이삼사오육칠팔구십백천만]+(?:\s*[\d,일이삼사오육칠팔구십백천만]+)*\s*원")
 
 
+_RECIPE = re.compile(r"레시피|조리법|요리법|(?:만드|끓이|굽|볶|부치|무치|찌|담그)는\s*(?:법|방법|순서)")
+_NOT_RECIPE = re.compile(
+    r"상품|키트|제품|책|구매|주문|가격|사고\s*싶|찾아|말고|남은|있는데|있어서|집에|재료로|추천|다이어트|\d\s*원|만\s*원"
+)
+
+
+def recipe_ask(text: str) -> bool:
+    """'까르보나라 레시피 알려줘' — 요리 이름을 댄 레시피 부탁은 레시피 길이 정확히 받는다.
+
+    2026-12-24 사이트 확인: 이 말을 AI 가 설명·상품 찾기로 읽어 레시피가 열리지 않았고, 이어 묻는 말이 모두 상품으로 갔다."""
+    from app.services.recipe_chat.service import RecipeChat, plausible_dish
+
+    t = _t(text)
+    return bool(_RECIPE.search(t)) and not _NOT_RECIPE.search(t) and plausible_dish(RecipeChat._dish_from(t))
+
+
 def worth(text: str, state: dict) -> bool:
     from app.services.chat import domain, out_say, want_food
 
@@ -231,7 +247,7 @@ def worth(text: str, state: dict) -> bool:
     if memo(state).get("kinds") and len(t) <= 30 and not _shown_say(t, state) and _CAP_TAIL.search(t):
         if (c := want_food.conditions_only(_CAP_TAIL.sub(" ", t))) and c["budget"]:
             return True  # '총 만팔천원 밑으로' — 골라 둔 종류로 다시 찾는다 (AI 는 부르지 않는다)
-    if not 4 <= len(t) <= 160 or _BARE.match(t) or _PICKED.search(t):
+    if not 4 <= len(t) <= 160 or _BARE.match(t) or _PICKED.search(t) or recipe_ask(t):
         return False
     if out_say.allergy(t) or domain.privacy_risk(t) or domain.reported(t):
         return False

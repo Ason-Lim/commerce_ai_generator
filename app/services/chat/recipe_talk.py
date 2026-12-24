@@ -211,6 +211,10 @@ def _food(word: str) -> bool:
 KIN_WORD = re.compile("|".join(v["say"] for v in KIN.values()) + r"|생크림|해산물|해물|크림|새우|버섯|우유")
 
 
+def asks_again(text: str) -> bool:
+    return bool(_AGAIN.search(_t(text)) or _WHOLE.search(_t(text)))
+
+
 def rules(text: str, title: str | None, materials: list[str], memo: dict | None) -> dict | None:
     """AI 없이 답할 수 있는 이어지는 말. title 이 None 이면 레시피를 열지 않은 대화 (재료 차이만 본다)."""
     t = _t(text)
@@ -218,7 +222,7 @@ def rules(text: str, title: str | None, materials: list[str], memo: dict | None)
         return None
     names = kin_in(t)
     groups = {KIN[n]["group"] for n in names}
-    if title and (_AGAIN.search(t) or _WHOLE.search(t)):
+    if title and asks_again(t):
         return {"kind": "again", "first": bool(re.search(r"처음|원래", t))}
     if title and _WHO.search(t):
         return {"kind": "who"}
