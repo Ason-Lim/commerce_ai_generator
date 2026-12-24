@@ -2061,6 +2061,10 @@ class ChatService:
             # 2026-11-01: recipe shortage products — package size vs the need, small household packs first
             from app.services.recipe_chat import pack_fit
             product_blocks = pack_fit.apply(product_blocks, getattr(turn, "shopping_needs", None))
+            # 2026-12-24: '**베이컨**' 바로 아래에 '**베이컨** — 2인분 기준 필요량'이 또 나왔다 — 짧은 머리말은 뺀다
+            heads = [str((b.get("data") or {}).get("md") or "") if b.get("type") == "text" else "" for b in product_blocks]
+            product_blocks = [b for i, b in enumerate(product_blocks) if not (
+                re.fullmatch(r"\*\*[^*]+\*\*", heads[i]) and i + 1 < len(heads) and heads[i + 1].startswith(heads[i] + " — "))]
             # 2026-11-09 A안: 목록 끝에 비교 카드 — 같은 재료 상품이 2개 이상일 때만
             if turn.stage == "recipe_dish_purchase" and len(turn.shopping) == 1:
                 from app.services.chat import product_compare

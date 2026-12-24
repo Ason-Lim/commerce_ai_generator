@@ -274,6 +274,7 @@ def test_shopping_the_recipe_looks_for_whole_eggs_real_bacon_and_the_cheese(sqli
 
     out, shop = talk(sqlite_db, OPEN, "필요한 재료 상품 찾아줘")
     assert shop.calls == ["스파게티 면", "계란", "페코리노 로마노", "베이컨"] and "노른자" not in md(out[1])
+    assert "**베이컨**" not in md(out[1]).split("\n") and md(out[1]).count("**베이컨** — ") == 1
     egg, bacon = _SHOP_WHOLE["계란"], _SHOP_WHOLE["베이컨"]
     assert re.search(egg, "무항생제 대란 30구") and re.search(bacon, "햄스빌 굿베이컨 160g")
     for t in ("조인 국내산 100% 계란 살균 전란액 1kg", "오뚜기 액상계란 난백 1kg", "맥반석 구운 계란 30구"):
