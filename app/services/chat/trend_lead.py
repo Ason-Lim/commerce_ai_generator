@@ -14,6 +14,7 @@ import hashlib
 import re
 
 from app.services.trend_posts.frame import _j
+from app.services.trends import hot_names
 
 # 12-04 GPT 검토: '같은 기준으로 견줘 봤어요'는 비교 가능한 상품이 2개 이상일 때만 맞는 말이고, 상품 목록 머리말이 이미
 # 그 말을 한다 — 맺음말에서 뺀다.
@@ -62,7 +63,8 @@ def find_post(keyword: str, posts: list) -> object | None:
 def lead(keyword: str, item: dict | None, post=None) -> str | None:
     """첫 문장 (마크다운 한두 줄). 사실이 없으면 None."""
     k = keyword
-    fill = {"k": k, "은": _j(k, "은", "는"), "을": _j(k, "을", "를")}
+    name = hot_names.display(k)                     # 2026-12-24: 카드와 같은 읽기 쉬운 이름
+    fill = {"k": name, "은": _j(name, "은", "는"), "을": _j(name, "을", "를")}
     # 고르는 순서 (12-04 GPT 검토): 출처가 확인된 배경 → 연결된 글 안내 → 검색 변화. 숫자는 한 가지만.
     if post is not None and post.topic == k and post.summary_lines and post.data_events:   # 확인된 출처가 있는 글만
         first = post.summary_lines[0].strip()

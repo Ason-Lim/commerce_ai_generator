@@ -7,8 +7,8 @@ import { fetchTrends, type TrendItem, type TrendView } from "../api/client";
 
 /**
  * 지금 뜨는 식품 (2026-10-31) — 네이버 데이터랩 검색량이 평소보다 크게 늘어난 식품.
- * 2026-12-16 사용자 결정: 카드에는 배수·그래프·계기(12-22부터 출처가 확인된 것만)·추천 상품 보기만 — 계산 방법이 드러나는 꼬리표(순위·유튜브·블로그 단서)는 보이지 않는다.
- * '추천 상품 보기'는 대화 화면으로 돌아가 그 상품을 물어본다 (상품 검색은 고객이 누를 때만).
+ * 2026-12-16 사용자 결정: 카드에는 배수·그래프·계기(12-22부터 출처가 확인된 것만)·상품 보기만 — 계산 방법이 드러나는 꼬리표(순위·유튜브·블로그 단서)는 보이지 않는다.
+ * '상품 보기'는 대화 화면으로 돌아가 그 상품을 물어본다 (상품 검색은 고객이 누를 때만).
  */
 export const PENDING_ASK = "ai-food-pending-ask";
 /** 2026-12-21: 입력창에서 물을 때 보이던 식품 수 — 대화가 보던 목록에 이어지게 함께 보낸다 */
@@ -27,7 +27,9 @@ function Spark({ values }: { values: number[] }) {
   );
 }
 
-/** 2026-12-23 (Stitch 시안에서 고른 것): 두 줄 배치 · 배수 배지 · 진한 버튼. 사진은 이름이나 종류가 맞을 때만, 없으면 오름 표시 */
+const TAG = "inline-block rounded-full bg-chip px-2.5 py-1 text-[13px] font-semibold text-ink2";
+
+/** 2026-12-23 (Stitch 시안에서 고른 것): 두 줄 배치 · 배수 배지 · 진한 버튼. 사진은 이름이 맞을 때만, 없으면 오름 표시 */
 function Card({ it, photo }: { it: TrendItem; photo: string | null }) {
   const ask = () => askInChat(it.ask);
   return (
@@ -37,15 +39,20 @@ function Card({ it, photo }: { it: TrendItem; photo: string | null }) {
           ? <img src={photo} alt="" loading="lazy" className="h-28 w-28 shrink-0 rounded-xl bg-chip object-cover" />
           : <span aria-hidden className="flex h-28 w-28 shrink-0 items-center justify-center rounded-xl bg-accentSoft text-accent"><TrendingUp size={40} /></span>}
         <div className="flex min-w-0 flex-1 flex-col">
-          <p>
+          <p className="flex flex-wrap gap-1.5">
             <span className="inline-block rounded-full bg-accentSoft px-2.5 py-1 text-[13px] font-semibold text-accent">
               {it.status === "surging" && it.times ? <>검색량 평소의 약 {it.times}배</> : <>최근 새로 검색돼요</>}
             </span>
+            {it.event && <span className={TAG}>{it.event}</span>}
+            {it.cause && <span className={TAG}>보도·방송</span>}
           </p>
-          <h2 className="mt-1.5 text-lg font-bold leading-snug">{it.keyword}</h2>
+          <h2 className="mt-1.5 break-keep text-lg font-bold leading-snug" style={{ textWrap: "balance" }}>{it.display || it.keyword}</h2>
+          {it.what && <p className="mt-0.5 break-keep text-sm leading-snug text-ink2">{it.what}</p>}
           <span className="mt-auto block pt-2 text-accent"><Spark values={it.spark} /></span>
         </div>
       </div>
+      {/* 2026-12-24: 같은 상품을 부르는 검색어는 한 카드에 — 배수는 대표 검색어 것만 */}
+      {!!it.aliases?.length && <p className="break-keep text-[13px] text-ink2"><b className="font-semibold text-ink">관련 검색어</b> {it.aliases.join(" · ")}</p>}
       {/* 2026-12-22 사용자 결정: 날짜·출처가 확인된 계기만, 출처 링크와 함께 (AI 추정은 관리자 화면에만) */}
       {it.cause && (
         <p className="text-sm leading-relaxed text-ink2">
@@ -65,10 +72,16 @@ function Card({ it, photo }: { it: TrendItem; photo: string | null }) {
           <ArrowRight size={16} className="shrink-0 text-accent" aria-hidden />
         </a>
       )}
-      <div className="mt-auto">
-        <button type="button" onClick={ask}
-          className="flex w-full items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-paper transition hover:opacity-90">
-          추천 상품 보기 <ArrowRight size={15} aria-hidden />
+      <div className="mt-auto flex gap-2">
+        {it.more && (
+          <button type="button" onClick={() => askInChat(it.more!.ask)}
+            className="shrink-0 rounded-full border border-line px-4 py-2.5 text-sm font-semibold transition hover:border-ink3">
+            {it.more.label}
+          </button>
+        )}
+        <button type="button" onClick={ask} aria-label={`${it.display || it.keyword} 상품 보기`}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-paper transition hover:opacity-90">
+          상품 보기 <ArrowRight size={15} aria-hidden />
         </button>
       </div>
     </li>
@@ -84,7 +97,7 @@ function askInChat(text: string, seenHot = 0) {
 }
 
 /** 2026-12-04 사용자: 지금 뜨는 식품에서도 바로 물어보기 — 보내면 대화 화면으로 가서 그 질문에 답하고, 이어서 계속 묻는다. */
-function AskBar({ seen }: { seen: number }) {
+function AskBar({ seen, top }: { seen: number; top?: TrendItem }) {
   const [q, setQ] = useState("");
   const send = (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,7 +108,7 @@ function AskBar({ seen }: { seen: number }) {
     <form onSubmit={send} className="sticky z-10 mt-6 sm:!bottom-4" style={{ bottom: MOBILE_TAB_H + 8 }}>
       <div className="flex items-center gap-2 rounded-full border border-line bg-surface py-1.5 pl-4 pr-1.5 shadow-sm transition focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
         <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={200} aria-label="식품·레시피 질문"
-          placeholder="뜨는 식품이 궁금하면 물어보세요 (예: 방어 추천해줘, 방어 손질법)"
+          placeholder={top ? `예: ${top.display || top.keyword} 추천해줘` : "뜨는 식품이 궁금하면 물어보세요"}
           className="boxed-input min-w-0 flex-1 bg-transparent py-1.5 text-[15px] outline-none placeholder:text-stone-400" />
         <button type="submit" disabled={!q.trim()} aria-label="물어보기"
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white transition disabled:opacity-40">
@@ -131,7 +144,7 @@ export function TrendsPage() {
         <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight sm:text-3xl"><TrendingUp className="text-accent" />지금 뜨는 식품</h1>
         {/* 2026-12-16 사용자 요청: 계산 방법(비교 기간·함께 보는 신호)은 첫 안내에 쓰지 않는다 — 뜻과 기준일만. 출처는 맨 아래 한 줄 */}
         <p className="mt-3 text-[15px] leading-7 text-ink2">
-          평소보다 검색량이 크게 늘어난 식품이에요.{view?.data_until && <span className="whitespace-nowrap text-ink3"> {view.data_until} 기준</span>}
+          평소보다 검색량이 크게 늘어난 식품이에요. 인기 순위나 판매량은 아니에요.{view?.data_until && <span className="whitespace-nowrap text-ink3"> {view.data_until} 기준</span>}
         </p>
         {/* 2026-11-23 사용자 요청: 지금 뜨는 식품은 예전처럼 급상승 식품만 — 급상승·카테고리·쿠팡 식품 랭킹 탭(창 3-C 전체 화면)은 뺌.
             홈 '지금 순위'는 그대로. */}
@@ -155,10 +168,10 @@ export function TrendsPage() {
               : <>펼치기 · {Math.min(view.items.length - FIRST_SHOWN, MORE_SHOWN)}개 더 보기 <ChevronDown size={16} aria-hidden /></>}
           </button>
         )}
-        {view && <AskBar seen={Math.min(view.items.length, expanded ? FIRST_SHOWN + MORE_SHOWN : FIRST_SHOWN)} />}
+        {view && <AskBar top={view.items[0]} seen={Math.min(view.items.length, expanded ? FIRST_SHOWN + MORE_SHOWN : FIRST_SHOWN)} />}
         <p className="mt-8 text-[13px] leading-6 text-ink3">
           자료: 네이버 데이터랩 · 검색이 늘어난 계기는 날짜와 출처가 확인된 보도·방송만 적어요. 같은 시기에 있었던 일이지, 그 때문이라고 확인된 것은 아니에요.
-          {photos.some(Boolean) && " 사진은 식품 종류를 알아보기 쉽게 넣은 참고 이미지예요."}
+          {photos.some(Boolean) && " 사진은 알아보기 쉽게 넣은 참고 이미지이고 실제 상품이 아니에요."}
         </p>
         <SiteFooter />
       </main>

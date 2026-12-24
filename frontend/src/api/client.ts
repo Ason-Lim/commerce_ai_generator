@@ -120,6 +120,8 @@ export async function fetchRecipeEasy(recipeId: string, key: string, signal?: Ab
 /** '지금 뜨는 식품' — 서버가 하루 1회 만든 검색량 급상승 리포트의 고객용 요약 (읽기 전용) */
 export interface TrendItem {
   keyword: string; status: "surging" | "new"; times: number | null; spark: number[]; cause: string | null; cause_url?: string | null; ask: string;
+  /** 2026-12-24 읽기 쉬운 이름 · 무엇인지 한 줄(확인한 것만) · 같은 상품을 부르는 다른 검색어 · 행사 날짜 · 두 번째 버튼 */
+  display?: string; what?: string | null; aliases?: string[]; event?: string | null; more?: { label: string; ask: string } | null;
   /** 카드 사진을 고를 식품 종류 (2026-12-23) — 이름으로 알 수 없으면 null */
   art?: string | null;
   /** 2026-12-04 승인된 연결 — 이 키워드에 답하는 트렌드 글(또는 글 안 상품 묶음) */

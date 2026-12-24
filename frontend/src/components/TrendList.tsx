@@ -1,6 +1,7 @@
 /**
  * 지금 검색이 늘어난 식품 (2026-11-06) — 대화에서 '요즘 뜨는 식품'을 물었을 때.
  * 2026-12-16 사용자 결정: 배수·그래프·계기만 보여 준다 (계산 방법이 드러나는 꼬리표는 뺌).  이름을 누르면 그 식품을 대화로 물어본다.
+ * 2026-12-24 사용자 요청: 읽기 쉬운 이름·한 줄 설명·관련 검색어·고르는 법은 '지금 뜨는 식품' 화면과 같게.
  * 2026-12-22 사용자 결정: 계기는 날짜·출처가 확인된 것만, 출처 링크와 함께 (AI 추정은 관리자 화면에만).
  */
 import { ArrowRight, TrendingUp } from "lucide-react";
@@ -29,18 +30,27 @@ function Row({ it, n }: { it: TrendEntry; n: number }) {
         <div className="min-w-0 flex-1">
           <button type="button" disabled={busy} onClick={() => send({ message: it.ask }, it.ask)}
             className="group inline-flex items-center gap-1 text-left text-[17px] font-bold leading-snug hover:underline disabled:opacity-60">
-            {it.keyword}<ArrowRight size={15} className="text-ink3 transition group-hover:translate-x-0.5 group-hover:text-accent" aria-hidden />
+            {it.display || it.keyword}<ArrowRight size={15} className="text-ink3 transition group-hover:translate-x-0.5 group-hover:text-accent" aria-hidden />
           </button>
+          {it.what && <p className="break-keep text-[14.5px] text-ink2">{it.what}</p>}
           <p className="mt-0.5 text-[14.5px] text-ink2">
             {it.status === "surging" && it.times
               ? <>검색량이 평소의 <b className="text-accent">약 {it.times}배</b></>
               : <>최근 새로 검색되기 시작</>}
+            {it.event && <span className="text-ink3"> · {it.event}</span>}
           </p>
+          {!!it.aliases?.length && <p className="mt-0.5 break-keep text-[13.5px] text-ink2"><span className="font-semibold text-ink">관련 검색어</span> {it.aliases.join(" · ")}</p>}
           {it.cause && (
             <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink2">
               <span className="font-semibold text-ink">계기</span> {it.cause}
               {it.cause_url && <> · <a href={it.cause_url} target="_blank" rel="noopener noreferrer" className="underline hover:text-accent">출처</a></>}
             </p>
+          )}
+          {it.more && (
+            <button type="button" disabled={busy} onClick={() => send({ message: it.more!.ask }, it.more!.ask)}
+              className="mt-2 rounded-full border border-line px-3 py-1.5 text-[13.5px] font-semibold transition hover:border-ink3 disabled:opacity-60">
+              {it.more.label}
+            </button>
           )}
         </div>
         <Spark values={it.spark} />

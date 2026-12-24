@@ -3266,8 +3266,8 @@ class ChatService:
                 cards_all.append(c)
             state = saved_mod.push_seen(state, it["keyword"], picked["picks"] + picked["others"])
             shown += 1
-            head = (f"{it['keyword']} — 검색량 평소의 약 {it['times']}배" if it.get("times")
-                    else f"{it['keyword']} — 새로 검색되기 시작")
+            name = it.get("display") or it["keyword"]
+            head = f"{name} — 검색량 평소의 약 {it['times']}배" if it.get("times") else f"{name} — 새로 검색되기 시작"
             blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in picks], title=head))
         if not cards_all:
             blocks.append(B.text("위 식품의 상품은 지금 찾지 못했어요. 식품 이름을 누르면 다시 찾아 드릴게요."))
@@ -9910,6 +9910,14 @@ class ChatService:
             blocks[at:at] = oq
         if picked:
             state["followup"] = followup_info
+            from app.services.trends import hot_names
+
+            # 2026-12-24 사용자 요청: '웨이파'처럼 이름만으로 알기 어려운 뜨는 식품은 무엇인지 한 줄과 '고르는 법'을 함께
+            if (ab := hot_names.about(query)) is not None:
+                at = next((i for i, b in enumerate(blocks) if b.get("type") != "notice"), len(blocks))
+                blocks.insert(at, B.text(ab["line"]))
+                if ab["more"]:
+                    blocks.append(B.chips([ab["more"]["ask"]]))
         state = _log_turn(state, text, "shopping", path=got.get("recommendation_path"), calls=meter.calls)
         try:
             self._commit(sid, state, revision, [], persist)
