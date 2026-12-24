@@ -24,6 +24,9 @@ _BUDGET = re.compile(r"(?:\d|[일이삼사오육칠팔구십백천만]+\s*(?:오
 _TASTY = re.compile(r"^(?:맵|매운|매콤|짜|짠|달|단|느끼|기름)")
 _ASK = re.compile(r"왜|이유|얼마|어때|뭐야|뭔가요|무엇|차이|방법|어떻게|레시피|만드는|비교|정리|다시\s*말|[?？]")
 _NOT_NAME = {
+    "너무",
+    "크게",
+    "아무",
     "선물",
     "배달",
     "포장",
@@ -36,12 +39,15 @@ _NOT_NAME = {
     "면",
 }  # 식품 표에 걸리지만 여기서는 식품 이름이 아닌 말
 _INGREDIENT = {"크림", "견과", "견과류", "유제품"}
+_WITHOUT = re.compile(
+    r"(?P<w>견과류|견과|땅콩|유제품|우유|치즈|크림|계란|달걀|새우|초콜릿)\S?\s*(?:없는|안\s*들어간|안\s*든|들어가지\s*않은)\s+(?=(?:간식|과자|안주|디저트|간편식|밀키트|반찬))"
+)  # 넓은 종류를 찾을 때만 — '설탕 없는 요거트'는 그대로 찾는다
 _FEEL_BAD = re.compile(
     r"퍽퍽|질긴|질기|딱딱|기름진|비린|비리"
 )  # 상품명으로는 알 수 없는 느낌 — 적어 두고 확인하라고 알린다
 _LIKED = re.compile(r".*(?:자체|좋은데|좋지만|괜찮은데|괜찮지만)")
 _WISH = re.compile(r"[했았었였](?:으면|음)")  # '고소했으면'·'바삭했으면 좋겠어' — 바라는 맛이지 상품 이름이 아니다
-_HERE = ("price_total_budget", "shopping", "clarify_product", "out_fixed", "want_ask")
+_HERE = ("price_total_budget", "shopping", "clarify_product", "out_fixed", "want_ask", "cond_show", "cond_ask_budget", "cond_back_unknown")
 
 
 def _clean(text: str | None) -> str:
@@ -98,7 +104,11 @@ def split(text: str | None) -> tuple[list[str], str]:
     """(피할 식품 이름, 피하는 절을 뺀 나머지 말)."""
     out: list[str] = []
     rest = []
-    for c in _clauses(_clean(text)):
+    text = _clean(text)
+    if (m := _WITHOUT.search(text)) and not _ASK.search(text[m.start() :]):  # '유제품 없는 간식'에 유제품을 찾았다 (2026-12-24)
+        out.append(m["w"])
+        text = text[: m.start()] + text[m.end() :]
+    for c in _clauses(text):
         names = _names(c)
         out += names
         if not names:
