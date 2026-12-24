@@ -28,6 +28,16 @@ const NAMES: Record<string, string> = {
   계란: "egg", 달걀: "egg", 두부: "tofu", 빵: "bread", 녹차: "green-tea", 회: "sashimi", 모둠회: "sashimi",
   양송이: "button-mushroom", 양송이버섯: "button-mushroom", 과일바구니: "fruit-basket", 과일선물세트: "fruit-basket",
   산양삼: "ginseng", 인삼: "ginseng", 수삼: "ginseng", 비상식량: "canned-food", 통조림: "canned-food",
+  한라봉: "hallabong", 레드향: "mandarin", 천혜향: "mandarin", 황금향: "mandarin", 대봉감: "persimmon", 대봉: "persimmon",
+  오렌지: "orange", 레몬: "lemon", 망고: "mango", 애플망고: "mango", 바나나: "banana", 파인애플: "pineapple", 아보카도: "avocado",
+  복숭아: "peach", 포도: "grape", 캠벨포도: "grape", 샤인머스캣: "green-grape", 샤인머스켓: "green-grape",
+  전복: "abalone", 활전복: "abalone", 홍합: "mussel", 가리비: "scallop", 홍가리비: "scallop", 킹크랩: "king-crab", 꽃게: "blue-crab",
+  장어: "eel", 민물장어: "eel", 멸치: "anchovy", 통영굴: "oyster", 삼배체굴: "oyster", 훈제연어: "smoked-salmon",
+  참치회: "tuna-sashimi", 방어회: "sashimi", 대방어회: "sashimi", 광어회: "sashimi",
+  양갈비: "lamb-chop", LA갈비: "galbi", 소갈비: "galbi", 등갈비: "pork-ribs", 닭고기: "chicken", 생닭: "chicken", 등심: "beef-cuts", 안심: "beef-cuts",
+  찹쌀떡: "mochi", 모찌: "mochi", 호빵: "steamed-bun", 찐빵: "steamed-bun", 케이크: "cake", 땅콩버터: "peanut-butter", 그릭요거트: "yogurt", 요거트: "yogurt",
+  아몬드: "almond", 호두: "walnut", 올리브오일: "olive-oil", 올리브유: "olive-oil", 쌀: "rice", 백미: "rice",
+  생강: "ginger", 표고버섯: "shiitake", 감자: "potato", 시금치: "spinach",
   웨이파: "fried-rice", 오설록해리포터: "tea", 홍차: "tea", 티백: "tea",
 };
 
@@ -37,15 +47,22 @@ const DISHES: [string, string][] = [
   ["비빔밥", "bibimbap"], ["파스타", "pasta"], ["스테이크", "steak"], ["군만두", "fried-dumpling"], ["만두", "dumpling"],
   ["김밥", "kimbap"], ["라멘", "ramen"], ["슈톨렌", "stollen"], ["크리스마스케이크", "christmas-cake"],
   ["크리스마스과자세트", "christmas-cookies"], ["크리스마스과자선물세트", "christmas-cookies"], ["크리스마스과자", "christmas-cookies"], ["크리스마스쿠키", "christmas-cookies"], ["과자세트", "cookie"], ["쿠키", "cookie"], ["초콜릿", "chocolate"],
+  ["피자", "pizza"], ["감바스", "gambas"], ["칼국수", "kalguksu"], ["밀푀유나베", "hotpot"], ["샤브샤브", "hotpot"], ["장어덮밥", "eel-rice"],
+  ["맑은국", "clear-soup"], ["무국", "clear-soup"], ["찌개", "stew"],
   ["볶음밥", "fried-rice"], ["생크림", "whipped-cream"], ["홈파티세트", "party-table"], ["치즈플래터", "cheese-platter"], ["케이크시트", "sponge-cake"], ["어묵탕", "fish-cake"], ["꼬치어묵", "fish-cake"],
 ];
+
+/** 앞에 산지·품종이 붙은 이름 — '문경감홍사과'·'고흥유자'·'안흥찐빵'. 말리거나 가공한 것은 달라 보여 뺀다 (2026-12-24) */
+const VARIETIES = ["사과", "유자", "딸기", "곶감", "한라봉", "레드향", "천혜향", "절임배추", "찐빵", "호빵", "찹쌀떡"];
+const DRIED = /^(?:건|말린|건조|동결건조)/;
 
 /** 맞는 음식 사진이 없는 날 쓰는 종류 사진 — 서버가 정한 그림 종류(art)로 고른다. 여러 장이라 한 화면에서 겹치지 않는다 */
 const KINDS: Record<string, string[]> = {
   seafood: ["seafood-mix", "fish-mix"],
-  fruit: ["fruit-mix", "fruit-basket"],
-  meat: ["beef-cuts", "beef"],
-  snack: ["cookie", "chocolate", "nuts"],
+  // 2026-12-24 사용자 '한라봉 같지 않아요': 포도·망고가 크게 나온 사진 대신 여러 과일이 놓인 가게 사진
+  fruit: ["fruit-market"],
+  meat: ["korean-dishes", "korean-table"],   // 족발·보쌈에 생소고기가 붙지 않게
+  snack: ["grocery-bags", "grocery-table"],  // 처음 보는 빵·과자에 쿠키나 견과류가 붙지 않게
   cook: ["korean-table", "vegetable-mix", "korean-dishes"],
   health: ["supplement"],
   gift: ["gift-box", "fruit-basket"],
@@ -62,7 +79,8 @@ const dishOf = (word: string): string | undefined =>
 export function foodPhoto(keyword?: string | null, question?: string): string | null {
   const k = bare(keyword ?? "");
   const recipe = question?.match(/(\S+) 레시피/)?.[1];
-  const name = (recipe && dishOf(recipe)) || NAMES[k] || dishOf(k);
+  const variety = DRIED.test(k) ? undefined : VARIETIES.find(v => k.endsWith(v));
+  const name = (recipe && dishOf(recipe)) || NAMES[k] || dishOf(k) || (variety && NAMES[variety]);
   return name ? url(name) : null;
 }
 
@@ -73,7 +91,7 @@ const GENERAL = ["grocery-bags", "grocery-table", "grocery-apples"];
 export function photoNote(photo: string | null, keyword: string): string | null {
   if (!photo) return null;
   if (GENERAL.some(n => url(n) === photo)) return "참고 사진";
-  if (photo === url("lobster-tail")) return "요리 예시";
+  if (["lobster-tail", "clear-soup", "stew"].some(n => url(n) === photo)) return "요리 예시";
   return photo === url("fried-rice") && !bare(keyword).endsWith("볶음밥") ? "요리 예시" : null;
 }
 

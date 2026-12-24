@@ -39,7 +39,7 @@ const FALLBACK_ROWS: (Example & { keyword?: string })[] = [
     { icon: Gift, label: '선물용', text: '부모님 선물로 좋은 식품 추천해줘', note: '받는 분 취향까지 고려해서', art: 'gift' },
     { icon: Cookie, label: '간식/디저트', text: '두바이 쫀득쿠키 추천해줘', note: '가격부터 배송까지 한 번에', keyword: '쿠키', art: 'snack' },
     { icon: Utensils, label: '레시피/요리', text: '파스타 레시피로 장보기', note: '있는 재료는 빼고, 필요한 만큼', keyword: '파스타', art: 'cook' },
-    { icon: Leaf, label: '캠핑', text: '캠핑 갈 때 챙길 먹거리 추천해줘', note: '보관·조리 편의까지 함께', art: 'meat' }
+    { icon: Leaf, label: '캠핑', text: '캠핑 갈 때 챙길 먹거리 추천해줘', note: '보관·조리 편의까지 함께', keyword: '등심', art: 'meat' }
 ];
 const FALLBACK_PHOTOS = photosFor(FALLBACK_ROWS);
 const FALLBACK_EXAMPLES: Example[] = FALLBACK_ROWS.map((r, i) => ({ ...r, photo: FALLBACK_PHOTOS[i] }));

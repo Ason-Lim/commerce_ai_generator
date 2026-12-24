@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
 
 pytest.importorskip("playwright.sync_api")
@@ -102,6 +105,16 @@ def test_pc_notice_keeps_fee_and_folds_the_rest(site, browser):  # noqa: F811
             (("시금치무침", "cook"), ("도라지", "cook"), ("건새우", "seafood"), ("냉동블루베리", "fruit")),
             ["korean-table", "vegetable-mix", "seafood-mix", "blueberry"],
         ),
+        # 2026-12-24 사용자 '이미지가 한라봉 그리고 파스타 같지 않아요' — 한라봉에 포도·망고 사진이 붙던 것
+        (
+            (("한라봉", "fruit"), ("파스타", "cook"), ("새조개맑은국", "cook"), ("단감", "fruit")),
+            ["hallabong", "pasta", "clear-soup", "persimmon"],
+        ),
+        # 산지·품종이 붙어도 같은 식품 사진, 처음 보는 과일·빵·고기에는 다른 식품 하나가 크게 나온 사진을 쓰지 않는다
+        (
+            (("문경감홍사과", "fruit"), ("하스카프베리", "fruit"), ("파라타빵", "snack"), ("족발", "meat")),
+            ["apple", "fruit-market", "grocery-bags", "korean-dishes"],
+        ),
     ],
 )
 def test_example_cards_have_food_photos(site, browser, rows, files):  # noqa: F811
@@ -137,3 +150,13 @@ def test_recipe_question_uses_the_dish_photo(site, browser):  # noqa: F811
     card = page.locator("button", has_text="대맛조개미역국 레시피")
     assert "seaweed-soup" in card.locator("img").get_attribute("src")
     page.close()
+
+
+def test_every_named_food_photo_exists():
+    """이름만 적고 사진이 없으면 카드가 조용히 비게 된다. 사진마다 출처도 있어야 한다."""
+    root = Path(__file__).resolve().parents[2] / "frontend" / "src"
+    food = root / "assets" / "food"
+    code = (root / "lib" / "foodPhotos.ts").read_text(encoding="utf-8")
+    tables = code[code.index("const NAMES") : code.index("const bare")]
+    names = set(re.findall(r'"([a-z]+(?:-[a-z]+)*)"', tables))
+    assert len(names) > 100 and not [n for n in names if not (food / f"{n}.jpg").exists()]
