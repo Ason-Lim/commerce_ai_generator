@@ -126,6 +126,7 @@ def test_more_candidates_keep_the_same_rule(monkeypatch):
     from app.services.commerce import search
 
     monkeypatch.setattr(coupang_gaps, "ranked_keywords", lambda: {"하스카프베리": 1})
+    monkeypatch.setenv("COUPANG_MORE_ON_FEW", "on")
     assert search.coupang_gaps_siblings("블루베리") == []
     more = [("복숭아향 500g 스테비아 방울토마토", 9900), ("겨울 복숭아 백도", 30000)]
     table = {"복숭아": [("고당도 복숭아 500g", 20000), ("백도 복숭아 1kg", 30000)], "복숭아 500g": more, "복숭아 1kg": more}
