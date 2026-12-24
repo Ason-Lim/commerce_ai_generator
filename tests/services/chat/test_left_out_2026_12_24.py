@@ -34,7 +34,7 @@ def ask(sqlite_db):
     ("미니 약과 1kg", True), ("버터 쿠키", True), ("쌀빵 5개", True), ("우리밀 국수", True), ("찰보리쌀 1kg", True), ("진간장 1L", True),
     ("글루텐프리 쿠키", False), ("Gluten Free 파스타", False), ("밀가루 없는 쿠키", False), ("밀가루 무첨가 호밀빵", True),
     ("베트남 쌀국수 500g", False), ("우삼겹 순두부 밀키트", False), ("서울우유 밀크티", False), ("파인애플 1kg", False), ("보리먹인돼지 삼겹살", False),
-    ("구운 아몬드", False), ("군고구마 말랭이", False),
+    ("구운 아몬드", False), ("현미칩 옥수수칩 두부과자 혼합세트", True), ("글루텐프리 동전 쌀 두부과자", False), ("군고구마 말랭이", False),
 ])  # fmt: skip
 def test_usually_wheat(title, bad):
     assert wheat_free.bad(title) is bad
@@ -65,6 +65,13 @@ def test_kept_for_later_turns_until_put_back(ask):
     assert not shown and "글루텐프리 표기가 없는 상품" in text
     shown, text, _ = ask(SNACKS, "글루텐 빼줘", "글루텐 다시 넣어 줘", "약과 추천해줘")
     assert shown == ["미니 약과 1kg"]
+
+
+def test_labelled_goods_come_first(ask):
+    """사이트에서 표기 없는 쌀과자가 1번, 글루텐프리 표기 상품이 2번이었다."""
+    shown, text, _ = ask(["현미 쌀과자 200g", "글루텐프리 쌀과자 300g", "글루텐프리 쿠키 200g"], "글루텐 빼고 간식 추천해줘")
+    assert all("글루텐프리" in t for t in shown[:2]) and shown[-1] == "현미 쌀과자 200g"
+    assert "표기가 없어" in text
 
 
 def test_diet_plan_still_answers(ask):
