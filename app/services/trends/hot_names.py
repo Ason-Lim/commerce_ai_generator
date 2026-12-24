@@ -110,6 +110,34 @@ def events_for(day: str | None) -> list[dict]:
         return []
 
 
+def brands() -> dict[str, str]:
+    """{띄어쓰기 없는 이름: 검색어} — 이름만으로 알기 어려운 상표·별명·판매자 이름."""
+    return {k: r["keyword"] for k, r in table().items() if r.get("brand")}
+
+
+def product_names(query: str | None) -> dict | None:
+    """상표·별명·판매자 이름으로 찾을 때 상품명에 있어야 하는 이름 — {'name', 'find': [...], 'other': 칸 이름 | None}.
+    2026-12-24 사용자 PDF: '지리델피아'에 필라델피아 치즈케익을, '한효주 김'에 다른 상표 김을 먼저 권했다."""
+    row = find(query)
+    if not row or not row.get("brand"):
+        return None
+    return {"name": row["display"] or row["keyword"],
+            "find": [n.strip() for n in (row.get("find") or row["display"] or row["keyword"]).split("|") if n.strip()],
+            "other": row.get("other") or None}
+
+
+def in_title(name: str, title: str | None) -> bool:
+    """이름의 낱말이 모두 상품명에 있나 — 띄어쓰기는 보지 않는다 ('소문난 할머니김' ~ '소문난할머니김 수제 파래')."""
+    flat = norm(title)
+    return norm(name) in flat or all(w.lower() in flat for w in name.split())
+
+
+def only_named(query: str | None, cards: list[dict]) -> list[dict]:
+    """보던 후보를 다시 고르거나 더 찾을 때도 이름이 맞는 상품만. 표에 없는 검색어는 그대로."""
+    row = product_names(query)
+    return [c for c in cards if any(in_title(n, c.get("title")) for n in row["find"])] if row else cards
+
+
 def about(query: str | None) -> dict | None:
     """상품을 찾은 말이 이름만으로 알기 어려운 뜨는 식품이면 {'line', 'more'} — 대화의 상품 화면에 붙인다."""
     row = find(query)

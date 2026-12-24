@@ -89,7 +89,7 @@ def lead(keyword: str, item: dict | None, post=None) -> str | None:
 
 def miss_line(keyword: str, item: dict | None) -> str:
     """2026-12-08 사용자 결정(머랭롤): 검색은 늘었는데 그 이름의 상품을 찾지 못했을 때의 첫 문장."""
-    k = keyword
+    k = hot_names.display(keyword)
     r = (item or {}).get("ratio_recent") if (item or {}).get("status") == "surging" else None
     more = f"(평소의 약 {f'{r:.1f}'.rstrip('0').rstrip('.')}배)" if r else ""
     return f"요즘 **{k}** 검색이 늘었지만{more} 지금은 **{k}** 상품을 찾지 못했어요."

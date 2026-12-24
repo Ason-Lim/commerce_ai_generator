@@ -713,7 +713,12 @@ class ChatService:
 
             # 2026-12-19 GPT 의견: 홈 카테고리 순위(선물·간식 …)를 대화의 출발점으로 — '요즘 간식 뭐가 뜨고 있어?'·
             #   '떡국떡이 간식이야?'·'포춘쿠키는 왜 올라왔어?'를 검색어로 보냈다
-            if not _gs_tg.active(state) and not state.get("pending") and (ctk := _ctk.read(text)):
+            from app.services.chat import trend_why as _tw
+
+            # 2026-12-24 사용자 PDF '한효주 김이 뜨는 이유': 상품 뒤의 예산 되묻기가 남아 있어 이유를 묻는 말이 검색으로 갔다
+            _why_now = (state.get("pending") or {}).get("kind") == "budget" and _tw.maybe(text)
+            if not _gs_tg.active(state) and (ctk := _ctk.read(text)) \
+                    and (not state.get("pending") or (_why_now and ctk["kind"] == "why_up")):
                 if ctk["kind"] == "why_up" and not ctk["kw"]:   # '왜 갑자기 뜬 거야?' — 바로 앞에 본 식품
                     ctk = dict(ctk, kw=((state.get("seen") or [{}])[-1] or {}).get("query") or None)
                 report = self._surge_report() if ctk["kind"] == "why_up" else None
@@ -727,14 +732,12 @@ class ChatService:
                     state = dict(state, twhy=dict(self._twhy_state(ctk["kw"], report), quiet=_twb.no_buy(text)))
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, f"cat_{ctk['kind']}", [B.text(md)] + ([B.chips(chips)] if chips else []))
-            from app.services.chat import trend_why as _tw
-
             # 2026-12-21 처음 보는 문장: '홍화씨기름 뭔 바람 분 거임? 배경만'·'네 배면 400% 는 거지?'를 '영상'·'배'로 검색했다 —
             #   검색 관심의 이유·숫자 뜻을 묻는 말은 상품을 찾지 않고 확인되는 것과 모르는 것을 나눠 답한다
             # 2026-12-21 사용자 시험 '홍화씨오일이 뜨는 이유': 바로 뒤에 식품 이름만 말하면 새 구매 요청이 아니라 묻던 대상을 고친 말이다
             _tw_back = bool((state.get("twhy") or {}).get("found")) and _tw.back(text) \
                 and (state.get("pending") or {}).get("kind") in (None, "budget")     # 상품을 본 뒤의 예산 되묻기는 막지 않는다
-            if not _gs_tg.active(state) and (not state.get("pending") or _tw_back):
+            if not _gs_tg.active(state) and (not state.get("pending") or _tw_back or _why_now):
                 _tw_prev = state.get("twhy") if _ts_stage.startswith("twhy_") or _ts_stage == "cat_why_up" else None
                 if (state.get("twhy") or {}).get("found"):      # 상품을 본 뒤에는 '다시 이유 설명으로'라고 할 때만 묻던 식품으로
                     _tw_prev = state["twhy"] if _tw_back else None
@@ -2501,7 +2504,9 @@ class ChatService:
         # 2026-11-03 p29: 새 검색 없이 저장된 후보로 다시 고르기 — 공통 서비스(services/commerce/reselect)
         from app.services.commerce.reselect import rechoose
 
-        cards = list(last.get("cards") or [])
+        from app.services.trends import hot_names
+
+        cards = hot_names.only_named(query, list(last.get("cards") or []))
         fu_info = state.get("followup") or {}
         if fu_info.get("query") in (None, query):
             # 2026-12-18: '매운 건 빼고' 뒤 예산을 말하면 뺀 상품이 다시 나왔다 — 앞서 뺀 표기는 계속 뺀다
@@ -3173,6 +3178,13 @@ class ChatService:
                 i, fm = miss
                 blocks[i] = B.notice(fm["rest"], "warn")
                 resp = dict(resp, blocks=blocks)
+        gone = next((i for i, b in enumerate(blocks) if (b.get("data") or {}).get("name_miss")), None)
+        if gone is not None and line:           # 2026-12-24: '이런 상품은 어떠세요?' 다음에 '찾지 못했어요'가 붙었다
+            at = next((i for i, b in enumerate(blocks) if b.get("type") == "text" and (b.get("data") or {}).get("md") == line), None)
+            if at is not None:
+                blocks[gone] = B.text(blocks[gone]["data"]["name_miss"])
+                blocks[at] = B.text(trend_lead.miss_line(name, item))
+                resp = dict(resp, blocks=blocks)
         if not any(b.get("type") == "product_list" for b in blocks):
             return resp
         more = trend_lead.chips(name, post, dish=dish)
@@ -3296,7 +3308,9 @@ class ChatService:
 
         small = conds.get("solo") or conds.get("no_big") or conds.get("trial")
         q2 = f"{query} 1인분" if small and "1인" not in query else query
-        cards = self._fetch(q2, sid, "chat") or []
+        from app.services.trends import hot_names
+
+        cards = hot_names.only_named(query, self._fetch(q2, sid, "chat") or [])
         cap = consult.cap_of(conds)
         got = [c for c in cards if relevant(c.get("title") or "", [query]) and consult.fits(c, conds, excludes)
                and (not small or consult.big(c) is not True)
@@ -5595,7 +5609,10 @@ class ChatService:
 
         if not following and not trend_why.maybe(text):
             return {}
-        return trend_facts.names(self._surge_report(), cat_talk._part())
+        from app.services.trends import hot_names
+
+        # 2026-12-24: 자료에 오늘 없는 상표·별명도 이름으로 읽는다 ('한효주 김' → '한효주'만 읽지 않게)
+        return {**hot_names.brands(), **trend_facts.names(self._surge_report(), cat_talk._part())}
 
     @staticmethod
     def _twhy_state(kw, report, facts=None) -> dict:
@@ -9826,7 +9843,14 @@ class ChatService:
                 blocks.append(nav)
             blocks.append(B.notice(CHECK_AT_MALL))
         elif terms or connect or more_list:
-            blocks.append(B.text(f"쿠팡에서 **{query}** 관련 상품을 찾지 못했어요. 관련 없는 상품은 보여 드리지 않았어요."))
+            if nm := got.get("name_miss"):      # 2026-12-24 사용자 결정: 이름이 맞는 상품이 없으면 다른 상품을 권하지 않는다
+                rest = "이름만 비슷한 다른 상품은 보여 드리지 않았어요."
+                blocks.append(B.text(f"쿠팡에서 **{nm['name']}** 이름이 맞는 상품을 찾지 못했어요. {rest}"))
+            else:
+                rest = "관련 없는 상품은 보여 드리지 않았어요."
+                blocks.append(B.text(f"쿠팡에서 **{query}** 관련 상품을 찾지 못했어요. {rest}"))
+            if not more_list and not connect:
+                blocks[-1]["data"]["name_miss"] = rest       # 트렌드 첫 문장과 합칠 때 쓰는 뒷부분 (_shopping_with_trend)
             if (sg := variety_names.suggest(text)):
                 # 2026-12-09 사용자 PDF('강홈 사과'): 앞 답에 없던 이름이면 고쳐 찾지 않고 묻는다 (다른 이름일 수 있음)
                 blocks.append(B.notice(f"혹시 **{sg[1]} {sg[2]}**를 찾으셨나요? '{sg[0]}'(이)라는 이름으로는 찾지 못했어요. 맞으면 아래를 눌러 주세요."))
@@ -9915,6 +9939,7 @@ class ChatService:
             blocks[at:at] = oq
         if picked:
             state["followup"] = followup_info
+        if picked or got.get("name_miss"):
             from app.services.trends import hot_names
 
             # 2026-12-24 사용자 요청: '웨이파'처럼 이름만으로 알기 어려운 뜨는 식품은 무엇인지 한 줄과 '고르는 법'을 함께
@@ -10340,6 +10365,10 @@ class ChatService:
             _q, terms = shopping_terms(info["search"], self.keyword_extractor)
             fetch = lambda q: fetch_cards(meter, q, query=info["search"], priority=None, session_id=sid)  # noqa: E731
             more, more_as = search_more(info["search"], terms, alts, fetch, seen, text=label)
+            from app.services.trends import hot_names
+
+            more = hot_names.only_named(info["search"], more)
+            more_as = [w for w in more_as if any(c.get("more_as") == w for c in more)]
             info = dict(info, used=list(dict.fromkeys(list(info.get("used") or []) + alts[:2])))
         else:
             more, more_as = [], []
@@ -11775,6 +11804,20 @@ def _flavor_only(word: str, title: str) -> bool:
     return all(not re.search(re.escape(p) + r"(?![맛향])", flat) for p in tops)
 
 
+def _tail_only(word: str, title: str) -> bool:
+    """2026-12-24 사용자 PDF: '지리델피아'에 '필라델피아 치즈케익' — 다른 이름의 뒷부분('델피아')만 겹치면 다른 상품이다.
+    겹친 조각에 식품 이름이 있거나('국산콩두부' ~ '풀무원콩두부') 낱말 첫머리에서 겹치면 관련 상품일 수 있어 그대로 둔다."""
+    flat = re.sub(r"\s+", "", title or "")
+    if len(word) < 4 or not re.fullmatch(r"[가-힣]+", word) or word in flat or word[:2] in flat:
+        return False
+    pieces = {word[i:j] for i in range(len(word)) for j in range(i + 2, len(word) + 1) if word[i:j] in flat}
+    if not pieces or any(re.search(rf"(?<![가-힣]){p}", title or "") for p in pieces):
+        return False
+    from app.services.chat import search_gate
+
+    return not any(search_gate.known_food(p) for p in pieces)
+
+
 def _single_char_hit(char: str, title: str) -> bool:
     """한 글자 품목('배'·'귤'·'굴'·'김')은 낱말로만 찾는다 — '무료배송'의 '배'는 아니다."""
     return bool(re.search(rf"(?<![가-힣]){char}|{char}(?=\s|\d|$|[\]),/])", title or ""))
@@ -11803,7 +11846,7 @@ def relevant(title: str, terms: list[str]) -> bool:
         if _flavor_only(word, title):
             continue
         want = _bigrams(term)
-        if want and len(want & have) / len(want) >= 0.5:
+        if want and len(want & have) / len(want) >= 0.5 and not _tail_only(word, title):
             return True
         if any(x in (title or "") for x in _KIND_EXCLUDE.get(word, ())):
             continue
