@@ -629,8 +629,12 @@ class ChatService:
             # 2026-12-24 시험판: 규칙이 다 읽지 못한 말은 AI 가 하려는 일과 조건을 먼저 읽는다 (first_read.py)
             from app.services.chat import broad_follow as _bff
 
-            if moved := _bff.cap_moved(text, state):     # 여러 종류의 선물세트를 보여 준 뒤 '3만원으로 줄여줘' — 새로 찾지 않고 보던 상품에서 고른다
-                text = moved
+            if moved := _bff.cap_moved(text, state, reader=self.first_reader is not None):     # 여러 종류의 선물세트를 보여 준 뒤 '3만원으로 줄여줘' — 새로 찾지 않고 보던 상품에서 고른다
+                from app.services.chat import first_read as _fr1
+
+                state, text = _fr1.firm_cap(state, text), moved
+                if _bff.one_list(state):        # 한 가지를 찾은 목록 — 앞에서 예산을 말했어도 바로 다시 고른다
+                    return self._budget_turn(sid, text, state, revision, persist, {"kind": "budget", "query": state["seen"][-1].get("query")})
             elif self.first_reader is not None and (frd := self._first_read_turn(sid, text, state, revision, persist)) is not None:
                 return frd
             # 2026-12-23: '비 오는 날 국물 3가지'·'위염인데 점심'·'가정용으로 살 만한 것만'·'제육볶음은 정했어, 곁들임 둘' (idea_say · carry_say · course_plan · swap_say · batch_log)

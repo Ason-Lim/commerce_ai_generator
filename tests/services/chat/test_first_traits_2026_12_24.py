@@ -545,3 +545,23 @@ def test_gift_set_stays_when_the_budget_moves(sqlite_db, reader, say):
 
 def test_use_with_a_verb_is_read_too():
     assert fr.whole_name("한우", "국거리로 쓸 한우 추천해줘") == "한우 국거리"
+
+
+SNACKS = [_cp("천하장사 간식 소시지 50개", 10270, 1), _cp("간식 모둠 세트 100개", 28800, 2)]
+
+
+@pytest.mark.parametrize("reader", [True, False])
+@pytest.mark.parametrize("first", ["간식 추천해줘", "간식 5만원 이하 추천해줘"])
+def test_wide_food_is_kept_when_the_budget_moves(sqlite_db, reader, first):
+    """'간식 추천해줘' 뒤 '만원으로 줄여줘'에 어떤 종류가 좋은지 다시 물었다."""
+    for items, title in ((SNACKS, None), ([*SNACKS, _cp("미니약과 간식 500g", 6900, 3)], "미니약과 간식 500g")):
+        w = _beef(sqlite_db, items, *[_ok(act="change", cap=10000, kinds=[])] * 2)
+        if not reader:
+            w.s.first_reader = None
+        w.ask(first)
+        r = w.ask("만원으로 줄여줘")
+        assert _state(w)["buy_conds"]["budget"] == "1만원 이하"
+        if title:
+            assert _titles(r) == [title]
+        else:  # 맞는 것이 없으면 간식 가운데 없다고 말하고, 값이 가까운 것은 참고로만
+            assert not r["items"] and "간식" in r["text"] and "찾지 못했어요" in r["text"]

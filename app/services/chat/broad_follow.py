@@ -227,14 +227,30 @@ _CAP_MOVED = re.compile(
 )
 
 
-def cap_moved(text: str, state: dict | None) -> str | None:
-    """종류를 골라 보여 준 바로 뒤 예산만 바꾼 말 → '예산 3만원 이하로 해줘' (보던 상품에서 다시 고르는 길이 읽는 말)."""
+def _last_stage(state: dict) -> str:
+    return str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+
+
+def one_list(state: dict) -> bool:
+    """바로 앞에서 한 가지 식품을 찾아 보여 주었나 (여러 종류를 나눠 보여 준 답이 아니라)."""
+    return _last_stage(state).startswith("shopping") and bool(state.get("seen"))
+
+
+def cap_moved(text: str, state: dict | None, reader: bool = False) -> str | None:
+    """상품을 보여 준 바로 뒤 예산만 바꾼 말 → '예산 3만원 이하로 해줘' (보던 상품에서 다시 고르는 길이 읽는 말).
+
+    reader: 첫 문장 읽기가 켜져 있나. 켜져 있으면 이름이 분명한 식품('한우 국거리')은 그쪽이 새 예산으로 다시 찾고,
+    '간식'처럼 넓은 말만 여기서 받는다 — 종류를 모른다고 다시 물었다.
+    """
+    from app.services.chat import cond_change, first_read
     from app.services.chat.budget import parse_budget
 
     s = state or {}
-    last = str(((s.get("turns") or [{}])[-1] or {}).get("stage") or "")
-    if last not in ("shop_broad", "shop_who") or not s.get("seen") or not _CAP_MOVED.match(_t(text)):
+    if not s.get("seen") or not _CAP_MOVED.match(_t(text)):
         return None
+    if _last_stage(s) not in ("shop_broad", "shop_who"):
+        if not one_list(s) or reader and first_read.kind_ok(cond_change.food_of(s), []):
+            return None
     b = parse_budget(text)
     if not (b and b.get("max") and not b.get("none") and not b.get("min")):
         return None
