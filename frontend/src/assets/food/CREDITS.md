@@ -122,3 +122,4 @@
 | peach.jpg | https://images.unsplash.com/photo-1639588473831-dd9d014646ae |
 | grape.jpg | https://images.unsplash.com/photo-1596363505729-4190a9506133 |
 | fruit-market.jpg | https://images.unsplash.com/photo-1609780447631-05b93e5a88ea |
+| clam-soup.jpg | https://images.unsplash.com/photo-1767415743096-96e1c2a9ea12 |

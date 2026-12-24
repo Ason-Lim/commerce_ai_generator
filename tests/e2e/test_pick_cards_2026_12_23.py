@@ -108,7 +108,7 @@ def test_pc_notice_keeps_fee_and_folds_the_rest(site, browser):  # noqa: F811
         # 2026-12-24 사용자 '이미지가 한라봉 그리고 파스타 같지 않아요' — 한라봉에 포도·망고 사진이 붙던 것
         (
             (("한라봉", "fruit"), ("파스타", "cook"), ("새조개맑은국", "cook"), ("단감", "fruit")),
-            ["hallabong", "pasta", "clear-soup", "persimmon"],
+            ["hallabong", "pasta", "clam-soup", "persimmon"],
         ),
         # 산지·품종이 붙어도 같은 식품 사진, 처음 보는 과일·빵·고기에는 다른 식품 하나가 크게 나온 사진을 쓰지 않는다
         (

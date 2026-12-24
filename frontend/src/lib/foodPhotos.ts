@@ -48,6 +48,7 @@ const DISHES: [string, string][] = [
   ["김밥", "kimbap"], ["라멘", "ramen"], ["슈톨렌", "stollen"], ["크리스마스케이크", "christmas-cake"],
   ["크리스마스과자세트", "christmas-cookies"], ["크리스마스과자선물세트", "christmas-cookies"], ["크리스마스과자", "christmas-cookies"], ["크리스마스쿠키", "christmas-cookies"], ["과자세트", "cookie"], ["쿠키", "cookie"], ["초콜릿", "chocolate"],
   ["피자", "pizza"], ["감바스", "gambas"], ["칼국수", "kalguksu"], ["밀푀유나베", "hotpot"], ["샤브샤브", "hotpot"], ["장어덮밥", "eel-rice"],
+  ["조개맑은국", "clam-soup"], ["조개탕", "clam-soup"], ["조개국", "clam-soup"], ["조갯국", "clam-soup"], ["바지락국", "clam-soup"], ["바지락탕", "clam-soup"],
   ["맑은국", "clear-soup"], ["무국", "clear-soup"], ["찌개", "stew"],
   ["볶음밥", "fried-rice"], ["생크림", "whipped-cream"], ["홈파티세트", "party-table"], ["치즈플래터", "cheese-platter"], ["케이크시트", "sponge-cake"], ["어묵탕", "fish-cake"], ["꼬치어묵", "fish-cake"],
 ];
@@ -91,7 +92,7 @@ const GENERAL = ["grocery-bags", "grocery-table", "grocery-apples"];
 export function photoNote(photo: string | null, keyword: string): string | null {
   if (!photo) return null;
   if (GENERAL.some(n => url(n) === photo)) return "참고 사진";
-  if (["lobster-tail", "clear-soup", "stew"].some(n => url(n) === photo)) return "요리 예시";
+  if (["lobster-tail", "clear-soup", "clam-soup", "stew"].some(n => url(n) === photo)) return "요리 예시";
   return photo === url("fried-rice") && !bare(keyword).endsWith("볶음밥") ? "요리 예시" : null;
 }
 
