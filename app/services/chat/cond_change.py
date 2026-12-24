@@ -203,6 +203,9 @@ def _conds(state: dict) -> dict:
     return {k: v for k, v in (state.get("buy_conds") or {}).items() if k != "said" and not k.startswith("_")}
 
 
+TALK = ("avoid", "keep", "place", "people", "kinds", "named", "hide")  # 첫 문장 읽기 시험판이 적은 것 (first_read.py)
+
+
 def snapshot(state: dict) -> dict:
     """돌아올 수 있게 적어 둘 한 장 — 식품 · 구매 조건 · 취향 · 드릴 분. 손님 말은 담지 않는다."""
     want = state.get("want_food") or {}
@@ -215,6 +218,7 @@ def snapshot(state: dict) -> dict:
         "who": who.get("who"),
     }
     snap |= {"marks": want.get("marks"), "gift": who.get("gift")}
+    snap["talk"] = {k: v for k in TALK if (v := (state.get("talk_read") or {}).get(k))}
     return {k: v for k, v in snap.items() if v}
 
 
@@ -245,7 +249,11 @@ def record(state: dict, stage: str) -> dict:
     snap = snapshot(out)
     if snap.get("food") or snap.get("conds"):
         if not hist or hist[-1] != snap:
-            out["cond_hist"] = [*hist, snap][-HIST_MAX:]
+            rows = [*hist, snap]
+            while len(rows) > HIST_MAX:  # 같은 식품의 옛 장부터 버린다 — 긴 대화에서 앞 식품으로 돌아갈 수 있게
+                foods = [h.get("food") for h in rows]
+                rows.pop(next((i for i, f in enumerate(foods[:-2]) if f in foods[i + 1 :]), 0))
+            out["cond_hist"] = rows
     return out
 
 
@@ -404,9 +412,12 @@ def apply(state: dict, got: dict, text: str) -> tuple[dict, list[str]]:
         conds["not_hot"] = True
     _more_out(conds, [w for w in words if w != "매운 것"])
     marks, feel = list(want.get("marks") or []), list(want.get("feel") or [])
+    talk = state.get("talk_read")
 
     def spread(snap: dict, keep_out: bool) -> None:
-        nonlocal conds, taste, food, who, marks, feel
+        nonlocal conds, taste, food, who, marks, feel, talk
+        if talk is not None or snap.get("talk"):
+            talk = {k: v for k, v in (talk or {}).items() if k not in TALK} | dict(snap.get("talk") or {})
         was = list(conds.get("out") or [])
         said_before = conds.get("said")
         conds = dict(snap.get("conds") or {})
@@ -491,6 +502,8 @@ def apply(state: dict, got: dict, text: str) -> tuple[dict, list[str]]:
         for k, v in {"food": food, "taste": taste, "feel": feel, "marks": marks}.items()
         if v or k in ("food", "taste")
     }
+    if talk is not None:
+        new["talk_read"] = talk
     return new, said
 
 

@@ -259,6 +259,14 @@ def by_rules(text: str | None) -> Decision | None:
     return None
 
 
+_ASKS_OK = re.compile(r"(?:괜찮|안전|문제\s*없|상관\s*없|먹어도\s*(?:돼|되|될))[가-힣\s]{0,6}(?:죠|지|나요?|까요?|가요?|는지|\?)|어떤가요")
+
+
+def asks_ok(text: str | None) -> bool:
+    """알레르기 이야기를 한 대화에서 '조개는 새우랑 달라서 괜찮은 거죠?' — 괜찮다고도, 조금 먹어 보라고도 답하지 않는다 (2026-12-24)."""
+    return bool(_ASKS_OK.search(" ".join((text or "").split())))
+
+
 def safety_by_rules(text: str | None) -> Decision | None:
     """위급·식품 안전만 — 구조화 답(answers)이 함께 와도 먼저 본다."""
     t = " ".join((text or "").split())

@@ -61,7 +61,7 @@ def asked(text: str) -> dict | None:
 def follow_words(text: str) -> dict:
     t = " ".join((text or "").split())
     return {
-        "sweet": bool(re.search(r"달콤|달달|단\s*(?:거|것|쪽)|단맛|스위트", t))
+        "sweet": bool(re.search(r"달콤|달달|단\s*(?:거|것|쪽)(?!\s*(?:은|는|을|도)?\s*(?:빼|뺀|싫|말고|별로|제외))|단맛|스위트", t))
         and not re.search(r"안\s*단|달지\s*않|단\s*건\s*싫", t),
         "ready": bool(
             re.search(r"조리(?:할)?\s*(?:필요\s*)?(?:없는|없이|안\s*하는)|바로\s*먹|그냥\s*먹|데우지\s*않|굽지\s*않", t)

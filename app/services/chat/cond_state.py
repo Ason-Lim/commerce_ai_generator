@@ -134,6 +134,10 @@ def view(state: dict) -> dict:
                 add(must, "mark", f"{m} 표기")
         if who := ((state or {}).get("cond_who") or {}).get("who"):
             add(context, "who", f"드릴 분: {who}")
+        from app.services.chat import first_read
+
+        for t in first_read.rows(state):  # 첫 문장 읽기 시험판이 적은 상황·인원·지킬 것 (2026-12-24)
+            add(context, "talk", t)
     if c.get("pay_first"):
         add(prefer, "pay_first", "이번에 낼 돈(배송비 포함 총액) 먼저")
     if c.get("ship_split"):

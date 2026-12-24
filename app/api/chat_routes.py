@@ -186,6 +186,12 @@ def build_default_service() -> ChatService:
         meaning_client = LLMClient(meaning.PROMPT, provider="deepseek", timeout=meaning.TIMEOUT, cache="meaning_read",
                                    cache_days=30, task="meaning_read", thinking=False)
         meaning_reader = lambda text: meaning_client.chat_json(text, temperature=0)  # noqa: E731
+    from app.services.chat import first_read      # 2026-12-24 시험판: 첫 문장부터 말뜻 읽기 (CHAT_FIRST_READ=on 일 때만)
+
+    first_reader = None
+    if first_read.enabled():
+        first_client = first_read.client()
+        first_reader = lambda text: first_client.chat_json(text, temperature=0)  # noqa: E731
     kimchi_reader = None
     if ready:      # 2026-11-28: 김치 담그기 분량 — 가족 수 기준 주재료·양념 양 (AI 정리로 표시, 서비스에서 검증)
         from app.services.chat import kimchi_plan
@@ -196,7 +202,7 @@ def build_default_service() -> ChatService:
     return ChatService(db, nlu_loader=load_food_nlu, recipe_chat=recipe, keyword_extractor=keyword_extractor,
                        food_tips=food_tips, food_review=food_review, domain_reader=domain_reader,
                        follow_reader=follow_reader, trend_reader=trend_reader, guess_reader=guess_reader, kimchi_reader=kimchi_reader, recipe_research=_recipe_research(ready),
-                       product_research=_product_research(), meaning_reader=meaning_reader)
+                       product_research=_product_research(), meaning_reader=meaning_reader, first_reader=first_reader)
 
 
 def _product_research():
