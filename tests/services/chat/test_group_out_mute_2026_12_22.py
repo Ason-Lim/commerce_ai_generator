@@ -46,6 +46,7 @@ def test_shop_results_lose_what_was_excluded():
         assert [i["product_name"] for i in left] == ["고구마 2kg"]
         assert "캡슐·5kg 이상" in out_say.note()
         # 찾는 식품 자신은 빼지 않는다
+        out_say.begin("유산균 캡슐 찾아줘", {"out": ["캡슐"]})
         assert len(out_say.keep("유산균 캡슐", {"items": items[2:]})["items"]) == 1
     finally:
         out_say.NOW.reset(tok)
