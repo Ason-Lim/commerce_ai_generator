@@ -26,7 +26,7 @@ const ROLE_TONE: Record<string, string> = {
   // 2026-11-13: 가정용 양은 가성비와 같은 계열, 당도 표기는 판매자 표기(선물용)와 같은 계열 — 판매자 주장임을 색으로도 구분
   house: "bg-accentSoft text-accent", sweet: "bg-sponsorSoft text-sponsor",
   // 2026-12-02: 붙여 넣은 상품명과 같은 상품
-  exact: "bg-ink text-white",
+  exact: "bg-ink text-paper",
 };
 
 export function RoleBadge({ c }: { c: Pick<Candidate, "role" | "roleLabel"> }) {
@@ -256,7 +256,7 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
         {href && (
           <a href={href} target="_blank" rel={c.affiliate || sponsored ? "sponsored noopener" : "noopener"}
             onClick={() => logDirectClick({ direct: c.direct, url: c.url, rank: c.rank }, sessionId)}
-            className="mr-1.5 inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-surface transition hover:opacity-90">
+            className="mr-1.5 inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-onAccent transition hover:opacity-90">
             판매처에서 보기 <ExternalLink size={14} aria-hidden />
           </a>
         )}
@@ -396,7 +396,7 @@ function SideCard({ c, prefHit }: { c: Candidate; prefHit?: string[] }) {
         {href && (
           <a href={href} target="_blank" rel={c.affiliate ? "sponsored noopener" : "noopener"}
             onClick={() => logDirectClick({ direct: c.direct, url: c.url, rank: c.rank }, sessionId)}
-            className="flex items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-surface transition hover:opacity-90">
+            className="flex items-center justify-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-onAccent transition hover:opacity-90">
             판매처에서 보기 <ExternalLink size={14} aria-hidden />
           </a>
         )}

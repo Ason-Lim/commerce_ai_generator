@@ -45,7 +45,7 @@ export function ClarifyForm({ block }: { block: ClarifyFormBlock }) {
         <div className="mb-4 flex items-center gap-3">
           <div className="flex flex-1 gap-1" aria-hidden>
             {qs.map((q, i) => (
-              <span key={q.id} className={cx("h-1 flex-1 rounded-full", i < answeredCount ? "bg-ink" : i === idx ? "bg-ink3" : "bg-line")} />
+              <span key={q.id} className={cx("h-1 flex-1 rounded-full", i < answeredCount ? "bg-accent" : i === idx ? "bg-ink3" : "bg-line")} />
             ))}
           </div>
           <span className="text-xs tabular-nums text-ink3">{Math.min(answeredCount + (finished ? 0 : 1), qs.length)}/{qs.length}</span>
@@ -78,7 +78,7 @@ export function ClarifyForm({ block }: { block: ClarifyFormBlock }) {
                     <button key={o.value} type="button" role="radio" aria-checked={on}
                       onClick={() => choose(q, o.value, o.label)}
                       className={cx("flex flex-col items-start rounded-2xl border-[1.5px] px-4 py-3 text-left transition",
-                        on ? "border-ink bg-ink text-surface" : "border-line bg-surface hover:border-ink3")}>
+                        on ? "border-accent bg-accentSoft text-accent" : "border-line bg-surface hover:border-ink3")}>
                       <span className="font-semibold">{o.label}</span>
                       {o.hint && <span className={cx("text-xs", on ? "text-surface/70" : "text-ink3")}>{o.hint}</span>}
                     </button>
@@ -152,7 +152,7 @@ function ChoiceCards({ q }: { q: ClarifyQuestion }) {
               ) : (
                 <button type="button" disabled={busy || picked !== null} onClick={() => pick(o.value, o.label)}
                   className={cx("mt-1.5 w-full rounded-full border px-4 py-2 text-sm font-semibold transition",
-                    picked === o.value ? "border-ink bg-ink text-surface" : "border-line bg-surface hover:border-ink3 disabled:opacity-50")}>
+                    picked === o.value ? "border-accent bg-accentSoft text-accent" : "border-line bg-surface hover:border-ink3 disabled:opacity-50")}>
                   레시피 보기
                 </button>
               )}

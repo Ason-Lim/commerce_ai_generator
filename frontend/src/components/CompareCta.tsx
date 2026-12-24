@@ -18,7 +18,7 @@ export function CompareCta({ block }: { block: CompareCtaBlock }) {
         ? <span className="flex shrink-0 -space-x-3" aria-hidden>
             {thumbs.slice(0, 4).map((u, i) => (
               <img key={u} src={u} alt="" loading="lazy" referrerPolicy="no-referrer"
-                className={`h-11 w-11 rounded-xl border-2 border-surface bg-white object-cover shadow-sm ${i > 2 ? "hidden sm:block" : ""}`} />
+                className={`h-11 w-11 rounded-xl border-2 border-surface bg-surface object-cover shadow-sm ${i > 2 ? "hidden sm:block" : ""}`} />
             ))}
           </span>
         : <Columns3 size={26} className="shrink-0 text-accent" aria-hidden />}

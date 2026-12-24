@@ -80,7 +80,7 @@ function Section({ id, icon: Icon, title, count, children }: {
   id: string; icon: typeof Heart; title: string; count?: number; children: React.ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="rounded-3xl border border-stone-200 bg-white px-5 py-4">
+    <section aria-labelledby={id} className="rounded-3xl border border-line bg-surface px-5 py-4">
       <h2 id={id} className="flex items-center gap-2 text-base font-bold">
         <Icon size={18} aria-hidden />{title}{count != null && count > 0 && <span className="text-sm font-semibold text-accent">{count}</span>}
       </h2>
@@ -205,7 +205,7 @@ function TransferBox({ basket, onClaimed }: { basket: BasketEntry[]; onClaimed: 
         <div className="mt-2 flex gap-2">
           <input id="transfer-code" value={input} onChange={(e) => setInput(e.target.value)} placeholder="ABCD-EFGH" maxLength={12}
             autoComplete="off" spellCheck={false} className="w-36 rounded-xl border border-line px-3 py-1.5 font-mono uppercase tracking-widest" />
-          <button type="button" onClick={() => void claim()} className="rounded-full bg-ink px-4 py-1.5 text-sm font-semibold text-white">불러오기</button>
+          <button type="button" onClick={() => void claim()} className="rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-onAccent">불러오기</button>
         </div>
       </div>
       {msg && <p role="status" className="text-sm sm:col-span-2">{msg}</p>}
@@ -272,7 +272,7 @@ export function MyShelf() {
   return (
     <ChatActions.Provider value={actions}>
       <div className="min-h-screen bg-paper text-ink">
-        <header className="sticky top-0 z-10 border-b border-stone-200/70 bg-paper/95 backdrop-blur">
+        <header className="sticky top-0 z-10 border-b border-line bg-paper/95 backdrop-blur">
           <div className="mx-auto flex h-[64px] w-full max-w-[900px] items-center justify-between gap-3 px-4 sm:px-8">
             <Brand />
             <div className="flex items-center gap-2"><SiteNav current="me" /><ShelfLink current count={view.saved.length} /></div>
@@ -280,7 +280,7 @@ export function MyShelf() {
         </header>
         <main className="mx-auto w-full max-w-[900px] space-y-4 px-4 pt-8 sm:px-8 sm:!pb-12" style={{ paddingBottom: MOBILE_TAB_H + 32 }}>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">내 보관함</h1>
-          <p className="text-sm leading-7 text-stone-600">이 브라우저에만 모아 두는 곳이에요. 로그인 없이 쓰고, 다른 기기로는 아래 '다른 기기로 옮기기' 코드로 옮겨요.</p>
+          <p className="text-sm leading-7 text-ink2">이 브라우저에만 모아 두는 곳이에요. 로그인 없이 쓰고, 다른 기기로는 아래 '다른 기기로 옮기기' 코드로 옮겨요.</p>
           {cleared && <p role="status" className="rounded-xl bg-chip px-4 py-3 text-sm">{cleared}</p>}
 
           {view.tickets && view.tickets.length > 0 && (
@@ -340,7 +340,7 @@ export function MyShelf() {
                   도착일은 판매처에서 확인해 주세요.
                 </p>
                 {basket.map((e) => (
-                  <div key={e.ingredient} className="rounded-2xl bg-stone-50 p-3">
+                  <div key={e.ingredient} className="rounded-2xl bg-chip p-3">
                     <div className="mb-2 flex items-center gap-2">
                       <span className="text-sm font-bold">{e.ingredient}</span>
                       <span className="tag bg-chip text-ink2">구매 필요</span>

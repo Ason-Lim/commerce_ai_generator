@@ -25,8 +25,8 @@ function useFold<T>(items: T[], resetKey?: string, fold: number = FOLD): { shown
   const rest = Math.max(0, items.length - fold);
   const button = rest > 0 ? (
     <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)}
-      className="mx-auto mt-3 flex items-center gap-1 rounded-full border border-stone-200 bg-white px-4 py-2 text-sm text-ink2 hover:text-ink">
-      {open ? <>접기 <ChevronUp size={15} aria-hidden /></> : <>더보기 <span className="text-stone-400">{rest}개</span> <ChevronDown size={15} aria-hidden /></>}
+      className="mx-auto mt-3 flex items-center gap-1 rounded-full border border-line bg-surface px-4 py-2 text-sm text-ink2 hover:text-ink">
+      {open ? <>접기 <ChevronUp size={15} aria-hidden /></> : <>더보기 <span className="text-ink3">{rest}개</span> <ChevronDown size={15} aria-hidden /></>}
     </button>
   ) : null;
   return { shown: open ? items : items.slice(0, fold), button };
@@ -74,7 +74,7 @@ function ProductStrip({ items, resetKey }: { items: HighlightItem[]; resetKey: s
           <li key={item.go_url} className="min-w-0">
             <a href={item.go_url} target="_blank" rel="sponsored nofollow noopener" aria-label={`${item.title} — 쿠팡에서 보기 (새 창)`}
               onClick={() => rememberViewed({ key: `hl:${item.go_url}`, title: item.title, image: item.image, href: item.go_url, pid: item.pid })}
-              className="flex h-full flex-col overflow-hidden rounded-xl border border-stone-200 bg-white sm:flex-row">
+              className="flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface sm:flex-row">
               <span className="block aspect-square w-full shrink-0 bg-chip sm:w-24">{item.image && <img src={item.image} alt="" loading="lazy" className="h-full w-full object-cover" />}</span>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5 p-2">
                 <span className="line-clamp-2 text-xs font-medium leading-snug break-keep">{item.title}</span>
@@ -85,7 +85,7 @@ function ProductStrip({ items, resetKey }: { items: HighlightItem[]; resetKey: s
           </li>
         ))}
       </ul>
-      <p className="mt-1 text-[11px] text-stone-500">가격은 {hm(shown[0].fetched_at)} 확인 · 판매처에서 달라질 수 있어요</p>
+      <p className="mt-1 text-[11px] text-ink2">가격은 {hm(shown[0].fetched_at)} 확인 · 판매처에서 달라질 수 있어요</p>
       {button}
     </>
   );
@@ -101,7 +101,7 @@ function NaverFallback({ keyword }: { keyword: string }) {
       <a href={NAVER_SEARCH_URL + encodeURIComponent(keyword)} target="_blank" rel="nofollow noopener noreferrer"
         aria-label={`네이버쇼핑에서 ${keyword} 찾아보기 (새 창, 제휴 아님)`}
         className="font-semibold text-ink underline underline-offset-2">네이버쇼핑에서 '{keyword}' 찾아보기</a>
-      <span className="text-stone-400">제휴 아님 · 수수료 없음</span>
+      <span className="text-ink3">제휴 아님 · 수수료 없음</span>
     </div>
   );
 }
@@ -126,14 +126,14 @@ function KeywordShelf({ it, onAsk, disabled }: { it: RankKeyword; onAsk: (t: str
     return () => ctl.abort();
   }, [seen, it.keyword]);
   return (
-    <li ref={ref} aria-label={`${it.keyword} · 식품 검색어 ${it.rank}위`} className="rounded-2xl border border-stone-200 bg-white p-3">
+    <li ref={ref} aria-label={`${it.keyword} · 식품 검색어 ${it.rank}위`} className="rounded-2xl border border-line bg-surface p-3">
       <div className="flex items-center gap-2">
         <span className="text-xs font-semibold tabular-nums text-ink3">{it.rank}위</span>
         <span className="min-w-0 truncate text-[15px] font-semibold">{it.keyword}</span>
         {it.state === "steady" && <span className="tag bg-chip text-ink2">늘 인기</span>}
         <Change it={it} />
         <button type="button" disabled={disabled} onClick={() => onAsk(it.ask)} aria-label={`${it.keyword} 대화로 묻기 · 식품 검색어 ${it.rank}위`}
-          className="ml-auto shrink-0 rounded-full border border-stone-200 px-3 py-1 text-xs text-ink2 hover:text-ink disabled:opacity-60">대화로 묻기</button>
+          className="ml-auto shrink-0 rounded-full border border-line px-3 py-1 text-xs text-ink2 hover:text-ink disabled:opacity-60">대화로 묻기</button>
       </div>
       {items === null ? (
         <div className="mt-2 grid grid-cols-3 gap-2 sm:gap-3" aria-hidden>{[0, 1, 2].map((i) => <span key={i} className="aspect-square rounded-xl bg-chip sm:aspect-auto sm:h-24" />)}</div>
@@ -157,7 +157,7 @@ function HighlightCard({ h, onAsk, disabled }: { h: RankHighlight; onAsk: (t: st
   }, [h.keyword]);
   const change = h.change_kind === "entered" ? "이번 주 상위 500위에 새로 들었어요" : h.change_7d ? `7일 새 ${h.change_7d}계단 올랐어요` : "";
   return (
-    <section aria-label="이번 주 주목" className="mb-3 rounded-2xl border border-stone-200 bg-white p-4">
+    <section aria-label="이번 주 주목" className="mb-3 rounded-2xl border border-line bg-surface p-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-accent">이번 주 주목</span>
@@ -165,9 +165,9 @@ function HighlightCard({ h, onAsk, disabled }: { h: RankHighlight; onAsk: (t: st
           <span className="text-sm text-ink2">{change}{change && " · "}식품 검색어 {h.rank}위</span>
         </div>
         <button type="button" disabled={disabled} onClick={() => onAsk(h.ask)}
-          className="w-fit rounded-full bg-ink px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60">{h.keyword} 추천 받기</button>
+          className="w-fit rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-onAccent disabled:opacity-60">{h.keyword} 추천 받기</button>
       </div>
-      {!!got?.items.length && <p className="mt-3 text-[11px] leading-4 text-stone-500"><b className="font-semibold text-ink">광고</b> 쿠팡 파트너스 활동의 일환으로 수수료를 제공받습니다.</p>}
+      {!!got?.items.length && <p className="mt-3 text-[11px] leading-4 text-ink2"><b className="font-semibold text-ink">광고</b> 쿠팡 파트너스 활동의 일환으로 수수료를 제공받습니다.</p>}
       <ProductStrip items={got?.items ?? []} resetKey={h.keyword} />
     </section>
   );
@@ -178,18 +178,18 @@ function ProductTile({ title, image, price, rocket, href, top, why, onOpen, afte
   after?: ReactNode;
 }) {
   return (
-    <li className="flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white">
+    <li className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface">
       <a href={href} target="_blank" rel="sponsored nofollow noopener" onClick={onOpen} className="flex flex-1 flex-col" aria-label={`${title} — 쿠팡에서 보기 (새 창)`}>
         <div className="relative aspect-square w-full bg-chip">
           {image && <img src={image} alt="" loading="lazy" className="h-full w-full object-cover" />}
           {top}
         </div>
         <div className="flex flex-1 flex-col gap-1 p-3">
-          <span className="text-xs text-stone-500">쿠팡</span>
+          <span className="text-xs text-ink2">쿠팡</span>
           <p className="line-clamp-2 text-sm font-medium leading-snug break-keep">{title}</p>
           <p className="text-sm">{price}</p>
           {rocket && <span className="tag w-fit bg-chip text-ink2">로켓배송</span>}
-          {why && <p className="mt-auto line-clamp-2 pt-1 text-xs text-stone-500">{why}</p>}
+          {why && <p className="mt-auto line-clamp-2 pt-1 text-xs text-ink2">{why}</p>}
         </div>
       </a>
       {after}
@@ -206,12 +206,12 @@ function CoupangChange({ it }: { it: CoupangRankItem }) {
 }
 
 function Disclosure({ text }: { text: string }) {
-  return <p className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs leading-5 text-ink2"><b className="font-semibold text-ink">광고</b> {text}</p>;
+  return <p className="rounded-xl border border-line bg-surface px-3 py-2 text-xs leading-5 text-ink2"><b className="font-semibold text-ink">광고</b> {text}</p>;
 }
 
 const priceOf = (p: number | null, hidden: boolean, when: string) =>
   hidden || p == null ? <span className="text-ink2">가격은 쿠팡에서 확인해 주세요</span>
-    : <><b className="font-semibold">{p.toLocaleString()}원</b> <span className="text-xs text-stone-500">{when}</span></>;
+    : <><b className="font-semibold">{p.toLocaleString()}원</b> <span className="text-xs text-ink2">{when}</span></>;
 
 /** 2026-12-10 관계별 묶음 이름 — 서버가 정한 순서(재료 → 이색 대안 → 비교 → 같은 종류 → 둘러보기)대로 */
 const KIND_HEAD: Record<TogetherCard["kind"], string> = {
@@ -232,11 +232,11 @@ function TogetherPanel({ view, sessionId, onAsk }: { view: "home" | "full"; sess
     return () => ctl.abort();
   }, [off, view, sessionId]);
   if (failed) return <p className="mt-3 rounded-xl bg-chip px-4 py-3 text-sm text-ink2">지금은 추천 상품을 불러오지 못했어요.</p>;
-  if (!data) return <p className="mt-3 text-sm text-stone-400" aria-live="polite">추천 상품을 고르는 중…</p>;
+  if (!data) return <p className="mt-3 text-sm text-ink3" aria-live="polite">추천 상품을 고르는 중…</p>;
   return (
     <div className="mt-3">
       <Disclosure text={data.disclosure} />
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ink2">
         <span>{data.note || "추천할 상품이 아직 없어요."}</span>
         <span className="flex items-center gap-2">
           <PrivacyLink />
@@ -263,7 +263,7 @@ function TogetherPanel({ view, sessionId, onAsk }: { view: "home" | "full"; sess
         </section>
       ))}
       {fold.button}
-      <p className="mt-2 text-xs leading-5 text-stone-500">고르는 기준은 <PolicyLink />에 있어요. 수수료는 순서에 영향을 주지 않아요.</p>
+      <p className="mt-2 text-xs leading-5 text-ink2">고르는 기준은 <PolicyLink />에 있어요. 수수료는 순서에 영향을 주지 않아요.</p>
     </div>
   );
 }
@@ -281,8 +281,8 @@ function groupByKind(cards: TogetherCard[]): [TogetherCard["kind"], TogetherCard
 /** 이색 요리 대안 칸 아래 — 제품마다 다른 조리 안내 + [만드는 법 보기] [이 요리로 준비하기] (누르기 전에는 지금 요리를 바꾸지 않음) */
 function AltDishFoot({ card, onAsk }: { card: TogetherCard; onAsk?: (text: string) => void }) {
   return (
-    <div className="border-t border-stone-100 px-3 pb-3 pt-2">
-      {card.note && <p className="text-[11px] leading-4 text-stone-500">{card.note}</p>}
+    <div className="border-t border-line px-3 pb-3 pt-2">
+      {card.note && <p className="text-[11px] leading-4 text-ink2">{card.note}</p>}
       {onAsk && card.asks?.length ? (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {card.asks.map((a) => (
@@ -337,7 +337,7 @@ export function HomeRankings({ view, onAsk, busy, surgeFull, sessionId }: {
   const kwFold = useFold<RankKeyword>(shownKeywords, `${tag}:${filter ?? ""}`);   // 11-23 저녁: 카테고리도 6개 + 더보기
 
   if (failed) return surgeFull ? <div className="mt-4">{surgeFull}</div> : null;
-  if (!data) return <p className="mt-10 text-sm text-stone-400" aria-live="polite">지금 순위를 불러오는 중…</p>;
+  if (!data) return <p className="mt-10 text-sm text-ink3" aria-live="polite">지금 순위를 불러오는 중…</p>;
   const cp = data.coupang;
   const pills: [Pill, string][] = view === "home"
     ? [["coupang", "쿠팡 식품 랭킹"], ["category", "카테고리"], ["together", "함께 보면 좋은 상품"]]
@@ -353,10 +353,10 @@ export function HomeRankings({ view, onAsk, busy, surgeFull, sessionId }: {
     <section aria-label="지금 순위" className={view === "home" ? "mt-12" : "mt-6"}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">{view === "home" ? "지금 순위" : "순위 전체"}</h2>
-        <p className="flex items-center gap-1 text-xs text-stone-500">
+        <p className="flex items-center gap-1 text-xs text-ink2">
           {/* 2026-12-22: 쿠팡 랭킹은 순위·가격을 같은 때 받으므로 시각을 여기 한 번만 (받음·갱신·상품마다 '확인'으로 세 번 보였다) */}
           {stamp}{!(pill === "coupang" && stamp) && <>{stamp && " · "}{hm(data.generated_at)} 갱신</>}
-          <button type="button" aria-label="순위 기준 설명" aria-expanded={info} onClick={() => setInfo((v) => !v)} className="text-stone-400 hover:text-ink"><Info size={14} /></button>
+          <button type="button" aria-label="순위 기준 설명" aria-expanded={info} onClick={() => setInfo((v) => !v)} className="text-ink3 hover:text-ink"><Info size={14} /></button>
         </p>
       </div>
       {info && (
@@ -369,7 +369,7 @@ export function HomeRankings({ view, onAsk, busy, surgeFull, sessionId }: {
       <div role="tablist" aria-label="순위 종류" className="mt-3 flex justify-center gap-1 rounded-full bg-chip p-1">
         {pills.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={pill === k} onClick={() => setPill(k)}
-            className={`flex-1 rounded-full px-3 py-1.5 text-sm transition ${pill === k ? "bg-white font-semibold text-ink shadow-sm" : "text-ink2"}`}>{label}</button>
+            className={`flex-1 rounded-full px-3 py-1.5 text-sm transition ${pill === k ? "bg-surface font-semibold text-accent shadow-sm" : "text-ink2"}`}>{label}</button>
         ))}
       </div>
 
@@ -377,7 +377,7 @@ export function HomeRankings({ view, onAsk, busy, surgeFull, sessionId }: {
         <div className="mt-3">
           {data.surge.items.length === 0
             ? <p className="rounded-xl bg-chip px-4 py-3 text-sm text-ink2">{data.surge.status === "empty" ? "아직 오늘 급상승 리포트가 없어요." : "지금은 평소보다 크게 늘어난 식품이 없어요."}</p>
-            : <ol className="divide-y divide-stone-100 rounded-2xl border border-stone-200 bg-white px-2">
+            : <ol className="divide-y divide-line rounded-2xl border border-line bg-surface px-2">
                 {data.surge.items.map((it) => (
                   <li key={it.keyword}>
                     <button type="button" disabled={busy} onClick={() => ask(it.ask)} aria-label={`${it.keyword} 대화로 묻기 · 식품 검색어 ${it.rank}위`}
@@ -406,7 +406,7 @@ export function HomeRankings({ view, onAsk, busy, surgeFull, sessionId }: {
                   {data.categories.tabs.map((t) => (
                     <button key={t.tag} type="button" aria-pressed={tag === t.tag} onClick={() => { setTag(t.tag); setFilter(null); }}
                       className="group flex flex-col items-center gap-1.5 rounded-2xl py-1 text-center">
-                      <span className={`rounded-[24px] p-0.5 transition ${tag === t.tag ? "ring-2 ring-accent" : "ring-1 ring-transparent group-hover:ring-stone-200"}`}>
+                      <span className={`rounded-[24px] p-0.5 transition ${tag === t.tag ? "ring-2 ring-accent" : "ring-1 ring-transparent group-hover:ring-line"}`}>
                         <CategoryArt tag={t.tag} />
                       </span>
                       <span className={`text-xs leading-tight break-keep ${tag === t.tag ? "font-semibold text-ink" : "text-ink2"}`}>{t.label}</span>
@@ -417,14 +417,14 @@ export function HomeRankings({ view, onAsk, busy, surgeFull, sessionId }: {
                   <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="보기">
                     {(["rising", "steady", "all"] as Filter[]).map((f) => (
                       <button key={f} type="button" aria-pressed={(filter ?? tab.default_filter) === f} onClick={() => setFilter(f)}
-                        className={`rounded-full px-2.5 py-1 text-xs ${(filter ?? tab.default_filter) === f ? "bg-ink text-white" : "bg-chip text-ink2"}`}>
+                        className={`rounded-full px-2.5 py-1 text-xs ${(filter ?? tab.default_filter) === f ? "bg-accentSoft font-semibold text-accent" : "bg-chip text-ink2"}`}>
                         {FILTER_LABEL[f]} {f === "rising" ? tab.counts.rising : f === "steady" ? tab.counts.steady : tab.counts.all}
                       </button>
                     ))}
                   </div>
                 )}
                 {view === "full" && tab && tab.default_filter !== "rising" && filter === null && (
-                  <p className="mt-2 text-xs text-stone-500">7일 전 순위와 비교할 자료가 아직 없어 순위순으로 보여 드려요{tab.default_filter === "not_steady" ? " ('늘 인기'는 뺌)" : ""}.</p>
+                  <p className="mt-2 text-xs text-ink2">7일 전 순위와 비교할 자료가 아직 없어 순위순으로 보여 드려요{tab.default_filter === "not_steady" ? " ('늘 인기'는 뺌)" : ""}.</p>
                 )}
                 {view === "home" && tab?.highlight && (
                   <div className="mt-3">
@@ -434,21 +434,21 @@ export function HomeRankings({ view, onAsk, busy, surgeFull, sessionId }: {
                 )}
                 {view === "home" ? (
                   <>
-                    {kwFold.shown.length > 0 && <p className="mt-2 text-[11px] leading-4 text-stone-500"><b className="font-semibold text-ink">광고</b> 쿠팡 파트너스 활동의 일환으로 수수료를 제공받습니다.</p>}
+                    {kwFold.shown.length > 0 && <p className="mt-2 text-[11px] leading-4 text-ink2"><b className="font-semibold text-ink">광고</b> 쿠팡 파트너스 활동의 일환으로 수수료를 제공받습니다.</p>}
                     <ol className="mt-2 flex flex-col gap-2.5">
                       {kwFold.shown.map((it) => <KeywordShelf key={it.keyword} it={it} onAsk={(t) => { rememberInterest(it.keyword); ask(t); }} disabled={busy} />)}
                       {shownKeywords.length === 0 && <li className="px-3 py-3 text-sm text-ink2">이 보기에 맞는 키워드가 없어요.</li>}
                     </ol>
                   </>
                 ) : (
-                  <ol className="mt-2 rounded-2xl border border-stone-200 bg-white px-1">
+                  <ol className="mt-2 rounded-2xl border border-line bg-surface px-1">
                     {kwFold.shown.map((it) => <KeywordRow key={it.keyword} it={it} onAsk={(t) => { rememberInterest(it.keyword); ask(t); }} disabled={busy} />)}
                     {shownKeywords.length === 0 && <li className="px-3 py-3 text-sm text-ink2">이 보기에 맞는 키워드가 없어요.</li>}
                   </ol>
                 )}
                 {kwFold.button}
                 {data.categories.status === "stale" && <p className="mt-2 text-xs text-warn">순위 자료가 늦어지고 있어요 — {md(data.categories.rank_date)} 자료예요.</p>}
-                {view === "full" && <p className="mt-2 text-xs leading-5 text-stone-500">{data.categories.note}</p>}
+                {view === "full" && <p className="mt-2 text-xs leading-5 text-ink2">{data.categories.note}</p>}
               </>}
         </div>
       )}
@@ -464,13 +464,13 @@ export function HomeRankings({ view, onAsk, busy, surgeFull, sessionId }: {
                     <ProductTile key={it.product_id} title={it.title} image={it.image} rocket={it.rocket} href={it.go_url}
                       price={priceOf(it.price_krw, it.price_hidden, "")}
                       onOpen={() => { rememberInterest(it.seed); rememberViewed({ key: `cp:${it.product_id}`, title: it.title, image: it.image, href: it.go_url, pid: String(it.product_id) }); }}
-                      top={<span className="absolute left-2 top-2 flex items-center gap-1 rounded-md bg-white/90 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-ink">
+                      top={<span className="absolute left-2 top-2 flex items-center gap-1 rounded-md bg-surface/90 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-ink">
                         {it.rank}<CoupangChange it={it} /></span>} />
                   ))}
                 </ul>
                 {cpFold.button}
-                {cp.compare && !cp.compare_ready && <p className="mt-2 text-xs text-stone-500">전날 받은 순위가 아직 없어 오르내림은 내일부터 보여요.</p>}
-                {view === "full" && <p className="mt-2 text-xs leading-5 text-stone-500">{cp.note}</p>}
+                {cp.compare && !cp.compare_ready && <p className="mt-2 text-xs text-ink2">전날 받은 순위가 아직 없어 오르내림은 내일부터 보여요.</p>}
+                {view === "full" && <p className="mt-2 text-xs leading-5 text-ink2">{cp.note}</p>}
               </>}
         </div>
       )}

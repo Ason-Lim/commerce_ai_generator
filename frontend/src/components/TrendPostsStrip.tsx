@@ -12,16 +12,16 @@ export function TrendPostsStrip({ title, posts, className = "" }: { title: strin
     <section aria-label={title} className={className}>
       <div className="mb-3 flex items-center justify-between">
         <h2 className="flex items-center gap-2 text-base font-semibold"><Newspaper size={18} className="text-accent" aria-hidden />{title}</h2>
-        <a href="/trends" className="text-sm text-stone-500 hover:text-ink">전체 보기</a>
+        <a href="/trends" className="text-sm text-ink2 hover:text-ink">전체 보기</a>
       </div>
       <ul className="grid gap-3 sm:grid-cols-3">
         {posts.map((p) => (
           <li key={p.id}>
-            <a href={p.url} className="group flex h-full flex-col justify-between rounded-2xl border border-stone-200 bg-white p-4 transition hover:border-accent/40">
+            <a href={p.url} className="group flex h-full flex-col justify-between rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/40">
               <div>
-                <span className="text-xs text-stone-400">{day(p.approved_at)} · {p.topic}</span>
+                <span className="text-xs text-ink3">{day(p.approved_at)} · {p.topic}</span>
                 <p className="mt-1.5 line-clamp-2 font-medium leading-snug text-ink break-keep">{p.title}</p>
-                {p.summary && <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-stone-500">{p.summary}</p>}
+                {p.summary && <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-ink2">{p.summary}</p>}
               </div>
               <span className="mt-3 flex items-center gap-1 text-sm text-accent">읽기 <ArrowRight size={14} className="transition group-hover:translate-x-0.5" aria-hidden /></span>
             </a>

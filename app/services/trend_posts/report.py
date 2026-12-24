@@ -376,7 +376,7 @@ def fields(item: dict, data_until: str | None, products: list[PostProduct], kind
 
     return {"format": FORMAT, "rules_version": RULES_VERSION, "post_type": post_type, "trend_angle": angle,
             "type_mode": type_mode(post_type, products),
-            "purpose": purchase.section(post_type, topic, products, recipe),
+            "purpose": purchase.section(post_type, topic, kind_products(products), recipe),
             "search_series": series, "search_onset": item.get("onset"),
             "title": title(topic, hold=hold, has_events=bool(events), template=template, kind=kind, recipe=recipe,
                            post_type=post_type, products=products, ratio=ratio),
@@ -384,7 +384,7 @@ def fields(item: dict, data_until: str | None, products: list[PostProduct], kind
             "summary": " ".join(summ[:2]), "summary_lines": summ,
             "data_change": change_lines(item, data_until), "data_events": events, "data_reading": reading,
             "data_unknown": unknown_lines(item, events, reading),
-            "criteria": look_for(topic, kind, products), "constraints": own_constraints(topic, kind),
+            "criteria": look_for(topic, kind, kind_products(products)), "constraints": own_constraints(topic, kind),
             "checklist": frame.checklist(topic, "site") if products else None,
             # 2026-12-01: 글 틀 절(두 상품의 차이·양 정하기…)도 본문에 — 제목이 약속한 내용을 본문이 담게 (외부 검토)
             "sections": _sections(sections)}

@@ -29,7 +29,7 @@ export function PrepCard({ block }: { block: PrepCardBlock }) {
     setMsg(parts.join(" · ") || "선택한 상품이 모두 이미 담겨 있어요");
   }
   return (
-    <section className="my-3 rounded-2xl border border-line bg-white px-4 py-3" aria-label={`${dish} 준비 목록`}>
+    <section className="my-3 rounded-2xl border border-line bg-surface px-4 py-3" aria-label={`${dish} 준비 목록`}>
       <header className="flex flex-wrap items-baseline gap-2">
         <h3 className="text-[15px] font-bold">{dish} 준비 목록</h3>
         {basis && <span className="rounded-full bg-chip px-2 py-0.5 text-[12.5px] text-ink2">{basis}</span>}

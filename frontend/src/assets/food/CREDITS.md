@@ -79,3 +79,4 @@
 | grocery-apples.jpg | https://images.unsplash.com/photo-1588964895597-cfccd6e2dbf9 |
 | cheese-platter.jpg | https://images.unsplash.com/photo-1700760933443-84ef4f5feac4 |
 | sponge-cake.jpg | https://images.unsplash.com/photo-1675227977042-a572dac762be |
+| lobster-tail.jpg | https://images.unsplash.com/photo-1476224203421-9ac39bcb3327 |

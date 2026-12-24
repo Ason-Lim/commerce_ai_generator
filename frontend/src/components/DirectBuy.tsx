@@ -66,7 +66,7 @@ function Guide({ p, steps, onClose }: { p: DirectProduct; steps: DirectStep[]; o
   const soldOut = fresh?.state === "sold_out";
   const href = (fresh?.ok && fresh.url) || p.url;
   return (
-    <div ref={box} className="mt-3 rounded-2xl border border-accent/40 bg-white p-4" role="region" aria-label={`${p.title} 직구 도우미`}>
+    <div ref={box} className="mt-3 rounded-2xl border border-accent/40 bg-surface p-4" role="region" aria-label={`${p.title} 직구 도우미`}>
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-semibold leading-6">직구 도우미 · <span className="font-normal">{p.title}</span></p>
         <button type="button" onClick={onClose} className="shrink-0 text-xs text-ink3 underline">닫기</button>
@@ -92,11 +92,11 @@ function Guide({ p, steps, onClose }: { p: DirectProduct; steps: DirectStep[]; o
         {soldOut ? (
           <span className="inline-flex items-center gap-1 rounded-full bg-chip px-4 py-2 text-sm text-ink3">지금은 살 수 없어요</span>
         ) : (
-          <a href={href} target="_blank" rel="noopener nofollow" className="inline-flex items-center gap-1 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-white">
+          <a href={href} target="_blank" rel="noopener nofollow" className="inline-flex items-center gap-1 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-onAccent">
             판매처에서 보고 결제하기 <ExternalLink size={14} aria-hidden />
           </a>
         )}
-        {p.refund_policy && <a href={p.refund_policy} target="_blank" rel="noopener nofollow" className="rounded-full border border-stone-200 px-4 py-2 text-sm">반품·환불 조건</a>}
+        {p.refund_policy && <a href={p.refund_policy} target="_blank" rel="noopener nofollow" className="rounded-full border border-line px-4 py-2 text-sm">반품·환불 조건</a>}
       </div>
       <p className="mt-2 text-[11px] text-ink3">판매자: {sellerOf(p) || "확인 필요"} · 주문·결제·배송·환불은 판매처가 맡아요.</p>
     </div>
@@ -152,7 +152,7 @@ function ProductGrid({ items, steps, compact = false, open: openProp, onOpen }: 
         {items.map((p) => (
           <li key={p.url} className="min-w-0">
             <button type="button" onClick={() => setOpen(open === p.url ? null : p.url)} aria-expanded={open === p.url}
-              className={`flex h-full w-full flex-col overflow-hidden rounded-xl border bg-white text-left ${open === p.url ? "border-accent" : "border-stone-200"}`}>
+              className={`flex h-full w-full flex-col overflow-hidden rounded-xl border bg-surface text-left ${open === p.url ? "border-accent" : "border-line"}`}>
               <span className="block aspect-square w-full bg-chip">{p.image && <img src={p.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />}</span>
               <span className="flex flex-1 flex-col gap-1 p-2">
                 <span className="line-clamp-2 text-xs font-medium leading-snug">{p.title}</span>
@@ -179,7 +179,7 @@ export function DirectBuyInline({ block }: { block: DirectBuyBlock }) {
   if (!shown) {
     return (
       <button type="button" onClick={() => setShown(true)} aria-expanded={false}
-        className="my-3 flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink2">
+        className="my-3 flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-[12.5px] font-semibold text-ink2">
         <Globe2 size={14} className="text-accent" aria-hidden />앞서 보여 드린 해외 직구 {block.data.label} 다시 보기
       </button>
     );
@@ -276,7 +276,7 @@ function MixedCompare({ label, domestic, overseas, onOpen }: {
   return (
     <div className="mt-3">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
-        className="rounded-full border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink2">
+        className="rounded-full border border-line bg-surface px-3 py-1.5 text-[12.5px] font-semibold text-ink2">
         {open ? "비교 닫기" : `국내 상품과 함께 보기 (국내 ${dom.length} · 직구 ${over.length}${over.length < overseas.length ? ` / 직구 ${overseas.length}개 중 가격 확인된 것` : ""})`}
       </button>
       {open && (
@@ -345,10 +345,10 @@ export function DirectBuyPage() {
   const submit = (e: FormEvent) => { e.preventDefault(); void run(q); };
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-10 border-b border-stone-200/70 bg-paper/95 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-line bg-paper/95 backdrop-blur">
         <div className="mx-auto flex h-[64px] w-full max-w-[900px] items-center justify-between gap-3 px-4 sm:px-8">
           <a href="/#" className="flex shrink-0 items-center gap-2 text-lg font-semibold tracking-tight">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-ink text-white"><Sparkles size={17} /></span>AI 식품 추천
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-ink text-paper"><Sparkles size={17} /></span>AI 식품 추천
           </a>
           <div className="flex items-center gap-2"><SiteNav current="chat" /><ShelfLink /></div>
         </div>
@@ -358,8 +358,8 @@ export function DirectBuyPage() {
         <p className="mt-2 text-sm leading-6 text-ink2">한국으로 배송하는 해외 상점(Shopify) 상품만 찾아요. 상품을 누르면 면세 한도·차단 목록·통관부호를 순서대로 확인하고 판매처에서 결제해요.</p>
         <form onSubmit={submit} className="mt-4 flex gap-2">
           <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={100} placeholder="예: extra virgin olive oil" aria-label="직구 검색어"
-            className="min-w-0 flex-1 rounded-full border border-stone-200 bg-white px-4 py-2.5 text-sm" />
-          <button type="submit" disabled={busy} className="inline-flex items-center gap-1 rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"><Search size={15} />찾기</button>
+            className="min-w-0 flex-1 rounded-full border border-line bg-surface px-4 py-2.5 text-sm" />
+          <button type="submit" disabled={busy} className="inline-flex items-center gap-1 rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-onAccent disabled:opacity-60"><Search size={15} />찾기</button>
         </form>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {SUGGEST.map((s) => <button key={s} type="button" onClick={() => void run(s)} className="rounded-full bg-chip px-3 py-1 text-xs text-ink2">{s}</button>)}

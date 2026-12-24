@@ -37,7 +37,7 @@ export function AiNoticeLink({ className = "" }: { className?: string }) {
 
 /** 화면 바닥글 — 이용약관 · 운영정책 · 개인정보처리방침 · AI 기본법에 따른 고지 링크. */
 export function SiteFooter() {
-  return <footer className="mt-12 flex flex-wrap gap-x-3 gap-y-1 border-t border-stone-200 pt-4 text-xs text-stone-500"><TermsLink /><PolicyLink /><PrivacyLink /><AiNoticeLink /><a href="/join" className="underline underline-offset-2 hover:text-ink">입점 문의</a></footer>;
+  return <footer className="mt-12 flex flex-wrap gap-x-3 gap-y-1 border-t border-line pt-4 text-xs text-ink2"><TermsLink /><PolicyLink /><PrivacyLink /><AiNoticeLink /><a href="/join" className="underline underline-offset-2 hover:text-ink">입점 문의</a></footer>;
 }
 
 const ITEMS: { key: NavKey; label: string; href: string; icon: LucideIcon }[] = [
@@ -53,20 +53,20 @@ export function ShelfLink({ current, count = 0 }: { current?: boolean; count?: n
   return (
     <a href={"/" + ME_HASH} aria-label={`내 보관함${count ? ` (관심 상품 ${count}개)` : ""}`} aria-current={current ? "page" : undefined}
       title={count ? `내 보관함 · 관심 상품 ${count}개` : "내 보관함"}
-      className={`hidden items-center gap-1 rounded-lg p-2 text-xs sm:flex ${current ? "bg-ink text-white" : "hover:bg-stone-100"}`}>
+      className={`hidden items-center gap-1 rounded-lg p-2 text-xs sm:flex ${current ? "bg-accentSoft text-accent" : "hover:bg-chip"}`}>
       <UserRound size={17} aria-hidden />
-      {count > 0 && <span className={`rounded-full px-1.5 text-[10px] font-bold ${current ? "bg-white text-ink" : "bg-ink text-white"}`}>{count}</span>}
+      {count > 0 && <span className={`rounded-full px-1.5 text-[10px] font-bold ${current ? "bg-surface text-accent" : "bg-accent text-onAccent"}`}>{count}</span>}
     </a>
   );
 }
 
 export function SiteNav({ current }: { current: NavKey }) {
   return (
-    <nav aria-label="주요 메뉴" className="hidden items-center gap-2 sm:flex">
+    <nav aria-label="주요 메뉴" className="hidden items-center gap-1 self-stretch sm:flex">
       {ITEMS.map(({ key, label, href }) => (
         <a key={key} href={href} aria-current={key === current ? "page" : undefined}
-          className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm transition ${key === current
-            ? "bg-ink font-semibold text-white" : "text-stone-600 hover:bg-stone-100 hover:text-ink"}`}>
+          className={`flex items-center whitespace-nowrap border-y-2 border-t-transparent px-3 text-sm transition ${key === current
+            ? "border-b-accent font-semibold text-accent" : "border-b-transparent text-ink2 hover:text-ink"}`}>
           {label}
         </a>
       ))}
@@ -80,11 +80,11 @@ export const MOBILE_TAB_H = 60;
 export function MobileTabBar({ current }: { current: NavKey }) {
   return (
     <nav aria-label="주요 메뉴" style={{ height: `calc(${MOBILE_TAB_H}px + env(safe-area-inset-bottom))` }}
-      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-stone-200 bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden">
+      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden">
       {[...ITEMS, ME_ITEM].map(({ key, label, href, icon: Icon }) => (
         <a key={key} href={href} aria-current={key === current ? "page" : undefined}
           className={`flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${key === current
-            ? "font-semibold text-accent" : "text-stone-500"}`}>
+            ? "font-semibold text-accent" : "text-ink2"}`}>
           <Icon size={20} aria-hidden />{label}
         </a>
       ))}

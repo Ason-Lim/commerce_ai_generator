@@ -29,6 +29,9 @@ function Spark({ values }: { values: number[] }) {
 
 const TAG = "inline-block rounded-full bg-chip px-2.5 py-1 text-[13px] font-semibold text-ink2";
 
+/** 보이는 높이 36px, 누르는 자리는 위아래로 넓혀 44px */
+const CARD_BTN = "relative inline-flex h-9 items-center gap-1 rounded-full px-4 text-sm font-semibold transition after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']";
+
 /** 2026-12-23 (Stitch 시안에서 고른 것): 두 줄 배치 · 배수 배지 · 진한 버튼. 사진은 이름이 맞을 때만, 모르는 이름은 '참고 사진'이라고 적은 장보기 사진 */
 function Card({ it, photo }: { it: TrendItem; photo: string | null }) {
   const ask = () => askInChat(it.ask);
@@ -57,8 +60,6 @@ function Card({ it, photo }: { it: TrendItem; photo: string | null }) {
           <span className="mt-auto block pt-2 text-accent"><Spark values={it.spark} /></span>
         </div>
       </div>
-      {/* 2026-12-24: 같은 상품을 부르는 검색어는 한 카드에 — 배수는 대표 검색어 것만 */}
-      {!!it.aliases?.length && <p className="break-keep text-[13px] text-ink2"><b className="font-semibold text-ink">관련 검색어</b> {it.aliases.join(" · ")}</p>}
       {/* 날짜·출처가 확인된 계기는 출처 링크와 함께, 명절·계절 수요는 '추정' 표시로 (2026-12-24 사용자 결정) */}
       {it.cause && (
         <p className="text-sm leading-relaxed text-ink2">
@@ -83,17 +84,22 @@ function Card({ it, photo }: { it: TrendItem; photo: string | null }) {
           <ArrowRight size={16} className="shrink-0 text-accent" aria-hidden />
         </a>
       )}
-      <div className="mt-auto flex gap-2">
-        {it.more && (
-          <button type="button" onClick={() => askInChat(it.more!.ask)}
-            className="shrink-0 rounded-full border border-line px-4 py-2.5 text-sm font-semibold transition hover:border-ink3">
-            {it.more.label}
+      {/* 2026-12-24 사용자: 넓은 검정 버튼이 사진보다 먼저 보였다 — 글자 너비만 한 청록 버튼을 오른쪽에 */}
+      <div className="mt-auto flex flex-wrap items-center justify-end gap-2">
+        {/* 같은 상품을 부르는 검색어는 한 카드에 — 배수는 대표 검색어 것만 */}
+        {!!it.aliases?.length && <p className="mr-auto min-w-0 break-keep text-[13px] text-ink2"><b className="font-semibold text-ink">관련 검색어</b> {it.aliases.join(" · ")}</p>}
+        <div className="ml-auto flex shrink-0 gap-2">
+          {it.more && (
+            <button type="button" onClick={() => askInChat(it.more!.ask)}
+              className={`${CARD_BTN} bg-chip text-ink2 hover:text-ink`}>
+              {it.more.label}
+            </button>
+          )}
+          <button type="button" onClick={ask} aria-label={`${it.display || it.keyword} 상품 보기`}
+            className={`${CARD_BTN} bg-accent text-onAccent hover:opacity-90`}>
+            상품 보기 <ArrowRight size={15} aria-hidden />
           </button>
-        )}
-        <button type="button" onClick={ask} aria-label={`${it.display || it.keyword} 상품 보기`}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-paper transition hover:opacity-90">
-          상품 보기 <ArrowRight size={15} aria-hidden />
-        </button>
+        </div>
       </div>
     </li>
   );
@@ -120,9 +126,9 @@ function AskBar({ seen, top }: { seen: number; top?: TrendItem }) {
       <div className="flex items-center gap-2 rounded-full border border-line bg-surface py-1.5 pl-4 pr-1.5 shadow-sm transition focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
         <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={200} aria-label="식품·레시피 질문"
           placeholder={top ? `예: ${top.display || top.keyword} 추천해줘` : "뜨는 식품이 궁금하면 물어보세요"}
-          className="boxed-input min-w-0 flex-1 bg-transparent py-1.5 text-[15px] outline-none placeholder:text-stone-400" />
+          className="boxed-input min-w-0 flex-1 bg-transparent py-1.5 text-[15px] outline-none placeholder:text-ink3" />
         <button type="submit" disabled={!q.trim()} aria-label="물어보기"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white transition disabled:opacity-40">
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-onAccent transition disabled:opacity-40">
           <SendHorizontal size={16} aria-hidden />
         </button>
       </div>
@@ -160,7 +166,7 @@ export function TrendsPage() {
         {/* 2026-11-23 사용자 요청: 지금 뜨는 식품은 예전처럼 급상승 식품만 — 급상승·카테고리·쿠팡 식품 랭킹 탭(창 3-C 전체 화면)은 뺌.
             홈 '지금 순위'는 그대로. */}
         {error && <p className="mt-6 rounded-xl bg-warnSoft px-4 py-3 text-sm text-warn">불러오지 못했어요. 잠시 후 다시 열어 주세요.</p>}
-        {!view && !error && <p className="mt-6 text-sm text-stone-500">불러오는 중…</p>}
+        {!view && !error && <p className="mt-6 text-sm text-ink2">불러오는 중…</p>}
         {view && view.items.length === 0 && (
           <p className="mt-6 rounded-xl bg-chip px-4 py-3 text-[15px] text-ink2">
             {view.status === "empty" ? "아직 오늘의 리포트가 없어요." : "지금은 평소보다 크게 늘어난 식품이 없어요."}

@@ -478,7 +478,7 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
                   ) : (
                     <span className="flex shrink-0 gap-1">
                       {needQty && <button type="button" disabled={busy} aria-expanded={qtyFor === key} onClick={() => openQty(key)}
-                        className="rounded-full bg-ink px-2.5 py-1 text-xs font-semibold text-surface transition hover:opacity-90 disabled:opacity-40">양 입력</button>}
+                        className="rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-onAccent transition hover:opacity-90 disabled:opacity-40">양 입력</button>}
                       <button type="button" disabled={busy} aria-expanded={editing} onClick={() => { setEditFor(editing ? null : key); setQtyFor(null); }}
                         aria-label={`${i.name} 상태 수정`} className={BTN}>수정</button>
                     </span>
@@ -499,7 +499,7 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
                       <input autoFocus value={qty} onChange={(e) => setQty(e.target.value)} placeholder={i.amount ? `예: ${i.amount}` : "예: 200g"}
                         aria-label={`${i.name} 남은 양`} className="w-32 rounded-lg border border-line bg-surface px-2.5 py-1 text-sm outline-none focus:border-ink3" />
                       <span className="text-xs text-ink2">있어요</span>
-                      <button type="submit" disabled={busy || !qty.trim()} className="rounded-full bg-ink px-3 py-1 text-xs font-semibold text-surface disabled:opacity-30">알려 주기</button>
+                      <button type="submit" disabled={busy || !qty.trim()} className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-onAccent disabled:opacity-30">알려 주기</button>
                     </form>
                   )}
                 </li>
@@ -603,7 +603,7 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
               {shortage.map((n) => <span key={n} className="tag bg-surface text-ink">{n}</span>)}
               {/* 장보기 칸에 이미 다 담겼으면 따로 찾는 버튼은 숨긴다 (예전 답변으로 부족한 재료만 남았을 때만 보임) */}
               {shortage.some((n) => !basket.includes(n)) && !autoWaiting && wantKey !== autoDone && <button type="button" disabled={busy} onClick={() => send({ message: "부족한 재료 상품 보여줘" }, "부족한 재료 상품 보여줘")}
-                className="ml-auto rounded-full bg-ink px-3.5 py-1.5 text-sm font-semibold text-surface transition hover:opacity-90 disabled:opacity-30">
+                className="ml-auto rounded-full bg-accent px-3.5 py-1.5 text-sm font-semibold text-onAccent transition hover:opacity-90 disabled:opacity-30">
                 구매할 재료 상품 보기
               </button>}
             </div>
