@@ -273,9 +273,12 @@ def _wanted(name: str, t: str) -> bool:
 
 
 def swap_md(old: str, new: str, amount: str | None, title: str, steps: list[int]) -> str:
+    tip = KIN[new]["swap"]
+    if new in kin_in(old):
+        tip = "덩어리 치즈는 쓰기 바로 전에 곱게 갈아 주세요. 가루 제품과 짠 정도가 다를 수 있으니 소금은 맛을 본 뒤에 넣으세요."
     at = f" {'·'.join(map(str, steps))}단계에서 {new}{_obj(new)} 쓰시면 돼요." if steps else ""
     amt = f" 양은 {amount} 그대로예요." if amount else ""
-    return f"**{title}** 레시피의 {old}{_obj(old)} **{new}**{ro(new)} 바꿨어요.{amt}{at} 다른 재료와 순서는 그대로예요.\n\n{KIN[new]['swap']}"
+    return f"**{title}** 레시피의 {old}{_obj(old)} **{new}**{ro(new)} 바꿨어요.{amt}{at} 다른 재료와 순서는 그대로예요.\n\n{tip}"
 
 
 def may_md(got: dict) -> str:
@@ -324,7 +327,7 @@ def to_shown(value, state: dict | None):
     if isinstance(value, str):
         for old, new in m.items():
             kin = "|".join(KIN[k]["say"] for k in kin_in(old))
-            value = _put(new, re.escape(old) + (f"|{kin}" if kin else ""), value)
+            value = _put(new, re.escape(old) + (rf"|(?:{kin})(?:\s*가루)?" if kin else ""), value)
         return value
     if isinstance(value, (list, tuple)):
         return type(value)(to_shown(v, state) for v in value)
@@ -336,11 +339,20 @@ def to_shown(value, state: dict | None):
     return value
 
 
+def same(name: str, written: str) -> bool:
+    """레시피에 적힌 재료가 이미 그것인가 — '파르메산 치즈 가루'는 덩어리 파르미지아노 레지아노와 다르다 (치즈 함량이 제품마다 다름)."""
+    return name in kin_in(written) and not _powder(written)
+
+
+def _powder(written: str) -> bool:
+    return bool(re.search(r"파마산|파르메산|파르마산|가루", written)) and "레지아노" not in written
+
+
 def swap_state(state: dict, shown_old: str, new: str) -> dict:
     """화면 이름 shown_old 자리를 new 로. 레시피에 처음 적힌 재료로 돌아가면 기록을 지운다."""
     m = swaps(state)
     source = next((k for k, v in m.items() if v == shown_old), shown_old)
-    if new in kin_in(source):
+    if same(new, source):
         m.pop(source, None)
     else:
         m[source] = new

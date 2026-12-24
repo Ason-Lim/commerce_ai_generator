@@ -240,3 +240,47 @@ def test_first_read_still_gets_other_first_words():
         "다이어트 레시피 뭐 있어",
     ):
         assert not first_read.recipe_ask(say)
+
+
+# ── 2026-12-24 밤 사이트 확인에서 찾은 것 ───────────────────────────────────────────────────────────────────────────
+def test_powder_cheese_can_be_swapped_for_the_real_one(sqlite_db, monkeypatch):
+    from tests.services.chat import carbonara_world as w
+
+    rows = [
+        dict(i, name="파르메산 치즈 가루") if i["name"] == "페코리노 로마노" else i for i in w.CARBONARA["ingredients"]
+    ]
+    steps = [x.replace("간 페코리노 로마노", "파르메산 치즈 가루") for x in w.CARBONARA["steps"]]
+    monkeypatch.setattr(w, "CARBONARA", dict(w.CARBONARA, ingredients=rows, steps=steps))
+    out, _ = talk(
+        sqlite_db,
+        OPEN,
+        "파르미지아노로 바꿔서 알려줘",
+        "바꾼 레시피 전체 보여줘",
+        "파르미지아노로 바꿔줘",
+        "처음 레시피 다시 보여줘",
+    )
+    assert "이미" not in md(out[1]) and "갈아" in md(out[1])
+    assert "파르미지아노 레지아노" in names(out[2]) and "가루" not in json.dumps(
+        card(out[2])["steps"], ensure_ascii=False
+    )
+    assert "이미" in md(out[3])
+    assert "파르메산 치즈 가루" in names(out[4])
+
+
+def test_shopping_the_recipe_looks_for_whole_eggs_real_bacon_and_the_cheese(sqlite_db):
+    import re
+
+    from app.services.recipe_chat.service import _SHOP_WHOLE
+
+    out, shop = talk(sqlite_db, OPEN, "필요한 재료 상품 찾아줘")
+    assert shop.calls == ["스파게티 면", "계란", "페코리노 로마노", "베이컨"] and "노른자" not in md(out[1])
+    egg, bacon = _SHOP_WHOLE["계란"], _SHOP_WHOLE["베이컨"]
+    assert re.search(egg, "무항생제 대란 30구") and re.search(bacon, "햄스빌 굿베이컨 160g")
+    for t in ("조인 국내산 100% 계란 살균 전란액 1kg", "오뚜기 액상계란 난백 1kg", "맥반석 구운 계란 30구"):
+        assert not re.search(egg, t)
+    assert not re.search(bacon, "베이컨리얼리즘 비프 잠봉 100g") and re.search(bacon, "베이컨리얼리즘 훈제 베이컨 100g")
+
+
+def test_missing_yolk_is_shopped_as_eggs(sqlite_db):
+    _, shop = talk(sqlite_db, OPEN, "계란 노른자 없어요", "부족한 재료 상품 보여줘")
+    assert shop.calls == ["계란"]
