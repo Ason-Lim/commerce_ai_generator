@@ -174,8 +174,10 @@ def build(name: str, seen_set: dict, need: dict | None, go_for) -> dict:
         if c.get("title")
         and not c.get("partner")
         and not c.get("frozen")  # 2026-11-11: 냉동 상품도 같은 기준으로 견주지 않는다
+        and not c.get("over_budget")  # 2026-12-24: 말한 예산 밖 상품은 화면에서도 따로 접어 두었다
         and (group or not c.get("more_as"))
     ]
+    over_n = sum(1 for c in seen_set.get("cards") or [] if c.get("over_budget"))
     frozen_n = sum(1 for c in seen_set.get("cards") or [] if c.get("frozen"))
     dropped_line = None
     if need:
@@ -262,6 +264,8 @@ def build(name: str, seen_set: dict, need: dict | None, go_for) -> dict:
         notes.append("'깐굴' 표기가 없는 상품은 껍질 무게가 섞였을 수 있어 100g당 가격을 그대로 견주기 어려워요.")
     if any(r["seller_claims"] for r in rows):
         notes.append("판매자 표기(프리미엄·최상급 등)는 판매자 주장이며 확인하지 않았어요.")
+    if over_n:
+        notes.append(f"말씀하신 예산에 맞지 않는 {over_n}개는 이 표에서 뺐어요.")
     if frozen_n:
         notes.append(f"냉동 상품 {frozen_n}개는 생과·생물과 쓰임새가 달라 이 표에서 뺐어요.")
     if any(r["total"] is not None and not r["shipping_included"] for r in rows):

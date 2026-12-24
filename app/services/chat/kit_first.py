@@ -133,7 +133,7 @@ def apply(picked: dict, want: dict, *, choose: Callable, in_budget: Callable[[di
         return picked
     new = choose(top)
     rest = []
-    for c in sorted((c for c in pool if keys[c["key"]] != best), key=lambda c: (bool(c.get("bulk")), keys[c["key"]])):
+    for c in sorted((c for c in pool if keys[c["key"]] != best), key=lambda c: (not in_budget(c), bool(c.get("bulk")), keys[c["key"]])):
         why = [{"text": w, "basis": "mall"} for v, w in marks(c, want).values() if v]
         if not in_budget(c) or c.get("bulk") or c.get("held"):
             why = list(c.get("why") or []) + why

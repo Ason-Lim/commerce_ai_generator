@@ -1,0 +1,129 @@
+"""찾은 식품 그대로인 상품을 먼저 — 가공한 상품·다른 부위·다른 보관 상태는 뒤로 (2026-12-24 사용자).
+
+실제 쿠팡 검색 44가지로 재 보니 이름 일부만 겹치거나 단가가 싸다는 이유로 1번이 된 상품이 있었다: '마늘'에 다진마늘, '한우 안심'에 안심이
+없는 선물세트와 등심, '오징어'에 마른안주, '닭다리살'에 오븐구이, '냉장 삼겹살'에 냉동 삼겹살, '삼겹살'에 오겹살.
+상품을 없애지 않는다. 까닭(off_ask)만 붙이고, explain.choose 가 맞는 상품을 먼저 고른 뒤 그 뒤에 둔다. 상품명만 본다.
+과일은 asked_for.fresh_fruit 가 본다. 손님이 가공한 것이나 쓰임(다진 마늘, 오징어 안주)을 말했으면 보지 않는다.
+"""
+
+from __future__ import annotations
+
+import re
+
+_VEG = (
+    "고구마|감자|토마토|마늘|양파|버섯|배추|브로콜리|무|단호박|호박|당근|오이|시금치|상추|깻잎|대파|쪽파|부추|고추|파프리카|"
+    "피망|가지|콩나물|숙주|미나리|생강|연근|우엉|도라지|더덕|아스파라거스|셀러리|비트"
+).split("|")
+_FISH = (
+    "오징어|고등어|갈치|삼치|꽁치|조기|연어|참치|대구|명태|가자미|광어|우럭|방어|새우|꽃게|대게|전복|굴|홍합|바지락|가리비|"
+    "꼬막|낙지|주꾸미|문어|한치|장어"
+).split("|")
+_CHICKEN = "닭다리살|닭안심|닭날개|닭봉|닭다리|닭정육|닭볶음탕용".split("|")
+
+_COMMON = (
+    r"통조림|병조림|캔(?![가-힣])|밀키트|간편식|아침\s*대용|[가-힣]+조림(?!용)|볶음(?!용|탕용)|튀김(?!용)|분말|가루(?!\s*용)|스낵|과자|칩(?![가-힣])|안주"
+)
+_VEG_MADE = re.compile(
+    _COMMON + r"|다진|간\s*마늘|빻은|분쇄|흑마늘|말랭이|건조|말린|건표고|건고추|무말랭이|시래기|우거지|절임|절인|장아찌|피클|"
+    r"김치(?!\s*(?:용|거리))|깍두기|단무지|쌈무|무쌈|즙(?!\s*용)|진액|농축|(?:주스|쥬스)(?!\s*(?:청?용|과))|퓨레|퓌레|페이스트|"
+    r"케첩|소스|스프|수프|구운|군고구마|군단호박|맛탕|빵|라떼|전분|환(?![가-힣])|[가-힣]{2,}(?<!의)맛(?![가-힣])"
+)
+_FISH_MADE = re.compile(
+    _COMMON + r"|구운|직화|맥반석|철판\s*구이|버터\s*구이|마른|건조|말린|숏\s*바디|스틱|쫄쫄이|쫀드기|진미|훈제|젓갈|"
+    r"[가-힣]*젓(?![가-힣])|어묵|게장|새우장|장조림|돌려\s*먹는|소스|양념|까스|커틀릿|포(?![가-힣])"
+)
+_CHICKEN_MADE = re.compile(
+    _COMMON + r"|오븐|직화|그릴드|숯불|훈제|소스|양념|스테이크|바로\s*먹는|데우|완조리|식단|치킨|너겟|강정|소시지|"
+    r"[가-힣]{2,}(?<!의)맛(?![가-힣])"
+)
+# 손님이 만든 것이나 다른 쓰임을 말한 문장 — 상품명 거르기를 하지 않는다
+_OTHER_USE = re.compile(r"안주|간식|반찬|디저트|마실|마시는|요리된|조리된|영양제|건강식품|이유식|도시락|선물")
+
+# 부위: 손님이 말한 이름 → 상품명에 있어야 할 표기
+_CUTS = {
+    "삼겹살": ("삼겹",), "오겹살": ("오겹",), "목살": ("목살", "목심"), "목심": ("목심", "목살"), "항정살": ("항정",),
+    "가브리살": ("가브리",), "갈매기살": ("갈매기",), "앞다리살": ("앞다리", "전지"), "뒷다리살": ("뒷다리", "후지"),
+    "등갈비": ("등갈비", "쪽갈비", "백립"), "꽃등심": ("꽃등심",), "등심": ("등심",), "안심": ("안심",), "채끝": ("채끝",),
+    "양지": ("양지",), "사태": ("사태",), "차돌박이": ("차돌",), "우삼겹": ("우삼겹",), "부채살": ("부채",), "살치살": ("살치",),
+    "치마살": ("치마",), "업진살": ("업진",), "토시살": ("토시",), "안창살": ("안창",), "제비추리": ("제비추리",), "우둔": ("우둔",),
+}  # fmt: skip
+_CUT_WORDS = "|".join(sorted({"오겹살", *(k for k in _CUTS)}, key=len, reverse=True))
+_CUT_MADE = re.compile(r"소스|양념|밀\s*키트|찌개|국밥|탕(?![가-힣])|까스|카츠|커틀릿|스테이크|도시락|김밥|볶음|육포|장조림")
+# '농협안심한우'의 안심은 부위가 아니라 상표다
+_CUT_BRAND = re.compile(r"안심\s*한우|농협\s*안심|안심\s*(?:하고|먹거리|포장|배송)|미삼겹")
+_TAILS = re.compile(r"(?:추천|찾아|보여|골라)\S*$")
+
+
+def _item(word: str, items: list[str]) -> str | None:
+    """'밤고구마' → '고구마'. 한 글자 식품(무·굴)은 그 낱말일 때만."""
+    hits = [x for x in items if word == x or (len(x) > 1 and word.endswith(x))]
+    return max(hits, key=len) if hits else None
+
+
+def reader(query: str | None, text: str | None):
+    """상품명 → 뒤에 둘 까닭(없으면 None)을 돌려주는 함수. 이 검색에 볼 것이 없으면 None."""
+    words = [w for w in re.split(r"[^가-힣A-Za-z0-9+]+", _TAILS.sub("", query or "")) if w]
+    said = f"{query or ''} {text or ''}"
+    if not words:
+        return None
+    last = words[-1]
+    checks = []
+    if "냉장" in words:
+        checks.append(lambda t: "냉장을 찾으셨는데 상품명에 냉동 표기가 있어요" if "냉동" in t and "냉장" not in t else None)
+    elif "냉동" in words:
+        checks.append(lambda t: "냉동을 찾으셨는데 상품명에 냉장 표기가 있어요" if "냉장" in t and "냉동" not in t else None)
+    cut = next((c for c in sorted(_CUTS, key=len, reverse=True) if last.endswith(c)), None)
+    if cut and not _CUT_MADE.search(said):
+        if "한우" in said and not re.search(r"한우\s*(?:말고|아니|빼)", said):
+            checks.append(lambda t: "상품명에 '한우' 표기가 없어요" if "한우" not in t else None)
+        checks.append(lambda t: _other_cut(t, cut))
+    for items, made in ((_VEG, _VEG_MADE), (_FISH, _FISH_MADE), (_CHICKEN, _CHICKEN_MADE)):
+        if (item := _item(last, items)) and not made.search(said) and not _OTHER_USE.search(said):
+            checks.append(lambda t, item=item, made=made: _made(t, item, made))
+            break
+    if not checks:
+        return None
+    return lambda title: next((why for f in checks if (why := f(title or ""))), None)
+
+
+def is_raw_food(word: str) -> bool:
+    """이름 하나로 된 과일·채소·수산물인가 — '블루베리'를 '베리'로 잘라 다른 열매를 찾지 않게."""
+    from app.services.commerce.asked_for import FRUITS
+
+    return word in FRUITS or word in _VEG or word in _FISH
+
+
+def _made(title: str, item: str, made: re.Pattern) -> str | None:
+    if m := made.search(title):
+        return f"상품명에 '{m.group(0).strip()}' 표기가 있어요. 손질하지 않은 {item}{'이' if _closed(item) else '가'} 아니라 가공한 상품으로 보여요"
+    if made is _FISH_MADE and re.search(re.escape(item) + r"\s*구이(?!\s*용)", title):
+        return f"상품명에 '{item}구이' 표기가 있어요. 이미 구운 상품으로 보여요"
+    return None
+
+
+def _other_cut(title: str, cut: str) -> str | None:
+    flat = _CUT_BRAND.sub(" ", title)
+    if any(w in flat for w in _CUTS[cut]):
+        return None
+    if m := re.search(_CUT_WORDS, flat):
+        return f"상품명이 '{m.group(0)}'이에요. 찾으신 {cut}{'과' if _closed(cut) else '와'} 다른 부위예요"
+    return f"상품명에 '{cut}' 표기가 없어요. 어느 부위인지 판매처에서 확인해 주세요"
+
+
+def _closed(word: str) -> bool:
+    return (ord(word[-1]) - 0xAC00) % 28 > 0
+
+
+def mark(cards: list[dict], query: str | None, text: str | None) -> list[dict]:
+    """맞지 않는 상품에 off_ask(까닭)를 붙인다. 상품과 순서는 그대로."""
+    look = reader(query, text)
+    if look is None:
+        return cards
+    return [dict(c, off_ask=why) if (why := look(c.get("title") or "")) else c for c in cards]
+
+
+def none_note(cards: list[dict], query: str) -> str | None:
+    """받은 상품이 모두 맞지 않으면 추천처럼 보이지 않게 먼저 밝힌다."""
+    if not cards or not all(c.get("off_ask") for c in cards):
+        return None
+    return f"상품명으로 찾으신 **{query}**{'이라고' if _closed(query) else '라고'} 확인되는 상품이 없었어요. 아래는 가공했거나 부위·보관이 다른 상품이에요"

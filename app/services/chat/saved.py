@@ -23,6 +23,8 @@ OPTIONAL_KEEP = ("volume_ml", "volume_formula", "per100ml", "shipping_status",
                  "more_q", "more_broad", "more_partial",   # 2026-12-01: 바꿔 쓸 말 학습 — 클릭을 (검색어, 바꾼 말)에 붙임
                  "cacao_pct",                        # 2026-11-24: 상품명 표기 카카오 함량 ('함량 낮은 순으로')
                  "bulk",                             # 2026-12-22: 대용량 표시 — 가격순으로 바꿔도 따로 둔 채로
+                 "off_ask",                          # 2026-12-24: 찾은 식품과 다른 까닭 — 예산을 바꿔 다시 골라도 뒤에
+                 "over_budget",                      # 2026-12-24: 말한 예산 밖 — 비교 표에서 뺀다
                  "pid")                              # 2026-12-10: 상품 번호 — '2번 상세 확인해 줘'에 일반 상품 주소용 (제휴 링크는 열지 않음)
 KEEP = ("key", "rank", "title", "image", "price", "shipping_fee", "total", "mall", "source", "url", "weight_g",
         "weight_source", "weight_formula", "weight_found", "weight_verified",   # p31·p32·p34: 중량 출처·근거
