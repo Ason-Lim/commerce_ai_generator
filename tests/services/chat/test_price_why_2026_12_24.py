@@ -181,3 +181,57 @@ def test_reads_only_price_and_amount_words():
     assert price_why.read("착한 가격 맞아요?") == "why"
     assert price_why.read("완전 비싼데요") == "why"
     assert price_why.read("설탕이 너무 많지 않아요?") is None
+
+
+# ── 상품을 고르지 않고 단가를 물었을 때 — '단가'의 '단'을 단맛으로 읽었다 ─────────────────────────────────
+@pytest.mark.parametrize(
+    "ask",
+    ["단가도 싼 거예요?", "단가는 어때요?", "단가가 제일 싼 건 뭐예요?", "100g당 얼마예요?", "양에 비해 싼 거예요?"],
+)
+def test_unit_price_of_the_list(gim, ask):
+    calls = len(gim.shop.calls)
+    text = md(gim.say(ask))
+    assert "단맛" not in text and "5,918원으로 가장 싸요" in text
+    assert "나머지 4개는 양이 분명하지 않거나" in text
+    assert len(gim.shop.calls) == calls
+
+
+def test_unit_price_of_a_numbered_product(gim):
+    text = md(gim.say("6번 단가는 싼 편이에요?"))
+    assert "384개** 말씀이시죠" in text and "가장 싼 편이 아니에요" in text
+
+
+def test_unit_price_when_no_amount_is_known(sqlite_db):
+    t = Talk(sqlite_db, {"조미김": [GIM[0], *GIM[4:]]}, "조미김 추천해줘")
+    assert "아직 말씀드리기 어려워요" in md(t.say("단가도 싼 거예요?"))
+
+
+def test_order_by_unit_price(gim):
+    r = gim.say("단가 낮은 순으로")
+    assert r["stage"] == "shopping_followup" and "100g당 가격 낮은 순" in md(r)
+
+
+@pytest.mark.parametrize("ask", ["이거 단가요?", "너무 달지 않아요?"])
+def test_sweetness_is_still_sweetness(gim, ask):
+    assert "단맛은" in md(gim.say(ask))
+
+
+# ── 작은 묶음을 권할 때 같은 양의 값도 말한다 (2026-12-24 사이트 확인에서 빠져 있던 말) ──────────────
+SMALL_DEARER = [
+    _cp("소문난삼부자 재래 식탁김, 15g, 30개", 26630, 921),
+    _cp("광천김 3대째 달인 재래 전장김, 20g, 10개", 13710, 922),
+    _cp("지도표성경 재래 전장김, 37g, 10개", 23310, 923),
+]
+
+
+@pytest.mark.parametrize("ask", ["왜 이리 비싸요?", "단가도 싼 거예요?", "맛있어서 비싼 거예요?"])
+def test_small_pack_says_it_costs_more_per_100g(sqlite_db, ask):
+    t = Talk(sqlite_db, {"조미김": SMALL_DEARER}, "조미김 추천해줘")
+    got = md(t.say(ask, pick="소문난삼부자"))
+    assert "내는 돈은 적어요. 다만 100g당으로는 6,855원이라 고르신 상품보다 937원 더 비싸요." in got
+    assert "부담이 적어요" not in got
+
+
+def test_small_pack_that_is_cheaper_per_100g_has_no_warning(gim):
+    got = md(gim.say("왜 이리 비싸요?", pick="384개"))
+    assert "작은 묶음이 부담이 적어요" in got and "더 비싸요" not in got
