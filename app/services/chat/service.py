@@ -173,7 +173,7 @@ CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "s
                 # 2026-12-14 조리 대화 4단계 구조 1단계: 새 기억(읽기·기억 갱신 기록)
                 "kitchen", "kitchen_last",
                 "quotes", "sheet", "chosen",      # 2026-12-23: 가정으로 셈한 견적 · 확인표에 적을 것 · 손님이 고른 상품
-                "cond_hist", "cond_who", "cond_seen",      # 2026-12-24: 차례마다 적어 둔 조건 (cond_change.py)
+                "cond_hist", "cond_who", "cond_seen", "talk_read",      # 2026-12-24: 차례마다 적어 둔 조건 (cond_change.py)
                 "plans", "season_ctx",      # 2026-12-22: 나눠 둔 계획 · 방금 답한 제철
                 "hot")      # 2026-12-21: 손님이 볼 수 없는 지난 급상승 목록에 '두 번째 거'를 잇지 않게
 
@@ -298,8 +298,9 @@ class ChatService:
                  trend_report: Callable | None = None, trend_posts: Callable | None = None,
                  answer_feedback=None, kimchi_reader: Callable | None = None,
                  recipe_research: Callable | None = None, product_research: Callable | None = None,
-                 meaning_reader: Callable | None = None):
+                 meaning_reader: Callable | None = None, first_reader: Callable | None = None):
         self.db = db
+        self.first_reader = first_reader      # 2026-12-24 시험판: 첫 문장부터 말뜻 읽기 (chat/first_read.py) — 없으면 예전 그대로
         # 2026-12-08 사용자 결정: 전통음식 레시피 조사 — (dish, region_text, amount) -> recipe_research.research 결과.
         #   블로그·유튜브 후보가 먼저, 공공데이터 레시피는 AI 검토를 통과한 참고만. 없으면 조사 없이 예전 답
         self.recipe_research = recipe_research
@@ -588,6 +589,9 @@ class ChatService:
             # 2026-12-24: '예산만 올려줘'·'유과로 바꿔줘'·'아까 걸로 돌아가자' — 바뀐 조건만 고치고 나머지는 지킨다 (cond_change.py)
             if not _gs_tg.active(state) and (chd := self._cond_change_turn(sid, text, state, revision, persist)) is not None:
                 return chd
+            # 2026-12-24 시험판: 규칙이 다 읽지 못한 말은 AI 가 하려는 일과 조건을 먼저 읽는다 (first_read.py)
+            if self.first_reader is not None and (frd := self._first_read_turn(sid, text, state, revision, persist)) is not None:
+                return frd
             # 2026-12-23: '비 오는 날 국물 3가지'·'위염인데 점심'·'가정용으로 살 만한 것만'·'제육볶음은 정했어, 곁들임 둘' (idea_say · carry_say · course_plan · swap_say · batch_log)
             if not _gs_tg.active(state):
                 state = self._note_batch(text, state)
@@ -9240,6 +9244,59 @@ class ChatService:
         if (state.get("buy_conds") or {}).get("not_hot"):
             out_say.also("매운 것")
         return self._shopping_turn(sid, ask, state, revision, persist, {}, lead_blocks=[B.text(cond_change.lead(state, said))])
+
+    def _first_read_turn(self, sid, text, state, revision, persist):
+        """AI 가 읽은 일을 규칙이 검사해 답한다 (first_read.py). 맡지 않는 말이면 None — 예전 길로 간다."""
+        from app.services.chat import cond_change, cond_state, consult, eat_safe, first_read as fr, out_say
+
+        if not fr.worth(text, state):
+            return None
+        got, how = fr.read(self.first_reader, text, state)
+        turn_metrics.note("first_read", how)
+        if got is None or (fr.busy(state) and got["act"] not in fr.ASIDE):
+            return None
+        act, memo, stage = got["act"], fr.memo(state), fr.STAGE + got["act"]
+
+        def put(**kw):
+            return dict(state, talk_read={k: v for k, v in {**memo, **kw}.items() if v})
+
+        if act == "eat_safe":
+            md = eat_safe.md(got["spoil"], text) if eat_safe.read(text) or not memo.get("food") else eat_safe.follow_md(text)
+            return self._plain_turn(sid, text, eat_safe.STAGE, md, put(food=got["food"]), revision, persist)
+        if act == "calc":
+            new = put(count=got["count"] and got["count"][0], won=got["won"] and got["won"][0])
+            return self._plain_turn(sid, text, stage, fr.calc_md(got), new, revision, persist)
+        if act == "write":
+            md = f"이렇게 써 봤어요.\n\n> {got['draft'].replace(chr(10), chr(10) + '> ')}\n\n길이나 말투를 바꾸고 싶으시면 말씀해 주세요."
+            return self._plain_turn(sid, text, stage, md, put(draft=got["draft"]), revision, persist)
+        if act == "compare":
+            return self._plain_turn(sid, text, stage, f"**{got['pair'][0]}와(과) {got['pair'][1]}의 차이**\n\n{got['say']}\n\nAI가 정리한 일반적인 설명이에요.",
+                                    state, revision, persist)
+        if act == "cook":
+            have = [x for x in dict.fromkeys([*(memo.get("have") or []), *got["have"]]) if x not in got["gone"]]
+            gone = [x for x in dict.fromkeys([*(memo.get("gone") or []), *got["gone"]]) if x not in got["have"]]
+            new = put(have=have, gone=gone, tools=got["tools"] or memo.get("tools"))
+            return self._plain_turn(sid, text, stage, fr.cook_md(fr.memo(new), got["ideas"]), new, revision, persist)
+        if fixed := {"health": fr.HEALTH, "order": fr.ORDER, "unknown_fact": fr.UNKNOWN}.get(act) or (act == "chat" and fr.chat_md(state)):
+            return self._plain_turn(sid, text, stage, fixed, state, revision, persist)
+        # 찾기·조건 바꾸기·돌아가기·정리
+        state = fr.keep(state, got)
+        if act == "summary":
+            return self._plain_turn(sid, text, "cond_show", cond_change.show_md(state), state, revision, persist)
+        outs = cond_state.excludes(state)
+        kinds = [k for k in got["kinds"] or fr.memo(state).get("kinds") or [cond_change.food_of(state)] if k and fr.kind_ok(k, outs)]
+        if not kinds:
+            return self._plain_turn(sid, text, "want_ask", fr.ask_md(state), state, revision, persist)
+        state = dict(state, want_food={"food": kinds[0], "taste": cond_change.taste_of(state) if act != "find" else {}}, pending=None)
+        if self._try_commit(sid, state, revision, persist) is not False:      # 상품이 하나도 없는 차례도 읽은 조건은 남긴다
+            state, revision, persist = self._load(sid) if persist else (state, revision, persist)
+        cap = consult.cap_of(cond_state.checkable(state))
+        ask = kinds[0] + (f" {cap}원 이하" if cap else "")
+        out_say.begin(ask, state.get("buy_conds") or {})
+        if (state.get("buy_conds") or {}).get("not_hot"):
+            out_say.also("매운 것")
+        res = self._shopping_turn(sid, ask, state, revision, persist, {}, lead_blocks=[B.text(fr.find_lead(state, got, kinds))])
+        return dict(res, blocks=[*[b for b in res.get("blocks") or [] if b.get("type") != "chips"], B.chips(fr.chips(kinds))])
 
     def _want_food_turn(self, sid, text, state, revision, persist, memo, only_live=False):
         """피하겠다는 식품을 찾지 않고, 이름 없이 조건만 더한 말은 찾던 식품으로 잇는다 (want_food.py). 받지 않는 말이면 None."""
