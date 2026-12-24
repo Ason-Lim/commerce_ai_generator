@@ -177,3 +177,18 @@ def test_snack_names_without_the_word(w):
     assert titles[0] == "해태 홈런볼 초코"
     _, titles, _ = _say(w, "과자는 빼줘", "간식 추천해줘")
     assert not [t for t in titles if "홈런볼" in t]
+
+
+@pytest.mark.parametrize(("no", "pick", "shown"), [("과자는 빼줘", "견과로 할래", "구운 아몬드 250g"), ("견과류는 빼줘", "떡으로 할래", "카스테라 인절미")])
+def test_left_out_first_then_budget_then_pick(w, no, pick, shown):
+    """'과자는 빼줘' 뒤 '만원 이하 간식 추천해줘'·'견과로 할래'에 1만원 넘는 견과만 나왔다."""
+    _shelf(w, REAL)
+    _, titles, prices = _say(w, no, "만원 이하 간식 추천해줘")
+    assert shown in titles and max(prices) <= 10000
+    _, titles, _ = _say(w, pick)
+    assert titles == [shown]
+
+
+def test_other_kinds_start_with_unseen_ones(w):
+    _say(w, "간식 추천해줘", "만원으로 줄여줘", "과자로 할래", "다른 종류는 없어?")
+    assert w.shop.calls[:2] == ["약과", "말린 과일"]
