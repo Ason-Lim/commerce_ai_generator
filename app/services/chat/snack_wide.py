@@ -14,6 +14,8 @@ from app.services.chat import shop_ask, snack_talk
 from app.services.chat.budget import parse_budget, strip_budget
 
 GROUP = "넓은간식"
+# 첫 검색(10개)에 예산 안 상품이 없을 때 한 번 더 찾는 말 — 묶음 상품이 앞을 차지해 싼 것이 안 보였다
+MORE = {"과자": "쌀과자", "견과": "아몬드", "떡": "인절미", "말린 과일": "건조 망고"}
 _OTHER = re.compile(
     r"^(?:그럼|그러면|혹시|이거\s*말고)?\s*(?:다른|또\s*다른)\s*(?:종류|간식)(?:은|는|도|로|를|을)?\s*(?:더\s*)?"
     r"(?:없\S{0,3}|있\S{0,3}|보여\s*\S{1,3}|추천\S{0,3}(?:\s*\S{1,3})?|찾아\s*\S{1,3})?[\s?.!~]*$"
@@ -119,3 +121,11 @@ def ask_for(row: dict, plan: dict) -> str:
 
 def allowed(title: str, plan: dict) -> bool:
     return not snack_talk.kind_hit(title, plan.get("no"))
+
+
+def more_query(row: dict, plan: dict, items: list[dict]) -> str | None:
+    """예산 때문에 한 종류가 비었을 때만 더 찾을 말. 종류에 맞는 상품이 아예 없으면 더 찾지 않는다."""
+    if plan["group"] != GROUP or not plan["budget"]:
+        return None
+    free = shop_ask.keep(items, row, dict(plan, budget=None))[0]
+    return MORE.get(row["name"]) if free and not shop_ask.keep(items, row, plan)[0] else None

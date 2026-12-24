@@ -115,3 +115,22 @@ def test_budget_can_be_dropped(w):
     _, _, prices = _say(w, "만원 이하 간식 추천해줘", "예산 상관없어")
     assert max(prices) == 24900
     assert "budget" not in w.s._load(w.sid)[0]["buy_conds"]
+
+
+def test_one_more_look_when_the_kind_has_nothing_in_budget(w):
+    """1만원 이하 견과가 없다고 했지만 '아몬드'로 찾으면 있었다. 있는 종류는 다시 찾지 않는다."""
+    found = {
+        "견과류": [_cp("하루견과 100g 30봉", 31900, 1)],
+        "아몬드": [_cp("구운 아몬드 250g", 7900, 2), _cp("아몬드 1kg", 17900, 3)],
+        "과자": [_cp("고래밥 초코송이 미니믹스", 8770, 4), _cp("쿠키 믹스 500g", 3000, 5)],
+        "떡 간식": [],
+    }
+
+    def shop(query, priority, session_id):
+        w.shop.calls.append(query)
+        return {"items": [dict(i) for i in found.get(query, [])], "recommendation_path": "canonical_provider"}
+
+    w.s.shopping = shop
+    _, titles, _ = _say(w, "만원 이하 간식 추천해줘")
+    assert titles == ["고래밥 초코송이 미니믹스", "구운 아몬드 250g"]
+    assert w.shop.calls == ["과자", "견과류", "아몬드", "떡 간식"]
