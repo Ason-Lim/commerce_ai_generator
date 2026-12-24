@@ -73,3 +73,9 @@
 | party-table.jpg | https://images.unsplash.com/photo-1767096088534-a000c3501c3a |
 | fish-cake.jpg | https://images.unsplash.com/photo-1790317776552-c0d42f8ee8ca |
 | tea.jpg | https://images.unsplash.com/photo-1546648596-d8318bfcf491 |
+| fried-rice.jpg | https://images.unsplash.com/photo-1664717698774-84f62382613b |
+| grocery-bags.jpg | https://images.unsplash.com/photo-1652262968340-b735524f9ae4 |
+| grocery-table.jpg | https://images.unsplash.com/photo-1706267701238-b4d69fc8f640 |
+| grocery-apples.jpg | https://images.unsplash.com/photo-1588964895597-cfccd6e2dbf9 |
+| cheese-platter.jpg | https://images.unsplash.com/photo-1700760933443-84ef4f5feac4 |
+| sponge-cake.jpg | https://images.unsplash.com/photo-1675227977042-a572dac762be |
