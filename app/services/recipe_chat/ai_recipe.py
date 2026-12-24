@@ -647,7 +647,8 @@ def from_env(env=None, db=None, statement_factory=None) -> AiRecipes:
         kw = {"model": claude_model} if provider == "anthropic" else (
             {"model": source["RECIPE_AI_MODEL"].strip()} if provider in ("openai", "ollama")
             and (source.get("RECIPE_AI_MODEL") or "").strip() else {})
-        client = LLMClient(PROMPT, provider=provider, env=source, cache="ai_recipe", cache_days=90, timeout=90.0, **kw)
+        effort = {"effort": (source.get("RECIPE_AI_EFFORT") or "").strip() or None} if provider == "anthropic" else {}
+        client = LLMClient(PROMPT, provider=provider, env=source, cache="ai_recipe", cache_days=90, timeout=90.0, **kw, **effort)
         # 2026-12-24: 설명 대조에는 손님 문장이 그대로 들어간다. 작성이 Claude 여도 고객 문장 길(customer_route: OpenAI)로 보낸다
         by_route = provider == "anthropic" and (has_ds or customer_route(
             "ai_recipe_check", lambda name, default="": source.get(name) or default) is not None)
