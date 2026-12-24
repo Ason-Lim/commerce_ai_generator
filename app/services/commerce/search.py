@@ -571,7 +571,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                                         _named_note(hot_names, named, picked) if named and picked else None,
                                         sauce_mod.note(sauce_rule[0], len(cards), *sauce_counts) if sauce_rule else None,
                                         (line_info or {}).get("note") if picked else None,
-                                        bake_kind.note(bake, found, bake_dropped) if bake and picked else None),
+                                        bake_kind.note(bake, found, bake_dropped, [c.get("title") for c in cards]) if bake and picked else None),
                 searched_as=searched_as, cacao=cacao_info, brand_miss=brand_miss, name_miss=name_miss, origin=origin,
                 line=line_info, line_chips=[*((line_info or {}).get("chips") or []), *(bake_kind.chips(bake, bake_dropped) if bake else [])] if picked else [],
                 bake=bake,

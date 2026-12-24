@@ -58,6 +58,8 @@ def cta(name: str, count: int, need: dict | None, extra: int = 0, cards: list[di
     # 2026-11-13: 배송비가 확정되지 않아 '총가격'이라 하지 않음 · 2026-12-09 GPT 검토: 올리브유에 '100g당' → 액체면 '100ml당'
     unit = "100ml" if cards and _basis_unit(cards) == "mL" else "100g"
     parts = ["가격", f"{unit}당 가격"]
+    if cards and all(c.get("price_compare_blocked") == "bake_size" for c in cards):      # 케이크·키트는 100g당 값을 견주지 않는다
+        parts = ["가격"]
     if need and need.get("display"):
         parts.append(f"필요량 {need['display']} 대비")
     if key in PREP_CTA:

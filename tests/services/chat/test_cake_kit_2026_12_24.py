@@ -84,6 +84,12 @@ def first(r) -> dict:
         ("장가네제과 수제 초코 케이크시트 1호 (냉동)", "sheet"),
         ("크리스마스 케이크 상자 1호 10개", "box"),
         ("달콤베이커리 크리스마스 수제쿠키 선물세트, 250g, 1개", "snack"),
+        # 아래는 실제 쿠팡 상품으로 확인하다 찾은 것
+        ("교토 퍼펙트 말차 롤케이크", "done"),
+        ("케익팩토리 메리크리스마스", "done"),
+        ("케익팩토리 마카롱 세트", "other"),
+        ("크리스마스 과자 케이크 어린이 간식 2개 500g", "snack"),
+        ("한우 눈꽃 케이크 생일 고기케이크", "other"),
     ],
 )
 def test_kind_is_read_from_the_title(title, form):
@@ -152,6 +158,20 @@ def test_shop_words_and_a_repeat_request(world):
     assert titles(say(world, "상품으로 찾아 주세요")) and world.shop.calls[n:] == ["케이크"]
     r = say(world, "쿠팡에 입점한 케인 판재자(제과점)은 없나요?")
     assert "가게를 찾아 드리는 기능은 없어요" in md(r) and titles(r)
+
+
+def test_no_shop_name_in_the_titles_is_said_plainly(world):
+    world.s.shopping = lambda *_a: {"items": [_cp("생크림 케이크 1호", 18900, 1), _cp("초코 케이크 500g", 15900, 2)],
+                                    "recommendation_path": "canonical_provider"}  # fmt: skip
+    r = say(world, "제과점 케이크")
+    assert "제과점 이름이 적힌 케이크는 찾지 못해" in md(r) and "앞에 두었어요" not in md(r)
+    cta = next(b for b in r["blocks"] if b["type"] == "compare_cta")["data"]
+    assert "100g당" not in cta["sub"]
+
+
+def test_a_brand_name_is_not_a_baking_step():
+    assert bake_kind.kit_way("웰베이킹 케이크 만들기 키트") is None
+    assert bake_kind.kit_way("케이크 베이킹 키트") == "bake"
 
 
 def test_cake_box_is_not_food(world):

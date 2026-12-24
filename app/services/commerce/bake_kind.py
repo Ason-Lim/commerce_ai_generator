@@ -55,7 +55,9 @@ _TOY = re.compile(
     r"미니어처|점토|클레이|비누|양초|캔들|장난감|소꿉|펠트|블록|스티커|종이|인형|뜨개|레진|슬라임|색칠|수건|타월|기저귀|지우개|촉감"
 )
 _PANCAKE = re.compile(r"(?:팬|핫)케이크")
-_FISH = re.compile(r"(?:피시|피쉬|크랩|라이스|오뎅|어묵)케이크|떡케이크떡볶이")
+_FISH = re.compile(
+    r"(?:피시|피쉬|크랩|라이스|오뎅|어묵|고기|한우|육회)케이크|(?:한우|소고기|돼지고기|육회).*케이크|떡케이크떡볶이"
+)
 _MAKE = re.compile(r"만들기|만드는|꾸미기|DIY|디아이와이|(?<!밀)키트", re.I)
 _MAKE_ITEM = re.compile(rf"({_ITEM})(?:하우스)?(?:만들기|만드는|꾸미기|DIY|키트)|DIY({_ITEM})", re.I)
 _FOOD_PART = re.compile(
@@ -69,21 +71,22 @@ _BOX = re.compile(
     r"(?:케이크|떡|쿠키|머핀)(?:용|포장|선물|보관|운반|이동)*(?:상자|박스|케이스|용기|받침|판(?![가-힣])|돔|스탠드|접시|트레이|칼|나이프|커팅기|캐리어)(?!포함|증정|무료)"
 )
 _DECO = re.compile(
-    r"토퍼(?!포함|증정|무료)|가랜드|갈란드|케이크(?:장식|데코|초(?![가-힣])|촛불|픽(?![가-힣]))|(?:생일|숫자|이벤트)초(?![가-힣])|(?:장식|데코)(?:용|재료|용품|픽|토핑)"
+    r"토퍼(?!펙트|포함|증정|무료)|가랜드|갈란드|케이크(?:장식|데코|초(?![가-힣])|촛불|픽(?![가-힣]))|(?:생일|숫자|이벤트)초(?![가-힣])|(?:장식|데코)(?:용|재료|용품|픽|토핑)"
     r"|스프링클|초코펜|아이싱펜|식용(?:꽃|진주|글리터|금박|펜|색소)|슈가(?:펄|데코|크래프트)|데코(?:펜|슈가|스노우)"
 )
 _DECO_NOT_FOOD = re.compile(
-    r"토퍼|가랜드|갈란드|촛불|(?:생일|숫자|이벤트|케이크)초(?![가-힣])|픽(?![가-힣])|풍선|플래그|조화|모형"
+    r"토퍼(?!펙트)|가랜드|갈란드|촛불|(?:생일|숫자|이벤트|케이크)초(?![가-힣])|픽(?![가-힣])|풍선|플래그|조화|모형"
 )
 _MIX = re.compile(r"믹스(?!베리|넛|과일|드)|프리믹스|가루|파우더(?!리)")
 _SHEET = re.compile(r"시트|제누와즈|제노와즈")
 _SNACK = re.compile(
-    r"몽쉘|오예스|초코파이|카스타드|후레쉬베리|빅파이|롱스|하이면|봉지과자|스낵|케이크(?:맛|향|모양)|케이크쿠키"
+    r"몽쉘|오예스|초코파이|카스타드|후레쉬베리|빅파이|롱스|하이면|봉지과자|스낵|케이크(?:맛|향|모양|과자)|케이크쿠키|과자케이크"
 )
 _CAKE = re.compile(
     r"케이크|바움쿠헨|티라미수|티라미스|갸또|가토|몽블랑|자허토르테|부쉬드노엘|뷔슈드노엘|밀크레이프|크레이프"
 )
 _COOKIE = re.compile(r"쿠키|비스킷|과자")
+_CAKE_SHOP = re.compile(r"케익(?:팩토리|하우스)")
 
 
 def kind(title: str | None) -> tuple[str | None, str]:
@@ -121,6 +124,9 @@ def kind(title: str | None) -> tuple[str | None, str]:
         return "케이크", "done"
     if _COOKIE.search(t):
         return "쿠키", "snack"
+    # '케익팩토리 메리크리스마스' — 가게 이름만 케이크고 다른 품목이 적혀 있지 않으면 케이크로 본다 (12-24 실제 쿠팡 상품)
+    if _CAKE_SHOP.search(t) and not any(w in t for w in ITEMS):
+        return "케이크", "done"
     return None, "other"
 
 
@@ -293,7 +299,7 @@ def same_cake(query: str, title: str | None) -> bool:
     return kind(title)[1] == "done" and left in _flat(title)
 
 
-_BAKED = re.compile(r"믹스|반죽|오븐|굽기|구워|생지|박력|베이킹")
+_BAKED = re.compile(r"믹스|반죽|오븐|굽기|구워|생지|박력|(?<!웰)(?<!홈)베이킹")  # '웰베이킹'은 상표 이름이다
 _READY = re.compile(r"시트|제누와즈|꾸미기|레터링")
 
 
@@ -359,6 +365,8 @@ def split(want: dict, cards: list[dict], keep: frozenset | set = frozenset()) ->
                 made_of=made_of(want, title),
             )
         )
+    if want.get("maker") and not any(maker_of(c.get("title")) for c in kept):
+        want = dict(want, maker=False)  # 한 개도 없으면 앞에 둘 것도 없다 — 없다는 말은 note 가 한다
     return [_mark(want, c) for c in kept], dropped
 
 
@@ -387,7 +395,7 @@ def maker_of(title: str | None) -> str | None:
     return m.group(0) if m else None
 
 
-def note(want: dict, kept: int, dropped: dict) -> str | None:
+def note(want: dict, kept: int, dropped: dict, titles: list | tuple = ()) -> str | None:
     """무엇을 견줬고 무엇을 뺐는지 한 줄. 마침표는 붙이는 쪽이 단다."""
     what = {
         "done": "바로 먹는 케이크",
@@ -403,6 +411,9 @@ def note(want: dict, kept: int, dropped: dict) -> str | None:
     line = f"상품명으로 보아 **{what}**인 것만 골랐어요" if kept else ""
     if out and kept:
         line += f". {'·'.join(out)}{'은' if _batchim(out[-1]) else '는'} 다른 상품이라 뺐어요"
+    if want.get("maker") and kept:
+        has = any(maker_of(t) for t in titles)
+        line += f". {'상품명에 제과점 이름이 적힌 것을 앞에 두었어요' if has else '상품명에 제과점 이름이 적힌 케이크는 찾지 못해 일반 케이크를 보여 드려요'}"
     if dropped.get("bake"):
         line += f"{'. ' if line else ''}믹스나 반죽을 구워야 하는 상품 {dropped['bake']}개도 뺐어요"
     return line or None

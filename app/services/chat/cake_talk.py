@@ -163,10 +163,8 @@ def lead(got: dict, conds: list[str]) -> str:
         )
     if got.get("seller"):
         out.append(
-            "판매자 이름으로 가게를 찾아 드리는 기능은 없어요. 대신 상품명에 제과점 이름이 적힌 케이크를 앞에 두었어요. 그 가게가 직접 파는지는 판매처에서 확인해 주세요."
+            "판매자 이름으로 가게를 찾아 드리는 기능은 없어요. 대신 케이크 상품을 찾아봤어요. 어느 가게가 직접 파는지는 판매처에서 확인해 주세요."
         )
-    elif want.get("maker"):
-        out.append("상품명에 제과점 이름이 적힌 것을 앞에 두었어요.")
     if conds:
         out.append(f"지금 조건: {' · '.join(conds)}.")
     if got.get("ship"):
