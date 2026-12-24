@@ -155,7 +155,7 @@ def build_default_service() -> ChatService:
 
     food_review = cross_check.reviewer("food_knowledge") if food_tips is not None else None
     domain_reader = None
-    if ready:      # 2026-11-23 창 4 ②: 분야 판단 — 규칙이 모르고 상품 0건일 때만 (고객 작업 → OpenAI·장애 시 Claude)
+    if ready:      # 2026-11-23 창 4 ②: 분야 판단 — 규칙이 모르고 상품 0건일 때만 (고객 작업 → OpenAI)
         from app.services.chat import domain as domain_mod
         from app.services.nlu.llm_client import LLMClient
 
@@ -163,7 +163,7 @@ def build_default_service() -> ChatService:
                                   task="cs_domain", thinking=False)
         domain_reader = lambda text: domain_client.chat_json(text, temperature=0)  # noqa: E731
     follow_reader = trend_reader = guess_reader = meaning_reader = recipe_reader = None
-    if ready:      # 2026-12-17: 규칙이 못 알아들은 이어지는 말만 — 정해진 일 중 하나 고르기 (고객 작업 → OpenAI·장애 시 Claude)
+    if ready:      # 2026-12-17: 규칙이 못 알아들은 이어지는 말만 — 정해진 일 중 하나 고르기 (고객 작업 → OpenAI)
         from app.services.chat import follow_ai
         from app.services.nlu.llm_client import LLMClient
 

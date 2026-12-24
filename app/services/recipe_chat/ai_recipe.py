@@ -641,17 +641,16 @@ def from_env(env=None, db=None, statement_factory=None) -> AiRecipes:
     if provider == "deepseek" and not has_ds:
         provider = None
     if provider:
-        from app.services.nlu.llm_client import LLMClient, customer_route
+        from app.services.nlu.llm_client import LLMClient
 
         claude_model = (source.get("RECIPE_AI_MODEL") or "claude-sonnet-5-5").strip()
         kw = {"model": claude_model} if provider == "anthropic" else (
             {"model": source["RECIPE_AI_MODEL"].strip()} if provider in ("openai", "ollama")
             and (source.get("RECIPE_AI_MODEL") or "").strip() else {})
         client = LLMClient(PROMPT, provider=provider, env=source, cache="ai_recipe", cache_days=90, timeout=90.0, **kw)
-        # 2026-12-24: 설명 대조에는 손님 문장이 그대로 들어간다. 작성이 Claude 여도 고객 문장 길(customer_route: OpenAI)로 보낸다
-        by_route = provider == "anthropic" and (has_ds or customer_route(
-            "ai_recipe_check", lambda name, default="": source.get(name) or default) is not None)
-        ask_provider, ask_kw = ("deepseek", {}) if by_route else (provider, kw)
+        # 2026-12-24: 설명 대조에는 손님 문장이 그대로 들어간다. 작성이 Claude 여도 고객 문장 길(customer_route: OpenAI)로 보낸다.
+        #   OpenAI 키가 없으면 LLMClient 가 막는다 (Claude 로 보내지 않음)
+        ask_provider, ask_kw = ("deepseek", {}) if provider == "anthropic" else (provider, kw)
         reviewer = LLMClient(DESCRIPTION_CHECK_PROMPT, provider=ask_provider, env=source, cache="ai_recipe_check",
                              cache_days=90, timeout=60.0, **ask_kw)
         checker = (LLMClient(IDENTIFY_PROMPT, provider="deepseek", env=source, cache="ai_recipe_identify", cache_days=90)

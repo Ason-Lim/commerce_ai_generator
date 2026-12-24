@@ -612,7 +612,7 @@ def from_env(env=None):
                 clients[system] = LLMClient(system, provider="deepseek", env=source,
                                             timeout=75.0 if system == TREND_PROMPT else 30.0,
                                             # 2026-11-11: 같은 뉴스·목록이면 다시 쓰기. 2026-11-22: 요리 이름 읽기는
-                                            # 고객 문장을 보내므로 고객 작업 이름(recipe_dish_name → OpenAI/Claude)
+                                            # 고객 문장을 보내므로 고객 작업 이름(recipe_dish_name → OpenAI)
                                             cache="recipe_dish_name" if system == NAME_PROMPT else "recipe_discover",
                                             cache_days=7, thinking=False)
             return clients[system].chat_json(json.dumps(payload, ensure_ascii=False), temperature=0)
