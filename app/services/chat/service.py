@@ -7738,6 +7738,10 @@ class ChatService:
 
     def _result_blocks(self, sid, query, picked, budget, found, rechecked=False, frozen: list | None = None,
                        more: list | None = None, more_as: list | None = None, more_few: bool = True):
+        # 2026-12-24: '한과 3만 원 이하'의 다른 후보에 36,900원짜리가 섞였다 — 예산 밖 상품은 견준 수에도 넣지 않고 따로 접는다
+        over = [c for c in picked["others"] if c.get("over_budget")]
+        if over:
+            picked, found = dict(picked, others=[c for c in picked["others"] if not c.get("over_budget")]), found if rechecked else max(found - len(over), 1)
         picks, others = picked["picks"], picked["others"]
         go = lambda c: f"/go/{sid}/k/{c['key']}"  # noqa: E731
         head, head_more = ((f"예산 **{budget['label']}** 에 맞춰 앞서 찾은 '{query}' 후보 {found}개를 다시 견줬어요.", None)
@@ -7826,6 +7830,10 @@ class ChatService:
                                               f"냉동만 보시려면 '냉동 {query}'처럼 말씀해 주세요."))
         if bulk_list:                           # 2026-12-22: 접은 칸은 펼친 칸 뒤에 — 보이는 번호가 끊기지 않게
             blocks.append(bulk_list)
+        if over:
+            blocks.append(B.product_list([_public(c, go=go(c)) for c in over], title=f"예산 밖 상품 {len(over)}개 — 참고용",
+                                         note=f"말씀하신 {budget['label'] if budget else '예산'}에 맞지 않아 추천에 넣지 않았어요.",
+                                         collapsed=True))
         for alt, group in _more_groups(more):  # 2026-11-22: 후보가 적어 바꿔 쓸 말로 더 찾은 상품 (추천순 아님) · 12-01 검색어별 칸
             if group and group[0].get("related_rel"):   # 2026-12-18: 제품 라인 관계 칸 (다른 형태·다른 맛·다른 회사 상품)
                 blocks.append(B.product_list([_public(c, go=go(c)) for c in group], title=f"{alt} {len(group)}개",

@@ -1099,6 +1099,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
 
     Returns {"picks": [...], "others": [...], "pool": n, "total": n, "budget_miss": bool}
     """
+    cards = [{k: v for k, v in c.items() if k != "over_budget"} if c.get("over_budget") else c for c in cards]   # 예산이 바뀌면 다시 본다
     priced = [c for c in cards if (c.get("price") or 0) > 0]
     # 2026-12-02: 고객이 붙여 넣은 상품명과 같은 상품 — 예산·대용량·흠과 거르기 없이 맨 앞 '찾으신 상품'.
     # 옵션까지 같은 상품이 없으면 쉼표 앞 상품 이름이 같은 상품(같은 상품의 다른 옵션 — 쿠팡은 검색마다 다른 옵션을 준다)
@@ -1422,6 +1423,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         if budget and not budget.get("none") and not budget_miss and not fits(_basis(c), budget):
             basis_word = "" if c.get("shipping_status") == "confirmed" and c.get("total") is not None else "상품가 "
             why = [{"text": f"예산 {budget['label']} 밖이에요 ({basis_word}{won(_basis(c))})", "basis": "you"}]
+            c = dict(c, over_budget=True)     # 2026-12-24: '한과 3만 원 이하'의 다른 후보에 36,900원 — 화면에서 따로 접는다
         if c["key"] in blemish_keys:
             why = why + [{"text": "선물을 찾으셔서 흠과·못난이 표기 상품은 먼저 고르지 않았어요 (판매자 표기)", "basis": "you"}]
         if c["key"] in combo_keys:
@@ -1486,10 +1488,11 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             why = why + [{"text": "상품명에 냉동 표기 — 보관·해동 방법은 판매처에서 확인해 주세요", "basis": "mall"}]
         others.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[],
                            **({"held": "processed"} if c["key"] in processed_keys else {})))
-    others.sort(key=lambda c: (c["key"] in blemish_keys or c["key"] in sliced_keys or c["key"] in processed_keys
+    others.sort(key=lambda c: (bool(c.get("over_budget")),
+                               c["key"] in blemish_keys or c["key"] in sliced_keys or c["key"] in processed_keys
                                or c["key"] in combo_keys or c["key"] in attr_keys or c["key"] in form_keys
                                or c["key"] in season_keys,
-                               c["key"] in bulk_keys))   # 흠과(선물)·썬 회(필렛)·대용량은 맨 뒤로
+                               c["key"] in bulk_keys))   # 흠과(선물)·썬 회(필렛)·대용량, 예산 밖은 맨 뒤로
     for rank, c in enumerate(picks + others, 1):
         c["rank"] = rank
     amount_miss = None

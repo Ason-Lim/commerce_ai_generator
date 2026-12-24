@@ -470,6 +470,9 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     if origin is not None:
         connect = asked_for.split(connect, query)["keep"]
 
+    if budget and not budget.get("none"):       # 2026-12-24: 냉동 칸·추가 후보에도 말한 예산을 지킨다
+        frozen_list, more_list = ([c for c in cs if explain.fits(explain._basis(c), budget)] for cs in (frozen_list, more_list))
+        more_as = [a for a in more_as if any(c.get("more_as") == a for c in more_list)]
     found = len(cards)                          # 견준 후보 수 (화면 머리말 '후보 n개를 같은 기준으로…')
     picked = None
     if cards:
@@ -497,7 +500,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         frozen_list = [dict(c, rank=start + n, why=[{"text": FROZEN_NOTE, "basis": "calc"}])
                        for n, c in enumerate(frozen_list, 1)]
         start = max([start] + [c["rank"] for c in frozen_list])
-        bulk = [c for c in picked["others"] if c.get("bulk")]
+        bulk = [c for c in picked["others"] if c.get("bulk") or c.get("over_budget")]      # 접어 두는 칸 (12-24 예산 밖도)
         if frozen_list and bulk and not partner_list and not picked.get("grade_groups"):
             # 2026-12-22 사용자 PDF: 펼쳐진 카드가 ①②④ 로 보였다(③은 접힌 대용량) — 접어 둔 대용량이 맨 뒤 번호
             first = min(c["rank"] for c in bulk)
@@ -884,8 +887,8 @@ def grade_choose(query: str, cards: list[dict], budget, text: str) -> dict | Non
         picks += part["picks"]
         others += part["others"]
         groups.append({"grade": g, "picks": [c["key"] for c in part["picks"]], "others": [c["key"] for c in part["others"]]})
-    for rank, c in enumerate([c for g in groups for k in g["picks"] + g["others"]
-                              for c in picks + others if c["key"] == k], 1):
+    ordered = [c for g in groups for k in g["picks"] + g["others"] for c in picks + others if c["key"] == k]
+    for rank, c in enumerate(sorted(ordered, key=lambda c: bool(c.get("over_budget"))), 1):     # 예산 밖은 맨 뒤 칸
         c["rank"] = rank
     first = parts[0]
     return dict(first, picks=picks, others=others, pool=len(cards), total=sum(p.get("total") or 0 for p in parts),

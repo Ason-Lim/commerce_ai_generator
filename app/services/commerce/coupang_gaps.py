@@ -248,7 +248,9 @@ def sibling_queries(query: str, ranks: dict[str, int] | None = None, limit: int 
     words = {k: r for k, r in ranks.items()
              if re.fullmatch(r"[가-힣]{2,10}", k) and k != q and not _SHOPISH.search(k)
              and not policies.is_alcohol_request(k)}
-    for n in range(len(q) - 1, 1, -1):
+    # 2026-12-24: '밀키트'를 '밀+키트'로 잘라 케이크 만들기 키트를, '삼겹살'을 '겹살'로 잘라 오겹살을 더 찾았다 —
+    #   앞에 한 글자만 남으면 끝말이 아니라 이름 하나다 ('캡슐레이션+효소'처럼 앞말도 두 글자 이상일 때만 나눈다)
+    for n in range(len(q) - 2, 1, -1):
         head = q[-n:]
         sibs = sorted((r, k) for k, r in words.items() if k.endswith(head) and k != head)
         if sibs:
