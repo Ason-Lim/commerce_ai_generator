@@ -9,6 +9,7 @@
   AI 탭     /admin/ai              AI 비용 (작업별·모델별, 저장본 재사용으로 아낀 호출) · 확인된 사실 — 2026-11-11
   B2B 탭    /admin/b2b             B2B 콘솔 (자연어 지시 → 공고 분석 · 후보 · 원가 · 견적요청서 · 제안서)
             /admin/b2b/monitor     선물 입찰 모니터 · 트렌드 · 평가표 · 엑셀
+            /admin/b2b/sellers     판매자 찾기 (제품명·지역 → 후보함 · 업체 연결표 · 견적 요청서 초안)
             /admin/b2b/evidence    공급사 근거 (commerce 의 /b2b/suppliers · /b2b/products)
             /admin/b2b/templates   제안서 디자인 템플릿 (기본 4종 + 등록 · HTML 슬라이드/PPTX/PDF 에 적용)
             (integrated_system b2b/app.py 에서 옮김 — 같은 동작, 경로만 /admin/b2b 아래로)
@@ -1985,6 +1986,12 @@ def admin_b2b_mall(request: Request):
 @router.get("/admin/b2b/suppliers")
 def admin_b2b_suppliers(request: Request):
     return _page(request, B2B_WEB / "suppliers.html")
+
+
+# ── 판매자 찾기 (2026-12-24) — 제품명·지역으로 찾기, 후보함, 업체 연결표. API 는 app/admin/b2b/seller_routes.py ──
+@router.get("/admin/b2b/sellers")
+def admin_b2b_sellers(request: Request):
+    return _page(request, B2B_WEB / "sellers.html")
 
 
 @router.get("/admin/b2b/settle")
@@ -4639,3 +4646,9 @@ def recipe_drafts_image_delete(did: int, name: str):
     if not RD.delete_image(did, name):
         raise HTTPException(404, "그 사진이 없어요")
     return {"ok": True}
+
+
+# 판매자 찾기 API (2026-12-24)
+from app.admin.b2b import seller_routes as _seller_routes
+
+router.include_router(_seller_routes.router)

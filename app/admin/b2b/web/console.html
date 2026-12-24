@@ -753,7 +753,7 @@ function render(b){
     return p}
   if(b.type==="log"){const d=document.createElement("div");d.className="log";d.textContent=b.lines.join("\n");return d}
   if(b.type==="bid_card"){const p=panel(b.title);p.insertAdjacentHTML("beforeend",keyFacts(b)+`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="v v-${esc(b.verification)}">${esc(b.verification_label)}</span><span class=tag>${esc(b.bid_type)}</span></div>
-    <div class=q>${esc(b.agency||"기관 미상")} · 출처 ${esc(b.source)}${b.url?` · <a href="${esc(b.url)}" target="_blank" rel="noopener">원문</a>`:""}</div>`);return p}
+    <div class=q>${esc(b.agency||"기관 미상")} · 출처 ${esc(b.source)}${b.url?` · <a href="${esc(b.url)}" target="_blank" rel="noopener">원문</a>`:""}${b.bid_id?` · <a href="/admin/b2b/sellers?bid=${encodeURIComponent(b.bid_id)}">이 조건으로 판매자 찾기</a>`:""}</div>`);return p}
   if(b.type==="checkpoints"){const p=panel(`${b.bid_type} 점검 포인트`,`요구 기업 유형 ${b.company_type}`);p.insertAdjacentHTML("beforeend",`<div class="cp"><div><h4>요구사항</h4><ul>${b.requirements.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>
     <div><h4>제안 포인트</h4><ul>${b.strategies.map(x=>`<li>${esc(x)}</li>`).join("")||"<li>-</li>"}</ul></div><div><h4>리스크</h4><ul>${b.risks.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div></div>${lexBox(b.lexicon)}<div class="q" style="margin-top:8px">${esc(b.basis)}</div>`);return p}
   if(b.type==="trends"){const p=panel("입찰 트렌드",`집계 ${b.total}건`+(b.excluded.legacy?` · 미검증 기존 데이터 ${b.excluded.legacy}건 제외`:""));
