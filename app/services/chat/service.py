@@ -11426,6 +11426,14 @@ def _base_line(query: str, found: int, n_picks: int, picked: dict) -> str:
     return f"'{query}' 후보 {found}개를 같은 기준으로 비교해 {n_picks}개를 골랐어요."
 
 
+def _weighed_of(picked: dict) -> tuple[list[dict], int]:
+    """(단가로 견준 범위의 상품, 그중 중량이 확인된 수). 2026-12-24: '한과' 첫 줄은 1개, 자세히는 2개였다 — 중량을 모르는
+    대용량 상품까지 중량 확인 수에서 뺐다. 첫 줄과 자세히가 같은 범위를 세도록 여기서 한 번만 센다."""
+    cards = [c for c in list(picked.get("picks") or []) + list(picked.get("others") or [])
+             if not c.get("held") and not c.get("attr_miss") and not c.get("off_ask") and not c.get("bulk")]
+    return cards, sum(1 for c in cards if c.get("per100g"))
+
+
 def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
     """2026-11-24: 후보가 1개면 '1개를 견줘서 1개를 골랐어요' 대신 사실만. 함량 순이면 그렇게 말한다."""
     if found <= 1:
@@ -11438,9 +11446,7 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
     # 2026-12-07 GPT 검토: '후보 8개'와 '후보 5개 중 100g당 가장 저렴'이 이어지지 않았다 — 단가로 견준 범위를 밝힌다
     held = sum(1 for c in picked.get("others") or [] if c.get("held"))
     # 2026-12-08: 고객이 말한 조건(통밀 등) 표기가 없어 뒤로 둔 상품은 단가 비교 범위·이유에서 따로 말한다
-    cards = [c for c in list(picked.get("picks") or []) + list(picked.get("others") or [])
-             if not c.get("held") and not c.get("attr_miss") and not c.get("off_ask")]
-    weighed = sum(1 for c in cards if c.get("per100g"))
+    cards, weighed = _weighed_of(picked)
     unit = picked.get("unit") or "100g"       # 2026-12-08: 3kg 이상끼리면 '1kg당' (explain.kg_unit)
     if any(c.get("role") == "value" and c.get("per100g") for c in picked.get("picks") or []) and 1 < weighed < len(cards):
         line += (f" 포장 크기가 달라 {'원육 후보' if held else '전체'} {len(cards)}개 중 중량이 확인된 {weighed}개를 상품가 기준 {unit}당 가격으로 견줬어요"
@@ -11449,10 +11455,10 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
         others = [c for c in picked.get("others") or [] if not c.get("held")]
         p_known = [i for i, c in enumerate(picks, 1) if c.get("per100g")]
         p_unknown = [i for i, c in enumerate(picks, 1) if not c.get("per100g")]
-        o_unknown = sum(1 for c in others if not c.get("per100g") and not c.get("attr_miss") and not c.get("off_ask"))
+        _ok = lambda c: not c.get("attr_miss") and not c.get("off_ask") and not c.get("bulk")   # noqa: E731
+        o_unknown = sum(1 for c in others if not c.get("per100g") and _ok(c))
         # 2026-12-08 GPT 검토(단감 2차): '다른 후보 4개' 중 ⑤~⑦은 중량 미확인, ⑧은 중량은 확인됐지만 단가가 높은 상품 — 이유를 나눈다
         _opt = lambda c: (c.get("weight_note") or {}).get("kind") == "options"   # noqa: E731
-        _ok = lambda c: not c.get("attr_miss") and not c.get("off_ask")   # noqa: E731
         o_nums_unknown = [len(picks) + j for j, c in enumerate(others, 1) if not c.get("per100g") and not _opt(c) and _ok(c)]
         o_nums_option = [len(picks) + j for j, c in enumerate(others, 1) if not c.get("per100g") and _opt(c) and _ok(c)]
         o_nums_pricier = [len(picks) + j for j, c in enumerate(others, 1) if c.get("per100g") and _ok(c)]
@@ -11506,12 +11512,9 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
     if not full.startswith(base) or full == base:
         return full, None
     rest = full[len(base):].strip()
-    cards = [c for c in list(picked.get("picks") or []) + list(picked.get("others") or [])
-             if not c.get("held") and not c.get("attr_miss") and not c.get("off_ask")]
-    weighed = sum(1 for c in cards if c.get("per100g"))
+    cards, weighed = _weighed_of(picked)
     # 2026-12-10 GPT 검토(해물파전 부침가루): 한 줄은 '중량 확인 4개', 카드는 '후보 3개 중' — 대용량으로 따로 둔 상품은
-    # 단가 비교에 들어가지 않으므로 한 줄의 수에서도 뺀다 (비교 모집단을 카드와 같게)
-    weighed = max(weighed - int(picked.get("bulk_held") or 0), 0)
+    # 단가 비교에 들어가지 않으므로 한 줄의 수에서도 뺀다 (비교 모집단을 카드와 같게) — _weighed_of 가 처음부터 뺀다
     if rest.startswith("포장 크기가 달라") and weighed:
         unit = picked.get("unit") or "100g"
         short = f"'{query}' 후보 {found}개 중 중량이 확인된 {weighed}개를 {unit}당 가격으로 견주고, {n_picks}개를 골랐어요."
