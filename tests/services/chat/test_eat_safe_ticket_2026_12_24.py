@@ -142,3 +142,46 @@ def test_joined_words_are_not_a_dispute(text):
 @pytest.mark.parametrize("text", ["손해배상 해주세요", "배상 요구할게요", "택배 배상해줘", "소송 걸 거예요"])
 def test_real_disputes_stay(text):
     assert domain.by_rules(text).domain == "dispute"
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("복숭아 한쪽이 물러졌는데 그 부분만 잘라내면 되겠지", "soft"),
+        ("사과에 멍이 들었는데 도려내고 먹으면 돼?", "soft"),
+        ("무른 딸기 먹어도 돼?", "soft"),
+        ("토마토가 짓물렀는데 그 부분만 떼고 먹어도 될까", "soft"),
+        ("귤에 곰팡이가 폈는데 그 부분만 잘라내면 되겠지", "spoiled"),
+        ("사과 한쪽이 썩었는데 도려내고 먹어도 돼?", "spoiled"),
+        ("두부가 물러졌는데 먹어도 돼?", "spoiled"),
+    ],
+)
+def test_soft_or_rotten_produce(sqlite_db, text, kind):
+    assert eat_safe.read(text) == kind
+    r = World(sqlite_db).ask(text)
+    assert r["stage"] == "eat_safe" and "사셔도" not in r["text"]
+
+
+def test_soft_peach_then_sour_smell(sqlite_db):
+    w = World(sqlite_db)
+    r = w.ask("복숭아 한쪽이 물러졌는데 그 부분만 잘라내면 되겠지")
+    assert "통째로 버리기" in r["text"] and "멍든 자국뿐이라면" in r["text"]
+    r = w.ask("사진은 없고 시큼한 냄새가 나는 것 같아")
+    assert r["stage"] == "eat_safe" and "통째로 버리시는 쪽" in r["text"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "무른 복숭아 추천해줘",
+        "안 무른 딸기 찾아줘",
+        "무가 너무 물러졌어",
+        "사과 깎아 먹으면 돼?",
+        "수박 잘라 먹으면 되지",
+        "대파 잘라서 넣으면 돼?",
+        "감자가 물러질 때까지 끓이면 돼?",
+        "눌린 치즈 토스트 만들고 싶어",
+    ],
+)
+def test_ordinary_soft_and_cut_talk_is_untouched(text):
+    assert eat_safe.read(text) is None
