@@ -5,7 +5,7 @@
 const files = import.meta.glob<string>("../assets/food/*.jpg", { eager: true, import: "default" });
 
 const NAMES: Record<string, string> = {
-  랍스터: "lobster", 바닷가재: "lobster", 로브스터: "lobster", 랍스터테일: "lobster",
+  랍스터: "lobster", 바닷가재: "lobster", 로브스터: "lobster", 랍스터테일: "lobster-tail",
   새알심: "saealsim", 찹쌀새알심: "saealsim",
   팥죽: "patjuk", 동지팥죽: "patjuk",
   명란젓찌개: "roe-stew", 명란찌개: "roe-stew",
@@ -73,6 +73,7 @@ const GENERAL = ["grocery-bags", "grocery-table", "grocery-apples"];
 export function photoNote(photo: string | null, keyword: string): string | null {
   if (!photo) return null;
   if (GENERAL.some(n => url(n) === photo)) return "참고 사진";
+  if (photo === url("lobster-tail")) return "요리 예시";
   return photo === url("fried-rice") && !bare(keyword).endsWith("볶음밥") ? "요리 예시" : null;
 }
 

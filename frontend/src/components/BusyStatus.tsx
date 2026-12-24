@@ -12,10 +12,10 @@ export function BusyStatus({ kind, opening }: { kind: BusyKind; opening?: string
   }, [kind]);
   const text = stageAt(kind, seconds, opening);
   return (
-    <div className="flex items-center gap-2.5 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm text-stone-600 shadow-sm">
+    <div className="flex items-center gap-2.5 rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-ink2 shadow-sm">
       <Loader2 size={16} className="shrink-0 animate-spin text-accent motion-reduce:animate-none" aria-hidden />
       <span aria-live="polite">{text}</span>
-      {seconds >= 5 && <span className="ml-auto shrink-0 text-xs tabular-nums text-stone-400" aria-hidden>{seconds}초</span>}
+      {seconds >= 5 && <span className="ml-auto shrink-0 text-xs tabular-nums text-ink3" aria-hidden>{seconds}초</span>}
     </div>
   );
 }

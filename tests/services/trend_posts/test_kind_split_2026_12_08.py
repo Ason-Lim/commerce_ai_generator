@@ -98,3 +98,41 @@ def test_ai_post_order_brief_then_choose_then_products_then_folded_data():
     brief = html[html.index("무엇이 달라졌나"):html.index("이렇게 골라 보세요")]
     assert "33.1배" in brief and "364위" not in brief            # 핵심 2줄만, 나머지는 접힌 데이터 절
     assert "364위" in html[html.index("<details class=data>"):]
+
+
+def test_other_kind_never_enters_the_new_post(tmp_path):
+    """2026-12-24: 딸기 머랭롤 두 상품의 글인데 '상품명에 적힌 양'·'두 상품의 차이'는 머랭쿠키 것이었다."""
+    rows = [*ROWS, ("수제 초코 머랭롤 300g, 1개", 12900, "e")]
+    res = _result()
+    res["items"] = [{**res["items"][0], "product": {"title": t, "image_url": f"https://thumbnail.coupangcdn.com/{k}.jpg"},
+                     "offer": {**res["items"][0]["offer"], "price_krw": p, "product_url": f"https://link.coupang.com/a/{k}"}}
+                    for t, p, k in rows]
+    post, _ = service(tmp_path).create_from_surge(report(item("머랭롤")), "머랭롤", find_products=lambda k: res)
+    body = [*(post.criteria or []), *(x for s in post.sections for x in s.items), *(post.purpose.items if post.purpose else [])]
+    assert body
+    for wrong in ("쿠키", "470g", "40g", "60g"):
+        assert not [x for x in body if wrong in x]
+
+
+def test_saved_post_hides_the_other_kind_lines():
+    """이미 게시된 글(12-08)은 저장 자료를 고치지 않아도 머랭쿠키의 양·차이가 화면에 나오지 않는다."""
+    from app.services.trend_posts.model import PostProduct, PostSection
+
+    def prod(title, alt=False):
+        return PostProduct(title=title, url="https://link.coupang.com/a/x", price_krw=10900, price_checked_at=SEEN,
+                           pairing="다른 종류 — 머랭쿠키" if alt else None)
+
+    a, b = "수제 대용량 프레첼 머랭쿠키어린이집 유치원 답례품10g 증정, 220g, 1개", "수제 대용량솜사탕머랭쿠키 덤50g, 1개, 300g"
+    post = Post(id="2026-12-07-머랭롤", topic="머랭롤", title="머랭롤", format="report", post_type="choose", template="06",
+                products=[prod("주문후 생산 수제 딸기 머랭롤"), prod("생딸기 머랭롤 빵집 케이크"), prod(a, True), prod(b, True)],
+                intro=["머랭롤은 롤 형태의 디저트예요."],
+                criteria=["양과 크기 — 판매 페이지에서 확인하세요.",
+                          "상품명에 적힌 양: 220g·1개·300g (상품마다 달라요 — 같은 단위로 맞춰 비교하세요)."],
+                sections=[PostSection(heading="두 상품의 차이", items=[f"{a[:26]}… — 220g·1개", f"{b[:26]}… — 1개·300g",
+                                                                  "차이: 구성이 달라요 — 총 220g · 300g"])],
+                created_at=SEEN, updated_at=SEEN)
+    html = render.post_page(post, NOW)
+    main = html[:html.index("<details class=alt>")]
+    assert "두 상품의 차이" not in html and "상품명에 적힌 양: 220g" not in html
+    assert "양과 크기" in main and "220g" not in main
+    assert len(post.sections) == 1  # 저장 자료는 그대로

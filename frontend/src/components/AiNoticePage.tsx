@@ -11,7 +11,7 @@ function Section({ n, title, children }: { n: number; title: string; children: R
   return (
     <section aria-labelledby={`o${n}`} className="mt-8">
       <h2 id={`o${n}`} className="text-lg font-semibold">{n}. {title}</h2>
-      <div className="mt-2 space-y-2 text-[15px] leading-7 text-stone-700">{children}</div>
+      <div className="mt-2 space-y-2 text-[15px] leading-7 text-ink2">{children}</div>
     </section>
   );
 }
@@ -20,10 +20,10 @@ export function AiNoticePage() {
   useEffect(() => { document.title = "AI 기본법에 따른 고지 | AI 식품 추천"; }, []);
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-10 border-b border-stone-200/70 bg-paper/95 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-line bg-paper/95 backdrop-blur">
         <div className="mx-auto flex h-[64px] w-full max-w-[900px] items-center justify-between gap-3 px-4 sm:px-8">
           <a href="/#" className="flex shrink-0 items-center gap-2 text-lg font-semibold tracking-tight">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-ink text-white"><Sparkles size={17} /></span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-ink text-paper"><Sparkles size={17} /></span>
             AI 식품 추천
           </a>
           <div className="flex items-center gap-2"><SiteNav current="chat" /><ShelfLink /></div>
@@ -31,7 +31,7 @@ export function AiNoticePage() {
       </header>
       <main className="mx-auto w-full max-w-[760px] px-4 pt-8 sm:px-8 sm:!pb-12" style={{ paddingBottom: MOBILE_TAB_H + 32 }}>
         <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight sm:text-3xl"><Bot className="text-accent" />AI 기본법에 따른 고지</h1>
-        <p className="mt-3 text-sm leading-6 text-stone-600">
+        <p className="mt-3 text-sm leading-6 text-ink2">
           이 서비스는 「인공지능 발전과 신뢰 기반 조성 등에 관한 기본법」 제31조에 따라, 생성형 인공지능을 이용한다는 사실과 AI가 만든 결과물을 알려 드려요.
         </p>
 

@@ -44,7 +44,7 @@ export function AnswerFeedback({ block }: { block: AnswerFeedbackBlock }) {
   };
 
   return (
-    <section aria-label="추천 도움 여부" className="my-3 rounded-xl border border-stone-200 bg-white px-3.5 py-3">
+    <section aria-label="추천 도움 여부" className="my-3 rounded-xl border border-line bg-surface px-3.5 py-3">
       <div className="flex items-start justify-between gap-2">
         <p className="text-[15.5px] font-semibold text-ink">{question}</p>
         <button type="button" onClick={() => void close()} aria-label="의견 묻기 닫기" className="text-ink3 hover:text-ink">×</button>
@@ -52,7 +52,7 @@ export function AnswerFeedback({ block }: { block: AnswerFeedbackBlock }) {
       <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="평가">
         {Object.entries(ratings).sort(([a], [b]) => DISPLAY_ORDER.indexOf(a) - DISPLAY_ORDER.indexOf(b)).map(([k, label]) => (
           <button key={k} type="button" aria-pressed={rating === k} onClick={() => pickRating(k)}
-            className={`rounded-full border px-3.5 py-1.5 text-sm ${rating === k ? "border-accent bg-accentSoft font-semibold text-ink" : "border-stone-300 text-ink2"}`}>
+            className={`rounded-full border px-3.5 py-1.5 text-sm ${rating === k ? "border-accent bg-accentSoft font-semibold text-ink" : "border-line text-ink2"}`}>
             {k === "good" ? "👍 " : k === "ok" ? "🙂 " : "👎 "}{label}
           </button>
         ))}
@@ -61,7 +61,7 @@ export function AnswerFeedback({ block }: { block: AnswerFeedbackBlock }) {
         <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="이유 (여러 개 고를 수 있어요)">
           {Object.entries(reasons).map(([k, label]) => (
             <button key={k} type="button" aria-pressed={picked.includes(k)} onClick={() => toggleChip(k)}
-              className={`rounded-full border px-2.5 py-1 text-[13px] ${picked.includes(k) ? "border-accent bg-accentSoft text-ink" : "border-stone-300 text-ink2"}`}>
+              className={`rounded-full border px-2.5 py-1 text-[13px] ${picked.includes(k) ? "border-accent bg-accentSoft text-ink" : "border-line text-ink2"}`}>
               {label}
             </button>
           ))}

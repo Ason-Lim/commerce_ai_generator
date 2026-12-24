@@ -83,7 +83,7 @@ function BlockView({ block, prev, next }: { block: Block; prev?: Block; next?: B
       if (block.data.tone === "caption") return <Markdown text={block.data.md} className="-mt-0.5 mb-4 text-xs leading-relaxed text-ink3" />;
       return (
         <Markdown text={block.data.md}
-          className={`my-3 rounded-xl px-3.5 py-2.5 text-[15px] leading-relaxed ${block.data.affiliate ? "border border-stone-300 bg-white text-[15px] font-medium text-ink" : block.data.tone === "warn" ? "bg-warnSoft text-warn" : "bg-chip text-ink2"}`} />
+          className={`my-3 rounded-xl px-3.5 py-2.5 text-[15px] leading-relaxed ${block.data.affiliate ? "border border-line bg-surface text-[15px] font-medium text-ink" : block.data.tone === "warn" ? "bg-warnSoft text-warn" : "bg-chip text-ink2"}`} />
       );
     case "verdict":
       return <Markdown text={block.data.md} className="my-4 border-l-[3px] border-accent pl-3 text-[16.5px]" />;

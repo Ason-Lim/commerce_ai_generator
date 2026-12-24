@@ -45,24 +45,24 @@ export function RecentViewed({ variant }: { variant: "home" | "shelf" }) {
       {items.map((v) => (
         <li key={v.key} className={home ? "relative w-28 shrink-0 snap-start" : "relative"}>
           <a href={recentHref(v.href, v.title, v.pid)} target="_blank" rel="sponsored nofollow noopener" className="block" aria-label={`${v.title} — 판매처에서 보기 (새 창)`}>
-            <span className="block aspect-square overflow-hidden rounded-2xl border border-stone-200 bg-chip">
+            <span className="block aspect-square overflow-hidden rounded-2xl border border-line bg-chip">
               {v.image && <img src={v.image} alt="" loading="lazy" className="h-full w-full object-cover" />}
             </span>
             <span className="mt-1 line-clamp-2 text-xs leading-snug text-ink2 break-keep">{v.title}</span>
           </a>
           <button type="button" onClick={() => remove(v.key)} aria-label={`${v.title} 최근 본 상품에서 빼기`}
-            className="absolute right-1 top-1 rounded-full bg-white/90 p-0.5 text-stone-500 hover:text-ink"><X size={13} aria-hidden /></button>
+            className="absolute right-1 top-1 rounded-full bg-surface/90 p-0.5 text-ink2 hover:text-ink"><X size={13} aria-hidden /></button>
         </li>
       ))}
     </ul>
   );
-  if (!home) return <>{list}<p className="mt-2 text-xs text-stone-500">이 기기에만 7일 동안 남아요. 가격은 판매처에서 확인해 주세요.</p></>;
-  const arrow = "absolute top-[3.5rem] z-10 -translate-y-1/2 rounded-full border border-stone-200 bg-white/95 p-1.5 text-ink shadow-sm hover:bg-white";
+  if (!home) return <>{list}<p className="mt-2 text-xs text-ink2">이 기기에만 7일 동안 남아요. 가격은 판매처에서 확인해 주세요.</p></>;
+  const arrow = "absolute top-[3.5rem] z-10 -translate-y-1/2 rounded-full border border-line bg-surface/95 p-1.5 text-ink shadow-sm hover:bg-surface";
   return (
     <section aria-label="최근 본 상품" className="mt-12">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-lg font-semibold">최근 본 상품 <span className="text-sm font-normal text-stone-500">{items.length}개</span></h2>
-        <button type="button" onClick={() => remove()} className="text-xs text-stone-500 hover:text-ink">모두 지우기</button>
+        <h2 className="text-lg font-semibold">최근 본 상품 <span className="text-sm font-normal text-ink2">{items.length}개</span></h2>
+        <button type="button" onClick={() => remove()} className="text-xs text-ink2 hover:text-ink">모두 지우기</button>
       </div>
       <div className="relative mt-3">
         {list}

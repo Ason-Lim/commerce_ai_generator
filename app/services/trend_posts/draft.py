@@ -293,8 +293,9 @@ def build(item: dict, data_until: str | None, *, products: list[PostProduct] = (
     products = [] if policy.is_alcohol(topic) else list(products)
     affiliate = any(p.link_type == "affiliate" for p in products)
     from app.services.trend_posts import templates
+    same = kind_products(products)      # 2026-12-24: 다른 종류(머랭롤 글의 머랭쿠키)가 '두 상품의 차이'·'양'에 섞였다
     chosen = templates.choose(topic, status=item.get("status"), recipe=recipe, override=template, channel="site",
-                              products=[{"title": p.title, "rocket": p.rocket} for p in products])
+                              products=[{"title": p.title, "rocket": p.rocket} for p in same])
     kind = chosen.kind
     title = chosen.title
     used = [k for k in SOURCE_LABEL if k == "naver_datalab" or (sources or {}).get(k)]
@@ -307,7 +308,7 @@ def build(item: dict, data_until: str | None, *, products: list[PostProduct] = (
                                                          recipe), recent_types)
         if ptype == "compare" and chosen.id != "06" and not template:
             chosen = templates.choose(topic, status=item.get("status"), recipe=recipe, override="06", channel="site",
-                                      products=[{"title": p.title, "rocket": p.rocket} for p in products])
+                                      products=[{"title": p.title, "rocket": p.rocket} for p in same])
         rf = report.fields(item, data_until, products, kind, template=chosen.id, recipe=recipe, sections=chosen.sections,
                            post_type=ptype)
         rtitle = rf.pop("title")

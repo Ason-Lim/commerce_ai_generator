@@ -35,7 +35,7 @@ export function Composer({ onSend, busy, placeholder = "조건을 바꾸거나 �
           large ? "py-2.5 text-[17px]" : "py-2 text-base")}
       />
       <button type="submit" aria-label="보내기" disabled={busy || !v.trim()}
-        className={cx("grid shrink-0 place-items-center rounded-full bg-ink text-surface transition disabled:opacity-25",
+        className={cx("grid shrink-0 place-items-center rounded-full bg-accent text-onAccent transition disabled:opacity-25",
           large ? "h-11 w-11 text-lg" : "h-10 w-10")}>
         ↑
       </button>

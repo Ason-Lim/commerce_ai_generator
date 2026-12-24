@@ -1,5 +1,5 @@
 /**
- * trendguide 로고 (2026-11-25) — 마크(오르는 선 + 점) + 글자 'trend'(먹색) 'guide'(초록).
+ * trendguide 로고 (2026-11-25) — 마크(오르는 선 + 점) + 글자 'trend'(먹색) 'guide'(청록).
  * 머리줄 세 곳(대화 · 지금 뜨는 식품 · 내 보관함)이 같은 모양을 쓴다. 작은 화면에서는 마크만.
  */
 export function BrandMark({ size = 32 }: { size?: number }) {

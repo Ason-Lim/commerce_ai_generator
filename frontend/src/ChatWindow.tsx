@@ -122,6 +122,8 @@ const newId = (): string =>
 const SESSION_KEY = 'ai-food-chat-session';
 // 2026-11-21: 보내기 전에 보이는 안내 (서버 app/services/privacy/pii.INPUT_HINT 와 같은 뜻)
 const PII_HINT = '이름·전화번호 등 개인정보는 적지 마세요';
+/** 대화 중 보내기·중단 버튼 */
+const ROUND = 'grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-onAccent transition hover:opacity-90 disabled:opacity-40';
 const PROMPT_MAX = 120;   // 휴대폰 한 줄 입력창이 늘어나는 끝 (약 네 줄, 그 뒤로는 안에서 넘김)
 const loadSession = (): string | null => { try { return window.localStorage.getItem(SESSION_KEY); } catch { return null; } };
 const saveSession = (sid: string | null) => {
@@ -529,9 +531,9 @@ export default function ChatWindow() {
     const affiliateFee = <>쿠팡 파트너스 활동의 일환으로 일정액의 수수료를 제공받습니다.{hasConnect && ' 네이버 쇼핑커넥트 링크로 구매하셔도 수수료를 제공받습니다.'}</>;
     const affiliateMore = '수수료는 본 사이트 무료 운영에 쓰이며, 추천 순서에는 반영하지 않아요. 가격·배송·리뷰는 확인 시점에 따라 달라질 수 있어요.';
     const sendButton = busy ? (
-        <button type="button" aria-label="응답 중단" className="send shrink-0" onClick={() => controller.current?.abort('cancelled')}><Square size={15} /></button>
+        <button type="button" aria-label="응답 중단" className={ROUND} onClick={() => controller.current?.abort('cancelled')}><Square size={15} /></button>
     ) : (
-        <button type="submit" className={home ? 'shrink-0 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-surface transition hover:opacity-90 disabled:opacity-40' : 'send shrink-0'} aria-label={home ? '물어보기 — 질문 보내기' : '질문 보내기'} disabled={!input.trim()}>{home ? '물어보기' : <ArrowUp size={18} />}</button>
+        <button type="submit" className={home ? 'shrink-0 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-onAccent transition hover:opacity-90 disabled:opacity-40' : ROUND} aria-label={home ? '물어보기 — 질문 보내기' : '질문 보내기'} disabled={!input.trim()}>{home ? '물어보기' : <ArrowUp size={18} />}</button>
     );
     const composer = (
                 <form onSubmit={e => { e.preventDefault(); submit(input); }} className={`rounded-3xl border bg-surface ${compact ? 'px-3 py-1.5' : 'p-3'} ${home ? 'home-composer mt-6 border-ink3' : 'border-line'} shadow-[0_4px_24px_#00000006] transition focus-within:border-ink3 focus-within:shadow-[0_4px_24px_#0000000f]`}>
@@ -545,12 +547,12 @@ export default function ChatWindow() {
                     )}
                     <div className={compact ? 'flex items-end gap-1' : undefined}>
                         <textarea id="prompt" ref={promptBox} value={input} onChange={e => setInput(e.target.value)} rows={compact ? 1 : 2} maxLength={4000} placeholder={hint[compact ? 0 : 1]}
-                            className={`w-full bg-transparent px-2 leading-6 outline-none placeholder:text-stone-400 ${compact ? 'min-w-0 flex-1 resize-none py-1.5 text-base' : 'max-h-40 min-h-14 resize-y py-1 text-sm'}`}
+                            className={`w-full bg-transparent px-2 leading-6 outline-none placeholder:text-ink3 ${compact ? 'min-w-0 flex-1 resize-none py-1.5 text-base' : 'max-h-40 min-h-14 resize-y py-1 text-sm'}`}
                             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(input); } }} />
                         {compact && sendButton}
                     </div>
                     {!compact && <div className="flex items-center justify-between px-1">
-                        <span className="text-[11px] text-stone-400">{!home && '추천 정보는 판매처에서 최종 확인해 주세요 · '}{PII_HINT} (외부 AI로 보내져요) · <PrivacyLink /> · <AiNoticeLink /></span>
+                        <span className="text-[11px] text-ink3">{!home && '추천 정보는 판매처에서 최종 확인해 주세요 · '}{PII_HINT} (외부 AI로 보내져요) · <PrivacyLink /> · <AiNoticeLink /></span>
                         {sendButton}
                     </div>}
                 </form>
@@ -560,7 +562,7 @@ export default function ChatWindow() {
         <ChatActions.Provider value={actions}>
         <SavedProvider sessionId={sessionId}>
         <div className="min-h-dvh bg-paper text-ink">
-            <header ref={header} className="sticky top-0 z-10 border-b border-stone-200/70 bg-paper/95 backdrop-blur">
+            <header ref={header} className="sticky top-0 z-10 border-b border-line bg-paper/95 backdrop-blur">
                 {/* B안 (2026-11-18): 한 줄 머리줄. 왼쪽 = 로고 (본문 제목 '식'자와 세로로 맞춤, 폭 900px)
                     · 가운데 = (대화 중에만) 진행 단계 "점 5개 + 2/5 조건 확인" · 오른쪽 = 메뉴 3개 | 관심 · 새 대화.
                     모바일은 메뉴가 아래 탭으로 간다. */}
@@ -574,9 +576,9 @@ export default function ChatWindow() {
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                         <SiteNav current="chat" />
-                        <span className="mx-1 hidden h-5 w-px bg-stone-200 sm:block" aria-hidden />
+                        <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden />
                         <ShelfButton />
-                        <button className="flex items-center gap-1 whitespace-nowrap rounded-lg p-2 text-xs hover:bg-stone-100" disabled={busy} onClick={() => { setMessages([]); setSessionId(null); setAbout(null); setError(''); setInput(''); closeDetail(); }}>
+                        <button className="flex items-center gap-1 whitespace-nowrap rounded-lg p-2 text-xs hover:bg-chip" disabled={busy} onClick={() => { setMessages([]); setSessionId(null); setAbout(null); setError(''); setInput(''); closeDetail(); }}>
                             <Plus size={16} /><span className="hidden sm:inline">새 대화</span>
                         </button>
                     </div>
@@ -585,60 +587,49 @@ export default function ChatWindow() {
 
             <main className="mx-auto w-full max-w-[900px] px-4 pb-8 pt-8 sm:px-8">
                 {!messages.length ? (
-                    <section className="pb-12 pt-8 sm:pt-16">
-                        <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-4 py-2.5 text-sm text-accent">
+                    <section className="pb-12 pt-2 sm:pt-10">
+                        <div className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-accent">
                             <Sparkles size={18} />더 쉬운 선택의 시작
                         </div>
-                        <h1 className="text-3xl font-medium leading-[1.35] tracking-tight sm:text-4xl">
+                        <h1 className="text-[28px] font-semibold leading-[1.35] tracking-tight sm:text-4xl">
                             식품 구매, <span className="text-accent">무엇이든 물어보세요!</span>
                         </h1>
-                        <p className="mt-5 text-sm leading-7 text-stone-500 sm:text-base">
+                        <p className="mt-3 text-sm leading-7 text-ink2 sm:text-base">
                             원하는 상품이나 만들고 싶은 요리를 말해 주세요.<br />중요한 조건을 확인하고, 비교하기 쉽게 정리해 드려요.
                         </p>
                         {composer}
                         {/* 제휴 수수료 고지 — 첫 화면 첫 부분 (공정위 추천·보증 심사지침, 쿠팡 파트너스 정책) */}
-                        <p className="mt-4 rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm leading-7 text-stone-600">
+                        <p className="mt-3 px-1 text-[13px] leading-6 text-ink2">
                             <strong className="font-semibold text-ink">광고 · 제휴 링크 안내</strong>{' '}
                             이 사이트는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.
                             수수료는 본 사이트 운영과 무료 서비스 유지에 도움이 되며, 추천 순위에는 반영하지 않습니다.
                         </p>
 
-                        {/* 예시 질문 버튼 렌더링 영역 (모바일 1열, PC 2x2 그리드) */}
+                        {/* 예시 질문 (2026-12-24): PC 는 한 줄 네 칸, 휴대폰은 옆으로 넘긴다 — 아래 '지금 순위'가 더 빨리 보이게 */}
                         <h2 className="mt-9 text-lg font-semibold">{examplesDate ? `오늘 ${Number(examplesDate.slice(5, 7))}/${Number(examplesDate.slice(8, 10))}, 이런 걸 물어보세요` : '이런 걸 물어보세요'}</h2>
-                        <div className="mt-3 grid gap-3 grid-cols-1 sm:grid-cols-2">
-                            {examples.map(({ icon: Icon, ...item }) => {
-                                return (
-                                    <button key={item.text} type="button" disabled={busy} onClick={() => submit(item.text)} className="group flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 text-left transition hover:-translate-y-1 hover:border-accent/40 hover:shadow-sm">
-                                        <div>
-                                            {item.photo && (
-                                                <span className="relative mb-4 block overflow-hidden rounded-xl bg-stone-100">
-                                                    <img src={item.photo} alt="" loading="lazy" className="h-32 w-full object-cover sm:h-40" />
-                                                    <span className="absolute bottom-1.5 right-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white">참고 이미지</span>
-                                                </span>
-                                            )}
-                                            <div className="mb-4 flex items-center gap-2">
-                                                {item.photo ? (
-                                                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent/10 text-accent">
-                                                        <Icon size={20} />
-                                                    </span>
-                                                ) : <CategoryArt tag={item.art ?? ''} size={44} />}
-                                                <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-600">
-                                                    {item.label}
-                                                </span>
-                                            </div>
-                                            <p className="text-lg font-medium leading-relaxed text-ink break-keep">
-                                                "{item.text}"
-                                            </p>
-                                        </div>
-                                        <div className="mt-5 flex w-full items-center justify-between text-sm text-stone-400">
-                                            <span>{item.note}</span>
-                                            <ArrowRight size={16} className="transition group-hover:text-accent group-hover:translate-x-1" />
-                                        </div>
-                                    </button>
-                                );
-                            })}
+                        <p className="mt-0.5 text-[13px] text-ink2">누르면 바로 물어봐요</p>
+                        <div className="-mx-4 mt-3 grid snap-x snap-mandatory auto-cols-[72%] grid-flow-col gap-3 overflow-x-auto scroll-px-4 px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-2 sm:overflow-visible sm:p-0 md:grid-cols-4">
+                            {examples.map(({ icon: Icon, ...item }) => (
+                                <button key={item.text} type="button" disabled={busy} onClick={() => submit(item.text)} className="group flex min-w-0 snap-start flex-col overflow-hidden rounded-2xl border border-line bg-surface text-left transition hover:border-accent/50 hover:shadow-card">
+                                    {item.photo && (
+                                        <span className="relative block w-full bg-chip">
+                                            <img src={item.photo} alt="" loading="lazy" className="h-32 w-full object-cover" />
+                                            <span className="absolute bottom-1.5 right-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white">참고 이미지</span>
+                                        </span>
+                                    )}
+                                    <span className="flex w-full flex-1 flex-col p-3.5">
+                                        {!item.photo && <span className="mb-2"><CategoryArt tag={item.art ?? ''} size={44} /></span>}
+                                        <span className="flex items-center gap-1 text-xs font-semibold text-accent"><Icon size={14} aria-hidden />{item.label}</span>
+                                        <span className="mt-1.5 text-[15.5px] font-semibold leading-snug text-ink break-keep">{item.text}</span>
+                                        <span className="mt-auto flex w-full items-end justify-between gap-2 pt-3 text-[13px] leading-snug text-ink2">
+                                            <span className="break-keep">{item.note}</span>
+                                            <ArrowRight size={15} aria-hidden className="shrink-0 transition group-hover:translate-x-0.5 group-hover:text-accent" />
+                                        </span>
+                                    </span>
+                                </button>
+                            ))}
                         </div>
-                        {examplesDate && <p className="mt-3 text-right text-[11px] text-stone-400">네이버 식품 키워드 순위를 참고해 매일 바꿔요</p>}
+                        {examplesDate && <p className="mt-3 text-right text-[11px] text-ink3">네이버 식품 키워드 순위를 참고해 매일 바꿔요</p>}
                         {/* 창 3-C (2026-11-22): 지금 순위 — 예시 질문 아래 */}
                         <RecentViewed variant="home" />
                         <HomeRankings view="home" busy={busy} onAsk={submit} sessionId={sessionId} />
@@ -670,7 +661,7 @@ export default function ChatWindow() {
                     {failed && <>
                         <p className="mt-1 text-xs text-red-600">자동으로 다시 보내지 않아요. [다시 시도]를 누르면 같은 질문을 다시 보내요 — 앞 요청이 이미 끝났으면 그 답을 보여 드리고, 두 번 처리하지 않아요.</p>
                         <button type="button" disabled={busy} onClick={() => send(failed.payload, failed.text, true)}
-                            className="mt-2 rounded-full border border-red-300 bg-white px-3.5 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-100">
+                            className="mt-2 rounded-full border border-red-300 bg-surface px-3.5 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-100">
                             다시 시도
                         </button>
                     </>}
@@ -678,14 +669,14 @@ export default function ChatWindow() {
             </main>
 
             {/* 모바일: 입력창을 아래 탭 바 위에 둔다 (2026-11-17) */}
-            {compact && <p className="mx-auto w-full max-w-[900px] px-4 pb-3 pt-4 text-center text-[11px] leading-relaxed text-stone-500">
+            {compact && <p className="mx-auto w-full max-w-[900px] px-4 pb-3 pt-4 text-center text-[11px] leading-relaxed text-ink2">
                 추천 정보는 판매처에서 최종 확인해 주세요 · {PII_HINT} · <AiNoticeLink /><br />{affiliateFee} {affiliateMore}</p>}
             {!home && <footer ref={footer} style={{ bottom: mobile ? MOBILE_TAB_H : 0 }} className={`sticky bottom-0 mx-auto w-full max-w-[900px] bg-gradient-to-t from-paper via-paper to-paper/90 px-4 sm:px-8 ${compact ? 'pb-[calc(0.375rem+env(safe-area-inset-bottom))] pt-2' : 'pb-[max(1rem,env(safe-area-inset-bottom))] pt-4'}`}>
                 {composer}
                 {/* 첫 화면은 위쪽 '광고 · 제휴 링크 안내' 상자가 있으므로 생략. 대화 중에는 상품 링크가 보이므로 남긴다 (2026-11-18) */}
                 {compact
-                    ? <p className="mt-1 whitespace-nowrap text-center text-[11px] text-stone-500">개인정보는 적지 마세요 (외부 AI로 보내져요) · <PrivacyLink /></p>
-                    : <details className="mt-2 text-center text-[11px] leading-relaxed text-stone-500">
+                    ? <p className="mt-1 whitespace-nowrap text-center text-[11px] text-ink2">개인정보는 적지 마세요 (외부 AI로 보내져요) · <PrivacyLink /></p>
+                    : <details className="mt-2 text-center text-[11px] leading-relaxed text-ink2">
                         <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">{affiliateFee} <span className="whitespace-nowrap underline underline-offset-2">자세히 보기</span></summary>
                         <p className="mt-1">{affiliateMore}</p>
                     </details>}

@@ -12,7 +12,7 @@ function Section({ n, title, children }: { n: number; title: string; children: R
   return (
     <section aria-labelledby={`o${n}`} className="mt-8">
       <h2 id={`o${n}`} className="text-lg font-semibold">{n}. {title}</h2>
-      <div className="mt-2 space-y-2 text-[15px] leading-7 text-stone-700">{children}</div>
+      <div className="mt-2 space-y-2 text-[15px] leading-7 text-ink2">{children}</div>
     </section>
   );
 }
@@ -21,10 +21,10 @@ export function PolicyPage() {
   useEffect(() => { document.title = "운영정책 | AI 식품 추천"; }, []);
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-10 border-b border-stone-200/70 bg-paper/95 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-line bg-paper/95 backdrop-blur">
         <div className="mx-auto flex h-[64px] w-full max-w-[900px] items-center justify-between gap-3 px-4 sm:px-8">
           <a href="/#" className="flex shrink-0 items-center gap-2 text-lg font-semibold tracking-tight">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-ink text-white"><Sparkles size={17} /></span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-ink text-paper"><Sparkles size={17} /></span>
             AI 식품 추천
           </a>
           <div className="flex items-center gap-2"><SiteNav current="chat" /><ShelfLink /></div>

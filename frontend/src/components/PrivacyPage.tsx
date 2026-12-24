@@ -14,7 +14,7 @@ function Section({ n, title, children }: { n: number; title: string; children: R
   return (
     <section aria-labelledby={`p${n}`} className="mt-8">
       <h2 id={`p${n}`} className="text-lg font-semibold">{n}. {title}</h2>
-      <div className="mt-2 space-y-2 text-[15px] leading-7 text-stone-700">{children}</div>
+      <div className="mt-2 space-y-2 text-[15px] leading-7 text-ink2">{children}</div>
     </section>
   );
 }
@@ -23,10 +23,10 @@ export function PrivacyPage() {
   useEffect(() => { document.title = "개인정보처리방침 | AI 식품 추천"; }, []);
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-10 border-b border-stone-200/70 bg-paper/95 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-line bg-paper/95 backdrop-blur">
         <div className="mx-auto flex h-[64px] w-full max-w-[900px] items-center justify-between gap-3 px-4 sm:px-8">
           <a href="/#" className="flex shrink-0 items-center gap-2 text-lg font-semibold tracking-tight">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-ink text-white"><Sparkles size={17} /></span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-ink text-paper"><Sparkles size={17} /></span>
             AI 식품 추천
           </a>
           <div className="flex items-center gap-2"><SiteNav current="chat" /><ShelfLink /></div>
@@ -37,7 +37,7 @@ export function PrivacyPage() {
         <p className="mt-3 rounded-xl bg-warnSoft px-4 py-3 text-sm leading-6 text-warn">
           시행 전 안내예요. 운영사 정보·시행일·연락처는 정해지면 채우고, 지금 서비스가 실제로 처리하는 내용을 기준으로 적었어요.
         </p>
-        <p className="mt-4 text-[15px] leading-7 text-stone-700">
+        <p className="mt-4 text-[15px] leading-7 text-ink2">
           【운영사: {BLANK}】(이하 '서비스')는 이용자의 개인정보를 중요하게 여기며, 개인정보 보호법에 따라 아래와 같이 처리합니다. 시행일 【{BLANK}】
         </p>
 

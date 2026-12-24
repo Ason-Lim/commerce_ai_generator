@@ -31,7 +31,7 @@ export function PickCards({ picks, chips, body }: { picks: PickList; chips?: Chi
           {[null, ...groups].map((g) => (
             <button key={g ?? "all"} type="button" aria-pressed={tab === g} onClick={() => setTab(g)}
               className={cx("min-h-9 shrink-0 rounded-full border px-3.5 text-sm font-semibold transition",
-                tab === g ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink2 hover:border-ink3")}>
+                tab === g ? "border-accent bg-accentSoft text-accent" : "border-line bg-surface text-ink2 hover:border-ink3")}>
               {g ?? "전체"} <span className="font-normal">{g == null ? picks.items.length : picks.items.filter((p) => (p.group ?? "") === g).length}</span>
             </button>
           ))}

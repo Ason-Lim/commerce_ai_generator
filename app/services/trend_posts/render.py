@@ -46,8 +46,8 @@ def _tab_icon(key: str) -> str:
             f'stroke-linejoin=round aria-hidden=true>{_TAB_PATHS[key]}</svg>')
 
 
-CSS = """:root{--paper:#f7f6f2;--bar:rgba(247,246,242,.95);--surface:#fff;--chip:#f0efea;--line:#e6e4dd;--ink:#17181c;--ink2:#4a4d55;--ink3:#8a8d95;--accent:#1f6f43;--accent-soft:#e3f2e8;--warn-soft:#fff4dc;--warn-line:#e8c766;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--paper:#121316;--bar:rgba(18,19,22,.95);--surface:#1b1d21;--chip:#24272c;--line:#2b2e34;--ink:#f2f2f0;--ink2:#c3c5cb;--ink3:#8b8f98;--accent:#5fd18f;--accent-soft:#183326;--warn-soft:#2e2611;--warn-line:#5a4a1e;color-scheme:dark}}
+CSS = """:root{--paper:#f7f6f2;--bar:rgba(247,246,242,.95);--surface:#fff;--chip:#f0efea;--line:#e6e4dd;--ink:#17181c;--ink2:#4a4d55;--ink3:#8a8d95;--accent:#0f766e;--accent-soft:#dff3ef;--on-accent:#fff;--warn-soft:#fff4dc;--warn-line:#e8c766;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--paper:#121316;--bar:rgba(18,19,22,.95);--surface:#1b1d21;--chip:#24272c;--line:#2b2e34;--ink:#f2f2f0;--ink2:#c3c5cb;--ink3:#8b8f98;--accent:#2dd4bf;--accent-soft:#133430;--on-accent:#08211e;--warn-soft:#2e2611;--warn-line:#5a4a1e;color-scheme:dark}}
 body{margin:0;font-family:'Pretendard Variable',Pretendard,system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif;background:var(--paper);color:var(--ink);line-height:1.65;word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
 main{max-width:720px;margin:0 auto;padding:28px 18px 60px}a{color:var(--accent)}nav{font-size:14px;margin-bottom:14px}
 h1{font-size:26px;line-height:1.35;letter-spacing:-.02em;margin:6px 0 8px}h2{font-size:20px;letter-spacing:-.01em;margin:36px 0 10px}
@@ -103,18 +103,18 @@ details.notes{margin:18px 0;border-top:1px solid var(--line);padding-top:8px}det
  table.pt tr{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin:8px 0;padding:8px 10px;overflow:hidden}
  table.pt td{border:0;padding:2px 0}table.pt td.n{display:none}table.pt td.t{font-weight:600;margin-bottom:4px}
  table.pt td[data-k]::before{content:attr(data-k) " · ";color:var(--ink2);font-size:13px}table.pt td.g{margin-top:6px}}
-.go{display:inline-block;margin-top:6px;padding:8px 14px;border-radius:999px;font-weight:600;background:var(--ink);color:var(--paper);text-decoration:none;font-size:14px}
+.go{display:inline-block;margin-top:6px;padding:8px 14px;border-radius:999px;font-weight:600;background:var(--accent);color:var(--on-accent);text-decoration:none;font-size:14px}
 .fb{margin-top:28px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.fb h2{margin:0 0 8px;font-size:17px}
 .fbrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.fb [hidden]{display:none}.fbrow .muted{width:100%;font-size:13px}
 .fb button{font:inherit;font-size:14px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
-.fb button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}.fbnote{font-size:12px;margin:8px 0 0}.fbmsg{margin:6px 0 0;font-size:13px}
+.fb button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}.fbnote{font-size:12px;margin:8px 0 0}.fbmsg{margin:6px 0 0;font-size:13px}
 small.unit{color:var(--ink2);font-size:12px}
 .list a.t{font-size:17px;font-weight:700;text-decoration:none;color:var(--ink)}
 .top{position:sticky;top:0;z-index:5;background:var(--bar);border-bottom:1px solid var(--line)}
 .top .in{max-width:720px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;height:64px;padding:0 18px}
 .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:22px;line-height:1;letter-spacing:-.045em;color:var(--ink);text-decoration:none}.logo i{font-style:normal;color:var(--accent)}
-.menu{display:flex;gap:8px;margin:0}.menu a{padding:7px 14px;border-radius:999px;color:var(--ink2);text-decoration:none;font-size:14px}
-.menu a[aria-current=page]{background:var(--ink);color:var(--paper);font-weight:600}
+.menu{display:flex;align-self:stretch;gap:4px;margin:0}.menu a{display:flex;align-items:center;padding:0 12px;border:solid transparent;border-width:2px 0;color:var(--ink2);text-decoration:none;font-size:14px}
+.menu a[aria-current=page]{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
 .foot{margin-top:40px;padding-top:12px;border-top:1px solid var(--line);font-size:12px}.foot a{color:var(--ink2)}
 .tabbar{display:none}.right{display:flex;align-items:center;gap:6px}.me{display:flex;padding:7px;border-radius:8px;color:var(--ink2)}
 @media (max-width:639px){.list{grid-template-columns:minmax(0,1fr)}.menu{display:none}.me{display:none}main{padding-bottom:96px}
@@ -506,6 +506,24 @@ def product_notes(products: list[PostProduct], now: datetime | None = None) -> l
     return out
 
 
+def without_other_kind(post: Post) -> Post:
+    """2026-12-24: 이미 저장된 글의 '두 상품의 차이'·'상품명에 적힌 양'이 다른 종류(머랭롤 글의 머랭쿠키) 것이면 화면에서 뺀다.
+    저장 자료는 그대로 두고, 양은 본 상품에 적힌 것이 있을 때만 다시 적는다."""
+    from app.services.trend_posts import report
+
+    alts = report._alts(post.products)
+    if not alts:
+        return post
+    heads = [p.title[:12] for p in alts]
+    wrong = ("상품명에 적힌 양", "이번에 찾은 상품")
+    criteria = [c for c in post.criteria if not c.startswith(wrong)]
+    if len(criteria) < len(post.criteria) and (fact := report.amount_fact(kind_products(post.products))):
+        criteria.append(fact)
+    return post.model_copy(update={
+        "criteria": criteria,
+        "sections": [s for s in post.sections if not any(h in x for x in s.items for h in heads)]})
+
+
 def _template_sections(post: Post) -> list[tuple[str, list[str]]]:
     """저장된 글 틀 절. 12-01 전에 만든 보고서형 글은 절이 저장돼 있지 않아 지금 상품으로 그때그때 만든다."""
     if post.sections:
@@ -587,7 +605,7 @@ def spark(series: list[list], onset: str | None = None) -> str:
         xi = x(days.index(onset))
         mark = f'<line x1="{xi:.1f}" x2="{xi:.1f}" y1="{p}" y2="{h - p}" stroke="#b42318" stroke-dasharray="3 3"/>'
     return (f'<figure class=spark><svg viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" '
-            f'aria-label="최근 검색량 흐름">{mark}<polyline points="{line}" fill="none" stroke="#1f6f43" stroke-width="2"/></svg>'
+            f'aria-label="최근 검색량 흐름">{mark}<polyline points="{line}" fill="none" stroke="var(--accent)" stroke-width="2"/></svg>'
             f"<figcaption>검색량 흐름 {escape(_md_short(days[0]))}~{escape(_md_short(days[-1]))} (상대값, 네이버 데이터랩)"
             + (f" · 점선 = 늘기 시작한 날 {escape(_md_short(onset))}" if mark else "") + "</figcaption></figure>")
 
@@ -601,6 +619,7 @@ def _report_body(post: Post, now: datetime) -> list[str]:
     2026-12-01: 글 유형(post_type)에 따라 순서·길이가 다르고, 공통 주의 문장은 맨 아래 '데이터 기준 및 안내'(접힘)로."""
     from app.services.trend_posts import report, templates
     e = escape
+    post = without_other_kind(post)
     hold = post.conclusion == "hold"
     out = []
     num = iter(_NUMS)

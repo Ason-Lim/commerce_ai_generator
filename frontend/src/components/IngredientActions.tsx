@@ -73,7 +73,7 @@ function Row({ r }: { r: IngredientRow }) {
             <span className="inline-flex items-center gap-1.5">
               <input value={qty} onChange={(e) => setQty(e.target.value)} maxLength={20} placeholder={`직접 입력 (예: ${ask.input.example})`}
                 aria-label={`${r.name} 집에 있는 양`} className="w-44 rounded-full border border-line bg-surface px-3 py-1 text-[13px] outline-none focus:border-ink3" />
-              <button type="submit" disabled={off || !value} className="rounded-full bg-ink px-3 py-1 text-[13px] font-semibold text-surface disabled:opacity-30">적용</button>
+              <button type="submit" disabled={off || !value} className="rounded-full bg-accent px-3 py-1 text-[13px] font-semibold text-onAccent disabled:opacity-30">적용</button>
             </span>
           </div>
         </form>
@@ -86,7 +86,7 @@ export function IngredientActions({ block }: { block: IngredientActionsBlock }) 
   const d = block.data;
   const { send, record, busy } = useChatActions();
   return (
-    <section className="my-3 rounded-2xl border border-line bg-white px-4 py-3" aria-label={d.title}>
+    <section className="my-3 rounded-2xl border border-line bg-surface px-4 py-3" aria-label={d.title}>
       {d.changed && <p className="mb-2 text-[14px] font-semibold text-ink">{d.changed}</p>}
       <h3 className="text-[15px] font-bold">{d.title}</h3>
       {d.lead && <p className="mt-0.5 text-[13px] text-ink2">{d.lead}</p>}

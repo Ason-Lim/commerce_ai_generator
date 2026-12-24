@@ -8,7 +8,7 @@ export default {
       colors: {
         paper: v("paper"), surface: v("surface"), chip: v("chip"), line: v("line"),
         ink: v("ink"), ink2: v("ink2"), ink3: v("ink3"),
-        accent: v("accent"), accentSoft: v("accent-soft"),
+        accent: v("accent"), accentSoft: v("accent-soft"), onAccent: v("on-accent"),
         warn: v("warn"), warnSoft: v("warn-soft"),
         sponsor: v("sponsor"), sponsorSoft: v("sponsor-soft"),
         review: v("review"), reviewSoft: v("review-soft"),

@@ -2,11 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 기존 consumer/web/index.html 팔레트를 그대로 이어받는다 (RGB 채널값) */
+/* RGB 채널값. 2026-12-24: 누르는 버튼은 검정 대신 청록(--accent) 하나로 — 트렌드 글(app/services/trend_posts/render.py CSS)도 같은 값 */
 :root {
   --paper: 247 246 242; --surface: 255 255 255; --chip: 240 239 234; --line: 230 228 221;
   --ink: 23 24 28; --ink2: 74 77 85; --ink3: 138 141 149;
-  --accent: 31 111 67; --accent-soft: 227 242 232;
+  --accent: 15 118 110; --accent-soft: 223 243 239; --on-accent: 255 255 255;
   --warn: 138 90 0; --warn-soft: 255 244 220;
   --sponsor: 109 74 160; --sponsor-soft: 241 235 250;
   --review: 30 94 160; --review-soft: 230 240 251;
@@ -16,7 +16,7 @@
   :root:not([data-theme="light"]) {
     --paper: 18 19 22; --surface: 27 29 33; --chip: 36 39 44; --line: 43 46 52;
     --ink: 242 242 240; --ink2: 195 197 203; --ink3: 139 143 152;
-    --accent: 95 209 143; --accent-soft: 24 51 38;
+    --accent: 45 212 191; --accent-soft: 19 52 48; --on-accent: 8 33 30;
     --warn: 245 197 107; --warn-soft: 46 38 17;
     --sponsor: 190 160 240; --sponsor-soft: 40 32 56;
     --review: 130 180 240; --review-soft: 22 36 54;
@@ -26,7 +26,7 @@
 :root[data-theme="dark"] {
   --paper: 18 19 22; --surface: 27 29 33; --chip: 36 39 44; --line: 43 46 52;
   --ink: 242 242 240; --ink2: 195 197 203; --ink3: 139 143 152;
-  --accent: 95 209 143; --accent-soft: 24 51 38;
+  --accent: 45 212 191; --accent-soft: 19 52 48; --on-accent: 8 33 30;
   --warn: 245 197 107; --warn-soft: 46 38 17;
   --sponsor: 190 160 240; --sponsor-soft: 40 32 56;
   --review: 130 180 240; --review-soft: 22 36 54;
@@ -41,7 +41,7 @@ textarea:focus-visible, .boxed-input:focus-visible { outline: none; }
 
 @layer components {
   .chip-btn { @apply inline-flex items-center rounded-full border border-line bg-surface px-4 py-2 text-[15px] leading-snug text-ink transition hover:border-ink3 disabled:opacity-40; }
-  .primary-btn { @apply inline-flex items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 font-bold text-surface transition hover:opacity-90 disabled:cursor-default disabled:opacity-30; }
+  .primary-btn { @apply inline-flex items-center justify-center gap-2 rounded-full bg-accent px-5 py-3 font-bold text-onAccent transition hover:opacity-90 disabled:cursor-default disabled:opacity-30; }
   .ghost-btn { @apply inline-flex items-center justify-center gap-2 rounded-full border border-line bg-surface px-4 py-2.5 text-sm font-semibold text-ink transition hover:border-ink3; }
   .card { @apply rounded-card border border-line bg-surface shadow-card; }
   .tag { @apply inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-medium; }

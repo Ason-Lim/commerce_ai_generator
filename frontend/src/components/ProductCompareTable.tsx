@@ -86,7 +86,7 @@ function Row({ r, sid, hasNeed, hasPrep, hasMeat, bestTotal, bestPer }: {
         <div className="flex items-start gap-2.5">
           {r.image
             ? <img src={r.image} alt="" loading="lazy" referrerPolicy="no-referrer"
-                className="h-12 w-12 shrink-0 rounded-lg border border-line bg-white object-cover" />
+                className="h-12 w-12 shrink-0 rounded-lg border border-line bg-surface object-cover" />
             : <span className="h-12 w-12 shrink-0 rounded-lg bg-chip" aria-hidden />}
           <div className="min-w-0">
             {r.affiliate && <div className="mb-0.5 text-[11px] text-ink3">제휴</div>}
