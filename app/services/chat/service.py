@@ -11838,12 +11838,17 @@ _USE_MOD = re.compile(r"^[가-힣]{1,6}용$")       # '김장용'·'선물용'·
 
 def _with_head_noun(query: str, terms: list[str] | None, tokens: list[str]) -> tuple[str, list[str] | None]:
     """2026-11-23: 검색어가 쓰임새 말 하나('김장용')뿐이면 뒤따르는 상품어를 붙인다 → '김장용 절임배추' (결과는 '절임배추'와 겹쳐야)."""
-    if not _USE_MOD.match(query or "") or query not in tokens:
+    from app.services.chat import explain
+
+    # 2026-12-24: '글루텐프리 과자 추천해 줘'·'무설탕 과자 …'를 앞의 조건 말 하나로 찾았다 — 조건 말도 뒤따르는 상품어를 붙인다
+    if query not in tokens or not (_USE_MOD.match(query or "") or explain.REQUIRED_ATTR.fullmatch(query or "")):
         return query, terms
     i = tokens.index(query)
     nxt = next((t for t in tokens[i + 1:] if not _USE_MOD.match(t) and t not in GENERIC_WORDS), None)
     if not nxt:
         return query, terms
+    if not _USE_MOD.match(query):       # 조건 말은 '표기가 있는 상품 먼저'에 쓰이므로 견줄 말에 남긴다
+        return f"{query} {nxt}", [query, nxt]
     rest = [t for t in (terms or []) if t not in (query, nxt)]
     return f"{query} {nxt}", [nxt] + rest
 

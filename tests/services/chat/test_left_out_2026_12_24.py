@@ -69,9 +69,19 @@ def test_kept_for_later_turns_until_put_back(ask):
 
 def test_labelled_goods_come_first(ask):
     """사이트에서 표기 없는 쌀과자가 1번, 글루텐프리 표기 상품이 2번이었다."""
-    shown, text, _ = ask(["현미 쌀과자 200g", "글루텐프리 쌀과자 300g", "글루텐프리 쿠키 200g"], "글루텐 빼고 간식 추천해줘")
+    shown, text, calls = ask(["현미 쌀과자 200g", "글루텐프리 쌀과자 300g", "글루텐프리 쿠키 200g"], "글루텐 빼고 간식 추천해줘")
+    assert calls == ["글루텐프리 과자"]
     assert all("글루텐프리" in t for t in shown[:2]) and shown[-1] == "현미 쌀과자 200g"
     assert "표기가 없어" in text
+
+
+@pytest.mark.parametrize("say, query", [
+    ("글루텐프리 과자 추천해 줘", "글루텐프리 과자"), ("무설탕 과자 추천해 줘", "무설탕 과자"), ("유기농 사과 추천해 줘", "유기농 사과"),
+])  # fmt: skip
+def test_condition_word_alone_is_not_searched(say, query):
+    from app.services.chat.service import shopping_terms
+
+    assert shopping_terms(say)[0] == query
 
 
 def test_diet_plan_still_answers(ask):
