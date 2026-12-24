@@ -9,6 +9,7 @@
 실행: .venv/bin/python -m scripts.update_trend_surge [--top 500]   # 매일 자동 실행(launchd)도 이 명령
         오늘 리포트가 이미 있으면 아무것도 하지 않는다. 인터넷이 안 되면 될 때까지 기다렸다가 만든다(그날 23시까지).
       .venv/bin/python -m scripts.update_trend_surge --force          # 있어도 다시 만든다 (한 번만 시도)
+      .venv/bin/python -m scripts.update_trend_surge --causes-only    # 가장 최근 리포트의 이유 후보만 다시 찾음
       .venv/bin/python -m scripts.update_trend_surge --youtube-only   # 가장 최근 리포트에 유튜브 근거만 덧붙임
 """
 from __future__ import annotations
@@ -68,7 +69,23 @@ def main() -> None:
     ap.add_argument("--top", type=int, default=500)
     ap.add_argument("--force", action="store_true", help="오늘 리포트가 있어도 다시 만든다 (기다리지 않고 한 번만)")
     ap.add_argument("--youtube-only", action="store_true", help="가장 최근 리포트에 유튜브 근거만 덧붙여 다시 저장")
+    ap.add_argument("--causes-only", action="store_true", help="가장 최근 리포트의 이유 후보(뉴스·유튜브·인스타그램)만 다시 찾아 저장")
     args = ap.parse_args()
+    if args.causes_only:
+        import os
+
+        from dotenv import dotenv_values
+
+        report = surge.refresh_causes({**dotenv_values(surge.ROOT / ".env"), **os.environ})
+        if report is None:
+            raise SystemExit("리포트가 없어요.")
+        for it in report["items"]:
+            c = it.get("cause_candidates") or {}
+            print(f"■ {it['keyword']} · 뛴 날 {', '.join(c.get('spikes') or []) or '-'} · {c.get('status')}"
+                  f" · 본 곳 {'/'.join(c.get('checked') or [])}" + (f" · 실패 {'/'.join(c['failed'])}" if c.get("failed") else ""))
+            for r in c.get("rows") or []:
+                print(f"    [{r['kind']}{'·간접' if r['match'] == 'clue' else ''}] {r['date']} {r['title']} ({r['source']}) {r['url']}")
+        return
     if args.youtube_only:
         import os
 

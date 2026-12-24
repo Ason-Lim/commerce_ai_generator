@@ -62,6 +62,7 @@
   <section id="kw-cause" aria-labelledby="kw-cause-h">
     <h2 id="kw-cause-h">확인된 원인 출처</h2>
     <p class="lede">찾아보기 링크로 검색해서, 출처가 확인된 보도·SNS 흐름·유튜브·행사·방송만 적어요. 설명은 대충 적어도 AI 가 고객용 문장으로 다듬어요 (고객에게는 그 문장만 보여요). 적은 줄은 트렌드 글을 만들 때 '확인된 관련 행사·보도'로 붙고 원인 탐색형 글이 먼저 고려돼요. 저장 파일: <code>data/keyword_events.csv</code> (Claude 와 대화하며 고쳐도 이 화면에 그대로 보여요).</p>
+    <div id="cause-cands" style="margin-bottom:12px"></div>
     <p class="chips" id="cause-search"></p>
     <div id="cause-list"><p class="note">불러오는 중…</p></div>
     <form id="cause-form" class="cform" autocomplete="off">
@@ -142,7 +143,7 @@ async function main(){
   if(h.ad_signal){const a=h.ad_signal;$("#surge-out").insertAdjacentHTML("afterbegin",`<div class="adsig" role="note"><b>광고·쇼핑몰 노출로 오른 것일 수 있어요</b>
     <p>${esc(a.reason)}${a.youtube_known?"":" <small class=\"note\">(이 리포트에는 유튜브 확인 자료가 없어요)</small>"}</p><p class="note">${esc(a.how)}</p>
     <p class="chips">${a.links.map(l=>`<a class="pill p-hold" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} ↗</a>`).join(" ")}</p></div>`)}
-  CAUSE={rows:h.cause_sources||[],onset:it&&it.onset||null}; renderCause();
+  CAUSE={rows:h.cause_sources||[],onset:it&&it.onset||null,cands:it&&it.cause_candidates||null}; renderCause();
   LINK={rows:h.post_links||[],cands:h.link_candidates||[],posts:h.link_posts||[]}; renderLinks();
   // 관심 이력 · 시세
   const st=(h.stages||[]).map(s=>`<span class="pill ${s.stage==="정점"?"p-err":s.stage==="하락"?"p-off":"p-ok"}">${esc(s.stage)} ${esc(s.date.slice(5))}${s.rank?` · ${s.rank}위`:""}</span>`).join(" ");
@@ -230,7 +231,27 @@ document.addEventListener("click",e=>{
 // 2026-12-03 원인 출처 — 찾아보기 링크 · 목록 · 적기/고치기/지우기 (data/keyword_events.csv)
 let CAUSE={rows:[],onset:null}, EDIT=null, EDIT_PUB="";
 const CKIND={press:"보도",sns:"SNS 흐름",youtube:"유튜브",event:"행사",broadcast:"방송",ad:"광고"};
+// 2026-12-24 로봇이 찾은 이유 후보 — 열어 보고 맞으면 '출처로 적기'로 아래 칸을 채운다 (저장은 사람이)
+const CSRC={news:"뉴스",youtube:"유튜브",instagram:"인스타그램",blog:"블로그"};
+const lagText=r=>r.lag===0?`검색이 뛴 날(${r.spike.slice(5)})과 같은 날`:r.lag<0?`뛴 날(${r.spike.slice(5)}) ${-r.lag}일 전`:`뛴 날(${r.spike.slice(5)}) ${r.lag}일 뒤`;
+function renderCands(){
+  const c=CAUSE.cands, box=$("#cause-cands"); if(!c){box.innerHTML="";return}
+  const used=new Set(CAUSE.rows.map(r=>r.url)), src=a=>(a||[]).filter(x=>x!=="blog"&&!(a===c.failed&&x==="instagram")).map(x=>CSRC[x]||x).join("·");
+  const why={gradual:"하루에 크게 뛴 날이 없어요. 서서히 늘어 날짜로 후보를 고르지 못했어요.",none:"뛴 날 앞뒤로 이 식품 이름이 든 기사나 영상을 찾지 못했어요.",failed:"검색이 안 돼 후보를 찾지 못했어요.",unavailable:"후보를 찾을 검색이 연결되지 않았어요."};
+  box.innerHTML=`<h3 style="margin:0 0 4px;font-size:15px">로봇이 찾은 이유 후보</h3>
+    <p class="note">${c.spikes.length?`검색이 뛴 날 ${c.spikes.map(esc).join(", ")} · `:""}본 곳 ${esc(src(c.checked)||"없음")}${c.failed&&src(c.failed)?` · <span style="color:#b42318">검색 실패 ${esc(src(c.failed))}</span>`:""}${(c.failed||[]).includes("instagram")?" · 인스타그램은 조회 권한이 없거나 응답이 없어 보지 못함":""}. 날짜가 맞는 것만 모았고 원인이라고 확인한 것은 아니에요. 손님 화면에는 나가지 않아요.</p>
+    ${(c.rows||[]).length?`<ul class="clist">${c.rows.map((r,i)=>`<li><div><span class="pill ${r.match==="clue"?"p-off":"p-hold"}">${esc(CSRC[r.kind]||r.kind)}</span> <a href="${href(r.url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(r.title)} ↗</a></div>
+      <div class="meta">${esc(r.date)} · ${esc(r.source||"")} · ${esc(lagText(r))}${r.same>1?` · 비슷한 기사 ${r.same}건`:""}${r.likes!=null?` · 좋아요 ${esc(r.likes)}개`:""}${r.kind==="news"&&r.match==="name"&&!r.in_title?" · 제목에는 이름이 없고 본문에만 나와요":""}${r.match==="clue"?` · <b>간접 단서</b> (이 식품 이름은 없고, 함께 자주 나온 말로 찾았어요)`:""}</div>
+      <div class="acts">${used.has(r.url)?'<span class="note">출처로 적었어요</span>':`<button class="btn" type="button" data-cand="${i}">출처로 적기</button>`}</div></li>`).join("")}</ul>`:`<p class="note">${esc(why[c.status]||"")}</p>`}`;
+}
+$("#cause-cands").addEventListener("click",e=>{const b=e.target.closest("[data-cand]");if(!b)return;const r=CAUSE.cands.rows[+b.dataset.cand];
+  resetForm();$("#c-date").value=r.date||"";$("#c-url").value=r.url;$("#c-kind").value={news:"press",youtube:"youtube",instagram:"sns"}[r.kind]||"press";
+  $("#c-label").value=r.kind==="instagram"?"":`${r.source||""} ${r.kind==="news"?"보도":"유튜브"}: ${r.title}`.trim().replace(/[<>]/g,"").slice(0,300);
+  $("#c-note").value=r.match==="clue"?"간접 단서로 찾음":"";timing();
+  $("#c-msg").textContent=r.kind==="instagram"?"게시물을 열어 보고 무슨 내용인지 설명에 적어 주세요.":"내용을 열어 확인한 뒤 저장해 주세요. 보도·방송만 손님 화면에 나가요.";
+  $("#cause-form").scrollIntoView({behavior:"smooth",block:"start"});$("#c-label").focus({preventScroll:true})});
 function renderCause(){
+  renderCands();
   const q=encodeURIComponent(KW);
   $("#cause-search").innerHTML='<span class="note">찾아보기:</span> '+[["네이버 뉴스",`https://search.naver.com/search.naver?where=news&sort=1&query=${q}`],
     ["네이버 블로그",`https://search.naver.com/search.naver?where=blog&query=${q}`],["유튜브",`https://www.youtube.com/results?search_query=${q}`],
@@ -247,7 +268,11 @@ function renderCause(){
 }
 function resetForm(){EDIT=null;EDIT_PUB="";["c-date","c-url","c-where","c-label","c-public","c-note"].forEach(i=>$("#"+i).value="");$("#c-kind").value="press";$("#c-kws").value=KW;
   $("#cause-form-h").textContent="출처 적기";$("#c-cancel").hidden=true;timing()}
-function timing(){const d=$("#c-date").value,o=CAUSE.onset;
+function timing(){const d=$("#c-date").value,sp=CAUSE.cands&&CAUSE.cands.spikes||[];
+  if(sp.length){  // 2026-12-24 실제로 뛴 날이 있으면 '시작일' 대신 그 날과 견준다
+    const g=x=>Math.round((Date.parse(d)-Date.parse(x))/864e5), n=d?[...sp].sort((a,b)=>Math.abs(g(a))-Math.abs(g(b)))[0]:null, k=n?g(n):0;
+    $("#c-timing").textContent=n?(k===0?`검색이 뛴 날(${n})과 같은 날이에요.`:k<0?`검색이 뛴 날(${n})보다 ${-k}일 앞이에요.`:`검색이 뛴 날(${n})보다 ${k}일 뒤예요 — 계기라기보다 흐름을 확인해 준 출처일 수 있어요.`):`검색이 뛴 날: ${sp.join(", ")} — 날짜를 넣으면 앞뒤를 알려 드려요.`;return}
+  const o=CAUSE.onset;
   $("#c-timing").textContent=o?(d?(d>o?`검색은 ${o} 무렵부터 늘었어요 — 이 출처는 그 뒤의 것이라 '계기'보다 흐름을 확인해 준 출처예요. 메모에 남겨 두세요.`:`검색이 늘기 시작한 때(${o}) 전후의 출처예요.`):`검색이 늘기 시작한 때: ${o} 무렵 — 날짜를 넣으면 앞뒤를 알려 드려요.`):""}
 $("#c-date").addEventListener("input",timing);
 // 고치는 중에 설명을 바꾸면, 손대지 않은 예전 고객용 문장은 비워서 AI 가 새로 다듬게 한다

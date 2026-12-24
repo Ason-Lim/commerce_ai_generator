@@ -31,9 +31,10 @@ def test_words_are_kept_and_freed():
     assert c["out_g"] == 5000.0 and c["out"] == ["업소용"]
 
 
-def test_allergy_words_are_not_stored():
+def test_only_the_asked_foods_are_stored_with_an_allergy():
+    """2026-12-24 사용자 결정: 빼 달라고 한 식품은 그 대화 동안 뺀다 — 무슨 알레르기인지는 적지 않는다."""
     c = out_say.remember("견과류 알레르기 있어서 캐슈넛·호두 들어간 건 다 빼고 골라줘", {})
-    assert not c.get("out")
+    assert c["out"] == ["캐슈넛", "호두"]
 
 
 def test_shop_results_lose_what_was_excluded():

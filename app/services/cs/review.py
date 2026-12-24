@@ -59,7 +59,10 @@ def picked(domain: str, sid: str, text: str) -> bool:
 def record(sid: str, text: str | None, domain: str | None, by: str | None, *, internal: bool = False,
            now: datetime | None = None) -> dict | None:
     """ChatService.handle 이 손님 문장 차례마다 부른다. 샘플이 아니면 아무것도 남기지 않는다."""
-    text = " ".join((text or "").split())[:200]
+    from app.services.privacy import allergy
+
+    # 2026-12-24: 무슨 알레르기인지는 남기지 않는다 — 분야가 맞는지는 '(알레르기 내용 가림)'과 나머지 말로 본다
+    text = allergy.scrub(" ".join((text or "").split()), allergy.HIDDEN)[:200]
     domain = domain or "food"
     if internal or not text or domain not in LABELS or not picked(domain, sid or "", text):
         return None
