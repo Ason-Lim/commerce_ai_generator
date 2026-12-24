@@ -162,6 +162,11 @@ def _grams_in(a: str, b: str) -> float:
     return sum(g in b for g in grams) / len(grams) if grams else 0.0
 
 
+_PRICE_SAY = re.compile(
+    r"왜\s*.{0,8}(?:비싸|비싼|비쌀)|비싼\s*(?:이유|까닭|거\s*아니|편)|단가|가성비|양(?:이|은)?\s*(?:너무|좀|꽤|엄청)\s*많|(?:가격|값)(?:이|은)?\s*왜"
+)
+
+
 def _shown_say(t: str, state: dict) -> bool:
     """보여 준 목록을 두고 하는 짧은 말('가격 낮은 순으로'·'더 싼 건 없어?')인가 — 목록을 다루는 길이 이미 있다."""
     from app.services.chat import followup, kit_compare
@@ -175,6 +180,8 @@ def _shown_say(t: str, state: dict) -> bool:
         return True
     if len(t) > 30:
         return False
+    if _PRICE_SAY.search(t):  # 값은 보여 준 카드의 숫자로 답하는 길이 있다 — AI 의 일반 설명으로 가로채지 않는다
+        return True
     return bool(followup.parse(t)) or len(t) <= 16 and bool(_MORE_SHOWN.match(t))
 
 

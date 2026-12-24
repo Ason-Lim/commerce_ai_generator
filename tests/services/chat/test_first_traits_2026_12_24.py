@@ -222,3 +222,11 @@ def test_budget_only_goes_on_with_the_chosen_food(sqlite_db, say):
     r = w.ask(say)
     assert r["queries"] == ["어묵"] and r["items"]
     assert len(w.asked) == 1 and "2만원" in _state(w)["buy_conds"]["budget"]
+
+
+@pytest.mark.parametrize("say", ["왜 이리 비싸요?", "단가도 싼 거예요?", "양이 너무 많네요"])
+def test_price_talk_about_shown_products_is_not_taken(sqlite_db, say):
+    w = _world(sqlite_db, _ok(act="find", new=True, place="야근", kinds=["어묵"]))
+    w.ask("야근하면서 먹을 거요")
+    assert not fr.worth(say, _state(w))
+    assert fr.worth("다크초콜릿은 왜 밀크초콜릿보다 쓴 거야", _state(w))
