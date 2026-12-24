@@ -52,6 +52,16 @@ def push_seen(state: dict, query: str, cards: list[dict], budget_label: str | No
     return dict(state, seen=sets[-MAX_SEEN_SETS:])
 
 
+def past_seen(state: dict, term: str) -> dict | None:
+    """지금 목록 앞에 찾았던 묶음 가운데 그 식품의 것 — 찾은 말이 그 이름으로 끝날 때만 ('사과' → '감홍 사과', '사과즙'은 아니다)."""
+    word = "".join((term or "").split())
+    for s in reversed((state.get("seen") or [])[:-1]):
+        query = "".join((s.get("query") or "").split())
+        if len(word) > 1 and query.endswith(word) and s.get("cards"):
+            return s
+    return None
+
+
 def find_seen(state: dict, key: str) -> tuple[dict, dict] | None:
     for s in reversed(state.get("seen") or []):
         for c in s.get("cards") or []:

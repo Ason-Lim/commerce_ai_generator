@@ -482,3 +482,47 @@ def test_cheapest_first_when_nothing_fits_the_budget(sqlite_db):
     r = _beef(sqlite_db, BEEF).ask("한우 국거리 2만원 이하 추천해줘")
     prices = [x["price"] for x in r["items"]]
     assert "가격이 낮은 순" in r["text"] and prices == sorted(prices)
+
+
+@pytest.mark.parametrize(
+    "kind, say, name",
+    [
+        ("한우", "한우 국거리 5만원 이하 추천해줘", "한우 국거리"),
+        ("한우", "국거리용 한우 좀 찾아줘", "한우 국거리용"),
+        ("한우", "한우 선물세트 말고 그냥 한우", "한우"),
+        ("한우", "한우 추천해줘", "한우"),
+        ("한우 양지", "한우 국거리 추천해줘", "한우 양지"),
+        ("돼지고기", "돼지고기 앞다리살로 보여줘", "돼지고기 앞다리살"),
+    ],
+)
+def test_use_said_next_to_the_food_is_searched_too(kind, say, name):
+    assert fr.whole_name(kind, say) == name
+
+
+APPLES = [_cp("부사 사과 2kg", 15900, 1), _cp("청송 꿀사과 5kg", 32900, 2), _cp("감홍 사과 3kg", 35900, 3)]
+
+
+def test_named_variety_comes_first(sqlite_db):
+    r = _beef(sqlite_db, APPLES).ask("감홍 사과 추천해줘")
+    assert _titles(r)[0] == "감홍 사과 3kg"
+
+
+def test_missing_variety_is_told(sqlite_db):
+    r = _beef(sqlite_db, APPLES[:2]).ask("감홍 사과 추천해줘")
+    assert "'감홍'" in r["text"] and "이번 검색에 없었어요" in r["text"]
+
+
+def test_food_seen_before_the_last_one_comes_back(sqlite_db):
+    """샤인머스캣을 본 뒤 '아까 사과 다시 보여줘'에 사과가 없었다고 답했다."""
+    w = _world(sqlite_db)
+    w.s.first_reader = None
+    grapes = [_cp("샤인머스캣 500g", 3790, 11), _cp("샤인머스캣 2kg", 13790, 12)]
+    w.s.shopping = lambda query, priority, session_id: {
+        "items": [dict(i) for i in (grapes if "샤인" in query else APPLES)],
+        "recommendation_path": "canonical_provider",
+    }
+    w.ask("감홍 사과 추천해줘")
+    assert _titles(w.ask("샤인머스캣 추천해줘"))[0].startswith("샤인머스캣")
+    r = w.ask("아까 사과 다시 보여줘")
+    assert _titles(r)[0] == "감홍 사과 3kg" and "없어요" not in r["text"]
+    assert _state(w)["last_items"][0]["title"] == "감홍 사과 3kg"  # 이어서 '1번'이라고 하면 사과다

@@ -7529,6 +7529,15 @@ class ChatService:
         items = list(state.get("last_items") or [])
         hits = ref_intent.recall_matches(term, items) if term else []
         blocks: list = []
+        if term and not hits and (past := saved_mod.past_seen(state, term)):       # 2026-12-24: 사과 다음에 샤인머스캣을 보고 '아까 사과 다시' 하면 없다고 했다
+            cards = [dict(c, rank=n) for n, c in enumerate(past["cards"], 1)]
+            blocks = [B.text(f"앞서 찾으신 **'{past['query']}'** 상품이에요. 가격은 그때 확인한 값이라 지금은 다를 수 있어요."),
+                      B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in cards[:5]]), B.notice(CHECK_AT_MALL)]
+            state = saved_mod.push_seen(dict(state, pending=None), past["query"], cards, past.get("budget"))
+            state["last_items"] = [{"rank": c["rank"], "url": c.get("url"), "title": c["title"], "mall": c.get("mall"), "key": c.get("key")} for c in cards]
+            state = _log_turn(state, text, "product_recall")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "product_recall", blocks)
         if not term:
             blocks.append(B.text(f"앞서 보여 드린 상품 {len(items)}개 중 어느 상품인지 알려 주세요. "
                                  "'2번 보여줘'처럼 번호나, '아까 17브릭스짜리 보여줘'처럼 상품명에 적힌 말로 짚어 주시면 다시 보여 드릴게요."))
