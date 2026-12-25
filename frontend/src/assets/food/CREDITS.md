@@ -101,7 +101,6 @@
 | clear-soup.jpg | https://images.unsplash.com/photo-1795943638825-5f415a01dd2b |
 | stew.jpg | https://images.unsplash.com/photo-1746718547557-1a0e05bed94b |
 | hotpot.jpg | https://images.unsplash.com/photo-1614104030967-5ca61a54247b |
-| steamed-bun.jpg | https://images.unsplash.com/photo-1742054292312-7bd7d3984b40 |
 | mochi.jpg | https://images.unsplash.com/photo-1662499866816-4a0985da9f0b |
 | cake.jpg | https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b |
 | almond.jpg | https://images.unsplash.com/photo-1508061253366-f7da158b6d46 |
@@ -123,3 +122,9 @@
 | grape.jpg | https://images.unsplash.com/photo-1596363505729-4190a9506133 |
 | fruit-market.jpg | https://images.unsplash.com/photo-1609780447631-05b93e5a88ea |
 | clam-soup.jpg | https://images.unsplash.com/photo-1767415743096-96e1c2a9ea12 |
+
+아래 사진은 Pixabay 에서 받아 자르고 색을 맞췄다 (2026-12-25). Pixabay Content License(https://pixabay.com/service/license-summary/)로 무료로 쓰고 고칠 수 있고 출처 표시는 의무가 아니다. 사진만 따로 팔거나 나눠 주는 것은 안 된다.
+
+| 파일 | 원본 |
+|---|---|
+| steamed-bun.jpg | https://pixabay.com/photos/steamed-buns-red-bean-bread-snack-5819964/ (juno1412) |
