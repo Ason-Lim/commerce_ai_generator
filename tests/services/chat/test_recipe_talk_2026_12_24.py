@@ -109,7 +109,7 @@ def test_without_a_recipe_the_difference_leads_to_the_recipe(sqlite_db):
         "까르보나라에는 뭐가 더 어울려?",
         "그걸로 레시피 알려줘",
     )
-    assert shop.calls == [] and out[1]["stage"] == "recipe_talk" and card(out[2])["title"] == "까르보나라"
+    assert shop.calls == [] and out[1]["stage"] == "cheese" and card(out[2])["title"] == "까르보나라"
 
 
 def test_servings_and_pointing_words():

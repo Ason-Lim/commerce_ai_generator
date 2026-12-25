@@ -42,7 +42,11 @@ OYSTER_DONE = re.compile(r"오그라|오므라|속까지|완전히\s*익|충분�
 BREAD_TOAST = re.compile(r"(?:빵|식빵|바게트|번|치아바타|토스트)[^.。]{0,40}(?:굽|구워|토스트|노릇)")
 MEAT_COOK = re.compile(r"(?:떡갈비|패티|고기|햄버그|불고기|베이컨|닭)[^.。]{0,40}(?:굽|구워|익혀|익히|부쳐)")
 PATTY = re.compile(r"다진\s*(?:소|돼지|닭)?고기|떡갈비|패티|햄버그|미트볼|동그랑땡")
-PATTY_DONE = re.compile(r"육즙|중심|속까지|75\s*(?:도|℃)|완전히\s*익|충분히\s*익")
+PATTY_DONE = re.compile(r"육즙|중심|속까지|7[4-9]\s*(?:도|℃|°C)|완전히\s*익|충분히\s*익")
+# 뭉쳐 굽지 않고 풀어서 볶는 다진 고기(라자냐·마파두부 소스)는 가운데가 없다 — 익을 때까지 볶으라고 쓰면 된다
+SHAPED = re.compile(r"떡갈비|패티|햄버그|미트볼|동그랑땡|완자|빚|둥글|치대")
+#   볶은 뒤 소스와 함께 끓이거나 졸이거나 오븐에 굽는 것도 같다
+CRUMBLED_DONE = re.compile(r"끓[이여]|졸[이여]|오븐|익을\s*때까지|다\s*익|붉은\s*(?:기|색|부분)[^.。]{0,8}(?:없|사라)")
 MELT = re.compile(r"녹(?:여|이|인|일)")
 HOT = re.compile(r"페페론치노|청양고추|베트남\s*고추|크러시드\s*레드\s*페퍼|고추\s*플레이크")
 TASTE = re.compile(r"취향|기호|조절|가감|매운\s*맛")
@@ -160,7 +164,9 @@ def _bread_first(r: dict) -> str | None:
 
 
 def _patty(r: dict) -> str | None:
-    return None if PATTY_DONE.search(" ".join(_steps(r))) else "다진 고기 패티가 속까지 익었는지 확인하는 방법이 없음 (맑은 육즙·중심 온도 75℃)"
+    steps = " ".join(_steps(r))
+    loose = not SHAPED.search(" ".join([r.get("name") or "", _ings(r), steps])) and CRUMBLED_DONE.search(steps)
+    return None if loose or PATTY_DONE.search(steps) else "다진 고기 패티가 속까지 익었는지 확인하는 방법이 없음 (맑은 육즙·중심 온도 75℃)"
 
 
 STANDALONE_MELT = re.compile(r"녹(?:여|이)(?:\s*(?:주세요|둡니다|두세요|놓아\s*주세요|놓으세요|준비해\s*주세요))?\s*[.。!]?\s*$")
