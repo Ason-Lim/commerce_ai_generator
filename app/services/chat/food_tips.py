@@ -179,7 +179,7 @@ def _stems(line: str) -> set[str]:
     return {w[:2] for w in re.findall(r"[가-힣]{2,}", line or "")}
 
 
-_PREP_SAID = re.compile(r"닦|씻|헹[구궈]|밑동|다듬|손질|썰|잘라|자르")
+_PREP_SAID = re.compile(r"닦|씻|헹[구궈]|세척|털어|털고|흙|밑동|다듬|손질|썰|잘라|자르")
 
 
 def said_in_cook(tip: str, cook: dict | None) -> bool:

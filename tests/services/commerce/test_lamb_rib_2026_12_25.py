@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app.services.commerce import as_asked
+from app.services.public_price import kamis
 from tests.services.chat.test_as_asked_2026_12_24 import _got, _titles
 
 FLAP = "[행복미트] 호주산 양고기 통갈비 고기+뼈 램 플랩 Lamb flaps 2kg [당일발송], 2kg, 1개"
@@ -40,3 +41,12 @@ def test_rack_comes_first_and_the_flap_says_why():
     assert _titles(p["picks"]) == [RACK]
     assert {FLAP, FINGER} <= set(_titles(p["others"]))
     assert "플랩" in " ".join(w["text"] for c in p["others"] for w in c["why"])
+
+
+def test_lamb_is_not_compared_with_beef_price():
+    row = {"item": "수입 소고기", "kind": "갈비(호주산)", "cls": "소매", "measure": "g", "amount": 100, "price": 4500}
+    rows = [dict(row, unit="100g", day="2026-12-24")]
+    for title in (FLAP, "호주산 냉장 생 양갈비 양마호크 800g", "호주산 양갈비 프렌치랙 500g", "Lamb 갈비 호주산 500g"):
+        assert kamis.reference({"title": title, "price": 20000, "weight_g": 500}, rows) is None, title
+    beef = kamis.reference({"title": "호주산 소고기 갈비 500g", "price": 20000, "weight_g": 500}, rows)
+    assert beef and beef["item"] == "수입 소고기"

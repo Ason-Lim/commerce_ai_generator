@@ -126,7 +126,11 @@ def test_step_refused_by_review_drops_the_whole_order(sqlite_db):
 
 
 def test_tip_that_repeats_the_order_is_not_shown(sqlite_db):
-    for tip in ("겉만 가볍게 닦고 밑동만 조금 잘라요", "겉만 살짝 닦고 밑동의 거친 부분만 다듬어요"):
+    for tip in (
+        "겉만 가볍게 닦고 밑동만 조금 잘라요",
+        "겉만 살짝 닦고 밑동의 거친 부분만 다듬어요",
+        "겉에 흙만 가볍게 털고 물세척은 짧게 해요",
+    ):
         assert food_tips.said_in_cook(tip, COOK), tip
     assert not food_tips.said_in_cook("남은 버섯은 냉장고에 두세요", COOK)
     assert not food_tips.said_in_cook("씻지 말고 보관하세요", None)
