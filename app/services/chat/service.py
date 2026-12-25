@@ -8766,6 +8766,9 @@ class ChatService:
             # 2026-12-15 사용자 PDF('파스키에 팬케이크란'): 말끝 '란·이란'도 묻는 말 — 검색어에서 뗀다
             if food_tips_mod.asks_short_ran(asked):
                 asked = food_tips_mod.SHORT_RAN_RE.match(asked).group(1).strip()
+            if food_tips_mod.cook_way(text):       # '참송이버섯 구워 먹는 법이랑 어울리는 재료' → '참송이버섯'
+                asked = food_tips_mod.COOK_WORDS_RE.sub(" ", text)
+                asked = _ASK_WORDS.sub(" ", asked).strip() or text
             query, _terms = shopping_terms(asked, self.keyword_extractor)
             from app.services.commerce import brands as _brands
 
@@ -8893,6 +8896,12 @@ class ChatService:
             tail = f"\n\n품종 이름은 {seed_varieties.SOURCE} 목록과 맞춰 봤어요." if checked else ""
             if lines:
                 answer.append("**품종별 차이**\n" + "\n".join(lines) + tail)
+        if cook := got.get("cook"):        # 2026-12-25: 굽는 법·찌는 법 — 손질 → 불 세기 → 순서 → 다 익은 모습
+            part = {k: line("cook", i, f"**{name}** ", cook[k]) for i, (k, name) in enumerate(food_knowledge.COOK_PARTS) if cook.get(k)}
+            steps = [line("step", i, f"{i + 1}. ", s) for i, s in enumerate(cook["steps"])]
+            if None in steps:              # 검토에서 뺀 줄이 있으면 순서가 끊긴다 — 순서는 통째로 뺀다
+                steps = []
+            answer += [x for x in (part.get("prep"), part.get("heat"), "**순서**\n" + "\n".join(steps) if steps else None, part.get("done")) if x]
         # 제철 결론을 따로 말했으면 때를 말하는 AI 줄은 뺀다 ('지금은 제철이면 사도 괜찮아요'가 결론과 어긋났다)
         when = re.compile(r"제철|지금|요즘|\d\s*월|봄|여름|가을|겨울") if season_first else None
         tips = [row for ti, t in enumerate(got["tips"]) if not (when and when.search(str(t))) and (row := line("tip", ti, "- ", t))]
@@ -8929,7 +8938,8 @@ class ChatService:
             lead.append(B.text(f"**{use} 만들기로 이어 보기** — 만드는 법, 완제품, 재료를 바로 볼 수 있어요."))
             lead.append(B.chips(use_chips(_label(query), use)))
         if got["buy_with"]:
-            lead.append(B.text("**같이 사면 좋은 것** (일반 정보 · AI 정리)"))
+            names = f" {', '.join(got['buy_with'])}" if got.get("cook") else ""
+            lead.append(B.text(f"**{'어울리는 재료' if got.get('cook') else '같이 사면 좋은 것'}**{names} (일반 정보 · AI 정리)"))
             lead.append(B.chips([f"{b} 추천해줘" for b in got["buy_with"]]))
         if got.get("varieties") and not subject and not (state.get("buy_conds") or {}).get("mute"):
             # 2026-12-09 GPT 검토(사과): 설명은 부사·홍로·감홍인데 상품은 부사·홍로·시나노골드 — 검토에서 뺀 품종이 상품 칸에 남고
@@ -12926,7 +12936,10 @@ def _market_block(query: str, cards: list | None = None) -> list:
     if not got:
         return []
     out = [B.text(market.summary_md(got))]
-    if notes := market.checks(got, cards):
+    notes = market.checks(got, cards)
+    if other := market.kind_note(query, got):
+        notes = [other, *notes]
+    if notes:
         out.append(B.notice(" ".join(notes)))
     return out
 

@@ -235,6 +235,45 @@ def recipe_ask(text: str) -> bool:
     return bool(_RECIPE.search(t)) and not _NOT_RECIPE.search(t) and plausible_dish(RecipeChat._dish_from(t))
 
 
+_MARKET = re.compile(r"시세")
+_SHOW_TOO = re.compile(r"상품도\s*(?:같이\s*)?(?:보여|추천|찾아)\S*(?:\s*(?:줘|주세요))?")
+_HANDBOOK = re.compile(  # 식품 상담 길(food_tips·guides)이 맡는 물음의 꼴만 — 넓은 말은 AI 가 읽는다
+    r"(?:고르|보관하|손질하|해동하|냉동하|먹)는\s*(?:법|방법)|(?:보관|손질|해동)\s*(?:법|방법)|제철(?:이|은)?\s*(?:언제|이야|인가|맞)|"
+    r"품종\s*(?:별|마다)|(?:뭘|뭐|무엇을)\s*보고\s*(?:골라|고르)|같이\s*먹기\s*좋은|어떻게\s*(?:해동|보관|손질)"
+)
+# 가진 것을 먹어도 되는지, 남은 것을 어떻게 할지 — AI 가 읽고 안전 안내로 답한다
+_HAVE_IT = re.compile(r"먹어도|[둬둘]\s*(?:도|어도)|두어도|괜찮|남은|남았|남겨|상했|쉬었|냄새|곰팡|밖에|어제|그저께|집에\s*있|있는데|녹았")
+
+
+_NOT_SUBJECT = re.compile(
+    r"^(?:요즘|오늘|최근|지금|이번|올해|처음|집에서|뜨는|많이|찾는|맛있게|오래|두고|사서|사\s*오면|사|오면|보는데|먹을|먹기|구이용|대용량|혹시|그럼|그러면|근데|"
+    r"이거|그거|저거|이건|그건|저건|이걸|그걸|저걸|이게|그게|마지막|방금|아까|어떻게|제일|가장|좀|잘|음식|식품|재료|상품|거|것)(?:은|는|이|가|을|를|도)?$"
+)
+
+
+def _about(before: str) -> bool:
+    """묻는 말 앞에 무엇에 대한 것인지가 있나 — 목록에 없는 새 식품('하스카프베리')도 이름을 대고 물은 것이다."""
+    words = re.findall(r"[가-힣A-Za-z]+", before)
+    return any(w in "귤배굴김밤감떡빵쌀꿀무파콩팥" if len(w) == 1 else not _NOT_SUBJECT.match(w) for w in words)
+
+
+def has_source(text: str, state: dict) -> bool:
+    """근거 있는 자료로 답하는 길이 이미 있는 물음인가 — 그 길에 맡긴다 (2026-12-25 첫 화면 카드 점검).
+
+    '사과 요즘 시세 알려줘'를 AI 가 '알 수 없는 것'으로 읽어 공공 시세가 있는데도 거절했고, 새 대화에서 식품 이름을 대고 물은
+    고르는 법·보관·제철·먹는 법은 기관 안내와 상품 대신 두 문장으로 끝났다. 이어 묻는 말과 안전을 묻는 말은 그대로 AI 가 읽는다."""
+    from app.services.chat import food_tips
+
+    ask = _MARKET.search(text) or _HANDBOOK.search(text)
+    if ask is None or not _about(text[: ask.start()]):
+        return False
+    if _MARKET.search(text):
+        return True
+    if busy(state) or _has_food(state) or memo(state) or len(text) > 45 or _HAVE_IT.search(text):
+        return False
+    return food_tips.is_food_question(text) and not _GET.search(_SHOW_TOO.sub(" ", text))
+
+
 def worth(text: str, state: dict) -> bool:
     from app.services.chat import domain, out_say, want_food
 
@@ -249,7 +288,7 @@ def worth(text: str, state: dict) -> bool:
             return True  # '총 만팔천원 밑으로' — 골라 둔 종류로 다시 찾는다 (AI 는 부르지 않는다)
     if not 4 <= len(t) <= 160 or _BARE.match(t) or _PICKED.search(t) or recipe_ask(t):
         return False
-    if out_say.allergy(t) or domain.privacy_risk(t) or domain.reported(t):
+    if out_say.allergy(t) or domain.privacy_risk(t) or domain.reported(t) or has_source(t, state):
         return False
     if (d := domain.safety_by_rules(t)) is not None and d.domain == "emergency":
         return False
