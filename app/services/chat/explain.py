@@ -938,9 +938,23 @@ def _cheese_asked(ask: str, title: str) -> bool:
     return bool(_cheese_talk._CHEESE.search(text) or _cheese_talk.names_in(text))
 
 
+# 2026-12-25 사용자('모짜렐라 치즈 대용량 찾아줘' 2번이 300g): 큰 포장을 콕 집어 찾은 말 — '회사에서 나눠 먹을'·'넉넉하게'(BULK_ASK)는
+#   큰 포장도 괜찮다는 말이라 작은 상품을 뒤로 보내지 않는다
+BIG_ASK = re.compile(r"대용량|대포장|벌크|업소용|식자재|업장용|식당용|도매용|대량|(?:식당|가게|매장|업소)에서\s*(?:쓸|쓰|사용)")
+_BIG_NOT = re.compile(r"(?:대용량|대포장|벌크|업소용|식자재|대량)\S{0,2}\s*(?:말고|빼|제외|아닌|아니|싫|부담|필요\s*없|안\s|않)\S*")
+
+
+def _big_pack(card: dict, ask: str) -> bool:
+    """대용량을 찾을 때 먼저 볼 상품 — 대용량 기준을 넘거나, 가정용 양을 넘거나, 상품명에 대용량이라고 적혀 있다."""
+    title = card.get("title") or ""
+    limit_g, limit_ml = _house_limits(ask, title)
+    return bool(bulk_size(card, ask) or BULK_TITLE.search(title)
+                or (card.get("weight_g") or 0) > limit_g or (card.get("volume_ml") or 0) > limit_ml)
+
+
 def wants_bulk(ask: str) -> bool:
     """고객이 대용량을 찾는가 — 낱말('대용량'·'식당' …) 또는 기준보다 큰 중량·용량을 직접 말했을 때."""
-    text = ask or ""
+    text = _BIG_NOT.sub(" ", ask or "")
     if BULK_ASK.search(text):
         return True
     w, v = parse_weight(text)["weight"], parse_volume(text)["volume"]
@@ -1136,7 +1150,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
 
     Returns {"picks": [...], "others": [...], "pool": n, "total": n, "budget_miss": bool}
     """
-    cards = [{k: v for k, v in c.items() if k != "over_budget"} if c.get("over_budget") else c for c in cards]   # 예산이 바뀌면 다시 본다
+    cards = [{k: v for k, v in c.items() if k not in ("over_budget", "small")} if c.get("over_budget") or c.get("small") else c
+             for c in cards]                 # 예산·찾는 크기가 바뀌면 다시 본다
     priced = [c for c in cards if (c.get("price") or 0) > 0]
     # 2026-12-02: 고객이 붙여 넣은 상품명과 같은 상품 — 예산·대용량·흠과 거르기 없이 맨 앞 '찾으신 상품'.
     # 옵션까지 같은 상품이 없으면 쉼표 앞 상품 이름이 같은 상품(같은 상품의 다른 옵션 — 쿠팡은 검색마다 다른 옵션을 준다)
@@ -1266,6 +1281,15 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             # 모두 다른 형태 — 후보는 남기되(고객이 볼 수 있게) 찾은 상품이 아니라고 화면에서 먼저 밝힌다
             form_miss = {"asked": stem + form, "found": sorted(set(form_keys.values()))}
             form_keys = {}
+    # 2026-12-25 사용자: 대용량을 찾으면 큰 포장끼리 먼저 견준다 — 큰 포장이 하나도 없으면 빼지 않는다
+    small_keys: set[str] = set()
+    big_ask = bool(BIG_ASK.search(_BIG_NOT.sub(" ", ask or "")))
+    if big_ask:
+        small_keys = {c["key"] for c in pool if not _big_pack(c, ask)}
+        if len(small_keys) < len(pool):
+            pool = [c for c in pool if c["key"] not in small_keys]
+        else:
+            small_keys = set()
     # 2026-12-08 GPT 검토: '후보 4개 중 2개' 와 '후보 3개 중 최저'가 어긋나 보였다 — 조건으로 좁힌 범위를 밝힌다
     scope = f"'{'·'.join(attrs)}' 표기가 있는 " if attr_keys else ""
     n = len(pool)
@@ -1415,7 +1439,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     # 2026-12-19 시험 PDF: 선물을 찾는데 '사무실 탕비실 과자 세트'가 남은 자리를 채웠다 — 선물이면 사무실·대용량 표기를 뒤로
     gift_ask = bool(_GIFT_ASK.search(ask or ""))
     for c in sorted(pool, key=lambda c: (gift_ask and bool(_OFFICE_TITLE.search(c.get("title") or "")),
-                                         not (c.get("per100g") or c.get("per100ml")))):
+                                         not (c.get("per100g") or c.get("per100ml")),
+                                         -(c.get("weight_g") or c.get("volume_ml") or 0) if big_ask else 0)):
         if len(picks) >= MAX_PICKS:
             break
         if by_amount and not (c.get("per100g") or c.get("per100ml")):
@@ -1506,6 +1531,11 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         if c["key"] in sliced_keys:
             why = why + [{"text": "필렛을 찾으셔서 상품명에 썰어 판다는 표시가 있는 상품은 먼저 고르지 않았어요 (판매자 표기)",
                           "basis": "you"}]
+        if c["key"] in small_keys:
+            sized = c.get("weight_g") or c.get("volume_ml")
+            why = why + [{"text": "대용량을 찾으셔서 큰 포장을 먼저 골랐어요 — 이 상품은 "
+                                  + ("그보다 작은 포장이에요" if sized else "상품명에 양이나 대용량 표기가 없어요"), "basis": "you"}]
+            c = dict(c, small=True)
         if c["key"] in bulk_kept:
             why = why + [{"text": f"대용량({bulk_kept[c['key']]}) 포장이에요 — 다른 후보의 양을 몰라 함께 두었지만 가정용으로는 큰 포장이에요",
                           "basis": "calc"}]
@@ -1551,7 +1581,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     others.sort(key=lambda c: (bool(c.get("over_budget")), c["key"] in bulk_keys, bool(c.get("off_ask")),
                                c["key"] in blemish_keys or c["key"] in sliced_keys or c["key"] in processed_keys
                                or c["key"] in combo_keys or c["key"] in attr_keys or c["key"] in form_keys
-                               or c["key"] in season_keys))   # 흠과(선물)·썬 회(필렛)·대용량, 예산 밖은 맨 뒤로
+                               or c["key"] in season_keys or c["key"] in small_keys))   # 흠과(선물)·썬 회(필렛)·대용량, 예산 밖은 맨 뒤로
     for rank, c in enumerate(picks + others, 1):
         c["rank"] = rank
     amount_miss = None
@@ -1567,7 +1597,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             if not any(msg in (w.get("text") or "") for w in c.get("why") or []):
                 c["why"] = list(c.get("why") or []) + [{"text": msg + " (판매자 표기)", "basis": "note"}]
     return {"picks": picks, "others": others, "pool": n, "total": len(priced), "budget_miss": budget_miss,
-            "bulk_held": len(bulk_keys), "amount_miss": amount_miss, "unit": U,
+            "bulk_held": len(bulk_keys), "small_held": len(small_keys), "amount_miss": amount_miss, "unit": U,
             "attr": "·".join(attrs) if attr_keys else None, "attr_none": attr_none, "form_miss": form_miss}
 
 
