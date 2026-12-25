@@ -1,6 +1,7 @@
 """LLM JSON client (DeepSeek / OpenAI / Claude / Ollama).
 
-2026-11-21: 고객 문장이 들어가는 작업은 DeepSeek 대신 OpenAI(실패하면 Claude) — customer_route.
+2026-11-21: 고객 문장이 들어가는 작업은 DeepSeek 대신 OpenAI — customer_route.
+2026-12-24: OpenAI 가 답하지 못해도 Claude 로 넘기지 않는다 (사용자 결정). 부른 곳이 규칙 경로로 돈다.
 
 Behaviour is preserved from food-nlu ``nlu.LLMClient``:
 
@@ -22,6 +23,7 @@ import contextvars
 import json
 import os
 import re
+import time
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -81,7 +83,7 @@ THINKING_BY_TASK: dict[str, bool] = {
 # 2026-11-21 사용자 결정 (claude/privacy_policy_draft_2026-11-21.md §7): 고객 문장이 들어가는 일은 DeepSeek(중국)에 보내지 않는다.
 #   → OpenAI 가 쓰고(저장본은 Claude 가 검토 — app/services/ai/cross_check.py), 내부 작업(고객 문장 없음)은 DeepSeek 그대로.
 #   호출하는 곳이 provider="deepseek" 로 적어 두었어도 아래 작업이면 여기서 바꾼다 (한 곳에서 관리).
-#   짧은 정리 = 빠른 작은 모델, 저장해 다시 쓰는 답 = 작성 모델. OpenAI 가 실패하면 Claude 로 (DeepSeek 로 넘기지 않음).
+#   짧은 정리 = 빠른 작은 모델, 저장해 다시 쓰는 답 = 작성 모델. OpenAI 가 실패해도 다른 회사로 넘기지 않는다 (12-24).
 CUSTOMER_FAST_TASKS = frozenset({
     "shop_keyword", "shop_terms", "chat_intent", "food_nlu", "stock_chat", "dish_amounts", "recipe_servings",
     "ai_recipe_identify",
@@ -107,41 +109,41 @@ CUSTOMER_FAST_TASKS = frozenset({
 })
 CUSTOMER_WRITE_TASKS = frozenset({"food_knowledge", "recipe_consult", "menu_plan", "ai_recipe", "ai_recipe_check"})
 CUSTOMER_TASKS = CUSTOMER_FAST_TASKS | CUSTOMER_WRITE_TASKS
+# 고객 작업 이름이지만 Claude 가 맡아도 되는 일: 레시피 작성에는 손님 문장을 보내지 않는다 (ai_recipe.create 12-24)
+CLAUDE_OK_TASKS = frozenset({"ai_recipe"})
 WRITE_TIMEOUT = 90.0
+# 2026-12-24: OpenAI 가 금방 실패하면(순간 오류·빈 답) OpenAI 에 한 번만 더 묻는다. 시간 초과는 손님이 두 배로 기다리게 되어 다시 묻지 않는다
+RETRY_WITHIN = 3.0
+RETRY_WAIT = 0.5
 # 내부 작업(고객 문장 없음 — DeepSeek 유지): recipe_supplement·recipe_easy_view(공공 레시피 원문), recipe_discover
 # (뉴스·블로그 제목 목록), trend_cause(키워드 + 블로그 제목 — 키워드에는 여러 세션이 찾은 상품 낱말이 섞일 수 있음,
 # trends.surge.chat_search_terms), warm_classify(순위 키워드). 관리자·B2B 는 app/admin/shared/llm.py(ADMIN_LLM_PROVIDER).
 # 경로별 '무엇을 보내나' 표: claude/privacy_policy_draft_2026-11-21.md §2-1.
 
-# 마지막으로 답을 준 공급자:모델 (대신 처리했으면 대신한 쪽) — 식품 지식이 '다른 AI 검토'를 말해도 되는지 가릴 때 쓴다
+# 마지막으로 답을 준 공급자:모델 — 식품 지식이 '다른 AI 검토'를 말해도 되는지 가릴 때 쓴다
 LAST_ROUTE: contextvars.ContextVar[str | None] = contextvars.ContextVar("llm_last_route", default=None)
 BLOCKED = "blocked"
 DEFAULT_OPENAI_FAST = "gpt-5.4-mini"
 DEFAULT_OPENAI_WRITE = "gpt-5.4"
-DEFAULT_CLAUDE_FAST = "claude-haiku-5-5"
 
 
-def customer_route(task: str | None, env_get: Callable[[str, str], str]) -> tuple[str, str, str, str] | None:
-    """고객 작업이면 (공급자, 모델, 대신할 공급자, 대신할 모델). 고객 작업이 아니거나 CUSTOMER_LLM_PROVIDER=deepseek 면 None."""
+def customer_route(task: str | None, env_get: Callable[[str, str], str]) -> tuple[str, str] | None:
+    """고객 작업이면 (openai, 모델). 고객 작업이 아니거나, OpenAI 키가 없거나, CUSTOMER_LLM_PROVIDER=deepseek 면 None."""
     if task not in CUSTOMER_TASKS:
         return None
     want = (env_get("CUSTOMER_LLM_PROVIDER", "openai") or "openai").strip().lower()
     if want in ("deepseek", "off", "none", ""):
         return None
+    if not env_get("OPENAI_API_KEY", "").strip():
+        return None                                  # 키가 없으면 보내지 않는다 (경고는 LLMClient 에서)
     fast = task in CUSTOMER_FAST_TASKS
-    has_openai = bool(env_get("OPENAI_API_KEY", "").strip())
-    has_claude = bool(env_get("ANTHROPIC_API_KEY", "").strip())
-    openai_model = (env_get("OPENAI_FAST_MODEL" if fast else "OPENAI_WRITE_MODEL", "").strip()
-                    or (DEFAULT_OPENAI_FAST if fast else DEFAULT_OPENAI_WRITE))
-    claude_model = ((env_get("ANTHROPIC_FAST_MODEL", "").strip() or DEFAULT_CLAUDE_FAST) if fast
-                    else (env_get("ANTHROPIC_MODEL", "").strip() or "claude-sonnet-5-5"))
-    if want == "openai" and has_openai:
-        return ("openai", openai_model, "anthropic" if has_claude else "", claude_model if has_claude else "")
-    if has_claude:                                   # OpenAI 키가 없으면 Claude 로 (중국으로는 보내지 않음)
-        return ("anthropic", claude_model, "", "")
-    if has_openai:
-        return ("openai", openai_model, "", "")
-    return None                                      # 둘 다 없으면 예전 그대로 (경고는 호출 시)
+    return ("openai", env_get("OPENAI_FAST_MODEL" if fast else "OPENAI_WRITE_MODEL", "").strip()
+            or (DEFAULT_OPENAI_FAST if fast else DEFAULT_OPENAI_WRITE))
+
+
+def _worth_retry(exc: Exception) -> bool:
+    """잠깐의 오류만 다시 묻는다 — 시간 초과와, 다시 물어도 같은 답인 요청·열쇠 오류는 아니다."""
+    return "timeout" not in type(exc).__name__.lower() and getattr(exc, "status_code", None) not in (400, 401, 403, 404)
 
 
 class LLMClient:
@@ -184,20 +186,19 @@ class LLMClient:
         self.effort = (effort or "").strip().lower() or None
         # 2026-12-23: Ollama 가 답에 적어 준 모델 이름 — 모델을 견주는 시험이 정한 모델로 돌았는지 확인할 때 쓴다
         self.served_model: str | None = None
-        # 2026-11-21: 고객 문장이 들어가는 작업은 DeepSeek 대신 OpenAI(실패하면 Claude) — 위 customer_route
-        self.fallback: tuple[str, str] | None = None
-        if self.provider == "deepseek":
+        # 고객 문장이 들어가는 작업은 OpenAI 로만 — 위 customer_route. 부르는 곳이 Claude 로 적었어도 바꾼다 (12-24)
+        to_claude = self.provider == "anthropic" and self.task in CUSTOMER_TASKS - CLAUDE_OK_TASKS
+        if self.provider == "deepseek" or to_claude:
             route = customer_route(self.task, self._get)
             if route:
-                self.provider, self.model = route[0], route[1]
-                self.fallback = (route[2], route[3]) if route[2] else None
-            elif self.task in CUSTOMER_TASKS and (self._get("CUSTOMER_LLM_PROVIDER", "openai") or "").strip().lower() \
-                    not in ("deepseek", "off", "none"):
-                # 2026-11-22 (검토 의견 2): 키가 없다고 고객 문장을 DeepSeek 로 보내지 않는다 — 호출이 실패하고
+                self.provider, self.model = route
+            elif to_claude or self.task in CUSTOMER_TASKS and (
+                    self._get("CUSTOMER_LLM_PROVIDER", "openai") or "").strip().lower() not in ("deepseek", "off", "none"):
+                # 2026-11-22 (검토 의견 2): 키가 없다고 고객 문장을 다른 회사로 보내지 않는다 — 호출이 실패하고
                 # 각 기능은 규칙 경로로 돈다. 되돌리려면 CUSTOMER_LLM_PROVIDER=deepseek (처리방침 국외 이전 항목도 바꿔야 함).
                 import logging
 
-                logging.getLogger(__name__).warning("customer task %s: no OpenAI/Claude key — not sent", self.task)
+                logging.getLogger(__name__).warning("customer task %s: no OpenAI key — not sent", self.task)
                 self.provider = BLOCKED
 
     # ── settings ──────────────────────────────────────────
@@ -263,20 +264,21 @@ class LLMClient:
         return self._get("OLLAMA_MODEL").strip() or "qwen2.5:7b"
 
     def _chat_json(self, user_text: str, temperature: float) -> dict:
+        started = time.monotonic()
         try:
-            out, teacher = self._chat_json_once(user_text, temperature), f"{self.provider}:{self._model_name()}"
+            out = self._chat_json_once(user_text, temperature)
         except LLMConfigError:
             raise
-        except Exception:
-            if not self.fallback:
+        except Exception as exc:
+            if not (self.provider == "openai" and self.task in CUSTOMER_TASKS and _worth_retry(exc)
+                    and time.monotonic() - started < RETRY_WITHIN):
                 raise
             import logging
 
-            logging.getLogger(__name__).warning("%s failed for %s — falling back to %s", self.provider, self.task,
-                                                self.fallback[0])
-            backup = LLMClient(self.system, provider=self.fallback[0], env=self._env, openai_factory=self._openai_factory,
-                               http_post=self._http_post, timeout=self.timeout, task=self.task, model=self.fallback[1])
-            out, teacher = backup._chat_json_once(user_text, temperature), f"{backup.provider}:{backup._model_name()}"
+            logging.getLogger(__name__).warning("openai failed for %s (%s) — asking once more", self.task, type(exc).__name__)
+            time.sleep(RETRY_WAIT)
+            out = self._chat_json_once(user_text, temperature)
+        teacher = f"{self.provider}:{self._model_name()}"
         LAST_ROUTE.set(teacher)
         # 2026-11-21: 로컬 모델 학습 데이터셋 — 짧은 정리 작업만, 개인정보 모양이 있으면 담지 않음 (app/services/ai/dataset.py)
         if self.task in CUSTOMER_FAST_TASKS and self.provider != "ollama":
@@ -295,7 +297,7 @@ class LLMClient:
         elif self.provider == "ollama":
             raw = self._ollama(user_text, temperature)
         elif self.provider == BLOCKED:
-            raise LLMConfigError("고객 문장 작업인데 OpenAI·Claude 키가 없어 보내지 않았어요")
+            raise LLMConfigError("고객 문장 작업인데 OpenAI 키가 없어 보내지 않았어요")
         else:
             raise LLMConfigError("지원하지 않는 LLM_PROVIDER")
         self._record()
@@ -411,11 +413,10 @@ class LLMClient:
         if api_key:
             kwargs["api_key"] = api_key
         # 2026-12-17: 부르는 곳이 정한 시간 제한이 OpenAI 길에는 전달되지 않아, 멈추면 기본값(10분·다시 2번)까지 기다렸다.
-        #   짧은 정리는 정한 시간 그대로, 긴 답은 쓰다가 끊기지 않게 적어도 WRITE_TIMEOUT. 늦으면 Claude 로 넘어가거나 예전 길로 간다.
+        #   짧은 정리는 정한 시간 그대로, 긴 답은 쓰다가 끊기지 않게 적어도 WRITE_TIMEOUT. 늦으면 예전 길(규칙)로 간다.
         if self.task in CUSTOMER_TASKS:
             wait = self.timeout if self.task in CUSTOMER_FAST_TASKS else max(self.timeout, WRITE_TIMEOUT)
-            once = self.fallback or self.task in ("follow_read", "trend_read", "guess_read", "first_read", "recipe_talk")
-            kwargs.update(timeout=wait, max_retries=0 if once else 1)
+            kwargs.update(timeout=wait, max_retries=0)   # 다시 묻기는 _chat_json 이 금방 실패한 때만 한 번
         client = self._openai_client(**kwargs)
         model = self._model_name()
         # 2026-11-12: GPT-5·6 계열·o 계열은 temperature 를 기본값만 받는다 (0 을 보내면 400)

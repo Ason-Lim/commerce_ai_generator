@@ -64,8 +64,9 @@ def test_model_is_chosen_by_settings_only():
     assert fr.client(env).provider == "openai"
     c = fr.client({**env, "FIRST_READ_PROVIDER": "ollama", "FIRST_READ_MODEL": "gemma-test"})
     assert (c.provider, c._model_name()) == ("ollama", "gemma-test")
-    with pytest.raises(LLMConfigError):
-        fr.client({**env, "FIRST_READ_PROVIDER": "deepseek"})
+    for other in ("deepseek", "anthropic"):  # 손님 문장은 OpenAI(와 우리 기계의 ollama)로만
+        with pytest.raises(LLMConfigError):
+            fr.client({**env, "FIRST_READ_PROVIDER": other})
 
 
 def _world(db, *outs):

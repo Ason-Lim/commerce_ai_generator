@@ -203,3 +203,15 @@ def test_openai_written_answer_records_its_writer():
     assert ai_cache.stats()[0]["task"] == "food_knowledge"
     hit = ai_cache.get(K.TASK, K.key_of("딸기", "딸기 언제부터 맛있어? 품종별 차이 알려줘")[0])
     assert hit["model"].startswith("openai:gpt-5.4 · 검토")
+
+
+def test_the_customers_sentence_is_not_sent_to_the_reviewer():
+    """2026-12-24: 검토는 Claude 가 한다 — 손님 문장 대신 식품 이름과 질문 종류만."""
+    seen = []
+
+    def reviewer(context, items):
+        seen.append(context)
+        return review_flagging_geumsil(context, items)
+
+    K.answer("시어머니 드릴 딸기 언제부터 맛있어? 품종별 차이 알려줘", "딸기", Gen(), reviewer)
+    assert seen and all("시어머니" not in c and "딸기" in c and "품종" in c for c in seen)
