@@ -358,7 +358,7 @@ def test_a_known_dish_is_made_at_once_and_its_guessed_ingredients_are_named(make
     res = svc.handle(None, message="두쫀쿠 만드는 법")
     types = [b["type"] for b in res["blocks"]]
     assert res["stage"] != "recipe_ai_question" and types[0] == "recipe_card"        # 결과(카드)가 맨 위
-    assert "검색 결과 제목에는 없던 재료: 피스타치오 페이스트, 카다이프, 마시멜로 — 일반 조리 지식으로 넣었어요." in md(res)
+    assert "핵심 재료: 피스타치오 페이스트, 카다이프, 마시멜로 — 일반 조리 지식으로 골랐어요." in md(res)
     assert len([c for c in calls if not isinstance(c, tuple)]) == 1                   # 한 번 만들었다
 
 

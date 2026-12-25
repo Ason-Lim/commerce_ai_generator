@@ -1588,16 +1588,17 @@ class RecipeChat:
                 f"레시피가 아니에요.{checked} 집에 없는 재료는 '없어요'로 알려 주시면 구매할 재료로 모아 드리고, '구매할 재료 상품 보기'로 상품을 볼 수 있어요.")
         basis = (record.get("generated") or {}).get("basis") or {}
         method = (f" · 조리 방식: {basis['method']}{'(' + basis['method_from'] + ')' if basis.get('method_from') and 'AI 판단' not in basis['method_from'] else ''}" if basis.get("method") else "")
-        if basis.get("core"):
-            lead += (f"\n만들기 전에 확인한 기준 — 핵심 재료: {', '.join(basis['core'])}({basis.get('core_from') or '확인'}){method}. "
+        # 2026-11-23 운영: '들기름'처럼 레시피에 없는 짐작 재료·'국물' 같은 재료 아닌 말은 보여 주지 않는다 (레시피 재료에 든 것만)
+        from app.services.recipe_chat.ai_recipe import shown_core
+
+        core, guessed, core_from = shown_core(dish, basis, [
+            str((i.get("name") if isinstance(i, dict) else getattr(i, "name", "")) or "")
+            for i in (getattr(recipe, "ingredients", None) or [])])
+        if core:
+            lead += (f"\n만들기 전에 확인한 기준 — 핵심 재료: {', '.join(core)}({core_from}){method}. "
                      "재료·도구·단계·팁이 서로 어긋나지 않는지 검사했어요.")
         elif method:
             lead += f"\n기준{method}. 재료·도구·단계·팁이 서로 어긋나지 않는지 검사했어요."
-        # 2026-11-23 운영: '들기름'처럼 레시피에 없는 짐작 재료·'국물' 같은 재료 아닌 말은 보여 주지 않는다 (레시피 재료에 든 것만)
-        in_recipe = [re.sub(r"\s+", "", str((i.get("name") if isinstance(i, dict) else getattr(i, "name", "")) or ""))
-                     for i in (getattr(recipe, "ingredients", None) or [])]
-        guessed = [g for g in basis.get("guessed") or []
-                   if any(re.sub(r"\s+", "", g) in n or (n and n in re.sub(r"\s+", "", g)) for n in in_recipe)]
         if basis.get("combo"):
             # 2026-12-09 GPT 검토(레드향 샐러드): 조합 요리는 기본 조합의 제안 — 바꿔도 되는 재료·소스 조절을 쉬운 말로
             lead = (f"**{dish}** 제안 레시피예요(AI 작성 · 일반 조리 지식의 기본 조합).{checked}"
@@ -1606,8 +1607,9 @@ class RecipeChat:
                        if _COMBO.match(dish) and _COMBO.match(dish).group("kind") == "샐러드" else "")
                     + "\n집에 있는 채소나 치즈를 알려 주시면 그 재료에 맞춰 드릴게요.")
         elif guessed:
-            # 2026-12-07 GPT 검토: 인절미의 찹쌀처럼 핵심 재료를 '짐작'이라 하면 재료가 불확실하게 읽힌다 — 제목에 없었다는 사실만
-            lead += f"\n검색 결과 제목에는 없던 재료: {', '.join(guessed[:4])} — 일반 조리 지식으로 넣었어요."
+            # 2026-12-07 GPT 검토: 인절미의 찹쌀처럼 핵심 재료를 '짐작'이라 하면 재료가 불확실하게 읽힌다
+            # 2026-12-25: 제목을 찾아보지 않은 요리에도 '검색 결과 제목에는 없던 재료'라고 했다 — 어디서 왔는지만 말한다
+            lead += f"\n{'그 밖의 ' if core else ''}핵심 재료: {', '.join(guessed[:4])} — 일반 조리 지식으로 골랐어요."
         # 2026-11-25: 참고한 공개 레시피(참고본)는 출처를 밝힌다 — AI 가 가정용 분량·문장으로 다시 편집한 것
         refs = (record.get("generated") or {}).get("references") or []
         if refs:
