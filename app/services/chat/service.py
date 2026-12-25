@@ -11739,7 +11739,7 @@ def _base_line(query: str, found: int, n_picks: int, picked: dict) -> str:
     if small and found - small >= 1:        # 2026-12-25: 대용량을 찾으면 큰 포장부터 — 나머지는 '다른 후보'에
         big = found - small
         head = f"큰 포장 {big}개를 먼저 골랐어요." if big <= n_picks else f"큰 포장 {big}개를 비교해 {n_picks}개를 골랐어요."
-        return f"'{query}' 후보 {found}개 중 {head} 나머지 {small}개는 '다른 후보'에 있어요."
+        return f"'{query}' 후보 {found}개 중 {head} 나머지는 '다른 후보'에 있어요."
     if found == n_picks:
         return f"'{query}' 후보 {found}개를 같은 기준으로 비교했어요."
     return f"'{query}' 후보 {found}개를 같은 기준으로 비교해 {n_picks}개를 골랐어요."

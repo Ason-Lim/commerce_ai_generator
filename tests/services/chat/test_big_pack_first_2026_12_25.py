@@ -88,4 +88,24 @@ def test_chat_says_big_packs_came_first(sqlite_db):
     assert "300g" not in str([x["title"] for x in lists[0]["items"]])
     assert "7.5kg" in lists[0]["items"][0]["title"]
     whole = str(res["blocks"])
-    assert "큰 포장" in whole and "나머지 2개는 '다른 후보'에 있어요" in whole
+    assert "큰 포장" in whole and "나머지는 '다른 후보'에 있어요" in whole
+
+
+def test_known_weight_comes_before_an_unknown_one():
+    """실제 사이트: 중량이 안 적힌 '(대용량)' 상품이 더 싸다고 2.5kg 보다 앞에 섰다."""
+    got = explain.choose(_cards([ROWS[0], ROWS[2], ROWS[3]]), ask="모짜렐라 치즈 대용량 찾아줘")
+    assert [p["title"][:2] for p in got["picks"]] == ["동원", "곰곰"]
+    assert "2.5kg" in got["picks"][0]["why"][0]["text"]
+    assert got["small_held"] == 1
+
+
+def test_three_kilo_dumplings_are_a_big_pack():
+    rows = [
+        ("고기 왕만두 3kg, 1개", 24800),
+        ("고기손만두, 1.5kg, 2개", 19710),
+        ("교자만두 1350g x 3개", 14440),
+        ("왕교자 1.4kg", 9900),
+    ]
+    got = explain.choose(_cards(rows), ask="만두 대용량 찾아줘")
+    assert len(got["picks"]) == 3 and got["small_held"] == 1
+    assert "1.4kg" in got["others"][0]["title"]

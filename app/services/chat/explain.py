@@ -948,8 +948,10 @@ def _big_pack(card: dict, ask: str) -> bool:
     """대용량을 찾을 때 먼저 볼 상품 — 대용량 기준을 넘거나, 가정용 양을 넘거나, 상품명에 대용량이라고 적혀 있다."""
     title = card.get("title") or ""
     limit_g, limit_ml = _house_limits(ask, title)
-    return bool(bulk_size(card, ask) or BULK_TITLE.search(title)
-                or (card.get("weight_g") or 0) > limit_g or (card.get("volume_ml") or 0) > limit_ml)
+    weight, volume = card.get("weight_g") or 0, card.get("volume_ml") or 0
+    # 2026-12-25 실제 사이트: 3kg 만두를 작은 포장이라고 했다 — 기준과 같은 양도 큰 포장이다. 치즈 1kg 은 집에서 흔히 사는 봉지라 아니다
+    over = weight > limit_g if _cheese_asked(ask, title) else weight >= limit_g
+    return bool(bulk_size(card, ask) or BULK_TITLE.search(title) or over or volume >= limit_ml)
 
 
 def wants_bulk(ask: str) -> bool:
@@ -1324,6 +1326,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     # 2026-11-12: 액체는 100ml당 — 중량 비교가 안 될 때만, 용량끼리만 견준다 (g 와 ml 를 섞지 않음)
     volumed = [c for c in pool if c.get("per100ml") and not c.get("price_compare_blocked")]
     value = None
+    big_known = False
     # 2026-11-13: 가정용 양 안에서 먼저 견준다 (후보가 2개 이상일 때만 — 아니면 전체)
     # 선물은 집에서 먹을 양이 아니다 — 선물 질의에는 가정용 양 기준을 쓰지 않는다 (d6: '부모님 선물 망고'의 선물용 자리가 사라졌다)
     many = not bulk_ok and many_people(ask)
@@ -1365,6 +1368,12 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     elif len(counted) >= 2:
         best = min(counted, key=lambda c: c["per_unit"])
         value = take(best, "value", f"후보 {len(counted)}개 중 개당 가격이 가장 낮아요 (개당 {won(best['per_unit'])})", "calc")
+    elif big_ask and weighed and not (min(pool, key=_basis).get("weight_g") or min(pool, key=_basis).get("volume_ml")):
+        # 2026-12-25 실제 사이트: 중량이 안 적힌 '(대용량)' 치즈가 2.5kg 보다 앞에 섰다 — 얼마나 큰지 아는 상품을 먼저
+        best = weighed[0]
+        big_known = True
+        value = take(best, "ample", f"큰 포장 후보 {n}개 중 상품명에서 중량을 확인한 상품이에요 "
+                                    f"({_weight_text(best['weight_g'])}, {U}당 {won(wper(best['per100g'], kg))})", "calc")
     elif pool:
         best = min(pool, key=_basis)
         sized = bool(best.get("weight_g") or best.get("volume_ml"))
@@ -1443,7 +1452,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                                          -(c.get("weight_g") or c.get("volume_ml") or 0) if big_ask else 0)):
         if len(picks) >= MAX_PICKS:
             break
-        if by_amount and not (c.get("per100g") or c.get("per100ml")):
+        if by_amount and not big_known and not (c.get("per100g") or c.get("per100ml")):
             continue
         if free_(c):
             text = _alt_text(c, picks[0] if picks else None, kg)
