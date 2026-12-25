@@ -9474,7 +9474,8 @@ class ChatService:
         stage = eat_safe.STAGE if got["kind"] == "mold" else ct.STAGE              # '그럼 익혀 먹을까'를 이어 받게
         new = _log_turn(dict(state, pending=None, cheese=ct.memo(got, before)), said, stage)
         self._try_commit(sid, new, revision, persist)
-        return self._response(sid, stage, [B.text(md), B.chips(chips)] if chips else [B.text(md)])
+        blocks = [B.food_photos(pics)] if (pics := ct.photos(got)) else []       # 2026-12-25 사용자: 답할 때 치즈 사진도 종류별로
+        return self._response(sid, stage, [*blocks, B.text(md), *([B.chips(chips)] if chips else [])])
 
     def _recipe_talk_turn(self, sid, text, state, revision, persist):
         """레시피를 연 뒤 이어서 묻는 말 (recipe_talk.py). 맡지 않는 말이면 None — 예전 길로 간다."""

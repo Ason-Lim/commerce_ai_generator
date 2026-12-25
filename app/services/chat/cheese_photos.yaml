@@ -1,0 +1,46 @@
+# 치즈 사진 (2026-12-25 사용자 '치즈 사진도 종류별로 넣어 주세요. 그래서 답변할때 사용할 수 있게')
+# 모두 Wikimedia Commons 에서 받아 자르고 줄였다. 사진마다 이름과 모양이 맞는지 눈으로 보고 골랐고, 맞는 사진이 없는 치즈(자연치즈)는 비워 둔다.
+# photo: frontend/src/assets/food/cheese/<photo>.jpg · by: 찍은 사람 · license: 사용 조건 · file: Commons 파일 이름 · name: 사진 아래 이름(치즈 이름과 다를 때만)
+
+콩테: {photo: comte, by: "Myrabella", license: CC BY-SA 3.0, file: "Comte AOP.jpg"}
+보포르: {photo: beaufort, by: "Coyau", license: CC BY-SA 3.0, file: "Beaufort (fromage) 01.jpg"}
+에푸아스: {photo: epoisses, by: "Benoît Prieur", license: CC0, file: "Époisses (fromage) en juin 2023.jpg"}
+뮌스터: {photo: munster, by: "Pierre-Yves Beaudouin", license: CC BY-SA 4.0, file: "Munster 03.jpg"}
+퐁레베크: {photo: pont-leveque, by: "Coyau", license: CC BY-SA 3.0, file: "Pont-l'Évêque 03.jpg"}
+로크포르: {photo: roquefort, by: "Thesupermat", license: CC BY-SA 4.0, file: "Wikicheese - Roquefort - 20150417 - 003.jpg"}
+블루치즈: {photo: roquefort, by: "Thesupermat", license: CC BY-SA 4.0, file: "Wikicheese - Roquefort - 20150417 - 003.jpg", name: "블루치즈 (로크포르)"}
+스틸턴: {photo: stilton, by: "Coyau", license: CC BY-SA 3.0, file: "Blue Stilton 01.jpg"}
+웬슬리데일: {photo: wensleydale, by: "Jon Sullivan", license: Public domain, file: "Wensleydale cheese.jpg"}
+카망베르: {photo: camembert, by: "Coyau", license: CC BY-SA 3.0, file: "Camembert de Normandie (AOP) 10.jpg"}
+브리: {photo: brie, by: "Coyau", license: CC BY-SA 3.0, file: "Brie 01.jpg"}
+에멘탈: {photo: emmental, by: "Coyau", license: CC BY-SA 3.0, file: "Emmental (fromage) 01.jpg"}
+그뤼에르: {photo: gruyere, by: "Guy Waterval", license: CC BY-SA 4.0, file: "Gruyère 12 mois3.jpg"}
+아펜젤러: {photo: appenzeller, by: "PDPhoto.org", license: Public domain, file: "Appenzeller (cheese).jpg"}
+고다: {photo: gouda, by: "Pierre-Yves Beaudouin", license: CC BY-SA 4.0, file: "WikiCheese - Gouda jeune 01.jpg"}
+고다 (오래 숙성): {photo: gouda-aged, by: "Pierre-Yves Beaudouin", license: CC BY-SA 4.0, file: "WikiCheese - Gouda 36 mois 01.jpg", name: "고다 (36개월 숙성)"}
+에담: {photo: edam, by: "Yvwv", license: CC BY-SA 3.0, file: "SmallEdamCheese.jpg"}
+만체고: {photo: manchego, by: "Dominik Hundhammer", license: CC BY-SA 3.0, file: "Manchego.jpg"}
+페타: {photo: feta, by: "Dominik Hundhammer", license: CC BY-SA 3.0, file: "Feta Greece 2.jpg"}
+할루미: {photo: halloumi, by: "Anatoliy Smaga", license: CC BY-SA 4.0, file: "Grilled haloumi cheese in Cyprus.JPG", name: "할루미 (구운 것)"}
+림버거: {photo: limburger, by: "MarkusHagenlocher", license: CC BY-SA 3.0, file: "Limburger-Käse.jpg"}
+몬터레이 잭: {photo: monterey-jack, by: "Missvain", license: CC BY 4.0, file: "Sonoma Jack cheese - Stierch.jpg"}
+베르크케제: {photo: bergkase, by: "CHK46", license: CC BY-SA 4.0, file: "BergkäseAllgäu.jpg"}
+프로볼로네: {photo: provolone, by: "Dominik Hundhammer", license: CC BY-SA 3.0, file: "Provolone Dolce.jpg"}
+카치오카발로: {photo: caciocavallo, by: "Captain76", license: Public domain, file: "Caciocavallo.JPG"}
+모차렐라: {photo: mozzarella, by: "Popo le Chien", license: CC BY-SA 3.0, file: "Mozzarella di bufala3.jpg", name: "모차렐라 (물소젖)"}
+물소 모차렐라: {photo: mozzarella, by: "Popo le Chien", license: CC BY-SA 3.0, file: "Mozzarella di bufala3.jpg"}
+부라타: {photo: burrata, by: "tomislav medak", license: CC BY 2.0, file: "Burrata-spoon-dish.jpg"}
+리코타: {photo: ricotta, by: "8w9d", license: CC0, file: "Ricotta fresca (Wiki Loves Sicilia).jpg"}
+마스카르포네: {photo: mascarpone, by: "Ramagliolo9", license: CC BY-SA 4.0, file: "Mascarpone 3.jpg"}
+코티지치즈: {photo: cottage, by: "FASTILY", license: CC BY-SA 3.0, file: "Cottagecheese200px.jpg"}
+체다: {photo: cheddar, by: "J.P.Lon", license: CC BY-SA 3.0, file: "Somerset-Cheddar.jpg"}
+페코리노 로마노: {photo: pecorino, by: "Jon Sullivan", license: Public domain, file: "Pecorino romano cheese.jpg"}
+그라나 파다노: {photo: grana-padano, by: "Claudia Castaldi", license: CC BY-SA 4.0, file: "Grana Padano DOP.jpg"}
+파르미지아노 레지아노: {photo: parmigiano, by: "Dominik Hundhammer", license: CC BY-SA 3.0, file: "Parmigiano reggiano piece.jpg"}
+고르곤졸라: {photo: gorgonzola, by: "Jon Sullivan", license: Public domain, file: "Gorgonzola and a pear.jpg"}
+라클렛: {photo: raclette, by: "Arnaud 25", license: CC BY-SA 4.0, file: "Raclette 001.JPG", name: "라클렛 (열에 녹이는 모습)"}
+스트링치즈: {photo: string, by: "이동원 lee", license: CC0, file: "String cheese.jpg"}
+가공치즈: {photo: processed, by: "Hyeon-Jeong Suk", license: CC BY 2.0, file: "Processed cheese 1.jpg"}
+염소치즈: {photo: goat, by: "Coyau", license: CC BY-SA 3.0, file: "Crottin 02.jpg", name: "염소치즈 (크로탱)"}
+파마산: {photo: parmesan, by: "Famartin", license: CC BY-SA 4.0, file: "2019-11-16 02 59 40 A small pile of Giant Real Grated Parmesan Cheese in the Dulles section of Sterling, Loudoun County, Virginia.jpg", name: "파마산 (가루)"}
+크림치즈: {photo: cream-cheese, by: "Daderot", license: CC0, file: "Bagel with cream cheese - Massachusetts.jpg", name: "크림치즈 (베이글)"}

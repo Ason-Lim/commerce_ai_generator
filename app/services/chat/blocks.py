@@ -43,6 +43,12 @@ def dish_image(src: str, alt: str, *, kind: str, caption: str | None = None) -> 
     return {"type": "dish_image", "data": {"src": src, "alt": alt, "kind": kind, "caption": caption}}
 
 
+def food_photos(items: list[dict]) -> dict:
+    """2026-12-25 사용자('치즈 사진도 종류별로'): 답에 나온 식품의 사진 [{photo, name, by, license, url, license_url}].
+    photo 는 frontend/src/assets/food/cheese 아래 파일 이름 — 사진마다 찍은 사람과 사용 조건을 함께 적는다."""
+    return {"type": "food_photos", "data": {"items": list(items)}}
+
+
 def cook_status(dish: str, piece: str, tags: list[str], history: list[dict] | None = None) -> dict:
     """2026-12-16 조리 상담의 지금 상태 한 줄(요리 · 몇 번째 장 · 말씀하신 상태)과 접어 둔 이전 기록 [{label, tags[]}]."""
     return {"type": "cook_status", "data": {"dish": dish, "piece": piece, "tags": list(tags), "history": list(history or [])}}
