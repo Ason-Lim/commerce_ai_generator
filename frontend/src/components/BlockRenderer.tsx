@@ -11,6 +11,7 @@ import { ComparisonCard } from "./ComparisonCard";
 import { ProductCompareTable } from "./ProductCompareTable";
 import { ProductList, SharedSeen, SponsoredList } from "./ProductList";
 import { DishImage } from "./DishImage";
+import { FoodPhotos } from "./FoodPhotos";
 import { PickCards, chipsAfterPicks } from "./PickCards";
 import { PrepCard, PrepPick } from "./PrepPlan";
 import { IngredientActions } from "./IngredientActions";
@@ -112,6 +113,8 @@ function BlockView({ block, prev, next }: { block: Block; prev?: Block; next?: B
       return <RecipeCard block={block} />;
     case "dish_image":
       return <DishImage block={block} />;
+    case "food_photos":
+      return <FoodPhotos block={block} />;
     case "search_links":
       return <SearchLinks block={block} />;
     case "direct_buy":

@@ -425,7 +425,7 @@ export type Block =
   | ComparisonPairBlock | ProductListBlock | ShippingOptionsBlock
   | CandidateCompareBlock | SponsoredListBlock | RecipeCardBlock | SearchLinksBlock | DirectBuyBlock | ProductCompareBlock
   | TrendListBlock | CompareCtaBlock | TrendPostBlock | AnswerFeedbackBlock | DishImageBlock | ConditionsBlock
-  | PrepCardBlock | PrepPickBlock | IngredientActionsBlock | CookStatusBlock;
+  | PrepCardBlock | PrepPickBlock | IngredientActionsBlock | CookStatusBlock | FoodPhotosBlock;
 
 /** 2026-12-10 요리에 곁들일 재료 — 재료별 행동 (버튼은 그 말을 대화로 보냄 · 상태는 손님이 말한 것만) */
 export interface IngredientRow { name: string; state: "open" | "have" | "exclude" | "none" | "enough" | "short"; label: string; optional?: boolean;
@@ -465,6 +465,13 @@ export interface ConditionsBlock {
 export interface DishImageBlock {
   type: "dish_image";
   data: { src: string; alt: string; kind: "source" | "ai"; caption?: string | null };
+}
+
+/** 2026-12-25 답에 나온 식품의 사진 — photo 는 assets/food/cheese 의 파일 이름, 찍은 사람과 사용 조건을 함께 보여 준다 */
+export interface FoodPhoto { photo: string; name: string; by: string; license: string; url: string; license_url?: string | null }
+export interface FoodPhotosBlock {
+  type: "food_photos";
+  data: { items: FoodPhoto[] };
 }
 
 /** 지금 검색이 늘어난 식품 (2026-11-06, '요즘 뜨는 식품') — 서버 급상승 리포트의 고객용 항목 */

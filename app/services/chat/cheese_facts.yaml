@@ -4,6 +4,10 @@
 #   src 의 열쇠는 맨 아래 sources 에 있다.
 # 칸: say 부르는 말(정규식) · what 한 줄 정의(이름으로 끝남) · taste 맛과 식감 · use 쓰는 곳 · age 숙성
 #     swap 대신 쓸 것 [이름, 달라지는 점] · melt good/poor/no · kind fresh/soft/hard/blue/other · rind 겉껍질
+#     from 나라('스위스 치즈 뭐 있어?') · make 만드는 과정 · note 알아 둘 것(한 문장) · photo 사진 이름(cheese_photos.yaml)
+# 2026-12-25 사용자가 준 '국가별 치즈' 보고서를 공식 규정과 견줘 넣었다. 규정과 달라 고친 것:
+#   물소 모차렐라는 생유만 쓴다 → 살균유도 됨 · 콩테 우유 수집 반경 25km → 지름 25km · 카망베르 기계 성형 금지 → 자동 국자는 됨
+#   체다의 흰 결정도 타이로신 → 젖산칼슘. 확인하지 못한 수분·지방 표와 '가장 큰 가격 차이의 까닭'은 넣지 않았다.
 cheeses:
   페코리노 로마노:
     say: '페코리노(?:\s*로마노)?(?:\s*치즈)?'
@@ -14,6 +18,7 @@ cheeses:
     swap: [["파르미지아노 레지아노", "덜 짜고 더 고소해요. 다 섞은 뒤 맛을 보고 소금으로 간을 맞추세요"], ["그라나 파다노", "맛이 더 순해요. 역시 간은 나중에 맞추세요"]]
     melt: poor
     kind: hard
+    from: 이탈리아
     src: [onaf_pecorino, vinepair_hard, roma, wis_melt]
   파르미지아노 레지아노:
     say: '(?:파르미지아노|파르마지아노|파르미자노|파르미지아누)(?:\s*레지아노|\s*레자노)?(?:\s*치즈)?|레지아노(?:\s*치즈)?'
@@ -25,7 +30,9 @@ cheeses:
     melt: poor
     kind: hard
     rind: "딱딱하고 질기지만 먹을 수 있는 자연 껍질이에요. 겉을 깨끗이 닦아 수프나 국물에 넣어 끓이면 감칠맛이 나요."
-    src: [pr_faq, pr_glossary, vinepair_hard, aol_guide, wis_melt, usdairy_rind]
+    from: 이탈리아
+    make: "저녁에 짜 둔 우유의 크림을 걷어 내고 아침 우유와 섞어 **구리 솥**에 넣어요. 전날 치즈를 만들고 남은 유청으로 발효하고 송아지 레넷으로 굳힌 뒤, 아주 잘게 부숴 데워요. 바닥에 가라앉은 덩어리를 건져 둘로 나누고, 12개월이 지나면 전문가가 검사해 통과한 것에만 표시를 찍어요. 한 덩어리에 우유가 550리터쯤 들어가요."
+    src: [pr_faq, pr_glossary, vinepair_hard, aol_guide, wis_melt, usdairy_rind, pr_steps]
   그라나 파다노:
     say: '그라나(?:\s*파다노)?(?:\s*치즈)?'
     what: "**소젖**으로 만든 이탈리아의 단단한 치즈"
@@ -35,7 +42,9 @@ cheeses:
     swap: [["파르미지아노 레지아노", "맛이 더 진해요. 양은 비슷하게 쓰면 돼요"]]
     melt: poor
     kind: hard
-    src: [vinepair_hard]
+    from: 이탈리아
+    note: "규정에서 **달걀흰자에서 얻은 라이소자임**을 쓸 수 있게 해요. 달걀을 피하신다면 포장의 원재료를 꼭 확인하세요."
+    src: [vinepair_hard, pr_gp]
   파마산:
     say: '(?:파마산|파르메산|파르마산|파메산)(?:\s*치즈)?(?:\s*가루)?|가루\s*(?:파마산|파르메산)(?:\s*치즈)?'
     what: "파르미지아노 레지아노를 본뜬 단단한 치즈나 **가루 제품**을 두루 부르는 이름"
@@ -53,7 +62,9 @@ cheeses:
     swap: [["부라타", "속에 크림이 들어 더 진해요. 익히지 않는 샐러드에 맞아요"], ["고다", "잘 녹지만 덜 늘어나고 맛이 더 진해요"]]
     melt: good
     kind: fresh
-    src: [ice_fresh, aol_guide, wis_melt]
+    from: 이탈리아
+    make: "굳힌 우유를 유청 속에 두어 알맞게 시어지게 한 다음, **뜨거운 물에서 늘이고 치대요**. 이때 결이 한쪽으로 정리되어 찢으면 결이 살고 녹이면 쭉 늘어나요. 숙성하지 않고 바로 먹어요."
+    src: [ice_fresh, aol_guide, wis_melt, onaf_bufala]
   부라타:
     say: '부라타(?:\s*치즈)?'
     what: "**모차렐라 주머니 속에 크림과 잘게 찢은 모차렐라를 채운** 치즈"
@@ -61,6 +72,7 @@ cheeses:
     use: "토마토나 과일과 함께 샐러드로, 빵에 얹어 차갑게 먹기"
     swap: [["모차렐라", "크림이 없어 더 담백해요. 물에 담긴 생모차렐라가 가까워요"]]
     kind: fresh
+    from: 이탈리아
     src: [ice_fresh, yahoo_ten]
   리코타:
     say: '리코타(?:\s*치즈)?'
@@ -70,6 +82,8 @@ cheeses:
     swap: [["코티지치즈", "알갱이가 더 느껴져요. 으깨면 비슷해져요"]]
     melt: 'no'
     kind: fresh
+    from: 이탈리아
+    make: "다른 치즈를 만들고 남은 **유청**을 다시 데우고 산을 조금 넣어요. 그러면 자잘한 덩어리가 엉기는데, 이것을 건져 물기를 빼면 리코타예요. 이름도 이탈리아어로 '다시 데운'이라는 뜻이에요."
     src: [ice_fresh, sciam_melt]
   코티지치즈:
     say: '(?:코티지|코타지|커티지)(?:\s*치즈)?'
@@ -86,6 +100,7 @@ cheeses:
     use: "티라미수, 케이크 크림, 과일 디저트"
     swap: [["크림치즈", "더 새콤하고 단단해요. 생크림을 조금 섞어 부드럽게 푸세요"]]
     kind: fresh
+    from: 이탈리아
     src: [ice_fresh]
   크림치즈:
     say: '크림\s*치즈'
@@ -104,6 +119,7 @@ cheeses:
     swap: [["염소치즈", "새콤한 맛이 비슷하고 덜 짜요"]]
     melt: 'no'
     kind: fresh
+    from: 그리스
     src: [eu_feta, ice_fresh, sciam_melt]
   염소치즈:
     say: '(?:염소|산양|고트)\s*(?:젖\s*)?치즈|(?:셰|쉐)브르(?:\s*치즈)?'
@@ -122,7 +138,9 @@ cheeses:
     melt: good
     kind: soft
     rind: "흰 껍질은 일부러 키운 곰팡이라 **함께 먹는 부분**이에요. 향이 부담스러우면 떼고 드셔도 돼요."
-    src: [culture_brie, yahoo_ten, usdairy_rind]
+    from: 프랑스
+    make: "굳힌 우유를 크게 떠서 둥근 틀에 담고 물기를 뺀 뒤, 겉에 **흰 곰팡이**를 키워 숙성해요. 곰팡이가 겉에서 속으로 일하면서 속이 점점 부드러워져요. 프랑스 규정의 브리 드 모는 생우유로 지름 36~37cm로 만들고 **4주 이상** 숙성해요."
+    src: [culture_brie, yahoo_ten, usdairy_rind, inao_brie]
   카망베르:
     say: '[카까]망베르(?:\s*치즈)?'
     what: "흰 곰팡이 껍질에 싸인 프랑스의 작고 둥근 치즈"
@@ -132,7 +150,9 @@ cheeses:
     melt: good
     kind: soft
     rind: "흰 껍질은 일부러 키운 곰팡이라 **함께 먹는 부분**이에요. 향이 부담스러우면 떼고 드셔도 돼요."
-    src: [culture_brie, aol_guide, usdairy_rind]
+    from: 프랑스
+    make: "굳힌 우유를 **국자로 떠서** 작은 틀에 겹겹이 담고, 겉에 흰 곰팡이를 키워 숙성해요. 규정의 카망베르 드 노르망디는 생우유를 쓰고, 40분 넘게 사이를 두며 **다섯 번 이상** 나누어 담아요."
+    src: [culture_brie, aol_guide, usdairy_rind, inao_camembert]
   체다:
     say: '(?<![가-힣])체다(?:\s*치즈)?'
     what: "**소젖**으로 만든 영국의 단단한 치즈"
@@ -142,7 +162,9 @@ cheeses:
     swap: [["고다", "더 달큰하고 순해요"]]
     melt: good
     kind: hard
-    src: [ws_semi, aol_guide, wis_melt]
+    from: 영국
+    make: "굳힌 우유를 큰 조각으로 잘라 **쌓고 뒤집기를 되풀이해요**. 이 과정을 체더링이라고 불러요. 무게에 눌려 물기가 빠지고 새콤해져요. 그다음 소금을 섞고 틀에 눌러 담아 몇 달에서 몇 년 숙성해요."
+    src: [ws_semi, aol_guide, wis_melt, gbc_cheddar]
   고다:
     say: '(?<![가-힣])(?:고다|하우다)\s*치즈|(?<![가-힣])고다(?=$|[\s,.?!]|[은는가를도와랑에]|하고|보다|말고)'
     what: "주로 **소젖**으로 만드는 네덜란드 치즈"
@@ -153,7 +175,9 @@ cheeses:
     melt: good
     kind: hard
     rind: "빨갛거나 노란 겉면은 대개 **왁스**예요. 먹는 부분이 아니니 벗기고 드세요."
-    src: [ws_semi, aol_guide, wis_melt, usdairy_rind]
+    from: 네덜란드
+    make: "굳힌 우유에서 유청을 조금 빼고 **따뜻한 물을 부어 씻어요**. 신맛을 내는 젖산이 줄어 맛이 달큰하고 부드러워져요. 어린 고다는 겉에 왁스를 입히기도 해요."
+    src: [ws_semi, aol_guide, wis_melt, usdairy_rind, nibble_gouda]
   에멘탈:
     say: '에멘(?:탈|타르|탈러)(?:\s*치즈)?|스위스\s*치즈'
     what: "**소젖**으로 만든, 구멍이 큰 스위스 치즈"
@@ -162,7 +186,10 @@ cheeses:
     swap: [["그뤼에르", "맛이 더 진해요"]]
     melt: good
     kind: hard
-    src: [ws_semi, aol_guide, wis_melt]
+    from: 스위스
+    age: "규정에 따라 **120일(약 4개월) 이상** 숙성해요."
+    make: "우유를 굳혀 눌러 담은 뒤 **19~24도의 따뜻한 방**에 두어요. 이때 발효로 가스가 생기는데, 껍질이 단단해 빠져나가지 못하고 속에 모여 큰 구멍이 돼요. 그다음 서늘한 곳에서 120일 이상 숙성해요."
+    src: [ws_semi, aol_guide, wis_melt, emmental_holes]
   그뤼에르:
     say: '그(?:뤼|뤼이|루|류)에르(?:\s*치즈)?|그뤼에\s*치즈'
     what: "**소젖**으로 만든 스위스의 단단한 치즈"
@@ -171,7 +198,10 @@ cheeses:
     swap: [["에멘탈", "더 순하고 달큰해요"]]
     melt: good
     kind: hard
-    src: [ws_semi, wis_melt]
+    from: 스위스
+    age: "**5개월부터** 팔고 18개월까지 숙성해요. 6~9개월은 순한 편이고, 10개월을 넘기면 맛이 진해요."
+    make: "데우지 않은 생우유를 **구리 솥**에 넣어 굳히고 57도까지 천천히 데워요. 눌러 담아 소금물에 하루 담근 뒤, 소금물로 겉을 솔질하며 숙성해요."
+    src: [ws_semi, wis_melt, gruyere_steps]
   라클렛:
     say: '라클렛(?:\s*치즈)?'
     what: "녹여 먹는 스위스 치즈"
@@ -180,15 +210,18 @@ cheeses:
     swap: [["그뤼에르", "역시 잘 녹고 고소해요"]]
     melt: good
     kind: hard
+    from: 스위스
     src: [ws_semi]
   만체고:
     say: '만체고(?:\s*치즈)?'
     what: "**양젖**으로 만든 스페인 치즈"
     taste: "어린 것은 버터처럼 순하고, 오래 숙성하면 단단하고 짭짤해요"
     use: "얇게 썰어 그대로, 과일 잼과 함께 먹기"
-    age: "어린 만체고는 버터처럼 순하고, 오래 숙성한 것은 단단하고 짠맛이 깊어요."
     kind: hard
-    src: [aol_guide]
+    from: 스페인
+    age: "작은 것은 **30일 이상**, 큰 것은 **60일에서 2년까지** 숙성해요. 어린 것은 버터처럼 순하고, 오래 숙성한 것은 단단하고 짠맛이 깊어요."
+    note: "옆면의 빗살 무늬는 예전에 풀로 엮은 틀에 눌러 만들던 자국이에요."
+    src: [aol_guide, manchego_spec]
   고르곤졸라:
     say: '고르곤(?:졸|촐)라(?:\s*치즈)?'
     what: "**소젖**으로 만든 이탈리아의 푸른곰팡이 치즈"
@@ -198,14 +231,16 @@ cheeses:
     swap: [["블루치즈", "종류에 따라 더 짤 수 있으니 조금씩 넣으세요"]]
     melt: good
     kind: blue
+    from: 이탈리아
     src: [gorg_disc, culture_gorg]
   블루치즈:
-    say: '블루\s*치즈|푸른\s*곰팡이\s*치즈|로크포르(?:\s*치즈)?|스틸턴(?:\s*치즈)?'
+    say: '블루\s*치즈|푸른\s*곰팡이\s*치즈'
     what: "푸른곰팡이를 넣어 숙성한 치즈를 통틀어 부르는 이름"
     taste: "짭짤하고 톡 쏘는 향이 강해요"
     use: "샐러드드레싱, 스테이크 소스, 꿀이나 배와 함께 먹기"
-    swap: [["고르곤졸라", "돌체를 고르면 더 순해요"]]
+    swap: [["고르곤졸라", "돌체를 고르면 더 순해요"], ["로크포르", "양젖이라 더 짜고 향이 세요"]]
     kind: blue
+    make: "굳힌 우유에 푸른곰팡이를 넣고 덩어리로 만든 뒤, 숙성하는 동안 **긴 바늘로 구멍을 뚫어요**. 구멍으로 공기가 들어가야 속에서 곰팡이가 자라 푸른 무늬가 생겨요."
     rind: "속의 푸른 무늬는 일부러 넣은 곰팡이라 함께 먹는 부분이에요."
     src: [aol_guide, salt_survey, usdairy_rind]
   할루미:
@@ -215,6 +250,7 @@ cheeses:
     use: "기름 없이 팬에 앞뒤로 노릇하게 굽기, 샐러드에 얹기"
     melt: 'no'
     kind: other
+    from: 키프로스
     src: [atk_halloumi, salt_survey, wis_melt]
   스트링치즈:
     say: '스트링\s*치즈|찢어\s*먹는\s*치즈'
@@ -239,6 +275,191 @@ cheeses:
     melt: good
     kind: other
     src: [mfds_cheese]
+  물소 모차렐라:
+    say: '(?:물소(?:\s*젖)?(?:으로\s*만든)?|버팔로|부팔라)\s*(?:모[짜차]렐라(?:\s*치즈)?|치즈)|모[짜차]렐라\s*디\s*부팔라(?:\s*캄파나)?(?:\s*치즈)?'
+    what: "**물소젖**으로 만든 이탈리아의 모차렐라"
+    taste: "소젖 모차렐라보다 기름지고 크리미하며 촉촉하고, 살짝 새콤해요"
+    use: "토마토와 함께 카프레제로, 빵이나 샐러드에 얹어 차갑게 먹기"
+    swap: [["모차렐라", "더 담백해요. 물에 담긴 생모차렐라가 가까워요"], ["부라타", "속에 크림이 있어 더 진해요"]]
+    melt: good
+    kind: fresh
+    from: 이탈리아
+    note: "이탈리아 규정(DOP)은 물소젖만 쓰게 하고, 짠 뒤 **60시간 안에** 만들기 시작하게 해요. 우유는 생우유와 살균 우유를 모두 쓸 수 있어요."
+    src: [onaf_bufala, wis_buffalo, tt_mozz]
+  콩테:
+    say: '(?<![가-힣])[콩꽁]테\s*치즈|(?<![가-힣])[콩꽁]테(?=$|[\s,.?!]|[은는이가을를도와랑에]|하고|보다|말고)(?!\s*(?:연필|크레용|파스텔|스케치))'
+    what: "**소젖(생우유)**으로 만든 프랑스 산악 지방의 단단한 치즈"
+    taste: "버터와 헤이즐넛처럼 고소해요. 어린 것은 순하고 달큰하고, 오래 숙성한 것은 맛이 진해요"
+    use: "얇게 썰어 그대로, 샌드위치나 그라탱처럼 녹이는 요리"
+    age: "**4개월(120일) 이상** 숙성해요(프랑스 규정). 6~18개월짜리가 흔하고, 오래 둔 것은 씹히는 알갱이가 생기기도 해요."
+    swap: [["그뤼에르", "가장 가까운 치즈예요. 역시 고소하고 잘 녹아요"], ["에멘탈", "더 순하고 달큰해요"]]
+    melt: good
+    kind: hard
+    from: 프랑스
+    make: "정해진 품종의 소에서 짠 생우유를 **구리 솥**에 넣어 굳히고, 잘게 자른 뒤 53~57도로 데워 물기를 빼요. 눌러 담아 소금물로 겉을 문지르며 넉 달 이상 숙성해요."
+    note: "20점 만점으로 평가해 **14점 이상은 초록 띠**, 12~14점은 갈색 띠를 둘러요. 띠의 색은 숙성 기간이 아니라 점수를 뜻해요."
+    src: [inao_comte, comte_band, culture_comte, tt_comte]
+  보포르:
+    say: '보포[르흐](?:\s*치즈)?'
+    what: "**소젖(생우유)**으로 만든 프랑스 알프스의 단단한 치즈"
+    taste: "과일 같은 향이 은은하고 부드럽게 녹아요. 여름에 만든 것이 맛이 더 진해요"
+    use: "퐁뒤, 그라탱, 파이"
+    age: "**5개월 이상** 숙성하고, 보통 5~12개월이에요."
+    swap: [["콩테", "역시 고소하고 잘 녹아요"], ["그뤼에르", "퐁뒤와 그라탱에 똑같이 쓸 수 있어요"]]
+    melt: good
+    kind: hard
+    from: 프랑스
+    note: "옆면이 안으로 오목하게 들어간 것이 특징이에요. 나무틀로 모양을 잡아서 생겨요."
+    src: [inao_beaufort, beaufort_kit]
+  로크포르:
+    say: '로크포[르흐](?:\s*치즈)?|록포르(?:\s*치즈)?'
+    what: "**양젖(생우유)**으로 만든 프랑스의 푸른곰팡이 치즈"
+    taste: "고르곤졸라, 스틸턴보다 짜고 톡 쏘는 맛과 향이 세요. 촉촉하면서 잘 부서져요"
+    use: "살구, 대추 같은 과일이나 구운 견과류에 곁들이기, 버섯 요리에 조금 넣기"
+    age: "**90일 이상** 숙성하고, 그중 2주 이상은 정해진 마을의 천연 동굴에 두어요(프랑스 규정)."
+    swap: [["고르곤졸라", "덜 짜고 순해요"], ["스틸턴", "덜 짜고 더 단단해요"]]
+    kind: blue
+    from: 프랑스
+    rind: "속의 푸른 무늬는 일부러 넣은 곰팡이라 함께 먹는 부분이에요."
+    make: "생양젖을 굳힐 때 동굴에서 얻은 푸른곰팡이를 넣고, **바늘로 구멍을 뚫어** 공기를 넣어요. 그다음 로크포르 쉬르 술종 마을의 천연 동굴에서 숙성해요."
+    src: [inao_roquefort, takeout_blue]
+  스틸턴:
+    say: '스틸[턴튼](?:\s*치즈)?'
+    what: "**소젖**으로 만든 영국의 푸른곰팡이 치즈"
+    taste: "살짝 과일 같은 향과 감칠맛이 있고, 로크포르보다 덜 짜고 덜 톡 쏴요"
+    use: "꿀, 말린 과일, 견과류에 곁들이기. 단맛이 있는 포트와인과도 잘 맞아요"
+    age: "보통 6~12주 숙성하고, 15주를 넘긴 것은 맛이 더 부드럽고 깊어요."
+    swap: [["고르곤졸라", "더 크리미해요"], ["로크포르", "더 짜고 향이 세요"]]
+    kind: blue
+    from: 영국
+    rind: "속의 푸른 무늬는 일부러 넣은 곰팡이라 함께 먹는 부분이에요."
+    make: "살균한 우유로 만들고 **누르지 않고** 저절로 모양이 잡히게 해요. 6주쯤 되면 쇠바늘로 구멍을 뚫어 공기를 넣고 푸른 무늬를 만들어요. 영국의 세 지역에서만 이 이름으로 만들 수 있어요."
+    src: [stilton_spec, takeout_blue]
+  에푸아스:
+    say: '[에애]푸아[스즈쓰](?:\s*치즈)?'
+    what: "**소젖**으로 만들고 겉을 술로 씻어 숙성한 프랑스의 부드러운 치즈"
+    taste: "냄새는 아주 강하지만 속은 크림처럼 부드럽고 맛은 짭짤하고 진해요"
+    use: "빵에 얹어 먹기. 잘 익은 것은 숟가락으로 뜰 만큼 부드러워요"
+    age: "**4주 이상** 숙성해요(프랑스 규정)."
+    swap: [["뮌스터", "역시 향이 강한 치즈예요. 덜 흘러내려요"], ["카망베르", "냄새가 훨씬 순해요"]]
+    melt: good
+    kind: soft
+    from: 프랑스
+    make: "숙성하는 동안 겉을 일주일에 1~3번 씻는데, 물로 시작해 **포도 찌꺼기로 만든 브랜디(마르 드 부르고뉴)**를 점점 더 넣어요. 주황빛 껍질은 색소가 아니라 겉에 사는 균이 만든 색이에요."
+    src: [epoisses_spec, aop_brochure, french_washed]
+  뮌스터:
+    say: '(?:뮌스[터테]르?|묑스테르|문스[터테]르?|먼스터)\s*(?:제로메\s*)?치즈|묑스테르|(?<![가-힣])뮌스터(?=$|[\s,.?!]|[은는이가을를도와랑에]|하고|보다|말고)(?!\s*(?:여행|대학|시내|날씨|관광|호텔|맛집))'
+    what: "**소젖**으로 만들고 겉을 씻어 숙성한 프랑스 알자스의 부드러운 치즈"
+    taste: "냄새가 강하고 훈제 베이컨이나 땅콩 같은 진한 맛이 나요"
+    use: "빵에 얹기, 구운 감자와 함께 먹기. 현지에서는 캐러웨이 씨를 곁들이기도 해요"
+    swap: [["에푸아스", "더 묽게 흘러내려요"], ["라클렛", "감자에 녹여 얹기 좋고 냄새가 순해요"]]
+    melt: good
+    kind: soft
+    from: 프랑스
+    make: "숙성실에 3주쯤 두며 이틀에 한 번씩 손으로 겉을 문질러요. 그러면서 껍질이 주황빛으로 변하고 향이 강해져요."
+    note: "이름이 비슷한 **미국 뮌스터(Muenster)**는 다른 치즈예요. 순하고 냄새가 약해요."
+    src: [munster_valley, falstaff_washed, cooksinfo_muenster, french_washed]
+  퐁레베크:
+    say: '[퐁뽕]\s*-?\s*레[베벡]크?(?:\s*치즈)?|퐁\s*레\s*베\s*크(?:\s*치즈)?'
+    what: "**소젖**으로 만든 프랑스 노르망디의 네모난 부드러운 치즈"
+    taste: "순하면서 크림 향이 나고, 풀 향이나 옅은 훈연 향이 돌기도 해요"
+    use: "빵이나 크래커와 함께 그대로 먹기"
+    age: "**18일 이상** 숙성해요. 큰 것은 21일 이상이에요(프랑스 규정)."
+    swap: [["카망베르", "버섯 향이 나고 둥근 모양이에요"], ["브리", "더 순해요"]]
+    melt: good
+    kind: soft
+    from: 프랑스
+    src: [inao_pont]
+  림버거:
+    say: '림[버부]르?거(?:\s*치즈)?|림뷔르흐(?:\s*치즈)?'
+    what: "벨기에에서 시작해 독일 치즈로 널리 알려진, 겉을 소금물로 닦아 숙성한 부드러운 **소젖** 치즈"
+    taste: "냄새는 아주 강하지만 속은 냄새보다 훨씬 순하고 살짝 새콤해요"
+    use: "호밀빵에 두껍게 바르고 양파를 얹은 샌드위치"
+    age: "2주쯤 익힌 다음 **한 달 반에서 석 달** 더 숙성해요."
+    swap: [["뮌스터", "역시 겉을 씻어 숙성해 향이 강해요"]]
+    kind: soft
+    from: 독일
+    src: [cooksinfo_limburger, culture_washed, wiki_limburger]
+  에담:
+    say: '(?<![가-힣])[에이]담\s*치즈|(?<![가-힣])에담(?=$|[\s,.?!]|[은는이가을를도와랑에]|하고|보다|말고)'
+    what: "지방을 조금 걷어 낸 **소젖**으로 만든 네덜란드 치즈"
+    taste: "순하고 살짝 짭짤해요. 고다보다 단단하고 덜 달아요"
+    use: "얇게 썰어 샌드위치, 갈아서 튀김이나 구이에 넣기"
+    swap: [["고다", "더 크리미하고 달큰해요"]]
+    melt: good
+    kind: hard
+    from: 네덜란드
+    rind: "빨간 겉면은 **왁스**예요. 먹는 부분이 아니니 벗기고 드세요."
+    make: "고다처럼 굳힌 우유를 **따뜻한 물로 씻어** 신맛을 줄여요. 지방을 조금 걷어 낸 우유를 써서 고다보다 단단해요."
+    src: [tt_edam, usdairy_rind]
+  아펜젤러:
+    say: '아펜[젤첼쩰][러라](?:\s*치즈)?'
+    what: "**소젖**으로 만들고 허브 소금물로 닦아 숙성한 스위스의 단단한 치즈"
+    taste: "스위스 치즈 가운데 향이 센 편이에요. 톡 쏘고 허브 같은 풍미가 있어요"
+    use: "퐁뒤, 라클렛처럼 녹이는 요리"
+    age: "**3개월 이상** 숙성해요."
+    swap: [["그뤼에르", "더 순하고 고소해요"]]
+    melt: good
+    kind: hard
+    from: 스위스
+    make: "숙성하는 동안 **허브 소금물**로 겉을 손으로 문질러요. 허브를 섞는 방법은 비밀로 지켜 오고 있어요."
+    src: [swiss_appenzeller, culture_appenzeller]
+  웬슬리데일:
+    say: '웬[슬즐]리데일(?:\s*치즈)?'
+    what: "**소젖**으로 만든 영국 요크셔의 치즈"
+    taste: "산뜻하고 크리미하며 살짝 새콤해요. 잘 부서져요"
+    use: "사과나 포도, 크래커와 함께. 꿀이나 과일 잼을 곁들여도 좋아요"
+    swap: [["체다", "더 단단하고 진해요. 숙성이 짧은 것이 가까워요"], ["페타", "역시 잘 부서지지만 훨씬 짜요"]]
+    kind: hard
+    from: 영국
+    src: [wensleydale_site]
+  프로볼로네:
+    say: '프로[볼발]로[네니](?:\s*치즈)?'
+    what: "**소젖**으로 만든 이탈리아 치즈로, 모차렐라처럼 늘여 만든 뒤 숙성한 것"
+    taste: "**돌체**는 순하고 달큰하고, **피칸테**는 톡 쏘고 매콤해요"
+    use: "샌드위치, 녹이는 요리, 오래 숙성한 것은 파스타에 갈아 넣기"
+    age: "이탈리아 전통 제품은 **4개월 이상**, 피칸테는 3년까지도 숙성해요."
+    swap: [["모차렐라", "더 순하고 잘 늘어나요"], ["카치오카발로", "만드는 방식이 비슷해요"]]
+    melt: good
+    kind: hard
+    from: 이탈리아
+    rind: "겉껍질은 보통 먹지 않아요. 벗기고 드세요."
+    make: "굳힌 우유를 뜨거운 물에서 **늘여** 모양을 잡은 뒤 숙성해요. 모차렐라와 시작은 같고, 숙성하는 점이 달라요."
+    src: [culture_provolone]
+  카치오카발로:
+    say: '카[치쵸]오\s*카발로(?:\s*치즈)?'
+    what: "소젖이나 양젖을 늘여 **호리병 모양**으로 묶고 매달아 숙성한 이탈리아 치즈"
+    taste: "어린 것은 모차렐라처럼 순하고, 오래 숙성하면 짭짤하고 톡 쏘며 감칠맛이 진해요"
+    use: "과일, 크래커와 함께 그대로 먹기, 오래 숙성한 것은 수프나 파스타에 갈아 넣기"
+    age: "60일쯤 숙성한 순한 것이 가장 흔하고, 길게는 2년까지 숙성해요."
+    swap: [["프로볼로네", "만드는 방식이 비슷하고 녹이기 좋아요"]]
+    kind: hard
+    from: 이탈리아
+    make: "굳힌 우유를 손으로 늘여 찬물에 식히고 소금물에 담가요. 위쪽을 끈으로 묶어 막대에 **걸어 두고** 숙성해서 목이 잘록한 모양이 돼요."
+    src: [yb_caciocavallo]
+  몬터레이 잭:
+    say: '몬[터트]레이\s*잭(?:\s*치즈)?|(?:페퍼|콜비)?\s*잭\s*치즈'
+    what: "**소젖**으로 만든 미국 캘리포니아의 치즈"
+    taste: "순하고 버터 같아요. 촉촉해서 아주 잘 녹아요. 고추를 넣은 것이 페퍼잭이에요"
+    use: "퀘사디아, 구운 치즈 샌드위치, 오븐 파스타"
+    age: "보통 **2주에서 한 달**만 숙성해요. 6개월 넘게 둔 드라이 잭은 단단해서 갈아 써요."
+    swap: [["고다", "숙성이 짧은 것이 순하고 잘 녹아요"], ["체다", "숙성이 짧은 것이 가까워요. 더 새콤해요"]]
+    melt: good
+    kind: hard
+    from: 미국
+    src: [wis_jack, cooksinfo_jack]
+  베르크케제:
+    say: '베르[크그]\s*케[제세](?:\s*치즈)?'
+    what: "**소젖**으로 만든 독일 알프스의 단단한 산악 치즈"
+    taste: "순한 것부터 아주 진한 것까지 있고 풀 향이 돌아요. 콩알만 한 구멍이 드문드문 있어요"
+    use: "빵과 함께 그대로 먹기, 녹이는 요리"
+    age: "규정의 알고이어 베르크케제는 **4개월 이상** 숙성해요."
+    swap: [["그뤼에르", "고소하고 단단한 점이 비슷해요"], ["에멘탈", "더 순하고 구멍이 커요"]]
+    melt: good
+    kind: hard
+    from: 독일
+    note: "규정대로 만든 알고이어 베르크케제는 생우유를 써요."
+    src: [eu_bergkase]
 
 # 자주 묻는 짝 — 첫 문장으로 쓸 가장 큰 차이
 pairs:
@@ -246,7 +467,7 @@ pairs:
     say: "가장 큰 차이는 **우유와 짠맛**이에요. 페코리노는 양젖으로 만들어 짜고 톡 쏘고, 파르미지아노는 소젖으로 만들어 고소하고 부드러워요."
     pick: "로마식 까르보나라처럼 짭짤하고 또렷한 맛을 원하면 페코리노, 부드러운 맛이나 여러 요리에 두루 쓸 것을 찾으면 파르미지아노가 잘 맞아요. 둘을 섞어 쓰기도 해요."
   - of: [파르미지아노 레지아노, 그라나 파다노]
-    say: "둘 다 소젖으로 만든 단단한 치즈라 쓰임이 거의 같아요. 가장 큰 차이는 **숙성과 진하기**예요."
+    say: "둘 다 소젖으로 만든 단단한 치즈라 쓰임이 거의 같아요. 가장 큰 차이는 **숙성과 진하기**예요. 규정도 달라요. 파르미지아노는 소에게 발효 사료를 먹이지 않고 첨가물도 넣지 않아요. 그라나 파다노는 발효 사료를 먹일 수 있고, 대신 달걀흰자에서 얻은 라이소자임을 넣을 수 있어요."
     pick: "그대로 먹거나 맛을 앞세울 때는 파르미지아노, 요리에 넉넉히 갈아 넣을 때는 그라나 파다노가 무난해요."
   - of: [파마산, 파르미지아노 레지아노]
     say: "같은 것이 아니에요. 파르미지아노 레지아노는 정해진 지역에서 규정대로 만든 치즈의 이름이고, 파마산은 그것을 본뜬 치즈나 가루에도 쓰는 이름이에요. 유럽에서는 규정대로 만든 것만 파마산이라고 부를 수 있어요."
@@ -275,6 +496,24 @@ pairs:
   - of: [리코타, 코티지치즈]
     say: "둘 다 담백한 치즈예요. 코티지치즈는 알갱이가 씹히고, 리코타는 더 곱고 부드러워요."
     pick: "샐러드에는 둘 다 좋고, 팬케이크나 라자냐 속에는 리코타가 편해요."
+  - of: [고다, 에담]
+    say: "둘 다 순한 네덜란드 치즈예요. 가장 큰 차이는 **지방과 단단함**이에요. 고다는 우유를 그대로 써서 크리미하고 달큰하고, 에담은 지방을 조금 걷어 내 더 단단하고 짭짤해요."
+    pick: "녹이는 요리에는 고다, 얇게 썰어 샌드위치에 넣을 때는 에담이 편해요."
+  - of: [콩테, 그뤼에르]
+    say: "만드는 방식이 비슷한 산악 치즈예요. 가장 큰 차이는 **나라와 숙성 기간**이에요. 콩테는 프랑스에서 4개월 이상, 그뤼에르는 스위스에서 5개월 이상 숙성해요."
+    pick: "둘 다 고소하고 잘 녹아 서로 바꿔 써도 돼요."
+  - of: [로크포르, 고르곤졸라]
+    say: "가장 큰 차이는 **우유와 세기**예요. 로크포르는 양젖으로 만들어 짜고 향이 강하고, 고르곤졸라는 소젖으로 만들어 더 순해요."
+    pick: "블루치즈가 처음이면 고르곤졸라 돌체, 진한 맛을 좋아하면 로크포르를 고르세요."
+  - of: [로크포르, 스틸턴]
+    say: "가장 큰 차이는 **우유와 세기**예요. 로크포르는 양젖이라 짜고 톡 쏘고, 스틸턴은 소젖이라 덜 짜고 조금 더 단단해요."
+    pick: "순한 쪽을 찾으면 스틸턴, 진한 쪽을 찾으면 로크포르가 맞아요."
+  - of: [모차렐라, 물소 모차렐라]
+    say: "가장 큰 차이는 **우유**예요. 물소젖은 지방이 더 많아서, 물소 모차렐라가 더 크리미하고 촉촉하며 살짝 새콤해요."
+    pick: "피자나 토스트처럼 익힐 때는 일반 모차렐라, 토마토와 차갑게 먹을 때는 물소 모차렐라가 좋아요."
+  - of: [프로볼로네, 모차렐라]
+    say: "둘 다 뜨거운 물에서 늘여 만들어요. 가장 큰 차이는 **숙성**이에요. 모차렐라는 바로 먹고, 프로볼로네는 몇 달 숙성해 맛이 진해요."
+    pick: "쭉 늘어나는 맛은 모차렐라, 샌드위치에 맛을 더할 때는 프로볼로네가 좋아요."
 
 # 요리마다 맞는 치즈 — 맨 앞이 첫 추천
 dishes:
@@ -289,7 +528,7 @@ dishes:
   - {name: 티라미수, say: '티라미[수스]', picks: [[마스카르포네, "티라미수 크림의 기본이에요"], [크림치즈, "대신 쓸 수 있지만 더 새콤해요"]]}
   - {name: 베이글, say: '베이글', picks: [[크림치즈, "부드럽게 발려요"], [리코타, "더 담백해요. 과일이나 꿀과 잘 맞아요"]]}
   - {name: 퐁뒤, say: '퐁[뒤듀]', picks: [[그뤼에르, "고소하고 매끈하게 녹아요"], [에멘탈, "순하고 잘 늘어나 함께 섞어 써요"]]}
-  - {name: 버거, say: '버거', picks: [[체다, "짭짤하고 진해 고기와 잘 맞아요"], [가공치즈, "얇은 슬라이스가 매끈하게 녹아요"], [고다, "순하고 달큰해요"]]}
+  - {name: 버거, say: '(?<!림)버거', picks: [[체다, "짭짤하고 진해 고기와 잘 맞아요"], [가공치즈, "얇은 슬라이스가 매끈하게 녹아요"], [고다, "순하고 달큰해요"]]}
   - {name: 샌드위치·토스트, say: '샌드위치|토스트|파니니', picks: [[모차렐라, "쭉 늘어나요"], [체다, "맛이 진해요. 모차렐라와 섞으면 맛과 늘어남을 함께 얻어요"], [고다, "순하고 잘 녹아요"]]}
   - {name: 라면·떡볶이, say: '라면|떡볶이|볶음밥|닭갈비', picks: [[모차렐라, "순하고 쭉 늘어나 매운맛을 덜어 줘요"], [가공치즈, "슬라이스 한 장이면 국물에 금방 녹아요"]]}
   - {name: 파스타, say: '파스타|스파게티', picks: [[파르미지아노 레지아노, "대부분의 파스타에 두루 맞아요"], [페코리노 로마노, "짭짤하고 톡 쏘는 로마식 파스타에 맞아요"], [그라나 파다노, "순해서 넉넉히 갈아 넣기 좋아요"]]}
@@ -307,9 +546,11 @@ wants:
   - {name: 잘 녹고 늘어나는 치즈, say: '(?:잘|쭉|쭉쭉)\s*(?:녹|늘어)|늘어나는|녹여\s*먹', picks: [[모차렐라, "가장 잘 늘어나요"], [고다, "숙성이 짧은 것이 매끈하게 녹아요"], [그뤼에르, "고소하고 매끈하게 녹아요"], [체다, "숙성이 짧은 것이 잘 녹아요"]], tip: "할루미, 리코타, 페타는 데워도 흐르듯 녹지 않아요."}
   - {name: 구워 먹는 치즈, say: '구워|굽는|구이용|프라이팬|그릴', picks: [[할루미, "데워도 모양이 남아 겉이 노릇하게 구워져요"], [카망베르, "통째로 오븐에 데워 속을 찍어 먹어요"]]}
   - {name: 그대로 먹기 좋은 치즈, say: '그냥\s*먹|그대로\s*먹|간식', picks: [[스트링치즈, "찢어 먹기 편해요"], [고다, "순하고 고소해요"], [브리, "크래커나 과일과 잘 맞아요"], [파르미지아노 레지아노, "작게 부숴 조금씩 먹어요"]]}
+  - {name: 양젖으로 만든 치즈, say: '양\s*젖|양유(?![가-힣])', picks: [[페코리노 로마노, "단단하고 짜요. 갈아서 파스타에 써요"], [로크포르, "푸른곰팡이 치즈예요. 짜고 향이 세요"], [만체고, "스페인 치즈예요. 어린 것은 순해요"], [페타, "양젖이나 양젖과 염소젖을 섞어 만들어요. 짭짤하고 새콤해요"]]}
+  - {name: 냄새까지 강한 치즈, say: '냄새\S*\s*(?:강|심|센|고약|지독)|껍질을?\s*씻|워시드', picks: [[에푸아스, "겉을 브랜디로 씻어요. 속은 크림처럼 부드러워요"], [뮌스터, "감자나 빵과 잘 맞아요"], [림버거, "냄새에 비해 속은 순해요"]], tip: "냄새는 겉껍질에서 많이 나요. 부담스러우면 껍질을 떼고 속만 드셔 보세요."}
   - {name: 향이 진한 치즈, say: '진한|강한|센|꼬릿|쿰쿰|톡\s*쏘|짭짤', picks: [[고르곤졸라, "톡 쏘고 짭짤해요"], [페코리노 로마노, "짜고 매콤해요"], [체다, "오래 숙성한 것이 진해요"], [카망베르, "버섯 향이 진해요"]]}
 
-# 확인한 곳 (2026-12-24)
+# 확인한 곳 (2026-12-24 · 12-25)
 sources:
   onaf_pecorino: https://www.onaf.it/uploads/public/11795_pecorino-romano.pdf
   roma: https://turismoroma.it/en/page/rome-eat-traditional-recipes
@@ -337,3 +578,48 @@ sources:
   fsis_mold: https://www.fsis.usda.gov/sites/default/files/media_file/2021-02/Molds_on_Food.pdf
   clemson_keep: https://hgic.clemson.edu/factsheet/handling-of-cheese-for-safety-quality/
   uva_lactose: https://med.virginia.edu/ginutrition/wp-content/uploads/sites/199/2024/09/Lactose-Intolerance-2023-1.pdf
+  pr_gp: https://parmigianoreggiano.com/product-guide-parmigiano-reggiano-grana-padano
+  pr_steps: https://artsandculture.google.com/exhibit/gQegCvNU
+  onaf_bufala: https://www.onaf.it/uploads/public/16935_mozzarella-bufala-campana.pdf
+  inao_comte: https://extranet.inao.gouv.fr/fichier/PNOCDCComte.pdf
+  comte_band: https://www.macommune.info/le-comte-bande-verte-ou-brune-lequel-choisir
+  culture_comte: https://culturecheesemag.com/cheese-library/Comte
+  inao_beaufort: https://extranet.inao.gouv.fr/fichier/PNOCDCBeaufort.pdf
+  beaufort_kit: https://fromage-beaufort.com/storage/uploads/ddd3669c-35f7-4546-bc6b-480e6a261d70/FromageBeaufort_DP_2020-EN.pdf
+  inao_roquefort: https://extranet.inao.gouv.fr/fichier/PNOCDCRoquefort.pdf
+  inao_camembert: https://extranet.inao.gouv.fr/fichier/PNOCDCCamembertNormandie.pdf
+  inao_brie: https://extranet.inao.gouv.fr/fichier/CDCBrieMeaux190320.pdf
+  inao_pont: https://extranet.inao.gouv.fr/fichier/PNOCDCPontEveque.pdf
+  epoisses_spec: https://ec.europa.eu/geographical-indications-register/eambrosia-public-api/api/v1/attachments/59562
+  aop_brochure: https://www.produits-laitiers-aop.fr/wp-content/uploads/2021/09/AOP_brochure.pdf
+  falstaff_washed: https://www.falstaff.com/en/news/the-wonderful-world-of-washed-rind-cheeses
+  culture_washed: https://culturecheesemag.com/cheese-iq/washed-rinds/
+  munster_valley: https://www.vallee-munster.eu/en/greedy/munster-cheese.html
+  cooksinfo_muenster: https://www.cooksinfo.com/muenster-cheese
+  cooksinfo_limburger: https://www.cooksinfo.com/limburger-cheese
+  takeout_blue: https://www.thetakeout.com/1717414/difference-gorgonzola-stilton-roquefort-cheese/
+  stilton_spec: https://assets.publishing.service.gov.uk/media/5fd3677c8fa8f54d564af06b/pfn-stilton-cheese.pdf
+  gbc_cheddar: https://www.greatbritishchefs.com/features/how-cheddar-is-made
+  nibble_gouda: https://thenibble.com/Reviews/MAIN/cheese/cheese2/whey/how-is-gouda-made.asp
+  tt_edam: https://www.tastingtable.com/1463019/edam-gouda-cheese-difference/
+  emmental_holes: https://www.emmentaler.ch/en/how-does-the-cheese-get-its-holes
+  swissinfo_hay: https://www.swissinfo.ch/eng/sci-tech/mystery-solved_hay-particles-responsible-for-holes-in-swiss-cheese/41457054
+  gruyere_steps: https://gruyere.com/en/the-8-stages-of-production
+  swiss_appenzeller: https://www.cheesesfromswitzerland.com/en/cheese-varieties/range/appenzeller
+  culture_appenzeller: https://culturecheesemag.com/cheese-library/Appenzeller
+  manchego_spec: https://assets.publishing.service.gov.uk/media/6682d6645b0d63b556a4b56f/Queso_Manchego_DOP_20.pdf
+  wensleydale_site: https://wensleydale.co.uk/yorkshire-wensleydale-cheese-i92
+  culture_provolone: https://culturecheesemag.com/cheese-library/Provolone
+  yb_caciocavallo: https://www.yummybazaar.com/blogs/blog/a-guide-to-caciocavallo-cheese
+  wis_jack: https://www.wisconsincheese.com/about-cheese/monterey-jack-cheese
+  cooksinfo_jack: https://www.cooksinfo.com/monterey-jack-cheese
+  eu_bergkase: https://agriculture.ec.europa.eu/farming/geographical-indications-and-quality-schemes/geographical-indications-food-and-drink/allgauer-bergkase-pdo_de
+  usdairy_make: https://www.usdairy.com/content/2016/how-is-cheese-made
+  wis_rennet: https://wisconsincheese.com/about-cheese/what-is-rennet
+  crystals: https://pmc.ncbi.nlm.nih.gov/articles/PMC4768243
+  cdc_raw: https://www.cdc.gov/listeria/causes/dairy.html
+  wis_buffalo: https://www.wisconsincheese.com/about-cheese/buffalo-mozzarella
+  tt_mozz: https://www.tastingtable.com/2197948/types-mozzarella-cheese-explained/
+  tt_comte: https://tastingtable.com/1143834/what-makes-comte-cheese-unique
+  french_washed: https://obviouslyfrench.com/5-famous-washed-rind-strong-smelling-cheeses/
+  wiki_limburger: https://en.wikipedia.org/wiki/Limburger

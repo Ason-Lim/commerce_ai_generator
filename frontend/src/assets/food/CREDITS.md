@@ -130,3 +130,51 @@
 | 파일 | 원본 |
 |---|---|
 | steamed-bun.jpg | https://pixabay.com/photos/steamed-buns-red-bean-bread-snack-5819964/ (juno1412) |
+
+## 치즈 사진 (cheese/ 폴더, 2026-12-25)
+
+아래 사진은 Wikimedia Commons 에서 받아 자르고 줄였다. 사진마다 사용 조건이 다르다. CC BY·CC BY-SA 는 찍은 사람과 조건을 적어야 해서 대화 화면의 사진 아래에도 함께 보여 준다.
+CC BY-SA 사진을 자르고 줄인 파일은 원본과 같은 조건으로 쓸 수 있다.
+
+| 파일 | 원본 | 찍은 사람 | 사용 조건 |
+|---|---|---|---|
+| cheese/comte.jpg | https://commons.wikimedia.org/wiki/File:Comte_AOP.jpg | Myrabella | CC BY-SA 3.0 |
+| cheese/beaufort.jpg | https://commons.wikimedia.org/wiki/File:Beaufort_%28fromage%29_01.jpg | Coyau | CC BY-SA 3.0 |
+| cheese/epoisses.jpg | https://commons.wikimedia.org/wiki/File:%C3%89poisses_%28fromage%29_en_juin_2023.jpg | Benoît Prieur | CC0 |
+| cheese/munster.jpg | https://commons.wikimedia.org/wiki/File:Munster_03.jpg | Pierre-Yves Beaudouin | CC BY-SA 4.0 |
+| cheese/pont-leveque.jpg | https://commons.wikimedia.org/wiki/File:Pont-l%27%C3%89v%C3%AAque_03.jpg | Coyau | CC BY-SA 3.0 |
+| cheese/roquefort.jpg | https://commons.wikimedia.org/wiki/File:Wikicheese_-_Roquefort_-_20150417_-_003.jpg | Thesupermat | CC BY-SA 4.0 |
+| cheese/stilton.jpg | https://commons.wikimedia.org/wiki/File:Blue_Stilton_01.jpg | Coyau | CC BY-SA 3.0 |
+| cheese/wensleydale.jpg | https://commons.wikimedia.org/wiki/File:Wensleydale_cheese.jpg | Jon Sullivan | Public domain |
+| cheese/camembert.jpg | https://commons.wikimedia.org/wiki/File:Camembert_de_Normandie_%28AOP%29_10.jpg | Coyau | CC BY-SA 3.0 |
+| cheese/brie.jpg | https://commons.wikimedia.org/wiki/File:Brie_01.jpg | Coyau | CC BY-SA 3.0 |
+| cheese/emmental.jpg | https://commons.wikimedia.org/wiki/File:Emmental_%28fromage%29_01.jpg | Coyau | CC BY-SA 3.0 |
+| cheese/gruyere.jpg | https://commons.wikimedia.org/wiki/File:Gruy%C3%A8re_12_mois3.jpg | Guy Waterval | CC BY-SA 4.0 |
+| cheese/appenzeller.jpg | https://commons.wikimedia.org/wiki/File:Appenzeller_%28cheese%29.jpg | PDPhoto.org | Public domain |
+| cheese/gouda.jpg | https://commons.wikimedia.org/wiki/File:WikiCheese_-_Gouda_jeune_01.jpg | Pierre-Yves Beaudouin | CC BY-SA 4.0 |
+| cheese/gouda-aged.jpg | https://commons.wikimedia.org/wiki/File:WikiCheese_-_Gouda_36_mois_01.jpg | Pierre-Yves Beaudouin | CC BY-SA 4.0 |
+| cheese/edam.jpg | https://commons.wikimedia.org/wiki/File:SmallEdamCheese.jpg | Yvwv | CC BY-SA 3.0 |
+| cheese/manchego.jpg | https://commons.wikimedia.org/wiki/File:Manchego.jpg | Dominik Hundhammer | CC BY-SA 3.0 |
+| cheese/feta.jpg | https://commons.wikimedia.org/wiki/File:Feta_Greece_2.jpg | Dominik Hundhammer | CC BY-SA 3.0 |
+| cheese/halloumi.jpg | https://commons.wikimedia.org/wiki/File:Grilled_haloumi_cheese_in_Cyprus.JPG | Anatoliy Smaga | CC BY-SA 4.0 |
+| cheese/limburger.jpg | https://commons.wikimedia.org/wiki/File:Limburger-K%C3%A4se.jpg | MarkusHagenlocher | CC BY-SA 3.0 |
+| cheese/monterey-jack.jpg | https://commons.wikimedia.org/wiki/File:Sonoma_Jack_cheese_-_Stierch.jpg | Missvain | CC BY 4.0 |
+| cheese/bergkase.jpg | https://commons.wikimedia.org/wiki/File:Bergk%C3%A4seAllg%C3%A4u.jpg | CHK46 | CC BY-SA 4.0 |
+| cheese/provolone.jpg | https://commons.wikimedia.org/wiki/File:Provolone_Dolce.jpg | Dominik Hundhammer | CC BY-SA 3.0 |
+| cheese/caciocavallo.jpg | https://commons.wikimedia.org/wiki/File:Caciocavallo.JPG | Captain76 | Public domain |
+| cheese/mozzarella.jpg | https://commons.wikimedia.org/wiki/File:Mozzarella_di_bufala3.jpg | Popo le Chien | CC BY-SA 3.0 |
+| cheese/burrata.jpg | https://commons.wikimedia.org/wiki/File:Burrata-spoon-dish.jpg | tomislav medak | CC BY 2.0 |
+| cheese/ricotta.jpg | https://commons.wikimedia.org/wiki/File:Ricotta_fresca_%28Wiki_Loves_Sicilia%29.jpg | 8w9d | CC0 |
+| cheese/mascarpone.jpg | https://commons.wikimedia.org/wiki/File:Mascarpone_3.jpg | Ramagliolo9 | CC BY-SA 4.0 |
+| cheese/cottage.jpg | https://commons.wikimedia.org/wiki/File:Cottagecheese200px.jpg | FASTILY | CC BY-SA 3.0 |
+| cheese/cheddar.jpg | https://commons.wikimedia.org/wiki/File:Somerset-Cheddar.jpg | J.P.Lon | CC BY-SA 3.0 |
+| cheese/pecorino.jpg | https://commons.wikimedia.org/wiki/File:Pecorino_romano_cheese.jpg | Jon Sullivan | Public domain |
+| cheese/grana-padano.jpg | https://commons.wikimedia.org/wiki/File:Grana_Padano_DOP.jpg | Claudia Castaldi | CC BY-SA 4.0 |
+| cheese/parmigiano.jpg | https://commons.wikimedia.org/wiki/File:Parmigiano_reggiano_piece.jpg | Dominik Hundhammer | CC BY-SA 3.0 |
+| cheese/gorgonzola.jpg | https://commons.wikimedia.org/wiki/File:Gorgonzola_and_a_pear.jpg | Jon Sullivan | Public domain |
+| cheese/raclette.jpg | https://commons.wikimedia.org/wiki/File:Raclette_001.JPG | Arnaud 25 | CC BY-SA 4.0 |
+| cheese/string.jpg | https://commons.wikimedia.org/wiki/File:String_cheese.jpg | 이동원 lee | CC0 |
+| cheese/processed.jpg | https://commons.wikimedia.org/wiki/File:Processed_cheese_1.jpg | Hyeon-Jeong Suk | CC BY 2.0 |
+| cheese/goat.jpg | https://commons.wikimedia.org/wiki/File:Crottin_02.jpg | Coyau | CC BY-SA 3.0 |
+| cheese/parmesan.jpg | https://commons.wikimedia.org/wiki/File:2019-11-16_02_59_40_A_small_pile_of_Giant_Real_Grated_Parmesan_Cheese_in_the_Dulles_section_of_Sterling%2C_Loudoun_County%2C_Virginia.jpg | Famartin | CC BY-SA 4.0 |
+| cheese/cream-cheese.jpg | https://commons.wikimedia.org/wiki/File:Bagel_with_cream_cheese_-_Massachusetts.jpg | Daderot | CC0 |

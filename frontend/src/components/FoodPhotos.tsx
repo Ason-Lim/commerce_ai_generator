@@ -1,0 +1,33 @@
+import type { FoodPhotosBlock } from "../types/blocks";
+
+const FILES = import.meta.glob<string>("../assets/food/cheese/*.jpg", { eager: true, import: "default" });
+const src = (photo: string) => FILES[`../assets/food/cheese/${photo}.jpg`] ?? null;
+
+/** 2026-12-25: 답에 나온 치즈의 사진 — 한 장이면 크게, 여러 장이면 세 칸(두 장이면 두 칸)으로. 파일이 없으면 그 칸은 빼고, 찍은 사람과 사용 조건은 아래에 모아 적는다 */
+export function FoodPhotos({ block }: { block: FoodPhotosBlock }) {
+  const items = block.data.items.filter(i => src(i.photo));
+  if (!items.length) return null;
+  const one = items.length === 1;
+  return (
+    <figure className="my-3">
+      <ul className={`grid gap-2 ${one ? "max-w-sm grid-cols-1" : items.length === 2 ? "max-w-lg grid-cols-2" : "max-w-2xl grid-cols-3"}`}>
+        {items.map(i => (
+          <li key={i.photo} className="overflow-hidden rounded-2xl border border-line bg-surface">
+            <img src={src(i.photo)!} alt={`${i.name} 사진`} loading="lazy" className="aspect-[3/2] w-full bg-chip object-cover" />
+            <p className="px-2.5 py-1.5 text-[13px] font-medium leading-snug text-ink2">{i.name}</p>
+          </li>
+        ))}
+      </ul>
+      <figcaption className="mt-1.5 text-[11px] leading-relaxed text-ink3">
+        사진(자르고 줄임):{" "}
+        {items.map((i, n) => (
+          <span key={i.photo}>
+            {n > 0 && ", "}
+            <a href={i.url} target="_blank" rel="noopener noreferrer" className="underline">{one ? i.by : `${i.name} ${i.by}`}</a>{" "}
+            {i.license_url ? <a href={i.license_url} target="_blank" rel="noopener noreferrer" className="underline">{i.license}</a> : i.license === "Public domain" ? "퍼블릭 도메인" : i.license}
+          </span>
+        ))}
+      </figcaption>
+    </figure>
+  );
+}
