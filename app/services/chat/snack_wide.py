@@ -25,6 +25,10 @@ _PICK_TAIL = (
     r"(?:좀\s*)?(?:더\s*)?(?:보여|찾아|추천해|골라)\s*(?:줘|주세요|줄래\S?))[\s.!?~]*$"
 )
 _LEAVE_OUT = re.compile(rf"^(?:그럼|그러면|음)?\s*{snack_talk.NO_PHRASE.pattern}(?:\s*(?:줘|주세요|줄래\S?))?[\s.!?~]*$")
+_BACK = re.compile(  # '약과는 괜찮아'·'과자는 다시 넣어 줘'
+    r"^(?:그럼|그러면|음|아|아니)?\s*(?P<k>[가-힣]{1,5}?)(?:은|는|도)?\s*(?:다시\s*)?"
+    r"(?:괜찮\S{0,4}|상관\s*없\S{0,3}|먹어도\s*(?:돼|괜찮)\S{0,2}|넣어\s*(?:도\s*(?:돼|괜찮)\S{0,2}|줘|주세요))[\s.!?~]*$"
+)
 _MONEY_ONLY = re.compile(
     r"^(?:그럼|그러면|음|아니)?\s*(?:이하|이내|까지|안쪽|안|정도|선)?(?:으?로|에서)?\s*(?:만)?\s*"
     r"(?:줄[여이]\S*|낮[춰추]\S*|내[려리]\S*|올[려리]\S*|늘[려리]\S*|바[꿔꾸]\S*|해|찾아|보여|골라)?\s*(?:줘|주세요|줄래)?\S?[\s.!?~]*$"
@@ -61,7 +65,7 @@ def told(state: dict | None) -> tuple[list[str], dict | None]:
     return list(dict.fromkeys(no)), cap
 
 
-def settle(plan: dict | None, state: dict | None, budget: dict | None = None, also: list[str] | None = None) -> dict | None:
+def settle(plan: dict | None, state: dict | None, budget: dict | None = None, also: list[str] | None = None, back: list[str] | None = None) -> dict | None:
     """넓은 간식 계획에 앞서 말한 조건을 더한다. 다른 묶음은 그대로."""
     if not plan or plan["group"] != GROUP:
         return plan
@@ -71,7 +75,7 @@ def settle(plan: dict | None, state: dict | None, budget: dict | None = None, al
     if any(w in wheat_free.WORDS for w in out):  # 글루텐을 뺀 대화는 '글루텐프리 과자'로 찾는 길이 안내까지 맡는다
         return None
     no, cap = told(state)
-    no = list(dict.fromkeys([*no, *(also or [])]))
+    no = [k for k in dict.fromkeys([*no, *(also or [])]) if k not in (back or [])]
     rows = [r for r in [*plan["rows"], *plan["more"]] if not snack_talk.kind_hit(r["name"], no)]
     if not rows:
         return None
@@ -104,6 +108,23 @@ def only(plan: dict, name: str | None) -> dict:
     return dict(plan, rows=one, more=rest, only=name) if one else plan
 
 
+def _back(text: str, state: dict | None) -> list[str]:
+    """지금 빼고 있는 종류를 다시 넣어도 된다는 말이면 그 종류들."""
+    m = _BACK.match(text)
+    if not m:
+        return []
+    no, kind = told(state)[0], snack_talk.kind_of(m["k"])
+    if kind not in no or (kind == "견과" and (state or {}).get("check_label")):
+        return []
+    return [k for k in ([kind, "약과"] if kind == "과자" else [kind]) if k in no]
+
+
+def first(plan: dict, kinds: list[str]) -> dict:
+    """다시 넣은 종류를 맨 앞에 보인다."""
+    rows = sorted([*plan["rows"], *plan["more"]], key=lambda r: r["name"] not in kinds)
+    return dict(plan, rows=rows[: shop_ask.SHOW], more=rows[shop_ask.SHOW :], back=kinds)
+
+
 def _only_left_out(state: dict | None) -> bool:
     """'과자는 빼줘'만 말하고 맛은 아직 고르지 않은 때 — '만원 이하 간식 추천해줘'가 맛으로 찾는 길로 가 예산을 잃었다."""
     s = state or {}
@@ -125,6 +146,10 @@ def follow(text: str, state: dict | None) -> dict | None:
         rest = re.sub(r"(?:예산|가격)(?:은|을|만)?", " ", strip_budget(t))
         if rest.strip() == t or _MONEY_ONLY.match(rest.strip()):
             return {"plan": only(settle(plan, state, cap), plan.get("only"))}
+    if back := _back(t, state):  # 뺀 종류를 다시 넣는 말 — '약과 괜찮아'를 상품 이름으로 찾았다
+        whole = shop_ask.without(shop_ask.broad(state["broad_q"]))
+        plan = settle(whole, state, plan["budget"], back=back)
+        return {"plan": first(plan, back)} if plan else None
     if _LEAVE_OUT.match(t):  # '과자는 빼줘' — 이름에 '과자'가 없는 홈런볼이 남았다. 뺀 종류 대신 다음 종류를 보인다
         left = settle(plan, state, plan["budget"], also=snack_talk.follow(t).get("no"))
         return {"plan": only(left, plan.get("only"))} if left else None

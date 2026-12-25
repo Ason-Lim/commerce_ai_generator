@@ -220,3 +220,27 @@ def test_asking_for_yakgwa_by_name_still_works(w):
     _shelf(w, YAKGWA)
     _, titles, _ = _say(w, "과자는 빼줘", "약과 추천해줘")
     assert titles == ["미니약과 1kg"]
+
+
+@pytest.mark.parametrize("say", ["약과는 괜찮아", "약과는 다시 넣어 줘", "약과도 괜찮아요"])
+def test_putting_yakgwa_back_shows_it_right_away(w, say):
+    """'약과는 괜찮아'를 '약과 괜찮아'라는 상품 이름으로 찾아 못 찾았다고 했다."""
+    _shelf(w, YAKGWA)
+    r, titles, _ = _say(w, "과자는 빼줘", "간식 추천해줘", say)
+    assert titles[0] == "미니약과 1kg" and "**약과**도 다시 넣어" in r["text"]
+    assert not [t for t in titles if re.search("과자|홈런볼", t)]
+    _, titles, prices = _say(w, "만원 이하로")
+    assert "미니약과 1kg" in titles and max(prices) <= 10000
+
+
+def test_putting_snacks_back_keeps_the_budget(w):
+    _shelf(w, YAKGWA)
+    _, titles, prices = _say(w, "간식 추천해줘", "만원으로 줄여줘", "과자는 빼줘", "과자는 다시 넣어 줘")
+    assert titles[:2] == ["해태 홈런볼 초코", "미니약과 1kg"] and max(prices) <= 10000
+    _, titles, _ = _say(w, "다른 종류는 없어?")
+    assert "말린 망고 100g" in titles
+
+
+def test_ok_about_something_else_is_not_a_kind(w):
+    r, _, _ = _say(w, "간식 추천해줘", "가격은 괜찮아")
+    assert not w.shop.calls and "다시 넣어" not in r["text"]
