@@ -18,7 +18,6 @@ def sent(task, timeout, **env):
     client = LLMClient(
         "s", provider="deepseek", timeout=timeout, env={"OPENAI_API_KEY": "k", **env}, openai_factory=Fake, task=task
     )
-    client.fallback = client.fallback and None
     with pytest.raises(TimeoutError):
         client.chat_json("두부 추천")
     return seen[0]

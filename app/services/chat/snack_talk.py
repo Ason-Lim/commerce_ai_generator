@@ -115,8 +115,12 @@ def follow(text: str) -> dict:
         t = " ".join(_NO_FIX.sub(" ", t).split())
     if m := _NO.search(t):
         out["no"] = [kind_of(m[1])]
+        if out["no"] == ["과자"] and "약과" not in t:  # 2026-12-25: '과자는 빼줘'는 약과도 뺀다. '약과는 괜찮아'로 다시 넣을 수 있다
+            out["no"].append("약과")
     if m := _NO_OFF.search(t):
         out["no_off"] = [*(out.get("no_off") or []), kind_of(m[1])]
+    if "과자" in (out.get("no_off") or []) and "약과" not in t:
+        out["no_off"].append("약과")
     if (m := _LIMIT.search(t)) and re.search(r"완제품|상품|후보|제품|추천|보여|골라", t):
         out["limit"] = int(_LIMIT_N.get(m[1]) or m[1])
     off, also = _loose(t)

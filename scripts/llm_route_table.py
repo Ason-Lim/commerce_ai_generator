@@ -30,7 +30,7 @@ ROUTES = [
     ("recipe_servings", "deepseek", "원문", "recipe_chat/servings.py 인분"),
     ("ai_recipe_identify", "deepseek", "원문", "recipe_chat/ai_recipe.py 요리 이름 확인"),
     ("recipe_dish_name", "deepseek", "원문", "recipe_chat/discover.py 요리 이름 읽기 (11-22 고객 작업으로)"),
-    ("food_knowledge", "deepseek", "원문", "api/chat_routes.py 식품 지식 (저장본, Claude 검토)"),
+    ("food_knowledge", "deepseek", "원문", "api/chat_routes.py 식품 지식 (저장본 — Claude 검토에는 식품 이름·질문 종류만)"),
     ("recipe_consult", "deepseek", "원문", "api/chat_routes.py 레시피 상담"),
     ("menu_plan", "deepseek", "원문", "api/chat_routes.py 메뉴 조합"),
     ("recipe_supplement", "deepseek", "공개 자료", "recipe_chat/supplement.py 공공 레시피 보완"),
@@ -47,14 +47,13 @@ def main() -> int:
     load_dotenv(ROOT / ".env")
     from app.services.nlu.llm_client import LLMClient
 
-    print(f"{'작업':<20} {'보내는 것':<14} {'실제 공급자:모델':<34} {'실패 시':<30} 어디서")
+    print(f"{'작업':<20} {'보내는 것':<14} {'실제 공급자:모델':<34} 어디서")
     for task, provider, sends, where in ROUTES:
         c = LLMClient("", provider=provider, task=task)
         model = c._model_name() if c.provider != "blocked" else "-"
-        fb = f"{c.fallback[0]}:{c.fallback[1]}" if c.fallback else "-"
-        print(f"{task:<20} {sends:<14} {c.provider + ':' + model:<34} {fb:<30} {where}")
+        print(f"{task:<20} {sends:<14} {c.provider + ':' + model:<34} {where}")
     admin = (os.environ.get("ADMIN_LLM_PROVIDER") or os.environ.get("LLM_PROVIDER") or "none").strip()
-    print(f"{'(관리자·B2B)':<20} {'운영 자료':<14} {admin:<34} {'-':<30} admin/shared/llm.py — 공고문은 연락처 가린 뒤")
+    print(f"{'(관리자·B2B)':<20} {'운영 자료':<14} {admin:<34} admin/shared/llm.py — 공고문은 연락처 가린 뒤")
     return 0
 
 

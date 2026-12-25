@@ -84,7 +84,7 @@ _READER: list = []
 
 
 def _reader():
-    """규칙이 모르는 문의의 '종류'만 고르는 AI (corp_cs — 고객 문장 작업이라 OpenAI·장애 시 Claude). 키가 없으면 None → 사람."""
+    """규칙이 모르는 문의의 '종류'만 고르는 AI (corp_cs — 고객 문장 작업이라 OpenAI 로만). 키가 없으면 None → 사람."""
     if not _READER:
         fn = None
         try:

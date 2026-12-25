@@ -50,7 +50,7 @@ export function TermsPage() {
         </Section>
         <Section n={5} title="AI 이용 고지">
           <p>대화 답변, 글 일부, 상세페이지 글·이미지 일부는 생성형 인공지능으로 만들어지며 화면에 그 사실을 표시합니다.
-            입력한 문장은 답변을 만들기 위해 외부 AI(OpenAI·Anthropic, 미국)로 보내질 수 있습니다. AI 답변은 틀릴 수 있으며 의학·영양 상담을 대신하지 않습니다.
+            입력한 문장은 답변을 만들기 위해 외부 AI(OpenAI, 미국)로 보내질 수 있습니다. AI 답변은 틀릴 수 있으며 의학·영양 상담을 대신하지 않습니다.
             자세한 내용은 <AiNoticeLink />에 적었어요.</p>
         </Section>
         <Section n={6} title="이용자의 의무">
