@@ -230,7 +230,13 @@ def test_putting_yakgwa_back_shows_it_right_away(w, say):
     assert titles[0] == "미니약과 1kg" and "**약과**도 다시 넣어" in r["text"]
     assert not [t for t in titles if re.search("과자|홈런볼", t)]
     _, titles, prices = _say(w, "만원 이하로")
-    assert "미니약과 1kg" in titles and max(prices) <= 10000
+    assert titles[0] == "미니약과 1kg" and max(prices) <= 10000  # 보던 차례 그대로
+
+
+def test_left_out_notice_is_said_once(w):
+    _shelf(w, YAKGWA)
+    r, _, _ = _say(w, "과자는 빼줘", "간식 추천해줘", "약과는 괜찮아", "만원 이하로")
+    assert r["text"].count("종류는 빼고 찾았어요") == 1
 
 
 def test_putting_snacks_back_keeps_the_budget(w):
@@ -238,7 +244,8 @@ def test_putting_snacks_back_keeps_the_budget(w):
     _, titles, prices = _say(w, "간식 추천해줘", "만원으로 줄여줘", "과자는 빼줘", "과자는 다시 넣어 줘")
     assert titles[:2] == ["해태 홈런볼 초코", "미니약과 1kg"] and max(prices) <= 10000
     _, titles, _ = _say(w, "다른 종류는 없어?")
-    assert "말린 망고 100g" in titles
+    assert "말린 망고 100g" in titles and "카스테라 인절미" in titles
+    assert "미니약과 1kg" not in titles  # 방금 보여 준 종류는 또 보이지 않는다
 
 
 def test_ok_about_something_else_is_not_a_kind(w):

@@ -170,7 +170,7 @@ def _shortlist(blocks: list[dict], keep: int) -> list[dict]:
 CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "servings", "dish_purchase", "menu_plan",
                 "consult", "discover",
                 # 2026-12-10 사용자 PDF: 새 대화 첫 질문에 지난 시험의 '쪽파·식용유 있음·새우 뺌'이 보였다 — 요리 기억도 닫는다
-                "dish_ctx", "cook_tip", "pair_ctx", "cook_note", "cook_focus", "broad_q", "broad_only", "origin", "brief", "trend", "talk", "check_label", "guess", "later",
+                "dish_ctx", "cook_tip", "pair_ctx", "cook_note", "cook_focus", "broad_q", "broad_only", "broad_shown", "origin", "brief", "trend", "talk", "check_label", "guess", "later",
                 # 2026-12-14 조리 대화 4단계 구조 1단계: 새 기억(읽기·기억 갱신 기록)
                 "kitchen", "kitchen_last",
                 "quotes", "sheet", "chosen",      # 2026-12-23: 가정으로 셈한 견적 · 확인표에 적을 것 · 손님이 고른 상품
@@ -8597,6 +8597,8 @@ class ChatService:
         home = "국내산 " if plan["domestic"] else ""       # 버튼으로 이어 가도 말한 조건이 그대로
         chips = [f"{home}{r['name']} 추천해 줘" for r in plan["rows"][:3] + plan["more"][:2]]
         blocks.append(B.chips(chips))
+        if not plan.get("only"):                            # 한 종류만 고른 뒤에는 그 전에 보여 준 종류를 기억한다
+            state = dict(state, broad_shown=[r["name"] for r in plan["rows"]])
         state = _log_turn(dict(state, broad_only=plan.get("only")), text, "shop_broad", calls=len(groups) + len(again))
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "shop_broad", blocks)
