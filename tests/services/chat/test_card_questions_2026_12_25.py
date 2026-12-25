@@ -125,9 +125,19 @@ def test_step_refused_by_review_drops_the_whole_order(sqlite_db):
     assert "**순서**" not in text and "**불 세기**" in text
 
 
-def test_tip_that_repeats_the_order_is_dropped():
-    tips = ["겉만 가볍게 닦고 밑동만 조금 잘라요", "남은 버섯은 냉장고에 두세요"]
-    assert food_tips.validated({"cook": COOK, "tips": tips}, ROAST)["tips"] == tips[1:]
+def test_tip_that_repeats_the_order_is_not_shown(sqlite_db):
+    for tip in ("겉만 가볍게 닦고 밑동만 조금 잘라요", "겉만 살짝 닦고 밑동의 거친 부분만 다듬어요"):
+        assert food_tips.said_in_cook(tip, COOK), tip
+    assert not food_tips.said_in_cook("남은 버섯은 냉장고에 두세요", COOK)
+    assert not food_tips.said_in_cook("씻지 말고 보관하세요", None)
+    svc = _svc(sqlite_db)
+    svc.food_tips = lambda t: {
+        "food": "참송이버섯",
+        "tips": ["밑동만 다듬어요", "남으면 냉장고에 두세요"],
+        "cook": COOK,
+    }
+    text = json.dumps(svc.handle(None, message=ROAST), ensure_ascii=False)
+    assert "남으면 냉장고에" in text and "밑동만 다듬어요" not in text
 
 
 @pytest.mark.parametrize(

@@ -8904,7 +8904,8 @@ class ChatService:
             answer += [x for x in (part.get("prep"), part.get("heat"), "**순서**\n" + "\n".join(steps) if steps else None, part.get("done")) if x]
         # 제철 결론을 따로 말했으면 때를 말하는 AI 줄은 뺀다 ('지금은 제철이면 사도 괜찮아요'가 결론과 어긋났다)
         when = re.compile(r"제철|지금|요즘|\d\s*월|봄|여름|가을|겨울") if season_first else None
-        tips = [row for ti, t in enumerate(got["tips"]) if not (when and when.search(str(t))) and (row := line("tip", ti, "- ", t))]
+        tips = [row for ti, t in enumerate(got["tips"]) if not (when and when.search(str(t)))
+                and not food_tips_mod.said_in_cook(str(t), got.get("cook")) and (row := line("tip", ti, "- ", t))]
         if tips:
             answer.append("\n".join(tips))
         withheld = safety and unreviewed

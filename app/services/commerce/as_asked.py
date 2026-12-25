@@ -53,6 +53,10 @@ _CUT_WORDS = "|".join(sorted({"오겹살", *(k for k in _CUTS)}, key=len, revers
 _CUT_MADE = re.compile(r"소스|양념|밀\s*키트|찌개|국밥|탕(?![가-힣])|까스|카츠|커틀릿|스테이크|도시락|김밥|볶음|육포|장조림")
 # '농협안심한우'의 안심은 부위가 아니라 상표다
 _CUT_BRAND = re.compile(r"안심\s*한우|농협\s*안심|안심\s*(?:하고|먹거리|포장|배송)|미삼겹")
+# 2026-12-25 사용자: '양갈비'에 배 쪽 '램 플랩' 2kg 이 단가가 싸서 1번이었다. 갈비처럼 구워 먹는 것은 랙(숄더랙·프렌치랙)·찹이다
+_LAMB_RIB = re.compile(r"(?:양|램|양고기)갈비$")
+_LAMB_RACK = re.compile(r"(?<![가-힣])(?:양|램)?\s*(?:숄더|프렌치|프랜치)?\s*(?:랙|렉)(?![가-힣])|숄더\s*[랙렉]|프[렌랜]치\s*[랙렉]|찹(?!쌀)|촙|\brack|\bchop", re.I)
+_LAMB_OTHER = re.compile(r"플랩|\bflaps?\b|늑간살?|갈[비빗]\s*살(?!코기|이)", re.I)      # '갈비'라고 함께 적혀 있어도 다른 부위
 _TAILS = re.compile(r"(?:추천|찾아|보여|골라)\S*$")
 
 
@@ -81,6 +85,8 @@ def reader(query: str | None, text: str | None):
         if "한우" in said and not re.search(r"한우\s*(?:말고|아니|빼)", said):
             checks.append(lambda t: "상품명에 '한우' 표기가 없어요" if "한우" not in t else None)
         checks.append(lambda t: _other_cut(t, cut))
+    if _LAMB_RIB.search("".join(words)) and not _CUT_MADE.search(said):
+        checks.append(_other_lamb)
     for items, made in ((_VEG, _VEG_MADE), (_FISH, _FISH_MADE), (_CHICKEN, _CHICKEN_MADE)):
         if (item := _item(last, items)) and not made.search(said) and not _OTHER_USE.search(said):
             checks.append(lambda t, item=item, made=made: _made(t, item, made))
@@ -112,6 +118,14 @@ def _other_cut(title: str, cut: str) -> str | None:
     if m := re.search(_CUT_WORDS, flat):
         return f"상품명이 '{m.group(0)}'이에요. 찾으신 {cut}{'과' if _closed(cut) else '와'} 다른 부위예요"
     return f"상품명에 '{cut}' 표기가 없어요. 어느 부위인지 판매처에서 확인해 주세요"
+
+
+def _other_lamb(title: str) -> str | None:
+    if _LAMB_RACK.search(title):
+        return None
+    if m := _LAMB_OTHER.search(title):
+        return f"상품명에 '{m.group(0).strip()}' 표기가 있어요. 구이용 양갈비(숄더랙·프렌치랙)와 다른 부위로 보여요"
+    return None if "갈비" in title else "상품명에 '갈비' 표기가 없어요. 어느 부위인지 판매처에서 확인해 주세요"
 
 
 def _closed(word: str) -> bool:
