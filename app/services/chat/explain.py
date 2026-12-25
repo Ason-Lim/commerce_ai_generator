@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import re
 
+from app.services.chat import cheese_talk as _cheese_talk
 from app.services.chat import fillet as _fillet
 from app.services.chat.budget import fits
 
@@ -811,6 +812,13 @@ BULK_EXCEPTIONS = (              # (품목 말, 중량 기준 g, 용량 기준 m
 #   (커피믹스 220개 3만 원대처럼 집에서 흔히 사는 묶음은 넣지 않으려고 둘 다 맞을 때만)
 BULK_COUNT = 200
 BULK_COUNT_PRICE = 100_000
+# 2026-12-25 사용자('모짜렐라 치즈 찾아줘' 1번이 2.5kg 피자치즈): 치즈는 뜯으면 오래 못 두고 한 번에 조금씩 쓴다 —
+#   2kg 을 넘으면 대용량, 가성비 1위는 그 절반인 1kg 안에서. 치즈가 들어간 다른 음식(치즈돈까스·치즈볼)은 원래 기준 그대로
+CHEESE_BULK_G = 2000
+_CHEESE_IN_FOOD = re.compile(
+    r"(?:치즈|모[짜차]렐라|체다)\S{0,2}\s*(?:팝콘|스낵|와플|소스|딥|제육|불닭|닭|돈[까가]스|고로케|호떡|핫바|육포|김치|감자|옥수수|"
+    r"(?:밀\s*)?키트|(?:듬뿍\s*)?(?:넣은|넣어|들어|든|들은|올린|올라|얹은|품은|뿌린))"
+)
 BULK_TITLE = re.compile(r"업소용|대용량|벌크|식자재|업장용|도매용|대포장")
 BULK_ASK = re.compile(
     r"대용량|업소|식당|가게|매장|단체|대가족|행사|급식|도매|벌크|박스\s*단위|넉넉|많이|대량"
@@ -887,7 +895,7 @@ def _house_limits(ask: str, title: str) -> tuple[float, float]:
     for rx, g, ml in BULK_EXCEPTIONS:
         if rx.search(ask or "") or rx.search(title or ""):
             return (g or BULK_G) / 2 if g else HOUSE_G, (ml or BULK_ML) / 2 if ml else HOUSE_ML
-    return HOUSE_G, HOUSE_ML
+    return (CHEESE_BULK_G / 2 if _cheese_asked(ask, title) else HOUSE_G), HOUSE_ML
 
 
 # 2026-12-17 사용자 결정: 모임이거나 4명 이상이라고 말하면 '가정용 3kg 이하' 안에서만 고르지 않는다
@@ -922,6 +930,14 @@ def brix_stated(title: str) -> str | None:
     return None
 
 
+def _cheese_asked(ask: str, title: str) -> bool:
+    """치즈 자체를 찾는가 — 손님 말로 판단하고, 손님 말이 없을 때만 상품명으로."""
+    text = ask or title or ""
+    if _CHEESE_IN_FOOD.search(text):
+        return False
+    return bool(_cheese_talk._CHEESE.search(text) or _cheese_talk.names_in(text))
+
+
 def wants_bulk(ask: str) -> bool:
     """고객이 대용량을 찾는가 — 낱말('대용량'·'식당' …) 또는 기준보다 큰 중량·용량을 직접 말했을 때."""
     text = ask or ""
@@ -936,7 +952,7 @@ def _bulk_limits(ask: str, title: str) -> tuple[float, float]:
     for rx, g, ml in BULK_EXCEPTIONS:
         if rx.search(ask or "") or rx.search(title or ""):
             return (g or BULK_G), (ml or BULK_ML)
-    return BULK_G, BULK_ML
+    return (CHEESE_BULK_G if _cheese_asked(ask, title) else BULK_G), BULK_ML
 
 
 def bulk_size(card: dict, ask: str = "") -> str | None:
@@ -1307,7 +1323,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
                                     f"({_amount_basis(best)}{won(wper(best['per100g'], kg))}/{U})",
                      "calc")
         if many and best["weight_g"] > _house_limits(ask, best.get("title"))[0]:
-            value["why"].append({"text": f"여럿이 드신다고 하셔서 {_wtext(HOUSE_G)} 넘는 포장도 함께 견줬어요", "basis": "you"})
+            value["why"].append({"text": f"여럿이 드신다고 하셔서 {_wtext(_house_limits(ask, best.get('title'))[0])} 넘는 포장도 함께 견줬어요", "basis": "you"})
             rest = [c["per100g"] for c in weighed if c["key"] != best["key"]]
             if best["per100g"] * 2 < min(rest):
                 # 범위를 풀면 묶음 표기가 헷갈리는 상품('400g * 10팩' 25,200원)이 맨 앞에 설 수 있다 — 값이 맞는지 확인하게
