@@ -101,7 +101,7 @@
 | clear-soup.jpg | https://images.unsplash.com/photo-1795943638825-5f415a01dd2b |
 | stew.jpg | https://images.unsplash.com/photo-1746718547557-1a0e05bed94b |
 | hotpot.jpg | https://images.unsplash.com/photo-1614104030967-5ca61a54247b |
-| steamed-bun.jpg | https://images.unsplash.com/photo-1563104307-944928bb174a |
+| steamed-bun.jpg | https://images.unsplash.com/photo-1742054292312-7bd7d3984b40 |
 | mochi.jpg | https://images.unsplash.com/photo-1662499866816-4a0985da9f0b |
 | cake.jpg | https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b |
 | almond.jpg | https://images.unsplash.com/photo-1508061253366-f7da158b6d46 |
