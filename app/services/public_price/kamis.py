@@ -200,6 +200,11 @@ _KIND_SYNONYM = {"후지": ("후지", "부사"), "샤인머스켓": ("샤인머�
 _BEEF_CUTS = ("안심", "등심", "설도", "양지", "갈비")
 
 
+# 2026-12-26 실제 답: '호주산 양고기 통갈비 램 플랩'을 수입 소고기 갈비 시세와 '45% 낮아요'로 견줬다. KAMIS 에 양고기 시세는 없다
+_LAMB = re.compile(r"양고기|(?<![가-힣])(?:어린\s*)?양\s*(?:(?:통|고급|숄더|프렌치)?\s*갈비|꼬치|마호크)|(?<![가-힣])램(?![가-힣])|램\s*(?:갈비|랙|찹|플랩)|머튼|"
+                   r"숄더\s*[랙렉]|프렌치\s*[랙렉]|\blamb\b", re.I)
+
+
 def _item_of(title: str) -> str | None:
     hits = [name for name, rx in _ALIASES if rx.search(title)]
     if not hits:
@@ -273,7 +278,7 @@ def reference(card: dict, rows: list[dict] | None = None) -> dict | None:
     if not title or not price or _PROCESSED.search(title):
         return None
     item = _item_of(title)
-    if not item:
+    if not item or _LAMB.search(title):
         return None
     if item == "굴" and _SHELL_ON.search(title):
         return None            # 2026-12-10 사용자 PDF(삼배체굴 하프쉘): 껍데기째 무게를 깐 굴 시세와 견주지 않는다
