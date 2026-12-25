@@ -121,7 +121,7 @@ def enabled() -> bool:
 
 
 def client(env=None, **kw):
-    """해석기 하나 — 공급자와 모델을 설정으로만 바꾼다. 비워 두면 다른 고객 문장 작업과 같은 길(OpenAI, 장애 시 Claude)."""
+    """해석기 하나 — 공급자와 모델을 설정으로만 바꾼다. 비워 두면 다른 고객 문장 작업과 같은 길(OpenAI)."""
     from app.services.nlu.llm_client import LLMClient, LLMConfigError
 
     src = os.environ if env is None else env
@@ -132,8 +132,8 @@ def client(env=None, **kw):
         if model and c.provider == "openai":
             c.model = model
         return c
-    if provider not in ("ollama", "anthropic"):
-        raise LLMConfigError(f"FIRST_READ_PROVIDER={provider} 는 받지 않아요 (openai · anthropic · ollama)")
+    if provider != "ollama":  # 손님 문장이라 Claude·DeepSeek 로는 보내지 않는다
+        raise LLMConfigError(f"FIRST_READ_PROVIDER={provider} 는 받지 않아요 (openai · ollama)")
     return LLMClient(PROMPT, provider=provider, env=env, timeout=TIMEOUT, task=TASK, thinking=False, model=model, **kw)
 
 

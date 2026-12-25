@@ -80,7 +80,10 @@ def _review(food: str, text: str, got: dict, review: Callable | None) -> dict | 
     lines = lines_of(got)
     if not lines:
         return None
-    verdicts = review(f"식품: {food} · 고객 질문: {text}", [t for _k, _i, t in lines])
+    # 2026-12-24: 검토는 Claude 가 하므로 손님 문장은 보내지 않는다 — 식품 이름과 질문 종류(보관·제철…)만.
+    #   이름을 못 읽어 문장이 그대로 온 듯 길면 이름도 뺀다
+    label = food if len(food or "") <= 20 else "이름을 읽지 못함"
+    verdicts = review(f"식품: {label} · 질문 종류: {' · '.join(topics(text))}", [t for _k, _i, t in lines])
     if not verdicts:
         return None
     return {"by": "claude", "v": REVIEW_VERSION, "flags": [{"kind": k, "i": i, "note": v["note"]}

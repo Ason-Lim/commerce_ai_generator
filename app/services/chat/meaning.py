@@ -12,7 +12,7 @@
 - 통과하면 규칙이 아는 형태(trend_snack.follow 결과)로 바꿔 기존 처리기로 보낸다 (turn_router.TS_ACTS).
 - 부르는 때: 트렌드 간식 흐름이 살아 있고(최근 4차례) 규칙(trend_snack.follow)이 아무것도 못 읽었을 때,
   또는 규칙이 맛을 읽었는데 부정 말이 남았을 때 — 이때는 '피할 것'만 보충한다 (avoid_left · add_avoid).
-보내는 것: 손님 문장, 지금 조건 이름(달콤·1만 원 등). 상품명·가격은 보내지 않는다. 고객 문장이라 OpenAI(장애 시 Claude) — DeepSeek 금지.
+보내는 것: 손님 문장, 지금 조건 이름(달콤·1만 원 등). 상품명·가격은 보내지 않는다. 고객 문장이라 OpenAI 로만 보낸다 — DeepSeek·Claude 금지.
 끄기: CHAT_MEANING_AI=0
 """
 
