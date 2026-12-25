@@ -50,7 +50,7 @@ export function AiNoticePage() {
         </Section>
 
         <Section n={3} title="어떤 AI를 쓰나요">
-          <p>문장 이해와 답 작성에 OpenAI, 검토와 장애 때 대신 처리에 Anthropic(Claude)을 써요(모두 미국). 공개 자료 정리 같은 내부 작업에는 손님 문장을 보내지 않아요.
+          <p>문장 이해와 답 작성에 OpenAI, 레시피 작성과 답 검토에 Anthropic(Claude)을 써요(모두 미국). 입력한 문장은 OpenAI에만 보내요. 공개 자료 정리 같은 내부 작업에는 손님 문장을 보내지 않아요.
             입력한 문장이 어디로 가는지는 <PrivacyLink />에 적었어요.</p>
         </Section>
 

@@ -321,7 +321,7 @@ class ChatService:
         self.food_tips = food_tips
         # 2026-11-28: 김치 담그기 분량 (kimchi_plan.PROMPT, DeepSeek) — 없으면 양념 이름·상품만
         self.kimchi_reader = kimchi_reader
-        # 2026-11-23 창 4 ②: 분야 판단 AI (cs_domain — 고객 문장 작업이라 OpenAI(+Claude) 경로). 0건일 때만 부른다
+        # 2026-11-23 창 4 ②: 분야 판단 AI (cs_domain — 고객 문장 작업이라 OpenAI 경로). 0건일 때만 부른다
         self.domain_reader = domain_reader
         # 2026-12-17: 이어지는 말 분류 AI (follow_ai) — 규칙이 모두 지나간 뒤에만. 없으면 예전 그대로
         self.follow_reader = follow_reader
