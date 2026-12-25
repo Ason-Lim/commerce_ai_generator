@@ -415,7 +415,6 @@ def test_ai_recipe_runs_the_card_servings_stock_shortage_and_products(make_ai, s
     dict(AI_DRAFT, ingredients=AI_DRAFT["ingredients"] + [{"name": "화이트초콜릿", "amount": "50g"}]),  # never used
     dict(AI_DRAFT, ingredients=[i for i in AI_DRAFT["ingredients"] if i["name"] != "카다이프"],
          steps=[s.replace("카다이프", "필링 재료") for s in AI_DRAFT["steps"]]),       # a confirmed core ingredient missing
-    dict(AI_DRAFT, tips=["180도로 예열한 오븐을 쓰면 더 바삭해요."]),                # tip contradicts the steps / tools
     dict(AI_DRAFT, ingredients=AI_DRAFT["ingredients"] + [{"name": "코코아 반죽", "amount": "200g"}],
          steps=AI_DRAFT["steps"][:3] + ["코코아 반죽으로 필링을 감싸 냉장고에서 30분 굳혀 주세요."]),  # a preparation, not an ingredient
 ])

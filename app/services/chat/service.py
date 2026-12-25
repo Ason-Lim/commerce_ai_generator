@@ -630,6 +630,9 @@ class ChatService:
             if not _gs_tg.active(state) and (chd := self._cond_change_turn(sid, text, state, revision, persist)) is not None:
                 return chd
             # 2026-12-24 사용자: 홈파티 메뉴 → 레시피 → 재료 차이·바꾸기·실패했을 때로 잇는 대화 (party_menu.py · recipe_talk.py)
+            # 2026-12-24 사용자: '페코리노 숙성별 차이'·'피자에는 어떤 치즈?' — 치즈에 대해 묻는 말은 상품을 찾지 않고 답한다 (cheese_talk.py)
+            if not _gs_tg.active(state) and (chz := self._cheese_turn(sid, text, state, revision, persist)) is not None:
+                return chz
             if not _gs_tg.active(state) and ((pty := self._party_menu_turn(sid, text, state, revision, persist)) is not None
                                              or (pty := self._recipe_talk_turn(sid, text, state, revision, persist)) is not None):
                 return pty
@@ -9427,6 +9430,38 @@ class ChatService:
         state = _log_turn(dict(state, pending=None, party_menu=p), text, "party_menu")
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, "party_menu", [B.text(md), B.chips(chips)] if chips else [B.text(md)])
+
+    def _cheese_turn(self, sid, text, state, revision, persist):
+        """치즈의 차이·숙성·쓰임·보관을 묻는 말 (cheese_talk.py). 맡지 않는 말이면 None — 예전 길로 간다."""
+        from app.services.chat import cheese_talk as ct, cond_state, domain, eat_safe, out_say, recipe_talk as rt
+
+        if out_say.allergy(text) or domain.privacy_risk(text):
+            return None
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        before = state.get("cheese") if last == ct.STAGE else None
+        asks = ct.buy(text, before)
+        if len(asks) == 1:
+            return self._handle_turn(sid, asks[0])
+        if asks:
+            new = _log_turn(dict(state, pending=None), text, ct.STAGE)
+            self._try_commit(sid, new, revision, persist)
+            return self._response(sid, ct.STAGE, [B.text("어느 치즈부터 찾아 드릴까요?"), B.chips(asks)])
+        entry = self.recipe.resolver.get(state["recipe_id"]) if state.get("recipe_id") and state.get("mode") == "recipe" else None
+        title = entry.title if entry is not None else None
+        if (got := ct.read(text, before, title)) is None or (got := ct.left(got, cond_state.excludes(state))) is None:
+            return None
+        if entry is not None and got["kind"] != "melt" and rt.rules(text, title, rt.sheet(entry, state)["materials"], state.get("rtalk")) is not None:
+            return None             # 레시피를 보며 묻는 재료 차이·바꾸기는 그 레시피에 맞춰 답하는 길이 있다
+        turn_metrics.note("cheese", got["kind"])
+        md, chips = ct.answer(got)
+        kin = [n for n in got["names"] if n in rt.KIN]
+        if len(kin) == 2 and entry is None:       # '까르보나라에는 뭐가 더 어울려?' → '그걸로 레시피 알려줘'
+            state = dict(state, rtalk={"names": kin, "dish": (got.get("dish") or {}).get("name") or (state.get("rtalk") or {}).get("dish")})
+        said = "(유당을 물은 말)" if got["kind"] == "lactose" else text         # 몸 상태는 대화 기록에 남기지 않는다
+        stage = eat_safe.STAGE if got["kind"] == "mold" else ct.STAGE              # '그럼 익혀 먹을까'를 이어 받게
+        new = _log_turn(dict(state, pending=None, cheese=ct.memo(got, before)), said, stage)
+        self._try_commit(sid, new, revision, persist)
+        return self._response(sid, stage, [B.text(md), B.chips(chips)] if chips else [B.text(md)])
 
     def _recipe_talk_turn(self, sid, text, state, revision, persist):
         """레시피를 연 뒤 이어서 묻는 말 (recipe_talk.py). 맡지 않는 말이면 None — 예전 길로 간다."""

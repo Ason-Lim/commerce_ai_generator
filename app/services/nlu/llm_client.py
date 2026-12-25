@@ -159,6 +159,7 @@ class LLMClient:
         task: str | None = None,
         thinking: bool | None = None,
         model: str | None = None,
+        effort: str | None = None,
     ):
         self.system = system_prompt
         # 2026-11-01: a long title list made DeepSeek think for 20–35 s; callers that need it may wait longer
@@ -178,6 +179,9 @@ class LLMClient:
         self.thinking = thinking
         # 2026-11-12: provider="anthropic" (Claude) — 모델은 이 값, 없으면 ANTHROPIC_MODEL (레시피 작성은 claude-sonnet-5-5)
         self.model = model
+        # 2026-12-25: Claude 가 답하기 전에 생각하는 정도 (low·medium·high·xhigh·max, 'off' = 생각하지 않음 — Sonnet 5.5 만).
+        #   None 이면 보내지 않는다 = 모델 기본값(Sonnet 5.5 는 high). 레시피 작성이 기본값으로 26~29초 걸렸다.
+        self.effort = (effort or "").strip().lower() or None
         # 2026-12-23: Ollama 가 답에 적어 준 모델 이름 — 모델을 견주는 시험이 정한 모델로 돌았는지 확인할 때 쓴다
         self.served_model: str | None = None
         # 2026-11-21: 고객 문장이 들어가는 작업은 DeepSeek 대신 OpenAI(실패하면 Claude) — 위 customer_route
@@ -223,7 +227,8 @@ class LLMClient:
 
             model = self._model_name()
             return ai_cache.cached_call(self.cache, lambda t: self._chat_json(t, temperature), user_text,
-                                        parts=(self.provider, model, self.system, temperature),
+                                        parts=(self.provider, model, self.system, temperature,
+                                               *([f"effort={self.effort}"] if self.effort else [])),
                                         days=self.cache_days, model=f"{self.provider}:{model}")
         return self._chat_json(user_text, temperature)
 
@@ -358,6 +363,10 @@ class LLMClient:
         body = {"model": self._model_name(), "max_tokens": int(self._get("ANTHROPIC_MAX_TOKENS", "8000") or 8000),
                 "system": self.system + "\n반드시 JSON 하나만 출력한다.",
                 "messages": [{"role": "user", "content": user_text}]}
+        if self.effort == "off":
+            body["thinking"] = {"type": "between_tools"}
+        elif self.effort:
+            body["output_config"] = {"effort": self.effort}
         r = post("https://api.anthropic.com/v1/messages", json=body, timeout=self.timeout,
                  headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
         r.raise_for_status()
