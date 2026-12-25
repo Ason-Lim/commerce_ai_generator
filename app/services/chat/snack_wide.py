@@ -29,6 +29,7 @@ _BACK = re.compile(  # '약과는 괜찮아'·'과자는 다시 넣어 줘'
     r"^(?:그럼|그러면|음|아|아니)?\s*(?P<k>[가-힣]{1,5}?)(?:은|는|도)?\s*(?:다시\s*)?"
     r"(?:괜찮\S{0,4}|상관\s*없\S{0,3}|먹어도\s*(?:돼|괜찮)\S{0,2}|넣어\s*(?:도\s*(?:돼|괜찮)\S{0,2}|줘|주세요))[\s.!?~]*$"
 )
+_LEFT_OUT = " 종류는 빼고 찾았어요. 상품명만 본 것이라 원재료에 들었는지는 판매처에서 확인해 주세요."
 _MONEY_ONLY = re.compile(
     r"^(?:그럼|그러면|음|아니)?\s*(?:이하|이내|까지|안쪽|안|정도|선)?(?:으?로|에서)?\s*(?:만)?\s*"
     r"(?:줄[여이]\S*|낮[춰추]\S*|내[려리]\S*|올[려리]\S*|늘[려리]\S*|바[꿔꾸]\S*|해|찾아|보여|골라)?\s*(?:줘|주세요|줄래)?\S?[\s.!?~]*$"
@@ -83,9 +84,9 @@ def settle(plan: dict | None, state: dict | None, budget: dict | None = None, al
     budget = None if (budget or {}).get("none") else budget
     old = [plan["budget"]["label"]] if plan["budget"] else []
     conds = ([budget["label"]] if budget else []) + [c for c in plan["conds"] if c not in old]
-    notes = list(plan["notes"])
+    notes = [x for x in plan["notes"] if not x.endswith(_LEFT_OUT)]  # 이미 한 번 다듬은 계획이면 같은 안내가 두 번 붙었다
     if no:
-        notes.append(f"{'·'.join(no)} 종류는 빼고 찾았어요. 상품명만 본 것이라 원재료에 들었는지는 판매처에서 확인해 주세요.")
+        notes.append("·".join(no) + _LEFT_OUT)
     n = shop_ask.SHOW
     return dict(plan, rows=rows[:n], more=rows[n:], budget=budget, conds=conds, no=no, notes=notes)
 
@@ -97,7 +98,14 @@ def last(state: dict | None) -> dict | None:
         return None
     plan = shop_ask.without(shop_ask.broad(s["broad_q"]))
     plan = settle(plan, s, told(s)[1]) if plan and plan["group"] == GROUP else None  # 가장 나중에 말한 예산이 먼저
-    return only(plan, s.get("broad_only")) if plan else None
+    return only(_as_shown(plan, s.get("broad_shown")), s.get("broad_only")) if plan else None
+
+
+def _as_shown(plan: dict, names: list[str] | None) -> dict:
+    """바로 앞에서 보여 준 종류와 차례대로 — 다시 넣은 약과가 '다른 종류는 없어?'에 또 나왔다."""
+    every = {r["name"]: r for r in [*plan["rows"], *plan["more"]]}
+    rows = [every[n] for n in names or [] if n in every]
+    return dict(plan, rows=rows, more=[r for r in every.values() if r not in rows]) if rows else plan
 
 
 def only(plan: dict, name: str | None) -> dict:
