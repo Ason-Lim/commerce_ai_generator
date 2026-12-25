@@ -124,6 +124,45 @@ def _found_in(word: str, text: str) -> bool:
     return len(parts) >= 2 and _norm(parts[0]) in text
 
 
+# 요리 이름에 한 글자로 들어 있는 재료 (2026-12-25). '무침'의 무, '떡갈비'의 떡처럼 다른 말의 앞 글자는 아니다
+_ONE_LETTER = {"닭": r"닭(?!발|똥집)", "굴": r"^굴(?!소스|라쉬)", "무": r"^무(?!침|스|화과|알|쌈|지개)", "콩": r"^콩(?!나물|비지|피)",
+               "떡": r"^떡(?!갈비)", "게": r"^게(?!맛|란)", "파": r"^파(?=전|김치|무침|국|닭|채|절이)"}
+
+
+def _forms(name: str) -> list[str]:
+    """'닭볶음탕용 닭' → ['닭볶음탕용닭', '닭'], '닭고기' → ['닭고기', '닭'] — 같은 재료를 부르는 짧은 이름까지."""
+    plain = re.sub(r"\(.*?\)", "", name or "").strip()
+    out = [_ing_core(name), _norm(_PLAIN.sub("", plain))]
+    out += [w[:-2] for w in out if w in ("닭고기", "오리고기", "양고기")]
+    return [w for w in dict.fromkeys(out) if w]
+
+
+def named_in_dish(name: str, dish: str) -> bool:
+    """재료가 요리 이름에 들어 있나 — '닭볶음탕'의 닭, '무생채'의 무. 두 글자부터는 그대로 들어 있으면 된다."""
+    words = [_norm(w) for w in re.split(r"\s+", dish or "") if w]
+    flat = "".join(words)
+    for w in _forms(name):
+        if len(w) >= 2 and w in flat:
+            return True
+        rx = _ONE_LETTER.get(w)
+        if rx and any(re.search(rx, x) for x in words):
+            return True
+    return False
+
+
+def shown_core(dish: str, basis: dict, recipe_names: list[str]) -> tuple[list[str], list[str], str]:
+    """카드 아래 안내에 쓸 (확인한 핵심 재료, 일반 조리 지식으로 고른 핵심 재료, 확인한 곳).
+    2026-12-25 사이트: 닭볶음탕 안내에 핵심 재료가 '양파'만 나왔다 — 저장된 레시피도 고쳐 보이게 보여 줄 때 다시 가른다.
+    레시피에 들어 있지 않은 것은 고른 재료에서 뺀다."""
+    names = [w for n in recipe_names for w in _forms(n)]
+    guessed = [g for g in basis.get("guessed") or [] if any(f in n or n in f for f in _forms(g) for n in names)]
+    named = [g for g in guessed if named_in_dish(g, dish)]
+    core, source = named + list(basis.get("core") or []), basis.get("core_from") or ("" if named else "확인")
+    if named and "요리 이름" not in source:
+        source = "요리 이름" + (f" · {source}" if source else "")
+    return core, [g for g in guessed if g not in named], source
+
+
 # cooking-method cues: (label, how steps say it)
 METHOD_CUES = (
     ("굽기", re.compile(r"굽|구워|구우|구운|오븐|에어\s*프라이어")),
@@ -242,7 +281,7 @@ def consistency(record: dict, *, core: list[str] | None = None, method: str | No
     for c in core or []:
         if flour and _ing_core(c) == "밀가루":      # 박력분을 적었는데 '밀가루가 없음'으로 떨어졌다 (12-24 실제 AI)
             continue
-        if not any(_ing_core(c) in _ing_core(n) or _ing_core(n) in _ing_core(c) for n in names if _ing_core(n)):
+        if not any(f in _ing_core(n) or _ing_core(n) in f for n in names if _ing_core(n) for f in _forms(c)):
             problems.append(f"확인된 핵심 재료 '{c}'이(가) 재료표에 없음")
     tools = {t for t in (_tool_of(x) for x in record.get("tools") or []) if t}
     used_steps = {k for k, rx in _TOOL_RX.items() if rx.search(steps)}
@@ -527,7 +566,7 @@ class AiRecipes:
         title_text = _norm(" ".join([dish, hints.get("정식 이름 후보") or "", *titles]))
         said = _norm(detail or "")
         by_customer = [c for c in core if detail and _found_in(c, said)]
-        by_titles = [c for c in core if c not in by_customer and _found_in(c, title_text)]
+        by_titles = [c for c in core if c not in by_customer and (_found_in(c, title_text) or named_in_dish(c, dish))]
         # 2026-11-12: 방금 고객에게 보인 메뉴 제안(주재료·곁재료)도 근거 — 질문 없이 바로 만든다
         # 메뉴 재료는 목록이라 한 글자 재료(무·굴)도 이름이 같으면 인정한다 (문장 속 부분 일치는 기존 규칙대로)
         menu_items = {_ing_core(m) for m in menu or []}
@@ -539,7 +578,8 @@ class AiRecipes:
         ref_text = _norm(" ".join(ref_names))
         by_refs = [c for c in core if c not in by_customer + by_titles + by_menu and ref_names
                    and (_ing_core(c) in ref_items or _found_in(c, ref_text))]
-        confirmed_core = by_customer + by_titles + by_menu + by_refs
+        found = by_customer + by_titles + by_menu + by_refs
+        confirmed_core = [c for c in core if c in found]          # 주재료가 앞에 오게 AI 가 적은 차례 그대로
         if detail:
             confirmed = known and len(by_customer) >= 1
             method_from = "고객 설명" if method and any(rx.search(detail) for _l, rx in METHOD_CUES) or \
