@@ -8938,7 +8938,8 @@ class ChatService:
             lead.append(B.text(f"**{use} 만들기로 이어 보기** — 만드는 법, 완제품, 재료를 바로 볼 수 있어요."))
             lead.append(B.chips(use_chips(_label(query), use)))
         if got["buy_with"]:
-            lead.append(B.text(f"**{'어울리는 재료' if got.get('cook') else '같이 사면 좋은 것'}** (일반 정보 · AI 정리)"))
+            names = f" {', '.join(got['buy_with'])}" if got.get("cook") else ""
+            lead.append(B.text(f"**{'어울리는 재료' if got.get('cook') else '같이 사면 좋은 것'}**{names} (일반 정보 · AI 정리)"))
             lead.append(B.chips([f"{b} 추천해줘" for b in got["buy_with"]]))
         if got.get("varieties") and not subject and not (state.get("buy_conds") or {}).get("mute"):
             # 2026-12-09 GPT 검토(사과): 설명은 부사·홍로·감홍인데 상품은 부사·홍로·시나노골드 — 검토에서 뺀 품종이 상품 칸에 남고
@@ -12935,7 +12936,10 @@ def _market_block(query: str, cards: list | None = None) -> list:
     if not got:
         return []
     out = [B.text(market.summary_md(got))]
-    if notes := market.checks(got, cards):
+    notes = market.checks(got, cards)
+    if other := market.kind_note(query, got):
+        notes = [other, *notes]
+    if notes:
         out.append(B.notice(" ".join(notes)))
     return out
 

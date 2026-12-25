@@ -10,6 +10,7 @@ import pytest
 
 from app.services.chat import first_read as fr
 from app.services.chat import food_knowledge, food_tips
+from app.services.public_price import market
 from app.services.recipe_chat.service import RecipeChat
 from tests.services.chat.conftest import FakeShopping
 
@@ -108,7 +109,7 @@ def test_roast_answer_has_order_pairings_and_products(sqlite_db):
         "1. 겹치지",
         "3. 소금을",
         "**다 익은 모습**",
-        "어울리는 재료",
+        "**어울리는 재료** 버터, 마늘, 올리브오일",
         "버터 추천해줘",
     ):
         assert part in text, part
@@ -122,3 +123,25 @@ def test_step_refused_by_review_drops_the_whole_order(sqlite_db):
 
     text = json.dumps(_svc(sqlite_db, review).handle(None, message=ROAST), ensure_ascii=False)
     assert "**순서**" not in text and "**불 세기**" in text
+
+
+def test_tip_that_repeats_the_order_is_dropped():
+    tips = ["겉만 가볍게 닦고 밑동만 조금 잘라요", "남은 버섯은 냉장고에 두세요"]
+    assert food_tips.validated({"cook": COOK, "tips": tips}, ROAST)["tips"] == tips[1:]
+
+
+@pytest.mark.parametrize(
+    ("query", "name", "noted"),
+    [
+        ("복숭아사과", "사과 후지 10개", True),
+        ("사과", "사과 후지 10개", False),
+        ("후지 사과", "사과 후지 10개", False),
+        ("방울토마토", "방울토마토 1kg", False),
+        ("고등어", "고등어 국산(염장) 1손", False),
+    ],
+)
+def test_price_of_another_kind_is_said(query, name, noted):
+    said = market.kind_note(query, {"rows": [{"name": name}]})
+    assert bool(said) is noted
+    if noted:
+        assert "'사과 후지' 값" in said and "복숭아사과" in said

@@ -174,6 +174,11 @@ def _cook(raw) -> dict:
     return {"prep": ok(raw.get("prep")), "heat": ok(raw.get("heat")), "steps": steps, "done": ok(raw.get("done"))}
 
 
+def _stems(line: str) -> set[str]:
+    """겹치는 줄을 찾는 데 쓰는 낱말 앞 두 글자 ('밑동만'·'밑동' → '밑동')."""
+    return {w[:2] for w in re.findall(r"[가-힣]{2,}", line or "")}
+
+
 def validated(raw: dict | None, text: str) -> dict:
     """모델 답 → 화면에 써도 되는 것만.  줄 수·길이 제한, 금지 내용 제거, buy_with 는 물었을 때만."""
     raw = raw if isinstance(raw, dict) else {}
@@ -191,6 +196,9 @@ def validated(raw: dict | None, text: str) -> dict:
     out = {"tips": tips[:5], "buy_with": buy[:4]}
     if cook_way(text) and any((cook := _cook(raw.get("cook"))).values()):
         out["cook"] = cook
+        # 2026-12-25 실제 답: 손질에 '밑동 끝만 정리해요'를 쓰고 tips 에 '밑동만 조금 잘라요'를 또 썼다
+        said = [_stems(x) for x in (cook["prep"], cook["heat"], *cook["steps"], cook["done"])]
+        out["tips"] = [t for t in out["tips"] if not any(len(_stems(t) & s) >= 2 for s in said)]
     # 2026-11-11: 제철·품종은 물었을 때만 (모양이 다르거나 금지 내용이면 버린다)
     if asks_season(text):
         season = re.sub(r"\s+", " ", str(raw.get("season") or "")).strip(" -•·")

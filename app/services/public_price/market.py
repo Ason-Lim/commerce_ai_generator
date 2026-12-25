@@ -371,6 +371,21 @@ def checks(s: dict, cards: list[dict] | None = None, today: dt.date | None = Non
     return out[:3]
 
 
+def kind_note(query: str, s: dict) -> str | None:
+    """'복숭아사과'를 물었는데 시세가 '사과 후지' 값이면 그렇다고 밝힌다 (2026-12-25 실제 답 확인).
+    물은 이름이 시세 품목 이름으로 끝나고, 그 앞에 붙은 말이 시세 이름에 없을 때만."""
+    q = re.sub(r"\s+", "", query or "")
+    names = [str(r.get("name") or "") for r in s.get("rows") or []]
+    if not q or not names or not names[0].split():
+        return None
+    item = names[0].split()[0]
+    kind = q[: -len(item)] if q.endswith(item) else ""
+    if not kind or any(kind in re.sub(r"\s+", "", n) for n in names):
+        return None
+    shown = " ".join(names[0].split()[:2]) if len(names[0].split()) > 2 else item
+    return f"이 시세는 '{shown}' 값이에요. '{query.strip()}' 값은 따로 찾지 못했으니 참고로만 봐 주세요."
+
+
 def summary_md(s: dict) -> str:
     """시세 본문 (마크다운). 눈에 띄는 점은 checks() 로 따로 — 화면에서는 작은 안내 칸으로 붙인다."""
     day = s["day"][5:].replace("-", "/")
