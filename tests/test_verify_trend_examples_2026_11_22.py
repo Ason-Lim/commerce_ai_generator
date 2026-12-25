@@ -5,6 +5,8 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 spec = importlib.util.spec_from_file_location(
     "verify_trend_examples", Path(__file__).resolve().parents[1] / "scripts" / "verify_trend_examples.py")
 v = importlib.util.module_from_spec(spec)
@@ -14,6 +16,12 @@ spec.loader.exec_module(v)
 def _got(query, titles, note=None, category="식품"):
     cards = [{"title": t, "category": category} for t in titles]
     return {"query": query, "picked": {"picks": cards, "others": []}, "error": None, "search_note": note}
+
+
+@pytest.fixture(autouse=True)
+def _chat(monkeypatch):
+    """대화 답 확인은 test_card_answer_2026_12_25.py 에서 따로 본다."""
+    monkeypatch.setattr(v, "ask_chat", lambda q: {"blocks": [{"type": "product_list", "data": {"items": [1]}}]})
 
 
 ITEM = {"category": "선물용", "keyword": "답례품", "question": "돌잔치 하객 답례품으로 1만 원대 먹거리 추천해 줘"}

@@ -103,7 +103,7 @@ def test_pc_notice_keeps_fee_and_folds_the_rest(site, browser):  # noqa: F811
         # 맞는 사진이 없으면 종류 사진. 같은 종류가 겹쳐도 다른 사진이고, 건새우에 생새우 사진을 쓰지 않는다
         (
             (("시금치무침", "cook"), ("도라지", "cook"), ("건새우", "seafood"), ("냉동블루베리", "fruit")),
-            ["korean-table", "vegetable-mix", "seafood-mix", "blueberry"],
+            ["grocery-table", "grocery-bags", "seafood-mix", "blueberry"],
         ),
         # 2026-12-24 사용자 '이미지가 한라봉 그리고 파스타 같지 않아요' — 한라봉에 포도·망고 사진이 붙던 것
         (
@@ -113,7 +113,12 @@ def test_pc_notice_keeps_fee_and_folds_the_rest(site, browser):  # noqa: F811
         # 산지·품종이 붙어도 같은 식품 사진, 처음 보는 과일·빵·고기에는 다른 식품 하나가 크게 나온 사진을 쓰지 않는다
         (
             (("문경감홍사과", "fruit"), ("하스카프베리", "fruit"), ("파라타빵", "snack"), ("족발", "meat")),
-            ["apple", "fruit-market", "grocery-bags", "korean-dishes"],
+            ["apple", "fruit-market", "grocery-bags", "grocery-table"],
+        ),
+        # 2026-12-25 사용자: 참송이버섯에 비빔밥 상차림 사진이 붙던 것
+        (
+            (("참송이버섯", "cook"), ("양갈비", "meat"), ("호빵", "snack"), ("복숭아사과", "fruit")),
+            ["chamsongi", "lamb-chop", "steamed-bun", "apple"],
         ),
     ],
 )

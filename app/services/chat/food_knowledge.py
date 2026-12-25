@@ -42,6 +42,8 @@ def is_safety(text: str) -> bool:
 def topics(text: str) -> list[str]:
     t = text or ""
     found = [name for name, rx in TOPIC_RES.items() if re.search(rx, t)]
+    if way := food_tips.cook_way(t):      # '구워 먹는 법'과 '쪄 먹는 법'은 답이 다르다 — 따로 저장한다
+        found = [x for x in found if x != "먹는 법"] + [way]
     if food_tips.asks_season(t):
         found.append("제철")
     if food_tips.asks_varieties(t):
@@ -62,6 +64,9 @@ def key_of(food: str, text: str) -> tuple[str, str]:
     return f"{norm_food(food)}|{'+'.join(tp)}", f"{food} | {' · '.join(tp)}"
 
 
+COOK_PARTS = (("prep", "손질"), ("heat", "불 세기"), ("done", "다 익은 모습"))
+
+
 def lines_of(got: dict) -> list[tuple[str, int, str]]:
     """검토할 줄: (종류, 번호, 문장)."""
     out: list[tuple[str, int, str]] = []
@@ -69,6 +74,12 @@ def lines_of(got: dict) -> list[tuple[str, int, str]]:
         out.append(("season", 0, f"제철: {got['season']}"))
     for i, v in enumerate(got.get("varieties") or []):
         out.append(("variety", i, f"품종 {v['name']}: {v['note']}"))
+    cook = got.get("cook") or {}
+    for i, (k, name) in enumerate(COOK_PARTS):
+        if cook.get(k):
+            out.append(("cook", i, f"{name}: {cook[k]}"))
+    for i, t in enumerate(cook.get("steps") or []):
+        out.append(("step", i, f"순서 {i + 1}: {t}"))
     for i, t in enumerate(got.get("tips") or []):
         out.append(("tip", i, t))
     return out
@@ -128,7 +139,7 @@ def answer(text: str, food: str, generate: Callable | None, review: Callable | N
     got, _dropped = variety_crops.clean(name, got)
     rev = None
     safety = is_safety(text)
-    if got["tips"] or got.get("season") or got.get("varieties"):
+    if got["tips"] or got.get("cook") or got.get("season") or got.get("varieties"):
         # 2026-11-22 (검토 의견 1): OpenAI 가 실패해 Claude 가 대신 썼으면 Claude 검토는 '다른 AI 검토'가 아니다 —
         # 검토 없이 보여 주고(화면: '아직 다른 AI 의 검토 전이에요') 저장하지 않아 다음에 다시 만든다.
         rev = None if same_family(writer) else _review(name, text, got, review)

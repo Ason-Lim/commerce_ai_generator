@@ -37,7 +37,9 @@ const NAMES: Record<string, string> = {
   양갈비: "lamb-chop", LA갈비: "galbi", 소갈비: "galbi", 등갈비: "pork-ribs", 닭고기: "chicken", 생닭: "chicken", 등심: "beef-cuts", 안심: "beef-cuts",
   찹쌀떡: "mochi", 모찌: "mochi", 호빵: "steamed-bun", 찐빵: "steamed-bun", 케이크: "cake", 땅콩버터: "peanut-butter", 그릭요거트: "yogurt", 요거트: "yogurt",
   아몬드: "almond", 호두: "walnut", 올리브오일: "olive-oil", 올리브유: "olive-oil",
-  생강: "ginger", 표고버섯: "shiitake", 감자: "potato", 시금치: "spinach",
+  생강: "ginger", 표고버섯: "shiitake", 표고: "shiitake", 새송이버섯: "king-oyster", 새송이: "king-oyster",
+  감자: "potato", 시금치: "spinach",
+  참송이버섯: "chamsongi", 참송이: "chamsongi",   // 송이처럼 생긴 표고 종류 — 대가 보이는 표고 사진
   웨이파: "fried-rice", 오설록해리포터: "tea", 홍차: "tea", 티백: "tea",
 };
 
@@ -54,17 +56,19 @@ const DISHES: [string, string][] = [
 ];
 
 /** 앞에 산지·품종이 붙은 이름 — '문경감홍사과'·'고흥유자'·'안흥찐빵'. 말리거나 가공한 것은 달라 보여 뺀다 (2026-12-24) */
-const VARIETIES = ["사과", "유자", "딸기", "곶감", "한라봉", "레드향", "천혜향", "절임배추", "찐빵", "호빵", "찹쌀떡"];
+const VARIETIES = ["사과", "유자", "딸기", "곶감", "한라봉", "레드향", "천혜향", "절임배추", "찐빵", "호빵", "찹쌀떡", "참송이버섯", "새송이버섯"];
 const DRIED = /^(?:건|말린|건조|동결건조)/;
 
-/** 맞는 음식 사진이 없는 날 쓰는 종류 사진 — 서버가 정한 그림 종류(art)로 고른다. 여러 장이라 한 화면에서 겹치지 않는다 */
+/** 맞는 음식 사진이 없는 날 쓰는 종류 사진 — 서버가 정한 그림 종류(art)로 고른다. 여러 장이라 한 화면에서 겹치지 않는다.
+ *  2026-12-25 사용자: '참송이버섯'에 비빔밥 상차림이 붙었다 — 요리·고기는 다른 음식으로 보이지 않게 장보기 사진을 쓴다.
+ *  아침 검사(app/services/trends/card_photo.py)가 이 파일의 표를 읽어 사진이 맞는 후보를 먼저 고르므로, 여기까지 오는 날은 드물다 */
 const KINDS: Record<string, string[]> = {
   seafood: ["seafood-mix", "fish-mix"],
   // 2026-12-24 사용자 '한라봉 같지 않아요': 포도·망고가 크게 나온 사진 대신 여러 과일이 놓인 가게 사진
   fruit: ["fruit-market"],
-  meat: ["korean-dishes", "korean-table"],   // 족발·보쌈에 생소고기가 붙지 않게
   snack: ["grocery-bags", "grocery-table"],  // 처음 보는 빵·과자에 쿠키나 견과류가 붙지 않게
-  cook: ["korean-table", "vegetable-mix", "korean-dishes"],
+  meat: ["grocery-table", "grocery-bags", "grocery-apples"],
+  cook: ["grocery-table", "grocery-bags", "grocery-apples"],
   health: ["supplement"],
   gift: ["gift-box", "fruit-basket"],
 };

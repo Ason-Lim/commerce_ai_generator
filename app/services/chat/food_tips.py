@@ -44,13 +44,31 @@ ABOUT_RE = re.compile(r"[가-힣A-Za-z]{2,}\s*(?:이|가|은|는|란)\s*(?:[뭐�
 NOT_ABOUT_RE = re.compile(r"^(?:이|그|저)(?:거|게|건|것)|상품|제품|배송|주문|결제|가격|링크|쿠폰|사이트|서비스|추천|앱|화면|계정|리뷰")
 RECIPE_WORDS_RE = re.compile(r"레시피|요리\s*방법|요리법|조리법|조리\s*방법|만드는\s*(?:법|방법)|어떻게\s*만들|끓이는\s*법|볶는\s*법")
 
+# 2026-12-25 사용자('참송이버섯 구워 먹는 법이랑 어울리는 재료' 카드의 답이 두 문장): 익히는 법을 물으면 손질·불 세기·순서를 나눠 답한다
+_COOK_WAYS = {"굽는 법": ("구워", "굽"), "찌는 법": ("쪄", "찌"), "삶는 법": ("삶아", "삶"), "볶는 법": ("볶아", "볶"),
+              "튀기는 법": ("튀겨", "튀기"), "데치는 법": ("데쳐", "데치")}
+_COOK_RE = {name: re.compile(rf"{a}\s*(?:서\s*)?먹는\s*(?:법|방법)|{b}는\s*(?:법|방법)") for name, (a, b) in _COOK_WAYS.items()}
+# 상품을 찾을 때 떼는 말 — '참송이버섯 구워 먹는 법이랑 어울리는 재료' → '참송이버섯'
+COOK_WORDS_RE = re.compile(r"(?:맛있게\s*)?(?:" + "|".join(p.pattern for p in _COOK_RE.values()) + r")(?:이랑|하고|과|도|을)?"
+                           r"|(?:잘\s*)?어울리는\s*(?:재료|음식|소스|양념|것|거)(?:도|를|을)?")
+_TIME_SAID = re.compile(r"\d+\s*(?:~\s*\d+\s*)?(?:분|초|시간)|[한두세네]\s*시간|몇\s*분")
+
+
+def cook_way(text: str) -> str | None:
+    """'구워 먹는 법' → '굽는 법'. 익히는 방법을 묻는 말이 아니면 None."""
+    return next((name for name, rx in _COOK_RE.items() if rx.search(text or "")), None)
+
+
 PROMPT = """너는 식품 상담원이다. 고객 질문에 일반적인 식품 지식으로 짧게 답한다. JSON 하나만 출력한다.
 {"food": "질문의 중심 식품(문장에 있는 이름 그대로)", "tips": ["한 줄 답(60자 이내)", ...], "buy_with": ["함께 사면 좋은 식품 이름", ...],
+ "cook": {"prep": "손질 한 줄", "heat": "불 세기 한 줄", "steps": ["순서 한 줄", ...], "done": "다 익은 모습 한 줄"},
  "season": "제철·맛있는 시기 한 줄(60자 이내)", "varieties": [{"name": "품종 이름", "note": "맛·식감 특징 한 줄(40자 이내)"}, ...]}
 - season 은 고객이 '언제·제철·몇 월'을 물었을 때만, 아니면 빈 문자열.
 - varieties 는 고객이 '품종·종류·차이'를 물었을 때만 2~4개(국내에서 흔히 파는 품종 위주), 아니면 빈 목록. name 은 품종 이름만(예: 설향, 금실).
 - tips 는 2~5개. 보관 방법·기간, 손질·세척, 숙성 상태 보는 법, 먹는 법처럼 고객이 물은 것만.
-- buy_with 는 고객이 '같이 살 것·곁들일 것'을 물었을 때만 2~4개, 아니면 빈 목록. 식품 이름만 짧게(예: 쌈배추, 김, 초고추장).
+- cook 은 고객이 굽는 법·찌는 법처럼 익히는 방법을 물었을 때만, 아니면 빈 객체. 물은 방법으로만 쓴다. steps 는 3~4개, 한 줄 60자 이내로 하는 차례대로.
+  불 세기는 약한 불·중간 불·센 불로 쓴다. 몇 분인지는 쓰지 말고, 언제 뒤집고 언제 불을 끄는지 색과 모습으로 알려 준다. 이때 tips 는 cook 에 없는 것만 0~2개.
+- buy_with 는 고객이 '같이 살 것·곁들일 것·어울리는 재료'를 물었을 때만 2~4개, 아니면 빈 목록. 식품 이름만 짧게(예: 쌈배추, 김, 초고추장).
 - 고객이 바로 알아듣는 말로 쓴다. 전문 용어·측정 단위(경도, 다수성, 저장성, 숙기, Brix, g·mm⁻² 등)는 쓰지 말고 풀어 쓴다
   (예: '경도가 낮다' → '과육이 무른 편', '저장성이 좋다' → '오래 두어도 잘 버틴다').
 - 고객이 쓰임새(모찌·케이크·잼·생과 등)를 말했으면 tips 첫 줄에 그 쓰임새에 맞는 결론을 먼저 쓴다 (예: '모찌엔 단단하고 크기가 고른 중소과가 좋아요').
@@ -137,7 +155,23 @@ def asks_varieties(text: str) -> bool:
 
 
 def wants_companions(text: str) -> bool:
-    return bool(re.search(r"같이\s*(?:살|사면|먹)|곁들|궁합|함께\s*(?:살|먹)", text or ""))
+    return bool(re.search(r"같이\s*(?:살|사면|먹)|곁들|궁합|함께\s*(?:살|먹)|어울리는\s*(?:재료|음식|소스|양념)", text or ""))
+
+
+def _cook(raw) -> dict:
+    """익히는 법 → {'prep','heat','steps','done'}. 시간을 적은 줄은 버린다 — 두께와 불에 따라 달라 물을 때마다 다르게 답한다."""
+    raw = raw if isinstance(raw, dict) else {}
+
+    def ok(v) -> str:
+        v = re.sub(r"\s+", " ", str(v or "")).strip(" -•·")
+        v = re.sub(r"^\d+[.)]\s*", "", v)
+        return v if 4 <= len(v) <= 80 and not _BAD_LINE.search(v) and not _TIME_SAID.search(v) else ""
+
+    said = raw.get("steps") if isinstance(raw.get("steps"), list) else []
+    steps = [ok(s) for s in said[:5]]
+    if len(steps) < 2 or not all(steps):     # 한 줄이라도 버리면 순서가 끊긴다
+        steps = []
+    return {"prep": ok(raw.get("prep")), "heat": ok(raw.get("heat")), "steps": steps, "done": ok(raw.get("done"))}
 
 
 def validated(raw: dict | None, text: str) -> dict:
@@ -155,6 +189,8 @@ def validated(raw: dict | None, text: str) -> dict:
             if 1 <= len(b) <= 12 and not _BAD_LINE.search(b) and re.fullmatch(r"[가-힣A-Za-z0-9 ]+", b) and b not in buy:
                 buy.append(b)
     out = {"tips": tips[:5], "buy_with": buy[:4]}
+    if cook_way(text) and any((cook := _cook(raw.get("cook"))).values()):
+        out["cook"] = cook
     # 2026-11-11: 제철·품종은 물었을 때만 (모양이 다르거나 금지 내용이면 버린다)
     if asks_season(text):
         season = re.sub(r"\s+", " ", str(raw.get("season") or "")).strip(" -•·")

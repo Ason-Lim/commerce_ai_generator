@@ -16,7 +16,10 @@
          추천 레시피 기능이 꺼져 있을 때만(대화도 공공 레시피를 쓰는 상태) 예전처럼 공공 레시피로 연다.
   3. EXAMPLES_AI_REVIEW (2026-11-22 사용자 결정: 기본 켬, off 로 끔) — Claude 가 '메인 화면 예시로 적절한가'를 한 번 더 봄 (질문·키워드·상품명만 보냄, 고객 문장 없음).
      실패·키 없음이면 규칙 결과만 씀.
-  4. 통과한 예시로 trend_examples_<오늘>.json 을 다시 쓴다 (3개 미만이면 원래 파일 그대로 두고 경고).
+  4. 2026-12-25 사용자('참송이버섯' 카드: 비빔밥 사진 · 두 문장 답, '복숭아사과 시세' 카드: 거절): 검색만 보면 답이 거절이어도 통과했다 —
+     통과한 후보를 실제 대화에 물어보고(answer_problems) 거절·너무 짧은 답·약속한 것(시세·상품·레시피)이 없는 답이면 다음 후보로.
+     이름이 맞는 음식 사진이 있는 후보(card_photo)를 먼저 고르고, 하나도 없을 때만 사진 없는 후보를 쓴다.
+  5. 통과한 예시로 trend_examples_<오늘>.json 을 다시 쓴다 (3개 미만이면 원래 파일 그대로 두고 경고).
   기록: var/logs/trend_examples_verify_<오늘>.md
 
 사용: uv run python scripts/verify_trend_examples.py [--dry-run]
@@ -138,6 +141,67 @@ def ai_review(item: dict, got: dict) -> str | None:
     except Exception as e:  # noqa: BLE001
         print(f"  (AI 검수 건너뜀: {type(e).__name__})", file=sys.stderr)
         return None
+
+
+MIN_ANSWER = 120      # 설명만 하는 답의 최소 글자 수 — 12-25 버섯 답은 안내문을 빼고 90자쯤이었다
+_CHAT = None
+_BOILER = re.compile(r"AI가 정리한 일반적인 설명이에요\.[^\n]*|식품 상태와 판매처 안내를[^\n]*|찾으시던[^\n]*그대로 두었어요\.?")
+_WANTS_ITEMS = re.compile(r"추천|골라\s*줘|골라줘|보여\s*줘|비교해")
+
+
+def ask_chat(question: str) -> dict:
+    """손님이 카드를 눌렀을 때와 같은 새 대화의 답. 운영 지표에는 넣지 않는다 (turn_metrics.INTERNAL)."""
+    global _CHAT
+    from app.services.chat import turn_metrics
+
+    if _CHAT is None:
+        from dotenv import load_dotenv
+
+        load_dotenv(ROOT / ".env")          # 사이트와 같은 설정(CHAT_FIRST_READ 등)으로 묻는다
+        from app.api.chat_routes import build_default_service
+
+        _CHAT = build_default_service()
+    token = turn_metrics.INTERNAL.set(True)
+    try:
+        return _CHAT.handle(None, message=question)
+    finally:
+        turn_metrics.INTERNAL.reset(token)
+
+
+def answer_problems(item: dict, response: dict) -> list[str]:
+    """카드가 약속한 것을 답이 주는가 — 문제 목록 (없으면 통과)."""
+    blocks = response.get("blocks") or []
+    kinds = {b.get("type") for b in blocks}
+    said = "\n".join(str((b.get("data") or {}).get("md") or "") for b in blocks
+                     if b.get("type") in ("text", "verdict") or b.get("type") == "notice" and not (b.get("data") or {}).get("affiliate"))
+    question = item.get("question") or ""
+    items = any((b.get("data") or {}).get("items") for b in blocks if b.get("type") == "product_list")
+    problems = []
+    # 상품을 함께 준 답의 '배송비는 확인할 수 없어요' 같은 안내는 거절이 아니다
+    if response.get("stage") in ("fr_unknown_fact", "fr_chat", "fr_health", "fr_order") or not items and re.search(
+            r"확인할 수 없어요|정확히 알지 못해서|무엇을 원하시는지 모르|지금 답하지 못했어요", said):
+        problems.append("답을 거절함")
+    if "시세" in question and "요즘 시세" not in said:
+        problems.append("답에 시세 없음")
+    if "레시피" in question:
+        if "recipe_card" not in kinds and not items and len(said) < 2 * MIN_ANSWER:
+            problems.append("답에 레시피 없음")
+    elif _WANTS_ITEMS.search(question):
+        if not items:
+            problems.append("답에 상품 없음")
+    elif not problems and not items and "season" not in kinds and len(re.sub(r"\s+", " ", _BOILER.sub("", said)).strip()) < MIN_ANSWER:
+        problems.append("답이 너무 짧음")
+    return problems
+
+
+def photo_of(item: dict) -> str | None:
+    from app.services.trends import card_photo
+
+    try:
+        return card_photo.photo_of(item.get("keyword"), item.get("question") or "")
+    except (OSError, ValueError) as e:       # 화면 표를 못 읽으면 사진은 따지지 않는다
+        print(f"  (사진 표를 읽지 못함: {type(e).__name__})", file=sys.stderr)
+        return "?"
 
 
 MIN_INGREDIENTS = 2   # 레시피 카드 통과 기준 (사용자 11-22: 누르면 레시피 답 + 재료 2개 이상)
@@ -314,6 +378,23 @@ def main(argv: list[str]) -> int:
         return item["keyword"] in used or bool(item.get("material") and item["material"] in used)
 
     def attempt(cat: str, item: dict) -> dict | None:
+        """검색·레시피 검사를 지나면 실제 대화에 물어본다. 대화가 고장이면(오류) 앞 검사 결과만 쓴다."""
+        card = searched(cat, item)
+        if card is None:
+            return None
+        try:
+            problems = answer_problems(card, ask_chat(card["question"]))
+        except Exception as e:  # noqa: BLE001
+            log.append(f"| {cat} | {card['keyword']} | 답 확인 못 함 {type(e).__name__} | | |")
+            print(f"  (답 확인 건너뜀: {type(e).__name__})", file=sys.stderr)
+            return card
+        if problems:
+            log.append(f"| {cat} | {card['keyword']} | 답: {' · '.join(problems)} | 대화 | |")
+            print(f"  {cat}: {card['keyword']} → 답: {', '.join(problems)}", file=sys.stderr)
+            return None
+        return card
+
+    def searched(cat: str, item: dict) -> dict | None:
         nonlocal ai_parts
         tried.add(id(item))
         if item.get("kind") == "recipe":
@@ -360,7 +441,34 @@ def main(argv: list[str]) -> int:
         time.sleep(PAUSE)
         return None if problems else item
 
+    photos: set[str] = set()     # 한 화면에 같은 사진이 두 번 나오면 화면이 한쪽을 다른 사진으로 바꾼다
+
+    def pictured(card: dict) -> bool:
+        p = photo_of(card)
+        return p == "?" or bool(p) and p not in photos
+
+    def first_good(rows: list[tuple[str, dict]]) -> tuple[str, dict] | None:
+        """앞에서부터 — 이름이 맞는 사진이 있는 후보 먼저, 하나도 없으면 사진 없는 후보. (칸, 카드)"""
+        spare = None
+        for need_photo in (True, False):
+            for cat, item in rows:
+                if id(item) in tried or skip(item):
+                    continue
+                if need_photo and item.get("kind") != "recipe" and not pictured(item):
+                    continue             # 레시피 칸은 요리 이름이 정해진 뒤에 본다
+                chosen = attempt(cat, item)
+                if chosen and (not need_photo or pictured(chosen)):
+                    return cat, chosen
+                if chosen and spare is None:
+                    spare = cat, chosen
+            if spare:
+                break
+        if spare:
+            log.append(f"| {spare[0]} | {spare[1]['keyword']} | 맞는 사진 없음 — 사진 있는 후보가 없어 그대로 씀 | | |")
+        return spare
+
     def keep(chosen: dict) -> None:
+        photos.add(photo_of(chosen) or "")
         used.add(chosen["keyword"])
         if chosen.get("material"):
             used.add(chosen["material"])
@@ -372,15 +480,10 @@ def main(argv: list[str]) -> int:
 
     empty: list[str] = []
     for cat, items in candidates.items():
-        chosen = None
-        for item in items:
-            # '때·행사'는 전날·당일 행사를 일부러 되풀이하므로 그대로 둔다
-            if skip(item) or (repeats(item) and cat != "때·행사"):
-                continue
-            if chosen := attempt(cat, item):
-                break
+        # '때·행사'는 전날·당일 행사를 일부러 되풀이하므로 그대로 둔다
+        chosen = first_good([(cat, i) for i in items if not repeats(i) or cat == "때·행사"])
         if chosen:
-            keep(chosen)
+            keep(chosen[1])
         else:
             empty.append(cat)
     # 2026-12-07 사용자: 홈 카드가 3장만 나왔다 — '지금 오르는' 후보 6개(새 상품명·브랜드)가 모두 검색 검사에서 떨어져 칸이 비었다.
@@ -391,11 +494,10 @@ def main(argv: list[str]) -> int:
         # 안정 정렬 — 새 소재 먼저, 같은 무리 안에서는 원래 순서. 되풀이 소재는 이 칸 것이라도 맨 마지막
         rest += [(cat, it) for it in candidates[cat] if id(it) not in tried]
         rest.sort(key=lambda x: (repeats(x[1]), x[0] != cat if repeats(x[1]) else False, x[1].get("category") in shown))
-        for c, item in rest:
-            if skip(item):
-                continue
-            if chosen := attempt(f"{cat} ← {c}", item):
-                keep(dict(chosen, slot=cat, filled_from=c))
+        # 되풀이 소재는 새 소재가 (사진 없는 것까지) 하나도 없을 때만
+        for group in ([x for x in rest if not repeats(x[1])], [x for x in rest if repeats(x[1])]):
+            if chosen := first_good([(f"{cat} ← {c}", item) for c, item in group]):
+                keep(dict(chosen[1], slot=cat, filled_from=chosen[0].split(" ← ")[-1]))
                 break
     log += ["", f"통과 {len(final)}칸: " + ", ".join(f"{i['category']}={i['keyword']}" for i in final)]
     logs = ROOT / "var" / "logs"

@@ -240,6 +240,8 @@ def test_verify_main_unique_across_slots(tmp_path, monkeypatch):
     monkeypatch.setattr(vte, "search", lambda q: {"query": q.split()[0]})
     monkeypatch.setattr(vte, "check", lambda item, got: [])
     monkeypatch.setattr(vte, "_resolver", lambda: _Resolver({"굴전": _Recipe("d", "굴전", 4)}, {"굴": ["굴전"]}))
+    monkeypatch.setattr(vte, "answer_problems", lambda item, got: [])
+    monkeypatch.setattr(vte, "ask_chat", lambda q: {})
     monkeypatch.setattr(vte, "_ai_parts", lambda: (None, None))            # 추천 레시피 꺼짐 → 공공 레시피로
     assert vte.main([]) == 0
     out = json.loads((tmp_path / f"trend_examples_{day}.json").read_text(encoding="utf-8"))
@@ -269,11 +271,14 @@ def test_life_slot_falls_back_when_no_recipe(tmp_path, monkeypatch):
     monkeypatch.setattr(vte, "search", lambda q: {"query": q.split()[0]})
     monkeypatch.setattr(vte, "check", lambda item, got: [])
     monkeypatch.setattr(vte, "_resolver", lambda: _Resolver({}, {}))           # 레시피 없음
+    monkeypatch.setattr(vte, "answer_problems", lambda item, got: [])
+    monkeypatch.setattr(vte, "ask_chat", lambda q: {})
     monkeypatch.setattr(vte, "_ai_parts", lambda: (None, None))
     assert vte.main([]) == 0
     out = json.loads((tmp_path / f"trend_examples_{day}.json").read_text(encoding="utf-8"))
     assert [r["category"] for r in out] == list(hc.SLOTS)
-    assert out[2]["keyword"] == "방어" and out[2]["question"] == hc.cook_question("방어")
+    # 2026-12-25: 방어는 이름이 맞는 사진이 없어 사진이 있는 대게가 먼저
+    assert out[2]["keyword"] == "대게" and out[2]["question"] == hc.cook_question("대게")
     assert hc.copy_ok(out[2]["question"]) and hc.copy_ok(out[2]["note"])
 
 
