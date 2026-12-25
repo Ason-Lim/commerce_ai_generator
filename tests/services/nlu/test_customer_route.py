@@ -1,5 +1,5 @@
-"""2026-11-21 사용자 결정: 고객 문장이 들어가는 작업은 DeepSeek(중국)에 보내지 않는다 — OpenAI 가 쓰고(저장본은 Claude 검토),
-실패하면 Claude 로. 내부 작업(고객 문장 없음)은 DeepSeek 그대로. CUSTOMER_LLM_PROVIDER=deepseek 로 되돌릴 수 있다."""
+"""2026-11-21 사용자 결정: 고객 문장이 들어가는 작업은 DeepSeek(중국)에 보내지 않는다 — OpenAI 가 쓴다.
+2026-12-24 사용자 결정: OpenAI 가 실패해도 Claude 로 넘기지 않는다. 내부 작업(고객 문장 없음)은 DeepSeek 그대로. CUSTOMER_LLM_PROVIDER=deepseek 로 되돌릴 수 있다."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -44,23 +44,59 @@ def test_customer_tasks_go_to_openai_not_deepseek(task, model):
 def test_internal_tasks_stay_on_deepseek(task):
     assert task not in CUSTOMER_TASKS
     c = LLMClient("x", provider="deepseek", env=ENV, task=task)
-    assert c.provider == "deepseek" and c.fallback is None
+    assert c.provider == "deepseek"
 
 
-def test_openai_failure_falls_back_to_claude_not_deepseek():
-    calls = []
+def _openai_fails(calls, *errors):
+    """errors 를 차례로 내고, 다 쓰면 답한다."""
+    left = list(errors)
 
-    def broken(**kw):
+    def factory(**kw):
         def create(**req):
-            calls.append(("openai", req["model"], kw.get("base_url")))
-            raise TimeoutError("openai down")
+            calls.append(("openai", req["model"]))
+            if left:
+                raise left.pop(0)
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content='{"keyword": "배"}'))],
+                                   usage=None, model=req["model"])
         return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    return factory
 
-    c = LLMClient("x", provider="deepseek", env=ENV, task="shop_keyword", openai_factory=broken,
-                  http_post=_claude_ok(calls))
-    assert c.chat_json("배 추천") == {"keyword": "배"}
-    assert [x[0] for x in calls] == ["openai", "anthropic"] and calls[1][1] == "claude-haiku-5-5"
-    assert not any("deepseek" in str(x) for x in calls)
+
+@pytest.fixture
+def no_wait(monkeypatch):
+    monkeypatch.setattr("app.services.nlu.llm_client.RETRY_WAIT", 0)
+
+
+@pytest.mark.parametrize("task", sorted(CUSTOMER_TASKS))
+def test_openai_failure_never_goes_to_another_company(task, no_wait):
+    calls = []
+    c = LLMClient("x", provider="deepseek", env=ENV, task=task, http_post=_claude_ok(calls),
+                  openai_factory=_openai_fails(calls, ConnectionError("down"), ConnectionError("down")))
+    with pytest.raises(ConnectionError):
+        c.chat_json("배 추천")
+    assert [x[0] for x in calls] == ["openai", "openai"]
+
+
+def test_a_brief_openai_error_is_asked_once_more_but_a_timeout_is_not(no_wait):
+    calls = []
+    c = LLMClient("x", provider="deepseek", env=ENV, task="shop_keyword", http_post=_claude_ok(calls),
+                  openai_factory=_openai_fails(calls, ConnectionError("blip")))
+    assert c.chat_json("배 추천") == {"keyword": "배"} and len(calls) == 2
+    calls.clear()
+    c = LLMClient("x", provider="deepseek", env=ENV, task="shop_keyword", http_post=_claude_ok(calls),
+                  openai_factory=_openai_fails(calls, TimeoutError()))
+    with pytest.raises(TimeoutError):
+        c.chat_json("배 추천")
+    assert calls == [("openai", "gpt-5.4-mini")]
+
+
+def test_claude_named_by_the_caller_is_replaced_for_customer_text():
+    c = LLMClient("x", provider="anthropic", env=ENV, task="first_read", model="claude-haiku-5-5")
+    assert (c.provider, c._model_name()) == ("openai", "gpt-5.4-mini")
+    off = {k: v for k, v in ENV.items() if k != "OPENAI_API_KEY"}
+    assert LLMClient("x", provider="anthropic", env=off, task="ai_recipe_check").provider == "blocked"
+    # 레시피 작성에는 손님 문장이 없다 (ai_recipe.create)
+    assert LLMClient("x", provider="anthropic", env=ENV, task="ai_recipe").provider == "anthropic"
 
 
 def test_model_overrides_revert_and_missing_openai_key():
@@ -70,7 +106,7 @@ def test_model_overrides_revert_and_missing_openai_key():
                      task="shop_keyword").provider == "deepseek"
     no_openai = {k: v for k, v in ENV.items() if k != "OPENAI_API_KEY"}
     c = LLMClient("x", provider="deepseek", env=no_openai, task="food_knowledge")
-    assert (c.provider, c._model_name()) == ("anthropic", "claude-sonnet-5-5")   # 중국으로 되돌아가지 않음
+    assert c.provider == "blocked"                           # Claude 키가 있어도, 중국으로도 보내지 않음
     c = LLMClient("x", env=ENV, cache="food_nlu")                                 # LLM_PROVIDER=deepseek 로 만든 것도
     assert c.provider == "openai"
 

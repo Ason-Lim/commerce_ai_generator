@@ -1,7 +1,7 @@
 """4단계 ① AI 읽기 — 규칙(extract.read)이 아무것도 못 읽은 조리 대화 말만 AI 가 **정해진 칸**으로 읽는다 (2026-12-15).
 
 - 언제: 조리·준비 대화 중(기억에 지금 요리가 있음)인데 규칙이 요리 이름 말고는 읽은 게 없을 때만. 켜기: KITCHEN_AI_READ=on.
-- 어디로: 고객 문장이 들어가므로 customer_route(OpenAI → 실패하면 Claude) — DeepSeek 로 보내지 않는다 (11-21 결정).
+- 어디로: 고객 문장이 들어가므로 customer_route(OpenAI) — DeepSeek·Claude 로 보내지 않는다 (11-21·12-24 결정).
   개인정보로 보이는 문장은 LLMClient 가 보내기 전에 막는다.
 - 서버 검증: ① 허용된 칸·값만 ② 칸마다 손님 문장에서 그대로 따온 근거(evidence)가 문장 안에 실제로 있어야 함
   ③ 상품 찾기 부탁은 근거에 '추천·찾아·사·주문' 같은 부탁 말이 있어야 함 — 하나라도 어긋나면 그 칸은 버린다.
@@ -91,7 +91,7 @@ def _client():
         return CLIENT_FACTORY()
     from app.services.nlu.llm_client import LLMClient
 
-    return LLMClient(SYSTEM, provider="deepseek", task=TASK, timeout=8.0)  # customer_route 가 OpenAI·Claude 로 바꾼다
+    return LLMClient(SYSTEM, provider="deepseek", task=TASK, timeout=8.0)  # customer_route 가 OpenAI 로 바꾼다
 
 
 def validate(raw: dict, text: str) -> dict[str, Any]:

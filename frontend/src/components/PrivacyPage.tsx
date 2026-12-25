@@ -75,7 +75,7 @@ export function PrivacyPage() {
           <p>답변을 만들기 위해(정보주체와의 계약 이행을 위한 처리위탁) 입력한 문장을 다음 곳에 암호화해 보냅니다.</p>
           <ul className="list-disc space-y-1 pl-5">
             <li>OpenAI (미국) — 문장 해석·답변 작성</li>
-            <li>Anthropic (미국) — 답변 검토·장애 때 대신 처리</li>
+            <li>Anthropic (미국) — 레시피 작성·답변 검토 (입력한 문장은 빼고 식품·요리 이름 등만)</li>
             <li>Cloudflare (미국) — 접속 전달</li>
           </ul>
           <p>이전 시기와 방법은 대화할 때 암호화 전송이고, 받는 곳의 연락처·보유 기간·거부 방법은 【{BLANK}】. 받는 곳은 각 사 API 정책에 따라 처리합니다.</p>

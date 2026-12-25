@@ -192,3 +192,31 @@ def test_left_out_first_then_budget_then_pick(w, no, pick, shown):
 def test_other_kinds_start_with_unseen_ones(w):
     _say(w, "간식 추천해줘", "만원으로 줄여줘", "과자로 할래", "다른 종류는 없어?")
     assert w.shop.calls[:2] == ["약과", "말린 과일"]
+
+
+YAKGWA = {**REAL, "약과": [_cp("미니약과 1kg", 7900, 8)], "말린 과일": [_cp("말린 망고 100g", 4900, 9)]}
+
+
+@pytest.mark.parametrize("says", [("과자는 빼줘", "간식 추천해줘"), ("간식 추천해줘", "과자는 빼줘"), ("간식 추천해줘", "만원으로 줄여줘", "과자는 빼줘")])
+def test_no_snacks_means_no_yakgwa_either(w, says):
+    """'과자는 빼줘'면 약과도, 이름에 '과자'가 없는 홈런볼도 뺀다."""
+    _shelf(w, YAKGWA)
+    r, titles, prices = _say(w, *says)
+    assert "말린 망고 100g" in titles and not [t for t in titles if re.search("과자|홈런볼|약과", t)]
+    assert "과자·약과 종류는 빼고" in r["text"]
+    if "만원으로 줄여줘" in says:
+        assert max(prices) <= 10000
+
+
+@pytest.mark.parametrize("back", ["약과는 괜찮아", "과자는 괜찮아"])
+def test_yakgwa_can_come_back(w, back):
+    _shelf(w, YAKGWA)
+    _say(w, "과자는 빼줘", back, "간식 추천해줘")
+    _say(w, "다른 종류는 없어?") if back.startswith("과자") else None
+    assert "약과" in w.shop.calls
+
+
+def test_asking_for_yakgwa_by_name_still_works(w):
+    _shelf(w, YAKGWA)
+    _, titles, _ = _say(w, "과자는 빼줘", "약과 추천해줘")
+    assert titles == ["미니약과 1kg"]
