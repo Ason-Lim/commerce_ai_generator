@@ -323,9 +323,9 @@ def test_llm_stock_proposal_is_validated_then_saved(make_service, sqlite_db):
 
     service = make_service(stock_interpreter=interpreter)
     sid = start_recipe(service)
-    res = service.handle(sid, message="생크림은 백오십 미리 남아 있어요")
+    res = service.handle(sid, message="생크림은 한 백오십쯤 남아 있어요")
     assert res["stage"] == "recipe_stock_saved"
-    assert seen == ["생크림은 백오십 미리 남아 있어요"]
+    assert seen == ["생크림은 한 백오십쯤 남아 있어요"]
     assert stored(sqlite_db, sid, CREAM)[0]["direct_stock"]["amount"] == "150"
 
 

@@ -9621,6 +9621,10 @@ class ChatService:
                 return res
             more = self._handle_turn(sid, got[1])
             return dict(more, blocks=[*(b for b in res.get("blocks") or [] if b.get("type") != "chips"), *(more.get("blocks") or [])])
+        if more := cf.extra(text, [*(m["name"] for m in entry.materials()), *rt.swaps(state).values()], rt._food):
+            self._try_commit(sid, _log_turn(dict(state, pending=None), text, rt.STAGE), revision, persist)
+            return self._response(sid, rt.STAGE, [B.text(cf.extra_md(*more, entry.title)),
+                                                  B.chips([f"{more[0]} 넣어도 돼?", f"{more[0]}{hot_mod.ro(more[0])} 만들 요리 추천해 줘"])])
         if not (said := cf.stock(text)):
             return None
         swapped = rt.swaps(state)

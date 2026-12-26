@@ -108,6 +108,31 @@ def stock(text: str | None) -> list[tuple[str, bool, bool]] | None:
     return out or None
 
 
+_EXTRA = re.compile(
+    r"^(?:(?:집에|냉장고에|그리고|참|아)\s+)*(?P<w>[가-힣]{1,8}(?: [가-힣]{2,8})??)(?:이|가|은|는|도)?\s+(?P<n>[가-힣\d][가-힣\d.\s]{0,8}?\s*[a-zA-Z가-힣]{1,4})"
+    r"\s*(?:정도|쯤|가량)?\s*(?:있|남았|남아\s*있)(?:어|어요|습니다|는데|는데요|네|네요)?[\s.!~]*$"
+)
+
+
+def extra(text: str | None, names: list[str], food) -> tuple[str, str] | None:
+    """'버터 50g 있어요' — 지금 레시피에 없는 재료와 양이면 (버터, 50g). 레시피에 있는 재료면 None."""
+    from app.services.recipe_chat import parsing
+
+    if not (m := _EXTRA.match(_t(text))) or not (found := parsing.stock_amounts(m["n"])):
+        return None
+    word = re.sub(r"(?<=[가-힣]{2})(?:은|는|이|가|도)$", "", m["w"])
+    if any(_fits(word, n) or word in n for n in names) or not food(word):
+        return None
+    return word, found[0][2]
+
+
+def extra_md(word: str, amount: str, title: str) -> str:
+    return (
+        f"**{word} {amount}** 있으시군요. {_j(word, '은/는')} 이 **{title}** 레시피의 재료에는 없어서 재료 기록에는 적지 않았어요. "
+        f"꼭 넣지 않아도 되는 재료예요. 넣어 보고 싶으시면 어울리는지 물어봐 주세요."
+    )
+
+
 def _core(name: str) -> str:
     return re.sub(r"\([^)]*\)", "", name).strip()
 
