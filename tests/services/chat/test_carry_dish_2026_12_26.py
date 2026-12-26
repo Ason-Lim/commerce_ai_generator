@@ -155,3 +155,12 @@ def test_buy_or_make_is_compared_then_goes_on(sqlite_db):
     assert out[1]["stage"] == "buy_or_make" and "**떡볶이**" in md(out[1])
     assert title(out[2]) == "떡볶이"
     assert not cd.buy_or_make("만들기 쉬운 걸로 사고 싶어")
+
+
+@pytest.mark.parametrize("say", ["명란젓찌개 레시피 알려줘", "명이나물 만드는 법", "명태조림 레시피 알려줘"])
+def test_food_that_starts_like_a_counter_is_a_name(say):
+    assert not cd.asks(say)
+
+
+def test_people_word_alone_is_not_a_name():
+    assert cd.asks("네 명이서 먹을 레시피 알려줘") and cd.asks("4명이 먹을 레시피 알려줘")

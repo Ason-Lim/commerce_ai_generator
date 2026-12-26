@@ -9542,11 +9542,17 @@ class ChatService:
             return self._response(sid, "buy_or_make", [B.text(cd.buy_or_make_md(dish)), B.chips([f"{dish} 레시피 알려줘"])])
         if state.get("recipe_id") and state.get("mode") == "recipe" and cd.items(text):
             return self._handle_turn(sid, "필요한 재료 상품 찾아줘")
+        if (flw := self._cook_follow_turn(sid, text, state, revision, persist)) is not None:
+            return flw
         if not cd.asks(text):
             return None
         if state.get("recipe_id") and state.get("mode") == "recipe":        # 이미 연 레시피를 다시 부탁했다
             entry = self.recipe.resolver.get(state["recipe_id"])
             return self._recipe_again(sid, text, {"kind": "again", "first": False}, entry, state, revision, persist) if entry is not None else None
+        if len(two := cd.pair(state)) == 2:
+            state = _log_turn(dict(state, pending={"type": cd.PENDING, "options": two}), text, cd.STAGE)
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, cd.STAGE, [B.text(f"**{two[0]}**, **{two[1]}** 중에 어떤 걸 만들까요? 고르시면 레시피와 재료를 바로 보여 드릴게요."), B.chips(two)])
         dish = "배추김치" if convo_ctx.kimchi_ctx(state) else cd.subject(state)
         turn_metrics.note("carry_dish", "raw" if cd.raw(dish) else "dish" if dish else "ask")
         if dish and not cd.raw(dish):
@@ -9560,6 +9566,80 @@ class ChatService:
         state = _log_turn(dict(state, pending={"type": cd.PENDING}), text, cd.STAGE)       # 다음 말의 음식 이름을 레시피로 받게
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, cd.STAGE, [B.text(md)])
+
+    def _cook_follow_turn(self, sid, text, state, revision, persist):
+        """레시피를 연 뒤의 '네 명이야'·'표고만 있어'·'역시 밀키트 살래' (cook_follow.py). 받지 않는 말이면 None."""
+        from copy import deepcopy
+
+        from app.services.chat import carry_dish as cd, cook_follow as cf, recipe_talk as rt
+        from app.services.recipe_chat import servings as sv
+
+        entry = self.recipe.resolver.get(state["recipe_id"]) if state.get("recipe_id") and state.get("mode") == "recipe" else None
+        flat = (lambda w: re.sub(r"\s+", "", w or ""))
+        only_name = re.sub(r"[\s.!~]+$", "", text or "")
+        if (name := cf.insisted(text) or (only_name if entry is not None and flat(only_name) == flat(entry.title) else None)) is not None:
+            if entry is not None and (flat(name) in flat(entry.title) or flat(entry.title) in flat(name)):
+                state = _log_turn(dict(state, pending=None), text, rt.STAGE)
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, rt.STAGE, [
+                    B.text(f"네, **{name}** 맞아요. 지금 보시는 것이 그 레시피예요. 몇 분이 드시는지, 집에 없는 재료가 무엇인지 알려 주시면 거기에 맞춰 드릴게요."),
+                    B.chips(["4인분으로 바꿔 줘", "필요한 재료 상품 찾아줘"])])
+            cooking = entry is not None or any(cd.asks(x.get("text")) for x in (state.get("turns") or [])[-2:])
+            if cooking and cd.dish_of(name) and not cd.raw(name):       # 만드는 이야기 중에 다른 음식으로 알아들었다
+                self._try_commit(sid, dict(state, pending=None), revision, persist)
+                res = self._open_dish(sid, name, None)
+                return dict(res, blocks=[B.text(f"제가 잘못 알아들었어요. **{name}**{hot_mod.ro(name)} 다시 알려 드릴게요."), *(res.get("blocks") or [])])
+            return None
+        if entry is None:
+            return None
+        if (kit := cf.buy_again(text)) is not None:
+            seen = next((d for q in reversed(state.get("seen") or []) if (d := cd.dish_of(q.get("query")))
+                         and (flat(d) in flat(entry.title) or flat(entry.title) in flat(d))), None)
+            cap = str((state.get("buy_conds") or {}).get("budget") or "")      # 앞서 말한 구매 예산은 다시 살 때 그대로 쓴다
+            return self._handle_turn(sid, " ".join(w for w in (seen or entry.title, kit or "밀키트", f"{cap}로" if cap.endswith("이하") else "", "추천해 줘") if w))
+        base = sv.base(entry.meta) if sv.unit(entry.meta) == "인분" else None
+        if cf.broth(text, entry.title) and (soup := next((m for m in entry.materials() if re.search(r"육수|국물$", m["name"])), None)):
+            self._try_commit(sid, _log_turn(dict(state, pending=None), text, rt.STAGE), revision, persist)
+            return self._response(sid, rt.STAGE, [B.text(cf.broth_md(entry.title, self.recipe._need(entry, soup, state)["amount"]))])
+        if base and (who := cf.light(text)) is not None:
+            now = state.get("servings") or base
+            if who[0] > now:
+                return None
+            md, want = cf.light_md(*who, now)
+            self._try_commit(sid, _log_turn(dict(state, pending=None), text, rt.STAGE), revision, persist)
+            return self._response(sid, rt.STAGE, [B.text(md), B.chips([f"{want}인분으로 바꿔 줘"])] if want else [B.text(md)])
+        if base and (got := cf.people(text)) is not None:
+            if got[0] == (state.get("servings") or base) and not got[1]:
+                self._try_commit(sid, _log_turn(dict(state, pending=None), text, "recipe_servings_same"), revision, persist)
+                return self._response(sid, "recipe_servings_same", [B.text(f"지금 레시피가 이미 **{got[0]}인분** 기준이에요. 집에 없는 재료를 알려 주시면 살 재료만 추려 드려요.")])
+            res = self._handle_turn(sid, f"{got[0]}인분으로 바꿔 줘")
+            if not got[1]:
+                return res
+            more = self._handle_turn(sid, got[1])
+            return dict(more, blocks=[*(b for b in res.get("blocks") or [] if b.get("type") != "chips"), *(more.get("blocks") or [])])
+        if not (said := cf.stock(text)):
+            return None
+        swapped = rt.swaps(state)
+        materials = {swapped.get(m["name"], m["name"]): m for m in entry.materials()}
+        if (pln := cf.plan(said, list(materials), rt._food)) is None:
+            return None
+        for name, have in pln["put"]:       # '소고기 있어요'라는 글로 다시 넣으면 소고기 요리를 새로 연다 — 재료에 바로 적는다
+            turn = self.recipe._judgement(entry, materials[name], "have" if have else "absent", deepcopy(state), "recipe:" + sid, self.db)
+            res = self._render_recipe_turn(sid, text, None, turn, revision, persist)
+            if pln["plain"]:
+                return res
+            state, revision, persist = self._load(sid)
+        if pln["swap"]:
+            old, new = pln["swap"]
+            state = rt.swap_state(state, old, new)
+            pln["put"] = [(new if n == old else n, h) for n, h in pln["put"]]
+        words = [f"**{'·'.join(names)}**: {label}" for label, names in (
+            ("집에 있음 (양은 아직 모름)", [n for n, h in pln["put"] if h]), ("없음", [n for n, h in pln["put"] if not h])) if names]
+        md = ("이렇게 적어 둘게요.\n" + "\n".join(f"- {w}" for w in words) + "\n\n" if words else "") + "\n".join(pln["say"])
+        self._try_commit(sid, _log_turn(dict(state, pending=None), text, "recipe_judgement"), revision, persist)
+        chips = pln["chips"] or ["없는 재료 상품 찾아줘"]
+        extra = [b for b in (res.get("blocks") or [] if pln["put"] else []) if b.get("type") not in ("text", "notice", "chips")]
+        return self._response(sid, "recipe_judgement", [B.text(md.strip()), *extra, B.chips(chips)])
 
     def _party_menu_turn(self, sid, text, state, revision, persist):
         """홈파티·손님상 메뉴 (party_menu.py) — 짜기·고치기·고른 요리의 레시피 열기. 받지 않는 말이면 None."""

@@ -156,6 +156,9 @@ def _fmt(value: Fraction, unit: str) -> str:
 def scale(amount: str, factor: Fraction) -> str | None:
     """'200g' ×1/2 → '100g', '1과1/2컵' → '3/4컵', '약간' → None (keep), unreadable → None."""
     a = (amount or "").strip()
+    if " + " in a:      # 한 재료를 두 곳에 쓰는 '90mL + 1.2L' — 수제비를 4인분으로 늘려도 물이 그대로였다 (2026-12-26 실제 AI)
+        parts = [scale(x, factor) for x in a.split(" + ")]
+        return " + ".join(parts) if all(parts) else None
     if a.startswith("(") and a.endswith(")") and a.count("(") == 1:
         a = a[1:-1].strip()
     if not a or _VAGUE.match(a):

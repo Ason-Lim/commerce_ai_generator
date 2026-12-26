@@ -393,7 +393,7 @@ def test_ai_recipe_runs_the_card_servings_stock_shortage_and_products(make_ai, s
     assert card["generated"]["servings"] == "2인분" and card["generated"]["ingredients"] == 6 and card["generated"]["steps"] == 4
     assert card["generated"]["model"] == "test-model"
     text = md(svc.handle(sid, message="1인분으로 바꿔 줘"))
-    assert "마시멜로 **100g** (AI 제안 200g)" in text and "AI 제안 2인분 분량에 1/2을 곱했어요" in text
+    assert "마시멜로 **100g** (AI 제안 200g)" in text and "AI 제안 2인분 분량의 0.5배예요" in text
     assert "원문" not in text                                       # no source amounts implied
     assert md(svc.handle(sid, message="버터 10g 있어요")) == "**버터 10g**로 기록했어요. 1인분 필요량 15g보다 5g 적어요(참고 계산)."
     svc.handle(sid, message="카다이프 없어요")
@@ -470,7 +470,7 @@ def test_a_recipe_made_in_pieces_changes_its_count_and_never_falls_into_a_produc
     res = svc.handle(sid, message="20개 분량으로 바꿔줘")
     text = md(res)
     assert res["stage"] != "shopping" and "인분" not in text
-    assert "마시멜로 **400g** (AI 제안 200g)" in text and "AI 제안 10개 분량 분량에 2을 곱했어요" not in text
+    assert "마시멜로 **400g** (AI 제안 200g)" in text and "AI 제안 10개 분량 분량의 2배예요" not in text
     card = next(b for b in res["blocks"] if b["type"] == "recipe_card")["data"] if any(
         b["type"] == "recipe_card" for b in res["blocks"]) else None
     assert "**20개 분량**" in text

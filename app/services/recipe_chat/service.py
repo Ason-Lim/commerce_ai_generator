@@ -1898,7 +1898,7 @@ class RecipeChat:
         else:
             from fractions import Fraction
 
-            head = f"**{target}인분** 기준 재료예요. 원문 {base}인분 분량에 {Fraction(target, base)}을 곱했어요."
+            head = f"**{target}인분** 기준 재료예요. 원문 {base}인분 분량의 {_times(Fraction(target, base))}예요."
         # 2026-10-30: short — one line of caveats; the card keeps the choice
         note = "'약간'과 컵 단위는 그대로 두었고, 남은 양 기록은 바뀌지 않아요."
         other = f"{base}인분으로 바꿔 줘" if target != base else "1인분으로 바꿔 줘"
@@ -2723,6 +2723,13 @@ class RecipeChat:
 
 
 _ASK_HAVE = re.compile(r"(?:집에\s*)?(?P<w>[가-힣]{2,8}?)(?:은|는|이|가|도)?\s*(?:집에\s*)?있(?:어요?|나요?|니)\s*\?+$")
+
+
+def _times(factor) -> str:
+    """2 → '2배', 3/2 → '1.5배', 2/3 → '3분의 2' ('3/2을 곱했어요'는 읽기 어렵다)."""
+    if factor.denominator in (1, 2, 4, 5):
+        return f"{float(factor):g}배"
+    return f"{factor.denominator}분의 {factor.numerator}"
 
 
 def _eun(word: str) -> str:

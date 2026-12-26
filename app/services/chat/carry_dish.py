@@ -22,7 +22,13 @@ PENDING = "which_dish"
 # 만들겠다는 말 — '재료'·'추천'만으로는 받지 않는다
 _COOK = re.compile(
     r"레시피|(?:요리|조리)\s*(?:법|방법|순서)|만드는\s*(?:법|방법|순서|과정)|만드는지|만들기|어떻게\s*(?:만드|만들|요리|해\s*먹)|"
-    r"만들고\s*싶|만들어\s*(?:보|볼|봐|먹|줄|주고)|직접\s*(?:만들|해\s*먹|요리)|(?:내가|제가|집에서|우리가)\s*(?:직접\s*|한번\s*)?만들|만들래|만들려|만들게|해\s*먹고\s*싶|해\s*먹을래"
+    r"만들고\s*싶|만들어\s*(?:보|볼|봐|먹|줄|주고)|직접\s*(?:만들|해\s*먹|요리)|(?:내가|제가|집에서|우리가)\s*(?:직접\s*|한번\s*)?만들|만들래|만들려|만들게|해\s*먹고\s*싶|해\s*먹을(?:래|게|까|거)|"
+    r"해\s*먹으?려|해\s*먹어\s*(?:볼|보)|요리해\s*(?:볼|보|먹)|(?:담가|담궈|끓여|구워|부쳐|볶아|쪄|빚어)\s*(?:볼|보려|먹을|먹으?려|먹고\s*싶)|담글|담그려|"
+    r"재료(?:부터|를|만)?\s*(?:먼저\s*)?(?:준비(?:할|하려|해\s*(?:볼|둘))|챙길|챙기려|챙겨\s*(?:볼|둘))"
+)
+# '사 먹는 대신'·'밀키트 말고' — 사는 쪽을 접는 말은 떼고 읽는다
+_INSTEAD = re.compile(
+    r"(?:밀키트|완제품|간편식|상품|제품|(?:사|사서|사다)\s*(?:먹)?(?:는|지)\s*(?:거|것|건)?)\s*(?:은|는|을|를)?\s*(?:대신에?|말고|보다는?)\s*"
 )
 _NOT = re.compile(
     r"만들어\s*[지져진]|비교|차이|말고|빼고|안\s*만들|못\s*만들|만들기\s*(?:싫|귀찮|힘들|어려)|만드는\s*(?:게|것|거|건)\s|(?:사|구매하)는\s*(?:게|것|거|건)"
@@ -34,12 +40,13 @@ _PLAIN = re.compile(
     r"이|그|저|이거|그거|저거|이것|그것|이걸|그걸|저걸|이건|그건|이게|그게|요거|요걸|이런|그런|위|위에|위의|앞에서?|아까|방금|보던|본|말한|이대로|"
     r"음식|요리|메뉴|상품|제품|밀키트|"
     r"레시피\S{0,4}|(?:요리|조리)(?:법|방법|순서)?\S{0,4}|(?:법|방법|순서|과정)\S{0,3}|재료\S{0,4}|준비물\S{0,2}|"
+    r"담가|담궈|담글\S{0,3}|담그\S{0,3}|끓여|구워|부쳐|볶아|쪄|빚어|부터|먼저|준비\S{0,4}|챙\S{0,4}|먹어|보려고\S?|볼까\S?|볼게\S?|요리해|"
     r"만들\S{0,8}|만드\S{0,4}|해|해서|해먹\S{0,6}|해볼\S{0,4}|해보\S{0,5}|먹고|먹을래\S?|먹으려\S{0,3}|먹을|먹는|"
     r"싶\S{0,7}|하고|해요|할래\S?|할게\S?|하려\S{0,5}|수|있\S{0,5}|"
     r"알려\S{0,6}|소개\S{0,7}|추천\S{0,7}|가르쳐\S{0,6}|보여\S{0,6}|설명\S{0,7}|정리\S{0,6}|부탁\S{0,5}|궁금\S{0,5}|찾아\S{0,5}|볼래\S?|줘\S?|주세요|주실래요|주시겠어요|주실|될까요|돼요|되나요|"
     r"어떻게|어떤|뭐|뭐가|뭘|무엇이|무엇을|무슨|필요\S{0,6}|들어가\S{0,4}|간단\S{0,3}|쉽게|쉬운|자세\S{0,3}|맛있게|도|와|과|을|를|"
     r"사고|살|사야|같이|함께|구매\S{0,3}|주문\S{0,3}|네|응|예|아|음|오|"
-    r"(?:\d{1,2}|[한두세네]|일|이|삼|사|다섯|여섯)?(?:인분|명|사람|식구)\S{0,5}|\d{1,2}|한|두|세|네|둘이서?|셋이서?|가족\S{0,3}|온"
+    r"(?:\d{1,2}|[한두세네]|일|이|삼|사|다섯|여섯)?(?:인분|사람|식구)\S{0,5}|(?:\d{1,2}|[한두세네]|다섯|여섯)?명(?:이|이서|이에요|이야|이고|이서도|정도|만|용|은|분)?|\d{1,2}|한|두|세|네|둘이서?|셋이서?|가족\S{0,3}|온"
     r")$"
 )
 _ALWAYS_MORE = re.compile(r"다시|다른|더|처음|바꾼|바꿔|\d\s*(?:번|단계)|번째")  # 저마다 받는 길이 있는 말
@@ -68,7 +75,9 @@ _LIST = re.compile(
     r"^(?:shopping|list_|price_|follow_unclear|clarify_product|budget|compare|brief|product_|shown_|cond_|arrive_|buy_|told_|pick_|fr_unknown_fact|fr_order)"
 )
 _MANY = re.compile(r"^(?:shopping_hot|shop_broad|season_picks|trend_snack|snack|broad|batch)")
-_MENU = re.compile(r"^(?:party_menu|meal|menu|dish_ideas|course|kinds|occasion|situation|own_cook|recipe_dough)")
+_MENU = re.compile(
+    r"^(?:fr_compare|brand_compare|party_menu|meal|menu|dish_ideas|course|kinds|occasion|situation|own_cook|recipe_dough)"
+)
 
 
 def _t(text: str | None) -> str:
@@ -83,7 +92,7 @@ def nameless(words: str | None) -> bool:
 
 def asks(text: str | None) -> bool:
     """만드는 법을 바라는데 음식 이름이 없는 말인가."""
-    t = _t(text)
+    t = _INSTEAD.sub("", _t(text))
     return (
         3 <= len(t) <= 80
         and bool(_COOK.search(t))
@@ -113,7 +122,11 @@ def _named(text: str) -> str | None:
     got = []
     for w in re.findall(r"[가-힣]+", text):
         name = next(
-            (x for x in (re.sub(r"(?:이란|란|이랑|랑|으로|로|은|는|이|가|을|를|도|의)$", "", w), w) if len(x) >= 2),
+            (
+                x
+                for x in (re.sub(r"(?:이란|란|이랑|랑|와|과|하고|으로|로|은|는|이|가|을|를|도|의)$", "", w), w)
+                if len(x) >= 2
+            ),
             None,
         )
         if name and not _PLAIN.match(w) and (want_food._sure(name) or search_gate.known_food(name)):
@@ -140,6 +153,24 @@ def subject(state: dict) -> str | None:
             return name
         # '냉동 보관해도 돼?'처럼 이름 없이 물은 차례는 그 앞에서 보던 음식 이야기다
     return None
+
+
+_PAIR = re.compile(
+    r"(?<![가-힣])(?P<a>[가-힣]{2,10}?)(?:이랑|랑|와|과|하고|\s*vs)\s*(?P<b>[가-힣]{2,10}?)(?:의|을|를|은|는|이|가)?(?=\s*(?:중|비교|차이|뭐|어떤|어느|둘|$))"
+)
+
+
+def pair(state: dict) -> list[str]:
+    """바로 앞에서 견준 두 음식 — '밀푀유나베와 샤브샤브 비교해 줘' 뒤의 '직접 만들래'는 어느 것인지 묻는다."""
+    last = ((state.get("turns") or [{}])[-1] or {}) if state.get("turns") else {}
+    if not re.match(r"fr_compare|kind", str(last.get("stage") or "")) or not (
+        m := _PAIR.search(last.get("text") or "")
+    ):
+        return []
+    from app.services.chat import want_food
+
+    got = [d for d in (dish_of(m["a"]), dish_of(m["b"])) if d and not raw(d)]
+    return got if len(got) == 2 and any(want_food._sure(d) for d in got) else []  # 상표 둘을 견준 말은 아니다
 
 
 def canonical(dish: str, text: str) -> str:
@@ -191,6 +222,13 @@ def answered(text: str | None, state: dict) -> str | None:
         return None
     t = re.sub(r"[\s.!~]+$", "", _t(text))
     t = re.sub(r"^(?:아\s*|음\s*|네\s*)", "", t)
+    if (options := pending.get("options") or []) and len(t) <= 20:
+        for i, name in enumerate(options):
+            others = [o for o in options if o != name]
+            if name in t and not any(o in t for o in others) and not re.search(r"말고|빼고|싫", t):
+                return name
+            if re.match((r"첫|앞|전자", r"두\s*번|뒤|후자")[i], t):
+                return name
     t = re.sub(r"(?<=볶이|구이|말이|오이)요$", "", t)  # '떡볶이요'를 '떡볶'으로 자르지 않는다
     if not re.search(r"(?:볶이|구이|말이|오이)$", t):
         t = re.sub(r"(?:이에요|예요|이요|요|입니다|이야)$", "", t).strip()

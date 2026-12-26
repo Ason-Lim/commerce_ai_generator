@@ -223,6 +223,30 @@ def _plain_in(name: str, flat_steps: str) -> bool:
     return short != (name or "").strip() and (len(_norm(short)) >= 2 or short == "닭") and _norm(short) in flat_steps
 
 
+# 재료 이름의 끝을 줄여 부르는 말 — '배추김치'를 단계에서 '김치'라고 쓴다
+_TAIL = re.compile(r"(?:김치|버섯|간장|고기|어묵|치즈|소시지|새우|두부)$")
+_VAGUE_TAIL = re.compile(r"^(?:가루|소스|양념|기름|오일|물|재료|육수|국물|용)$")
+
+
+def _tail_in(name: str, names: list[str], steps: str) -> bool:
+    """2026-12-26 실제 AI: '떡볶이 떡'·'사각 어묵'·'익은 배추김치'를 단계에서 '떡'·'어묵'·'김치'라고 쓴 멀쩡한 레시피가 떨어졌다.
+    같은 말로 끝나는 재료가 둘이면 어느 것인지 몰라 인정하지 않는다."""
+    words = re.sub(r"\(.*?\)", "", name or "").split()
+    if not words:
+        return False
+    flat = _norm(steps)     # '엑스트라 버진 올리브 오일'을 '올리브 오일'이라고 쓴다
+    if any(len("".join(words[i:])) >= 4 and _norm("".join(words[i:])) in flat for i in range(1, len(words) - 1)):
+        return True
+    last = words[-1]
+    m = _TAIL.search(last)
+    for tail in ([last] if len(words) > 1 else []) + ([m.group()] if m and m.group() != last else []):
+        if _VAGUE_TAIL.match(tail) or sum(_ing_core(n).endswith(tail) for n in names) > 1:
+            continue
+        if re.search(rf"(?<![가-힣]){tail}(?:은|는|이|가|을|를|과|와|도|의|만|에|까지|부터)?(?![가-힣])", steps):
+            return True
+    return False
+
+
 def _short_names(items: list, steps: list[str], tips: list[str]) -> tuple[list, list[str], list[str]]:
     """'손질 새우(중하 크기, 껍질 벗긴 것)' → '손질 새우' — 설명이 길어 이름 칸을 넘은 것은 설명만 뺀다('(선택)'은 남긴다)."""
     out = []
@@ -293,7 +317,7 @@ def consistency(record: dict, *, core: list[str] | None = None, method: str | No
     for n in names:
         c = _ing_core(n)
         if c and c not in flat_steps and not _found_in(re.sub(r"\(.*?\)", "", n), flat_steps) \
-                and not _plain_in(n, flat_steps):
+                and not _plain_in(n, flat_steps) and not _tail_in(n, names, steps):
             problems.append(f"재료 '{n}'이(가) 단계에 나오지 않음")
     flour = any(re.search(r"박력|중력|강력", n) for n in names)
     for c in core or []:
@@ -318,8 +342,13 @@ def consistency(record: dict, *, core: list[str] | None = None, method: str | No
     if NO_BAKE.search(tip_text) and OVEN_STEP.search(steps):
         problems.append("팁은 굽지 않는다고 하는데 단계는 굽기")
     if method and not NO_BAKE.search(method):
-        for label, rx in METHOD_CUES:
-            if rx.search(method) and not rx.search(steps):
+        cues = [(label, rx) for label, rx in METHOD_CUES if rx.search(method)]
+        # '볶거나 끓이기'는 둘 중 하나면 된다 (2026-12-26 실제 AI: 끓이기만 한 떡볶이가 떨어졌다)
+        either = re.search(r"거나|또는|혹은", method) and any(rx.search(steps) for _l, rx in cues)
+        for label, rx in cues:
+            if label == "볶기" and re.search(r"볶이|볶음탕", record.get("name") or "") and re.search(r"끓|졸", steps):
+                continue        # 떡볶이·닭볶음탕은 이름만 볶는 요리다
+            if not either and not rx.search(steps):
                 problems.append(f"확인된 조리 방식({label})이 단계에 없음")
     temps_steps = set(re.findall(r"(\d{2,3})\s*(?:도|℃|°C)", steps))
     for t in _TIP_TEMP.findall(tip_text):
@@ -349,7 +378,7 @@ def validate(draft, dish: str, *, model: str | None = None, generated_at: str | 
             problems.append(f"재료 형식: {name} {amount}")
             continue
         ingredients.append({"name": name, "amount": amount})
-    if not 3 <= len(ingredients) <= 14:
+    if not 3 <= len(ingredients) <= 16:       # 14개로 부탁하고 조금 넘은 것은 받는다 (배추김치 16개)
         problems.append(f"재료 수 {len(ingredients)}")
     if not 3 <= len(steps) <= 8 or any(len(s) > 150 for s in steps):      # 120자로 부탁하고 조금 넘은 것은 받는다
         problems.append("단계 수·길이")
