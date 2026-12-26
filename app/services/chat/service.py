@@ -9595,8 +9595,12 @@ class ChatService:
         if (kit := cf.buy_again(text)) is not None:
             seen = next((d for q in reversed(state.get("seen") or []) if (d := cd.dish_of(q.get("query")))
                          and (flat(d) in flat(entry.title) or flat(entry.title) in flat(d))), None)
+            from app.services.chat import kit_first as kf
+
+            kw, eat = state.get("kit_want") or {}, state.get("servings") or (state.get("kit_want") or {}).get("people")
+            whom = f"{eat}명이 먹을" if eat else "온 가족이 먹을" if kw.get("family") or any(kf._FAMILY.search(x.get("text") or "") for x in state.get("turns") or []) else ""
             cap = str((state.get("buy_conds") or {}).get("budget") or "")      # 앞서 말한 구매 예산은 다시 살 때 그대로 쓴다
-            return self._handle_turn(sid, " ".join(w for w in (seen or entry.title, kit or "밀키트", f"{cap}로" if cap.endswith("이하") else "", "추천해 줘") if w))
+            return self._handle_turn(sid, " ".join(w for w in (seen or entry.title, whom, kit or "밀키트", f"{cap}로" if cap.endswith("이하") else "", "추천해 줘") if w))
         base = sv.base(entry.meta) if sv.unit(entry.meta) == "인분" else None
         if cf.broth(text, entry.title) and (soup := next((m for m in entry.materials() if re.search(r"육수|국물$", m["name"])), None)):
             self._try_commit(sid, _log_turn(dict(state, pending=None), text, rt.STAGE), revision, persist)

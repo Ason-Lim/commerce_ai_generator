@@ -54,6 +54,11 @@ def test_an_unused_ingredient_is_still_caught(names, step, lost):
     assert any("단계에 나오지 않음" in p and (lost or names[0]) in p for p in got)
 
 
+def test_rice_cake_written_as_one_word():
+    r = _record(["가래떡 떡볶이떡", "라면"], ["떡과 라면을 넣어 주세요."])
+    assert consistency(r) == [] and consistency(_record(["떡볶이떡"], ["떡볶이를 끓여 주세요."]))
+
+
 def test_either_method_is_enough():
     r = _record(["떡"], ["냄비에 떡을 넣고 끓여 주세요."], ["냄비"])
     assert consistency(r, method="양념에 볶거나 끓이기") == []
