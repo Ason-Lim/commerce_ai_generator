@@ -286,7 +286,15 @@ def note(picked: dict, want: dict) -> str:
             continue
         for i, c in enumerate(cards):
             by.setdefault(marks(c, want)[k][0], []).append(list_talk.mark(i))
-        bits = [f"{f'{FAMILY_MIN}인분 이상 표기' if k == 'family' else '표기로 맞는 것'} {' '.join(by[0])}"] if by.get(0) else []
+        bits = [f"표기로 맞는 것 {' '.join(by[0])}"] if by.get(0) else []
+        if k == "family":       # 2026-12-26: 많아야 3인분인 '2~3인분'을 '3인분 이상'이라고 묶었다 — 걸친 표기는 적힌 그대로
+            groups: dict[str, list[str]] = {}
+            for i, c in enumerate(cards):
+                if marks(c, want)[k][0] == 0:
+                    low = kit_compare.serving_range(c["title"])[0]
+                    said = f"{FAMILY_MIN}인분 이상" if low >= FAMILY_MIN else kit_compare.serving_text(c["title"])
+                    groups.setdefault(said, []).append(list_talk.mark(i))
+            bits = [f"{said} 표기 {' '.join(ms)}" for said, ms in groups.items()]
         bits += [f"더 많은 양 {' '.join(by[2])}"] if by.get(2) else []
         bits += [f"{'한 팩으로 모자랄 수 있는 것' if k == 'family' else '한 팩으로 모자란 것' if k == 'people' else '맞지 않는 것'} {' '.join(by[9])}"] if by.get(9) else []
         if by.get(1):
