@@ -1166,12 +1166,16 @@ class RecipeChat:
                 continue
             if _REQUEST_HEAD.match(w) or w in _VERB_STEMS or (words and _VERBISH.search(w)):
                 break
-            if _ADVERB.search(w):        # '맛있게 라면 끓이는 방법' → '라면' (꽃게·대게는 요리 이름)
+            if _ADVERB.search(w) or w in ("직접", "혼자", "한번"):        # '맛있게 라면 끓이는 방법' → '라면' (꽃게·대게는 요리 이름)
                 continue
             words.append(w)
         dish = " ".join(words).strip()
         flat = dish.replace(" ", "")
         if not (2 <= len(flat) <= 20) or not re.fullmatch(r"[가-힣A-Za-z ]+", dish) or _VERBISH.search(flat):
+            return None
+        from app.services.chat import carry_dish
+
+        if carry_dish.nameless(dish):       # 2026-12-26 사용자 PDF: '직접 만들고 싶은데 레시피 …'의 '직접'이 요리 이름이 됐다
             return None
         return dish
 
@@ -2860,4 +2864,8 @@ def plausible_dish(dish: str | None) -> bool:
     """요리 이름으로 볼 수 있는가 — '가루 바꾸거나'·'넣고 싶지' 같은 서술·조건 말은 아님 (2026-12-14)."""
     words = [w for w in re.split(r"\s+", (dish or "").strip()) if w]
     # 2026-12-24: '그걸로 레시피 알려줘'·'처음 레시피 다시 보여줘'에 '그걸'·'처음'이라는 요리를 만들었다
+    from app.services.chat import carry_dish
+
+    if carry_dish.nameless(dish):
+        return False
     return bool(words) and not all(_POINTING.fullmatch(w) for w in words) and not any(_NOT_DISH.search(w) for w in words)
