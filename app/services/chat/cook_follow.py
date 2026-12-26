@@ -8,7 +8,7 @@
 나눈 일 (읽기만 한다. 기록·분량 계산은 레시피 쪽이 하던 대로)
 - people: 먹는 사람 수 + 이어진 재료 말 · light: 적게(많이) 먹는 사람
 - stock / plan: 재료마다 있고 없음. 넓은 말('버섯')은 종류를 모른다고 밝히고, '표고만'이면 같은 종류의 나머지는 없음
-- buy_again: 사 먹기로 돌아가기 · insisted: 앞서 말한 음식을 다시 짚는 말
+- broth: 레시피에 든 육수 내는 법 · buy_again: 사 먹기로 돌아가기 · insisted: 앞서 말한 음식을 다시 짚는 말
 음식 이름으로 가르는 코드는 없다. AI 호출 없음.
 """
 
@@ -132,7 +132,7 @@ def _j(word: str, pair: str) -> str:
 def plan(got: list[tuple[str, bool, bool]], names: list[str], food) -> dict | None:
     """{'put': [(재료 이름, 있나)], 'say': [안내], 'chips': []}. 레시피가 하던 대로면 되는 말('깻잎은 없어요')은 None."""
     put: dict[str, bool] = {}
-    say, chips = [], []
+    say, chips, swap = [], [], None
     for word, have, only in got:
         hits = [n for n in names if _fits(word, n)]
         if word in _KINDS:
@@ -154,7 +154,14 @@ def plan(got: list[tuple[str, bool, bool]], names: list[str], food) -> dict | No
             if len(word) < 2 or not (food(word) or _kind(word)):
                 return None
             kin = [n for n in names if _kind(word) and _kind(n) == _kind(word)]
-            if have and kin:
+            if have and only and kin and _kind(word) == "버섯":  # 버섯끼리는 바꿔 써도 되니 자리를 바꿔 둔다
+                new = word if word.endswith("버섯") else word + "버섯"
+                put |= {n: False for n in kin[1:] if n not in put}
+                swap = (kin[0], new)
+                say.append(
+                    f"레시피의 {_j(kin[0], '을/를')} **{new}**으로 바꿔 두었어요. 양은 비슷하게 넣으시면 돼요. 버섯마다 향과 익는 시간은 조금 달라요."
+                )
+            elif have and kin:
                 say.append(f"{_j(word, '은/는')} 레시피의 **{'·'.join(kin)}** 자리에 쓰실 수 있는지 봐 드릴게요.")
                 chips.append(f"{kin[0]} 대신 {word} 넣어도 돼?")
                 if only:
@@ -169,10 +176,12 @@ def plan(got: list[tuple[str, bool, bool]], names: list[str], food) -> dict | No
             put[n] = have
         if only and have and (k := _kind(hits[0])):
             put |= {n: False for n in names if _kind(n) == k and n not in put}
+    if swap:
+        put[swap[0]] = True  # 자리를 바꾼 재료는 집에 있다 ('팽이는 없고 표고만 있어'의 팽이 자리)
     plain = len(got) == 1 and len(put) == 1 and not say  # 재료 하나만 말했다 — 레시피가 하던 답 그대로
     if plain and not got[0][1]:
         return None
-    return {"put": list(put.items()), "say": say, "chips": chips, "plain": plain} if put or say else None
+    return {"put": list(put.items()), "say": say, "chips": chips, "plain": plain, "swap": swap} if put or say else None
 
 
 # ── 하던 일을 바꾸거나 바로잡는 말 ──
@@ -196,4 +205,43 @@ def buy_again(text: str | None) -> str | None:
 def insisted(text: str | None) -> str | None:
     """'밀푀유나베라고 했잖아' → '밀푀유나베'."""
     m = _INSIST.match(_t(text)) if len(_t(text)) <= 40 else None
-    return m["x"] if m else None
+    if not m:
+        return None
+    x = m["x"]  # '라볶이라니까'를 '라볶'으로 자르지 않는다
+    return x + "이" if re.search(r"(?:볶|구|말|오|둥)$", x) and x + "이라" in _t(text) else x
+
+
+# ── 레시피에 든 육수를 묻는 말 ──
+# 양과 시간은 요리 자료로 확인한 범위: 다시마·가쓰오부시(Asia Society, 일본무역진흥기구 JETRO), 멸치·다시마(한국 요리 책) — 2026-12-26
+_BROTH = re.compile(
+    r"^(?:(?:그럼|그런데|근데|그|이)\s+)*(?:(?P<dish>[가-힣 ]{2,12}?)\s+)?(?:육수|국물|밑국물)\s*(?:은|는|를|을|도)?\s*"
+    r"(?:어떻게\s*(?:만들|내|우려|해)|만드는|내는|우리는|비법|비결|레시피|뭘로|무엇으로|뭐로|직접\s*(?:만들|내)).{0,20}$"
+)
+_JAPAN = re.compile(r"나베|샤브|스키야키|오뎅|우동")
+
+
+def broth(text: str | None, title: str) -> bool:
+    """'육수는 어떻게 만들어?' — 지금 연 레시피의 육수. 다른 요리 이름을 붙였으면 아니다."""
+    m = _BROTH.match(_t(text)) if len(_t(text)) <= 40 else None
+    flat = title.replace(" ", "")
+    return bool(m) and (not m["dish"] or m["dish"].replace(" ", "") in flat or flat in m["dish"].replace(" ", ""))
+
+
+def broth_md(title: str, amount: str | None) -> str:
+    lead = f"**{title}**에 들어가는 육수는 **{amount}**예요. " if amount else f"**{title}**에 쓰는 육수예요. "
+    if _JAPAN.search(title):
+        how = (
+            "다시마와 가쓰오부시로 맑게 내면 잘 어울려요.\n\n**물 1L 기준**: 다시마 10×10cm 1장, 가쓰오부시 20g\n"
+            "1. 찬물에 다시마를 넣고 약한 불로 천천히 데워요. 시간이 있으면 20~30분 먼저 불려도 좋아요.\n"
+            "2. 끓기 직전에 다시마를 건져요.\n"
+            "3. 한 번 끓으면 불을 끄고 가쓰오부시를 넣어 2분쯤 우려요.\n"
+            "4. 체에 걸러요. 간은 재료가 다 익은 뒤에 맞추세요."
+        )
+    else:
+        how = (
+            "멸치와 다시마로 내면 두루 어울려요.\n\n**물 1L 기준**: 국물용 멸치 20g(15마리쯤), 다시마 손바닥 반만 한 것 1장\n"
+            "1. 멸치는 머리와 내장을 떼고, 물에 다시마와 함께 10분쯤 담가요.\n"
+            "2. 중불에 올려 작은 거품이 올라오면 다시마를 먼저 건져요.\n"
+            "3. 멸치만 5~10분 더 끓이고 건져요. 오래 끓이면 쓴맛이 날 수 있어요."
+        )
+    return lead + how + "\n\n시판 육수를 쓰셔도 돼요. 간이 되어 있으면 간장과 소금을 줄이세요."

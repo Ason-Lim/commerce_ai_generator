@@ -297,7 +297,7 @@ def to_source(text: str | None, state: dict | None) -> str | None:
     """'파르미지아노 50g 있어요' → 레시피에 적힌 이름으로 (재고 기록은 레시피 이름으로 남는다)."""
     for old, new in swaps(state).items():
         if text and old not in text:
-            text = re.sub(KIN[new]["say"], old, text)
+            text = re.sub(KIN[new]["say"] if new in KIN else re.escape(new), old, text)
     return text
 
 

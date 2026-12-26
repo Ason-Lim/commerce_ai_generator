@@ -234,6 +234,9 @@ def _tail_in(name: str, names: list[str], steps: str) -> bool:
     words = re.sub(r"\(.*?\)", "", name or "").split()
     if not words:
         return False
+    flat = _norm(steps)     # '엑스트라 버진 올리브 오일'을 '올리브 오일'이라고 쓴다
+    if any(len("".join(words[i:])) >= 4 and _norm("".join(words[i:])) in flat for i in range(1, len(words) - 1)):
+        return True
     last = words[-1]
     m = _TAIL.search(last)
     for tail in ([last] if len(words) > 1 else []) + ([m.group()] if m and m.group() != last else []):
@@ -343,6 +346,8 @@ def consistency(record: dict, *, core: list[str] | None = None, method: str | No
         # '볶거나 끓이기'는 둘 중 하나면 된다 (2026-12-26 실제 AI: 끓이기만 한 떡볶이가 떨어졌다)
         either = re.search(r"거나|또는|혹은", method) and any(rx.search(steps) for _l, rx in cues)
         for label, rx in cues:
+            if label == "볶기" and re.search(r"볶이|볶음탕", record.get("name") or "") and re.search(r"끓|졸", steps):
+                continue        # 떡볶이·닭볶음탕은 이름만 볶는 요리다
             if not either and not rx.search(steps):
                 problems.append(f"확인된 조리 방식({label})이 단계에 없음")
     temps_steps = set(re.findall(r"(\d{2,3})\s*(?:도|℃|°C)", steps))
@@ -373,7 +378,7 @@ def validate(draft, dish: str, *, model: str | None = None, generated_at: str | 
             problems.append(f"재료 형식: {name} {amount}")
             continue
         ingredients.append({"name": name, "amount": amount})
-    if not 3 <= len(ingredients) <= 14:
+    if not 3 <= len(ingredients) <= 16:       # 14개로 부탁하고 조금 넘은 것은 받는다 (배추김치 16개)
         problems.append(f"재료 수 {len(ingredients)}")
     if not 3 <= len(steps) <= 8 or any(len(s) > 150 for s in steps):      # 120자로 부탁하고 조금 넘은 것은 받는다
         problems.append("단계 수·길이")

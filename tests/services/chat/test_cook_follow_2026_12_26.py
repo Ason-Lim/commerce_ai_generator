@@ -129,7 +129,7 @@ NAMES = ["알배추", "소고기", "느타리버섯", "무염 버터", "가염 �
 @pytest.mark.parametrize(
     "say, put",
     [
-        ("표고만 있어", [("느타리버섯", False)]),  # 다른 버섯뿐이면 레시피의 버섯은 없는 것
+        ("표고만 있어", [("느타리버섯", True)]),  # 그 자리를 표고버섯으로 바꾼다
         ("버섯은 있어", [("느타리버섯", True)]),
         ("배추랑 고기는 있고 버섯은 없어", [("알배추", True), ("소고기", True), ("느타리버섯", False)]),
     ],
@@ -168,6 +168,43 @@ def test_not_back_to_buying(say):
 def test_i_told_you_the_name(talk):
     out, shop, state = talk(KIT, MAKE, "밀푀유나베라고 했잖아")
     assert "**밀푀유나베** 맞아요" in md(out[2]) and shop.calls == [] and state["recipe_id"]
+
+
+def test_another_mushroom_takes_the_place(talk):
+    one = copy.deepcopy(NABE)
+    one["title"] = "버섯배추전골"
+    one["ingredients"] = [i for i in one["ingredients"] if i["name"] != "표고버섯"]
+    one["steps"][1] = "냄비에 세워 담고 팽이버섯을 넣어 주세요."
+    out, shop, state = talk(
+        "버섯배추전골 밀키트 추천해 줘", MAKE, "버섯은 있어", "팽이는 없고 표고만 있어", "깻잎은 없어요", "없는 재료 상품 찾아줘",
+        recipe=one,
+    )  # fmt: skip
+    assert "**표고버섯**으로 바꿔" in md(out[3]) and "**표고버섯**: 집에 있음" in md(out[3])
+    assert state["recipe_swap"]["map"] == {"팽이버섯": "표고버섯"} and shop.calls == ["깻잎"]
+
+
+def test_the_name_alone_is_not_asked_again(talk):
+    out, shop, _ = talk(KIT, MAKE, "밀푀유나베")
+    assert "**밀푀유나베** 맞아요" in md(out[2]) and shop.calls == []
+
+
+def test_the_broth_of_the_open_recipe(talk):
+    out, shop, state = talk(KIT, MAKE, "네 명이야", "육수는 어떻게 만들어?", "밀푀유나베 육수 비법 알려줘")
+    for r in out[3:]:
+        assert "**2L**" in md(r) and "가쓰오부시" in md(r) and title(r) is None
+    assert not cf.broth("설렁탕 육수 만드는 법", "밀푀유나베") and "멸치" in cf.broth_md("수제비", None)
+
+
+def test_the_name_is_not_cut():
+    assert cf.insisted("아니 라볶이라니까") == "라볶이" and cf.insisted("부대찌개라니까요") == "부대찌개"
+
+
+def test_water_used_twice_is_scaled():
+    from fractions import Fraction
+
+    from app.services.recipe_chat.servings import scale
+
+    assert scale("90mL + 1.2L", Fraction(2)) == "180mL + 2.4L" and scale("1컵 + 약간", Fraction(2)) is None
 
 
 def test_i_told_you_another_name_opens_it(talk):

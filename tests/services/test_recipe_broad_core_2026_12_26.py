@@ -67,3 +67,13 @@ def test_cheese_melted_on_top_is_used():
     top = _record(["슬라이스 치즈(선택)"], ["불을 끄고 슬라이스 치즈를 올려 남은 열로 살짝 녹여 주세요."])
     alone = _record(["화이트초콜릿"], ["화이트초콜릿을 전자레인지에 녹여 주세요."])
     assert _melted_used(top) is None and _melted_used(alone)
+
+
+def test_a_boiled_tteokbokki_is_not_missing_the_frying():
+    r = dict(_record(["떡"], ["냄비에 떡을 넣고 끓여 주세요."], ["냄비"]), name="매콤 떡볶이")
+    assert consistency(r, method="양념장에 떡을 넣고 볶기") == []
+    assert consistency(dict(r, name="제육볶음"), method="양념장에 볶기")
+
+
+def test_a_long_oil_name_is_shortened_in_the_steps():
+    assert consistency(_record(["엑스트라 버진 올리브 오일"], ["올리브 오일을 둘러 주세요."])) == []

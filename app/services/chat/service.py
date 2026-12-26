@@ -9571,7 +9571,8 @@ class ChatService:
 
         entry = self.recipe.resolver.get(state["recipe_id"]) if state.get("recipe_id") and state.get("mode") == "recipe" else None
         flat = (lambda w: re.sub(r"\s+", "", w or ""))
-        if (name := cf.insisted(text)) is not None:
+        only_name = re.sub(r"[\s.!~]+$", "", text or "")
+        if (name := cf.insisted(text) or (only_name if entry is not None and flat(only_name) == flat(entry.title) else None)) is not None:
             if entry is not None and (flat(name) in flat(entry.title) or flat(entry.title) in flat(name)):
                 state = _log_turn(dict(state, pending=None), text, rt.STAGE)
                 self._try_commit(sid, state, revision, persist)
@@ -9592,6 +9593,9 @@ class ChatService:
             cap = str((state.get("buy_conds") or {}).get("budget") or "")      # 앞서 말한 구매 예산은 다시 살 때 그대로 쓴다
             return self._handle_turn(sid, " ".join(w for w in (seen or entry.title, kit or "밀키트", f"{cap}로" if cap.endswith("이하") else "", "추천해 줘") if w))
         base = sv.base(entry.meta) if sv.unit(entry.meta) == "인분" else None
+        if cf.broth(text, entry.title) and (soup := next((m for m in entry.materials() if re.search(r"육수|국물$", m["name"])), None)):
+            self._try_commit(sid, _log_turn(dict(state, pending=None), text, rt.STAGE), revision, persist)
+            return self._response(sid, rt.STAGE, [B.text(cf.broth_md(entry.title, self.recipe._need(entry, soup, state)["amount"]))])
         if base and (who := cf.light(text)) is not None:
             now = state.get("servings") or base
             if who[0] > now:
@@ -9610,7 +9614,8 @@ class ChatService:
             return dict(more, blocks=[*(b for b in res.get("blocks") or [] if b.get("type") != "chips"), *(more.get("blocks") or [])])
         if not (said := cf.stock(text)):
             return None
-        materials = {m["name"]: m for m in entry.materials()}
+        swapped = rt.swaps(state)
+        materials = {swapped.get(m["name"], m["name"]): m for m in entry.materials()}
         if (pln := cf.plan(said, list(materials), rt._food)) is None:
             return None
         for name, have in pln["put"]:       # '소고기 있어요'라는 글로 다시 넣으면 소고기 요리를 새로 연다 — 재료에 바로 적는다
@@ -9619,6 +9624,10 @@ class ChatService:
             if pln["plain"]:
                 return res
             state, revision, persist = self._load(sid)
+        if pln["swap"]:
+            old, new = pln["swap"]
+            state = rt.swap_state(state, old, new)
+            pln["put"] = [(new if n == old else n, h) for n, h in pln["put"]]
         words = [f"**{'·'.join(names)}**: {label}" for label, names in (
             ("집에 있음 (양은 아직 모름)", [n for n, h in pln["put"] if h]), ("없음", [n for n, h in pln["put"] if not h])) if names]
         md = ("이렇게 적어 둘게요.\n" + "\n".join(f"- {w}" for w in words) + "\n\n" if words else "") + "\n".join(pln["say"])
