@@ -53,7 +53,7 @@ def test_everything_seen_says_so(chat):
 
 def test_nth_food_and_then_another(chat):
     res = chat.handle(None, message="두 번째 거 왜 떴어?", seen_hot=6)
-    assert "**과메기**" in md(res) and not chat.shop_calls
+    assert "**홍익상회**" in md(res) and not chat.shop_calls
     res = chat.handle(res["session_id"], message="첫 번째 거는 왜 떴어?")
     assert "**빼빼로**" in md(res) and not chat.shop_calls
 
@@ -78,14 +78,14 @@ def test_which_food_when_not_said(chat):
 
 def test_category_within_the_list(chat):
     res = chat.handle(None, message="이 중에 해산물은 뭐야?", seen_hot=6)
-    assert listed(res) == ["과메기", "도루묵", "방어"]
+    assert listed(res) == ["도루묵", "과메기", "방어"]
     assert "없어요" in md(chat.handle(None, message="이 중에 김장은 뭐야?", seen_hot=6))
     assert not chat.shop_calls
 
 
 def test_category_after_asking_why(chat):
     sid = chat.handle(None, message="두 번째 거 왜 떴어?", seen_hot=6)["session_id"]
-    assert listed(chat.handle(sid, message="이 중에 해산물은 뭐야?")) == ["과메기", "도루묵", "방어"]
+    assert listed(chat.handle(sid, message="이 중에 해산물은 뭐야?")) == ["도루묵", "과메기", "방어"]
     assert not chat.shop_calls
 
 

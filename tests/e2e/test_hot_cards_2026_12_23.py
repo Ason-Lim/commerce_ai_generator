@@ -30,11 +30,11 @@ def test_cards(site, browser, width, columns):  # noqa: F811
     assert len({round(cards.nth(i).bounding_box()["x"]) for i in range(cards.count())}) == columns
     src = [c.locator("img").get_attribute("src") if c.locator("img").count() else "" for c in cards.all()]
     assert "snow-crab" in src[0] and "gim" in src[1]
-    # 모르는 상표에는 엉뚱한 식품 사진 대신 장보기 사진 + '참고 사진' (2026-12-24)
-    assert "grocery" in src[2] and "grocery" in src[3] and src[2] != src[3]
-    assert "참고 사진" in cards.nth(2).inner_text() and "참고 사진" not in cards.nth(1).inner_text()
+    # 2026-12-26 사용자: 모르는 이름에 장보기 사진을 붙였더니 '상추'에 바나나가 보였다 — 맞는 사진이 없으면 사진을 쓰지 않는다
+    assert src[2] == src[3] == "" and cards.nth(2).locator("[data-nophoto]").count() == 1
+    assert "참고 사진" not in page.locator("#hot-list").inner_text()
     assert "christmas-cookies" in src[4]  # 견과류 사진이 붙던 것
-    assert "grocery" in src[7] and "nuts" in src[8]  # 견과류 사진은 이름이 맞을 때만
+    assert src[7] == "" and "nuts" in src[8]  # 견과류 사진은 이름이 맞을 때만
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     page.close()
 
@@ -83,6 +83,30 @@ def test_season_guess_is_marked(site, browser, width):  # noqa: F811
     cards.first.wait_for()
     first, second = cards.nth(0), cards.nth(1)
     assert first.get_by_text("추정", exact=True).is_visible() and text in first.inner_text() and "보도·방송" not in first.inner_text()
-    assert text not in second.inner_text() and "계기 보도에 나왔어요" in second.inner_text()
+    assert text not in second.inner_text() and "같은 시기 소식 보도에 나왔어요" in second.inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    page.close()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_names_that_are_not_food_stand_apart(site, browser, width):  # noqa: F811
+    """2026-12-26: 판매자·성분·모르는 이름은 식품 뒤에 따로, 사진 대신 그림과 갈래로."""
+    rows = [dict(ITEMS[0], keyword="상추4kg", display="상추", size="4kg", section="food", what="잎채소예요."),
+            dict(ITEMS[0], keyword="하모니과메기", food="사과", section="food"),
+            dict(ITEMS[2], kind="판매자", section="aside", art=None),
+            dict(ITEMS[3], keyword="닥터가", kind="확인 중", section="aside", art=None)]  # fmt: skip
+    page = browser.new_page(viewport={"width": width, "height": 900})
+    page.route("**/api/trends/surge", lambda r: r.fulfill(json={"status": "ok", "data_until": "2026-12-25", "items": rows}))
+    page.goto(site + "/#/hot")
+    foods, aside = page.locator("#hot-list > li"), page.locator("#hot-aside > li")
+    foods.first.wait_for()
+    assert (foods.count(), aside.count()) == (2, 2)
+    assert "lettuce" in foods.nth(0).locator("img").get_attribute("src") and "4kg 검색" in foods.nth(0).inner_text()
+    assert "apple" in foods.nth(1).locator("img").get_attribute("src")  # 상표 이름이 가리키는 식품의 사진
+    assert page.locator("#hot-aside img").count() == 0
+    assert aside.nth(0).get_by_role("button", name="취급 상품 보기").is_visible() and "판매자" in aside.nth(0).inner_text()
+    assert "무엇인지 확인 중" in aside.nth(1).inner_text()
+    page.get_by_text("숫자 읽는 법").click()
+    assert page.get_by_text("많이 늘어난 순서로").is_visible()
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     page.close()

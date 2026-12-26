@@ -27,12 +27,12 @@ def test_same_product_is_one_card_and_multiples_are_not_added():
     assert first["display"] == "소문난 할아버지김" and first["times"] == 17.8
     assert first["aliases"] == ["할아버지김", "한효주김"]
     assert first["ask"] == "소문난할아버지김 추천해줘"  # 찾을 때는 원래 검색어
-    assert [r["keyword"] for r in rest] == ["박향희김", "팥죽", "팥"]  # 다른 상표와 다른 음식은 묶지 않는다
+    assert [r["keyword"] for r in rest] == ["박향희김", "팥", "팥죽"]  # 다른 상표와 다른 음식은 묶지 않는다. 동지가 지난 팥죽은 뒤로 (12-26)
 
 
 def test_names_that_come_after_the_limit_still_join_their_card():
-    view = S.public_view(report(GIM[0], ("팥죽", 9.0), ("생크림", 8.0), GIM[1]), limit=2)
-    assert [r["keyword"] for r in view["items"]] == ["소문난할아버지김", "팥죽"]
+    view = S.public_view(report(GIM[0], ("웨이파", 9.0), ("생크림", 8.0), GIM[1]), limit=2)
+    assert [r["keyword"] for r in view["items"]] == ["소문난할아버지김", "웨이파"]
 
 
 def test_ingredient_codes_are_left_out_for_customers_only():
@@ -69,7 +69,7 @@ def test_chat_list_and_product_titles_use_the_same_names(sqlite_db):
 
 def test_the_page_count_matches_the_grouped_list(sqlite_db):
     state = chat(sqlite_db, *GIM, ("팥죽", 38.6), ("생크림", 4.9))._seen_hot_page({}, 2)
-    assert state["hot"]["shown"] == ["소문난할아버지김", "팥죽"]
+    assert state["hot"]["shown"] == ["소문난할아버지김", "생크림"]
 
 
 def test_product_search_says_what_a_hard_name_is(sqlite_db):
@@ -87,3 +87,12 @@ def test_seasoned_gim_products_are_not_dropped():
         assert relevant(title, ["조미김"]), title
     for title in ("구운 김밥김 100매", "광천 김가루 1kg", "포기김치 3kg", "햇돌 생김 100장", "고구마 튀김"):
         assert not relevant(title, ["조미김"]), title
+
+
+def test_use_button_is_answered_without_products(sqlite_db):
+    more = H.labels("웨이파", [])["more"]
+    assert more["label"] == "어떤 요리에 쓰나요"
+    res = chat(sqlite_db).handle(None, message=more["ask"])
+    assert [b["type"] for b in res["blocks"]] == ["text", "chips"] and "볶음밥" in res["blocks"][0]["data"]["md"]
+    assert H.use_answer("한라 참치액 어떤 요리에 써?") and H.use_answer("웨이파 추천해줘") is None
+    assert H.use_answer("시금치는 어떤 요리에 써?") is None

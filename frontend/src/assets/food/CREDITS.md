@@ -210,3 +210,11 @@ Wikimedia Commons에서 받아 3:2로 자르고 줄였다. 화면에서도 사�
 
 - mushroom/scene-butter.jpg
 - mushroom/scene-steak.jpg
+
+## 상추 사진 (2026-12-26)
+
+Pixabay 에서 받아 자르고 줄였다. Pixabay Content License(https://pixabay.com/service/license-summary/)로 상업 사용·수정이 되고 출처 표시는 의무가 아니다.
+
+| 파일 | 원본 |
+|---|---|
+| lettuce.jpg | https://pixabay.com/photos/lettuce-green-lettuce-leaves-5551349/ |
