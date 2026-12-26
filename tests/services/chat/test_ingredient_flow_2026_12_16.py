@@ -87,8 +87,15 @@ def test_exact_amount_after_rough_wins(svc):
 
 
 def test_unread_amount_records_nothing(svc):
-    r = svc.handle(SID, message="무는 조금 있어", record_only=True)
+    r = svc.handle(SID, message="무는 요만큼 있어", record_only=True)
     assert r["stage"] == "dish_unread" and _row(r["ingredient_card"], "무")["state"] == "open"
+
+
+def test_a_little_is_kept_as_said(svc):
+    """2026-12-26 사용자 '고쳐 주세요': '조금'도 말한 대로 적는다 — 견줄 수 없으니 부족·충분은 말하지 않는다."""
+    r = svc.handle(SID, message="무는 조금 있어", record_only=True)
+    row = _row(r["ingredient_card"], "무")
+    assert row["state"] == "have" and row["label"] == "있음 · 조금"
 
 
 def test_shortage_uses_rough_amount(svc):

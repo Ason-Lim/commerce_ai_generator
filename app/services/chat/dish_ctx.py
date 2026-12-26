@@ -215,7 +215,7 @@ def approx_of(ctx: dict, name: str) -> dict | None:
     return ap if ap and ap.get("mark") == _mark(ctx, name) else None
 
 
-_HAS_END = re.compile(r"\s*(?:있|남)(?:어요|어|음|다|네요|네|습니다|았어요|았어)?\s*[.!~]*$")
+_HAS_END = re.compile(r"\s*(?:남아\s*)?(?:있|남)(?:어요|어|음|다|네요|네|습니다|았어요|았어)?\s*[.!~]*$")
 
 
 def approx_say(text: str | None, ctx: dict) -> tuple[str, dict] | None:
@@ -228,8 +228,11 @@ def approx_say(text: str | None, ctx: dict) -> tuple[str, dict] | None:
     for p in sorted(ingredients(ctx["dish"], ctx), key=len, reverse=True):      # '다진 마늘'이 '마늘'보다 먼저
         w = re.sub(r"\s*\(.*?\)", "", p).strip()
         if h := re.match(rf"^{re.escape(w)}(?:은|는|이|가|도)?\s+(?:집에\s*)?", t):
-            if ap := approx.read(_HAS_END.sub("", t[h.end():]), p):
+            if ap := approx.read(_HAS_END.sub("", t[h.end():]), p, need_of(ctx, p)):
                 return p, ap
+        if (h := re.match(rf"^(?:집에\s*)?(?P<n>.{{1,14}}?)\s+{re.escape(w)}(?:은|는|이|가|도)?\s*(?:있|남)", t)) and (
+                ap := approx.read(h["n"], p, need_of(ctx, p))):        # '종이컵 반쯤 육수 있어'
+            return p, ap
     return None
 
 
@@ -364,7 +367,7 @@ def same(a: str, b: str) -> bool:
 def _amount_of(ctx: dict, name: str) -> str | None:
     """손님이 말한 양('오징어 200g') — 레시피 이름(오징어(손질 후))과도 잇는다. 레시피 기록(_stock)이 먼저."""
     if ap := approx_of(ctx, name):
-        return ap["text"] if ap["key"].startswith("수:") and float(ap["n"]).is_integer() else f"{ap['text']}쯤"
+        return ap["text"] if ap["key"] in ("조금", "약") or ap["key"].startswith("수:") and float(ap["n"]).is_integer() else f"{ap['text']}쯤"
     for k, v in (ctx.get("_stock") or {}).items():
         if same(k, name) and v.get("stock"):
             return v["stock"]

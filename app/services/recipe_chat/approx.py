@@ -52,9 +52,14 @@ _NUM = {
     "네": 4,
     "넷": 4,
     "다섯": 5,
+    "여섯": 6,
+    "일곱": 7,
+    "여덟": 8,
+    "아홉": 9,
+    "열": 10,
     "반": 0.5,
 }
-_N = r"(?:\d+(?:\.\d+)?|서너|두세|한두|하나|한|둘|두|셋|세|넷|네|다섯|반)"
+_N = r"(?:\d+(?:\.\d+)?|서너|두세|한두|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열|반)"
 _COUNT_UNIT = r"개|대|마리|장|모|통|뿌리|알|봉지?|포기|병|캔|토막|쪽|톨"
 
 
@@ -113,11 +118,64 @@ def _qty(text: str) -> float:
     return total * (2 if re.search(r"크게|듬뿍", text) else 1)
 
 
-def read(amount: str | None, name: str) -> dict | None:
-    """'종이컵 반' → {'text','key','n','lo','hi','unit'} · 어림 표현이 아니면 None (정확한 g·mL 은 여기서 받지 않는다)."""
+_LITTLE = re.compile(r"(?:아주\s*|진짜\s*|정말\s*)?(?:조금만?|쪼금|쪼끔|약간|좀)")
+_SINO = "일이삼사오육칠팔구"
+_MASS_VOL = {
+    "g": ("g", 1),
+    "그램": ("g", 1),
+    "그람": ("g", 1),
+    "kg": ("g", 1000),
+    "킬로": ("g", 1000),
+    "ml": ("mL", 1),
+    "미리": ("mL", 1),
+    "밀리": ("mL", 1),
+    "밀리리터": ("mL", 1),
+    "l": ("mL", 1000),
+    "리터": ("mL", 1000),
+}
+_ABOUT = re.compile(
+    rf"(?:한|약|대략)?\s*(?P<n>\d{{2,4}}(?:\s*[~-]\s*\d{{2,4}})?|[{_SINO}십백천](?:\s?[{_SINO}십백천])*)\s*(?P<u>그램|그람|밀리리터|밀리|미리|g|ml)?",
+    re.IGNORECASE,
+)
+
+
+def _about(t: str, need: str | None) -> dict | None:
+    """'한 이백쯤' → 약 200mL (단위는 레시피의 필요량에서) · '이삼백 그램' → 200~300g. 하나로 정한 '200g'은 정확한 기록이 받는다."""
+    from app.services.recipe_chat.parsing import _said_number
+
+    if not (m := _ABOUT.fullmatch(t)):
+        return None
+    said = re.sub(r"\s+", "", m["n"])
+    if two := re.fullmatch(rf"([{_SINO}])([{_SINO}])([십백천])", said):  # 이삼백 = 200~300
+        nums = [_said_number(two[1] + two[3]), _said_number(two[2] + two[3])]
+        if nums[1] <= nums[0]:
+            return None
+    elif said[0].isdigit():
+        nums = [int(x) for x in re.split(r"[~-]", said)]
+    else:
+        nums = [_said_number(said)]
+    if not all(nums) or nums[0] < 10 or len(nums) == 1 and m["u"]:
+        return None
+    unit = (m["u"] or (got[1] if (got := _parse(need or "")) else "")).lower()
+    if unit not in _MASS_VOL:
+        return None
+    unit = _MASS_VOL[unit][0]  # '한 이백'은 1L 가 필요해도 200mL 이다
+    lo, hi = (min(nums), max(nums)) if len(nums) == 2 else (nums[0] * 0.9, nums[0] * 1.1)
+    text = f"{lo}~{hi}{unit}" if len(nums) == 2 else f"약 {nums[0]}{unit}"
+    return {"text": text, "key": "약", "n": float(nums[0]), "lo": float(lo), "hi": float(hi), "unit": unit}
+
+
+def read(amount: str | None, name: str, need: str | None = None) -> dict | None:
+    """'종이컵 반' → {'text','key','n','lo','hi','unit'} · 어림 표현이 아니면 None (정확한 g·mL 은 여기서 받지 않는다).
+    '조금'은 견줄 수 없는 양으로 말 그대로 둔다 (2026-12-26)."""
     t = re.sub(r"\s*(?:정도|쯤|가량|만큼|크기)\s*", " ", (amount or "").strip()).strip()
     if not t or len(t) > 20:
         return None
+    if _LITTLE.fullmatch(t):
+        return {"text": "조금", "key": "조금", "n": 0.0}
+    if got := _about(t, need):
+        return got
+    t = re.sub(rf"^한\s+(?={_N}\s*(?:{_COUNT_UNIT}))", "", t)  # '한 열 장쯤'의 '한'은 수가 아니라 어림
     if re.fullmatch(r"(?:필요한\s*양의\s*|딱\s*)?(?:절반|반)", t):
         return {"text": "필요한 양의 절반", "key": "절반", "n": 0.5}
     if re.search(r"\d\s*(?:g|kg|ml|l|cc|그램|킬로|리터|밀리)", t, re.IGNORECASE):

@@ -294,9 +294,75 @@ def test_amount_in_words_is_recorded_without_ai(talk):
     assert out[-1]["stage"] == "recipe_stock_saved" and "150mL" in md(out[-1])
 
 
-def test_vague_amount_asks_for_a_number_in_plain_words(talk):
-    out, _, _ = talk(KIT, MAKE, "육수가 조금 남아 있어요")
-    assert "육수" in md(out[-1]) and "숫자로" in md(out[-1]) and "OpenAI" not in md(out[-1])
+def _row(r, name):
+    row = r["recipe_rows"]["rows"][name]
+    return row["status"], row["stock"], row["gap"]
+
+
+@pytest.mark.parametrize(
+    ("say", "name", "want"),
+    [
+        ("육수가 조금 남아 있어요", "육수", ("have", "조금", None)),
+        ("표고버섯 조금 있어", "표고버섯", ("have", "조금", None)),
+        ("육수는 한 이백쯤 남아 있어요", "육수", ("have", "약 200mL", "약 800mL")),
+        ("소고기는 이삼백 그램 있어", "소고기", ("have", "200~300g", None)),
+        ("깻잎 5장 있어요", "깻잎", ("have", "5장", "약 15장")),
+        ("깻잎은 한 열 장쯤 있어", "깻잎", ("have", "열 장", "약 10장")),
+        ("종이컵 반쯤 육수 있어", "육수", ("have", "종이컵 반쯤", "약 900mL")),
+    ],
+)
+def test_rough_amounts_are_kept_as_said(talk, say, name, want):
+    out, shop, _ = talk(KIT, MAKE, say)
+    assert out[-1]["stage"] == "dish_have" and _row(out[-1], name) == want and not shop.calls
+
+
+def test_the_last_amount_said_wins(talk):
+    out, _, _ = talk(
+        KIT,
+        MAKE,
+        "육수 100mL 있어요",
+        "육수 조금 남았어",
+        "육수 보유량 얼마로 기록돼 있어?",
+        "육수 300mL 있어요",
+        "4인분으로 바꿔 줘",
+    )
+    assert _row(out[2], "육수")[1] == "100mL" and _row(out[3], "육수")[1:] == ("조금", None)
+    assert "어림으로 **조금**" in md(out[4])
+    assert _row(out[5], "육수")[1:] == ("300mL", "700mL") and _row(out[6], "육수")[1:] == ("300mL", "1700mL")
+
+
+@pytest.mark.parametrize(
+    "say", ["냉동 보관해도 돼?", "남은 건 얼려도 돼?", "밀푀유나베 얼려 둬도 괜찮아?", "그럼 냉동 보관은 어떻게 해?"]
+)
+def test_freezing_is_answered_as_storage(talk, say):
+    out, shop, _ = talk(KIT, MAKE, say)
+    text = md(out[-1])
+    assert out[-1]["stage"] == "freeze_talk" and not shop.calls
+    assert "얼려서 보관할 수 있어요" in text and "알배추·깻잎" in text and "먹어도 된다고" not in text
+
+
+def test_freezing_after_products_puts_the_label_first(talk):
+    out, _, _ = talk(KIT, "냉동 보관해도 돼?")
+    assert out[-1]["stage"] == "freeze_talk" and "포장에 적힌 보관 방법이 먼저" in md(out[-1])
+
+
+def test_freezing_one_ingredient(talk):
+    out, _, _ = talk(KIT, MAKE, "소고기만 얼려도 돼?")
+    assert "소고기는 얼려서" in md(out[-1]) and "알배추" not in md(out[-1])
+
+
+@pytest.mark.parametrize("say", ["녹았는데 다시 얼려도 돼?", "해동한 고기 다시 냉동해도 돼?"])
+def test_thawed_food_stays_with_the_safety_answer(talk, say):
+    assert talk(KIT, MAKE, say)[0][-1]["stage"] == "eat_safe"
+
+
+@pytest.mark.parametrize(
+    "say", ["냉동 보관해도 되는 빵 추천해 줘", "두부 냉동해도 돼?", "치즈 얼려도 돼?", "냉동 만두 있어?", "먹어도 돼?"]
+)
+def test_other_words_are_not_taken_as_freezing_this_food(say):
+    from app.services.chat import freeze_talk
+
+    assert freeze_talk.asked(say, ["밀푀유나베", "소고기"]) is None
 
 
 @pytest.mark.parametrize("say", ["버터 50g 있어요", "버터가 50g 남아 있어요", "집에 버터 오십 그램 있어"])
@@ -339,5 +405,5 @@ def test_inner_reasons_are_never_shown(make_service, why):
         raise ValueError(why)
 
     service = make_service(stock_interpreter=broken)
-    res = service.handle(start_recipe(service), message="생크림이 조금 남아 있어요")
+    res = service.handle(start_recipe(service), message="생크림이 바닥에 깔린 만큼 남아 있어요")
     assert why not in all_text(res) and "**생크림** 남은 양을 숫자로" in all_text(res)

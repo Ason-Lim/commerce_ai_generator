@@ -309,7 +309,7 @@ def test_llm_stock_failure_writes_nothing(make_service, sqlite_db):
 
     service = make_service(stock_interpreter=broken)
     sid = start_recipe(service)
-    res = service.handle(sid, message="생크림이 조금 남아 있어요")
+    res = service.handle(sid, message="생크림이 바닥에 깔린 만큼 남아 있어요")
     assert res["stage"] == "recipe_stock_unclear"
     assert stored(sqlite_db, sid, CREAM) == (None, 0)
 
