@@ -228,3 +228,19 @@ def test_two_dishes_compared_then_asks_which(pick, dish):
 
 def test_two_brands_are_not_dishes():
     assert cd.pair({"turns": [{"text": "비비고랑 종가 비교해 줘", "stage": "fr_compare"}]}) == []
+
+
+@pytest.mark.parametrize("middle, whom", [((), "온 가족이 먹을"), (("네 명이야",), "4명이 먹을")])
+def test_back_to_buying_keeps_who_eats(talk, middle, whom):
+    out, _, state = talk("밀푀유나베, 추운 날 온 가족이 먹을 밀키트 추천해 줘", MAKE, *middle, "역시 밀키트 살래")
+    assert out[-1]["stage"] == "shopping" and whom in state["turns"][-1]["text"]
+
+
+def test_a_one_serving_recipe_does_not_offer_one_serving(talk):
+    out, _, _ = talk("혼밥전골 밀키트 추천해 줘", MAKE, recipe=dict(NABE, title="혼밥전골", servings="1인분"))
+    assert "2인분으로 바꿔 줘" in chips(out[1]) and "1인분으로 바꿔 줘" not in chips(out[1])
+
+
+def test_the_example_amount_is_a_sensible_one(talk):
+    out, _, _ = talk(KIT, MAKE, "표고버섯 있어")
+    assert "100개" not in md(out[2]) and "1개 있어요" in md(out[2])

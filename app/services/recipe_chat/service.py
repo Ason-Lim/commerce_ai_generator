@@ -1814,7 +1814,7 @@ class RecipeChat:
         base = servings_mod.base(recipe.meta)
         if base:
             now = int(card["servings"].rstrip("인분")) if card.get("servings_scaled") else base
-            chips.append("1인분으로 바꿔 줘" if now != 1 else f"{base}인분으로 바꿔 줘")
+            chips.append("1인분으로 바꿔 줘" if now != 1 else f"{base if base != 1 else 2}인분으로 바꿔 줘")
         names = {m["name"] for m in recipe.materials()}
         sub = next((n for n in SUBSTITUTE_CANDIDATES if n in names), None)
         if sub:
@@ -2760,7 +2760,7 @@ def _unit_hint(recipe, name: str) -> str:
     m = next((x for x in recipe.materials() if x["name"] == name), None)
     req = parsing.requirement_amount(m["quantity"]) if m else None
     if req:
-        return "100" + req[1]
+        return ("100" if req[1].lower() in ("g", "ml") else "1") + req[1]        # '감자 100개 있어요'라는 예시가 나왔다
     if m and m["quantity"].rstrip().endswith("개"):
         return "1개"
     for unit in ("컵", "큰술", "작은술"):          # cups / spoons are recorded as said (2026-10-30)
