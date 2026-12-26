@@ -79,7 +79,8 @@ def test_customer_sees_only_calendar_demand_marked_as_a_guess():
                   cross={"n": 0, "of": 0, "parts": {}}, ask="x")  # fmt: skip
     rep = {"data_until": "2026-12-23", "generated_at": "2026-12-24T10:00:00+09:00", "items": items}
     seen = {x["keyword"]: S.customer_item(x) for x in S.public_view(rep)["items"]}
-    assert seen["서울우유생크림"]["guess"] == text and seen["서울우유생크림"]["cause"] is None
+    assert "서울우유생크림" not in seen          # 2026-12-26: 함께 오른 '생크림' 카드에 관련 검색어로 들어간다
+    assert seen["생크림"]["guess"] == text and seen["생크림"]["cause"] is None
     assert not any("방송에서" in str(v) for v in seen.values())
 
 

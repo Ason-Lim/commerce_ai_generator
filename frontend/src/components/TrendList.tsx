@@ -30,19 +30,20 @@ function Row({ it, n }: { it: TrendEntry; n: number }) {
         <div className="min-w-0 flex-1">
           <button type="button" disabled={busy} onClick={() => send({ message: it.ask }, it.ask)}
             className="group inline-flex items-center gap-1 text-left text-[17px] font-bold leading-snug hover:underline disabled:opacity-60">
-            {it.display || it.keyword}<ArrowRight size={15} className="text-ink3 transition group-hover:translate-x-0.5 group-hover:text-accent" aria-hidden />
+            {it.display || it.keyword}{it.size && <span className="text-[14px] font-medium text-ink2">{it.size} 검색</span>}<ArrowRight size={15} className="text-ink3 transition group-hover:translate-x-0.5 group-hover:text-accent" aria-hidden />
           </button>
           {it.what && <p className="break-keep text-[14.5px] text-ink2">{it.what}</p>}
           <p className="mt-0.5 text-[14.5px] text-ink2">
             {it.status === "surging" && it.times
               ? <>검색량이 평소의 <b className="text-accent">약 {it.times}배</b></>
               : <>최근 새로 검색되기 시작</>}
+            {it.kind && <span className="text-ink3"> · {it.kind === "묶음" ? "여러 식품" : it.kind === "확인 중" ? "무엇인지 확인 중" : it.kind}</span>}
             {it.event && <span className="text-ink3"> · {it.event}</span>}
           </p>
           {!!it.aliases?.length && <p className="mt-0.5 break-keep text-[13.5px] text-ink2"><span className="font-semibold text-ink">관련 검색어</span> {it.aliases.join(" · ")}</p>}
           {it.cause && (
             <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink2">
-              <span className="font-semibold text-ink">계기</span> {it.cause}
+              <span className="font-semibold text-ink">같은 시기 소식</span> {it.cause}
               {it.cause_url && <> · <a href={it.cause_url} target="_blank" rel="noopener noreferrer" className="underline hover:text-accent">출처</a></>}
             </p>
           )}

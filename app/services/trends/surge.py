@@ -462,10 +462,11 @@ def _public(cause: dict) -> bool:
     return (not NOT_PUBLIC_RE.search(cause.get("cause") or "")) if flag is None else bool(flag)
 
 
-def fill_causes(items: list[dict], ask: Callable[[str], dict] | None, causes: dict | None = None) -> None:
+def fill_causes(items: list[dict], ask: Callable[[str], dict] | None, causes: dict | None = None,
+                ask_kind: Callable[[str], dict] | None = None) -> None:
     """이유 후보(뛴 날 앞뒤의 뉴스·유튜브·인스타그램, 2026-12-24)를 모으고, 그것까지 보고 AI 추정을 적는다.
     causes: {news, blog, video, video_top, social, instagram_new} — 없으면 전처럼 블로그 제목만 본다."""
-    from app.services.trends import cause_candidates, cause_guess
+    from app.services.trends import cause_candidates, cause_guess, name_kind
 
     if causes:
         for n, it in enumerate(items):
@@ -477,6 +478,7 @@ def fill_causes(items: list[dict], ask: Callable[[str], dict] | None, causes: di
         it["cause"] = ai_cause(it["keyword"], it.get("blog") or {}, ask, it.get("cause_candidates"))
         if it["cause"] and n >= CAUSE_PUBLIC_TOP:
             it["cause"].update(public=False, hidden="rank")
+    name_kind.fill(items, ask_kind)     # 2026-12-26 처음 보는 이름이 식품·판매자·성분 가운데 무엇인지
     cause_guess.fill(items)     # 2026-12-24 빈 칸에는 함께 뛴 검색어·행사 근거가 있을 때만 '추정' (관리자 화면 전용)
 
 
@@ -484,7 +486,8 @@ def fill_causes(items: list[dict], ask: Callable[[str], dict] | None, causes: di
 def run(*, datalab: DataLab, blog_search: Callable[[str], list[dict]] | None, rank_dir=None, google_dir=None,
         chat_terms: list[str] | None = None, ask: Callable[[str], dict] | None = None, end: str | None = None,
         top: int = 500, max_items: int = 20, youtube_search: Callable[[str, int], list[dict]] | None = None,
-        youtube_top: int = 12, causes: dict | None = None) -> dict:
+        youtube_top: int = 12, causes: dict | None = None,
+        ask_kind: Callable[[str], dict] | None = None) -> dict:
     started = now_kst()
     end = end or (started.date() - dt.timedelta(days=1)).isoformat()     # DataLab: up to yesterday
     start = (dt.date.fromisoformat(end) - dt.timedelta(days=DAYS - 1)).isoformat()
@@ -524,7 +527,7 @@ def run(*, datalab: DataLab, blog_search: Callable[[str], list[dict]] | None, ra
         items.sort(key=lambda x: (x["status"] == "surging", x["cross"]["n"], x["ratio_recent"],
                                   -(x["rank"] or 999)), reverse=True)
     # 2026-12-21: 11위 아래도 추정해 두되 운영자 화면에만 — 손님 화면·글에는 상위 10개의 추정만 나간다 (_public)
-    fill_causes(items, ask, causes)
+    fill_causes(items, ask, causes, ask_kind)
     return {
         "generated_at": started.isoformat(timespec="seconds"), "data_until": end, "window": [start, end],
         "universe": {"total": len(kws), "food_rank": sum(1 for k in kws if k["from"] == "naver_food_rank"),
@@ -722,16 +725,11 @@ def public_view(report: dict | None, limit: int = 20) -> dict:   # 12-04 사용�
     if not report:
         return {"status": "empty", "items": []}
     out = []
-    events, first = hot_names.events_for(report["data_until"]), {}
+    today = (report.get("generated_at") or report["data_until"])[:10]     # 손님이 보는 날 — 지난 행사인지 가른다
+    events, groups = hot_names.events_for(today), {}
     for it in report["items"]:
         if it["status"] not in ("surging", "new") or hot_names.hidden(it["keyword"]):
             continue
-        # 2026-12-24: 같은 상품을 부르는 검색어는 먼저 나온 카드에 '관련 검색어'로 — 배수는 그 카드 것만 (더하지 않는다)
-        if (same := first.get(hot_names.group(it["keyword"]))) is not None:
-            same["aliases"].append(hot_names.display(it["keyword"]))
-            continue
-        if len(out) >= limit:
-            break
         clues = [k for k, _n in sorted((it["blog"].get("clues") or {}).items(), key=lambda x: -x[1])][:2]
         out.append({
             "keyword": it["keyword"], "status": it["status"],
@@ -746,16 +744,27 @@ def public_view(report: dict | None, limit: int = 20) -> dict:   # 12-04 사용�
             # 2026-12-24 사용자 결정: 확인된 계기가 없으면 계절·명절 수요만 '추정'으로 (행사 달력과 이어질 때 — cause_guess.season)
             "guess": (it.get("season") or {}).get("text") if not c else None,
             "ask": it["ask"],
-            "art": examples.known_art(it["keyword"]),     # 2026-12-23 카드 사진 종류 (모르면 None — 엉뚱한 사진을 붙이지 않게)
-            **hot_names.labels(it["keyword"], events),
+            **(names := hot_names.labels(it["keyword"], events, today=today, blog=it.get("blog"), read=it.get("name_kind"))),
+            # 2026-12-23 카드 그림 종류 (모르면 None — 엉뚱한 그림을 붙이지 않게)
+            "art": examples.known_art(it["keyword"]) or examples.known_art(names["food"] or ""),
         })
-        first[hot_names.group(it["keyword"])] = out[-1]
+        groups.setdefault(hot_names.group(it["keyword"]), []).append(out[-1])
+    # 2026-12-24: 같은 상품을 부르는 검색어는 한 카드에 '관련 검색어'로 — 배수는 그 카드 것만 (더하지 않는다).
+    # 2026-12-26: '생크림'과 '서울우유생크림'처럼 큰 이름이 함께 올랐으면 큰 이름이 카드가 된다.
+    out = []
+    for key, rows in groups.items():
+        lead = next((r for r in rows if hot_names.norm(r["keyword"]) == key), None) or max(rows, key=lambda r: r["times"] or 0)
+        lead["aliases"] = [hot_names.display(r["keyword"]) for r in rows if r is not lead]
+        out.append(lead)
+    # 2026-12-26 사용자: 순서를 알 수 있게 — 식품 먼저, 그 안에서 많이 늘어난 순. 새로 검색된 식품은 배수가 없어 그 뒤
+    out.sort(key=lambda r: (r["section"] == "aside", r["times"] is None, -(r["times"] or 0)))
+    out = out[:limit]
     return {"status": "ok" if out else "none", "data_until": report["data_until"],
             "generated_at": report["generated_at"], "items": out, "sources": used_sources(report)}
 
 
 CUSTOMER_KEYS = ("keyword", "status", "times", "spark", "cause", "cause_url", "guess", "ask", "link", "art",
-                 "display", "what", "aliases", "event", "more")
+                 "display", "what", "aliases", "event", "more", "size", "kind", "section", "food")
 
 
 def customer_item(it: dict) -> dict:
@@ -1012,11 +1021,24 @@ def _data_lines(it: dict, report: dict, cause: str) -> list[str]:
 
 
 def cause_ask_from_env(source: dict) -> Callable[[str], dict] | None:
+    return _deepseek(source, CAUSE_PROMPT, "trend_cause")
+
+
+def kind_ask_from_env(source: dict) -> Callable[[str], dict] | None:
+    """이름 갈래 읽기 — 검색어와 공개 블로그 제목만 보낸다 (손님 문장 없음). 끄기: TREND_NAME_KIND=off."""
+    from app.services.trends import name_kind
+
+    if (source.get("TREND_NAME_KIND") or "").strip().lower() == "off":
+        return None
+    return _deepseek(source, name_kind.PROMPT, "trend_name_kind")
+
+
+def _deepseek(source: dict, prompt: str, cache: str) -> Callable[[str], dict] | None:
     if not ((source.get("DEEPSEEK_API_KEY") or "").strip() and (source.get("DEEPSEEK_MODEL") or "").strip()):
         return None
     from app.services.nlu.llm_client import LLMClient
 
-    client = LLMClient(CAUSE_PROMPT, provider="deepseek", env=source, cache="trend_cause", cache_days=7)
+    client = LLMClient(prompt, provider="deepseek", env=source, cache=cache, cache_days=7)
     return lambda text: client.chat_json(text, temperature=0)
 
 
@@ -1075,7 +1097,7 @@ def refresh_causes(source: dict) -> dict | None:
             base = max(float(it.get("baseline") or 0), max(vals) * 0.01, 0.01)
             it["onset"] = onset_day([p["date"] for p in pts], vals, base)
     causes = causes_from_env(source, naver, blog_search)
-    fill_causes(report["items"], cause_ask_from_env(source), causes)
+    fill_causes(report["items"], cause_ask_from_env(source), causes, kind_ask_from_env(source))
     report.setdefault("sources", {})["cause_search"] = [k for k in ("news", "video", "social") if causes.get(k)]
     save(report, source)
     return report
@@ -1114,7 +1136,8 @@ def run_from_env(db=None, env=None, **kw) -> dict:
     report = run(datalab=DataLab(cid, secret), blog_search=blog_search,
                  rank_dir=(source.get("NAVER_DAILY_DIR") or "").strip() or None,
                  google_dir=use_google, chat_terms=chat_search_terms(db), ask=ask,
-                 youtube_search=yt_search if yt_top else None, youtube_top=yt_top, causes=causes, **kw)
+                 youtube_search=yt_search if yt_top else None, youtube_top=yt_top, causes=causes,
+                 ask_kind=kind_ask_from_env(source), **kw)
     report["google_verified"] = bool(use_google)
     report["sources"] = {"naver_food_rank": "connected" if source.get("NAVER_DAILY_DIR") else "NAVER_DAILY_DIR 미설정",
                          "google_trends": report["google_dir"] if use_google else

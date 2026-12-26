@@ -210,3 +210,20 @@ Wikimedia Commons에서 받아 3:2로 자르고 줄였다. 화면에서도 사�
 
 - mushroom/scene-butter.jpg
 - mushroom/scene-steak.jpg
+
+## 상추 사진 (2026-12-26)
+
+Pixabay 에서 받아 자르고 줄였다. Pixabay Content License(https://pixabay.com/service/license-summary/)로 상업 사용·수정이 되고 출처 표시는 의무가 아니다.
+
+| 파일 | 원본 |
+|---|---|
+| lettuce.jpg | https://pixabay.com/photos/lettuce-green-lettuce-leaves-5551349/ |
+
+## 홍어회 사진 (2026-12-26)
+
+공유마당에서 이용 조건을 확인했다. CC BY 라 저작자 표시가 의무다. 출처를 함께 적는 '지금 뜨는 식품' 화면에서만 쓴다(첫 화면 카드에는 쓰지 않는다).
+황가오리회 공개 사진을 찾지 못해 '비슷한 홍어회'라고 적어 쓴다. 공유마당 화면에 보이는 크기로 받아 일부를 잘랐다.
+
+| 파일 | 원본 | 저작자 | 이용 조건 |
+|---|---|---|---|
+| skate-sashimi.jpg | https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=13060275&menuNo=200018 | 한국교육방송공사 | CC BY |

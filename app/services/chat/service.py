@@ -641,6 +641,14 @@ class ChatService:
             if not _gs_tg.active(state) and (chd := self._cond_change_turn(sid, text, state, revision, persist)) is not None:
                 return chd
             # 2026-12-24 사용자: 홈파티 메뉴 → 레시피 → 재료 차이·바꾸기·실패했을 때로 잇는 대화 (party_menu.py · recipe_talk.py)
+            # 2026-12-26 사용자: 뜨는 식품 카드의 '어떤 요리에 쓰나요' — 상품부터 찾지 않고 쓰임을 답한다 (hot_names.csv 의 uses)
+            if not _gs_tg.active(state):
+                from app.services.trends import hot_names as _hnm
+
+                if (use := _hnm.use_answer(text)) is not None:
+                    state = _log_turn(dict(state, pending=None), text, "food_use")
+                    self._try_commit(sid, state, revision, persist)
+                    return self._response(sid, "food_use", [B.text(use["md"]), B.chips(use["chips"])])
             # 2026-12-24 사용자: '페코리노 숙성별 차이'·'피자에는 어떤 치즈?' — 치즈에 대해 묻는 말은 상품을 찾지 않고 답한다 (cheese_talk.py)
             if not _gs_tg.active(state) and (chz := self._cheese_turn(sid, text, state, revision, persist)) is not None:
                 return chz

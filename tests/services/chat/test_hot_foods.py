@@ -70,9 +70,9 @@ def test_the_sentence_is_never_searched_and_trending_foods_are_shown(sqlite_db):
     res = svc(sqlite_db, shop=shop).handle(None, message="요즘 뜨는 식품")
     assert res["stage"] == "shopping_hot"
     assert all("요즘" not in q for q, _p, _s in shop.calls)                       # 문장 자체로 검색하지 않음
-    assert [q for q, _p, _s in shop.calls] == ["빼빼로", "과메기", "귤10kg"]       # 위 3개 식품만 상품 검색
+    assert [q for q, _p, _s in shop.calls] == ["빼빼로", "홍익상회", "도루묵"]       # 위 3개 식품만 상품 검색 (2026-12-26: 많이 늘어난 순)
     [trend] = blocks_of(res, "trend_list")
-    assert [i["keyword"] for i in trend["data"]["items"]][:2] == ["빼빼로", "과메기"]
+    assert [i["keyword"] for i in trend["data"]["items"]][:2] == ["빼빼로", "홍익상회"]
     assert trend["data"]["data_until"] == END
 
 
@@ -101,7 +101,8 @@ def test_method_is_not_shown_to_customers(sqlite_db):
 
     res = svc(sqlite_db).handle(None, message="요즘 뜨는 식품")
     assert set(blocks_of(res, "trend_list")[0]["data"]["items"][0]) <= {"keyword", "status", "times", "spark", "cause", "cause_url", "guess", "ask", "link", "art",
-                                                                           "display", "what", "aliases", "event", "more"}   # art: 식품 종류(카드 사진용)
+                                                                           "display", "what", "aliases", "event", "more",
+                                                                           "size", "kind", "section", "food"}   # art: 식품 종류(카드 사진용)
     flat = json.dumps(res, ensure_ascii=False)
     for word in ("한 달 전", "유튜브", "블로그", "상대 지수", "검색어 순위", "식품 순위"):
         assert word not in flat, word
@@ -109,7 +110,7 @@ def test_method_is_not_shown_to_customers(sqlite_db):
 
 def test_chips_ask_for_one_food(sqlite_db):
     [chips] = blocks_of(svc(sqlite_db).handle(None, message="요즘 뜨는 식품"), "chips")
-    assert chips["data"]["items"][:3] == ["빼빼로 추천해줘", "과메기 추천해줘", "귤10kg 추천해줘"]
+    assert chips["data"]["items"][:3] == ["빼빼로 추천해줘", "홍익상회 추천해줘", "도루묵 추천해줘"]
 
 
 def test_category_filter_and_saying_so_when_nothing_fits(sqlite_db):

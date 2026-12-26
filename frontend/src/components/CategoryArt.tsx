@@ -95,11 +95,11 @@ const ART: Record<string, { bg: string; svg: ReactElement }> = {
 
 const FALLBACK = ART.cook;
 
-export function CategoryArt({ tag, size = 56 }: { tag: string; size?: number }) {
+export function CategoryArt({ tag, size = 56, rounded = "rounded-[30%]" }: { tag: string; size?: number; rounded?: string }) {
   const art = ART[tag] ?? FALLBACK;
   return (
-    <span aria-hidden data-art={ART[tag] ? tag : "cook"} className="flex shrink-0 items-center justify-center rounded-[30%]" style={{ width: size, height: size, background: art.bg }}>
-      <svg viewBox="0 0 64 64" width={size * 0.82} height={size * 0.82}>{art.svg}</svg>
+    <span aria-hidden data-art={ART[tag] ? tag : "cook"} className={`flex shrink-0 items-center justify-center ${rounded}`} style={{ width: size, height: size, background: art.bg }}>
+      <svg viewBox="0 0 64 64" width={Math.min(size * 0.82, 76)} height={Math.min(size * 0.82, 76)}>{art.svg}</svg>
     </span>
   );
 }
