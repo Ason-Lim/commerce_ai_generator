@@ -630,9 +630,16 @@ class ChatService:
             # 2026-12-24 사용자 PDF: 케이크·만들기 키트 — 사는 것인지 만드는 것인지부터 (cake_talk.py)
             if not _gs_tg.active(state) and (cak := self._cake_turn(sid, text, state, revision, persist)) is not None:
                 return cak
+            if not _gs_tg.active(state):
+                from app.services.chat import carry_dish as _cdh
+
+                text = _cdh.point(text, state)      # 2026-12-26: '이거랑 어울리는 반찬' — '이거'가 앞에서 보던 음식이다
             # 2026-12-26 사용자: '참송이버섯과 같이 먹으면 좋은 소고기' — 견주는 말이나 상품 이름이 아니라 함께 먹는 관계다 (with_food.py)
             if not _gs_tg.active(state) and (wfd := self._with_food_turn(sid, text, state, revision, persist)) is not None:
                 return wfd
+            # 2026-12-26 사용자: 밀푀유나베 상품을 보다가 '직접 만들고 싶은데 레시피 알려줘' — 앞에서 보던 음식으로 잇는다 (carry_dish.py)
+            if not _gs_tg.active(state) and (cry := self._carry_dish_turn(sid, text, state, revision, persist)) is not None:
+                return cry
             # 2026-12-24: '예산만 올려줘'·'유과로 바꿔줘'·'아까 걸로 돌아가자' — 바뀐 조건만 고치고 나머지는 지킨다 (cond_change.py)
             if not _gs_tg.active(state) and (chd := self._cond_change_turn(sid, text, state, revision, persist)) is not None:
                 return chd
@@ -4288,11 +4295,11 @@ class ChatService:
         base = sv.base(entry.meta)
         return {"title": entry.title, "steps": steps, "scaled": bool(servings and base and servings != base)}
 
-    def _open_dish(self, sid, dish, n) -> dict:
+    def _open_dish(self, sid, dish, n, ask: str | None = None) -> dict:
         """고른 요리의 레시피를 열고 말한 인원 분량으로 맞춘다 — 전에는 '3명 분량으로 이어 드릴게요' 뒤에 2인분 카드가 나왔다."""
         from app.services.recipe_chat import servings as sv
 
-        res = self._handle_turn(sid, f"{dish} 레시피 알려줘." + (f" {n}명." if n else ""))
+        res = self._handle_turn(sid, (ask or f"{dish} 레시피 알려줘") + "." + (f" {n}명." if n else ""))
         card = next((b for b in res.get("blocks") or [] if b.get("type") == "recipe_card"), None)
         if not card or not n:
             return res
@@ -9517,6 +9524,34 @@ class ChatService:
         state = _log_turn(dict(state, pending=None, with_food=ctx), text, wf.STAGE)
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, wf.STAGE, [*lead, B.chips(chips)] if chips else lead)
+
+    def _carry_dish_turn(self, sid, text, state, revision, persist):
+        """이름 없이 만드는 법을 물은 말을 앞에서 보던 음식으로 잇는다 (carry_dish.py). 받지 않는 말이면 None."""
+        from app.services.chat import carry_dish as cd, convo_ctx, own_cook
+
+        if dish := cd.answered(text, state):
+            self._try_commit(sid, dict(state, pending=None), revision, persist)
+            return self._open_dish(sid, dish, None)
+        if state.get("recipe_id") and state.get("mode") == "recipe" and cd.items(text):
+            return self._handle_turn(sid, "필요한 재료 상품 찾아줘")
+        if not cd.asks(text):
+            return None
+        if state.get("recipe_id") and state.get("mode") == "recipe":        # 이미 연 레시피를 다시 부탁했다
+            entry = self.recipe.resolver.get(state["recipe_id"])
+            return self._recipe_again(sid, text, {"kind": "again", "first": False}, entry, state, revision, persist) if entry is not None else None
+        dish = "배추김치" if convo_ctx.kimchi_ctx(state) else cd.subject(state)
+        turn_metrics.note("carry_dish", "raw" if cd.raw(dish) else "dish" if dish else "ask")
+        if dish and not cd.raw(dish):
+            self._try_commit(sid, dict(state, pending=None), revision, persist)
+            res = self._open_dish(sid, dish, own_cook._people(text), ask=cd.canonical(dish, text))
+            return dict(res, blocks=[B.text(f"앞에서 보던 **{dish}**{hot_mod.ro(dish)} 이어서 알려 드릴게요."), *(res.get("blocks") or [])])
+        if dish and (res := self._with_food_turn(sid, f"{dish} 사는 건 말고 요리 소개해 주세요", state, revision, persist)) is not None:
+            return res
+        md = (f"**{dish}**{hot_mod.ro(dish)} 어떤 요리를 만들고 싶으세요? 요리 이름을 알려 주시면 레시피와 재료를 바로 보여 드릴게요." if dish
+              else "어떤 음식을 만들고 싶으세요? 음식 이름을 알려 주시면 레시피와 재료를 바로 보여 드릴게요.")
+        state = _log_turn(dict(state, pending={"type": cd.PENDING}), text, cd.STAGE)       # 다음 말의 음식 이름을 레시피로 받게
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, cd.STAGE, [B.text(md)])
 
     def _party_menu_turn(self, sid, text, state, revision, persist):
         """홈파티·손님상 메뉴 (party_menu.py) — 짜기·고치기·고른 요리의 레시피 열기. 받지 않는 말이면 None."""
