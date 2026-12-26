@@ -59,10 +59,15 @@ _KEEP = re.compile(r"보관|냉장고에\s*(?:넣|둬|두)|얼마나\s*(?:가|�
 _FREEZE = re.compile(r"얼려|얼리|얼릴|냉동\s*(?:해|보관|실에|시켜|하면|할)")
 _WASH = re.compile(r"씻|헹[궈구]|세척|닦아|물에\s*(?:담|씻)")
 _SOAK = re.compile(r"불리|불려|불린|불릴")
-_RAW = re.compile(r"생으로|날\s*(?:로|것)|생식|안\s*익(?:히|혀)|익혀\s*(?:야|먹어야)|덜\s*익")
+_RAW = re.compile(r"생으로|회로\s*(?:도\s*)?먹|날\s*(?:로|것)|생식|안\s*익(?:히|혀)|익혀\s*(?:야|먹어야)|덜\s*익")
 _OTHER_RAW = re.compile(
-    r"굴|조개|회|해산물|생선|연어|계란|달걀|고기|육회|나물|열매"
+    r"굴|조개|회(?!로)|해산물|생선|연어|계란|달걀|고기|육회|나물|열매"
 )  # 함께 물으면 버섯 답만 하고 넘어가지 않는다
+_BURNT = re.compile(
+    r"(?:겉|바깥)\S{0,2}\s*(?:\S+\s*)?(?:탔|타고|타는|탄|타서|익었).{0,12}(?:속|안)|속\S{0,2}\s*(?:덜|안)\s*익"
+)
+_NO_AROMA = re.compile(r"향\S{0,2}\s*(?:왜\s*)?(?:안\s*(?:나|느껴)|약해|없어|못\s*느)")
+_DUXELLES = re.compile(r"뒥셀|뒥쉘|듁셀")
 _WATERY = re.compile(
     r"물\S{0,2}\s*(?:\S+\s*)?(?:나와|나오|생겨|생기|흥건|많이)|질척|축축|물컹|노릇하게\s*안|기름\S{0,2}\s*(?:\S+\s*)?(?:먹|흡수|빨아)"
 )
@@ -99,7 +104,9 @@ _ASK_WHICH = re.compile(
     r"(?:무슨|어떤|뭔)\s*버섯|버섯\S{0,3}\s*(?:뭐|뭘|어떤|무엇|무슨)|어울리는\s*버섯|맞는\s*버섯|좋은\s*버섯|버섯\S{0,3}\s*(?:써야|넣어야|쓰면|넣으면|좋을까|좋아\s*\?)"
 )
 _NOT_ASK = re.compile(r"빼|싫|질려|말고|제외|먹었|먹고\s*싶|왔어|있어요?$")
-_HAVE = re.compile(r"있는데|있어|있고|있음|남았|남은|남아")  # 집에 있는 버섯으로 해 먹을 것은 끼니 짜는 대화가 맡는다
+_HAVE = re.compile(
+    r"있는데|(?<!뭐\s)(?<!뭐가\s)(?<!게\s)(?<!뭐)있어|있고|있음|남았|남은|남아"
+)  # 집에 있는 버섯으로 해 먹을 것은 끼니 짜는 대화가 맡는다
 _ASKING = re.compile(r"\?|뭐|뭘|어떤|어떻게|무슨|차이|대신|대체|없으면|왜|돼|되나|될까|알려|법|언제")
 
 
@@ -145,7 +152,7 @@ def read(text: str | None, memo: dict | None = None) -> dict | None:
     spans = _spans(t)
     names = list(dict.fromkeys(n for _a, _b, n in spans))
     follow = not spans and not _MUSHROOM.search(t) and bool((memo or {}).get("names")) and len(t) <= 25
-    if not (spans or _MUSHROOM.search(t) or follow):
+    if not (spans or _MUSHROOM.search(t) or _DUXELLES.search(t) or follow):  # 뒥셀은 버섯으로만 만드는 소
         return None
     if _blocked(t) or eat_safe.read(t):
         return None
@@ -182,6 +189,10 @@ def _kind(t: str, rest: str, names: list[str], follow: bool) -> dict | None:
 
     one = names[0] if len(names) == 1 else None
     dish = _row("dishes", rest)
+    if _DUXELLES.search(rest):
+        return got("topic", topic="duxelles")
+    if _BURNT.search(rest):
+        return got("topic", topic="burnt")
     if _RAW.search(rest):
         return got("topic", topic="raw") if not _OTHER_RAW.search(rest) else None
     if _SOAK.search(rest):
@@ -212,6 +223,8 @@ def _kind(t: str, rest: str, names: list[str], follow: bool) -> dict | None:
         return got("topic", topic="tough")
     if _WATERY.search(rest):
         return got("topic", topic="watery")
+    if _NO_AROMA.search(rest) and not _ASK_WHICH.search(t):
+        return got("topic", topic="aroma")
     if _SEASON.search(rest):
         return got("topic", topic="season")
     if one and _SUB.search(rest):

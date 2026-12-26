@@ -1,10 +1,10 @@
 # 버섯 전문가 리포트
 
-2026년 12월 26일 조사 기준입니다. 시중에서 식용으로 파는 버섯 13가지를 다룹니다.
+2026년 12월 26일 조사 기준입니다. 시중에서 식용으로 파는 버섯 14가지를 다룹니다.
 
 핵심은 네 가지입니다.
 
-- **참송이는 송이가 아니라 표고 종류입니다.** 국립산림과학원은 유전적으로 표고라고 설명합니다. 그래서 보관과 익히는 기준도 표고를 따릅니다.
+- **참송이는 송이가 아니라 표고 종류입니다.** 농촌진흥청은 표고버섯을 개량한 품종이라고 설명합니다. 그래서 보관과 익히는 기준도 표고를 따릅니다.
 - **새송이는 느타리 종류입니다.** 이름에 '송이'가 들어가도 송이, 참송이, 새송이는 서로 다른 버섯입니다.
 - **파는 버섯도 익혀 먹습니다.** 표고는 덜 익혀 먹고 발진이 난 사례가, 팽이는 해외 식중독 사례가 있습니다.
 - **씻는 때와 물기가 맛을 가릅니다.** 쓰기 바로 전에 짧게 헹구고 물기를 닦으면 됩니다.
@@ -13,7 +13,7 @@
 
 | 버섯 | 무엇인가 | 맛과 식감 | 잘 맞는 요리 |
 |---|---|---|---|
-| 참송이버섯 | 송이처럼 생겼지만 유전적으로는 표고버섯인 재배 버섯 | 대가 굵고 결이 닭고기 살처럼 찢어져요. 향이 진하고 고소한데, 익히면 향이 더 살아나요 | 도톰하게 구이, 버터구이, 솥밥, 전골처럼 결과 향을 살리는 요리 |
+| 참송이버섯 | 송이처럼 생겼지만 유전적으로는 표고버섯인 재배 버섯 | 대가 굵고 결대로 찢어지며 씹을수록 쫄깃해요. 향은 은은하고, 구우면 감칠맛이 깊어져요 | 도톰하게 구이, 버터구이, 솥밥, 전골처럼 결과 향을 살리는 요리 |
 | 송이버섯 | 살아 있는 소나무 뿌리 곁에서 자라는 자연산 버섯 | 솔향이 짙고 쫄깃해요. 맛보다 향으로 먹는 버섯이에요 | 소금구이, 송이솥밥, 맑은 국, 샤브샤브처럼 양념을 아끼는 요리 |
 | 새송이버섯 | 느타리와 친척인 큰느타리버섯의 다른 이름 | 향이 순하고 대가 두툼해서 쫄깃하게 씹혀요. 익혀도 크게 줄지 않아요 | 버터구이, 장조림, 볶음, 꼬치처럼 씹는 맛이 필요한 요리 |
 | 표고버섯 | 참나무나 톱밥에서 키우는, 향이 짙은 버섯 | 향이 진하고 감칠맛이 깊어요. 갓은 쫄깃하고 기둥은 질겨요 | 국물, 잡채, 전, 볶음, 솥밥 |
@@ -26,26 +26,27 @@
 | 목이버섯 | 귀처럼 생긴 버섯 | 맛은 거의 없고 꼬들꼬들 씹히는 재미로 먹어요 | 잡채, 짬뽕, 마라탕, 탕수육, 볶음 |
 | 노루궁뎅이버섯 | 하얀 수염이 늘어진 모양의 버섯 | 부드럽고 결대로 찢어져요. 생으로는 조금 쓴맛이 나요 | 구이, 볶음, 전, 샤브샤브, 찌개 |
 | 능이버섯 | 가을 활엽수 숲에서 나는, 향이 아주 짙은 버섯 | 향이 강하고 쫄깃해요. 말리면 향이 더 진해져요 | 백숙, 오리탕, 전골 |
+| 포르치니버섯 | 이탈리아 요리에 많이 쓰는, 숲에서 나는 버섯 | 견과류처럼 고소하고 흙 향이 나요. 말린 것이 생것보다 맛이 진해요 | 리소토, 파스타, 크림소스, 스튜, 달걀 요리 |
 
 ## 참송이버섯
 
-참송이는 이름과 생김새 때문에 송이로 알기 쉽습니다. 실제로는 톱밥 배지에서 키우는 표고 종류입니다. 국립산림과학원 공식 계정은 참송이가 유전적으로 표고라고 설명합니다.
+참송이는 이름과 생김새 때문에 송이로 알기 쉽습니다. 실제로는 톱밥 배지에서 키우는 표고 종류입니다. 농촌진흥청 웹진(2026년 12월)은 "참송이는 표고버섯을 개량한 품종"이라고 적었습니다. 상품마다 품종과 품질이 같다는 뜻은 아닙니다.
 
 | | 참송이 | 송이 | 새송이 | 표고 |
 |---|---|---|---|---|
 | 종류 | 표고 | 송이 | 느타리 | 표고 |
 | 나는 곳 | 재배 | 소나무 숲 자연산 | 재배 | 재배 |
-| 향 | 진하고 고소함 | 짙은 솔향 | 순함 | 진함 |
+| 향 | 은은함 | 짙은 솔향 | 순함 | 진함 |
 | 먹는 부분 | 굵은 대와 갓 | 전체 | 굵은 대 | 주로 갓 |
 | 철 | 일 년 내내 | 9월 말에서 10월 하순 | 일 년 내내 | 일 년 내내 |
 
-- **고르기**: 갓이 벌어지지 않고 뭉툭한 것, 대가 굵고 단단한 것을 고르세요. 겉이 젖었거나 끈적한 것은 피하세요.
+- **고르기**: **크기보다 갓이 단단하고 두툼한지**를 보세요. 겉이 젖었거나 끈적한 것은 피하세요. '송이향'이나 '특대'라는 말이 품질 등급을 뜻하지는 않아요.
 - **손질**: 겉의 먼지는 마른 행주나 솔로 털고, 딱딱한 밑동 끝만 얇게 잘라 내요. 칼로 얇게 썰기보다 **결대로 손으로 찢거나** 도톰하게 세로로 썰면 식감이 살아요.
 - **날로 먹기**: 일부 판매점은 참기름장에 날로 먹는 법을 소개합니다. 표고 종류라 덜 익히면 표고 피부염이 생길 수 있으므로 이 리포트는 권하지 않습니다.
 
 참송이의 개발 시기는 업체 쪽 설명을 옮긴 기사로만 확인됩니다. 2003년에 품종을 개발하고 2005년에 생산을 시작했다는 내용이며, 공공 자료로는 확인하지 못했습니다.
 
-출처: [국립산림과학원 공식 계정](https://x.com/nifos_news/status/1225660614405586950), [익산열린신문 참송이 농가 기사(2017)](http://www.iksanopennews.com/news/articlePrint.html?idxno=469040), [머쉬러브 참송이버섯 이야기(판매점 글)](https://mushlove.co.kr/article/%EB%B2%84%EC%84%AF%EC%9D%B4%EC%95%BC%EA%B8%B0/8/37939/), [톱데일리 참송이 기사(2013)](https://www.topdaily.kr/articles/17505), [DermNet 표고 피부염](https://www.dermnetnz.org/topics/shiitake-flagellate-dermatitis)
+출처: [농촌진흥청 웹진 참송이 농가(2026년 12월)](https://www.rda.go.kr/webzine/2026/12/2_3.html), [국립산림과학원 공식 계정](https://x.com/nifos_news/status/1225660614405586950), [익산열린신문 참송이 농가 기사(2017)](http://www.iksanopennews.com/news/articlePrint.html?idxno=469040), [머쉬러브 참송이버섯 이야기(판매점 글)](https://mushlove.co.kr/article/%EB%B2%84%EC%84%AF%EC%9D%B4%EC%95%BC%EA%B8%B0/8/37939/), [톱데일리 참송이 기사(2013)](https://www.topdaily.kr/articles/17505), [DermNet 표고 피부염](https://www.dermnetnz.org/topics/shiitake-flagellate-dermatitis), [프랑스 식품안전청 표고 익혀 먹기](https://www.anses.fr/en/news/anses-and-dgccrf-reiterate-importance-cooking-shiitake-mushrooms-thoroughly-eating-avoid)
 
 ## 종류별 설명
 
@@ -219,6 +220,17 @@
 
 출처: [산림청 능이버섯 안내](https://forest.go.kr/kfs/images/data/down/imsan/능이버섯.pdf), [정책브리핑 양양 송이 기사](https://m.korea.kr/news/weekendView.do?newsId=148957850)
 
+### 포르치니버섯
+
+사진: 상업적으로 쓸 수 있는 것을 찾지 못해 비워 둠
+
+이탈리아 요리에 많이 쓰는, 숲에서 나는 버섯입니다. 견과류처럼 고소하고 흙 향이 나요. 말린 것이 생것보다 맛이 진해요.
+
+- **손질**: 말린 것은 물에 20~30분 불려 써요. 불린 물은 가라앉은 찌꺼기만 남기고 소스나 육수에 넣으세요. 국물에 오래 끓일 때는 바로 넣어도 돼요.
+- **대신 쓸 버섯**: 표고버섯(맛이 더 순하고 갓이 얇아요. 양을 조금 늘리세요). 새송이버섯(씹는 맛은 있지만 향이 순하니 말린 표고를 조금 섞으세요).
+
+출처: [MasterClass 포르치니 안내](https://www.masterclass.com/articles/what-are-porcini-mushrooms-a-guide-to-buying-and-using-porcini-mushrooms)
+
 ## 고르기와 보관
 
 ### 고르기
@@ -248,24 +260,24 @@
 버섯은 **씻지 말고 종이로 싸서 냉장고**에 두고, 되도록 며칠 안에 드세요.
 
 - 키친타월로 감싸거나 종이봉투에 담아요. 물기를 빨아들여 덜 무르게 돼요.
-- **꽉 막힌 통은 피하세요.** 물기가 차서 빨리 상하고, 캐나다 보건부는 밀폐하면 해로운 균이 자랄 수 있다고 안내해요.
+- **꽉 막힌 통은 피하세요.** 물기가 차서 빨리 상하고, 캐나다 보건부는 공기 없이 밀폐한 생버섯을 실온에 두면 상한 티가 나기 전에 독소가 생길 수 있다고 안내해요.
 - 포장을 뜯지 않았다면 구멍 뚫린 원래 포장 그대로 두어도 돼요.
 - 표고는 기둥이 위로 가게 두고, 송이는 이틀 안에 드세요.
 
 끈적하거나 시큼한 냄새가 나면 드시지 마세요. 오래 두려면 익혀서 얼리는 쪽이 좋아요.
 
-출처: [캐나다 보건부 버섯 안전 안내](https://www.canada.ca/en/health-canada/services/food-safety-fruits-vegetables/mushrooms.html), [펜실베이니아주립대 버섯 보관과 냉동](https://extension.psu.edu/preparing-and-preserving-mushrooms), [매사추세츠대 버섯 안내](https://www.umass.edu/agriculture-food-environment/nutrition/publications-resources/produce-spotlight/mushrooms), [기코만 표고 설명](https://www.kikkoman.com/en/cookbook/glossary/shiitake.html), [기코만 송이 설명](https://www.kikkoman.com/en/cookbook/glossary/matsutake.html)
+출처: [캐나다 보건부 버섯 안전 안내](https://www.canada.ca/en/health-canada/services/food-safety-fruits-vegetables/mushrooms.html), [캐나다 보건부 생버섯 포장 안내](https://www.canada.ca/en/health-canada/services/food-nutrition/legislation-guidelines/guidance-documents/guidance-concerning-packaging-fresh-mushrooms.html), [펜실베이니아주립대 버섯 보관과 냉동](https://extension.psu.edu/preparing-and-preserving-mushrooms), [매사추세츠대 버섯 안내](https://www.umass.edu/agriculture-food-environment/nutrition/publications-resources/produce-spotlight/mushrooms), [기코만 표고 설명](https://www.kikkoman.com/en/cookbook/glossary/shiitake.html), [기코만 송이 설명](https://www.kikkoman.com/en/cookbook/glossary/matsutake.html)
 
 ### 얼리기
 
 네, 얼려도 돼요. **익혀서 얼리면** 맛과 식감이 덜 나빠져요.
 
-- 볶거나 쪄서 완전히 식힌 뒤, 한 번 쓸 만큼씩 나눠 얼려요.
+- 볶거나 쪄서 완전히 식힌 뒤, 한 번 쓸 만큼씩 나눠 얼려요. 찔 때는 썬 것 3분, 통째로 5분쯤이 기준이에요.
 - 새송이, 표고, 만가닥처럼 단단한 버섯은 물기를 닦고 썰어 생으로 얼려도 되지만 한 달 안에 쓰세요.
 - 쓸 때는 **녹이지 말고 바로** 팬이나 국물에 넣어요. 녹이면 물이 빠져 물컹해져요.
 - 얼렸던 버섯은 구이보다 찌개, 볶음, 카레에 어울려요.
 
-출처: [캐나다 보건부 버섯 안전 안내](https://www.canada.ca/en/health-canada/services/food-safety-fruits-vegetables/mushrooms.html), [펜실베이니아주립대 버섯 보관과 냉동](https://extension.psu.edu/preparing-and-preserving-mushrooms), [기코만 새송이 설명](https://www.kikkoman.com/en/cookbook/glossary/eringimushrooms.html), [기코만 표고 설명](https://www.kikkoman.com/en/cookbook/glossary/shiitake.html), [기코만 만가닥 설명](https://www.kikkoman.com/en/cookbook/glossary/shimeji.html)
+출처: [미국 가정식품보존센터 버섯 얼리기](https://nchfp.uga.edu/how/freeze/vegetable/freezing-mushrooms), [캐나다 보건부 버섯 안전 안내](https://www.canada.ca/en/health-canada/services/food-safety-fruits-vegetables/mushrooms.html), [펜실베이니아주립대 버섯 보관과 냉동](https://extension.psu.edu/preparing-and-preserving-mushrooms), [기코만 새송이 설명](https://www.kikkoman.com/en/cookbook/glossary/eringimushrooms.html), [기코만 표고 설명](https://www.kikkoman.com/en/cookbook/glossary/shiitake.html), [기코만 만가닥 설명](https://www.kikkoman.com/en/cookbook/glossary/shimeji.html)
 
 ## 안전하게 먹기
 
@@ -274,7 +286,7 @@
 버섯은 **익혀 드시는 것이 좋아요**.
 
 - 농식품부는 팽이, 새송이, 양송이, 느타리 포장에 **가열해서 먹으라는 문구**를 적게 했어요. 식중독을 막기 위해서예요.
-- **표고**를 덜 익혀 먹고 며칠 안에 온몸에 발진이 난 사례들이 있어요. **참송이**도 표고 종류라 같이 조심하세요.
+- **표고**를 덜 익혀 먹고 며칠 안에 온몸에 발진이 난 사례들이 있어요. 프랑스 식품안전청은 **살짝 볶는 것만으로는 부족할 수 있고, 말린 것과 가루도 충분히 익히라**고 안내해요. **참송이**도 표고 종류예요.
 - 리스테리아균은 70도 이상에서 3~10분 익히면 죽는다고 안내돼 있어요.
 - 날버섯을 만진 칼과 도마는 씻고, 바로 먹는 채소와 따로 두세요.
 - 미국에서는 팽이버섯으로 36명이 리스테리아에 감염돼 31명이 입원하고 4명이 숨졌습니다.
@@ -290,6 +302,6 @@
 ## 확인하지 못한 것
 
 - **참송이와 팽이 사진**: 상업적으로 쓸 수 있는 실제 사진을 찾지 못했습니다. 다른 버섯 사진으로 대신하지 않고 비워 두었습니다.
-- **국립산림과학원 설명**: 원문 페이지가 열리지 않아 검색 결과에 보이는 글로 확인했습니다.
-- **효능과 영양**: 건강 효과는 이 리포트에 적지 않았습니다. 고객 대화에서도 말하지 않습니다.
+- **참송이의 영양 수치**: 참송이를 직접 잰 공공 자료를 찾지 못했습니다. 송이(마쓰타케)의 수치는 다른 버섯의 것이라 옮기지 않았습니다.
+- **베타글루칸 함량과 효능**: 분석 방법과 부위에 따라 차이가 크고, 추출물 연구를 버섯 요리의 효과로 옮길 수 없어 적지 않았습니다. 고객 대화에서도 말하지 않습니다.
 - **가격과 인기**: 확인할 자료가 없어 적지 않았습니다.
