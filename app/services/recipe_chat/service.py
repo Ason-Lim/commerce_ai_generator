@@ -2182,11 +2182,10 @@ class RecipeChat:
         materials = entry.materials()
         try:
             proposal = self.stock_interpreter(text, materials)
-        except ValueError as exc:
-            return RecipeTurn([B.notice(str(exc), "warn")], state, "recipe_stock_unclear")
-        except Exception:  # noqa: BLE001
-            return RecipeTurn([B.notice("입력을 해석하지 못했어요. 보유량은 바꾸지 않았어요. 예: **생크림 100mL 있어요**", "warn")],
-                              state, "recipe_stock_unclear")
+        except Exception:  # noqa: BLE001 — 까닭(설정·시간 초과·검사)은 안쪽 말이라 보이지 않는다 (2026-12-26)
+            name = next((m["name"] for m in parsing.mentioned_materials(text, materials)), materials[0]["name"])
+            return RecipeTurn([B.notice(f"**{name}** 남은 양을 숫자로 알려 주시면 기록할게요. 예: **{name} {_unit_hint(entry, name)} 있어요**. "
+                                        "보유량은 바꾸지 않았어요.", "warn")], state, "recipe_stock_unclear")
         material = next(m for m in materials if m["context"]["ingredient_id"] == proposal["ingredient_id"])
         try:
             review = self._read_review(db, recipe_sid, entry)

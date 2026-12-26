@@ -265,3 +265,79 @@ def test_an_amount_is_not_part_of_the_name(say):
 @pytest.mark.parametrize("word", ["순대", "고추장", "간장", "떡국떡", "김가루", "번데기통조림"])
 def test_names_that_end_like_a_unit(word):
     assert cf.stock(f"{word}은 있어") == [(word, True, False)] and cf.stock(f"{word} 있어") == [(word, True, False)]
+
+
+@pytest.mark.parametrize(
+    ("say", "want"),
+    [
+        ("백오십 미리 남아 있어요", [("150", "mL")]),
+        ("150미리 있어요", [("150", "mL")]),
+        ("이백 그램 있어", [("200", "g")]),
+        ("천이백 그람", [("1200", "g")]),
+        ("150ml 있어요", [("150", "mL")]),
+        ("50밀리 있어요", [("50", "mL")]),
+        ("백 오십 미리 있어", [("150", "mL")]),
+        ("이삼백 미리 있어", []),
+        ("이 그램 뭐예요", []),
+        ("백 개 있어요", []),
+        ("2미리 두께로 썰어요", []),
+    ],
+)
+def test_amounts_said_in_words(say, want):
+    from app.services.recipe_chat import parsing
+
+    assert [a[:2] for a in parsing.amounts(say)] == want
+
+
+def test_amount_in_words_is_recorded_without_ai(talk):
+    out, _, _ = talk(KIT, MAKE, "육수는 백오십 미리 남아 있어요")
+    assert out[-1]["stage"] == "recipe_stock_saved" and "150mL" in md(out[-1])
+
+
+def test_vague_amount_asks_for_a_number_in_plain_words(talk):
+    out, _, _ = talk(KIT, MAKE, "육수가 조금 남아 있어요")
+    assert "육수" in md(out[-1]) and "숫자로" in md(out[-1]) and "OpenAI" not in md(out[-1])
+
+
+@pytest.mark.parametrize("say", ["버터 50g 있어요", "버터가 50g 남아 있어요", "집에 버터 오십 그램 있어"])
+def test_food_outside_the_recipe_keeps_the_recipe(talk, say):
+    out, shop, state = talk(KIT, MAKE, say, "표고만 있어")
+    assert "버터" in md(out[-2]) and "재료에는 없어서" in md(out[-2]) and not shop.calls
+    assert "표고버섯" in md(out[-1]) and state["mode"] == "recipe"
+
+
+def test_food_in_the_recipe_is_still_recorded(talk):
+    out, _, _ = talk(KIT, MAKE, "소고기 200g 있어요")
+    assert out[-1]["stage"] == "recipe_stock_saved"
+
+
+@pytest.mark.parametrize("over", [{}, {"CUSTOMER_LLM_PROVIDER": "openai", "OPENAI_FAST_MODEL": "m"}])
+def test_stock_reader_gets_the_openai_key(monkeypatch, over):
+    from app.services.nlu import llm_client
+    from app.services.recipe_session import direct_stock_chat as ds
+
+    seen = {}
+
+    def chat_json(self, text, *a, **k):
+        seen.update(provider=self.provider, model=self.model)
+        return {"operation": "set", "ingredient": "생크림", "amount": "150", "unit": "mL"}
+
+    monkeypatch.setattr(ds, "_settings", lambda: {"OPENAI_API_KEY": "k", **over}.get)
+    monkeypatch.setattr(llm_client.LLMClient, "chat_json", chat_json)
+    got = ds.interpret("생크림은 백오십 미리", [{"name": "생크림", "context": {"ingredient_id": "a"}}])
+    assert got["amount"] == "150" and seen["provider"] == "openai"
+    assert seen["model"] == over.get("OPENAI_FAST_MODEL", llm_client.DEFAULT_OPENAI_FAST)
+
+
+@pytest.mark.parametrize(
+    "why", ["고객 문장 작업인데 OpenAI 키가 없어 보내지 않았어요", "DeepSeek 설정을 확인해 주세요."]
+)
+def test_inner_reasons_are_never_shown(make_service, why):
+    from tests.services.chat.test_recipe_chat_flow import all_text, start_recipe
+
+    def broken(message, materials):
+        raise ValueError(why)
+
+    service = make_service(stock_interpreter=broken)
+    res = service.handle(start_recipe(service), message="생크림이 조금 남아 있어요")
+    assert why not in all_text(res) and "**생크림** 남은 양을 숫자로" in all_text(res)

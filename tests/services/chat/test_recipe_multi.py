@@ -153,7 +153,7 @@ def test_core_condition_keeps_fish_out_of_a_meat_search(svc):
 
 
 def test_words_the_rules_cannot_read_go_to_the_stock_interpreter_and_are_validated(sqlite_db, shopping):
-    """Mock of the DeepSeek stock interpreter: '삼백 그램' is not parsed by the rules; the proposal is still
+    """Mock of the DeepSeek stock interpreter: '한 삼백쯤' (no unit) is not parsed by the rules; the proposal is still
     checked by validate_proposal before anything is saved."""
     from app.services.recipe_session.direct_stock_chat import validate_proposal
 
@@ -167,8 +167,8 @@ def test_words_the_rules_cannot_read_go_to_the_stock_interpreter_and_are_validat
     chat = RecipeChat(statement_factory=str, catalog_provider=StaticCatalog(load_json(FIXTURE)), stock_interpreter=fake)
     svc = ChatService(sqlite_db, shopping=shopping, recipe_chat=chat)
     sid, say = start(svc, "양념 고기 구이 레시피", "epis-330")
-    assert md(say("쇠고기 삼백 그램 남았어요")) == "**쇠고기 300g**로 기록했어요. 2인분 필요량 200g보다 100g 많아요(참고 계산)."
-    assert calls == ["쇠고기 삼백 그램 남았어요"]
+    assert md(say("쇠고기 한 삼백쯤 남았어요")) == "**쇠고기 300g**로 기록했어요. 2인분 필요량 200g보다 100g 많아요(참고 계산)."
+    assert calls == ["쇠고기 한 삼백쯤 남았어요"]
     assert md(say("아니, 1컵이에요")).startswith("**쇠고기** 보유량을 300g에서 **1컵**으로 바꿨어요.")
     assert len(calls) == 1                       # the rules handled the correction
 
@@ -189,6 +189,6 @@ def test_a_dish_named_in_full_opens_its_card(svc):
 
 def test_without_the_interpreter_a_stock_sentence_stays_in_the_recipe(svc, shopping):
     sid, say = start(svc, "된장으로 끓이는 찌개 레시피", "epis-96")
-    res = say("냉이 오십 그램 있어요")
+    res = say("냉이 한 오십쯤 있어요")
     assert res["stage"] == "recipe_stock_unclear" and shopping.calls == []
     assert md(res).startswith("**냉이** 남은 양을 숫자로 알려 주시면 기록할게요. 예: **냉이 ")
