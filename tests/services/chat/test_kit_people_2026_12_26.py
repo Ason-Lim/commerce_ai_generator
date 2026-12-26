@@ -4,7 +4,7 @@ import pytest
 
 from app.services.chat import core_say, explain, kit_compare, kit_first
 from app.services.chat.service import _base_line, _kit_order, naver_search_links
-from app.services.commerce import near_same
+from app.services.commerce import as_asked, near_same
 from tests.dialog_eval.world import World
 from tests.services.chat.test_evoo_retry_2026_11_22 import _cp
 
@@ -90,7 +90,7 @@ def test_whole_family_puts_three_or_more_first_without_fixing_a_number(sqlite_db
     assert "몇 분이 드시는지는 정하지 않았으니" in body and "4인분에는" not in body and "4명" not in body
     assert "예를 들어 세 분이면 2팩, 상품가 합계 33,800원이에요 (배송비 미확인)" in body
     assert "총중량은 더 무거운 상품" in body and "1번보다" not in body
-    assert second["stage"] == "list_kit_people" and "**4명**" in str(second["blocks"])
+    assert second["stage"] == "shopping" and "**4인분**" in str(second["blocks"])
 
 
 def test_said_number_counts_packs(sqlite_db):
@@ -232,3 +232,45 @@ def test_unlabelled_products_are_not_called_a_match():
     assert "확인된 상품은 없어요" in body and "맞는 것부터" not in body
     line = _base_line("밀키트", 3, len(out["picks"]), out)
     assert "어긋나지 않는 2개" in line and "가장 잘 맞는" not in line
+
+
+MIXED = [
+    item("[담짜몰]감바스 알아히요 밀키트(383g), 1개, 383g", 9900, 9401),
+    item("프레시지 우삼겹 순두부찌개 밀키트 2인분", 7900, 9402, is_rocket=True),
+    item("하림 닭한마리 칼국수 밀키트", 12900, 9403),
+    item("MYCHEF 밀푀유나베 & 칼국수 밀키트 2~3인분", 17140, 9404),
+]
+
+
+@pytest.mark.parametrize("say", ["네 명이야", "4명", "네 명이서 먹어", "우리 넷이야"])
+def test_people_alone_after_any_kit_list_reorders_what_was_shown(sqlite_db, say):
+    """실제 사이트: '밀키트 추천해 줘' 뒤의 '네 명이야'를 네 번에 세 번 못 알아들었다."""
+    first, second = talk(sqlite_db, MIXED, "밀키트 추천해 줘", say)
+    assert second["stage"] == "shopping"
+    seen = [{c["title"] for b in lists(r) for c in b["items"]} for r in (first, second)]
+    assert seen[0] == seen[1]
+    assert "**4인분**" in str(second["blocks"]) and "2팩으로 맞추기" in str(lists(second))
+
+
+def test_people_after_other_food_is_not_taken_as_a_kit(sqlite_db):
+    r = talk(sqlite_db, [item("부사 사과 3kg", 19900, 9501), item("홍로 사과 2kg", 15900, 9502)], "사과 추천해 줘", "네 명이야")[1]
+    assert "4인분" not in str(r["blocks"])
+
+
+@pytest.mark.parametrize("ask", ["곰곰 밀푀유나베 밀키트", "밀푀유나베 밀키트 추천해 줘"])
+def test_another_dish_is_not_first_only_because_both_are_kits(sqlite_db, ask):
+    r = talk(sqlite_db, MIXED, ask)[0]
+    items = [c for b in lists(r) for c in b["items"]]
+    assert "밀푀유나베" in items[0]["title"] and len(items) == len(MIXED)
+    assert ("'곰곰'** 표기가 있는 밀푀유나베 밀키트는 이번 검색에 없었어요" in str(r["blocks"])) is ask.startswith("곰곰")
+
+
+def test_missing_dish_is_said(sqlite_db):
+    r = talk(sqlite_db, MIXED, "된장찌개 밀키트 추천해 줘")[0]
+    assert "'된장찌개'** 표기가 있는 밀키트는 이번 검색에 없었어요" in str(r["blocks"])
+
+
+def test_kit_dish_name():
+    assert as_asked.kit_dish("곰곰 밀푀유나베 밀키트") == "밀푀유나베"
+    assert as_asked.kit_dish("된장찌개", "된장찌개 밀키트 추천해 줘") == "된장찌개"
+    assert not any(as_asked.kit_dish(q) for q in ("밀키트", "캠핑 밀키트", "2인분 밀키트", "된장찌개", None))

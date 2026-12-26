@@ -655,6 +655,9 @@ class ChatService:
                                              or (pty := self._carry_dish_turn(sid, text, state, revision, persist)) is not None
                                              or (pty := self._recipe_talk_turn(sid, text, state, revision, persist)) is not None):
                 return pty
+            # 2026-12-26 실제 사이트: 밀키트를 보다가 '네 명이야'라고만 하면 AI 가 네 번에 세 번 못 알아들었다 — 규칙으로 먼저 받는다
+            if not _gs_tg.active(state) and (kpl := self._kit_people_turn(sid, text, state, revision, persist)) is not None:
+                return kpl
             # 2026-12-24 시험판: 규칙이 다 읽지 못한 말은 AI 가 하려는 일과 조건을 먼저 읽는다 (first_read.py)
             from app.services.chat import broad_follow as _bff
 
@@ -5028,6 +5031,38 @@ class ChatService:
             return self._course_turn(sid, text, cp, state, revision, persist)
         base = fu.base_set(state) or {}
         return self._carry_turn(sid, text, list(base.get("cards") or []), base.get("query"), last, state, revision, persist)
+
+    def _kit_people_turn(self, sid, text, state, revision, persist):
+        """밀키트 목록 바로 뒤에 인원만 말하면 보던 상품을 그 인원으로 다시 견준다 (새로 찾지 않음). 받지 않는 말이면 None."""
+        from app.services.chat import cook_follow, kit_first
+        from app.services.chat import followup as fu
+        from app.services.chat.budget import parse_budget
+        from app.services.commerce.reselect import rechoose
+
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        got = cook_follow.people(text)
+        if not got or got[1] or got[0] < 2 or state.get("recipe_id") or last not in ("shopping", "shopping_budget", "shopping_followup"):
+            return None
+        base, had = fu.base_set(state) or {}, dict(state.get("kit_want") or {})
+        cards, query = list(base.get("cards") or []), base.get("query") or ""
+        if len(cards) < 2 or not (KIT_QUERY.search(query) or had.get("family") and state.get("kit_query") == query):
+            return None
+        want = dict({k: v for k, v in had.items() if k != "family"} if state.get("kit_query") == query else {}, people=got[0])
+        cap = (state.get("buy_conds") or {}).get("budget") or base.get("budget")
+        budget = parse_budget(cap) if cap else None
+        picked = _kit_order(rechoose(cards, budget=budget, ask=query), want, budget, query)
+        view = picked["picks"] + picked["others"]
+        if not picked["picks"]:
+            return None
+        blocks = self._result_blocks(sid, query, picked, budget, len(cards))
+        at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
+        blocks.insert(at, B.text(kit_first.note(picked, want)))
+        items = [{k: c.get(k) for k in ("rank", "url", "title", "mall", "key")} for c in view]
+        state = saved_mod.push_seen(dict(state, pending=None, last_items=items, kit_want=want, kit_query=query, kit_people=got[0]), query,
+                                    view, budget["label"] if budget else None)
+        state = _log_turn(state, text, "shopping")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "shopping", blocks)
 
     def _core_turn(self, sid, text, last, state, revision, persist):
         """종류를 고른 뒤 상품 찾기 · 한과와 유과 · 인원에 맞춘 밀키트 비교 (core_say.py, 2026-12-23). 받지 않는 말이면 None."""

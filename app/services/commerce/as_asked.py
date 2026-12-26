@@ -158,6 +158,42 @@ def _bare(card: dict) -> str:
     return "".join((card.get("title") or "").split())
 
 
+# 2026-12-26 실제 사이트: '곰곰 밀푀유나베 밀키트'에 감바스 밀키트가 1번이었다 — '밀키트'만 겹쳐도 같은 상품으로 견줬다
+_KIT_END = re.compile(r"^(.+?)\s*밀\s*키트$")
+_KIT_ANY = re.compile(
+    r"\d|인분|^(?:추천|인기|간편|간단|간편한|간단한|캠핑|집들이|홈파티|파티|가성비|저렴한|싼|맛있는|좋은|냉동|냉장|신선|프리미엄|"
+    r"대용량|소용량|가족|혼밥|1인|요리|음식|식사|저녁|점심|아침|야식|안주|국물|한식|중식|일식|양식|매운|매콤한|안|유명|신상|선물)$"
+)
+
+
+def _kit_words(query: str | None, text: str | None) -> list[str]:
+    """밀키트 앞에 적은 말. 검색어에서 '밀키트'가 빠졌으면('된장찌개') 손님 문장에 '된장찌개 밀키트'가 있을 때만."""
+    q = " ".join(_TAILS.sub("", query or "").split())
+    if m := _KIT_END.match(q):
+        return m[1].split()
+    return q.split() if q and re.search(re.escape(q) + r"\s*밀\s*키트", " ".join((text or "").split())) else []
+
+
+def kit_dish(query: str | None, text: str | None = None) -> str | None:
+    """'곰곰 밀푀유나베 밀키트' → '밀푀유나베'. 요리 이름이 없으면('캠핑 밀키트') None."""
+    word = next(reversed(_kit_words(query, text)), "")
+    return word if re.fullmatch(r"[가-힣A-Za-z]{2,}", word) and not _KIT_ANY.search(word) else None
+
+
+def _kit_none(cards: list[dict], query: str, text: str | None) -> str | None:
+    """찾은 요리나 직접 적은 상품 이름이 상품명에 하나도 없을 때의 안내."""
+    from app.services.chat import explain
+
+    if not cards or not (dish := kit_dish(query, text)):
+        return None
+    if not any(dish in _bare(c) for c in cards):
+        return f"상품명에 **'{dish}'** 표기가 있는 밀키트는 이번 검색에 없었어요. 아래는 다른 요리예요"
+    names = [w for w in _kit_words(query, text)[:-1] if len(w) > 1 and not _KIT_ANY.search(w)]
+    if names and not explain._ASKING.search(text or "") and (gone := [w for w in names if not any(w in _bare(c) for c in cards)]):
+        return f"상품명에 **'{' '.join(gone)}'** 표기가 있는 {dish} 밀키트는 이번 검색에 없었어요. 아래는 다른 상품이에요"
+    return None
+
+
 def mark(cards: list[dict], query: str | None, text: str | None) -> list[dict]:
     """맞지 않는 상품에 off_ask(까닭)를 붙인다. 상품과 순서는 그대로."""
     from app.services.chat import first_traits, with_food
@@ -166,18 +202,22 @@ def mark(cards: list[dict], query: str | None, text: str | None) -> list[dict]:
     look = reader(query, text)
     if (kind := _variety(query)) and any(kind in _bare(c) for c in cards):      # '감홍 사과'에 부사가 1번이었다 (2026-12-24)
         cards = [c if kind in _bare(c) else dict(c, off_ask=f"상품명에 '{kind}' 표기가 없어요") for c in cards]
+    if (dish := kit_dish(query, text)) and any(dish in _bare(c) for c in cards):
+        cards = [c if dish in _bare(c) else dict(c, off_ask=f"상품명에 '{dish}' 표기가 없어요") for c in cards]
     if look is None:
         return first_traits.mark(cards)
     cards = [dict(c, off_ask=why) if (why := look(c.get("title") or "")) else c for c in cards]
     return first_traits.mark(cards)  # 앞에서 말한 '양념 안 된'·'개별 포장'도 (2026-12-24, 첫 문장 읽기 시험판이 적었을 때만)
 
 
-def none_note(cards: list[dict], query: str) -> str | None:
+def none_note(cards: list[dict], query: str, text: str | None = None) -> str | None:
     """받은 상품이 모두 맞지 않으면 추천처럼 보이지 않게 먼저 밝힌다."""
     from app.services.chat import first_traits
 
     if cards and (kind := _variety(query)) and not any(kind in _bare(c) for c in cards):
         return f"상품명에 **'{kind}'** 표기가 있는 상품은 이번 검색에 없었어요. 아래는 다른 품종일 수 있으니 상세 페이지에서 확인해 주세요"
+    if kit := _kit_none(cards, query, text):
+        return kit
     if not cards or not all(c.get("off_ask") for c in cards):
         return first_traits.unseen(cards)
     if first_traits.WANT.get():

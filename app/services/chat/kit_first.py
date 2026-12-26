@@ -163,7 +163,7 @@ def marks(card: dict, want: dict) -> dict[str, tuple[int, str]]:
 
 def _key(card: dict, want: dict, in_budget: Callable[[dict], bool]) -> tuple[int, int]:
     got = [v for v, _why in marks(card, want).values()]
-    off = sum(v == 9 for v in got) + (0 if in_budget(card) else 10) + (5 if card.get("bulk") or card.get("held") else 0)
+    off = sum(v == 9 for v in got) + (0 if in_budget(card) else 10) + (5 if card.get("bulk") or card.get("held") or card.get("off_ask") else 0)
     return off, sum(min(v, 1) for v in got if v != 9)  # 넉넉한 양과 표기 없음은 같은 줄 — 값으로 견준다
 
 
@@ -183,7 +183,7 @@ def apply(picked: dict, want: dict, *, choose: Callable, in_budget: Callable[[di
         why = [{"text": w, "basis": "mall"} for v, w in marks(c, want).values() if v]
         if c.get("twin"):                       # 거의 같은 상품이라 뒤에 둔 까닭은 남긴다
             why = [*(c.get("why") or [])[:1], *why]
-        if not in_budget(c) or c.get("bulk") or c.get("held"):
+        if not in_budget(c) or c.get("bulk") or c.get("held") or c.get("off_ask"):
             why = list(c.get("why") or []) + why
         rest.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[]))
     picks, rest, more = _with_packs(new["picks"], rest, want, in_budget)
