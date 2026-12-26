@@ -643,6 +643,9 @@ class ChatService:
             # 2026-12-26 사용자: 버섯 전문가 리포트(DB)를 대화에 — 버섯에 대해 묻는 말은 상품을 찾지 않고 답한다 (mushroom_talk.py)
             if not _gs_tg.active(state) and (msh := self._mushroom_turn(sid, text, state, revision, persist)) is not None:
                 return msh
+            # 2026-12-26 사용자: 빵 발효 자료(DB)를 대화에 — 발효 온도·이스트·천연 발효종을 묻는 말은 상품을 찾지 않고 답한다 (ferment_talk.py)
+            if not _gs_tg.active(state) and (fmt := self._ferment_turn(sid, text, state, revision, persist)) is not None:
+                return fmt
             if not _gs_tg.active(state) and ((pty := self._party_menu_turn(sid, text, state, revision, persist)) is not None
                                              or (pty := self._recipe_talk_turn(sid, text, state, revision, persist)) is not None):
                 return pty
@@ -9592,6 +9595,21 @@ class ChatService:
         self._try_commit(sid, new, revision, persist)
         blocks = [B.food_photos(pics)] if (pics := mt.photos(got)) else []
         return self._response(sid, mt.STAGE, [*blocks, B.text(md), *([B.chips(chips)] if chips else [])])
+
+    def _ferment_turn(self, sid, text, state, revision, persist):
+        """빵 발효·이스트·천연 발효종을 묻는 말 (ferment_talk.py). 맡지 않는 말이면 None — 예전 길로 간다."""
+        from app.services.chat import cond_state, domain, ferment_talk as ft, out_say
+
+        if out_say.allergy(text) or domain.privacy_risk(text) or (state.get("mode") == "recipe" and state.get("recipe_id")):
+            return None             # 레시피를 연 채 묻는 말은 그 레시피에 맞춰 답하는 길이 있다
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        if (got := ft.read(text, state.get("ferment") if last == ft.STAGE else None)) is None:
+            return None
+        turn_metrics.note("ferment", got.get("topic") or got["kind"])
+        md, chips = ft.answer(got, cond_state.excludes(state))
+        new = _log_turn(dict(state, pending=None, ferment=ft.memo(got)), text, ft.STAGE)
+        self._try_commit(sid, new, revision, persist)
+        return self._response(sid, ft.STAGE, [B.text(md), *([B.chips(chips)] if chips else [])])
 
     def _recipe_talk_turn(self, sid, text, state, revision, persist):
         """레시피를 연 뒤 이어서 묻는 말 (recipe_talk.py). 맡지 않는 말이면 None — 예전 길로 간다."""
