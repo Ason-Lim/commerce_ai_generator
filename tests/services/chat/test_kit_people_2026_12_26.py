@@ -87,7 +87,7 @@ def test_whole_family_puts_three_or_more_first_without_fixing_a_number(sqlite_db
     assert "3~4인분" in picks[0]["title"] and picks[0]["role_label"] == "인분에 맞춘 선택"
     body = str(first["blocks"])
     assert "몇 분이 드시는지는 정하지 않았으니" in body and "4인분에는" not in body and "4명" not in body
-    assert "세 분이면 2팩, 상품가 합계 33,800원이에요 (배송비 미확인)" in body
+    assert "예를 들어 세 분이면 2팩, 상품가 합계 33,800원이에요 (배송비 미확인)" in body
     assert "총중량은 더 무거운 상품" in body and "1번보다" not in body
     assert second["stage"] == "list_kit_people" and "**4명**" in str(second["blocks"])
 
@@ -168,3 +168,36 @@ def test_short_people_answer_only_after_the_family_list():
     assert core_say.kit("네 명이야", "밀푀유나베", "shopping", None, asked=True) == {"kind": "compare", "people": 4}
     assert core_say.kit("네 명이야", "밀푀유나베 밀키트", "shopping", None) is None
     assert core_say.kit("네 명이 먹을 레시피 알려줘", "밀푀유나베", "shopping", None, asked=True) is None
+
+
+def test_one_fit_is_joined_by_what_several_packs_can_do(sqlite_db):
+    r = talk(sqlite_db, NABE, "밀푀유나베 밀키트 4명이 먹을 거 추천해 줘")[0]
+    picks = lists(r)[0]["items"]
+    assert [c["role_label"] for c in picks] == ["인분에 맞춘 선택", "2팩으로 맞추기", "2팩으로 맞추기"]
+    assert [c["price"] for c in picks[1:]] == [15900, 16900]  # 합계가 낮은 순
+    assert [c["rank"] for b in lists(r) for c in b["items"]] == [1, 2, 3, 4, 5, 6]
+    body = str(r["blocks"])
+    assert (
+        "여러 팩으로 인원을 맞추는 상품 2개도" in body
+        and "1개를 골랐어요" not in body
+        and "이 상품 하나예요" not in body
+    )
+    assert "인분 표기만 달라요" not in str(picks)
+
+
+def test_packs_over_the_budget_are_not_promoted(sqlite_db):
+    r = talk(sqlite_db, NABE, "밀푀유나베 밀키트 4명이 먹을 거 3만원 이하로 추천해 줘")[0]
+    assert not [c for c in lists(r)[0]["items"] if "맞추기" in (c["role_label"] or "")]
+
+
+def test_only_one_label_keeps_the_order_and_says_so(sqlite_db):
+    shelf = [
+        item("국물 떡볶이 420g", 2800, 9301),
+        item("어묵떡볶이 2인분", 6550, 9302),
+        item("밀떡볶이 500g", 7000, 9303),
+    ]
+    r = talk(sqlite_db, shelf, "떡볶이 4명이 먹을 거 추천해 줘")[0]
+    body = str(r["blocks"])
+    assert "4명이면 2팩, 상품가 합계 13,100원이에요" in body and "충분한지 확인하지 못했으니" in body
+    assert "420g" in lists(r)[0]["items"][0]["title"]
+    assert "충분한지" not in str(talk(sqlite_db, shelf, "떡볶이 추천해 줘")[0]["blocks"])

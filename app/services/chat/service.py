@@ -10229,6 +10229,8 @@ class ChatService:
             picked = _kit_order(picked, kit_want, budget, text)
             got = dict(got, picked=picked)
             lead_blocks = list(lead_blocks or []) + [B.text(kit_first.note(picked, kit_want))]
+        elif picked and not got.get("bake") and not picked.get("grade_groups") and (few_md := kit_first.few_labels(said_now, picked)):
+            lead_blocks = list(lead_blocks or []) + [B.notice(few_md)]
         if picked and (few := carry_say.few(text)):                       # '후보를 두 개까지 보여줘' (2026-12-23)
             picked = dict(picked, picks=[*picked["picks"], *picked["others"]][:few], others=[])
             got = dict(got, picked=picked)
@@ -11927,7 +11929,11 @@ def _base_line(query: str, found: int, n_picks: int, picked: dict) -> str:
     """2026-12-11 사용자 PDF('지금 조건 정리해 줘'): 한 줄은 '후보 7개를 같은 기준으로', 카드는 '후보 6개 중' — 대용량으로 뒤에 둔
     상품은 같은 기준 비교에 들어가지 않으므로 한 줄에서도 빼고 말한다 (12-10 수정은 '포장 크기' 문장에만 들어가 있었다)."""
     if (top := picked.get("kit_top")) and top < found:
-        return f"'{query}' 후보 {found}개 중 말씀하신 조건에 표기가 가장 잘 맞는 {top}개를 먼저 비교해 {n_picks}개를 골랐어요."
+        packs = int(picked.get("kit_packs") or 0)      # 2026-12-26 '1개를 비교해 1개를 골랐어요'
+        mine = n_picks - packs
+        head = f"가장 잘 맞는 {top}개를 먼저 두었어요." if top <= mine else f"가장 잘 맞는 {top}개를 먼저 비교해 {mine}개를 골랐어요."
+        return f"'{query}' 후보 {found}개 중 말씀하신 조건에 표기가 {head}" + (
+            f" 여러 팩으로 인원을 맞추는 상품 {packs}개도 함께 보여 드려요." if packs else "")
     bulk = int(picked.get("bulk_held") or 0)
     if bulk and found - bulk >= 1:
         # 2026-12-22: '3개 중 1개를 뺀 2개를 견줘서 2개를' → 고른 것과 따로 둔 것만
