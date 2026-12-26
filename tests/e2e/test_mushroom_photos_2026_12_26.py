@@ -16,7 +16,15 @@ from tests.e2e.test_header_layout_2026_11_23 import browser, site  # noqa: E402,
 @pytest.mark.parametrize("width", [375, 1280])
 @pytest.mark.parametrize(
     "say,count",
-    [("새송이버섯 뭐야?", 1), ("표고랑 느타리 차이", 2), ("버섯 종류 알려줘", 6), ("참송이버섯 구워 먹는 법", 0)],
+    [
+        ("새송이버섯 뭐야?", 1),
+        ("표고랑 느타리 차이", 2),
+        ("버섯 종류 알려줘", 6),
+        ("참송이버섯이 뭐야?", 0),
+        ("참송이버섯 구워 먹는 법", 1),
+        ("스테이크에 어울리는 버섯은?", 3),
+        ("트러플 종류 알려줘", 3),
+    ],
 )
 def test_mushroom_photos_show_with_credit(site, browser, width, say, count):  # noqa: F811
     got = mt.read(say)
@@ -40,8 +48,10 @@ def test_mushroom_photos_show_with_credit(site, browser, width, say, count):  # 
         photos.nth(i).scroll_into_view_if_needed()
         page.wait_for_function("e => e.complete && e.naturalWidth > 0", arg=photos.nth(i).element_handle())
     if count:
-        assert page.locator("figure figcaption a[href^='https://commons.wikimedia.org/']").count() == count
+        drawn = sum(bool(p.get("ai")) for p in pics)
+        assert page.locator("figure figcaption a[href^='https://commons.wikimedia.org/']").count() == count - drawn
+        assert page.locator("figure li").get_by_text("AI로 만든 그림", exact=True).count() == drawn
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if out := os.environ.get("SHOT_DIR"):
-        page.screenshot(path=f"{out}/{width}_{count}.png")
+        page.screenshot(path=f"{out}/{width}_{say[:6]}_{count}.png")
     page.close()

@@ -1,6 +1,6 @@
 # 버섯 전문가 리포트
 
-2026년 12월 26일 조사 기준입니다. 시중에서 식용으로 파는 버섯 14가지를 다룹니다.
+2026년 12월 26일 조사 기준입니다. 시중에서 식용으로 파는 버섯 15가지를 다룹니다.
 
 핵심은 네 가지입니다.
 
@@ -27,6 +27,7 @@
 | 노루궁뎅이버섯 | 하얀 수염이 늘어진 모양의 버섯 | 부드럽고 결대로 찢어져요. 생으로는 조금 쓴맛이 나요 | 구이, 볶음, 전, 샤브샤브, 찌개 |
 | 능이버섯 | 가을 활엽수 숲에서 나는, 향이 아주 짙은 버섯 | 향이 강하고 쫄깃해요. 말리면 향이 더 진해져요 | 백숙, 오리탕, 전골 |
 | 포르치니버섯 | 이탈리아 요리에 많이 쓰는, 숲에서 나는 버섯 | 견과류처럼 고소하고 흙 향이 나요. 말린 것이 생것보다 맛이 진해요 | 리소토, 파스타, 크림소스, 스튜, 달걀 요리 |
+| 트러플 | 참나무나 헤이즐넛 같은 나무뿌리 곁 땅속에서 자라는, 향으로 먹는 버섯 | 흙, 마늘, 견과류를 떠올리게 하는 짙은 향이 나요. 흰 것은 마늘과 치즈, 검은 것은 카카오에 가까운 향이에요 | 버터 파스타, 리소토, 달걀 요리, 크림소스, 구운 고기 위 |
 
 ## 참송이버섯
 
@@ -231,6 +232,63 @@
 
 출처: [MasterClass 포르치니 안내](https://www.masterclass.com/articles/what-are-porcini-mushrooms-a-guide-to-buying-and-using-porcini-mushrooms)
 
+## 트러플
+
+![트러플](mushroom/truffle-black.jpg)
+
+사진: [moi-même](https://commons.wikimedia.org/wiki/File:Truffe_noire_du_P%C3%A9rigord.jpg), Public domain, 자르고 줄임
+
+송로버섯이라고도 부릅니다. 송이와는 다른 버섯입니다. 나무뿌리 곁 땅속에서 자라며, 씹는 맛보다 향으로 먹습니다.
+
+### 종류
+
+트러플은 **색과 철**로 나누면 쉬워요.
+
+- **흰 트러플**(10~12월): 마늘과 치즈를 떠올리게 하는 센 향이에요. 익히지 말고 다 된 음식 위에 얇게 깎아 올려요.
+- **검은 겨울 트러플**(12~3월): 속이 검고 흰 무늬가 있어요. 약하게 데워도 되어 버터와 소스에 써요.
+- **여름 트러플**(5~9월): 껍질은 검고 속은 베이지색이에요. 향이 순해 파스타와 샐러드에 넉넉히 올려요.
+- **가을(부르고뉴) 트러플**(9~12월): 여름 트러플과 **같은 종**이에요. 늦게 거둬 속이 더 짙고 향이 진해요.
+- **비안케토**: 흰 트러플보다 작고 마늘 향이 강해요. 익히지 않고 조금만 써요.
+
+![흰 트러플](mushroom/truffle-white.jpg)
+
+사진: [Kent Wang from London, United Kingdom](https://commons.wikimedia.org/wiki/File:White_truffles_from_Alba.jpg), CC BY-SA 2.0, 자르고 줄임
+
+![여름 트러플](mushroom/truffle-summer.jpg)
+
+사진: [Marianne Casamance](https://commons.wikimedia.org/wiki/File:Truffes_d%27%C3%A9t%C3%A9_en_Dr%C3%B4me_proven%C3%A7ale.jpg), CC BY-SA 4.0, 자르고 줄임
+
+출처: [Tasting Table 트러플 종류](https://www.tastingtable.com/1729469/types-truffles-explained/), [TruffleHunter 트러플 안내(판매점 글)](https://www.truffle-hunter.com/pages/the-truffle-guide), [위키백과 여름 트러플(2004년 유전자 연구 인용)](https://en.wikipedia.org/wiki/Tuber_aestivum)
+
+### 손질과 보관
+
+물에 담그지 말고 부드러운 솔로 흙을 털어요. 남은 흙은 젖은 키친타월로 닦고, 무른 데는 칼로 도려내요. 먹기 바로 전에 얇게 깎아요.
+
+트러플은 **키친타월로 하나씩 감싸 통에 담고 냉장고**에 두세요. 되도록 2~3일, 늦어도 일주일 안에 드세요.
+
+- **키친타월은 날마다** 갈아요. 그때 통을 열어 물기도 닦아요.
+- **쌀통에 넣지 마세요.** 쌀이 물기와 향을 빼앗아요.
+- **얼리면** 싱싱한 향이 줄어요.
+- 껍데기째인 달걀이나 버터를 같은 통에 두면 향이 배요. 달걀도 냉장고에 두고 익혀 드세요.
+
+출처: [Tasting Table 트러플 보관](https://www.tastingtable.com/1335606/best-way-store-fresh-truffles-preserve-flavor), [오리건 트러플 축제 보관 안내](https://oregontrufflefestival.org/truffle-care-and-handling/), [트러플 향 성분 논문](https://pmc.ncbi.nlm.nih.gov/articles/PMC7765491)
+
+### 트러플 오일
+
+트러플 오일은 **향료로 향을 낸 것이 많아요**. 진짜 트러플이 들었는지는 **원재료 표시**에서 확인하세요.
+
+- 흔히 쓰는 향료(2,4-디티아펜탄)는 흰 트러플에도 들어 있는 향 성분이에요. 다만 한 가지 향이라 생트러플보다 단순하게 느껴져요.
+- 향이 세니 불을 끈 뒤 **몇 방울만** 넣으세요.
+- **집에서 생트러플을 기름에 담가 두지 마세요.** 공기가 없는 기름 속에서는 식중독균(보툴리누스)이 자랄 수 있어요. 만들었다면 냉장고에 두고 2~4일 안에 드세요.
+
+출처: [America's Test Kitchen 트러플 오일](https://www.americastestkitchen.com/how_tos/6572-the-truth-about-truffle-oil), [위키백과 2·4-디티아펜탄](https://en.wikipedia.org/wiki/2,4-Dithiapentane), [트러플 향 성분 논문](https://pmc.ncbi.nlm.nih.gov/articles/PMC7765491), [펜실베이니아주립대 향 기름 안전 안내](https://extension.psu.edu/how-to-safely-make-infused-oils)
+
+### 국내 트러플
+
+국내에도 자생하는 트러플(*Tuber koreanum*)이 있습니다. 상수리나무와 떡갈나무 뿌리에 붙어 자라는지 살핀 연구가 나와 있습니다.
+
+출처: [한국균학회지 국내 자생 트러플 연구(2023)](https://koreascience.kr/article/JAKO202325043575951.page?lang=ko)
+
 ## 고르기와 보관
 
 ### 고르기
@@ -301,7 +359,8 @@
 
 ## 확인하지 못한 것
 
-- **참송이와 팽이 사진**: 상업적으로 쓸 수 있는 실제 사진을 찾지 못했습니다. 다른 버섯 사진으로 대신하지 않고 비워 두었습니다.
+- **참송이, 팽이, 포르치니 사진**: 상업적으로 쓸 수 있는 실제 사진을 찾지 못했습니다. 다른 버섯 사진으로 대신하지 않고 비워 두었습니다.
 - **참송이의 영양 수치**: 참송이를 직접 잰 공공 자료를 찾지 못했습니다. 송이(마쓰타케)의 수치는 다른 버섯의 것이라 옮기지 않았습니다.
 - **베타글루칸 함량과 효능**: 분석 방법과 부위에 따라 차이가 크고, 추출물 연구를 버섯 요리의 효과로 옮길 수 없어 적지 않았습니다. 고객 대화에서도 말하지 않습니다.
+- **트러플의 정확한 온도와 숙성 시간**: 몇 도에서 향이 사라지는지, 버터를 며칠 숙성하는지는 믿을 만한 출처를 찾지 못해 적지 않았습니다.
 - **가격과 인기**: 확인할 자료가 없어 적지 않았습니다.

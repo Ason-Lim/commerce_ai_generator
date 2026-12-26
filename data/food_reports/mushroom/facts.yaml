@@ -189,6 +189,20 @@ items:
     swap: [["표고버섯", "맛이 더 순하고 갓이 얇아요. 양을 조금 늘리세요"], ["새송이버섯", "씹는 맛은 있지만 향이 순하니 말린 표고를 조금 섞으세요"]]
     src: [mc_porcini]
 
+  트러플:
+    say: '트(?:러|뤼|류)플(?:\s*버섯)?|트뤼프|송로\s*버섯'
+    search: 생트러플
+    what: "참나무나 헤이즐넛 같은 나무뿌리 곁 **땅속**에서 자라는, 향으로 먹는 버섯"
+    taste: "흙, 마늘, 견과류를 떠올리게 하는 짙은 향이 나요. 흰 것은 마늘과 치즈, 검은 것은 카카오에 가까운 향이에요"
+    use: "버터 파스타, 리소토, 달걀 요리, 크림소스, 구운 고기 위"
+    season: "흰 트러플은 10~12월, 검은 겨울 트러플은 12~3월, 여름 트러플은 5~9월쯤이에요. 해마다 날씨에 따라 달라져요."
+    prep: "물에 담그지 말고 부드러운 솔로 흙을 털어요. 남은 흙은 젖은 키친타월로 닦고, 무른 데는 칼로 도려내요. 먹기 바로 전에 얇게 깎아요."
+    pair: [버터, 생크림, 달걀, 파르미지아노 치즈, 감자]
+    dishes: [["트러플 버터파스타", "버터에 버무린 면 위에 먹기 바로 전 얇게 깎아 올려요"], ["트러플 스크램블드에그", "부드럽게 익힌 달걀 위에 깎아 올려요"], ["트러플 리소토", "불을 끄고 버터와 치즈로 마무리한 뒤 올려요"]]
+    swap: [["포르치니버섯", "트러플 향은 나지 않지만 고소하고 흙 향이 있어 크림소스와 리소토에 잘 맞아요"], ["양송이버섯", "잘게 다져 버터에 오래 볶으면 향이 순한 소스가 돼요"]]
+    note: "향이 금방 날아가니 **흰 트러플은 익히지 말고**, 검은 겨울 트러플은 **약하게만 데워** 드세요."
+    src: [tt_truffle_types, th_truffle, pmc_truffle, dartagnan_truffle]
+
 pairs:
   - of: [참송이버섯, 송이버섯]
     say: "이름과 모양은 비슷하지만 **다른 버섯**이에요. 참송이는 재배한 표고 종류이고, 송이는 소나무 숲에서 나는 자연산이에요."
@@ -211,6 +225,9 @@ pairs:
   - of: [새송이버섯, 느타리버섯]
     say: "친척 버섯이에요. 새송이는 굵고 쫄깃하고, 느타리는 가늘고 부드러워요."
     pick: "구이와 장조림은 **새송이**, 나물과 국은 **느타리**가 좋아요."
+  - of: [트러플, 송이버섯]
+    say: "송로버섯은 트러플의 우리말 이름이라 송이와 헷갈리기 쉽지만 **다른 버섯**이에요. 트러플은 땅속에서, 송이는 소나무 숲 땅 위로 자라요."
+    pick: "버터, 달걀, 파스타에 향을 얹으려면 **트러플**, 솔향이 나는 구이와 솥밥은 **송이**가 맞아요."
   - of: [팽이버섯, 만가닥버섯]
     say: "둘 다 다발 버섯이에요. 팽이는 가늘고 부드럽고, 만가닥은 굵고 오독해요."
     pick: "찌개 마지막에 넣거나 말이를 할 때는 **팽이**, 볶음과 파스타는 **만가닥**이 좋아요."
@@ -350,7 +367,34 @@ topics:
     photos: [양송이버섯]
     src: [tt_duxelles]
 
-# 답 위에 보여 줄 사진 — 파일은 frontend/src/assets/food/ 아래. 눈으로 확인한 것만 넣는다. 참송이와 팽이는 쓸 수 있는 사진을 찾지 못해 비워 둔다
+  truffle_types:
+    md: "트러플은 **색과 철**로 나누면 쉬워요.\n\n- **흰 트러플**(10~12월): 마늘과 치즈를 떠올리게 하는 센 향이에요. 익히지 말고 다 된 음식 위에 얇게 깎아 올려요.\n- **검은 겨울 트러플**(12~3월): 속이 검고 흰 무늬가 있어요. 약하게 데워도 되어 버터와 소스에 써요.\n- **여름 트러플**(5~9월): 껍질은 검고 속은 베이지색이에요. 향이 순해 파스타와 샐러드에 넉넉히 올려요.\n- **가을(부르고뉴) 트러플**(9~12월): 여름 트러플과 **같은 종**이에요. 늦게 거둬 속이 더 짙고 향이 진해요.\n- **비안케토**: 흰 트러플보다 작고 마늘 향이 강해요. 익히지 않고 조금만 써요."
+    chips: ["트러플 익혀 먹어도 돼?", "트러플 오일은 진짜 트러플이야?", "트러플 보관법"]
+    photos: [흰 트러플, 트러플, 여름 트러플]
+    src: [tt_truffle_types, th_truffle, wiki_aestivum]
+  truffle_heat:
+    md: "트러플은 **종류에 따라** 달라요.\n\n- **흰 트러플과 비안케토**는 익히지 않아요. 따뜻한 음식 위에 먹기 바로 전 얇게 깎아 올려요.\n- **여름, 가을 트러플**은 그대로 올리거나 살짝만 데워요.\n- **검은 겨울 트러플**은 버터나 기름에 약하게 데워도 돼요. 소스에는 불을 끄기 직전에 넣어요.\n\n향은 **버터, 크림, 달걀노른자** 같은 기름진 재료에 잘 배요. 생마늘, 식초, 고추를 많이 쓰면 향이 가려져요.\n\n얇게 깎아 그대로 먹는 것은 트러플 이야기예요. 표고나 팽이 같은 다른 버섯은 익혀 드세요."
+    chips: ["트러플 종류 알려줘", "트러플 어떻게 먹어?"]
+    photos: [트러플]
+    src: [tt_truffle_types, th_truffle, dartagnan_truffle, otf_truffle]
+  truffle_keep:
+    md: "트러플은 **키친타월로 하나씩 감싸 통에 담고 냉장고**에 두세요. 되도록 2~3일, 늦어도 일주일 안에 드세요.\n\n- **키친타월은 날마다** 갈아요. 그때 통을 열어 물기도 닦아요.\n- **쌀통에 넣지 마세요.** 쌀이 물기와 향을 빼앗아요.\n- **얼리면** 싱싱한 향이 줄어요.\n- 껍데기째인 달걀이나 버터를 같은 통에 두면 향이 배요. 달걀도 냉장고에 두고 익혀 드세요."
+    chips: ["트러플 익혀 먹어도 돼?", "트러플 어떻게 먹어?"]
+    photos: [트러플]
+    src: [tt_truffle_keep, otf_truffle, pmc_truffle]
+  truffle_oil:
+    md: "트러플 오일은 **향료로 향을 낸 것이 많아요**. 진짜 트러플이 들었는지는 **원재료 표시**에서 확인하세요.\n\n- 흔히 쓰는 향료(2,4-디티아펜탄)는 흰 트러플에도 들어 있는 향 성분이에요. 다만 한 가지 향이라 생트러플보다 단순하게 느껴져요.\n- 향이 세니 불을 끈 뒤 **몇 방울만** 넣으세요.\n- **집에서 생트러플을 기름에 담가 두지 마세요.** 공기가 없는 기름 속에서는 식중독균(보툴리누스)이 자랄 수 있어요. 만들었다면 냉장고에 두고 2~4일 안에 드세요."
+    chips: ["트러플 종류 알려줘", "트러플 어떻게 먹어?"]
+    photos: [트러플]
+    src: [atk_truffle_oil, wiki_dithia, pmc_truffle, psu_oil]
+
+# 요리 예시 그림 — 사용자가 준 AI 그림. 화면에 'AI로 만든 그림'이라고 적는다. 어느 버섯인지 알아보는 사진으로 쓰지 않으므로 이름에 버섯 종류를 적지 않는다
+# when: 굽는 법(익히는 법) · use(먹는 법) · 요리 이름,  of: 이 버섯을 물었을 때만(이름 없이 물으면 언제나)
+scenes:
+  - {photo: mushroom/scene-butter, name: "버섯 버터구이 예시", when: [굽는 법, 볶는 법], of: [참송이버섯, 새송이버섯]}
+  - {photo: mushroom/scene-steak, name: "소고기와 구운 버섯 예시", when: [use, 스테이크 곁들임], of: [참송이버섯]}
+
+# 답 위에 보여 줄 사진 — 파일은 frontend/src/assets/food/ 아래. 눈으로 확인한 것만 넣는다. 참송이, 팽이, 포르치니는 쓸 수 있는 사진을 찾지 못해 비워 둔다
 photos:
   표고버섯: {photo: mushroom/shiitake, by: "Fumikas Sagisavas", license: "CC0", url: "https://commons.wikimedia.org/wiki/File:Fresh_shiitake_mushrooms.jpg"}
   말린 표고버섯: {photo: mushroom/dried-shiitake, by: "Fumikas Sagisavas", license: "CC0", url: "https://commons.wikimedia.org/wiki/File:Dried_shiitake_mushrooms_(20240907).jpg"}
@@ -363,8 +407,22 @@ photos:
   능이버섯: {photo: mushroom/neungi, by: "さつまやまいもすけ", license: "CC0", url: "https://commons.wikimedia.org/wiki/File:Sarcodon_aspratus.jpg"}
   송이버섯: {photo: mushroom/matsutake, by: "Visitor7", license: "CC BY-SA 3.0", url: "https://commons.wikimedia.org/wiki/File:Tricholoma_matsutake.jpg", license_url: "https://creativecommons.org/licenses/by-sa/3.0", name: "송이버섯 (미국 시장에서 찍음)"}
   목이버섯: {photo: mushroom/wood-ear, by: "MarvinBikolano", license: "CC BY-SA 4.0", url: "https://commons.wikimedia.org/wiki/File:Cloud_Ear_Fungus.jpg", license_url: "https://creativecommons.org/licenses/by-sa/4.0"}
+  트러플: {photo: mushroom/truffle-black, by: "moi-même", license: "Public domain", url: "https://commons.wikimedia.org/wiki/File:Truffe_noire_du_P%C3%A9rigord.jpg", name: "검은 겨울 트러플"}
+  흰 트러플: {photo: mushroom/truffle-white, by: "Kent Wang from London, United Kingdom", license: "CC BY-SA 2.0", url: "https://commons.wikimedia.org/wiki/File:White_truffles_from_Alba.jpg", license_url: "https://creativecommons.org/licenses/by-sa/2.0"}
+  여름 트러플: {photo: mushroom/truffle-summer, by: "Marianne Casamance", license: "CC BY-SA 4.0", url: "https://commons.wikimedia.org/wiki/File:Truffes_d%27%C3%A9t%C3%A9_en_Dr%C3%B4me_proven%C3%A7ale.jpg", license_url: "https://creativecommons.org/licenses/by-sa/4.0"}
 
 sources:
+  tt_truffle_types: [Tasting Table 트러플 종류, "https://www.tastingtable.com/1729469/types-truffles-explained/"]
+  tt_truffle_keep: [Tasting Table 트러플 보관, "https://www.tastingtable.com/1335606/best-way-store-fresh-truffles-preserve-flavor"]
+  th_truffle: [TruffleHunter 트러플 안내(판매점 글), "https://www.truffle-hunter.com/pages/the-truffle-guide"]
+  dartagnan_truffle: [D'Artagnan 검은 트러플 쓰는 법(판매점 글), "https://dartagnan.com/black-truffles-recipes-and-uses.html"]
+  otf_truffle: [오리건 트러플 축제 보관 안내, "https://oregontrufflefestival.org/truffle-care-and-handling/"]
+  pmc_truffle: [트러플 향 성분 논문, "https://pmc.ncbi.nlm.nih.gov/articles/PMC7765491"]
+  wiki_aestivum: [위키백과 여름 트러플(2004년 유전자 연구 인용), "https://en.wikipedia.org/wiki/Tuber_aestivum"]
+  atk_truffle_oil: [America's Test Kitchen 트러플 오일, "https://www.americastestkitchen.com/how_tos/6572-the-truth-about-truffle-oil"]
+  wiki_dithia: [위키백과 2·4-디티아펜탄, "https://en.wikipedia.org/wiki/2,4-Dithiapentane"]
+  psu_oil: [펜실베이니아주립대 향 기름 안전 안내, "https://extension.psu.edu/how-to-safely-make-infused-oils"]
+  tuber_koreanum: [한국균학회지 국내 자생 트러플 연구(2023), "https://koreascience.kr/article/JAKO202325043575951.page?lang=ko"]
   nifos_name: [국립산림과학원 공식 계정, "https://x.com/nifos_news/status/1225660614405586950"]
   iksan_cham: [익산열린신문 참송이 농가 기사(2017), "http://www.iksanopennews.com/news/articlePrint.html?idxno=469040"]
   mushlove_cham: [머쉬러브 참송이버섯 이야기(판매점 글), "https://mushlove.co.kr/article/%EB%B2%84%EC%84%AF%EC%9D%B4%EC%95%BC%EA%B8%B0/8/37939/"]

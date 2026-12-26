@@ -200,3 +200,13 @@ Wikimedia Commons에서 받아 3:2로 자르고 줄였다. 화면에서도 사�
 | mushroom/neungi.jpg | https://commons.wikimedia.org/wiki/File:Sarcodon_aspratus.jpg | さつまやまいもすけ | CC0 |
 | mushroom/matsutake.jpg | https://commons.wikimedia.org/wiki/File:Tricholoma_matsutake.jpg | Visitor7 | CC BY-SA 3.0 |
 | mushroom/wood-ear.jpg | https://commons.wikimedia.org/wiki/File:Cloud_Ear_Fungus.jpg | MarvinBikolano | CC BY-SA 4.0 |
+| mushroom/truffle-black.jpg | https://commons.wikimedia.org/wiki/File:Truffe_noire_du_P%C3%A9rigord.jpg | moi-même | Public domain |
+| mushroom/truffle-white.jpg | https://commons.wikimedia.org/wiki/File:White_truffles_from_Alba.jpg | Kent Wang from London, United Kingdom | CC BY-SA 2.0 |
+| mushroom/truffle-summer.jpg | https://commons.wikimedia.org/wiki/File:Truffes_d%27%C3%A9t%C3%A9_en_Dr%C3%B4me_proven%C3%A7ale.jpg | Marianne Casamance | CC BY-SA 4.0 |
+
+### 요리 예시 그림
+
+사용자가 준 AI 그림이다(파일 안의 표시로 확인). 화면에 'AI로 만든 그림'이라고 적고, 버섯 종류를 알아보는 사진으로 쓰지 않는다.
+
+- mushroom/scene-butter.jpg
+- mushroom/scene-steak.jpg
