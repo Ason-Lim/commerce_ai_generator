@@ -59,10 +59,27 @@ _KEEP = re.compile(r"보관|냉장고에\s*(?:넣|둬|두)|얼마나\s*(?:가|�
 _FREEZE = re.compile(r"얼려|얼리|얼릴|냉동\s*(?:해|보관|실에|시켜|하면|할)")
 _WASH = re.compile(r"씻|헹[궈구]|세척|닦아|물에\s*(?:담|씻)")
 _SOAK = re.compile(r"불리|불려|불린|불릴")
-_RAW = re.compile(r"생으로|날\s*(?:로|것)|생식|안\s*익(?:히|혀)|익혀\s*(?:야|먹어야)|덜\s*익")
+_RAW = re.compile(r"생으로|회로\s*(?:도\s*)?먹|날\s*(?:로|것)|생식|안\s*익(?:히|혀)|익혀\s*(?:야|먹어야)|덜\s*익")
 _OTHER_RAW = re.compile(
-    r"굴|조개|회|해산물|생선|연어|계란|달걀|고기|육회|나물|열매"
+    r"굴|조개|회(?!로)|해산물|생선|연어|계란|달걀|고기|육회|나물|열매"
 )  # 함께 물으면 버섯 답만 하고 넘어가지 않는다
+_BURNT = re.compile(
+    r"(?:겉|바깥)\S{0,2}\s*(?:\S+\s*)?(?:탔|타고|타는|탄|타서|익었).{0,12}(?:속|안)|속\S{0,2}\s*(?:덜|안)\s*익"
+)
+_NO_AROMA = re.compile(r"향\S{0,2}\s*(?:왜\s*)?(?:안\s*(?:나|느껴)|약해|없어|못\s*느)")
+_DUXELLES = re.compile(r"뒥셀|뒥쉘|듁셀")
+# 트러플은 향으로 먹는 버섯이라 익히는 법·보관이 다른 버섯과 다르다 — 버섯 공통 답(노릇하게 굽기 등)을 쓰지 않는다
+_TRUFFLE = "트러플"
+_TRUFFLE_OIL = re.compile(r"^\s*(?:오일|기름)")
+_OIL_ASK = re.compile(
+    r"진짜|가짜|들었|들어\s*(?:있|가)|원료|원재료|성분|향료|차이|뭐(?:야|예요|에요|로|지|죠)|뭔가|집에서|만드는\s*(?:법|방법)|만들어도|어떻게\s*(?:써|쓰|먹|만)"
+)
+_TRUFFLE_GOODS = re.compile(
+    r"^\s*(?:맛\s*)?(?:오일|기름|소금|솔트|초콜릿|초콜렛|초코|감자|칩|과자|팝콘|마요|버터|페스토|소스|크림|치즈|김|꿀|짜파|파스타|피자|버거|라면|리소토|리조또|스테이크|뇨끼|페이스트|살사|간장|머스터드|케첩|와인|술|향\s*(?:오일|소금))"
+)
+_HEAT = re.compile(
+    r"익혀|익히|익힐|가열|데워|데우|구워|굽|볶|끓|튀기|생으로|날\s*(?:로|것)|생식|향\S{0,2}\s*(?:왜|안|약|날아|없)"
+)
 _WATERY = re.compile(
     r"물\S{0,2}\s*(?:\S+\s*)?(?:나와|나오|생겨|생기|흥건|많이)|질척|축축|물컹|노릇하게\s*안|기름\S{0,2}\s*(?:\S+\s*)?(?:먹|흡수|빨아)"
 )
@@ -99,7 +116,9 @@ _ASK_WHICH = re.compile(
     r"(?:무슨|어떤|뭔)\s*버섯|버섯\S{0,3}\s*(?:뭐|뭘|어떤|무엇|무슨)|어울리는\s*버섯|맞는\s*버섯|좋은\s*버섯|버섯\S{0,3}\s*(?:써야|넣어야|쓰면|넣으면|좋을까|좋아\s*\?)"
 )
 _NOT_ASK = re.compile(r"빼|싫|질려|말고|제외|먹었|먹고\s*싶|왔어|있어요?$")
-_HAVE = re.compile(r"있는데|있어|있고|있음|남았|남은|남아")  # 집에 있는 버섯으로 해 먹을 것은 끼니 짜는 대화가 맡는다
+_HAVE = re.compile(
+    r"있는데|(?<!뭐\s)(?<!뭐가\s)(?<!게\s)(?<!뭐)있어|있고|있음|남았|남은|남아"
+)  # 집에 있는 버섯으로 해 먹을 것은 끼니 짜는 대화가 맡는다
 _ASKING = re.compile(r"\?|뭐|뭘|어떤|어떻게|무슨|차이|대신|대체|없으면|왜|돼|되나|될까|알려|법|언제")
 
 
@@ -145,12 +164,18 @@ def read(text: str | None, memo: dict | None = None) -> dict | None:
     spans = _spans(t)
     names = list(dict.fromkeys(n for _a, _b, n in spans))
     follow = not spans and not _MUSHROOM.search(t) and bool((memo or {}).get("names")) and len(t) <= 25
-    if not (spans or _MUSHROOM.search(t) or follow):
+    if not (spans or _MUSHROOM.search(t) or _DUXELLES.search(t) or follow):  # 뒥셀은 버섯으로만 만드는 소
         return None
     if _blocked(t) or eat_safe.read(t):
         return None
     if any(_OTHER_FOOD.search(t[b:]) for _a, b, _n in spans):
         return None
+    if _TRUFFLE in names and not _SHOP.search(t):
+        tails = [t[b:] for _a, b, n in spans if n == _TRUFFLE]
+        if any(_TRUFFLE_OIL.search(x) for x in tails) and _OIL_ASK.search(t):
+            return {"kind": "topic", "names": [_TRUFFLE], "topic": "truffle_oil"}
+        if any(_TRUFFLE_GOODS.search(x) for x in tails):  # '트러플 초콜릿'·'트러플 소금'은 버섯이 아니라 제품 이야기
+            return None
     if _SHOP.search(t) or _RECIPE.search(t) or _WITH.search(t):
         return None
     if _NOT_ASK.search(t) and not _ASKING.search(t):
@@ -162,7 +187,37 @@ def read(text: str | None, memo: dict | None = None) -> dict | None:
     rest = t
     for a, b, _n in reversed(spans):
         rest = rest[:a] + " " + rest[b:]
-    return _kind(t, rest, names, follow)
+    return _truffle(rest, names) if names == [_TRUFFLE] else _kind(t, rest, names, follow)
+
+
+def _truffle(rest: str, names: list[str]) -> dict | None:
+    """트러플만 물었을 때 — 좁은 물음부터."""
+
+    def got(kind: str, **kw) -> dict:
+        return {"kind": kind, "names": names, **kw}
+
+    if _FREEZE.search(rest) or _KEEP.search(rest):
+        return got("topic", topic="truffle_keep")
+    if _WASH.search(rest) or _PREP.search(rest):
+        return got("prep")
+    if _SUB.search(rest):
+        return got("sub")
+    if _TYPES.search(rest) or _SEASON.search(rest) or re.search(r"(?:흰|검은|화이트|블랙|여름|겨울|서머|윈터)", rest):
+        return got("topic", topic="truffle_types")
+    if _HEAT.search(rest) and _ASKING.search(rest):
+        return got("topic", topic="truffle_heat")
+    if _HAVE.search(rest):
+        return None
+    if _USE.search(rest):
+        return got("use")
+    if (
+        _TASTE.search(rest)
+        or _WHAT.search(rest)
+        or _DIFF.search(rest)
+        or re.fullmatch(r"\W*(?:이?란|은|는)?\s*\?\W*", rest)
+    ):
+        return got("what")
+    return None
 
 
 _KNOWN_HEAD = re.compile(
@@ -182,6 +237,10 @@ def _kind(t: str, rest: str, names: list[str], follow: bool) -> dict | None:
 
     one = names[0] if len(names) == 1 else None
     dish = _row("dishes", rest)
+    if _DUXELLES.search(rest):
+        return got("topic", topic="duxelles")
+    if _BURNT.search(rest):
+        return got("topic", topic="burnt")
     if _RAW.search(rest):
         return got("topic", topic="raw") if not _OTHER_RAW.search(rest) else None
     if _SOAK.search(rest):
@@ -212,6 +271,8 @@ def _kind(t: str, rest: str, names: list[str], follow: bool) -> dict | None:
         return got("topic", topic="tough")
     if _WATERY.search(rest):
         return got("topic", topic="watery")
+    if _NO_AROMA.search(rest) and not _ASK_WHICH.search(t):
+        return got("topic", topic="aroma")
     if _SEASON.search(rest):
         return got("topic", topic="season")
     if one and _SUB.search(rest):
@@ -257,6 +318,10 @@ def _dot(line: str) -> str:
 
 def _bullets(rows: list) -> str:
     return "\n".join(f"- **{n}**: {_dot(why)}" for n, why in rows)
+
+
+def _how_chip(name: str) -> str:
+    return f"{name} 익혀 먹어도 돼?" if name == _TRUFFLE else f"{name} 굽는 법"
 
 
 def _find(names: list[str]) -> list[str]:
@@ -334,7 +399,7 @@ def _answer(got: dict) -> tuple[str, list[str]]:
         t = facts()["topics"][got["topic"]]
         return t["md"], list(t.get("chips") or [])
     if kind == "what":
-        return _what(one), [f"{one} 어떻게 먹어?", f"{one} 굽는 법", *_find([one])]
+        return _what(one), [f"{one} 어떻게 먹어?", _how_chip(one), *_find([one])]
     if kind == "compare":
         return _compare(names), _find(names)
     if kind == "use":
@@ -342,7 +407,7 @@ def _answer(got: dict) -> tuple[str, list[str]]:
         rows = _bullets(v["dishes"])
         return f"**{one}**은 이렇게 먹으면 좋아요.\n\n{rows}\n\n**어울리는 재료**는 {_is(', '.join(v['pair']))}.", [
             f"{v['dishes'][0][0]} 레시피 알려줘",
-            f"{one} 굽는 법",
+            _how_chip(one),
             *_find([one]),
         ]
     if kind == "cook":
@@ -351,7 +416,7 @@ def _answer(got: dict) -> tuple[str, list[str]]:
         )
         return _cook_md(one, got["way"]), more
     if kind == "prep":
-        return f"**{one}** 손질법이에요.\n\n{_about(one)['prep']}", [f"{one} 어떻게 보관해?", f"{one} 굽는 법"]
+        return f"**{one}** 손질법이에요.\n\n{_about(one)['prep']}", [f"{one} 어떻게 보관해?", _how_chip(one)]
     if kind == "choose":
         return f"**{one}** 고르는 법이에요.\n\n{_about(one)['choose']}", [f"{one} 어떻게 보관해?", *_find([one])]
     if kind == "sub":
@@ -413,7 +478,17 @@ def photos(got: dict) -> list[dict]:
             }
             if v.get("name"):
                 out[v["photo"]]["name"] = v["name"]
-    return list(out.values())[:most]
+    return [*list(out.values())[:most], *_scenes(got)]
+
+
+def _scenes(got: dict) -> list[dict]:
+    """요리 예시 그림 — 사용자가 준 AI 그림(2026-12-26). 버섯 종류를 알아보는 사진이 아니라 다 된 요리의 느낌만 보여 주고, 화면에 'AI로 만든 그림'이라고 적는다."""
+    name = got.get("way") or (got["dish"]["name"] if got["kind"] == "dish" else got["kind"])
+    return [
+        {"name": s["name"], "photo": s["photo"], "ai": True}
+        for s in facts().get("scenes") or []
+        if name in s["when"] and set(got["names"]) <= set(s["of"])
+    ][:1]
 
 
 def memo(got: dict, before: dict | None) -> dict:
@@ -444,7 +519,7 @@ def cook_tips(food: str | None, text: str) -> dict | None:
 
     names = names_in(food) or names_in(text)
     way = food_tips.cook_way(text)
-    if len(names) != 1 or way not in facts()["ways"] or _blocked(_t(text)):
+    if len(names) != 1 or names == [_TRUFFLE] or way not in facts()["ways"] or _blocked(_t(text)):
         return None
     v = _about(names[0])
     c = cook_of(names[0], way)
