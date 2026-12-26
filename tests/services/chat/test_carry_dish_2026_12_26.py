@@ -131,3 +131,27 @@ def test_request_words_are_not_a_dish():
 ])  # fmt: skip
 def test_dish_of(query, dish):
     assert cd.dish_of(query) == dish
+
+
+def test_a_question_without_the_name_does_not_lose_the_food(sqlite_db):
+    out, shop = talk(
+        sqlite_db, "잡채 추천해줘", "냉동 보관해도 돼?", "이거랑 어울리는 반찬 추천해줘", "요리법도 궁금해요"
+    )
+    assert not any("이거" in q for q in shop.calls)
+    state = {
+        "turns": [{"stage": "shopping", "text": "잡채 추천해줘"}, {"stage": "eat_safe", "text": "냉동 보관해도 돼?"}],
+        "seen": [{"query": "잡채"}],
+    }
+    assert (
+        cd.subject(state) == "잡채"
+        and cd.point("이거랑 어울리는 반찬 추천해줘", state) == "잡채랑 어울리는 반찬 추천해줘"
+    )
+    state["turns"].append({"stage": "party_menu", "text": "홈파티 메뉴 짜줘"})
+    assert cd.subject(state) is None
+
+
+def test_buy_or_make_is_compared_then_goes_on(sqlite_db):
+    out, shop = talk(sqlite_db, "떡볶이 추천해 주세요", "사는 것보다 만드는 게 나을까?", "만드는 법 알려주세요")
+    assert out[1]["stage"] == "buy_or_make" and "**떡볶이**" in md(out[1])
+    assert title(out[2]) == "떡볶이"
+    assert not cd.buy_or_make("만들기 쉬운 걸로 사고 싶어")

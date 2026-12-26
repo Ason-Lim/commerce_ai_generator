@@ -68,7 +68,7 @@ _LIST = re.compile(
     r"^(?:shopping|list_|price_|follow_unclear|clarify_product|budget|compare|brief|product_|shown_|cond_|arrive_|buy_|told_|pick_|fr_unknown_fact|fr_order)"
 )
 _MANY = re.compile(r"^(?:shopping_hot|shop_broad|season_picks|trend_snack|snack|broad|batch)")
-_TOLD = re.compile(r"^(?:food_|fr_explain|trend_|heat|kit_|recipe_dish_or_product)")
+_MENU = re.compile(r"^(?:party_menu|meal|menu|dish_ideas|course|kinds|occasion|situation|own_cook|recipe_dough)")
 
 
 def _t(text: str | None) -> str:
@@ -132,16 +132,40 @@ def subject(state: dict) -> str | None:
             if not (seen := state.get("seen")):
                 return dish_of((state.get("want_food") or {}).get("food"))
             return dish_of(seen[-1].get("query"))
-        if not _TOLD.match(stage):
+        if stage == "with_food" and (base := (state.get("with_food") or {}).get("base")):
+            return dish_of(base)
+        if _MENU.match(stage):  # 여러 요리를 견주던 차례 — 어느 것인지 모른다
             return None
         if name := _named(turn.get("text") or ""):
             return name
+        # '냉동 보관해도 돼?'처럼 이름 없이 물은 차례는 그 앞에서 보던 음식 이야기다
     return None
 
 
 def canonical(dish: str, text: str) -> str:
     """레시피 길이 정확히 읽는 문장. 재료 상품도 바랐으면 함께 적는다."""
     return f"{dish} 레시피와 재료 상품도 추천해 줘" if _BUY_TOO.search(text) else f"{dish} 레시피 알려줘"
+
+
+_BUY_OR_MAKE = re.compile(
+    r"(?:사는|사\s*먹는|구매하는)\s*(?:게|것|거|건|편|쪽)\S{0,2}\s*(?:보다|이랑|랑|하고|과|와|중|나을|좋을|낫).{0,14}(?:만드|만들|해\s*먹)|"
+    r"(?:만드는|만들어\s*먹는|해\s*먹는)\s*(?:게|것|거|건|편|쪽)\S{0,2}\s*(?:보다|이랑|랑|하고|과|와|중|나을|좋을|낫).{0,14}(?:사는|사\s*먹)|"
+    r"사는\s*(?:것|거)보다\s*(?:직접\s*)?(?:만드|만들|해\s*먹)"
+)
+
+
+def buy_or_make(text: str | None) -> bool:
+    """'사는 것보다 만드는 게 나을까?' — 상품을 다시 찾는 말이 아니라 둘을 견주는 말."""
+    return len(_t(text)) <= 50 and bool(_BUY_OR_MAKE.search(_t(text)))
+
+
+def buy_or_make_md(dish: str) -> str:
+    return (
+        f"**{dish}**, 이렇게 나눠 보시면 돼요.\n\n"
+        "- **사는 쪽**: 손질과 계량이 줄어요. 빨리 드시고 싶거나 한 번만 드실 때 편해요.\n"
+        "- **만드는 쪽**: 재료와 간, 양을 원하는 대로 맞출 수 있어요. 집에 양념과 재료가 이미 있을 때 좋아요.\n\n"
+        "양념까지 모두 새로 사면 만드는 쪽이 더 들 수도 있어요. 레시피를 연 뒤 집에 없는 재료를 알려 주시면 살 것만 추려 드릴게요."
+    )
 
 
 _ITEMS = re.compile(

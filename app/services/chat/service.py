@@ -9531,6 +9531,10 @@ class ChatService:
         if dish := cd.answered(text, state):
             self._try_commit(sid, dict(state, pending=None), revision, persist)
             return self._open_dish(sid, dish, None)
+        if cd.buy_or_make(text) and (dish := cd.subject(state)) and not cd.raw(dish):
+            state = _log_turn(dict(state, pending=None), text, "buy_or_make")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "buy_or_make", [B.text(cd.buy_or_make_md(dish)), B.chips([f"{dish} 레시피 알려줘"])])
         if state.get("recipe_id") and state.get("mode") == "recipe" and cd.items(text):
             return self._handle_turn(sid, "필요한 재료 상품 찾아줘")
         if not cd.asks(text):
