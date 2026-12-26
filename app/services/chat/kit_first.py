@@ -61,6 +61,20 @@ def read_people(text: str | None, picked: dict | None) -> dict:
     return {k: v for k, v in _read(" ".join((text or "").split())).items() if k in ("people", "family")}
 
 
+def few_labels(text: str | None, picked: dict | None) -> str | None:
+    """인원을 말했는데 인분이 적힌 상품이 하나뿐일 때 — 순서는 그대로 두고, 확인된 것과 못 한 것만 알린다."""
+    from app.services.chat import list_talk
+
+    need = _read(" ".join((text or "").split())).get("people")
+    cards = [*picked["picks"], *picked["others"]] if picked else []
+    known = [(i, c) for i, c in enumerate(cards) if kit_compare.serving_range(c.get("title") or "")]
+    if not need or need < 2 or len(known) != 1 or len(cards) < 2 or not (cost := kit_compare.packs_cost(known[0][1], need)):
+        return None
+    i, c = known[0]
+    return (f"상품명에 인분이 적힌 것은 {list_talk.mark(i)} 하나예요 ({kit_compare.serving_text(c['title'])} 표기, {need}명이면 {cost}). "
+            f"다른 상품은 {need}명이 드시기에 충분한지 확인하지 못했으니 판매처에서 양을 확인해 주세요.")  # fmt: skip
+
+
 def _is_kit(t: str, query: str | None) -> bool:
     return bool(KIT.search(f"{query or ''} {t}") and not re.search(r"\d?\s*(?:한|두|\d)\s*팩.{0,16}팩", t))
 
@@ -127,7 +141,7 @@ def marks(card: dict, want: dict) -> dict[str, tuple[int, str]]:
             if not hi
             else (0, f"상품명에 {said} 표기")
             if hi >= FAMILY_MIN
-            else (9, f"{said} 표기예요. 세 분이면 {kit_compare.packs_cost(card, FAMILY_MIN)}")
+            else (9, f"{said} 표기예요. 예를 들어 세 분이면 {kit_compare.packs_cost(card, FAMILY_MIN)}")
         )
     if cap := want.get("minutes"):
         m = minutes(title)
@@ -167,16 +181,42 @@ def apply(picked: dict, want: dict, *, choose: Callable, in_budget: Callable[[di
     rest = []
     for c in sorted((c for c in pool if keys[c["key"]] != best), key=lambda c: (not in_budget(c), bool(c.get("bulk")), keys[c["key"]])):
         why = [{"text": w, "basis": "mall"} for v, w in marks(c, want).values() if v]
+        if c.get("twin"):                       # 거의 같은 상품이라 뒤에 둔 까닭은 남긴다
+            why = [*(c.get("why") or [])[:1], *why]
         if not in_budget(c) or c.get("bulk") or c.get("held"):
             why = list(c.get("why") or []) + why
         rest.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[]))
-    out = dict(picked, picks=new["picks"], others=list(new["others"]) + rest, kit_top=len(top))
+    picks, rest, more = _with_packs(new["picks"], rest, want, in_budget)
+    out = dict(picked, picks=picks, others=list(new["others"]) + rest, kit_top=len(top), kit_packs=more)
     for rank, c in enumerate(out["picks"] + out["others"], 1):
         c["rank"] = rank
     used = [n for k, n in (("people", "인분"), ("family", "인분"), ("minutes", "조리 시간"), ("dishes", "설거지"), ("easy", "손질"))
             if any(marks(c, want).get(k, (1,))[0] != 1 for c in pool)]  # fmt: skip
     out["attr"] = "·".join([*([picked["attr"]] if picked.get("attr") else []), *used]) or None
     return out
+
+
+PACK_PICKS = 3
+
+
+def _with_packs(picks: list[dict], rest: list[dict], want: dict, in_budget: Callable[[dict], bool]) -> tuple[list[dict], list[dict], int]:
+    """맞는 상품이 한둘뿐이면 여러 팩으로 인원을 채우는 상품도 합계가 낮은 순으로 함께 (2026-12-26 실제 사이트: '네 명이야' 뒤 추천이 하나뿐)."""
+    need = want.get("people")
+    if not need or any((c.get("role") or "") == "exact" for c in picks):
+        return picks, rest, 0
+    able = []
+    for c in rest:
+        off = {k for k, (v, _why) in marks(c, want).items() if v == 9}
+        got = kit_compare.packs(c.get("title") or "", need)
+        if off != {"people"} or not got or got[0] != got[1] or not c.get("price") or any(c.get(k) for k in ("twin", "bulk", "off_ask", "held")):
+            continue
+        total = got[0] * c["price"]
+        if in_budget(c) and in_budget(dict(c, price=total, total=None)):
+            able.append((total, c, got[0]))
+    able = sorted(able, key=lambda r: r[0])[: max(PACK_PICKS - len(picks), 0)]
+    used = {c["key"] for _t, c, _n in able}
+    more = [dict(c, role="alt", role_label=f"{n}팩으로 맞추기") for _t, c, n in able]
+    return [*picks, *more], [c for c in rest if c["key"] not in used], len(more)
 
 
 def _serving_first(picked: dict, want: dict) -> dict:
@@ -208,7 +248,11 @@ def _serving_first(picked: dict, want: dict) -> dict:
     line = {"text": text.format(said=kit_compare.serving_text(best["title"]), cost=kit_compare.packs_cost(best, need or FAMILY_MIN)), "basis": "mall"}
     first = picked["picks"][0] if picked["picks"] else None
     if first and first["key"] == best["key"]:
-        lead = dict(first, why=[*first["why"][:1], line, *first["why"][1:]][:3])
+        if first.get("role") == "lowest":       # 하나뿐이면 '확인된 판매가'보다 인분이 맞는다는 까닭이 먼저
+            lead = dict(first, role="serving", role_label="인분에 맞춘 선택", reason=line["text"],
+                        why=[line, *(w for w in first["why"] if "이 상품 하나예요" not in w["text"])][:3])  # fmt: skip
+        else:
+            lead = dict(first, why=[*first["why"][:1], line, *first["why"][1:]][:3])
     else:
         role = {} if best.get("role") == "value" else {"role": "serving", "role_label": "인분에 맞춘 선택"}
         lead = dict(best, why=[line, *(best.get("why") or [])][:3], reason=line["text"], evidence=[], **role)
@@ -244,7 +288,7 @@ def note(picked: dict, want: dict) -> str:
             by.setdefault(marks(c, want)[k][0], []).append(list_talk.mark(i))
         bits = [f"{f'{FAMILY_MIN}인분 이상 표기' if k == 'family' else '표기로 맞는 것'} {' '.join(by[0])}"] if by.get(0) else []
         bits += [f"더 많은 양 {' '.join(by[2])}"] if by.get(2) else []
-        bits += [f"{'한 팩으로 모자랄 수 있는 것' if k == 'family' else '맞지 않는 것'} {' '.join(by[9])}"] if by.get(9) else []
+        bits += [f"{'한 팩으로 모자랄 수 있는 것' if k == 'family' else '한 팩으로 모자란 것' if k == 'people' else '맞지 않는 것'} {' '.join(by[9])}"] if by.get(9) else []
         if by.get(1):
             bits.append(f"표기 없음 {' '.join(by[1])}" if bits else "상품명에 적힌 상품이 없어 확인하지 못했어요")
         lines.append(f"- **{name}**: {' · '.join(bits)}")
