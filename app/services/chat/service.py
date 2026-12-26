@@ -2656,7 +2656,7 @@ class ChatService:
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "shopping_budget_none", blocks)
         else:
-            kw = state.get("kit_want") if KIT_QUERY.search(query or "") else None
+            kw = state.get("kit_want") if KIT_QUERY.search(query or "") or state.get("kit_query") == query else None
             if kw:                  # 2026-12-22: 예산을 말해도 앞서 말한 인분·조리 시간 순서는 그대로
                 from app.services.chat import kit_first
 
@@ -5043,7 +5043,8 @@ class ChatService:
         cards, query = list(base.get("cards") or []), base.get("query")
         if not cards:
             return None
-        if got := core_say.kit(text, query, last, state.get("kit_pick"), bc.get("people")):
+        if got := core_say.kit(text, query, last, state.get("kit_pick"), bc.get("people"),
+                               asked=bool((state.get("kit_want") or {}).get("family")) and state.get("kit_query") == query):
             at = {str(c.get("key")): i for i, c in enumerate(state.get("last_items") or [])}
             cards.sort(key=lambda c: at.get(str(c.get("key")), len(at)))
             if got.get("cap"):
@@ -7860,6 +7861,8 @@ class ChatService:
 
     def _result_blocks(self, sid, query, picked, budget, found, rechecked=False, frozen: list | None = None,
                        more: list | None = None, more_as: list | None = None, more_few: bool = True):
+        from app.services.chat import kit_compare
+
         # 2026-12-24: '한과 3만 원 이하'의 다른 후보에 36,900원짜리가 섞였다 — 예산 밖 상품은 견준 수에도 넣지 않고 따로 접는다
         over = [c for c in picked["others"] if c.get("over_budget")]
         if over:
@@ -7893,6 +7896,8 @@ class ChatService:
                                    "판매처에서 원재료를 확인해 주세요.", "warn"))
         if note := explain.amount_miss_note(picked.get("amount_miss")):   # 2026-11-21: 말씀하신 양이 없으면 없다고
             blocks.append(B.notice(note))
+        if gap := kit_compare.weight_gap(picks):      # 2026-12-26: 2인분 1.2kg 과 3~4인분 1kg 을 100g당 가격만으로 견줬다
+            blocks.append(B.notice(gap))
         if picked["budget_miss"]:
             blocks.append(B.notice(f"예산 {budget['label']} 안에 드는 후보가 없어요. 가격이 낮은 순으로 보여 드려요. "
                                    f"새로 찾아볼까요? 예: '{budget['label']} {query}'", "warn"))
@@ -10216,8 +10221,10 @@ class ChatService:
         # 2026-12-22 세 묶음 측정(KIT-1): '둘이 먹을 밀키트, 설거지는 적게'·'10분 안에'가 첫 목록 순서에 없었다 (kit_first.py)
         from app.services.chat import carry_say, kit_first
 
-        kit_want = kit_first.read(said_now, query) if KIT_QUERY.search(query or "") and not got.get("bake") else {}
-        state = dict(state, kit_want=kit_want or None, **({"kit_people": kit_want["people"]} if kit_want.get("people") else {}))
+        # 2026-12-26: 밀키트가 아니어도 상품명에 인분이 적힌 식품(떡볶이·곱창전골)이면 말한 인원을 같은 방식으로 본다
+        kit_want = {} if got.get("bake") else kit_first.read(said_now, query) if KIT_QUERY.search(query or "") else \
+            kit_first.read_people(said_now, picked)
+        state = dict(state, kit_want=kit_want or None, kit_query=query if kit_want else None, **({"kit_people": kit_want["people"]} if kit_want.get("people") else {}))
         if picked and kit_want:
             picked = _kit_order(picked, kit_want, budget, text)
             got = dict(got, picked=picked)
@@ -11941,7 +11948,8 @@ def _weighed_of(picked: dict) -> tuple[list[dict], int]:
     """(단가로 견준 범위의 상품, 그중 중량이 확인된 수). 2026-12-24: '한과' 첫 줄은 1개, 자세히는 2개였다 — 중량을 모르는
     대용량 상품까지 중량 확인 수에서 뺐다. 첫 줄과 자세히가 같은 범위를 세도록 여기서 한 번만 센다."""
     cards = [c for c in list(picked.get("picks") or []) + list(picked.get("others") or [])
-             if not c.get("held") and not c.get("attr_miss") and not c.get("off_ask") and not c.get("bulk") and not c.get("small")]
+             if not c.get("held") and not c.get("attr_miss") and not c.get("off_ask") and not c.get("bulk") and not c.get("small")
+             and not c.get("twin")]
     return cards, sum(1 for c in cards if c.get("per100g"))
 
 
@@ -11966,7 +11974,7 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
         others = [c for c in picked.get("others") or [] if not c.get("held")]
         p_known = [i for i, c in enumerate(picks, 1) if c.get("per100g")]
         p_unknown = [i for i, c in enumerate(picks, 1) if not c.get("per100g")]
-        _ok = lambda c: not c.get("attr_miss") and not c.get("off_ask") and not c.get("bulk") and not c.get("small")   # noqa: E731
+        _ok = lambda c: not any(c.get(k) for k in ("attr_miss", "off_ask", "bulk", "small", "twin"))   # noqa: E731
         o_unknown = sum(1 for c in others if not c.get("per100g") and _ok(c))
         # 2026-12-08 GPT 검토(단감 2차): '다른 후보 4개' 중 ⑤~⑦은 중량 미확인, ⑧은 중량은 확인됐지만 단가가 높은 상품 — 이유를 나눈다
         _opt = lambda c: (c.get("weight_note") or {}).get("kind") == "options"   # noqa: E731
@@ -12029,8 +12037,10 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
     (한 줄, 접힌 내용) — 덧붙일 내용이 없으면 접힌 내용은 None."""
     full = _head_line(query, found, n_picks, picked)
     base = _base_line(query, found, n_picks, picked)
+    twins = sum(1 for c in picked.get("others") or [] if c.get("twin"))      # 2026-12-26 거의 같은 상품은 한 자리만
+    tail = f" 가격·양과 이름이 거의 같은 상품 {twins}개는 '다른 후보'에 두었어요." if twins else ""
     if not full.startswith(base) or full == base:
-        return full, None
+        return full + tail, None
     rest = full[len(base):].strip()
     cards, weighed = _weighed_of(picked)
     # 2026-12-24: 표기가 있는 상품이 5개인데 '6개 중 4개'라고 했다 — 따로 둔 대용량을 세지 않았다고 밝힌다
@@ -12054,7 +12064,7 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
         short = f"'{query}' 전체 {found}개 중 {big}상품명에 '{word}' 표기가 있는 {len(cards)}개를 우선 검토해 {n_picks}개를 골랐어요."
     else:
         short = base
-    return short, rest
+    return short + tail, rest
 
 
 class _NoDb:
@@ -12922,6 +12932,15 @@ def naver_search_links(label: str, text: str, picks: list[dict] | None = None) -
         size = _kg(ref.get("weight_g"))
     else:
         size = None
+    if KIT_QUERY.search(f"{base} {text or ''}") and not gift:
+        # 2026-12-26: 밀키트는 무게나 '가정용'보다 인분과 구성으로 고른다 — 인분은 손님이 말한 것, 없으면 1번 상품의 표기
+        from app.services.chat import kit_compare, kit_first
+
+        n = kit_first.read(text, base).get("people")
+        serving = f"{n}인분" if n else kit_compare.serving_text((picks[0].get("title") or "") if picks else "")
+        if serving and "인분" not in base:
+            out.append((f"{base} {serving}", "표시 인분과 육수·소스를 뺀 재료 중량을 함께 확인하세요"))
+        return out
     if size and size not in base:
         out.append((f"{base} {size}", "같은 중량끼리 가격을 견주고, 실중량·개수 표시를 확인하세요"))
     if gift and "선물" not in base:
@@ -13240,7 +13259,7 @@ def _safe_url(url) -> str | None:
 
 _EMPTY_REASONS = frozenset({"과일 품질 신호는 제한적입니다."})
 
-PRIVATE_CARD_KEYS = frozenset({"_q", "_fit", "weight_source", "weight_formula", "weight_found", "weight_verified", "volume_formula",
+PRIVATE_CARD_KEYS = frozenset({"_q", "_fit", "weight_source", "weight_formula", "weight_found", "weight_verified", "volume_formula", "twin",
                                "category", "same_name_options", "grade_note",
                                # 2026-12-18 제품 라인 관계 칸 — 칸 제목·설명으로만 보인다 (카드마다는 이유 줄)
                                "related_rel", "related_note", "related_group_note", "related_collapsed"})  # 2026-11-21: 화면에는 weight_note 로만 알림   # 서버 기록용 (화면 응답에서 뺌)
