@@ -637,9 +637,6 @@ class ChatService:
             # 2026-12-26 사용자: '참송이버섯과 같이 먹으면 좋은 소고기' — 견주는 말이나 상품 이름이 아니라 함께 먹는 관계다 (with_food.py)
             if not _gs_tg.active(state) and (wfd := self._with_food_turn(sid, text, state, revision, persist)) is not None:
                 return wfd
-            # 2026-12-26 사용자: 밀푀유나베 상품을 보다가 '직접 만들고 싶은데 레시피 알려줘' — 앞에서 보던 음식으로 잇는다 (carry_dish.py)
-            if not _gs_tg.active(state) and (cry := self._carry_dish_turn(sid, text, state, revision, persist)) is not None:
-                return cry
             # 2026-12-24: '예산만 올려줘'·'유과로 바꿔줘'·'아까 걸로 돌아가자' — 바뀐 조건만 고치고 나머지는 지킨다 (cond_change.py)
             if not _gs_tg.active(state) and (chd := self._cond_change_turn(sid, text, state, revision, persist)) is not None:
                 return chd
@@ -653,7 +650,9 @@ class ChatService:
             # 2026-12-26 사용자: 빵 발효 자료(DB)를 대화에 — 발효 온도·이스트·천연 발효종을 묻는 말은 상품을 찾지 않고 답한다 (ferment_talk.py)
             if not _gs_tg.active(state) and (fmt := self._ferment_turn(sid, text, state, revision, persist)) is not None:
                 return fmt
+            # 2026-12-26 사용자: 밀푀유나베 상품을 보다가 '직접 만들고 싶은데 레시피 알려줘' — 앞에서 보던 음식으로 잇는다 (carry_dish.py)
             if not _gs_tg.active(state) and ((pty := self._party_menu_turn(sid, text, state, revision, persist)) is not None
+                                             or (pty := self._carry_dish_turn(sid, text, state, revision, persist)) is not None
                                              or (pty := self._recipe_talk_turn(sid, text, state, revision, persist)) is not None):
                 return pty
             # 2026-12-24 시험판: 규칙이 다 읽지 못한 말은 AI 가 하려는 일과 조건을 먼저 읽는다 (first_read.py)

@@ -1166,7 +1166,7 @@ class RecipeChat:
                 continue
             if _REQUEST_HEAD.match(w) or w in _VERB_STEMS or (words and _VERBISH.search(w)):
                 break
-            if _ADVERB.search(w):        # '맛있게 라면 끓이는 방법' → '라면' (꽃게·대게는 요리 이름)
+            if _ADVERB.search(w) or w in ("직접", "혼자", "한번"):        # '맛있게 라면 끓이는 방법' → '라면' (꽃게·대게는 요리 이름)
                 continue
             words.append(w)
         dish = " ".join(words).strip()

@@ -48,6 +48,9 @@ def test_the_users_talk(sqlite_db):
         "레시피 알려줘",
         "어떻게 만들어요?",
         "그냥 내가 만들래",
+        "직접 만들고 싶어",
+        "레시피와 재료를 알려 주세요",
+        "집에서 만들고 싶은데 레시피 알려줘",
         "집에서 만들어 먹고 싶어요",
         "2인분 레시피로 부탁해요",
     ],
@@ -119,6 +122,7 @@ def test_request_words_are_not_a_dish():
     assert RecipeChat._dish_from(ASK) is None
     assert not plausible_dish("직접") and not plausible_dish("집에서 만들")
     assert plausible_dish("해물파전") and plausible_dish("밀푀유나베")
+    assert RecipeChat._dish_from("밀푀유나베 직접 만들고 싶은데") == "밀푀유나베"
     assert RecipeChat._dish_from("집밥 김치찌개 레시피") and RecipeChat._dish_from("김치찌개 직접 만들고 싶어요")
 
 
