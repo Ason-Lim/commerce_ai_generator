@@ -467,6 +467,7 @@ ROLE_LABEL = {"value": "단가 최저", "lowest": "표시 가격 · 용량 확�
               "gift": "선물용", "sweet": "당도 표기", "house": "가정용 양", "alt": "다른 선택",
               "exact": "찾으신 상품"}
 MAX_PICKS = 4
+KNOWN_FIRST_MAX = 2      # 용량을 아는 하나뿐인 후보를 표시가가 가장 낮은 상품보다 먼저 둘 때, 값이 이 배수까지일 때만
 
 _CLAIMS = (
     # 2026-11-12: 당도 문구는 모두 판매자 주장 — '고당도'뿐 아니라 당도선별·비파괴·브릭스 숫자·당도 보장까지 한 표기로
@@ -1377,6 +1378,14 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     elif pool:
         best = min(pool, key=_basis)
         sized = bool(best.get("weight_g") or best.get("volume_ml"))
+        # 2026-12-26 사용자(양갈비): 용량이 없는 19,900원이 800g 28,900원보다 앞에 섰다 — 양을 아는 후보가 하나뿐이면 그 상품을 먼저.
+        #   값이 두 배가 넘으면(선물세트 등) 앞세우지 않는다. 같은 g·ml 후보가 둘 이상이면 위에서 이미 견줬다
+        known = [*house_w, *house_v]
+        if not sized and not budget_miss and len(known) == 1 and _basis(known[0]) <= _basis(best) * KNOWN_FIRST_MAX:
+            h = known[0]
+            per = (f"{_wtext(h['weight_g'])}, {U}당 {won(wper(h['per100g'], kg))}" if h.get("per100g") else
+                   f"{_vtext(h['volume_ml'])}, 100ml당 {won(h['per100ml'])}")
+            take(h, "house", f"상품명에서 용량을 확인한 후보라 먼저 보여 드려요 ({per})", "calc")
         # 2026-12-12 GPT 검토(화면 개편 ②): 용량을 모르는 상품을 '최저'로 앞세우지 않는다 — 표시 가격 · 용량 미확인
         value = take(best, "lowest", (f"{scope}후보 {n}개 중 표시 상품가가 가장 낮아요" if sized else
                                       f"{scope}후보 {n}개 중 표시 상품가만 가장 낮아요 — 상품명에 용량이 없어 더 경제적인지는 "

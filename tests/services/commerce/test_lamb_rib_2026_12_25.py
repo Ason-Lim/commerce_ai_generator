@@ -50,3 +50,19 @@ def test_lamb_is_not_compared_with_beef_price():
         assert kamis.reference({"title": title, "price": 20000, "weight_g": 500}, rows) is None, title
     beef = kamis.reference({"title": "호주산 소고기 갈비 500g", "price": 20000, "weight_g": 500}, rows)
     assert beef and beef["item"] == "수입 소고기"
+
+
+NO_SIZE = "100% 손질 양고기 숄더랙 프렌치렉 양갈비 구이용"
+SIZED = "호주산 냉장 생 양갈비 양마호크 800g"
+
+
+def test_the_one_with_a_known_size_comes_first():
+    p = _got("양갈비 5만원 이하 추천해줘", {"양갈비": [(NO_SIZE, 19900), (SIZED, 28900), (FLAP, 49900)]})["picked"]
+    assert _titles(p["picks"]) == [SIZED, NO_SIZE]
+    assert "용량을 확인한" in p["picks"][0]["why"][0]["text"]
+    assert p["picks"][1]["role_label"] == "표시 가격 · 용량 확인 필요"
+
+
+def test_known_size_is_not_pushed_ahead_when_much_dearer():
+    p = _got("양갈비 추천해줘", {"양갈비": [(NO_SIZE, 19900), (SIZED, 58900)]})["picked"]
+    assert _titles(p["picks"])[0] == NO_SIZE
