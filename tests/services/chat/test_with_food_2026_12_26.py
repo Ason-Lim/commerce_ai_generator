@@ -142,6 +142,14 @@ def test_every_row_of_the_table_is_complete():
                 assert wf.unfit(find, name, use) is None, (name, use, find)
 
 
+def test_menus_are_about_the_base_food():
+    """요리 소개가 함께 물은 소고기 요리로만 채워지던 것 — 종류를 AI 에게 물어야 하는 식품만 함께 적는다."""
+    known = json.loads(wf.payload({"base": "참송이 버섯", "target": "소고기"}, True, []))
+    assert known["함께 먹을 식품"] == "없음" and known["바라는 것"] == ["요리"]
+    asked = json.loads(wf.payload({"base": "브리 치즈", "target": "과일"}, True, []))
+    assert asked["함께 먹을 식품"] == "과일" and asked["바라는 것"] == ["요리", "종류"]
+
+
 # ── 대화 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 def test_the_reported_talk(talk):
     talk("참송이버섯 구워 먹는 법이랑 어울리는 재료 알려줘")
@@ -153,7 +161,7 @@ def test_the_reported_talk(talk):
     assert talk.sent == [
         {
             "기준 재료": "참송이 버섯",
-            "함께 먹을 식품": "소고기",
+            "함께 먹을 식품": "없음",
             "먹는 방법": "모름",
             "빼는 식품": [],
             "바라는 것": ["요리"],
@@ -195,7 +203,7 @@ def test_no_shopping_when_told(talk):
 def test_ai_down_still_answers_what_the_table_knows(sqlite_db):
     t = Talk(sqlite_db, ai=None)
     t("참송이버섯 요리 여러 개와 어울리는 소고기도 알려줘")
-    assert "참송이버섯 소고기 볶음" in t.text and "채끝" in t.text and "AI가" not in t.text
+    assert "참송이버섯 볶음" in t.text and "채끝" in t.text and "AI가" not in t.text
 
 
 def test_food_outside_the_table_uses_checked_ai(talk):
