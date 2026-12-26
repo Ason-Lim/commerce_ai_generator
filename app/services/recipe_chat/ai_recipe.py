@@ -261,6 +261,24 @@ def _fit_tools(tools: list[str], steps: list[str], tips: list[str]) -> tuple[lis
 _TIP_TEMP = re.compile(r"(\d{2,3})\s*(?:도|℃|°C)(?!\s*(?:정도\s*|가량\s*|쯤\s*)?(?:낮|높|올리|올려|내리|내려|줄))")
 
 
+# 2026-12-26 실제 서버: 밀푀유나베의 핵심 재료를 '소스'라고 읽고, 간장·식초로 나눠 적은 레시피를 두 번 다 떨어뜨렸다.
+# 오렌지 샐러드의 '드레싱', 두부부침의 '기름'도 같았다. 넓게 부르는 말은 그 구실을 하는 재료가 있으면 된다.
+_SEASONING = r"장$|소스|식초|케첩|마요|머스터드|겨자|와사비|드레싱|양념|액젓|요거트|레몬즙|고춧가루|참치액|쯔유|폰즈|크림|치즈|토마토|버터|올리브유|올리브\s*오일"
+_FAT = r"기름|식용유|(?<![우두분])유$|오일|버터|라드"
+# '굴소스·토마토소스'처럼 그대로 사는 것은 넓은 말이 아니다
+_BROAD = (
+    (re.compile(r"(?:(?:찍어\s*먹는|디핑|곁들임|샐러드|양념)\s*)?(?:소스|드레싱|양념)(?:\s*재료)?|조미료"),
+     re.compile(_SEASONING)),
+    (re.compile(r"(?:조리용\s*)?(?:기름|오일)"), re.compile(_FAT)),
+    (re.compile(r"육수|국물|밑국물"), re.compile(r"육수|국물|다시|멸치|사골|스톡|부이용|가쓰오|쯔유|참치액|^물$|생수")),
+)
+
+
+def _broad_met(core: str, names: list[str]) -> bool:
+    """넓게 부르는 핵심 재료('소스·기름·육수')를 맡는 재료가 재료표에 있는가."""
+    return any(rx.fullmatch(core.strip()) and any(role.search(_ing_core(n)) for n in names) for rx, role in _BROAD)
+
+
 def consistency(record: dict, *, core: list[str] | None = None, method: str | None = None) -> list[str]:
     """Contradictions between ingredients · tools · steps · tips (and the confirmed core / method)."""
     problems = []
@@ -280,6 +298,8 @@ def consistency(record: dict, *, core: list[str] | None = None, method: str | No
     flour = any(re.search(r"박력|중력|강력", n) for n in names)
     for c in core or []:
         if flour and _ing_core(c) == "밀가루":      # 박력분을 적었는데 '밀가루가 없음'으로 떨어졌다 (12-24 실제 AI)
+            continue
+        if _broad_met(c, names):
             continue
         if not any(f in _ing_core(n) or _ing_core(n) in f for n in names if _ing_core(n) for f in _forms(c)):
             problems.append(f"확인된 핵심 재료 '{c}'이(가) 재료표에 없음")
