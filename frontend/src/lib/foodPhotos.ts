@@ -40,6 +40,9 @@ const NAMES: Record<string, string> = {
   생강: "ginger", 표고버섯: "shiitake", 표고: "shiitake", 새송이버섯: "king-oyster", 새송이: "king-oyster",
   감자: "potato", 시금치: "spinach",
   참송이버섯: "chamsongi", 참송이: "chamsongi",   // 송이처럼 생긴 표고 종류 — 대가 보이는 표고 사진
+  포춘쿠키: "fortune-cookie",
+  쿠키: "cookie", 초코칩쿠키: "cookie", 초코쿠키: "cookie", 르뱅쿠키: "cookie", 수제쿠키: "cookie",   // 사진이 초코칩 쿠키라 다른 쿠키에는 쓰지 않는다
+  떡국떡: "tteokguk", 떡국용떡: "tteokguk",
   웨이파: "fried-rice", 오설록해리포터: "tea", 홍차: "tea", 티백: "tea",
 };
 
@@ -48,12 +51,16 @@ const DISHES: [string, string][] = [
   ["미역국", "seaweed-soup"], ["치킨", "fried-chicken"], ["김치찌개", "kimchi-stew"], ["떡볶이", "tteokbokki"], ["국밥", "gukbap"],
   ["비빔밥", "bibimbap"], ["파스타", "pasta"], ["스테이크", "steak"], ["군만두", "fried-dumpling"], ["만두", "dumpling"],
   ["김밥", "kimbap"], ["라멘", "ramen"], ["슈톨렌", "stollen"], ["크리스마스케이크", "christmas-cake"],
-  ["크리스마스과자세트", "christmas-cookies"], ["크리스마스과자선물세트", "christmas-cookies"], ["크리스마스과자", "christmas-cookies"], ["크리스마스쿠키", "christmas-cookies"], ["과자세트", "cookie"], ["쿠키", "cookie"], ["초콜릿", "chocolate"],
-  ["피자", "pizza"], ["감바스", "gambas"], ["칼국수", "kalguksu"], ["밀푀유나베", "hotpot"], ["샤브샤브", "hotpot"], ["장어덮밥", "eel-rice"],
+  ["크리스마스과자세트", "christmas-cookies"], ["크리스마스과자선물세트", "christmas-cookies"], ["크리스마스과자", "christmas-cookies"], ["크리스마스쿠키", "christmas-cookies"], ["과자세트", "cookie"], ["쿠키세트", "cookie"], ["초콜릿", "chocolate"],
+  ["피자", "pizza"], ["감바스", "gambas"], ["칼국수", "kalguksu"], ["밀푀유나베", "millefeuille-nabe"], ["밀푀유전골", "millefeuille-nabe"], ["샤브샤브", "hotpot"], ["장어덮밥", "eel-rice"],
   ["조개맑은국", "clam-soup"], ["조개탕", "clam-soup"], ["조개국", "clam-soup"], ["조갯국", "clam-soup"], ["바지락국", "clam-soup"], ["바지락탕", "clam-soup"],
+  ["떡만둣국", "tteok-mandu-guk"], ["떡만두국", "tteok-mandu-guk"], ["떡국", "tteokguk"],
   ["맑은국", "clear-soup"], ["무국", "clear-soup"], ["찌개", "stew"],
   ["볶음밥", "fried-rice"], ["생크림", "whipped-cream"], ["홈파티세트", "party-table"], ["치즈플래터", "cheese-platter"], ["케이크시트", "sponge-cake"], ["어묵탕", "fish-cake"], ["꼬치어묵", "fish-cake"],
 ];
+
+/** 요리 이름으로 끝나지만 다르게 생긴 음식 — 사진을 쓰지 않는다 (2026-12-26: '포춘쿠키' 카드에 초코칩 쿠키가 붙었다) */
+const LOOKS_OTHER = ["함박스테이크", "함박스텍", "찹스테이크", "버터치킨", "두바이초콜릿", "콩나물국밥", "굴국밥"];
 
 /** 앞에 산지·품종이 붙은 이름 — '문경감홍사과'·'고흥유자'·'안흥찐빵'. 말리거나 가공한 것은 달라 보여 뺀다 (2026-12-24) */
 const VARIETIES = ["사과", "유자", "딸기", "곶감", "한라봉", "레드향", "천혜향", "절임배추", "찐빵", "호빵", "찹쌀떡", "참송이버섯", "새송이버섯"];
@@ -78,6 +85,7 @@ const bare = (k: string) => k.replace(/\s+/g, "").replace(/\d+(?:\.\d+)?(?:kg|g|
 const url = (name: string): string | null => files[`../assets/food/${name}.jpg`] ?? null;
 
 const dishOf = (word: string): string | undefined =>
+  LOOKS_OTHER.some(name => word.endsWith(name)) ? undefined :
   DISHES.find(([dish]) => word.endsWith(dish))?.[1] ?? (/[^튀]김$/.test(word) ? "gim" : undefined);   // '한효주김'은 김, '오징어튀김'은 아님
 
 /** 질문이 요리를 말하면(키워드 '대맛조개', 질문 '대맛조개미역국 레시피 알려줘') 재료보다 그 요리 사진이 맞다 */
@@ -97,6 +105,7 @@ export function photoNote(photo: string | null, keyword: string): string | null 
   if (!photo) return null;
   if (GENERAL.some(n => url(n) === photo)) return "참고 사진";
   if (["lobster-tail", "clear-soup", "clam-soup", "stew"].some(n => url(n) === photo)) return "요리 예시";
+  if (photo === url("tteokguk") && !bare(keyword).endsWith("떡국")) return "요리 예시";   // 재료인 떡국떡
   return photo === url("fried-rice") && !bare(keyword).endsWith("볶음밥") ? "요리 예시" : null;
 }
 

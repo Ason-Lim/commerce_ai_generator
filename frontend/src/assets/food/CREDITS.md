@@ -124,12 +124,16 @@
 | clam-soup.jpg | https://images.unsplash.com/photo-1767415743096-96e1c2a9ea12 |
 | chamsongi.jpg | https://images.unsplash.com/photo-1620582708067-9f6ba1e2fc1c |
 | king-oyster.jpg | https://images.unsplash.com/photo-1760108273033-0d789ef53d70 |
+| fortune-cookie.jpg | https://images.unsplash.com/photo-1572081607214-0de94760c0ea |
 
 아래 사진은 Pixabay 에서 받아 자르고 색을 맞췄다 (2026-12-25). Pixabay Content License(https://pixabay.com/service/license-summary/)로 무료로 쓰고 고칠 수 있고 출처 표시는 의무가 아니다. 사진만 따로 팔거나 나눠 주는 것은 안 된다.
 
 | 파일 | 원본 |
 |---|---|
 | steamed-bun.jpg | https://pixabay.com/photos/steamed-buns-red-bean-bread-snack-5819964/ (juno1412) |
+| millefeuille-nabe.jpg | https://pixabay.com/photos/milf-yunabe-milfeuille-shabu-korean-7525328/ (lpegasu, 2026-12-26) |
+| tteokguk.jpg | https://pixabay.com/photos/tteokguk-new-year-holiday-rice-cake-650068/ (soscs, 2026-12-26) |
+| tteok-mandu-guk.jpg | https://pixabay.com/photos/new-year-soup-korean-cuisine-1746796/ (hannaone, 2026-12-26) |
 
 ## 치즈 사진 (cheese/ 폴더, 2026-12-25)
 

@@ -28,6 +28,17 @@ CASES = [
     ("족발", "", None),
     ("느타리버섯", "", None),
     ("오징어튀김", "", None),
+    ("포춘쿠키", "요즘 뜨는 포춘쿠키, 맛있게 먹는 법 알려줘", "fortune-cookie"),
+    ("초코칩쿠키", "", "cookie"),
+    ("크리스마스쿠키", "", "christmas-cookies"),
+    ("버터링쿠키", "", None),
+    ("함박스테이크", "", None),
+    ("안심스테이크", "", "steak"),
+    ("밀푀유나베", "", "millefeuille-nabe"),
+    ("소고기샤브샤브", "", "hotpot"),
+    ("떡국떡", "", "tteokguk"),
+    ("굴떡국", "", "tteokguk"),
+    ("떡만둣국", "", "tteok-mandu-guk"),
 ]
 
 
@@ -56,7 +67,7 @@ def test_same_answer_as_the_screen(tmp_path):
     (tmp_path / "food.ts").write_text(
         code.replace(head, f"({json.dumps(files)} as Record<string, string>)"), encoding="utf-8"
     )
-    names, dishes, _ = card_photo._tables()
+    names, dishes, _, _ = card_photo._tables()
     asks = [[k, q] for k, q, _ in CASES] + [[n, ""] for n in [*names, *(d for d, _ in dishes)]]
     (tmp_path / "run.mjs").write_text(
         f"import {{ foodPhoto }} from './food.ts'; console.log(JSON.stringify({json.dumps(asks)}.map(([k, q]) => foodPhoto(k, q))))",

@@ -16,7 +16,7 @@ TABLE = ROOT / "frontend" / "src" / "lib" / "foodPhotos.ts"
 
 
 @lru_cache(maxsize=1)
-def _tables() -> tuple[dict[str, str], list[tuple[str, str]], list[str]]:
+def _tables() -> tuple[dict[str, str], list[tuple[str, str]], list[str], list[str]]:
     code = re.sub(r"//[^\n]*", "", TABLE.read_text(encoding="utf-8"))
 
     def part(name: str, close: str) -> str:
@@ -25,7 +25,8 @@ def _tables() -> tuple[dict[str, str], list[tuple[str, str]], list[str]]:
 
     names = dict(re.findall(r'([가-힣A-Za-z0-9]+):\s*"([a-z-]+)"', part("NAMES", "\n};")))
     dishes = re.findall(r'\["([^"]+)",\s*"([a-z-]+)"\]', part("DISHES", "\n];"))
-    return names, dishes, re.findall(r'"([^"]+)"', part("VARIETIES", "];"))
+    words = [re.findall(r'"([^"]+)"', part(name, "];")) for name in ("VARIETIES", "LOOKS_OTHER")]
+    return names, dishes, words[0], words[1]
 
 
 def _bare(keyword: str) -> str:
@@ -36,9 +37,11 @@ def _bare(keyword: str) -> str:
 
 def photo_of(keyword: str | None, question: str = "") -> str | None:
     """사진 파일 이름(확장자 없이). 맞는 것이 없으면 None — 화면의 foodPhoto 와 같은 순서."""
-    names, dishes, varieties = _tables()
+    names, dishes, varieties, looks_other = _tables()
 
     def dish(word: str) -> str | None:
+        if any(word.endswith(name) for name in looks_other):
+            return None
         hit = next((photo for name, photo in dishes if word.endswith(name)), None)
         return hit or ("gim" if re.search(r"[^튀]김$", word) else None)
 
