@@ -3,7 +3,7 @@
 import pytest
 
 from app.services.chat import core_say, explain, kit_compare, kit_first
-from app.services.chat.service import naver_search_links
+from app.services.chat.service import _base_line, _kit_order, naver_search_links
 from app.services.commerce import near_same
 from tests.dialog_eval.world import World
 from tests.services.chat.test_evoo_retry_2026_11_22 import _cp
@@ -202,3 +202,33 @@ def test_only_one_label_keeps_the_order_and_says_so(sqlite_db):
     assert "4명이면 2팩, 상품가 합계 13,100원이에요" in body and "충분한지 확인하지 못했으니" in body
     assert "420g" in lists(r)[0]["items"][0]["title"]
     assert "충분한지" not in str(talk(sqlite_db, shelf, "떡볶이 추천해 줘")[0]["blocks"])
+
+
+def test_product_named_like_the_search_word_does_not_switch_serving_order_off():
+    """실제 사이트: AI가 문장을 '밀푀유나베 밀키트'로 줄이자 이름이 같은 상품이 '찾으신 상품'이 되어 3~4인분이 ⑨로 밀렸다."""
+    word = "밀푀유나베 밀키트"
+    cards = [explain.enrich({"key": str(i), "title": t, "price": p, "url": f"https://x/{i}"}, {}) for i, (t, p) in enumerate(
+        [("곰곰 밀푀유나베 밀키트", 19990), ("밀푀유나베 2-3인분 1.2kg 쿠킹박스", 22900), ("소고기능이버섯전골 밀키트 1.3kg", 35000),
+         ("고기가좋다 밀푀유나베 밀키트 3~4인분", 25300)])]  # fmt: skip
+    picked = explain.choose(cards, ask=word)
+    assert picked["picks"][0]["role"] == "exact"
+    want = {"family": True}
+    out = _kit_order(picked, want, None, word, said="밀푀유나베, 추운 날 온 가족이 먹을 밀키트 추천해 줘")
+    assert "3~4인분" in out["picks"][0]["title"]
+    assert all(c.get("role") != "exact" for c in [*out["picks"], *out["others"]])
+    assert len(out["picks"]) + len(out["others"]) == len(cards)
+    assert "표기가 맞는 것부터" in kit_first.note(out, want)
+
+    named = _kit_order(picked, want, None, word, said="곰곰 밀푀유나베 밀키트")      # 상품명을 직접 적으면 그 상품이 먼저
+    assert named["picks"][0]["role"] == "exact"
+    assert "같은 상품을 맨 앞에" in kit_first.note(named, want)
+
+
+def test_unlabelled_products_are_not_called_a_match():
+    cards = [card("a", "골뱅이 소면 밀키트", 9900), card("b", "닭한마리 칼국수 밀키트", 12900), card("c", "순두부찌개 밀키트 2인분", 7900)]
+    want = {"people": 4}
+    out = _kit_order(explain.choose(cards, ask="밀키트"), want, None, "밀키트", said="네 명이야")
+    body = kit_first.note(out, want)
+    assert "확인된 상품은 없어요" in body and "맞는 것부터" not in body
+    line = _base_line("밀키트", 3, len(out["picks"]), out)
+    assert "어긋나지 않는 2개" in line and "가장 잘 맞는" not in line

@@ -1189,8 +1189,8 @@ def required_attrs(ask: str) -> list[str]:
     return list(dict.fromkeys(re.sub(r"\s+", "", m.group(0)) for m in REQUIRED_ATTR.finditer(flat)))
 
 
-def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> dict:
-    """역할별로 고르고 사유를 단다.
+def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_name: bool = True) -> dict:
+    """역할별로 고르고 사유를 단다. by_name=False 면 ask 가 검색어라 이름이 같아도 '찾으신 상품'으로 보지 않는다.
 
     Returns {"picks": [...], "others": [...], "pool": n, "total": n, "budget_miss": bool}
     """
@@ -1200,7 +1200,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
     priced = [c for c in cards if (c.get("price") or 0) > 0]
     # 2026-12-02: 고객이 붙여 넣은 상품명과 같은 상품 — 예산·대용량·흠과 거르기 없이 맨 앞 '찾으신 상품'.
     # 옵션까지 같은 상품이 없으면 쉼표 앞 상품 이름이 같은 상품(같은 상품의 다른 옵션 — 쿠팡은 검색마다 다른 옵션을 준다)
-    levels = {c["key"]: title_match(ask, c.get("title") or "") for c in priced}
+    levels = {c["key"]: title_match(ask, c.get("title") or "") if by_name else 0 for c in priced}
     best_level = max(levels.values() or [0])
     exact = [c for c in priced if best_level and levels[c["key"]] == best_level][:1]
     exact_option = title_parts(ask)[1] if best_level == 1 else ""

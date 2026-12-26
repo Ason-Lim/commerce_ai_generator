@@ -187,7 +187,8 @@ def apply(picked: dict, want: dict, *, choose: Callable, in_budget: Callable[[di
             why = list(c.get("why") or []) + why
         rest.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[]))
     picks, rest, more = _with_packs(new["picks"], rest, want, in_budget)
-    out = dict(picked, picks=picks, others=list(new["others"]) + rest, kit_top=len(top), kit_packs=more)
+    sure = any(v == 0 for c in top for v, _why in marks(c, want).values())       # 먼저 둔 것 가운데 표기로 맞는 것이 있나
+    out = dict(picked, picks=picks, others=list(new["others"]) + rest, kit_top=len(top), kit_packs=more, kit_sure=sure)
     for rank, c in enumerate(out["picks"] + out["others"], 1):
         c["rank"] = rank
     used = [n for k, n in (("people", "인분"), ("family", "인분"), ("minutes", "조리 시간"), ("dishes", "설거지"), ("easy", "손질"))
@@ -304,9 +305,14 @@ def note(picked: dict, want: dict) -> str:
     if want.get("family"):
         tail = ("상품명에 적힌 인분만 봤어요. 몇 분이 드시는지는 정하지 않았으니, '네 명이야'처럼 알려 주시면 "
                 "필요한 팩 수와 합계로 다시 견줘 드릴게요.")  # fmt: skip
+    none = all(v != 0 for c in cards for v, _why in marks(c, want).values())
     head = (
         "에 상품명 표기가 맞는 것부터 놓았어요."
+        if picked.get("kit_top") and picked.get("kit_sure")
+        else "에 " + ("맞는다고 표기로 확인된 상품은 없어요. " if none else "") + "표기가 어긋나는 상품은 뒤에 두었어요."
         if picked.get("kit_top")
+        else "을 상품명에서 확인해 봤어요. 적어 주신 이름과 같은 상품을 맨 앞에 두었어요."
+        if any(c.get("role") == "exact" for c in cards)
         else "을 상품명에서 확인해 봤어요. 순서를 가를 만한 차이는 없었어요."
     )
     return f"말씀하신 조건(**{label(want)}**){head}\n" + "\n".join(lines) + f"\n\n{tail}"

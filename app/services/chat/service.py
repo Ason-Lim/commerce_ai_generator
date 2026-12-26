@@ -10314,7 +10314,7 @@ class ChatService:
             kit_first.read_people(said_now, picked)
         state = dict(state, kit_want=kit_want or None, kit_query=query if kit_want else None, **({"kit_people": kit_want["people"]} if kit_want.get("people") else {}))
         if picked and kit_want:
-            picked = _kit_order(picked, kit_want, budget, text)
+            picked = _kit_order(picked, kit_want, budget, text, said=said_now)
             got = dict(got, picked=picked)
             lead_blocks = list(lead_blocks or []) + [B.text(kit_first.note(picked, kit_want))]
         elif picked and not got.get("bake") and not picked.get("grade_groups") and (few_md := kit_first.few_labels(said_now, picked)):
@@ -12004,12 +12004,20 @@ _RECIPE_STOCK_STAGES = {"recipe_stock_saved", "recipe_shortage_shop", "recipe_ju
 KIT_QUERY = re.compile(r"밀\s*키트|키트")
 
 
-def _kit_order(picked: dict, want: dict, budget: dict | None, ask: str) -> dict:
+def _kit_order(picked: dict, want: dict, budget: dict | None, ask: str, said: str | None = None) -> dict:
     """말한 인분·조리 시간·설거지에 상품명 표기가 맞는 밀키트를 먼저 (kit_first.py). 예산 안팎이 그보다 앞선다."""
     from app.services.chat import explain as _ex
     from app.services.chat import kit_first
 
-    return kit_first.apply(picked, want, choose=lambda cards: _ex.choose(cards, budget=budget, ask=ask),
+    # 2026-12-26 실제 사이트: '밀푀유나베, … 온 가족이 먹을 밀키트'가 검색어 '밀푀유나베 밀키트'로 줄자 이름이 같은 상품이
+    # '찾으신 상품'이 되어 인분 순서가 꺼졌다 — 손님이 상품명을 직접 적었을 때만 '찾으신 상품'으로 둔다
+    pool = [*picked["picks"], *picked["others"]]
+    exact = next((c for c in pool if c.get("role") == "exact"), None)
+    by_name = bool(exact) and (bool(_ex.title_match(said, exact["title"])) if said else _ex.looks_like_title(ask))
+    if exact and not by_name and not picked.get("grade_groups"):
+        picked = dict(picked, **_ex.choose(pool, budget=budget, ask=ask, by_name=False))
+
+    return kit_first.apply(picked, want, choose=lambda cards: _ex.choose(cards, budget=budget, ask=ask, by_name=by_name),
                            in_budget=lambda c: picked.get("budget_miss") or _ex.fits(_ex._basis(c), budget))
 
 
@@ -12019,6 +12027,9 @@ def _base_line(query: str, found: int, n_picks: int, picked: dict) -> str:
     if (top := picked.get("kit_top")) and top < found:
         packs = int(picked.get("kit_packs") or 0)      # 2026-12-26 '1개를 비교해 1개를 골랐어요'
         mine = n_picks - packs
+        if not picked.get("kit_sure"):      # 2026-12-26: 인분 표기가 없는 상품을 '표기가 가장 잘 맞는'이라고 했다
+            return f"'{query}' 후보 {found}개 중 표기가 말씀하신 조건에 어긋나지 않는 {top}개를 먼저 두었어요." + (
+                f" 여러 팩으로 인원을 맞추는 상품 {packs}개도 함께 보여 드려요." if packs else "")
         head = f"가장 잘 맞는 {top}개를 먼저 두었어요." if top <= mine else f"가장 잘 맞는 {top}개를 먼저 비교해 {mine}개를 골랐어요."
         return f"'{query}' 후보 {found}개 중 말씀하신 조건에 표기가 {head}" + (
             f" 여러 팩으로 인원을 맞추는 상품 {packs}개도 함께 보여 드려요." if packs else "")
