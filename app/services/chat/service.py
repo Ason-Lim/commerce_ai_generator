@@ -11798,9 +11798,12 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
         if p_unknown or o_unknown:
             # 2026-12-07 사용자(해각포)·GPT 검토(딸기): 왜 이 상품만 추천했는지 — 추천 목록과 맞게 (중량 없는 '빠른 배송' 자리는 따로 밝힌다)
             circ = lambda ns: "·".join(chr(0x2460 + n - 1) for n in ns)   # noqa: E731
+            # 2026-12-26: '4개입 380g'처럼 적혀 있는데 낱개인지 전체인지 모르는 상품을 '표기가 없다'고 하지 않는다
+            no_w = lambda cs: ("중량 표기가 없거나 전체 중량인지 알 수 없어" if any(explain.unclear_amount(c.get("title") or "") for c in cs)   # noqa: E731
+                               else "중량 표기가 없어")
             line += "\n\n" + (f"**{circ(p_known)} 상품은** 상품명에 중량이 적혀 있어 같은 양 기준으로 값을 견줬어요. " if p_known else "")
             if p_unknown:
-                line += (f"**{circ(p_unknown)} 상품은** 중량 표기가 없어 단가 비교에는 넣지 않고, 다른 이유(로켓배송 표시 등)로 "
+                line += (f"**{circ(p_unknown)} 상품은** {no_w([picks[i - 1] for i in p_unknown])} 단가 비교에는 넣지 않고, 다른 이유(로켓배송 표시 등)로 "
                          "함께 보여 드려요. ")
             if o_unknown:
                 # 2026-12-08 GPT 검토: ⑥(10kg/20kg 옵션)을 '중량 표기가 없다'에 묶어 카드 설명과 어긋났다 — 따로 말한다
@@ -11814,7 +11817,7 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
                         base = (picks[0].get("total") or picks[0].get("price")) if picks else None
                         cheaper = any((c.get("total") or c.get("price") or 0) < (base or 0)
                                       for j, c in enumerate(others, 1) if len(picks) + j in o_nums_unknown)
-                        line += (f"**다른 후보 중 {circ(o_nums_unknown)}은** 중량 표기가 없어 "
+                        line += (f"**다른 후보 중 {circ(o_nums_unknown)}은** {no_w([others[n - len(picks) - 1] for n in o_nums_unknown])} "
                                  + ("상품가가 더 낮아 보여도 실제로 더 싼지 알 수 없어서 " if cheaper else "같은 양 기준으로 견줄 수 없어 ")
                                  + "추천 자리에 넣지 않았어요. ")
                     if o_nums_option:

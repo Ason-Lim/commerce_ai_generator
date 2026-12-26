@@ -57,6 +57,10 @@ _CUT_BRAND = re.compile(r"안심\s*한우|농협\s*안심|안심\s*(?:하고|먹
 _LAMB_RIB = re.compile(r"(?:양|램|양고기)갈비$")
 _LAMB_RACK = re.compile(r"(?<![가-힣])(?:양|램)?\s*(?:숄더|프렌치|프랜치)?\s*(?:랙|렉)(?![가-힣])|숄더\s*[랙렉]|프[렌랜]치\s*[랙렉]|찹(?!쌀)|촙|\brack|\bchop", re.I)
 _LAMB_OTHER = re.compile(r"플랩|\bflaps?\b|늑간살?|갈[비빗]\s*살(?!코기|이)", re.I)      # '갈비'라고 함께 적혀 있어도 다른 부위
+# 2026-12-26 사용자: '참기름'에 '참고소한기름' 1.8L 가 100ml당 값이 싸서 1번이었다. 참기름·들기름이라고 적지 않은 기름은 다른 기름일 수 있다
+_SESAME = {"참기름": re.compile(r"참기름|참깨\s*기름|참깨유"), "들기름": re.compile(r"들기름|들깨\s*기름|들깨유")}
+_OIL_MADE = re.compile(r"향미유|맛\s*기름|(?:참|들)기름\s*(?:맛|향(?![가-힣]))|김밥|(?:조미|도시락|재래|구운|파래|돌|곱창|전장|식탁)\s*김|[가-힣]*김\s*\d+\s*(?:봉|매|개)|"
+                       r"소스|드레싱|막국수|비빔(?:면|장)")
 _TAILS = re.compile(r"(?:추천|찾아|보여|골라)\S*$")
 
 
@@ -85,6 +89,8 @@ def reader(query: str | None, text: str | None):
         if "한우" in said and not re.search(r"한우\s*(?:말고|아니|빼)", said):
             checks.append(lambda t: "상품명에 '한우' 표기가 없어요" if "한우" not in t else None)
         checks.append(lambda t: _other_cut(t, cut))
+    if oil := next((o for o in _SESAME if last.endswith(o)), None):
+        checks.append(lambda t: _other_oil(t, oil, said))
     if _LAMB_RIB.search("".join(words)) and not _CUT_MADE.search(said):
         checks.append(_other_lamb)
     for items, made in ((_VEG, _VEG_MADE), (_FISH, _FISH_MADE), (_CHICKEN, _CHICKEN_MADE)):
@@ -118,6 +124,14 @@ def _other_cut(title: str, cut: str) -> str | None:
     if m := re.search(_CUT_WORDS, flat):
         return f"상품명이 '{m.group(0)}'이에요. 찾으신 {cut}{'과' if _closed(cut) else '와'} 다른 부위예요"
     return f"상품명에 '{cut}' 표기가 없어요. 어느 부위인지 판매처에서 확인해 주세요"
+
+
+def _other_oil(title: str, oil: str, said: str) -> str | None:
+    if not _SESAME[oil].search(re.sub(r"(참|들)\s+기름", r"\1기름", title)):
+        return f"상품명에 '{oil}' 표기가 없어요. {oil}이 아닌 다른 기름일 수 있으니 판매처에서 원재료를 확인해 주세요"
+    if (m := _OIL_MADE.search(title)) and not _OIL_MADE.search(said):
+        return f"상품명에 '{m.group(0).strip()}' 표기가 있어요. {oil}과 다른 상품으로 보여요"
+    return None
 
 
 def _other_lamb(title: str) -> str | None:
