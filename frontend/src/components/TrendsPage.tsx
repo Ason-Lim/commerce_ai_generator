@@ -42,16 +42,16 @@ const BUY_LABELS: Record<string, string> = { "판매자": "취급 상품 보기"
 function NoPhoto({ it }: { it: TrendItem }) {
   const Icon = it.kind ? KIND_ICONS[it.kind] : undefined;
   const art = it.kind === "조미료" ? "cook" : it.art ?? "cook";      // '참치액'은 생선이 아니라 조미료 그림
+  const name = it.display || it.keyword;
+  const long = name.split(" ").some((w) => w.length > 6);            // 한 글자만 다음 줄로 넘어가지 않게
   return (
     <span aria-hidden data-nophoto={it.kind ?? art}
       className="flex h-28 w-28 shrink-0 items-center justify-center rounded-xl bg-chip text-ink2">
-      {Icon ? <Icon size={44} strokeWidth={1.5} /> : (
-        // 2026-12-26 사용자: 사진이 없는 식품은 썸네일에 이름을 글씨로
-        <span className="flex h-full w-full flex-col items-center justify-center gap-1 rounded-xl bg-accentSoft p-2 text-center">
-          <CategoryArt tag={art} size={44} />
-          <span className="line-clamp-2 break-keep text-[16px] font-bold leading-tight text-accent" style={{ overflowWrap: "anywhere" }}>{it.display || it.keyword}</span>
-        </span>
-      )}
+      {/* 2026-12-26 사용자: 사진이 없으면 썸네일에 이름을 글씨로 (한라 참치액, 인삼 다당체) */}
+      <span className={`flex h-full w-full flex-col items-center justify-center gap-1 rounded-xl p-2 text-center ${Icon ? "" : "bg-accentSoft text-accent"}`}>
+        {Icon ? <Icon size={30} strokeWidth={1.5} /> : <CategoryArt tag={art} size={44} />}
+        <span className={`line-clamp-2 break-keep font-bold leading-tight ${long ? "text-[13px]" : "text-[16px]"}`} style={{ overflowWrap: "anywhere" }}>{name}</span>
+      </span>
     </span>
   );
 }
