@@ -86,6 +86,7 @@ def test_whole_family_puts_three_or_more_first_without_fixing_a_number(sqlite_db
     picks = lists(first)[0]["items"]
     assert "3~4인분" in picks[0]["title"] and picks[0]["role_label"] == "인분에 맞춘 선택"
     body = str(first["blocks"])
+    assert "3인분 이상 표기 ① · 2~3인분 표기 ②" in body
     assert "몇 분이 드시는지는 정하지 않았으니" in body and "4인분에는" not in body and "4명" not in body
     assert "예를 들어 세 분이면 2팩, 상품가 합계 33,800원이에요 (배송비 미확인)" in body
     assert "총중량은 더 무거운 상품" in body and "1번보다" not in body
