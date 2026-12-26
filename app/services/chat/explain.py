@@ -166,7 +166,23 @@ def _bun_total(text: str, grams: float) -> bool:
 def unclear_amount(title: str) -> str | None:
     """중량은 적혀 있지만 낱개인지 전체인지 모르는 상품명 → '380g · 4개입'. '표기가 없다'고 말하지 않으려고 쓴다."""
     parsed = parse_weight(title or "")
+    if parsed["kind"] == "none":
+        parsed = parse_volume(title or "")          # '우유 200ml 24개입'
     return " · ".join(dict.fromkeys(parsed["found"])) if parsed["kind"] == "count_unclear" else None
+
+
+def _no_size(card: dict) -> str:
+    """양을 견주지 못한 까닭 — 적혀 있는데 쓰지 못한 것을 '없다'고 하지 않는다.
+    2026-12-26 실제 상품: '호빵 4개입 380g'은 같은 페이지에 11,480원·11,800원 두 구성이 있어 중량을 비워 뒀는데 '용량이 없어'라고 했다."""
+    title = card.get("title") or ""
+    if page_options_unclear(card):
+        n = (card.get("same_name_options") or {}).get("count")
+        return f"같은 상품 페이지에 판매 항목이 {f'{n}개' if n else '여러 개'}라 이 가격이 어느 구성의 것인지 몰라"
+    if said := unclear_amount(title):
+        return f"상품명의 {said} 표기만으로는 전체 양을 알 수 없어"
+    if note := weight_note(title):
+        return f"상품명에 적힌 구성({note['detail']})만으로는 전체 양을 정할 수 없어"
+    return "상품명에 용량이 없어"
 
 
 def parse_weight(title: str, words: bool = True) -> dict:
@@ -804,7 +820,7 @@ def _alt_text(c: dict, ref: dict | None, kg: bool = False) -> str:
         if note.get("kind") in ("bonus", "options", "yield"):     # 표기는 있는데 총량을 확정하지 못한 경우 — '표기 없음'이라 하지 않음
             return f"{head} · {note.get('label')} ({note.get('detail')}) — 양 기준 가격은 견주지 못했어요 (판매처에서 확인)"
         if said := unclear_amount(c.get("title") or ""):
-            return f"{head} · 전체 양 확인 필요 — 상품명의 {said} 표기만으로는 전체 중량을 알 수 없어요 (판매처에서 확인)"
+            return f"{head} · 전체 양 확인 필요 — 상품명의 {said} 표기만으로는 전체 양을 알 수 없어요 (판매처에서 확인)"
         return f"{head} · 중량 미확인 — 상품명에 중량·용량 표기가 없어 양 기준 가격은 견주지 못했어요 (판매처에서 양 확인)"
     # 2026-12-10 GPT 검토: 내부 처리 설명('추가 검색 결과 · 최저가 상품에 중량이 없어') 대신 고객에게 필요한 사실만
     amount = _weight_text(c["weight_g"]) if c.get("weight_g") else _vtext(c["volume_ml"])
@@ -1406,8 +1422,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             per = (f"{_wtext(h['weight_g'])}, {U}당 {won(wper(h['per100g'], kg))}" if h.get("per100g") else
                    f"{_vtext(h['volume_ml'])}, 100ml당 {won(h['per100ml'])}")
             take(h, "house", f"상품명에서 용량을 확인한 후보라 먼저 보여 드려요 ({per})", "calc")
-        said = unclear_amount(best.get("title") or "")
-        no_size = f"상품명의 {said} 표기만으로는 전체 중량을 알 수 없어" if said else "상품명에 용량이 없어"
+        no_size = _no_size(best)
         # 2026-12-12 GPT 검토(화면 개편 ②): 용량을 모르는 상품을 '최저'로 앞세우지 않는다 — 표시 가격 · 용량 미확인
         value = take(best, "lowest", (f"{scope}후보 {n}개 중 표시 상품가가 가장 낮아요" if sized else
                                       f"{scope}후보 {n}개 중 표시 상품가만 가장 낮아요 — {no_size} 더 경제적인지는 "
@@ -1604,7 +1619,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             elif per is None:
                 cheaper = _basis(c) is not None and picks and _basis(picks[0]) is not None and _basis(c) < _basis(picks[0])
                 why = [{"text": ("상품가는 1번보다 낮지만 " if cheaper else "") +
-                                (f"상품명의 {said} 표기만으로는 전체 중량을 알 수 없어" if (said := unclear_amount(c.get("title") or "")) else
+                                (f"상품명의 {said} 표기만으로는 전체 양을 알 수 없어" if (said := unclear_amount(c.get("title") or "")) else
                                  f"상품명에 {'중량' if unit != '100ml' else '용량'}이 없어") + " 같은 양 기준으로 값을 견줄 수 없었어요 — "
                                 "양을 모르면 실제로 더 싼지 알 수 없어 추천 자리에는 넣지 않았어요. 판매처에서 "
                                 f"{'중량' if unit != '100ml' else '용량'}을 확인해 보세요", "basis": "calc"}]
