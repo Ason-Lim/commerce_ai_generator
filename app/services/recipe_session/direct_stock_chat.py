@@ -63,19 +63,25 @@ def stock_prompt(materials):
 
 def interpret(message, materials, client_factory=None):
     get=_settings()
+    from app.services.nlu.llm_client import LLMClient
+    # 2026-12-26: 고객 문장은 OpenAI 로만 간다(llm_client.customer_route). 그 설정을 넘기지 않아 늘 막히고,
+    # 막혔다는 내부 문구가 손님에게 보였다. DeepSeek 설정은 그쪽으로 되돌려 둔 때만 본다.
+    env={n:v for n in ('OPENAI_API_KEY','OPENAI_FAST_MODEL','OPENAI_WRITE_MODEL','CUSTOMER_LLM_PROVIDER') if (v:=get(n))}
+    if (env.get('CUSTOMER_LLM_PROVIDER') or 'openai').strip().lower() in ('deepseek','off','none'):
+        env.update(_deepseek_env(get))
+    factory=client_factory or (lambda prompt: LLMClient(prompt,provider='deepseek',env=env,task='stock_chat'))
+    value=factory(stock_prompt(materials)).chat_json(message)
+    return validate_proposal(value,materials,message)
+
+
+def _deepseek_env(get):
     base=(get('DEEPSEEK_BASE_URL') or '').strip()
     official='https://'+'api.deepseek.com'
     if base.rstrip('/') not in (official,official+'/v1'):
         raise ValueError('DEEPSEEK_BASE_URL 설정을 확인해 주세요.')
     key=get('DEEPSEEK_API_KEY'); model=get('DEEPSEEK_MODEL')
     if not key or not model: raise ValueError('DeepSeek 설정을 확인해 주세요.')
-    # Commerce-internal LLMClient (ported from food-nlu); FoodNLU DB dictionaries are not instantiated.
-    # No external folder, sys.path change or os.environ mutation.
-    from app.services.nlu.llm_client import LLMClient
-    env=dict(LLM_PROVIDER='deepseek',DEEPSEEK_API_KEY=key,DEEPSEEK_MODEL=model,DEEPSEEK_BASE_URL=base)
-    factory=client_factory or (lambda prompt: LLMClient(prompt,provider='deepseek',env=env,task='stock_chat'))
-    value=factory(stock_prompt(materials)).chat_json(message)
-    return validate_proposal(value,materials,message)
+    return dict(LLM_PROVIDER='deepseek',DEEPSEEK_API_KEY=key,DEEPSEEK_MODEL=model,DEEPSEEK_BASE_URL=base)
 
 
 def save_direct(store,sid,material,proposal,expected_revision):

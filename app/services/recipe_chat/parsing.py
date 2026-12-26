@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation
 _UNITS = {
     "ml": ("mL", Decimal(1)), "밀리리터": ("mL", Decimal(1)), "밀리": ("mL", Decimal(1)), "cc": ("mL", Decimal(1)),
     "l": ("mL", Decimal(1000)), "리터": ("mL", Decimal(1000)),
-    "g": ("g", Decimal(1)), "그램": ("g", Decimal(1)),
+    "g": ("g", Decimal(1)), "그램": ("g", Decimal(1)), "그람": ("g", Decimal(1)),
     "kg": ("g", Decimal(1000)), "킬로그램": ("g", Decimal(1000)), "킬로": ("g", Decimal(1000)),
     "개": ("개", Decimal(1)),
 }
@@ -60,8 +60,34 @@ def amounts(message: str) -> list[tuple[str, str, str]]:
     for m in AMOUNT_RE.finditer(message or ""):
         norm = normalize_amount(m.group(1), m.group(2))
         if norm:
-            out.append((norm[0], norm[1], m.group(0)))
-    return out
+            out.append((m.start(), (norm[0], norm[1], m.group(0))))
+    for m in _SAID_AMOUNT_RE.finditer(message or ""):          # '백오십 미리' · '150미리' (2026-12-26)
+        n = m.group(1) if m.group(1)[0].isdigit() else _said_number(m.group(1))
+        norm = normalize_amount(str(n), "ml" if m.group(2) == "미리" else m.group(2)) if n else None
+        if norm and not any(a[1][2] == m.group(0) for a in out):
+            out.append((m.start(), (norm[0], norm[1], m.group(0))))
+    return [a for _, a in sorted(out, key=lambda x: x[0])]
+
+
+# 글로 적은 수는 십·백·천이 든 것만 읽는다 — '이 그램', '오 리터'는 다른 말의 끝일 수 있다. 두께 '2미리'도 양이 아니다.
+_SAID_AMOUNT_RE = re.compile(
+    r"(?<![가-힣\d.])((?=[일이삼사오육칠팔구\s]*[십백천])[일이삼사오육칠팔구십백천](?:\s?[일이삼사오육칠팔구십백천])*|\d+(?:\.\d+)?)\s*"
+    r"(미리|밀리리터|밀리|그램|그람|킬로그램|킬로|리터)(?!\s*(?:두께|굵기|간격|로\s*썰))")
+
+
+def _said_number(word: str) -> int | None:
+    """'백오십' → 150, '이백' → 200, '천이백' → 1200. '이삼백'은 어림이라 None."""
+    word = re.sub(r"\s+", "", word)
+    if re.search(r"[일이삼사오육칠팔구]{2}", word):
+        return None
+    total, digit = 0, 0
+    for ch in word:
+        if ch in "십백천":
+            total += (digit or 1) * {"십": 10, "백": 100, "천": 1000}[ch]
+            digit = 0
+        else:
+            digit = "일이삼사오육칠팔구".index(ch) + 1
+    return total + digit
 
 
 # 2026-10-30: cups and spoons are stored as the customer said them ('모시조개 1컵', '된장 반 큰술').
