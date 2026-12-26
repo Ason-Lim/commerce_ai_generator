@@ -2142,7 +2142,8 @@ class RecipeChat:
             return _storage_failed(state)
         states = {r["material"]["context"]["ingredient_id"]: r["record"]["state"] for r in review}
         targets = named or [m for m in materials if (states.get(m["context"]["ingredient_id"]) or {}).get("direct_stock")
-                            or (states.get(m["context"]["ingredient_id"]) or {}).get("status") in self.STATUS_LABEL]
+                            or (states.get(m["context"]["ingredient_id"]) or {}).get("status") in self.STATUS_LABEL
+                            or _about_amount(state, m["name"], states.get(m["context"]["ingredient_id"]) or {}, None)]
         if not targets:
             return RecipeTurn([B.text("아직 기록된 보유량이 없어요. 예: **" + materials[0]["name"] + " "
                                       + _unit_hint(entry, materials[0]["name"]) + " 있어요**처럼 알려 주시면 기록할게요.")],
@@ -2155,8 +2156,12 @@ class RecipeChat:
             if stock:
                 have = parsing.stock_display(stock)
                 line = f"**{m['name']}** 보유량은 **{have}**{_ro(have)} 기록돼 있어요."
+            elif st.get("status") in _HAVE_STATUS:
+                line = f"**{m['name']}**{'은' if _has_batchim(m['name']) else '는'} 집에 있다고 적어 두었어요. 정확한 양은 아직 몰라요."
             else:
                 line = f"**{m['name']}** 보유량은 아직 기록돼 있지 않아요."
+            if about := _about_amount(state, m["name"], st, stock):
+                stock, line = None, f"**{m['name']}** 보유량은 어림으로 **{about}**{_ro(about)} 적어 두었어요."
             if judged:
                 line += f" 충분·부족은 '{judged}'으로 답하셨어요."
             lines.append(line)
@@ -2819,6 +2824,19 @@ __all__ = ["RecipeChat", "RecipeTurn", "RevisionConflict"]
 
 
 _BARE_HAVE = re.compile(r"^\s*(?:은|는|이|가|도)?\s*(?:사실\s*)?(?:집에\s*)?(?:는\s*)?(?:있어요|있어|있음|있습니다|있네요|있어용)\s*[.!~]*\s*$")
+
+
+_HAVE_STATUS = ("REQUIREMENT_UNRESOLVED", "ASK_SUFFICIENCY")          # '집에 있음' — stock_view 와 같은 기준
+
+
+def _about_amount(state: dict, name: str, st: dict, stock: dict | None) -> str | None:
+    """어림으로 말한 양('약 200mL'·'2장') — 준비 재료 기록에 있다. 그 뒤에 다른 말을 했으면 None (2026-12-26)."""
+    from app.services.chat import dish_ctx
+
+    if not (ctx := dish_ctx.current(state)) or st.get("status") not in _HAVE_STATUS:
+        return None
+    view = dict(ctx, _stock={name: {"status": "have", "stock": parsing.stock_display(stock) if stock else None}})
+    return dish_ctx._amount_of(view, name) if dish_ctx.approx_of(view, name) else None
 
 
 def _bare_have(text: str, name: str) -> bool:

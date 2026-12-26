@@ -658,6 +658,9 @@ class ChatService:
             # 2026-12-26 사용자: 빵 발효 자료(DB)를 대화에 — 발효 온도·이스트·천연 발효종을 묻는 말은 상품을 찾지 않고 답한다 (ferment_talk.py)
             if not _gs_tg.active(state) and (fmt := self._ferment_turn(sid, text, state, revision, persist)) is not None:
                 return fmt
+            # 2026-12-26 사용자: 보던 음식을 두고 '냉동 보관해도 돼?' — 먹어도 되는지가 아니라 보관법으로 답한다 (freeze_talk.py)
+            if not _gs_tg.active(state) and (frz := self._freeze_turn(sid, text, state, revision, persist)) is not None:
+                return frz
             # 2026-12-26 사용자: 밀푀유나베 상품을 보다가 '직접 만들고 싶은데 레시피 알려줘' — 앞에서 보던 음식으로 잇는다 (carry_dish.py)
             if not _gs_tg.active(state) and ((pty := self._party_menu_turn(sid, text, state, revision, persist)) is not None
                                              or (pty := self._carry_dish_turn(sid, text, state, revision, persist)) is not None
@@ -9572,6 +9575,26 @@ class ChatService:
         self._try_commit(sid, state, revision, persist)
         return self._response(sid, wf.STAGE, [*lead, B.chips(chips)] if chips else lead)
 
+    def _freeze_turn(self, sid, text, state, revision, persist):
+        """보던 음식·연 레시피를 얼려 둬도 되는지 (freeze_talk.py). 받지 않는 말이면 None."""
+        from app.services.chat import carry_dish as cd, convo_ctx, eat_safe, freeze_talk as fz
+
+        if not re.search(r"냉동|얼[려리릴]", text or "") or convo_ctx.kimchi_ctx(state):
+            return None
+        turns = state.get("turns") or []
+        if turns and (turns[-1] or {}).get("stage") == eat_safe.STAGE:        # 상태가 의심되는 음식 이야기 중이다
+            return None
+        entry = self.recipe.resolver.get(state["recipe_id"]) if state.get("recipe_id") and state.get("mode") == "recipe" else None
+        food = entry.title if entry is not None else cd.subject(state)
+        if not food:
+            return None
+        parts = [m["name"] for m in entry.materials()] if entry is not None else []
+        if (word := fz.asked(text, [food, *parts])) is None:
+            return None
+        whole = word in ("", food)
+        md = fz.answer(food if whole else word, parts if whole and parts else None, bought=entry is None)
+        return self._plain_turn(sid, text, fz.STAGE, md, state, revision, persist)
+
     def _carry_dish_turn(self, sid, text, state, revision, persist):
         """이름 없이 만드는 법을 물은 말을 앞에서 보던 음식으로 잇는다 (carry_dish.py). 받지 않는 말이면 None."""
         from app.services.chat import carry_dish as cd, convo_ctx, own_cook
@@ -9664,6 +9687,10 @@ class ChatService:
                 return res
             more = self._handle_turn(sid, got[1])
             return dict(more, blocks=[*(b for b in res.get("blocks") or [] if b.get("type") != "chips"), *(more.get("blocks") or [])])
+        from app.services.chat import dish_ctx
+
+        if (dc := dish_ctx.current(state)) and not _recipe_amount(text, state) and (about := dish_ctx.approx_say(text, dc)):
+            return self._dish_approx_turn(sid, text, dc, *about, state, revision, persist)      # '표고버섯 조금 있어'의 '조금'은 양이다
         if more := cf.extra(text, [*(m["name"] for m in entry.materials()), *rt.swaps(state).values()], rt._food):
             self._try_commit(sid, _log_turn(dict(state, pending=None), text, rt.STAGE), revision, persist)
             return self._response(sid, rt.STAGE, [B.text(cf.extra_md(*more, entry.title)),
@@ -12038,6 +12065,12 @@ def _annotate_recipe_rows(turn) -> None:
             gap = "enough" if res == "enough" else res[6:] if res.startswith("short:") else "unknown"
         elif status == "enough":
             gap = "enough"
+        if status == "have" and ctx:
+            # 2026-12-26 사용자: '베이컨 2장'·'조금'·'한 이백쯤' — 어림으로 말한 양도 재료표에 말한 대로 보인다 (나중에 한 말이 기준)
+            view = dict(ctx, _stock={name: {"status": status, "stock": stock, "need": need}})
+            if dish_ctx.approx_of(view, name):
+                ing["stock"], got = dish_ctx._amount_of(view, name), dish_ctx.gap_of(view, name)
+                gap = None if got in ("near", "unknown") else got        # 견줄 수 없으면 모자란다고도 넉넉하다고도 하지 않는다
         ing["gap"] = gap
 
 
