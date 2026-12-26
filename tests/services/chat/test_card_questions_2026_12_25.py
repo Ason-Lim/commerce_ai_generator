@@ -58,6 +58,12 @@ def test_no_food_named_is_not_a_source_question(say):
     assert not fr.has_source(say, {})
 
 
+@pytest.fixture(autouse=True)
+def _ai_answers_only(monkeypatch):
+    """여기는 AI 가 쓴 익히는 법을 보여 주는 길을 본다. 저장한 버섯 리포트로 답하는 길은 test_mushroom_talk 이 본다 (2026-12-26)."""
+    monkeypatch.setattr("app.services.chat.mushroom_talk.cook_tips", lambda _food, _text: None)
+
+
 def test_follow_up_question_is_still_read_by_ai():
     state = {"talk_read": {"kinds": ["귤"], "who": "이모"}}
     assert fr.worth("귤 고르는 법도 알려줘", state)

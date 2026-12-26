@@ -1,9 +1,10 @@
 import type { FoodPhotosBlock } from "../types/blocks";
 
-const FILES = import.meta.glob<string>("../assets/food/cheese/*.jpg", { eager: true, import: "default" });
-const src = (photo: string) => FILES[`../assets/food/cheese/${photo}.jpg`] ?? null;
+const FILES = import.meta.glob<string>("../assets/food/{cheese,mushroom}/*.jpg", { eager: true, import: "default" });
+/** "mushroom/king-oyster"처럼 폴더를 적은 이름은 그대로, 폴더가 없으면 치즈 사진이다 */
+const src = (photo: string) => FILES[`../assets/food/${photo.includes("/") ? photo : `cheese/${photo}`}.jpg`] ?? null;
 
-/** 2026-12-25: 답에 나온 치즈의 사진 — 한 장이면 크게, 여러 장이면 세 칸(두 장이면 두 칸)으로. 파일이 없으면 그 칸은 빼고, 찍은 사람과 사용 조건은 아래에 모아 적는다 */
+/** 2026-12-25: 답에 나온 치즈·버섯의 사진 — 한 장이면 크게, 여러 장이면 세 칸(두 장이면 두 칸)으로. 파일이 없으면 그 칸은 빼고, 찍은 사람과 사용 조건은 아래에 모아 적는다 */
 export function FoodPhotos({ block }: { block: FoodPhotosBlock }) {
   const items = block.data.items.filter(i => src(i.photo));
   if (!items.length) return null;

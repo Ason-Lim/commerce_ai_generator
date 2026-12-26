@@ -467,7 +467,7 @@ export interface DishImageBlock {
   data: { src: string; alt: string; kind: "source" | "ai"; caption?: string | null };
 }
 
-/** 2026-12-25 답에 나온 식품의 사진 — photo 는 assets/food/cheese 의 파일 이름, 찍은 사람과 사용 조건을 함께 보여 준다 */
+/** 2026-12-25 답에 나온 식품의 사진 — photo 는 assets/food/cheese 의 파일 이름(버섯은 "mushroom/enoki"처럼 폴더까지), 찍은 사람과 사용 조건을 함께 보여 준다 */
 export interface FoodPhoto { photo: string; name: string; by: string; license: string; url: string; license_url?: string | null }
 export interface FoodPhotosBlock {
   type: "food_photos";

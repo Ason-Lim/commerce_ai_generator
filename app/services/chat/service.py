@@ -633,6 +633,9 @@ class ChatService:
             # 2026-12-24 사용자: '페코리노 숙성별 차이'·'피자에는 어떤 치즈?' — 치즈에 대해 묻는 말은 상품을 찾지 않고 답한다 (cheese_talk.py)
             if not _gs_tg.active(state) and (chz := self._cheese_turn(sid, text, state, revision, persist)) is not None:
                 return chz
+            # 2026-12-26 사용자: 버섯 전문가 리포트(DB)를 대화에 — 버섯에 대해 묻는 말은 상품을 찾지 않고 답한다 (mushroom_talk.py)
+            if not _gs_tg.active(state) and (msh := self._mushroom_turn(sid, text, state, revision, persist)) is not None:
+                return msh
             if not _gs_tg.active(state) and ((pty := self._party_menu_turn(sid, text, state, revision, persist)) is not None
                                              or (pty := self._recipe_talk_turn(sid, text, state, revision, persist)) is not None):
                 return pty
@@ -1152,6 +1155,10 @@ class ChatService:
                 if (ns := next_say.before_domain(text, state)) is not None:
                     turn_metrics.note("next_say", ns["kind"])
                     return self._next_say_turn(sid, text, ns, state, revision, persist)
+            # 2026-12-26: 파는 버섯을 날로 먹어도 되느냐는 말은 저장한 리포트로 답한다 — 직접 딴 버섯·굴·달걀은 그대로 판단하지 않는 안내
+            if decision is not None and decision.cue == "raw_wild" and not answers \
+                    and (msh := self._mushroom_turn(sid, text, state, revision, persist)) is not None:
+                return msh
             if decision is not None and decision.cue in ("allergy", "allergy_pill") and not state.get("check_label"):
                 # 2026-12-17 평가 A03: 무슨 알레르기인지·손님 문장은 남기지 않고 '성분 표시 확인 안내를 붙일 것'만 이 대화에 적는다
                 self._try_commit(sid, dict(state, check_label=True), revision, persist)
@@ -9476,6 +9483,30 @@ class ChatService:
         self._try_commit(sid, new, revision, persist)
         blocks = [B.food_photos(pics)] if (pics := ct.photos(got)) else []       # 2026-12-25 사용자: 답할 때 치즈 사진도 종류별로
         return self._response(sid, stage, [*blocks, B.text(md), *([B.chips(chips)] if chips else [])])
+
+    def _mushroom_turn(self, sid, text, state, revision, persist):
+        """버섯의 차이·쓰임·익히는 법·보관을 묻는 말 (mushroom_talk.py). 맡지 않는 말이면 None — 예전 길로 간다."""
+        from app.services.chat import cond_state, domain, mushroom_talk as mt, out_say
+
+        if out_say.allergy(text) or domain.privacy_risk(text) or (state.get("mode") == "recipe" and state.get("recipe_id")):
+            return None             # 레시피를 연 채 묻는 말은 그 레시피에 맞춰 답하는 길이 있다
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        before = state.get("mushroom") if last == mt.STAGE else None
+        asks = mt.buy(text, before)
+        if len(asks) == 1:
+            return self._handle_turn(sid, asks[0])
+        if asks:
+            new = _log_turn(dict(state, pending=None), text, mt.STAGE)
+            self._try_commit(sid, new, revision, persist)
+            return self._response(sid, mt.STAGE, [B.text("어느 버섯부터 찾아 드릴까요?"), B.chips(asks)])
+        if (got := mt.read(text, before)) is None or (got := mt.left(got, cond_state.excludes(state))) is None:
+            return None
+        turn_metrics.note("mushroom", got["kind"])
+        md, chips = mt.answer(got)
+        new = _log_turn(dict(state, pending=None, mushroom=mt.memo(got, before)), text, mt.STAGE)
+        self._try_commit(sid, new, revision, persist)
+        blocks = [B.food_photos(pics)] if (pics := mt.photos(got)) else []
+        return self._response(sid, mt.STAGE, [*blocks, B.text(md), *([B.chips(chips)] if chips else [])])
 
     def _recipe_talk_turn(self, sid, text, state, revision, persist):
         """레시피를 연 뒤 이어서 묻는 말 (recipe_talk.py). 맡지 않는 말이면 None — 예전 길로 간다."""

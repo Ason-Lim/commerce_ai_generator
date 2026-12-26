@@ -106,8 +106,20 @@ def same_family(writer: str | None) -> bool:
     return str(writer or "").startswith(("anthropic", "claude"))
 
 
+def _from_report(food: str, text: str) -> dict | None:
+    """2026-12-26: 저장한 전문가 리포트에 있는 익히는 법은 AI 를 부르지 않고 그대로 쓴다 — 익히는 법(+어울리는 재료)만 물었을 때."""
+    from app.services.chat import mushroom_talk
+
+    way = food_tips.cook_way(text)
+    if way is None or set(topics(text)) - {way, "곁들임"} or (got := mushroom_talk.cook_tips(food, text)) is None:
+        return None
+    return {"got": got, "food": food, "review": None, "saved_at": None, "from_cache": True, "safety": False, "cross_on": False}
+
+
 def answer(text: str, food: str, generate: Callable | None, review: Callable | None = None) -> dict:
     """{'got': 검증된 답, 'food': 식품 이름, 'review': {'by','flags'}|None, 'saved_at': str|None, 'from_cache': bool}"""
+    if (own := _from_report(food, text)) is not None:
+        return own
     key, label = key_of(food, text)
     hit = ai_cache.get(TASK, key)
     if hit is not None:

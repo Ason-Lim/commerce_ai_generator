@@ -182,3 +182,21 @@ CC BY-SA 사진을 자르고 줄인 파일은 원본과 같은 조건으로 쓸 
 | cheese/goat.jpg | https://commons.wikimedia.org/wiki/File:Crottin_02.jpg | Coyau | CC BY-SA 3.0 |
 | cheese/parmesan.jpg | https://commons.wikimedia.org/wiki/File:2019-11-16_02_59_40_A_small_pile_of_Giant_Real_Grated_Parmesan_Cheese_in_the_Dulles_section_of_Sterling%2C_Loudoun_County%2C_Virginia.jpg | Famartin | CC BY-SA 4.0 |
 | cheese/cream-cheese.jpg | https://commons.wikimedia.org/wiki/File:Bagel_with_cream_cheese_-_Massachusetts.jpg | Daderot | CC0 |
+
+## 버섯 사진 (2026-12-26)
+
+Wikimedia Commons에서 받아 3:2로 자르고 줄였다. 화면에서도 사진 아래에 찍은 사람과 사용 조건을 적는다.
+
+| 파일 | 출처 | 만든 사람 | 사용 조건 |
+|---|---|---|---|
+| mushroom/shiitake.jpg | https://commons.wikimedia.org/wiki/File:Fresh_shiitake_mushrooms.jpg | Fumikas Sagisavas | CC0 |
+| mushroom/dried-shiitake.jpg | https://commons.wikimedia.org/wiki/File:Dried_shiitake_mushrooms_(20240907).jpg | Fumikas Sagisavas | CC0 |
+| mushroom/king-oyster.jpg | https://commons.wikimedia.org/wiki/File:Kr%C3%A4uterseitling-1.jpg | Rainer Z ... | CC BY-SA 3.0 |
+| mushroom/oyster.jpg | https://commons.wikimedia.org/wiki/File:Oyster_Mushrooms_(230605705).jpeg | Dana Hutchinson | CC BY 3.0 |
+| mushroom/button.jpg | https://commons.wikimedia.org/wiki/File:WHITE_MUSHROOM.jpg | Dinkun Chen | CC BY-SA 4.0 |
+| mushroom/shimeji.jpg | https://commons.wikimedia.org/wiki/File:20261107_Buna_shimeji_Brown_beech_mushroom_from_Taiwan_02.jpg | 定向行動-林宜靜 | CC0 |
+| mushroom/maitake.jpg | https://commons.wikimedia.org/wiki/File:Maitake_mushroom_20200424_203133726_iOS.jpg | Sam Nabi | CC BY-SA 4.0 |
+| mushroom/lions-mane.jpg | https://commons.wikimedia.org/wiki/File:2013_Harvest_Festival_and_Farmer%27s_Market_Outdoors_Season_Closure_(20131122-NRCS-LSC-0040).jpg | USDAgov | Public domain |
+| mushroom/neungi.jpg | https://commons.wikimedia.org/wiki/File:Sarcodon_aspratus.jpg | さつまやまいもすけ | CC0 |
+| mushroom/matsutake.jpg | https://commons.wikimedia.org/wiki/File:Tricholoma_matsutake.jpg | Visitor7 | CC BY-SA 3.0 |
+| mushroom/wood-ear.jpg | https://commons.wikimedia.org/wiki/File:Cloud_Ear_Fungus.jpg | MarvinBikolano | CC BY-SA 4.0 |

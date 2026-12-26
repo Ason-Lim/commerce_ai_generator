@@ -45,7 +45,7 @@ def dish_image(src: str, alt: str, *, kind: str, caption: str | None = None) -> 
 
 def food_photos(items: list[dict]) -> dict:
     """2026-12-25 사용자('치즈 사진도 종류별로'): 답에 나온 식품의 사진 [{photo, name, by, license, url, license_url}].
-    photo 는 frontend/src/assets/food/cheese 아래 파일 이름 — 사진마다 찍은 사람과 사용 조건을 함께 적는다."""
+    photo 는 frontend/src/assets/food/cheese 아래 파일 이름, 다른 폴더면 'mushroom/enoki'처럼 폴더까지 — 사진마다 찍은 사람과 사용 조건을 함께 적는다."""
     return {"type": "food_photos", "data": {"items": list(items)}}
 
 
