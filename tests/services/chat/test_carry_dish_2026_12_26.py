@@ -112,7 +112,7 @@ def test_this_points_at_the_food_in_view(sqlite_db):
 
 @pytest.mark.parametrize("say", [
     "김치찌개 레시피 알려줘", "두 번째 레시피 알려줘", "다른 레시피 알려줘", "처음 레시피 다시 보여줘", "사는 것보다 만드는 게 나을까?", "추천해줘",
-    "재료 추천해줘", "만들기 싫어요", "직접 만든 만두 찾아줘", "3만원 이하로", "버섯 넣은 레시피 알려줘",
+    "재료 추천해줘", "어떻게 만들어져?", "만들기 싫어요", "직접 만든 만두 찾아줘", "3만원 이하로", "버섯 넣은 레시피 알려줘",
 ])  # fmt: skip
 def test_not_ours(say):
     assert not cd.asks(say)
