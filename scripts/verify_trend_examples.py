@@ -441,6 +441,7 @@ def main(argv: list[str]) -> int:
         time.sleep(PAUSE)
         return None if problems else item
 
+    unpictured: set[int] = set()     # 사진이 없어 미룬 후보 — 기록에 한 번만 남긴다
     photos: set[str] = set()     # 한 화면에 같은 사진이 두 번 나오면 화면이 한쪽을 다른 사진으로 바꾼다
 
     def pictured(card: dict) -> bool:
@@ -455,6 +456,10 @@ def main(argv: list[str]) -> int:
                 if id(item) in tried or skip(item):
                     continue
                 if need_photo and item.get("kind") != "recipe" and not pictured(item):
+                    if id(item) not in unpictured:       # 2026-12-26: '떡국떡'이 왜 빠졌는지 기록에 없었다
+                        unpictured.add(id(item))
+                        why = "같은 사진이 이미 있음" if photo_of(item) else "맞는 사진 없음"
+                        log.append(f"| {cat} | {item['keyword']} | {why} — 사진 있는 후보를 먼저 봄 | | |")
                     continue             # 레시피 칸은 요리 이름이 정해진 뒤에 본다
                 chosen = attempt(cat, item)
                 if chosen and (not need_photo or pictured(chosen)):
