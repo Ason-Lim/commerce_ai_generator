@@ -244,3 +244,24 @@ def test_a_one_serving_recipe_does_not_offer_one_serving(talk):
 def test_the_example_amount_is_a_sensible_one(talk):
     out, _, _ = talk(KIT, MAKE, "표고버섯 있어")
     assert "100개" not in md(out[2]) and "1개 있어요" in md(out[2])
+
+
+@pytest.mark.parametrize(
+    "say",
+    [
+        "생크림은 백오십 미리 남아 있어요",
+        "생크림이 조금 남아 있어요",
+        "우유 반 컵 있어",
+        "우유 반컵 있어",
+        "계란 두 개 있어",
+        "두부 한 모 있고 파는 없어",
+        "간장이 거의 없어",
+    ],
+)
+def test_an_amount_is_not_part_of_the_name(say):
+    assert cf.stock(say) is None
+
+
+@pytest.mark.parametrize("word", ["순대", "고추장", "간장", "떡국떡", "김가루", "번데기통조림"])
+def test_names_that_end_like_a_unit(word):
+    assert cf.stock(f"{word}은 있어") == [(word, True, False)] and cf.stock(f"{word} 있어") == [(word, True, False)]
