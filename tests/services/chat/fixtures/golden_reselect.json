@@ -94,7 +94,7 @@
        "reason": "쿠팡이 로켓배송으로 표시한 상품이에요",
        "rocket": true,
        "role": "fast",
-       "role_label": "빠른 배송",
+       "role_label": "로켓배송 표시",
        "seller_claims": [
         "등급 표기"
        ],
@@ -342,7 +342,7 @@
        "reason": "쿠팡이 로켓배송으로 표시한 상품이에요",
        "rocket": true,
        "role": "fast",
-       "role_label": "빠른 배송",
+       "role_label": "로켓배송 표시",
        "seller_claims": [
         "등급 표기"
        ],
@@ -794,7 +794,7 @@
        "reason": "쿠팡이 로켓배송으로 표시한 상품이에요",
        "rocket": true,
        "role": "fast",
-       "role_label": "빠른 배송",
+       "role_label": "로켓배송 표시",
        "saved": true,
        "saved_at": "<MM/DD hh:mm>",
        "seen_at": "<MM/DD hh:mm>",

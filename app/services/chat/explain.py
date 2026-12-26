@@ -497,9 +497,9 @@ def per_unit_price(card: dict, unit: int | None) -> int | None:
 # 2026-12-07 GPT 검토: '가성비'·'최저가'는 배송비·손질 형태를 모르는데 전체 구매 가치를 평가하는 인상 — 근거 범위대로
 # 2026-12-10 GPT 검토: 중량을 모르는 '상품가 최저'가 가성비 우위로 읽히지 않게 — '표시가 최저 · 중량 미확인'
 # 2026-12-12 GPT 검토(화면 개편 ②): '최저'도 앞세우지 않는다 — '표시 가격 · 용량 미확인' (용량을 알면 '표시가 최저')
-ROLE_LABEL = {"value": "단가 최저", "lowest": "표시 가격 · 용량 확인 필요", "fast": "빠른 배송", "ample": "넉넉한 양",
+ROLE_LABEL = {"value": "단가 최저", "lowest": "표시 가격 · 용량 확인 필요", "fast": "로켓배송 표시", "ample": "넉넉한 양",
               "gift": "선물용", "sweet": "당도 표기", "house": "가정용 양", "alt": "다른 선택",
-              "exact": "찾으신 상품"}
+              "exact": "찾으신 상품", "serving": "인분에 맞춘 선택"}
 MAX_PICKS = 4
 KNOWN_FIRST_MAX = 2      # 용량을 아는 하나뿐인 후보를 표시가가 가장 낮은 상품보다 먼저 둘 때, 값이 이 배수까지일 때만
 
@@ -1021,6 +1021,11 @@ def bulk_size(card: dict, ask: str = "") -> str | None:
     if card.get("volume_ml"):
         return _vtext(card["volume_ml"]) if card["volume_ml"] > limit_ml else None
     m = BULK_TITLE.search(title)
+    if m and m[0] == "대용량":        # 2026-12-26: '대용량 4인분'은 집에서 먹는 양 — 적힌 인분이 낱말보다 정확하다
+        from app.services.chat import kit_compare
+
+        if (rng := kit_compare.serving_range(title)) and rng[1] <= 6:
+            return None
     return f"{m.group(0)} 표기" if m else None
 
 
@@ -1189,7 +1194,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
 
     Returns {"picks": [...], "others": [...], "pool": n, "total": n, "budget_miss": bool}
     """
-    cards = [{k: v for k, v in c.items() if k not in ("over_budget", "small")} if c.get("over_budget") or c.get("small") else c
+    cards = [{k: v for k, v in c.items() if k not in ("over_budget", "small", "twin")}
+             if c.get("over_budget") or c.get("small") or c.get("twin") else c
              for c in cards]                 # 예산·찾는 크기가 바뀌면 다시 본다
     priced = [c for c in cards if (c.get("price") or 0) > 0]
     # 2026-12-02: 고객이 붙여 넣은 상품명과 같은 상품 — 예산·대용량·흠과 거르기 없이 맨 앞 '찾으신 상품'.
@@ -1329,6 +1335,11 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             pool = [c for c in pool if c["key"] not in small_keys]
         else:
             small_keys = set()
+    # 2026-12-26 사용자 PDF(밀푀유나베): 인분 표기만 다른 같은 값·같은 무게 상품이 ①과 ③을 차지했다 (commerce/near_same.py)
+    from app.services.commerce import near_same
+
+    twin_of = near_same.twins([*exact, *pool])
+    pool = [c for c in pool if c["key"] not in twin_of]
     # 2026-12-08 GPT 검토: '후보 4개 중 2개' 와 '후보 3개 중 최저'가 어긋나 보였다 — 조건으로 좁힌 범위를 밝힌다
     scope = f"'{'·'.join(attrs)}' 표기가 있는 " if attr_keys else ""
     n = len(pool)
@@ -1438,6 +1449,12 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             value["why"] = [*([dict(value["why"][0], text=f"{scope}후보 {n}개 중 표시 상품가가 가장 낮아요. 크기와 구성은 서로 달라요")] if n > 1 else []),
                             {"text": best["made_of"], "basis": "mall"}]
             value["why"][0].pop("short", None)
+
+    if value and value["role"] == "value" and (value.get("shipping_status") or "unknown") == "unknown":
+        # 2026-12-26: 배송비를 모르는 상품이 무료배송 상품을 단가로 이겼으면 — 순서가 바뀔 수 있다고 그 자리에서 밝힌다
+        rivals = weighed if value.get("per100g") else volumed if value.get("per100ml") else counted
+        if any(c.get("shipping_status") == "free_label" for c in rivals if c["key"] != value["key"]):
+            value["why"].append({"text": "배송비를 빼고 견준 값이에요. 이 상품은 배송비를 확인하지 못해, 더하면 순서가 바뀔 수 있어요", "basis": "note"})
 
     # 1-2) 당도 표기 — 판매자가 당도 숫자를 적은 상품 (가정용 양 안에서 먼저, 100g당 → 가격 순)
     sweet = [c for c in pool if free_(c) and brix_stated(c.get("title") or "")]
@@ -1602,6 +1619,9 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
             head = f"상품명에 {size}가 있어" if size.endswith("표기") else f"대용량({size})이라"
             why = why + [{"text": f"{head} 가정에서 쓰기엔 큰 포장으로 보고 먼저 고르지 않았어요 · "
                                   "'대용량'이라고 하시면 함께 견줘요", "basis": "calc"}]
+        if c["key"] in twin_of:
+            why = [{"text": near_same.why(c, twin_of[c["key"]]), "basis": "note"}, *why]
+            c = dict(c, twin=True)
         # 2026-12-07 사용자(해각포): 다른 후보가 상품가는 더 낮은데 왜 추천하지 않았는지 — 고객이 알 수 있는 말로
         if not why and by_amount and value:
             unit = U if value.get("per100g") else "100ml"
