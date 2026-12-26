@@ -110,3 +110,25 @@ def test_names_that_are_not_food_stand_apart(site, browser, width):  # noqa: F81
     assert page.get_by_text("많이 늘어난 순서로").is_visible()
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     page.close()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_name_is_written_on_a_thumbnail_without_a_photo(site, browser, width):  # noqa: F811
+    """2026-12-26 사용자: 한라 참치액은 썸네일에 글씨로. 황가오리회는 공개 사진(홍어회)을 다른 음식이라고 밝히고 출처와 함께."""
+    rows = [dict(ITEMS[0], keyword="한라참치액", display="한라 참치액", kind="조미료", section="food", art="seafood"),
+            dict(ITEMS[0], keyword="황가오리회", section="food"), dict(ITEMS[2], kind="판매자", section="aside", art=None)]  # fmt: skip
+    page = browser.new_page(viewport={"width": width, "height": 900})
+    page.route("**/api/trends/surge", lambda r: r.fulfill(json={"status": "ok", "data_until": "2026-12-25", "items": rows}))
+    page.goto(site + "/#/hot")
+    cards = page.locator("#hot-list > li")
+    cards.first.wait_for()
+    tile = cards.nth(0).locator("[data-nophoto]")
+    assert tile.inner_text().strip() == "한라 참치액"
+    assert tile.evaluate("e => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight")
+    assert "skate-sashimi" in cards.nth(1).locator("img").get_attribute("src")
+    assert cards.nth(1).get_by_text("비슷한 홍어회").is_visible()
+    credit = page.get_by_role("link", name="한국교육방송공사")
+    assert "CC BY" in credit.inner_text() and "gongu.copyright.or.kr" in credit.get_attribute("href")
+    assert page.locator("#hot-aside [data-nophoto]").inner_text().strip() == ""
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    page.close()

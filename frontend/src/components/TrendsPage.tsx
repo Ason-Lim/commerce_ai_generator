@@ -3,7 +3,7 @@ import { Brand } from "./Brand";
 import { ArrowRight, ChevronDown, ChevronUp, CircleHelp, FlaskConical, Package, SendHorizontal, Store, TrendingUp, type LucideIcon } from "lucide-react";
 import { CategoryArt } from "./CategoryArt";
 import { MobileTabBar, MOBILE_TAB_H, ShelfLink, SiteFooter, SiteNav } from "./SiteNav";
-import { photoNote, photosFor } from "../lib/foodPhotos";
+import { photoCredit, photoNote, photosFor } from "../lib/foodPhotos";
 import { fetchTrends, type TrendItem, type TrendView } from "../api/client";
 
 /**
@@ -45,7 +45,13 @@ function NoPhoto({ it }: { it: TrendItem }) {
   return (
     <span aria-hidden data-nophoto={it.kind ?? art}
       className="flex h-28 w-28 shrink-0 items-center justify-center rounded-xl bg-chip text-ink2">
-      {Icon ? <Icon size={44} strokeWidth={1.5} /> : <CategoryArt tag={art} size={112} rounded="rounded-xl" />}
+      {Icon ? <Icon size={44} strokeWidth={1.5} /> : (
+        // 2026-12-26 사용자: 사진이 없는 식품은 썸네일에 이름을 글씨로
+        <span className="flex h-full w-full flex-col items-center justify-center gap-1 rounded-xl bg-accentSoft p-2 text-center">
+          <CategoryArt tag={art} size={44} />
+          <span className="line-clamp-2 break-keep text-[16px] font-bold leading-tight text-accent" style={{ overflowWrap: "anywhere" }}>{it.display || it.keyword}</span>
+        </span>
+      )}
     </span>
   );
 }
@@ -171,6 +177,7 @@ export function TrendsPage() {
   }, []);
   const shown = (view?.items ?? []).slice(0, expanded ? FIRST_SHOWN + MORE_SHOWN : FIRST_SHOWN);
   const photos = photosFor(shown.map((it) => ({ keyword: it.keyword, food: it.food })), true);
+  const credits = [...new Map(photos.flatMap((p) => { const c = photoCredit(p); return c ? [[c.href, c] as const] : []; })).values()];
   const foods = shown.filter((it) => it.section !== "aside").length;      // 서버가 식품을 먼저 보낸다
   useEffect(() => { document.title = "Trending | AI 식품 추천"; }, []);
   return (
@@ -233,6 +240,7 @@ export function TrendsPage() {
         <p className="mt-8 text-[13px] leading-6 text-ink3">
           자료: 네이버 데이터랩 · '같은 시기 소식'은 날짜와 출처가 확인된 보도·방송이에요. 그 때문에 검색이 늘었다고 확인된 것은 아니에요. '추정'은 명절이나 계절 수요로 짐작한 것이에요.
           {photos.some(Boolean) && " 사진은 알아보기 쉽게 넣은 참고 이미지이고 실제 상품이 아니에요."}
+          {credits.map((c) => <span key={c.href}> <a href={c.href} target="_blank" rel="noopener noreferrer" className="underline hover:text-accent">{c.text}</a>.</span>)}
         </p>
         <SiteFooter />
       </main>

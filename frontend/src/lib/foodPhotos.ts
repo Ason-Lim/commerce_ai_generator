@@ -99,10 +99,21 @@ export function foodPhoto(keyword?: string | null, question?: string): string | 
   return name ? url(name) : null;
 }
 
+/** '지금 뜨는 식품'에서만 쓰는 사진 — 이용 조건이 저작자 표시(CC BY)라, 출처를 함께 적는 화면에서만 쓴다 (2026-12-26) */
+const CREDITED: Record<string, string> = { 황가오리회: "skate-sashimi", 가오리회: "skate-sashimi", 홍어회: "skate-sashimi" };
+const credited = (keyword?: string) => { const n = CREDITED[bare(keyword ?? "")]; return n ? url(n) : null; };
+export interface PhotoCredit { text: string; href: string }
+export function photoCredit(photo: string | null): PhotoCredit | null {
+  return photo && photo === url("skate-sashimi")
+    ? { text: "홍어회 사진: 한국교육방송공사(EBS), 공유마당, CC BY, 일부를 잘라 씀", href: "https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=13060275&menuNo=200018" }
+    : null;
+}
+
 /** 사진이 그 식품 자체가 아닐 때 사진 위에 적는 말 — 조미료는 만든 요리 */
 export function photoNote(photo: string | null, keyword: string): string | null {
   if (!photo) return null;
   if (["lobster-tail", "clear-soup", "clam-soup", "stew"].some(n => url(n) === photo)) return "요리 예시";
+  if (photo === url("skate-sashimi") && !bare(keyword).endsWith("홍어회")) return "비슷한 홍어회";   // 황가오리회 공개 사진은 찾지 못했다
   if (photo === url("tteokguk") && !bare(keyword).endsWith("떡국")) return "요리 예시";   // 재료인 떡국떡
   return photo === url("fried-rice") && !bare(keyword).endsWith("볶음밥") ? "요리 예시" : null;
 }
@@ -115,7 +126,7 @@ export function photoNote(photo: string | null, keyword: string): string | null 
 export function photosFor(rows: { keyword?: string; question?: string; art?: string | null; food?: string | null }[], repeat = false): (string | null)[] {
   const used = new Set<string>();
   const out = rows.map(r => {
-    const p = foodPhoto(r.keyword, r.question) ?? foodPhoto(r.food);   // food: 상표 이름이 가리키는 식품 (서버가 읽은 것)
+    const p = foodPhoto(r.keyword, r.question) ?? foodPhoto(r.food) ?? (repeat ? credited(r.keyword) : null);   // food: 상표 이름이 가리키는 식품 (서버가 읽은 것)
     if (!p || (!repeat && used.has(p))) return null;
     used.add(p);
     return p;
