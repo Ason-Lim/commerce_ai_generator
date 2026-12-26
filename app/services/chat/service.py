@@ -9600,6 +9600,9 @@ class ChatService:
             self._try_commit(sid, _log_turn(dict(state, pending=None), text, rt.STAGE), revision, persist)
             return self._response(sid, rt.STAGE, [B.text(md), B.chips([f"{want}인분으로 바꿔 줘"])] if want else [B.text(md)])
         if base and (got := cf.people(text)) is not None:
+            if got[0] == (state.get("servings") or base) and not got[1]:
+                self._try_commit(sid, _log_turn(dict(state, pending=None), text, "recipe_servings_same"), revision, persist)
+                return self._response(sid, "recipe_servings_same", [B.text(f"지금 레시피가 이미 **{got[0]}인분** 기준이에요. 집에 없는 재료를 알려 주시면 살 재료만 추려 드려요.")])
             res = self._handle_turn(sid, f"{got[0]}인분으로 바꿔 줘")
             if not got[1]:
                 return res

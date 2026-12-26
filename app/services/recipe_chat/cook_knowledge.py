@@ -172,6 +172,9 @@ def _patty(r: dict) -> str | None:
 STANDALONE_MELT = re.compile(r"녹(?:여|이)(?:\s*(?:주세요|둡니다|두세요|놓아\s*주세요|놓으세요|준비해\s*주세요))?\s*[.。!]?\s*$")
 
 
+MELT_ON_TOP = re.compile(r"(?:올려|올리고|얹어|얹고|덮어|덮고|뿌려|뿌리고).{0,30}녹")
+
+
 def _melted_used(r: dict) -> str | None:
     """'화이트초콜릿을 전자레인지에 녹여 주세요.'로 끝나고, 그 재료가 뒤 단계에 다시 나오지 않으면 문제.
     ('마시멜로와 버터를 녹이고 코코아파우더를 섞어' 처럼 같은 단계에서 이어 쓰면 반죽이 된 것이라 괜찮다)"""
@@ -181,7 +184,8 @@ def _melted_used(r: dict) -> str | None:
         if len(core) < 2:
             continue
         idx = [i for i, s in enumerate(steps) if core in re.sub(r"\s+", "", s)]
-        alone = [i for i in idx if STANDALONE_MELT.search(steps[i].strip())]
+        # 2026-12-26 실제 AI: '불을 끄고 슬라이스 치즈를 올려 남은 열로 녹여 주세요' — 음식 위에 올려 녹인 것은 이미 쓴 것이다
+        alone = [i for i in idx if STANDALONE_MELT.search(steps[i].strip()) and not MELT_ON_TOP.search(steps[i])]
         if alone and not [i for i in idx if i > alone[0]]:
             return f"'{n}'을(를) 녹인 뒤 쓰는 단계가 없음"
     return None
