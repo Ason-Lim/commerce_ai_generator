@@ -77,6 +77,8 @@ THINKING_BY_TASK: dict[str, bool] = {
     "first_read": False,
     # 2026-12-24 레시피를 보면서 이어 묻는 말 (chat/recipe_talk.py)
     "recipe_talk": False,
+    # 2026-12-26 함께 먹을 것 (chat/with_food.py)
+    "with_food": False,
 }
 
 
@@ -106,6 +108,8 @@ CUSTOMER_FAST_TASKS = frozenset({
     "first_read",
     # 2026-12-24 레시피를 보면서 이어 묻는 말 — 손님 문장·바로 앞 말·지금 레시피의 재료와 순서
     "recipe_talk",
+    # 2026-12-26 함께 먹을 것 — 식품 이름과 쓰임만 (손님 문장은 보내지 않지만 손님 말에서 나온 이름이라 같은 길로)
+    "with_food",
 })
 CUSTOMER_WRITE_TASKS = frozenset({"food_knowledge", "recipe_consult", "menu_plan", "ai_recipe", "ai_recipe_check"})
 CUSTOMER_TASKS = CUSTOMER_FAST_TASKS | CUSTOMER_WRITE_TASKS

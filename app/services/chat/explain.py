@@ -1461,8 +1461,10 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "") -> d
         # 2026-12-07 GPT 검토: 더 싼 로켓 상품(①)이 이미 다른 이유로 뽑혔는데 '로켓배송 중 가장 저렴해요'라고 했다 — 전체에서 최저일 때만
         cheapest = len(all_rockets) > 1 and min(all_rockets, key=_basis)["key"] == best["key"]
         # 2026-12-24: 배지는 '로켓프레시'인데 설명은 '로켓배송'이었다
-        mark = "로켓프레시" if not cheapest and "로켓프레시" in (best.get("title") or "") else "로켓배송"
-        take(best, "fast", f"쿠팡이 {mark}{'로' if mark == '로켓프레시' else '으로'} 표시한 상품" + (" 중 가장 저렴해요" if cheapest else "이에요"), "mall")
+        mark = "로켓프레시" if "로켓프레시" in (best.get("title") or "") else "로켓배송"
+        # 2026-12-26: '로켓배송 중 가장 저렴'일 때는 여전히 배지(로켓프레시)와 달랐다 — 그 상품의 표시와, 견준 범위를 나눠 말한다
+        low = " 중 가장 저렴해요" if mark == "로켓배송" else "이고, 로켓 표시가 있는 상품 중 가장 저렴해요"
+        take(best, "fast", f"쿠팡이 {mark}{'로' if mark == '로켓프레시' else '으로'} 표시한 상품" + (low if cheapest else "이에요"), "mall")
 
     # 3) 넉넉한 양
     if value and value.get("weight_g"):

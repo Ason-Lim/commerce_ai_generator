@@ -299,10 +299,11 @@ class ChatService:
                  trend_report: Callable | None = None, trend_posts: Callable | None = None,
                  answer_feedback=None, kimchi_reader: Callable | None = None,
                  recipe_research: Callable | None = None, product_research: Callable | None = None,
-                 meaning_reader: Callable | None = None, first_reader: Callable | None = None,
+                 meaning_reader: Callable | None = None, first_reader: Callable | None = None, with_reader: Callable | None = None,
                  recipe_reader: Callable | None = None):
         self.db = db
         self.recipe_reader = recipe_reader    # 2026-12-24: 레시피를 보면서 이어 묻는 말 (chat/recipe_talk.py) — 없으면 규칙만
+        self.with_reader = with_reader        # 2026-12-26: 'A 와 같이 먹을 B'의 요리·종류 (chat/with_food.py) — 없으면 표만
         self.first_reader = first_reader      # 2026-12-24 시험판: 첫 문장부터 말뜻 읽기 (chat/first_read.py) — 없으면 예전 그대로
         # 2026-12-08 사용자 결정: 전통음식 레시피 조사 — (dish, region_text, amount) -> recipe_research.research 결과.
         #   블로그·유튜브 후보가 먼저, 공공데이터 레시피는 AI 검토를 통과한 참고만. 없으면 조사 없이 예전 답
@@ -623,9 +624,15 @@ class ChatService:
                 state = _fr0.sync(_fr0.turn_to(state, text), text)
                 _ftr.ready(state)
             _ous.begin(text, state.get("buy_conds") or {})
+            from app.services.chat import with_food as _wfd
+
+            _wfd.ready(state)
             # 2026-12-24 사용자 PDF: 케이크·만들기 키트 — 사는 것인지 만드는 것인지부터 (cake_talk.py)
             if not _gs_tg.active(state) and (cak := self._cake_turn(sid, text, state, revision, persist)) is not None:
                 return cak
+            # 2026-12-26 사용자: '참송이버섯과 같이 먹으면 좋은 소고기' — 견주는 말이나 상품 이름이 아니라 함께 먹는 관계다 (with_food.py)
+            if not _gs_tg.active(state) and (wfd := self._with_food_turn(sid, text, state, revision, persist)) is not None:
+                return wfd
             # 2026-12-24: '예산만 올려줘'·'유과로 바꿔줘'·'아까 걸로 돌아가자' — 바뀐 조건만 고치고 나머지는 지킨다 (cond_change.py)
             if not _gs_tg.active(state) and (chd := self._cond_change_turn(sid, text, state, revision, persist)) is not None:
                 return chd
@@ -8983,6 +8990,13 @@ class ChatService:
             state = _log_turn(dict(state, pending=None), text, "food_info")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "food_info", lead)
+        if answer and got.get("cook") and not (got.get("varieties") or _GOODS_ASK.search(text or "")):
+            # 2026-12-26 사용자: '구워 먹는 법이랑 어울리는 재료'에 버섯 상품이 길게 붙었다 — 익히는 법을 물은 것은 사려는 말이 아니다
+            lead.append(B.chips([f"{_label(query)} 상품 찾아줘", f"{_label(query)} 요리 여러 개와 어울리는 고기도 알려줘"]))
+            ctx = {"base": _label(query), "use": {"굽는 법": "굽기", "볶는 법": "볶기"}.get(food_tips_mod.cook_way(text))}
+            state = _log_turn(dict(state, pending=None, with_food={k: v for k, v in ctx.items() if v}), text, "food_info")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "food_info", lead)
         from app.services.chat import search_gate
 
         if search_gate.after(query):       # 2026-12-22: '캠핑 가서 먹을 밀키트 찾아줘' — '캠핑'이 아니라 '밀키트'
@@ -9422,6 +9436,77 @@ class ChatService:
         if (state.get("buy_conds") or {}).get("not_hot"):
             out_say.also("매운 것")
         return self._shopping_turn(sid, ask, state, revision, persist, {}, lead_blocks=[B.text(cond_change.lead(state, said))])
+
+    def _with_food_turn(self, sid, text, state, revision, persist):
+        """'A 와 같이 먹을 B' (with_food.py) — 부탁한 것(익히는 법·요리·어울리는 종류)에 차례로 답하고, 찾아 달라고 할 때만 상품을 찾는다."""
+        from app.services.chat import cond_state, consult, domain, out_say, with_food as wf
+
+        if out_say.allergy(text) or domain.privacy_risk(text) or (state.get("mode") == "recipe" and state.get("recipe_id")):
+            return None             # 레시피를 연 채 묻는 말은 그 레시피에 맞춰 답하는 길이 있다
+        got = wf.read(text, state)
+        said, name = [], None
+        if got is not None:
+            ctx = {k: got[k] for k in ("base", "target", "use", "people", "tool") if got.get(k)}
+            old = state.get("with_food") or {}
+            before = not ctx.get("use") and old.get("base") and wf._flat(old["base"]) == wf._flat(ctx["base"]) and old.get("use")
+            if before:              # 앞에서 '구워 먹는 법'을 물었다 — 그쪽을 먼저 적되 정해진 것으로 보지 않는다
+                ctx["use"] = old["use"]
+        elif (got := wf.follow(text, state)) is not None:
+            ctx, said, name, before = got["ctx"], got["said"], got["name"], None
+        else:
+            return None
+        outs = cond_state.excludes(state)
+        muted = bool((state.get("buy_conds") or {}).get("mute"))
+        rows, menus, by_ai = [], [], False
+        if wf.needs_ai(ctx, got["menus"]):
+            out, how = None, "off"
+            if self.with_reader is not None:
+                try:
+                    asked = {k: v for k, v in ctx.items() if k != "use"} if before else ctx
+                    out, how = self.with_reader(wf.payload(asked, got["menus"], outs)), "ai"
+                except Exception:  # noqa: BLE001 — AI 가 안 되면 표로 답할 수 있는 것만 답한다
+                    how = "error"
+            turn_metrics.note("with_food", how)
+            fine = wf.checked(out, ctx, outs)
+            menus = fine["menus"] if got["menus"] else []
+            by_ai = bool(menus)
+            if got["menus"] and len(menus) < 2:
+                menus, by_ai = wf.plain_menus(ctx, outs), False
+            if ctx.get("target") and wf._entry(ctx["target"]) is None:
+                ctx = dict(ctx, ai=fine["picks"])
+        if ctx.get("target"):
+            rows = wf.left(ctx, outs)
+        if not rows and not menus:
+            return None             # 아는 것이 없으면 예전 길로 간다
+        lead = [B.text(" ".join(said))] if said else []
+        if got.get("how"):          # '구워 먹는 법이랑 같이 먹을 소고기' — 익히는 법도 함께
+            ask = f"{ctx['base']} {food_tips_mod._COOK_WAYS[got['how']][0]} 먹는 법"
+            res = self._food_question_turn(sid, ask, state, revision, persist, food=ctx["base"])
+            lead += [b for b in res.get("blocks") or [] if b.get("type") != "chips"]
+            state, revision, persist = self._load(sid) if persist else (state, revision, persist)
+        if menus:
+            lead.append(B.text(wf.menus_md(ctx, menus, by_ai)))
+        if got["buy"] and not muted and rows and (found := wf.shop(ctx, rows, name)) is not None:
+            ctx, row, md = found
+            state = dict(state, with_food=ctx, want_food={"food": row["find"], "taste": {}}, talk_read=None, pending=None)
+            wf.ready(state)
+            cap = consult.cap_of(cond_state.checkable(state))
+            ask = row["find"] + (f" {cap}원 이하" if cap else "")
+            out_say.begin(ask, state.get("buy_conds") or {})
+            res = self._shopping_turn(sid, ask, state, revision, persist, {}, lead_blocks=[*lead, B.text(md)])
+            more = [f"{r['name']} 찾아줘" for r in rows if r["use"] == row["use"] and r["name"] != row["name"]]
+            return dict(res, blocks=[*(res.get("blocks") or []), B.chips(more)]) if more else res
+        chips = []
+        if rows and not got.get("no_shop"):
+            md, chips = wf.kinds_md(ctx, rows, before=bool(before))
+            lead.append(B.text(md))
+        elif menus:
+            chips = [f"{m['name']} 레시피 알려줘" for m in menus[:3]]
+        if before:
+            ctx = {k: v for k, v in ctx.items() if k != "use"}
+        state = _log_turn(dict(state, pending=None, with_food=ctx), text, wf.STAGE)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, wf.STAGE, [*lead, B.chips(chips)] if chips else lead)
 
     def _party_menu_turn(self, sid, text, state, revision, persist):
         """홈파티·손님상 메뉴 (party_menu.py) — 짜기·고치기·고른 요리의 레시피 열기. 받지 않는 말이면 None."""
@@ -10555,6 +10640,8 @@ class ChatService:
                         "가격은 처음 확인한 시각 기준이라 판매처에서 바뀌었을 수 있어요.")
                 if sort["by"] == "price" and not fu.with_ship(view):
                     note += " 배송비를 모르는 상품이 있어 결제 금액 순서는 아니에요."
+            if (off := sum(1 for c in view if c.get("off_ask"))) and off < len(view):
+                note += f" 찾으신 것과 달라 보이는 {off}개는 값과 상관없이 뒤에 두었어요."
             if unknown:
                 note += f" 값을 계산하지 못한 {unknown}개는 맨 뒤에 두었어요."
             title = f"{now} · {len(view)}개 · 추천순 아님"
@@ -11387,6 +11474,10 @@ def cook_piece_md(tip: dict, only: int | None = None) -> str:
 
 def _nth_word(n: int) -> str:
     return {1: "첫 번째", 2: "두 번째", 3: "세 번째", 4: "네 번째", 5: "다섯 번째"}.get(n, f"{n}번째")
+
+
+# 익히는 법을 물으면서 상품도 바란 말인가 ('추천 재료'는 상품을 바란 말이 아니다)
+_GOODS_ASK = re.compile(r"상품|제품|찾아|사고\s*싶|구매|주문|가격|시세|얼마|\d\s*원|만\s*원|보여\s*(?:줘|주)")
 
 
 def query_norm_ro(word: str) -> str:

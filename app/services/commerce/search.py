@@ -183,6 +183,9 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         got_cards = []
         for it in (result.get("items") or [])[:req.limit]:
             card = dict(explain.enrich(item_to_card(it, 0), it), _q=query)
+            # 2026-12-26: 이름과 값이 같은 상품이 두 번 오면 화면은 하나만 보여 '후보 9개'와 번호가 어긋났다 — 세기 전에 하나로
+            if any(c["title"].strip() == card["title"].strip() and c.get("price") == card.get("price") for c in got_cards):
+                continue
             raw[card["key"]] = it
             got_cards.append(card)
         return got_cards
