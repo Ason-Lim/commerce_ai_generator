@@ -125,11 +125,11 @@ function splitTitle(title: string): { tags: string[]; name: string } {
   return { tags: [...new Set(tags)], name: name || title };
 }
 
-/** 제목 기준 중복 제거 */
-function uniqueByTitle<T extends { title: string }>(items: T[]): T[] {
+/** 같은 상품 중복 제거 — 2026-12-26: 이름만 같고 값이 다른 상품까지 지워 ⑤번이 비고 '다른 후보 5개'에 4개만 보였다 */
+function uniqueByTitle<T extends { title: string; price?: number | null }>(items: T[]): T[] {
   const seen = new Set<string>();
   return items.filter((it) => {
-    const key = it.title.trim();
+    const key = `${it.title.trim()}|${it.price ?? ""}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -520,6 +520,7 @@ export function ProductList({ block }: { block: ProductListBlock }) {
         </summary>
         {note && <p className="mb-2 text-xs text-ink3">{note}</p>}
         <div className="mb-2 mt-2 flex flex-col gap-3">{cards}</div>
+        {hidden > 0 && <p className="mb-2 text-xs text-ink3">내 보관함 설정으로 상품 {hidden}개를 숨겼어요</p>}
       </details>
     );
   }

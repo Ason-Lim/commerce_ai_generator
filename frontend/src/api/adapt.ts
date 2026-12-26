@@ -140,7 +140,8 @@ export function normalize(res: ChatResponse): ChatResponse {
   const out: Block[] = [];
   const sponsored: Candidate[] = [];
   const seen = new Set<string>();
-  const cardKey = (c: ApiCard) => `${c.mall ?? ""}:${c.pid ?? c.title}`;
+  // 2026-12-26: 상품 번호나 이름이 같아도 값이 다르면(용량·옵션) 다른 카드 — 서버가 센 '다른 후보 5개'에서 ⑤번이 빠져 보였다
+  const cardKey = (c: ApiCard) => `${c.mall ?? ""}:${c.pid ?? c.title}:${c.price ?? ""}`;
 
   for (const b of res.blocks) {
     switch (b.type) {

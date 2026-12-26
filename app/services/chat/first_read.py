@@ -1092,6 +1092,8 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
         act = "cook"  # '볶는 건 말고'·'냄비도 없어서' — 집 재료로 하던 요리 이야기다
     if act == "compare" and _has_food(state) and any(not _said(x, t) for x in out.get("pair") or [None]):
         act = "resume"  # '차는 그냥 궁금했던 거야'
+    if act == "compare" and _TOGETHER.search(t) and not _DIFFER.search(t):
+        act = "explain"  # '참송이 버섯과 같이 먹으면 좋은 소고기 부위'의 제목이 '…의 차이'였다 (2026-12-26)
     if act == "calc" and _budget_only(t, state):
         act, out = "change", {"act": "change", "confidence": "high"}
     if act == "calc" and not m.get("calc") and not _COUNTS.search(t) and (name := _named_in(t, [])):
@@ -1257,6 +1259,22 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
         say, got["timed"] = plain_say(out.get("say"), t)
         got |= {"say": say, "keeps": bool(re.search(r"보관|냉장고|상온|얼려|며칠|언제까지", t))}
     return got, act
+
+
+# 두 식품이 함께 나왔다고 견주는 말은 아니다 — 함께 먹기 · 대신 쓰기 · 차이
+_DIFFER = re.compile(r"차이|다르|다른|달라|비교|vs|\b뭐가\s*(?:더\s*)?(?:나|좋)|어느\s*(?:게|쪽|것)", re.I)
+_TOGETHER = re.compile(r"같이|함께|어울|곁들|궁합|잘\s*맞|조합")
+_INSTEAD = re.compile(r"대신|바꿔\s*(?:써|쓰|넣)|대체")
+
+
+def pair_title(a: str, b: str, text: str) -> str:
+    """두 식품의 관계에 맞는 제목."""
+    last = ord(a[-1]) - 0xAC00
+    with_ = "과" if 0 <= last <= 11171 and last % 28 else "와"
+    if _INSTEAD.search(text) and not re.search(r"차이", text):
+        old = a if re.search(rf"{re.escape(a)}\S{{0,2}}\s*대신", text) or not re.search(rf"{re.escape(b)}\S{{0,2}}\s*대신", text) else b
+        return f"**{old} 대신 {b if old == a else a}**"
+    return f"**{a}{with_} {b}의 차이**"
 
 
 def plain_say(value: object, text: str) -> tuple[str, bool]:
@@ -1481,12 +1499,11 @@ def calc_memo(got: dict) -> dict:
 
 def compare_md(got: dict) -> str:
     a, b = got["pair"]
-    last = ord(a[-1]) - 0xAC00
+    title = pair_title(a, b, got.get("text") or "")
     wait = "\n\n불리거나 익히는 시간은 상품마다 달라서 포장에 적힌 안내를 따라 주세요." if got.get("timed") else ""
-    with_ = "과" if 0 <= last <= 11171 and last % 28 else "와"
     if not got["say"]:
-        return f"**{a}{with_} {b}의 차이**{wait}"
-    return f"**{a}{with_} {b}의 차이**\n\n{got['say']}{wait}\n\nAI가 정리한 일반적인 설명이에요."
+        return f"{title}{wait}"
+    return f"{title}\n\n{got['say']}{wait}\n\nAI가 정리한 일반적인 설명이에요."
 
 
 def explain_md(got: dict, state: dict) -> str:

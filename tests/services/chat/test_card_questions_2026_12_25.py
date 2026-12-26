@@ -100,7 +100,7 @@ def _svc(db, review=None):
                        food_tips=lambda t: {"food": "참송이버섯", "tips": [], "cook": COOK, "buy_with": ["버터", "마늘", "올리브오일"]})  # fmt: skip
 
 
-def test_roast_answer_has_order_pairings_and_products(sqlite_db):
+def test_roast_answer_has_order_and_pairings_without_products(sqlite_db):
     out = _svc(sqlite_db).handle(None, message=ROAST)
     text = json.dumps(out, ensure_ascii=False)
     for part in (
@@ -113,8 +113,8 @@ def test_roast_answer_has_order_pairings_and_products(sqlite_db):
         "버터 추천해줘",
     ):
         assert part in text, part
-    goods = [b for b in out["blocks"] if b["type"] == "product_list"]
-    assert goods and "참송이버섯" in goods[0]["data"]["items"][0]["title"]
+    # 2026-12-26 사용자: 익히는 법을 물은 말에 버섯 상품을 길게 붙이지 않는다 — 상품은 버튼으로
+    assert "참송이버섯 상품 찾아줘" in text and not [b for b in out["blocks"] if b["type"] == "product_list"]
 
 
 def test_step_refused_by_review_drops_the_whole_order(sqlite_db):

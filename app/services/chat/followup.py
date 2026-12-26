@@ -259,7 +259,8 @@ def sort_view(cards: list[dict], by: str) -> tuple[list[dict], int]:
         key = lambda c: sign * p if (p := _cacao(c)) is not None else None  # noqa: E731
     else:
         key = (_price if with_ship(cards) else _shelf) if by == "price" else (lambda c: c.get("per100g") if isinstance(c.get("per100g"), (int, float)) else None)
-    known = sorted([c for c in cards if key(c) is not None], key=key)
+    # 2026-12-26: 찾은 식품·쓰임과 다른 상품은 싸도 앞에 오지 않는다 (맞는 것끼리 늘어놓고 그 뒤에)
+    known = sorted([c for c in cards if key(c) is not None], key=lambda c: (bool(c.get("off_ask")), key(c)))
     unknown = [c for c in cards if key(c) is None]
     return known + unknown, len(unknown)
 
@@ -277,7 +278,7 @@ def price_line(view: list[dict], before: list[dict]) -> str | None:
 
     value = _price if with_ship(view) else _shelf
     known = [(circled(n), p) for n, c in enumerate(view, 1)     # 카드 번호는 보이는 순서대로 새로 매긴다
-             if (p := value(c)) is not None]
+             if (p := value(c)) is not None and not (c.get("off_ask") and not all(x.get("off_ask") for x in view))]
     if len(known) < 2:
         return None
     shown = [c.get("key") for c in sorted(before, key=lambda c: c.get("rank") or 0)]

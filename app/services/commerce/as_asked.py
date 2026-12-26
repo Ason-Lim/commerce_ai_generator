@@ -160,8 +160,9 @@ def _bare(card: dict) -> str:
 
 def mark(cards: list[dict], query: str | None, text: str | None) -> list[dict]:
     """맞지 않는 상품에 off_ask(까닭)를 붙인다. 상품과 순서는 그대로."""
-    from app.services.chat import first_traits
+    from app.services.chat import first_traits, with_food
 
+    cards = with_food.mark(cards)       # '참송이버섯과 구워 먹을 소고기'의 선물세트·국거리 (2026-12-26)
     look = reader(query, text)
     if (kind := _variety(query)) and any(kind in _bare(c) for c in cards):      # '감홍 사과'에 부사가 1번이었다 (2026-12-24)
         cards = [c if kind in _bare(c) else dict(c, off_ask=f"상품명에 '{kind}' 표기가 없어요") for c in cards]
