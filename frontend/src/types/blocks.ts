@@ -147,8 +147,8 @@ export interface ApiCard {
   go?: string | null;
   /** 2026-12-08: 같은 상품 페이지로 묶인 판매 항목 — 카드 안 접힌 목록 (구성은 상품명 표기 그대로, 링크는 /go/…/o/{n}) */
   page_items?: PageItem[] | null;
-  /** 역할: value 가성비 · lowest 최저가 · fast 빠른 배송 · ample 넉넉한 양 · gift 선물용 · alt 다른 선택 */
-  role?: "value" | "lowest" | "fast" | "ample" | "gift" | "sweet" | "house" | "alt" | "exact" | null;
+  /** 역할: value 가성비 · lowest 최저가 · fast 로켓배송 표시 · serving 인분에 맞춘 선택 · ample 넉넉한 양 · gift 선물용 · alt 다른 선택 */
+  role?: "value" | "serving" | "lowest" | "fast" | "ample" | "gift" | "sweet" | "house" | "alt" | "exact" | null;
   role_label?: string | null;
   /** 왜 골랐는지 — basis: calc 후보끼리 계산 · mall 판매처 표시 · you 고객이 말한 조건 */
   why?: WhyLine[];

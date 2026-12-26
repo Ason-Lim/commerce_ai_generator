@@ -132,14 +132,19 @@ def people(text: str | None) -> int | None:
     return _N.get(n) or (int(n) if n.isdigit() and 0 < int(n) <= 30 else None)
 
 
-def kit(text: str | None, query: str | None, last: str, now: dict | None, known: int | None = None) -> dict | None:
+def kit(text: str | None, query: str | None, last: str, now: dict | None, known: int | None = None,
+        asked: bool = False) -> dict | None:
     """보던 밀키트를 인원으로 견주는 말 → {'kind': 'compare'|'fast'|'decide', 'people', 'cap'}. 아니면 None."""
     from app.services.chat.budget import parse_budget
 
     t = " ".join((text or "").split())
-    if not kit_compare.KIT.search(query or "") or not 4 <= len(t) <= 90:
+    if not (kit_compare.KIT.search(query or "") or asked) or not 2 <= len(t) <= 90:
         return None
     n = people(t)
+    if asked and last.startswith("shopping") and n and len(t) <= 20 and not re.search(r"찾아|추천|다른|레시피|만들", t):
+        return {"kind": "compare", "people": n}       # 2026-12-26: '몇 분이 드시나요' 뒤의 '네 명이야'
+    if len(t) < 4:
+        return None
     if (
         _WHICH.search(t)
         and (n or _THESE.search(t) and known)

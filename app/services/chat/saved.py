@@ -23,6 +23,7 @@ OPTIONAL_KEEP = ("volume_ml", "volume_formula", "per100ml", "shipping_status",
                  "more_q", "more_broad", "more_partial",   # 2026-12-01: 바꿔 쓸 말 학습 — 클릭을 (검색어, 바꾼 말)에 붙임
                  "cacao_pct",                        # 2026-11-24: 상품명 표기 카카오 함량 ('함량 낮은 순으로')
                  "bulk",                             # 2026-12-22: 대용량 표시 — 가격순으로 바꿔도 따로 둔 채로
+                 "twin",                             # 2026-12-26: 추천 자리에 한 번만 둔, 이름·가격·양이 거의 같은 상품
                  "small",                            # 2026-12-25: 대용량을 찾을 때 뒤로 둔 작은 포장
                  "off_plain",                        # 까닭이 상품명 표기가 아닌 것 (bake_kind._tiny)
                  "off_ask",                          # 2026-12-24: 찾은 식품과 다른 까닭 — 예산을 바꿔 다시 골라도 뒤에

@@ -12,6 +12,7 @@ import re
 KIT = re.compile(r"밀키트|키트|전골|나베|찌개\s*세트|샤브")
 # 2026-12-22 실제 상품명: '5팩(10인분)'을 0인분으로, '2-3인분'을 3인분으로만 읽었다
 _SERV = re.compile(r"(?<!\d)(\d{1,2})\s*(?:인분?)?\s*(?:[~∼\-–]\s*(\d{1,2}))?\s*(?:인분|인용|인\s*세트)")
+SERVING = _SERV
 _MIN = re.compile(r"(\d{1,3})\s*분\s*(?:완성|조리|컷|요리)")
 _NUM = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "둘": 2, "셋": 3, "넷": 4}
 
@@ -32,6 +33,47 @@ def servings(title: str) -> int | None:
 def serving_range(title: str) -> tuple[int, int] | None:
     m = _SERV.search(title or "")
     return (int(m[1]), int(m[2] or m[1])) if m else None
+
+
+def serving_text(title: str) -> str | None:
+    """상품명에 적힌 인분 그대로 — '2~3인분'."""
+    rng = serving_range(title)
+    return ("~".join(str(n) for n in dict.fromkeys(rng)) + "인분") if rng else None
+
+
+def packs(title: str, need: int) -> tuple[int, int] | None:
+    """need 명이 표기 인분을 채우려면 몇 팩 — (적게, 많게). 인분 표기가 없으면 None."""
+    rng = serving_range(title)
+    return (math.ceil(need / rng[1]), math.ceil(need / rng[0])) if rng and rng[0] and rng[1] else None
+
+
+def packs_cost(card: dict, need: int) -> str | None:
+    """'2팩, 상품가 합계 33,800원이에요 (배송비 미확인)' — 배송비를 모르면 총액이라고 하지 않는다."""
+    got = packs(card.get("title") or "", need)
+    if not got:
+        return None
+    if got[0] != got[1]:
+        return f"{got[0]}~{got[1]}팩이 필요할 수 있어요"
+    if not card.get("price"):
+        return f"{got[0]}팩이 필요해요"
+    fee = _ship(card)
+    ship = "무료배송 표시" if fee == 0 else f"배송비 {fee:,}원 표시" if fee else "배송비 미확인"
+    return f"{got[0]}팩, 상품가 합계 {got[0] * card['price']:,}원이에요 ({ship})"
+
+
+def weight_gap(cards: list[dict]) -> str | None:
+    """인분은 적은데 더 무거운 상품이 함께 있으면 — 100g당 가격만으로 양을 견주지 않게 한 줄로 알린다."""
+    known = [(r, c) for c in cards if (r := serving_range(c.get("title") or "")) and c.get("weight_g")]
+    for small, a in known:
+        for big, b in known:
+            if small[0] < big[0] and small[1] < big[1] and a["weight_g"] > b["weight_g"]:
+                said = " · ".join(f"{serving_text(c['title'])} {c['weight_g'] / 1000:g}kg" if c["weight_g"] >= 1000
+                                  else f"{serving_text(c['title'])} {c['weight_g']:g}g" for c in (a, b))  # fmt: skip
+                soup = KIT.search(a["title"]) or re.search(r"탕|찌개|국물|육수", a["title"])
+                return (f"인분은 더 적은데 총중량은 더 무거운 상품이 있어요 ({said}). "
+                        + ("총중량에 육수나 소스가 들어 있을 수 있어요. " if soup else "총중량에 무엇까지 들었는지 다를 수 있어요. ")
+                        + "100g당 가격만 보지 말고 구성품별 중량을 판매처에서 확인해 주세요.")  # fmt: skip
+    return None
 
 
 def minutes(title: str) -> int | None:
