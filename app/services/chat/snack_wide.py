@@ -14,10 +14,11 @@ from app.services.chat import shop_ask, snack_talk
 from app.services.chat.budget import parse_budget, strip_budget
 
 GROUP = "넓은간식"
+WIDE = (GROUP, "치즈")      # 종류를 나눠 보여 주고 예산·고른 종류를 이어받는 묶음 (치즈: cheese_shelf.py, 2026-12-27)
 # 첫 검색(10개)에 예산 안 상품이 없을 때 한 번 더 찾는 말 — 묶음 상품이 앞을 차지해 싼 것이 안 보였다
 MORE = {"과자": "쌀과자", "견과": "아몬드", "떡": "인절미", "말린 과일": "건조 망고"}
 _OTHER = re.compile(
-    r"^(?:그럼|그러면|혹시|이거\s*말고)?\s*(?:다른|또\s*다른)\s*(?:종류|간식)(?:은|는|도|로|를|을)?\s*(?:더\s*)?"
+    r"^(?:그럼|그러면|혹시|이거\s*말고)?\s*(?:다른|또\s*다른)\s*(?:종류|간식|치즈)(?:은|는|도|로|를|을)?\s*(?:더\s*)?"
     r"(?:없\S{0,3}|있\S{0,3}|보여\s*\S{1,3}|추천\S{0,3}(?:\s*\S{1,3})?|찾아\s*\S{1,3})?[\s?.!~]*$"
 )
 _PICK_TAIL = (
@@ -68,12 +69,12 @@ def told(state: dict | None) -> tuple[list[str], dict | None]:
 
 def settle(plan: dict | None, state: dict | None, budget: dict | None = None, also: list[str] | None = None, back: list[str] | None = None) -> dict | None:
     """넓은 간식 계획에 앞서 말한 조건을 더한다. 다른 묶음은 그대로."""
-    if not plan or plan["group"] != GROUP:
+    if not plan or plan["group"] not in WIDE:
         return plan
     from app.services.commerce import wheat_free
 
     out = ((state or {}).get("buy_conds") or {}).get("out") or []
-    if any(w in wheat_free.WORDS for w in out):  # 글루텐을 뺀 대화는 '글루텐프리 과자'로 찾는 길이 안내까지 맡는다
+    if plan["group"] == GROUP and any(w in wheat_free.WORDS for w in out):  # 글루텐을 뺀 대화는 '글루텐프리 과자'로 찾는 길이 안내까지 맡는다
         return None
     no, cap = told(state)
     no = [k for k in dict.fromkeys([*no, *(also or [])]) if k not in (back or [])]
@@ -97,7 +98,7 @@ def last(state: dict | None) -> dict | None:
     if str(((s.get("turns") or [{}])[-1] or {}).get("stage") or "") != "shop_broad" or not s.get("broad_q"):
         return None
     plan = shop_ask.without(shop_ask.broad(s["broad_q"]))
-    plan = settle(plan, s, told(s)[1]) if plan and plan["group"] == GROUP else None  # 가장 나중에 말한 예산이 먼저
+    plan = settle(plan, s, told(s)[1]) if plan and plan["group"] in WIDE else None  # 가장 나중에 말한 예산이 먼저
     return only(_as_shown(plan, s.get("broad_shown")), s.get("broad_only")) if plan else None
 
 
@@ -166,10 +167,10 @@ def follow(text: str, state: dict | None) -> dict | None:
         n = shop_ask.SHOW
         return {"plan": dict(plan, rows=rows[:n], more=[*rows[n:], *plan["rows"]], only=None)} if rows else None
     for r in [*plan["rows"], *plan["more"]]:
-        if re.match(rf"^(?:그럼|그러면|음)?\s*{re.escape(r['name'])}{_PICK_TAIL}", t):
+        if re.match(rf"^(?:그럼|그러면|음)?\s*(?:{re.escape(r['name'])}|{re.escape(r['query'])}){_PICK_TAIL}", t):
             if plan["budget"]:  # 방금 보여 준 예산 안 상품이 사라지지 않게 같은 기준으로 그 종류만 다시 찾는다
                 return {"plan": only(plan, r["name"])}
-            return {"ask": ask_for(r)}
+            return {"ask": ask_for(r) if plan["group"] == GROUP else f"{r['query']} 추천해 줘"}
     return None
 
 
