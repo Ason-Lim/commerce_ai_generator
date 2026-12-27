@@ -47,6 +47,14 @@ def test_names_with_a_food_word_are_not_unknown():
     assert H.kind("금성대박유통", {"posts": 5}) is None and H.kind("금성대박유통") is None  # 자료가 없으면 단정하지 않는다
 
 
+def test_shop_name_in_front_of_a_food_is_the_food():
+    seller = {"kind": "판매자", "food": None}        # 2026-12-27 아침 리포트에 실제로 온 답
+    assert H.kind("다정이네천연벌꿀", {"posts": 2}, seller) is None
+    assert H.labels("다정이네천연벌꿀", [], blog={"posts": 2}, read=seller)["section"] == "food"
+    assert H.kind("금성대박유통", {"posts": 5}, seller) == "판매자"
+    assert H.kind("킹콩농수산스토어", {"posts": 0}) == "판매자"
+
+
 def test_weight_is_split_from_the_name_but_kept_in_the_search():
     it = cards()["상추4kg"]
     assert (it["display"], it["size"], it["ask"]) == ("상추", "4kg", "상추4kg 추천해줘") and it["what"]
