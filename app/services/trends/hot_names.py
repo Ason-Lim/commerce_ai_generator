@@ -31,8 +31,9 @@ UNKNOWN = "확인 중"
 ASIDE = ("판매자", "건강 성분", "묶음", UNKNOWN)        # 식품 목록 뒤 '따로 보기'에 놓는 갈래
 # 이름에 음식 말이 들어 있으면 글이 없어도 식품이다 ('구운대구슬라이스'·'황새치뱃살'·'밀치회')
 _FOODISH = re.compile(
-    r"(?:회|살|구이|볶음|조림|무침|국|탕|죽|면|빵|떡|잼|즙|차|액|소스|오일|가루|분말|주스|음료|슬라이스|필렛|진미채|부각|튀김)$"
+    r"(?:회|살|구이|볶음|조림|무침|국|탕|죽|면|빵|떡|잼|즙|차|액|소스|오일|가루|분말|주스|음료|슬라이스|필렛|진미채|부각|튀김|꿀)$"
 )
+_SHOP = re.compile(r"(?:스토어|쇼핑몰)$")     # 이름이 스스로 가게라고 말하는 것만 — '유통'·'농산'은 상표일 수 있어 두지 않는다
 _USE_ASK = re.compile(r"(?:어떤|무슨)\s*(?:요리|음식)에|어디에\s*(?:쓰|써|넣)|어떻게\s*(?:쓰|써|사용)|활용(?:법|하)|용도")
 EVENT_BEFORE, EVENT_AFTER = 14, 3        # 행사 14일 전부터 3일 뒤까지만 날짜를 붙인다
 
@@ -144,6 +145,11 @@ def kind(keyword: str, blog: dict | None = None, read: dict | None = None) -> st
         return row.get("kind") or None
     if _INGREDIENT.search(keyword):
         return "건강 성분"
+    if _SHOP.search(keyword):
+        return "판매자"
+    # 2026-12-27 '다정이네천연벌꿀': 앞의 가게 이름만 보고 판매자로 읽었다 — 음식 말로 끝나면 그 가게의 식품이다
+    if (read or {}).get("kind") == "판매자" and _FOODISH.search(bare(keyword)):
+        return None
     if (read or {}).get("kind"):
         return None if read["kind"] == "식품" else read["kind"]
     if (blog or {}).get("posts") == 0 and not _known(bare(keyword)):
