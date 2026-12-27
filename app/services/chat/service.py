@@ -8642,7 +8642,7 @@ class ChatService:
 
         groups = [(r["name"], shop_ask.query_of(r, plan), lambda items, r=r: keep(items, r)) for r in plan["rows"]]
         product_blocks, cards, state, _kept = self._ask_cards(sid, groups, state, shop_ask.label(plan))
-        if plan["group"] == "넓은간식":                      # 실제로 거른 예산만 남긴다 — '만원으로'는 1만원 이하로 걸렀다
+        if plan["group"] in snack_wide.WIDE:                      # 실제로 거른 예산만 남긴다 — '만원으로'는 1만원 이하로 걸렀다
             bc = {k: v for k, v in (state.get("buy_conds") or {}).items() if k != "budget"}
             state = dict(state, buy_conds=dict(bc, budget=plan["budget"]["label"]) if plan["budget"] else bc)
         state = dict(state, origin=_origin_state(state.get("broad_q") or text, shop_ask.label(plan), plan["origin"])
@@ -8670,6 +8670,10 @@ class ChatService:
             blocks.append(B.notice(src))
         home = "국내산 " if plan["domestic"] else ""       # 버튼으로 이어 가도 말한 조건이 그대로
         chips = [f"{home}{r['name']} 추천해 줘" for r in plan["rows"][:3] + plan["more"][:2]]
+        if plan["group"] == "치즈":
+            from app.services.chat import cheese_shelf
+
+            chips = cheese_shelf.chips(plan)
         blocks.append(B.chips(chips))
         if not plan.get("only"):                            # 한 종류만 고른 뒤에는 그 전에 보여 준 종류를 기억한다
             state = dict(state, broad_shown=[r["name"] for r in plan["rows"]])
@@ -9742,12 +9746,19 @@ class ChatService:
 
     def _cheese_turn(self, sid, text, state, revision, persist):
         """치즈의 차이·숙성·쓰임·보관을 묻는 말 (cheese_talk.py). 맡지 않는 말이면 None — 예전 길로 간다."""
-        from app.services.chat import cheese_talk as ct, cond_state, domain, eat_safe, out_say, recipe_talk as rt
+        from app.services.chat import cheese_shelf, cheese_talk as ct, cond_state, domain, eat_safe, out_say, recipe_talk as rt, shop_ask, snack_wide
 
         if out_say.allergy(text) or domain.privacy_risk(text):
             return None
         last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
         before = state.get("cheese") if last == ct.STAGE else None
+        opened = self.recipe.resolver.get(state["recipe_id"]) if state.get("recipe_id") and state.get("mode") == "recipe" else None
+        # 2026-12-27 사용자 PDF: '치즈 추천'은 종류를 나눠, 요리를 말한 뒤의 '치즈를 추천해 주세요'는 그 요리에 맞춰 (cheese_shelf.py)
+        if (shelf := cheese_shelf.read(text, state, opened.title if opened is not None else None)) is not None \
+                and not any(re.search(r"^(?:치즈|유제품|우유)$", o) for o in cond_state.excludes(state)) \
+                and (plan := snack_wide.settle(shop_ask.without(shop_ask.broad(shelf["q"])), state)) is not None:
+            turn_metrics.note("cheese", "shelf")
+            return self._broad_turn(sid, text, dict(plan, carried=shelf["carried"]), dict(state, broad_q=shelf["q"][:80]), revision, persist)
         asks = ct.buy(text, before)
         if len(asks) == 1:
             return self._handle_turn(sid, asks[0])

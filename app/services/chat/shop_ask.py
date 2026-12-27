@@ -132,6 +132,10 @@ def broad(text: str, today: dt.date | None = None) -> dict | None:
     t = " ".join((text or "").split())
     if not t or len(t) > 90 or _NOT_SHOP.search(t):
         return None
+    from app.services.chat import cheese_shelf
+
+    if got := cheese_shelf.plan(t):      # 2026-12-27: '치즈 추천'·'까르보나라에 넣을 치즈 찾아줘'
+        return got
     for group, rx in _GROUPS:
         if not rx.search(t):
             continue
@@ -260,12 +264,17 @@ def keep(cards: list[dict], row: dict, plan: dict) -> tuple[list[dict], str | No
     """조건에 맞는 상품만 (상품명·가격 기준). 남는 게 없으면 ([], 왜 없는지)."""
     from app.services.chat.budget import fits
 
-    got = [
-        c
-        for c in cards
-        if re.search(row["must"], c.get("title") or "")
-        and (plan["group"] in ("밀키트", "넓은간식") or not PROCESSED.search(c.get("title") or ""))
-    ]
+    if plan["group"] == "치즈":
+        from app.services.chat import cheese_shelf
+
+        got = cheese_shelf.keep(cards, row)
+    else:
+        got = [
+            c
+            for c in cards
+            if re.search(row["must"], c.get("title") or "")
+            and (plan["group"] in ("밀키트", "넓은간식") or not PROCESSED.search(c.get("title") or ""))
+        ]
     if plan["group"] == "넓은간식":
         from app.services.chat import snack_wide
 
@@ -313,6 +322,7 @@ def label(plan: dict) -> str:
         "에어간식": "에어프라이어 간식",
         "간식": "간식",
         "넓은간식": "간식",
+        "치즈": "치즈",
         "특산물": "지역 특산물",
     }[plan["group"]]
 
@@ -325,6 +335,10 @@ def intro(plan: dict) -> str:
     if plan.get("back"):
         lead = f"**{'·'.join(plan['back'])}**도 다시 넣어 **{'·'.join(r['name'] for r in plan['rows'])}** 쪽으로 골라 봤어요."
         return "\n".join([lead, ""] + [f"- **{r['name']}** — {r['note']}" for r in plan["rows"]])
+    if plan["group"] == "치즈":
+        from app.services.chat import cheese_shelf
+
+        return cheese_shelf.intro(plan)
     lines = [
         f"**{what}**{_eun(what)} 종류가 많아서, 먼저 **{'·'.join(r['name'] for r in plan['rows'])}** 쪽으로 골라 봤어요.",
         "",

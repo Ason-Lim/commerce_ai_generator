@@ -110,6 +110,8 @@ _WHAT = re.compile(
 )
 _ASK_WHICH = re.compile(
     r"(?:무슨|어떤|뭔)\s*치즈|치즈\S{0,3}\s*(?:뭐|뭘|어떤|무엇|무슨)|어울리는\s*치즈|치즈\S{0,2}\s*(?:\S+\s*)?어울|맞는\s*치즈|치즈\S{0,3}\s*(?:써야|넣어야|쓰면|넣으면|좋을까)"
+    # 2026-12-27 사용자 PDF: '카르보나라에 넣는 치즈' — 묻는 말끝이 없어 AI 설명으로 넘어갔고, '잘 녹는 치즈'라고 틀리게 답했다
+    r"|(?:(?:넣|쓰|들어가|올리|얹|뿌리|곁들이|먹)는|넣을|쓸|들어갈|올릴|얹을|뿌릴|곁들일|먹을)\s*치즈(?:는|은|로는|요)?[\s?.!~]*$"
 )
 _NOT_ASK = re.compile(r"빼|싫|질려|말고|제외|먹었|먹고\s*싶|왔어|있어요?$|있는데|남았|남은")
 
@@ -655,6 +657,8 @@ def _answer(got: dict) -> tuple[str, list[str]]:
         head = "네, 서로 바꿔 쓸 수 있어요. 맛은 달라져요." if note else "쓸 수는 있지만 맛과 식감이 꽤 달라져요."
         return f"{head}\n\n{_bullets(rows)}\n\n양은 조금 적게 시작해 맛을 보면서 맞추세요.", _find([a, b])
     if kind in ("dish", "want"):
+        from app.services.chat import cheese_shelf
+
         d = got[kind]
         name = d["name"]
         head = (
@@ -664,7 +668,7 @@ def _answer(got: dict) -> tuple[str, list[str]]:
         )
         return f"{head}\n\n{_bullets(d['picks'])}" + (f"\n\n{d['tip']}" if d.get("tip") else ""), (
             [f"{name} 레시피 알려줘"] if name == "까르보나라" else []
-        ) + _find([p[0] for p in d["picks"]])
+        ) + [cheese_shelf.ask_of(name), *_find([p[0] for p in d["picks"]])]
     if kind == "keep":
         return _keep_md(names), ["치즈 얼려도 돼?", "치즈에 곰팡이가 피면 어떡해?"]
     if kind == "freeze":
@@ -759,7 +763,11 @@ def memo(got: dict, before: dict | None) -> dict:
         if got["kind"] in ("dish", "want")
         else got["names"]
     )
-    return {"names": names or (before or {}).get("names") or []}
+    old = before or {}
+    told = (got.get("dish") or got.get("want") or {}).get("name")
+    if not told and (not names or names == old.get("names")):      # 보관이나 맛을 이어 물어도 앞에서 말한 요리는 남긴다
+        told = old.get("for")
+    return {"names": names or old.get("names") or [], **({"for": told} if told else {})}
 
 
 _BUY_IT = re.compile(
