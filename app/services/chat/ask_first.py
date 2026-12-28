@@ -228,6 +228,8 @@ def read(text: str | None, state: dict, food: str | None) -> dict | None:
     m = _KNOWS_SAID.match(t)
     if m and (not m["f"] or _same(m["f"], food)) and _ANY_ONE.match(m["rest"]):
         return {"knows": True}
+    if re.fullmatch(r"(?:상품가|가격)?\s*(?:낮은|싼|저렴한)\s*(?:순|순서)(?:으로|로)?(?:\s*(?:볼래|보여\s*줘))?[.!]?", t):
+        return {"cheap": True}
     if m := _SMALL.match(t):
         return {"small": True} if _ANSWER_END.match(t[m.end() :]) else None
     for k, (chip, say, _rx, _name) in MARKS.items():
@@ -250,7 +252,7 @@ def gift_key(card: dict, who: str | None) -> int:
     return label * 2 + more
 
 
-def repick(cards: list[dict], key, choose, inside, why, attr: str) -> dict:
+def repick(cards: list[dict], key, choose, inside, why, attr: str | None) -> dict:
     """key 가 작은 상품부터 세 개까지 고르고, 나머지는 뒤에 둔다. 상품을 없애지 않는다.
 
     앞 목록의 까닭('1번보다 …', '추천 자리에는 넣지 않았어요')은 순서가 바뀌면 틀린 말이 되므로 이번 기준의 까닭으로 바꾼다."""
@@ -351,6 +353,14 @@ def small_order(cards: list[dict], mark: str | None):
     if any(_few(c) for c in top):
         md += " 개수만 적힌 상품은 중량을 판매처에서 확인해 주세요."
     return key, md
+
+
+def cheap_order(cards: list[dict], mark: str | None):
+    """(정렬 기준, 안내) — 앞에서 고른 '손질'은 지키고 그 안에서 상품가가 낮은 것부터 (맥 확인: 더 싼 손질 전복이 말없이 빠졌다)."""
+    rx, name = (MARKS[mark][2], MARKS[mark][3]) if mark else ("", "")
+    lead = f"**'{name}'** 표기 상품을 앞에 둔 채, " if mark else ""
+    return (lambda c: (not re.search(rx, c.get("title") or ""), not c.get("price"), c.get("price") or 0),
+            lead + "**상품가가 낮은 순서**로 다시 놓았어요. 양이 서로 다르니 총중량도 함께 봐 주세요.")
 
 
 def mark_none_md(name: str) -> str:

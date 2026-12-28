@@ -298,3 +298,15 @@ def test_frequent_buyer_can_sort_by_price(sqlite_db):
     assert chips(a)[0][-1] == af.CHEAP and b["stage"] == "shopping_followup"
     prices = [c["price"] for c in lists(b)[0]["items"]]
     assert prices == sorted(prices)
+
+
+def test_price_order_keeps_the_choice_and_drops_nothing(sqlite_db):
+    shelf = [
+        item("활전복 세척솔 포함 1kg", 17900, 41),
+        item("자숙 손질전복 3미 냉동 160g", 15380, 42),
+        item("손질 전복살 냉동 200g", 13900, 43),
+        item("대활전복 1kg", 29900, 44),
+    ]
+    _a, _b, r = talk(sqlite_db, shelf, "요즘 많이 찾는 전복, 나한테 맞는 걸로 보여줘", "손질된 걸로 볼래", "가격 낮은 순으로")
+    assert [c["price"] for c in lists(r)[0]["items"]] == [13900, 15380, 17900] and "'손질'" in says(r)
+    assert sum(len(b["items"]) for b in lists(r)) == len(shelf) and "None" not in says(r)

@@ -2120,6 +2120,10 @@ class ChatService:
             why, attr = (lambda c: af.gift_why(c, who)), "선물"
             if not got.get("budget") and not budget:
                 chips = af.budget_chips(cards)
+        elif got.get("cheap"):
+            key, lead = af.cheap_order(cards, ask.get("mark"))
+            why, attr = af.weight_why, None
+            ask["used"] = [*(ask.get("used") or []), "cheap"]
         elif got.get("small"):
             key, lead = af.small_order(cards, ask.get("mark"))
             why, attr = af.weight_why, "총중량"
@@ -2137,7 +2141,7 @@ class ChatService:
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "shopping_followup", [B.text(af.mark_none_md(name)), *([B.chips(left)] if left else [])])
         if ask["kind"] == "first":
-            chips = af.first_chips(cards, ask["used"])
+            chips = af.first_chips(cards, ask["used"]) + ([] if "cheap" in ask["used"] else [af.CHEAP])
         picked = af.repick(cards, key, lambda cs: rechoose(cs, budget=budget, ask=query), inside, why, attr)
         view = picked["picks"] + picked["others"]
         same = [c["key"] for c in picked["picks"]] == [c.get("key") for c in (state.get("last_items") or [])[:len(picked["picks"])]]
