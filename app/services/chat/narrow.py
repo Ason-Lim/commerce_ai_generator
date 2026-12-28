@@ -73,6 +73,22 @@ def should_offer(state: dict, response: dict) -> bool:
     return n >= OFFER_FROM and (n - OFFER_FROM) % OFFER_EVERY == 0
 
 
+_NEW_FOR = re.compile(r"선물|가족|식구|처음|받는\s*분|예산|추천")
+_WORD_JOSA = re.compile(r"(?:으로|로|을|를|은|는|이|가)$")
+
+
+def new_ask(t: str, state: dict) -> bool:
+    """아직 찾아보지 않은 식품을 처음 부탁하는 말인가 — '한우를 선물하려고 해. 받는 분과 예산을 확인해서 좁혀 줘'."""
+    from app.services.chat.search_gate import known_food
+
+    if not _NEW_FOR.search(t):
+        return False
+    said = " ".join(labels(state)).replace(" ", "")
+    words = [x for w in re.split(r"[\s,.!?~]+", t) for x in (w, _WORD_JOSA.sub("", w)) if len(x) >= 2]
+    foods = [w for w in words if known_food(w) and not _NEW_FOR.search(w)]
+    return bool(foods) and not any(w in said for w in foods)
+
+
 def detect(text: str, state: dict) -> dict | None:
     """{'kind': 'recap'} · {'kind': 'pick', 'label': 검색 이름} · None."""
     t = " ".join((text or "").split())
@@ -83,7 +99,7 @@ def detect(text: str, state: dict) -> dict | None:
         for lab in labels(state):
             if _flat(lab) == _flat(want):
                 return {"kind": "pick", "label": lab}
-    if t == LABEL or (len(t) <= 40 and _ASK.search(t)):
+    if t == LABEL or (len(t) <= 40 and _ASK.search(t) and not new_ask(t, state)):
         return {"kind": "recap"}
     return None
 
