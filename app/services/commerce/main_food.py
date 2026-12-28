@@ -35,6 +35,11 @@ _OTHER_PLANT = r"(?!\s*(?:줄기|순(?![가-힣])|잎|씨앗|꽃|모종))"
 _PART = re.compile(r"^(?P<lead>[가-힣]{2,8}?)\s+(?P<part>내장|머리|껍질|껍데기|꼬리|뼈)$")
 
 
+def same(lead: str) -> str:
+    """그 재료를 부르는 말들(정규식) — '소고기' ↔ 한우·쇠고기."""
+    return next((want for rx, want in _SAME if rx.match(lead)), re.escape(lead))
+
+
 def of(query: str | None) -> dict | None:
     """'고구마 된장국' → {'lead': '고구마', 'dish': '된장국', 'must': 정규식}. 재료를 모르면 None."""
     from app.services.chat import carry_dish
@@ -48,8 +53,7 @@ def of(query: str | None) -> dict | None:
     if not m or re.fullmatch(_DISH, q) or not carry_dish.raw(m["lead"]) or _WIDE.match(m["lead"]):
         return None
     lead = m["lead"]
-    must = next((want for rx, want in _SAME if rx.match(lead)), re.escape(lead))
-    must = rf"(?:{must}){_OTHER_PLANT}"
+    must = rf"(?:{same(lead)}){_OTHER_PLANT}"
     return {"lead": lead, "dish": m["dish"], "must": must}
 
 

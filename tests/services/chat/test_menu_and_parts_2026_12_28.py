@@ -1,5 +1,7 @@
 """'전복 내장만 따로 파나요?'·'고구마 된장국이 있어요?' — 어느 식품에나 같은 규칙인지 본다 (2026-12-28 사용자 PDF)."""
 
+from types import SimpleNamespace
+
 import pytest
 
 from app.services.chat import explain
@@ -16,7 +18,13 @@ IDEAS = [
     ("고구마밥", "밥"),
     ("고구마라떼", "음료"),
 ]
-POSTS = {"고구마맛탕": 200000, "고구마튀김": 90000, "고구마된장국": 400, "고구마밥": 80000, "고구마라떼": 100000}
+NAMED = {
+    "고구마맛탕": 48,
+    "고구마튀김": 45,
+    "고구마된장국": 3,
+    "고구마밥": 40,
+    "고구마라떼": 44,
+}  # 제목에 이름이 적힌 글 수
 
 
 def md(r):
@@ -37,7 +45,7 @@ def world(db, shelf=()):
 
     w.s.shopping = shop
     w.s.recipe.menu_ideas = lambda _t: {"dishes": [{"dish": d, "role": r, "why": "흔한 요리"} for d, r in IDEAS]}
-    w.s.recipe.menu_count = lambda p: POSTS.get(p.split('"')[1])
+    w.s.recipe.menu_count = lambda dish, _core, _key: NAMED.get(dish)
     return w
 
 
@@ -67,28 +75,51 @@ def test_first_one_still_opens_the_recipe(sqlite_db):
     assert opened == ["고구마맛탕"]
 
 
-def test_dish_without_the_ingredient_name_is_counted_together():
-    asked = []
+class Blog:
+    """네이버 블로그 검색 대신 — (제목, 요약) 목록을 돌려준다."""
 
-    def count(p):
-        asked.append(p)
-        return 50000 if "미역국" in p else 10
+    def __init__(self, posts):
+        self.posts, self.asked = posts, []
 
-    rows = [{"dish": "미역국"}, {"dish": "소고기전병"}, {"dish": "소고기미역국"}]
-    assert [d["dish"] for d in menu_check.common(rows, "소고기", "소고기", count)] == ["미역국", "소고기미역국"]
-    assert '"미역국" "소고기"' in asked and '"소고기전병"' in asked
+    def search(self, query, kind, display):
+        self.asked.append(query)
+        return [SimpleNamespace(title=t, desc=d) for t, d in self.posts.get(query, [])]
+
+
+def test_only_titles_with_the_dish_name_count():
+    menu_check._MEMO.clear()
+    blog = Blog({
+        "고구마된장국": [("고구마 넣은 된장국 끓이기", ""), ("고구마 된장국", ""), ("시래기된장국", "고구마")],
+        "소고기 미역국": [("소고기 미역국 끓이는 법", ""), ("생일 미역국", "한우를 볶아서"), ("미역국", "조개를 넣고")],
+        "무 잡채": [("잡채 만들기", "시금치나물 무침도"), ("무로 만든 잡채", "")],
+    })  # fmt: skip
+    count = menu_check.counter(blog)
+    assert count("고구마된장국", "고구마", "고구마") == 1  # 전체 글 수(24만)가 아니라 제목으로 센다
+    assert count("미역국", "소고기", "소고기") == 2
+    assert count("잡채", "무", "무") == 1
+    count("잡채", "무", "무")
+    assert blog.asked == ["고구마된장국", "소고기 미역국", "무 잡채"]  # 같은 요리는 다시 찾지 않는다
+
+
+def test_bare_names_get_the_ingredient():
+    assert [menu_check.named(d, "봄동") for d in ("전", "나물", "된장국", "비빔밥")] == [
+        "봄동전",
+        "봄동나물",
+        "봄동된장국",
+        "봄동비빔밥",
+    ]
+    assert menu_check.named("미역국", "소고기") == "미역국" and menu_check.named("맛탕", "고구마") == "맛탕"
 
 
 def test_rarely_written_food_keeps_its_best_known_dishes():
-    n = {"매생이국": 2500, "매생이전": 1200, "매생이피자": 20}
-    rows = [{"dish": d} for d in n]
-    got = menu_check.common(rows, "매생이", "매생이", lambda p: n[p.strip('"')])
+    n = {"매생이국": 18, "매생이전": 12, "매생이피자": 1}
+    got = menu_check.common([{"dish": d} for d in n], "매생이", "매생이", lambda d, _c, _k: n[d])
     assert [d["dish"] for d in got] == ["매생이국", "매생이전"]
 
 
 def test_unknown_count_is_not_rare():
     rows = [{"dish": "감자전", "why": ""}, {"dish": "감자탕국전", "why": ""}]
-    assert menu_check.common(rows, "감자", "감자", lambda _p: None) is None
+    assert menu_check.common(rows, "감자", "감자", lambda *_a: None) is None
     left = menu_check._reviewed(rows, "감자", lambda _c, _i: [{"ok": True}, {"ok": False, "note": "없는 요리"}])
     assert [d["dish"] for d in left] == ["감자전"]
     assert menu_check._reviewed(rows, "감자", lambda _c, _i: None) == rows  # 검토도 안 되면 있는 대로
@@ -98,7 +129,7 @@ def test_meal_plan_uses_the_same_check():
     dishes = [{"dish": d, "role": r, "main_per_serving": g, "sides": []} for d, r, g in
               [("고구마된장국", "국", 100), ("고구마맛탕", "반찬", 0), ("고구마밥", "밥", 80), ("고구마튀김", "튀김", 100)]]  # fmt: skip
     plan = {"ingredient": "고구마", "label": "고구마", "meal": "저녁", "servings": 2}
-    got, by = menu_plan.pick(lambda _t: {"dishes": dishes}, plan, lambda p: POSTS[p.strip('"')])
+    got, by = menu_plan.pick(lambda _t: {"dishes": dishes}, plan, lambda dish, _core, _key: NAMED[dish])
     assert by == "ai" and [d["dish"] for d in got] == ["고구마맛탕", "고구마밥", "고구마튀김"]
     assert not got[0]["reuse"]  # 맛탕은 앞 요리에서 남은 것으로 만들지 않는다
 

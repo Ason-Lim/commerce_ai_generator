@@ -1,7 +1,7 @@
 """권하는 메뉴·살 재료·상품 이름이 얼마나 맞는지 여러 식품으로 잰다 (2026-12-28). 손님 대화·통계에는 남지 않는다.
 
 맥에서: uv run python -m scripts.measure_menu_names --out /tmp/menu_names.json [--old 2f440ac] [--shop]
-- 메뉴: 재료마다 AI 가 낸 요리를 네이버 블로그 글 수로 센다. --old 를 주면 그 커밋의 지시문으로 낸 요리도 함께 센다.
+- 메뉴: 재료마다 AI 가 낸 요리를, 가까운 블로그 글 50개 가운데 제목에 그 이름이 적힌 글 수로 센다. --old 를 주면 그 커밋의 지시문으로 낸 요리도 함께 센다.
 - 살 재료: 저장된 AI 레시피 가운데 '전복 + 전복 내장'처럼 한 재료를 두 번 사라고 한 것 (읽기만 한다).
 - 상품 이름(--shop, 쿠팡 검색 한 번씩): '재료 + 요리'로 찾은 상품 가운데 그 재료가 이름에 없는데 맞는 상품으로 본 것.
 """
@@ -55,7 +55,10 @@ def menus(service, old: str | None) -> list[dict]:
             got = menu_plan.validate(raw, food)
             row["old"] = list(zip([d["dish"] for d in got], menu_check.count_all(got, food, key, count)))
         raw = recipe.menu_ideas(json.dumps({"재료": food}, ensure_ascii=False))
-        every = [{"dish": re.sub(r"\s", "", str(d.get("dish") or ""))} for d in raw.get("dishes") or []]
+        every = [
+            {"dish": menu_check.named(re.sub(r"\s", "", str(d.get("dish") or "")), food)}
+            for d in raw.get("dishes") or []
+        ]
         row["ideas"] = list(zip([d["dish"] for d in every], menu_check.count_all(every, food, key, count)))
         row["new"] = [d["dish"] for d in menu_check.varied(menu_check.ideas(recipe.menu_ideas, food, key, count), 3)]
         out.append(row)
@@ -63,11 +66,41 @@ def menus(service, old: str | None) -> list[dict]:
     return out
 
 
+# 재료 이름에 요리 말만 붙인 이름 — 사람이 짝지은 것이 아니라 모든 재료에 똑같이 붙여 기준선을 본다
+TAILS = ("된장국", "채전", "라떼")
+
+
+def made_up(service) -> dict:
+    count = service.recipe.menu_count
+    return {f"{food}{t}": count(f"{food}{t}", food, food) for food in FOODS for t in TAILS}
+
+
+def talks(service) -> list[dict]:
+    """'○○이 있어요?'로 실제 대화를 열어, 보여 준 상품 가운데 주재료가 이름에 없는 것."""
+    out = []
+    for q in DISHES:
+        r = service.handle(None, message=f"{q}{'이' if (ord(q[-1]) - 0xAC00) % 28 else '가'} 있어요?")
+        cards = [c["title"] for b in r["blocks"] if b["type"] == "product_list" for c in b["data"]["items"]]
+        must = _must(q)
+        out.append({"query": q, "shown": len(cards), "wrong": [t for t in cards if must and not re.search(must, t)]})
+        print(json.dumps(out[-1], ensure_ascii=False), flush=True)
+    return out
+
+
+def _must(q: str) -> str:
+    lead = re.match(r"고구마|전복|소고기|감자|호박|굴|새우|시래기|닭가슴살|바지락|오징어", q)[0]
+    return {"소고기": "소고기|쇠고기|한우|우육|양지|사태|차돌", "새우": "새우|쉬림프", "닭가슴살": "닭|치킨"}.get(
+        lead, lead
+    )
+
+
 def parts(service) -> dict:
+    from sqlalchemy import text
+
     from app.services.recipe_chat import whole_food
 
     with service.db.read() as conn:
-        rows = conn.execute(service.db.sql("SELECT * FROM recipe_easy_view"), {}).mappings().all()
+        rows = conn.execute(text("SELECT * FROM recipe_easy_view")).mappings().all()
     seen, hit = 0, []
     for r in rows:
         for v in dict(r).values():
@@ -115,24 +148,30 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--old")
     ap.add_argument("--shop", action="store_true")
+    ap.add_argument("--only", choices=("menus", "made_up", "parts", "shop", "talks"))
     a = ap.parse_args()
     from dotenv import load_dotenv
 
     load_dotenv(ROOT / ".env")
     from app.api.chat_routes import build_default_service
     from app.services.chat import turn_metrics
+    from scripts.verify_trend_examples import _bind
 
+    _bind()
     service = build_default_service()
     if service.recipe.menu_count is None:
         print("네이버 검색 설정이 없어 글 수를 셀 수 없어요", file=sys.stderr)
         return 1
     token = turn_metrics.INTERNAL.set(True)
     try:
-        got = {"menus": menus(service, a.old), "parts": parts(service), "shop": shop(service) if a.shop else None}
+        run = {"menus": lambda s: menus(s, a.old), "made_up": made_up, "parts": parts}
+        if a.shop or a.only:
+            run |= {"shop": shop, "talks": talks}
+        got = {k: f(service) for k, f in run.items() if a.only in (None, k)}
     finally:
         turn_metrics.INTERNAL.reset(token)
     Path(a.out).write_text(json.dumps(got, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(json.dumps(got["parts"], ensure_ascii=False))
+    print(json.dumps({k: v for k, v in got.items() if k in ("made_up", "parts")}, ensure_ascii=False))
     return 0
 
 
