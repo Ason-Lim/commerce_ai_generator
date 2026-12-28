@@ -121,6 +121,26 @@ def test_unchanged_order_does_not_claim_all_three_fit(sqlite_db):
     assert "1개가 이미 앞에 있어요" in says(r) and "기준에 맞아" not in says(r) and "'국물' 표기" not in says(r)
 
 
+def test_product_of_another_kind_stays_behind():
+    """맥 확인: 볶음을 고르자 뒤에 두었던 간식 오징어가 세 번째로 올라왔다."""
+    from app.services.chat import explain
+    from app.services.commerce.reselect import rechoose
+
+    names = ["손질 오징어 500g", "꽃보다오징어 숏바디 100g", "손질 통오징어 1kg", "국내산 통오징어 800g"]
+    cards = [explain.enrich({"key": str(i), "title": t, "price": 9900 + i}, {}) for i, t in enumerate(names)]
+    cards[1]["off_ask"] = "찾으신 것과 다른 상품이에요"
+    u = up.by_key("오징어:볶음")
+    got = af.repick(
+        cards,
+        lambda c: up.level(u, c["title"]),
+        lambda cs: rechoose(cs, ask="오징어"),
+        lambda c: True,
+        lambda c: up.why(u, c["title"]),
+        None,
+    )
+    assert names[1] not in [c["title"] for c in got["picks"]] and got["others"][-1]["title"] == names[1]
+
+
 def test_whole_squid_is_not_cut_squid():
     u = up.by_key("오징어:볶음")
     assert up.level(u, "국내산 손질 통 오징어") > up.level(u, "손질 오징어 500g") and up.fits(

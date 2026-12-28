@@ -277,13 +277,13 @@ def repick(cards: list[dict], key, choose, inside, why, attr: str | None) -> dic
     """key 가 작은 상품부터 세 개까지 고르고, 나머지는 뒤에 둔다. 상품을 없애지 않는다.
 
     앞 목록의 까닭('1번보다 …', '추천 자리에는 넣지 않았어요')은 순서가 바뀌면 틀린 말이 되므로 이번 기준의 까닭으로 바꾼다."""
-    order = sorted(cards, key=lambda c: (not inside(c), bool(c.get("bulk")), key(c)))
+    order = sorted(cards, key=lambda c: (not inside(c), bool(c.get("bulk")), bool(c.get("off_ask")), key(c)))      # 찾은 식품과 다른 상품은 무엇을 골라도 뒤에
     picked = choose(cards)
     done = {c["key"]: c for c in [*picked["picks"], *picked["others"]]}
     order = [done[c["key"]] for c in order if c["key"] in done]
     top, rest = order[:SHOW], order[SHOW:]
     top = [_because(c, why(c)) for c in top]
-    rest = [dict(c, role=None, role_label=None) if c.get("over_budget") or c.get("bulk") else _because(c, "") for c in rest]
+    rest = [dict(c, role=None, role_label=None) if c.get("over_budget") or c.get("bulk") or c.get("off_ask") else _because(c, "") for c in rest]
     for i, c in enumerate([*top, *rest], 1):
         c["rank"] = i
     return dict(picked, picks=top, others=rest, attr=attr)

@@ -2178,7 +2178,7 @@ class ChatService:
             why, attr = af.weight_why, "총중량"
             ask["used"] = [*(ask.get("used") or []), "small"]
         elif use := got.get("use"):      # 2026-12-28 '구이로 먹을래' — 볼 점을 짚고 상품명 표기로 다시 놓는다 (use_pick.py)
-            names = [c.get("title") or "" for c in cards]
+            names = [c.get("title") or "" for c in cards if not c.get("off_ask")] or [c.get("title") or "" for c in cards]
             key, lead = (lambda c: up.level(use, c.get("title"))), up.lead(use, names)
             why, attr = (lambda c: up.why(use, c.get("title"))), "'·'".join(up.marks(use, names)) or None
             ask |= {"used": [*(ask.get("used") or []), use.use], "mark": use.key}
@@ -2206,7 +2206,7 @@ class ChatService:
         same = [c["key"] for c in picked["picks"]] == [c.get("key") for c in (state.get("last_items") or [])[:len(picked["picks"])]]
         if same:
             lead = (lead or "").replace("다시 놓았어요", "살펴봤어요")
-            lead = up.lead(got["use"], [c.get("title") or "" for c in cards], same=True) if got.get("use") else lead.replace("먼저 놓았어요", "앞에 두었어요")
+            lead = up.lead(got["use"], names, same=True) if got.get("use") else lead.replace("먼저 놓았어요", "앞에 두었어요")
         if ask["kind"] == "gift":
             lead = af.gift_md(ask["who"], cards, picked["picks"])
             if same:
