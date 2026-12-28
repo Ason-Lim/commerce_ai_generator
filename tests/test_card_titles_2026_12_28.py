@@ -33,7 +33,7 @@ vte, ute = _load("verify_trend_examples"), _load("update_trend_examples")
 def _titled():
     """(보이는 제목, 보내는 질문, 식품) — 제목이 있는 문장 전부."""
     for t in cp.TEMPLATES:
-        if t.title and t.kind != "menu":
+        if t.title and t.kind != "menu" and t.id != "f_pair":      # 곁들임은 상품 없이 되묻는다 (test_side_combo_2026_12_28)
             kw = "곶감" if t.id == "e_gift" else "잡채호떡" if t.id == "r_first" else "전복" if t.id == "r_use" else "곱창전골"
             yield cp.fill(t.title, kw), cp.fill(t.text, kw), kw
     for texts in cp.EVENT_TEXTS.values():

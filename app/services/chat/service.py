@@ -641,6 +641,9 @@ class ChatService:
             # 2026-12-28: '밀푀유나베, 직접 만들까 밀키트로 살까?' — 둘을 나란히 놓고 어느 쪽인지 묻는다 (make_or_buy.py)
             if not _gs_tg.active(state) and (mob := self._make_or_buy_turn(sid, text, state, revision, persist)) is not None:
                 return mob
+            # 2026-12-28: '호두랑 같이 먹기 좋은 거' — 호두가 아니라 곁들일 것을 셋 짜 준다 (side_combo.py)
+            if not answers and not _gs_tg.active(state) and (sdc := self._side_combo_turn(sid, text, state, revision, persist)) is not None:
+                return sdc
             # 2026-12-28: '훈제연어 상품 비교'(비교하기 버튼이 보내는 말)를 AI 가 가끔 상품 찾기로 읽었다 — 방금 보여 준 상품이면 먼저 표로
             if not answers and not _gs_tg.active(state):
                 from app.services.chat import product_compare as _pcm
@@ -2127,6 +2130,31 @@ class ChatService:
         blocks = af.put(blocks, {"kind": "make", "q": mb.md(dish, mb.named(dish, mb.main_list(blocks)), text), "chips": mb.CHIPS})
         at = next(i for i, b in enumerate(blocks) if b.get("type") == "chips") + 1
         return dict(res, blocks=[*blocks[:at], *lead, *blocks[at:]])
+
+    def _side_combo_turn(self, sid, text, state, revision, persist):
+        """함께 먹을 것 셋을 짜 주고, 고른 것부터 상품을 찾는다 (side_combo.py). 받지 않는 말이면 None."""
+        from app.services.chat import cond_state
+        from app.services.trends import side_combo as sc
+
+        if got := sc.picked(text, state):
+            name, find = got
+            combo = state["combo"]
+            seen = [*(combo.get("seen") or []), name]
+            self._try_commit(sid, dict(state, combo=None), revision, persist)      # 아래 말을 또 '고른 것'으로 받지 않게
+            res = self._handle_turn(sid, f"{find} 추천해 줘")
+            state, revision, persist = self._load(sid)
+            self._try_commit(sid, dict(state, combo=dict(combo, seen=seen)), revision, persist)
+            left = sc.next_chips(combo, seen)
+            return dict(res, blocks=[*(res.get("blocks") or []), B.text(f"**{sc.rang(combo['food'])}** 함께 먹을 것을 이어서 볼까요?"), B.chips(left)]) if left else res
+        if state.get("mode") == "recipe" and state.get("recipe_id") or (food := sc.asked(text)) is None:
+            return None
+        rows = sc.combo(food, cond_state.excludes(state))
+        if len(rows) < 2:
+            return None
+        turn_metrics.note("ask_first", "combo")
+        state = _log_turn(dict(state, pending=None, combo={"food": food, "rows": rows}), text, sc.STAGE)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, sc.STAGE, [B.text(sc.md(food, rows)), B.chips([sc.chip(r["name"]) for r in rows])])
 
     def _ask_answer_turn(self, sid, text, state, revision, persist):
         """첫 답에서 물은 것의 답으로 보던 상품을 다시 고른다 (ask_first.py, 새 검색 없음). 받지 않는 말이면 None."""

@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from app.services.trends import card_fit, use_pick
+from app.services.trends import card_fit, side_combo, use_pick
 
 ROOT = Path(__file__).resolve().parents[3]
 SPORTS_FILE = ROOT / "data" / "sports_calendar.csv"
@@ -183,7 +183,7 @@ TEMPLATES: tuple[Tpl, ...] = (
         _k("meat", "seafood"), avoid=_NOT_FRESH),
     Tpl("f_pair", SLOT_FIND, "꿀조합", "Sparkles",
         "{kw}{rang} 같이 먹기 좋은 거 알려줘", "꿀조합 · 곁들임", "곁들임", "food",
-        _k("snack", "processed", "meat", "seafood", "side", "ready"), avoid=_k("giftset", "health", "seasoning", "drink")),
+        _k("combo"), avoid=_k("giftset", "health", "seasoning", "drink"), title="{kw}, 뭐랑 먹으면 좋을까?"),   # 곁들임 표에 있는 식품만 (side_combo.py)
     # 2026-12-03 사용자: 과일 모찌가 유행 — 모찌에 흔히 넣는 생과일이면 만드는 법·재료로 (레시피 참고본 house_dessert)
     Tpl("f_mochi", SLOT_FIND, "요즘 디저트", "Sparkles",
         "{kw} 모찌 만드는 법이랑 필요한 재료 알려줘", "요즘 디저트 · 과일 모찌", "디저트", "recipe", _k("mochi"),
@@ -394,6 +394,8 @@ def kinds_of(kw: str, tags: list[str] | None = None, day: dt.date | None = None)
         out.add("mochi")
     if _IMPORTED.search(kw):
         out.add("imported")
+    if side_combo.combo(kw):
+        out.add("combo")
     if has_market(kw):
         out.add("market")
     return frozenset(out)
@@ -654,6 +656,8 @@ def route_of(text: str) -> str | None:
         return "hot"
     if make_or_buy.dish(text):
         return "shop"
+    if side_combo.asked(text):
+        return "food"
     if kimchi_plan.detect(text):
         return "kimchi"
     if food_tips.is_food_question(text):
