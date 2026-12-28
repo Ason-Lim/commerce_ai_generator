@@ -41,9 +41,19 @@ def serving_text(title: str) -> str | None:
     return ("~".join(str(n) for n in dict.fromkeys(rng)) + "인분") if rng else None
 
 
+_BUNDLE = re.compile(r"(?<![\d.])(?:[2-9]|\d{2,})\s*(?:세트|팩|봉|박스|묶음)(?![가-힣])|[x×X*,]\s*(?:[2-9]|\d{2,})\s*개(?!입)")
+
+
+def bundled(title: str) -> bool:
+    """'떡볶이(2~3인분), 3세트' — 적힌 인분이 하나의 것인지 모두의 것인지 상품명으로는 모른다."""
+    return bool(_SERV.search(title or "") and _BUNDLE.search(title or ""))
+
+
 def packs(title: str, need: int) -> tuple[int, int] | None:
     """need 명이 표기 인분을 채우려면 몇 팩 — (적게, 많게). 인분 표기가 없으면 None."""
     rng = serving_range(title)
+    if rng and rng[1] < need and bundled(title):      # 2026-12-28 맥 확인: 3세트짜리를 '2팩이 필요해요'라고 셈했다
+        return None
     return (math.ceil(need / rng[1]), math.ceil(need / rng[0])) if rng and rng[0] and rng[1] else None
 
 

@@ -69,8 +69,9 @@ def test_price_question_does_not_claim_a_winner(sqlite_db):
 def test_price_comes_from_a_written_size():
     c = lambda title, price: {"title": title, "price": price}  # noqa: E731
     assert mb.from_kits([c("떡볶이 소스 2인분", 1900)]) is None
-    assert mb.from_kits([c("한돈 제육볶음 700g", 10900), c("제육볶음 밀키트", 9900)]) == "700g 10,900원"
-    assert mb.from_kits([c("제육볶음 700g", 10900), c("제육볶음 2인분", 12900)]) == "2인분 12,900원"
+    assert mb.from_kits([c("한돈 제육볶음 700g", 10900), c("제육볶음 2인분 밀키트", 9900)]) == "2인분 9,900원"
+    assert mb.from_kits([c("제육볶음 700g", 10900), c("제육볶음 2인분", 12900)]) == "700g 10,900원"  # 더 싼 것이 있으면 그 값
+    assert mb.from_kits([c("된장찌개", 8900)]) == "8,900원"
 
 
 def test_quoted_price_is_one_of_the_shown_products(sqlite_db):
@@ -113,7 +114,7 @@ def test_dish_without_the_word_kit_is_searched_by_name(sqlite_db, monkeypatch):
     w.s.shopping = shopping
     r = w.s.handle(None, message="감바스, 직접 만들까 밀키트로 살까?")
     assert lists(r) and "**감바스 밀키트** 관련 상품을 찾지 못했어요" not in says(r)
-    assert "적힌 감바스 상품은 고르지 못해" in says(r) and af.asked(r["blocks"]), asked
+    assert "'감바스'로 찾은 상품이에요" in says(r) and af.asked(r["blocks"]), asked
 
 
 @pytest.mark.parametrize("kw,ok", [("밀푀유나베", True), ("떡볶이", True), ("전복", False), ("만두", False), ("총각김치", False), ("한우선물세트", False)])
@@ -133,3 +134,28 @@ def test_tteokbokki_keeps_its_name():
     from app.services.chat.service import shopping_terms
 
     assert shopping_terms("떡볶이 밀키트 추천해 줘")[0] == "떡볶이"
+
+
+@pytest.mark.parametrize(
+    "title,packs",
+    [
+        ("추억의 맛 떡볶이밀키트(2~3인분), 3세트", None),  # 하나가 2~3인분인지 모두인지 모른다
+        ("떡볶이 2인분 500g x 2개", None),
+        ("추억의 맛 떡볶이밀키트(2~3인분), 1세트", (2, 2)),
+        ("밀푀유나베 2인분 1.2kg, 1개", (2, 2)),
+        ("부대찌개 1kg 2팩 4~6인분", (1, 1)),  # 적힌 것만으로 이미 넉넉하다
+        ("만두전골 2인분 만두 20개입", (2, 2)),
+    ],
+)
+def test_bundle_is_not_multiplied(title, packs):
+    from app.services.chat import kit_compare, kit_first
+
+    assert kit_compare.packs(title, 4) == packs
+    if packs is None:
+        assert kit_first.marks({"title": title, "price": 1}, {"people": 4})["people"][0] == 1
+
+
+def test_buy_side_always_offers_a_next_step(sqlite_db):
+    goods = [item("쿠치나 감바스 460g", 10990, 1), item("애슐리 감바스 1~2인분", 11290, 2), item("관자 감바스 420g", 11990, 3)]
+    first, buy = talk(sqlite_db, goods, "감바스, 직접 만들까 밀키트로 살까?", "밀키트로 살래")
+    assert "10,990원**부터" in says(first) and chips(buy)

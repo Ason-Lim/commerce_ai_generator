@@ -67,16 +67,14 @@ def main_list(blocks: list[dict]) -> list[dict]:
 
 
 def from_kits(cards: list[dict]) -> str | None:
-    """'2인분 15,900원'. 인분이 적힌 것이 없으면 '700g 10,900원' — 상품명에 양이 적힌 것 가운데 가장 낮은 값."""
+    """'2인분 15,900원' — 가장 낮은 값과 그 상품명에 적힌 인분(없으면 중량). 양이 안 적혀 있으면 값만."""
     cards = [c for c in cards if c.get("price") and not _ONLY_PART.search(c.get("title") or "")]
-    for size in (
-        lambda c: kit_compare.serving_text(c["title"]),
-        lambda c: explain._wtext(w) if (w := explain.parse_weight(c["title"]).get("weight")) else None,
-    ):
-        if got := [c for c in cards if size(c)]:
-            low = min(got, key=lambda c: c["price"])
-            return f"{size(low)} {low['price']:,}원"
-    return None
+    if not cards:
+        return None
+    low = min(cards, key=lambda c: c["price"])
+    grams = explain.parse_weight(low["title"]).get("weight")
+    size = kit_compare.serving_text(low["title"]) or (explain._wtext(grams) if grams else "")
+    return f"{size} {low['price']:,}원".strip()
 
 
 def md(name: str, cards: list[dict], text: str | None = None) -> str:

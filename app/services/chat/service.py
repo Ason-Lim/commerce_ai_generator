@@ -2097,7 +2097,8 @@ class ChatService:
             ask = {"kind": "family", "food": food, "step": "people", "kit": True} if known else None
             state = _log_turn(dict(state, pending=None, ask1=ask), text, "shopping_followup")
             self._try_commit(sid, state, revision, persist)
-            return self._response(sid, "shopping_followup", [B.text(q), B.chips(chips)] if chips else [B.text("위에서 보신 상품 가운데 골라 주세요. 번호로 말씀하시면 자세히 견줘 드릴게요.")])
+            return self._response(sid, "shopping_followup", [B.text(q), B.chips(chips)] if chips else [
+                B.text("좋아요. **보시던 상품을 어떻게 추려 볼까요?** 마음에 드는 번호를 말씀하셔도 돼요."), B.chips([af.CHEAP, "로켓배송만"])])
         if (dish := mb.dish(text)) is None:
             return None
         res = self._handle_turn(sid, f"{dish} 밀키트 추천해 줘")
@@ -2107,7 +2108,7 @@ class ChatService:
             res = self._handle_turn(sid, f"{dish} 추천해 줘")
             state, revision, persist = self._load(sid)
             cards = mb.named(dish, mb.main_list(res.get("blocks")))
-            lead = [B.notice(f"상품명에 '밀키트'라고 적힌 {dish} 상품은 고르지 못해 '{dish}'{hot_mod.ro(dish)} 찾은 상품을 보여 드려요. 조리된 것인지, 재료가 모두 들었는지는 판매처에서 확인해 주세요.")]
+            lead = [B.notice(f"'{dish}'{hot_mod.ro(dish)} 찾은 상품이에요. 조리된 것인지, 재료가 모두 들었는지는 판매처에서 확인해 주세요.")]
         if not cards:
             from app.services.chat import carry_dish as cd
 

@@ -131,6 +131,8 @@ def marks(card: dict, want: dict) -> dict[str, tuple[int, str]]:
             if lo <= need <= hi
             else (2, f"{said} 표기라 말씀하신 {need}인분보다 많아요")
             if lo > need
+            else (1, f"{said} 표기와 묶음 수가 함께 적혀 있어 전체가 몇 인분인지는 판매처에서 확인이 필요해요")
+            if kit_compare.bundled(title)
             else (9, f"{said} 표기라 {need}인분에는 모자라요" + (f". {need}명이면 {cost}" if (cost := kit_compare.packs_cost(card, need)) else ""))
         )
     elif want.get("family"):
@@ -265,7 +267,7 @@ def packs_md(picked: dict, need: int) -> str:
 
     rows = [f"- {list_talk.mark(i)} {kit_compare.serving_text(c['title'])} 표기: {kit_compare.packs_cost(c, need)}" for i, c in enumerate(picked["picks"])]
     return (f"**{need}명** 기준으로, 상품명에 인분이 적힌 것부터 필요한 팩 수와 합계를 견줬어요.\n" + "\n".join(rows)
-            + "\n\n인분 표기가 없는 상품은 양을 확인하지 못해 '다른 후보'에 두었어요.")  # fmt: skip
+            + "\n\n인분 표기가 없거나 묶음이라 전체 양이 확실하지 않은 상품은 '다른 후보'에 두었어요.")  # fmt: skip
 
 
 def _serving_first(picked: dict, want: dict) -> dict:
