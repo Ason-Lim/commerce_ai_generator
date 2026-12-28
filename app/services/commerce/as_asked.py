@@ -32,6 +32,7 @@ _VEG_MADE = re.compile(
 )
 _FISH_MADE = re.compile(
     _COMMON + r"|구운|직화|맥반석|철판\s*구이|버터\s*구이|마른|건조|말린|숏\s*바디|스틱|쫄쫄이|쫀드기|진미|훈제|젓갈|"
+    r"땅콩|(?:바베큐|바비큐|[Bb][Bb][Qq])\s*(?:[가-힣]+\s*)?오징어|페스츄리|오다리|꽃\s*보다\s*오징어|"      # 2026-12-28 사이트: '오징어' 첫 답이 간식 셋이었다
     r"[가-힣]*젓(?![가-힣])|어묵|게장|새우장|장조림|돌려\s*먹는|소스|양념|까스|커틀릿|포(?![가-힣])"
 )
 _CHICKEN_MADE = re.compile(
@@ -61,6 +62,9 @@ _LAMB_OTHER = re.compile(r"플랩|\bflaps?\b|늑간살?|갈[비빗]\s*살(?!코�
 _SESAME = {"참기름": re.compile(r"참기름|참깨\s*기름|참깨유"), "들기름": re.compile(r"들기름|들깨\s*기름|들깨유")}
 _OIL_MADE = re.compile(r"향미유|맛\s*기름|(?:참|들)기름\s*(?:맛|향(?![가-힣]))|김밥|(?:조미|도시락|재래|구운|파래|돌|곱창|전장|식탁)\s*김|[가-힣]*김\s*\d+\s*(?:봉|매|개)|"
                        r"소스|드레싱|막국수|비빔(?:면|장)")
+# 2026-12-28 사이트: '쫄면'에 '쫄면장 소스 2kg'이 100g당 값이 싸서 1번이었다. '소스 포함'·'2인분'은 면이 든 상품이다
+_NOODLE = re.compile(r"(?:쫄면|냉면|막국수|비빔면|칼국수|우동|메밀국수|잔치국수|비빔국수|쌀국수|파스타|스파게티)$")
+_NOODLE_IN = re.compile(r"포함|동봉|\d\s*인|사리|생면|건면|밀키트|세트|\+")
 _TAILS = re.compile(r"(?:추천|찾아|보여|골라)\S*$")
 
 
@@ -91,6 +95,8 @@ def reader(query: str | None, text: str | None):
         checks.append(lambda t: _other_cut(t, cut))
     if oil := next((o for o in _SESAME if last.endswith(o)), None):
         checks.append(lambda t: _other_oil(t, oil, said))
+    if (n := _NOODLE.search(last)) and not re.search(r"소스|양념|육수|장(?![가-힣])", said):
+        checks.append(lambda t, noodle=n.group(0): _noodle_sauce(t, noodle))
     if _LAMB_RIB.search("".join(words)) and not _CUT_MADE.search(said):
         checks.append(_other_lamb)
     for items, made in ((_VEG, _VEG_MADE), (_FISH, _FISH_MADE), (_CHICKEN, _CHICKEN_MADE)):
@@ -115,6 +121,12 @@ def _made(title: str, item: str, made: re.Pattern) -> str | None:
     if made is _FISH_MADE and re.search(re.escape(item) + r"\s*구이(?!\s*용)", title):
         return f"상품명에 '{item}구이' 표기가 있어요. 이미 구운 상품으로 보여요"
     return None
+
+
+def _noodle_sauce(title: str, noodle: str) -> str | None:
+    if _NOODLE_IN.search(title) or not (m := re.search(rf"{noodle}\s*(?:용\s*)?(?:장|소스|양념장|비빔장|양념|육수)(?![가-힣])", title)):
+        return None
+    return f"상품명에 '{m.group(0)}' 표기가 있어요. 면이 아니라 소스나 육수로 보여요"
 
 
 def _other_cut(title: str, cut: str) -> str | None:

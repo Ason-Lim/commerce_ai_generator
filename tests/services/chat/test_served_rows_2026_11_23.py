@@ -161,3 +161,16 @@ def test_click_slot_extra_vs_main(monkeypatch):
     c.get(f"/go/{sid}/k/{'a' * 12}", follow_redirects=False)
     c.get(f"/go/{sid}/k/{'b' * 12}", follow_redirects=False)
     assert [k["product"]["selected_section"] for k in clicks] == ["chat", "chat_extra"]
+
+
+def test_answer_without_a_search_is_not_counted_as_nothing_found(monkeypatch):
+    """2026-12-28 사이트: '구이로 먹을래'에 볼 점만 답한 차례가 '최종 0건'으로 세어졌다."""
+    from app.services.chat import miss_signals as ms
+
+    rows = []
+    monkeypatch.setattr(ms, "enabled", lambda: True)
+    monkeypatch.setattr(ms, "_write", rows.append)
+    said = {"stage": "shopping_followup", "blocks": [{"type": "text", "data": {"md": "구이로 드실 거군요."}}]}
+    ms.served("s1", said, {"coupang_calls": 0, "coupang_cache_hits": 0})
+    ms.served("s1", said, {"coupang_calls": 1, "coupang_cache_hits": 0})
+    assert [(r["product"], r["zero"]) for r in rows] == [(False, False), (True, True)]

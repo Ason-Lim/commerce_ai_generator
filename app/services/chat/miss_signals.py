@@ -109,6 +109,9 @@ def served(sid: str, response: dict, metrics: dict | None = None, *, internal: b
         product = bool(counts["n_main"] or counts["n_extra"] or counts["n_collapsed"]
                        or m.get("coupang_calls") or m.get("coupang_cache_hits")
                        or "shop" in stage or "product" in stage)
+        # 2026-12-28: 새로 찾지 않고 묻거나 볼 점만 답한 차례('구이로 먹을래')는 '찾았는데 없음'이 아니다
+        if stage == "shopping_followup" and "coupang_calls" in m and not (m["coupang_calls"] or m.get("coupang_cache_hits") or any(counts[k] for k in ("n_main", "n_extra", "n_collapsed"))):
+            product = False
         shown_any = counts["n_main"] or counts["n_extra"]
         # 불러오기 실패(쿠팡 장애)는 '0건'과 따로 센다 — 최종 0건 비율은 찾았는데 보여 줄 게 없는 경우만
         failed = product and not shown_any and "불러오지 못했" in json.dumps(response.get("blocks") or [], ensure_ascii=False)
