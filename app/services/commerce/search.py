@@ -456,6 +456,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
             more_list, more_as = search_more(query, terms, broad_alts, fetch, {_title_key(c["title"]) for c in frozen_list},
                                              text=text, searched_as=searched_as, tried=more_tried)
             more_list = [c for c in more_list if c.get("more_broad")]
+            more_list = main_food.only(query, more_list, strict=True)[0]      # 2026-12-28: 넓혀 찾은 것도 재료·요리가 맞아야
             if cacao_cond:
                 more_list, _ = cacao.filter_cards(more_list, cacao_cond)
 
@@ -463,7 +464,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     # 칸에만(추천 후보 아님, 안내 줄 필수). 쿠팡을 다시 부르지 않는다. 끄기: COUPANG_PARTIAL_ON_ZERO=off.
     if error is None and not cards and not grade_unknown and not more_list and not brand_miss and not named and not dish_miss \
             and coupang_gaps.partial_on():
-        more_list = partial_cards(query, first_cards, text=text)
+        more_list = main_food.only(query, partial_cards(query, first_cards, text=text), strict=True)[0]
         if cacao_cond:
             more_list, _ = cacao.filter_cards(more_list, cacao_cond)
         if more_list:
