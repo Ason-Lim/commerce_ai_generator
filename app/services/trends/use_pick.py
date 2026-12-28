@@ -80,7 +80,7 @@ def table() -> tuple[Use, ...]:
                 Use(**{k: (r.get(k) or "").strip() for k in ("food", "use", "dish", "ok", "also", "bad", "look")})
                 for r in rows
             )
-    except OSError, KeyError:
+    except OSError:
         return ()
 
 
@@ -156,20 +156,42 @@ def why(u: Use, name: str | None) -> str:
     return f"상품명에 '{m}' 표기" if m else "상품명에 쓰임에 맞는 표기는 없어요"
 
 
-def lead(u: Use, names: list[str]) -> str:
-    """고른 쓰임이면 무엇을 볼지, 그리고 상품을 어떻게 놓았는지."""
-    marks = list(dict.fromkeys(m for lv in (0, 1) for n in names if level(u, n) == lv and (m := mark(u, n))))
-    hit = sum(level(u, n) < 2 for n in names)
-    md = f"{u.ro} 드실 거군요. {u.look}\n\n"
+def fits(u: Use, name: str | None) -> bool:
+    return level(u, name) < 2
+
+
+def marks(u: Use, names: list[str]) -> list[str]:
+    """맞는다고 본 까닭이 된 말들 — 쓰임이라고 적힌 것 먼저, 상품명에 적힌 그대로."""
+    return list(dict.fromkeys(m for lv in (0, 1) for n in names if level(u, n) == lv and (m := mark(u, n))))[:3]
+
+
+_SIZE = re.compile(r"(?<![\d.])(\d{1,3})(?:\s*[-~]\s*(\d{1,3}))?\s*미(?![가-힣])")
+
+
+def sizes(u: Use, names: list[str]) -> str:
+    """한 마리 크기가 중요한 쓰임이면, 1kg에 몇 마리인지 상품명에 적힌 것을 짚어 준다 (둘 이상 견줄 수 있을 때만)."""
+    if "한 마리 크기" not in u.look:
+        return ""
+    got = {}
+    for n in names:
+        if (m := _SIZE.search(n)) and re.search(r"(?<![\d.])1\s*kg", n, re.I):
+            got.setdefault((int(m[1]), int(m[2] or m[1])), n)
+    if len(got) < 2:
+        return ""
+    rows = "\n".join(f"- **{a}{f'~{b}' if b != a else ''}마리** · {got[a, b]}" for a, b in sorted(got)[:3])
+    return f"\n\n상품명에 적힌 1kg당 마리 수예요. 적을수록 한 마리가 커요.\n\n{rows}"
+
+
+def lead(u: Use, names: list[str], same: bool = False) -> str:
+    """고른 쓰임이면 무엇을 볼지, 그리고 상품을 어떻게 놓았는지. same=앞 상품 순서가 그대로일 때."""
+    found = "·".join(f"**'{m}'**" for m in marks(u, names))
+    hit = sum(fits(u, n) for n in names)
+    md = f"{u.ro} 드실 거군요. {u.look}{sizes(u, names)}\n\n"
     if hit == len(names):
-        return md + "보시던 상품은 모두 상품명에 " + "·".join(f"'{m}'" for m in marks[:3]) + " 표기가 있어요."
+        return md + f"보시던 상품은 모두 상품명에 {found} 표기가 있어요."
     if hit:
-        return (
-            md
-            + "보시던 상품 가운데 상품명에 "
-            + "·".join(f"**'{m}'**" for m in marks[:3])
-            + f" 표기가 있는 {hit}개를 먼저 놓았어요."
-        )
+        end = f"{hit}개가 이미 앞에 있어요." if same else f"{hit}개를 먼저 놓았어요."
+        return md + f"보시던 상품 가운데 상품명에 {found} 표기가 있는 {end}"
     tail = " 쓰임이 다르다고 적힌 상품은 뒤에 두었어요." if any(level(u, n) == 3 for n in names) else ""
     return (
         md

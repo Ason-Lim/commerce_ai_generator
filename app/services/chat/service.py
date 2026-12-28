@@ -2180,7 +2180,7 @@ class ChatService:
         elif use := got.get("use"):      # 2026-12-28 '구이로 먹을래' — 볼 점을 짚고 상품명 표기로 다시 놓는다 (use_pick.py)
             names = [c.get("title") or "" for c in cards]
             key, lead = (lambda c: up.level(use, c.get("title"))), up.lead(use, names)
-            why, attr = (lambda c: up.why(use, c.get("title"))), use.use if any(up.level(use, n) < 2 for n in names) else None
+            why, attr = (lambda c: up.why(use, c.get("title"))), "'·'".join(up.marks(use, names)) or None
             ask |= {"used": [*(ask.get("used") or []), use.use], "mark": use.key}
             if len({up.level(use, n) for n in names}) == 1:      # 순서가 달라지지 않으면 상품을 되풀이하지 않는다
                 left = af.after_use(cards, ask["used"], use)
@@ -2206,6 +2206,7 @@ class ChatService:
         same = [c["key"] for c in picked["picks"]] == [c.get("key") for c in (state.get("last_items") or [])[:len(picked["picks"])]]
         if same:
             lead = (lead or "").replace("다시 놓았어요", "살펴봤어요")
+            lead = up.lead(got["use"], [c.get("title") or "" for c in cards], same=True) if got.get("use") else lead.replace("먼저 놓았어요", "앞에 두었어요")
         if ask["kind"] == "gift":
             lead = af.gift_md(ask["who"], cards, picked["picks"])
             if same:
@@ -2214,7 +2215,7 @@ class ChatService:
                 lead = lead.replace("다시 골랐어요. ", f"예산 **{budget['label']}** 안에서 다시 골랐어요. ", 1)
         blocks = self._result_blocks(sid, query, picked, budget, len(cards), rechecked=bool(budget))
         if not budget:      # '100g당 가격으로 견주고'는 이번 순서의 까닭이 아니다
-            blocks = [B.text(af.head_md(query, len(cards), same)) if b.get("type") == "text" and str(b["data"].get("md") or "").startswith(f"'{query}' 후보") else b for b in blocks]
+            blocks = [B.text(af.head_md(query, len(cards), same, bool(got.get("use") or got.get("mark")))) if b.get("type") == "text" and str(b["data"].get("md") or "").startswith(f"'{query}' 후보") else b for b in blocks]
         at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
         head = [B.text(lead)]
         if chips:

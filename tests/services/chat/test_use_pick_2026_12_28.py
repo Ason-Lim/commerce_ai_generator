@@ -92,6 +92,42 @@ def test_raw_oysters_marked_for_cooking_go_last():
     assert "꼭 확인" in up.lead(raw, names)
 
 
+def test_daily_cards_run_on_the_macs_old_python():
+    """맥 확인: 매일 카드를 만드는 시스템 파이썬(3.9)이 이 파일을 읽다가 멈췄다. ruff 가 except 괄호를 뗀 탓."""
+    import ast
+    from pathlib import Path
+
+    for f in ("use_pick.py", "card_plan.py", "card_fit.py", "home_cards.py"):
+        ast.parse((Path(up.__file__).parent / f).read_text(encoding="utf-8"), feature_version=(3, 9))
+    with pytest.raises(SyntaxError):
+        ast.parse("try:\n    pass\nexcept OSError, KeyError:\n    pass\n", feature_version=(3, 9))
+
+
+def test_words_match_what_was_really_found(sqlite_db):
+    """맥 확인: 맞는 표기가 없다고 하고는 '표기가 있는 상품을 앞에 둔 채'라고 했다 (세척솔을 세척으로 읽음)."""
+    shelf = [
+        item("활전복 세척솔 포함 1kg 10-12미", 17900, 41),
+        item("완도 활전복 1kg 14-15미", 29900, 42),
+        item("왕특대 활전복 1kg", 41400, 43),
+    ]
+    _a, roast, cheap = talk(sqlite_db, shelf, CARD, "구이로 먹을래", "가격 낮은 순으로")
+    assert "표기를 앞에" not in says(cheap) and "맞는 표기가 있는 상품을 앞에 둔 채" not in says(cheap)
+    assert says(roast).index("10~12마리") < says(roast).index("14~15마리")
+
+
+def test_unchanged_order_does_not_claim_all_three_fit(sqlite_db):
+    shelf = [item("절단꽃게 1kg", 10000, 41), item("급냉 암꽃게 1kg", 17900, 42), item("활숫꽃게 1kg", 36400, 43)]
+    r = talk(sqlite_db, shelf, "꽃게 자주 사 먹어요. 추천해 줘", "탕으로 끓일래")[1]
+    assert "1개가 이미 앞에 있어요" in says(r) and "기준에 맞아" not in says(r) and "'국물' 표기" not in says(r)
+
+
+def test_whole_squid_is_not_cut_squid():
+    u = up.by_key("오징어:볶음")
+    assert up.level(u, "국내산 손질 통 오징어") > up.level(u, "손질 오징어 500g") and up.fits(
+        up.by_key("굴:국물"), "세척 깐 대굴 1kg"
+    )
+
+
 def test_washing_brush_is_not_trimmed():
     assert up.level(up.by_key("전복:죽"), "활전복 1kg 세척솔 포함") == 2
 
