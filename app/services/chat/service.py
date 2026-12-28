@@ -2134,6 +2134,7 @@ class ChatService:
         from app.services.chat import followup as fu
         from app.services.chat.budget import fits, parse_budget
         from app.services.commerce.reselect import rechoose
+        from app.services.trends import use_pick as up
 
         base = fu.base_set(state) or {}
         query, cards = base.get("query") or "", list(base.get("cards") or [])
@@ -2152,7 +2153,7 @@ class ChatService:
             blocks = self._result_blocks(sid, query, rechoose(cards, budget=budget, ask=query), budget, len(cards), rechecked=bool(budget))
             state = _log_turn(dict(state, pending=None, ask1=dict(ask, step="use")), text, "shopping_followup")
             self._try_commit(sid, state, revision, persist)
-            return self._response(sid, "shopping_followup", af.put(blocks, {"kind": "first", "q": af.KNOWS_MD, "chips": left}))
+            return self._response(sid, "shopping_followup", af.put(blocks, {"kind": "first", "q": af.UNSURE_MD if got.get("unsure") else af.KNOWS_MD, "chips": left}))
         budget = parse_budget(cap) if (cap := (state.get("buy_conds") or {}).get("budget")) else None
         if got.get("budget"):
             budget = None if got["budget"].get("none") else got["budget"]
@@ -2176,6 +2177,16 @@ class ChatService:
             key, lead = af.small_order(cards, ask.get("mark"))
             why, attr = af.weight_why, "총중량"
             ask["used"] = [*(ask.get("used") or []), "small"]
+        elif use := got.get("use"):      # 2026-12-28 '구이로 먹을래' — 볼 점을 짚고 상품명 표기로 다시 놓는다 (use_pick.py)
+            names = [c.get("title") or "" for c in cards if not c.get("off_ask")] or [c.get("title") or "" for c in cards]
+            key, lead = (lambda c: up.level(use, c.get("title"))), up.lead(use, names)
+            why, attr = (lambda c: up.why(use, c.get("title"))), "'·'".join(up.marks(use, names)) or None
+            ask |= {"used": [*(ask.get("used") or []), use.use], "mark": use.key}
+            if len({up.level(use, n) for n in names}) == 1:      # 순서가 달라지지 않으면 상품을 되풀이하지 않는다
+                left = af.after_use(cards, ask["used"], use)
+                state = _log_turn(dict(state, pending=None, ask1=dict(ask, step="use")), text, "shopping_followup")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, "shopping_followup", [B.text(lead), B.chips(left)])
         else:
             _chip, _say, rx, name = af.MARKS[got["mark"]]
             hit = [c for c in cards if re.search(rx, c.get("title") or "")]
@@ -2189,12 +2200,13 @@ class ChatService:
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "shopping_followup", [B.text(af.mark_none_md(name)), *([B.chips(left)] if left else [])])
         if ask["kind"] == "first":
-            chips = af.first_chips(cards, ask["used"]) + ([] if "cheap" in ask["used"] else [af.CHEAP])
+            chips = af.after_use(cards, ask["used"], up.by_key(ask.get("mark")))
         picked = af.repick(cards, key, lambda cs: rechoose(cs, budget=budget, ask=query), inside, why, attr)
         view = picked["picks"] + picked["others"]
         same = [c["key"] for c in picked["picks"]] == [c.get("key") for c in (state.get("last_items") or [])[:len(picked["picks"])]]
         if same:
             lead = (lead or "").replace("다시 놓았어요", "살펴봤어요")
+            lead = up.lead(got["use"], names, same=True) if got.get("use") else lead.replace("먼저 놓았어요", "앞에 두었어요")
         if ask["kind"] == "gift":
             lead = af.gift_md(ask["who"], cards, picked["picks"])
             if same:
@@ -2203,7 +2215,7 @@ class ChatService:
                 lead = lead.replace("다시 골랐어요. ", f"예산 **{budget['label']}** 안에서 다시 골랐어요. ", 1)
         blocks = self._result_blocks(sid, query, picked, budget, len(cards), rechecked=bool(budget))
         if not budget:      # '100g당 가격으로 견주고'는 이번 순서의 까닭이 아니다
-            blocks = [B.text(af.head_md(query, len(cards), same)) if b.get("type") == "text" and str(b["data"].get("md") or "").startswith(f"'{query}' 후보") else b for b in blocks]
+            blocks = [B.text(af.head_md(query, len(cards), same, bool(got.get("use") or got.get("mark")))) if b.get("type") == "text" and str(b["data"].get("md") or "").startswith(f"'{query}' 후보") else b for b in blocks]
         at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
         head = [B.text(lead)]
         if chips:

@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 
 from app.services.chat import gift_talk, kit_compare, kit_first
+from app.services.trends import use_pick
 
 _NO_ASK = re.compile(r"(?:묻|물어보|질문하)지\s*(?:말|마|않)|알아서|질문\s*없이")
 SHOW = 3  # 묻는 답에 함께 보여 줄 상품 수
@@ -155,6 +156,9 @@ def start(said: str | None, food: str, cards: list[dict], state: dict) -> dict |
         return dict(base, step="budget", who=who, q=f"**{TO[who]} 선물**이군요. {ASK_BUDGET}", chips=chips) if chips else None
     if kit_first._read(t).get("family") and sum(bool(kit_compare.serving_range(c.get("title") or "")) for c in cards) >= 2:
         return {"kind": "family", "food": food, "step": "people", "q": "**몇 분이 드시나요?** 필요한 팩 수와 합계로 다시 견줘 드릴게요.", "chips": PEOPLE}
+    # 2026-12-28 카드 '용도 고르기': 전복처럼 쓰임이 갈리는 식품은 양·손질보다 어떻게 먹을지를 먼저 묻는다 (use_pick.py)
+    if (_KNOWS.search(t) or _FIRST.search(t)) and not use_pick.named(t, food) and (ways := use_pick.chips(food)):
+        return {"kind": "first", "food": food, "step": "dish", "q": f"{'처음 사신다니 ' if _FIRST.search(t) else ''}{ASK_USE}", "chips": ways}
     if _KNOWS.search(t) and not _FIRST.search(t):
         chips = use_chips(cards)
         return {"kind": "first", "food": food, "step": "use", "q": "하나만 여쭐게요. **무엇부터 맞춰 볼까요?**", "chips": chips} if len(chips) >= 2 else None
@@ -168,6 +172,8 @@ def start(said: str | None, food: str, cards: list[dict], state: dict) -> dict |
     return None
 
 
+ASK_USE = "하나만 여쭐게요. **어떻게 드실 거예요?** 거기에 맞춰 볼 점을 짚고, 맞는 표기가 있는 상품을 앞에 놓아 드릴게요."
+UNSURE_MD = "네, 천천히 정하셔도 돼요. **그럼 무엇부터 맞춰 볼까요?** 보시던 상품에서 다시 골라 드릴게요."
 KNOWS_MD = "여러 번 사 보셨군요. 설명은 빼고 고를 것만 여쭐게요. **무엇부터 맞춰 볼까요?** 보시던 상품에서 다시 골라 드릴게요."
 ASK_BUDGET = "**예산은 어느 정도로 생각하세요?**"
 
@@ -203,6 +209,13 @@ def use_chips(cards: list[dict], used: tuple | list = ()) -> list[str]:
     return [*first_chips(cards, used)[:3], CHEAP]
 
 
+def after_use(cards: list[dict], used: tuple | list, use: use_pick.Use | None) -> list[str]:
+    """한 번 고른 뒤에 이어 고를 것 — 쓰임을 골랐으면 쓰임을 또 묻지 않고, 그 요리의 레시피로 가는 길을 끝에 둔다."""
+    more = first_chips(cards, [*used, *MARKS] if use else used)
+    out = more + ([] if "cheap" in used else [CHEAP])
+    return out + ([f"{use.dish} 레시피 알려줘"] if use and use.dish else [])
+
+
 # ── 고른 답 읽기 ─────────────────────────────────────────────────────────────────────────────────────────────────
 def read(text: str | None, state: dict, food: str | None) -> dict | None:
     """물은 것에 대한 답 {'who','budget','small','mark','sides'}. 다른 이야기면 None — 하던 길로 간다."""
@@ -232,6 +245,12 @@ def read(text: str | None, state: dict, food: str | None) -> dict | None:
         return {"knows": True}
     if re.fullmatch(r"(?:상품가|가격)?\s*(?:낮은|싼|저렴한)\s*(?:순|순서)(?:으로|로)?(?:\s*(?:볼래|보여\s*줘))?[.!]?", t):
         return {"cheap": True}
+    if a.get("step") == "dish" and use_pick.unsure(t):
+        return {"knows": True, "unsure": True}
+    if u := use_pick.read(t, food):
+        return {"use": u}
+    if re.search(r"레시피|만드는\s*법", t):      # '죽 레시피 알려줘'는 상품을 가르는 말이 아니다
+        return None
     if m := _SMALL.match(t):
         return {"small": True} if _ANSWER_END.match(t[m.end() :]) else None
     for k, (chip, say, _rx, _name) in MARKS.items():
@@ -258,13 +277,13 @@ def repick(cards: list[dict], key, choose, inside, why, attr: str | None) -> dic
     """key 가 작은 상품부터 세 개까지 고르고, 나머지는 뒤에 둔다. 상품을 없애지 않는다.
 
     앞 목록의 까닭('1번보다 …', '추천 자리에는 넣지 않았어요')은 순서가 바뀌면 틀린 말이 되므로 이번 기준의 까닭으로 바꾼다."""
-    order = sorted(cards, key=lambda c: (not inside(c), bool(c.get("bulk")), key(c)))
+    order = sorted(cards, key=lambda c: (not inside(c), bool(c.get("bulk")), bool(c.get("off_ask")), key(c)))      # 찾은 식품과 다른 상품은 무엇을 골라도 뒤에
     picked = choose(cards)
     done = {c["key"]: c for c in [*picked["picks"], *picked["others"]]}
     order = [done[c["key"]] for c in order if c["key"] in done]
     top, rest = order[:SHOW], order[SHOW:]
     top = [_because(c, why(c)) for c in top]
-    rest = [dict(c, role=None, role_label=None) if c.get("over_budget") or c.get("bulk") else _because(c, "") for c in rest]
+    rest = [dict(c, role=None, role_label=None) if c.get("over_budget") or c.get("bulk") or c.get("off_ask") else _because(c, "") for c in rest]
     for i, c in enumerate([*top, *rest], 1):
         c["rank"] = i
     return dict(picked, picks=top, others=rest, attr=attr)
@@ -298,7 +317,9 @@ def mark_why(card: dict, mark: str) -> str:
     return f"상품명에 '{m[0]}' 표기" if m else f"상품명에 '{MARKS[mark][3]}' 표기는 없어요"
 
 
-def head_md(query: str, n: int, same: bool = False) -> str:
+def head_md(query: str, n: int, same: bool = False, marked: bool = False) -> str:
+    if same and marked:      # 표기로 고른 때는 앞 셋이 모두 맞는 것이 아닐 수 있다
+        return f"'{query}' 후보 {n}개를 다시 살펴봤고, 앞 상품의 순서는 그대로예요."
     if same:
         return f"'{query}' 앞 상품 {SHOW}개는 이미 이 기준에 맞아 순서가 그대로예요."
     return f"앞서 찾은 '{query}' 후보 {n}개 안에서 순서를 다시 정했어요. 새로 찾지는 않았어요."
@@ -339,16 +360,32 @@ def _small_helps(cards: list[dict]) -> bool:
     return sorted(now)[:SHOW] != sorted(now[:SHOW]) and any(k[0] < 2 for k in now)
 
 
+def _marked(mark: str | None):
+    """앞에서 고른 것에 (맞는 상품인지 보는 함수, 부를 말). 쓰임('전복:구이')은 use_pick 이 보는 대로 — '세척솔 포함'은 맞는 표기가 아니다."""
+    if not mark:
+        return (lambda c: True), ""
+    if u := use_pick.by_key(mark):
+        return (lambda c: use_pick.fits(u, c.get("title"))), u.use
+    return (lambda c: bool(re.search(MARKS[mark][2], c.get("title") or ""))), MARKS[mark][3]
+
+
+def _kept(mark: str | None, name: str, fits, cards: list[dict]) -> str:
+    """앞에서 고른 것을 지켰다는 말 — 그런 표기가 있는 상품이 없으면 지켰다고 하지 않는다."""
+    if not mark or not any(fits(c) for c in cards):
+        return ""
+    return f"**{name}**에 맞는 표기가 있는 상품을 앞에 둔 채, " if ":" in mark else f"**'{name}'** 표기 상품을 앞에 둔 채, "
+
+
 def small_order(cards: list[dict], mark: str | None):
     """(정렬 기준, 안내) — 앞에서 고른 쓰임은 지키고 그 안에서 양이 적은 것부터. 냉동도 섞이면 그렇다고 말한다."""
     from app.services.chat.explain import is_frozen
 
-    rx, name = (MARKS[mark][2], MARKS[mark][3]) if mark else ("", "")
+    fits, name = _marked(mark)
 
     def key(c: dict) -> tuple:
-        return (not re.search(rx, c.get("title") or ""), *_small_key(c))
+        return (not fits(c), *_small_key(c))
 
-    md = (f"**'{name}'** 표기 상품을 앞에 둔 채, " if mark else "") + "상품명 표기로 **양이 적은 순서**로 다시 놓았어요."
+    md = _kept(mark, name, fits, cards) + "상품명 표기로 **양이 적은 순서**로 다시 놓았어요."
     top = sorted(cards, key=key)[:SHOW]
     if any(is_frozen(c.get("title") or "") for c in top) and not all(is_frozen(c.get("title") or "") for c in cards):
         md += " 앞에 **냉동 상품**이 들어 있어요."
@@ -359,9 +396,9 @@ def small_order(cards: list[dict], mark: str | None):
 
 def cheap_order(cards: list[dict], mark: str | None):
     """(정렬 기준, 안내) — 앞에서 고른 '손질'은 지키고 그 안에서 상품가가 낮은 것부터 (맥 확인: 더 싼 손질 전복이 말없이 빠졌다)."""
-    rx, name = (MARKS[mark][2], MARKS[mark][3]) if mark else ("", "")
-    lead = f"**'{name}'** 표기 상품을 앞에 둔 채, " if mark else ""
-    return (lambda c: (not re.search(rx, c.get("title") or ""), not c.get("price"), c.get("price") or 0),
+    fits, name = _marked(mark)
+    lead = _kept(mark, name, fits, cards)
+    return (lambda c: (not fits(c), not c.get("price"), c.get("price") or 0),
             lead + "**상품가가 낮은 순서**로 다시 놓았어요. 양이 서로 다르니 총중량도 함께 봐 주세요.")
 
 
