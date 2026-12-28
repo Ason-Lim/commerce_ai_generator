@@ -278,19 +278,20 @@ _FEW = re.compile(r"(?<![\d~\-])([1-5])\s*(?:미|마리|개입|구|알|장)(?![�
 _BIG_G = 500
 
 
-def _few(card: dict, cards: list[dict]) -> bool:
-    """중량은 없지만 '2개입'·'3미'처럼 개수가 아주 적은 상품 — 견줄 다른 상품이 모두 500g 이상일 때만 적은 구성으로 본다."""
-    known = [c["weight_g"] for c in cards if c.get("weight_g")]
-    return not card.get("weight_g") and bool(_FEW.search(card.get("title") or "")) and bool(known) and min(known) >= _BIG_G
+def _few(card: dict) -> bool:
+    """총중량은 모르지만 '2개입'·'3미'처럼 개수가 아주 적은 상품 — 1kg 넘는 표기가 함께 있으면 적은 구성으로 보지 않는다."""
+    t = card.get("title") or ""
+    return not card.get("weight_g") and bool(_FEW.search(t)) and not re.search(r"\d\s*(?:kg|킬로)", t, re.I)
 
 
-def _small_key(c: dict, cards: list[dict]) -> tuple:
-    return (0, 0) if _few(c, cards) else (1, c["weight_g"]) if c.get("weight_g") else (2, 0)
+def _small_key(c: dict) -> tuple:
+    """중량을 아는 순서. 개수만 적은 상품은 500g 이상 상품보다 앞, 그보다 적다고 확인된 상품보다는 뒤."""
+    return (1, _BIG_G - 1) if _few(c) else (1, c["weight_g"]) if c.get("weight_g") else (2, 0)
 
 
 def _small_helps(cards: list[dict]) -> bool:
     """누르면 앞 세 개가 실제로 달라지나 — 달라지지 않는 버튼은 보여 주지 않는다 (맥 확인: 셋 다 1kg 그대로였다)."""
-    now = [_small_key(c, cards) for c in cards if not c.get("bulk")]
+    now = [_small_key(c) for c in cards if not c.get("bulk")]
     return sorted(now)[:SHOW] != sorted(now[:SHOW]) and any(k[0] < 2 for k in now)
 
 
@@ -301,13 +302,13 @@ def small_order(cards: list[dict], mark: str | None):
     rx, name = (MARKS[mark][2], MARKS[mark][3]) if mark else ("", "")
 
     def key(c: dict) -> tuple:
-        return (not re.search(rx, c.get("title") or ""), *_small_key(c, cards))
+        return (not re.search(rx, c.get("title") or ""), *_small_key(c))
 
     md = (f"**'{name}'** 표기 상품을 앞에 둔 채, " if mark else "") + "상품명 표기로 **양이 적은 순서**로 다시 놓았어요."
     top = sorted(cards, key=key)[:SHOW]
     if any(is_frozen(c.get("title") or "") for c in top) and not all(is_frozen(c.get("title") or "") for c in cards):
         md += " 앞에 **냉동 상품**이 들어 있어요."
-    if any(_few(c, cards) for c in top):
+    if any(_few(c) for c in top):
         md += " 개수만 적힌 상품은 중량을 판매처에서 확인해 주세요."
     return key, md
 

@@ -127,6 +127,16 @@ def test_button_that_changes_nothing_is_not_shown():
     assert af.SMALL in af.first_chips(cards[::-1])
 
 
+def test_small_pack_with_unclear_weight_goes_before_1kg():
+    from app.services.chat import explain
+
+    names = ["대활전복 1kg", "슬라이스 전복살 4mm 2개입 (냉동), 1개, 100g", "손질전복 3미 냉동 160g", "전복 1kg 2개입"]
+    cards = [explain.enrich({"key": str(i), "title": t, "price": 9900}, {}) for i, t in enumerate(names)]
+    key, _md = af.small_order(cards, None)
+    order = [c["title"] for c in sorted(cards, key=key)]
+    assert order.index(names[1]) < order.index(names[0]) and "2개입 (냉동)" not in order[-1]
+
+
 def test_same_order_is_said_plainly(sqlite_db):
     shelf = [item("한우 선물세트 1kg", 50000, 51), item("한우 선물세트 1.2kg", 80000, 52), item("한우 선물세트 1.5kg", 120000, 53)]
     r = talk(sqlite_db, shelf, "한우 선물 추천해 줘", "부모님")[1]
