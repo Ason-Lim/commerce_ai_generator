@@ -141,6 +141,20 @@ def test_product_of_another_kind_stays_behind():
     assert names[1] not in [c["title"] for c in got["picks"]] and got["others"][-1]["title"] == names[1]
 
 
+def test_only_snacks_are_not_frozen(sqlite_db):
+    """맥 확인: 손질 오징어는 냉동 칸으로 빠지고 간식 셋이 앞에 남았다. '볶아 먹을래'에는 상품이 하나도 없었다."""
+    shelf = [
+        item("더먹다 오징어는 땅콩을 좋아해 300g", 9900, 41),
+        item("꽃보다오징어 숏바디 100g", 8900, 42),
+        item("철판구이 맥반석오징어 200g", 7900, 43),
+        item("깐깐한어부 손질 오징어 냉동 500g", 6790, 44),
+        item("강릉시수협 손질 오징어 슬라이스 냉동 400g", 9790, 45),
+    ]
+    first, fry = talk(sqlite_db, shelf, "오징어 자주 사 먹어요. 추천해 줘", "볶아 먹을래")
+    assert all("손질" in t for t in titles(first)[:2]) and "확인되는 상품이 없었어요" not in says(first)
+    assert all("손질" in t for t in titles(fry)[:2]) and "모두 상품명에" not in says(fry)
+
+
 def test_whole_squid_is_not_cut_squid():
     u = up.by_key("오징어:볶음")
     assert up.level(u, "국내산 손질 통 오징어") > up.level(u, "손질 오징어 500g") and up.fits(

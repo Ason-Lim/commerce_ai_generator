@@ -394,8 +394,13 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     fresh_miss = bool(fresh_item and cards and not any(_says_fresh(c["title"], fresh_item) for c in cards))
     # 2026-11-11: 냉동 상품은 고객이 냉동을 찾지 않았으면 따로 보기로 나눈다 (생과와 같은 기준으로 견주지 않음).
     # 냉동이 아닌 후보가 하나도 없으면 나누지 않는다.
+    # 2026-12-28 사이트: '오징어'에 손질 오징어는 냉동이라 따로 빠지고 간식만 앞에 남았다 — 냉동이 아닌 후보가 모두 '다른 상품'이고
+    # 찾은 식품은 냉동뿐이면 나누지 않는다.
     frozen_list: list[dict] = []
-    if (not explain.wants_frozen(text) and any(not explain.is_frozen(c["title"]) for c in cards)
+    thawed = [c for c in cards if not explain.is_frozen(c["title"])]
+    only_frozen_fits = (all(c.get("off_ask") for c in thawed)
+                        and any(not c.get("off_ask") for c in cards if explain.is_frozen(c["title"])))
+    if (not explain.wants_frozen(text) and thawed and not only_frozen_fits
             and not explain.frozen_by_nature(cards)
             # 2026-12-07 GPT 검토: 냉동은 보관 상태 — 고기(스테이크·한우 등)는 냉동 원육도 같은 후보로 견준다
             and not explain.MEAT_ASK.search(query or "")
