@@ -195,9 +195,9 @@ def answer_problems(item: dict, response: dict) -> list[str]:
     if "100g당" in question and not re.search(r"고른 기준[^\n]*당 가격", said):
         problems.append("답이 100g당 가격으로 견주지 않음")
     if "직접 만들까" in question:            # 둘을 견주고 어느 쪽인지 물어야 한다 — 상품만 보이면 약속과 다르다
-        from app.services.chat import ask_first
+        from app.services.chat import ask_first, make_or_buy
 
-        if not items or not ask_first.asked(blocks):
+        if not make_or_buy.main_list(blocks) or not ask_first.asked(blocks):
             problems.append("답이 직접 만들기와 밀키트를 견주지 않음")
     elif "레시피" in question:
         if "recipe_card" not in kinds and not items and len(said) < 2 * MIN_ANSWER:

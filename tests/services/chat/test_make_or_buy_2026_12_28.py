@@ -34,7 +34,7 @@ def test_reads_only_make_or_buy_with_a_dish(text, name):
 
 def test_both_sides_then_one_question(sqlite_db):
     r = talk(sqlite_db, NABE, ASK)[0]
-    assert "**2인분 15,900원**부터" in says(r) and "직접 만들면" in says(r)
+    assert "**2인분 16,900원**부터" in says(r) and "직접 만들면" in says(r)
     assert chips(r)[0] == ["직접 만들래", "밀키트로 살래"] and af.asked(r["blocks"])
     assert len(lists(r)[0]["items"]) <= 3 and "사셔도 괜찮아요" not in says(r)
     assert r["blocks"][0]["data"].get("affiliate")
@@ -57,7 +57,7 @@ def test_make_side_opens_that_dish(sqlite_db):
 
 def test_other_dish_price_is_not_quoted(sqlite_db):
     r = talk(sqlite_db, NABE, "된장찌개 직접 끓일까 사 먹을까?")[0]
-    assert "찾지 못했어요" in says(r) and "15,900" not in says(r) and not lists(r)
+    assert "찾지 못했어요" in says(r) and "16,900" not in says(r) and not lists(r)
     assert chips(r) == [["된장찌개 레시피 알려줘"]]
 
 
@@ -66,8 +66,54 @@ def test_price_question_does_not_claim_a_winner(sqlite_db):
     assert "아직 말씀드릴 수 없어요" in says(r)
 
 
-def test_sauce_is_not_a_serving_price():
-    assert mb.from_kits([item("떡볶이 소스 2인분", 1900, 1)]) is None
+def test_price_comes_from_a_written_size():
+    c = lambda title, price: {"title": title, "price": price}  # noqa: E731
+    assert mb.from_kits([c("떡볶이 소스 2인분", 1900)]) is None
+    assert mb.from_kits([c("한돈 제육볶음 700g", 10900), c("제육볶음 밀키트", 9900)]) == "700g 10,900원"
+    assert mb.from_kits([c("제육볶음 700g", 10900), c("제육볶음 2인분", 12900)]) == "2인분 12,900원"
+
+
+def test_quoted_price_is_one_of_the_shown_products(sqlite_db):
+    """맥 확인: 접힌 칸의 1인분 2,300원을 시작 가격으로 말했다."""
+    r = talk(sqlite_db, TTEOK, "떡볶이, 직접 만들까 밀키트로 살까?")[0]
+    shown = lists(r)[0]["items"]
+    assert any(f"{c['price']:,}원" in says(r) for c in shown)
+
+
+TTEOK = [
+    item("아워홈 국물 떡볶이 420g x 2개", 5590, 1, is_rocket=True),
+    item("사과떡볶이 밀떡팩 순한맛 820g", 8160, 2, is_rocket=True),
+    item("아워홈 국물 떡볶이 420g", 2800, 3, is_rocket=True),
+    item("즉석 떡볶이 2~3인분 600g", 6900, 4),
+    item("쌀떡볶이 2인분 500g", 7900, 5),
+]
+
+
+def test_promised_packs_and_totals_are_shown(sqlite_db):
+    """맥 확인: 인분이 안 적힌 상품이 앞에 나와 견주겠다던 팩 수와 합계가 없었다."""
+    four = talk(sqlite_db, TTEOK, "떡볶이, 직접 만들까 밀키트로 살까?", "밀키트로 살래", "4명이에요")[2]
+    first = lists(four)[0]["items"]
+    assert ["인분" in c["title"] for c in first] == [True, True]
+    assert "2팩, 상품가 합계 13,800원" in says(four) and "2팩, 상품가 합계 15,800원" in says(four)
+    assert [c["rank"] for b in lists(four) for c in b["items"]] == [1, 2, 3, 4, 5]
+    assert "확인된 상품은 없어요" not in says(four)
+
+
+def test_dish_without_the_word_kit_is_searched_by_name(sqlite_db, monkeypatch):
+    """맥 확인: '감바스 밀키트를 찾지 못했어요' 바로 아래에 감바스 상품이 나왔다."""
+    from tests.dialog_eval.world import World
+
+    w, asked = World(sqlite_db), []
+    goods = [item("프레시지 더큰 감바스 알 아히요 520g", 16900, 1), item("감바스 알아히요 2인분", 12900, 2)]
+
+    def shopping(query, priority, session_id):
+        asked.append(query)
+        return {"items": [] if len(asked) == 1 else [dict(i) for i in goods], "recommendation_path": "canonical_provider"}
+
+    w.s.shopping = shopping
+    r = w.s.handle(None, message="감바스, 직접 만들까 밀키트로 살까?")
+    assert lists(r) and "**감바스 밀키트** 관련 상품을 찾지 못했어요" not in says(r)
+    assert "적힌 감바스 상품은 고르지 못해" in says(r) and af.asked(r["blocks"]), asked
 
 
 @pytest.mark.parametrize("kw,ok", [("밀푀유나베", True), ("떡볶이", True), ("전복", False), ("만두", False), ("총각김치", False), ("한우선물세트", False)])
@@ -81,3 +127,9 @@ def test_card_needs_the_answer_to_compare(sqlite_db):
     asked, plain = talk(sqlite_db, NABE, ASK)[0], talk(sqlite_db, NABE, "밀푀유나베 밀키트 추천해 줘")[0]
     assert vte.answer_problems(card, asked) == []
     assert "답이 직접 만들기와 밀키트를 견주지 않음" in vte.answer_problems(card, plain)
+
+
+def test_tteokbokki_keeps_its_name():
+    from app.services.chat.service import shopping_terms
+
+    assert shopping_terms("떡볶이 밀키트 추천해 줘")[0] == "떡볶이"

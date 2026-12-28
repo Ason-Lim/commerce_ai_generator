@@ -4,7 +4,7 @@
 전부터 있던 carry_dish.buy_or_make 는 앞에서 보던 음식이 있을 때만 받는다. 여기서는 음식 이름을 함께 말한 것을 받는다.
 
 원칙
-- 사는 쪽은 지금 찾은 밀키트의 상품명에 적힌 인분과 가격만 말한다. 만드는 쪽의 재료값은 모른다고 말한다 (집에 있는 재료에 따라 다르다).
+- 사는 쪽은 바로 아래 보여 주는 상품의 이름에 적힌 인분(없으면 중량)과 가격만 말한다. 만드는 쪽의 재료값은 모른다고 말한다 (집에 있는 재료에 따라 다르다).
 - 어느 쪽이 낫다고 정하지 않는다. '직접 만들래'는 레시피(carry_dish), '밀키트로 살래'는 인원을 묻고 팩 수를 견준다(kit_first).
 음식 이름으로 가르는 코드는 없다. AI 호출은 더하지 않는다.
 """
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from app.services.chat import carry_dish, kit_compare
+from app.services.chat import carry_dish, explain, kit_compare
 
 CHIPS = ["직접 만들래", "밀키트로 살래"]
 ASK = "**어느 쪽이 더 끌리세요?**"
@@ -58,22 +58,30 @@ def named(name: str, cards: list[dict]) -> list[dict]:
     return [c for c in cards if key in re.sub(r"\s", "", c.get("title") or "")]
 
 
+def main_list(blocks: list[dict]) -> list[dict]:
+    """견줘서 고른 상품 칸 — '조건을 넓혀 찾은 추가 후보(추천 아님)' 칸은 아니다."""
+    for b in blocks or []:
+        if b.get("type") == "product_list" and not (b.get("data") or {}).get("title"):
+            return list(b["data"].get("items") or [])
+    return []
+
+
 def from_kits(cards: list[dict]) -> str | None:
-    """'2인분 15,900원' — 상품명에 인분이 적힌 밀키트 가운데 가장 낮은 값."""
-    got = [
-        c
-        for c in cards
-        if c.get("price") and kit_compare.serving_text(c.get("title") or "") and not _ONLY_PART.search(c["title"])
-    ]
-    if not got:
-        return None
-    low = min(got, key=lambda c: c["price"])
-    return f"{kit_compare.serving_text(low['title'])} {low['price']:,}원"
+    """'2인분 15,900원'. 인분이 적힌 것이 없으면 '700g 10,900원' — 상품명에 양이 적힌 것 가운데 가장 낮은 값."""
+    cards = [c for c in cards if c.get("price") and not _ONLY_PART.search(c.get("title") or "")]
+    for size in (
+        lambda c: kit_compare.serving_text(c["title"]),
+        lambda c: explain._wtext(w) if (w := explain.parse_weight(c["title"]).get("weight")) else None,
+    ):
+        if got := [c for c in cards if size(c)]:
+            low = min(got, key=lambda c: c["price"])
+            return f"{size(low)} {low['price']:,}원"
+    return None
 
 
 def md(name: str, cards: list[dict], text: str | None = None) -> str:
     low = from_kits(cards)
-    found = f" 지금 찾은 것 중 인분이 적힌 상품은 **{low}**부터 있어요 (배송비는 따로 확인해 주세요)." if low else ""
+    found = f" 바로 아래 상품은 **{low}**부터 있어요 (배송비는 따로 확인해 주세요)." if low else ""
     cost = (
         "\n\n집에 있는 재료에 따라 재료값이 달라서, 어느 쪽이 더 싼지는 아직 말씀드릴 수 없어요."
         if _COST.search(text or "")

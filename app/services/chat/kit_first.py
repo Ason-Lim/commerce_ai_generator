@@ -225,6 +225,49 @@ def _with_packs(picks: list[dict], rest: list[dict], want: dict, in_budget: Call
     return [*picks, *more], [c for c in rest if c["key"] not in used], len(more)
 
 
+def packs_first(picked: dict, need: int, budget: dict | None = None) -> dict | None:
+    """한 팩으로 맞는 상품이 없을 때 — 인분이 적힌 상품을 필요한 팩 수의 합계가 낮은 순으로 앞에 (2026-12-28 맥 확인: 떡볶이).
+
+    인분 표기가 없는 상품이 앞에 서면 견주겠다던 팩 수와 합계를 보여 줄 수 없다. 견줄 것이 없거나 한 팩으로 맞는 것이 있으면 None."""
+    from app.services.chat.budget import fits
+
+    pool = [*picked["picks"], *picked["others"]]
+    if any(marks(c, {"people": need})["people"][0] == 0 for c in pool if not c.get("off_ask")):
+        return None
+    able = []
+    for c in pool:
+        got = kit_compare.packs(c.get("title") or "", need)
+        if not got or got[0] != got[1] or not c.get("price") or any(c.get(k) for k in ("twin", "bulk", "off_ask", "held")):
+            continue
+        total = got[0] * c["price"]
+        if not budget or fits(dict(c, price=total, total=None), budget):
+            able.append((total, c, got[0]))
+    if not able:
+        return None
+    able = sorted(able, key=lambda r: r[0])[:PACK_PICKS]
+    used = {c["key"] for _t, c, _n in able}
+    picks = []
+    for i, (_t, c, n) in enumerate(able):
+        line = {"text": f"{kit_compare.serving_text(c['title'])} 표기라 {need}명이면 {kit_compare.packs_cost(c, need)}", "basis": "mall"}
+        label = "합계가 가장 낮은 선택" if i == 0 and len(able) > 1 else f"{n}팩으로 맞추기" if n > 1 else "한 팩으로 넉넉해요"
+        picks.append(dict(c, role="serving" if i == 0 else "alt", role_label=label, why=[line], reason=line["text"], evidence=[]))
+    rest = [dict(c, role=None, role_label=None, evidence=[]) if c.get("role") else c for c in pool if c["key"] not in used]
+    out = dict(picked, picks=picks, others=rest, by_serving=True, attr="인분")
+    for k in ("kit_top", "kit_packs", "kit_sure"):
+        out.pop(k, None)
+    for rank, c in enumerate([*picks, *rest], 1):
+        c["rank"] = rank
+    return out
+
+
+def packs_md(picked: dict, need: int) -> str:
+    from app.services.chat import list_talk
+
+    rows = [f"- {list_talk.mark(i)} {kit_compare.serving_text(c['title'])} 표기: {kit_compare.packs_cost(c, need)}" for i, c in enumerate(picked["picks"])]
+    return (f"**{need}명** 기준으로, 상품명에 인분이 적힌 것부터 필요한 팩 수와 합계를 견줬어요.\n" + "\n".join(rows)
+            + "\n\n인분 표기가 없는 상품은 양을 확인하지 못해 '다른 후보'에 두었어요.")  # fmt: skip
+
+
 def _serving_first(picked: dict, want: dict) -> dict:
     """맞는 인분 → 필요한 팩 수 → 상품가 합계 순으로 1번을 정한다. 100g당 가격은 그다음 (2026-12-26 사용자).
 
