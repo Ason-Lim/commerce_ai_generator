@@ -58,9 +58,13 @@ _PAREN = r"(?:\s*\([^)]*\))?"
 _BOX = r"(?:팩|봉지|봉|박스|상자|병|캔|통)(?![가-힣A-Za-z\d])"
 
 
+_ROUGH_BOX = re.compile(r"(?<![\d.])(\d+)\s*개\s*,\s*(\d+(?:\.\d+)?)\s*kg\s*(?:내외|안팎|정도|전후)", re.IGNORECASE)
+
+
 def _pack_matches(text: str, unit: str, conv) -> list[tuple[float, str, tuple[int, int]]]:
     """[(총량, '1kg×2', span)] — 수량이 2 이상인 것만."""
-    after = re.compile(r"(\d+(?:\.\d+)?)\s*" + unit + r"(?![A-Za-z])" + _PAREN
+    # 2026-12-28: '190g, 1개입, 2개' — 1개입짜리 2개는 380g
+    after = re.compile(r"(\d+(?:\.\d+)?)\s*" + unit + r"(?![A-Za-z])" + _PAREN + r"(?:\s*,\s*1\s*개입(?=\s*,))?"
                        + r"(?:\s*,\s*(\d+)\s*" + _PACK + r"|\s*(\d+)\s*" + _BOX + ")", re.IGNORECASE)
     before = re.compile(r"(?<![\d.])(\d+)\s*" + _PACK + r"\s*,\s*(\d+(?:\.\d+)?)\s*" + unit + r"(?![A-Za-z])", re.IGNORECASE)
     out = []
@@ -239,6 +243,10 @@ def parse_weight(title: str, words: bool = True) -> dict:
             totals.append(each * count)
             formulas.append(f"{_wtext(each)}×{count}")
             spans.append(m.span())
+    # 2026-12-28: '찰옥수수, 15개, 2.2kg 내외'를 33kg 으로 — 낱개 여럿을 어림한 전체 무게일 수 있어 곱하지 않고 보류
+    if not spans and (rough := _ROUGH_BOX.search(text)) and int(rough.group(1)) >= 5:
+        return {"weight": None, "kind": "count_unclear", "formula": None,
+                "found": [_wtext(_grams(rough.group(2), "kg")), f"{rough.group(1)}개"]}
     pack_used = False
     for total, formula, span in _pack_matches(text, r"(kg|g)", _grams):   # 2026-11-12: '1kg, 2개' → 2kg
         if not any(a0 <= span[0] < b0 for a0, b0 in spans):

@@ -26,10 +26,6 @@ FORMS = {
 }
 _FORM_RX = {k: re.compile(v, re.I) for k, v in FORMS.items()}
 BULK_RE = re.compile(r"업소용|대용량|벌크|식자재|업장용|도매|대포장|박스\s*단위")
-_SIZE_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(kg|킬로그램|킬로|g|그램|ml|mL|ML|리터|L|l)(?![a-zA-Z])", re.I)   # 12-04 '1.6KG' 비교표 용량 미확인
-_COUNT_RE = re.compile(r"(?:[x×X*]\s*(\d{1,3})(?!\s*(?:g|kg|ml|l)))|(\d{1,3})\s*(?:개입|팩|봉|병|통|입|ea|EA)(?![가-힣])")
-_TO_BASE = {"kg": ("g", 1000), "킬로그램": ("g", 1000), "킬로": ("g", 1000), "g": ("g", 1), "그램": ("g", 1),
-            "ml": ("mL", 1), "리터": ("mL", 1000), "l": ("mL", 1000)}
 
 
 def forms_of(text: str) -> set[str]:
@@ -40,48 +36,24 @@ def _core(name: str) -> str:
     return re.sub(r"\s*\(.*?\)\s*", "", name or "").strip()
 
 
-def _card_weight(title: str) -> dict | None:
-    """추천 카드(explain.parse_weight)가 읽은 중량 — 한 가지 크기로 읽히지 않을 때만 쓴다.
-    2026-12-28 사용자: '100g 3팩 총300g'이 추천 카드에는 300g, 비교표에는 '용량 미확인'으로 나왔다."""
-    from app.services.chat import explain
-
-    parsed = explain.parse_weight(title or "")
-    if not parsed["weight"] or parsed["kind"] not in ("single", "multiplied"):
-        return None
-    total = Decimal(str(parsed["weight"]))
-    m = re.search(r"×(\d+)$", parsed["formula"] or "")
-    count = int(m.group(1)) if m else 1
-    return {"each": total / count, "count": count, "total": total, "unit": "g"}
-
-
 def package(title: str) -> dict | None:
     """{'each': Decimal, 'count': int, 'total': Decimal, 'unit': 'g'|'mL'} from the title, or None when the title
-    does not say one clear size ('100g/200g/500g 중 택1' → None)."""
-    sizes = []
-    for m in _SIZE_RE.finditer(title or ""):
-        unit = _TO_BASE.get(m.group(2).lower())
-        if unit is None:
-            continue
-        try:
-            value = Decimal(m.group(1).replace(",", "")) * unit[1]
-        except InvalidOperation:
-            continue
-        sizes.append((value, unit[0], m.end()))
-    if not sizes or len({(v, u) for v, u, _e in sizes}) > 1:
-        return None if any(u != "g" for _v, u, _e in sizes) else _card_weight(title)
-    each, unit, end = sizes[0]
-    count = 1
-    # Coupang option text: '…, 500g, 2개' / '…, 2개, 500g' — a comma part that is only 'N개' is the number of packs
-    parts = [p.strip() for p in (title or "").split(",")]
-    plain = [int(x.group(1)) for x in (re.fullmatch(r"(\d{1,3})\s*개", p) for p in parts[1:]) if x]
-    m = _COUNT_RE.search(title[end:end + 12]) or _COUNT_RE.search(title)
-    if plain:
-        count = plain[-1]
-    elif m:
-        count = int(m.group(1) or m.group(2))
-    if not 1 <= count <= 100:
-        count = 1
-    return {"each": each, "count": count, "total": each * count, "unit": unit}
+    does not say one clear size ('100g/200g/500g 중 택1' → None).
+
+    2026-12-28 사용자: 추천 카드와 비교표가 같은 상품의 용량·100g당 가격을 다르게 말했다('100g 3팩 총300g' 미확인,
+    '500g 10개입'을 5kg으로) — 상품명 읽는 규칙을 추천 카드(explain) 하나로 합쳤다."""
+    from app.services.chat import explain
+
+    parsed, unit = explain.parse_weight(title or ""), "g"
+    if parsed["kind"] == "none":
+        parsed, unit = explain.parse_volume(title or ""), "mL"
+    amount = parsed.get("weight") or parsed.get("volume")
+    if not amount or parsed["kind"] not in ("single", "multiplied"):
+        return None
+    total = Decimal(str(amount))
+    m = re.search(r"×(\d+)$", parsed["formula"] or "")
+    count = int(m.group(1)) if m else 1
+    return {"each": total / count, "count": count, "total": total, "unit": unit}
 
 
 def _fmt(value: Decimal, unit: str) -> str:

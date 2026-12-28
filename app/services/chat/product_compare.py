@@ -193,10 +193,12 @@ def build(name: str, seen_set: dict, need: dict | None, go_for) -> dict:
     for c in cards:
         # 2026-11-11: 옵션 목록·증정분('500g 1+1' 등)은 채팅 카드와 같게 용량·100g당을 쓰지 않고 그 사실을 알린다
         note = explain.weight_note(c.get("title") or "")
+        if explain.page_options_unclear(c):  # 2026-12-28: 카드처럼 — 상품명의 용량이 이 가격의 것인지 모른다
+            note = {"kind": "options", "label": explain.PAGE_ITEMS_LABEL, "detail": ""}
         pack = None if note else pack_fit.package(c.get("title") or "")
         price = _price(c)
         per100 = None
-        if pack and price and pack["unit"] == basis and pack["total"] > 0:
+        if pack and price and pack["unit"] == basis and not c.get("price_compare_blocked"):
             per100 = int((Decimal(price) * 100 / pack["total"]).quantize(Decimal(1)))
         fit = c.get("fit")
         if fit == "partial" and pack and want:
@@ -252,10 +254,14 @@ def build(name: str, seen_set: dict, need: dict | None, go_for) -> dict:
     u = per_unit if per_unit != "1kg" else "100g"
     notes = []
     unknown = sum(1 for r in rows if r["pack"] is None and not r["weight_note"])
+    unclear = sum(1 for r in rows if r["pack"] is None and not r["weight_note"] and explain.unclear_amount(r["title"]))
+    unknown -= unclear
     options = sum(1 for r in rows if r["pack"] is None and (r["weight_note"] or {}).get("kind") == "options")
     bonus = sum(1 for r in rows if r["pack"] is None and (r["weight_note"] or {}).get("kind") == "bonus")
     if unknown:
         notes.append(f"제목에 용량이 없는 {unknown}개는 {u}당 가격을 계산하지 않았어요.")
+    if unclear:
+        notes.append(f"용량이 낱개인지 전체인지 상품명만으로 알 수 없는 {unclear}개는 {u}당 가격을 계산하지 않았어요.")
     if options:
         notes.append(f"중량 옵션이 있는 {options}개는 고르는 옵션에 따라 가격이 달라 {u}당 가격을 계산하지 않았어요.")
     if bonus:
