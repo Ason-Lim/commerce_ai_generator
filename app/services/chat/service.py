@@ -10947,6 +10947,10 @@ class ChatService:
             else:
                 rest = "관련 없는 상품은 보여 드리지 않았어요."
                 blocks.append(B.text(f"쿠팡에서 **{query}** 관련 상품을 찾지 못했어요. {rest}"))
+                from app.services.commerce import main_food
+
+                if not more_list and (go := main_food.nothing(query)):      # 2026-12-28: 못 찾았다고만 하고 갈 곳이 없었다
+                    blocks.append(dict(B.chips(go), keep=True))
             if not more_list and not connect:
                 next(b for b in reversed(blocks) if b["type"] == "text")["data"]["name_miss"] = rest       # 트렌드 첫 문장과 합칠 때 쓰는 뒷부분 (_shopping_with_trend)
             if (sg := variety_names.suggest(text)):

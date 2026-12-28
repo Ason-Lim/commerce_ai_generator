@@ -288,6 +288,19 @@ def test_borderline_dish_is_used_only_when_short():
     assert "고구마채전" not in pick(rows) and "고구마채전" in pick(rows[1:])
 
 
+def test_other_dish_with_the_same_ingredient_is_dropped():
+    cards = [{"title": t} for t in ("온식구 소고기미역국 500g", "다림죽 쇠고기미역죽 500g", "신우 소고기 맛시다 2kg")]
+    assert [c["title"] for c in main_food.only("소고기 미역국", cards)[0]] == ["온식구 소고기미역국 500g"]
+    assert len(main_food.only("소고기 미역국", cards[1:])[0]) == 2  # 하나뿐이 아니라 아예 없으면 재료가 맞는 것은 둔다
+    assert main_food.only("소고기 미역국", cards[1:], strict=True)[0] == []
+
+
+@pytest.mark.parametrize("shelf", [[], SOUP])
+def test_nothing_found_still_gives_where_to_go(sqlite_db, shelf):
+    r = talk(world(sqlite_db, shelf), "고구마 된장국이 있어요?")[0]
+    assert {"고구마 된장국 만드는 법", "된장국 추천해 줘"} <= set(chips(r))
+
+
 def test_particle_is_kept_when_it_is_the_name():
     assert main_food.without_particle("고구마 된장국이", "고구마 된장국이 있어요?") == "고구마 된장국"
     assert main_food.without_particle("떡볶이", "떡볶이 있어요?") == "떡볶이"

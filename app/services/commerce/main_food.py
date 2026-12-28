@@ -61,8 +61,11 @@ def of(query: str | None) -> dict | None:
     return {"lead": lead, "dish": m["dish"], "must": must}
 
 
-def only(query: str | None, cards: list[dict]) -> tuple[list[dict], dict | None]:
-    """(이름이 맞는 카드, 하나도 없으면 못 찾은 이름). 요리 이름이 아니면 받은 그대로."""
+def only(query: str | None, cards: list[dict], strict: bool = False) -> tuple[list[dict], dict | None]:
+    """(이름이 맞는 카드, 하나도 없으면 못 찾은 이름). 요리 이름이 아니면 받은 그대로.
+
+    재료가 맞아도 요리가 다르면 뺀다('소고기 미역국'에 쇠고기미역죽·소고기 맛시다). 요리 말까지 맞는 것이 없으면
+    상품명이 달리 적었을 수 있어 재료가 맞는 것을 둔다 — strict(넓혀 찾은 추가 후보)면 두지 않는다."""
     got = of(query)
     if not got and cards and (m := _SPACED.match(" ".join((query or "").split()))):
         # '시래기 된장국' — 재료인지 모르는 말이면, 그 말이 적힌 상품이 넉넉할 때만 그것으로 좁힌다
@@ -71,7 +74,16 @@ def only(query: str | None, cards: list[dict]) -> tuple[list[dict], dict | None]
     if not got or not cards:
         return cards, None
     hit = [c for c in cards if re.search(got["must"], c.get("title") or "")]
+    if len(got["dish"]) >= 2 and " " not in got["dish"]:
+        same_dish = [c for c in hit if got["dish"] in re.sub(r"\s", "", c.get("title") or "")]
+        hit = same_dish if same_dish or strict else hit
     return hit, None if hit else {"name": query, "lead": got["lead"], "dish": got["dish"]}
+
+
+def nothing(query: str | None) -> list[str]:
+    """상품이 하나도 없을 때 갈 곳 — 재료와 요리로 된 이름일 때만."""
+    got = of(query)
+    return chips({"name": query, "dish": got["dish"]}) if got else []
 
 
 _ASKS_IF = re.compile(r"[이가]\s*(?:있|없)\S*[?!.\s]*$")
