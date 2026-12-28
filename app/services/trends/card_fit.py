@@ -140,8 +140,11 @@ def family(kw: str, kinds: frozenset | set) -> str:
 
 def _phrases(row: dict) -> set[tuple[str, str]]:
     """문장에서 식품 이름을 뺀 두 낱말 묶음 — '처음 사 보는데'가 두 장에 나오는 것을 찾는다 ('추천해 줘'는 흔해서 뺀다)."""
-    words = re.sub(r"[?,!.]", " ", (row.get("question") or "").replace(row.get("keyword") or "\0", " ")).split()
-    return {p for p in zip(words, words[1:]) if p not in {("추천해", "줘"), ("요즘", "많이"), ("레시피랑", "살"), ("재료", "알려줘")}}
+    out = set()
+    for text in (row.get("question"), row.get("title")):      # 화면에는 짧은 제목이, 대화에는 질문이 보인다
+        words = re.sub(r"[?,!.]", " ", (text or "").replace(row.get("keyword") or "\0", " ")).split()
+        out |= set(zip(words, words[1:]))
+    return out - {("추천해", "줘"), ("요즘", "많이"), ("레시피랑", "살"), ("재료", "알려줘")}
 
 
 def overlap(row: dict, shown: list[dict]) -> int:

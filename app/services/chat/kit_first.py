@@ -176,7 +176,7 @@ def apply(picked: dict, want: dict, *, choose: Callable, in_budget: Callable[[di
     best = min(keys.values())
     top = [c for c in pool if keys[c["key"]] == best]
     if len(top) == len(pool):
-        return _serving_first(picked, want)
+        return dict(_serving_first(picked, want), by_serving=_by_serving(want))
     new = _serving_first(choose(top), want)
     rest = []
     for c in sorted((c for c in pool if keys[c["key"]] != best), key=lambda c: (not in_budget(c), bool(c.get("bulk")), keys[c["key"]])):
@@ -188,13 +188,18 @@ def apply(picked: dict, want: dict, *, choose: Callable, in_budget: Callable[[di
         rest.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[]))
     picks, rest, more = _with_packs(new["picks"], rest, want, in_budget)
     sure = any(v == 0 for c in top for v, _why in marks(c, want).values())       # 먼저 둔 것 가운데 표기로 맞는 것이 있나
-    out = dict(picked, picks=picks, others=list(new["others"]) + rest, kit_top=len(top), kit_packs=more, kit_sure=sure)
+    out = dict(picked, picks=picks, others=list(new["others"]) + rest, kit_top=len(top), kit_packs=more, kit_sure=sure, by_serving=_by_serving(want))
     for rank, c in enumerate(out["picks"] + out["others"], 1):
         c["rank"] = rank
     used = [n for k, n in (("people", "인분"), ("family", "인분"), ("minutes", "조리 시간"), ("dishes", "설거지"), ("easy", "손질"))
             if any(marks(c, want).get(k, (1,))[0] != 1 for c in pool)]  # fmt: skip
     out["attr"] = "·".join([*([picked["attr"]] if picked.get("attr") else []), *used]) or None
     return out
+
+
+def _by_serving(want: dict) -> bool:
+    """여럿이 먹을 인분을 먼저 본 순서인가 — 그러면 '100g당 가격으로 견줘 골랐다'고 말하지 않는다 (2026-12-28 맥 확인)."""
+    return bool(want.get("people") or want.get("family"))
 
 
 PACK_PICKS = 3

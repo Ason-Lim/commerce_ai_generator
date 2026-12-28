@@ -223,3 +223,90 @@ def test_jeonbok_is_not_boknal():
     from app.services.chat.idea_say import _FEST
 
     assert not _FEST.search("전복 추천해 줘") and _FEST.search("복날에 뭐 먹지") and _FEST.search("초복에 먹을 거 추천")
+
+
+FRUIT = [
+    item("제주 황금향 선물세트 2.5kg", 35900, 31),
+    item("명품 황금향 3kg 선물용", 39900, 32),
+    item("황금향 가정용 5kg", 52900, 33),
+    item("상주 곶감 선물세트 1.2kg", 32890, 34),
+    item("곶감 실속형 1kg", 16400, 35),
+    item("반건시 곶감 선물세트 20팩", 74500, 36),
+]
+
+
+def test_mixed_fruit_gift_also_asks_who(sqlite_db):
+    """맥 확인: '과일선물세트'는 과일마다 나눠 보여 주는 답이라 묻지 않았다."""
+    first, who, cap = talk(sqlite_db, FRUIT, "과일선물세트 추천해 줘", "부모님", "4만 원 이하")
+    assert first["stage"] == "shop_broad" and chips(first)[0] == ["부모님", "직장", "친구"]
+    assert "부모님께 드릴 선물" in says(who) and "선물" in titles(who)[0]
+    assert all(c["price"] <= 40000 for c in lists(cap)[0]["items"])
+
+
+def test_family_answer_does_not_claim_100g_order(sqlite_db):
+    r = talk(sqlite_db, NABE, "밀푀유나베, 온 가족이 먹을 밀키트 추천해 줘")[0]
+    assert "인분 표기**를 먼저 보고" in says(r) and "100g당 가격으로 견주고" not in says(r)
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        "요즘 많이 찾는 전복, 나한테 맞는 걸로 보여줘",
+        "전복 여러 번 사 봤는데 이번엔 어떤 걸 살까?",
+        "전복 자주 사 먹어요. 추천해 줘",
+        "전복 여러 번 사 봤어. 이번에는 어떤 걸 살까?",
+        "전복을 자주 사 먹는데 괜찮은 거 추천해 줘",
+        "나 전복 많이 사 봤어",
+    ],
+)
+def test_frequent_buyer_is_not_treated_as_a_beginner(sqlite_db, ask):
+    """2026-12-28 사용자: '전복을 여러번 사본 경험이 있는 고객은 어떻게 하나요?'"""
+    first, roast = talk(sqlite_db, JEON, ask, "구이용으로 볼래")
+    assert "구이용으로 볼래" in chips(first)[0] and "처음" not in says(first) and "하나만 여쭐게요" in says(first)
+    assert "구이용" in titles(roast)[0]
+
+
+def test_beginner_question_can_be_corrected(sqlite_db):
+    for said in ("여러 번 사 봤어", "여러 번 사 봤어요. 상품만 보여줘", "나 전복 자주 사 먹어"):
+        _a, b, c = talk(sqlite_db, JEON, "전복 처음 사 보는데 어떤 걸 추천해?", said, "적은 양부터 볼래")
+        assert "여러 번 사 보셨군요" in says(b) and "적은 양부터 볼래" in chips(b)[0] and len(titles(b)) == 3 and "양이 적은 순서" in says(c)
+
+
+def test_other_food_or_talk_is_left_alone():
+    assert af.knows_ask("전복 여러 번 사 봤는데 매번 상했어") is None and af.knows_ask("여러 번 사 봤어. 어떤 걸 살까?") is None
+    assert af.knows_ask("전복 여러 번 사 봤어요. 이번엔 구이용으로 추천해 줘") == "전복 이번엔 구이용으로 추천해 줘"
+    assert af.read("굴 여러 번 사 봤어", {"ask1": {"kind": "first", "food": "전복"}}, "전복") is None
+
+
+def test_card_sentence_reaches_the_ai_as_a_plain_ask():
+    """맥 확인: '용도에 맞는 상품 보여줘'를 AI 가 확인할 수 없는 말로 읽어 네 번 모두 거절했다."""
+    from app.services.trends import card_plan as cp
+
+    assert af.knows_ask(cp.fill(cp.BY_ID["r_use"].text, "전복")) == "전복 추천해 줘"
+    assert af.knows_ask("전복 자주 사 먹어요. 추천해 줘") == "전복 추천해 줘"
+
+
+def test_washing_brush_is_not_trimmed():
+    import re
+
+    rx = af.MARKS["손질"][2]
+    assert not re.search(rx, "활전복 1kg 세척솔 포함") and re.search(rx, "세척 손질 전복 500g") and re.search(rx, "손질전복 3미")
+
+
+def test_frequent_buyer_can_sort_by_price(sqlite_db):
+    a, b = talk(sqlite_db, JEON, "전복 자주 사 먹어요. 추천해 줘", "가격 낮은 순으로")
+    assert chips(a)[0][-1] == af.CHEAP and b["stage"] == "shopping_followup"
+    prices = [c["price"] for c in lists(b)[0]["items"]]
+    assert prices == sorted(prices)
+
+
+def test_price_order_keeps_the_choice_and_drops_nothing(sqlite_db):
+    shelf = [
+        item("활전복 세척솔 포함 1kg", 17900, 41),
+        item("자숙 손질전복 3미 냉동 160g", 15380, 42),
+        item("손질 전복살 냉동 200g", 13900, 43),
+        item("대활전복 1kg", 29900, 44),
+    ]
+    _a, _b, r = talk(sqlite_db, shelf, "요즘 많이 찾는 전복, 나한테 맞는 걸로 보여줘", "손질된 걸로 볼래", "가격 낮은 순으로")
+    assert [c["price"] for c in lists(r)[0]["items"]] == [13900, 15380, 17900] and "'손질'" in says(r)
+    assert sum(len(b["items"]) for b in lists(r)) == len(shelf) and "None" not in says(r)

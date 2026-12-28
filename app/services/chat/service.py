@@ -194,6 +194,7 @@ _GATE_CAT = {"have": "state_update", "unhave": "state_update", "exclude": "state
 
 _KITCHEN_NOW: contextvars.ContextVar = contextvars.ContextVar("kitchen_plan_now", default=None)
 # 2026-12-16: 이 차례에 손님이 쓴 문장 그대로 — 상담 경로가 '국거리'처럼 줄여 검색해도 조건(소고기·무농약)을 잃지 않게
+_SAID_RAW: contextvars.ContextVar = contextvars.ContextVar("said_raw", default="")     # 이번 말 그대로 (고쳐 읽기 전)
 _SAID_NOW: contextvars.ContextVar = contextvars.ContextVar("said_now", default="")
 
 
@@ -374,6 +375,7 @@ class ChatService:
         from app.services.chat import first_read as _fr
 
         _fr.SAID.set(message or chip)
+        _SAID_RAW.set((message or chip or "").strip())
         _fr.FOUND.set(False)
         from app.services.chat import first_traits as _ftr0
 
@@ -539,6 +541,13 @@ class ChatService:
             text = _stm.clean(text)                 # 2026-12-21: '아 그렇구나. 그럼 …'의 대꾸를 검색하지 않는다
             from app.services.chat import told_now as _tn
 
+            from app.services.chat import ask_first as _af
+
+            if plain := _af.knows_ask(text):        # 2026-12-28: 경험담·'나한테 맞는'은 떼고 찾는다 (AI 가 확인할 수 없는 말로 읽어 거절했다)
+                from app.services.chat import first_read as _fr0
+
+                text = plain
+                _fr0.SAID.set(plain)
             _said_raw, text = text, _tn.without_denial(text)    # 2026-12-21 네 세트 측정: '알레르기는 아니야'를 알레르기로 읽지 않는다
 
         if text and not answers and getattr(_ABOUT, "key", None):
@@ -2029,7 +2038,9 @@ class ChatService:
         sid = response.get("session_id") or ""
         try:
             names = ask_first.listed(said, response)
-            shopping = response.get("stage") == "shopping" and any(b.get("type") == "product_list" for b in response.get("blocks") or [])
+            goods = any(b.get("type") == "product_list" for b in response.get("blocks") or [])
+            wide = response.get("stage") == "shop_broad" and goods      # '과일선물세트' — 여러 과일을 나눠 보여 준 답도 선물이면 묻는다
+            shopping = wide or response.get("stage") == "shopping" and goods
             learned = response.get("stage") == "fr_explain"
             if not names and not shopping and not learned:
                 return response
@@ -2043,6 +2054,7 @@ class ChatService:
                 return dict(response, blocks=[*response["blocks"], B.chips([f"{a['food']} 상품 보여줘"])])
             if shopping and not names:
                 ask = ask_first.start(said, base.get("query") or "", list(base.get("cards") or []), state)
+                ask = None if wide and (ask or {}).get("kind") != "gift" else ask
             if not ask and not names:
                 return response
             if ask:
@@ -2077,7 +2089,7 @@ class ChatService:
 
         base = fu.base_set(state) or {}
         query, cards = base.get("query") or "", list(base.get("cards") or [])
-        if len(cards) < 2 or (got := af.read(text, state, query)) is None:
+        if len(cards) < 2 or (got := af.read(_SAID_RAW.get(), state, query) or af.read(text, state, query)) is None:
             return None
         ask = dict(state["ask1"])
         if got.get("sides"):
@@ -2086,6 +2098,13 @@ class ChatService:
             state = _log_turn(dict(state, pending=None, listed={"names": names, "stage": "ask_sides"}), text, "ask_sides")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "ask_sides", [B.text(md), B.chips(chips)])
+        if got.get("knows"):      # 여러 번 사 보셨으면 설명 말고 고를 것만 다시 묻는다
+            left = af.use_chips(cards, ask.get("used") or ())
+            budget = parse_budget(cap) if (cap := (state.get("buy_conds") or {}).get("budget")) else None
+            blocks = self._result_blocks(sid, query, rechoose(cards, budget=budget, ask=query), budget, len(cards), rechecked=bool(budget))
+            state = _log_turn(dict(state, pending=None, ask1=dict(ask, step="use")), text, "shopping_followup")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "shopping_followup", af.put(blocks, {"kind": "first", "q": af.KNOWS_MD, "chips": left}))
         budget = parse_budget(cap) if (cap := (state.get("buy_conds") or {}).get("budget")) else None
         if got.get("budget"):
             budget = None if got["budget"].get("none") else got["budget"]
@@ -2101,6 +2120,10 @@ class ChatService:
             why, attr = (lambda c: af.gift_why(c, who)), "선물"
             if not got.get("budget") and not budget:
                 chips = af.budget_chips(cards)
+        elif got.get("cheap"):
+            key, lead = af.cheap_order(cards, ask.get("mark"))
+            why, attr = af.weight_why, None
+            ask["used"] = [*(ask.get("used") or []), "cheap"]
         elif got.get("small"):
             key, lead = af.small_order(cards, ask.get("mark"))
             why, attr = af.weight_why, "총중량"
@@ -2118,7 +2141,7 @@ class ChatService:
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "shopping_followup", [B.text(af.mark_none_md(name)), *([B.chips(left)] if left else [])])
         if ask["kind"] == "first":
-            chips = af.first_chips(cards, ask["used"])
+            chips = af.first_chips(cards, ask["used"]) + ([] if "cheap" in ask["used"] else [af.CHEAP])
         picked = af.repick(cards, key, lambda cs: rechoose(cs, budget=budget, ask=query), inside, why, attr)
         view = picked["picks"] + picked["others"]
         same = [c["key"] for c in picked["picks"]] == [c.get("key") for c in (state.get("last_items") or [])[:len(picked["picks"])]]
@@ -12365,6 +12388,8 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
 def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str, str | None]:
     """2026-12-08 사용자 결정(GPT 검토 15:26 모바일): 추천 위 설명은 한 줄로, 후보 번호별 이유는 '자세히'로 접는다.
     (한 줄, 접힌 내용) — 덧붙일 내용이 없으면 접힌 내용은 None."""
+    from app.services.chat import kit_compare
+
     full = _head_line(query, found, n_picks, picked)
     base = _base_line(query, found, n_picks, picked)
     twins = sum(1 for c in picked.get("others") or [] if c.get("twin"))      # 2026-12-26 거의 같은 상품은 한 자리만
@@ -12386,6 +12411,8 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
             # 2026-12-08 GPT 검토(통밀 포켓빵): 조건 확인 → 중량 확인 → 가격 순서를 한 줄에 그대로
             short = (f"'{query}' 후보 {found}개 중 {big}상품명에 '{word}' 표기가 있는 {len(cards)}개를 먼저 보고, 그중 중량이 확인된 "
                      f"{weighed}개를 {unit}당 가격으로 견줘 {n_picks}개를 골랐어요.")
+        if picked.get("by_serving") and any(kit_compare.serving_range(c.get("title") or "") for c in picked.get("picks") or []):
+            short = f"'{query}' 후보 {found}개 중 상품명의 **인분 표기**를 먼저 보고, {n_picks}개를 골랐어요."
         # 한 줄과 같은 말을 펼친 곳에서 되풀이하지 않는다 — 가격 기준(상품가·배송비)만 남긴다
         rest = re.sub(r"^포장 크기가 달라 .*?견줬어요 \(배송비가 확인되지 않은 상품은 배송비 별도\)\.",
                       "단가는 상품가 기준이에요 (배송비가 확인되지 않은 상품은 배송비 별도).", rest, count=1)

@@ -425,7 +425,7 @@ def _event_rows(ev, kws, today, ok, rows, shown_before, purposes_today, purposes
         q = cp.fill(x.text, kw, ev=ev["event"])
         tpl = f"ev_{cp.event_stem(ev['event'])}_{all_texts.index(x) if x in all_texts else 'g'}"
         rows.append({"slot": hc.SLOT_EVENT, "category": hc.SLOT_EVENT, "icon": cp.event_icon(ev["event"]),
-                     "keyword": kw, "question": q, "note": hc.event_note(ev), "kind": "product", "tpl": tpl,
+                     "keyword": kw, "question": q, **cp.titled(x, kw), "note": hc.event_note(ev), "kind": "product", "tpl": tpl,
                      "_event": ev["event"],
                      "purpose": x.purpose, "material": cp.material(kw), "family": card_fit.family(kw, kinds),
                      "relaxed": _relax(x.purpose, purposes_today, purposes_yesterday, _seen(kw, shown_before))})
@@ -602,7 +602,7 @@ def build_slots(by_cat, shown_before, latest, today=None, surge=None, weather=No
         for n, card in enumerate(hc.recipe_cards(ing[:SLOT_MAX], today)):
             t = cp.choose(cp.SLOT_LIFE, frozenset(), today, recent_tpl, n, ctx, used)
             used.add(t.id)
-            rows.append(dict(card, slot=hc.SLOT_LIFE, category=t.badge, icon=t.icon, tpl=t.id, purpose=t.purpose,
+            rows.append(dict(card, **cp.titled(t, card["keyword"]), kind=t.kind, slot=hc.SLOT_LIFE, category=t.badge, icon=t.icon, tpl=t.id, purpose=t.purpose,
                              material=cp.material(card["keyword"]),
                              relaxed=cp.relaxed(t, recent_tpl, n_pool=cp.pool_size(cp.SLOT_LIFE, frozenset(), ctx))
                              + (["소재 7일"] if _seen(card["keyword"], shown_before) else []),
@@ -629,7 +629,7 @@ def build_slots(by_cat, shown_before, latest, today=None, surge=None, weather=No
     slots[hc.SLOT_FIND] = settle(templated(cp.SLOT_FIND, names[:SLOT_MAX * 2])[:SLOT_MAX])
     # 허용 표현표 밖의 말(긴급성·가격 단정·구매 강요)이 든 카드는 뺀다 — 예: 직접 적은 질문 '어디서 사는 게 제일 싸?'
     return {k: [{f: v for f, v in r.items() if not f.startswith("_")} for r in rows
-                if hc.copy_ok(r["question"]) and hc.copy_ok(r["note"])] for k, rows in slots.items()}
+                if all(hc.copy_ok(r.get(f)) for f in ("question", "note", "title"))] for k, rows in slots.items()}
 
 
 def candidates(data, dates, latest):
@@ -681,7 +681,8 @@ def main(dry=False):
     used = set()
     for slot, items in alternates.items():
         # 레시피 카드는 실제 요리 이름을 검증 단계가 찾는다 — 검증 전 파일엔 넣지 않음 (검증이 안 돌면 3장)
-        item = next((x for x in items if x["keyword"] not in used and x.get("kind") != "recipe"), None)
+        # 짧은 제목(title)도 답이 되묻는지 검증한 뒤에만 쓴다
+        item = next((x for x in items if x["keyword"] not in used and x.get("kind") not in ("recipe", "menu")), None)
         if item:
             used.add(item["keyword"])
             picks.append({k: item[k] for k in ("slot", "category", "icon", "keyword", "question", "note", "tpl", "purpose",

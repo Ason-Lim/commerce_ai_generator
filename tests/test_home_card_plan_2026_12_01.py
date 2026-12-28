@@ -159,7 +159,7 @@ def test_recent_history_reads_tpl_and_foods(tmp_path):
 
 
 # ── 검토 2차 (2026-12-01): 카드가 약속한 기능 · 질문 목적 · 소재 · 완화 순서 · 근거 유효기간 ──────────────
-SAMPLE = {"fruit": "딸기", "seafood": "굴", "meat": "한우", "snack": "약과", "cook": "쪽파", "variety": "사과",
+SAMPLE = {"season_now": "딸기", "fruit": "딸기", "seafood": "굴", "meat": "한우", "snack": "약과", "cook": "쪽파", "variety": "사과",
           "oil": "올리브유", "cut": "한우", "direct": "올리브유", "gift": "곶감", "processed": "어묵", "market": "냉동블루베리", "mochi": "딸기",
           "common": "양파", "side": "간장게장", "lunchbox": "멸치", "ready": "곱창전골", "special": "대게", "giftset": "한우선물세트"}
 
