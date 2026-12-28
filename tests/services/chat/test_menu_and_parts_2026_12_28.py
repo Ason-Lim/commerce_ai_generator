@@ -118,6 +118,54 @@ def test_rarely_written_food_keeps_its_best_known_dishes():
     assert [d["dish"] for d in got] == ["매생이국", "매생이전"]
 
 
+@pytest.mark.parametrize(
+    "core,dish,other",
+    [
+        ("고구마", "고구마줄기볶음", True),
+        ("고구마", "고구마순김치", True),
+        ("무", "무청된장국", True),
+        ("고추", "고춧잎나물", True),
+        ("호박", "호박잎쌈", True),
+        ("토란", "토란대볶음", True),
+        ("고구마", "고구마튀김", False),
+        ("고구마줄기", "고구마줄기볶음", False),
+        ("배추", "배춧잎전", False),
+        ("사과", "사과청", False),
+        ("오징어", "오징어순대", False),
+        ("무", "무생채", False),
+    ],
+)
+def test_dish_of_another_ingredient(core, dish, other):
+    """고구마를 산 손님은 고구마줄기볶음을 만들 수 없다."""
+    assert menu_check.split_off(dish, core) is other
+
+
+@pytest.mark.parametrize(
+    "core,dish,item,other",
+    [
+        ("두부", "순두부찌개", "순두부", True),
+        ("무", "무말랭이무침", "무말랭이", True),
+        ("콩", "두부조림", "두부", True),
+        ("토마토", "카프레제", "모짜렐라치즈", False),
+        ("매생이", "매생이칼국수", "칼국수면", False),
+        ("꽃게", "꽃게라면", "라면", False),
+        ("호박", "호박죽", "늙은호박", False),
+        ("명태", "동태찌개", "동태", False),
+        ("명태", "코다리조림", "코다리", False),
+    ],
+)
+def test_more_to_buy_is_not_another_ingredient(core, dish, item, other):
+    """실제 AI 는 '더 사는 재료'도 함께 적었다 (12-28 맥, 재료 40가지)."""
+    assert bool(menu_check.own([{"dish": dish, "buy_other": item}], core)) is not other
+
+
+def test_other_ingredient_is_never_suggested():
+    dishes = [("무생채", ""), ("시래기국", "시래기"), ("무청볶음", ""), ("깍두기", "무")]
+    out = {"dishes": [{"dish": d, "role": "반찬", "buy_other": b} for d, b in dishes]}
+    assert [d["dish"] for d in menu_check.ideas(lambda _t: out, "무", "무", lambda *_a: 50)] == ["무생채", "깍두기"]
+    assert [d["dish"] for d in menu_plan.validate(out, "무", any_name=True)] == ["무생채", "깍두기"]
+
+
 def test_unknown_count_is_not_rare():
     rows = [{"dish": "감자전", "why": ""}, {"dish": "감자탕국전", "why": ""}]
     assert menu_check.common(rows, "감자", "감자", lambda *_a: None) is None
