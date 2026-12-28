@@ -174,6 +174,7 @@ CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "s
                 # 2026-12-14 조리 대화 4단계 구조 1단계: 새 기억(읽기·기억 갱신 기록)
                 "kitchen", "kitchen_last",
                 "quotes", "sheet", "chosen",      # 2026-12-23: 가정으로 셈한 견적 · 확인표에 적을 것 · 손님이 고른 상품
+                "ask1", "listed",      # 2026-12-28: 첫 답에서 물은 것 · 방금 보여 준 메뉴
                 "cond_hist", "cond_who", "cond_seen", "talk_read",      # 2026-12-24: 차례마다 적어 둔 조건 (cond_change.py)
                 "plans", "season_ctx",      # 2026-12-22: 나눠 둔 계획 · 방금 답한 제철
                 "hot")      # 2026-12-21: 손님이 볼 수 없는 지난 급상승 목록에 '두 번째 거'를 잇지 않게
@@ -491,6 +492,8 @@ class ChatService:
         response = side_compare.apply(response, message or chip or "")     # 2026-12-22: 비교를 부탁하면 바로 나란히
         if _narrow_mod.enabled() and not answers and stage.startswith("shopping"):
             response = self._narrow_offer(response, (message or chip or "").strip())
+        if not answers:
+            response = self._ask_offer(response, (message or chip or "").strip())
         if stage.startswith("shopping") and stage != "shopping_hot" and not answers \
                 and getattr(_QA_MISSING, "text", None) == (message or chip or "").strip():
             blocks = list(response.get("blocks") or [])
@@ -604,6 +607,8 @@ class ChatService:
                 from app.services.chat import check_sheet as _csh
 
                 state = _csh.note(state, text)
+                if (lst := self._listed_pick_turn(sid, text, state, revision, persist)) is not None:
+                    return lst
                 if (qte := self._chosen_turn(sid, text, state, revision, persist) or self._quote_turn(sid, text, state, revision, persist)) is not None:
                     return qte
             # 2026-12-21 네 세트 측정: '천 원 올려'는 지금 예산에 더한 값으로 바꿔 읽는다 (전에는 예산이 1,000원이 됐다)
@@ -624,6 +629,9 @@ class ChatService:
                 state = _fr0.sync(_fr0.turn_to(state, text), text)
                 _ftr.ready(state)
             _ous.begin(text, state.get("buy_conds") or {})
+            # 2026-12-28 사용자: 첫 답에서 물은 것(누구께·예산·무엇부터·곁들임)의 답과 '첫 번째 걸로' (ask_first.py)
+            if not _gs_tg.active(state) and (asf := self._ask_answer_turn(sid, text, state, revision, persist)) is not None:
+                return asf
             from app.services.chat import with_food as _wfd
 
             _wfd.ready(state)
@@ -2012,6 +2020,121 @@ class ChatService:
             log.warning("narrow offer skipped")
             return response
         return dict(response, blocks=list(response.get("blocks") or []) + [B.chips([narrow.LABEL])])
+
+    def _ask_offer(self, response: dict, said: str) -> dict:
+        """첫 상품 답에 질문 하나와 버튼을 붙이고, 보여 준 메뉴 이름을 적어 둔다 (ask_first.py)."""
+        from app.services.chat import ask_first
+        from app.services.chat import followup as fu
+
+        sid = response.get("session_id") or ""
+        try:
+            names = ask_first.listed(said, response)
+            shopping = response.get("stage") == "shopping" and any(b.get("type") == "product_list" for b in response.get("blocks") or [])
+            if not names and not shopping:
+                return response
+            state, revision, persist = self._load(sid)
+            if not persist:
+                return response
+            ask, base = None, fu.base_set(state) or {}
+            if shopping and not names:
+                ask = ask_first.start(said, base.get("query") or "", list(base.get("cards") or []), state)
+            if not ask and not names:
+                return response
+            if ask:
+                state = dict(state, ask1={k: ask[k] for k in ("kind", "food", "step", "who") if ask.get(k)})
+            if names:
+                state = dict(state, listed={"names": names, "stage": response.get("stage")})
+            if self._try_commit(sid, state, revision, persist) is False or not ask:
+                return response
+            turn_metrics.note("ask_first", ask["kind"])
+            return dict(response, blocks=ask_first.put(list(response["blocks"]), ask))
+        except Exception:  # noqa: BLE001 — 질문이 대화를 막지 않는다
+            log.warning("ask first skipped")
+            return response
+
+    def _listed_pick_turn(self, sid, text, state, revision, persist):
+        """방금 보여 준 메뉴에서 '첫 번째 걸로 할게' — 그 요리의 레시피를 연다 (ask_first.py). 받지 않는 말이면 None."""
+        from app.services.chat import ask_first
+
+        menu, last = state.get("listed") or {}, str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        if menu.get("stage") != last or (dish := ask_first.nth(text, menu.get("names"))) is None:
+            return None
+        self._try_commit(sid, dict(state, listed=None), revision, persist)
+        return self._open_dish(sid, dish, None)
+
+    def _ask_answer_turn(self, sid, text, state, revision, persist):
+        """첫 답에서 물은 것의 답으로 보던 상품을 다시 고른다 (ask_first.py, 새 검색 없음). 받지 않는 말이면 None."""
+        from app.services.chat import ask_first as af
+        from app.services.chat import followup as fu
+        from app.services.chat.budget import fits, parse_budget
+        from app.services.commerce.reselect import rechoose
+
+        base = fu.base_set(state) or {}
+        query, cards = base.get("query") or "", list(base.get("cards") or [])
+        if len(cards) < 2 or (got := af.read(text, state, query)) is None:
+            return None
+        ask = dict(state["ask1"])
+        if got.get("sides"):
+            md, chips = af.sides_md(query)
+            names = [x.removesuffix(" 레시피 알려줘") for x in chips]
+            state = _log_turn(dict(state, pending=None, listed={"names": names, "stage": "ask_sides"}), text, "ask_sides")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "ask_sides", [B.text(md), B.chips(chips)])
+        budget = parse_budget(cap) if (cap := (state.get("buy_conds") or {}).get("budget")) else None
+        if got.get("budget"):
+            budget = None if got["budget"].get("none") else got["budget"]
+        inside = lambda c: fits(explain._basis(c), budget)  # noqa: E731
+        ask["step"] = "done"
+        chips: list[str] = []
+        if ask["kind"] == "gift":
+            who = ask["who"] = got.get("who") or ask.get("who")
+            state = dict(state, cond_who={"who": who, "gift": True})
+            if budget and not any(inside(c) for c in cards):      # 예산 안 상품이 없으면 한 번 더 찾는 길로
+                return self._budget_turn(sid, text, dict(state, ask1=ask), revision, persist, {"query": query})
+            key, lead = (lambda c: af.gift_key(c, who)), None
+            why, attr = (lambda c: af.gift_why(c, who)), "선물"
+            if not got.get("budget") and not budget:
+                chips = af.budget_chips(cards)
+        elif got.get("small"):
+            key, lead = af.small_order(cards, ask.get("mark"))
+            why, attr = af.weight_why, "총중량"
+            ask["used"] = [*(ask.get("used") or []), "small"]
+        else:
+            _chip, _say, rx, name = af.MARKS[got["mark"]]
+            hit = [c for c in cards if re.search(rx, c.get("title") or "")]
+            key = lambda c: 0 if re.search(rx, c.get("title") or "") else 1  # noqa: E731
+            why, attr = (lambda c: af.mark_why(c, got["mark"])), name
+            lead = f"상품명에 **'{name}'** 표기가 있는 {len(hit)}개를 먼저 놓았어요." if hit else None
+            ask |= {"used": [*(ask.get("used") or []), got["mark"]], "mark": got["mark"]}
+            if not hit:
+                left = af.first_chips(cards, ask["used"])
+                state = _log_turn(dict(state, pending=None, ask1=ask), text, "shopping_followup")
+                self._try_commit(sid, state, revision, persist)
+                return self._response(sid, "shopping_followup", [B.text(af.mark_none_md(name)), *([B.chips(left)] if left else [])])
+        if ask["kind"] == "first":
+            chips = af.first_chips(cards, ask["used"])
+        picked = af.repick(cards, key, lambda cs: rechoose(cs, budget=budget, ask=query), inside, why, attr)
+        view = picked["picks"] + picked["others"]
+        if ask["kind"] == "gift":
+            lead = af.gift_md(ask["who"], cards, picked["picks"])
+            if budget:
+                lead = lead.replace("다시 골랐어요. ", f"예산 **{budget['label']}** 안에서 다시 골랐어요. ", 1)
+        blocks = self._result_blocks(sid, query, picked, budget, len(cards), rechecked=bool(budget))
+        if not budget:      # '100g당 가격으로 견주고'는 이번 순서의 까닭이 아니다
+            blocks = [B.text(af.head_md(query, len(cards))) if b.get("type") == "text" and str(b["data"].get("md") or "").startswith(f"'{query}' 후보") else b for b in blocks]
+        at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
+        head = [B.text(lead)]
+        if chips:
+            head += [B.text(af.ASK_BUDGET) if ask["kind"] == "gift" else B.text("더 맞춰 보실 것이 있으면 골라 주세요."), B.chips(chips)]
+            ask["step"] = "budget" if ask["kind"] == "gift" else "use"
+        blocks = [*blocks[:at], *head, *blocks[at:]]
+        conds = {k: v for k, v in (state.get("buy_conds") or {}).items() if k != "budget"}
+        conds |= {"budget": budget["label"]} if budget else {}
+        items = [{k: c.get(k) for k in ("rank", "url", "title", "mall", "key")} for c in view]
+        state = saved_mod.push_seen(dict(state, pending=None, last_items=items, buy_conds=conds, ask1=ask), query, view, budget["label"] if budget else None)
+        state = _log_turn(state, text, "shopping_followup")
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, "shopping_followup", blocks)
 
     def _attr_ask_turn(self, sid, text, got, state, revision, persist):
         """보여 준 상품의 맛·식감 질문과 맵기 일반 질문 (attr_ask.py) — 새 검색 없음."""
@@ -5068,6 +5191,10 @@ class ChatService:
         blocks = self._result_blocks(sid, query, picked, budget, len(cards))
         at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
         blocks.insert(at, B.text(kit_first.note(picked, want)))
+        if (state.get("ask1") or {}).get("kind") == "family":      # 2026-12-28: 인원을 들은 다음에 곁들임을 묻는다 (한 번에 하나)
+            from app.services.chat import ask_first
+
+            blocks[at + 1:at + 1] = [B.text("곁들임도 정해 볼까요?"), B.chips([ask_first.SIDES_CHIP])]
         items = [{k: c.get(k) for k in ("rank", "url", "title", "mall", "key")} for c in view]
         state = saved_mod.push_seen(dict(state, pending=None, last_items=items, kit_want=want, kit_query=query, kit_people=got[0]), query,
                                     view, budget["label"] if budget else None)
@@ -12424,7 +12551,9 @@ def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, l
     """(search word, words every result must share) — a short request is searched as it always was (no filter)."""
     from app.services.chat import about_us
 
-    text = about_us.drop_easy(_drop_talk(text or ""))
+    from app.services.chat import ask_first
+
+    text = about_us.drop_easy(_drop_talk(ask_first.core(text or "")))      # 2026-12-28: '어른께 드릴 한우 선물'을 '어른께'로 찾았다
     from app.services.commerce import made_out
 
     if (kept := made_out.strip(text)) != text and _content_tokens(kept):       # 2026-12-24: '통조림 말고 복숭아'에 통조림을 찾았다

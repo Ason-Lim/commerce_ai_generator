@@ -1015,7 +1015,13 @@ class RecipeChat:
         n = plan.get("servings") or 2
         dishes, source = menu_mod.pick(getattr(self, "menu_picker", None), plan)
         if not dishes:
-            return RecipeTurn([B.text(f"**{label}**로 만들 요리를 아직 정하지 못했어요. 만들고 싶은 요리를 알려 주시면 "
+            from app.services.chat import idea_say
+
+            if known := idea_say.LEFT.get(core):        # 2026-12-28: 메뉴를 물었는데 요리 이름을 되물었다 — 사람이 정리한 흔한 메뉴부터
+                rows_ = "\n".join(f"{i}. **{a}** — {b}" for i, (a, b) in enumerate(known, 1))
+                return RecipeTurn([B.text(f"**{label}** 메뉴로는 이런 것이 있어요.\n\n{rows_}\n\n하나 고르시면 레시피를 이어 드릴게요."),
+                                   B.chips([f"{a} 만드는 법" for a, _ in known])], state, "recipe_menu_ideas")
+            return RecipeTurn([B.text(f"**{label}**{'로' if (ord(label[-1]) - 0xAC00) % 28 in (0, 8) else '으로'} 만들 요리를 아직 정하지 못했어요. 만들고 싶은 요리를 알려 주시면 "
                                       f"{n}인분에 필요한 양과 상품을 함께 찾아 드릴게요."),
                                B.chips([f"{core} 상품 보여줘"])], state, "recipe_menu_unknown")
         names = [d["dish"] for d in dishes]

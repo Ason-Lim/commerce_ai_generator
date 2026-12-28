@@ -1,0 +1,155 @@
+"""첫 답에서 하나만 묻고, 고른 답으로 추천을 바꾼다 (2026-12-28 사용자 '1번부터 시작합니다')."""
+
+import pytest
+
+from app.services.chat import ask_first as af
+from app.services.chat.service import shopping_terms
+from tests.services.chat.test_kit_people_2026_12_26 import NABE, item, lists, talk
+
+HANWOO = [
+    item("한우 선물세트 1++ 등심 채끝 1kg 보자기 포장", 189000, 1),
+    item("횡성한우 선물세트 불고기 국거리 1.2kg", 89000, 2, is_rocket=True),
+    item("한우 등심 구이용 500g", 45000, 3),
+    item("한우 명품 갈비 선물세트 2kg", 250000, 4),
+    item("한우 사골 곰탕 선물세트 10팩", 59000, 5),
+    item("한우 정육세트 실속 선물 900g", 69000, 6),
+]
+JEON = [
+    item("완도 활전복 1kg 14-15미", 29900, 11),
+    item("활전복 특대 1kg 8미 선물용", 49900, 12),
+    item("손질 전복 400g 냉동", 15900, 13),
+    item("완도 전복 소 500g 죽용", 14900, 14),
+    item("활전복 중 1kg 10-12미 구이용", 35900, 15),
+]
+
+
+def chips(r):
+    return [b["data"]["items"] for b in r["blocks"] if b["type"] == "chips"]
+
+
+def titles(r, i=0):
+    return [c["title"] for c in lists(r)[i]["items"]]
+
+
+def says(r):
+    return "\n".join(str(b["data"].get("md") or "") for b in r["blocks"])
+
+
+def test_gift_asks_who_then_budget_and_each_answer_changes_the_list(sqlite_db):
+    first, who, cap = talk(sqlite_db, HANWOO, "한우 선물 추천해 줘", "직장", "10만 원 이하")
+    assert chips(first) == [["부모님", "직장", "친구"]] and len(titles(first)) == 3  # 질문 하나, 상품 셋
+    assert first["blocks"][0]["data"].get("affiliate") and "누구께 드리나요?" in first["blocks"][1]["data"]["md"]
+    assert "3개를 골랐어요" in says(first) and "예산이 있으면" not in says(first)
+    assert "10팩" in titles(who)[0] and "개별 포장" in says(who)
+    assert "예산은 어느 정도로" in says(who) and chips(who)[0][-1] == "예산은 상관없어"
+    assert "직장 분께 드릴 선물" in says(cap) and "10만원 이하" in says(cap)
+    shown = [c for c in lists(cap)[0]["items"]]
+    assert all(c["price"] <= 100000 for c in shown) and "구이용" not in str(titles(cap))
+    assert "예산은 어느 정도로" not in says(cap)
+
+
+def test_every_product_stays_and_numbers_do_not_change(sqlite_db):
+    for r in talk(sqlite_db, HANWOO, "한우 선물 추천해 줘", "부모님"):
+        got = [c["rank"] for block in lists(r) for c in block["items"]]
+        assert got == list(range(1, len(HANWOO) + 1))
+
+
+def test_reasons_match_the_new_order(sqlite_db):
+    r = talk(sqlite_db, HANWOO, "한우 선물 추천해 줘", "직장")[1]
+    body = str(r["blocks"])
+    assert "추천 자리에는 넣지 않았어요" not in body and "1번보다" not in body and "100g당 가격으로 견주고" not in body
+    assert "'선물세트'·'10팩' 표기" in lists(r)[0]["items"][0]["why"][0]["text"] and "선물 표기" in says(r)
+
+
+def test_who_and_budget_in_one_answer(sqlite_db):
+    r = talk(sqlite_db, HANWOO, "한우를 선물하려고 해. 받는 분과 예산을 확인해서 후보를 좁혀 줘", "부모님, 10만 원 정도")[1]
+    assert "부모님께 드릴 선물" in says(r) and "10만원 정도" in says(r)
+    assert "예산은 어느 정도로" not in says(r) and "확실하지 않아" not in says(r)
+
+
+def test_who_already_said_goes_to_budget(sqlite_db):
+    first, any_cap = talk(sqlite_db, HANWOO, "어른께 드릴 한우 선물 추천해 줘", "예산은 상관없어")
+    assert "어른께 드릴 선물" in says(first) and "누구께" not in says(first) and "'한우' 후보" in says(first)
+    assert "선물 표기" in says(any_cap) and not [c for c in chips(any_cap) if "만 원 이하" in str(c)]
+
+
+def test_not_asked_twice_and_other_talk_goes_its_own_way(sqlite_db):
+    out = talk(sqlite_db, HANWOO, "한우 선물 추천해 줘", "가격 낮은 순으로", "한우 선물 추천해 줘")
+    assert out[1]["stage"] == "shopping_followup" and "누구께" not in says(out[1]) + says(out[2])
+
+
+def test_plain_ask_has_no_question(sqlite_db):
+    r = talk(sqlite_db, HANWOO, "한우 추천해 줘")[0]
+    assert "누구께" not in says(r) and "예산이 있으면" in says(r)
+
+
+def test_family_asks_people_then_offers_sides(sqlite_db):
+    a, b, c, d = talk(
+        sqlite_db, NABE, "밀푀유나베로 가족 식사 준비하려는데 상품 추천해 줘", "4명이에요", "곁들임도 알려줘", "두 번째 걸로 할게"
+    )
+    assert chips(a) == [af.PEOPLE] and "'밀푀유나베' 후보" in says(a)
+    assert "3~4인분" in titles(b)[0] and [af.SIDES_CHIP] in chips(b)
+    assert c["stage"] == "ask_sides" and len(chips(c)[0]) == 3 and "국물 없는 반찬" in says(c)
+    assert str(d["stage"]).startswith("recipe") and "골라 두었어요" not in says(d)
+
+
+def test_people_is_not_asked_when_titles_have_no_servings(sqlite_db):
+    r = talk(sqlite_db, HANWOO, "온 가족이 먹을 한우 추천해 줘")[0]
+    assert "몇 분이" not in says(r)
+
+
+def test_first_time_offers_only_what_titles_can_answer(sqlite_db):
+    first, roast, small = talk(sqlite_db, JEON, "전복 처음 사 보는데 어떤 걸 추천해?", "구이로 먹을 거야", "적은 양부터 볼래")
+    assert chips(first) == [["적은 양부터 볼래", "손질된 걸로 볼래", "구이용으로 볼래", "죽용으로 볼래"]]
+    assert "구이용" in titles(roast)[0] and "구이용으로 볼래" not in str(chips(roast))
+    assert "구이용" in titles(small)[0] and "500g" in titles(small)[1] or "400g" in titles(small)[1]  # 고른 쓰임은 지킨다
+
+
+def test_small_first_keeps_frozen_behind_fresh(sqlite_db):
+    r = talk(sqlite_db, JEON, "전복 처음 사 보는데 어떤 걸 추천해?", "적은 양부터 볼래")[1]
+    assert "500g" in titles(r)[0] and "냉동 상품" in says(r) and "냉동" not in str(titles(r))
+
+
+def test_unmarked_use_is_said_plainly(sqlite_db):
+    r = talk(sqlite_db, JEON, "전복 처음 사 보는데 어떤 걸 추천해?", "횟감으로 볼래")[1]
+    assert "표기가 있는 것은 없어요" in says(r) and not lists(r)
+
+
+def test_menu_list_then_first_one_opens_that_recipe(sqlite_db):
+    a, b = talk(sqlite_db, [], "버섯으로 만들 수 있는 메뉴 세 가지 추천해 줘", "첫 번째 걸로 할게")
+    assert "1. **버섯볶음**" in says(a) and "'번째'" not in says(b) and str(b["stage"]).startswith("recipe")
+
+
+def test_first_one_after_products_still_picks_the_product(sqlite_db):
+    r = talk(sqlite_db, NABE, "밀푀유나베 밀키트 추천해 줘", "첫 번째 걸로 할게")[1]
+    assert r["stage"] == "list_chosen_take"
+
+
+@pytest.mark.parametrize(
+    "text,food",
+    [
+        ("어른께 드릴 한우 선물 추천해 줘", "한우"),
+        ("설 선물로 드릴 한우선물세트 추천해 줘", "한우선물세트"),
+        ("직장 동료에게 선물할 곶감 추천해 줘", "곶감"),
+        ("밀푀유나베로 가족 식사 준비하려는데 추천해 줘", "밀푀유나베"),
+        ("부모님께 드릴 사과 추천해 줘", "사과"),
+    ],
+)
+def test_who_is_not_searched_as_food(text, food):
+    assert shopping_terms(text)[0] == food
+
+
+@pytest.mark.parametrize(
+    "text,name",
+    [("첫 번째 걸로", "가"), ("2번으로 할게", "나"), ("세 번째 레시피 알려줘", "다"), ("첫 번째 장은 탔어", None), ("네 번째 걸로 할게", None), ("두 번째 상품 비교", None)],
+)
+def test_nth(text, name):
+    assert af.nth(text, ["가", "나", "다"]) == name
+
+
+def test_ai_menu_answer_is_remembered():
+    from app.services.chat import blocks as B
+
+    md = "새로 사지 않고 생각해 봤어요.\n\n- **버섯전골**: 끓여요\n- **버섯덮밥**: 볶아요"
+    assert af.listed("버섯으로 만들 메뉴 두 가지", {"stage": "fr_cook", "blocks": [B.text(md)]}) == ["버섯전골", "버섯덮밥"]
+    assert af.listed("버섯 추천해 줘", {"stage": "shopping", "blocks": [B.text(md), B.product_list([])]}) == []
