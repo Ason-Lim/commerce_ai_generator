@@ -68,7 +68,7 @@ def test_seen_cards_are_counted_and_typed_words_are_not_a_press(site, browser): 
     page.route("**/api/chat", answer)
     page.goto(site)
     cards = page.locator("[data-card]")
-    cards.first.wait_for()
+    page.locator("[data-card]", has_text=ROWS[0]["title"]).wait_for()      # 서버가 준 카드로 바뀐 뒤에 (처음에는 미리 넣어 둔 카드가 보인다)
     cards.first.scroll_into_view_if_needed()
     _until(page, lambda: seen)
     assert seen == [ROWS[0]["question"]]
