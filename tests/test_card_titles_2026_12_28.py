@@ -1,0 +1,124 @@
+"""첫 화면 카드의 짧은 제목과 보내는 질문 나누기 · 지키지 못할 말 빼기 (2026-12-28 사용자 '2번 시작해 주세요')."""
+
+from __future__ import annotations
+
+import datetime as dt
+import importlib.util
+import re
+from pathlib import Path
+
+import pytest
+
+from app.services.chat import ask_first as af
+from app.services.chat import blocks as B
+from app.services.trends import card_fit, examples
+from app.services.trends import card_plan as cp
+from app.services.trends import home_cards as hc
+
+ROOT = Path(__file__).resolve().parents[1]
+KIT = [{"title": f"곰곰 상품 {i} 2~3인분 600g", "price": 9900 + i * 9000, "weight_g": 600} for i in range(4)]
+
+
+def _load(name):
+    spec = importlib.util.spec_from_file_location(f"{name}_titles", ROOT / "scripts" / f"{name}.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+vte, ute = _load("verify_trend_examples"), _load("update_trend_examples")
+
+
+def _titled():
+    """(보이는 제목, 보내는 질문, 식품) — 제목이 있는 문장 전부."""
+    for t in cp.TEMPLATES:
+        if t.title and t.kind != "menu":
+            kw = "곶감" if t.id == "e_gift" else "곱창전골"
+            yield cp.fill(t.title, kw), cp.fill(t.text, kw), kw
+    for texts in cp.EVENT_TEXTS.values():
+        for x in texts:
+            if x.title:
+                kw = "한우선물세트" if x.kinds else "만두"
+                yield cp.fill(x.title, kw), cp.fill(x.text, kw), kw
+    for (kind, kw), title in hc.WEATHER_TITLES.items():
+        yield title, dict(hc.WEATHER_CARDS[kind])[kw], kw
+
+
+@pytest.mark.parametrize("title, question, kw", list(_titled()))
+def test_titled_question_gets_a_question_back(title, question, kw):
+    """짧은 제목은 답이 되묻는 문장에만 — '누구께'는 받는 분을, '몇 인분'은 인원을 묻는다."""
+    ask = af.start(question, kw, KIT, {})
+    step = "who" if "누구께" in title else "people" if "몇 인분" in title else None
+    assert ask and (ask["step"] == step or step is None and ask["kind"] == "first")
+    assert kw in title and len(title) < len(question) + 6 and hc.copy_ok(title)
+
+
+def test_every_question_that_asks_who_or_people_has_a_title():
+    """되묻는 문장인데 제목이 빠진 행사 문장이 없다 (받는 분을 이미 적은 문장은 예산만 묻는다)."""
+    for texts in cp.EVENT_TEXTS.values():
+        for x in texts:
+            kw = "한우선물세트" if x.kinds else "만두"
+            ask = af.start(cp.fill(x.text, kw), kw, KIT, {})
+            assert not (ask and ask["step"] in ("who", "people")) or x.title, x.text
+
+
+def test_no_promise_we_cannot_check():
+    """맛·당도·포장 모습은 상품명으로 알 수 없다 — 카드가 약속하지 않는다."""
+    texts = [t.text for t in cp.TEMPLATES] + [x.text for xs in cp.EVENT_TEXTS.values() for x in xs] + [x.text for x in cp.SPORTS_TEXT]
+    texts += [q for rows in hc.WEATHER_CARDS.values() for _kw, q in rows]
+    assert not [q for q in texts if re.search(r"덜 단|당도|포장 (?:예쁜|깔끔)|데우기만 하면|사도 맛있", q)]
+
+
+@pytest.mark.parametrize("kw", ["곱창전골", "밀푀유나베", "떡볶이", "만두"])
+def test_ready_meals_are_not_compared_by_100g(kw):
+    kinds = cp.kinds_of(kw)
+    assert not cp.fits(cp.BY_ID["f_100g"], kinds) and cp.fits(cp.BY_ID["f_budget"], kinds)
+    assert cp.fits(cp.BY_ID["f_100g"], cp.kinds_of("감자"))
+
+
+def _answer(*blocks, stage="shopping"):
+    return {"stage": stage, "blocks": list(blocks)}
+
+
+def test_title_stays_only_when_the_answer_asks():
+    card = {"keyword": "곱창전골", "question": "주말 점심으로 온 가족이 먹을 곱창전골 추천해 줘", "title": "주말에 온 가족 곱창전골, 몇 인분 살까?"}
+    ask = af.start(card["question"], "곱창전골", KIT, {})
+    assert vte.keep_title(card, _answer(B.text(ask["q"]), B.chips(ask["chips"]))) is card
+    plain = vte.keep_title(card, _answer(B.text("4개를 골랐어요"), B.chips(["더 보여줘"])))
+    assert "title" not in plain and plain["question"] == card["question"]
+    assert "title" not in vte.keep_title(card, None)                    # 답을 확인하지 못한 날
+
+
+def test_menu_card_needs_menus_to_choose_from():
+    q = cp.recipe_question("표고버섯", "l_menu")
+    assert q == "표고버섯으로 만들 수 있는 메뉴 세 가지 추천해 줘" and cp.route_of(q) == "recipe"
+    card = {"kind": "menu", "keyword": "표고버섯", "question": q, "title": "표고버섯으로 뭐 해 먹을까?"}
+    good = _answer(B.text("골라 봤어요"), B.chips(["버섯전골 만드는 법", "버섯볶음 만드는 법"]), stage="recipe_menu_ideas")
+    assert vte.answer_problems(card, good) == [] and vte.keep_title(card, good) is card
+    assert vte.answer_problems(card, _answer(B.text("버섯은 이렇게 골라요")))
+
+
+def test_candidates_carry_titles_and_the_screen_gets_them():
+    def c(kw, rise):
+        return (rise / 5, kw, 20, 20 + rise, rise, False)
+
+    by_cat = {"선물용": [c("과일선물세트", 20)], "간식/디저트": [c("약과", 30)], "제철과일": [c("딸기", 45)],
+              "제철요리": [c("매생이", 90), c("전복", 80), c("표고버섯", 20), c("굴", 40)], "고기/식재료": [c("감자", 10)]}
+    seen = set()
+    for i in range(12):
+        day = dt.date(2027, 3, 6) + dt.timedelta(days=i)
+        for rows in ute.build_slots(by_cat, set(), day, today=day, surge=[], weather={}).values():
+            for r in rows:
+                if r.get("title"):
+                    seen.add(r["tpl"])
+                    assert r["title"] != r["question"] and "{" not in r["title"]
+                assert (r["kind"] == "menu") == (r["tpl"] == "l_menu")
+    assert {"r_first", "e_gift", "l_menu"} <= seen
+    rows = [{"category": "가", "keyword": k, "question": f"{k} 추천해 줘", "title": f"{k} 제목", "x": 1} for k in "가나다"]
+    assert [r["title"] for r in examples._usable(rows)] == ["가 제목", "나 제목", "다 제목"]
+
+
+def test_overlap_also_reads_titles():
+    a = {"keyword": "만두", "question": "설 명절에 가족이 함께 먹을 만두 추천해 줘", "title": "설에 온 가족 만두, 몇 인분 살까?"}
+    b = {"keyword": "우동", "question": "주말 점심으로 온 가족이 먹을 우동 추천해 줘", "title": "주말에 온 가족 우동, 몇 인분 살까?"}
+    assert card_fit.overlap(b, [a]) >= 4

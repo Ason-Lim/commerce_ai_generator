@@ -368,6 +368,15 @@ def put(blocks: list[dict], ask: dict) -> list[dict]:
     return [*out[:at], B.text(ask["q"]), B.chips(ask["chips"]), *out[at:]]
 
 
+_ASKED = re.compile(r"누구께 드리나요\?|몇 분이 드시나요\?|하나만 여쭐게요|처음이시면 무엇부터|예산은 어느 정도로 생각하세요\?")
+
+
+def asked(blocks: list[dict]) -> bool:
+    """이 답이 손님에게 되묻고 버튼을 주었나 — 첫 화면 카드의 짧은 제목이 약속을 지키는지 볼 때 쓴다."""
+    return any(b.get("type") == "text" and _ASKED.search(str((b.get("data") or {}).get("md") or "")) and n.get("type") == "chips"
+               for b, n in zip(blocks, blocks[1:]))
+
+
 def _plain_family(b: dict) -> dict:
     """인원을 버튼으로 묻는 답에서는 글로 또 묻지 않는다."""
     md = (b.get("data") or {}).get("md")

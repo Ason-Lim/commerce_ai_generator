@@ -27,18 +27,18 @@ import { BUSY_TIMEOUT_MS, TIMEOUT_MESSAGE, busyKind, openingFor, openingHold, OP
 // 파일은 commerce_ai_generator/scripts/update_trend_examples.py가 매일 10시에 만든다.
 // 2026-11-04: 운영 화면은 빌드 때 넣은 파일에 머물지 않도록, 열릴 때 /api/trend-examples 로 그날 파일을 다시 받는다
 // (받지 못하면 빌드 때 넣은 최신 파일 → 기본 예시 순으로 쓴다)
-type TrendExample = { category: string; icon?: string; keyword?: string; question: string; note?: string };
-type Example = { icon: LucideIcon; label: string; text: string; note: string; /** 음식 참고 이미지 (2026-12-22) — 이름이 맞는 사진만 (2026-12-28) */ photo?: string | null; /** 사진이 없을 때 글씨로 적을 식품 이름 */ keyword?: string };
+type TrendExample = { category: string; icon?: string; keyword?: string; question: string; note?: string; /** 카드에 보일 짧은 제목 (없으면 question) */ title?: string };
+type Example = { icon: LucideIcon; label: string; /** 누르면 보내는 질문 */ text: string; /** 카드에 보이는 짧은 제목 — 없으면 text */ title?: string; note: string; /** 음식 참고 이미지 (2026-12-22) — 이름이 맞는 사진만 (2026-12-28) */ photo?: string | null; /** 사진이 없을 때 글씨로 적을 식품 이름 */ keyword?: string };
 
 // 2026-11-22 (3-C): 하루 4칸 — 지금 오르는(TrendingUp)·때·행사(CalendarDays)·오늘의 생활(ChefHat/Snowflake/Sun)·알뜰·발견(Lightbulb)
 // 2026-12-01: 칸 안 배지(산지·제철·알뜰 장보기·보관·활용·해외 직구·주말 식탁·기념일·오늘 경기·눈·비) — app/services/trends/card_plan.py
 const ICONS: Record<string, LucideIcon> = { Gift, Cookie, Utensils, Leaf, ShoppingBag, TrendingUp, CalendarDays, ChefHat, Lightbulb, Snowflake, Sun, MapPin, Wallet, Package, Globe, Coffee, Heart, Trophy, CloudRain, CloudSnow, Sparkles };
 
 const FALLBACK_ROWS: Example[] = [
-    { icon: Gift, label: '선물용', text: '부모님 선물로 좋은 식품 추천해줘', note: '받는 분 취향까지 고려해서' },
-    { icon: Cookie, label: '간식/디저트', text: '두바이 쫀득쿠키 추천해줘', note: '가격부터 배송까지 한 번에', keyword: '쿠키' },
+    { icon: Gift, label: '선물용', text: '부모님 선물로 좋은 식품 추천해줘', note: '예산에 맞춰서' },
+    { icon: Cookie, label: '간식/디저트', text: '두바이 쫀득쿠키 추천해줘', note: '가격과 구성을 견줘서', keyword: '쿠키' },
     { icon: Utensils, label: '레시피/요리', text: '파스타 레시피로 장보기', note: '있는 재료는 빼고, 필요한 만큼', keyword: '파스타' },
-    { icon: Leaf, label: '캠핑', text: '캠핑 갈 때 챙길 먹거리 추천해줘', note: '보관·조리 편의까지 함께', keyword: '등심' }
+    { icon: Leaf, label: '캠핑', text: '캠핑 갈 때 챙길 먹거리 추천해줘', note: '보관과 조리 방법까지 함께', keyword: '등심' }
 ];
 const FALLBACK_PHOTOS = photosFor(FALLBACK_ROWS);
 const FALLBACK_EXAMPLES: Example[] = FALLBACK_ROWS.map((r, i) => ({ ...r, photo: FALLBACK_PHOTOS[i] }));
@@ -70,6 +70,7 @@ function toExamples(rows: TrendExample[], day: string | null): ExampleSet {
             icon: ICONS[r.icon ?? ''] ?? ShoppingBag,
             label: r.category,
             text: r.question.trim(),
+            title: typeof r.title === 'string' && r.title.trim() ? r.title.trim() : undefined,
             note: noteOf(r),
             photo: photos[i],
             keyword: r.keyword,
@@ -623,7 +624,7 @@ export default function ChatWindow() {
                                     )}
                                     <span className="flex w-full flex-1 flex-col p-3.5">
                                         <span className="flex items-center gap-1 text-xs font-semibold text-accent"><Icon size={14} aria-hidden />{item.label}</span>
-                                        <span className="mt-1.5 text-[15.5px] font-semibold leading-snug text-ink break-keep">{item.text}</span>
+                                        <span className="mt-1.5 text-[15.5px] font-semibold leading-snug text-ink break-keep">{item.title ?? item.text}</span>
                                         <span className="mt-auto flex w-full items-end justify-between gap-2 pt-3 text-[13px] leading-snug text-ink2">
                                             <span className="break-keep">{item.note}</span>
                                             <ArrowRight size={15} aria-hidden className="shrink-0 transition group-hover:translate-x-0.5 group-hover:text-accent" />
