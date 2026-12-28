@@ -23,7 +23,11 @@ log = logging.getLogger(__name__)
 
 # 2026-12-07: '추천한 상품'의 '한 상'을 한 상 차림으로 읽었다 — '한 상' 앞이 글자이거나 뒤가 '품·태·황'이면 아님
 MENU_RE = re.compile(r"메뉴|식단|(?<![가-힣])한\s*상(?![품태황점처])|뭐\s*(?:해|만들어|요리해)\s*먹|뭘\s*(?:해|만들)|무슨\s*요리|어떤\s*요리|"
-                     r"요리\s*(?:추천|뭐)|반찬\s*(?:추천|뭐)|뭐\s*만들")
+                     r"요리\s*(?:추천|뭐)|반찬\s*(?:추천|뭐)|뭐\s*만들|(?:만들|해\s*먹을|할)\s*수\s*있는\s*(?:요리|음식|반찬)")
+# '무로 만들 수 있는 메뉴 추천해 줘' — 재료로 만들 요리를 묻는 말
+_CAN_MAKE = re.compile(r"[가-힣](?:으로|로)\s*(?:집에서\s*|쉽게\s*|간단히\s*|간단하게\s*)?(?:만들|해\s*먹|할)[가-힣]*\s*(?:(?:수\s*있는|만한)\s*)?(?:다른\s*)?(?:메뉴|요리|음식|반찬)")
+_OCCASION = re.compile(r"(?:간식|안주|도시락|캠핑|파티|소풍|손님|선물|잔치|명절|야식|식사|용|상|원)$")
+_READY_MADE = re.compile(r"밀키트|간편식|완제품|상품|제품|파는")
 MEAL_RE = re.compile(r"아침|점심|저녁|야식|술안주|안주|한\s*끼")
 HAVE_RE = re.compile(r"([가-힣]{1,12})\s*(?:이|가)?\s*(?:있는데|남았는데|많은데|남아서|생겼는데|있어서)")
 # '제철 김장용생새우' → '생새우' (앞말만 떼고, 냉동·건 같은 다른 상품을 뜻하는 말은 남긴다)
@@ -182,6 +186,18 @@ def parse(text: str) -> dict | None:
     meal = MEAL_RE.search(t)
     return {"ingredient": core, "label": label_of(raw, core), "servings": servings,
             "meal": re.sub(r"\s+", " ", meal.group(0)) if meal else None, "shop": bool(dish_mod.QTY_RE.search(t))}
+
+
+def asks_menu(text: str | None) -> bool:
+    """규칙으로 분명한 메뉴 질문인가. AI 가 읽으면 같은 말을 상품 찾기로 보낼 때가 있었다 (12-29 실제 AI: 무 세 번에 두 번, 달걀 세 번 모두)."""
+    from app.services.chat import carry_dish
+
+    t = text or ""
+    if not (m := _CAN_MAKE.search(t)) or _READY_MADE.search(t) or not (plan := parse(t)):
+        return False
+    core = plan["ingredient"]
+    # 재료 이름으로 아는 말이거나, '○○로 만들 수 있는'의 ○○가 때·쓰임새·금액이 아닐 때 ('간식으로 만들 요리'·'3만원으로 …')
+    return bool(carry_dish.raw(core)) or ("수" in m[0] and not _OCCASION.search(core) and not re.search(r"\d", m[0] + t[:m.start()]))
 
 
 def _key(core: str) -> str:

@@ -68,6 +68,40 @@ def test_menu_ask_gets_common_dishes_and_no_shopping_list(sqlite_db):
     assert chips(more)[0] == "고구마라떼 만드는 법" and "고구마맛탕" not in md(more)
 
 
+@pytest.mark.parametrize(
+    "say",
+    [
+        "무로 만들 수 있는 메뉴 추천해 줘",
+        "달걀로 만들 수 있는 요리 알려줘",
+        "두부로 해 먹을 만한 반찬 추천해 줘",
+        "감자로 만들 메뉴 추천해 줘",
+    ],
+)
+@pytest.mark.parametrize("food", ["무", "달걀", "두부", "감자"])
+def test_menu_ask_never_searches_products(sqlite_db, say, food):
+    """AI 가 '상품 찾기'로 읽어도 메뉴로 답한다 — '무로'라는 상품을 찾았다 (12-29 실제 사이트)."""
+    w = world(sqlite_db, [item("무 1개", 2900, 1), item("달걀 30구", 9900, 2)])
+    w.s.first_reader = lambda _t: {"act": "find", "kinds": [food], "want": "find", "confidence": "high"}
+    r = talk(w, say)[0]
+    assert r["stage"] == "recipe_menu_ideas" and not w.calls
+
+
+@pytest.mark.parametrize(
+    "say",
+    [
+        "쌀로 만든 과자 추천해 줘",
+        "두부로 만든 간편식 메뉴 상품 추천해 줘",
+        "선물로 할 음식 추천해 줘",
+        "무 추천해 줘",
+        "간식으로 만들 요리 추천해 줘",
+        "캠핑으로 할 요리 추천해 줘",
+        "3만원으로 만들 수 있는 요리 추천해 줘",
+    ],
+)
+def test_product_asks_are_not_menu_asks(say):
+    assert not menu_plan.asks_menu(say)
+
+
 def test_first_one_still_opens_the_recipe(sqlite_db):
     w = world(sqlite_db)
     opened = []
