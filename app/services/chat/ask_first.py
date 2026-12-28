@@ -40,7 +40,7 @@ _WHO_ANSWER = re.compile(
 _FAMILY_MEAL = re.compile(r"^\s*(?P<food>[가-힣]{2,10}?)(?:으로|로)\s+(?:온\s*)?가족\s*(?:식사|저녁|한\s*끼)\S*\s*(?:준비\S*|하려\S*|먹으려\S*)?\s*")
 _GIFT = re.compile(r"선물")
 _NOT_GIFT = re.compile(r"선물\s*(?:받|들어\s*온|말고|빼)|나(?:한테|에게)\s*(?:주는\s*)?선물|레시피|만드는\s*법|뜻|차이")
-_ELDER = "드시기 편한 부위와 크기인지, 냉장·냉동 보관할 자리가 있는지"
+_ELDER = "드시기 편한 크기인지, 냉장·냉동 보관할 자리가 있는지"
 CHECK = {
     "부모님": _ELDER,
     "어른": _ELDER,
