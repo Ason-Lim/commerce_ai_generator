@@ -18,6 +18,7 @@ import re
 
 from app.services.chat import gift_talk, kit_compare, kit_first
 
+_NO_ASK = re.compile(r"(?:묻|물어보|질문하)지\s*(?:말|마|않)|알아서|질문\s*없이")
 SHOW = 3  # 묻는 답에 함께 보여 줄 상품 수
 
 # ── 받는 분 ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -115,7 +116,7 @@ def who_answer(text: str | None) -> str | None:
 def start(said: str | None, food: str, cards: list[dict], state: dict) -> dict | None:
     """첫 상품 답에 붙일 질문 {'kind','food','step','q','chips'}. 물을 것이 없거나 이미 물었으면 None."""
     t, old = _t(said), state.get("ask1") or {}
-    if len(cards) < 2 or not food or _same(old.get("food"), food):
+    if len(cards) < 2 or not food or _NO_ASK.search(t) or _same(old.get("food"), food):
         return None
     has_cap = bool((state.get("buy_conds") or {}).get("budget"))
     if _GIFT.search(t) and not _NOT_GIFT.search(t):
@@ -130,6 +131,9 @@ def start(said: str | None, food: str, cards: list[dict], state: dict) -> dict |
         chips = first_chips(cards)
         if len(chips) >= 2:
             return {"kind": "first", "food": food, "step": "use", "q": "처음 사신다니 하나만 여쭐게요. **무엇부터 맞춰 볼까요?**", "chips": chips}
+        # 상품명으로 가를 것이 없으면 식품부터 알려 드린다 (맥에서 실제 AI 로 확인한 문장)
+        return {"kind": "first", "food": food, "step": "learn", "q": f"**{food}**, 처음이시면 무엇부터 알려 드릴까요?",
+                "chips": [f"{food} 어떤 맛인지 알려줘", f"{food} 고르는 법 알려줘", f"{food} 맛있게 먹는 법 알려줘"]}
     return None
 
 
@@ -313,10 +317,10 @@ def listed(said: str | None, response: dict) -> list[str]:
     return chips[:4] if len(chips) >= 2 else []
 
 
-def nth(text: str | None, names: list[str] | None) -> str | None:
-    """'첫 번째 걸로 할게' → 보여 준 메뉴 이름."""
+def nth(text: str | None, names: list[str] | None, goods: bool = False) -> str | None:
+    """'첫 번째 걸로 할게' → 보여 준 메뉴 이름. 상품도 함께 보여 줬으면 '2번'은 상품 번호로 둔다."""
     m = _NTH.match(_t(text)) if names else None
-    if not m:
+    if not m or goods and m["n"] and not re.search(r"메뉴|요리|만들|레시피", _t(text)):
         return None
     i = _ORD[m["o"] or m["w"]] if m["o"] or m["w"] else int(m["n"]) - 1
     return names[i] if i < len(names) else None

@@ -2030,12 +2030,17 @@ class ChatService:
         try:
             names = ask_first.listed(said, response)
             shopping = response.get("stage") == "shopping" and any(b.get("type") == "product_list" for b in response.get("blocks") or [])
-            if not names and not shopping:
+            learned = response.get("stage") == "fr_explain"
+            if not names and not shopping and not learned:
                 return response
             state, revision, persist = self._load(sid)
             if not persist:
                 return response
             ask, base = None, fu.base_set(state) or {}
+            if learned:         # 처음 사는 식품을 설명한 뒤에는 상품으로 돌아갈 길을 하나 둔다
+                if (a := state.get("ask1") or {}).get("step") != "learn":
+                    return response
+                return dict(response, blocks=[*response["blocks"], B.chips([f"{a['food']} 상품 보여줘"])])
             if shopping and not names:
                 ask = ask_first.start(said, base.get("query") or "", list(base.get("cards") or []), state)
             if not ask and not names:
@@ -2043,7 +2048,8 @@ class ChatService:
             if ask:
                 state = dict(state, ask1={k: ask[k] for k in ("kind", "food", "step", "who") if ask.get(k)})
             if names:
-                state = dict(state, listed={"names": names, "stage": response.get("stage")})
+                state = dict(state, listed={"names": names, "stage": response.get("stage"),
+                                           "goods": any(b.get("type") == "product_list" for b in response["blocks"])})
             if self._try_commit(sid, state, revision, persist) is False or not ask:
                 return response
             turn_metrics.note("ask_first", ask["kind"])
@@ -2057,7 +2063,7 @@ class ChatService:
         from app.services.chat import ask_first
 
         menu, last = state.get("listed") or {}, str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
-        if menu.get("stage") != last or (dish := ask_first.nth(text, menu.get("names"))) is None:
+        if menu.get("stage") != last or (dish := ask_first.nth(text, menu.get("names"), bool(menu.get("goods")))) is None:
             return None
         self._try_commit(sid, dict(state, listed=None), revision, persist)
         return self._open_dish(sid, dish, None)

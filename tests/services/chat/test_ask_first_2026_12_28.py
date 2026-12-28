@@ -153,3 +153,32 @@ def test_ai_menu_answer_is_remembered():
     md = "새로 사지 않고 생각해 봤어요.\n\n- **버섯전골**: 끓여요\n- **버섯덮밥**: 볶아요"
     assert af.listed("버섯으로 만들 메뉴 두 가지", {"stage": "fr_cook", "blocks": [B.text(md)]}) == ["버섯전골", "버섯덮밥"]
     assert af.listed("버섯 추천해 줘", {"stage": "shopping", "blocks": [B.text(md), B.product_list([])]}) == []
+
+
+def test_no_question_when_asked_not_to(sqlite_db):
+    r = talk(sqlite_db, HANWOO, "묻지 말고 한우 선물 골라 추천해 줘")[0]
+    assert "누구께" not in says(r) and lists(r)
+
+
+def test_first_time_without_marks_offers_to_explain(sqlite_db):
+    shelf = [item("맛있는 매생이", 9900, 31), item("완도 매생이", 12900, 32)]
+    r = talk(sqlite_db, shelf, "매생이 처음 사 보는데 추천해 줘")[0]
+    assert "무엇부터 알려 드릴까요?" in says(r) and "고르는 법" in str(chips(r)) and lists(r)
+
+
+def test_number_is_the_product_when_products_were_shown_too():
+    names = ["버섯전골", "버섯덮밥"]
+    assert af.nth("2번으로 할게", names, goods=True) is None
+    assert af.nth("두 번째 걸로 할게", names, goods=True) == af.nth("2번 메뉴로 할게", names, goods=True) == "버섯덮밥"
+
+
+def test_unknown_receiver_is_not_a_person():
+    from app.services.chat.first_read import _WHO_BLANK
+
+    assert _WHO_BLANK.search("받는 분") and not _WHO_BLANK.search("부모님")
+
+
+def test_jeonbok_is_not_boknal():
+    from app.services.chat.idea_say import _FEST
+
+    assert not _FEST.search("전복 추천해 줘") and _FEST.search("복날에 뭐 먹지") and _FEST.search("초복에 먹을 거 추천")

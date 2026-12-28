@@ -216,6 +216,7 @@ def busy(state: dict) -> bool:
     )  # fmt: skip
 
 
+_WHO_BLANK = re.compile(r"^(?:받는|받을|받으실|드릴|드리는|선물할|줄)\s*(?:분|사람|이)$|^(?:상대|대상|인원|누구)$")
 _WON = re.compile(r"[\d,일이삼사오육칠팔구십백천만]+(?:\s*[\d,일이삼사오육칠팔구십백천만]+)*\s*원")
 
 
@@ -1105,6 +1106,8 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
     got: dict = {"act": act, "new": bool(out.get("new")) and act == "find", "text": t}
     if act in ("find", "change", "resume", "summary"):
         got |= {"who": _said(out.get("who"), t, 16), "place": _said(out.get("place"), t, 24)}
+        if _WHO_BLANK.search(got["who"] or ""):  # 2026-12-28: '받는 분과 예산을 확인해서' — 아직 모르는 사람이다
+            got["who"] = out["who"] = None
         if not got["who"] and out.get("who"):  # '아버지가 대신 가고 할아버진 안 가셔'를 통째로 적은 적이 있다
             got["who"] = _said(re.split(r"(?<=..)(?:이|가|은|는|께서)\s", str(out["who"]))[0], t, 12)
         if got["who"]:
