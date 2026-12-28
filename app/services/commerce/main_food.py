@@ -15,7 +15,7 @@ _DISH = (
     "된장국|된장찌개|고추장찌개|김치찌개|미역국|맑은국|뭇국|무국|해장국|국밥|국수|칼국수|수제비|찌개|전골|탕|국|죽|수프|스프|볶음밥|덮밥|비빔밥|"
     "맛탕|튀김|조림|장조림|부침|부침개|전|샐러드|그라탕|라떼|카레|만두"
 )
-_NAME = re.compile(rf"^(?P<lead>[가-힣]{{2,8}}?)\s*(?P<dish>{_DISH})$")
+_NAME = re.compile(rf"^(?P<lead>[가-힣]{{1,8}}?)\s*(?P<dish>{_DISH})$")
 # 여러 식품을 아우르는 말 — 상품명에는 낱낱의 이름이 적힌다 ('버섯전골' ↔ '능이전골')
 _WIDE = re.compile(r"^(?:버섯|고기|해물|해산물|야채|채소|과일|생선|나물|콩|치즈|조개|김치|고추)$")
 # 상품명이 달리 부르는 말
@@ -32,6 +32,8 @@ _SAME = (
 )  # fmt: skip
 # '고구마줄기'는 고구마가 아니다
 _OTHER_PLANT = r"(?!\s*(?:줄기|순(?![가-힣])|잎|씨앗|꽃|모종))"
+_SPACED = re.compile(rf"^(?P<lead>[가-힣]{{2,8}}) (?:{_DISH})$")
+ENOUGH = 3
 _PART = re.compile(r"^(?P<lead>[가-힣]{2,8}?)\s+(?P<part>내장|머리|껍질|껍데기|꼬리|뼈)$")
 
 
@@ -54,31 +56,73 @@ def of(query: str | None) -> dict | None:
         return None
     lead = m["lead"]
     must = rf"(?:{same(lead)}){_OTHER_PLANT}"
+    if len(lead) == 1:  # '굴국밥'의 굴 — '비빔굴국밥'은 되고 '굴비'·'무료배송'은 아니다
+        must = rf"{lead}\s*(?:{_DISH})|(?<![가-힣]){lead}(?![가-힣])"
     return {"lead": lead, "dish": m["dish"], "must": must}
 
 
 def only(query: str | None, cards: list[dict]) -> tuple[list[dict], dict | None]:
     """(이름이 맞는 카드, 하나도 없으면 못 찾은 이름). 요리 이름이 아니면 받은 그대로."""
     got = of(query)
+    if not got and cards and (m := _SPACED.match(" ".join((query or "").split()))):
+        # '시래기 된장국' — 재료인지 모르는 말이면, 그 말이 적힌 상품이 넉넉할 때만 그것으로 좁힌다
+        hit = [c for c in cards if m["lead"] in (c.get("title") or "")]
+        return (hit if len(hit) >= ENOUGH else cards), None
     if not got or not cards:
         return cards, None
     hit = [c for c in cards if re.search(got["must"], c.get("title") or "")]
     return hit, None if hit else {"name": query, "lead": got["lead"], "dish": got["dish"]}
 
 
-_ASKS_IF = re.compile(r"이\s*(?:있|없)\S*[?!.\s]*$")
+_ASKS_IF = re.compile(r"[이가]\s*(?:있|없)\S*[?!.\s]*$")
 _BATCHIM_DISH = re.compile(r"(?:국|탕|죽|전골|밥|면|전|떡|빵|찜|젓|김)이$")
 
 
 def without_particle(query: str, text: str | None) -> str:
-    """'고구마 된장국이 있어요?'의 '고구마 된장국이' → '고구마 된장국'. 이름 끝의 '이'(떡볶이·구이)는 둔다."""
+    """'고구마 된장국이 있어요?'의 '고구마 된장국이', '칼국수가 있어요?'의 '칼국수가'에서 조사를 뗀다. '떡볶이·구이'는 둔다."""
+    q = query or ""
+    open_end = len(q) >= 3 and q.endswith("가") and (ord(q[-2]) - 0xAC00) % 28 == 0
     if (
-        _BATCHIM_DISH.search(query or "")
+        (open_end or _BATCHIM_DISH.search(q))
         and _ASKS_IF.search(text or "")
-        and re.sub(r"\s", "", query) in re.sub(r"\s", "", text or "")
+        and re.sub(r"\s", "", q) in re.sub(r"\s", "", text or "")
     ):
-        return query[:-1]
+        return q[:-1]
     return query
+
+
+# '고구마 된장국이 있어요?' — 말이 정해져 있는데 AI 가 읽으면 답이 매번 달랐다 (12-28 맥: 열두 번에 세 번에서 다섯 번은 상품을 찾지 않았다)
+_SOLD = re.compile(
+    r"^(?:혹시|여기)?\s*(?P<name>[가-힣]+(?: [가-힣]+){0,2}?)\s*"
+    r"(?:있어요|있나요|있을까요|있어|있니|있습니까|있죠|파나요|팔아요|파세요|팝니까|살 수 있(?:어요|나요|을까요))\s*\?+$"
+)
+_WHOLE_DISH = re.compile(
+    r"(?:[가-힣]{2,6} )?(?:된장국|된장찌개|고추장찌개|김치찌개|미역국|해장국|칼국수|수제비|볶음밥|덮밥|비빔밥)"
+)
+
+
+def asks_sold(text: str | None) -> str | None:
+    """요리 상품이 있는지 묻는 말이면 그 요리 이름. '쌀 있어요?'·'이거 있어요?'는 아니다."""
+    m = _SOLD.match(" ".join((text or "").split()))
+    if not m:
+        return None
+    # '칼국수가' — 조사를 뗀 이름이 요리 이름이면 그것
+    names = (m["name"], re.sub(r"[은는이가도]$", "", m["name"]))
+    return next((n for n in names if of(n) or _WHOLE_DISH.fullmatch(n)), None)
+
+
+def whole_name(query: str, text: str) -> str | None:
+    """앞 낱말만 뽑힌 요리 이름을 되살린다: '소고기' + '소고기 미역국 추천해 줘' → '소고기 미역국'.
+    '소고기 미역국용'·'사과 샐러드에 넣을 사과'·'… 재료'는 재료를 찾는 말이라 그대로 둔다."""
+    if not query or " " in query:
+        return None
+    m = re.search(
+        rf"(?<![가-힣]){re.escape(query)} (?:{_DISH})(?=(?:[을를은는이가도]|이나)?(?:[\s?!.,~]|$))(?!\S*\s*(?:재료|끓|만들|해\s*먹|할\s))",
+        text or "",
+    )
+    if not m or not of(m[0]):
+        return None
+    return m[0]
 
 
 def chips(miss: dict) -> list[str]:

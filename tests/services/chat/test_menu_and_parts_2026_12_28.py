@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.chat import explain
+from app.services.chat.service import shopping_terms
 from app.services.commerce import main_food
 from app.services.recipe_chat import ai_recipe, menu_check, menu_plan, pack_fit, whole_food
 from app.services.recipe_chat.service import RecipeChat
@@ -199,6 +200,10 @@ def test_asking_whether_a_part_is_sold(sqlite_db):
         ("전복 내장", "완도 활전복 1kg", False),
         ("버섯전골", "능이전골 1kg", True),  # 넓은 말은 상품명에 낱낱의 이름이 적힌다
         ("떡볶이", "국물떡볶이 2인분", True),
+        ("굴국밥", "정통 순대국다대기 5kg 돼지국밥 순대국양념", False),
+        ("굴국밥", "통영 매생이굴국밥 600g", True),
+        ("굴전", "영광 굴비 10미 무료배송", False),
+        ("무조림", "무료배송 고등어조림", False),
         ("미역국", "성게미역국 500g", True),
         ("된장찌개", "우삼겹 순두부찌개 밀키트 2인분", True),  # 그 자체가 요리 이름 — 다른 검사가 맡는다
         ("고구마", "해남 꿀밤 3kg", True),  # 요리 이름이 아니면 건드리지 않는다
@@ -225,9 +230,68 @@ def test_no_other_soup_is_shown_as_a_match(sqlite_db, ai):
     assert {"고구마 된장국 만드는 법", "된장국 추천해 줘"} <= set(chips(r)) and "상황에 맞춰" not in md(r)
 
 
+@pytest.mark.parametrize("ai", [None, {"act": "unknown_fact"}, {"act": "order"}, {"act": "explain", "say": "국이에요"}])
+@pytest.mark.parametrize("say", ["바지락 칼국수가 있어요?", "바지락 칼국수 파나요?", "혹시 바지락 칼국수 있나요?"])
+def test_is_it_sold_always_searches(sqlite_db, ai, say):
+    """같은 말에 어떤 때는 상품을, 어떤 때는 '확인할 수 없어요'라고 답했다 (12-28 실제 AI)."""
+    w = world(sqlite_db, [item("손질 바지락 칼국수 2인분", 9900, 1), item("농심 멸치 칼국수", 4900, 2)])
+    if ai:
+        w.s.first_reader = lambda _t: ai if "있" in _t or "파" in _t else {"act": "find", "kinds": ["바지락 칼국수"]}
+    r = talk(w, say)[0]
+    assert w.calls[0] == "바지락 칼국수"
+    assert [c["title"] for x in lists(r) for c in x["items"]] == ["손질 바지락 칼국수 2인분"]
+
+
+@pytest.mark.parametrize(
+    "say", ["쌀 있어요?", "이거 있어요?", "고구마 된장국이 있어요", "된장국 끓이는 법 있어요?", "매운 거 있어요?"]
+)
+def test_other_words_are_left_alone(say):
+    assert main_food.asks_sold(say) is None
+
+
+@pytest.mark.parametrize(
+    "say,query",
+    [
+        ("소고기 미역국 추천해 줘", "소고기 미역국"),
+        ("바지락 칼국수 사고 싶어요", "바지락 칼국수"),
+        ("오징어 볶음밥 상품 보여줘", "오징어 볶음밥"),
+        ("소고기 추천해 줘", "소고기"),
+        ("소고기 미역국 재료 추천해 줘", "소고기"),
+        ("미역국 끓일 소고기 추천해 줘", "소고기"),
+    ],
+)
+def test_dish_name_is_searched_whole(say, query):
+    assert shopping_terms(say)[0] == query
+
+
+def test_unknown_lead_word_narrows_only_when_enough_is_left():
+    cards = [{"title": t} for t in ("시래기 된장국 1", "시래기된장국 2", "시래기 된장국 3", "우거지된장국")]
+    assert len(main_food.only("시래기 된장국", cards)[0]) == 3
+    assert len(main_food.only("간편 된장국", cards)[0]) == 4
+
+
+def test_naver_calls_are_spaced(monkeypatch):
+    waits = []
+    monkeypatch.setattr(menu_check.time, "sleep", waits.append)
+    monkeypatch.setattr(menu_check.time, "monotonic", lambda: 1000.0)
+    menu_check._NEXT[0] = 0.0
+    for _ in range(3):
+        menu_check._wait()
+    menu_check._NEXT[0] = 0.0
+    assert [round(x, 2) for x in waits] == [menu_check.GAP, menu_check.GAP * 2]
+
+
+def test_borderline_dish_is_used_only_when_short():
+    n = {"고구마튀김": 47, "맛탕": 49, "고구마라떼": 47, "고구마채전": 28}
+    rows = [{"dish": d} for d in n]
+    pick = lambda r: [d["dish"] for d in menu_check.common(r, "고구마", "고구마", lambda d, _c, _k: n[d])]  # noqa: E731
+    assert "고구마채전" not in pick(rows) and "고구마채전" in pick(rows[1:])
+
+
 def test_particle_is_kept_when_it_is_the_name():
     assert main_food.without_particle("고구마 된장국이", "고구마 된장국이 있어요?") == "고구마 된장국"
     assert main_food.without_particle("떡볶이", "떡볶이 있어요?") == "떡볶이"
+    assert main_food.without_particle("바지락 칼국수가", "바지락 칼국수가 있어요?") == "바지락 칼국수"
     assert main_food.without_particle("냉이", "냉이 있어요?") == "냉이"
 
 

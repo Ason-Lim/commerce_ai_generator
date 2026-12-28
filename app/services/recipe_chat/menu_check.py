@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -21,7 +22,11 @@ from concurrent.futures import ThreadPoolExecutor
 log = logging.getLogger(__name__)
 
 LOOK = 50  # 요리마다 보는 글 수 (가까운 순)
-MIN_NAMED = 20  # 제목에 그 이름이 적힌 글이 이보다 적으면 드문 요리로 본다
+# 제목에 그 이름이 적힌 글이 이만큼은 있어야 권한다. 앞의 기준으로 WANT개가 모이지 않을 때만 뒤의 기준을 쓴다
+# (12-28 실제 값: 전복죽 49 · 고구마튀김 47 · 매생이국 31 · 고구마채전 28 · 가지된장국 2 · 고구마된장국 3)
+MIN_NAMED = (30, 20)
+WANT = 3
+GAP = 0.17  # 네이버 호출 사이 (초) — 네 개씩 한꺼번에 부르면 429 가 났다
 FEW_NAMED = 10  # 글이 원래 적은 재료라도 이보다 적으면 권하지 않는다
 _KEEP_SECONDS = 24 * 3600
 _MEMO: dict[str, tuple[float, int]] = {}
@@ -46,6 +51,20 @@ _BARE = re.compile(
     r"^(?:국|탕|죽|찌개|전골|전|부침개|쌈|나물|무침|된장무침|겉절이|볶음|구이|조림|찜|튀김|숙회|회|밥|덮밥|비빔밥|볶음밥|국밥|"
     r"된장국|수프|샐러드|김치|장아찌|피클|주스|잼|청|라떼|스무디|우유|케이크|파이|쿠키|식초)$"
 )
+
+
+_GATE = threading.Lock()
+_NEXT = [0.0]
+
+
+def _wait() -> None:
+    """부르는 시각을 GAP 씩 벌린다 (여러 손님이 함께 물어도)."""
+    with _GATE:
+        now = time.monotonic()
+        at = max(now, _NEXT[0])
+        _NEXT[0] = at + GAP
+    if at > now:
+        time.sleep(at - now)
 
 
 def named(dish: str, core: str) -> str:
@@ -75,6 +94,7 @@ def counter(provider) -> Callable[[str, str, str], int | None] | None:
         if hit and time.monotonic() - hit[0] < _KEEP_SECONDS:
             return hit[1]
         try:
+            _wait()
             posts = provider.search(words, kind="blog", display=LOOK)
         except Exception as exc:  # noqa: BLE001 — 확인하지 못한 것과 드문 것은 다르다
             log.warning("menu count failed: %s", type(exc).__name__)
@@ -106,7 +126,10 @@ def common(dishes: list[dict], core: str, key: str, count: Callable | None) -> l
     known = [n for n in got if n is not None]
     if len(known) < max(1, len(dishes) // 2):
         return None
-    good = [d for d, n in zip(dishes, got) if n is not None and n >= MIN_NAMED]
+    for floor in MIN_NAMED:
+        good = [d for d, n in zip(dishes, got) if n is not None and n >= floor]
+        if len(good) >= WANT:
+            return good
     if len(good) >= 2:
         return good
     # 글이 원래 적은 재료(매생이·봄동) — 그 가운데 많이 적힌 것부터, 거의 없는 이름은 그래도 뺀다

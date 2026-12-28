@@ -532,6 +532,10 @@ class ChatService:
         _dataset.CURRENT_TURN.set(uuid.uuid4().hex)       # 2026-11-22: 클릭은 이 차례에 보여 준 상품에만 잇는다
         recipe_sid = "recipe:" + sid
         text = (message or chip or "").strip()
+        from app.services.commerce import main_food as _mf
+
+        if not answers and (sold := _mf.asks_sold(text)):       # 2026-12-28 '고구마 된장국이 있어요?' — 레시피나 '확인할 수 없어요'가 아니라 상품을 찾는다
+            text = f"{sold} 추천해 줘"
         if text and not answers:
             from app.services.chat import next_say as _ns
 
@@ -12718,6 +12722,10 @@ def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, l
     query, terms = _shopping_terms(text, tokens, n_words, extractor)
     if query.endswith("볶") and f"{query}이" in text:      # 2026-12-28: '떡볶이 밀키트'를 '떡볶'으로 찾았다 (끝 '이'를 조사로 뗌)
         query += "이"
+    from app.services.commerce import main_food
+
+    if dish := main_food.whole_name(query, text):       # 2026-12-28: '소고기 미역국 추천해 줘'를 '소고기'로 찾았다
+        query, terms = dish, dish.split()
     return _with_asked_attr(*_with_head_noun(query, terms, tokens), text)
 
 
