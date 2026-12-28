@@ -301,6 +301,20 @@ def test_nothing_found_still_gives_where_to_go(sqlite_db, shelf):
     assert {"고구마 된장국 만드는 법", "된장국 추천해 줘"} <= set(chips(r))
 
 
+@pytest.mark.parametrize("say", ["고구마 된장국이 있어요?", "고구마된장국 추천해 줘"])
+@pytest.mark.parametrize("ai", [None, {"act": "find", "kinds": ["고구마 된장국"], "want": "find"}])
+def test_wider_search_does_not_bring_back_the_other_dish(sqlite_db, monkeypatch, ai, say):
+    """처음부터 맞는 상품이 0개면 이름 조각('된장국')만 맞는 상품이 재료 확인 없이 '추가 후보'로 나왔다."""
+    monkeypatch.setenv("COUPANG_PARTIAL_ON_ZERO", "on")
+    w = world(sqlite_db, [item("[컵쿡 에브리데이] 5초완성 구수한 국산 냉이된장국, 3개, 40g", 9900, 31)])
+    if ai:
+        w.s.first_reader = lambda _t: ai
+        w.s.keyword_extractor = lambda _t: {"keyword": "고구마 된장국"}
+    r = talk(w, say)[0]
+    assert not lists(r)
+    assert "된장국 추천해 줘" in chips(r)
+
+
 def test_particle_is_kept_when_it_is_the_name():
     assert main_food.without_particle("고구마 된장국이", "고구마 된장국이 있어요?") == "고구마 된장국"
     assert main_food.without_particle("떡볶이", "떡볶이 있어요?") == "떡볶이"
