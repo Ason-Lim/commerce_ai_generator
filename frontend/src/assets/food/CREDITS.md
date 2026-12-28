@@ -227,3 +227,11 @@ Pixabay 에서 받아 자르고 줄였다. Pixabay Content License(https://pixab
 | 파일 | 원본 | 저작자 | 이용 조건 |
 |---|---|---|---|
 | skate-sashimi.jpg | https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=13060275&menuNo=200018 | 한국교육방송공사 | CC BY |
+
+## 순대국 사진 (2026-12-28)
+
+Pixabay 에서 받아 자르고 줄였다. 원본 이름은 돼지국밥이지만 뽀얀 국물에 썬 순대가 보인다. Pixabay Content License(https://pixabay.com/service/license-summary/)로 상업 사용·수정이 되고 출처 표시는 의무가 아니다.
+
+| 파일 | 원본 |
+|---|---|
+| sundaeguk.jpg | https://pixabay.com/photos/soup-1329266/ |

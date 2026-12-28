@@ -49,7 +49,8 @@ const NAMES: Record<string, string> = {
 
 /** 앞에 무엇이 붙어도 같은 요리로 보이는 이름만 — '대맛조개미역국'·'떡만두'. 재료('…새우')는 넣지 않는다 (건새우처럼 달라 보인다) */
 const DISHES: [string, string][] = [
-  ["미역국", "seaweed-soup"], ["치킨", "fried-chicken"], ["김치찌개", "kimchi-stew"], ["떡볶이", "tteokbokki"], ["국밥", "gukbap"],
+  ["미역국", "seaweed-soup"], ["치킨", "fried-chicken"], ["김치찌개", "kimchi-stew"], ["떡볶이", "tteokbokki"],
+  ["순대국밥", "sundaeguk"], ["순댓국밥", "sundaeguk"], ["순대국", "sundaeguk"], ["순댓국", "sundaeguk"], ["국밥", "gukbap"],   // 2026-12-28: '순대국' 카드에 장보기 채소 사진이 붙었다
   ["김치", "kimchi"], ["비빔밥", "bibimbap"], ["파스타", "pasta"], ["스테이크", "steak"], ["군만두", "fried-dumpling"], ["만두", "dumpling"],
   ["김밥", "kimbap"], ["라멘", "ramen"], ["슈톨렌", "stollen"], ["크리스마스케이크", "christmas-cake"],
   ["크리스마스과자세트", "christmas-cookies"], ["크리스마스과자선물세트", "christmas-cookies"], ["크리스마스과자", "christmas-cookies"], ["크리스마스쿠키", "christmas-cookies"], ["과자세트", "cookie"], ["쿠키세트", "cookie"], ["초콜릿", "chocolate"],
