@@ -95,8 +95,8 @@ def reader(query: str | None, text: str | None):
         checks.append(lambda t: _other_cut(t, cut))
     if oil := next((o for o in _SESAME if last.endswith(o)), None):
         checks.append(lambda t: _other_oil(t, oil, said))
-    if (n := _NOODLE.search(last)) and not re.search(r"소스|양념|육수|장(?![가-힣])", said):
-        checks.append(lambda t, noodle=n.group(0): _noodle_sauce(t, noodle))
+    if (noodle := _NOODLE.search(last)) and not re.search(r"소스|양념|육수|장(?![가-힣])", said):
+        checks.append(lambda t: _noodle_sauce(t, noodle.group(0)))
     if _LAMB_RIB.search("".join(words)) and not _CUT_MADE.search(said):
         checks.append(_other_lamb)
     for items, made in ((_VEG, _VEG_MADE), (_FISH, _FISH_MADE), (_CHICKEN, _CHICKEN_MADE)):
