@@ -1041,7 +1041,9 @@ class RecipeChat:
             basis = "AI 작성·검토" if reviewed else "AI 작성 · 검토 안 됨"
         else:
             basis = "자주 먹는 조합"
-        head = (f"**{label}**로 **{n}인분 {meal}**이면 {len(dishes)}가지로 한 상을 차려 보세요. ({basis})"
+        from app.services.chat.query_norm import ro
+
+        head = (f"**{label}**{ro(label)} **{n}인분 {meal}**이면 {len(dishes)}가지로 한 상을 차려 보세요. ({basis})"
                 + ("" if plan.get("servings") else f"\n인분을 말씀하지 않아 **{n}인분**으로 계산했어요.") + "\n" + why)
         turn = self._dish_purchase({"ingredient": core, "dishes": bought, "servings": n,
                                     "fallback_per": {d["dish"]: d.get("main_per_serving") for d in dishes},
@@ -1052,7 +1054,11 @@ class RecipeChat:
         state["menu_plan"] = {"ingredient": core, "label": label, "meal": plan.get("meal"), "dishes": names,
                               # 레시피를 만들 때 근거로 쓰는 재료 (메뉴에서 이미 보인 것)
                               "ingredients": {d["dish"]: [core] + [x["name"] for x in d["sides"]] for d in dishes}}
-        blocks = [B.text(head)] + [b for b in turn.blocks if b.get("type") != "chips"]
+        blocks = [B.text(head)]
+        if len(names) > 1:      # 2026-12-28: 권한 메뉴 가운데 하나를 고르게 — '첫 번째 걸로'라고 해도 된다 (ask_first.py)
+            blocks += [B.text("**어떤 메뉴로 해 볼까요?** 버튼을 누르거나 '첫 번째 걸로'라고 말씀해 주세요."),
+                       B.chips([f"{d} 만드는 법" for d in names[:4]])]
+        blocks += [b for b in turn.blocks if b.get("type") != "chips"]
         sides = menu_mod.side_totals(dishes, n)
         if sides:
             rows = "\n".join(f"- {s['name']} 약 **{s['amount']}** ({'·'.join(s['dishes'])})" for s in sides)
@@ -1061,10 +1067,11 @@ class RecipeChat:
         notes = menu_mod.NOTES.get(core)
         if notes:
             blocks.append(B.notice("**손질·간 주의**\n" + "\n".join(f"- {x}" for x in notes)))
-        chips = [f"{d} 만드는 법" for d in names[:2]]
+        chips = [f"{d} 만드는 법" for d in names] if len(names) == 1 else []
         if sides:
             chips.append(f"{sides[0]['name']} 상품 보여줘")
-        blocks.append(B.chips(chips[:3]))
+        if chips:
+            blocks.append(B.chips(chips))
         # 상품 검색은 손님이 말한 이름으로 ('김장용 생새우'가 '생새우'보다 김장용 생물 상품을 잘 찾는다)
         shopping, needs = turn.shopping, turn.shopping_needs
         if shopping and label != core:

@@ -174,7 +174,7 @@ CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "s
                 # 2026-12-14 조리 대화 4단계 구조 1단계: 새 기억(읽기·기억 갱신 기록)
                 "kitchen", "kitchen_last",
                 "quotes", "sheet", "chosen",      # 2026-12-23: 가정으로 셈한 견적 · 확인표에 적을 것 · 손님이 고른 상품
-                "cond_hist", "cond_who", "cond_seen", "talk_read",      # 2026-12-24: 차례마다 적어 둔 조건 (cond_change.py)
+                "cond_hist", "cond_who", "cond_seen", "talk_read", "ask_first",      # 2026-12-24: 차례마다 적어 둔 조건 (cond_change.py)
                 "plans", "season_ctx",      # 2026-12-22: 나눠 둔 계획 · 방금 답한 제철
                 "hot")      # 2026-12-21: 손님이 볼 수 없는 지난 급상승 목록에 '두 번째 거'를 잇지 않게
 
@@ -491,6 +491,8 @@ class ChatService:
         response = side_compare.apply(response, message or chip or "")     # 2026-12-22: 비교를 부탁하면 바로 나란히
         if _narrow_mod.enabled() and not answers and stage.startswith("shopping"):
             response = self._narrow_offer(response, (message or chip or "").strip())
+        if not answers and stage in ("shopping", "fr_explain"):
+            response = self._ask_first(response, (message or chip or "").strip())
         if stage.startswith("shopping") and stage != "shopping_hot" and not answers \
                 and getattr(_QA_MISSING, "text", None) == (message or chip or "").strip():
             blocks = list(response.get("blocks") or [])
@@ -547,6 +549,13 @@ class ChatService:
         state, revision, persist = self._load(sid)
         if fresh:
             state = close_context(state)
+        if text and not answers:      # 2026-12-28: 메뉴 세 가지를 권한 뒤 '첫 번째 걸로 할게' — 그 메뉴의 만드는 법으로 읽는다
+            from app.services.chat import ask_first as _af, first_read as _fr_af
+
+            if named := _af.dish(text, state):
+                text = f"{named} 만드는 법"
+                _fr_af.SAID.set(text)
+                _SAID_NOW.set(text)
         if self.first_reader is not None and text and not answers:       # 시험판: '다 취소' — 예산까지 모두 비우고, 남은 말만 새로 읽는다
             from app.services.chat import first_read as _frw
 
@@ -2012,6 +2021,23 @@ class ChatService:
             log.warning("narrow offer skipped")
             return response
         return dict(response, blocks=list(response.get("blocks") or []) + [B.chips([narrow.LABEL])])
+
+    def _ask_first(self, response: dict, said: str) -> dict:
+        """선물·여럿이 먹는 식사·처음 사는 식품이면 상품과 함께 질문 하나와 버튼 (ask_first.py)."""
+        from app.services.chat import ask_first
+
+        try:
+            sid = response.get("session_id") or ""
+            state, revision, persist = self._load(sid)
+            if not persist or (ask := ask_first.question(said, state, response)) is None:
+                return response
+            out = ask_first.attach(response, ask, _shortlist)
+            self._try_commit(sid, dict(state, ask_first=[*(state.get("ask_first") or []), ask["kind"]]), revision, persist)
+        except Exception:  # noqa: BLE001 — 질문이 대화를 막지 않는다
+            log.warning("ask first skipped")
+            return response
+        turn_metrics.note("ask_first", ask["kind"])
+        return out
 
     def _attr_ask_turn(self, sid, text, got, state, revision, persist):
         """보여 준 상품의 맛·식감 질문과 맵기 일반 질문 (attr_ask.py) — 새 검색 없음."""
