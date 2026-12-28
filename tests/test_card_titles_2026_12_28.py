@@ -122,3 +122,42 @@ def test_overlap_also_reads_titles():
     a = {"keyword": "만두", "question": "설 명절에 가족이 함께 먹을 만두 추천해 줘", "title": "설에 온 가족 만두, 몇 인분 살까?"}
     b = {"keyword": "우동", "question": "주말 점심으로 온 가족이 먹을 우동 추천해 줘", "title": "주말에 온 가족 우동, 몇 인분 살까?"}
     assert card_fit.overlap(b, [a]) >= 4
+
+
+def test_100g_card_needs_a_100g_answer():
+    """맥 확인: '100g당 가격으로 비교해서'의 답이 '가격 · 로켓배송 표시'로 골랐는데 통과했다."""
+    card = {"keyword": "김치", "question": "김치 용량이 제각각인데 100g당 가격으로 비교해서 추천해 줘"}
+    goods = B.product_list([{"title": "김치 1kg"}])
+    assert vte.answer_problems(card, _answer(B.criteria("가격 · 로켓배송 표시"), goods)) == ["답이 100g당 가격으로 견주지 않음"]
+    assert vte.answer_problems(card, _answer(B.criteria("100g당 가격 · 로켓배송 표시"), goods)) == []
+
+
+def test_season_card_only_with_season_data():
+    winter = dt.date(2026, 12, 28)
+    season = cp.BY_ID["s_season"]
+    assert cp.fits(season, cp.kinds_of("딸기", day=winter)) and not cp.fits(season, cp.kinds_of("전복", day=winter))
+
+
+def test_brand_dropped_in_one_slot_is_dropped_everywhere(tmp_path, monkeypatch):
+    import json
+
+    def row(cat, kw, q):
+        return {"category": cat, "icon": "Gift", "keyword": kw, "question": q, "note": "", "kind": "product", "tpl": "x"}
+
+    cands = {"지금 오르는": [row("지금 오르는", "도미솔김치", "요즘 뜨는 도미솔김치, 처음 사 보는데 어떤 걸 추천해?")],
+             "때·행사": [row("때·행사", "보쌈", "보쌈 추천해 줘")], "오늘의 생활": [row("오늘의 생활", "감자", "감자 추천해 줘")],
+             "알뜰·발견": [row("알뜰·발견", "도미솔김치", "도미솔김치 추천해 줘"), row("알뜰·발견", "사과", "사과 추천해 줘")]}
+    today = dt.date.today().isoformat()
+    (tmp_path / f"trend_examples_candidates_{today}.json").write_text(json.dumps(cands), encoding="utf-8")
+    monkeypatch.setenv("TREND_EXAMPLES_DIR", str(tmp_path))
+    monkeypatch.setattr(vte, "ROOT", tmp_path)
+    monkeypatch.setattr(vte, "PAUSE", 0)
+    monkeypatch.setattr(vte, "_bind", lambda: None)
+    monkeypatch.setattr(vte, "photo_of", lambda item: item["keyword"])
+    monkeypatch.setattr(vte, "check", lambda item, got: [])
+    monkeypatch.setattr(vte, "search", lambda q: {"query": q, "picked": {"picks": []}})
+    monkeypatch.setattr(vte, "ask_chat", lambda q: _answer(B.text("골랐어요"), B.product_list([{"title": "가"}])))
+    monkeypatch.setattr(vte, "ai_review", lambda item, got: "AI 검수: 특정 상호 홍보" if item["question"].startswith("요즘 뜨는 도미솔") else None)
+    assert vte.main([]) == 0
+    got = json.loads((tmp_path / f"trend_examples_{today}.json").read_text(encoding="utf-8"))
+    assert [r["keyword"] for r in got] == ["보쌈", "감자", "사과"]

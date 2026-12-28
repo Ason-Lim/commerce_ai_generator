@@ -2029,7 +2029,9 @@ class ChatService:
         sid = response.get("session_id") or ""
         try:
             names = ask_first.listed(said, response)
-            shopping = response.get("stage") == "shopping" and any(b.get("type") == "product_list" for b in response.get("blocks") or [])
+            goods = any(b.get("type") == "product_list" for b in response.get("blocks") or [])
+            wide = response.get("stage") == "shop_broad" and goods      # '과일선물세트' — 여러 과일을 나눠 보여 준 답도 선물이면 묻는다
+            shopping = wide or response.get("stage") == "shopping" and goods
             learned = response.get("stage") == "fr_explain"
             if not names and not shopping and not learned:
                 return response
@@ -2043,6 +2045,7 @@ class ChatService:
                 return dict(response, blocks=[*response["blocks"], B.chips([f"{a['food']} 상품 보여줘"])])
             if shopping and not names:
                 ask = ask_first.start(said, base.get("query") or "", list(base.get("cards") or []), state)
+                ask = None if wide and (ask or {}).get("kind") != "gift" else ask
             if not ask and not names:
                 return response
             if ask:
@@ -12365,6 +12368,8 @@ def _head_line(query: str, found: int, n_picks: int, picked: dict) -> str:
 def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str, str | None]:
     """2026-12-08 사용자 결정(GPT 검토 15:26 모바일): 추천 위 설명은 한 줄로, 후보 번호별 이유는 '자세히'로 접는다.
     (한 줄, 접힌 내용) — 덧붙일 내용이 없으면 접힌 내용은 None."""
+    from app.services.chat import kit_compare
+
     full = _head_line(query, found, n_picks, picked)
     base = _base_line(query, found, n_picks, picked)
     twins = sum(1 for c in picked.get("others") or [] if c.get("twin"))      # 2026-12-26 거의 같은 상품은 한 자리만
@@ -12386,6 +12391,8 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
             # 2026-12-08 GPT 검토(통밀 포켓빵): 조건 확인 → 중량 확인 → 가격 순서를 한 줄에 그대로
             short = (f"'{query}' 후보 {found}개 중 {big}상품명에 '{word}' 표기가 있는 {len(cards)}개를 먼저 보고, 그중 중량이 확인된 "
                      f"{weighed}개를 {unit}당 가격으로 견줘 {n_picks}개를 골랐어요.")
+        if picked.get("by_serving") and any(kit_compare.serving_range(c.get("title") or "") for c in picked.get("picks") or []):
+            short = f"'{query}' 후보 {found}개 중 상품명의 **인분 표기**를 먼저 보고, {n_picks}개를 골랐어요."
         # 한 줄과 같은 말을 펼친 곳에서 되풀이하지 않는다 — 가격 기준(상품가·배송비)만 남긴다
         rest = re.sub(r"^포장 크기가 달라 .*?견줬어요 \(배송비가 확인되지 않은 상품은 배송비 별도\)\.",
                       "단가는 상품가 기준이에요 (배송비가 확인되지 않은 상품은 배송비 별도).", rest, count=1)

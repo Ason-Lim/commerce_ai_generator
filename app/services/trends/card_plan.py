@@ -99,7 +99,7 @@ TEMPLATES: tuple[Tpl, ...] = (
         _k("snack", "side", "ready", "processed"), avoid=_k("giftset", "health", "seasoning", "common", "special", "grain")),
     Tpl("s_season", SLOT_RISING, "산지·제철", "MapPin",
         "{kw} 제철이 언제야? 지금 사도 괜찮아?", "제철 · 언제 맛있나", "제철", "food",
-        _k("fruit", "seafood"), avoid=_NOT_FRESH | _k("season_off", "imported")),
+        _k("season_now"), avoid=_NOT_FRESH | _k("imported")),   # 이달에 나온다는 자료가 있을 때만 — 전복은 자료가 없어 답을 거절했다
     Tpl("s_frozen", SLOT_RISING, "산지·제철", "MapPin",
         "{kw} 생물이랑 냉동 중에 뭘 살까? 냉동은 어떻게 해동해?", "생물·냉동 · 해동", "생물·냉동", "food",
         _k("seafood"), avoid=_NOT_FRESH),

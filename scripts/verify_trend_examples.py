@@ -145,6 +145,8 @@ def ai_review(item: dict, got: dict) -> str | None:
         return None
 
 
+# 검수가 상표·가게 홍보라고 본 까닭 — 그 이름은 다른 칸에서도 쓰지 않는다 ('도미솔김치'가 한 칸에서 떨어지고 다른 칸에 실렸다)
+_BRAND_NOTE = re.compile(r"상호|상표|브랜드|홍보|특정\s*(?:업체|가게|회사|판매)")
 MIN_ANSWER = 120      # 설명만 하는 답의 최소 글자 수 — 12-25 버섯 답은 안내문을 빼고 90자쯤이었다
 _CHAT = None
 _BOILER = re.compile(r"AI가 정리한 일반적인 설명이에요\.[^\n]*|식품 상태와 판매처 안내를[^\n]*|찾으시던[^\n]*그대로 두었어요\.?")
@@ -189,6 +191,9 @@ def answer_problems(item: dict, response: dict) -> list[str]:
         problems.append("답을 거절함")
     if "시세" in question and "요즘 시세" not in said:
         problems.append("답에 시세 없음")
+    # 2026-12-28: '100g당 가격으로 비교해서'라고 물었는데 '가격 · 로켓배송 표시'로 고른 답이 통과했다
+    if "100g당" in question and not re.search(r"고른 기준[^\n]*당 가격", said):
+        problems.append("답이 100g당 가격으로 견주지 않음")
     if "레시피" in question:
         if "recipe_card" not in kinds and not items and len(said) < 2 * MIN_ANSWER:
             problems.append("답에 레시피 없음")
@@ -469,6 +474,8 @@ def main(argv: list[str]) -> int:
         problems = check(item, got)
         if not problems and (note := ai_review(item, got)):
             problems.append(note)
+            if _BRAND_NOTE.search(note):
+                used.add(item["keyword"])
         titles = [c.get("title", "")[:20] for c in ((got.get("picked") or {}).get("picks") or [])][:3]
         log.append(f"| {cat} | {item['keyword']} | {'통과' if not problems else ' · '.join(problems)} | "
                    f"{got.get('query')} | {' / '.join(titles)} |")
@@ -504,6 +511,7 @@ def main(argv: list[str]) -> int:
                     return cat, chosen
                 if chosen and spare is None:
                     spare = cat, chosen
+                    log.append(f"| {cat} | {chosen['keyword']} | 맞는 사진 없음 — 사진 있는 후보를 먼저 봄 | | |")
             if spare:
                 break
         if spare:

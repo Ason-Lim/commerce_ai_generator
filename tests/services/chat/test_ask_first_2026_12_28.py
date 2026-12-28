@@ -223,3 +223,26 @@ def test_jeonbok_is_not_boknal():
     from app.services.chat.idea_say import _FEST
 
     assert not _FEST.search("전복 추천해 줘") and _FEST.search("복날에 뭐 먹지") and _FEST.search("초복에 먹을 거 추천")
+
+
+FRUIT = [
+    item("제주 황금향 선물세트 2.5kg", 35900, 31),
+    item("명품 황금향 3kg 선물용", 39900, 32),
+    item("황금향 가정용 5kg", 52900, 33),
+    item("상주 곶감 선물세트 1.2kg", 32890, 34),
+    item("곶감 실속형 1kg", 16400, 35),
+    item("반건시 곶감 선물세트 20팩", 74500, 36),
+]
+
+
+def test_mixed_fruit_gift_also_asks_who(sqlite_db):
+    """맥 확인: '과일선물세트'는 과일마다 나눠 보여 주는 답이라 묻지 않았다."""
+    first, who, cap = talk(sqlite_db, FRUIT, "과일선물세트 추천해 줘", "부모님", "4만 원 이하")
+    assert first["stage"] == "shop_broad" and chips(first)[0] == ["부모님", "직장", "친구"]
+    assert "부모님께 드릴 선물" in says(who) and "선물" in titles(who)[0]
+    assert all(c["price"] <= 40000 for c in lists(cap)[0]["items"])
+
+
+def test_family_answer_does_not_claim_100g_order(sqlite_db):
+    r = talk(sqlite_db, NABE, "밀푀유나베, 온 가족이 먹을 밀키트 추천해 줘")[0]
+    assert "인분 표기**를 먼저 보고" in says(r) and "100g당 가격으로 견주고" not in says(r)
