@@ -260,3 +260,4 @@ Pixabay 에서 받아 자르고 줄였다. Pixabay Content License(https://pixab
 | kimchi-pancake.jpg | https://pixabay.com/photos/kimchi-pizza-korean-spicy-vegetable-1346285/ |
 | soy-crab.jpg | https://pixabay.com/photos/food-seafood-dining-gourmet-3367642/ |
 | bungeoppang.jpg | https://pixabay.com/photos/korean-street-food-seoul-korea-1308967/ |
+| dried-squid.jpg | https://pixabay.com/photos/squid-dried-squid-food-sea-drying-7100459/ |
