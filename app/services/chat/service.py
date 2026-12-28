@@ -688,6 +688,7 @@ class ChatService:
                 return kpl
             # 2026-12-24 시험판: 규칙이 다 읽지 못한 말은 AI 가 하려는 일과 조건을 먼저 읽는다 (first_read.py)
             from app.services.chat import broad_follow as _bff
+            from app.services.chat import product_compare as _pcs
 
             from app.services.chat import snack_wide as _snw
 
@@ -701,7 +702,8 @@ class ChatService:
                 state, text = _fr1.firm_cap(state, text), moved
                 if _bff.one_list(state):        # 한 가지를 찾은 목록 — 앞에서 예산을 말했어도 바로 다시 고른다
                     return self._budget_turn(sid, text, state, revision, persist, {"kind": "budget", "query": state["seen"][-1].get("query")})
-            elif self.first_reader is not None and (frd := self._first_read_turn(sid, text, state, revision, persist)) is not None:
+            # 2026-12-28: '훈제연어 상품 비교'를 AI 가 가끔 상품 찾기로 읽어 비교표 대신 새 검색이 나왔다 — 보여 준 상품이면 AI 에 묻지 않는다
+            elif self.first_reader is not None and not _pcs.asks_shown(text, state) and (frd := self._first_read_turn(sid, text, state, revision, persist)) is not None:
                 return frd
             # 2026-12-23: '비 오는 날 국물 3가지'·'위염인데 점심'·'가정용으로 살 만한 것만'·'제육볶음은 정했어, 곁들임 둘' (idea_say · carry_say · course_plan · swap_say · batch_log)
             if not _gs_tg.active(state):

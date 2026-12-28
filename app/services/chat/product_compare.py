@@ -87,6 +87,12 @@ def asked_name(text: str) -> str | None:
     return name or None
 
 
+def asks_shown(text: str, state: dict) -> bool:
+    """방금 보여 준 상품을 견주자는 말인가 — '훈제연어 상품 비교'(비교 카드가 보내는 문장). AI 가 다시 읽을 것이 없다."""
+    name = asked_name(text)
+    return bool(name and find_set(state, name))
+
+
 def find_set(state: dict, name: str) -> dict | None:
     flat = re.sub(r"\s+", "", name)
     for s in reversed(state.get("seen") or []):
