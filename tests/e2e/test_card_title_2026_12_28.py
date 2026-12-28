@@ -37,5 +37,38 @@ def test_card_shows_title_and_sends_question(site, browser):  # noqa: F811
     assert page.get_by_role("button", name="만두 2만 원 안쪽으로 추천해 줘").count() == 1
     card.click()
     page.get_by_text("한우선물세트 추천해 줘").first.wait_for()
-    assert sent[0]["message"] == "한우선물세트 추천해 줘"
+    assert sent[0]["message"] == "한우선물세트 추천해 줘" and sent[0]["card"] is True
+    page.close()
+
+
+def test_seen_cards_are_counted_and_typed_words_are_not_a_press(site, browser):  # noqa: F811
+    """휴대폰은 옆으로 넘겨야 보이는 카드가 있다 — 화면에 1초 넘게 보인 카드만, 첫 화면을 열 때마다 한 번."""
+    page = browser.new_page(viewport={"width": 390, "height": 844}, locale="ko-KR")
+    page.route("**/api/trend-examples", lambda r: r.fulfill(json={"date": "2099-12-28", "items": ROWS}))
+    seen, sent = [], []
+
+    def count(route):
+        seen.extend(route.request.post_data_json["questions"])
+        assert set(route.request.post_data_json) == {"questions"}
+        route.fulfill(status=204)
+
+    def answer(route):
+        sent.append(route.request.post_data_json)
+        route.fulfill(json={"session_id": "s-seen-01", "stage": "shopping", "blocks": [{"type": "text", "data": {"md": "답"}}]})
+
+    page.route("**/api/cards-seen", count)
+    page.route("**/api/chat", answer)
+    page.goto(site)
+    cards = page.locator("[data-card]")
+    cards.first.wait_for()
+    cards.first.scroll_into_view_if_needed()
+    page.wait_for_timeout(1500)
+    assert seen == [ROWS[0]["question"]]
+    cards.nth(3).scroll_into_view_if_needed()
+    page.wait_for_timeout(1500)
+    assert ROWS[3]["question"] in seen and len(seen) == len(set(seen))
+    page.locator("#prompt").fill(ROWS[0]["question"])
+    page.locator("#prompt").press("Enter")
+    page.get_by_text("답", exact=True).first.wait_for()
+    assert "card" not in sent[0]
     page.close()

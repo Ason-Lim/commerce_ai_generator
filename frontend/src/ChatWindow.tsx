@@ -14,7 +14,7 @@ import { ChatActions, type ChatActionsValue } from './components/ChatActions';
 import type { FlowStep, SendPayload } from './state/useConversation';
 import type { Message } from './types';
 import type { Candidate, TrendPostRef } from './types/blocks';
-import { answerFeedbackSignal, API_MODE, sendChat } from './api/client';
+import { answerFeedbackSignal, API_MODE, logCardsSeen, sendChat } from './api/client';
 import { pageTitle } from './lib/pageTitle';
 import { BusyStatus } from './components/BusyStatus';
 import { ShoppingPanel, type PanelEntry } from './components/ShoppingPanel';
@@ -167,6 +167,25 @@ function useIsMobile(): boolean {
         return () => mq.removeEventListener?.('change', on);
     }, []);
     return m;
+}
+
+/** 첫 화면 카드가 절반 이상 1초 넘게 보이면 한 번 센다 (2026-12-28) — 휴대폰은 옆으로 넘겨야 보이는 카드가 있다. 첫 화면을 열 때마다 새로 센다 */
+function useCardsSeen(examples: Example[], home: boolean) {
+    const row = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!home || !row.current || typeof IntersectionObserver === 'undefined') return;
+        const timers = new Map<Element, number>();
+        const watch = new IntersectionObserver(entries => entries.forEach(e => {
+            window.clearTimeout(timers.get(e.target));
+            if (e.isIntersecting) timers.set(e.target, window.setTimeout(() => {
+                watch.unobserve(e.target);
+                logCardsSeen([(e.target as HTMLElement).dataset.card ?? '']);
+            }, 1000));
+        }), { threshold: 0.5 });
+        row.current.querySelectorAll('[data-card]').forEach(el => watch.observe(el));
+        return () => { watch.disconnect(); timers.forEach(t => window.clearTimeout(t)); };
+    }, [examples, home]);
+    return row;
 }
 
 export default function ChatWindow() {
@@ -462,11 +481,11 @@ export default function ChatWindow() {
         }
     }
 
-    function submit(value: string) {
+    function submit(value: string, card = false) {
         const text = value.trim();
         if (!text || locked.current) return;
         setInput('');
-        void send({ message: text, ...(about ? { about: about.key } : {}) }, text);
+        void send({ message: text, ...(about ? { about: about.key } : {}), ...(card ? { card: true } : {}) }, text);
     }
 
     const closeDetail = useCallback(() => { setDetail(null); setPurchasing(false); }, []);
@@ -504,6 +523,7 @@ export default function ChatWindow() {
     // 2026-12-22: 첫 화면의 할 일은 질문 하나 — 입력창을 제목 바로 아래에 두고, 대화가 시작되면 예전처럼 화면 아래에 붙인다.
     // (외부 AI 전송 안내와 처리방침 링크는 질문을 적는 자리라 두 곳 모두 남긴다.)
     const home = messages.length === 0;
+    const cardRow = useCardsSeen(examples, home);
     // 첫 질문을 보내면 입력창이 아래로 옮겨 가 커서가 풀린다 — PC에서는 이어서 바로 적을 수 있게 돌려준다 (휴대폰은 자판이 답을 가려 두지 않음)
     const wasHome = useRef(home);
     useEffect(() => {
@@ -608,9 +628,9 @@ export default function ChatWindow() {
                         {/* 예시 질문 (2026-12-24): PC 는 한 줄 네 칸, 휴대폰은 옆으로 넘긴다 — 아래 '지금 순위'가 더 빨리 보이게 */}
                         <h2 className="mt-9 text-lg font-semibold">{examplesDate ? `오늘 ${Number(examplesDate.slice(5, 7))}/${Number(examplesDate.slice(8, 10))}, 이런 걸 물어보세요` : '이런 걸 물어보세요'}</h2>
                         <p className="mt-0.5 text-[13px] text-ink2">누르면 바로 물어봐요</p>
-                        <div className="-mx-4 mt-3 grid snap-x snap-mandatory auto-cols-[72%] grid-flow-col gap-3 overflow-x-auto scroll-px-4 px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-2 sm:overflow-visible sm:p-0 md:grid-cols-4">
+                        <div ref={cardRow} className="-mx-4 mt-3 grid snap-x snap-mandatory auto-cols-[72%] grid-flow-col gap-3 overflow-x-auto scroll-px-4 px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-2 sm:overflow-visible sm:p-0 md:grid-cols-4">
                             {examples.map(({ icon: Icon, ...item }) => (
-                                <button key={item.text} type="button" disabled={busy} onClick={() => submit(item.text)} className="group flex min-w-0 snap-start flex-col overflow-hidden rounded-2xl border border-line bg-surface text-left transition hover:border-accent/50 hover:shadow-card">
+                                <button key={item.text} type="button" disabled={busy} data-card={item.text} onClick={() => submit(item.text, true)} className="group flex min-w-0 snap-start flex-col overflow-hidden rounded-2xl border border-line bg-surface text-left transition hover:border-accent/50 hover:shadow-card">
                                     {item.photo ? (
                                         <span className="relative block w-full bg-chip">
                                             <img src={item.photo} alt="" loading="lazy" className="h-32 w-full object-cover" />

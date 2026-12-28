@@ -57,6 +57,27 @@ def art(row: dict) -> str:
     return known_art(row.get("keyword") or "") or "cook"
 
 
+_KEEP_DAYS = 3      # 자정이나 새 카드가 올라온 뒤에도 열려 있던 화면
+
+
+def card(question: str, path: Path | None = None) -> dict | None:
+    """최근 사흘 파일에서 이 질문을 보내는 카드 한 장 (slot·tpl 포함). 우리가 만든 카드가 아니면 None — 2026-12-28 카드 효과 세기."""
+    q = (question or "").strip()
+    try:
+        names = sorted((p for p in (path or folder()).iterdir() if _NAME.match(p.name)), key=lambda p: p.name, reverse=True)
+    except OSError:
+        return None
+    for p in names[:_KEEP_DAYS] if q else []:
+        try:
+            rows = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for r in rows if _usable(rows) else []:
+            if isinstance(r, dict) and str(r.get("question") or "").strip() == q and r.get("category"):
+                return {k: str(r[k]).strip() for k in (*_FIELDS, "slot", "tpl") if isinstance(r.get(k), str)}
+    return None
+
+
 def latest(path: Path | None = None) -> dict:
     base = path or folder()
     try:
