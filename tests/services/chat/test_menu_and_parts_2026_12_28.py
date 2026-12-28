@@ -141,8 +141,8 @@ def test_dish_of_another_ingredient(core, dish, other):
 
 
 def test_other_ingredient_is_never_suggested():
-    dishes = [("무생채", True), ("시래기국", False), ("무청볶음", True), ("깍두기", True)]
-    out = {"dishes": [{"dish": d, "role": "반찬", "from_it": f} for d, f in dishes]}
+    dishes = [("무생채", ""), ("시래기국", "시래기"), ("무청볶음", ""), ("깍두기", "무")]
+    out = {"dishes": [{"dish": d, "role": "반찬", "buy_other": b} for d, b in dishes]}
     assert [d["dish"] for d in menu_check.ideas(lambda _t: out, "무", "무", lambda *_a: 50)] == ["무생채", "깍두기"]
     assert [d["dish"] for d in menu_plan.validate(out, "무", any_name=True)] == ["무생채", "깍두기"]
 
