@@ -319,7 +319,10 @@ def chat(body: ChatIn, request: Request, service: ChatService = Depends(get_chat
     # 2026-11-23 (3-D ②): 관리자로 로그인한 브라우저(운영자 시험)의 차례는 지표 분모에서 뺄 수 있게 표시
     from app.services.chat import turn_metrics
 
-    token = turn_metrics.INTERNAL.set(_click_query(request) == "chat_internal")
+    from app.services import measure as _measure
+
+    # 2026-12-28: 시험 표시(/test-mode/on) 브라우저도 손님 차례로 세지 않는다 (전에는 관리자만 뺐다)
+    token = turn_metrics.INTERNAL.set(_measure.channel(request) != "site")
     try:
         from app.api import request_once
 

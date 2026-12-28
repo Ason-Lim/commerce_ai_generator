@@ -173,3 +173,16 @@ def test_admin_page(site):
     assert c.get(url, headers=H).json()["cards"][0]["keyword"] == "만두"
     assert c.get(url + "&channel=x", headers=H).status_code == 422
     assert "첫 화면 카드" in c.get("/admin/measure", headers=H).text
+
+
+def test_test_browser_is_not_a_customer_turn(site, monkeypatch):
+    """/test-mode/on 브라우저의 대화도 차례 통계에서 빠진다 (사이트 확인 때 두 번이 손님 대화로 들어갔다)."""
+    from app.services.chat import turn_metrics
+
+    c, svc = site
+    seen, real = [], svc.handle
+    monkeypatch.setattr(svc, "handle", lambda *a, **k: (seen.append(turn_metrics.INTERNAL.get()), real(*a, **k))[1])
+    c.post("/api/chat", json={"message": "귤 추천해 줘"})
+    c.get("/test-mode/on")
+    c.post("/api/chat", json={"message": "귤 추천해 줘"})
+    assert seen == [False, True]
