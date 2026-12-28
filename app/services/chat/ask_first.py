@@ -54,7 +54,9 @@ LADDER = (20000, 30000, 50000, 100000, 150000, 200000, 300000)
 # ── 처음 사는 식품 ───────────────────────────────────────────────────────────────────────────────────────────────
 _FIRST = re.compile(r"(?:처음|첨)\s*(?:으로\s*)?(?:사|먹|구매|주문|접|요리|해)\S*|(?:사|먹어)\s*본\s*적\S*\s*없|안\s*(?:사|먹어)\s*봤")
 # 여러 번 사 본 분·용도로 고르려는 분 — 어떤 식품인지 설명하지 않고 고를 것만 묻는다 (2026-12-28 사용자)
-_KNOWS = re.compile(r"(?:여러\s*번|자주|종종|몇\s*번|많이)\s*(?:사|먹어)\s*(?:봤|본|먹|서|는|요|\s)|늘\s*사\s*(?:먹|는)|용도에?\s*(?:맞|따라)")
+_KNOWS = re.compile(r"(?:여러\s*번|자주|종종|몇\s*번|많이)\s*(?:사|먹어)\s*(?:봤|본|먹|서|는|요|\s)|늘\s*사\s*(?:먹|는)|(?:나|저)한테\s*맞는")
+CHEAP = "가격 낮은 순으로"
+_CARD = re.compile(r"^요즘 많이 찾는 (?P<f>[가-힣A-Za-z0-9 ]{1,14}), 나한테 맞는 걸로 보여줘$")      # 첫 화면 카드 문장 (card_plan r_use)
 _KNOWS_SAID = re.compile(
     r"^(?:음|아|네|응|아니|아뇨|아니요)?[\s,]*(?:(?:나는?|저는?|전|난)\s+)?(?:(?P<f>[가-힣]{1,10}?)(?:은|는|을|를)?\s+)?(?:이미\s*)?(?:여러\s*번|자주|종종|몇\s*번|많이)\s*(?:사|먹어)\s*"
     r"(?:봤\S{0,4}|본\s*적\s*(?:이\s*)?있\S{0,4}|먹어\S{0,3}|먹는\S{0,3}|서|요)(?=[\s.!,~]|$)[\s.!,~]*(?P<rest>.*)$"
@@ -67,7 +69,7 @@ _ANY_ONE = re.compile(
 _WANTS = re.compile(r"추천|보여|골라|찾아|살까|좋을까")
 # 이름 → (버튼, 손님 말, 상품명 표기, 상품명에 있을 때 부를 말)
 MARKS: dict[str, tuple[str, str, str, str]] = {
-    "손질": ("손질된 걸로 볼래", r"손질|자숙|데친|편한", r"손질|세척|절단|자숙|순살|데친", "손질"),
+    "손질": ("손질된 걸로 볼래", r"손질|자숙|데친|편한", r"손질(?!\s*(?:도구|용|법))|세척(?!\s*(?:솔|용|브러))|절단|자숙|순살|데친", "손질"),
     "구이": ("구이용으로 볼래", r"구이|구워|구울", r"구이", "구이"),
     "국": ("국거리로 볼래", r"국거리|국\s*(?:용|끓|으로)|탕|찌개", r"국거리|국용|탕용|찌개", "국·탕"),
     "죽": ("죽용으로 볼래", r"죽(?:용|\s*끓|으로|\s*쑬|\s*해)?", r"죽용|죽\s*재료", "죽"),
@@ -115,18 +117,17 @@ def core(text: str) -> str:
 
 
 def knows_ask(text: str | None) -> str | None:
-    """'전복 자주 사 먹어요. 추천해 줘' → '전복 용도에 맞게 추천해 줘' (경험담까지 읽어 전복죽을 찾았다). 아니면 None.
+    """'전복 자주 사 먹어요. 추천해 줘' → '전복 추천해 줘' (경험담까지 읽어 전복죽을 찾았다). 아니면 None.
 
     '이번엔 구이용으로 추천해 줘'처럼 따로 바라는 것이 있으면 경험담만 뗀다."""
+    if m := _CARD.match(_t(text)):
+        return f"{m['f']} 추천해 줘"
     m = _KNOWS_SAID.match(_t(text))
     if not m or not m["f"] or m["f"] in ("그거", "이거", "이건", "그건", "이것", "그것"):
         return None
     if _ANY_ONE.match(m["rest"]):
-        return f"{m['f']} {_BY_USE}"
+        return f"{m['f']} 추천해 줘"
     return f"{m['f']} {m['rest']}" if _WANTS.search(m["rest"]) else None
-
-
-_BY_USE = "용도에 맞게 추천해 줘"
 
 
 def who_in(text: str | None) -> str | None:
@@ -155,7 +156,7 @@ def start(said: str | None, food: str, cards: list[dict], state: dict) -> dict |
     if kit_first._read(t).get("family") and sum(bool(kit_compare.serving_range(c.get("title") or "")) for c in cards) >= 2:
         return {"kind": "family", "food": food, "step": "people", "q": "**몇 분이 드시나요?** 필요한 팩 수와 합계로 다시 견줘 드릴게요.", "chips": PEOPLE}
     if _KNOWS.search(t) and not _FIRST.search(t):
-        chips = first_chips(cards)
+        chips = use_chips(cards)
         return {"kind": "first", "food": food, "step": "use", "q": "하나만 여쭐게요. **무엇부터 맞춰 볼까요?**", "chips": chips} if len(chips) >= 2 else None
     if _FIRST.search(t):
         chips = first_chips(cards)
@@ -168,7 +169,6 @@ def start(said: str | None, food: str, cards: list[dict], state: dict) -> dict |
 
 
 KNOWS_MD = "여러 번 사 보셨군요. 설명은 빼고 고를 것만 여쭐게요. **무엇부터 맞춰 볼까요?** 보시던 상품에서 다시 골라 드릴게요."
-KNOWS_PLAIN = "여러 번 사 보셨군요. 보여 드린 상품은 상품명으로 더 가를 것이 없어요. 원하시는 양이나 예산을 말씀해 주시면 그에 맞춰 다시 골라 드릴게요."
 ASK_BUDGET = "**예산은 어느 정도로 생각하세요?**"
 
 
@@ -198,6 +198,11 @@ def first_chips(cards: list[dict], used: tuple | list = ()) -> list[str]:
     return out[:4]
 
 
+def use_chips(cards: list[dict], used: tuple | list = ()) -> list[str]:
+    """여러 번 사 본 분께 — 상품명으로 가를 수 있는 것에 가격 순서를 더한다."""
+    return [*first_chips(cards, used)[:3], CHEAP]
+
+
 # ── 고른 답 읽기 ─────────────────────────────────────────────────────────────────────────────────────────────────
 def read(text: str | None, state: dict, food: str | None) -> dict | None:
     """물은 것에 대한 답 {'who','budget','small','mark','sides'}. 다른 이야기면 None — 하던 길로 간다."""
@@ -221,7 +226,7 @@ def read(text: str | None, state: dict, food: str | None) -> dict | None:
             return {"budget": b}
         return None
     m = _KNOWS_SAID.match(t)
-    if m and not m["f"] and _ANY_ONE.match(m["rest"]) or t.endswith(_BY_USE) and _same(t.removesuffix(_BY_USE).strip(), food):
+    if m and (not m["f"] or _same(m["f"], food)) and _ANY_ONE.match(m["rest"]):
         return {"knows": True}
     if m := _SMALL.match(t):
         return {"small": True} if _ANSWER_END.match(t[m.end() :]) else None

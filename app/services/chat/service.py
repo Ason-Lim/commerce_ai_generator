@@ -194,6 +194,7 @@ _GATE_CAT = {"have": "state_update", "unhave": "state_update", "exclude": "state
 
 _KITCHEN_NOW: contextvars.ContextVar = contextvars.ContextVar("kitchen_plan_now", default=None)
 # 2026-12-16: 이 차례에 손님이 쓴 문장 그대로 — 상담 경로가 '국거리'처럼 줄여 검색해도 조건(소고기·무농약)을 잃지 않게
+_SAID_RAW: contextvars.ContextVar = contextvars.ContextVar("said_raw", default="")     # 이번 말 그대로 (고쳐 읽기 전)
 _SAID_NOW: contextvars.ContextVar = contextvars.ContextVar("said_now", default="")
 
 
@@ -374,6 +375,7 @@ class ChatService:
         from app.services.chat import first_read as _fr
 
         _fr.SAID.set(message or chip)
+        _SAID_RAW.set((message or chip or "").strip())
         _fr.FOUND.set(False)
         from app.services.chat import first_traits as _ftr0
 
@@ -541,7 +543,11 @@ class ChatService:
 
             from app.services.chat import ask_first as _af
 
-            text = _af.knows_ask(text) or text      # 2026-12-28: 여러 번 사 본 분께는 경험담이 아니라 고를 것을 묻는다
+            if plain := _af.knows_ask(text):        # 2026-12-28: 경험담·'나한테 맞는'은 떼고 찾는다 (AI 가 확인할 수 없는 말로 읽어 거절했다)
+                from app.services.chat import first_read as _fr0
+
+                text = plain
+                _fr0.SAID.set(plain)
             _said_raw, text = text, _tn.without_denial(text)    # 2026-12-21 네 세트 측정: '알레르기는 아니야'를 알레르기로 읽지 않는다
 
         if text and not answers and getattr(_ABOUT, "key", None):
@@ -2083,7 +2089,7 @@ class ChatService:
 
         base = fu.base_set(state) or {}
         query, cards = base.get("query") or "", list(base.get("cards") or [])
-        if len(cards) < 2 or (got := af.read(text, state, query)) is None:
+        if len(cards) < 2 or (got := af.read(_SAID_RAW.get(), state, query) or af.read(text, state, query)) is None:
             return None
         ask = dict(state["ask1"])
         if got.get("sides"):
@@ -2093,10 +2099,12 @@ class ChatService:
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "ask_sides", [B.text(md), B.chips(chips)])
         if got.get("knows"):      # 여러 번 사 보셨으면 설명 말고 고를 것만 다시 묻는다
-            left = af.first_chips(cards, ask.get("used") or ()) or af.budget_chips(cards)
+            left = af.use_chips(cards, ask.get("used") or ())
+            budget = parse_budget(cap) if (cap := (state.get("buy_conds") or {}).get("budget")) else None
+            blocks = self._result_blocks(sid, query, rechoose(cards, budget=budget, ask=query), budget, len(cards), rechecked=bool(budget))
             state = _log_turn(dict(state, pending=None, ask1=dict(ask, step="use")), text, "shopping_followup")
             self._try_commit(sid, state, revision, persist)
-            return self._response(sid, "shopping_followup", [B.text(af.KNOWS_MD if left else af.KNOWS_PLAIN), *([B.chips(left)] if left else [])])
+            return self._response(sid, "shopping_followup", af.put(blocks, {"kind": "first", "q": af.KNOWS_MD, "chips": left}))
         budget = parse_budget(cap) if (cap := (state.get("buy_conds") or {}).get("budget")) else None
         if got.get("budget"):
             budget = None if got["budget"].get("none") else got["budget"]

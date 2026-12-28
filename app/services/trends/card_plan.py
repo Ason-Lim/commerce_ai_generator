@@ -88,9 +88,9 @@ TEMPLATES: tuple[Tpl, ...] = (
     Tpl("r_first", SLOT_RISING, "지금 오르는", "TrendingUp",
         "요즘 뜨는 {kw}, 처음 사 보는데 어떤 걸 추천해?", "오르는 검색어 · 첫 구매", "첫 구매", "shop",
         avoid=_k("giftset", "common", "seasoning", "seafood", "meat", "cook"), title="요즘 뜨는 {kw}, 처음이라면?"),
-    # 2026-12-28 사용자 '전복을 여러 번 사 본 고객은?' — 자주 사는 신선식품은 경험을 정하지 않고 쓰임부터 묻는다
+    # 2026-12-28 사용자 '전복을 여러 번 사 본 고객은?' — 자주 사는 신선식품은 경험을 정하지 않고 무엇부터 맞출지 묻는다
     Tpl("r_use", SLOT_RISING, "지금 오르는", "TrendingUp",
-        "요즘 많이 찾는 {kw}, 용도에 맞는 상품 보여줘", "오르는 검색어 · 용도별", "용도", "shop",
+        "요즘 많이 찾는 {kw}, 나한테 맞는 걸로 보여줘", "오르는 검색어 · 나에게 맞게", "맞춤", "shop",
         _k("seafood", "meat", "cook"), avoid=_NOT_FRESH, title="요즘 뜨는 {kw}, 어떤 걸로 고를까?"),
     Tpl("r_howto", SLOT_RISING, "지금 오르는", "TrendingUp",
         "요즘 뜨는 {kw}, 맛있게 먹는 법 알려줘", "오르는 검색어 · 먹는 법", "조리", "food",

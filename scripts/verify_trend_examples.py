@@ -355,7 +355,7 @@ def search_text(item: dict) -> str:
     2026-12-28: '전복 생물이랑 냉동 중에 뭘 살까?'가 '전복 생물 냉동'으로 찾아져 상품 0개로 떨어졌다. 답은 answer_problems 가 따로 본다."""
     from app.services.trends import card_plan
 
-    food = any(t.id == item.get("tpl") and t.route == "food" for t in card_plan.TEMPLATES)
+    food = any(t.id == item.get("tpl") and (t.route == "food" or t.id == "r_use") for t in card_plan.TEMPLATES)
     return f"{item['keyword']} 추천해 줘" if food else item["question"]
 
 
@@ -509,8 +509,8 @@ def main(argv: list[str]) -> int:
                 chosen = attempt(cat, item)
                 if chosen and (not need_photo or pictured(chosen)):
                     return cat, chosen
-                if chosen and spare is None:
-                    spare = cat, chosen
+                if chosen:
+                    spare = spare or (cat, chosen)
                     log.append(f"| {cat} | {chosen['keyword']} | 맞는 사진 없음 — 사진 있는 후보를 먼저 봄 | | |")
             if spare:
                 break
