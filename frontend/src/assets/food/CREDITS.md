@@ -260,3 +260,11 @@ Pixabay 에서 받아 자르고 줄였다. Pixabay Content License(https://pixab
 | kimchi-pancake.jpg | https://pixabay.com/photos/kimchi-pizza-korean-spicy-vegetable-1346285/ |
 | soy-crab.jpg | https://pixabay.com/photos/food-seafood-dining-gourmet-3367642/ |
 | bungeoppang.jpg | https://pixabay.com/photos/korean-street-food-seoul-korea-1308967/ |
+
+## 마른오징어 사진 (2026-12-28)
+
+Unsplash 에서 받아 자르고 줄였다. Unsplash License(https://unsplash.com/license)로 상업 사용·수정이 되고 출처 표시는 의무가 아니다.
+
+| 파일 | 원본 |
+|---|---|
+| dried-squid.jpg | https://images.unsplash.com/photo-1665913547840-34a820f5bc54 (Charles Chen, https://unsplash.com/photos/02hSbvobWv0) |

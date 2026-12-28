@@ -49,6 +49,7 @@ const NAMES: Record<string, string> = {
   단호박: "kabocha", 문어: "octopus", 자숙문어: "octopus", 현미: "brown-rice", 한과: "hangwa", 육포: "jerky", 소고기육포: "jerky",
   냉면: "naengmyeon", 물냉면: "naengmyeon", 평양냉면: "naengmyeon", 어묵: "fish-cake", 치즈: "cheese-platter", 한우선물세트: "beef",
   견과류선물세트: "nuts", 견과선물세트: "nuts", 미니단호박: "kabocha",
+  마른오징어: "dried-squid", 건오징어: "dried-squid", 말린오징어: "dried-squid",   // '오징어' 사진은 구운 생물이라 따로 (2026-12-28). 반건조는 달라 보여 넣지 않는다
   웨이파: "fried-rice", 오설록해리포터: "tea", 홍차: "tea", 티백: "tea",
 };
 
