@@ -40,6 +40,20 @@ def _core(name: str) -> str:
     return re.sub(r"\s*\(.*?\)\s*", "", name or "").strip()
 
 
+def _card_weight(title: str) -> dict | None:
+    """추천 카드(explain.parse_weight)가 읽은 중량 — 한 가지 크기로 읽히지 않을 때만 쓴다.
+    2026-12-28 사용자: '100g 3팩 총300g'이 추천 카드에는 300g, 비교표에는 '용량 미확인'으로 나왔다."""
+    from app.services.chat import explain
+
+    parsed = explain.parse_weight(title or "")
+    if not parsed["weight"] or parsed["kind"] not in ("single", "multiplied"):
+        return None
+    total = Decimal(str(parsed["weight"]))
+    m = re.search(r"×(\d+)$", parsed["formula"] or "")
+    count = int(m.group(1)) if m else 1
+    return {"each": total / count, "count": count, "total": total, "unit": "g"}
+
+
 def package(title: str) -> dict | None:
     """{'each': Decimal, 'count': int, 'total': Decimal, 'unit': 'g'|'mL'} from the title, or None when the title
     does not say one clear size ('100g/200g/500g 중 택1' → None)."""
@@ -54,7 +68,7 @@ def package(title: str) -> dict | None:
             continue
         sizes.append((value, unit[0], m.end()))
     if not sizes or len({(v, u) for v, u, _e in sizes}) > 1:
-        return None
+        return None if any(u != "g" for _v, u, _e in sizes) else _card_weight(title)
     each, unit, end = sizes[0]
     count = 1
     # Coupang option text: '…, 500g, 2개' / '…, 2개, 500g' — a comma part that is only 'N개' is the number of packs

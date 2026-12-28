@@ -71,3 +71,16 @@ def test_fish_fillet_is_not_read_as_beef_tenderloin():
         assert product_compare.meat_info(title) is None, title
     assert product_compare.meat_info("미국산 소고기 안심 필레 미뇽 200g")["cut"] == "안심"
     assert product_compare.meat_info("한우 채끝 스테이크 200g")["form"] == "원육"
+
+
+def test_compare_table_reads_the_same_weight_as_the_card():
+    """2026-12-28 사용자: 추천 카드에는 300g · 9,300원인데 비교표에는 '용량 미확인'으로 나왔다."""
+    titles = [
+        ("프리미엄 훈제연어 슬라이스 100g 3팩 총300g 개별포장 샐러드 초밥용, 3개, 100g내외", 27900),
+        ("다원 훈제연어필레(통) 1200g~1300g 사이", 32000),
+        ("훈제연어 500g 1kg 중 택1", 20000),
+    ]
+    seen = {"query": "훈제연어", "at": "12/28 12:17", "cards": [card(c * 12, t, p, i) for i, (c, (t, p)) in enumerate(zip("abc", titles), 1)]}
+    rows = product_compare.build("훈제연어", seen, None, lambda c: f"/go/s/k/{c['key']}")["rows"]
+    assert (rows[0]["pack"], rows[0]["per100g"]) == ("100g×3 (총 300g)", 9300)
+    assert [r["pack"] for r in rows[1:]] == [None, None]  # 옵션이 여러 개면 여전히 정하지 않는다
