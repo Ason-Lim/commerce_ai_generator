@@ -2121,13 +2121,18 @@ class ChatService:
             chips = af.first_chips(cards, ask["used"])
         picked = af.repick(cards, key, lambda cs: rechoose(cs, budget=budget, ask=query), inside, why, attr)
         view = picked["picks"] + picked["others"]
+        same = [c["key"] for c in picked["picks"]] == [c.get("key") for c in (state.get("last_items") or [])[:len(picked["picks"])]]
+        if same:
+            lead = (lead or "").replace("다시 놓았어요", "살펴봤어요")
         if ask["kind"] == "gift":
             lead = af.gift_md(ask["who"], cards, picked["picks"])
+            if same:
+                lead = lead.replace("다시 골랐어요", "살펴봤어요", 1)
             if budget:
                 lead = lead.replace("다시 골랐어요. ", f"예산 **{budget['label']}** 안에서 다시 골랐어요. ", 1)
         blocks = self._result_blocks(sid, query, picked, budget, len(cards), rechecked=bool(budget))
         if not budget:      # '100g당 가격으로 견주고'는 이번 순서의 까닭이 아니다
-            blocks = [B.text(af.head_md(query, len(cards))) if b.get("type") == "text" and str(b["data"].get("md") or "").startswith(f"'{query}' 후보") else b for b in blocks]
+            blocks = [B.text(af.head_md(query, len(cards), same)) if b.get("type") == "text" and str(b["data"].get("md") or "").startswith(f"'{query}' 후보") else b for b in blocks]
         at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
         head = [B.text(lead)]
         if chips:

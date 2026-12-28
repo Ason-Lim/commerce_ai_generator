@@ -105,9 +105,40 @@ def test_first_time_offers_only_what_titles_can_answer(sqlite_db):
     assert "구이용" in titles(small)[0] and "500g" in titles(small)[1] or "400g" in titles(small)[1]  # 고른 쓰임은 지킨다
 
 
-def test_small_first_keeps_frozen_behind_fresh(sqlite_db):
-    r = talk(sqlite_db, JEON, "전복 처음 사 보는데 어떤 걸 추천해?", "적은 양부터 볼래")[1]
-    assert "500g" in titles(r)[0] and "냉동 상품" in says(r) and "냉동" not in str(titles(r))
+def test_small_first_really_changes_the_list(sqlite_db):
+    """맥 확인: 앞 셋이 모두 1kg이고 적은 구성은 냉동이라 뒤에 남아 그대로였다."""
+    shelf = [
+        item("대활전복 1kg 완도", 29900, 41),
+        item("활전복 특대 1kg", 33000, 42),
+        item("왕특대 활전복 1kg", 41400, 43),
+        item("손질 전복 3미 냉동", 15380, 44),
+        item("냉동 전복 2개입", 13900, 45),
+    ]
+    first, r = talk(sqlite_db, shelf, "전복 처음 사 보는데 어떤 걸 추천해?", "적은 양부터 볼래")
+    assert af.SMALL in chips(first)[0]
+    assert all("냉동" in t for t in titles(r)[:2]) and "냉동 상품" in says(r) and "중량을 판매처에서 확인" in says(r)
+
+
+def test_button_that_changes_nothing_is_not_shown():
+    from app.services.chat import explain
+
+    cards = [explain.enrich({"key": str(i), "title": t, "price": 9900}, {}) for i, t in enumerate(["전복 500g", "전복 1kg", "전복 1kg 특대", "전복 2kg"])]
+    assert af.SMALL not in af.first_chips(cards)
+    assert af.SMALL in af.first_chips(cards[::-1])
+
+
+def test_same_order_is_said_plainly(sqlite_db):
+    shelf = [item("한우 선물세트 1kg", 50000, 51), item("한우 선물세트 1.2kg", 80000, 52), item("한우 선물세트 1.5kg", 120000, 53)]
+    r = talk(sqlite_db, shelf, "한우 선물 추천해 줘", "부모님")[1]
+    assert "순서가 그대로예요" in says(r) and "다시 골랐어요" not in says(r)
+
+
+@pytest.mark.parametrize("switch", ["on", "off"])
+def test_gift_ask_ending_with_narrow_word(sqlite_db, monkeypatch, switch):
+    monkeypatch.setenv("CHAT_NARROW", switch)
+    out = talk(sqlite_db, HANWOO, "한우를 선물하려고 해. 받는 분과 예산을 확인해서 좁혀 줘", "직장", "이제 좁혀서 보여 줘")
+    assert "누구께 드리나요?" in says(out[0]) and "직장 분께 드릴 선물" in says(out[1])
+    assert (out[2]["stage"] == "narrow_recap") is (switch == "on")
 
 
 def test_unmarked_use_is_said_plainly(sqlite_db):

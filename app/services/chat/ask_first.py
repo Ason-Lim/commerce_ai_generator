@@ -159,7 +159,7 @@ def budget_chips(cards: list[dict]) -> list[str]:
 
 def first_chips(cards: list[dict], used: tuple | list = ()) -> list[str]:
     titles = [c.get("title") or "" for c in cards]
-    out = [SMALL] if "small" not in used and len({c["weight_g"] for c in cards if c.get("weight_g")}) >= 2 else []
+    out = [SMALL] if "small" not in used and _small_helps(cards) else []
     for k, (chip, _say, rx, _name) in MARKS.items():
         if k not in used and 0 < sum(bool(re.search(rx, x)) for x in titles) < len(titles):
             out.append(chip)
@@ -239,9 +239,14 @@ def gift_why(card: dict, who: str) -> str:
 
 
 def weight_why(card: dict) -> str:
-    from app.services.chat.explain import _wtext
+    from app.services.chat.explain import _wtext, is_frozen
 
-    return f"상품명 표기 총중량 {_wtext(card['weight_g'])}" if card.get("weight_g") else "총중량을 알 수 없어 판매처에서 확인이 필요해요"
+    cold = " · 냉동" if is_frozen(card.get("title") or "") else ""
+    if card.get("weight_g"):
+        return f"상품명 표기 총중량 {_wtext(card['weight_g'])}{cold}"
+    if m := _FEW.search(card.get("title") or ""):
+        return f"상품명에 '{m[0]}' 표기{cold}. 중량은 확인이 필요해요"
+    return "총중량을 알 수 없어 판매처에서 확인이 필요해요"
 
 
 def mark_why(card: dict, mark: str) -> str:
@@ -249,7 +254,9 @@ def mark_why(card: dict, mark: str) -> str:
     return f"상품명에 '{m[0]}' 표기" if m else f"상품명에 '{MARKS[mark][3]}' 표기는 없어요"
 
 
-def head_md(query: str, n: int) -> str:
+def head_md(query: str, n: int, same: bool = False) -> str:
+    if same:
+        return f"'{query}' 앞 상품 {SHOW}개는 이미 이 기준에 맞아 순서가 그대로예요."
     return f"앞서 찾은 '{query}' 후보 {n}개 안에서 순서를 다시 정했어요. 새로 찾지는 않았어요."
 
 
@@ -267,20 +274,42 @@ def gift_md(who: str, cards: list[dict], picks: list[dict]) -> str:
     return md + f"\n\n주문 전에 {CHECK[who]} 판매처에서 확인해 주세요. 실제 포장 모습은 저희가 받지 못하는 자료예요."
 
 
+_FEW = re.compile(r"(?<![\d~\-])([1-5])\s*(?:미|마리|개입|구|알|장)(?![가-힣\d])")
+_BIG_G = 500
+
+
+def _few(card: dict, cards: list[dict]) -> bool:
+    """중량은 없지만 '2개입'·'3미'처럼 개수가 아주 적은 상품 — 견줄 다른 상품이 모두 500g 이상일 때만 적은 구성으로 본다."""
+    known = [c["weight_g"] for c in cards if c.get("weight_g")]
+    return not card.get("weight_g") and bool(_FEW.search(card.get("title") or "")) and bool(known) and min(known) >= _BIG_G
+
+
+def _small_key(c: dict, cards: list[dict]) -> tuple:
+    return (0, 0) if _few(c, cards) else (1, c["weight_g"]) if c.get("weight_g") else (2, 0)
+
+
+def _small_helps(cards: list[dict]) -> bool:
+    """누르면 앞 세 개가 실제로 달라지나 — 달라지지 않는 버튼은 보여 주지 않는다 (맥 확인: 셋 다 1kg 그대로였다)."""
+    now = [_small_key(c, cards) for c in cards if not c.get("bulk")]
+    return sorted(now)[:SHOW] != sorted(now[:SHOW]) and any(k[0] < 2 for k in now)
+
+
 def small_order(cards: list[dict], mark: str | None):
-    """(정렬 기준, 안내) — 앞에서 고른 쓰임은 지키고 그 안에서 총중량이 적은 것부터. 냉동은 생물과 섞어 앞세우지 않는다."""
+    """(정렬 기준, 안내) — 앞에서 고른 쓰임은 지키고 그 안에서 양이 적은 것부터. 냉동도 섞이면 그렇다고 말한다."""
     from app.services.chat.explain import is_frozen
 
-    cold = {c["key"] for c in cards if is_frozen(c.get("title") or "")}
-    mixed = 0 < len(cold) < len(cards) and mark is None
     rx, name = (MARKS[mark][2], MARKS[mark][3]) if mark else ("", "")
 
     def key(c: dict) -> tuple:
-        return (not re.search(rx, c.get("title") or ""), mixed and c["key"] in cold, c.get("weight_g") or 10**9)
+        return (not re.search(rx, c.get("title") or ""), *_small_key(c, cards))
 
-    md = (f"**'{name}'** 표기 상품을 앞에 둔 채, " if mark else "") + "상품명에 적힌 **총중량이 적은 순서**로 다시 놓았어요."
-    late = [x for x, on in (("냉동 상품", mixed), ("중량을 알 수 없는 상품", any(not c.get("weight_g") for c in cards))) if on]
-    return key, md + (f" {'과 '.join(late)}은 뒤에 두었어요." if late else "")
+    md = (f"**'{name}'** 표기 상품을 앞에 둔 채, " if mark else "") + "상품명 표기로 **양이 적은 순서**로 다시 놓았어요."
+    top = sorted(cards, key=key)[:SHOW]
+    if any(is_frozen(c.get("title") or "") for c in top) and not all(is_frozen(c.get("title") or "") for c in cards):
+        md += " 앞에 **냉동 상품**이 들어 있어요."
+    if any(_few(c, cards) for c in top):
+        md += " 개수만 적힌 상품은 중량을 판매처에서 확인해 주세요."
+    return key, md
 
 
 def mark_none_md(name: str) -> str:
