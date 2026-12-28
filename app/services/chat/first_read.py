@@ -1389,7 +1389,7 @@ def find_lead(state: dict, got: dict, kinds: list[str]) -> str:
     now = cond_state.lines(state, with_food=False)
     md = f"{got['say']} (AI가 정리한 일반적인 설명이에요.)\n\n" if got.get("say") else ""
     md += f"**이렇게 이해했어요:** {' · '.join(now)}\n\n" if now else ""
-    if got.get("named"):
+    if got.get("named") or kinds[0] and _flat(kinds[0]) in _flat(got.get("text")):  # 손님이 이름을 댔으면 '상황에 맞춰'가 아니다
         md += f"**{kinds[0]}** 쪽으로 찾아봤어요."
     else:
         rest = f" {'·'.join(kinds[1:])}도 어울려요." if kinds[1:] else ""

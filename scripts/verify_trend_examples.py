@@ -257,7 +257,10 @@ def _ai_parts():
     ai = getattr(recipe, "ai_recipes", None)
     if ai is None or getattr(ai, "generator", None) is None:
         return None, None
-    return ai, getattr(recipe, "menu_picker", None)
+    picker, count = getattr(recipe, "menu_picker", None), getattr(recipe, "menu_count", None)
+    if picker is not None and count is not None:        # 카드에 올릴 요리도 대화처럼 널리 해 먹는 것만 (menu_check.py)
+        _COUNT[picker] = count
+    return ai, picker
 
 
 def _public_dishes(ing: str, resolver) -> list[str]:
@@ -276,13 +279,16 @@ def _public_dishes(ing: str, resolver) -> list[str]:
     return []
 
 
+_COUNT: dict = {}      # 메뉴 제안 AI → 글 수를 세는 함수
+
+
 def _menu_dishes(ing: str, menu_picker) -> list[str]:
     """대화의 '○○로 한 끼' 메뉴 제안과 같은 요리 이름 (AI, 안 되면 규칙표)."""
     from app.services.recipe_chat import menu_plan
 
     core_name = menu_plan.core_of(ing)
     try:
-        dishes, _src = menu_plan.pick(menu_picker, {"ingredient": core_name, "label": ing, "meal": "한 끼", "servings": 2})
+        dishes, _src = menu_plan.pick(menu_picker, {"ingredient": core_name, "label": ing, "meal": "한 끼", "servings": 2}, _COUNT.get(menu_picker))
     except Exception:  # noqa: BLE001
         return []
     return [d["dish"] for d in dishes if not d.get("reuse")]

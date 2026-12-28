@@ -151,6 +151,10 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     if bake:
         query = bake_kind.query_of(bake, query, search_text)
         terms = [query] if bake["form"] == "done" else []
+    from app.services.commerce import main_food
+
+    if (plain := main_food.without_particle(query, search_text)) != query:      # '고구마 된장국이 있어요?'
+        query, terms = plain, [plain if t == query else t for t in terms or []]
     label = _label(query)
     # 2026-12-24 사용자 PDF: 상표·별명·판매자 이름은 상품명에 그 이름이 있는 것만 권한다 (표: data/hot_names.csv)
     from app.services.trends import hot_names
@@ -339,6 +343,11 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         cards = [c for c in cards if c["key"] in hit]
         if not cards:
             name_miss = {"name": named["name"]}
+    # 2026-12-28 사용자 PDF: '고구마 된장국'에 시래기 된장국을 '조건에 맞는 후보'로 — 요리 이름의 주재료가 상품명에 있는 것만
+    dish_miss = False
+    if not named and not brand and not bake and error is None and not exact_keys:
+        cards, miss = main_food.only(query, cards)
+        name_miss, dish_miss = miss, bool(miss)
     # 2026-12-18 사용자 PDF('비요뜨 초코링'): 다른 회사 초코링 시리얼·요거트 세트·토핑 단독이 비요뜨와 한 줄로 100g당 가격 비교됐다.
     # 표(data/product_lines.yaml)에 있는 제품 라인을 찾으면 본품끼리만 견주고, 다른 형태·다른 맛·다른 회사 상품은 관계 안내와
     # 함께 아래 칸에 따로 둔다 (버리지 않음). 브랜드 표(brands)가 맞은 질문은 그 규칙이 먼저.
@@ -431,7 +440,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         from app.services.chat import turn_metrics       # 2026-11-23 3-D ②: 후보 적을 때 더 찾기 시도·성공
         if cacao_cond:                          # 더 찾은 상품도 같은 함량 조건으로
             more_list, _ = cacao.filter_cards(more_list, cacao_cond)
-        more_list = kitchen_names.only_same(query, more_list)
+        more_list = main_food.only(query, kitchen_names.only_same(query, more_list), strict=True)[0]
         more_list = [c for c in as_asked.mark(asked_for.only_fruit(more_list, query, text), query, text) if not c.get("off_ask")]
         more_as = [a for a in more_as if any(c.get("more_as") == a for c in more_list)]
         turn_metrics.flag("more_tried", bool(more_tried))
@@ -439,7 +448,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
 
     # 2026-11-25 (3-D 남은 항목): 쿠팡 0건 — 다시 찾기까지 했는데 추천 후보가 없으면, 범위를 넓힌 말(broaden)로 찾은 상품을
     # **추천 후보가 아닌 '추가 후보' 칸에만** 보인다(안내 문구 필수). 추천 후보·순서는 그대로 0. 끄기: COUPANG_BROADEN_ON_ZERO=off.
-    if error is None and not cards and not grade_unknown and not brand_miss and not named and broaden_on_zero_on():
+    if error is None and not cards and not grade_unknown and not brand_miss and not named and not dish_miss and broaden_on_zero_on():
         broad_alts = [a for a in retry_queries(searched_as or query, purpose="few")
                       if a not in (query, searched_as) and keeps_head(searched_as or query, a)
                       and (coupang_gaps.is_broaden(searched_as or query, a) or coupang_gaps.is_broaden(query, a))]
@@ -452,7 +461,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
 
     # 2026-11-30 (검색어를 스스로 바꾸기 1단계): 그래도 비었으면 **처음 받은 상품** 중 검색어 조각만 맞는 것을 '추가 후보'
     # 칸에만(추천 후보 아님, 안내 줄 필수). 쿠팡을 다시 부르지 않는다. 끄기: COUPANG_PARTIAL_ON_ZERO=off.
-    if error is None and not cards and not grade_unknown and not more_list and not brand_miss and not named \
+    if error is None and not cards and not grade_unknown and not more_list and not brand_miss and not named and not dish_miss \
             and coupang_gaps.partial_on():
         more_list = partial_cards(query, first_cards, text=text)
         if cacao_cond:

@@ -449,7 +449,7 @@ class RecipeChat:
 
             plan = menu_mod.parse(text)
             if plan:
-                return self._menu_plan(plan, state)
+                return self._menu_plan(plan, state, text)
         # 2026-11-01: the answer to the consultation's one question ('샌드위치 속이에요') continues it
         if text and pending.get("type") == "consult_followup" and self.consultant is not None \
                 and not parsing.is_recipe_request(text) and not parsing.is_product_request(text) \
@@ -627,6 +627,20 @@ class RecipeChat:
         amb = parsing.ambiguous_materials(text, materials) if not named else None
         if amb and (parsing.stock_amounts(text) or parsing.judgement(text) or parsing.is_product_request(text)):
             return self._which_material(entry, text, amb, state)
+        # 2026-12-28 사용자 PDF: '전복 내장만 따로 파나요?'에 레시피에서 내장이 나온 줄만 되풀이했다 — 살 수 있는지 묻는 말이다
+        from app.services.recipe_chat import whole_food
+
+        if whole_food.sells(text):
+            names = [m["name"] for m in materials]
+            if part := whole_food.asked_part(text, names):
+                whole, what = part
+                amount = next((self._need(entry, m, state)["amount"] for m in materials if m["name"] == whole), None)
+                state["mode"] = "recipe"
+                q = f"{whole_food._whole(whole)} {what}"
+                return RecipeTurn([B.text(whole_food.part_md(whole, what, amount))], state, "recipe_products", shopping=[q],
+                                  shopping_must={q: what})
+            if named:
+                return self._products_for(named, state, entry)
         if named and (parsing.is_product_request(text) or _RECOMMEND.search(text)) and not parsing.is_question(qtext):
             # 2026-12-14 GPT 검토: 레시피 재료를 '추천해 줘'(준비 재료 카드의 [상품 보기]도 같은 말)는 상품 찾기다
             return self._products_for(named, state, entry)
@@ -1006,14 +1020,45 @@ class RecipeChat:
         blocks.append(B.chips(chips[:4]))
         return RecipeTurn(blocks, state, "recipe_dish_purchase", shopping=shopping, shopping_needs=needs)
 
-    def _menu_plan(self, plan: dict, state: dict) -> RecipeTurn:
-        """한 끼 조합 → 주재료 필요량·레시피·상품(_dish_purchase) → 함께 살 재료 → 손질 주의."""
-        from app.services.recipe_chat import menu_plan as menu_mod
+    def _menu_ideas(self, plan: dict, state: dict, text: str) -> RecipeTurn | None:
+        """메뉴만 물은 말 — 널리 해 먹는 요리를 고르게 한다. 살 것은 하나를 고른 뒤에 (2026-12-28 사용자 PDF)."""
+        from app.services.chat.query_norm import ro
+        from app.services.recipe_chat import menu_check, menu_plan as menu_mod
 
+        core, label = plan["ingredient"], plan["label"]
+        old = state.get("menu_plan") or {}
+        shown = list(old.get("shown") or []) if old.get("ingredient") == core and re.search(r"다른|말고|또|더", text) else []
+        rows = menu_check.ideas(getattr(self, "menu_ideas", None), core, menu_mod._key(core), getattr(self, "menu_count", None),
+                                getattr(self, "menu_reviewer", None), shown)
+        if len(rows) < (1 if shown else 2):
+            if not shown:
+                return None
+            state["menu_plan"] = dict(old, shown=[])
+            return RecipeTurn([B.text(f"**{label}**{ro(label)} 흔히 해 먹는 메뉴는 앞에서 보여 드린 것까지예요. 그 가운데 하나를 고르시거나, 만들고 싶은 요리 이름을 말씀해 주세요."),
+                               B.chips([f"{d} 만드는 법" for d in shown[-4:]])], state, "recipe_menu_ideas")
+        rows = menu_check.varied(rows, menu_check.how_many(text))
+        names = [d["dish"] for d in rows]
+        state.update(mode="recipe", pending=None, recipe_id=None)
+        state["menu_plan"] = {"ingredient": core, "label": label, "meal": None, "dishes": names, "shown": [*shown, *names][-20:],
+                              "ingredients": {d: [core] for d in names}}
+        lines = "\n".join(f"{i}. **{d['dish']}**" + (f" — {d['why']}" if d.get("why") else "") for i, d in enumerate(rows, 1))
+        ask = "**어떤 메뉴로 해 볼까요?** 버튼을 누르거나 '첫 번째 걸로'라고 말씀해 주세요. " if len(names) > 1 else ""
+        return RecipeTurn([
+            B.text(f"**{label}**{ro(label)} 집에서 흔히 해 먹는 메뉴예요. (AI가 고른 일반적인 메뉴)\n\n{lines}"),
+            B.text(ask + "고르시면 레시피를 보여 드리고, 집에 없는 재료만 골라 상품을 찾아 드릴게요."),
+            B.chips([f"{d} 만드는 법" for d in names[:4]]),
+            B.chips([f"{core}{ro(core)} 만들 수 있는 다른 메뉴 추천해 줘", f"{core} 상품 보여줘"])], state, "recipe_menu_ideas")
+
+    def _menu_plan(self, plan: dict, state: dict, text: str = "") -> RecipeTurn:
+        """한 끼 조합 → 주재료 필요량·레시피·상품(_dish_purchase) → 함께 살 재료 → 손질 주의."""
+        from app.services.recipe_chat import menu_check, menu_plan as menu_mod
+
+        if menu_check.is_ideas(plan) and (turn := self._menu_ideas(plan, state, text)) is not None:
+            return turn
         state.update(mode="recipe", pending=None, recipe_id=None)     # 새 주제: 열려 있던 레시피는 닫는다
         core, label = plan["ingredient"], plan["label"]
         n = plan.get("servings") or 2
-        dishes, source = menu_mod.pick(getattr(self, "menu_picker", None), plan)
+        dishes, source = menu_mod.pick(getattr(self, "menu_picker", None), plan, getattr(self, "menu_count", None))
         if not dishes:
             from app.services.chat import idea_say
 
