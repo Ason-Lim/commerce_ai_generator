@@ -201,7 +201,7 @@ def recipe_question(dish: str, tpl: str | None = None) -> str:
 
 
 def recipe_cards(ingredients: list[str], day: dt.date) -> list[dict]:
-    note = f"{WEEKDAY[day.weekday()]}요일 · 제철 재료 레시피"
+    note = f"{WEEKDAY[day.weekday()]}요일 · 집에서 만들기"
     return [{"category": SLOT_LIFE, "icon": ICON[SLOT_LIFE], "keyword": kw,
              "question": recipe_question(kw), "note": note, "kind": "recipe", "ingredient": kw}
             for kw in ingredients]
@@ -213,11 +213,11 @@ COOK_FALLBACK = 3
 
 
 def cook_question(kw: str) -> str:
-    return f"제철 {kw}, 집에서 맛있게 먹는 법이랑 같이 살 재료 알려줘"
+    return f"{kw}, 집에서 맛있게 먹는 법이랑 같이 살 재료 알려줘"
 
 
 def cook_cards(ingredients: list[str], day: dt.date) -> list[dict]:
-    note = f"{WEEKDAY[day.weekday()]}요일 · 제철 재료 먹는 법"
+    note = f"{WEEKDAY[day.weekday()]}요일 · 집에서 먹는 법"
     return [{"category": SLOT_LIFE, "icon": ICON[SLOT_LIFE], "keyword": kw, "question": cook_question(kw),
              "note": note, "kind": "product", "ingredient": kw}
             for kw in ingredients[:COOK_FALLBACK]]

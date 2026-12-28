@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from app.services.trends import card_fit
+
 ROOT = Path(__file__).resolve().parents[3]
 SPORTS_FILE = ROOT / "data" / "sports_calendar.csv"
 TEMPLATE_REPEAT_DAYS = 7      # 같은 칸에서 같은 틀을 쉬는 날 수
@@ -40,7 +42,7 @@ _PROCESSED = re.compile(r"포$|채$|말랭이|말린|^건|건조|훈제|진미|�
 
 
 # 2026-12-18: '국내산 냉동블루베리만'처럼 수입·냉동이 흔한 식품엔 원산지 틀을 쓰지 않는다
-_IMPORTED = re.compile(r"냉동|수입|바나나|망고|블루베리|아보카도|체리|자몽|레몬|라임|파인애플|오렌지|크랜베리|석류|연어|노르웨이|칠레|호주산|미국산")
+_IMPORTED = re.compile(r"냉동|수입|바나나|망고|블루베리|아보카도|체리|자몽|레몬|라임|파인애플|오렌지|크랜베리|석류|연어|노르웨이|칠레|호주산|미국산|LA갈비|양갈비|양고기")
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,10 @@ def _k(*xs: str) -> frozenset:
     return frozenset(xs)
 
 
+# 생물이 아닌 것 — 제철·생물/냉동·고르는 법·신선 보관을 묻지 않는다 (2026-12-28: '과일선물세트 제철이 언제야?'·'김 생물이랑 냉동')
+_NOT_FRESH = _k("giftset", "health", "seasoning", "side", "dried", "ready", "frozen", "processed", "drink", "grain")
+
+
 # ── 틀 (2026-12-01 검토 2차) ─────────────────────────────────────────────────
 # 대화 경로 검사(tests/test_home_card_plan_2026_12_01.py::test_every_text_reaches_its_route)로 확인한 문장만 둔다.
 # 뺀 것: 산지 추천·'○○ 말고 제철인 것'·흠과 대 정품·가격 차이 이유·맛 설명·단맛·식감 조건·대용량 판단 — 답할 기능이 없음.
@@ -70,43 +76,57 @@ def _k(*xs: str) -> frozenset:
 # 2026-12-28 사용자: 네 장 중 세 장이 '2~3개 비교해서 추천해 줘'로 끝났다 — 칸마다 주제에 맞는 말로 묻고 끝말도 나눈다.
 #   ① 지금 오르는: '요즘 …'으로 시작, 보여줘·알려줘 / ② 때·행사: 언제 누구와 먹는지, 추천해 줘 / ③ 날씨(home_cards): 찾아줘 / '비교해서'는 ④에만
 TEMPLATES: tuple[Tpl, ...] = (
-    # ① 지금 오르는 · 산지·제철
+    # ① 지금 오르는 — 많이 찾는 것을 둘러보고, 처음이면 가볍게 시작하게 / 산지·제철 — 신선식품이 오를 때
     Tpl("r_show", SLOT_RISING, "지금 오르는", "TrendingUp",
         "요즘 많이 찾는 {kw}, 어떤 상품이 있는지 보여줘", "오르는 검색어 · {kw}", "둘러보기", "shop"),
+    Tpl("r_basket", SLOT_RISING, "지금 오르는", "TrendingUp",
+        "요즘 많이 찾는 {kw}, 이번 주에 먹을 만큼만 보여줘", "오르는 검색어 · 이번 주 장보기", "장보기", "shop",
+        _k("common"), avoid=_k("seasoning", "giftset")),
     Tpl("r_first", SLOT_RISING, "지금 오르는", "TrendingUp",
-        "요즘 뜨는 {kw}, 처음 사 보는데 어떤 걸 추천해?", "오르는 검색어 · 첫 구매", "첫 구매", "shop"),
+        "요즘 뜨는 {kw}, 처음 사 보는데 어떤 걸 추천해?", "오르는 검색어 · 첫 구매", "첫 구매", "shop",
+        avoid=_k("giftset", "common", "seasoning")),
     Tpl("r_howto", SLOT_RISING, "지금 오르는", "TrendingUp",
         "요즘 뜨는 {kw}, 맛있게 먹는 법 알려줘", "오르는 검색어 · 먹는 법", "조리", "food",
-        _k("snack", "cook", "processed")),
+        _k("snack", "cook", "processed", "special"), avoid=_k("giftset", "health", "seasoning", "common", "drink")),
     Tpl("r_variety", SLOT_RISING, "지금 오르는", "TrendingUp",
         "요즘 많이 찾는 {kw}, 품종별 차이 알려주고 상품도 보여줘", "오르는 검색어 · 품종별", "품종", "food", _k("variety")),
     # 2026-12-18 사용자 '메인 카드가 단조롭다' — 그날 새로 생긴 대화 기능(맛보기 → 작은 구성부터)으로 가는 문장
     Tpl("r_trial", SLOT_RISING, "지금 오르는", "TrendingUp",
         "요즘 뜨는 {kw}, 맛만 보게 작은 구성으로 보여줘", "오르는 검색어 · 맛보기", "맛보기", "shop",
-        avoid=_k("gift")),
+        _k("snack", "side", "ready", "processed"), avoid=_k("giftset", "health", "seasoning", "common", "special", "grain")),
     Tpl("s_season", SLOT_RISING, "산지·제철", "MapPin",
         "{kw} 제철이 언제야? 지금 사도 맛있어?", "제철 · 언제 맛있나", "제철", "food",
-        _k("fruit", "seafood")),
+        _k("fruit", "seafood"), avoid=_NOT_FRESH | _k("season_off", "imported")),
     Tpl("s_frozen", SLOT_RISING, "산지·제철", "MapPin",
-        "{kw} 생물이랑 냉동 중에 뭘 살까? 냉동은 어떻게 해동해?", "생물·냉동 · 해동", "보관", "food",
-        _k("seafood", "meat")),
-    # ② 때·행사 — 행사별 문장은 EVENT_TEXTS, 경기 날은 SPORTS_TEXT, 행사 없는 날은 아래 일상·선물
+        "{kw} 생물이랑 냉동 중에 뭘 살까? 냉동은 어떻게 해동해?", "생물·냉동 · 해동", "생물·냉동", "food",
+        _k("seafood"), avoid=_NOT_FRESH),
+    Tpl("s_chilled", SLOT_RISING, "산지·제철", "MapPin",
+        "{kw} 냉장이랑 냉동 중에 뭘 살까? 냉동은 어떻게 해동해?", "냉장·냉동 · 해동", "생물·냉동", "food",
+        _k("meat"), avoid=_NOT_FRESH),            # 고기는 '생물'이라고 하지 않는다
+    # ② 때·행사 — 행사별 문장은 EVENT_TEXTS, 경기 날은 SPORTS_TEXT, 행사 없는 날은 아래 평일·주말 식탁과 선물
     Tpl("d_dinner", SLOT_EVENT, "평일 식탁", "Utensils",
         "평일 저녁 반찬으로 {kw} 괜찮은 거 2~3개 추천해 줘", "{wd}요일 · 평일 저녁", "일상", "shop",
-        _k("cook", "meat", "seafood", "processed"), avoid=_k("snack", "gift", "health")),
+        _k("side", "lunchbox", "seafood", "meat"), when="weekday",
+        avoid=_k("snack", "giftset", "gift", "health", "seasoning", "special", "ready")),
     Tpl("d_lunchbox", SLOT_EVENT, "평일 식탁", "Utensils",
-        "도시락 반찬으로 {kw} 추천해 줘", "{wd}요일 · 도시락", "일상", "shop", _k("processed", "meat", "cook"),
-        avoid=_k("snack", "gift", "health")),
+        "도시락 반찬으로 {kw} 추천해 줘", "{wd}요일 · 도시락", "도시락", "shop", _k("lunchbox"), when="weekday",
+        avoid=_k("snack", "giftset", "gift", "health", "special")),
     Tpl("d_easy", SLOT_EVENT, "평일 식탁", "Utensils",
-        "퇴근하고 데우기만 하면 되는 {kw} 추천해 줘", "{wd}요일 · 간편식", "간편", "shop",
-        _k("processed", "meat", "seafood"), avoid=_k("snack", "gift", "health")),
+        "퇴근하고 금방 차려 먹을 {kw} 추천해 줘", "{wd}요일 · 간편식", "간편", "shop", _k("ready"), when="weekday",
+        avoid=_k("giftset", "gift", "health")),
     Tpl("d_solo", SLOT_EVENT, "혼자 한 끼", "Utensils",
-        "혼자 먹을 {kw}, 한 번에 먹기 좋은 양으로 추천해 줘", "{wd}요일 · 혼자 한 끼", "1인분", "shop",
-        _k("processed", "meat", "seafood", "cook"), avoid=_k("snack", "gift", "health")),
-    Tpl("e_gift", SLOT_EVENT, "때·행사", "Gift",
-        "어른께 드릴 {kw} 선물, 5만 원 안에서 골라줘", "선물 고르기 · 예산", "선물", "shop", _k("gift", "fruit")),
+        "혼자 먹을 {kw}, 한 번에 먹기 좋은 양으로 추천해 줘", "{wd}요일 · 혼자 한 끼", "1인분", "shop", _k("ready"),
+        avoid=_k("snack", "giftset", "gift", "health")),
+    Tpl("d_family", SLOT_EVENT, "주말 식탁", "Utensils",
+        "주말 점심으로 온 가족이 먹을 {kw} 추천해 줘", "{wd}요일 · 온 가족 한 끼", "가족", "shop", _k("ready"), when="weekend",
+        avoid=_k("giftset", "gift", "health", "common")),
+    Tpl("d_special", SLOT_EVENT, "주말 식탁", "Utensils",
+        "주말 저녁에 특별하게 먹을 {kw} 추천해 줘", "{wd}요일 · 주말 별미", "별미", "shop", _k("special"), when="weekend",
+        avoid=_k("giftset", "gift", "health")),
+    Tpl("e_gift", SLOT_EVENT, "선물 고르기", "Gift",
+        "어른께 드릴 {gift}, 5만 원 안에서 골라줘", "선물 고르기 · 예산 5만 원", "선물", "shop", _k("gift", "giftset")),
     # ③ 오늘의 식탁 (레시피 — {kw} 자리에 검증이 찾은 요리 이름)
-    Tpl("l_recipe", SLOT_LIFE, "오늘의 식탁", "ChefHat", "{kw} 레시피 알려줘", "{wd}요일 · 제철 재료 레시피",
+    Tpl("l_recipe", SLOT_LIFE, "오늘의 식탁", "ChefHat", "{kw} 레시피 알려줘", "{wd}요일 · 집에서 만들기",
         "레시피", "recipe", kind="recipe"),
     Tpl("l_one", SLOT_LIFE, "오늘의 식탁", "ChefHat", "{kw} 1인분 레시피랑 살 재료 알려줘", "{wd}요일 · 1인분 요리",
         "1인분", "recipe", kind="recipe"),
@@ -116,37 +136,43 @@ TEMPLATES: tuple[Tpl, ...] = (
         "{wd}요일 · 주말 요리", "주말 요리", "recipe", when="weekend", kind="recipe"),
     # ④ 고르는 법 · 알뜰 장보기 · 보관·활용 · 꿀조합 · 해외 직구
     Tpl("f_first", SLOT_FIND, "고르는 법", "Lightbulb",
-        "{kw} 처음 사 보는데 뭘 보고 골라야 해?", "고르는 법 · 첫 구매", "고르기", "food", FRESH),
+        "{kw} 처음 사 보는데 뭘 보고 골라야 해?", "고르는 법 · 첫 구매", "고르기", "food", FRESH,
+        avoid=_NOT_FRESH | _k("common")),
+    Tpl("f_pick", SLOT_FIND, "고르는 법", "Lightbulb",
+        "맛있는 {kw} 고르는 법 알려줘", "고르는 법 · 장보기 전에", "고르기", "food", FRESH,
+        avoid=_NOT_FRESH | _k("season_off")),   # 늘 사는 식품에 '처음 사 보는데'라고 묻지 않는다
     Tpl("f_variety", SLOT_FIND, "고르는 법", "Lightbulb",
         "{kw} 품종마다 맛이 어떻게 달라? 입맛에 맞는 걸 고르고 싶어", "고르는 법 · 품종과 맛", "품종", "food",
         _k("variety")),
     Tpl("f_cut", SLOT_FIND, "고르는 법", "Lightbulb",
-        "구이용 {kw} 부위별로 고르는 법 알려줘", "고르는 법 · 부위", "고르기", "food", _k("cut")),
+        "구이용 {kw} 부위별로 고르는 법 알려줘", "고르는 법 · 부위", "고르기", "food", _k("cut"), avoid=_k("giftset", "cutname")),
     Tpl("f_usage", SLOT_FIND, "고르는 법", "Lightbulb",
-        "{kw} 용도별로 고르는 법 알려줘", "고르는 법 · 용도별", "고르기", "food", _k("oil")),
+        "{kw} 용도별로 고르는 법 알려줘", "고르는 법 · 용도별", "고르기", "food", _k("oil"), avoid=_k("giftset", "side")),
     Tpl("f_100g", SLOT_FIND, "알뜰 장보기", "Wallet",
-        "{kw} 용량이 제각각인데 100g당 가격으로 비교해서 추천해 줘", "알뜰 장보기 · 100g당", "비교", "shop"),
+        "{kw} 용량이 제각각인데 100g당 가격으로 비교해서 추천해 줘", "알뜰 장보기 · 100g당", "비교", "shop",
+        avoid=_k("giftset", "gift", "health", "drink", "snack")),   # 포춘쿠키·오란다는 무게보다 예산으로 묻는다
     Tpl("f_kamis", SLOT_FIND, "알뜰 장보기", "Wallet",
         "{kw} 요즘 시세 알려주고 상품도 추천해 줘", "알뜰 장보기 · 공공 시세", "시세", "shop", _k("market"),
-        avoid=_k("processed")),   # 2026-12-02: KAMIS 시세가 있는 식품에만 (kinds_of 의 market)
+        avoid=_k("processed", "giftset")),   # 2026-12-02: KAMIS 시세가 있는 식품에만 (kinds_of 의 market)
     Tpl("f_budget", SLOT_FIND, "알뜰 장보기", "Wallet",
-        "{kw} 2만 원 안쪽으로 추천해 줘", "알뜰 장보기 · 예산", "예산", "shop", _k("snack", "gift", "fruit")),
+        "{kw} 2만 원 안쪽으로 추천해 줘", "알뜰 장보기 · 예산 2만 원", "예산", "shop", _k("snack", "fruit"),
+        avoid=_k("giftset", "health")),
     Tpl("f_origin", SLOT_FIND, "원산지", "MapPin",
         "국내산 {kw}만 골라서 추천해 줘", "원산지 · 상품명 표기", "원산지", "shop", _k("fruit", "seafood", "meat"),
-        avoid=_k("processed", "direct", "imported")),
+        avoid=_k("processed", "direct", "imported", "giftset", "side", "ready")),
     Tpl("f_store", SLOT_FIND, "보관·활용", "Package",
         "{kw} 사 오면 오래 두고 먹는 보관법 알려줘", "보관·활용 · 신선 보관", "보관", "food",
-        _k("fruit", "cook", "seafood")),
+        _k("fruit", "cook", "seafood"), avoid=_NOT_FRESH),
     Tpl("f_freeze", SLOT_FIND, "보관·활용", "Package",
         "대용량 {kw} 냉동할 때 소분·해동하는 법 알려줘", "보관·활용 · 소분과 해동", "보관", "food",
-        _k("meat", "seafood")),
+        _k("meat", "seafood"), avoid=_NOT_FRESH),
     Tpl("f_pair", SLOT_FIND, "꿀조합", "Sparkles",
         "{kw}{rang} 같이 먹기 좋은 거 알려줘", "꿀조합 · 곁들임", "곁들임", "food",
-        _k("snack", "processed", "meat", "seafood", "cook")),
+        _k("snack", "processed", "meat", "seafood", "side", "ready"), avoid=_k("giftset", "health", "seasoning", "drink")),
     # 2026-12-03 사용자: 과일 모찌가 유행 — 모찌에 흔히 넣는 생과일이면 만드는 법·재료로 (레시피 참고본 house_dessert)
     Tpl("f_mochi", SLOT_FIND, "요즘 디저트", "Sparkles",
         "{kw} 모찌 만드는 법이랑 필요한 재료 알려줘", "요즘 디저트 · 과일 모찌", "디저트", "recipe", _k("mochi"),
-        avoid=_k("processed")),
+        avoid=_k("processed", "season_off")),
     Tpl("f_direct", SLOT_FIND, "해외 직구", "Globe",
         "{kw} 해외 직구 상품이랑 국내 상품 같이 보여줘", "해외 직구 · 국내와 비교", "직구", "shop", _k("direct")),
 )
@@ -158,17 +184,31 @@ class Text:
     text: str
     purpose: str
     route: str
+    kinds: frozenset | None = None    # 맞는 식품 종류 (None = 선물 묶음이 아닌 것)
 
 
-# ② 행사별 문장 (행사 달력 이름 앞부분으로 찾음). {kw}{ro} = 조사 '(으)로'.
+_GIFT = _k("giftset", "health")
+
+
+def _food(text: str, purpose: str = "상차림", route: str = "shop", kinds: frozenset | None = None) -> Text:
+    return Text(text, purpose, route, kinds)
+
+
+# ② 행사별 문장 (행사 달력 이름 앞부분으로 찾음). {kw}{ro} = 조사 '(으)로'. 그 행사에 그 식품을 왜 찾는지가 드러나게 쓴다.
+# 2026-12-28: 달력의 모든 행사에 문장을 두고, 선물 묶음은 선물 문장으로만 묻는다 ('가족이 함께 먹을 한우선물세트' 방지).
 EVENT_TEXTS: dict[str, list[Text]] = {
     "김장": [Text("김장용 {kw}, 뭘 보고 고르고 얼마나 사야 해?", "고르기", "food"),
              Text("{kw}{ro} 김장하려는데 4인 가족이면 얼마나 사고 양념 재료는 뭐가 필요해?", "필요량", "kimchi")],
-    "설날": [Text("설 명절 {kw} 고르는 법이랑 같이 준비할 것 알려줘", "고르기", "food"),
-             Text("설 명절에 가족이 함께 먹을 {kw} 추천해 줘", "상차림", "shop")],
-    "추석": [Text("추석 명절 {kw} 고르는 법이랑 같이 준비할 것 알려줘", "고르기", "food"),
-             Text("추석에 가족이 함께 먹을 {kw} 추천해 줘", "상차림", "shop")],
-    "신정": [Text("새해 첫날 {kw} 고르는 법이랑 같이 준비할 것 알려줘", "고르기", "food")],
+    "설날": [_food("설 명절 {kw} 고르는 법이랑 같이 준비할 것 알려줘", "고르기", "food"),
+             _food("설 명절에 가족이 함께 먹을 {kw} 추천해 줘"),
+             _food("설 선물로 드릴 {kw} 추천해 줘", "선물", kinds=_GIFT),
+             _food("설날 부모님께 드릴 {kw}, 10만 원 안에서 추천해 줘", "예산", kinds=_GIFT)],
+    "추석": [_food("추석 명절 {kw} 고르는 법이랑 같이 준비할 것 알려줘", "고르기", "food"),
+             _food("추석에 가족이 함께 먹을 {kw} 추천해 줘"),
+             _food("추석 선물로 드릴 {kw} 추천해 줘", "선물", kinds=_GIFT),
+             _food("추석에 부모님께 드릴 {kw}, 10만 원 안에서 추천해 줘", "예산", kinds=_GIFT)],
+    "신정": [_food("새해 첫날 {kw} 고르는 법이랑 같이 준비할 것 알려줘", "고르기", "food"),
+             _food("새해 첫날 아침에 먹을 {kw} 추천해 줘")],
     "발렌타인": [Text("발렌타인데이에 줄 {kw}, 포장 예쁜 걸로 2~3개 추천해 줘", "선물", "shop"),
                 Text("발렌타인데이 {kw} 선물, 3만 원 안에서 골라줘", "예산", "shop")],
     "화이트": [Text("화이트데이에 줄 {kw}, 포장 예쁜 걸로 2~3개 추천해 줘", "선물", "shop"),
@@ -181,20 +221,56 @@ EVENT_TEXTS: dict[str, list[Text]] = {
              Text("연말 모임에 4명이 나눠 먹을 {kw} 추천해 줘", "인원", "shop")],
     "동지": [Text("동지에 가족이 함께 먹을 {kw} 추천해 줘", "상차림", "shop"),
              Text("동지 {kw} 고르는 법이랑 같이 준비할 것 알려줘", "고르기", "food")],
-    "정월대보름": [Text("정월대보름 {kw} 고르는 법이랑 같이 준비할 것 알려줘", "고르기", "food")],
+    "정월대보름": [_food("정월대보름 {kw} 고르는 법이랑 같이 준비할 것 알려줘", "고르기", "food"),
+                  _food("정월대보름에 먹을 {kw} 추천해 줘")],
     "삼겹살": [Text("삼겹살데이에 구워 먹을 {kw} 고르는 법 알려줘", "고르기", "food"),
               Text("삼겹살데이 저녁에 구워 먹을 {kw} 추천해 줘", "상차림", "shop")],
     "장 담그기": [Text("장 담그기용 {kw} 고르는 법이랑 같이 준비할 것 알려줘", "고르기", "food")],
+    "초복": [_food("초복에 기운 나게 먹을 {kw} 추천해 줘", "보양")],
+    "중복": [_food("중복에 온 가족이 먹을 {kw} 추천해 줘", "보양")],
+    "말복": [_food("말복에 든든하게 먹을 {kw} 추천해 줘", "보양")],
+    "입학": [_food("새 학기 아이 간식으로 {kw} 추천해 줘", "간식")],
+    "어린이날": [_food("어린이날 아이와 함께 먹을 {kw} 추천해 줘", "간식")],
+    "어버이날": [_food("어버이날 부모님께 드릴 {kw} 추천해 줘", "선물", kinds=_GIFT),
+                _food("어버이날 {kw}, 10만 원 안에서 추천해 줘", "예산", kinds=_GIFT)],
+    "여름방학": [_food("여름방학에 아이 간식으로 먹을 {kw} 추천해 줘", "간식")],
+    "매실": [_food("매실청 담글 {kw} 고르는 법이랑 필요한 재료 알려줘", "고르기", "food"),
+             _food("매실청 담그기 좋은 {kw} 추천해 줘", "담그기")],
+    "블랙데이": [_food("블랙데이에 집에서 먹을 {kw} 추천해 줘")],
+    "오이데이": [_food("오이데이에 무쳐 먹을 {kw} 고르는 법 알려줘", "고르기", "food")],
+    "할로윈": [_food("할로윈에 아이들과 나눠 먹을 {kw} 추천해 줘", "간식")],
+    "가래떡데이": [_food("가래떡데이에 구워 먹을 {kw} 추천해 줘")],
+    "빼빼로데이": [_food("빼빼로데이에 나눠 줄 {kw} 추천해 줘", "선물")],
+    "수능": [_food("수능 보는 수험생에게 줄 {kw} 추천해 줘", "선물")],
 }
 EVENT_GENERIC = Text("{ev} 준비로 {kw} 사려는데 고르는 법이랑 같이 살 것 알려줘", "고르기", "food")
+
+
+def texts_for(event_name: str, kinds: frozenset) -> list[Text]:
+    """그 행사 문장 가운데 이 식품에 맞는 것 — 선물 묶음은 선물 문장만, 먹을 것은 먹는 문장만."""
+    texts = event_texts(event_name)
+    if kinds & _GIFT and any(x.kinds for x in texts):
+        return [x for x in texts if x.kinds]
+    return [x for x in texts if x.kinds is None or x.kinds & kinds]
+
+
 # 2026-12-17 사용자: 연말 모임 카드가 LA갈비·케이크만 돌았다 (달력 메모의 나머지는 와인·홈파티라 빠짐) — 사용자 자료(연말 모임·홈파티
 #   음식 목록)에서 상품으로 살 수 있는 것만. 홈 카드 품목으로만 쓰고 행사 달력(순위 태그·트렌드 글 기준)은 그대로 둔다
 EVENT_MORE_ITEMS: dict[str, tuple[str, ...]] = {
     "연말": ("밀푀유나베", "대방어회", "족발", "감바스", "양갈비", "보쌈", "과메기", "스테이크", "훈제연어", "어묵탕", "굴", "피자"),
     "크리스마스": ("파스타", "감바스", "훈제연어", "양갈비", "피자", "브리치즈"),
+    # 2026-12-28: 달력 메모에 '선물세트'·'간식'처럼 묶음 말만 있어 카드가 한두 가지만 돌던 행사
+    "설날": ("한우선물세트", "과일선물세트", "곶감", "약과", "만두"),
+    "추석": ("한우선물세트", "과일선물세트", "약과", "한과"),
+    "어버이날": ("한우선물세트", "과일선물세트", "홍삼선물세트"),
+    "입학": ("구운계란", "스트링치즈", "요거트", "약과"),
+    "여름방학": ("요거트", "찰옥수수", "만두"),
 }
 # 행사 달력 메모에 있어도 상품어가 아닌 말 — ② 카드 품목으로 쓰지 않는다 ('설 선물로 과일선물 보내려는데' 방지)
-NOT_ITEMS = frozenset({"선물", "선물세트", "과일선물", "외식", "홈파티", "졸업꽃", "간식", "도시락", "부럼", "와인"})
+NOT_ITEMS = frozenset({"선물", "선물세트", "과일선물", "외식", "홈파티", "졸업꽃", "간식", "도시락", "부럼", "와인",
+                       # 달력 메모의 설명과 식품 아닌 것 — 2026-12-28: '김장용 첫한파가당김'이 카드로 나왔다
+                       "첫한파가당김", "김장시작신호", "중복기준", "말복기준", "대략", "학교마다다름", "매실청설탕", "빼빼로만들기", "초콜릿키트",
+                       "건기식", "카네이션", "장미", "향수", "나물", "수능선물"})
 EVENT_ICON = {"발렌타인": "Heart", "화이트": "Heart"}
 
 # ② 경기 날 (대표팀 경기) — 품목은 일정 파일의 items(날마다 돌림). 술은 넣지 않는다. 목적도 돌린다(간편·예산).
@@ -233,7 +309,8 @@ def _rang(word: str) -> str:
 
 def fill(text: str, kw: str, **extra) -> str:
     """틀 문장 채우기 — {kw}·{ro}·{rang} + 그 밖 자리(ev·match)."""
-    return text.format(kw=kw, ro=_ro(kw), rang=_rang(kw), **extra)
+    gift = kw if re.search(r"세트$|선물", kw) else f"{kw} 선물"          # '한우선물세트 선물' 방지
+    return text.format(kw=kw, ro=_ro(kw), rang=_rang(kw), gift=gift, **extra)
 
 
 def _ro(word: str) -> str:
@@ -267,8 +344,8 @@ def _direct_labels() -> tuple[str, ...]:
         return ()
 
 
-def kinds_of(kw: str, tags: list[str] | None = None) -> frozenset:
-    """키워드 종류 — tags.tags_for 결과 + variety·direct·oil·cut."""
+def kinds_of(kw: str, tags: list[str] | None = None, day: dt.date | None = None) -> frozenset:
+    """키워드 종류 — tags.tags_for 결과 + variety·direct·oil·cut + 쓰이는 모습(card_fit.forms) + 철(day 가 있을 때 season_now·season_off)."""
     if tags is None:
         from app.services.trends import tags as _tags
 
@@ -277,6 +354,14 @@ def kinds_of(kw: str, tags: list[str] | None = None) -> frozenset:
     if _PROCESSED.search(kw) or "snack" in out:      # 가공품·간식은 생물·요리 재료 종류에서 뺀다
         out -= {"fruit", "seafood", "meat", "cook"}
         out.add("processed")
+    form = card_fit.forms(kw, out)
+    if "giftset" in form:                            # 선물 묶음은 안에 든 것이 무엇이든 선물이다
+        return frozenset({"gift", "giftset"})
+    out |= form
+    if form & {"seasoning", "side"}:                 # '고춧가루'·'간장게장'은 요리 재료·생물로 묻지 않는다
+        out -= {"fruit", "seafood", "meat"}
+    if day is not None and (now := card_fit.in_season(kw, day)) is not None:
+        out.add("season_now" if now else "season_off")
     name = canon(kw)
     if name in _variety_crops():
         out.add("variety")
@@ -286,6 +371,8 @@ def kinds_of(kw: str, tags: list[str] | None = None) -> frozenset:
         out.add("oil")
     if _CUT.search(kw):
         out.add("cut")
+        if re.search(r"삼겹살|목살|등심|안심|갈비", kw):
+            out.add("cutname")                       # 이미 부위 이름 — '삼겹살 부위별로'라고 묻지 않는다
     # 2026-12-18 사용자: 모찌 카드는 생과일일 때만 — 냉동 과일은 녹으며 물이 나와 피가 질척해져 만들기 까다롭다
     if "fruit" in out and _MOCHI.search(kw) and not re.search(r"냉동|얼린|동결", kw):
         out.add("mochi")
@@ -346,8 +433,8 @@ def sports_on(day: dt.date, rows: list[dict] | None = None) -> list[dict]:
 
 
 def context(day: dt.date) -> set[str]:
-    """그날 상황 태그 — 'weekend' (토·일)."""
-    return {"weekend"} if day.weekday() >= 5 else set()
+    """그날 상황 태그 — 'weekend' (토·일) 또는 'weekday'."""
+    return {"weekend"} if day.weekday() >= 5 else {"weekday"}
 
 
 def event_texts(event_name: str) -> list[Text]:
@@ -366,6 +453,16 @@ def event_items(event_name: str, items: list[str]) -> list[str]:
 def event_stem(event_name: str) -> str:
     """행사 묶음 이름 — '크리스마스이브'·'크리스마스'는 '크리스마스' 하나로, '연말'·'연말 모임'은 '연말'로."""
     return next((stem for stem in EVENT_TEXTS if event_name.startswith(stem) or stem in event_name), event_name)
+
+
+# 먹을 것은 그날이 가까워야 장을 보고, 선물과 담그는 일은 미리 준비한다 (2026-12-28: '블랙데이에 먹을 짜장면'이 4주 전부터 나왔다)
+EVENT_LEAD_DAYS = 14
+_EARLY_EVENTS = frozenset({"설날", "추석", "발렌타인", "화이트", "어버이날", "김장", "장 담그기"})
+
+
+def event_due(event_name: str, d_day: int | None) -> bool:
+    """이 행사를 지금 꺼낼 때인가 — 진행 중이거나 날짜를 모르면 그대로 둔다."""
+    return not isinstance(d_day, int) or d_day <= EVENT_LEAD_DAYS or event_stem(event_name) in _EARLY_EVENTS
 
 
 def event_icon(event_name: str) -> str:
@@ -417,7 +514,7 @@ def choose(slot: str, kinds: frozenset, day: dt.date, recent: set[str] | frozens
     pool = pool[k:] + pool[:k]
 
     def rank(t: Tpl) -> tuple:
-        return (t.id in asked, 0 if t.when else 1, t.purpose in purposes_today, t.purpose in purposes_yesterday,
+        return (t.id in asked, t.when != "weekend", t.purpose in purposes_today, t.purpose in purposes_yesterday,
                 t.id in recent or t.id in used_today)
 
     return sorted(pool, key=rank)[0]   # sorted 는 안정 정렬 — 같은 순위는 돌린 순서 그대로
@@ -448,10 +545,13 @@ def relaxed(t: Tpl, recent=frozenset(), purposes_today=frozenset(), purposes_yes
 
 def render(t: Tpl, kw: str, day: dt.date, kinds: frozenset = frozenset(), relax: list[str] | None = None) -> dict:
     wd = "월화수목금토일"[day.weekday()]
+    note = t.note.format(kw=kw, wd=wd)
+    if t.slot in (SLOT_FIND, SLOT_LIFE) and "season_now" in kinds:     # 왜 오늘 이 식품인지 — 출처 있는 달만
+        note = f"{note} · {day.month}월에 나오는 식품"
     return {"slot": t.slot, "category": t.badge, "icon": t.icon, "keyword": kw,
             "question": fill(t.text, kw),
-            "note": t.note.format(kw=kw, wd=wd), "kind": t.kind, "tpl": t.id, "purpose": t.purpose,
-            "material": material(kw), "relaxed": list(relax or [])}
+            "note": note, "kind": t.kind, "tpl": t.id, "purpose": t.purpose,
+            "material": material(kw), "family": card_fit.family(kw, kinds), "relaxed": list(relax or [])}
 
 
 def recipe_question(dish: str, tpl: str | None = None) -> str:
