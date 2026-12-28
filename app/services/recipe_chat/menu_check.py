@@ -96,13 +96,21 @@ def split_off(dish: str, core: str) -> bool:
     return not (m[1] == "잎" and _LEAFY.search(core))
 
 
+def _other_product(dish: str, item: str, core: str) -> bool:
+    """AI 가 적은 '따로 사야 하는 상품'이 그 요리의 주재료인가 — 요리 이름이 그 상품 이름으로 시작할 때만 그렇게 본다.
+    더 사는 재료(카프레제의 치즈, 꽃게라면의 라면)와 같은 식품의 다른 이름(명태의 동태·코다리)은 아니다."""
+    from app.services.commerce.main_food import same
+
+    return bool(item) and item != core and dish.startswith(item) and not re.fullmatch(same(core), item)
+
+
 def own(rows: list, core: str) -> list:
     """그 재료를 사 오면 만들 수 있는 요리만 (AI 의 표시와 이름을 함께 본다)."""
     return [
         d
         for d in rows
         if isinstance(d, dict)
-        and _flat(str(d.get("buy_other") or "")) in ("", core)
+        and not _other_product(_flat(str(d.get("dish") or "")), _flat(str(d.get("buy_other") or "")), core)
         and not split_off(_flat(str(d.get("dish") or "")), core)
     ]
 

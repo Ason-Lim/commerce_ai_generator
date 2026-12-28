@@ -140,6 +140,25 @@ def test_dish_of_another_ingredient(core, dish, other):
     assert menu_check.split_off(dish, core) is other
 
 
+@pytest.mark.parametrize(
+    "core,dish,item,other",
+    [
+        ("두부", "순두부찌개", "순두부", True),
+        ("무", "무말랭이무침", "무말랭이", True),
+        ("콩", "두부조림", "두부", True),
+        ("토마토", "카프레제", "모짜렐라치즈", False),
+        ("매생이", "매생이칼국수", "칼국수면", False),
+        ("꽃게", "꽃게라면", "라면", False),
+        ("호박", "호박죽", "늙은호박", False),
+        ("명태", "동태찌개", "동태", False),
+        ("명태", "코다리조림", "코다리", False),
+    ],
+)
+def test_more_to_buy_is_not_another_ingredient(core, dish, item, other):
+    """실제 AI 는 '더 사는 재료'도 함께 적었다 (12-28 맥, 재료 40가지)."""
+    assert bool(menu_check.own([{"dish": dish, "buy_other": item}], core)) is not other
+
+
 def test_other_ingredient_is_never_suggested():
     dishes = [("무생채", ""), ("시래기국", "시래기"), ("무청볶음", ""), ("깍두기", "무")]
     out = {"dishes": [{"dish": d, "role": "반찬", "buy_other": b} for d, b in dishes]}
