@@ -314,7 +314,7 @@ def classify(kw):
     return None
 
 # 2026-11-22 사용자: 가게 이름은 빼기 ('명가삼대떡집'·'정가네찹쌀견과호떡' 같은 가게·상호가 예시에 뽑혔다)
-_SHOP = re.compile(r"(떡집|떡방|상회|농원|농장|목장|식품|푸드|몰$|마켓|상점|본점|공방|제과|베이커리|방앗간|정육점|수산$|"
+_SHOP = re.compile(r"(떡집|떡방|상회|농원|농장|목장|식품|푸드|몰$|마켓|상점|본점|공방|제과|베이커리|방앗간|정육점|수산$|곳간|찬방|반찬가게|밥상|부엌|키친|"
                    r"명가|삼대|대가|본가|할매|할머니|엄마손|원조|[가-힣]{1,3}네(?=[가-힣])|[가-힣]{2}네$)")
 SHOP_MAX_LEN = 8    # 이보다 긴 낱말은 상품명·상호인 경우가 많아 예시에서 뺀다 ('무화과호두파이무설탕')
 
@@ -342,6 +342,7 @@ from app.services.trends import card_fit  # noqa: E402  (주제에 맞는 식품
 from app.services.trends import card_plan as cp  # noqa: E402  (2026-12-01 문구 틀 30종·하루 상황)
 ALCOHOL = _tags.ALCOHOL
 SLOT_MAX = 6        # 칸마다 후보 수 (검증이 떨어뜨리면 다음 후보)
+RISING_MAX = 10     # '지금 오르는'은 새 이름이 많아 검증에서 잘 떨어진다 — 12-28 후보 6개가 모두 떨어져 칸이 비었다
 EVENT_QUESTIONS.update({
     "크리스마스": ["크리스마스에 {kw} 준비하려는데 몇 명이면 얼마나 사야 해?"],
     "크리스마스이브": ["크리스마스이브에 {kw} 준비하려는데 몇 명이면 얼마나 사야 해?"],
@@ -505,9 +506,9 @@ def build_slots(by_cat, shown_before, latest, today=None, surge=None, weather=No
     allc = [c for cands in by_cat.values() for c in cands if c[4] > 0 and ok(c[1]) and not is_event(c[1])]
     # 2026-12-28 사용자 '지금 오르는 카드 주제에 맞게': 키워드마다 직접 적은 질문(선물·간식·요리 이야기)은 쓰지 않고 이 칸의 틀만 쓴다
     # 2026-12-28 큐레이션: 늘 사는 식품(참기름·양파)보다 새로 눈에 띄는 식품과 이달에 나오는 식품을 앞에 (안정 정렬)
-    names = ordered_(allc)[:SLOT_MAX * 2]
+    names = ordered_(allc)[:RISING_MAX * 2]
     names.sort(key=lambda k: "common" in cp.kinds_of(k) and card_fit.in_season(k, today) is not True)
-    rows = templated(cp.SLOT_RISING, names[:SLOT_MAX])
+    rows = templated(cp.SLOT_RISING, names[:RISING_MAX])
     slots[hc.SLOT_RISING] = settle(rows)
 
     # ② 때·행사 — 경기 날 → D-3 안쪽 행사 → 순위 근거 행사 ↔ 달력 행사 하루걸러 → 평일 식탁·선물

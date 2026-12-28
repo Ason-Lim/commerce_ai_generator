@@ -331,6 +331,15 @@ def resolve_recipe(item: dict, resolver) -> tuple[dict | None, list[str]]:
     return None, problems or ["레시피 없음"]
 
 
+def search_text(item: dict) -> str:
+    """검증 검색에 넣을 말. 고르는 법·생물/냉동·제철을 묻는 카드(route=food)는 문장이 아니라 식품 이름으로 찾는다 —
+    2026-12-28: '전복 생물이랑 냉동 중에 뭘 살까?'가 '전복 생물 냉동'으로 찾아져 상품 0개로 떨어졌다. 답은 answer_problems 가 따로 본다."""
+    from app.services.trends import card_plan
+
+    food = any(t.id == item.get("tpl") and t.route == "food" for t in card_plan.TEMPLATES)
+    return f"{item['keyword']} 추천해 줘" if food else item["question"]
+
+
 def search(question: str):
     from app.domain.commerce.requests import SearchRequest
     from app.services.chat.service import default_shopping
@@ -431,7 +440,7 @@ def main(argv: list[str]) -> int:
             print(f"  {cat}: {item['keyword']} 모찌 → {note or '통과'}", file=sys.stderr)
             return None if note else item
         try:
-            got = search(item["question"])
+            got = search(search_text(item))
         except Exception as e:  # noqa: BLE001
             log.append(f"| {cat} | {item['keyword']} | 오류 {type(e).__name__} | | |")
             return None
