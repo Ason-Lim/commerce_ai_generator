@@ -182,12 +182,12 @@ def sizes(u: Use, names: list[str]) -> str:
     return f"\n\n상품명에 적힌 1kg당 마리 수예요. 적을수록 한 마리가 커요.\n\n{rows}"
 
 
-def lead(u: Use, names: list[str], same: bool = False) -> str:
-    """고른 쓰임이면 무엇을 볼지, 그리고 상품을 어떻게 놓았는지. same=앞 상품 순서가 그대로일 때."""
+def lead(u: Use, names: list[str], same: bool = False, more: bool = False) -> str:
+    """고른 쓰임이면 무엇을 볼지, 그리고 상품을 어떻게 놓았는지. same=앞 상품 순서가 그대로일 때, more=찾은 식품과 다른 상품이 뒤에 더 있을 때."""
     found = "·".join(f"**'{m}'**" for m in marks(u, names))
     hit = sum(fits(u, n) for n in names)
     md = f"{u.ro} 드실 거군요. {u.look}{sizes(u, names)}\n\n"
-    if hit == len(names):
+    if hit == len(names) and not more:
         return md + f"보시던 상품은 모두 상품명에 {found} 표기가 있어요."
     if hit:
         end = f"{hit}개가 이미 앞에 있어요." if same else f"{hit}개를 먼저 놓았어요."
