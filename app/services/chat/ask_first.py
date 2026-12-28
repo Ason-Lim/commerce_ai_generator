@@ -211,6 +211,8 @@ def read(text: str | None, state: dict, food: str | None) -> dict | None:
     a, t = state.get("ask1") or {}, _t(text)
     if not a or len(t) > 40 or not _same(a.get("food"), food):
         return None
+    if a["kind"] == "make":      # 어느 쪽인지의 답은 make_or_buy·carry_dish 가 받는다
+        return None
     if a["kind"] == "family":
         return {"sides": True} if _SIDES.match(t) else None
     if a["kind"] == "gift":
@@ -418,7 +420,7 @@ def put(blocks: list[dict], ask: dict) -> list[dict]:
     return [*out[:at], B.text(ask["q"]), B.chips(ask["chips"]), *out[at:]]
 
 
-_ASKED = re.compile(r"누구께 드리나요\?|몇 분이 드시나요\?|하나만 여쭐게요|처음이시면 무엇부터|예산은 어느 정도로 생각하세요\?")
+_ASKED = re.compile(r"누구께 드리나요\?|몇 분이 드시나요\?|하나만 여쭐게요|처음이시면 무엇부터|예산은 어느 정도로 생각하세요\?|어느 쪽이 더 끌리세요\?")
 
 
 def asked(blocks: list[dict]) -> bool:

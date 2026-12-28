@@ -638,6 +638,9 @@ class ChatService:
                 state = _fr0.sync(_fr0.turn_to(state, text), text)
                 _ftr.ready(state)
             _ous.begin(text, state.get("buy_conds") or {})
+            # 2026-12-28: '밀푀유나베, 직접 만들까 밀키트로 살까?' — 둘을 나란히 놓고 어느 쪽인지 묻는다 (make_or_buy.py)
+            if not _gs_tg.active(state) and (mob := self._make_or_buy_turn(sid, text, state, revision, persist)) is not None:
+                return mob
             # 2026-12-28: '훈제연어 상품 비교'(비교하기 버튼이 보내는 말)를 AI 가 가끔 상품 찾기로 읽었다 — 방금 보여 준 상품이면 먼저 표로
             if not answers and not _gs_tg.active(state):
                 from app.services.chat import product_compare as _pcm
@@ -2086,6 +2089,44 @@ class ChatService:
             return None
         self._try_commit(sid, dict(state, listed=None), revision, persist)
         return self._open_dish(sid, dish, None)
+
+    def _make_or_buy_turn(self, sid, text, state, revision, persist):
+        """직접 만들지 밀키트로 살지 고르는 말과 '밀키트로 살래' (make_or_buy.py). 받지 않는 말이면 None."""
+        from app.services.chat import ask_first as af, kit_compare, make_or_buy as mb
+        from app.services.chat import followup as fu
+
+        base = fu.base_set(state) or {}
+        if mb.buys(text, state) and (cards := list(base.get("cards") or [])):
+            food = base.get("query") or ""
+            known = sum(bool(kit_compare.serving_range(c.get("title") or "")) for c in cards) >= 2
+            q, chips = (("**몇 분이 드시나요?** 보시던 밀키트에서 필요한 팩 수와 합계를 견줘 드릴게요.", af.PEOPLE) if known
+                        else (af.ASK_BUDGET, af.budget_chips(cards)))
+            ask = {"kind": "family", "food": food, "step": "people", "kit": True} if known else None
+            state = _log_turn(dict(state, pending=None, ask1=ask), text, "shopping_followup")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "shopping_followup", [B.text(q), B.chips(chips)] if chips else [
+                B.text("좋아요. **보시던 상품을 어떻게 추려 볼까요?** 마음에 드는 번호를 말씀하셔도 돼요."), B.chips([af.CHEAP, "로켓배송만"])])
+        if (dish := mb.dish(text)) is None:
+            return None
+        res = self._handle_turn(sid, f"{dish} 밀키트 추천해 줘")
+        state, revision, persist = self._load(sid)
+        cards, lead = mb.named(dish, mb.main_list(res.get("blocks"))), []
+        if not cards:       # 상품명에 '밀키트'라고 적지 않는 요리(감바스)는 요리 이름으로 한 번 더 — '추천 후보 아님' 칸을 밀키트라고 내밀지 않는다
+            res = self._handle_turn(sid, f"{dish} 추천해 줘")
+            state, revision, persist = self._load(sid)
+            cards = mb.named(dish, mb.main_list(res.get("blocks")))
+            lead = [B.notice(f"'{dish}'{hot_mod.ro(dish)} 찾은 상품이에요. 조리된 것인지, 재료가 모두 들었는지는 판매처에서 확인해 주세요.")]
+        if not cards:
+            from app.services.chat import carry_dish as cd
+
+            return self._response(sid, "buy_or_make", [B.text(f"지금은 보여 드릴 {dish} 밀키트를 찾지 못했어요."), B.text(cd.buy_or_make_md(dish)),
+                                                       B.chips([f"{dish} 레시피 알려줘"])])
+        self._try_commit(sid, dict(state, ask1={"kind": "make", "food": fu.base_set(state).get("query") or dish, "step": "which", "kit": True}), revision, persist)
+        turn_metrics.note("ask_first", "make")
+        blocks = af.short(list(res["blocks"]))
+        blocks = af.put(blocks, {"kind": "make", "q": mb.md(dish, mb.named(dish, mb.main_list(blocks)), text), "chips": mb.CHIPS})
+        at = next(i for i, b in enumerate(blocks) if b.get("type") == "chips") + 1
+        return dict(res, blocks=[*blocks[:at], *lead, *blocks[at:]])
 
     def _ask_answer_turn(self, sid, text, state, revision, persist):
         """첫 답에서 물은 것의 답으로 보던 상품을 다시 고른다 (ask_first.py, 새 검색 없음). 받지 않는 말이면 None."""
@@ -5220,18 +5261,20 @@ class ChatService:
             return None
         base, had = fu.base_set(state) or {}, dict(state.get("kit_want") or {})
         cards, query = list(base.get("cards") or []), base.get("query") or ""
-        if len(cards) < 2 or not (KIT_QUERY.search(query) or had.get("family") and state.get("kit_query") == query):
+        if len(cards) < 2 or not (KIT_QUERY.search(query) or had.get("family") and state.get("kit_query") == query or (state.get("ask1") or {}).get("kit")):
             return None
         want = dict({k: v for k, v in had.items() if k != "family"} if state.get("kit_query") == query else {}, people=got[0])
         cap = (state.get("buy_conds") or {}).get("budget") or base.get("budget")
         budget = parse_budget(cap) if cap else None
         picked = _kit_order(rechoose(cards, budget=budget, ask=query), want, budget, query)
+        packs = kit_first.packs_first(picked, got[0], budget) if (state.get("ask1") or {}).get("kit") else None     # 팩 수와 합계를 견주겠다고 한 답 (make_or_buy.py)
+        picked = packs or picked
         view = picked["picks"] + picked["others"]
         if not picked["picks"]:
             return None
         blocks = self._result_blocks(sid, query, picked, budget, len(cards))
         at = 1 if blocks and (blocks[0].get("data") or {}).get("affiliate") else 0
-        blocks.insert(at, B.text(kit_first.note(picked, want)))
+        blocks.insert(at, B.text(kit_first.packs_md(picked, got[0]) if packs else kit_first.note(picked, want)))
         if (state.get("ask1") or {}).get("kind") == "family":      # 2026-12-28: 인원을 들은 다음에 곁들임을 묻는다 (한 번에 하나)
             from app.services.chat import ask_first
 
@@ -12623,6 +12666,8 @@ def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, l
     if not tokens:
         return text, None
     query, terms = _shopping_terms(text, tokens, n_words, extractor)
+    if query.endswith("볶") and f"{query}이" in text:      # 2026-12-28: '떡볶이 밀키트'를 '떡볶'으로 찾았다 (끝 '이'를 조사로 뗌)
+        query += "이"
     return _with_asked_attr(*_with_head_noun(query, terms, tokens), text)
 
 
