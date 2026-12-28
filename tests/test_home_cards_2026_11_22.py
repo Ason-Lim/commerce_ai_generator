@@ -129,7 +129,7 @@ def test_four_slots_and_rules(monkeypatch):
     assert "사과" not in rising                                             # 오른 것만
     hk = next(r for r in slots[hc.SLOT_RISING] if r["keyword"] == "해각포")
     # 2026-12-01: 직접 적은 질문이 없으면 card_plan 틀 — 말린 가공품(해각포)에는 생물용 '제철·산지' 틀을 붙이지 않음
-    assert hk["tpl"] in ("r_compare", "r_howto") and "제철" not in hk["question"]
+    assert hk["tpl"] in ("r_show", "r_first", "r_howto", "r_trial") and "제철" not in hk["question"]
     assert not {"절임배추20kg", "생새우"} & set(rising)                     # 행사 품목은 ②로
     event = slots[hc.SLOT_EVENT]
     assert event[0]["keyword"] in ("절임배추20kg", "생새우") and "김장" in event[0]["question"]

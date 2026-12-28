@@ -61,7 +61,7 @@ def test_kinds_and_processed_foods():
     k = cp.kinds_of("해각포")
     assert "processed" in k and not k & {"fruit", "seafood", "meat"}       # 말린 가공품은 생물 아님
     t = cp.choose(cp.SLOT_RISING, k, dt.date(2026, 12, 2))
-    assert t.id in ("r_compare", "r_howto", "r_trial")                               # '해각포 말고 지금 제철인 수산물' 없음
+    assert t.id in ("r_show", "r_first", "r_howto", "r_trial")                               # '해각포 말고 지금 제철인 수산물' 없음
     assert "oil" in cp.kinds_of("엑스트라버진올리브유")
 
 
@@ -241,16 +241,28 @@ def test_stale_weather_is_ignored():
     assert hc.weather_cards(dict(w, fetched_at="2026-12-06T22:00:00"), day=dt.date(2026, 12, 7)) == []
 
 
-def test_lex_questions_only_when_route_confirmed():
-    """직접 적은 키워드 질문도 대화 경로가 확인될 때만 (예: '어디 것이 맛있어?'는 경로 애매 → 틀 문장)."""
-    for name, _tag, lex, _pat, _tpl in ute.CATEGORIES:
-        for kw, q in lex.items():
-            r = cp.route_of(q)
-            assert r in ("shop", "food", "kimchi", "recipe", "nlu", "hot")
-    slots = _slots(dt.date(2026, 12, 2))
-    for r in slots[hc.SLOT_RISING]:
-        if r["tpl"] == "lex":
-            assert cp.route_of(r["question"]) in ute.LEX_ROUTES_OK          # 상품·식품 상담·김장 계획·레시피
+def _ending(q):
+    return " ".join(q.rstrip("?").split()[-2:])
+
+
+def test_slots_ask_in_their_own_words():
+    """2026-12-28 사용자: 네 장 중 세 장이 '2~3개 비교해서 추천해 줘'로 끝났다 — 칸마다 주제에 맞는 말, 끝말도 서로 다르게."""
+    rising = [cp.fill(t.text, "곶감") for t in cp.TEMPLATES if t.id.startswith("r_")]
+    events = [cp.fill(x.text, "곶감") for texts in cp.EVENT_TEXTS.values() for x in texts]
+    weather = [q for rows in hc.WEATHER_CARDS.values() for _kw, q in rows]
+    assert all(q.startswith("요즘 ") for q in rising)
+    assert not [q for q in rising + events + weather if "비교해" in q]
+    for a, b in ((rising, events), (rising, weather)):
+        assert not {_ending(q) for q in a if "추천해 줘" in q} & {_ending(q) for q in b}
+    # 날씨 카드는 '찾아줘' — '찾아줘'면 다른 답이 나오는 단팥죽만 예외
+    assert [q.split(",")[0] for q in weather if q.endswith("추천해 줘")] == ["단팥죽"]
+
+
+def test_rising_cards_only_use_rising_texts():
+    """'곶감'·'귤'처럼 직접 적은 질문이 있어도 '지금 오르는' 칸에는 그 칸의 문장만."""
+    for i in range(7):
+        for r in _slots(dt.date(2026, 12, 21) + dt.timedelta(days=i))[hc.SLOT_RISING]:
+            assert cp.BY_ID[r["tpl"]].slot == hc.SLOT_RISING
 
 
 def test_josa_and_avoid_kinds():
@@ -267,18 +279,8 @@ def test_rest_window_shrinks_to_pool_size():
     assert cp.resting({"x"}, 3) == {"x"}                                # 예전 형식(set)
 
 
-def test_lex_unclear_table_matches_routes():
-    """시스템 파이썬(대화 서비스 못 불러옴)에서 쓰는 표가 실제 경로 검사와 같다 — 직접 적은 질문을 고치면 표도 고친다."""
-    unclear = {kw for _n, _t, lex, _p, _tp in ute.CATEGORIES for kw, q in lex.items()
-               if cp.route_of(q) not in ute.LEX_ROUTES_OK}
-    assert unclear == set(ute.LEX_UNCLEAR)
-
-
 def test_build_slots_without_chat_service(monkeypatch):
     """맥 시스템 파이썬처럼 대화 서비스를 못 불러와도(route_of → None) 예시를 만들고, 애매한 질문은 쓰지 않는다 (12-02 10:00 멈춤)."""
     monkeypatch.setattr(cp, "route_of", lambda text: None)
     slots = _slots(dt.date(2026, 12, 2))
     assert all(slots[k] for k in slots)
-    for r in slots[hc.SLOT_RISING]:
-        if r["tpl"] == "lex":
-            assert r["keyword"] not in ute.LEX_UNCLEAR
