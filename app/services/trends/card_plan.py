@@ -38,7 +38,7 @@ _OIL = re.compile(r"오일|올리브유|들기름|참기름|식용유|간장|된
 _CUT = re.compile(r"한우|소고기|돼지고기|삼겹살|목살|등심|갈비|안심|양고기|오리")
 _MOCHI = re.compile(r"딸기|귤|샤인머스(?:캣|켓)|키위|청포도|망고|블루베리")   # 과일 모찌에 흔히 넣는 생과일 (2026-12-03)
 # 말리거나 가공한 것 — 생물용 틀(산지·흠과·생물/냉동·고르는 법·시세)을 붙이지 않는다 ('해각포 말고 지금 제철인 수산물' 방지)
-_PROCESSED = re.compile(r"포$|채$|말랭이|말린|^건|건조|훈제|진미|어묵|맛살|통조림|캔$|젓$|젓갈|장$|즙$|청$|칩$|과자|빵$|떡$|잼$|분말|가루")
+_PROCESSED = re.compile(r"포$|채$|말랭이|말린|^마른|^건|건조|훈제|진미|어묵|맛살|통조림|캔$|젓$|젓갈|장$|즙$|청$|칩$|과자|빵$|떡$|잼$|분말|가루")
 
 
 # 2026-12-18: '국내산 냉동블루베리만'처럼 수입·냉동이 흔한 식품엔 원산지 틀을 쓰지 않는다
@@ -66,7 +66,7 @@ def _k(*xs: str) -> frozenset:
 
 
 # 생물이 아닌 것 — 제철·생물/냉동·고르는 법·신선 보관을 묻지 않는다 (2026-12-28: '과일선물세트 제철이 언제야?'·'김 생물이랑 냉동')
-_NOT_FRESH = _k("giftset", "health", "seasoning", "side", "dried", "ready", "frozen", "processed", "drink", "grain")
+_NOT_FRESH = _k("giftset", "health", "seasoning", "side", "dried", "ready", "frozen", "processed", "drink", "grain", "prepared")
 
 
 # ── 틀 (2026-12-01 검토 2차) ─────────────────────────────────────────────────
@@ -102,7 +102,7 @@ TEMPLATES: tuple[Tpl, ...] = (
         _k("seafood"), avoid=_NOT_FRESH),
     Tpl("s_chilled", SLOT_RISING, "산지·제철", "MapPin",
         "{kw} 냉장이랑 냉동 중에 뭘 살까? 냉동은 어떻게 해동해?", "냉장·냉동 · 해동", "생물·냉동", "food",
-        _k("meat"), avoid=_NOT_FRESH),            # 고기는 '생물'이라고 하지 않는다
+        _k("meat"), avoid=_NOT_FRESH | _k("egg")),   # 고기는 '생물'이라고 하지 않는다
     # ② 때·행사 — 행사별 문장은 EVENT_TEXTS, 경기 날은 SPORTS_TEXT, 행사 없는 날은 아래 평일·주말 식탁과 선물
     Tpl("d_dinner", SLOT_EVENT, "평일 식탁", "Utensils",
         "평일 저녁 반찬으로 {kw} 괜찮은 거 2~3개 추천해 줘", "{wd}요일 · 평일 저녁", "일상", "shop",

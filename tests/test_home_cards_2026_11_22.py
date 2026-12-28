@@ -116,7 +116,7 @@ def test_four_slots_and_rules(monkeypatch):
     slots = _slots()
     assert list(slots) == list(hc.SLOTS)
     for name, rows in slots.items():
-        assert 1 <= len(rows) <= ute.SLOT_MAX + hc.COOK_FALLBACK, name
+        assert 1 <= len(rows) <= max(ute.RISING_MAX, ute.SLOT_MAX + hc.COOK_FALLBACK), name
         for r in rows:
             # 2026-12-01: 머리말은 칸 이름 또는 그 칸의 배지 (card_plan — 산지·제철·알뜰 장보기·오늘 경기 등)
             allowed = {name} | {t.badge for t in cp.TEMPLATES if t.slot == name} | ({"오늘 경기"} if name == hc.SLOT_EVENT else set())

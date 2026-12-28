@@ -174,3 +174,30 @@ def test_final_pick_avoids_the_same_family_and_phrase(tmp_path, monkeypatch):
     assert vte.main([]) == 0
     out = json.loads((folder / f"trend_examples_{today}.json").read_text(encoding="utf-8"))
     assert [r["keyword"] for r in out] == ["매생이", "훈제연어", "배"]     # 행사 카드는 순서 그대로, 마지막은 겹치지 않는 배
+
+
+# ── 12-28 사이트 기록: '지금 오르는' 후보 여섯 개가 모두 떨어져 칸이 비었다 ─────────────────
+@pytest.mark.parametrize("kw", ["마른오징어", "굴비", "코다리", "황가오리회", "아귀찜", "한라참치액"])
+def test_dried_or_prepared_seafood_is_not_asked_fresh_or_frozen(kw):
+    assert not _fitting(kw) & {"s_frozen", "s_season"}
+    assert _fitting(kw) & {"r_show", "r_first"}          # 그래도 '지금 오르는' 문장은 있다
+
+
+def test_fresh_seafood_and_meat_keep_the_question_but_eggs_do_not():
+    assert "s_frozen" in _fitting("전복") and "s_frozen" in _fitting("오징어")
+    assert "s_chilled" in _fitting("목살") and "s_chilled" not in _fitting("계란")
+
+
+def test_shop_names_seen_on_the_site_are_not_candidates():
+    assert all(ute.is_shop_name(k) for k in ("정성곳간나물밥", "전주찬방총각김치"))
+    assert not any(ute.is_shop_name(k) for k in ("나물밥", "총각김치", "전복", "마른오징어"))
+
+
+def test_food_question_is_checked_with_the_food_name_only():
+    vte = _load("verify_trend_examples")
+    ask = "전복 생물이랑 냉동 중에 뭘 살까? 냉동은 어떻게 해동해?"
+    assert vte.search_text({"keyword": "전복", "question": ask, "tpl": "s_frozen"}) == "전복 추천해 줘"
+    shop = "요즘 뜨는 전복, 처음 사 보는데 어떤 걸 추천해?"
+    assert vte.search_text({"keyword": "전복", "question": shop, "tpl": "r_first"}) == shop
+    event = {"keyword": "보쌈", "question": "연말 모임 보쌈, 5만 원 안에서 추천해 줘", "tpl": "ev_연말_0"}
+    assert vte.search_text(event) == event["question"]
