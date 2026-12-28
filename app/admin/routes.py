@@ -3969,6 +3969,19 @@ def admin_measure_report(start: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
         raise HTTPException(400, "기간은 끝일이 시작일 뒤이고 400일 안이어야 해요") from e
 
 
+@router.get("/admin/api/measure/cards", dependencies=[api])
+def admin_measure_cards(start: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                        end: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                        channel: str = Query("site", pattern="^(site|test|internal)$")):
+    """첫 화면 카드가 보인 수·누른 수·이어진 대화·상품 클릭 (2026-12-28)."""
+    from app.services.measure import cards
+
+    try:
+        return cards.report(date.fromisoformat(start), date.fromisoformat(end), channel)
+    except ValueError as e:
+        raise HTTPException(400, "기간은 끝일이 시작일 뒤이고 400일 안이어야 해요") from e
+
+
 @router.get("/admin/api/measure/weekly", dependencies=[api])
 def admin_measure_weekly(weeks: int = Query(4, ge=1, le=26)):
     from app.services.measure import coupang_report

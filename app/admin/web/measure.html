@@ -99,12 +99,13 @@ th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;vertic
 .lede{color:var(--ink2);margin:0 0 10px}.note{color:var(--ink3);font-size:12.5px}.err{background:var(--ex-s);color:var(--ex);padding:10px;border-radius:10px}
 main{padding:22px 26px;max-width:1200px;min-width:0}h2{font-size:18px;margin:18px 0 6px}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
 .ctl{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:6px 0 12px}.ctl input,.ctl select{padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
-.qb,.go{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;cursor:pointer}.qb[aria-pressed=true]{background:var(--acc-s);border-color:var(--acc);color:var(--acc);font-weight:650}
+.qb,.cq,.go{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;cursor:pointer}.qb[aria-pressed=true],.cq[aria-pressed=true]{background:var(--acc-s);border-color:var(--acc);color:var(--acc);font-weight:650}
 .go{background:var(--ink);color:#fff;border-color:var(--ink)}.sep{width:10px}
 .tw{overflow-x:auto;border-radius:12px}.tw table{min-width:900px}td.p{white-space:nowrap}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}.card b{font-size:20px}
 .railnote{font-size:12.5px;color:#9fb1c3;margin-top:14px;line-height:1.7}.logout{margin-top:16px;background:none;border:1px solid #2b3f53;color:#c3d1de;border-radius:10px;padding:6px 12px;cursor:pointer}
-@media(max-width:900px){.app{grid-template-columns:1fr}aside{position:static;height:auto}}
+#report,#cards{min-width:0}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto}}
 </style>
 </head>
 <body>
@@ -112,12 +113,13 @@ main{padding:22px 26px;max-width:1200px;min-width:0}h2{font-size:18px;margin:18p
 <aside>
   <h1>관리자</h1><div class="sub">AI 식품 추천 · 내부 전용</div>
   <nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs">CS</a><a href="/admin/seller">셀러</a><a href="/admin/b2b">B2B</a></nav>
-  <nav aria-label="클릭·구매 메뉴"><a href="/admin/measure" aria-current="page">클릭·구매 연결</a></nav>
+  <nav aria-label="클릭·구매 메뉴"><a href="#report" aria-current="page">클릭·구매 연결</a><a href="#cards">첫 화면 카드</a></nav>
   <div class="railnote"><b>측정용</b>이에요 — 추천 순위에 쓰지 않아요.<br><br>노출·클릭은 상품 번호만(상품명·가격 없음). 시험 브라우저는 <code>/test-mode/on</code> 을 한 번 열면 '시험'으로 따로 세요(끄기 <code>/test-mode/off</code>).<br><br>쿠팡 리포트는 매일 <code>scripts/coupang_report_daily.py</code> 로 최근 30일을 다시 받아요(오후 3시 30분 뒤). 금액은 이 화면에만 — 문서·커밋에 쓰지 않아요.</div>
   <form method="post" action="/admin/logout"><button class="logout">로그아웃</button></form>
 </aside>
 <main>
   <div id="err" class="err" hidden></div>
+  <div id="report">
   <h2>기간 보고 <small class="note" id="fetched"></small></h2>
   <p class="lede">노출(대화) → 클릭(우리 /go) → 쿠팡 클릭 → 주문(추정) → 취소. 주는 월~일, 달은 1일~말일(기간 양 끝은 고른 날짜에 맞춰 잘림).</p>
   <div class="ctl">
@@ -133,6 +135,28 @@ main{padding:22px 26px;max-width:1200px;min-width:0}h2{font-size:18px;margin:18p
   <p class="note" id="rangeNote"></p>
   <div id="out"></div>
   <ul class="note" id="notes"></ul>
+  </div>
+  <div id="cards" hidden>
+  <h2>첫 화면 카드</h2>
+  <p class="lede">카드가 보인 수 → 누른 수 → 누른 뒤 대화를 이어 간 수 → 상품을 누른 수.</p>
+  <div class="ctl">
+    <button type="button" class="cq" data-d="7">최근 7일</button><button type="button" class="cq" data-d="14">14일</button><button type="button" class="cq" data-d="28">28일</button>
+    <span class="sep"></span>
+    <label class="note" for="cs">시작</label><input type="date" id="cs">
+    <label class="note" for="ce">끝</label><input type="date" id="ce">
+    <label class="note" for="cch">누구</label>
+    <select id="cch"><option value="site">손님</option><option value="test">시험</option><option value="internal">관리자</option></select>
+    <button type="button" id="cgo" class="go">보기</button>
+  </div>
+  <p class="note" id="cNote"></p>
+  <div id="cOut"></div>
+  <ul class="note">
+    <li>보인 수는 카드가 절반 이상 1초 넘게 보였을 때, 첫 화면을 열 때마다 한 번 세요. 휴대폰에서 옆으로 넘기지 않은 카드는 세지 않아요.</li>
+    <li>대화·상품은 카드를 한 번 누른 데서 많아야 한 번만 세요. 그래서 누른 수를 넘지 않아요.</li>
+    <li>누가 눌렀는지는 저장하지 않아요. 서버를 다시 켜면 그때 이어지던 대화의 대화·상품 수는 빠질 수 있어요.</li>
+    <li>누른 수가 30보다 적은 줄은 우연히 달라질 수 있어 비율을 흐리게 보여요.</li>
+  </ul>
+  </div>
 </main>
 </div>
 <script>
@@ -175,7 +199,34 @@ async function load(){try{
 }catch(e){showErr(e)}}
 document.querySelectorAll(".qb").forEach(b=>b.onclick=()=>quick(Number(b.dataset.w)));
 $("#go").onclick=()=>{document.querySelectorAll(".qb").forEach(b=>b.setAttribute("aria-pressed","false"));load()};
-quick(4);
+// 첫 화면 카드 (2026-12-28)
+const day=n=>{const t=new Date(Date.now()+9*3600e3-n*864e5);return t.toISOString().slice(0,10)};
+const FEW=30;
+const rate=(v,few)=>`<td class="n"${few?' style="color:var(--ink3)"':""}>${pct(v)}</td>`;
+function cardTable(head,rows,name){return `<div class="tw"><table><thead><tr>${head}<th class="n">보인 수</th><th class="n">누른 수</th><th class="n">누른 비율</th><th class="n">상품이 나옴</th><th class="n">대화를 이어 감</th><th class="n">이어 간 비율</th><th class="n">상품을 누름</th><th class="n">상품 누른 비율</th></tr></thead><tbody>`
+  +rows.map(r=>{const few=r.pressed<FEW;return `<tr>${name(r)}<td class="n">${num(r.shown)}</td><td class="n">${num(r.pressed)}</td>${rate(r.press_rate,few)}<td class="n">${num(r.products)}</td><td class="n">${num(r.talked)}</td>${rate(r.talk_rate,few)}<td class="n">${num(r.clicked)}</td>${rate(r.click_rate,few)}</tr>`}).join("")+`</tbody></table></div>`}
+async function loadCards(){try{
+  const d=await api(`/admin/api/measure/cards?start=${$("#cs").value}&end=${$("#ce").value}&channel=${$("#cch").value}`);
+  $("#cNote").textContent=`${d.range[0]} ~ ${d.range[1]} · ${CH[d.channel]}`+(d.first_day?` · ${d.first_day} 부터 세고 있어요`:"");
+  if(!d.total){$("#cOut").innerHTML=`<p class="note">이 기간에 센 카드가 없어요.</p>`;return}
+  const t=d.total,one=r=>`<td>${esc(r.name)}</td>`;
+  $("#cOut").innerHTML=`<div class="kpis">`+[["보인 수",t.shown,""],["누른 수",t.pressed,`보인 수의 ${pct(t.press_rate)}`],["대화를 이어 감",t.talked,`누른 수의 ${pct(t.talk_rate)}`],["상품을 누름",t.clicked,`누른 수의 ${pct(t.click_rate)}`]]
+      .map(([k,v,s])=>`<div class="kpi"><p class="k">${k}</p><b>${num(v)}</b><small>${s||"&nbsp;"}</small></div>`).join("")+`</div>`
+    +`<h2>칸별</h2>`+cardTable("<th>칸</th>",d.by_slot,one)
+    +`<h2>카드 제목별</h2>`+cardTable("<th>제목</th>",d.by_title,one)
+    +`<h2>카드별</h2>`+cardTable("<th>칸 이름</th><th>카드</th>",d.cards,r=>`<td class="p">${esc(r.category)}</td><td>${esc(r.text)}${r.text!==r.question?`<small>보내는 질문: ${esc(r.question)}</small>`:""}</td>`);
+}catch(e){showErr(e)}}
+function cardDays(n){$("#cs").value=day(n-1);$("#ce").value=day(0);
+  document.querySelectorAll(".cq").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.d==String(n))));loadCards()}
+document.querySelectorAll(".cq").forEach(b=>b.onclick=()=>cardDays(Number(b.dataset.d)));
+$("#cgo").onclick=()=>{document.querySelectorAll(".cq").forEach(b=>b.setAttribute("aria-pressed","false"));loadCards()};
+let cardsOpened=false;
+function view(){const c=location.hash==="#cards";$("#cards").hidden=!c;$("#report").hidden=c;
+  document.querySelectorAll('nav[aria-label="클릭·구매 메뉴"] a').forEach(a=>a.toggleAttribute("aria-current",false));
+  document.querySelector(`nav[aria-label="클릭·구매 메뉴"] a[href="${c?"#cards":"#report"}"]`).setAttribute("aria-current","page");
+  if(c&&!cardsOpened){cardsOpened=true;cardDays(14)}window.scrollTo(0,0)}
+window.addEventListener("hashchange",view);
+quick(4);view();
 </script>
 </body>
 </html>

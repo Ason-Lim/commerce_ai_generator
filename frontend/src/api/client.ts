@@ -48,6 +48,12 @@ export function logDirectClick(c: { direct?: boolean; url?: string | null; rank:
   }
 }
 
+/** 첫 화면 카드가 보인 수 (2026-12-28) — 카드 문장만 보내고 대화 번호는 보내지 않는다. 실패해도 무시 */
+export function logCardsSeen(questions: string[]): void {
+  if (API_MODE === "mock" || !questions.length) return;
+  void fetch("/api/cards-seen", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ questions }), keepalive: true }).catch(() => {});
+}
+
 /* ───────── 관심 상품 (2026-11-01) ───────── */
 // 브라우저별 보관함 id — '새 대화'를 눌러도 지우지 않는다. 저장소가 막힌 브라우저에서는 이번 화면에서만 유지.
 const OWNER_KEY = "ai-food-saved-owner";

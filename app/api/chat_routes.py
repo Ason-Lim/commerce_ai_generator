@@ -20,6 +20,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
@@ -54,6 +55,12 @@ class ChatIn(BaseModel):
     # 2026-12-15 사용자 화면 기록: 재료 행 버튼(있어요·없어요·부족해요·충분해요·양)은 기록만 — 상품을 찾지 않는다.
     #   상품은 모든 재료를 정했을 때 화면이 한 번 '부족한 재료 상품 보여줘'로 부탁한다
     record_only: bool = False
+    # 2026-12-28 카드 효과 세기: 첫 화면 카드를 눌러 보낸 질문인지 — 답에는 영향을 주지 않는다 (measure/cards.py)
+    card: bool = False
+
+
+class CardsSeenIn(BaseModel):
+    questions: list[Annotated[str, Field(max_length=200)]] = Field(..., max_length=8)
 
 
 class ClickIn(BaseModel):
@@ -333,6 +340,11 @@ def chat(body: ChatIn, request: Request, service: ChatService = Depends(get_chat
         measure.record_impressions(response, measure.channel(request))
     except Exception:  # noqa: BLE001
         log.warning("impression record failed")
+    if not body.record_only:
+        from app.services.measure import cards
+
+        cards.turn(response.get("session_id"), measure.channel(request), response,
+                   card_question=body.message if body.card else None, fresh=body.fresh)
     return public(response)
 
 
@@ -519,6 +531,16 @@ def _click_query(request: Request | None) -> str:
         return "chat"
 
 
+@router.post("/api/cards-seen", status_code=204)
+def cards_seen(body: CardsSeenIn, request: Request):
+    """첫 화면 카드가 보인 수 (2026-12-28). 우리가 만든 카드 문장일 때만 세고, 누가 봤는지는 받지도 남기지도 않는다."""
+    from app.services import measure
+    from app.services.measure import cards
+
+    cards.shown(body.questions, measure.channel(request))
+    return Response(status_code=204)
+
+
 @router.post("/api/click", status_code=204)
 def click(body: ClickIn, request: Request, service: ChatService = Depends(get_chat_service)):
     """바로 이동 링크(네이버 쇼핑커넥트)의 클릭 기록 (2026-11-02).
@@ -539,6 +561,9 @@ def click(body: ClickIn, request: Request, service: ChatService = Depends(get_ch
 
         measure.record_click(body.session_id, measure.channel(request), "chat_direct", card=item, url=item["url"],
                              rank=body.rank)
+        from app.services.measure import cards
+
+        cards.clicked(body.session_id, measure.channel(request))
     return Response(status_code=204)
 
 
@@ -637,4 +662,7 @@ def _redirect(sid: str, url: str | None, section: str = "chat", shown: dict | No
     from app.services import measure  # 2026-11-24 클릭·구매 연결 — 상품 번호(쿠팡 리포트 ctag 와 맞출 열쇠)·채널
 
     measure.record_click(sid, measure.channel(request), section, card=shown or None, url=url)
+    from app.services.measure import cards
+
+    cards.clicked(sid, measure.channel(request))
     return RedirectResponse(url)
