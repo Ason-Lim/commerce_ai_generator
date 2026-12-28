@@ -641,6 +641,13 @@ class ChatService:
             # 2026-12-28: '밀푀유나베, 직접 만들까 밀키트로 살까?' — 둘을 나란히 놓고 어느 쪽인지 묻는다 (make_or_buy.py)
             if not _gs_tg.active(state) and (mob := self._make_or_buy_turn(sid, text, state, revision, persist)) is not None:
                 return mob
+            # 2026-12-28: '훈제연어 상품 비교'(비교하기 버튼이 보내는 말)를 AI 가 가끔 상품 찾기로 읽었다 — 방금 보여 준 상품이면 먼저 표로
+            if not answers and not _gs_tg.active(state):
+                from app.services.chat import product_compare as _pcm
+
+                _cmp = _pcm.asked_name(text)
+                if _cmp and (_cmp_set := _pcm.find_set(state, _cmp)):
+                    return self._compare_shown_turn(sid, _cmp, _cmp_set, state, revision, persist, text)
             # 2026-12-28 사용자: 첫 답에서 물은 것(누구께·예산·무엇부터·곁들임)의 답과 '첫 번째 걸로' (ask_first.py)
             if not _gs_tg.active(state) and (asf := self._ask_answer_turn(sid, text, state, revision, persist)) is not None:
                 return asf
