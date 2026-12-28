@@ -1,7 +1,7 @@
 """2026-11-09 A안 — 상품 목록 끝 비교 카드: 레시피 재료 구매뿐 아니라 일반 상품 추천에도."""
 from __future__ import annotations
 
-from app.services.chat import product_compare
+from app.services.chat import explain, product_compare
 from app.services.chat.service import ChatService
 
 
@@ -84,3 +84,29 @@ def test_compare_table_reads_the_same_weight_as_the_card():
     rows = product_compare.build("훈제연어", seen, None, lambda c: f"/go/s/k/{c['key']}")["rows"]
     assert (rows[0]["pack"], rows[0]["per100g"]) == ("100g×3 (총 300g)", 9300)
     assert [r["pack"] for r in rows[1:]] == [None, None]  # 옵션이 여러 개면 여전히 정하지 않는다
+
+
+def test_unclear_amounts_have_no_unit_price():
+    """2026-12-28 사용자 '100g당 가격 문제': 낱개인지 전체인지 모르는 중량을 곱해 비교표에서만 싸게 나왔다 — 카드와 같은 값만 쓴다."""
+    titles = [
+        ("만두 500g 10개입", None, None),
+        ("찰옥수수 특품(중), 15개, 2.2kg 내외", None, None),
+        ("냉동 벌집삼겹살500gX10팩 총 5kg", "500g×10 (총 5kg)", 200),
+        ("필라델피아 크림치즈, 190g, 1개입, 2개", "190g×2 (총 380g)", 2632),
+        ("제로 크래커 1키로 무설탕 당류0g", "1kg", 1000),
+        ("삼립 단팥호빵 380g 4개입", "380g", 2632),
+    ]
+    cards = [explain.enrich(card(str(i) * 12, t, 10000, i), {}) for i, (t, _p, _u) in enumerate(titles, 1)]
+    data = product_compare.build("간식", {"query": "간식", "at": "", "cards": cards}, None, lambda c: "/go")
+    assert [(r["pack"], r["per100g"]) for r in data["rows"]] == [(p, u) for _t, p, u in titles]
+    assert [r["per100g"] for r in data["rows"]] == [c["per100g"] for c in cards]  # 추천 카드와 같은 값
+    assert any("낱개인지 전체인지" in n and "2개" in n for n in data["notes"])
+    assert not any("제목에 용량이 없는" in n for n in data["notes"])
+
+
+def test_same_page_items_have_no_unit_price_in_table():
+    opts = {"basis": "page", "count": 2, "price_min": 8880, "price_max": 12880, "items": []}
+    cards = [dict(card("a" * 12, "파라타 400g", 8880, 1), same_name_options=opts), card("b" * 12, "난 400g", 9000, 2)]
+    rows = product_compare.build("난", {"query": "난", "at": "", "cards": cards}, None, lambda c: "/go")["rows"]
+    assert (rows[0]["pack"], rows[0]["per100g"], rows[0]["weight_note"]["kind"]) == (None, None, "options")
+    assert rows[1]["per100g"] == 2250
