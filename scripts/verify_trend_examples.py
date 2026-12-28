@@ -199,6 +199,9 @@ def answer_problems(item: dict, response: dict) -> list[str]:
 
         if not make_or_buy.main_list(blocks) or not ask_first.asked(blocks):
             problems.append("답이 직접 만들기와 밀키트를 견주지 않음")
+    elif "같이 먹기 좋은" in question:      # 곁들일 것을 짜 주고 고르게 해야 한다 — 그 식품만 보이면 약속과 다르다
+        if response.get("stage") != "side_combo":
+            problems.append("답이 곁들일 것을 짜 주지 않음")
     elif "레시피" in question:
         if "recipe_card" not in kinds and not items and len(said) < 2 * MIN_ANSWER:
             problems.append("답에 레시피 없음")
