@@ -6,7 +6,6 @@ import { PENDING_ASK, PENDING_HOT } from './components/TrendsPage';
 import { BlockRenderer } from './components/BlockRenderer';
 import { ProductDetail } from './components/ProductDetail';
 import { photosFor } from './lib/foodPhotos';
-import { CategoryArt } from './components/CategoryArt';
 import { MobileTabBar, MOBILE_TAB_H, AiNoticeLink, PrivacyLink, ShelfLink, SiteFooter, SiteNav } from './components/SiteNav';
 import { TrendPostPanel } from './components/TrendPost';
 import { FlowStepper } from './components/FlowStepper';
@@ -28,18 +27,18 @@ import { BUSY_TIMEOUT_MS, TIMEOUT_MESSAGE, busyKind, openingFor, openingHold, OP
 // 파일은 commerce_ai_generator/scripts/update_trend_examples.py가 매일 10시에 만든다.
 // 2026-11-04: 운영 화면은 빌드 때 넣은 파일에 머물지 않도록, 열릴 때 /api/trend-examples 로 그날 파일을 다시 받는다
 // (받지 못하면 빌드 때 넣은 최신 파일 → 기본 예시 순으로 쓴다)
-type TrendExample = { category: string; icon?: string; keyword?: string; question: string; note?: string; /** 사진이 없을 때 쓸 그림 종류 (서버가 식품 이름으로 정함) */ art?: string };
-type Example = { icon: LucideIcon; label: string; text: string; note: string; /** 음식 참고 이미지 (2026-12-22) — 이름이 맞는 사진, 없으면 종류 사진 */ photo?: string | null; /** 사진이 없는 날에도 카드가 비지 않게 (2026-12-23) */ art?: string };
+type TrendExample = { category: string; icon?: string; keyword?: string; question: string; note?: string };
+type Example = { icon: LucideIcon; label: string; text: string; note: string; /** 음식 참고 이미지 (2026-12-22) — 이름이 맞는 사진만 (2026-12-28) */ photo?: string | null; /** 사진이 없을 때 글씨로 적을 식품 이름 */ keyword?: string };
 
 // 2026-11-22 (3-C): 하루 4칸 — 지금 오르는(TrendingUp)·때·행사(CalendarDays)·오늘의 생활(ChefHat/Snowflake/Sun)·알뜰·발견(Lightbulb)
 // 2026-12-01: 칸 안 배지(산지·제철·알뜰 장보기·보관·활용·해외 직구·주말 식탁·기념일·오늘 경기·눈·비) — app/services/trends/card_plan.py
 const ICONS: Record<string, LucideIcon> = { Gift, Cookie, Utensils, Leaf, ShoppingBag, TrendingUp, CalendarDays, ChefHat, Lightbulb, Snowflake, Sun, MapPin, Wallet, Package, Globe, Coffee, Heart, Trophy, CloudRain, CloudSnow, Sparkles };
 
-const FALLBACK_ROWS: (Example & { keyword?: string })[] = [
-    { icon: Gift, label: '선물용', text: '부모님 선물로 좋은 식품 추천해줘', note: '받는 분 취향까지 고려해서', art: 'gift' },
-    { icon: Cookie, label: '간식/디저트', text: '두바이 쫀득쿠키 추천해줘', note: '가격부터 배송까지 한 번에', keyword: '쿠키', art: 'snack' },
-    { icon: Utensils, label: '레시피/요리', text: '파스타 레시피로 장보기', note: '있는 재료는 빼고, 필요한 만큼', keyword: '파스타', art: 'cook' },
-    { icon: Leaf, label: '캠핑', text: '캠핑 갈 때 챙길 먹거리 추천해줘', note: '보관·조리 편의까지 함께', keyword: '등심', art: 'meat' }
+const FALLBACK_ROWS: Example[] = [
+    { icon: Gift, label: '선물용', text: '부모님 선물로 좋은 식품 추천해줘', note: '받는 분 취향까지 고려해서' },
+    { icon: Cookie, label: '간식/디저트', text: '두바이 쫀득쿠키 추천해줘', note: '가격부터 배송까지 한 번에', keyword: '쿠키' },
+    { icon: Utensils, label: '레시피/요리', text: '파스타 레시피로 장보기', note: '있는 재료는 빼고, 필요한 만큼', keyword: '파스타' },
+    { icon: Leaf, label: '캠핑', text: '캠핑 갈 때 챙길 먹거리 추천해줘', note: '보관·조리 편의까지 함께', keyword: '등심' }
 ];
 const FALLBACK_PHOTOS = photosFor(FALLBACK_ROWS);
 const FALLBACK_EXAMPLES: Example[] = FALLBACK_ROWS.map((r, i) => ({ ...r, photo: FALLBACK_PHOTOS[i] }));
@@ -73,7 +72,7 @@ function toExamples(rows: TrendExample[], day: string | null): ExampleSet {
             text: r.question.trim(),
             note: noteOf(r),
             photo: photos[i],
-            art: r.art,
+            keyword: r.keyword,
         })),
     };
 }
@@ -611,14 +610,18 @@ export default function ChatWindow() {
                         <div className="-mx-4 mt-3 grid snap-x snap-mandatory auto-cols-[72%] grid-flow-col gap-3 overflow-x-auto scroll-px-4 px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-2 sm:overflow-visible sm:p-0 md:grid-cols-4">
                             {examples.map(({ icon: Icon, ...item }) => (
                                 <button key={item.text} type="button" disabled={busy} onClick={() => submit(item.text)} className="group flex min-w-0 snap-start flex-col overflow-hidden rounded-2xl border border-line bg-surface text-left transition hover:border-accent/50 hover:shadow-card">
-                                    {item.photo && (
+                                    {item.photo ? (
                                         <span className="relative block w-full bg-chip">
                                             <img src={item.photo} alt="" loading="lazy" className="h-32 w-full object-cover" />
                                             <span className="absolute bottom-1.5 right-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white">참고 이미지</span>
                                         </span>
+                                    ) : (
+                                        /* 2026-12-28 사용자: 매생이 카드에 생선 사진 — 맞는 사진이 없으면 다른 식품 사진 대신 이름만 글씨로 (갈래 그림도 해조류에 물고기가 나와 뺐다) */
+                                        <span aria-hidden data-nophoto className="flex h-32 w-full items-center justify-center bg-accentSoft px-4 text-center text-accent">
+                                            <span className="line-clamp-2 min-w-0 break-keep text-2xl font-bold leading-tight">{item.keyword ?? item.label}</span>
+                                        </span>
                                     )}
                                     <span className="flex w-full flex-1 flex-col p-3.5">
-                                        {!item.photo && <span className="mb-2"><CategoryArt tag={item.art ?? ''} size={44} /></span>}
                                         <span className="flex items-center gap-1 text-xs font-semibold text-accent"><Icon size={14} aria-hidden />{item.label}</span>
                                         <span className="mt-1.5 text-[15.5px] font-semibold leading-snug text-ink break-keep">{item.text}</span>
                                         <span className="mt-auto flex w-full items-end justify-between gap-2 pt-3 text-[13px] leading-snug text-ink2">

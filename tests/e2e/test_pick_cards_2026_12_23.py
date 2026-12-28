@@ -100,20 +100,15 @@ def test_pc_notice_keeps_fee_and_folds_the_rest(site, browser):  # noqa: F811
             (("대게", "seafood"), ("치킨", "meat"), ("대맛조개미역국", "cook"), ("유자", "fruit")),
             ["snow-crab", "fried-chicken", "seaweed-soup", "yuzu"],
         ),
-        # 맞는 사진이 없으면 종류 사진. 같은 종류가 겹쳐도 다른 사진이고, 건새우에 생새우 사진을 쓰지 않는다
-        (
-            (("시금치무침", "cook"), ("도라지", "cook"), ("건새우", "seafood"), ("냉동블루베리", "fruit")),
-            ["grocery-table", "grocery-bags", "seafood-mix", "blueberry"],
-        ),
         # 2026-12-24 사용자 '이미지가 한라봉 그리고 파스타 같지 않아요' — 한라봉에 포도·망고 사진이 붙던 것
         (
             (("한라봉", "fruit"), ("파스타", "cook"), ("새조개맑은국", "cook"), ("단감", "fruit")),
             ["hallabong", "pasta", "clam-soup", "persimmon"],
         ),
-        # 산지·품종이 붙어도 같은 식품 사진, 처음 보는 과일·빵·고기에는 다른 식품 하나가 크게 나온 사진을 쓰지 않는다
+        # 산지·품종이 붙어도 같은 식품 사진
         (
-            (("문경감홍사과", "fruit"), ("하스카프베리", "fruit"), ("파라타빵", "snack"), ("족발", "meat")),
-            ["apple", "fruit-market", "grocery-bags", "grocery-table"],
+            (("문경감홍사과", "fruit"), ("단호박", "cook"), ("배", "fruit"), ("족발", "meat")),
+            ["apple", "kabocha", "korean-pear", "jokbal"],
         ),
         # 2026-12-25 사용자: 참송이버섯에 비빔밥 상차림 사진이 붙던 것
         (
@@ -134,15 +129,18 @@ def test_example_cards_have_food_photos(site, browser, rows, files):  # noqa: F8
     page.close()
 
 
-def test_unknown_kind_shows_small_icon_not_a_big_empty_band(site, browser):  # noqa: F811
+def test_food_without_its_own_photo_shows_its_name(site, browser):  # noqa: F811
+    """2026-12-28 사용자: '매생이' 카드에 생선 사진 — 다른 식품 사진으로 채우지 않고 이름을 글씨로 적는다."""
     page = browser.new_page(viewport={"width": 1280, "height": 900})
-    rows = (("대게", "seafood"), ("치킨", "meat"), ("모르는것", "없는종류"))
+    rows = (("매생이", "seafood"), ("건새우", "seafood"), ("하스카프베리", "fruit"), ("치킨", "meat"))
     page.route("**/api/trend-examples", lambda r: r.fulfill(json=_examples(*rows)))
     page.goto(site)
-    page.get_by_text("모르는것 추천해 줘").wait_for()
-    card = page.locator("button", has_text="모르는것 추천해 줘")
-    assert card.locator("img").count() == 0
-    assert card.locator("[data-art]").bounding_box()["height"] <= 48
+    page.get_by_text("매생이 추천해 줘").wait_for()
+    for name in ("매생이", "건새우", "하스카프베리"):
+        card = page.locator("button", has_text=f"{name} 추천해 줘")
+        assert card.locator("img").count() == 0
+        assert card.locator("[data-nophoto]").inner_text().strip() == name
+    assert "fried-chicken" in page.locator("button", has_text="치킨 추천해 줘").locator("img").get_attribute("src")
     page.close()
 
 

@@ -1,6 +1,6 @@
 /** 예시 질문의 음식 사진 — 2026-12-22 Stitch 참고 이미지 10장 + 2026-12-23 Unsplash 사진 (출처: assets/food/CREDITS.md).
  *  상품 카드·랭킹에는 쓰지 않는다 (실제 상품과 다르게 보인다). 화면에는 늘 '참고 이미지'라고 적는다.
- *  이름이 맞는 사진 → 요리 이름으로 끝나는 말('대맛조개미역국') → 종류 사진 순서로 고른다.
+ *  이름이 맞는 사진 → 요리 이름으로 끝나는 말('대맛조개미역국') → 이름을 적은 칸(null) 순서로 고른다.
  *  늘리려면 assets/food 에 넣고 아래에 이름을 더한 뒤 CREDITS.md 에 출처를 적는다. */
 const files = import.meta.glob<string>("../assets/food/*.jpg", { eager: true, import: "default" });
 
@@ -44,6 +44,11 @@ const NAMES: Record<string, string> = {
   포춘쿠키: "fortune-cookie",
   쿠키: "cookie", 초코칩쿠키: "cookie", 초코쿠키: "cookie", 르뱅쿠키: "cookie", 수제쿠키: "cookie",   // 사진이 초코칩 쿠키라 다른 쿠키에는 쓰지 않는다
   떡국떡: "tteokguk", 떡국용떡: "tteokguk",
+  // 2026-12-28: '매생이'에 생선 사진이 붙었다 — 카드에 자주 오르는데 사진이 없던 식품을 채웠다
+  배: "korean-pear", 신고배: "korean-pear", 나주배: "korean-pear", 수박: "watermelon", 옥수수: "corn", 초당옥수수: "corn",
+  단호박: "kabocha", 문어: "octopus", 자숙문어: "octopus", 현미: "brown-rice", 한과: "hangwa", 육포: "jerky", 소고기육포: "jerky",
+  냉면: "naengmyeon", 물냉면: "naengmyeon", 평양냉면: "naengmyeon", 어묵: "fish-cake", 치즈: "cheese-platter", 한우선물세트: "beef",
+  견과류선물세트: "nuts", 견과선물세트: "nuts", 미니단호박: "kabocha",
   웨이파: "fried-rice", 오설록해리포터: "tea", 홍차: "tea", 티백: "tea",
 };
 
@@ -59,29 +64,17 @@ const DISHES: [string, string][] = [
   ["떡만둣국", "tteok-mandu-guk"], ["떡만두국", "tteok-mandu-guk"], ["떡국", "tteokguk"],
   ["맑은국", "clear-soup"], ["무국", "clear-soup"], ["찌개", "stew"],
   ["볶음밥", "fried-rice"], ["생크림", "whipped-cream"], ["홈파티세트", "party-table"], ["치즈플래터", "cheese-platter"], ["케이크시트", "sponge-cake"], ["어묵탕", "fish-cake"], ["꼬치어묵", "fish-cake"],
+  ["단팥죽", "patjuk"], ["족발", "jokbal"], ["보쌈", "bossam"], ["삼계탕", "samgyetang"], ["우동", "udon"], ["콩국수", "kongguksu"],
+  ["잔치국수", "janchi-guksu"], ["김치전", "kimchi-pancake"], ["간장게장", "soy-crab"], ["붕어빵", "bungeoppang"],
 ];
 
 /** 요리 이름으로 끝나지만 다르게 생긴 음식 — 사진을 쓰지 않는다 (2026-12-26: '포춘쿠키' 카드에 초코칩 쿠키가 붙었다) */
-const LOOKS_OTHER = ["함박스테이크", "함박스텍", "찹스테이크", "버터치킨", "두바이초콜릿", "콩나물국밥", "굴국밥",
+const LOOKS_OTHER = ["함박스테이크", "함박스텍", "찹스테이크", "버터치킨", "두바이초콜릿", "불족발", "냉채족발", "볶음우동", "카레우동", "콩나물국밥", "굴국밥",
   "물김치", "백김치", "파김치", "갓김치", "열무김치", "총각김치", "알타리김치", "오이김치", "깻잎김치", "부추김치", "볶음김치"];   // '김치'는 배추김치 사진
 
 /** 앞에 산지·품종이 붙은 이름 — '문경감홍사과'·'고흥유자'·'안흥찐빵'. 말리거나 가공한 것은 달라 보여 뺀다 (2026-12-24) */
 const VARIETIES = ["사과", "유자", "딸기", "곶감", "한라봉", "레드향", "천혜향", "절임배추", "찐빵", "호빵", "찹쌀떡", "참송이버섯", "새송이버섯"];
 const DRIED = /^(?:건|말린|건조|동결건조)/;
-
-/** 맞는 음식 사진이 없는 날 쓰는 종류 사진 — 서버가 정한 그림 종류(art)로 고른다. 여러 장이라 한 화면에서 겹치지 않는다.
- *  2026-12-25 사용자: '참송이버섯'에 비빔밥 상차림이 붙었다 — 요리·고기는 다른 음식으로 보이지 않게 장보기 사진을 쓴다.
- *  아침 검사(app/services/trends/card_photo.py)가 이 파일의 표를 읽어 사진이 맞는 후보를 먼저 고르므로, 여기까지 오는 날은 드물다 */
-const KINDS: Record<string, string[]> = {
-  seafood: ["seafood-mix", "fish-mix"],
-  // 2026-12-24 사용자 '한라봉 같지 않아요': 포도·망고가 크게 나온 사진 대신 여러 과일이 놓인 가게 사진
-  fruit: ["fruit-market"],
-  snack: ["grocery-bags", "grocery-table"],  // 처음 보는 빵·과자에 쿠키나 견과류가 붙지 않게
-  meat: ["grocery-table", "grocery-bags", "grocery-apples"],
-  cook: ["grocery-table", "grocery-bags", "grocery-apples"],
-  health: ["supplement"],
-  gift: ["gift-box", "fruit-basket"],
-};
 
 /** 같은 식품을 달리 적은 것만 맞춘다 — '냉동블루베리'·'블루베리1kg'. '랍스터탕'처럼 다른 음식은 맞추지 않는다 (2026-12-23) */
 const bare = (k: string) => k.replace(/\s+/g, "").replace(/\d+(?:\.\d+)?(?:kg|g|개|팩|봉)$/i, "").replace(/^(?:냉동|국내산|국산|햇)/, "");
@@ -119,25 +112,16 @@ export function photoNote(photo: string | null, keyword: string): string | null 
   return photo === url("fried-rice") && !bare(keyword).endsWith("볶음밥") ? "요리 예시" : null;
 }
 
-/** 카드 한 벌의 사진 — 이름이 맞는 사진을 먼저 정하고, 남은 칸은 아직 안 쓴 종류 사진으로 채운다.
- *  repeat('지금 뜨는 식품'): 이름이 맞으면 같은 사진을 또 쓰고(김이 여러 상표로 오를 때), 종류 사진은 쓰지 않는다 —
- *  상표 이름이 많아 '서울우유생크림'에 비빔밥, '산양삼'에 알약이 붙었다 (2026-12-24).
- *  맞는 사진이 없으면 null — 화면이 갈래 그림을 그린다. 장보기 사진에 '참고 사진'이라고 적어 채웠더니
- *  '상추'에 바나나, '황가오리회'에 브로콜리가 붙어 보였다 (2026-12-26 사용자) */
-export function photosFor(rows: { keyword?: string; question?: string; art?: string | null; food?: string | null }[], repeat = false): (string | null)[] {
+/** 카드 한 벌의 사진 — 이름이 맞는 사진만. 없거나 앞 카드와 같은 사진이면 null — 화면이 식품 이름을 글씨로 적는다.
+ *  맞는 사진이 없을 때 종류 사진으로 채웠더니 '상추'에 바나나, '황가오리회'에 브로콜리(2026-12-26),
+ *  '순대국'에 채소, '매생이'에 생선(2026-12-28)이 붙어 보였다. 그래서 첫 화면에서도 종류 사진을 쓰지 않는다.
+ *  repeat('지금 뜨는 식품'): 이름이 맞으면 같은 사진을 또 쓴다 (김이 여러 상표로 오를 때) */
+export function photosFor(rows: { keyword?: string; question?: string; food?: string | null }[], repeat = false): (string | null)[] {
   const used = new Set<string>();
-  const out = rows.map(r => {
+  return rows.map(r => {
     const p = foodPhoto(r.keyword, r.question) ?? foodPhoto(r.food) ?? (repeat ? credited(r.keyword) : null);   // food: 상표 이름이 가리키는 식품 (서버가 읽은 것)
     if (!p || (!repeat && used.has(p))) return null;
     used.add(p);
     return p;
-  });
-  if (repeat) return out;
-  return out.map((p, i) => {
-    if (p) return p;
-    const kind = rows[i].art;
-    const next = (kind ? KINDS[kind] ?? [] : []).map(url).find(u => u && !used.has(u)) ?? null;
-    if (next) used.add(next);
-    return next;
   });
 }

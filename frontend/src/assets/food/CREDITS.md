@@ -235,3 +235,28 @@ Pixabay 에서 받아 자르고 줄였다. 원본 이름은 돼지국밥이지�
 | 파일 | 원본 |
 |---|---|
 | sundaeguk.jpg | https://pixabay.com/photos/soup-1329266/ |
+
+## 첫 화면 카드에 자주 오르는 식품 사진 (2026-12-28)
+
+Pixabay 에서 받아 자르고 줄였다. Pixabay Content License(https://pixabay.com/service/license-summary/)로 상업 사용·수정이 되고 출처 표시는 의무가 아니다.
+
+| 파일 | 원본 |
+|---|---|
+| korean-pear.jpg | https://pixabay.com/photos/fengshui-pear-fruit-pear-1511656/ |
+| watermelon.jpg | https://pixabay.com/photos/watermelon-fruit-food-nutrition-1543257/ |
+| corn.jpg | https://pixabay.com/photos/boiled-corn-sweet-food-salt-plate-791349/ |
+| kabocha.jpg | https://pixabay.com/photos/sweet-pumpkin-food-ingredients-279845/ |
+| octopus.jpg | https://pixabay.com/photos/the-upper-electrode-octopus-sai-2207783/ |
+| brown-rice.jpg | https://pixabay.com/photos/brown-rice-rice-food-4994747/ |
+| hangwa.jpg | https://pixabay.com/photos/refreshments-korea-rice-crackers-4022016/ |
+| jerky.jpg | https://pixabay.com/photos/meat-beef-dry-beef-jerky-snack-6565720/ |
+| naengmyeon.jpg | https://pixabay.com/photos/food-cold-noodles-water-cold-noodles-3297635/ |
+| jokbal.jpg | https://pixabay.com/photos/pork-beef-meat-easy-education-4147339/ |
+| bossam.jpg | https://pixabay.com/photos/pork-dish-korean-boiled-pork-wrap-6718942/ |
+| samgyetang.jpg | https://pixabay.com/photos/samgyetang-korean-food-meal-dish-6481563/ |
+| udon.jpg | https://pixabay.com/photos/udon-fish-cake-asian-food-6691341/ |
+| kongguksu.jpg | https://pixabay.com/photos/noodles-kong-kalguksu-food-1816375/ |
+| janchi-guksu.jpg | https://pixabay.com/photos/feast-noodles-water-noodles-709608/ |
+| kimchi-pancake.jpg | https://pixabay.com/photos/kimchi-pizza-korean-spicy-vegetable-1346285/ |
+| soy-crab.jpg | https://pixabay.com/photos/food-seafood-dining-gourmet-3367642/ |
+| bungeoppang.jpg | https://pixabay.com/photos/korean-street-food-seoul-korea-1308967/ |
