@@ -41,6 +41,14 @@ def test_card_shows_title_and_sends_question(site, browser):  # noqa: F811
     page.close()
 
 
+def _until(page, ready, limit=10_000):
+    """느린 컴퓨터에서는 1초 재기가 늦게 끝난다 — 정한 시간만 쉬지 않고 될 때까지 기다린다."""
+    waited = 0
+    while not ready() and waited < limit:
+        page.wait_for_timeout(200)
+        waited += 200
+
+
 def test_seen_cards_are_counted_and_typed_words_are_not_a_press(site, browser):  # noqa: F811
     """휴대폰은 옆으로 넘겨야 보이는 카드가 있다 — 화면에 1초 넘게 보인 카드만, 첫 화면을 열 때마다 한 번."""
     page = browser.new_page(viewport={"width": 390, "height": 844}, locale="ko-KR")
@@ -62,10 +70,10 @@ def test_seen_cards_are_counted_and_typed_words_are_not_a_press(site, browser): 
     cards = page.locator("[data-card]")
     cards.first.wait_for()
     cards.first.scroll_into_view_if_needed()
-    page.wait_for_timeout(1500)
+    _until(page, lambda: seen)
     assert seen == [ROWS[0]["question"]]
     cards.nth(3).scroll_into_view_if_needed()
-    page.wait_for_timeout(1500)
+    _until(page, lambda: ROWS[3]["question"] in seen)
     assert ROWS[3]["question"] in seen and len(seen) == len(set(seen))
     page.locator("#prompt").fill(ROWS[0]["question"])
     page.locator("#prompt").press("Enter")
