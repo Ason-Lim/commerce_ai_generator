@@ -100,9 +100,11 @@ def test_people_is_not_asked_when_titles_have_no_servings(sqlite_db):
 
 def test_first_time_offers_only_what_titles_can_answer(sqlite_db):
     first, roast, small = talk(sqlite_db, JEON, "전복 처음 사 보는데 어떤 걸 추천해?", "구이로 먹을 거야", "적은 양부터 볼래")
-    assert chips(first) == [["적은 양부터 볼래", "손질된 걸로 볼래", "구이용으로 볼래", "죽용으로 볼래"]]
+    assert chips(first) == [["구이로 먹을래", "죽으로 먹을래", "회로 먹을래", "아직 안 정했어"]]      # 쓰임부터 (use_pick.py)
+    left = talk(sqlite_db, JEON, "전복 처음 사 보는데 어떤 걸 추천해?", "아직 안 정했어")[1]
+    assert chips(left)[0][:2] == ["적은 양부터 볼래", "손질된 걸로 볼래"] and "천천히 정하셔도" in says(left)
     assert "구이용" in titles(roast)[0] and "구이용으로 볼래" not in str(chips(roast))
-    assert "구이용" in titles(small)[0] and "500g" in titles(small)[1] or "400g" in titles(small)[1]  # 고른 쓰임은 지킨다
+    assert "손질" in titles(small)[0] and "구이용" in titles(small)[1]  # 고른 쓰임에 맞는 둘을 앞에 둔 채 양이 적은 것부터
 
 
 def test_small_first_really_changes_the_list(sqlite_db):
@@ -114,8 +116,8 @@ def test_small_first_really_changes_the_list(sqlite_db):
         item("손질 전복 3미 냉동", 15380, 44),
         item("냉동 전복 2개입", 13900, 45),
     ]
-    first, r = talk(sqlite_db, shelf, "전복 처음 사 보는데 어떤 걸 추천해?", "적은 양부터 볼래")
-    assert af.SMALL in chips(first)[0]
+    _first, left, r = talk(sqlite_db, shelf, "전복 처음 사 보는데 어떤 걸 추천해?", "아직 안 정했어", "적은 양부터 볼래")
+    assert af.SMALL in chips(left)[0]
     assert all("냉동" in t for t in titles(r)[:2]) and "냉동 상품" in says(r) and "중량을 판매처에서 확인" in says(r)
 
 
@@ -153,7 +155,8 @@ def test_gift_ask_ending_with_narrow_word(sqlite_db, monkeypatch, switch):
 
 def test_unmarked_use_is_said_plainly(sqlite_db):
     r = talk(sqlite_db, JEON, "전복 처음 사 보는데 어떤 걸 추천해?", "횟감으로 볼래")[1]
-    assert "표기가 있는 것은 없어요" in says(r) and not lists(r)
+    assert "표기가 있는 것은 없어요" in says(r) and "'회' 표기" not in says(r)
+    assert not any(w in str(titles(r)) for w in ("냉동", "죽용"))      # 날로 먹기와 다른 표기는 뒤로
 
 
 def test_menu_list_then_first_one_opens_that_recipe(sqlite_db):
@@ -262,7 +265,7 @@ def test_family_answer_does_not_claim_100g_order(sqlite_db):
 def test_frequent_buyer_is_not_treated_as_a_beginner(sqlite_db, ask):
     """2026-12-28 사용자: '전복을 여러번 사본 경험이 있는 고객은 어떻게 하나요?'"""
     first, roast = talk(sqlite_db, JEON, ask, "구이용으로 볼래")
-    assert "구이용으로 볼래" in chips(first)[0] and "처음" not in says(first) and "하나만 여쭐게요" in says(first)
+    assert "구이로 먹을래" in chips(first)[0] and "처음" not in says(first) and "하나만 여쭐게요" in says(first)
     assert "구이용" in titles(roast)[0]
 
 
@@ -294,8 +297,8 @@ def test_washing_brush_is_not_trimmed():
 
 
 def test_frequent_buyer_can_sort_by_price(sqlite_db):
-    a, b = talk(sqlite_db, JEON, "전복 자주 사 먹어요. 추천해 줘", "가격 낮은 순으로")
-    assert chips(a)[0][-1] == af.CHEAP and b["stage"] == "shopping_followup"
+    _a, left, b = talk(sqlite_db, JEON, "전복 자주 사 먹어요. 추천해 줘", "아직 안 정했어", "가격 낮은 순으로")
+    assert chips(left)[0][-1] == af.CHEAP and b["stage"] == "shopping_followup"
     prices = [c["price"] for c in lists(b)[0]["items"]]
     assert prices == sorted(prices)
 

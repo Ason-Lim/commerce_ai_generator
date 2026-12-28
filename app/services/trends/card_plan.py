@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from app.services.trends import card_fit
+from app.services.trends import card_fit, use_pick
 
 ROOT = Path(__file__).resolve().parents[3]
 SPORTS_FILE = ROOT / "data" / "sports_calendar.csv"
@@ -572,6 +572,8 @@ def render(t: Tpl, kw: str, day: dt.date, kinds: frozenset = frozenset(), relax:
 
 def titled(t: Tpl | Text, kw: str) -> dict:
     """카드 줄에 넣을 {'title': 짧은 제목} — 제목이 없는 문장이면 빈 dict (화면은 question 을 보인다)."""
+    if getattr(t, "id", "") == "r_use" and (own := use_pick.title(kw)):      # '전복, 구이로 할까 죽으로 할까?' — 쓰임 표가 있는 식품만
+        return {"title": own}
     return {"title": fill(t.title, kw)} if t.title else {}
 
 
