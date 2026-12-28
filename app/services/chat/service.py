@@ -638,6 +638,9 @@ class ChatService:
                 state = _fr0.sync(_fr0.turn_to(state, text), text)
                 _ftr.ready(state)
             _ous.begin(text, state.get("buy_conds") or {})
+            # 2026-12-28: '밀푀유나베, 직접 만들까 밀키트로 살까?' — 둘을 나란히 놓고 어느 쪽인지 묻는다 (make_or_buy.py)
+            if not _gs_tg.active(state) and (mob := self._make_or_buy_turn(sid, text, state, revision, persist)) is not None:
+                return mob
             # 2026-12-28 사용자: 첫 답에서 물은 것(누구께·예산·무엇부터·곁들임)의 답과 '첫 번째 걸로' (ask_first.py)
             if not _gs_tg.active(state) and (asf := self._ask_answer_turn(sid, text, state, revision, persist)) is not None:
                 return asf
@@ -2079,6 +2082,35 @@ class ChatService:
             return None
         self._try_commit(sid, dict(state, listed=None), revision, persist)
         return self._open_dish(sid, dish, None)
+
+    def _make_or_buy_turn(self, sid, text, state, revision, persist):
+        """직접 만들지 밀키트로 살지 고르는 말과 '밀키트로 살래' (make_or_buy.py). 받지 않는 말이면 None."""
+        from app.services.chat import ask_first as af, kit_compare, make_or_buy as mb
+        from app.services.chat import followup as fu
+
+        base = fu.base_set(state) or {}
+        if mb.buys(text, state) and (cards := list(base.get("cards") or [])):
+            food = base.get("query") or ""
+            known = sum(bool(kit_compare.serving_range(c.get("title") or "")) for c in cards) >= 2
+            q, chips = (("**몇 분이 드시나요?** 보시던 밀키트에서 필요한 팩 수와 합계를 견줘 드릴게요.", af.PEOPLE) if known
+                        else (af.ASK_BUDGET, af.budget_chips(cards)))
+            ask = {"kind": "family", "food": food, "step": "people", "kit": True} if known else None
+            state = _log_turn(dict(state, pending=None, ask1=ask), text, "shopping_followup")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "shopping_followup", [B.text(q), B.chips(chips)] if chips else [B.text("위에서 보신 상품 가운데 골라 주세요. 번호로 말씀하시면 자세히 견줘 드릴게요.")])
+        if (dish := mb.dish(text)) is None:
+            return None
+        res = self._handle_turn(sid, f"{dish} 밀키트 추천해 줘")
+        state, revision, persist = self._load(sid)
+        cards = mb.named(dish, list((fu.base_set(state) or {}).get("cards") or []))
+        if not cards or not any(b.get("type") == "product_list" for b in res.get("blocks") or []):
+            from app.services.chat import carry_dish as cd
+
+            return self._response(sid, "buy_or_make", [B.text(f"지금은 보여 드릴 {dish} 밀키트를 찾지 못했어요."), B.text(cd.buy_or_make_md(dish)),
+                                                       B.chips([f"{dish} 레시피 알려줘"])])
+        self._try_commit(sid, dict(state, ask1={"kind": "make", "food": fu.base_set(state).get("query") or dish, "step": "which", "kit": True}), revision, persist)
+        turn_metrics.note("ask_first", "make")
+        return dict(res, blocks=af.put(list(res["blocks"]), {"kind": "make", "q": mb.md(dish, cards, text), "chips": mb.CHIPS}))
 
     def _ask_answer_turn(self, sid, text, state, revision, persist):
         """첫 답에서 물은 것의 답으로 보던 상품을 다시 고른다 (ask_first.py, 새 검색 없음). 받지 않는 말이면 None."""
@@ -5213,7 +5245,7 @@ class ChatService:
             return None
         base, had = fu.base_set(state) or {}, dict(state.get("kit_want") or {})
         cards, query = list(base.get("cards") or []), base.get("query") or ""
-        if len(cards) < 2 or not (KIT_QUERY.search(query) or had.get("family") and state.get("kit_query") == query):
+        if len(cards) < 2 or not (KIT_QUERY.search(query) or had.get("family") and state.get("kit_query") == query or (state.get("ask1") or {}).get("kit")):
             return None
         want = dict({k: v for k, v in had.items() if k != "family"} if state.get("kit_query") == query else {}, people=got[0])
         cap = (state.get("buy_conds") or {}).get("budget") or base.get("budget")

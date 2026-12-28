@@ -168,6 +168,10 @@ TEMPLATES: tuple[Tpl, ...] = (
     Tpl("f_budget", SLOT_FIND, "알뜰 장보기", "Wallet",
         "{kw} 2만 원 안쪽으로 추천해 줘", "알뜰 장보기 · 예산 2만 원", "예산", "shop", _k("snack", "fruit", "ready"),
         avoid=_k("giftset", "health")),
+    # 2026-12-28: 답이 둘을 나란히 놓고 어느 쪽인지 묻는다 (chat/make_or_buy.py)
+    Tpl("f_make", SLOT_FIND, "만들까 살까", "Utensils",
+        "{kw}, 직접 만들까 밀키트로 살까?", "만들까 살까 · 직접 만들기와 밀키트", "만들기·사기", "shop", _k("makekit"),
+        avoid=_k("giftset", "side", "snack")),
     Tpl("f_origin", SLOT_FIND, "원산지", "MapPin",
         "국내산 {kw}만 골라서 추천해 줘", "원산지 · 상품명 표기", "원산지", "shop", _k("fruit", "seafood", "meat"),
         avoid=_k("processed", "direct", "imported", "giftset", "side", "ready")),
@@ -638,7 +642,7 @@ def route_of(text: str) -> str | None:
     틀·행사·경기 문장의 경로는 테스트(test_every_text_reaches_its_route)가 미리 확인한다.
     """
     try:
-        from app.services.chat import food_tips, hot as hot_mod, kimchi_plan
+        from app.services.chat import food_tips, hot as hot_mod, kimchi_plan, make_or_buy
         from app.services.chat.service import _looks_like_shopping
         from app.services.recipe_chat import parsing
     except ImportError:
@@ -646,6 +650,8 @@ def route_of(text: str) -> str | None:
 
     if hot_mod.is_hot_request(text):
         return "hot"
+    if make_or_buy.dish(text):
+        return "shop"
     if kimchi_plan.detect(text):
         return "kimchi"
     if food_tips.is_food_question(text):

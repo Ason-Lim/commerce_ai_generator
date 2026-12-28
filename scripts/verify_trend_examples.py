@@ -194,7 +194,12 @@ def answer_problems(item: dict, response: dict) -> list[str]:
     # 2026-12-28: '100g당 가격으로 비교해서'라고 물었는데 '가격 · 로켓배송 표시'로 고른 답이 통과했다
     if "100g당" in question and not re.search(r"고른 기준[^\n]*당 가격", said):
         problems.append("답이 100g당 가격으로 견주지 않음")
-    if "레시피" in question:
+    if "직접 만들까" in question:            # 둘을 견주고 어느 쪽인지 물어야 한다 — 상품만 보이면 약속과 다르다
+        from app.services.chat import ask_first
+
+        if not items or not ask_first.asked(blocks):
+            problems.append("답이 직접 만들기와 밀키트를 견주지 않음")
+    elif "레시피" in question:
         if "recipe_card" not in kinds and not items and len(said) < 2 * MIN_ANSWER:
             problems.append("답에 레시피 없음")
     elif _WANTS_ITEMS.search(question):
