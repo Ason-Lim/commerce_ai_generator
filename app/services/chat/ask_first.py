@@ -53,6 +53,18 @@ LADDER = (20000, 30000, 50000, 100000, 150000, 200000, 300000)
 
 # ── 처음 사는 식품 ───────────────────────────────────────────────────────────────────────────────────────────────
 _FIRST = re.compile(r"(?:처음|첨)\s*(?:으로\s*)?(?:사|먹|구매|주문|접|요리|해)\S*|(?:사|먹어)\s*본\s*적\S*\s*없|안\s*(?:사|먹어)\s*봤")
+# 여러 번 사 본 분·용도로 고르려는 분 — 어떤 식품인지 설명하지 않고 고를 것만 묻는다 (2026-12-28 사용자)
+_KNOWS = re.compile(r"(?:여러\s*번|자주|종종|몇\s*번|많이)\s*(?:사|먹어)\s*(?:봤|본|먹|서|는|요|\s)|늘\s*사\s*(?:먹|는)|용도에?\s*(?:맞|따라)")
+_KNOWS_SAID = re.compile(
+    r"^(?:음|아|네|응|아니|아뇨|아니요)?[\s,]*(?:(?:나는?|저는?|전|난)\s+)?(?:(?P<f>[가-힣]{1,10}?)(?:은|는|을|를)?\s+)?(?:이미\s*)?(?:여러\s*번|자주|종종|몇\s*번|많이)\s*(?:사|먹어)\s*"
+    r"(?:봤\S{0,4}|본\s*적\s*(?:이\s*)?있\S{0,4}|먹어\S{0,3}|먹는\S{0,3}|서|요)(?=[\s.!,~]|$)[\s.!,~]*(?P<rest>.*)$"
+)
+# 뒤에 붙은 말이 '어떤 걸 살까'처럼 넓은 부탁뿐인가
+_ANY_ONE = re.compile(
+    r"^(?:이번에?[는엔]?\s*|그럼\s*|그냥\s*)*(?:(?:어떤|어느)\s*(?:걸|거|게|것|상품)\S?|뭘|뭐|상품|괜찮은\s*(?:거|걸|것|상품))?(?:만|을|를|이|으로)?\s*"
+    r"(?:살까|사지|좋을까|좋아|사면\s*좋\S*|(?:추천|보여|골라|찾아)\S*(?:\s*(?:줘|주세요|줄래))?)?(?:요)?[\s?.!~]*$"
+)
+_WANTS = re.compile(r"추천|보여|골라|찾아|살까|좋을까")
 # 이름 → (버튼, 손님 말, 상품명 표기, 상품명에 있을 때 부를 말)
 MARKS: dict[str, tuple[str, str, str, str]] = {
     "손질": ("손질된 걸로 볼래", r"손질|자숙|데친|편한", r"손질|세척|절단|자숙|순살|데친", "손질"),
@@ -102,6 +114,21 @@ def core(text: str) -> str:
     return out if len(out) >= 2 else text
 
 
+def knows_ask(text: str | None) -> str | None:
+    """'전복 자주 사 먹어요. 추천해 줘' → '전복 용도에 맞게 추천해 줘' (경험담까지 읽어 전복죽을 찾았다). 아니면 None.
+
+    '이번엔 구이용으로 추천해 줘'처럼 따로 바라는 것이 있으면 경험담만 뗀다."""
+    m = _KNOWS_SAID.match(_t(text))
+    if not m or not m["f"] or m["f"] in ("그거", "이거", "이건", "그건", "이것", "그것"):
+        return None
+    if _ANY_ONE.match(m["rest"]):
+        return f"{m['f']} {_BY_USE}"
+    return f"{m['f']} {m['rest']}" if _WANTS.search(m["rest"]) else None
+
+
+_BY_USE = "용도에 맞게 추천해 줘"
+
+
 def who_in(text: str | None) -> str | None:
     m = _FOR.search(_t(text))
     return next((k for k, rx in WHO.items() if m and re.match(rx, m[0])), None)
@@ -127,6 +154,9 @@ def start(said: str | None, food: str, cards: list[dict], state: dict) -> dict |
         return dict(base, step="budget", who=who, q=f"**{TO[who]} 선물**이군요. {ASK_BUDGET}", chips=chips) if chips else None
     if kit_first._read(t).get("family") and sum(bool(kit_compare.serving_range(c.get("title") or "")) for c in cards) >= 2:
         return {"kind": "family", "food": food, "step": "people", "q": "**몇 분이 드시나요?** 필요한 팩 수와 합계로 다시 견줘 드릴게요.", "chips": PEOPLE}
+    if _KNOWS.search(t) and not _FIRST.search(t):
+        chips = first_chips(cards)
+        return {"kind": "first", "food": food, "step": "use", "q": "하나만 여쭐게요. **무엇부터 맞춰 볼까요?**", "chips": chips} if len(chips) >= 2 else None
     if _FIRST.search(t):
         chips = first_chips(cards)
         if len(chips) >= 2:
@@ -137,6 +167,8 @@ def start(said: str | None, food: str, cards: list[dict], state: dict) -> dict |
     return None
 
 
+KNOWS_MD = "여러 번 사 보셨군요. 설명은 빼고 고를 것만 여쭐게요. **무엇부터 맞춰 볼까요?** 보시던 상품에서 다시 골라 드릴게요."
+KNOWS_PLAIN = "여러 번 사 보셨군요. 보여 드린 상품은 상품명으로 더 가를 것이 없어요. 원하시는 양이나 예산을 말씀해 주시면 그에 맞춰 다시 골라 드릴게요."
 ASK_BUDGET = "**예산은 어느 정도로 생각하세요?**"
 
 
@@ -188,6 +220,9 @@ def read(text: str | None, state: dict, food: str | None) -> dict | None:
         if b and a.get("who") and (b.get("none") and a.get("step") == "budget" or len(_FILLER.sub("", rest)) <= 1):
             return {"budget": b}
         return None
+    m = _KNOWS_SAID.match(t)
+    if m and not m["f"] and _ANY_ONE.match(m["rest"]) or t.endswith(_BY_USE) and _same(t.removesuffix(_BY_USE).strip(), food):
+        return {"knows": True}
     if m := _SMALL.match(t):
         return {"small": True} if _ANSWER_END.match(t[m.end() :]) else None
     for k, (chip, say, _rx, _name) in MARKS.items():

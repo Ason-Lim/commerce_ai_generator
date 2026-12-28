@@ -539,6 +539,9 @@ class ChatService:
             text = _stm.clean(text)                 # 2026-12-21: '아 그렇구나. 그럼 …'의 대꾸를 검색하지 않는다
             from app.services.chat import told_now as _tn
 
+            from app.services.chat import ask_first as _af
+
+            text = _af.knows_ask(text) or text      # 2026-12-28: 여러 번 사 본 분께는 경험담이 아니라 고를 것을 묻는다
             _said_raw, text = text, _tn.without_denial(text)    # 2026-12-21 네 세트 측정: '알레르기는 아니야'를 알레르기로 읽지 않는다
 
         if text and not answers and getattr(_ABOUT, "key", None):
@@ -2089,6 +2092,11 @@ class ChatService:
             state = _log_turn(dict(state, pending=None, listed={"names": names, "stage": "ask_sides"}), text, "ask_sides")
             self._try_commit(sid, state, revision, persist)
             return self._response(sid, "ask_sides", [B.text(md), B.chips(chips)])
+        if got.get("knows"):      # 여러 번 사 보셨으면 설명 말고 고를 것만 다시 묻는다
+            left = af.first_chips(cards, ask.get("used") or ()) or af.budget_chips(cards)
+            state = _log_turn(dict(state, pending=None, ask1=dict(ask, step="use")), text, "shopping_followup")
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, "shopping_followup", [B.text(af.KNOWS_MD if left else af.KNOWS_PLAIN), *([B.chips(left)] if left else [])])
         budget = parse_budget(cap) if (cap := (state.get("buy_conds") or {}).get("budget")) else None
         if got.get("budget"):
             budget = None if got["budget"].get("none") else got["budget"]

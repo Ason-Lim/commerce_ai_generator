@@ -9,8 +9,8 @@ pytest.importorskip("playwright.sync_api")
 from tests.e2e.test_header_layout_2026_11_23 import browser, site  # noqa: E402, F401
 
 ROWS = [
-    {"category": "지금 오르는", "icon": "TrendingUp", "keyword": "전복", "title": "요즘 뜨는 전복, 처음이라면?",
-     "question": "요즘 뜨는 전복, 처음 사 보는데 어떤 걸 추천해?", "note": "오르는 검색어 · 첫 구매"},
+    {"category": "지금 오르는", "icon": "TrendingUp", "keyword": "전복", "title": "요즘 뜨는 전복, 어떤 걸로 고를까?",
+     "question": "요즘 많이 찾는 전복, 용도에 맞는 상품 보여줘", "note": "오르는 검색어 · 용도별"},
     {"category": "선물 고르기", "icon": "Gift", "keyword": "한우선물세트", "title": "한우선물세트, 누구께 드릴까?",
      "question": "한우선물세트 추천해 줘", "note": "선물 고르기 · 받는 분과 예산"},
     {"category": "오늘의 식탁", "icon": "ChefHat", "keyword": "표고버섯", "title": "표고버섯으로 뭐 해 먹을까?",

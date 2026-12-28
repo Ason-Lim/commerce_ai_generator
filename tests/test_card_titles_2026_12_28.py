@@ -16,6 +16,7 @@ from app.services.trends import card_plan as cp
 from app.services.trends import home_cards as hc
 
 ROOT = Path(__file__).resolve().parents[1]
+JEON = [{"title": t, "price": 9900 + i * 9000, "weight_g": w} for i, (t, w) in enumerate([("활전복 구이용 1kg", 1000), ("손질 전복 500g", 500), ("전복 2kg", 2000)])]
 KIT = [{"title": f"곰곰 상품 {i} 2~3인분 600g", "price": 9900 + i * 9000, "weight_g": 600} for i in range(4)]
 
 
@@ -33,7 +34,7 @@ def _titled():
     """(보이는 제목, 보내는 질문, 식품) — 제목이 있는 문장 전부."""
     for t in cp.TEMPLATES:
         if t.title and t.kind != "menu":
-            kw = "곶감" if t.id == "e_gift" else "곱창전골"
+            kw = "곶감" if t.id == "e_gift" else "잡채호떡" if t.id == "r_first" else "전복" if t.id == "r_use" else "곱창전골"
             yield cp.fill(t.title, kw), cp.fill(t.text, kw), kw
     for texts in cp.EVENT_TEXTS.values():
         for x in texts:
@@ -47,7 +48,7 @@ def _titled():
 @pytest.mark.parametrize("title, question, kw", list(_titled()))
 def test_titled_question_gets_a_question_back(title, question, kw):
     """짧은 제목은 답이 되묻는 문장에만 — '누구께'는 받는 분을, '몇 인분'은 인원을 묻는다."""
-    ask = af.start(question, kw, KIT, {})
+    ask = af.start(question, kw, JEON if kw == "전복" else KIT, {})
     step = "who" if "누구께" in title else "people" if "몇 인분" in title else None
     assert ask and (ask["step"] == step or step is None and ask["kind"] == "first")
     assert kw in title and len(title) < len(question) + 6 and hc.copy_ok(title)
@@ -113,7 +114,7 @@ def test_candidates_carry_titles_and_the_screen_gets_them():
                     seen.add(r["tpl"])
                     assert r["title"] != r["question"] and "{" not in r["title"]
                 assert (r["kind"] == "menu") == (r["tpl"] == "l_menu")
-    assert {"r_first", "e_gift", "l_menu"} <= seen
+    assert {"r_use", "e_gift", "l_menu"} <= seen
     rows = [{"category": "가", "keyword": k, "question": f"{k} 추천해 줘", "title": f"{k} 제목", "x": 1} for k in "가나다"]
     assert [r["title"] for r in examples._usable(rows)] == ["가 제목", "나 제목", "다 제목"]
 
@@ -161,3 +162,11 @@ def test_brand_dropped_in_one_slot_is_dropped_everywhere(tmp_path, monkeypatch):
     assert vte.main([]) == 0
     got = json.loads((tmp_path / f"trend_examples_{today}.json").read_text(encoding="utf-8"))
     assert [r["keyword"] for r in got] == ["보쌈", "감자", "사과"]
+
+
+def test_foods_bought_again_and_again_are_not_asked_as_a_first_time():
+    """2026-12-28 사용자: 전복을 여러 번 사 본 고객 — 신선식품은 '처음이라면?'이 아니라 쓰임을 묻는다."""
+    first, use = cp.BY_ID["r_first"], cp.BY_ID["r_use"]
+    for kw in ("전복", "문어", "등갈비"):
+        assert cp.fits(use, cp.kinds_of(kw)) and not cp.fits(first, cp.kinds_of(kw)), kw
+    assert cp.fits(first, cp.kinds_of("잡채호떡")) and not cp.fits(use, cp.kinds_of("잡채호떡"))

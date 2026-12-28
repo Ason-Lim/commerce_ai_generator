@@ -246,3 +246,33 @@ def test_mixed_fruit_gift_also_asks_who(sqlite_db):
 def test_family_answer_does_not_claim_100g_order(sqlite_db):
     r = talk(sqlite_db, NABE, "밀푀유나베, 온 가족이 먹을 밀키트 추천해 줘")[0]
     assert "인분 표기**를 먼저 보고" in says(r) and "100g당 가격으로 견주고" not in says(r)
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        "요즘 많이 찾는 전복, 용도에 맞는 상품 보여줘",
+        "전복 여러 번 사 봤는데 이번엔 어떤 걸 살까?",
+        "전복 자주 사 먹어요. 추천해 줘",
+        "전복 여러 번 사 봤어. 이번에는 어떤 걸 살까?",
+        "전복을 자주 사 먹는데 괜찮은 거 추천해 줘",
+        "나 전복 많이 사 봤어",
+    ],
+)
+def test_frequent_buyer_is_not_treated_as_a_beginner(sqlite_db, ask):
+    """2026-12-28 사용자: '전복을 여러번 사본 경험이 있는 고객은 어떻게 하나요?'"""
+    first, roast = talk(sqlite_db, JEON, ask, "구이용으로 볼래")
+    assert "구이용으로 볼래" in chips(first)[0] and "처음" not in says(first) and "하나만 여쭐게요" in says(first)
+    assert "구이용" in titles(roast)[0]
+
+
+def test_beginner_question_can_be_corrected(sqlite_db):
+    for said in ("여러 번 사 봤어", "여러 번 사 봤어요. 상품만 보여줘", "나 전복 자주 사 먹어"):
+        _a, b, c = talk(sqlite_db, JEON, "전복 처음 사 보는데 어떤 걸 추천해?", said, "적은 양부터 볼래")
+        assert "여러 번 사 보셨군요" in says(b) and "적은 양부터 볼래" in chips(b)[0] and "양이 적은 순서" in says(c)
+
+
+def test_other_food_or_talk_is_left_alone():
+    assert af.knows_ask("전복 여러 번 사 봤는데 매번 상했어") is None and af.knows_ask("여러 번 사 봤어. 어떤 걸 살까?") is None
+    assert af.knows_ask("전복 여러 번 사 봤어요. 이번엔 구이용으로 추천해 줘") == "전복 이번엔 구이용으로 추천해 줘"
+    assert af.read("굴 여러 번 사 봤어", {"ask1": {"kind": "first", "food": "전복"}}, "전복") is None
