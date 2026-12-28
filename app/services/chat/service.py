@@ -10251,7 +10251,7 @@ class ChatService:
             shown = shown_counts(res.get("blocks") or [])
             if (shown["n_main"] or shown["n_extra"] or shown["n_collapsed"]) and not fr.none_fits(res.get("blocks") or [], cap):
                 break
-        blocks = [b for b in res.get("blocks") or [] if b.get("type") != "chips"]
+        blocks = [b for b in res.get("blocks") or [] if b.get("type") != "chips" or b.get("keep")]
         if near := fr.none_fits(blocks, cap):       # 2026-12-24 맥 확인: '2만원으로 줄여줘'에 99,700원짜리가 1번 추천으로 나왔다
             label = str((state.get("buy_conds") or {}).get("budget") or f"{cap:,}원 이하")
             blocks = [B.text(fr.find_lead(state, got, kinds)), B.text(fr.none_md(kinds[0], label)), B.product_list(near, title="예산을 넘어요 — 참고용")]
@@ -10929,12 +10929,21 @@ class ChatService:
         elif terms or connect or more_list:
             if nm := got.get("name_miss"):      # 2026-12-24 사용자 결정: 이름이 맞는 상품이 없으면 다른 상품을 권하지 않는다
                 rest = "이름만 비슷한 다른 상품은 보여 드리지 않았어요."
+                from app.services.chat.talk_gate import josa
+                from app.services.commerce import main_food
+
+                if nm.get("lead"):      # 2026-12-28: '고구마 된장국'에 시래기 된장국 — 무엇이 달랐는지 말하고 갈 곳을 준다
+                    rest = f"{nm['lead']}{josa(nm['lead'], '이', '가')} 들지 않은 다른 {'상품' if nm['dish'] == nm['name'] else nm['dish']}은 맞는 상품처럼 보여 드리지 않았어요."
+                    if main_food.chips(nm):
+                        rest += " 집에서 만드는 법은 이어서 보여 드릴 수 있어요."
                 blocks.append(B.text(f"쿠팡에서 **{nm['name']}** 이름이 맞는 상품을 찾지 못했어요. {rest}"))
+                if go := main_food.chips(nm):
+                    blocks.append(dict(B.chips(go), keep=True))
             else:
                 rest = "관련 없는 상품은 보여 드리지 않았어요."
                 blocks.append(B.text(f"쿠팡에서 **{query}** 관련 상품을 찾지 못했어요. {rest}"))
             if not more_list and not connect:
-                blocks[-1]["data"]["name_miss"] = rest       # 트렌드 첫 문장과 합칠 때 쓰는 뒷부분 (_shopping_with_trend)
+                next(b for b in reversed(blocks) if b["type"] == "text")["data"]["name_miss"] = rest       # 트렌드 첫 문장과 합칠 때 쓰는 뒷부분 (_shopping_with_trend)
             if (sg := variety_names.suggest(text)):
                 # 2026-12-09 사용자 PDF('강홈 사과'): 앞 답에 없던 이름이면 고쳐 찾지 않고 묻는다 (다른 이름일 수 있음)
                 blocks.append(B.notice(f"혹시 **{sg[1]} {sg[2]}**를 찾으셨나요? '{sg[0]}'(이)라는 이름으로는 찾지 못했어요. 맞으면 아래를 눌러 주세요."))
@@ -13398,7 +13407,9 @@ def naver_search_links(label: str, text: str, picks: list[dict] | None = None) -
         out.append((f"{base} 선물세트", "포장 상태와 배송일 지정 가능 여부를 확인하세요"))
     elif not gift and "가정용" not in base:
         # 2026-11-21: '흠과·못난이'는 과일·채소에만 맞는 말 — '올리브 가정용'(병·캔 절임)에도 붙었다
-        note = ("흠과·못난이 여부와 교환·반품 조건을 확인하세요" if _fresh_produce(base)
+        from app.services.commerce import main_food
+
+        note = ("흠과·못난이 여부와 교환·반품 조건을 확인하세요" if _fresh_produce(base) and not main_food.of(base)
                 else "용량·구성 표기와 교환·반품 조건을 확인하세요")
         out.append((f"{base} 가정용", note))
     seen, uniq = set(), []

@@ -1,0 +1,228 @@
+"""'전복 내장만 따로 파나요?'·'고구마 된장국이 있어요?' — 어느 식품에나 같은 규칙인지 본다 (2026-12-28 사용자 PDF)."""
+
+import pytest
+
+from app.services.chat import explain
+from app.services.commerce import main_food
+from app.services.recipe_chat import ai_recipe, menu_check, menu_plan, pack_fit, whole_food
+from app.services.recipe_chat.service import RecipeChat
+from tests.dialog_eval.world import World
+from tests.services.chat.test_kit_people_2026_12_26 import item, lists
+
+IDEAS = [
+    ("고구마맛탕", "간식"),
+    ("고구마튀김", "튀김"),
+    ("고구마된장국", "국"),
+    ("고구마밥", "밥"),
+    ("고구마라떼", "음료"),
+]
+POSTS = {"고구마맛탕": 200000, "고구마튀김": 90000, "고구마된장국": 400, "고구마밥": 80000, "고구마라떼": 100000}
+
+
+def md(r):
+    return "\n".join(str(b["data"].get("md") or "") for b in r["blocks"])
+
+
+def chips(r):
+    return [c for b in r["blocks"] if b["type"] == "chips" for c in b["data"]["items"]]
+
+
+def world(db, shelf=()):
+    w = World(db)
+    w.calls = []
+
+    def shop(q, _p, _s):
+        w.calls.append(q)
+        return {"items": [dict(i) for i in shelf], "recommendation_path": "canonical_provider"}
+
+    w.s.shopping = shop
+    w.s.recipe.menu_ideas = lambda _t: {"dishes": [{"dish": d, "role": r, "why": "흔한 요리"} for d, r in IDEAS]}
+    w.s.recipe.menu_count = lambda p: POSTS.get(p.split('"')[1])
+    return w
+
+
+def talk(w, *says):
+    out, sid = [], None
+    for s in says:
+        out.append(w.s.handle(sid, message=s))
+        sid = out[-1]["session_id"]
+    return out
+
+
+# ── 메뉴 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+def test_menu_ask_gets_common_dishes_and_no_shopping_list(sqlite_db):
+    w = world(sqlite_db)
+    r, more = talk(w, "고구마로 만들 수 있는 메뉴 세 가지 추천해 줘", "고구마로 만들 수 있는 다른 메뉴 추천해 줘")
+    assert "고구마맛탕" in md(r) and "고구마된장국" not in md(r) + md(more)
+    assert chips(r)[:3] == ["고구마맛탕 만드는 법", "고구마튀김 만드는 법", "고구마밥 만드는 법"]
+    assert "함께 살 재료" not in md(r) and not w.calls  # 메뉴를 고르기 전에는 살 것을 늘어놓지 않는다
+    assert chips(more)[0] == "고구마라떼 만드는 법" and "고구마맛탕" not in md(more)
+
+
+def test_first_one_still_opens_the_recipe(sqlite_db):
+    w = world(sqlite_db)
+    opened = []
+    w.s._open_dish = lambda sid, dish, _x: opened.append(dish) or w.s._response(sid, "recipe_guide", [])
+    talk(w, "고구마로 만들 수 있는 메뉴 세 가지 추천해 줘", "첫 번째 걸로")
+    assert opened == ["고구마맛탕"]
+
+
+def test_dish_without_the_ingredient_name_is_counted_together():
+    asked = []
+
+    def count(p):
+        asked.append(p)
+        return 50000 if "미역국" in p else 10
+
+    rows = [{"dish": "미역국"}, {"dish": "소고기전병"}, {"dish": "소고기미역국"}]
+    assert [d["dish"] for d in menu_check.common(rows, "소고기", "소고기", count)] == ["미역국", "소고기미역국"]
+    assert '"미역국" "소고기"' in asked and '"소고기전병"' in asked
+
+
+def test_rarely_written_food_keeps_its_best_known_dishes():
+    n = {"매생이국": 2500, "매생이전": 1200, "매생이피자": 20}
+    rows = [{"dish": d} for d in n]
+    got = menu_check.common(rows, "매생이", "매생이", lambda p: n[p.strip('"')])
+    assert [d["dish"] for d in got] == ["매생이국", "매생이전"]
+
+
+def test_unknown_count_is_not_rare():
+    rows = [{"dish": "감자전", "why": ""}, {"dish": "감자탕국전", "why": ""}]
+    assert menu_check.common(rows, "감자", "감자", lambda _p: None) is None
+    left = menu_check._reviewed(rows, "감자", lambda _c, _i: [{"ok": True}, {"ok": False, "note": "없는 요리"}])
+    assert [d["dish"] for d in left] == ["감자전"]
+    assert menu_check._reviewed(rows, "감자", lambda _c, _i: None) == rows  # 검토도 안 되면 있는 대로
+
+
+def test_meal_plan_uses_the_same_check():
+    dishes = [{"dish": d, "role": r, "main_per_serving": g, "sides": []} for d, r, g in
+              [("고구마된장국", "국", 100), ("고구마맛탕", "반찬", 0), ("고구마밥", "밥", 80), ("고구마튀김", "튀김", 100)]]  # fmt: skip
+    plan = {"ingredient": "고구마", "label": "고구마", "meal": "저녁", "servings": 2}
+    got, by = menu_plan.pick(lambda _t: {"dishes": dishes}, plan, lambda p: POSTS[p.strip('"')])
+    assert by == "ai" and [d["dish"] for d in got] == ["고구마맛탕", "고구마밥", "고구마튀김"]
+    assert not got[0]["reuse"]  # 맛탕은 앞 요리에서 남은 것으로 만들지 않는다
+
+
+@pytest.mark.parametrize("say,n", [("메뉴 세 가지", 3), ("메뉴 5가지 알려줘", 5), ("뭐 해 먹지", 3), ("두 가지만", 2)])
+def test_how_many(say, n):
+    assert menu_check.how_many(say) == n
+
+
+# ── 한 재료에서 나오는 부위 ──────────────────────────────────────────────────────────────────────────────────────
+def rec(*rows):
+    return {"ingredients": [{"name": n, "amount": a} for n, a in rows], "steps": []}
+
+
+@pytest.mark.parametrize(
+    "rows,left",
+    [
+        ([("전복", "4마리"), ("전복 내장", "4개")], ["전복"]),
+        ([("활전복", "4마리"), ("전복내장", "4개")], ["활전복"]),
+        ([("새우", "10마리"), ("새우 머리", "10개"), ("새우 껍질", "약간")], ["새우"]),
+        ([("쌀", "1컵"), ("쌀뜨물", "3컵")], ["쌀"]),
+        ([("전복 살", "4개"), ("전복 내장", "4개")], ["전복"]),
+        ([("깐 새우", "10마리"), ("새우 머리", "10개")], ["깐 새우", "새우 머리"]),  # 깐 새우에는 머리가 없다
+        ([("돼지고기", "300g"), ("돼지 등뼈", "1kg")], ["돼지고기", "돼지 등뼈"]),
+        ([("고추", "2개"), ("고추기름", "1큰술")], ["고추", "고추기름"]),
+        ([("달걀", "1개"), ("달걀노른자", "3개")], ["달걀", "달걀노른자"]),  # 개수가 뜻이 있어 재료표에는 둔다
+        ([("전복 내장", "4개"), ("쌀", "1컵")], ["전복 내장", "쌀"]),
+    ],
+)
+def test_parts_are_not_bought_twice(rows, left):
+    assert [i["name"] for i in ai_recipe.merge_uses(rec(*rows))["ingredients"]] == left
+
+
+PORRIDGE = {
+    "title": "전복죽", "summary": "고소한 죽", "servings": "2인분", "tools": ["냄비"], "tips": [],
+    "ingredients": [{"name": n, "amount": a} for n, a in [("쌀", "1컵"), ("전복", "4마리"), ("전복 내장", "4개"), ("참기름", "1큰술"), ("물", "1L")]],
+    "steps": ["쌀을 씻어 30분 불려 주세요.", "전복을 닦고 살과 전복 내장을 따로 떼어 주세요.", "냄비에 참기름을 두르고 쌀을 볶다가 전복 내장과 물을 넣고 끓여 주세요."],
+}  # fmt: skip
+
+
+def test_asking_whether_a_part_is_sold(sqlite_db):
+    shelf = [item("완도 활전복 1kg", 29900, 1), item("완도 전복내장 500g 냉동", 15900, 2)]
+    w = world(sqlite_db, shelf)
+    ai = ai_recipe.AiRecipes(
+        lambda _t: PORRIDGE,
+        identifier=lambda _t: {"known": True, "what": "죽", "core_ingredients": ["전복", "쌀"], "method": "끓이기"},
+    )
+    w.s.recipe = RecipeChat(statement_factory=str, ai_recipes=ai)
+    card, part, rice = talk(w, "전복죽 만드는 방법", "전복 내장만 따로 파나요?", "쌀은 어디서 팔아요?")
+    names = [i["name"] for b in card["blocks"] if b["type"] == "recipe_card" for i in b["data"]["ingredients"]]
+    assert "전복" in names and "전복 내장" not in names
+    assert "따로 사지 않으셔도 돼요" in md(part) and "전복 4마리를" in md(part)
+    assert [c["title"] for c in lists(part)[0]["items"]] == ["완도 전복내장 500g 냉동"]
+    assert rice["stage"] == "recipe_products" and w.calls == ["전복 내장", "쌀"]
+
+
+# ── 요리 이름의 주재료 ───────────────────────────────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize(
+    "query,title,same",
+    [
+        ("고구마 된장국", "머그바 가마솥에 끓인 국내산 된장 시래기국, 500g, 3개", False),
+        ("고구마 된장국", "말린고구마줄기 300g 된장국재료", False),
+        ("소고기 미역국", "비비고 미역국 500g", False),
+        ("소고기 미역국", "한우 미역국 500g", True),
+        ("전복죽", "비비고 버섯야채죽 420g", False),
+        ("새우볶음밥", "쉬림프 볶음밥 300g", True),
+        ("전복 내장", "완도 활전복 1kg", False),
+        ("버섯전골", "능이전골 1kg", True),  # 넓은 말은 상품명에 낱낱의 이름이 적힌다
+        ("떡볶이", "국물떡볶이 2인분", True),
+        ("고구마", "해남 꿀밤 3kg", True),  # 요리 이름이 아니면 건드리지 않는다
+    ],
+)
+def test_title_must_have_the_main_food(query, title, same):
+    cards, miss = main_food.only(query, [{"title": title}])
+    assert bool(cards) is same and bool(miss) is not same
+
+
+SOUP = [
+    item("머그바 가마솥에 끓인 국내산 된장 시래기국, 500g, 3개", 14950, 11),
+    item("하루애 시래기된장국 140gx4개입", 16900, 12),
+]
+
+
+@pytest.mark.parametrize("ai", [None, {"act": "find", "kinds": ["고구마 된장국"], "want": "find"}])
+def test_no_other_soup_is_shown_as_a_match(sqlite_db, ai):
+    w = world(sqlite_db, SOUP)
+    if ai:
+        w.s.first_reader = lambda _t: ai
+    r = talk(w, "고구마 된장국이 있어요?")[0]
+    assert not lists(r) and "**고구마 된장국** 이름이 맞는 상품을 찾지 못했어요" in md(r) and "된장국이'" not in md(r)
+    assert {"고구마 된장국 만드는 법", "된장국 추천해 줘"} <= set(chips(r)) and "상황에 맞춰" not in md(r)
+
+
+def test_particle_is_kept_when_it_is_the_name():
+    assert main_food.without_particle("고구마 된장국이", "고구마 된장국이 있어요?") == "고구마 된장국"
+    assert main_food.without_particle("떡볶이", "떡볶이 있어요?") == "떡볶이"
+    assert main_food.without_particle("냉이", "냉이 있어요?") == "냉이"
+
+
+# ── 필요량과 견줄 상품 ───────────────────────────────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize(
+    "title,grams",
+    [
+        ("늘해랑 꿀고구마, 3kg(중, 60-100g내외), 1개", 3000),
+        ("감자 5kg (100~150g)", 5000),
+        ("고구마 3kg 5kg", None),
+    ],
+)
+def test_piece_size_is_not_a_weight_option(title, grams):
+    assert explain.parse_weight(title)["weight"] == grams
+
+
+def test_cooked_one_is_not_the_raw_ingredient():
+    need = {"name": "고구마", "amount": "440", "unit": "g", "display": "440g"}
+    kept, line = pack_fit.arrange(
+        [
+            {"title": t}
+            for t in ("해남 고구마 1kg", "직화 아이스 군고구마 150g 20개", "고구마말랭이 300g", "고구마 10kg")
+        ],
+        need,
+    )
+    assert [c["title"] for c in kept] == ["해남 고구마 1kg"] and "'대용량 고구마'라고" in line
+
+
+def test_sells_is_a_question_about_buying():
+    assert whole_food.sells("전복 내장만 따로 파나요?") and whole_food.sells("참기름 살 수 있어요?")
+    assert not whole_food.sells("전복 내장은 어떻게 손질해요?") and not whole_food.sells("전복 몇 마리 사야 해요?")

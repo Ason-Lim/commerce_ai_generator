@@ -189,6 +189,17 @@ def _no_size(card: dict) -> str:
     return "상품명에 용량이 없어"
 
 
+# 2026-12-28 사용자 PDF: '꿀고구마, 3kg(중, 60-100g내외)'를 '3kg과 100g 중량 옵션'으로 읽어 용량을 모른다고 했다 — 범위로 적은 g 은 한 개의 크기다
+_PIECE_SIZE = re.compile(r"\d+\s*g?\s*[-~∼]\s*(\d+)\s*g(?![A-Za-z])\s*(?:내외|전후|안팎|정도)?", re.IGNORECASE)
+
+
+def _without_piece_size(text: str) -> str:
+    """한 상자 무게(kg)가 따로 적혀 있을 때만 한 개의 크기 범위를 뺀다."""
+    rest = _PIECE_SIZE.sub(" ", text)
+    box = [_grams(a, u) for a, u in _WEIGHT_RE.findall(rest) if u.lower() == "kg"]
+    return rest if box and all(int(m[1]) * 2 <= min(box) for m in _PIECE_SIZE.finditer(text)) else text
+
+
 def parse_weight(title: str, words: bool = True) -> dict:
     """상품명에서 중량(g)을 읽고, 어떻게 읽었는지 함께 돌려준다 (2026-11-03 p32).
 
@@ -207,6 +218,7 @@ def parse_weight(title: str, words: bool = True) -> dict:
         if fy := _fish_yield(text):
             return {"weight": None, "kind": "yield", "formula": None, "found": [fy["raw"], fy["after"]], "yield": fy}
         text = _FISH_SIZE_RE.sub(" ", text)
+    text = _without_piece_size(text)
     bonus = _bonus(text)
     # 2026-12-06 GPT 검토: '400g 사면 100g 추가증정! 총 500g' 을 '중량 표기 없음'으로 설명했다 — 산 양(400g)과 총량이 함께
     #   적혀 있고 산 양 + 증정 = 총량이면, **산 양**을 중량으로 쓴다 (증정 조건은 여전히 모름 → 100g당은 산 양 기준, 보수적).

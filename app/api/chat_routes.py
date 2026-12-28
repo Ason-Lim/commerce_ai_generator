@@ -125,6 +125,13 @@ def build_default_service() -> ChatService:
 
         menus = LLMClient(menu_plan.MENU_PROMPT, provider="deepseek", timeout=40.0, cache="menu_plan", cache_days=90)
         recipe.menu_picker = lambda text: menus.chat_json(text, temperature=0.2)
+        # 2026-12-28: 메뉴만 물은 말 — 널리 해 먹는 요리 후보를 받고, 네이버 블로그 글 수로 드문 것을 거른다 (menu_check.py)
+        from app.services.recipe_chat import menu_check as menu_common
+
+        ideas = LLMClient(menu_common.IDEAS_PROMPT, provider="deepseek", timeout=40.0, cache="menu_ideas", cache_days=90,
+                          task="menu_plan")
+        recipe.menu_ideas = lambda text: ideas.chat_json(text, temperature=0.2)
+        recipe.menu_count = menu_common.counter(getattr(recipe.discovery, "provider", None))
         # 2026-11-12: 문장 뜻 읽기 — 요리 이름·레시피/상품 원함·상품 검색어 (DeepSeek, 같은 문장은 저장된 답)
         from app.services.recipe_chat import intent as recipe_intent
 

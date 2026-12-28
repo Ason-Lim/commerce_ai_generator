@@ -22,6 +22,8 @@ FORMS = {
     "가루": r"가루|분말|파우더|powder", "분태": r"분태|다이스|슬라이스", "시럽": r"시럽|syrup", "소스": r"소스|sauce",
     "오일": r"오일|(?<![가-힣])유(?![가-힣])|oil", "잼": r"(?<![가-힣])잼|jam", "퓨레": r"퓨레|퓌레|puree",
     "음료": r"음료|라떼|드링크|주스|티백|(?<=[가-힣])차(?![가-힣])",   # '볶은 보리차' is not 보리 (2026-11-01) "완제품 과자": r"쿠키|과자|스낵|케이크|타르트|마카롱|초콜릿바|쫀득쿠키|아이스크림",
+    # 2026-12-28 사용자 PDF: 요리에 쓸 고구마에 구워 얼린 군고구마가 나왔다 — 익히거나 말린 것은 생재료와 다른 상품이다
+    "익힌 것": r"군고구마|군밤|(?:군|구운|찐|삶은|직화)\s*(?:고구마|감자|옥수수|밤|단호박|계란|달걀)", "말랭이": r"말랭이",
     "초콜릿": r"초콜릿|초코(?!칩)",
 }
 _FORM_RX = {k: re.compile(v, re.I) for k, v in FORMS.items()}
@@ -216,8 +218,15 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
     if tickets:
         notes.append(f"식품이 아닌 이용권 {tickets}개는 뺐어요")
     if huge:
-        notes.append(f"필요량의 10배가 넘는 큰 포장 {huge}개는 뺐어요 — 필요하면 '대용량 {name}'이라고 말씀해 주세요")
+        notes.append(f"필요량의 10배가 넘는 큰 포장 {huge}개는 뺐어요 — 필요하면 '대용량 {name}'{_quote(name)} 말씀해 주세요")
     return kept, head + (" " + ". ".join(notes) + "." if notes else "")
+
+
+def _quote(name: str) -> str:
+    """'고구마'라고 · '귤'이라고."""
+    from app.services.chat.talk_gate import josa
+
+    return josa(name, "이라고", "라고")
 
 
 def _search_word(need_key: str) -> str:
