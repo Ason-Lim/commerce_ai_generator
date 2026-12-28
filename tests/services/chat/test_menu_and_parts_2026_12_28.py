@@ -118,6 +118,35 @@ def test_rarely_written_food_keeps_its_best_known_dishes():
     assert [d["dish"] for d in got] == ["매생이국", "매생이전"]
 
 
+@pytest.mark.parametrize(
+    "core,dish,other",
+    [
+        ("고구마", "고구마줄기볶음", True),
+        ("고구마", "고구마순김치", True),
+        ("무", "무청된장국", True),
+        ("고추", "고춧잎나물", True),
+        ("호박", "호박잎쌈", True),
+        ("토란", "토란대볶음", True),
+        ("고구마", "고구마튀김", False),
+        ("고구마줄기", "고구마줄기볶음", False),
+        ("배추", "배춧잎전", False),
+        ("사과", "사과청", False),
+        ("오징어", "오징어순대", False),
+        ("무", "무생채", False),
+    ],
+)
+def test_dish_of_another_ingredient(core, dish, other):
+    """고구마를 산 손님은 고구마줄기볶음을 만들 수 없다."""
+    assert menu_check.split_off(dish, core) is other
+
+
+def test_other_ingredient_is_never_suggested():
+    dishes = [("무생채", True), ("시래기국", False), ("무청볶음", True), ("깍두기", True)]
+    out = {"dishes": [{"dish": d, "role": "반찬", "from_it": f} for d, f in dishes]}
+    assert [d["dish"] for d in menu_check.ideas(lambda _t: out, "무", "무", lambda *_a: 50)] == ["무생채", "깍두기"]
+    assert [d["dish"] for d in menu_plan.validate(out, "무", any_name=True)] == ["무생채", "깍두기"]
+
+
 def test_unknown_count_is_not_rare():
     rows = [{"dish": "감자전", "why": ""}, {"dish": "감자탕국전", "why": ""}]
     assert menu_check.common(rows, "감자", "감자", lambda *_a: None) is None

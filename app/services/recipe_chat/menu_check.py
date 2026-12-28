@@ -32,9 +32,11 @@ _KEEP_SECONDS = 24 * 3600
 _MEMO: dict[str, tuple[float, int]] = {}
 
 IDEAS_PROMPT = """너는 한국 가정에서 실제로 자주 해 먹는 요리를 잘 아는 요리 편집자다. JSON 하나만 출력한다.
-{"dishes": [{"dish": "요리 이름(띄어쓰기 없이)", "role": "국|찌개|전|볶음|무침|찜|구이|조림|튀김|밥|면|죽|샐러드|반찬|간식|음료 중 하나", "why": "어떤 요리인지 25자 이내 한 줄"}]}
+{"dishes": [{"dish": "요리 이름(띄어쓰기 없이)", "role": "국|찌개|전|볶음|무침|찜|구이|조림|튀김|밥|면|죽|샐러드|반찬|간식|음료 중 하나", "why": "어떤 요리인지 25자 이내 한 줄",
+  "from_it": 입력의 재료를 사 오면 그것으로 만들 수 있으면 true, 이름이 비슷해도 따로 파는 다른 재료로 만들면 false}]}
 - 입력의 재료를 주재료로 쓰는 요리 8개를, 사람들이 많이 해 먹는 순서로 적는다.
 - 이름만 들으면 누구나 아는 요리만 적는다. 재료 이름에 '국·전·찌개'를 붙여 새 이름을 만들지 않는다.
+- 입력의 재료로 만드는 요리만 적는다. 같은 식물이라도 따로 파는 줄기·잎·순·말린 나물로 만드는 요리는 다른 재료의 요리다(고구마 → 고구마줄기볶음 아님, 무 → 시래기국 아님).
 - 그 재료가 주인공인 요리만 적는다. 여러 재료 가운데 하나로 조금 들어가는 요리(비빔밥·잡채·카레 등)는 적지 않는다.
 - '전'·'나물'·'샐러드'처럼 넓은 이름만 적지 않는다(예: 봄동 → 봄동전).
 - 끼니가 아니어도 된다. 그 재료를 흔히 간식이나 음료로 먹으면 그것도 적는다.
@@ -69,6 +71,39 @@ def _wait() -> None:
 
 def named(dish: str, core: str) -> str:
     return f"{core}{dish}" if _BARE.match(dish) else dish
+
+
+# 이름은 이어지지만 따로 사는 다른 재료 — 고구마줄기·무청·고춧잎·호박잎·콩잎 (고구마를 산 손님은 만들 수 없다)
+_SPLIT_OFF = (
+    r"(?:줄기|순(?!대|두부|살)|잎|싹|뿌리|(?:청|대)(?=국|된장|찌개|나물|볶음|무침|김치|지짐|조림|$)|씨앗|꽃(?!게))"
+)
+# 잎을 먹는 채소의 잎은 그 채소다 ('배춧잎전')
+_LEAFY = re.compile(r"(?:배추|상추|깻잎|시금치|봄동|케일|근대|아욱|쑥갓|미나리|부추)$")
+
+
+def split_off(dish: str, core: str) -> bool:
+    """'고구마줄기볶음'(고구마) → 참. 재료마다 적어 두지 않고, 재료 이름 바로 뒤에 붙은 말로 본다."""
+    if not core:
+        return False
+    names = [re.escape(core)]
+    code = ord(core[-1]) - 0xAC00
+    if 0 <= code < 11172 and code % 28 == 0:  # '고추' → '고춧잎'
+        names.append(re.escape(core[:-1] + chr(ord(core[-1]) + 19)))
+    m = re.match(rf"(?:{'|'.join(names)})({_SPLIT_OFF})", dish)
+    if not m or (m[1] == "청" and dish.endswith("청")):  # '사과청'은 사과로 담그는 것
+        return False
+    return not (m[1] == "잎" and _LEAFY.search(core))
+
+
+def own(rows: list, core: str) -> list:
+    """그 재료를 사 오면 만들 수 있는 요리만 (AI 의 표시와 이름을 함께 본다)."""
+    return [
+        d
+        for d in rows
+        if isinstance(d, dict)
+        and d.get("from_it") is not False
+        and not split_off(_flat(str(d.get("dish") or "")), core)
+    ]
 
 
 def _mentions(core: str) -> re.Pattern:
@@ -183,8 +218,8 @@ def ideas(
         log.warning("menu ideas failed: %s", type(exc).__name__)
         return []
     rows, seen = [], set()
-    for d in (out or {}).get("dishes") or []:
-        name = named(_flat(str(d.get("dish") or "")), core) if isinstance(d, dict) else ""
+    for d in own((out or {}).get("dishes") or [], key):
+        name = named(_flat(str(d.get("dish") or "")), core)
         if not re.fullmatch(r"[가-힣]{2,12}", name) or name in seen or name == core:
             continue
         seen.add(name)
