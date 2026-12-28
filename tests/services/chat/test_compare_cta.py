@@ -63,3 +63,11 @@ def test_dish_chips_only_follow_a_compare_of_that_dish_ingredient(sqlite_db, sho
     assert chips(res) == []
     res = svc._compare_shown_turn(sid, "굴", state["seen"][0], state, 0, False, "굴 상품 비교")
     assert chips(res) == ["굴전 만드는 법", "굴국밥 만드는 법"]
+
+
+def test_fish_fillet_is_not_read_as_beef_tenderloin():
+    """2026-12-28: '훈제연어필레'의 필레를 소고기 안심으로 읽어 연어 비교 표에 부위·등급 칸이 생겼다."""
+    for title in ("다원 훈제연어필레(통) 1200g~1300g 사이", "노르웨이 생연어 스테이크 200g", "대방어 필레 1kg"):
+        assert product_compare.meat_info(title) is None, title
+    assert product_compare.meat_info("미국산 소고기 안심 필레 미뇽 200g")["cut"] == "안심"
+    assert product_compare.meat_info("한우 채끝 스테이크 200g")["form"] == "원육"

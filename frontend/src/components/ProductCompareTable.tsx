@@ -12,6 +12,8 @@ const cleanTitle = (t: string) => t.replace(/^\s*(\[[^\]]*\]\s*)+/, "").trim() |
  * 추천 상품 비교 (2026-11-06 p35) — '굴 상품 비교' 칩.
  * 방금 보여 준 후보를 가격·포장 용량·100g당 가격·필요량·손질 표기·판매자 표기로 한 표에 견준다.
  * 판매처 이동은 일반 상품 카드와 같은 링크(/go/… 또는 쇼핑커넥트 발급 링크)로, 최상위 새 탭에서만 연다.
+ * 2026-12-28 사용자: 상품·부위·판매자 칸이 너무 좁고 상품가·용량·단가 칸이 넓었다 — 값 칸은 글자 너비만큼만 쓰고
+ * (꼬리표는 값 아래 줄로) 남는 너비는 모두 상품 칸에 준다.
  * 넓은 화면은 표, 모바일(md 미만)은 옆으로 넘기는 카드 (같은 값·같은 링크).
  */
 export function ProductCompareTable({ block }: { block: ProductCompareBlock }) {
@@ -36,19 +38,19 @@ export function ProductCompareTable({ block }: { block: ProductCompareBlock }) {
       )}
       <MobileCards rows={rows} sid={sessionId} hasNeed={hasNeed} hasPrep={hasPrep} hasMeat={hasMeat} bestTotal={best_total} bestPer={best_per100g} />
       <div className="hidden overflow-x-auto rounded-2xl border border-line md:block">
-        <table className="w-full min-w-[700px] border-collapse text-left text-sm">
+        <table className="w-full border-collapse break-keep text-left text-sm">
           <caption className="sr-only">{title}</caption>
           <thead className="bg-chip text-xs text-ink3">
-            <tr>
-              <th scope="col" className="px-3 py-2 font-medium">상품</th>
-              {hasMeat && <th scope="col" className="px-3 py-2 font-medium">제품 형태</th>}
-              {hasMeat && <th scope="col" className="px-3 py-2 font-medium">부위 · 원산지 · 등급</th>}
-              <th scope="col" className="px-3 py-2 font-medium">상품가</th>
-              <th scope="col" className="px-3 py-2 font-medium">포장 용량</th>
-              <th scope="col" className="px-3 py-2 font-medium">{unit}당</th>
-              {hasNeed && <th scope="col" className="px-3 py-2 font-medium">필요량 대비</th>}
-              {hasPrep && <th scope="col" className="px-3 py-2 font-medium">손질 표기</th>}
-              <th scope="col" className="px-3 py-2 font-medium">판매자 표기</th>
+            <tr className="whitespace-nowrap">
+              <th scope="col" className="w-full px-2.5 py-2 font-medium">상품</th>
+              {hasMeat && <th scope="col" className="px-2.5 py-2 font-medium">제품 형태</th>}
+              {hasMeat && <th scope="col" className="px-2.5 py-2 font-medium"><span className="block min-w-[104px] whitespace-normal">부위 · 원산지 · 등급</span></th>}
+              <th scope="col" className="px-2.5 py-2 font-medium">상품가</th>
+              <th scope="col" className="px-2.5 py-2 font-medium">포장 용량</th>
+              <th scope="col" className="px-2.5 py-2 font-medium">{unit}당</th>
+              {hasNeed && <th scope="col" className="px-2.5 py-2 font-medium">필요량 대비</th>}
+              {hasPrep && <th scope="col" className="px-2.5 py-2 font-medium">손질 표기</th>}
+              <th scope="col" className="px-2.5 py-2 font-medium">판매자 표기</th>
             </tr>
           </thead>
           <tbody>
@@ -81,9 +83,9 @@ function Row({ r, sid, hasNeed, hasPrep, hasMeat, bestTotal, bestPer }: {
   const name = cleanTitle(r.title);
   return (
     <tr className="border-t border-line align-top">
-      <th scope="row" className="max-w-[300px] px-3 py-2.5 font-normal">
+      <th scope="row" className="px-2.5 py-2.5 font-normal">
         {/* 2026-12-04 사용자: 표에도 상품 사진 — 사진 옆에 상품명이 한 덩어리로 */}
-        <div className="flex items-start gap-2.5">
+        <div className="flex min-w-[190px] items-start gap-2.5">
           {r.image
             ? <img src={r.image} alt="" loading="lazy" referrerPolicy="no-referrer"
                 className="h-12 w-12 shrink-0 rounded-lg border border-line bg-surface object-cover" />
@@ -93,40 +95,59 @@ function Row({ r, sid, hasNeed, hasPrep, hasMeat, bestTotal, bestPer }: {
             {href ? (
               <a href={href} target="_blank" rel={r.affiliate ? "sponsored noopener" : "noopener"}
                 onClick={() => logDirectClick({ direct: r.direct, url: r.url, rank: r.rank ?? 0 }, sid)}
-                className="line-clamp-2 font-semibold leading-snug text-ink hover:underline">{name}</a>
-            ) : <span className="line-clamp-2 font-semibold leading-snug">{name}</span>}
+                className="line-clamp-3 font-semibold leading-snug text-ink [overflow-wrap:anywhere] hover:underline">{name}</a>
+            ) : <span className="line-clamp-3 font-semibold leading-snug [overflow-wrap:anywhere]">{name}</span>}
             {r.mall && <div className="mt-0.5 text-xs text-ink3">{r.mall}</div>}
             {r.variety_mix && <div className="mt-1"><VarietyMixTag mix={r.variety_mix} /></div>}
           </div>
         </div>
       </th>
-      {hasMeat && <td className="whitespace-nowrap px-3 py-2.5">{r.meat?.form ?? "—"}</td>}
-      {hasMeat && <td className="px-3 py-2.5 text-xs text-ink2">{meatBits(r)}</td>}
-      <td className="whitespace-nowrap px-3 py-2.5">
-        <span className={cx("font-bold", bestTotal && "text-accent")}>{won(r.total)}</span>
-        {bestTotal && <span className="tag ml-1 bg-accentSoft text-accent">표시 상품가 최저</span>}
-        <div className="text-[11px] text-ink3">{shipNote(r)}</div>
+      {hasMeat && <td className="whitespace-nowrap px-2.5 py-2.5">{r.meat?.form ?? "—"}</td>}
+      {hasMeat && <td className="px-2.5 py-2.5 text-xs leading-relaxed text-ink2"><div className="min-w-[104px]">{meatBits(r)}</div></td>}
+      <td className="whitespace-nowrap px-2.5 py-2.5">
+        <div className={cx("font-bold", bestTotal && "text-accent")}>{won(r.total)}</div>
+        {bestTotal && <div className="tag mt-0.5 px-1.5 text-[11px] bg-accentSoft text-accent">표시 상품가 최저</div>}
+        <div className="mt-0.5 text-[11px] text-ink3">{shipNote(r).replace("상품가 · ", "")}</div>
       </td>
-      <td className="whitespace-nowrap px-3 py-2.5">{r.pack ?? (r.weight_note ? <WeightNoteTag note={r.weight_note} /> : <span className="text-warn">용량 미확인</span>)}</td>
-      <td className="whitespace-nowrap px-3 py-2.5">
+      <td className="whitespace-nowrap px-2.5 py-2.5"><PackCell r={r} /></td>
+      <td className="whitespace-nowrap px-2.5 py-2.5">
         {r.per100g != null
-          ? <><span className={cx(bestPer && "font-semibold text-accent")}>{won(r.per100g)}</span>
-              {bestPer && <span className="tag ml-1 bg-accentSoft text-accent">{r.per100g_unit ?? "100g"}당 최저</span>}</>
+          ? <><div className={cx(bestPer && "font-semibold text-accent")}>{won(r.per100g)}</div>
+              {bestPer && <div className="tag mt-0.5 px-1.5 text-[11px] bg-accentSoft text-accent">{r.per100g_unit ?? "100g"}당 최저</div>}</>
           : <span className="text-ink3">계산 안 함</span>}
       </td>
       {hasNeed && (
-        <td className="whitespace-nowrap px-3 py-2.5">
+        <td className="whitespace-nowrap px-2.5 py-2.5">
           <span className={cx(r.fit === "fits" ? "text-accent" : r.fit === "unknown" || r.fit === "bulk" ? "text-warn" : "")}>
             {r.fit_text ?? "—"}
           </span>
         </td>
       )}
-      {hasPrep && <td className={cx("whitespace-nowrap px-3 py-2.5", r.prep !== "깐굴 표기" && "text-warn")}>{r.prep ?? "—"}</td>}
-      <td className="px-3 py-2.5 text-xs text-ink2">
-        {r.seller_claims.length ? <>{r.seller_claims.join(" · ")} <span className="text-ink3">(판매자 주장 · 확인 안 됨)</span></> : "—"}
+      {hasPrep && <td className={cx("whitespace-nowrap px-2.5 py-2.5", r.prep !== "깐굴 표기" && "text-warn")}>{r.prep ?? "—"}</td>}
+      <td className="px-2.5 py-2.5 text-xs leading-relaxed text-ink2">
+        {r.seller_claims.length
+          ? <div className="min-w-[104px]">{r.seller_claims.join(" · ")} <span className="text-ink3">(판매자 주장 · 확인 안 됨)</span></div>
+          : "—"}
       </td>
     </tr>
   );
+}
+
+/** 표의 용량 칸 — '180g×3 (총 540g)'·중량 옵션처럼 긴 값은 두 줄로 나눠 칸이 넓어지지 않게 */
+function PackCell({ r }: { r: ProductCompareRow }) {
+  if (r.pack) {
+    const [size, total] = r.pack.split(/\s+(?=\()/, 2);
+    return <>{size}{total && <div className="text-xs text-ink3">{total}</div>}</>;
+  }
+  if (r.weight_note) {
+    return (
+      <>
+        <WeightNoteTag note={r.weight_note} withDetail={false} />
+        {r.weight_note.detail && <div className="mt-0.5 max-w-[130px] whitespace-normal text-xs text-ink3">{r.weight_note.detail}</div>}
+      </>
+    );
+  }
+  return <span className="text-warn">용량 미확인</span>;
 }
 
 /** 모바일: 한 장씩 옆으로 넘기는 비교 카드 (scroll-snap, 라이브러리 없음) */
