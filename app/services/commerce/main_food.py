@@ -44,7 +44,8 @@ def of(query: str | None) -> dict | None:
         return {"lead": m["part"], "dish": q, "must": m["part"]} if carry_dish.raw(m["lead"]) else None
     # 띄어 쓴 이름은 낱말로, 붙여 쓴 이름은 뒤에서부터 요리 말을 뗀다
     m = _NAME.match(q)
-    if not m or not carry_dish.raw(m["lead"]) or _WIDE.match(m["lead"]):
+    # '된장찌개'·'미역국'은 그 자체가 요리 이름이다 — 재료와 요리로 쪼개지 않는다
+    if not m or re.fullmatch(_DISH, q) or not carry_dish.raw(m["lead"]) or _WIDE.match(m["lead"]):
         return None
     lead = m["lead"]
     must = next((want for rx, want in _SAME if rx.match(lead)), re.escape(lead))

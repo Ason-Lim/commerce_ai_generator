@@ -10932,8 +10932,9 @@ class ChatService:
                 from app.services.chat.talk_gate import josa
                 from app.services.commerce import main_food
 
+                other = "상품" if nm.get("dish") == nm["name"] else nm.get("dish")
                 if nm.get("lead"):      # 2026-12-28: '고구마 된장국'에 시래기 된장국 — 무엇이 달랐는지 말하고 갈 곳을 준다
-                    rest = f"{nm['lead']}{josa(nm['lead'], '이', '가')} 들지 않은 다른 {'상품' if nm['dish'] == nm['name'] else nm['dish']}은 맞는 상품처럼 보여 드리지 않았어요."
+                    rest = f"{nm['lead']}{josa(nm['lead'], '이', '가')} 들지 않은 다른 {other}{josa(other, '은', '는')} 맞는 상품처럼 보여 드리지 않았어요."
                     if main_food.chips(nm):
                         rest += " 집에서 만드는 법은 이어서 보여 드릴 수 있어요."
                 blocks.append(B.text(f"쿠팡에서 **{nm['name']}** 이름이 맞는 상품을 찾지 못했어요. {rest}"))
