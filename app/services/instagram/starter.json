@@ -1,0 +1,13 @@
+{"profile":{"username":"app.trendguide.kr","name":"트렌드가이드 | 식품 추천","bio":"오늘 뭐 먹지? 대화로 골라 드려요 🍓\n요즘 뜨는 식품 · 제철 · 집밥 · 홈파티\n👇 궁금한 음식을 물어보세요","link":"https://app.trendguide.kr","avatar":{"style":"mark","color":"green"},
+"highlights":[{"name":"지금 뜨는","icon":"trend","color":"coral"},{"name":"제철","icon":"season","color":"green"},{"name":"레시피","icon":"recipe","color":"amber"},{"name":"홈파티","icon":"party","color":"plum"},{"name":"이용법","icon":"guide","color":"ink"}]},
+"posts":[
+{"kind":"photo","photo":"strawberry","small":"겨울 과일","big":"딸기,\n어떻게 드세요?","caption":"딸기, 어떻게 드세요? 🍓 그냥 먹기, 우유에 넣기, 케이크에 올리기. 하나만 고른다면?\n\n#딸기 #겨울과일 #트렌드가이드"},
+{"kind":"color","color":"green","small":"고민될 땐 물어보세요","big":"오늘\n뭐 먹지?","caption":"하루에 한 번은 하는 고민, 오늘 뭐 먹지? 냉장고에 있는 재료나 먹고 싶은 느낌을 말씀해 주세요.\n\n#오늘뭐먹지 #저녁메뉴 #트렌드가이드"},
+{"kind":"photo","photo":"tteokguk","small":"새해 첫 끼","big":"떡국 한 그릇","caption":"새해 첫 끼는 역시 떡국 🥣 우리 집 떡국에는 만두를 넣는다, 안 넣는다?\n\n#떡국 #새해 #떡만둣국 #트렌드가이드"},
+{"kind":"chat","color":"cream","big":"이렇게\n물어보세요","lines":["아이 간식 추천해 줘","몇 살이에요?","일곱 살, 너무 달지 않게"],"caption":"'아이 간식 추천해 줘'처럼 평소 말투로 물어보시면 돼요. 나이나 입맛을 알려 주시면 거기에 맞춰 골라 드려요.\n\n#아이간식 #간식추천 #트렌드가이드"},
+{"kind":"photo","photo":"hotpot","small":"추운 날엔","big":"다 같이\n전골","caption":"추운 날엔 다 같이 전골 🍲 꼭 넣는 재료 하나만 댓글로 알려 주세요!\n\n#전골 #겨울음식 #집밥 #트렌드가이드"},
+{"kind":"color","color":"coral","small":"지금 뜨는 식품","big":"요즘 다들\n뭐 먹을까?","caption":"요즘 다들 뭐 먹을까? 📈 트렌드가이드의 '지금 뜨는 식품'에서 확인해 보세요. 프로필 링크에 있어요.\n\n#요즘뜨는음식 #식품트렌드 #트렌드가이드"},
+{"kind":"photo","photo":"cheese-platter","small":"둘이서 가볍게","big":"집에서\n홈파티","caption":"둘이서 가볍게 즐기는 홈파티 🧀 치즈와 과일만 있어도 상이 차요. 여러분은 무엇을 꼭 올리시나요?\n\n#홈파티 #치즈플레이트 #트렌드가이드"},
+{"kind":"color","color":"ink","small":"트렌드가이드","big":"먹거리,\n대화로\n골라 드려요","caption":"안녕하세요, 트렌드가이드입니다. 누구와 언제 드실지 말씀해 주시면 대화하면서 식품을 골라 드려요. 자주 놀러 오세요!\n\n#트렌드가이드 #식품추천 #오늘뭐먹지"},
+{"kind":"photo","photo":"snow-crab","small":"겨울 바다","big":"대게 먹는 날","caption":"대게 먹는 날, 몇 명이 모이세요? 🦀 인원을 알려 주시면 함께 골라 드려요. 프로필 링크에서 물어보세요.\n\n#대게 #겨울음식 #트렌드가이드"}
+]}

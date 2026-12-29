@@ -1,7 +1,7 @@
-"""관리자 메뉴 — 전문 영역별 5개 묶음 (2026-11-29 사용자: 'AI추천 운영, 트렌드, B2B 입찰, 폐쇄몰 관리, 셀러 관리로 탭을 묶어서').
+"""관리자 메뉴 — 전문 영역별 묶음 (2026-11-29 사용자: 'AI추천 운영, 트렌드, B2B 입찰, 폐쇄몰 관리, 셀러 관리로 탭을 묶어서').
 
 페이지마다 손으로 적어 둔 위 탭(nav.tabs-top)을 보낼 때 이 한 곳의 정의로 바꿔 끼운다 (HTML 파일 17개를 고치지 않음).
-1단: 영역 5개 · 2단: 그 영역의 화면들 · 3단: 화면 안 메뉴(각 페이지의 기존 '… 메뉴')는 그대로.
+1단: 영역 6개(2026-12-29 인스타그램 추가) · 2단: 그 영역의 화면들 · 3단: 화면 안 메뉴(각 페이지의 기존 '… 메뉴')는 그대로.
 """
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ GROUPS: list[tuple[str, str, list[tuple[str, str]]]] = [
                        ("/admin/b2b/templates", "제안서 템플릿")]),
     ("mall", "폐쇄몰 관리", [("/admin/b2b/mall", "폐쇄몰"), ("/admin/b2b/settle", "정산")]),
     ("seller", "셀러 관리", [("/admin/seller", "셀러")]),
+    ("insta", "인스타그램", [("/admin/instagram", "인스타그램")]),
 ]
 
 CSS = """<style id="admin-nav">
@@ -55,6 +56,9 @@ ICONS: dict[str, str] = {
     # 폐쇄몰 관리: 보라 바탕 + 선물 상자
     "mall": _R.format(bg="#6d28d9") + f'<rect x="7" y="13" width="18" height="12" rx="1.6" {_W}/><path d="M6 13 H26 M16 13 V25" {_W}/>'
     f'<path d="M16 13 C13 7 9 9 11.5 12 M16 13 C19 7 23 9 20.5 12" {_W}/>',
+    # 인스타그램: 자주 바탕 + 사진기
+    "insta": _R.format(bg="#8c3f5d") + f'<rect x="7" y="7" width="18" height="18" rx="5.5" {_W}/><circle cx="16" cy="16" r="4.2" {_W}/>'
+    '<circle cx="21.2" cy="10.8" r="1.4" fill="#fff"/>',
     # 셀러 관리: 청록 바탕 + 가게(차양)
     "seller": _R.format(bg="#0f766e") + f'<path d="M6 13 L8 7 H24 L26 13 Z" {_W}/>'
     f'<path d="M6 13 Q8.5 16 11 13 Q13.5 16 16 13 Q18.5 16 21 13 Q23.5 16 26 13" {_W}/>'
