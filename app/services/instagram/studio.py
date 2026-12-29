@@ -41,10 +41,10 @@ STARTER = "trendguide"
 OWNER_RE = re.compile(r"^(?:trendguide|s_[A-Za-z0-9_-]{1,20})$")
 MAX_PHOTO_BYTES = 15_000_000
 MAX_PHOTOS, MAX_POSTS, MAX_REELS, MAX_HIGHLIGHTS = 100, 60, 30, 8
-MAX_SCENES, MAX_SECONDS, DAILY_REELS = 10, 60, 10
+MAX_SCENES, MAX_SECONDS, DAILY_REELS = 10, 90, 10  # 90초: 사용자 결정 2026-12-29
 MAX_VIDEO_BYTES = 95_000_000  # 사이트 앞단(Cloudflare)이 한 번에 100MB 까지만 받는다
 MAX_VIDEOS, DAILY_VIDEOS = 10, 20
-MAKE_TIMEOUT = 600
+MAKE_TIMEOUT = 900
 _LOCK = threading.RLock()
 _POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="insta-reel")
 _BUSY: set[str] = set()  # 이 서버가 지금 맡고 있는 릴스 — 서버가 꺼졌다 켜지면 비어 '멈춤'을 알 수 있다
@@ -177,7 +177,7 @@ def state(owner: str, shop: str = "") -> dict:
             "colors": [{"id": k, "bg": v[0], "fg": v[1], "name": v[2]} for k, v in cards.COLORS.items()],
             "icons": [{"id": k, "name": v} for k, v in cards.ICONS.items()],
             "music": [{"id": k, "name": v[0]} for k, v in music.KINDS.items()],
-            "mark": owner == STARTER, "max_scenes": MAX_SCENES, "max_seconds": MAX_SECONDS, "max_video_bytes": MAX_VIDEO_BYTES,
+            "mark": owner == STARTER, "max_scenes": MAX_SCENES, "max_seconds": MAX_SECONDS, "max_clip_seconds": clips.MAX_SECONDS, "max_video_bytes": MAX_VIDEO_BYTES,
             "reels_left": None if owner == STARTER else max(0, DAILY_REELS - d["usage"].get(now().date().isoformat(), 0)),
         },
     }  # fmt: skip
@@ -586,7 +586,10 @@ def _reel_spec(d: dict, raw: dict) -> dict:
         raise StudioError(f"장면은 {MAX_SCENES}개까지예요")
     total = round(sum(s["sec"] for s in scenes), 1)
     if total > MAX_SECONDS:
-        raise StudioError(f"릴스는 {MAX_SECONDS}초까지 만들 수 있어요 (지금 {total:g}초)")
+        raise StudioError(
+            f"릴스는 {MAX_SECONDS}초까지 만들 수 있어요. 지금 {total:g}초라 {round(total - MAX_SECONDS, 1):g}초를 줄여야 해요. "
+            "덜 중요한 장면을 빼거나 긴 장면을 짧게 해 이야기를 줄여 주세요"
+        )
     m = raw.get("music") or ""
     return {"title": _txt(raw.get("title"), 40) or "이름 없는 릴스", "scenes": scenes, "music": m if m in music.KINDS else "",
             "caption": _txt(raw.get("caption"), 2200, lines=True), "seconds": total}  # fmt: skip

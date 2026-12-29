@@ -165,7 +165,6 @@ def test_reel_limits(monkeypatch):
     for bad in (
         {"scenes": []},
         {"scenes": [{"photo": pid}] * 11},
-        {"scenes": [{"photo": pid, "sec": 8}] * 8},
         {"scenes": [{"photo": "x"}]},
     ):
         with pytest.raises(studio.StudioError):
@@ -257,3 +256,18 @@ def test_page_helps_when_instagram_web_fails():
     page = (studio.ROOT / "app/services/instagram/web/studio.html").read_text(encoding="utf-8")
     for word in ("앱으로 보내기", "‘원본’", "문제가 발생했습니다", 'getContext("webgl")', "navigator.share({files"):
         assert word in page
+
+
+def test_reel_up_to_90_seconds_then_told_to_shorten(monkeypatch):
+    monkeypatch.setattr(studio._POOL, "submit", lambda *a: studio._BUSY.clear())
+    d = studio._load(A)
+    d["videos"] = [
+        {"id": "aaaaaaaaaaaa", "name": "a.mov", "status": "done", "sec": 90.0, "w": 1080, "h": 1920, "sound": False}
+    ]
+    studio._save(A, d)
+    pid = _photo(A)
+    clip = {"video": "aaaaaaaaaaaa", "start": 0, "sec": 85}
+    assert studio.make_reel(A, {"scenes": [clip, {"photo": pid, "sec": 5}]})["reel"]["seconds"] == 90
+    with pytest.raises(studio.StudioError, match="지금 91초라 1초를 줄여야 해요.*이야기를 줄여"):
+        studio.make_reel(A, {"scenes": [clip, {"photo": pid, "sec": 6}]})
+    assert studio.state(A)["options"]["max_clip_seconds"] == studio.MAX_SECONDS == 90
