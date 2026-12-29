@@ -41,7 +41,8 @@ def test_real_sesame_oil_comes_first():
     ]
     p = _got("참기름 추천해줘", {"참기름": shelf})["picked"]
     assert FAKE not in _titles(p["picks"]) and FAKE in _titles(p["others"])
-    assert as_asked.reader("식용유", "식용유 추천해줘") is None
+    look = as_asked.reader("식용유", "식용유 추천해줘")      # 2026-12-29: 모든 재료에 '이름 + 요리' 검사가 붙는다
+    assert not (look and look("오뚜기 콩 식용유 1.8L"))
 
 
 @pytest.mark.parametrize(
