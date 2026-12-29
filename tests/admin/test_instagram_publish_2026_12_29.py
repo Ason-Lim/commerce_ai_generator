@@ -64,6 +64,7 @@ def meta(monkeypatch):
     m = Meta()
     monkeypatch.setattr(publish.requests, "request", m)
     monkeypatch.setattr(publish.time, "sleep", lambda s: None)
+    monkeypatch.setattr(publish, "_in_use", lambda owner: True)  # 서비스 끄기는 test_seller_services_2026_12_29.py 에서 본다
     return m
 
 

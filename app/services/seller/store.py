@@ -21,6 +21,8 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 
 from sqlalchemy import JSON, Column, DateTime, Integer, MetaData, String, Table, Text, and_, select, update
@@ -65,6 +67,13 @@ t_key = Table(
     Column("created_at", DateTime(timezone=True)),
     Column("first_used_at", DateTime(timezone=True)),
     Column("revoked_at", DateTime(timezone=True)),
+)
+t_view = Table(  # 운영자의 '고객 화면 보기' — 보기만 되는 짧은 코드 (2026-12-29)
+    "seller_view",
+    meta,
+    Column("token_hash", String(64), primary_key=True),
+    Column("seller_id", String(12), nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
 )
 t_event = Table(
     "seller_event",
@@ -368,6 +377,50 @@ def purge(eng, at: datetime | None = None) -> int:
     return len(ids)
 
 
+# ── 운영자의 고객 화면 보기 (2026-12-29) ─────────────────────────────────
+VIEW_MINUTES = 30
+_VIEWING: ContextVar[bool] = ContextVar("seller_viewing", default=False)
+
+
+@contextmanager
+def viewing(ok: bool):
+    """이 안에서만 보기 전용 코드가 통한다. 기본은 거절 — 보기로 표시한 주소에서만 켠다(services.RULES)."""
+    t = _VIEWING.set(ok)
+    try:
+        yield
+    finally:
+        _VIEWING.reset(t)
+
+
+def open_view(eng, seller_id: str, *, by: str) -> dict:
+    """셀러 코드는 건드리지 않고, 보기만 되는 코드를 30분 동안 연다. 연 사람과 때를 기록한다."""
+    by = _operator(by)
+    r = _row(eng, seller_id)
+    if r is None:
+        raise SellerError("없는 셀러예요")
+    if r["status"] not in ENTER_OK:
+        raise SellerError("정지·계약 종료 셀러는 고객 화면이 닫혀 있어요")
+    token = secrets.token_urlsafe(18)
+    with eng.begin() as c:
+        c.execute(t_view.delete().where(t_view.c.expires_at <= now()))
+        c.execute(t_view.insert().values(token_hash=_hash(token), seller_id=seller_id, expires_at=now() + timedelta(minutes=VIEW_MINUTES)))  # fmt: skip
+        _event(c, seller_id, "viewed", by, {"minutes": VIEW_MINUTES})
+    return {"link": f"/seller#k={token}", "minutes": VIEW_MINUTES}
+
+
+def _view_row(c, token: str):
+    v = c.execute(select(t_view).where(t_view.c.token_hash == _hash(token))).mappings().first()
+    if v is None:
+        return None
+    end = v["expires_at"] if v["expires_at"].tzinfo else v["expires_at"].replace(tzinfo=KST)
+    return v if end > now() else None
+
+
+def is_view(eng, token: str) -> bool:
+    with eng.connect() as c:
+        return _view_row(c, (token or "").strip()) is not None
+
+
 # ── 셀러 쪽 (코드로만) ──────────────────────────────────────────────────
 def resolve(eng, token: str, client: str):
     """코드 → 셀러 행. 셀러 쪽 함수는 반드시 이것을 거친다."""
@@ -383,6 +436,14 @@ def resolve(eng, token: str, client: str):
             .mappings()
             .first()
         )
+        v = _view_row(c, token) if k is None else None
+        if v is not None:
+            if not _VIEWING.get():
+                raise SellerError("보기 전용 화면이라 바꾸거나 내려받을 수 없어요")
+            r = c.execute(select(t_seller).where(t_seller.c.seller_id == v["seller_id"])).mappings().first()
+            if r is None or r["status"] not in ENTER_OK:
+                raise SellerError("지금은 셀러 센터를 쓸 수 없어요")
+            return r
         if k is None:
             corp._fail(client, LIMIT_KEY)
             raise SellerError("초대 코드가 맞지 않거나 더는 쓸 수 없어요. 운영팀에 새 코드를 요청해 주세요")

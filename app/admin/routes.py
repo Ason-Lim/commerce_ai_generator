@@ -4269,6 +4269,72 @@ class _SellerReviewIn(BaseModel):
     note: str = Field("", max_length=200)
 
 
+# ── 이용 고객 — 가게마다 쓰는 서비스 켜고 끄기 (2026-12-29) ────────────────
+class _ServiceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    service: Literal["shop", "wholesale", "instagram"]
+    state: Literal["trial", "on", "paused", "off"]
+
+
+@router.get("/admin/customers")
+def admin_customers_page(request: Request):
+    return _page(request, WEB / "customers.html")
+
+
+@router.get("/admin/api/customers", dependencies=[api])
+def customers_list():
+    """가게 × 서비스 상태와 운영자가 확인할 것. 연락처는 넣지 않는다."""
+    from collections import Counter
+
+    from app.services.seller import detail_page, products, services, shop_lab, shop_public, store
+
+    eng = services.engine()
+    sellers = store.list_sellers(eng)
+    use = services.states_of(eng, sellers)
+    lab = shop_lab.lab_id(shop_lab.engine())
+    goods = Counter(x["seller_id"] for x in products.queue(products.engine(), "pending"))
+    pages = Counter(x["seller_id"] for x in detail_page.queue(detail_page.engine(), "submitted"))
+    biz = {x["seller_id"] for x in shop_public.biz_list(shop_public.engine()) if not x["missing"] and not x["verified"]}
+    out = []
+    for s in sellers:
+        sid = s["seller_id"]
+        if sid == lab:
+            continue
+        shop = use[sid]["shop"] != "off" and s["status"] in store.ENTER_OK
+        todo = [f"상품 검수 {goods[sid]}"] * bool(shop and goods[sid]) + [f"상세페이지 검수 {pages[sid]}"] * bool(shop and pages[sid])
+        todo += ["판매자 정보 확인"] * (shop and sid in biz)
+        out.append({k: s[k] for k in ("seller_id", "name", "status", "status_label")} | {"services": use[sid], "todo": todo})
+    return {"customers": out, "services": services.SERVICES, "states": services.STATES}
+
+
+@router.get("/admin/api/customers/{seller_id}", dependencies=[api])
+def customer_detail(seller_id: str):
+    """이용료와 기록"""
+    from app.services.seller import billing, store
+
+    eng = billing.engine()
+    if store._row(eng, seller_id) is None:
+        raise HTTPException(404, "seller not found")
+    kinds = ("created", "status", "service", "viewed", "key_issued", "key_revoked")
+    return {"plan": billing.plan_of(eng, seller_id), "events": [e for e in store.events(eng, seller_id, 200) if e["kind"] in kinds][:20]}
+
+
+@router.post("/admin/api/customers/{seller_id}/service", dependencies=[api])
+def customer_service(seller_id: str, body: _ServiceIn):
+    from app.services.seller import services, store
+
+    got = _seller_call(store, lambda: services.set_state(services.engine(), seller_id, body.service, body.state, by="operator"))
+    return {"ok": True, "services": got}
+
+
+@router.post("/admin/api/customers/{seller_id}/view", dependencies=[api])
+def customer_view(seller_id: str):
+    """고객 화면 보기 — 보기만 되는 30분짜리 링크. 연 것을 기록한다."""
+    from app.services.seller import store
+
+    return {"ok": True, **_seller_call(store, lambda: store.open_view(store.engine(), seller_id, by="operator"))}
+
+
 @router.get("/admin/seller")
 def admin_seller_page(request: Request):
     return _page(request, WEB / "seller.html")

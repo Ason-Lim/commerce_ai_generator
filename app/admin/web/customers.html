@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>이용 고객 | 관리자</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<style>
+:root{--bg:#f7f6f2;--panel:#fff;--ink:#17181c;--ink2:#4a4d55;--line:#e3e2dc;--acc:#0f766e;--acc-s:#dff3ef;--warn:#7a4f00;--warn-s:#fff4dc;--chip:#f0efea;--err:#b3261e;--err-s:#fde9e7}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font-family:"Pretendard Variable",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{display:grid;grid-template-columns:280px minmax(0,1fr);min-height:100vh}
+aside{background:#0f1a24;color:#d6e0ea;padding:18px 16px;position:sticky;top:0;height:100vh;overflow:auto}aside h1{font-size:16px;margin:0 0 14px;color:#fff}
+main{padding:26px 28px 60px;min-width:0}h2{font-size:25px;letter-spacing:-.02em;margin:0 0 14px}h3{font-size:20px;margin:0}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.chips button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:99px;background:#fff}.chips [aria-pressed=true]{background:var(--acc-s);border-color:var(--acc);color:var(--acc);font-weight:700}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;min-width:0}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:13px 10px;border-bottom:1px solid var(--line)}th{font-size:14px;color:var(--ink2);font-weight:600;white-space:nowrap}tbody tr:last-child td{border:0}tbody tr[aria-selected=true] td{background:var(--acc-s)}tbody tr{cursor:pointer}
+td button{border:0;background:none;padding:0;min-height:32px;font-weight:700;text-align:left}
+.tag{display:inline-block;font-size:14px;font-weight:700;border-radius:8px;padding:3px 9px;white-space:nowrap;background:var(--chip);color:var(--ink2)}.tag.on{background:var(--acc-s);color:var(--acc)}[aria-selected=true] .tag.on{background:#fff}.tag.trial{background:var(--warn-s);color:var(--warn)}.tag.off{background:none;font-weight:500;padding-left:0}
+.note{color:var(--ink2);font-size:15px;margin:2px 0 0}.svc{padding:14px 0;border-bottom:1px solid var(--line)}.svc b{display:block;margin-bottom:8px}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden}.seg button{min-height:46px;border:0;border-left:1px solid var(--line);background:#fff;padding:0 4px;font-size:15.5px}.seg button:first-child{border:0}.seg [aria-pressed=true]{background:var(--acc);color:#fff;font-weight:700}.seg [aria-pressed=true][data-s=off],.seg [aria-pressed=true][data-s=paused]{background:#5d6068}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin-top:12px;border:1px solid var(--line);border-radius:99px;background:#fff;font-weight:700}
+.log{margin:14px 0 0;padding:0;list-style:none;font-size:15px}.log li{padding:9px 0;border-top:1px solid var(--line)}.log time{display:block;color:var(--ink2);font-size:14px}
+.msg{border-radius:12px;padding:12px 14px;margin:0 0 14px;background:var(--acc-s)}.msg.err{background:var(--err-s);color:var(--err)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media(max-width:1180px){.cols{grid-template-columns:minmax(0,1fr)}#one{order:-1}}
+@media(max-width:760px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto}main{padding:18px 14px 50px}
+ table,tbody{display:block}thead{display:none}tbody tr{display:block;border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-bottom:10px}td{display:flex;justify-content:space-between;gap:12px;border:0;padding:5px 0}td[data-l]:before{content:attr(data-l);color:var(--ink2)}tbody tr[aria-selected=true]{background:var(--acc-s)}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><h1>AI 식품 추천 관리</h1><nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs">CS</a><a href="/admin/seller" aria-current="page">셀러</a><a href="/admin/b2b">B2B</a></nav></aside>
+<main>
+  <h2>이용 고객</h2>
+  <div id="msg" class="msg" role="status" hidden></div>
+  <div class="chips" id="chips" role="group" aria-label="골라 보기"></div>
+  <div class="cols">
+    <section class="panel" aria-label="가게 목록"><table><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table></section>
+    <section class="panel" id="one" aria-live="polite" hidden></section>
+  </div>
+</main>
+</div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id), esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  let D = null, PICK = "all", CUR = "";
+  function say(t, bad){ $("msg").hidden = !t; $("msg").textContent = t || ""; $("msg").className = "msg" + (bad ? " err" : ""); }
+  async function api(url, data){
+    const r = await fetch(url, data === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
+    if (r.status === 401) { location.href = "/admin/login?next=/admin/customers"; throw new Error("로그인이 끝났어요"); }
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "요청을 처리하지 못했어요"); return j;
+  }
+  const using = (c, s) => c.services[s] !== "off";
+  const hit = (c, p) => p === "all" || (p === "todo" ? c.todo.length > 0 : using(c, p));
+  function draw(){
+    const names = {all: "모두", ...D.services, todo: "확인할 것"};
+    $("chips").innerHTML = Object.entries(names).map(([k, v]) => `<button type="button" data-k="${k}" aria-pressed="${k === PICK}">${esc(v)} ${D.customers.filter((c) => hit(c, k)).length}</button>`).join("");
+    $("chips").querySelectorAll("button").forEach((b) => b.onclick = () => { PICK = b.dataset.k; draw(); });
+    $("head").innerHTML = ["가게", ...Object.values(D.services), "확인할 것"].map((x) => `<th>${esc(x)}</th>`).join("");
+    const list = D.customers.filter((c) => hit(c, PICK));
+    $("rows").innerHTML = list.map((c) => `<tr data-id="${esc(c.seller_id)}" aria-selected="${c.seller_id === CUR}"><td><button type="button">${esc(c.name)}</button>${["active", "invited"].includes(c.status) ? "" : ` <span class="tag">${esc(c.status_label)}</span>`}</td>${Object.entries(D.services).map(([k, v]) => `<td data-l="${esc(v)}"><span class="tag ${c.services[k]}">${esc(D.states[c.services[k]])}</span></td>`).join("")}<td data-l="확인할 것">${c.todo.length ? `<a href="/admin/seller">${c.todo.map(esc).join("<br>")}</a>` : "없음"}</td></tr>`).join("") || `<tr><td colspan="5" class="note">${D.customers.length ? "여기에 맞는 가게가 없어요" : "아직 가게가 없어요. ‘입점·상품 검수’에서 새 셀러를 만들어 주세요"}</td></tr>`;
+    $("rows").querySelectorAll("tr[data-id]").forEach((t) => t.onclick = (e) => { if (!e.target.closest("a")) { CUR = t.dataset.id; say(""); draw(); } });
+    one();
+  }
+  function one(){
+    const c = D.customers.find((x) => x.seller_id === CUR), box = $("one"); box.hidden = !c; if (!c) return;
+    const open = ["active", "invited"].includes(c.status);
+    box.innerHTML = `<h3>${esc(c.name)}</h3><p class="note">켠 서비스만 가게 화면에 보여요.${c.status === "invited" ? " 입점 승인 전이라 ‘이용 중’을 골라도 ‘체험’이에요." : ""}</p>`
+      + Object.entries(D.services).map(([k, v]) => `<div class="svc"><b>${esc(v)}</b><div class="seg" role="group" aria-label="${esc(v)}">${Object.entries(D.states).map(([s, t]) => `<button type="button" data-v="${k}" data-s="${s}" aria-pressed="${c.services[k] === s}"${c.status === "ended" ? " disabled" : ""}>${esc(t)}</button>`).join("")}</div></div>`).join("")
+      + `<button type="button" class="btn" id="view"${open ? "" : " disabled"}>고객 화면 보기</button><button type="button" class="btn" id="more" aria-expanded="false">이용료와 기록</button><div id="moreOut"></div><p class="note" style="margin-top:12px">${open ? "고객 화면은 30분 동안 보기만 되고, 본 기록이 남아요." : "정지하거나 계약이 끝난 가게는 화면이 닫혀 있어요."}</p>`;
+    box.querySelectorAll("[data-s]").forEach((b) => b.onclick = () => set(c, b.dataset.v, b.dataset.s));
+    $("view").onclick = async () => { const w = window.open("about:blank", "_blank"); try { const j = await api(`/admin/api/customers/${c.seller_id}/view`, {}); if (w) w.location.href = j.link; else say("새 창이 막혀 있어요. 이 사이트의 새 창을 허용해 주세요", true); } catch (e) { if (w) w.close(); say(e.message, true); } };
+    $("more").onclick = more;
+  }
+  const ASK = {off: "가게 화면에서 메뉴가 사라지고 쓸 수 없게 돼요. 자료는 지우지 않아요.", paused: "보기와 내려받기만 되고, 손님 공개와 예약 올리기, 새 견적 요청이 멈춰요."};
+  async function set(c, service, state){
+    if (c.services[service] === state) return;
+    if (ASK[state] && !confirm(`${c.name}의 ${D.services[service]}을(를) ‘${D.states[state]}’(으)로 바꿀까요?\n${ASK[state]}`)) return;
+    try { c.services = (await api(`/admin/api/customers/${c.seller_id}/service`, {service, state})).services; say(`${c.name} · ${D.services[service]}: ${D.states[c.services[service]]}`); draw(); }
+    catch (e) { say(e.message, true); }
+  }
+  const KIND = {created: "가게 만듦", status: "입점 상태", viewed: "고객 화면 봄", key_issued: "초대 코드 만듦", key_revoked: "초대 코드 막음"};
+  async function more(){
+    if ($("more").getAttribute("aria-expanded") === "true") { $("moreOut").innerHTML = ""; $("more").setAttribute("aria-expanded", "false"); return; }
+    try {
+      const j = await api("/admin/api/customers/" + CUR), p = j.plan; $("more").setAttribute("aria-expanded", "true");
+      $("moreOut").innerHTML = `<p style="margin:14px 0 0">${p ? `<b>${esc(p.plan_name)}</b> · 월 ${Number(p.total).toLocaleString("ko-KR")}원 (${esc(p.starts_on)}부터)` : "정한 이용료가 없어요."} <a href="/admin/seller">이용료 정하기</a></p><ul class="log">${j.events.map((e) => `<li><time>${esc(new Date(e.at).toLocaleString("ko-KR", {timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short"}))} · ${e.by.startsWith("operator") ? "운영자" : "자동"}</time>${e.kind === "service" ? `${esc(D.services[e.detail.service])}: ${esc(D.states[e.detail.from])}에서 ${esc(D.states[e.detail.to])}(으)로` : esc(KIND[e.kind])}${e.detail.reason ? ` · ${esc(e.detail.reason)}` : ""}</li>`).join("")}</ul>`;
+    } catch (e) { say(e.message, true); }
+  }
+  api("/admin/api/customers").then((j) => { D = j; if (j.customers.length) CUR = j.customers[0].seller_id; draw(); }).catch((e) => say(e.message, true));
+})();
+</script>
+</body>
+</html>
