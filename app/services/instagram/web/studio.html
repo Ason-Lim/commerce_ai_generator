@@ -51,11 +51,13 @@ textarea{resize:vertical;min-height:76px}
 .phone .in{padding:16px 14px 12px}.phone .id{font-weight:700;font-size:16px}.phone .who{display:flex;gap:14px;align-items:center;margin:10px 0}.phone .who img{width:70px;height:70px;border-radius:50%;background:#ddd;flex:none}
 .phone .bio{white-space:pre-line}.phone .lk{color:#27408b;font-weight:600}.phone .hs{display:flex;gap:6px;overflow-x:auto;padding:2px 14px 12px}.phone .hs div{flex:none;width:56px;text-align:center;font-size:11px}.phone .hs img{width:54px;height:54px;border-radius:50%;object-fit:cover;border:1px solid #d5d8dd;padding:3px;display:block;margin:0 auto 3px}
 .phone .g{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;max-height:460px;overflow:auto}.phone .g img,.phone .g i{width:100%;aspect-ratio:3/4;object-fit:cover;background:#eceff2;display:block}
+.li{display:grid;grid-template-columns:auto 48px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.li img,.li .rl{width:48px;height:64px;border-radius:7px;object-fit:cover;background:#e9e8e2;display:block}.li input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--acc)}.li.o{grid-template-columns:minmax(0,1fr) auto}.li b{font-weight:600}.when{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}.when label{font-size:13px;color:var(--ink2)}input[type=date],input[type=time]{width:100%;font:inherit;color:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:4px}
+.ver{padding:12px 0;border-top:1px solid var(--line)}.ver img{width:220px;max-width:100%;border-radius:8px;margin-top:10px;display:block}
 .empty{border:1.5px dashed #c9c8c0;border-radius:14px;padding:22px;text-align:center;margin-top:14px}
 ol{margin:8px 0 0;padding-left:22px}
 @media(max-width:1000px){.cols{grid-template-columns:minmax(0,1fr)}.phone{position:static;max-width:380px;width:100%;margin:0 auto}}
 @media(max-width:760px){.app:has(>aside){grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto}main{padding:18px 14px 50px}.box{padding:16px}.edit{grid-template-columns:minmax(0,1fr)}.edit .pv{max-width:220px;margin:0 auto;width:100%}
- .posts{grid-template-columns:1fr 1fr}.hl{grid-template-columns:44px minmax(0,1fr) auto}.hl select{grid-column:2/-1}.hl button{grid-row:1;grid-column:3}.reel{grid-template-columns:100px minmax(0,1fr)}.reel video,.reel .wait{width:100px}.tabs button{flex:1;padding:10px 4px}}
+ .posts{grid-template-columns:1fr 1fr}.hl{grid-template-columns:44px minmax(0,1fr) auto}.hl select{grid-column:2/-1}.hl button{grid-row:1;grid-column:3}.reel{grid-template-columns:100px minmax(0,1fr)}.reel video,.reel .wait{width:100px}.tabs button{flex:1;padding:10px 2px;font-size:14px;white-space:nowrap}}
 </style>
 </head>
 <body>
@@ -67,12 +69,13 @@ ol{margin:8px 0 0;padding-left:22px}
     <form id="gateForm"><label class="f" for="code">초대 코드</label><input type="password" id="code" autocomplete="off" maxlength="40"><div class="row"><button class="go">들어가기</button></div></form></section>
   <div id="msg" role="status" aria-live="polite"></div>
   <div id="body" hidden>
-    <div class="tabs" role="tablist" aria-label="작업"><button type="button" role="tab" data-tab="posts" aria-selected="true">게시물</button><button type="button" role="tab" data-tab="reels" aria-selected="false">릴스</button><button type="button" role="tab" data-tab="profile" aria-selected="false">메인 화면</button><button type="button" role="tab" data-tab="how" aria-selected="false">올리는 방법</button></div>
+    <div class="tabs" role="tablist" aria-label="작업"><button type="button" role="tab" data-tab="posts" aria-selected="true">게시물</button><button type="button" role="tab" data-tab="reels" aria-selected="false">릴스</button><button type="button" role="tab" data-tab="profile" aria-selected="false">메인 화면</button><button type="button" role="tab" data-tab="how" aria-selected="false">올리기</button><button type="button" role="tab" data-tab="log" aria-selected="false">기록</button></div>
     <div class="cols"><div>
       <div data-p="posts"><section class="box" id="postBox"></section><section class="box" id="postEdit" hidden></section></div>
       <div data-p="reels" hidden><section class="box" id="reelBox"></section><section class="box" id="reelEdit" hidden></section></div>
       <div data-p="profile" hidden><section class="box" id="profBox"></section></div>
-      <div data-p="how" hidden><section class="box"><h2>올리는 방법</h2><p class="note">지금은 만든 파일을 받아 직접 올려요. 이 화면이 인스타그램에 대신 올리는 일은 없어요.</p>
+      <div data-p="log" hidden><section class="box" id="logBox"></section></div>
+      <div data-p="how" hidden><section class="box" id="linkBox"></section><section class="box" id="sendBox"></section><section class="box" id="outBox" hidden></section><section class="box"><h2>직접 올리는 방법</h2><p class="note">연결하지 않아도 만든 파일을 받아 직접 올릴 수 있어요. 메인 화면의 사진, 이름, 소개글, 하이라이트는 연결해도 직접 바꿔야 해요.</p>
         <h3>게시물과 프로필</h3><ol><li>‘올릴 그림 모두 받기’를 눌러 묶음 파일을 풀어요.</li><li>인스타그램의 ‘프로필 편집’에서 사진, 이름, 소개글을 바꿔요.</li><li>게시물 폴더의 01번부터 차례로 올려요. 글은 ‘올릴글.txt’에 있어요.</li><li>하이라이트는 스토리를 한 번 올린 뒤 만들고, 표지로 받은 그림을 골라요.</li></ol>
         <h3>릴스</h3><ol><li>완성된 릴스에서 ‘영상 받기’를 눌러요.</li><li>휴대폰에서 소리를 켜고 끝까지 본 뒤 올려요.</li></ol>
         <h3>확인할 것</h3><ol><li>사진과 영상은 직접 찍었거나 써도 된다는 허락을 받은 것만 올려 주세요.</li><li>영상에 다른 사람의 얼굴이나 목소리가 나오면 먼저 허락을 받아 주세요. 매장에 틀어 둔 노래가 들리면 ‘영상 소리 넣기’를 꺼 주세요.</li><li>질병에 좋다는 말, ‘최고’ 같은 단정은 식품 광고에서 문제가 될 수 있어요.</li></ol></section></div>
@@ -111,7 +114,7 @@ ol{margin:8px 0 0;padding-left:22px}
       + `<div class="g">${ps.map((x) => img(`post:${x.id}:${x.v}`)).join("")}${"<i></i>".repeat(fill)}</div>`;
     hydrate($("phone"));
   }
-  function draw(){ $("zip").hidden = !S.posts.length; phone(); drawPosts(); drawReels(); }
+  function draw(){ $("zip").hidden = !S.posts.length; phone(); drawPosts(); drawReels(); drawSend(); drawLog(); }
 
   // ── 게시물 ──
   function drawPosts(){
@@ -145,7 +148,7 @@ ol{margin:8px 0 0;padding-left:22px}
     const b = ev.target.closest("button"); if (!b) return; const d = b.dataset, find = (id) => S.posts.find((p) => p.id === id);
     if ("new" in d) openPost(); else if ("starter" in d) { b.disabled = true; b.textContent = "불러오는 중…"; if (await act("starter")) { PR = null; drawProf(); say("초안을 불러왔어요. 마음에 안 드는 칸은 고치거나 지워 주세요"); } else draw(); }
     else if (d.mv) act("post-move", d.id, {step: Number(d.mv)}); else if (d.ed) openPost(find(d.ed)); else if (d.dl) save("post", d.dl, "게시물.jpg"); else if (d.cp) copy(find(d.cp).caption);
-    else if (d.del && confirm("이 게시물을 지울까요? 되돌릴 수 없어요.")) act("post-delete", d.del);
+    else if (d.del && confirm("이 게시물을 지울까요? ‘기록’에서 되돌릴 수 있어요.")) act("post-delete", d.del);
   });
 
   // ── 릴스 ──
@@ -157,7 +160,7 @@ ol{margin:8px 0 0;padding-left:22px}
       + `<p class="note" style="margin-top:14px">AI로 움직이는 장면과 음악을 만드는 기능은 맥미니에서 시험한 뒤에 넣을 예정이에요.</p>`;
     hydrate($("reelBox")); watch();
   }
-  function watch(){ clearTimeout(timer); const busy = () => [...S.reels.map((r) => ["r", r]), ...S.videos.map((v) => ["v", v])].filter(([, x]) => x.status === "making"); if (busy().length) timer = setTimeout(async () => { const was = busy().map(([, x]) => x.id); if (!await act("state", undefined, undefined, true)) return watch(); const r = S.reels.find((x) => was.includes(x.id) && x.status !== "making"), v = S.videos.find((x) => was.includes(x.id) && x.status !== "making"); if (r) say(r.status === "done" ? `‘${r.title}’ 릴스가 완성됐어요` : r.error, r.status === "done" ? "ok" : "err"); if (v) { if (v.status === "done" && RE && RE.scenes.length < S.options.max_scenes && mine.delete(v.id)) RE.scenes.push(clipScene(v)); if (RE) drawRE(); say(v.status === "done" ? "영상이 준비됐어요. 쓸 부분과 길이를 골라 주세요" + (v.cut ? "\n1분이 넘어 앞 1분만 남겼어요" : "") : v.error, v.status === "done" ? "ok" : "err"); } }, 2500); }
+  function watch(){ clearTimeout(timer); const busy = () => [...S.reels.map((r) => ["r", r]), ...S.videos.map((v) => ["v", v]), ...S.outbox.filter((o) => o.status === "sending" || (o.status === "waiting" && new Date(o.at) - Date.now() < 6e4)).map((o) => ["o", {id: o.id, status: "making"}])].filter(([, x]) => x.status === "making"); if (busy().length) timer = setTimeout(async () => { const was = busy().map(([, x]) => x.id); if (!await act("state", undefined, undefined, true)) return watch(); const r = S.reels.find((x) => was.includes(x.id) && x.status !== "making"), v = S.videos.find((x) => was.includes(x.id) && x.status !== "making"); const o = S.outbox.find((x) => was.includes(x.id) && !["waiting", "sending"].includes(x.status)); if (o) say(o.status === "done" ? `‘${o.label}’ 올렸어요` : `‘${o.label}’ ${o.error}`, o.status === "done" ? "ok" : "err"); if (r) say(r.status === "done" ? `‘${r.title}’ 릴스가 완성됐어요` : r.error, r.status === "done" ? "ok" : "err"); if (v) { if (v.status === "done" && RE && RE.scenes.length < S.options.max_scenes && mine.delete(v.id)) RE.scenes.push(clipScene(v)); if (RE) drawRE(); say(v.status === "done" ? "영상이 준비됐어요. 쓸 부분과 길이를 골라 주세요" + (v.cut ? "\n1분이 넘어 앞 1분만 남겼어요" : "") : v.error, v.status === "done" ? "ok" : "err"); } }, 2500); }
   const mine = new Set(), clipScene = (v) => ({video: v.id, text: "", start: 0, sec: Math.min(5, v.sec), whole: v.w > v.h * .8, sound: false});
   // 영상 장면 — 고른 시작 자리의 그림을 보여 준다
   const lens = (v, s) => { const left = n1(v.sec - s.start); return [...new Set([2, 3, 4, 5, 6, 8, 10, 15, 20, 30, left, s.sec])].filter((x) => x <= left).sort((a, b) => a - b).map((x) => `<option value="${x}"${x === s.sec ? " selected" : ""}>${x}초${x === left ? " (끝까지)" : ""}</option>`).join(""); };
@@ -193,6 +196,51 @@ ol{margin:8px 0 0;padding-left:22px}
     if ("new" in d) openReel(); else if (d.ed) openReel(find(d.ed)); else if (d.dl) save("reel", d.dl, `${find(d.dl).title}.mp4`); else if (d.cv) save("cover", d.cv, `${find(d.cv).title}_표지.jpg`); else if (d.cp) copy(find(d.cp).caption);
     else if (d.del && confirm("이 릴스를 지울까요? 되돌릴 수 없어요.")) act("reel-delete", d.del);
   });
+
+  // ── 올리기 ──
+  const KIND = {post: "게시물", reel: "릴스"}, ST = {waiting: ["기다리는 중", "w"], sending: ["올리는 중", "w"], done: ["올림", ""], failed: ["올리지 못함", "e"], unsure: ["확인 필요", "e"]};
+  const day = (t) => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleString("ko-KR", {timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit"}); };
+  let picked = null, opt = {when: "now", date: "", time: "18:00", every: "0"};
+  const ready = () => { const used = new Set(S.outbox.filter((o) => o.status !== "failed").map((o) => o.ref + ":" + o.v)); return [...[...S.posts].reverse().map((p) => ({kind: "post", id: p.id, v: p.v, name: p.big.replace(/\n/g, " ") || "사진 게시물", cap: p.caption})), ...[...S.reels].reverse().filter((r) => r.status === "done" && r.seconds >= 3).map((r) => ({kind: "reel", id: r.id, v: r.v, name: r.title, cap: r.caption, extra: r.seconds + "초"}))].filter((x) => !used.has(x.id + ":" + x.v)); };
+  function drawSend(){
+    const a = S.account, list = ready(), busy = S.outbox.filter((o) => o.status === "waiting" || o.status === "sending");
+    if (document.activeElement?.id === "tk") return;
+    $("linkBox").innerHTML = a ? `<div class="top"><div><h2>@${esc(a.username)}에 연결됨</h2><p class="note">${a.problem ? esc(a.problem) : "연결은 저절로 늘어나요. 지금은 " + day(a.expires_at).replace(/ (오전|오후).*/, "") + "까지예요."}</p></div><button type="button" class="s" data-off>연결 끊기</button></div>`
+      : `<h2>인스타그램 계정 연결</h2><p class="note">연결하면 이 화면에서 바로 올릴 수 있어요. 비즈니스나 크리에이터 계정만 돼요. 비밀번호는 받지 않아요.</p>
+      <h3>열쇠(액세스 토큰) 받는 순서</h3><ol><li><a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener noreferrer">메타 개발자 화면</a>에 로그인하고 ‘앱 만들기’를 눌러요.</li><li>사용 사례는 ‘기타’, 앱 유형은 ‘비즈니스’를 골라요.</li><li>앱에 ‘Instagram’을 추가하고 ‘Instagram 로그인을 사용한 API 설정’을 열어요.</li><li>내 인스타그램 계정을 추가한 뒤 ‘토큰 생성’을 눌러요.</li><li>나온 긴 글자를 복사해 아래에 붙여 넣어요.</li></ol><p class="note" style="margin-top:6px">메타 화면의 이름은 조금 다를 수 있어요.</p>
+      <label class="f" for="tk">열쇠</label><input type="password" id="tk" autocomplete="off" maxlength="700"><p class="note">이 글자를 가진 사람은 내 계정에 글을 올릴 수 있어요. 메신저로 보내거나 화면을 찍어 보내지 마세요. 우리 서버에는 암호화해서 보관하고, 연결을 끊으면 지워요.</p><div class="row"><button type="button" class="go" data-on>연결하기</button></div>`;
+    if (picked) picked = new Set([...picked].filter((k) => list.some((x) => x.kind + ":" + x.id === k)));
+    const on = picked || new Set(list.map((x) => x.kind + ":" + x.id)), n = on.size;
+    $("sendBox").innerHTML = `<h2>아직 올리지 않은 것 ${list.length}개</h2>` + (list.length ? `<p class="note">위에서부터 차례로 올라가요. 마지막에 올린 것이 메인 화면 맨 앞에 보여요.</p><div class="row" style="margin-top:8px"><button type="button" class="s" data-all="1">모두 고르기</button><button type="button" class="s" data-all="0">모두 빼기</button></div><div style="margin-top:10px">${list.map((x) => { const k = x.kind + ":" + x.id; return `<label class="li"><input type="checkbox" data-it="${k}"${on.has(k) ? " checked" : ""}>${img(x.kind === "post" ? `post:${x.id}:${x.v}` : `cover:${x.id}:${x.v}`)}<span><b>${esc(x.name)}</b><br><span class="note">${KIND[x.kind]}${x.extra ? " · " + x.extra : ""}${x.cap ? "" : " · 붙일 글 없음"}</span></span><span></span></label>`; }).join("")}</div>
+      <h3>언제 올릴까요?</h3>${chips([["now", "지금"], ["later", "날짜 고르기"]], opt.when, "wh2")}<div class="when">${opt.when === "later" ? `<label>날짜<input type="date" data-o="date" value="${esc(opt.date)}"></label><label>시각<input type="time" data-o="time" value="${esc(opt.time)}"></label>` : ""}<label>올리는 간격<select data-o="every">${[["0", "한꺼번에"], ["1", "하루에 하나씩"], ["2", "이틀에 하나씩"], ["7", "일주일에 하나씩"]].map(([v, t]) => `<option value="${v}"${v === opt.every ? " selected" : ""}>${t}</option>`).join("")}</select></label></div>
+      <div class="row"><button type="button" class="go" data-send${a && n ? "" : " disabled"}>${n}개 ${opt.when === "later" || opt.every !== "0" ? "예약하기" : "올리기"}</button>${a ? "" : `<span class="note">먼저 계정을 연결해 주세요</span>`}</div>` : `<div class="empty">${S.posts.length || S.reels.length ? "모두 올렸거나 기다리는 중이에요." : "게시물이나 릴스를 만들면 여기에 모여요."}</div>`);
+    $("outBox").hidden = !S.outbox.length;
+    $("outBox").innerHTML = `<h2>올린 기록</h2>${busy.length ? `<p class="note">${busy.length}개가 기다리고 있어요. 이 화면을 닫아도 올라가요.</p>` : ""}${[...S.outbox].sort((x, y) => (y.status === "waiting" || y.status === "sending") - (x.status === "waiting" || x.status === "sending") || (x.status === "waiting" ? x.at.localeCompare(y.at) : y.done_at.localeCompare(x.done_at))).slice(0, 60).map((o) => `<div class="li o"><div><b>${esc(o.label)}</b> <span class="badge ${ST[o.status][1]}">${ST[o.status][0]}</span><br><span class="note">${KIND[o.kind]} · ${o.status === "waiting" ? day(o.at) + " 예정" : o.done_at ? day(o.done_at) : ""}</span>${o.error ? `<br><span class="note" style="color:var(--err)">${esc(o.error)}</span>` : ""}</div>${o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">보기</a>` : o.status === "waiting" || o.status === "failed" || o.status === "unsure" ? `<button type="button" class="s" data-no="${o.id}">${o.status === "waiting" ? "취소" : "지우기"}</button>` : "<span></span>"}</div>`).join("")}`;
+    hydrate($("sendBox")); watch();
+  }
+  $("linkBox").addEventListener("click", async (ev) => { const b = ev.target.closest("button"); if (!b) return;
+    if ("on" in b.dataset) { const el = $("tk"), t = el.value; if (!t.trim()) return say("열쇠를 붙여 넣어 주세요", "err"); b.disabled = true; say("인스타그램에 확인하고 있어요"); const j = await act("connect", undefined, {token: t}, true); if (j) say(`@${S.account.username} 계정을 연결했어요`); else b.disabled = false; }
+    else if ("off" in b.dataset && confirm("연결을 끊을까요? 기다리는 게시물은 올라가지 않아요. 이미 올린 것은 그대로예요.")) { if (await act("disconnect")) say("연결을 끊고 열쇠를 지웠어요"); } });
+  $("sendBox").addEventListener("change", (ev) => { const d = ev.target.dataset; if (d.it) { picked ||= new Set(ready().map((x) => x.kind + ":" + x.id)); if (ev.target.checked) picked.add(d.it); else picked.delete(d.it); drawSend(); } else if (d.o) { opt[d.o] = ev.target.value; drawSend(); } });
+  $("sendBox").addEventListener("click", async (ev) => { const b = ev.target.closest("button"); if (!b) return; const d = b.dataset;
+    if (d.all) { picked = new Set(d.all === "1" ? ready().map((x) => x.kind + ":" + x.id) : []); return drawSend(); }
+    if (d.wh2) { opt.when = d.wh2; if (!opt.date) opt.date = new Date(Date.now() + 33 * 36e5).toISOString().slice(0, 10); return drawSend(); }
+    if ("send" in d) { const items = ready().filter((x) => !picked || picked.has(x.kind + ":" + x.id)).map((x) => ({kind: x.kind, id: x.id})), late = opt.when === "later"; if (late && (!opt.date || !opt.time)) return say("날짜와 시각을 골라 주세요", "err");
+      if (!confirm(`@${S.account.username} 계정에 ${items.length}개를 ${late ? opt.date + " " + opt.time + "부터" : "지금"} ${opt.every === "0" ? "" : $("sendBox").querySelector('[data-o="every"]').selectedOptions[0].text + " "}올릴까요?\n그림과 글을 모두 확인하셨나요?`)) return;
+      b.disabled = true; const j = await act("send", undefined, {items, start: late ? `${opt.date}T${opt.time}` : "", every: Number(opt.every)}); if (j) { picked = null; say(late || opt.every !== "0" ? `${j.count}개를 예약했어요` : `${j.count}개를 올리고 있어요. 하나에 1분쯤 걸려요`); $("outBox").scrollIntoView({block: "nearest"}); } else b.disabled = false; } });
+  $("outBox").addEventListener("click", async (ev) => { const b = ev.target.closest("[data-no]"); if (b && await act("send-cancel", b.dataset.no)) say(b.textContent === "취소" ? "올리지 않기로 했어요" : "지웠어요"); });
+
+  // ── 기록 ──
+  let openV = "";
+  function drawLog(){
+    const vs = S.versions;
+    $("logBox").innerHTML = `<h2>버전 기록</h2><p class="note">게시물과 메인 화면을 고칠 때마다 그때 모습이 남아요. 되돌려도 지금 모습이 기록에 남아 다시 돌아올 수 있어요. 인스타그램에 이미 올린 것은 바뀌지 않아요.</p>` + (vs.length ? vs.map((v, i) => `<div class="ver"><div class="top"><div><b>${esc(v.name || v.note)}</b> ${v.name ? `<span class="badge">이름 붙임</span>` : ""}${i ? "" : `<span class="badge w">지금</span>`}<br><span class="note">${v.name ? esc(v.note) + " · " : ""}${day(v.at)} · 게시물 ${v.posts}개</span></div><div class="row" style="margin:0"><button type="button" class="s" data-see="${v.id}" aria-expanded="${openV === v.id}">${openV === v.id ? "접기" : "보기"}</button><button type="button" class="s" data-nm="${v.id}">이름 붙이기</button>${i ? `<button type="button" class="s" data-back="${v.id}">되돌리기</button>` : ""}</div></div>${openV === v.id ? img("version:" + v.id) : ""}</div>`).join("") : `<div class="empty">아직 기록이 없어요.<br>게시물이나 메인 화면을 저장하면 여기에 남아요.</div>`);
+    hydrate($("logBox"));
+  }
+  $("logBox").addEventListener("click", async (ev) => { const b = ev.target.closest("button"); if (!b) return; const d = b.dataset, find = (id) => S.versions.find((v) => v.id === id);
+    if (d.see) { openV = openV === d.see ? "" : d.see; drawLog(); }
+    else if (d.nm) { const t = prompt("이 버전의 이름 (예: 설날 전 모습)", find(d.nm).name); if (t !== null) await act("version-name", d.nm, {name: t}); }
+    else if (d.back && confirm(`‘${find(d.back).name || find(d.back).note}’ 때의 모습으로 되돌릴까요?\n인스타그램에 올라간 것은 바뀌지 않아요.`)) { b.disabled = true; if (await act("restore", d.back)) { PE = null; PR = null; $("postEdit").hidden = true; drawProf(); say("되돌렸어요"); } else b.disabled = false; } });
 
   // ── 메인 화면 ──
   function drawProf(){

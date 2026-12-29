@@ -1,0 +1,452 @@
+"""인스타그램에 올리기 (2026-12-29) — 계정 연결, 한 번에 올리기, 예약.
+
+사용자: '셀러들도 자신의 백오피스에 api 키를 받아서 입력하면 자신의 인스타그램을 한번에 업데이트'.
+
+* **열쇠는 계정 주인이 메타에서 직접 만들어 붙여 넣는다.** 암호화해 보관하고 화면·기록·답에 다시 내보내지 않는다.
+  60일짜리라 서버가 일주일마다 늘린다. 연결을 끊으면 지운다.
+* **사람이 '올리기'를 누른 것만 올린다.** 누른 순간의 그림과 글을 따로 떠 두어, 뒤에 고쳐도 확인한 그대로 올라간다.
+* 인스타그램이 파일을 가져갈 수 있게, 올리는 동안만 열리는 주소(/ig/…)를 준다. 이 로그인 방식은 파일을 직접 보내지 못한다.
+* 올라갔는지 모를 때는 다시 올리지 않는다(같은 게시물이 두 번 올라가는 일을 막는다).
+* 이 파일만 바깥(graph.instagram.com)과 이야기한다.
+문서: https://developers.facebook.com/docs/instagram-platform/content-publishing/
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import logging
+import os
+import re
+import secrets
+import shutil
+import threading
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import requests
+from cryptography.fernet import InvalidToken
+from PIL import Image, ImageOps
+
+from app.services.instagram import cards, studio
+from app.services.instagram.studio import StudioError, now
+
+log = logging.getLogger(__name__)
+API = "https://graph.instagram.com/v26.0"
+TOKEN_RE = re.compile(r"[A-Za-z0-9_\-|.]{40,600}")
+WAITS = (3, 10, 20, 30, 60, 60, 60, 60)  # 인스타그램이 파일을 받아 가는 동안 — 문서 권장은 5분까지
+DAILY, MAX_WAITING, LATE = 50, 60, timedelta(hours=3)
+LINK_SECONDS = 7200
+OPEN = ("waiting", "sending")
+_WAKE = threading.Event()
+_started = False
+
+
+class ApiError(Exception):
+    def __init__(self, text: str, *, sure: bool = True):
+        super().__init__(text)
+        self.sure = sure  # 올라가지 않은 것이 확실한가
+
+
+# ── 메타와 주고받기 ─────────────────────────────────────────────────────
+def _call(method: str, path: str, token: str, **params) -> dict:
+    """주소나 오류 내용에 열쇠가 들어갈 수 있어 원래 오류는 기록하지 않는다."""
+    params["access_token"] = token
+    url = path if path.startswith("https://") else f"{API}/{path}"
+    try:
+        r = requests.request(
+            method,
+            url,
+            timeout=30,
+            allow_redirects=False,
+            **({"params": params} if method == "GET" else {"data": params}),
+        )
+        j = r.json()
+    except requests.RequestException, ValueError:
+        raise ApiError("인스타그램에 연결하지 못했어요. 잠시 뒤 다시 해 주세요", sure=False) from None
+    err = j.get("error") if isinstance(j, dict) else None
+    if r.status_code < 400 and isinstance(j, dict) and not err:
+        return j
+    err = err if isinstance(err, dict) else {}
+    code, sub = err.get("code"), err.get("error_subcode")
+    log.warning(
+        "instagram api %s %s: http=%s code=%s sub=%s", method, path.split("?")[0][:60], r.status_code, code, sub
+    )
+    if code == 190:
+        raise ApiError("인스타그램 연결이 끝났어요. 열쇠를 새로 받아 다시 연결해 주세요")
+    if code in (10, 200, 3) or (isinstance(code, int) and 200 <= code < 300):
+        raise ApiError("이 열쇠에는 게시물을 올릴 권한이 없어요. 열쇠를 만들 때 content_publish 권한을 켜 주세요")
+    if code in (4, 9, 17, 613):
+        raise ApiError("인스타그램이 정한 하루 올리기 수를 넘었어요. 내일 다시 해 주세요")
+    raise ApiError(studio._txt(err.get("error_user_msg"), 200) or "인스타그램이 받지 않았어요. 내용을 확인하고 다시 해 주세요",
+                   sure=r.status_code < 500)  # fmt: skip
+
+
+def _one(j: dict) -> dict:
+    """문서에 따라 {…} 이거나 {"data": [{…}]} 로 온다"""
+    data = j.get("data")
+    return data[0] if isinstance(data, list) and data and isinstance(data[0], dict) else j
+
+
+# ── 연결 ────────────────────────────────────────────────────────────────
+def _fernet():
+    from app.services.corpmall import store
+
+    return store._fernet()
+
+
+def _link_file(owner: str) -> Path:
+    return studio._dir(owner) / "connect.json"
+
+
+def _account(owner: str) -> dict | None:
+    try:
+        return json.loads(_link_file(owner).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except OSError, ValueError:
+        log.error("instagram connect.json 읽기 실패: %s", owner)
+        return None
+
+
+def _write(owner: str, a: dict) -> None:
+    p = _link_file(owner)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.touch(mode=0o600)
+    tmp.write_text(json.dumps(a), encoding="utf-8")
+    tmp.replace(p)
+
+
+def _token(a: dict) -> str:
+    try:
+        return _fernet().decrypt(a["token"].encode()).decode()
+    except InvalidToken:
+        raise ApiError("저장한 열쇠를 읽지 못했어요. 다시 연결해 주세요") from None
+
+
+def connect(owner: str, key) -> None:
+    key = re.sub(r"\s", "", str(key or ""))
+    if not TOKEN_RE.fullmatch(key):
+        raise StudioError("열쇠 모양이 아니에요. 메타 화면에서 ‘액세스 토큰’을 처음부터 끝까지 복사해 붙여 넣어 주세요")
+    try:
+        me = _one(_call("GET", "me", key, fields="user_id,username,account_type"))
+        uid = str(me.get("user_id") or "")
+        if not uid.isdigit():
+            raise ApiError("인스타그램 계정을 찾지 못했어요. 열쇠를 다시 확인해 주세요")
+        _call("GET", f"{uid}/content_publishing_limit", key, fields="quota_usage")  # 올릴 권한이 있는 열쇠인지
+    except ApiError as e:
+        raise StudioError(str(e)) from None
+    t = now()
+    a = {"token": _fernet().encrypt(key.encode()).decode(), "user_id": uid, "username": studio._txt(me.get("username"), 30),
+         "connected_at": t.isoformat(timespec="seconds"), "expires_at": (t + timedelta(days=60)).isoformat(timespec="seconds"),
+         "refresh_at": (t + timedelta(hours=25)).isoformat(timespec="seconds"), "problem": ""}  # fmt: skip
+    with studio._LOCK:
+        old = _account(owner)
+        if old and old["user_id"] != uid and any(o["status"] in OPEN for o in studio._load(owner).get("outbox", [])):
+            raise StudioError("기다리는 게시물이 있어 다른 계정으로 바꿀 수 없어요. 먼저 취소해 주세요")
+        _write(owner, a)
+
+
+def disconnect(owner: str) -> None:
+    with studio._LOCK:
+        d = studio._load(owner)
+        if any(o["status"] == "sending" for o in d.get("outbox", [])):
+            raise StudioError("지금 올리는 중이에요. 끝난 뒤 끊어 주세요")
+        for o in d.get("outbox", []):
+            if o["status"] == "waiting":
+                _end(owner, o, "failed", "연결을 끊어 올리지 않았어요")
+        studio._save(owner, d)
+        _link_file(owner).unlink(missing_ok=True)
+
+
+def refresh(owner: str) -> None:
+    """60일짜리 열쇠를 늘린다. 실패해도 열쇠는 그대로 두고 다음 날 다시 해 본다."""
+    a = _account(owner)
+    if not a or datetime.fromisoformat(a["refresh_at"]) > now():
+        return
+    t = now()
+    try:
+        j = _call("GET", "https://graph.instagram.com/refresh_access_token", _token(a), grant_type="ig_refresh_token")
+        new = {"token": _fernet().encrypt(str(j["access_token"]).encode()).decode(), "problem": "",
+               "expires_at": (t + timedelta(seconds=int(j.get("expires_in") or 5_000_000))).isoformat(timespec="seconds"),
+               "refresh_at": (t + timedelta(days=7)).isoformat(timespec="seconds")}  # fmt: skip
+    except (ApiError, KeyError, ValueError) as e:
+        new = {
+            "problem": str(e) if isinstance(e, ApiError) and e.sure else "",
+            "refresh_at": (t + timedelta(days=1)).isoformat(timespec="seconds"),
+        }
+    with studio._LOCK:
+        cur = _account(owner)
+        if cur and cur["token"] == a["token"]:  # 그사이 끊거나 새로 연결했으면 손대지 않는다
+            _write(owner, {**cur, **new})
+
+
+def view(owner: str, d: dict) -> dict:
+    a = _account(owner)
+    return {
+        "account": a and {k: a[k] for k in ("username", "connected_at", "expires_at", "problem")},
+        "outbox": [{k: o.get(k, "") for k in ("id", "kind", "ref", "v", "label", "status", "at", "error", "link", "done_at")} for o in d.get("outbox", [])],
+    }  # fmt: skip
+
+
+# ── 올리기 줄 ───────────────────────────────────────────────────────────
+def _copy(owner: str, o: dict) -> Path:
+    return studio._dir(owner) / "out" / f"{o['id']}{'.mp4' if o['kind'] == 'reel' else '.jpg'}"
+
+
+def _end(owner: str, o: dict, status: str, error: str = "") -> None:
+    o.update(status=status, error=error, done_at=now().isoformat(timespec="seconds"))
+    _copy(owner, o).unlink(missing_ok=True)
+
+
+def four_five(raw: bytes) -> bytes:
+    """우리 그림은 메인 화면 칸과 같은 3:4 인데 API 는 4:5 부터 받는다 — 양옆을 조금 이어 준다(메인 화면에서는 가운데가 그대로 보인다)."""
+    im = Image.open(io.BytesIO(raw)).convert("RGB")
+    w, h = im.size
+    pad = (-(-h * 4 // 5) - w + 1) // 2
+    if pad <= 0:
+        return raw
+    out = Image.new("RGB", (w + pad * 2, h))
+    out.paste(im, (pad, 0))
+    out.paste(ImageOps.mirror(im.crop((0, 0, pad, h))), (0, 0))
+    out.paste(ImageOps.mirror(im.crop((w - pad, 0, w, h))), (w + pad, 0))
+    return cards.jpeg(out, 92)
+
+
+def _check_caption(t: str) -> None:
+    if len(re.findall(r"(?<!\S)#\S|(?<=\S)#\w", t)) > 30:
+        raise StudioError("해시태그는 한 게시물에 30개까지예요")
+    if len(re.findall(r"@[\w.]+", t)) > 20:
+        raise StudioError("@로 부르는 계정은 한 게시물에 20개까지예요")
+
+
+def send(owner: str, items, start="", every: int = 0) -> int:
+    """고른 것을 순서대로 줄에 세운다. start 가 비면 지금부터, every 는 며칠에 하나씩(0 이면 한꺼번에)."""
+    items = [i for i in items or [] if isinstance(i, dict)][:MAX_WAITING]
+    if not items:
+        raise StudioError("올릴 것을 골라 주세요")
+    t = now()
+    if start:
+        try:
+            at = datetime.fromisoformat(str(start))
+        except ValueError:
+            raise StudioError("올릴 날짜와 시각을 골라 주세요") from None
+        at = at.replace(tzinfo=studio.KST) if at.tzinfo is None else at.astimezone(studio.KST)
+        if not t - timedelta(minutes=5) <= at <= t + timedelta(days=90):
+            raise StudioError("예약은 지금부터 90일 안으로 골라 주세요")
+        t = max(t, at)
+    every = every if every in (0, 1, 2, 3, 7) else 0
+    with studio._LOCK:
+        d = studio._load(owner)
+        if not _account(owner):
+            raise StudioError("먼저 인스타그램 계정을 연결해 주세요")
+        box = d.setdefault("outbox", [])
+        if sum(o["status"] in OPEN for o in box) + len(items) > MAX_WAITING:
+            raise StudioError(f"한 번에 {MAX_WAITING}개까지 기다리게 할 수 있어요")
+        new: list[tuple[dict, bytes | Path]] = []
+        for n, i in enumerate(items):
+            kind = i.get("kind")
+            if kind not in ("post", "reel"):
+                raise StudioError("올릴 것을 골라 주세요")
+            row = studio._find(
+                d["posts" if kind == "post" else "reels"], i.get("id"), "게시물" if kind == "post" else "릴스"
+            )
+            v = row.get("v", 0)
+            same = [o for o, _ in new] + [o for o in box if o["status"] in (*OPEN, "done", "unsure")]
+            if any(o["ref"] == row["id"] and o["v"] == v for o in same):
+                raise StudioError("이미 올렸거나 기다리는 것이 들어 있어요. 화면을 새로고침해 주세요")
+            _check_caption(row["caption"])
+            src = (
+                studio._dir(owner)
+                / ("posts" if kind == "post" else "reels")
+                / f"{row['id']}{'.jpg' if kind == 'post' else '.mp4'}"
+            )
+            if kind == "reel":
+                if row["status"] != "done":
+                    raise StudioError("아직 완성되지 않은 릴스가 있어요")
+                if row["seconds"] < 3:
+                    raise StudioError("릴스는 3초 이상이어야 올릴 수 있어요")
+            if not src.exists():
+                raise StudioError("파일이 없어요. 다시 만들어 주세요")
+            label = row["title"] if kind == "reel" else cards.plain(row["big"]).replace("\n", " ") or "사진 게시물"
+            o = {"id": secrets.token_hex(8), "kind": kind, "ref": row["id"], "v": v, "label": label[:40], "caption": row["caption"],
+                 "status": "waiting", "at": (t + timedelta(days=every * n)).isoformat(timespec="seconds"), "error": "", "link": "", "done_at": ""}  # fmt: skip
+            new.append((o, four_five(src.read_bytes()) if kind == "post" else src))
+        for o, what in new:
+            to = _copy(owner, o)
+            if isinstance(what, bytes):
+                studio._put(to, what)
+            else:
+                to.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(what, to)
+        box += [o for o, _ in new]
+        old = [o for o in box if o["status"] not in OPEN]
+        for o in old[: max(0, len(old) - 200)]:
+            box.remove(o)
+        studio._save(owner, d)
+    _WAKE.set()
+    return len(new)
+
+
+def cancel(owner: str, oid) -> None:
+    """기다리는 것은 취소, 끝난 것은 목록에서 지운다(올라간 것을 인스타그램에서 지우지는 않는다)."""
+    with studio._LOCK:
+        d = studio._load(owner)
+        o = studio._find(d.get("outbox", []), oid, "게시물")
+        if o["status"] == "sending":
+            raise StudioError("지금 올리는 중이라 취소할 수 없어요")
+        if o["status"] == "done":
+            raise StudioError("이미 올라간 것은 인스타그램에서 지워 주세요")
+        _copy(owner, o).unlink(missing_ok=True)
+        d["outbox"].remove(o)
+        studio._save(owner, d)
+
+
+# ── 잠깐 열리는 파일 주소 ───────────────────────────────────────────────
+def _public(owner: str, o: dict) -> str:
+    site = (os.getenv("SITE_URL") or "https://app.trendguide.kr").rstrip("/")
+    return f"{site}/ig/{_fernet().encrypt(f'ig|{owner}|{o["id"]}'.encode()).decode()}{_copy(owner, o).suffix}"
+
+
+def shared_file(name: str) -> Path | None:
+    """주소가 맞고, 두 시간이 안 지났고, 지금 올리는 중인 파일만"""
+    try:
+        tag, owner, oid = _fernet().decrypt(name.rsplit(".", 1)[0].encode(), ttl=LINK_SECONDS).decode().split("|")
+        if tag != "ig":
+            return None
+        with studio._LOCK:
+            o = next(
+                (x for x in studio._load(owner).get("outbox", []) if x["id"] == oid and x["status"] == "sending"), None
+            )
+    except InvalidToken, ValueError:
+        return None
+    p = _copy(owner, o) if o else None
+    return p if p and p.exists() else None
+
+
+# ── 뒤에서 도는 일 ──────────────────────────────────────────────────────
+def _mark(owner: str, oid: str, **k) -> None:
+    with studio._LOCK:
+        d = studio._load(owner)
+        o = next((x for x in d.get("outbox", []) if x["id"] == oid), None)
+        if o is None:
+            return
+        if k.get("status") in ("done", "failed", "unsure"):
+            _end(owner, o, k.pop("status"), k.pop("error", ""))
+        o.update(k)
+        studio._save(owner, d)
+
+
+UNSURE = "올라갔는지 확인하지 못했어요. 인스타그램에서 보고, 없으면 이 줄을 지운 뒤 다시 올려 주세요"
+
+
+def _upload(owner: str, o: dict) -> None:
+    pushed = False
+    try:
+        a = _account(owner)
+        if not a:
+            raise ApiError("인스타그램 계정이 연결되어 있지 않아요")
+        token, uid = _token(a), a["user_id"]
+        what = {"media_type": "REELS", "video_url": _public(owner, o), "share_to_feed": "true"} if o["kind"] == "reel" else {"image_url": _public(owner, o)}  # fmt: skip
+        cid = str(_call("POST", f"{uid}/media", token, caption=o["caption"], **what)["id"])
+        for w in WAITS:
+            time.sleep(w)
+            code = _call("GET", cid, token, fields="status_code").get("status_code")
+            if code == "FINISHED":
+                break
+            if code in ("ERROR", "EXPIRED"):
+                raise ApiError("인스타그램이 파일을 받지 못했어요. 잠시 뒤 다시 올려 주세요")
+        else:
+            raise ApiError("인스타그램이 파일을 받는 데 너무 오래 걸려 멈췄어요. 다시 올려 주세요")
+        _mark(owner, o["id"], stage="publish")
+        pushed = True
+        media = str(_call("POST", f"{uid}/media_publish", token, creation_id=cid)["id"])
+    except (ApiError, KeyError) as e:
+        sure = isinstance(e, ApiError) and (e.sure or not pushed)
+        _mark(owner, o["id"], status="failed" if sure else "unsure", error=str(e) if sure else UNSURE)
+        return
+    link = ""
+    try:
+        link = str(_call("GET", media, token, fields="permalink").get("permalink") or "")
+    except ApiError:
+        pass  # 올라간 것은 맞다. 주소만 모른다
+    _mark(owner, o["id"], status="done", link=link if link.startswith("https://www.instagram.com/") else "")
+
+
+def _due(owner: str) -> dict | None:
+    """지금 올릴 것 하나를 골라 '올리는 중'으로 바꾼다."""
+    with studio._LOCK:
+        d = studio._load(owner)
+        t, changed, pick = now(), False, None
+        day = (t - timedelta(days=1)).isoformat()
+        done = sum(o["status"] in ("done", "unsure") and o["done_at"] > day for o in d.get("outbox", []))
+        for o in d.get("outbox", []):
+            if o["status"] != "waiting" or datetime.fromisoformat(o["at"]) > t:
+                continue
+            if done >= DAILY:  # 하루 수를 채웠다 — 한 시간 뒤에 다시 본다
+                o["at"], changed = (t + timedelta(hours=1)).isoformat(timespec="seconds"), True
+            elif t - datetime.fromisoformat(o["at"]) > LATE:
+                _end(owner, o, "failed", "올릴 시각에 서버가 꺼져 있었어요. 다시 골라 올려 주세요")
+                changed = True
+            elif pick is None:
+                pick = o
+        if pick:
+            pick.update(status="sending", stage="prepare")
+            pick = dict(pick)
+        if pick or changed:
+            studio._save(owner, d)
+        return pick
+
+
+def _owners() -> list[str]:
+    base = studio._dir(studio.STARTER).parent
+    return sorted(p.parent.name for p in base.glob("*/connect.json") if studio.OWNER_RE.match(p.parent.name))
+
+
+def recover() -> None:
+    """서버가 올리는 중에 꺼졌다 켜졌을 때 — 게시를 누르기 전이면 다시, 누른 뒤면 사람이 확인"""
+    for owner in _owners():
+        with studio._LOCK:
+            d = studio._load(owner)
+            for o in d.get("outbox", []):
+                if o["status"] == "sending":
+                    if o.get("stage") == "publish":
+                        _end(owner, o, "unsure", UNSURE)
+                    else:
+                        o["status"] = "waiting"
+            studio._save(owner, d)
+
+
+def tick() -> bool:
+    """계정마다 하나씩. 하나라도 올렸으면 True"""
+    busy = False
+    for owner in _owners():
+        try:
+            refresh(owner)
+            if o := _due(owner):
+                busy = True
+                _upload(owner, o)
+        except Exception as e:  # noqa: BLE001 — 한 계정의 문제로 다른 계정이 멈추지 않게. 내용에 열쇠가 있을 수 있어 종류만 남긴다
+            log.error("instagram 올리기 문제 %s: %s", owner, type(e).__name__)
+    return busy
+
+
+def _loop() -> None:
+    try:
+        recover()
+    except Exception as e:  # noqa: BLE001
+        log.error("instagram 올리기 준비 문제: %s", type(e).__name__)
+    while True:
+        if not tick():
+            _WAKE.wait(20)
+            _WAKE.clear()
+
+
+def start() -> None:
+    """서버가 켜질 때 한 번 (app/main.py)"""
+    global _started
+    if not _started:
+        _started = True
+        threading.Thread(target=_loop, name="insta-publish", daemon=True).start()

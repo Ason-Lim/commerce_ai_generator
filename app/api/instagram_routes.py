@@ -12,12 +12,12 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.admin.auth import require_admin
 from app.api.corpmall_routes import NOINDEX, _client
-from app.services.instagram import studio
+from app.services.instagram import publish, studio
 
 router = APIRouter(tags=["instagram"], include_in_schema=False)
 PAGE = Path(studio.__file__).with_name("web") / "studio.html"
@@ -59,6 +59,19 @@ def _photo(owner: str, shop: str, f: UploadFile) -> dict:
 
 def _video(owner: str, shop: str, f: UploadFile) -> dict:
     return {"video": studio.add_video(owner, f.file, f.filename or "", shop), "state": studio.state(owner, shop)}
+
+
+@router.api_route("/ig/{name}", methods=["GET", "HEAD"])
+def shared(name: str):
+    """인스타그램이 올릴 파일을 가져가는 주소 — 올리는 중인 것만, 두 시간까지 (publish.py)"""
+    p = publish.shared_file(name) if len(name) < 400 else None
+    if p is None:
+        return Response(status_code=404, headers=NOINDEX)
+    return FileResponse(
+        p,
+        media_type="video/mp4" if p.suffix == ".mp4" else "image/jpeg",
+        headers={**NOINDEX, "Cache-Control": "no-store"},
+    )
 
 
 # ── 관리자 ──

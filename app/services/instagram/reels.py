@@ -69,7 +69,7 @@ def make(job: dict) -> None:
     ]
     if job.get("music") or voices:
         music.save_wav(clips.mix(job.get("music") or "", total / FPS, voices), wav)
-        cmd += ["-i", str(wav), "-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
+        cmd += ["-i", str(wav), "-c:a", "aac", "-b:a", "128k", "-ar", "48000"]
     cmd += [
         "-c:v",
         "libx264",
@@ -77,6 +77,14 @@ def make(job: dict) -> None:
         "veryfast",
         "-crf",
         "21",
+        "-maxrate",
+        "20M",
+        "-bufsize",
+        "20M",
+        "-bf",
+        "0",
+        "-use_editlist",
+        "0",  # 인스타그램 API 조건: 편집 목록 없음, 25Mbps 이하
         "-pix_fmt",
         "yuv420p",
         "-movflags",

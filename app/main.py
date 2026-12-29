@@ -39,6 +39,10 @@ async def _lifespan(app: FastAPI):
     app.state.engine_lifecycle = engine_lifecycle
     engine_lifecycle.initialize()
     bind_engine(engine_lifecycle.engine)
+    if not os.getenv("INSTAGRAM_PUBLISH_OFF"):  # 인스타그램 올리기·예약 (2026-12-29)
+        from app.services.instagram import publish
+
+        publish.start()
     try:
         yield
     finally:

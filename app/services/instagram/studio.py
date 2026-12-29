@@ -5,7 +5,8 @@
 * **주인(owner)마다 폴더 하나.** 관리자는 ``trendguide``, 셀러는 ``s_{셀러 번호}``. 셀러 쪽 API 는 코드로만 주인을 정하고
   번호를 받지 않는다. 사진·게시물·릴스 번호는 늘 그 주인의 목록에서만 찾으므로 남의 번호를 넣어도 '없음'이다.
 * 저장: ``var/instagram/{owner}/`` (INSTAGRAM_DIR 로 바꿈) — studio.json + photos/ · videos/ · posts/ · reels/. git 에 올리지 않는다.
-* 인스타그램에 올리지 않는다. 만든 파일을 내려받아 계정 주인이 직접 올린다(계정 연결은 메타 앱을 만든 뒤 다음 단계).
+* 인스타그램에 올리는 일은 publish.py 가 맡는다. 연결하지 않은 계정은 만든 파일을 내려받아 직접 올린다.
+* 게시물·메인 화면을 고칠 때마다 한 버전씩 남긴다(history.py).
 * 그림·영상은 이 서버에서만 만든다. 글과 사진을 외부 AI 로 보내지 않는다.
 * 릴스는 한 번에 하나씩, 서버와 따로 도는 프로그램으로 만든다(reels.py). 셀러는 하루 10개.
 """
@@ -51,6 +52,22 @@ _BUSY: set[str] = set()  # 이 서버가 지금 맡고 있는 릴스 — 서버�
 
 class StudioError(ValueError):
     pass
+
+
+def _commit(owner: str, d: dict, note: str) -> None:
+    from app.services.instagram import history
+
+    history.commit(owner, d, note)
+
+
+def _label(p: dict) -> str:
+    return cards.plain(p["big"]).replace("\n", " ")[:20] or "사진 게시물"
+
+
+def _next_v(d: dict) -> int:
+    """그림 번호 — 되돌렸다가 다시 고쳐도 옛 그림과 번호가 겹치지 않게 계정 전체에서 센다."""
+    d["vseq"] = 1 + max([d.get("vseq", 0), *(p.get("v", 0) for p in d["posts"])])
+    return d["vseq"]
 
 
 def now() -> datetime:
@@ -117,7 +134,7 @@ def _put(path: Path, raw: bytes) -> None:
 def _find(rows: list[dict], rid, what: str) -> dict:
     r = next((x for x in rows if x["id"] == rid), None)
     if r is None:
-        raise StudioError(f"그 {what}이 없어요" if what in ("사진", "영상") else f"그 {what}를 찾지 못했어요")
+        raise StudioError(f"그 {what}이 없어요" if what in ("사진", "영상", "버전") else f"그 {what}를 찾지 못했어요")
     return r
 
 
@@ -150,7 +167,10 @@ def _video_view(v: dict) -> dict:
 def state(owner: str, shop: str = "") -> dict:
     with _LOCK:
         d = _load(owner, shop)
+    from app.services.instagram import publish
+
     return {
+        **publish.view(owner, d), "versions": [{k: x for k, x in v.items() if k != "photos"} for v in d.get("versions", [])],
         "profile": d["profile"], "photos": d["photos"], "videos": [_video_view(v) for v in d["videos"]], "posts": d["posts"], "reels": [_reel_view(r) for r in d["reels"]],
         "starter": owner == STARTER and not d["posts"],
         "options": {
@@ -225,7 +245,9 @@ def delete_photo(owner: str, pid: str) -> None:
             raise StudioError("게시물·릴스·프로필에서 쓰는 사진이라 지울 수 없어요")
         d["photos"] = [p for p in d["photos"] if p["id"] != pid]
         _save(owner, d)
-        (_dir(owner) / "photos" / f"{pid}.jpg").unlink(missing_ok=True)
+        from app.services.instagram import history
+
+        history.drop_photo(owner, d, pid)
 
 
 def _photo(owner: str, d: dict, pid) -> Image.Image:
@@ -380,7 +402,8 @@ def save_profile(owner: str, raw: dict, shop: str = "") -> dict:
             for p in d["posts"]:
                 if p["kind"] != "photo":
                     _put(_dir(owner) / "posts" / f"{p['id']}.jpg", cards.jpeg(_render(owner, d, p)))
-                    p["v"] = p.get("v", 0) + 1
+                    p["v"] = _next_v(d)
+        _commit(owner, d, "메인 화면을 고쳤어요")
         _save(owner, d)
         return {"profile": d["profile"], "warnings": _warnings(d["profile"]["name"], bio)}
 
@@ -429,7 +452,7 @@ def save_post(owner: str, raw: dict, pid: str | None = None, shop: str = "") -> 
         spec = _post_spec(d, raw)
         if pid:
             row = _find(d["posts"], pid, "게시물")
-            v = row.get("v", 0) + 1
+            v = _next_v(d)
             row.clear()
             row.update(spec, id=pid, v=v)
         else:
@@ -438,6 +461,7 @@ def save_post(owner: str, raw: dict, pid: str | None = None, shop: str = "") -> 
             row = {**spec, "id": secrets.token_hex(6), "v": 0}
             d["posts"].insert(0, row)
         _put(_dir(owner) / "posts" / f"{row['id']}.jpg", cards.jpeg(_render(owner, d, row)))
+        _commit(owner, d, f"‘{_label(row)}’ 게시물을 {'고쳤어요' if pid else '만들었어요'}")
         _save(owner, d)
     return {"post": row, "warnings": _warnings(row["small"], row["big"], *row["lines"], row["caption"])}
 
@@ -445,8 +469,9 @@ def save_post(owner: str, raw: dict, pid: str | None = None, shop: str = "") -> 
 def delete_post(owner: str, pid: str) -> None:
     with _LOCK:
         d = _load(owner)
-        _find(d["posts"], pid, "게시물")
+        gone = _find(d["posts"], pid, "게시물")
         d["posts"] = [p for p in d["posts"] if p["id"] != pid]
+        _commit(owner, d, f"‘{_label(gone)}’ 게시물을 지웠어요")
         _save(owner, d)
         (_dir(owner) / "posts" / f"{pid}.jpg").unlink(missing_ok=True)
 
@@ -458,6 +483,7 @@ def move_post(owner: str, pid: str, step: int) -> list[str]:
         i = d["posts"].index(_find(d["posts"], pid, "게시물"))
         j = min(max(i + (1 if step > 0 else -1), 0), len(d["posts"]) - 1)
         d["posts"].insert(j, d["posts"].pop(i))
+        _commit(owner, d, "게시물 순서를 바꿨어요")
         _save(owner, d)
         return [p["id"] for p in d["posts"]]
 
@@ -481,6 +507,7 @@ def load_starter(owner: str) -> None:
             row = {**_post_spec(d, {**p, "photo": ids.get(p.get("photo"))}), "id": secrets.token_hex(6), "v": 0}
             _put(_dir(owner) / "posts" / f"{row['id']}.jpg", cards.jpeg(_render(owner, d, row)))
             d["posts"].append(row)
+        _commit(owner, d, "준비된 초안 9장을 불러왔어요")
         _save(owner, d)
 
 
@@ -665,8 +692,36 @@ def act(owner: str, action: str, b: dict, shop: str = "") -> dict:
     rid = b.get("id") if isinstance(b.get("id"), str) else None
     data = b.get("data") if isinstance(b.get("data"), dict) else {}
     out: dict = {}
+    from app.services.instagram import history, publish
+
+    if action in ("profile", "post", "post-delete", "post-move"):
+        with _LOCK:
+            d = _load(owner, shop)
+            if not d.get("versions"):
+                history.baseline(owner, d)
+                if d.get("versions"):
+                    _save(owner, d)
     if action == "state":
         pass
+    elif action == "connect":
+        publish.connect(owner, data.get("token"))
+    elif action == "disconnect":
+        publish.disconnect(owner)
+    elif action == "send":
+        out = {
+            "count": publish.send(
+                owner,
+                data.get("items") if isinstance(data.get("items"), list) else [],
+                data.get("start") or "",
+                data.get("every") or 0,
+            )
+        }
+    elif action == "send-cancel":
+        publish.cancel(owner, rid)
+    elif action == "restore":
+        history.restore(owner, rid)
+    elif action == "version-name":
+        history.name(owner, rid, data.get("name"))
     elif action == "profile":
         out = {"warnings": save_profile(owner, data, shop)["warnings"]}
     elif action == "post":
@@ -691,6 +746,10 @@ def act(owner: str, action: str, b: dict, shop: str = "") -> dict:
 
 
 def file(owner: str, kind: str, b: dict, shop: str = "") -> tuple[bytes, str]:
+    if kind == "version":
+        from app.services.instagram import history
+
+        return history.sheet(owner, b.get("id")), "image/jpeg"
     if kind == "zip":
         return bundle(owner), "application/zip"
     if kind == "preview":

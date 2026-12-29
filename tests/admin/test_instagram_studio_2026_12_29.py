@@ -245,8 +245,9 @@ def test_admin_door_and_pages(web):
     assert 'href="/seller/instagram"' in c.get("/seller").text
 
 
-def test_nothing_leaves_this_server():
+def test_nothing_leaves_this_server_except_publishing():
     from pathlib import Path
 
-    src = "".join(p.read_text(encoding="utf-8") for p in Path(studio.__file__).parent.glob("*.py"))
+    files = [p for p in Path(studio.__file__).parent.glob("*.py") if p.name != "publish.py"]
+    src = "".join(p.read_text(encoding="utf-8") for p in files)
     assert not any(w in src for w in ("requests", "httpx", "urllib", "openai", "LLMClient"))
