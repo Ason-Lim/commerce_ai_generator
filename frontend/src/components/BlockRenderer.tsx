@@ -16,6 +16,7 @@ import { PickCards, chipsAfterPicks } from "./PickCards";
 import { PrepCard, PrepPick } from "./PrepPlan";
 import { IngredientActions } from "./IngredientActions";
 import { RecipeCard } from "./RecipeCard";
+import { MediaLinks } from "./MediaLinks";
 import { SearchLinks } from "./SearchLinks";
 import { SeasonBar } from "./SeasonBar";
 import { DirectBuyInline } from "./DirectBuy";
@@ -115,6 +116,8 @@ function BlockView({ block, prev, next }: { block: Block; prev?: Block; next?: B
       return <DishImage block={block} />;
     case "food_photos":
       return <FoodPhotos block={block} />;
+    case "media_links":
+      return <MediaLinks block={block} />;
     case "search_links":
       return <SearchLinks block={block} />;
     case "direct_buy":

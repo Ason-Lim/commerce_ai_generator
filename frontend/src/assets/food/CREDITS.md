@@ -261,3 +261,12 @@ Pixabay 에서 받아 자르고 줄였다. Pixabay Content License(https://pixab
 | soy-crab.jpg | https://pixabay.com/photos/food-seafood-dining-gourmet-3367642/ |
 | bungeoppang.jpg | https://pixabay.com/photos/korean-street-food-seoul-korea-1308967/ |
 | dried-squid.jpg | https://pixabay.com/photos/squid-dried-squid-food-sea-drying-7100459/ |
+
+## 채소 사진 (vegetable/ 폴더, 2026-12-29)
+
+치즈 사진과 같은 방법으로 Wikimedia Commons 에서 받아 자르고 줄였다. 대화에서 사진을 보여 달라고 할 때 쓴다 (data/food_photos.yaml). 찍은 사람과 조건을 사진 아래에 함께 보여 준다.
+
+| 파일 | 원본 | 찍은 사람 | 사용 조건 |
+|---|---|---|---|
+| vegetable/romaine.jpg | https://commons.wikimedia.org/wiki/File:Romaine_lettuce.jpg | Rainer Zenz | CC BY-SA 3.0 |
+| vegetable/iceberg.jpg | https://commons.wikimedia.org/wiki/File:Iceberg_lettuce_(IJssla_krop).jpg | Rasbak | CC BY-SA 3.0 |

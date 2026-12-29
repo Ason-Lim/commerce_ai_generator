@@ -174,7 +174,7 @@ CONTEXT_KEYS = ("recipe_id", "pending", "last_stock_ingredient_id", "cup_ml", "s
                 # 2026-12-14 조리 대화 4단계 구조 1단계: 새 기억(읽기·기억 갱신 기록)
                 "kitchen", "kitchen_last",
                 "quotes", "sheet", "chosen",      # 2026-12-23: 가정으로 셈한 견적 · 확인표에 적을 것 · 손님이 고른 상품
-                "ask1", "listed",      # 2026-12-28: 첫 답에서 물은 것 · 방금 보여 준 메뉴
+                "ask1", "listed", "food_talk", "offer",      # 2026-12-28: 첫 답에서 물은 것 · 방금 보여 준 메뉴
                 "cond_hist", "cond_who", "cond_seen", "talk_read",      # 2026-12-24: 차례마다 적어 둔 조건 (cond_change.py)
                 "plans", "season_ctx",      # 2026-12-22: 나눠 둔 계획 · 방금 답한 제철
                 "hot")      # 2026-12-21: 손님이 볼 수 없는 지난 급상승 목록에 '두 번째 거'를 잇지 않게
@@ -302,9 +302,12 @@ class ChatService:
                  answer_feedback=None, kimchi_reader: Callable | None = None,
                  recipe_research: Callable | None = None, product_research: Callable | None = None,
                  meaning_reader: Callable | None = None, first_reader: Callable | None = None, with_reader: Callable | None = None,
+                 talk_reader: Callable | None = None, media_search: tuple | None = None,
                  recipe_reader: Callable | None = None):
         self.db = db
         self.recipe_reader = recipe_reader    # 2026-12-24: 레시피를 보면서 이어 묻는 말 (chat/recipe_talk.py) — 없으면 규칙만
+        self.talk_reader = talk_reader        # 2026-12-29: 식품에 대해 묻는 말의 알찬 답 (chat/food_talk.py) — 없으면 짧은 답 그대로
+        self.media_search = media_search or (None, None)      # 2026-12-29: (네이버 블로그 검색, 유튜브 검색)
         self.with_reader = with_reader        # 2026-12-26: 'A 와 같이 먹을 B'의 요리·종류 (chat/with_food.py) — 없으면 표만
         self.first_reader = first_reader      # 2026-12-24 시험판: 첫 문장부터 말뜻 읽기 (chat/first_read.py) — 없으면 예전 그대로
         # 2026-12-08 사용자 결정: 전통음식 레시피 조사 — (dish, region_text, amount) -> recipe_research.research 결과.
@@ -582,6 +585,18 @@ class ChatService:
 
                 if (hf := hot_follow.read(text, state)) is not None:
                     return self._hot_follow_turn(sid, text, hf, state, revision, persist)
+        # 2026-12-29 사용자: '이어서 볼까요?'라고 묻고는 '네'를 못 알아들었다 — 방금 권한 것 하나로 잇는다 (food_talk.py)
+        if text and not answers and not getattr(_ASK_REF, "ref", None) and not getattr(_ABOUT, "key", None):
+            from app.services.chat import food_talk as _ftk
+
+            if (ans := _ftk.answered(text, state)) == "no":
+                return self._plain_turn(sid, text, "fr_chat", _ftk.NO_MD, dict(state, offer=None), revision, persist)
+            say = _ftk.offered(state) if ans == "yes" else text
+            if _ftk.picked(say, state) and (rich := self._food_talk_turn(sid, say, state, revision, persist)) is not None:
+                return rich
+            if ans == "yes":
+                self._try_commit(sid, dict(state, offer=None), revision, persist)
+                return self._handle_turn(sid, say)
         _CARE.on = bool(state.get("check_label"))
         # 2026-12-21 사용자 승인 시험판: 넓혀 온 대화를 정리해 좁혀 찾기 (narrow.py · CHAT_NARROW=on 일 때만)
         if text and not answers and not getattr(_ASK_REF, "ref", None) and not getattr(_ABOUT, "key", None):
@@ -703,6 +718,9 @@ class ChatService:
             # 2026-12-26 실제 사이트: 밀키트를 보다가 '네 명이야'라고만 하면 AI 가 네 번에 세 번 못 알아들었다 — 규칙으로 먼저 받는다
             if not _gs_tg.active(state) and (kpl := self._kit_people_turn(sid, text, state, revision, persist)) is not None:
                 return kpl
+            # 2026-12-29 사용자: '로메인 이미지를 보여주세요'·'블로그나 유튜브 영상을 찾아 주세요' — 상품 이름이 아니다 (food_talk.py)
+            if not _gs_tg.active(state) and (ftk := self._show_turn(sid, text, state, revision, persist)) is not None:
+                return ftk
             # 2026-12-24 시험판: 규칙이 다 읽지 못한 말은 AI 가 하려는 일과 조건을 먼저 읽는다 (first_read.py)
             from app.services.chat import broad_follow as _bff
 
@@ -10204,6 +10222,9 @@ class ChatService:
         if act == "write":
             md = f"이렇게 써 봤어요.\n\n> {got['draft'].replace(chr(10), chr(10) + '> ')}\n\n길이나 말투를 바꾸고 싶으시면 말씀해 주세요."
             return self._plain_turn(sid, text, stage, md, put(draft=got["draft"]), revision, persist)
+        if act in ("compare", "explain") and (rich := self._food_talk_turn(
+                sid, text, put(draft=got["say"]) if act == "compare" else state, revision, persist, pair=got.get("pair"))) is not None:
+            return rich
         if act == "compare":
             return self._plain_turn(sid, text, stage, fr.compare_md(got), put(draft=got["say"]), revision, persist)
         if act == "explain":
@@ -10212,6 +10233,10 @@ class ChatService:
             new = put(have=got["have"], gone=got["gone"], tools=got["tools"] or memo.get("tools"))
             return self._plain_turn(sid, text, stage, fr.cook_md(fr.memo(new), got["ideas"]), new, revision, persist)
         if fixed := {"health": fr.HEALTH, "order": fr.ORDER, "unknown_fact": fr.UNKNOWN}.get(act) or (act == "chat" and fr.chat_md(state)):
+            if act == "chat" and not fr.busy(state) and (food := cond_state.food(state)):      # '이어서 볼까요?'에 '네'를 이을 것
+                new = _log_turn(dict(state, pending=None), text, stage)
+                self._try_commit(sid, dict(new, offer={"say": f"{food} 찾아줘", "stage": stage, "at": len(new["turns"])}), revision, persist)
+                return self._response(sid, stage, [B.text(fixed)])
             return self._plain_turn(sid, text, stage, fixed, state, revision, persist)
         # 찾기·조건 바꾸기·돌아가기·정리
         state = fr.keep(fr.come_back(state, got, text), got)
@@ -10263,6 +10288,99 @@ class ChatService:
         if at is not None and not near and (say := first_traits.seen_md(state, blocks[at]["data"]["items"][0])):
             blocks.insert(at, B.text(say))
         return dict(res, blocks=[*blocks, B.chips(fr.chips(kinds))])
+
+    def _talk(self, text, state, topic=None) -> dict | None:
+        """AI 의 알찬 답을 규칙이 검사한 것 (food_talk.py). 설정이 없거나 안 되면 None."""
+        from app.services.chat import cond_state, food_talk as ft
+
+        if self.talk_reader is None:
+            return None
+        outs, how, got = cond_state.excludes(state), "error", None
+        try:
+            got = ft.checked(self.talk_reader(ft.payload(text, state, outs, topic)), text, outs)
+            how = "ok" if got else "dropped"
+        except Exception:  # noqa: BLE001 — AI 가 안 되면 예전의 짧은 답으로
+            pass
+        turn_metrics.note("food_talk", how)
+        return got
+
+    def _food_talk_turn(self, sid, text, state, revision, persist, pair=None):
+        """설명·차이를 묻는 말에 알차게 답하고 이어서 물을 것을 하나 권한다. AI 답을 쓸 수 없으면 None."""
+        from app.services.chat import first_read as fr, food_talk as ft
+
+        if (got := self._talk(text, state)) is None:
+            return None
+        pics = ft.photos([*(pair or []), *got["foods"]]) if ft.wants_pictures(text) else []
+        title = fr.pair_title(*pair, text) if pair else ""
+        return self._talk_response(sid, text, ft.STAGE, [*([B.food_photos(pics)] if pics else []), B.text(ft.answer_md(got, title))],
+                                   got, state, revision, persist, shown=bool(pics))
+
+    def _talk_response(self, sid, text, stage, blocks, got, state, revision, persist, shown=False):
+        from app.services.chat import food_talk as ft
+
+        offer = got["next"][0] if got["next"] else None
+        state = ft.remember(_log_turn(dict(state, pending=None), text, stage), topic=got["topic"], foods=got["foods"],
+                            offer=f"{offer} 알려줘" if offer else None, stage=stage, nexts=got["next"])
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, stage, [*blocks, *([B.text(ft.offer_md(offer))] if offer else []),
+                                           B.caption("AI가 정리한 일반적인 설명이에요. 틀릴 수 있으니 중요한 것은 포장이나 판매처에서 확인해 주세요."),
+                                           B.chips(ft.chips(got, shown=shown))])
+
+    def _show_turn(self, sid, text, state, revision, persist):
+        """사진 부탁과 블로그·영상 부탁 (food_talk.py). 받지 않는 말이면 None."""
+        from app.services.chat import carry_dish as cd, food_talk as ft, out_say
+
+        if out_say.allergy(text):
+            return None
+        entry = self.recipe.resolver.get(state["recipe_id"]) if state.get("recipe_id") and state.get("mode") == "recipe" else None
+        if (names := ft.photo_ask(text)) is not None:
+            if not names:
+                if entry is not None:       # 레시피를 보며 '사진 보여줘' — 그 레시피의 길이 있다
+                    return None
+                names = ft.live(state).get("foods") if ft.live_topic(state) else [f for f in [cd.subject(state)] if f]
+            if not names:
+                return self._plain_turn(sid, text, ft.PHOTO_STAGE, "어떤 식품의 사진을 보여 드릴까요? 이름을 말씀해 주세요.", state, revision, persist)
+            pics = ft.photos(names, 4)
+            blocks = [B.food_photos(pics)] if pics else []
+            if none := ft.photo_md(names, pics):
+                blocks.append(B.text(none))
+            got = self._talk(f"{'·'.join(names)}의 생김새와 맛, 쓰임을 알려 주세요", state)
+            if got:
+                blocks.append(B.text(ft.answer_md(got)))
+            if none:
+                blocks.append(B.search_links(ft.look_links([n for n in names if not ft.photo_of(n)]), title="사진 찾아보기"))
+            if got:
+                return self._talk_response(sid, text, ft.PHOTO_STAGE, blocks, dict(got, foods=list(dict.fromkeys([*names, *got["foods"]]))),
+                                           state, revision, persist, shown=True)
+            if not none:
+                blocks.append(B.text(f"**{'·'.join(names)}** 사진이에요."))
+            state = ft.remember(_log_turn(dict(state, pending=None), text, ft.PHOTO_STAGE), topic=" ".join(names), foods=names,
+                                offer=None, stage=ft.PHOTO_STAGE)
+            self._try_commit(sid, state, revision, persist)
+            return self._response(sid, ft.PHOTO_STAGE, [*blocks, B.chips([*[f"{n} 찾아줘" for n in names[:2]], "블로그나 유튜브 영상 찾아줘"])])
+        if (ask := ft.media_ask(text)) is None:
+            return None
+        topic, foods = ask["topic"], []
+        if not topic:
+            if entry is not None:
+                topic, foods = f"{entry.title} 만들기", [entry.title]
+            elif live := ft.live_topic(state):
+                topic, foods = live, ft.live(state).get("foods") or []
+            elif dish := cd.subject(state) or ft.live(state).get("topic"):
+                topic, foods = dish, [dish]
+        if not topic:
+            return self._plain_turn(sid, text, ft.MEDIA_STAGE, "어떤 음식의 글이나 영상을 찾아 드릴까요? 예: '양상추 손질하는 법 영상 찾아줘'", state, revision, persist)
+        found = ft.find_media(topic, foods, ask["kinds"], *self.media_search)
+        turn_metrics.note("food_media", sum(len(v) for v in found.values()))
+
+        def rows(kind):
+            return [{"title": h.title, "url": h.link, "source": h.source, "date": h.date, "thumb": h.thumb} for h in found.get(kind) or []]
+
+        state = ft.remember(_log_turn(dict(state, pending=None), text, ft.MEDIA_STAGE), topic=topic, foods=foods, offer=None, stage=ft.MEDIA_STAGE)
+        self._try_commit(sid, state, revision, persist)
+        note = "제목을 보고 골랐어요. 내용은 확인하지 못했으니 참고로 봐 주세요." if any(found.values()) else None
+        return self._response(sid, ft.MEDIA_STAGE, [B.text(ft.media_md(topic, found, ask["kinds"])),
+                                                    B.media_links(rows("video"), rows("blog"), ft.media_links(topic, ask["kinds"]), note=note)])
 
     def _want_food_turn(self, sid, text, state, revision, persist, memo, only_live=False):
         """피하겠다는 식품을 찾지 않고, 이름 없이 조건만 더한 말은 찾던 식품으로 잇는다 (want_food.py). 받지 않는 말이면 None."""
