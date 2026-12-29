@@ -592,6 +592,9 @@ class ChatService:
             if (ans := _ftk.answered(text, state)) == "no":
                 return self._plain_turn(sid, text, "fr_chat", _ftk.NO_MD, dict(state, offer=None), revision, persist)
             say = _ftk.offered(state) if ans == "yes" else text
+            # 2026-12-29: '어떤 떡국을 끓이세요?'에 '사골 떡국' — 저장한 떡 자료로 답한다 (rice_cake_talk.py)
+            if (_ftk.picked(say, state) or _ftk.asked(say, state)) and (rcr := self._rice_cake_turn(sid, say, state, revision, persist)) is not None:
+                return rcr
             # 2026-12-29: '어떤 샌드위치를 만드세요?'에 '닭가슴살이요' — 상품을 찾는 말이 아니라 되물음의 대답이다
             if (_ftk.picked(say, state) or _ftk.asked(say, state) or _ftk.goes_on(say, state)) and (rich := self._food_talk_turn(sid, say, state, revision, persist)) is not None:
                 return rich
@@ -687,6 +690,9 @@ class ChatService:
             # 2026-12-29 사용자: 야채 보고서(DB)를 대화에 — '샌드위치에 들어가는 야채는?'에 묶음별로 자세히 답한다 (veg_talk.py)
             if not _gs_tg.active(state) and (veg := self._veg_turn(sid, text, state, revision, persist)) is not None:
                 return veg
+            # 2026-12-29 사용자: 떡국 떡 자료(DB)를 대화에 — '떡국 떡 종류'·'쌀떡 밀떡 차이'에 상품을 찾지 않고 답한다 (rice_cake_talk.py)
+            if not _gs_tg.active(state) and (rcr := self._rice_cake_turn(sid, text, state, revision, persist)) is not None:
+                return rcr
             # 2026-12-26 사용자: '참송이버섯과 같이 먹으면 좋은 소고기' — 견주는 말이나 상품 이름이 아니라 함께 먹는 관계다 (with_food.py)
             if not _gs_tg.active(state) and (wfd := self._with_food_turn(sid, text, state, revision, persist)) is not None:
                 return wfd
@@ -10121,6 +10127,20 @@ class ChatService:
         return self._talk_response(sid, text, ft.STAGE, [*([B.food_photos(pics)] if pics else []), *map(B.text, ft.answer_parts(say))],
                                    say, state, revision, persist, shown=bool(pics), ai=False)
 
+    def _rice_cake_turn(self, sid, text, state, revision, persist):
+        """떡국 떡·떡볶이 떡의 종류·차이·쓰임·보관을 묻는 말 (rice_cake_talk.py). 맡지 않는 말이면 None — 예전 길로 간다."""
+        from app.services.chat import cond_state, domain, food_talk as ft, out_say, rice_cake_talk as rc
+
+        if out_say.allergy(text) or domain.privacy_risk(text) or (state.get("mode") == "recipe" and state.get("recipe_id")):
+            return None             # 레시피를 연 채 묻는 말은 그 레시피에 맞춰 답하는 길이 있다
+        got = rc.read(text, ft.live_topic(state), asked=bool(ft.asked(text, state)))
+        if got is None or (say := rc.answer(got, cond_state.excludes(state))) is None:
+            return None
+        if ft.live_topic(state) and ft.live(state).get("told"):
+            say["ask"] = None           # 대답을 들은 이야기에서는 또 묻지 않는다
+        turn_metrics.note("rice_cake", got["kind"])
+        return self._talk_response(sid, text, ft.STAGE, [*map(B.text, ft.answer_parts(say))], say, state, revision, persist, ai=False)
+
     def _recipe_talk_turn(self, sid, text, state, revision, persist):
         """레시피를 연 뒤 이어서 묻는 말 (recipe_talk.py). 맡지 않는 말이면 None — 예전 길로 간다."""
         from app.services.chat import cond_state, recipe_talk as rt
@@ -10381,7 +10401,7 @@ class ChatService:
         got = dict(got, next=ft.fresh(got["next"], dict(state, turns=[*(state.get("turns") or []), {"text": text}]), got["topic"]))
         reply = bool(ft.asked(text, state))
         told = reply or bool(ft.live_topic(state) and ft.live(state).get("told"))
-        find = text.strip(" .!?~") if reply and re.fullmatch(r"[가-힣]{2,8}(?: [가-힣]{2,8}){1,2}[.!?~ ]*", text) and not re.search(r"(?:요|거|게|야)[.!?~ ]*$", text) else None
+        find = got["find"] if got.get("find") else text.strip(" .!?~") if reply and re.fullmatch(r"[가-힣]{2,8}(?: [가-힣]{2,8}){1,2}[.!?~ ]*", text) and not re.search(r"(?:요|거|게|야)[.!?~ ]*$", text) else None
         offer = got["next"][0] if got["next"] else None
         state = ft.remember(_log_turn(dict(state, pending=None), text, stage), topic=got["topic"], foods=got["foods"],
                             offer=f"{offer} 알려줘" if offer else None, stage=stage, nexts=got["next"], ask=(ask := got.get("ask")), told=told)
@@ -10389,7 +10409,7 @@ class ChatService:
         more = [B.text(ask["q"])] if ask else [B.text(ft.offer_md(offer))] if offer else []       # 한 번에 하나만 묻는다
         return self._response(sid, stage, [*blocks, *more,
                                            B.caption("AI가 정리한 일반적인 설명이에요. 틀릴 수 있으니 중요한 것은 포장이나 판매처에서 확인해 주세요."
-                                                     if ai else "저장해 둔 야채 자료로 정리한 일반적인 설명이에요. 상품마다 다를 수 있으니 포장 안내도 확인해 주세요."),
+                                                     if ai else f"저장해 둔 {got.get('sheet') or '야채'} 자료로 정리한 일반적인 설명이에요. 상품마다 다를 수 있으니 포장 안내도 확인해 주세요."),
                                            B.chips(ft.chips(got, shown=shown, find=find))])
 
     def _show_turn(self, sid, text, state, revision, persist):

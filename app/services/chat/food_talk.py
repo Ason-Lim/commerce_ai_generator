@@ -11,7 +11,7 @@
 - AI(food_talk, OpenAI): 물은 것에 바로 답하는 말, 나눠 적을 점, 순서, 이어서 물을 만한 것. 규칙이 숫자·건강 효과·주소가 든 문장을 버린다.
 - 사진: 이름이 꼭 맞는 것만 (data/food_photos.yaml · 치즈 · 버섯). 없으면 없다고 말하고 찾아볼 곳을 잇는다.
 - 글·영상: 네이버 블로그 검색 API 와 YouTube Data API 의 제목·주소만. 내용을 보았다고 말하지 않는다.
-- 자료: 야채 이야기는 저장한 보고서(veg_talk.material)를 AI 에 함께 준다. 답의 숫자는 그 자료에 있는 것만 나간다.
+- 자료: 야채와 떡국 떡 이야기는 저장한 자료(veg_talk·rice_cake_talk 의 material)를 AI 에 함께 준다. 답의 숫자는 그 자료에 있는 것만 나간다.
 - 되묻기: '어떤 샌드위치를 만드세요?'에 '닭가슴살 샌드위치'라고 하면 상품을 찾지 않고 하던 이야기를 잇는다 (asked).
 상태: state['food_talk'] = {topic, foods, next}, state['offer'] = {say, stage, q, choices} — 방금 권한 것 하나, 또는 방금 물은 것.
 """
@@ -419,10 +419,11 @@ NO_MD = "네, 알겠어요. 다른 궁금한 식품이나 찾으시는 것이 �
 
 # ── AI 답 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 def sheet(text: str, state: dict | None, topic: str | None = None) -> list[str]:
-    """이 물음에 줄 저장 자료 — 지금은 야채 보고서 (veg_talk.py). 없으면 빈 목록."""
-    from app.services.chat import veg_talk
+    """이 물음에 줄 저장 자료 — 야채 보고서(veg_talk.py)와 떡 자료(rice_cake_talk.py). 없으면 빈 목록."""
+    from app.services.chat import rice_cake_talk, veg_talk
 
-    return veg_talk.material(text, topic or live_topic(state))
+    about = topic or live_topic(state)
+    return rice_cake_talk.material(text, about) or veg_talk.material(text, about)
 
 
 _BAD = re.compile(
