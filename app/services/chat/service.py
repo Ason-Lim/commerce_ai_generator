@@ -10378,6 +10378,7 @@ class ChatService:
             if none:
                 blocks.append(B.search_links(ft.look_links([n for n in names if not ft.photo_of(n)]), title="사진 찾아보기"))
             if got:
+                got = dict(got, topic=f"{' '.join(names[:2])} 먹는 법")     # '로메인 생김새 맛 쓰임'으로 영상을 찾아 키우는 영상만 나왔다
                 return self._talk_response(sid, text, ft.PHOTO_STAGE, blocks, dict(got, foods=list(dict.fromkeys([*names, *got["foods"]]))),
                                            state, revision, persist, shown=True)
             if not none:
@@ -12850,6 +12851,7 @@ def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, l
 
     from app.services.chat import ask_first
 
+    said = text or ""
     text = about_us.drop_easy(_drop_talk(ask_first.core(text or "")))      # 2026-12-28: '어른께 드릴 한우 선물'을 '어른께'로 찾았다
     from app.services.commerce import made_out
 
@@ -12881,6 +12883,8 @@ def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, l
 
     if dish := main_food.whole_name(query, text):       # 2026-12-28: '소고기 미역국 추천해 줘'를 '소고기'로 찾았다
         query, terms = dish, dish.split()
+    if both := main_food.dish_item(query, said):        # 2026-12-29: '떡국 떡 찾아줘'를 '떡'으로 찾았다
+        return both, [both.split()[-1]] if both.split()[-1] in both.split()[-2] else [both.split()[-2]]
     return _with_asked_attr(*_with_head_noun(query, terms, tokens), text)
 
 

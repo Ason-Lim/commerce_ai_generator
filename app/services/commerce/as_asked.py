@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from app.services.commerce import made_out, ready_dish
+from app.services.commerce import made_out, main_food, ready_dish
 
 _VEG = (
     "고구마|감자|토마토|마늘|양파|버섯|배추|브로콜리|무|단호박|호박|당근|오이|시금치|상추|깻잎|대파|쪽파|부추|고추|파프리카|"
@@ -105,6 +105,9 @@ def reader(query: str | None, text: str | None):
             break
     if dish := ready_dish.reader(last, said):       # 목록에 없는 식품도 — '매생이'에 매생이굴국이 1번이었다 (2026-12-29)
         checks.append(dish)
+    if last in ("떡", "김", "면") and len(words) > 1 and main_food.dish_item(last, " ".join(words[-2:])):
+        # '떡국 떡'에 이름만으로는 쓰임을 알 수 없는 '순쌀떡 2kg'이 1번이었다 — '떡국'이 적힌 것 먼저 (2026-12-29)
+        checks.append(lambda t, dish=words[-2]: None if dish in re.sub(r"\s", "", t) else f"상품명에 '{dish}' 표기가 없어요")
     if not checks:
         return None
     return lambda title: next((why for f in checks if (why := f(title or ""))), None)

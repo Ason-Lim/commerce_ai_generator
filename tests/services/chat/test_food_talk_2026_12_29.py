@@ -219,6 +219,17 @@ def test_tags_after_a_title_are_dropped():
     assert ft.bare_title("#김밥") == "#김밥"
 
 
+def test_videos_after_a_photo_are_about_eating(sqlite_db):
+    video = Video("88일차 로메인 상추키우기", "로메인 샐러드 맛있게 먹는 법", "꽃대가 올라온 로메인")
+    say = world(sqlite_db, media=(None, video))
+    say("로메인 이미지를 보여주세요")
+    got = of(say("유튜브 영상 찾아줘"), "media_links")[0]
+    assert video.asked[0] == "로메인 먹는 법" and [v["title"] for v in got["videos"]] == [
+        "로메인 샐러드 맛있게 먹는 법"
+    ]
+    assert ft.find_media("상추 키우는 법", ["상추"], ["video"], None, Video("베란다 상추 키우기"))["video"]
+
+
 def test_what_was_asked_is_not_offered_again():
     state = {"turns": [{"text": "샌드위치에 양상추와 로메인 상추를 넣는 방법을 보여주세요."}]}
     assert ft.fresh(["양상추 샌드위치 넣는 법", "양상추 고르는 법"], state) == ["양상추 고르는 법"]
