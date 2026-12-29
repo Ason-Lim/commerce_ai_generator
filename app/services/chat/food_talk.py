@@ -426,7 +426,7 @@ def sheet(text: str, state: dict | None, topic: str | None = None) -> list[str]:
 
 
 _BAD = re.compile(
-    r"https?:|www\.|@|겉(?:면)?만\s*(?:\S+\s*)?(?:익히|익혀|굽|구워)|(?:덜|살짝만)\s*익(?:히|혀)|두(?:껍|툼|꺼)\S*\s*(?:\S+\s+){0,5}(?<!덜\s)익(?:히기|기)\S*\s*(?:좋|쉬|쉽|편)|효능|효과|치료|예방|다이어트|혈당|혈압|면역|항암|해독|항산화|소화를|피로\s*회복|건강에|몸에\s*좋|영양(?:가|이|소)|안전(?:해|하게|합)|먹어도\s*(?:돼|되|괜찮)|"
+    r"https?:|www\.|@|겉(?:면)?만\s*(?:\S+\s*)?(?:익히|익혀|굽|구워)|(?:덜|살짝만)\s*익(?:히|혀)|두(?:껍|툼|꺼)\S*\s*(?:\S+\s+){0,5}(?<!덜\s)익(?:히기|기)\S*\s*(?:좋|쉬|쉽|편)|(?:돼지|삼겹|목살|닭|오리)[^.]*(?:재빨리|빨리|빠르게|살짝)\s*(?:굽|구워|구우|익)|효능|효과|치료|예방|다이어트|혈당|혈압|면역|항암|해독|항산화|소화를|피로\s*회복|건강에|몸에\s*좋|영양(?:가|이|소)|안전(?:해|하게|합)|먹어도\s*(?:돼|되|괜찮)|"
     r"\S+\s*원(?:대|에)?\s*(?:이에요|예요)|최저가|구매하|구입하|판매량"
 )
 _NEXT = re.compile(r"^[가-힣A-Za-z][가-힣A-Za-z ]{3,22}(?:법|방법|차이|종류|순서|요령)$")
@@ -468,6 +468,12 @@ def _say(value: object, most: int, outs: list[str], nums: set[str] = frozenset()
         if not _BAD.search(x) and _nums(x) <= nums and not any(o and _flat(o) in _flat(x) for o in outs)
     ]
     return " ".join(ok[:most])
+
+
+# 돼지고기·닭고기·오리고기를 굽는 이야기에는 속까지 익히라는 말이 늘 붙는다 — AI 가 어떤 날은 빠뜨렸다
+_RAW = re.compile(r"돼지|삼겹|목살|닭|오리(?:고기|\s*구이)|다짐육|떡갈비|동그랑땡")
+_HEAT = re.compile(r"굽|구우|구울|구워|구운|익히|익혀|볶|튀기|튀겨")
+DONE = "고기는 속까지 완전히 익혀서 드세요."
 
 
 def checked(out: object, text: str, outs: list[str] | None = None, sheet: list[str] | None = None) -> dict | None:
@@ -528,9 +534,13 @@ def checked(out: object, text: str, outs: list[str] | None = None, sheet: list[s
             and not any(_flat(o) in _flat(n) for o in outs)
         ):
             nxt.append(n)
+    tip = _say(out.get("tip"), 2, outs, nums)
+    every = [answer, tip, *(x["name"] + " " + x["text"] for x in [*points, *steps, *(i for g in groups for i in g["items"])])]
+    if _RAW.search(" ".join([text, *every])) and any(_HEAT.search(x) for x in every) and not re.search(r"속까지", " ".join(every)):
+        tip = f"{tip} {DONE}".strip()
     return {
         "topic": topic if 2 <= len(topic) <= 40 else " ".join(foods[:2]), "foods": foods, "answer": answer,
-        "groups": groups, "points": [] if steps or groups else points, "steps": steps, "tip": _say(out.get("tip"), 2, outs, nums), "next": nxt[:3],
+        "groups": groups, "points": [] if steps or groups else points, "steps": steps, "tip": tip, "next": nxt[:3],
         "ask": _ask_of(out.get("ask"), outs),
     }  # fmt: skip
 

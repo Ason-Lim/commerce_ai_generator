@@ -297,3 +297,13 @@ def test_a_question_about_the_dish_at_hand_goes_on():
     for t in ("드레싱 찾아줘", "선물은 뭐가 좋아?", "저녁은 뭐가 좋을까?", "드레싱은 어떤 상품이 좋아?"):
         assert not ft.goes_on(t, on), t
     assert not ft.goes_on("드레싱은 뭐가 어울려?", {"turns": [{"text": "샐러드", "stage": "shopping"}]})
+
+
+def test_pork_and_chicken_always_come_with_cook_it_through():
+    row = {"name": "구울 때", "text": "삼겹살은 기름이 많이 나와서 센 불에 재빨리 굽기 좋아요."}
+    slow = {"name": "맛", "text": "삼겹살은 구우면 고소하고 목살은 담백해요."}
+    got = ft.checked(dict(LEAF, groups=[], points=[row, slow], tip=""), "삼겹살이랑 목살 차이")
+    assert [p["name"] for p in got["points"]] == ["맛"] and got["tip"] == ft.DONE
+    told = dict(LEAF, groups=[], points=[slow], tip="속까지 익었는지 보고 드세요.")
+    assert ft.DONE not in ft.checked(told, "삼겹살이랑 목살 차이")["tip"]
+    assert ft.DONE not in ft.checked(dict(LEAF), "양상추와 로메인 차이")["tip"]
