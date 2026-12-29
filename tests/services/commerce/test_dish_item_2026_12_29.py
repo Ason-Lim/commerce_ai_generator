@@ -43,3 +43,12 @@ def test_other_words_are_left_alone(say, query):
 
 def test_refused_pair_is_not_searched():
     assert "떡국 떡" not in shopping_terms("떡국 떡 말고 만두 찾아줘")[0]
+
+
+def test_titles_that_name_the_dish_come_first():
+    from app.services.commerce import as_asked
+
+    look = as_asked.reader("떡국 떡", "떡국 떡 찾아줘")
+    assert look("칠갑 쫄깃한 순쌀떡 2Kg") and look("신당동 떡볶이떡 2kg")
+    assert look("풀무원 쌀 떡국떡") is None and look("송학식품 떡국 떡 3.75kg") is None
+    assert as_asked.reader("떡볶이 떡", "떡볶이 떡 찾아줘")("떡볶이떡 (누들밀떡) 1kg") is None

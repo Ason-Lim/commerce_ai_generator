@@ -263,6 +263,7 @@ _AD = re.compile(
     r"광고|협찬|체험단|원고료|제공받|공구|공동구매|최저가|특가|할인|쿠팡|추천템|내돈내산|효능|혈당|혈압|다이어트|살\s*빠|건강|영양|\d+\s*세|\bAD\b",
     re.I,
 )
+_GROW = re.compile(r"키우|재배|텃밭|모종|씨앗|파종|수경|수확|꽃대|농장|일\s*차")  # 먹는 이야기에 기르는 영상
 _STOP = re.compile(r"^(?:법|방법|요령|순서|종류|차이|고르는|하는|만드는|넣는|쓰는|먹는|알려|보는|간단|쉬운)$")
 
 
@@ -284,7 +285,11 @@ def pick_hits(hits: list, topic: str, foods: list[str], most: int = 3) -> list:
     rows = []
     for n, h in enumerate(hits):
         title = _flat(h.title)
-        if _AD.search(h.title) or not any(m in title for m in must):
+        if (
+            _AD.search(h.title)
+            or (_GROW.search(h.title) and not _GROW.search(topic))
+            or not any(m in title for m in must)
+        ):
             continue
         rows.append((-sum(_flat(w) in title for w in words), n, h))
     out: list = []  # group_hits 는 주소의 ?v= 를 떼어 유튜브 영상을 모두 같은 것으로 보았다 (맥에서 영상이 하나만 나왔다)

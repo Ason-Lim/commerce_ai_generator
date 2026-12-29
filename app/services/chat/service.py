@@ -10378,6 +10378,7 @@ class ChatService:
             if none:
                 blocks.append(B.search_links(ft.look_links([n for n in names if not ft.photo_of(n)]), title="사진 찾아보기"))
             if got:
+                got = dict(got, topic=f"{' '.join(names[:2])} 먹는 법")     # '로메인 생김새 맛 쓰임'으로 영상을 찾아 키우는 영상만 나왔다
                 return self._talk_response(sid, text, ft.PHOTO_STAGE, blocks, dict(got, foods=list(dict.fromkeys([*names, *got["foods"]]))),
                                            state, revision, persist, shown=True)
             if not none:
