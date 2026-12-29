@@ -208,6 +208,22 @@ def test_three_different_videos_are_kept():
     assert [h.title for h in got] == ["김밥 안 터지게 마는 법", "옆구리 안 터지는 김밥 말기", "김밥 예쁘게 썰기"]
 
 
+def test_recipe_posts_are_about_the_dish():
+    blog = Blog("멸치 육수 끓이는 법", "구수한 된장찌개 끓이는 법", "떡국 멸치육수 레시피")
+    got = ft.find_media("멸치 육수 된장찌개 만들기", ["된장찌개"], ["blog"], blog, None)["blog"]
+    assert [h.title for h in got] == ["구수한 된장찌개 끓이는 법"] and blog.asked[-1] == "된장찌개"
+
+
+def test_tags_after_a_title_are_dropped():
+    assert ft.bare_title("양상추 세척 보관법 #클래스101 #여성창업") == "양상추 세척 보관법"
+    assert ft.bare_title("#김밥") == "#김밥"
+
+
+def test_what_was_asked_is_not_offered_again():
+    state = {"turns": [{"text": "샌드위치에 양상추와 로메인 상추를 넣는 방법을 보여주세요."}]}
+    assert ft.fresh(["양상추 샌드위치 넣는 법", "양상추 고르는 법"], state) == ["양상추 고르는 법"]
+
+
 def test_media_down_or_unset_still_gives_search_pages(sqlite_db):
     for media in ((None, None), (Blog(fail=True), Video(fail=True))):
         r = world(sqlite_db, media=media)("양상추 손질하는 법 영상 찾아줘")

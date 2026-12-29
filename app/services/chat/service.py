@@ -10345,6 +10345,7 @@ class ChatService:
     def _talk_response(self, sid, text, stage, blocks, got, state, revision, persist, shown=False):
         from app.services.chat import food_talk as ft
 
+        got = dict(got, next=ft.fresh(got["next"], dict(state, turns=[*(state.get("turns") or []), {"text": text}])))
         offer = got["next"][0] if got["next"] else None
         state = ft.remember(_log_turn(dict(state, pending=None), text, stage), topic=got["topic"], foods=got["foods"],
                             offer=f"{offer} 알려줘" if offer else None, stage=stage, nexts=got["next"])
@@ -10390,7 +10391,7 @@ class ChatService:
         topic, foods = ask["topic"], []
         if not topic:
             if entry is not None:
-                topic, foods = f"{entry.title} 만들기", [entry.title]
+                topic, foods = f"{entry.title} 만들기", [entry.title.split()[-1]]
             elif live := ft.live_topic(state):
                 topic, foods = live, ft.live(state).get("foods") or []
             elif dish := cd.subject(state) or ft.live(state).get("topic"):
@@ -10401,10 +10402,10 @@ class ChatService:
         turn_metrics.note("food_media", sum(len(v) for v in found.values()))
 
         def rows(kind):
-            return [{"title": h.title, "url": h.link, "source": h.source, "date": h.date, "thumb": h.thumb} for h in found.get(kind) or []]
+            return [{"title": ft.bare_title(h.title), "url": h.link, "source": h.source, "date": h.date, "thumb": h.thumb} for h in found.get(kind) or []]
 
         # 영상을 보여 준 뒤 '네'에 대화가 끊겼다 — 앞에서 하던 이야기의 다음 것을 다시 권한다
-        nexts = (ft.live(state).get("next") if topic == ft.live(state).get("topic") else None) or ([] if entry is not None else [topic])
+        nexts = (ft.fresh(ft.live(state).get("next") or [], state) if topic == ft.live(state).get("topic") else None) or ([] if entry is not None else [topic])
         state = ft.remember(_log_turn(dict(state, pending=None), text, ft.MEDIA_STAGE), topic=topic, foods=foods,
                             offer=f"{nexts[0]} 알려줘" if nexts else None, stage=ft.MEDIA_STAGE, nexts=nexts)
         self._try_commit(sid, state, revision, persist)

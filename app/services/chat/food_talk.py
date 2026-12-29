@@ -260,7 +260,7 @@ def media_ask(text: str | None) -> dict | None:
 
 
 _AD = re.compile(
-    r"광고|협찬|체험단|원고료|제공받|공구|공동구매|최저가|특가|할인|쿠팡|추천템|내돈내산|효능|혈당|혈압|다이어트|살\s*빠|건강|\d+\s*세|\bAD\b",
+    r"광고|협찬|체험단|원고료|제공받|공구|공동구매|최저가|특가|할인|쿠팡|추천템|내돈내산|효능|혈당|혈압|다이어트|살\s*빠|건강|영양|\d+\s*세|\bAD\b",
     re.I,
 )
 _STOP = re.compile(r"^(?:법|방법|요령|순서|종류|차이|고르는|하는|만드는|넣는|쓰는|먹는|알려|보는|간단|쉬운)$")
@@ -298,6 +298,11 @@ def pick_hits(hits: list, topic: str, foods: list[str], most: int = 3) -> list:
     return out
 
 
+def bare_title(title: str) -> str:
+    """영상 제목 뒤에 줄줄이 붙은 #꼬리표를 뗀다."""
+    return re.sub(r"(?:\s*#\S+)+\s*$", "", title).strip() or title
+
+
 def find_media(topic: str, foods: list[str], kinds: list[str], blog, video) -> dict[str, list]:
     """{'video': [...], 'blog': [...]} — 검색이 안 되면 그 칸만 빈다. 둘을 함께 부르고, 없으면 짧은 말로 한 번 더."""
     from concurrent.futures import ThreadPoolExecutor
@@ -305,6 +310,8 @@ def find_media(topic: str, foods: list[str], kinds: list[str], blog, video) -> d
     from app.services.recipe_chat.discover import SearchError
 
     short = " ".join(_words(topic)[:2])
+    if foods and not any(_flat(f) in _flat(short) for f in foods):
+        short = foods[0]  # '멸치 육수 된장찌개 만들기'를 '멸치 육수'로 다시 찾아 육수 글만 나왔다
     asks = [topic, *([short] if short and short != topic else [])]
 
     def run(kind: str) -> list:
@@ -376,6 +383,13 @@ def picked(text: str | None, state: dict | None) -> bool:
         return False
     say = _flat(re.sub(rf"\s*(?:알려|설명해|보여)\s*{_POLITE}\s*[.!?~]*$", "", _t(text)))
     return bool(say) and say in {_flat(n) for n in live(state).get("next") or []}
+
+
+def fresh(nexts: list[str], state: dict | None) -> list[str]:
+    """이미 물은 것은 다시 권하지 않는다 — '넣는 방법'에 답한 뒤 '양상추 샌드위치 넣는 법'을 또 권했다."""
+    asked = [_flat((x or {}).get("text")) for x in (state or {}).get("turns") or []]
+    words = {n: [_flat(w) for w in n.split() if not re.fullmatch(r"법|방법|요령", w)] for n in nexts}
+    return [n for n in nexts if not any(words[n] and all(w in a for w in words[n]) for a in asked)]
 
 
 NO_MD = "네, 알겠어요. 다른 궁금한 식품이나 찾으시는 것이 있으면 편하게 말씀해 주세요."
