@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>인스타그램 꾸미기</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d211d;--ink2:#5b605a;--line:#e0dfd8;--acc:#1f6b45;--acc-s:#e7f2ec;--err:#b3261e;--err-s:#fde9e7;--warn:#7a4a00;--warn-s:#fff4dc}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",Pretendard,"Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+.app{display:grid;grid-template-columns:minmax(0,1fr)}.app:has(>aside){grid-template-columns:280px minmax(0,1fr)}
+aside{background:#0f1a24;color:#d6e0ea;padding:18px 16px;position:sticky;top:0;height:100vh;overflow:auto}aside h1{font-size:16px;margin:0 0 14px;color:#fff}
+main{width:100%;max-width:1160px;margin:0 auto;padding:24px 20px 60px}
+h1.t{font-size:22px;margin:0}h2{font-size:17px;margin:0 0 4px}h3{font-size:14.5px;margin:18px 0 6px}p{margin:0}
+.note{color:var(--ink2);font-size:13px}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:22px;align-items:start;margin-top:16px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}.box+.box{margin-top:14px}
+.tabs{display:flex;gap:4px;margin-top:18px;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:10px 14px;color:var(--ink2);font-weight:600}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+button,.up{font:inherit;font-weight:600;border:1px solid var(--line);border-radius:10px;padding:8px 14px;background:#fff;color:var(--ink);cursor:pointer;min-height:40px}
+button.go{background:var(--acc);border-color:var(--acc);color:#fff}button:disabled{opacity:.5;cursor:default}
+button.s,.up.s{padding:4px 10px;min-height:32px;font-size:13px}button.link{border:0;background:none;color:var(--acc);padding:4px 2px;min-height:0;text-decoration:underline}
+:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+label.f{display:block;font-weight:600;font-size:14px;margin-top:14px}
+input[type=text],input[type=url],input[type=password],textarea,select{width:100%;font:inherit;color:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:4px}
+textarea{resize:vertical;min-height:76px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.chips button[aria-pressed=true]{background:var(--acc-s);border-color:var(--acc);color:var(--acc)}
+.sw{width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;border:1px solid #0002}.sw[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
+.msg{border-radius:10px;padding:10px 12px;margin-top:12px;font-size:14px;white-space:pre-line}.msg.ok{background:var(--acc-s)}.msg.err{background:var(--err-s);color:var(--err)}.msg.warn{background:var(--warn-s);color:var(--warn)}
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:8px;margin-top:8px;max-height:260px;overflow:auto;padding:3px}
+.ph{position:relative}.ph>button:first-child{width:100%;padding:0;aspect-ratio:1;overflow:hidden;min-height:0;display:block}.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph>button[aria-pressed=true]{outline:3px solid var(--acc)}.ph .x{position:absolute;right:3px;top:3px;width:26px;height:26px;min-height:0;padding:0;border-radius:50%;background:#fffe;font-size:14px;line-height:1}
+.posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin-top:14px}
+.posts img,.shot{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;background:#e9e8e2;display:block}
+.posts .b{display:flex;gap:4px;margin-top:6px}.posts .b button{flex:1;padding:3px 4px}
+.edit{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:20px}
+.scene{display:grid;grid-template-columns:66px minmax(0,1fr) auto;gap:10px;align-items:start;border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px}.scene img{width:66px;height:88px;object-fit:cover;border-radius:8px;background:#e9e8e2}
+.scene textarea{min-height:46px;margin:0}.scene select{width:auto;padding:5px 8px;margin:6px 0 0}.scene .b{display:grid;gap:4px}
+.reel{display:grid;grid-template-columns:130px minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--line)}.reel:first-child{border:0}
+.reel video,.reel .wait{width:130px;aspect-ratio:9/16;border-radius:10px;background:#1d211d;object-fit:cover;display:grid;place-items:center;color:#fff;font-size:13px;text-align:center}
+.badge{font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--acc-s);color:var(--acc)}.badge.w{background:var(--warn-s);color:var(--warn)}.badge.e{background:var(--err-s);color:var(--err)}
+.hl{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:8px}.hl select,.hl input{margin:0}.hl img{width:44px;height:44px;border-radius:50%;object-fit:cover;background:#ddd}
+.phone{position:sticky;top:16px;background:#fff;border:1px solid var(--line);border-radius:26px;overflow:hidden;font-size:13px;line-height:1.45;color:#0c1014}
+.phone .in{padding:16px 14px 12px}.phone .id{font-weight:700;font-size:16px}.phone .who{display:flex;gap:14px;align-items:center;margin:10px 0}.phone .who img{width:70px;height:70px;border-radius:50%;background:#ddd;flex:none}
+.phone .bio{white-space:pre-line}.phone .lk{color:#27408b;font-weight:600}.phone .hs{display:flex;gap:6px;overflow-x:auto;padding:2px 14px 12px}.phone .hs div{flex:none;width:56px;text-align:center;font-size:11px}.phone .hs img{width:54px;height:54px;border-radius:50%;object-fit:cover;border:1px solid #d5d8dd;padding:3px;display:block;margin:0 auto 3px}
+.phone .g{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;max-height:460px;overflow:auto}.phone .g img,.phone .g i{width:100%;aspect-ratio:3/4;object-fit:cover;background:#eceff2;display:block}
+.empty{border:1.5px dashed #c9c8c0;border-radius:14px;padding:22px;text-align:center;margin-top:14px}
+ol{margin:8px 0 0;padding-left:22px}
+@media(max-width:1000px){.cols{grid-template-columns:minmax(0,1fr)}.phone{position:static;max-width:380px;width:100%;margin:0 auto}}
+@media(max-width:760px){.app:has(>aside){grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto}main{padding:18px 14px 50px}.box{padding:16px}.edit{grid-template-columns:minmax(0,1fr)}.edit .pv{max-width:220px;margin:0 auto;width:100%}
+ .posts{grid-template-columns:1fr 1fr}.hl{grid-template-columns:44px minmax(0,1fr) auto}.hl select{grid-column:2/-1}.hl button{grid-row:1;grid-column:3}.reel{grid-template-columns:100px minmax(0,1fr)}.reel video,.reel .wait{width:100px}.tabs button{flex:1;padding:10px 4px}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><h1>AI 식품 추천 관리</h1><nav class="tabs-top" aria-label="관리자 탭"><a href="/admin/seller">셀러</a></nav></aside>
+<main>
+  <div class="top"><div><h1 class="t">인스타그램 꾸미기</h1><p class="note" id="lede">메인 화면과 게시물 그림, 사진 릴스를 만들어요.</p></div><div class="row" style="margin:0"><button type="button" id="back" hidden>셀러 센터로</button><button type="button" class="go" id="zip" hidden>올릴 그림 모두 받기</button></div></div>
+  <section class="box" id="gate" style="margin-top:16px" hidden><h2>셀러 코드가 필요해요</h2><p class="note">셀러 센터에서 들어온 뒤 ‘인스타그램 꾸미기’를 눌러 주세요. 코드를 여기에 넣어도 돼요.</p>
+    <form id="gateForm"><label class="f" for="code">초대 코드</label><input type="password" id="code" autocomplete="off" maxlength="40"><div class="row"><button class="go">들어가기</button></div></form></section>
+  <div id="msg" role="status" aria-live="polite"></div>
+  <div id="body" hidden>
+    <div class="tabs" role="tablist" aria-label="작업"><button type="button" role="tab" data-tab="posts" aria-selected="true">게시물</button><button type="button" role="tab" data-tab="reels" aria-selected="false">릴스</button><button type="button" role="tab" data-tab="profile" aria-selected="false">메인 화면</button><button type="button" role="tab" data-tab="how" aria-selected="false">올리는 방법</button></div>
+    <div class="cols"><div>
+      <div data-p="posts"><section class="box" id="postBox"></section><section class="box" id="postEdit" hidden></section></div>
+      <div data-p="reels" hidden><section class="box" id="reelBox"></section><section class="box" id="reelEdit" hidden></section></div>
+      <div data-p="profile" hidden><section class="box" id="profBox"></section></div>
+      <div data-p="how" hidden><section class="box"><h2>올리는 방법</h2><p class="note">지금은 만든 파일을 받아 직접 올려요. 이 화면이 인스타그램에 대신 올리는 일은 없어요.</p>
+        <h3>게시물과 프로필</h3><ol><li>‘올릴 그림 모두 받기’를 눌러 묶음 파일을 풀어요.</li><li>인스타그램의 ‘프로필 편집’에서 사진, 이름, 소개글을 바꿔요.</li><li>게시물 폴더의 01번부터 차례로 올려요. 글은 ‘올릴글.txt’에 있어요.</li><li>하이라이트는 스토리를 한 번 올린 뒤 만들고, 표지로 받은 그림을 골라요.</li></ol>
+        <h3>릴스</h3><ol><li>완성된 릴스에서 ‘영상 받기’를 눌러요.</li><li>휴대폰에서 소리를 켜고 끝까지 본 뒤 올려요.</li></ol>
+        <h3>확인할 것</h3><ol><li>사진은 직접 찍었거나 써도 된다는 허락을 받은 것만 올려 주세요.</li><li>질병에 좋다는 말, ‘최고’ 같은 단정은 식품 광고에서 문제가 될 수 있어요.</li></ol></section></div>
+    </div><div><div class="phone" aria-label="메인 화면 미리보기" id="phone"></div><p class="note" style="text-align:center;margin-top:8px">휴대폰에서 보이는 모습이에요</p></div></div>
+  </div>
+</main></div>
+<audio id="au"></audio>
+<script>
+(() => {
+  const ADMIN = location.pathname.startsWith("/admin"), BASE = ADMIN ? "/admin/api/instagram/" : "/seller/api/instagram/", SKEY = "tg_seller_code";
+  const $ = (id) => document.getElementById(id), esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  let KEY = "", S = null, PE = null, RE = null, PR = null, timer = null, pvSeq = 0, pvTimer = null;
+  const urls = new Map();
+  const body = (o) => JSON.stringify(ADMIN ? o : {key: KEY, ...o});
+  function say(text, kind, warn){ $("msg").innerHTML = (text ? `<div class="msg ${kind || "ok"}">${esc(text)}</div>` : "") + (warn && warn.length ? `<div class="msg warn">${esc(warn.join("\n"))}</div>` : ""); if (kind === "err" || (warn && warn.length)) $("msg").scrollIntoView({block: "nearest"}); }
+  async function call(path, opt){ try { const r = await fetch(BASE + path, opt); if (r.status === 401) return {error: "로그인이 끝났어요. 새로고침해 다시 들어와 주세요"}; const j = await r.json(); return r.ok ? j : {error: j.error || "요청을 처리하지 못했어요"}; } catch (e) { return {error: "연결이 끊겼어요. 잠시 뒤 다시 해 주세요"}; } }
+  async function act(action, id, data, quiet){ const j = await call("act", {method: "POST", headers: {"Content-Type": "application/json"}, body: body({action, id, data})}); if (j.error) { say(j.error, "err"); return null; } S = j.state; if (!quiet) say("", "", j.warnings); draw(); return j; }
+  async function blob(action, id, data){ const r = await fetch(BASE + "file", {method: "POST", headers: {"Content-Type": "application/json"}, body: body({action, id, data})}); if (!r.ok) { let m = "파일을 받지 못했어요"; try { m = (await r.json()).error || m; } catch (e) { /* 글이 아닌 답 */ } throw new Error(m); } return r.blob(); }
+  // 그림 — 코드가 주소에 남지 않게 POST 로 받아 한 번만 그린다
+  function url(key){ if (!urls.has(key)) { const [k, id] = key.split(":"); urls.set(key, blob(k, id || undefined).then((b) => URL.createObjectURL(b)).catch(() => { urls.delete(key); return ""; })); } return urls.get(key); }
+  function hydrate(root){ root.querySelectorAll("[data-f]").forEach(async (el) => { const k = el.dataset.f, u = await url(k); if (u && el.dataset.f === k) el.src = u; }); }
+  async function save(action, id, name){ try { const u = URL.createObjectURL(await blob(action, id)), a = document.createElement("a"); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); } catch (e) { say(e.message, "err"); } }
+  async function copy(t){ try { await navigator.clipboard.writeText(t); say("글을 복사했어요"); } catch (e) { say("복사하지 못했어요. 글을 직접 골라 복사해 주세요", "err"); } }
+  const img = (k, cls) => `<img alt="" data-f="${esc(k)}"${cls ? ` class="${cls}"` : ""}>`;
+  const colors = (cur, name) => `<div class="chips" role="group" aria-label="색">${S.options.colors.map((c) => `<button type="button" class="sw" style="background:${c.bg}" data-${name}="${c.id}" aria-label="${c.name}" title="${c.name}" aria-pressed="${c.id === cur}"></button>`).join("")}</div>`;
+  const chips = (list, cur, name) => `<div class="chips">${list.map(([v, t]) => `<button type="button" data-${name}="${v}" aria-pressed="${v === cur}">${t}</button>`).join("")}</div>`;
+  const picker = (cur, name) => `<div class="row" style="margin-top:8px"><label class="up s">사진 올리기<input type="file" accept="image/jpeg,image/png,image/webp" multiple data-up="${name}" style="position:absolute;opacity:0;width:1px;height:1px"></label><span class="note">JPG·PNG·WEBP, 한 장에 15MB까지</span></div>` + (S.photos.length ? `<div class="pick">${S.photos.map((p, i) => `<div class="ph"><button type="button" data-${name}="${p.id}" aria-pressed="${p.id === cur}" aria-label="사진 ${i + 1} ${esc(p.name)}">${img("photo:" + p.id)}</button><button type="button" class="x" data-delph="${p.id}" aria-label="사진 ${i + 1} 지우기">×</button></div>`).join("")}</div>` : `<p class="note" style="margin-top:8px">아직 올린 사진이 없어요.</p>`);
+
+  function phone(){
+    const p = PR || S.profile, ps = S.posts, fill = Math.max(0, 9 - ps.length);
+    $("phone").innerHTML = `<div class="in"><div class="id">${esc(p.username || "아이디")}</div><div class="who">${img("avatar::" + JSON.stringify(S.profile.avatar))}<div><b>${esc(p.name || "이름")}</b><div>게시물 <b>${ps.length}</b></div></div></div><div class="bio">${esc(p.bio || "소개글을 적으면 여기에 보여요")}</div>${p.link ? `<div class="lk">🔗 ${esc(p.link.replace(/^https?:\/\//, ""))}</div>` : ""}</div>`
+      + (S.profile.highlights.length ? `<div class="hs">${S.profile.highlights.map((h, i) => `<div>${img(`highlight:${i}:${h.icon}${h.color}`)}${esc(h.name)}</div>`).join("")}</div>` : "")
+      + `<div class="g">${ps.map((x) => img(`post:${x.id}:${x.v}`)).join("")}${"<i></i>".repeat(fill)}</div>`;
+    hydrate($("phone"));
+  }
+  function draw(){ $("zip").hidden = !S.posts.length; phone(); drawPosts(); drawReels(); }
+
+  // ── 게시물 ──
+  function drawPosts(){
+    $("postBox").innerHTML = `<div class="top"><div><h2>게시물 ${S.posts.length}개</h2><p class="note">왼쪽 위가 가장 나중에 올릴 게시물이에요.</p></div><button type="button" class="go" data-new>새 게시물</button></div>`
+      + (S.posts.length ? `<div class="posts">${S.posts.map((p, i) => `<div>${img(`post:${p.id}:${p.v}`)}<div class="b"><button type="button" class="s" data-mv="-1" data-id="${p.id}" aria-label="앞으로"${i ? "" : " disabled"}>←</button><button type="button" class="s" data-mv="1" data-id="${p.id}" aria-label="뒤로"${i < S.posts.length - 1 ? "" : " disabled"}>→</button></div><div class="b"><button type="button" class="s" data-ed="${p.id}">고치기</button><button type="button" class="s" data-del="${p.id}">지우기</button></div><div class="b"><button type="button" class="s" data-dl="${p.id}">그림 받기</button><button type="button" class="s" data-cp="${p.id}"${p.caption ? "" : " disabled"}>글 복사</button></div></div>`).join("")}</div>`
+        : `<div class="empty">아직 게시물이 없어요.<br>사진 한 장이나 색 바탕에 글을 얹어 바로 만들 수 있어요.${S.starter ? `<div class="row" style="justify-content:center"><button type="button" data-starter>준비된 초안 9장 불러오기</button></div>` : ""}</div>`);
+    hydrate($("postBox"));
+  }
+  function openPost(p){ PE = p ? JSON.parse(JSON.stringify(p)) : {kind: S.photos.length ? "photo" : "color", color: "green", photo: S.photos[0]?.id, small: "", big: "", lines: [], caption: "", cx: .5, cy: .5}; $("postEdit").hidden = false; drawPE(); $("postEdit").scrollIntoView({block: "start", behavior: "smooth"}); }
+  function drawPE(){
+    const e = PE, k = e.kind, near = (v) => v < .34 ? "0" : v > .66 ? "1" : "0.5";
+    $("postEdit").innerHTML = `<h2>${e.id ? "게시물 고치기" : "새 게시물"}</h2><div class="edit"><div><h3>모양</h3>${chips([["photo", "사진 위에 글"], ["color", "색 바탕에 글"], ["chat", "대화 모양"]], k, "kind")}`
+      + (k === "photo" ? `<h3>사진</h3>${picker(e.photo, "pic")}<h3>사진에서 보일 곳</h3>${chips([["0", "위"], ["0.5", "가운데"], ["1", "아래"]], near(e.cy ?? .5), "cy")}${chips([["0", "왼쪽"], ["0.5", "가운데"], ["1", "오른쪽"]], near(e.cx ?? .5), "cx")}` : `<h3>바탕색</h3>${colors(e.color, "col")}`)
+      + `<label class="f" for="p_big">큰 글${k === "photo" ? " (비워도 돼요)" : ""}</label><textarea id="p_big" maxlength="60" rows="2">${esc(e.big)}</textarea>`
+      + (k === "chat" ? [0, 1, 2, 3].map((i) => `<label class="f" for="p_l${i}">${i % 2 ? "답하는 말" : "묻는 말"}</label><input type="text" id="p_l${i}" data-l="${i}" maxlength="60" value="${esc(e.lines[i])}">`).join("") : `<label class="f" for="p_small">작은 글</label><input type="text" id="p_small" maxlength="40" value="${esc(e.small)}">`)
+      + `<label class="f" for="p_cap">게시물에 붙일 글</label><textarea id="p_cap" maxlength="2200" rows="5" placeholder="해시태그도 여기에 적어 주세요">${esc(e.caption)}</textarea><p class="note">그림 속 글에는 이모지가 들어가지 않아요. 붙일 글에는 쓸 수 있어요.</p>
+      <div class="row"><button type="button" class="go" data-save>저장</button><button type="button" data-cancel>그만두기</button></div></div><div class="pv"><h3>미리보기</h3><img class="shot" id="p_pv" alt="게시물 미리보기"><p class="note" id="p_pm" role="status"></p></div></div>`;
+    hydrate($("postEdit")); preview(0);
+  }
+  function preview(ms = 450){ clearTimeout(pvTimer); if (PE.kind === "photo" && !PE.photo) { pvSeq++; $("p_pv").removeAttribute("src"); $("p_pm").textContent = "사진을 먼저 올리고 골라 주세요"; return; } pvTimer = setTimeout(async () => { const n = ++pvSeq; try { const b = await blob("preview", undefined, PE); if (n !== pvSeq || !$("p_pv")) return; const o = $("p_pv").src; $("p_pv").src = URL.createObjectURL(b); $("p_pm").textContent = ""; if (o) URL.revokeObjectURL(o); } catch (e) { if (n === pvSeq && $("p_pm")) $("p_pm").textContent = e.message; } }, ms); }
+  $("postEdit").addEventListener("input", (ev) => { const t = ev.target; if (t.id === "p_big") PE.big = t.value; else if (t.id === "p_small") PE.small = t.value; else if (t.dataset.l) { PE.lines = [0, 1, 2, 3].map((i) => $("p_l" + i).value); } else if (t.id === "p_cap") { PE.caption = t.value; return; } else return; preview(); });
+  $("postEdit").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("button"); if (!b) return; const d = b.dataset;
+    if (d.kind) PE.kind = d.kind; else if (d.pic) PE.photo = d.pic; else if (d.col) PE.color = d.col; else if (d.cy) PE.cy = Number(d.cy); else if (d.cx) PE.cx = Number(d.cx);
+    else if ("cancel" in d) { PE = null; $("postEdit").hidden = true; return; }
+    else if ("save" in d) { b.disabled = true; const j = await act("post", PE.id, PE); if (j) { PE = null; $("postEdit").hidden = true; say("게시물을 저장했어요", "ok", j.warnings); } else b.disabled = false; return; }
+    else return;
+    drawPE();
+  });
+  $("postBox").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("button"); if (!b) return; const d = b.dataset, find = (id) => S.posts.find((p) => p.id === id);
+    if ("new" in d) openPost(); else if ("starter" in d) { b.disabled = true; b.textContent = "불러오는 중…"; if (await act("starter")) { PR = null; drawProf(); say("초안을 불러왔어요. 마음에 안 드는 칸은 고치거나 지워 주세요"); } else draw(); }
+    else if (d.mv) act("post-move", d.id, {step: Number(d.mv)}); else if (d.ed) openPost(find(d.ed)); else if (d.dl) save("post", d.dl, "게시물.jpg"); else if (d.cp) copy(find(d.cp).caption);
+    else if (d.del && confirm("이 게시물을 지울까요? 되돌릴 수 없어요.")) act("post-delete", d.del);
+  });
+
+  // ── 릴스 ──
+  function drawReels(){
+    const left = S.options.reels_left, playing = $("reelBox").querySelector("video")?.closest("[data-r]") && [...$("reelBox").querySelectorAll("video")].some((v) => !v.paused);
+    if (playing) return watch();
+    $("reelBox").innerHTML = `<div class="top"><div><h2>릴스</h2><p class="note">사진에 천천히 움직임을 넣고 자막과 음악을 붙여요.${left === null ? "" : ` 오늘 ${left}개 더 만들 수 있어요.`}</p></div><button type="button" class="go" data-new>새 릴스</button></div>`
+      + (S.reels.length ? `<div style="margin-top:10px">${S.reels.map((r) => `<div class="reel" data-r="${r.id}">${r.status === "done" ? `<video controls playsinline data-f="reel:${r.id}:${r.v}:${r.made_at}"></video>` : `<div class="wait">${r.status === "making" ? "만드는 중…" : "멈춤"}</div>`}<div><b>${esc(r.title)}</b> <span class="badge ${{making: "w", failed: "e"}[r.status] || ""}">${{making: "만드는 중", failed: "만들지 못함", done: "완성"}[r.status]}</span><p class="note">${r.seconds}초 · 장면 ${r.scenes.length}개 · 음악 ${esc(S.options.music.find((m) => m.id === r.music)?.name || "없음")}</p>${r.error ? `<p class="note" style="color:var(--err)">${esc(r.error)}</p>` : ""}${r.status === "making" ? `<p class="note">15초짜리는 보통 1분 안에 끝나요. 다른 일을 하셔도 돼요.</p>` : `<div class="row">${r.status === "done" ? `<button type="button" class="s" data-dl="${r.id}">영상 받기</button><button type="button" class="s" data-cv="${r.id}">표지 받기</button>` : ""}<button type="button" class="s" data-ed="${r.id}">고쳐서 다시 만들기</button>${r.caption ? `<button type="button" class="s" data-cp="${r.id}">글 복사</button>` : ""}<button type="button" class="s" data-del="${r.id}">지우기</button></div>`}</div></div>`).join("")}</div>` : `<div class="empty">아직 릴스가 없어요.<br>사진 3~5장이면 15초 릴스를 만들 수 있어요.</div>`)
+      + `<p class="note" style="margin-top:14px">AI로 움직이는 장면과 음악을 만드는 기능은 맥미니에서 시험한 뒤에 넣을 예정이에요.</p>`;
+    hydrate($("reelBox")); watch();
+  }
+  function watch(){ clearTimeout(timer); if (S.reels.some((r) => r.status === "making")) timer = setTimeout(async () => { const was = S.reels.filter((r) => r.status === "making").map((r) => r.id); if (!await act("state", undefined, undefined, true)) return watch(); const end = S.reels.find((r) => was.includes(r.id) && r.status !== "making"); if (end) say(end.status === "done" ? `‘${end.title}’ 릴스가 완성됐어요` : end.error, end.status === "done" ? "ok" : "err"); }, 2500); }
+  function openReel(r){ RE = r ? JSON.parse(JSON.stringify(r)) : {title: "", scenes: [], music: "bright", caption: ""}; $("reelEdit").hidden = false; drawRE(); $("reelEdit").scrollIntoView({block: "start", behavior: "smooth"}); }
+  function drawRE(){
+    const e = RE, sum = e.scenes.reduce((a, s) => a + s.sec, 0), O = S.options;
+    $("reelEdit").innerHTML = `<h2>${e.id ? "릴스 고치기" : "새 릴스"}</h2><label class="f" for="r_t">이름 (나만 보여요)</label><input type="text" id="r_t" maxlength="40" value="${esc(e.title)}" placeholder="예: 겨울 과일 소개">
+      <h3>장면 ${e.scenes.length}개 · ${sum}초</h3><p class="note">아래에서 사진을 누르면 장면으로 들어가요. 첫 장면 자막에 보는 사람에게 묻는 말을 넣어 보세요.</p>
+      ${e.scenes.map((s, i) => `<div class="scene">${img("photo:" + s.photo)}<div><textarea data-st="${i}" maxlength="60" rows="2" aria-label="${i + 1}번 장면 자막" placeholder="자막 (비워도 돼요)">${esc(s.text)}</textarea><select data-ss="${i}" aria-label="${i + 1}번 장면 길이">${[...new Set([2, 2.5, 3, 3.5, 4, 5, 6, s.sec])].sort((a, b) => a - b).map((v) => `<option value="${v}"${v === s.sec ? " selected" : ""}>${v}초</option>`).join("")}</select></div><div class="b"><button type="button" class="s" data-u="${i}" aria-label="${i + 1}번 장면 위로"${i ? "" : " disabled"}>↑</button><button type="button" class="s" data-dn="${i}" aria-label="${i + 1}번 장면 아래로"${i < e.scenes.length - 1 ? "" : " disabled"}>↓</button><button type="button" class="s" data-rm="${i}" aria-label="${i + 1}번 장면 빼기">×</button></div></div>`).join("")}
+      ${e.scenes.length < O.max_scenes ? `<h3>사진 넣기</h3>${picker(null, "add")}` : ""}
+      <h3>음악</h3>${chips([...O.music.map((m) => [m.id, m.name]), ["", "없음"]], e.music, "mu")}<div class="row" style="margin-top:6px">${e.music ? `<button type="button" class="link" data-play>고른 음악 들어 보기 (8초)</button>` : ""}</div><p class="note">코드로 만든 단순한 음악이라 저작권 걱정 없이 쓸 수 있어요.</p>
+      <label class="f" for="r_c">릴스에 붙일 글</label><textarea id="r_c" maxlength="2200" rows="4">${esc(e.caption)}</textarea>
+      <div class="row"><button type="button" class="go" data-make${e.scenes.length ? "" : " disabled"}>영상 만들기</button><button type="button" data-cancel>그만두기</button></div>`;
+    hydrate($("reelEdit"));
+  }
+  $("reelEdit").addEventListener("input", (ev) => { const t = ev.target; if (t.id === "r_t") RE.title = t.value; else if (t.id === "r_c") RE.caption = t.value; else if (t.dataset.st) RE.scenes[t.dataset.st].text = t.value; });
+  $("reelEdit").addEventListener("change", (ev) => { if (ev.target.dataset.ss) { RE.scenes[ev.target.dataset.ss].sec = Number(ev.target.value); drawRE(); } });
+  $("reelEdit").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("button"); if (!b) return; const d = b.dataset, sc = RE.scenes, swap = (i, j) => { [sc[i], sc[j]] = [sc[j], sc[i]]; };
+    if (d.add) sc.push({photo: d.add, text: "", sec: 3}); else if (d.u) swap(+d.u, +d.u - 1); else if (d.dn) swap(+d.dn, +d.dn + 1); else if (d.rm) sc.splice(+d.rm, 1); else if ("mu" in d) { RE.music = d.mu; $("au").pause(); }
+    else if ("play" in d) { const u = await url("music:" + RE.music); if (u) { $("au").src = u; $("au").play().catch(() => say("소리를 틀지 못했어요", "err")); } return; }
+    else if ("cancel" in d) { RE = null; $("au").pause(); $("reelEdit").hidden = true; return; }
+    else if ("make" in d) { b.disabled = true; $("au").pause(); const j = await act("reel", RE.id, RE); if (j) { RE = null; $("reelEdit").hidden = true; say("영상을 만들고 있어요", "ok", j.warnings); $("reelBox").scrollIntoView({block: "start"}); } else b.disabled = false; return; }
+    else return;
+    drawRE();
+  });
+  $("reelBox").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button"); if (!b) return; const d = b.dataset, find = (id) => S.reels.find((r) => r.id === id);
+    if ("new" in d) openReel(); else if (d.ed) openReel(find(d.ed)); else if (d.dl) save("reel", d.dl, `${find(d.dl).title}.mp4`); else if (d.cv) save("cover", d.cv, `${find(d.cv).title}_표지.jpg`); else if (d.cp) copy(find(d.cp).caption);
+    else if (d.del && confirm("이 릴스를 지울까요? 되돌릴 수 없어요.")) act("reel-delete", d.del);
+  });
+
+  // ── 메인 화면 ──
+  function drawProf(){
+    PR ||= JSON.parse(JSON.stringify(S.profile)); const p = PR, a = p.avatar, O = S.options, sel = (list, cur, at, lab) => `<select data-${at} aria-label="${lab}">${list.map((x) => `<option value="${x.id}"${x.id === cur ? " selected" : ""}>${x.name}</option>`).join("")}</select>`;
+    $("profBox").innerHTML = `<h2>메인 화면</h2><p class="note">여기서 정한 내용은 인스타그램에 저절로 바뀌지 않아요. ‘프로필 편집’에 옮겨 넣어 주세요.</p>
+      <h3>프로필 사진</h3>${chips([...(O.mark ? [["mark", "로고"]] : []), ["letter", "글자"], ["photo", "사진"]], a.style, "as")}${a.style === "photo" ? picker(a.photo, "ap") : ""}${a.style === "letter" ? `<label class="f" for="a_l">글자 (4자까지)</label><input type="text" id="a_l" maxlength="4" value="${esc(a.letter)}">` : ""}${a.style !== "photo" ? `<h3>바탕색</h3>${colors(a.color, "ac")}` : ""}
+      <label class="f" for="f_u">인스타그램 아이디</label><input type="text" id="f_u" data-k="username" maxlength="31" autocapitalize="off" value="${esc(p.username)}">
+      <label class="f" for="f_n">이름</label><input type="text" id="f_n" data-k="name" maxlength="64" value="${esc(p.name)}" placeholder="예: 생활공방 | 산지 직송 과일">
+      <label class="f" for="f_b">소개글 <span class="note" id="f_bc">${p.bio.length}/150</span></label><textarea id="f_b" data-k="bio" maxlength="150" rows="4">${esc(p.bio)}</textarea>
+      <label class="f" for="f_l">링크</label><input type="url" id="f_l" data-k="link" maxlength="300" value="${esc(p.link)}" placeholder="https://">
+      <h3>하이라이트 표지</h3><p class="note">메인 화면의 동그라미예요. 스토리를 한 번 올린 뒤 만들 수 있어요.</p>
+      ${p.highlights.map((h, i) => `<div class="hl"><span style="width:44px;height:44px;border-radius:50%;background:${O.colors.find((c) => c.id === h.color)?.bg}"></span><input type="text" data-hn="${i}" maxlength="15" value="${esc(h.name)}" aria-label="${i + 1}번 이름">${sel(O.icons, h.icon, `hi="${i}"`, `${i + 1}번 그림`)}${sel(O.colors, h.color, `hc="${i}"`, `${i + 1}번 색`)}<button type="button" class="s" data-hx="${i}" aria-label="${i + 1}번 빼기">×</button></div>`).join("")}
+      <div class="row">${p.highlights.length < 8 ? `<button type="button" class="s" data-hadd>표지 더하기</button>` : ""}</div><div class="row"><button type="button" class="go" data-save>저장</button></div>`;
+    hydrate($("profBox"));
+  }
+  $("profBox").addEventListener("input", (ev) => { const t = ev.target; if (t.dataset.k) { PR[t.dataset.k] = t.value; if (t.id === "f_b") $("f_bc").textContent = `${t.value.length}/150`; phone(); } else if (t.id === "a_l") PR.avatar.letter = t.value; else if (t.dataset.hn) PR.highlights[t.dataset.hn].name = t.value; });
+  $("profBox").addEventListener("change", (ev) => { const d = ev.target.dataset; if (d.hi) { const h = PR.highlights[d.hi], o = S.options.icons; if (o.some((x) => x.name === h.name)) h.name = o.find((x) => x.id === ev.target.value).name; h.icon = ev.target.value; drawProf(); } else if (d.hc) { PR.highlights[d.hc].color = ev.target.value; drawProf(); } });
+  $("profBox").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("button"); if (!b) return; const d = b.dataset, a = PR.avatar;
+    if (d.as) { a.style = d.as; if (d.as === "photo") a.photo ||= S.photos[0]?.id; } else if (d.ap) a.photo = d.ap; else if (d.ac) a.color = d.ac; else if (d.hx) PR.highlights.splice(+d.hx, 1);
+    else if ("hadd" in d) { const used = PR.highlights.map((h) => h.icon), ic = S.options.icons.find((x) => !used.includes(x.id)) || S.options.icons[0]; PR.highlights.push({name: ic.name, icon: ic.id, color: S.options.colors[PR.highlights.length % 6].id}); }
+    else if ("save" in d) { b.disabled = true; const j = await act("profile", undefined, PR); if (j) { PR = null; drawProf(); phone(); say("저장했어요", "ok", j.warnings); } else b.disabled = false; return; }
+    else return;
+    drawProf();
+  });
+
+  // ── 사진 올리기·지우기 (세 화면 공용) ──
+  document.addEventListener("change", async (ev) => {
+    const n = ev.target.dataset?.up; if (!n) return; const files = [...ev.target.files]; let last = null, bad = "";
+    for (const [i, f] of files.entries()) { say(`사진 올리는 중 ${i + 1}/${files.length}`); const fd = new FormData(); if (!ADMIN) fd.append("key", KEY); fd.append("file", f); const j = await call("photo", {method: "POST", body: fd}); if (j.error) { bad = `${f.name}: ${j.error}`; continue; } S = j.state; last = j.photo.id; if (n === "add" && RE && RE.scenes.length < S.options.max_scenes) RE.scenes.push({photo: last, text: "", sec: 3}); }
+    if (last && n === "pic" && PE) PE.photo = last; if (last && n === "ap" && PR) PR.avatar.photo = last;
+    redraw(); say(bad || "사진을 올렸어요", bad ? "err" : "ok");
+  });
+  function redraw(){ if (PE) drawPE(); if (RE) drawRE(); if (PR) drawProf(); }
+  document.addEventListener("click", async (ev) => { const b = ev.target.closest?.("[data-delph]"); if (!b || !confirm("이 사진을 지울까요? 되돌릴 수 없어요.")) return; const id = b.dataset.delph;
+    if (RE?.scenes.some((s) => s.photo === id)) return say("지금 만드는 릴스에 넣은 사진이에요. 장면에서 먼저 빼 주세요", "err");
+    if (await act("photo-delete", id)) { if (PE?.photo === id) PE.photo = S.photos[0]?.id; if (PR?.avatar.photo === id) PR.avatar.photo = S.photos[0]?.id; redraw(); say("사진을 지웠어요"); } });
+
+  function tab(t){ document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t)); document.querySelectorAll("[data-p]").forEach((p) => { p.hidden = p.dataset.p !== t; }); say(""); if (t === "profile") drawProf(); }
+  document.querySelector(".tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) tab(b.dataset.tab); });
+  $("zip").onclick = () => save("zip", undefined, "인스타그램_올릴것.zip");
+  $("back").onclick = () => { location.href = "/seller"; };
+  async function enter(){ if (!await act("state")) { if (!ADMIN) { $("gate").hidden = false; } return; } $("gate").hidden = true; $("body").hidden = false; if (!ADMIN) { $("back").hidden = false; try { sessionStorage.setItem(SKEY, KEY); } catch (e) { /* 저장 안 되는 브라우저 */ } } }
+  $("gateForm").addEventListener("submit", (e) => { e.preventDefault(); KEY = $("code").value.trim(); enter(); });
+  if (ADMIN) enter(); else { try { KEY = sessionStorage.getItem(SKEY) || ""; } catch (e) { KEY = ""; } if (KEY) enter(); else $("gate").hidden = false; }
+})();
+</script>
+</body>
+</html>
