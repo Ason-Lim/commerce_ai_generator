@@ -609,8 +609,12 @@ def decline(eng, token: str, client: str, request_id: str, version: int, note: s
 
 # ── 운영자 쪽 ───────────────────────────────────────────────────────────
 def _agreed_sellers(eng) -> dict[str, dict]:
-    """지금 들어올 수 있고, 지금 안내문에 동의한 셀러만."""
+    """지금 들어올 수 있고, 도매를 쓰고, 지금 안내문에 동의한 셀러만."""
+    from app.services.seller import services
+
     live = {s["seller_id"]: s for s in store.list_sellers(eng) if s["status"] in store.ENTER_OK}
+    use = services.states_of(eng, live.values())  # 도매를 멈췄거나 쓰지 않는 가게에는 새 요청이 가지 않는다 (2026-12-29)
+    live = {k: s for k, s in live.items() if use[k][services.WHOLESALE] in services.USABLE}
     state: dict[str, bool] = {}
     with eng.connect() as c:
         for r in c.execute(select(t_consent).order_by(t_consent.c.id)).mappings():
@@ -645,7 +649,7 @@ def send_requests(eng, seller_ids: list[str], raw: dict, *, bid_id: str, buyer: 
         raise store.SellerError(f"요청할 셀러를 1곳에서 {MAX_SEND}곳까지 골라 주세요")
     sellers = _agreed_sellers(eng)
     if any(i not in sellers for i in ids):
-        raise store.SellerError("입찰 이용에 동의하지 않은 셀러가 있어요. 새로 고친 뒤 다시 골라 주세요")
+        raise store.SellerError("입찰 이용에 동의하지 않은 셀러나 도매 서비스를 쓰지 않는 셀러가 있어요. 새로 고친 뒤 다시 골라 주세요")
     t, sent, already = store.now(), 0, 0
     with eng.begin() as c:
         for sid in ids:
@@ -686,7 +690,7 @@ def revise_request(eng, request_id: str, raw: dict, *, by: str) -> int:
             k: v for k, v in r["terms"].items() if k != "reply_by"
         }:
             if r["seller_id"] not in _agreed_sellers(eng):
-                raise store.SellerError("셀러가 입찰 이용 동의를 거뒀어요. 조건을 바꿔 다시 요청할 수 없어요")
+                raise store.SellerError("셀러가 입찰 이용 동의를 거뒀어요(또는 도매 서비스를 쓰지 않아요). 조건을 바꿔 다시 요청할 수 없어요")
             vals |= {"version": r["version"] + 1, "declined_at": None, "decline_note": None}
         c.execute(t_request.update().where(t_request.c.request_id == request_id).values(**vals))
         store._event(c, r["seller_id"], "quote_request_changed", by, {"request_id": request_id})

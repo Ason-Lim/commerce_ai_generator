@@ -750,6 +750,18 @@ def act(owner: str, action: str, b: dict, shop: str = "") -> dict:
     return {**out, "state": state(owner, shop)}
 
 
+def todo(owner: str) -> dict:
+    """가게 첫 화면에 보일 숫자 — 다 만들었는데 아직 올리지 않은 릴스, 올리다 멈춘 것, 올릴 차례를 기다리는 것."""
+    s = state(owner)
+    sent = {o["ref"] for o in s["outbox"] if o["kind"] == "reel"}
+    return {
+        "ready": [{"id": r["id"], "title": r["title"]} for r in s["reels"] if r["status"] == "done" and r["id"] not in sent],
+        "failed": sum(o["status"] in ("failed", "unsure") for o in s["outbox"]),
+        "waiting": sum(o["status"] == "waiting" for o in s["outbox"]),
+        "made": len(s["posts"]) + len(s["reels"]),
+    }
+
+
 def file(owner: str, kind: str, b: dict, shop: str = "") -> tuple[bytes, str]:
     if kind == "version":
         from app.services.instagram import history

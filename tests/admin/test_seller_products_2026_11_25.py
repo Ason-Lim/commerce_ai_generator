@@ -188,7 +188,8 @@ def test_admin_api_queue_verify_review(client, eng):
 # 2026-11-25: 미니숍 고객 공개(shop_routes)·입점 신청(join_routes)은 셀러 자기 화면 — 대화·검색·홈 추천과 순위 계산에는 여전히 들어가지 않는다
 ALLOWED_IMPORTERS = {"app/services/seller", "app/api/seller_routes.py", "app/admin/routes.py",
                      "app/services/privacy/retention.py", "app/api/shop_routes.py", "app/api/join_routes.py",
-                     "app/api/instagram_routes.py", "app/services/instagram/studio.py"}  # fmt: skip  # 2026-12-29 셀러 자기 화면(인스타그램)
+                     "app/api/instagram_routes.py", "app/services/instagram/studio.py",
+                     "app/services/instagram/publish.py"}  # fmt: skip  # 2026-12-29 셀러 자기 화면(인스타그램)
 
 
 def test_seller_data_not_wired_into_customer_or_recommendation_paths():

@@ -241,7 +241,8 @@ def test_admin_door_and_pages(web):
         and "<aside>" not in seller.text
         and "noindex" in seller.headers["x-robots-tag"]
     )
-    assert 'href="/seller/instagram"' in c.get("/seller").text
+    assert "/seller/menu.js" in c.get("/seller").text and "/seller/menu.js" in seller.text
+    assert "/seller/instagram#reels" in c.get("/seller/menu.js").text
 
 
 def test_nothing_leaves_this_server_except_publishing():

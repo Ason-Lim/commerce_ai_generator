@@ -151,6 +151,15 @@ def _may(owner: str, d: dict) -> bool:
     return owner == studio.STARTER or _agreed(owner, d) is not None
 
 
+def _in_use(owner: str) -> bool:
+    """인스타그램을 멈췄거나 쓰지 않는 가게의 예약은 올리지 않는다. 확인할 수 없으면 올리지 않는다 (2026-12-29)."""
+    if owner == studio.STARTER:
+        return True
+    from app.services.seller import services
+
+    return services.usable(services.engine(), owner.removeprefix("s_"), services.INSTAGRAM)
+
+
 def _add_agree(d: dict, version) -> None:
     if version != AGREE_VERSION:
         raise StudioError("위탁 동의 내용을 읽고 동의 칸을 눌러 주세요. 칸이 안 보이면 화면을 새로고침해 주세요")
@@ -437,6 +446,8 @@ def _upload(owner: str, o: dict) -> None:
 
 def _due(owner: str) -> dict | None:
     """지금 올릴 것 하나를 골라 '올리는 중'으로 바꾼다."""
+    if not _in_use(owner):
+        return None
     with studio._LOCK:
         d = studio._load(owner)
         if not _may(owner, d):

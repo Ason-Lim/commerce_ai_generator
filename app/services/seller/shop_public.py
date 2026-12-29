@@ -195,10 +195,11 @@ def biz_list(eng) -> list[dict]:
     with eng.connect() as c:
         sellers = c.execute(select(store.t_seller)).mappings().all()
         rows = {r["seller_id"]: r for r in c.execute(select(t_biz)).mappings()}
+    use = _in_use(eng, sellers)
     for s in sellers:
         v = _biz_view(rows.get(s["seller_id"]))
         out.append({"seller_id": s["seller_id"], "name": s["name"], "status": s["status"], **v,
-                    "public": _seller_ok(s, rows.get(s["seller_id"]), mode()), "url": f"/shop/{_shop_key(eng, s['seller_id'])}"})  # fmt: skip
+                    "public": s["seller_id"] in use and _seller_ok(s, rows.get(s["seller_id"]), mode()), "url": f"/shop/{_shop_key(eng, s['seller_id'])}"})  # fmt: skip
     return out
 
 
@@ -238,6 +239,13 @@ def biz_verify(eng, seller_id: str, *, ok: bool, by: str) -> dict:
 
 
 # ── 공개 판단 ──────────────────────────────────────────────────────────
+def _in_use(eng, sellers) -> set[str]:
+    """미니숍을 '이용 중'인 가게만 — 체험·멈춤·안 씀은 손님에게 닫힌다 (2026-12-29)."""
+    from app.services.seller import services
+
+    return {k for k, v in services.states_of(eng, sellers).items() if v[services.SHOP] == "on"}
+
+
 def _seller_ok(s, biz, m: str) -> bool:
     if m == "off" or s is None or s["status"] != "active":
         return False
@@ -258,8 +266,9 @@ def public_sellers(eng) -> list[dict]:
     with eng.connect() as c:
         sellers = c.execute(select(store.t_seller).where(store.t_seller.c.status == "active")).mappings().all()
         rows = {r["seller_id"]: r for r in c.execute(select(t_biz)).mappings()}
+    use = _in_use(eng, sellers)
     return [dict(s) | {"biz": _biz_view(rows.get(s["seller_id"]))} for s in sellers
-            if _seller_ok(s, rows.get(s["seller_id"]), m)]  # fmt: skip
+            if s["seller_id"] in use and _seller_ok(s, rows.get(s["seller_id"]), m)]  # fmt: skip
 
 
 def _seller(eng, seller_id: str) -> dict:

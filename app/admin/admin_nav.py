@@ -22,7 +22,7 @@ GROUPS: list[tuple[str, str, list[tuple[str, str]]]] = [
                        ("/admin/b2b/pack-vendors", "부자재·포장 업체"),
                        ("/admin/b2b/templates", "제안서 템플릿")]),
     ("mall", "폐쇄몰 관리", [("/admin/b2b/mall", "폐쇄몰"), ("/admin/b2b/settle", "정산")]),
-    ("seller", "셀러 관리", [("/admin/seller", "셀러")]),
+    ("seller", "셀러 관리", [("/admin/customers", "이용 고객"), ("/admin/seller", "입점·상품 검수")]),
     ("insta", "인스타그램", [("/admin/instagram", "인스타그램")]),
 ]
 

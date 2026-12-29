@@ -8,7 +8,7 @@ def test_groups_and_current():
     assert '<a href="/admin/b2b/mall" aria-current="page">폐쇄몰 관리</a>' in html
     assert '<a href="/admin/b2b/settle" aria-current="page">정산</a>' in html
     assert N.group_of("/admin/b2b/files/x.pdf")[0] == "b2b" and N.group_of("/admin/cs")[0] == "ai"
-    assert "tabs-sub" not in N.render("/admin/seller")          # 화면이 하나뿐인 영역은 2단 메뉴 없음
+    assert "tabs-sub" not in N.render("/admin/instagram")          # 화면이 하나뿐인 영역은 2단 메뉴 없음
 
 
 def test_apply_replaces_old_tabs():

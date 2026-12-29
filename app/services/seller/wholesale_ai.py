@@ -462,8 +462,13 @@ def answer_request(eng, request_id: str, ask=ask_ai) -> str:
     m = mode()
     if m == "off":
         return "off"
+    from app.services.seller import services
+
     with eng.connect() as c:
         r = w._request(c, request_id)
+    if not services.usable(eng, r["seller_id"], services.WHOLESALE):
+        return "skip"  # 도매를 멈췄거나 쓰지 않는 가게를 대신해 견적을 보내지 않는다
+    with eng.connect() as c:
         done = select(t_run.c.action).where(t_run.c.request_id == request_id, t_run.c.version == r["version"])
         if r["status"] != "open" or r["declined_at"] is not None or c.execute(done).scalar() not in (None, "retry"):
             return "skip"

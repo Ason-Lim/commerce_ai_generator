@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <title>인스타그램 꾸미기</title>
 <style>
-:root{--bg:#f6f5f1;--card:#fff;--ink:#1d211d;--ink2:#5b605a;--line:#e0dfd8;--acc:#1f6b45;--acc-s:#e7f2ec;--err:#b3261e;--err-s:#fde9e7;--warn:#7a4a00;--warn-s:#fff4dc}
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d211d;--ink2:#5b605a;--line:#e0dfd8;--acc:#0f766e;--acc-s:#dff3ef;--err:#b3261e;--err-s:#fde9e7;--warn:#7a4a00;--warn-s:#fff4dc}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",Pretendard,"Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
 .app{display:grid;grid-template-columns:minmax(0,1fr)}.app:has(>aside){grid-template-columns:280px minmax(0,1fr)}
@@ -66,7 +66,7 @@ ol{margin:8px 0 0;padding-left:22px}
 <aside><h1>AI 식품 추천 관리</h1><nav class="tabs-top" aria-label="관리자 탭"><a href="/admin/seller">셀러</a></nav></aside>
 <main>
   <div class="top"><div><h1 class="t">인스타그램 꾸미기</h1><p class="note" id="lede">메인 화면과 게시물 그림, 사진과 영상으로 릴스를 만들어요.</p></div><div class="row" style="margin:0"><button type="button" id="back" hidden>셀러 센터로</button><button type="button" class="go" id="zip" hidden>올릴 그림 모두 받기</button></div></div>
-  <section class="box" id="gate" style="margin-top:16px" hidden><h2>셀러 코드가 필요해요</h2><p class="note">셀러 센터에서 들어온 뒤 ‘인스타그램 꾸미기’를 눌러 주세요. 코드를 여기에 넣어도 돼요.</p>
+  <section class="box" id="gate" style="margin-top:16px" hidden><h2>셀러 코드가 필요해요</h2><p class="note">내 가게 관리에서 들어온 뒤 인스타그램 메뉴를 눌러 주세요. 코드를 여기에 넣어도 돼요.</p>
     <form id="gateForm"><label class="f" for="code">초대 코드</label><input type="password" id="code" autocomplete="off" maxlength="40"><div class="row"><button class="go">들어가기</button></div></form></section>
   <div id="msg" role="status" aria-live="polite"></div>
   <div id="body" hidden>
@@ -318,10 +318,14 @@ ol{margin:8px 0 0;padding-left:22px}
   // 인스타그램 웹의 게시물 편집 화면은 WebGL 을 쓴다 — 없으면 '문제가 발생했습니다'로 멈춘다는 신고가 있다 (2026-12-29 사용자 PC 에서 같은 문구)
   $("noGl").hidden = (() => { try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { return false; } })();
   function tab(t){ document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t)); document.querySelectorAll("[data-p]").forEach((p) => { p.hidden = p.dataset.p !== t; }); say(""); if (t === "profile") drawProf(); }
-  document.querySelector(".tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) tab(b.dataset.tab); });
+  document.querySelector(".tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) { history.replaceState(null, "", "#" + b.dataset.tab); fromHash(); } });
   $("zip").onclick = () => save("zip", undefined, "인스타그램_올릴것.zip");
+  // 가게 화면의 메뉴에서 바로 온 탭 (#reels · #how …)
+  const fromHash = () => { const b = document.querySelector(`[data-tab="${location.hash.slice(1).replace(/[^a-z]/g, "")}"]`); if (b) tab(b.dataset.tab); if (!ADMIN && window.GageMenu && ME) GageMenu.draw(ME, location.hash === "#how" ? "send" : "make"); };
+  let ME = null;
+  window.addEventListener("hashchange", fromHash);
   $("back").onclick = () => { location.href = "/seller"; };
-  async function enter(){ if (!await act("state")) { if (!ADMIN) { $("gate").hidden = false; } return; } $("gate").hidden = true; $("body").hidden = false; if (!ADMIN) { $("back").hidden = false; try { sessionStorage.setItem(SKEY, KEY); } catch (e) { /* 저장 안 되는 브라우저 */ } } }
+  async function enter(){ if (!ADMIN && window.GageMenu) { ME = await GageMenu.load(KEY, location.hash === "#how" ? "send" : "make"); } if (!await act("state")) { if (!ADMIN) { $("gate").hidden = false; } return; } $("gate").hidden = true; $("body").hidden = false; fromHash(); if (!ADMIN) { $("back").hidden = !!ME; try { sessionStorage.setItem(SKEY, KEY); } catch (e) { /* 저장 안 되는 브라우저 */ } } }
   $("gateForm").addEventListener("submit", (e) => { e.preventDefault(); KEY = $("code").value.trim(); enter(); });
   if (ADMIN) enter(); else { try { KEY = sessionStorage.getItem(SKEY) || ""; } catch (e) { KEY = ""; } if (KEY) enter(); else $("gate").hidden = false; }
 })();
