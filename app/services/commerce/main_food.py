@@ -123,6 +123,29 @@ _ASKS_IF = re.compile(r"[이가]\s*(?:있|없)\S*[?!.\s]*$")
 _BATCHIM_DISH = re.compile(r"(?:국|탕|죽|전골|밥|면|전|떡|빵|찜|젓|김)이$")
 
 
+# '떡국 떡'은 '떡'이 아니고 '칼국수 면'은 '칼국수'가 아니다 — 요리 이름 바로 뒤에 그 요리의 재료를 붙여 말한 것 (2026-12-29)
+_DISH_THEN = re.compile(
+    r"(?<![가-힣])(?P<dish>[가-힣]{1,5}?(?:국수|국|탕|찌개|전골|밥|면|죽|볶이|잡채))(?:용|에\s*(?:넣을|넣는|들어갈|들어가는|쓸))?\s+"
+    r"(?P<item>[가-힣]{1,4}?)(?:을|를|이랑|랑|하고|이|가|은|는|도|으로|로)?(?=$|[\s,.!?~])(?!\s*(?:말고|빼고|대신))"
+)
+_DISH_BASE = {"면", "사리", "떡", "당면"}
+_MADE_OF = {"쌀", "현미", "우리밀", "국내산", "유기농"}
+
+
+def dish_item(query: str, text: str | None) -> str | None:
+    """검색어가 요리나 재료 한쪽, 또는 그 앞의 말('설날')만 남았으면 둘을 붙인 말('떡국 떡')."""
+    for m in _DISH_THEN.finditer(text or ""):
+        dish, item = m["dish"], m["item"]
+        if not (dish.startswith(item) or item in _DISH_BASE):
+            continue
+        both, before = f"{dish} {item}", (text or "")[: m.start()].split()
+        if query in (dish, item):
+            return f"{before[-1]} {both}" if before and before[-1] in _MADE_OF else both
+        if query in before:
+            return f"{query} {both}" if query in _MADE_OF else both
+    return None
+
+
 def without_particle(query: str, text: str | None) -> str:
     """'고구마 된장국이 있어요?'의 '고구마 된장국이', '칼국수가 있어요?'의 '칼국수가'에서 조사를 뗀다. '떡볶이·구이'는 둔다."""
     q = query or ""

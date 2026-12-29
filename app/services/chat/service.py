@@ -12850,6 +12850,7 @@ def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, l
 
     from app.services.chat import ask_first
 
+    said = text or ""
     text = about_us.drop_easy(_drop_talk(ask_first.core(text or "")))      # 2026-12-28: '어른께 드릴 한우 선물'을 '어른께'로 찾았다
     from app.services.commerce import made_out
 
@@ -12881,6 +12882,8 @@ def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, l
 
     if dish := main_food.whole_name(query, text):       # 2026-12-28: '소고기 미역국 추천해 줘'를 '소고기'로 찾았다
         query, terms = dish, dish.split()
+    if both := main_food.dish_item(query, said):        # 2026-12-29: '떡국 떡 찾아줘'를 '떡'으로 찾았다
+        return both, [both.split()[-1]] if both.split()[-1] in both.split()[-2] else [both.split()[-2]]
     return _with_asked_attr(*_with_head_noun(query, terms, tokens), text)
 
 
