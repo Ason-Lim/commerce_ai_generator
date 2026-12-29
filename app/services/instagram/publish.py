@@ -89,9 +89,9 @@ def _call(method: str, path: str, token: str, **params) -> dict:
         "instagram api %s %s: http=%s code=%s sub=%s", method, path.split("?")[0][:60], r.status_code, code, sub
     )
     if code == 190:
-        raise ApiError("인스타그램 연결이 끝났어요. 열쇠를 새로 받아 다시 연결해 주세요")
+        raise ApiError("인스타그램 연결이 끝났어요. API 키를 새로 받아 다시 연결해 주세요")
     if code in (10, 200, 3) or (isinstance(code, int) and 200 <= code < 300):
-        raise ApiError("이 열쇠에는 게시물을 올릴 권한이 없어요. 열쇠를 만들 때 content_publish 권한을 켜 주세요")
+        raise ApiError("이 API 키에는 게시물을 올릴 권한이 없어요. API 키를 만들 때 content_publish 권한을 켜 주세요")
     if code in (4, 9, 17, 613):
         raise ApiError("인스타그램이 정한 하루 올리기 수를 넘었어요. 내일 다시 해 주세요")
     raise ApiError(studio._txt(err.get("error_user_msg"), 200) or "인스타그램이 받지 않았어요. 내용을 확인하고 다시 해 주세요",
@@ -138,7 +138,7 @@ def _token(a: dict) -> str:
     try:
         return _fernet().decrypt(a["token"].encode()).decode()
     except InvalidToken:
-        raise ApiError("저장한 열쇠를 읽지 못했어요. 다시 연결해 주세요") from None
+        raise ApiError("저장한 API 키를 읽지 못했어요. 다시 연결해 주세요") from None
 
 
 def _agreed(owner: str, d: dict) -> dict | None:
@@ -187,12 +187,14 @@ def connect(owner: str, key, version="") -> None:
         _add_agree({}, version)  # 동의 전에는 열쇠를 메타에 보내 보지도 않는다
     key = re.sub(r"\s", "", str(key or ""))
     if not TOKEN_RE.fullmatch(key):
-        raise StudioError("열쇠 모양이 아니에요. 메타 화면에서 ‘액세스 토큰’을 처음부터 끝까지 복사해 붙여 넣어 주세요")
+        raise StudioError(
+            "API 키 모양이 아니에요. 메타 화면에서 ‘액세스 토큰’을 처음부터 끝까지 복사해 붙여 넣어 주세요"
+        )
     try:
         me = _one(_call("GET", "me", key, fields="user_id,username,account_type"))
         uid = str(me.get("user_id") or "")
         if not uid.isdigit():
-            raise ApiError("인스타그램 계정을 찾지 못했어요. 열쇠를 다시 확인해 주세요")
+            raise ApiError("인스타그램 계정을 찾지 못했어요. API 키를 다시 확인해 주세요")
         _call("GET", f"{uid}/content_publishing_limit", key, fields="quota_usage")  # 올릴 권한이 있는 열쇠인지
     except ApiError as e:
         raise StudioError(str(e)) from None

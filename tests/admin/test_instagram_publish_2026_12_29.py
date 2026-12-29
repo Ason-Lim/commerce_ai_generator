@@ -354,3 +354,12 @@ def test_every_agreed_text_is_kept():
 def test_backup_leaves_keys_out():
     text = (studio.ROOT / "scripts" / "backup_data.sh").read_text(encoding="utf-8")
     assert 'rm -f "$DEST"/var/instagram/*/connect.json' in text
+
+
+def test_page_shows_where_to_put_api_key():
+    """사용자가 '올리기' 탭 안의 칸을 찾지 못했다 — 연결 전에는 탭 위에 단추를 보이고, 칸 이름은 'API 키'"""
+    page = (studio.ROOT / "app/services/instagram/web/studio.html").read_text(encoding="utf-8")
+    assert page.index('id="toLink"') < page.index('role="tablist"')
+    assert '<label class="f" for="tk">API 키(액세스 토큰)</label>' in page and "열쇠(액세스 토큰)" not in page
+    with pytest.raises(studio.StudioError, match="API 키"):
+        publish.connect(studio.STARTER, "짧은 글자")

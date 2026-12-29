@@ -70,6 +70,7 @@ ol{margin:8px 0 0;padding-left:22px}
     <form id="gateForm"><label class="f" for="code">초대 코드</label><input type="password" id="code" autocomplete="off" maxlength="40"><div class="row"><button class="go">들어가기</button></div></form></section>
   <div id="msg" role="status" aria-live="polite"></div>
   <div id="body" hidden>
+    <section class="box" id="linkBar" style="margin:16px 0 4px" hidden><div class="top"><div><h2>인스타그램 계정이 아직 연결되지 않았어요</h2><p class="note">API 키(액세스 토큰)를 한 번 넣어 두면 여기서 바로 올리고 예약할 수 있어요.</p></div><button type="button" class="go" id="toLink">인스타그램 계정 연결하기</button></div></section>
     <div class="tabs" role="tablist" aria-label="작업"><button type="button" role="tab" data-tab="posts" aria-selected="true">게시물</button><button type="button" role="tab" data-tab="reels" aria-selected="false">릴스</button><button type="button" role="tab" data-tab="profile" aria-selected="false">메인 화면</button><button type="button" role="tab" data-tab="how" aria-selected="false">올리기</button><button type="button" role="tab" data-tab="log" aria-selected="false">기록</button></div>
     <div class="cols"><div>
       <div data-p="posts"><section class="box" id="postBox"></section><section class="box" id="postEdit" hidden></section></div>
@@ -219,14 +220,18 @@ ol{margin:8px 0 0;padding-left:22px}
   const day = (t) => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleString("ko-KR", {timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit"}); };
   let picked = null, opt = {when: "now", date: "", time: "18:00", every: "0"};
   const ready = () => { const used = new Set(S.outbox.filter((o) => o.status !== "failed").map((o) => o.ref + ":" + o.v)); return [...[...S.posts].reverse().map((p) => ({kind: "post", id: p.id, v: p.v, name: p.big.replace(/\n/g, " ") || "사진 게시물", cap: p.caption})), ...[...S.reels].reverse().filter((r) => r.status === "done" && r.seconds >= 3).map((r) => ({kind: "reel", id: r.id, v: r.v, name: r.title, cap: r.caption, extra: r.seconds + "초"}))].filter((x) => !used.has(x.id + ":" + x.v)); };
+  // 연결 전에는 어느 탭에서나 위에 보인다 — API 키 넣는 칸이 '올리기' 탭 안에 있어 찾지 못했다 (2026-12-29 사용자)
+  function linkBar(){ $("linkBar").hidden = !S || !!S.account || !document.querySelector('[data-p="how"]').hidden; }
+  $("toLink").onclick = () => { history.replaceState(null, "", "#how"); fromHash(); $("tk")?.scrollIntoView({block: "center"}); $("tk")?.focus({preventScroll: true}); };
   function drawSend(){
     const a = S.account, list = ready(), busy = S.outbox.filter((o) => o.status === "waiting" || o.status === "sending");
+    linkBar();
     if (document.activeElement?.id === "tk" || $("ag")?.checked) return;
-    const g = S.agree, terms = g && `<ul class="note">${g.text.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`, box = g && !g.on ? `<h3>위탁 동의</h3><p class="note">열쇠를 맡기기 전에 읽어 주세요. 메타 약관은 약속한 업체에만 열쇠를 맡기게 해요.</p>${terms}<label class="ag"><input type="checkbox" id="ag"> 위 내용을 읽었고 운영사에 맡기는 데 동의해요</label>` : "";
+    const g = S.agree, terms = g && `<ul class="note">${g.text.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`, box = g && !g.on ? `<h3>위탁 동의</h3><p class="note">API 키를 맡기기 전에 읽어 주세요. 메타 약관은 약속한 업체에만 맡기게 해요. 아래 글의 ‘열쇠’는 API 키(액세스 토큰)를 말해요.</p>${terms}<label class="ag"><input type="checkbox" id="ag"> 위 내용을 읽었고 운영사에 맡기는 데 동의해요</label>` : "";
     $("linkBox").innerHTML = a ? `<div class="top"><div><h2>@${esc(a.username)}에 연결됨</h2><p class="note">${a.problem ? esc(a.problem) : "연결은 저절로 늘어나요. 지금은 " + day(a.expires_at).replace(/ (오전|오후).*/, "") + "까지예요."}</p></div><button type="button" class="s" data-off>연결 끊기</button></div>${box ? box + `<p class="note">동의할 때까지 올리기는 멈춰 있어요.</p><div class="row"><button type="button" class="go" data-agree>동의하기</button></div>` : g ? `<details><summary>위탁 동의 내용 · ${day(g.at).replace(/ (오전|오후).*/, "")} 동의함</summary>${terms}</details>` : ""}`
       : `<h2>인스타그램 계정 연결</h2><p class="note">연결하면 이 화면에서 바로 올릴 수 있어요. 비즈니스나 크리에이터 계정만 돼요. 비밀번호는 받지 않아요.</p>
-      <h3>열쇠(액세스 토큰) 받는 순서</h3><ol><li><a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener noreferrer">메타 개발자 화면</a>에 로그인하고 ‘앱 만들기’를 눌러요.</li><li>사용 사례는 ‘기타’, 앱 유형은 ‘비즈니스’를 골라요.</li><li>앱에 ‘Instagram’을 추가하고 ‘Instagram 로그인을 사용한 API 설정’을 열어요.</li><li>내 인스타그램 계정을 추가한 뒤 ‘토큰 생성’을 눌러요.</li><li>나온 긴 글자를 복사해 아래에 붙여 넣어요.</li></ol><p class="note" style="margin-top:6px">메타 화면의 이름은 조금 다를 수 있어요.</p>
-      <label class="f" for="tk">열쇠</label><input type="password" id="tk" autocomplete="off" maxlength="700"><p class="note">이 글자를 가진 사람은 내 계정에 글을 올릴 수 있어요. 메신저로 보내거나 화면을 찍어 보내지 마세요. 우리 서버에는 암호화해서 보관하고, 연결을 끊으면 지워요.</p>${box}<div class="row"><button type="button" class="go" data-on>연결하기</button></div>`;
+      <h3>API 키(액세스 토큰) 받는 순서</h3><ol><li><a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener noreferrer">메타 개발자 화면</a>에 로그인하고 ‘앱 만들기’를 눌러요.</li><li>사용 사례는 ‘기타’, 앱 유형은 ‘비즈니스’를 골라요.</li><li>앱에 ‘Instagram’을 추가하고 ‘Instagram 로그인을 사용한 API 설정’을 열어요.</li><li>내 인스타그램 계정을 추가한 뒤 ‘토큰 생성’을 눌러요.</li><li>나온 긴 글자(액세스 토큰)를 복사해 아래 ‘API 키’ 칸에 붙여 넣어요. ‘앱 ID’나 ‘앱 시크릿 코드’가 아니에요.</li></ol><p class="note" style="margin-top:6px">메타 화면의 이름은 조금 다를 수 있어요.</p>
+      <label class="f" for="tk">API 키(액세스 토큰)</label><input type="password" id="tk" autocomplete="off" maxlength="700"><p class="note">이 글자를 가진 사람은 내 계정에 글을 올릴 수 있어요. 메신저로 보내거나 화면을 찍어 보내지 마세요. 우리 서버에는 암호화해서 보관하고, 연결을 끊으면 지워요.</p>${box}<div class="row"><button type="button" class="go" data-on>연결하기</button></div>`;
     if (picked) picked = new Set([...picked].filter((k) => list.some((x) => x.kind + ":" + x.id === k)));
     const on = picked || new Set(list.map((x) => x.kind + ":" + x.id)), n = on.size;
     $("sendBox").innerHTML = `<h2>아직 올리지 않은 것 ${list.length}개</h2>` + (list.length ? `<p class="note">위에서부터 차례로 올라가요. 마지막에 올린 것이 메인 화면 맨 앞에 보여요.</p><div class="row" style="margin-top:8px"><button type="button" class="s" data-all="1">모두 고르기</button><button type="button" class="s" data-all="0">모두 빼기</button></div><div style="margin-top:10px">${list.map((x) => { const k = x.kind + ":" + x.id; return `<label class="li"><input type="checkbox" data-it="${k}"${on.has(k) ? " checked" : ""}>${img(x.kind === "post" ? `post:${x.id}:${x.v}` : `cover:${x.id}:${x.v}`)}<span><b>${esc(x.name)}</b><br><span class="note">${KIND[x.kind]}${x.extra ? " · " + x.extra : ""}${x.cap ? "" : " · 붙일 글 없음"}</span></span><span></span></label>`; }).join("")}</div>
@@ -239,8 +244,8 @@ ol{margin:8px 0 0;padding-left:22px}
   $("linkBox").addEventListener("click", async (ev) => { const b = ev.target.closest("button"); if (!b) return;
     const no = () => { if (!$("ag") || $("ag").checked) return false; say("위탁 동의 내용을 읽고 동의 칸을 눌러 주세요", "err"); $("ag").focus(); return true; };
     if ("agree" in b.dataset) { if (no()) return; $("ag").checked = false; if (await act("agree", undefined, {version: S.agree.version}, true)) say("동의했어요"); return; }
-    if ("on" in b.dataset) { const el = $("tk"), t = el.value; if (!t.trim()) return say("열쇠를 붙여 넣어 주세요", "err"); if (no()) return; b.disabled = true; say("인스타그램에 확인하고 있어요"); const j = await act("connect", undefined, {token: t, agree: $("ag") ? S.agree.version : ""}, true); if (j) { if ($("ag")) $("ag").checked = false; drawSend(); } if (j) say(`@${S.account.username} 계정을 연결했어요`); else b.disabled = false; }
-    else if ("off" in b.dataset && confirm("연결을 끊을까요? 기다리는 게시물은 올라가지 않아요. 이미 올린 것은 그대로예요.")) { if (await act("disconnect")) say("연결을 끊고 열쇠를 지웠어요"); } });
+    if ("on" in b.dataset) { const el = $("tk"), t = el.value; if (!t.trim()) return say("API 키를 붙여 넣어 주세요", "err"); if (no()) return; b.disabled = true; say("인스타그램에 확인하고 있어요"); const j = await act("connect", undefined, {token: t, agree: $("ag") ? S.agree.version : ""}, true); if (j) { if ($("ag")) $("ag").checked = false; drawSend(); } if (j) say(`@${S.account.username} 계정을 연결했어요`); else b.disabled = false; }
+    else if ("off" in b.dataset && confirm("연결을 끊을까요? 기다리는 게시물은 올라가지 않아요. 이미 올린 것은 그대로예요.")) { if (await act("disconnect")) say("연결을 끊고 API 키를 지웠어요"); } });
   $("sendBox").addEventListener("change", (ev) => { const d = ev.target.dataset; if (d.it) { picked ||= new Set(ready().map((x) => x.kind + ":" + x.id)); if (ev.target.checked) picked.add(d.it); else picked.delete(d.it); drawSend(); } else if (d.o) { opt[d.o] = ev.target.value; drawSend(); } });
   $("sendBox").addEventListener("click", async (ev) => { const b = ev.target.closest("button"); if (!b) return; const d = b.dataset;
     if (d.all) { picked = new Set(d.all === "1" ? ready().map((x) => x.kind + ":" + x.id) : []); return drawSend(); }
@@ -317,7 +322,7 @@ ol{margin:8px 0 0;padding-left:22px}
 
   // 인스타그램 웹의 게시물 편집 화면은 WebGL 을 쓴다 — 없으면 '문제가 발생했습니다'로 멈춘다는 신고가 있다 (2026-12-29 사용자 PC 에서 같은 문구)
   $("noGl").hidden = (() => { try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { return false; } })();
-  function tab(t){ document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t)); document.querySelectorAll("[data-p]").forEach((p) => { p.hidden = p.dataset.p !== t; }); say(""); if (t === "profile") drawProf(); }
+  function tab(t){ document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t)); document.querySelectorAll("[data-p]").forEach((p) => { p.hidden = p.dataset.p !== t; }); say(""); linkBar(); if (t === "profile") drawProf(); }
   document.querySelector(".tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) { history.replaceState(null, "", "#" + b.dataset.tab); fromHash(); } });
   $("zip").onclick = () => save("zip", undefined, "인스타그램_올릴것.zip");
   // 가게 화면의 메뉴에서 바로 온 탭 (#reels · #how …)
