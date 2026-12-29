@@ -1030,7 +1030,8 @@ class RecipeChat:
         shown = list(old.get("shown") or []) if old.get("ingredient") == core and re.search(r"다른|말고|또|더", text) else []
         rows = menu_check.ideas(getattr(self, "menu_ideas", None), core, menu_mod._key(core), getattr(self, "menu_count", None),
                                 getattr(self, "menu_reviewer", None), shown, getattr(self, "menu_store", None))
-        if len(rows) < (1 if shown else 2):
+        few = any(d.get("few") for d in rows)      # 2026-12-29: 요리로 잘 해 먹지 않는 재료(레드향·야콘) — 하나라도 보여 주고, 흔하지 않다고 밝힌다
+        if len(rows) < (1 if shown or few else 2):
             if not shown:
                 return None
             state["menu_plan"] = dict(old, shown=[])
@@ -1043,8 +1044,10 @@ class RecipeChat:
                               "ingredients": {d: [core] for d in names}}
         lines = "\n".join(f"{i}. **{d['dish']}**" + (f" — {d['why']}" if d.get("why") else "") for i, d in enumerate(rows, 1))
         ask = "**어떤 메뉴로 해 볼까요?** 버튼을 누르거나 '첫 번째 걸로'라고 말씀해 주세요. " if len(names) > 1 else ""
+        head = (f"**{label}**{ro(label)} 흔히 해 먹는 메뉴는 많지 않아요. 해 볼 만한 메뉴로는 이런 것이 있어요." if few
+                else f"**{label}**{ro(label)} 집에서 흔히 해 먹는 메뉴예요.")
         return RecipeTurn([
-            B.text(f"**{label}**{ro(label)} 집에서 흔히 해 먹는 메뉴예요. (AI가 고른 일반적인 메뉴)\n\n{lines}"),
+            B.text(f"{head} (AI가 고른 일반적인 메뉴)\n\n{lines}"),
             B.text(ask + "고르시면 레시피를 보여 드리고, 집에 없는 재료만 골라 상품을 찾아 드릴게요."),
             B.chips([f"{d} 만드는 법" for d in names[:4]]),
             B.chips([f"{core}{ro(core)} 만들 수 있는 다른 메뉴 추천해 줘", f"{core} 상품 보여줘"])], state, "recipe_menu_ideas")

@@ -500,3 +500,67 @@ def test_unchecked_menu_is_not_stored(tmp_path, monkeypatch):
         lambda _t: {"dishes": [{"dish": "감자전"}, {"dish": "감자국"}]}, "감자", "감자", lambda *_a: None, store=store
     )
     assert store.get("감자") is None
+
+
+# ── 2026-12-29 저장된 목록에서 어색하던 메뉴 · 메뉴가 모자란 재료 ─────────────────────────────────────────────────
+@pytest.mark.parametrize(
+    "core,dish,name",
+    [
+        ("홍게", "게찜", "홍게찜"),
+        ("홍게", "게장", "홍게장"),
+        ("대파", "파김치", "대파김치"),
+        ("애호박", "호박전", "애호박전"),
+        ("새조개", "샤브샤브", "새조개샤브샤브"),
+        ("고등어", "생선구이", "고등어구이"),
+        ("소고기", "고기완자", "소고기완자"),
+        ("고등어", "고등어구이", "고등어구이"),
+        ("소고기", "미역국", "미역국"),
+        ("명태", "동태찌개", "동태찌개"),
+        ("고기", "고기구이", "고기구이"),
+        ("떡", "떡국", "떡국"),
+        ("고추", "고추전", "고추전"),
+    ],
+)
+def test_dish_says_what_it_is_made_of(core, dish, name):
+    assert menu_check.named(dish, core) == name
+
+
+def test_ready_made_or_raw_is_not_a_menu():
+    rows = [
+        {"dish": d, "eat": e}
+        for d, e in (("무생채", "집"), ("단무지", "완제품"), ("생무", "그대로"), ("깍두기", ""), ("무조림", None))
+    ]
+    assert [d["dish"] for d in menu_check.own(rows, "무")] == ["무생채", "깍두기", "무조림"]
+
+
+def test_cooked_dish_is_kept_even_if_marked_raw():
+    rows = [{"dish": d, "eat": "그대로"} for d in ("대게찜", "문어숙회", "군고구마", "홍시", "산낙지", "찐감자")]
+    assert [d["dish"] for d in menu_check.own(rows, "대게")] == ["대게찜", "문어숙회", "군고구마"]
+
+
+def test_rarely_cooked_food_says_so(sqlite_db):
+    w = world(sqlite_db)
+    w.s.recipe.menu_store = None
+    w.s.recipe.menu_ideas = lambda _t: {"dishes": [{"dish": f"레드향{d}"} for d in ("청", "주스", "잼", "화채")]}
+    w.s.recipe.menu_count = lambda d, _c, _k: {"레드향잼": 8, "레드향주스": 3}.get(d, 0)
+    r = talk(w, "레드향으로 만들 수 있는 메뉴 추천해 줘")[0]
+    said = str(r["blocks"])
+    assert r["stage"] == "recipe_menu_ideas" and "많지 않아요" in said
+    assert "레드향잼" in said and "레드향주스" in said and "레드향화채" not in said
+
+
+def test_food_with_few_menus_is_checked_once(tmp_path, monkeypatch):
+    monkeypatch.setenv("AI_CACHE", "1")
+    monkeypatch.setenv("AI_CACHE_DB", str(tmp_path / "c.sqlite3"))
+    asked, store = [], menu_check.Store()
+    ask = lambda _t: asked.append(1) or {"dishes": [{"dish": "야콘전"}, {"dish": "야콘국"}]}  # noqa: E731
+    count = lambda d, _c, _k: 12 if d == "야콘전" else 1  # noqa: E731
+    for _ in range(2):
+        assert [d["dish"] for d in menu_check.ideas(ask, "야콘", "야콘", count, store=store)] == ["야콘전"]
+    assert len(asked) == 1
+
+
+def test_other_name_of_the_same_food_is_searched_as_it_is():
+    menu_check._MEMO.clear()
+    blog = Blog({"동태찌개": [("동태찌개 끓이는 법", "")] * 40})
+    assert menu_check.counter(blog)("동태찌개", "명태", "명태") == 40

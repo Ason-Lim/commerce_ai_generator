@@ -53,17 +53,17 @@ def warm(recipe, names: list[str]) -> dict:
     done = {"made": 0, "kept": 0, "few": 0}
     for name in names:
         core = menu_plan.core_of(name)
-        if recipe.menu_store.get(core):
+        if recipe.menu_store.get(core) is not None:
             done["kept"] += 1
             continue
         t = time.time()
         rows = menu_check.ideas(
             recipe.menu_ideas, core, menu_plan._key(core), recipe.menu_count, None, store=recipe.menu_store
         )
-        ok = recipe.menu_store.get(core) is not None
+        ok = bool(recipe.menu_store.get(core))
         done["made" if ok else "few"] += 1
         print(
-            f"  {core} {time.time() - t:.1f}초 · {', '.join(d['dish'] for d in rows) if ok else '저장 안 함'}",
+            f"  {core} {time.time() - t:.1f}초 · {', '.join(d['dish'] for d in rows) if ok else '권할 메뉴가 모자람'}",
             flush=True,
         )
     return done
@@ -85,7 +85,7 @@ def main() -> int:
         print("AI 나 네이버 검색 설정이 없어 만들지 않았어요")
         return 1
     got = warm(recipe, foods(a.top))
-    print(f"새로 저장 {got['made']} · 이미 있음 {got['kept']} · 저장 안 함 {got['few']}")
+    print(f"새로 저장 {got['made']} · 이미 있음 {got['kept']} · 메뉴 모자람 {got['few']}")
     return 0
 
 

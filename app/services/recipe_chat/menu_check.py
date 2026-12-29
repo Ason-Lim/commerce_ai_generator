@@ -26,16 +26,22 @@ LOOK = 50  # 요리마다 보는 글 수 (가까운 순)
 # (12-28 실제 값: 전복죽 49 · 고구마튀김 47 · 매생이국 31 · 고구마채전 28 · 가지된장국 2 · 고구마된장국 3)
 MIN_NAMED = (30, 20)
 WANT = 3
-RULES = 1  # 거르는 규칙(own·common)을 바꾸면 올린다 — 저장해 둔 목록을 새로 만든다
+RULES = 2  # 거르는 규칙(own·common)을 바꾸면 올린다 — 저장해 둔 목록을 새로 만든다
 GAP = 0.17  # 네이버 호출 사이 (초) — 네 개씩 한꺼번에 부르면 429 가 났다
 FEW_NAMED = 10  # 글이 원래 적은 재료라도 이보다 적으면 권하지 않는다
+# 요리로 잘 해 먹지 않는 재료(레드향·야콘·킹크랩) — 위 기준으로 두 개가 안 될 때만, 흔하지 않다고 밝히고(few) 보여 준다
+# (12-29 실제 값: 천혜향주스 8 · 레드향잼 8 · 송이밥 7 · 킹크랩찜 7 · 토란탕 6)
+RARE_NAMED = 3
 _KEEP_SECONDS = 24 * 3600
 _MEMO: dict[str, tuple[float, int]] = {}
 
 IDEAS_PROMPT = """너는 한국 가정에서 실제로 자주 해 먹는 요리를 잘 아는 요리 편집자다. JSON 하나만 출력한다.
 {"dishes": [{"dish": "요리 이름(띄어쓰기 없이)", "role": "국|찌개|전|볶음|무침|찜|구이|조림|튀김|밥|면|죽|샐러드|반찬|간식|음료 중 하나", "why": "어떤 요리인지 25자 이내 한 줄",
+  "eat": "집에서 만들어 먹으면 집, 집에서 만들기보다 대개 완제품을 사 먹으면 완제품, 조리 없이 재료 그대로거나 말리고 익히기만 한 그 재료 자체면 그대로",
   "buy_other": "입력의 재료로는 만들 수 없고 따로 파는 다른 상품을 사야만 하면 그 상품 이름, 아니면 빈칸"}]}
-- buy_other 예: 고구마의 고구마줄기볶음은 "고구마줄기", 무의 시래기국은 "시래기", 두부의 순두부찌개는 "순두부", 명태의 명란젓·명란구이는 "명란". 입력의 재료에 다른 재료를 더해 만드는 요리(달걀의 오므라이스, 양배추의 양배추롤)와 부위만 다른 고기 요리(소고기의 갈비찜)는 빈칸이다.
+- buy_other 예: 고구마의 고구마줄기볶음은 "고구마줄기", 무의 시래기국은 "시래기", 두부의 순두부찌개는 "순두부", 명태의 명란젓·명란구이는 "명란", 갈비의 등갈비찜은 "등갈비". 입력의 재료에 다른 재료를 더해 만드는 요리(달걀의 오므라이스, 양배추의 양배추롤)와 부위만 다른 고기 요리(소고기의 갈비찜)는 빈칸이다.
+- eat 예: 무의 단무지, 호두의 호두과자, 돼지고기의 족발은 완제품이다. 쌀의 쌀밥, 감의 홍시·곶감, 낙지의 산낙지는 그대로다. 고구마의 군고구마, 달걀의 달걀찜, 사과의 사과잼은 집이다. 될 수 있으면 집인 요리로 채운다.
+- '생선구이'·'고기볶음'처럼 넓게 부르지 말고 입력의 재료 이름으로 적는다(고등어 → 고등어구이). 같은 식품을 달리 부르는 요리(명태 → 동태찌개)는 흔히 부르는 이름으로 적는다.
 - 입력의 재료를 주재료로 쓰는 요리 8개를, 사람들이 많이 해 먹는 순서로 적는다.
 - 이름만 들으면 누구나 아는 요리만 적는다. 재료 이름에 '국·전·찌개'를 붙여 새 이름을 만들지 않는다.
 - 입력의 재료로 만드는 요리만 적는다. 같은 식물이라도 따로 파는 줄기·잎·순·말린 나물로 만드는 요리는 다른 재료의 요리다(고구마 → 고구마줄기볶음 아님, 무 → 시래기국 아님).
@@ -53,7 +59,7 @@ def _flat(s: str) -> str:
 # 그것만으로는 무슨 요리인지 모르는 이름 — 재료 이름을 앞에 붙인다 ('봄동'의 '나물' → '봄동나물')
 _BARE = re.compile(
     r"^(?:국|탕|죽|찌개|전골|전|부침개|쌈|나물|무침|된장무침|겉절이|볶음|구이|조림|찜|튀김|숙회|회|밥|덮밥|비빔밥|볶음밥|국밥|"
-    r"된장국|수프|샐러드|김치|장아찌|피클|주스|잼|청|라떼|스무디|우유|케이크|파이|쿠키|식초)$"
+    r"초밥|샤브샤브|스테이크|칼국수|수제비|파스타|까스|된장국|수프|샐러드|김치|장아찌|피클|주스|잼|청|라떼|스무디|우유|케이크|파이|쿠키|식초)$"
 )
 
 
@@ -71,8 +77,21 @@ def _wait() -> None:
         time.sleep(at - now)
 
 
+_WIDE = re.compile(r"^(?:생선|고기|조개)(?=[가-힣])")
+
+
 def named(dish: str, core: str) -> str:
-    return f"{core}{dish}" if _BARE.match(dish) else dish
+    """무엇으로 만드는지 드러나는 이름으로 — '나물'(봄동) → 봄동나물, '게찜'(홍게) → 홍게찜, '생선구이'(고등어) → 고등어구이.
+    고친 이름도 널리 쓰는 이름인지 똑같이 확인하므로 '파김치'(대파) → 대파김치처럼 드문 것은 거기서 빠진다."""
+    if dish.startswith(core):
+        return dish
+    if _BARE.match(dish):
+        return f"{core}{dish}"
+    for i in range(1, len(core)):  # 재료 이름의 뒷부분만 쓴 이름
+        tail = core[i:]
+        if dish.startswith(tail) and (_BARE.match(dish[len(tail) :]) or dish[len(tail) :] == "장"):
+            return f"{core}{dish[len(tail) :]}"
+    return _WIDE.sub(core, dish)
 
 
 # 이름은 이어지지만 따로 사는 다른 재료 — 고구마줄기·무청·고춧잎·호박잎·콩잎 (고구마를 산 손님은 만들 수 없다)
@@ -83,8 +102,8 @@ _SPLIT_OFF = (
 _LEAFY = re.compile(r"(?:배추|상추|깻잎|시금치|봄동|케일|근대|아욱|쑥갓|미나리|부추)$")
 
 
-# 담가 삭혀 파는 것 — 그 재료를 사 와서 해 먹는 메뉴가 아니다 (명란젓·창난젓·오징어젓갈·명태식해)
-_AGED = re.compile(r"(?:젓|젓갈|식해)$")
+# 담가 삭혀 파는 것 — 그 재료를 사 와서 해 먹는 메뉴가 아니다 (명란젓·창난젓·오징어젓갈·명태식해·양파즙)
+_AGED = re.compile(r"(?:젓|젓갈|식해|(?<!과)즙)$")
 
 
 def split_off(dish: str, core: str) -> bool:
@@ -109,6 +128,15 @@ def _other_product(dish: str, item: str, core: str) -> bool:
     return bool(item) and item != core and dish.startswith(item) and not re.fullmatch(same(core), item)
 
 
+# 사 먹는 완제품(단무지·호두과자)이나 재료 그 자체(쌀밥·홍시·산낙지)는 '만들 수 있는 메뉴'가 아니다 (12-29 저장된 목록 91가지)
+# 다만 AI 는 대게찜·문어숙회·군고구마도 '그대로'라고 적었다(홍게찜·오징어숙회는 아니었다) — 손질하거나 익혀 내는 요리 이름이면 남긴다
+_COOKED = re.compile(r"^군|(?:찜|구이|숙회|회|무침|샐러드|쌈)$")
+
+
+def _not_cooked(dish: str, eat: str) -> bool:
+    return eat == "완제품" or eat == "그대로" and not _COOKED.search(dish)
+
+
 def own(rows: list, core: str) -> list:
     """그 재료를 사 오면 만들 수 있는 요리만 (AI 의 표시와 이름을 함께 본다)."""
     return [
@@ -118,6 +146,7 @@ def own(rows: list, core: str) -> list:
         and not _other_product(_flat(str(d.get("dish") or "")), _flat(str(d.get("buy_other") or "")), core)
         and not split_off(_flat(str(d.get("dish") or "")), core)
         and not _AGED.search(_flat(str(d.get("dish") or "")))
+        and not _not_cooked(_flat(str(d.get("dish") or "")), _flat(str(d.get("eat") or "")))
     ]
 
 
@@ -138,7 +167,8 @@ def counter(provider) -> Callable[[str, str, str], int | None] | None:
         return None
 
     def count(dish: str, core: str, key: str) -> int | None:
-        inside = key in dish
+        want = _mentions(core)
+        inside = key in dish or len(core) > 1 and bool(want.search(dish))
         words = dish if inside else f"{core} {dish}"
         hit = _MEMO.get(words)
         if hit and time.monotonic() - hit[0] < _KEEP_SECONDS:
@@ -149,7 +179,6 @@ def counter(provider) -> Callable[[str, str, str], int | None] | None:
         except Exception as exc:  # noqa: BLE001 — 확인하지 못한 것과 드문 것은 다르다
             log.warning("menu count failed: %s", type(exc).__name__)
             return None
-        want = _mentions(core)
         n = sum(
             1
             for h in posts
@@ -184,6 +213,9 @@ def common(dishes: list[dict], core: str, key: str, count: Callable | None) -> l
         return good
     # 글이 원래 적은 재료(매생이·봄동) — 그 가운데 많이 적힌 것부터, 거의 없는 이름은 그래도 뺀다
     rows = sorted((-n, i) for i, n in enumerate(got) if n is not None and n >= FEW_NAMED)[:3]
+    if len(rows) < 2:
+        rows = sorted((-n, i) for i, n in enumerate(got) if n is not None and n >= RARE_NAMED)[:3]
+        return [dict(dishes[i], few=True) for _n, i in rows]
     return [dishes[i] for i in sorted(i for _n, i in rows)]
 
 
@@ -219,6 +251,7 @@ class Store:
     네이버에서 받은 글이나 글 수는 저장하지 않는다. 지시문이나 기준이 바뀌면 열쇠가 달라져 새로 만든다."""
 
     TASK, DAYS = "menu_ready", 30
+    FEW_DAYS = 7  # 권할 만한 것이 두 개가 안 되는 재료 — 그 사실도 남겨 물을 때마다 다시 확인하지 않는다
 
     def _key(self, core: str) -> str:
         from app.services.ai import cache
@@ -234,7 +267,13 @@ class Store:
     def put(self, core: str, dishes: list[dict]) -> None:
         from app.services.ai import cache
 
-        cache.put(self.TASK, self._key(core), {"dishes": dishes}, days=self.DAYS, label=core)
+        cache.put(
+            self.TASK,
+            self._key(core),
+            {"dishes": dishes},
+            days=self.DAYS if len(dishes) >= 2 else self.FEW_DAYS,
+            label=core,
+        )
 
 
 def ideas(
@@ -252,7 +291,7 @@ def ideas(
     if ask is None:
         return []
     old = {_flat(x) for x in skip or []}
-    if store is not None and (kept := store.get(core)):
+    if store is not None and (kept := store.get(core)) is not None:
         return [d for d in kept if d["dish"] not in old]
     try:
         out = ask(json.dumps({"재료": core}, ensure_ascii=False))
@@ -262,7 +301,7 @@ def ideas(
     rows, seen = [], set()
     for d in own((out or {}).get("dishes") or [], key):
         name = named(_flat(str(d.get("dish") or "")), core)
-        if not re.fullmatch(r"[가-힣]{2,12}", name) or name in seen or name == core:
+        if not re.fullmatch(r"(?:LA)?[가-힣]{2,12}", name) or name in seen or name == core:
             continue
         seen.add(name)
         rows.append(
@@ -271,7 +310,7 @@ def ideas(
     good = common(rows, core, key, count)
     if good is None:  # 글 수를 세지 못했다 — 다른 AI 의 검토로 대신한다
         good = _reviewed(rows, core, reviewer)
-    elif store is not None and len(good) >= 2:  # 확인까지 끝난 것만 남긴다
+    elif store is not None and rows:  # 확인까지 끝난 것만 남긴다
         store.put(core, good)
     return [d for d in good if d["dish"] not in old]
 
