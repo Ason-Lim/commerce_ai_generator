@@ -56,7 +56,7 @@ RAW = [
     ("명란", "찬예찬 프리미엄백명란젓 파치 1kg"),
     ("라면", "삼양라면 120g"),
     ("돼지고기", "행복미트 돼지 통목살 부드럽고 맛좋은 왕목살 목전지 수욕 찜 국거리용, 1개, 2kg"),
-    ("간식", "간식 떡 개별포장 1kg"),          # 쓰임을 말한 낱말은 재료가 아니다
+    ("간식", "간식 떡 개별포장 1kg"),  # 쓰임을 말한 낱말은 재료가 아니다
     ("미역", "완도산 미역 전국 무료배송 1kg"),
     ("매생이국", "바다향가득 매생이굴국 350g"),  # 요리를 찾으면 요리가 맞다
 ]
@@ -81,14 +81,19 @@ def test_asked_for_the_dish(say):
 
 
 def test_first_pick_is_the_ingredient_and_dish_is_kept():
-    got = _got("매생이 추천해줘", {"매생이": [
-        ("바다향가득 매생이굴국 350g (1인분), 5개, 350g", 23390),
-        ("완도 햇 매생이 10재기 400g내외 산지직송", 39000),
-        ("갯푸른 간편 매생이 블럭, 2g, 60개", 42000),
-    ]})
+    got = _got(
+        "매생이 추천해줘",
+        {
+            "매생이": [
+                ("바다향가득 매생이굴국 350g (1인분), 5개, 350g", 23390),
+                ("완도 햇 매생이 10재기 400g내외 산지직송", 39000),
+                ("갯푸른 간편 매생이 블럭, 2g, 60개", 42000),
+            ]
+        },
+    )
     picks, others = _titles(got["picked"]["picks"]), _titles(got["picked"]["others"])
     assert picks and not any("굴국" in t for t in picks)
-    assert any("굴국" in t for t in others)      # 없애지 않고 뒤에 둔다
+    assert any("굴국" in t for t in others)  # 없애지 않고 뒤에 둔다
 
 
 def test_only_dishes_says_so():
@@ -96,13 +101,16 @@ def test_only_dishes_says_so():
     assert got["picked"]["picks"] and "재첩" in (got["search_note"] or "")
 
 
-@pytest.mark.parametrize("title, term, hit", [
-    ("국내산 생오리 슬라이스 1kg", "오리고기", True),
-    ("닭리닭매 오리볶음탕(냉장), 2.5kg", "오리고기", True),
-    ("오리온 초코파이 12개", "오리고기", False),
-    ("득근파티 닭가슴살 오리지널 1kg", "오리고기", False),
-    ("현대농산 국산 서리태 2kg", "검은콩", True),
-    ("국산 백태 메주콩 2kg", "검은콩", False),
-])
+@pytest.mark.parametrize(
+    "title, term, hit",
+    [
+        ("국내산 생오리 슬라이스 1kg", "오리고기", True),
+        ("닭리닭매 오리볶음탕(냉장), 2.5kg", "오리고기", True),
+        ("오리온 초코파이 12개", "오리고기", False),
+        ("득근파티 닭가슴살 오리지널 1kg", "오리고기", False),
+        ("현대농산 국산 서리태 2kg", "검은콩", True),
+        ("국산 백태 메주콩 2kg", "검은콩", False),
+    ],
+)
 def test_same_food_other_name(title, term, hit):
     assert relevant(title, [term]) is hit
