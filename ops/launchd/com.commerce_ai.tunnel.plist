@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Cloudflare 터널(app.trendguide.kr → 이 컴퓨터의 :8001)을 로그인할 때 켜고, 꺼지면 다시 켠다 (맥미니 이전, 2026-12-29).
+     설정과 열쇠는 ~/.cloudflared (config.yml · 자격증명 json) — 저장소에 넣지 않는다. 설치: ops/launchd/install_tunnel.sh -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.commerce_ai.tunnel</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__CLOUDFLARED__</string>
+    <string>--no-autoupdate</string>
+    <string>--config</string>
+    <string>__HOME__/.cloudflared/config.yml</string>
+    <string>tunnel</string>
+    <string>run</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>15</integer>
+  <key>StandardOutPath</key>
+  <string>__REPO__/var/log/tunnel.launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>__REPO__/var/log/tunnel.launchd.log</string>
+</dict>
+</plist>
