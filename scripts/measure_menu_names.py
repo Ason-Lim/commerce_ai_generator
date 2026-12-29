@@ -59,7 +59,9 @@ def menus(service, old: str | None) -> list[dict]:
         raw = recipe.menu_ideas(json.dumps({"재료": food}, ensure_ascii=False))
         row["ai_sec"] = round(time.time() - t, 1)
         row["dropped"] = [
-            [d.get("dish"), d.get("buy_other")] for d in raw.get("dishes") or [] if not menu_check.own([d], key)
+            [d.get("dish"), d.get("buy_other"), d.get("eat")]
+            for d in raw.get("dishes") or []
+            if not menu_check.own([d], key)
         ]
         every = [
             {"dish": menu_check.named(re.sub(r"\s", "", str(d.get("dish") or "")), food)}
