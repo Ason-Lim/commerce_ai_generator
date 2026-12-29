@@ -8,4 +8,4 @@
 | hotpot.jpg | https://images.unsplash.com/photo-1614104030967-5ca61a54247b |
 | cheese-platter.jpg | https://images.unsplash.com/photo-1700760933443-84ef4f5feac4 |
 | snow-crab.jpg | https://images.unsplash.com/photo-1730698306944-544a5cb282e3 |
-| tteokguk.jpg | https://pixabay.com/photos/tteokguk-new-year-holiday-rice-cake-650068/ |
+| tteokguk.jpg | https://pixabay.com/photos/tteokguk-korean-food-korean-new-year-10120186/ (Pixabay 에는 사진으로 올라 있고 AI 표시가 없지만, AI 로 만든 그림일 수 있음) |

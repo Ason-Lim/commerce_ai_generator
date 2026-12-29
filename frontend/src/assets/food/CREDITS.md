@@ -132,7 +132,7 @@
 |---|---|
 | steamed-bun.jpg | https://pixabay.com/photos/steamed-buns-red-bean-bread-snack-5819964/ (juno1412) |
 | millefeuille-nabe.jpg | https://pixabay.com/photos/milf-yunabe-milfeuille-shabu-korean-7525328/ (lpegasu, 2026-12-26) |
-| tteokguk.jpg | https://pixabay.com/photos/tteokguk-new-year-holiday-rice-cake-650068/ (soscs, 2026-12-26) |
+| tteokguk.jpg | https://pixabay.com/photos/tteokguk-korean-food-korean-new-year-10120186/ (u_h8fgbt3n7j, 2026-12-29, AI 표시는 없지만 AI 로 만든 그림일 수 있음) |
 | tteok-mandu-guk.jpg | https://pixabay.com/photos/new-year-soup-korean-cuisine-1746796/ (hannaone, 2026-12-26) |
 
 ## 치즈 사진 (cheese/ 폴더, 2026-12-25)

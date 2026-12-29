@@ -7,6 +7,8 @@
 * **사람이 '올리기'를 누른 것만 올린다.** 누른 순간의 그림과 글을 따로 떠 두어, 뒤에 고쳐도 확인한 그대로 올라간다.
 * 인스타그램이 파일을 가져갈 수 있게, 올리는 동안만 열리는 주소(/ig/…)를 준다. 이 로그인 방식은 파일을 직접 보내지 못한다.
 * 올라갔는지 모를 때는 다시 올리지 않는다(같은 게시물이 두 번 올라가는 일을 막는다).
+* **셀러는 열쇠를 맡기기 전에 위탁 동의를 한다**(메타 플랫폼 약관 5.a·6.a — 열쇠는 서면으로 약속한 서비스 업체와만 나눈다).
+  동의가 없거나 안내문이 바뀌면 올리기와 열쇠 늘리기를 멈춘다. 관리자는 자기 계정이라 동의를 받지 않는다.
 * 이 파일만 바깥(graph.instagram.com)과 이야기한다.
 문서: https://developers.facebook.com/docs/instagram-platform/content-publishing/
 """
@@ -39,6 +41,19 @@ WAITS = (3, 10, 20, 30, 60, 60, 60, 60)  # 인스타그램이 파일을 받아 �
 DAILY, MAX_WAITING, LATE = 50, 60, timedelta(hours=3)
 LINK_SECONDS = 7200
 OPEN = ("waiting", "sending")
+# 글을 바꾸면 날짜도 바꾼다 — 셀러가 다시 읽고 동의한다. 지난 글은 지우지 말고 옛 날짜로 남긴다(무엇에 동의했는지 보일 수 있게)
+AGREE_VERSION = "2026-12-29"
+AGREE_TEXTS = {
+    "2026-12-29": (
+        "맡기는 일: 내가 고른 게시물과 릴스를 내 인스타그램 계정에 올리는 일, 연결이 끊기지 않게 열쇠 기간을 늘리는 일",
+        "맡기는 것: 내가 메타에서 만든 열쇠, 인스타그램 계정 번호와 아이디, 올린 게시물의 주소",
+        "운영사는 내가 시킨 일에만 써요. 운영사의 다른 목적이나 다른 셀러를 위해 쓰지 않아요",
+        "열쇠는 암호화해 운영사 서버에 두고 다른 업체에 넘기지 않아요. 다른 업체에 맡겨야 하면 같은 약속을 서면으로 받고 먼저 알려요",
+        "연결을 끊으면 동의도 끝나요. 열쇠, 계정 번호와 아이디, 올린 게시물의 주소를 바로 지워요(게시물 주소는 서버 백업에서도 2주쯤 뒤 지워져요). 동의한 날과 끝난 날, 올린 기록의 제목과 날짜는 남아요",
+        "앱과 열쇠의 주인은 나예요. 메타가 물으면 이 동의 내용을 보여 줄 수 있어요",
+        "동의하지 않아도 파일을 받아 직접 올릴 수 있어요",
+    )
+}
 _WAKE = threading.Event()
 _started = False
 
@@ -126,7 +141,41 @@ def _token(a: dict) -> str:
         raise ApiError("저장한 열쇠를 읽지 못했어요. 다시 연결해 주세요") from None
 
 
-def connect(owner: str, key) -> None:
+def _agreed(owner: str, d: dict) -> dict | None:
+    """지금 살아 있는 위탁 동의 — 안내문이 바뀌면 다시 받는다"""
+    last = (d.get("agree") or [None])[-1]
+    return last if last and not last["ended_at"] and last["version"] == AGREE_VERSION else None
+
+
+def _may(owner: str, d: dict) -> bool:
+    return owner == studio.STARTER or _agreed(owner, d) is not None
+
+
+def _add_agree(d: dict, version) -> None:
+    if version != AGREE_VERSION:
+        raise StudioError("위탁 동의 내용을 읽고 동의 칸을 눌러 주세요. 칸이 안 보이면 화면을 새로고침해 주세요")
+    t = now().isoformat(timespec="seconds")
+    for a in d.setdefault("agree", []):
+        a["ended_at"] = a["ended_at"] or t
+    d["agree"].append({"version": version, "at": t, "ended_at": ""})
+
+
+def agree(owner: str, version) -> None:
+    """이미 연결된 셀러가 (바뀐) 안내문에 동의한다"""
+    with studio._LOCK:
+        d = studio._load(owner)
+        if not _may(owner, d):
+            _add_agree(d, version)
+            for o in d.get("outbox", []):
+                if o["status"] == "waiting" and datetime.fromisoformat(o["at"]) < now():
+                    _end(owner, o, "failed", "동의를 기다리는 동안 올릴 시각이 지났어요. 다시 골라 올려 주세요")
+            studio._save(owner, d)
+    _WAKE.set()
+
+
+def connect(owner: str, key, version="") -> None:
+    if not _may(owner, studio._load(owner)) and version != AGREE_VERSION:
+        _add_agree({}, version)  # 동의 전에는 열쇠를 메타에 보내 보지도 않는다
     key = re.sub(r"\s", "", str(key or ""))
     if not TOKEN_RE.fullmatch(key):
         raise StudioError("열쇠 모양이 아니에요. 메타 화면에서 ‘액세스 토큰’을 처음부터 끝까지 복사해 붙여 넣어 주세요")
@@ -146,6 +195,10 @@ def connect(owner: str, key) -> None:
         old = _account(owner)
         if old and old["user_id"] != uid and any(o["status"] in OPEN for o in studio._load(owner).get("outbox", [])):
             raise StudioError("기다리는 게시물이 있어 다른 계정으로 바꿀 수 없어요. 먼저 취소해 주세요")
+        d = studio._load(owner)
+        if not _may(owner, d):
+            _add_agree(d, version)
+            studio._save(owner, d)
         _write(owner, a)
 
 
@@ -157,6 +210,10 @@ def disconnect(owner: str) -> None:
         for o in d.get("outbox", []):
             if o["status"] == "waiting":
                 _end(owner, o, "failed", "연결을 끊어 올리지 않았어요")
+            if owner != studio.STARTER:  # 동의문의 약속 — 메타에서 받은 것은 남기지 않는다
+                o["link"] = ""
+        for a in d.get("agree", []):
+            a["ended_at"] = a["ended_at"] or now().isoformat(timespec="seconds")
         studio._save(owner, d)
         _link_file(owner).unlink(missing_ok=True)
 
@@ -164,7 +221,7 @@ def disconnect(owner: str) -> None:
 def refresh(owner: str) -> None:
     """60일짜리 열쇠를 늘린다. 실패해도 열쇠는 그대로 두고 다음 날 다시 해 본다."""
     a = _account(owner)
-    if not a or datetime.fromisoformat(a["refresh_at"]) > now():
+    if not a or datetime.fromisoformat(a["refresh_at"]) > now() or not _may(owner, studio._load(owner)):
         return
     t = now()
     try:
@@ -184,8 +241,9 @@ def refresh(owner: str) -> None:
 
 
 def view(owner: str, d: dict) -> dict:
-    a = _account(owner)
+    a, ok = _account(owner), _agreed(owner, d)
     return {
+        "agree": None if owner == studio.STARTER else {"on": bool(ok), "at": ok["at"] if ok else "", "version": AGREE_VERSION, "text": AGREE_TEXTS[AGREE_VERSION]},
         "account": a and {k: a[k] for k in ("username", "connected_at", "expires_at", "problem")},
         "outbox": [{k: o.get(k, "") for k in ("id", "kind", "ref", "v", "label", "status", "at", "error", "link", "done_at")} for o in d.get("outbox", [])],
     }  # fmt: skip
@@ -242,6 +300,8 @@ def send(owner: str, items, start="", every: int = 0) -> int:
         d = studio._load(owner)
         if not _account(owner):
             raise StudioError("먼저 인스타그램 계정을 연결해 주세요")
+        if not _may(owner, d):
+            raise StudioError("위탁 동의를 먼저 해 주세요")
         box = d.setdefault("outbox", [])
         if sum(o["status"] in OPEN for o in box) + len(items) > MAX_WAITING:
             raise StudioError(f"한 번에 {MAX_WAITING}개까지 기다리게 할 수 있어요")
@@ -379,6 +439,8 @@ def _due(owner: str) -> dict | None:
     """지금 올릴 것 하나를 골라 '올리는 중'으로 바꾼다."""
     with studio._LOCK:
         d = studio._load(owner)
+        if not _may(owner, d):
+            return None
         t, changed, pick = now(), False, None
         day = (t - timedelta(days=1)).isoformat()
         done = sum(o["status"] in ("done", "unsure") and o["done_at"] > day for o in d.get("outbox", []))

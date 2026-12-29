@@ -12,6 +12,7 @@ from PIL import Image
 from app.services.instagram import publish, studio
 from tests.admin.test_instagram_studio_2026_12_29 import A, B, _photo, folder, web  # noqa: F401
 
+OK = publish.AGREE_VERSION
 KEY = "IGAA" + "x1Y2" * 30
 NEW = "IGAA" + "n3W4" * 30
 
@@ -77,16 +78,16 @@ def _box(owner=A):
 def test_key_is_checked_hidden_and_removed(folder, meta, caplog):  # noqa: F811
     for bad in ("", "짧다", "<script>" * 10):
         with pytest.raises(studio.StudioError, match="모양"):
-            publish.connect(A, bad)
+            publish.connect(A, bad, OK)
     meta.fail["content_publishing_limit"] = (400, {"error": {"code": 10}})
     with pytest.raises(studio.StudioError, match="권한"):
-        publish.connect(A, KEY)
+        publish.connect(A, KEY, OK)
     meta.fail["content_publishing_limit"] = publish.requests.ConnectionError(f"https://x/?access_token={KEY}")
     with caplog.at_level(logging.DEBUG), pytest.raises(studio.StudioError) as e:
-        publish.connect(A, KEY)
+        publish.connect(A, KEY, OK)
     assert KEY not in str(e.value) + caplog.text
     meta.fail.clear()
-    publish.connect(A, f" {KEY}\n")
+    publish.connect(A, f" {KEY}\n", OK)
     s = studio.state(A)
     assert s["account"]["username"] == "my.shop" and KEY not in str(s)
     f = folder / A / "connect.json"
@@ -97,7 +98,7 @@ def test_key_is_checked_hidden_and_removed(folder, meta, caplog):  # noqa: F811
 
 
 def test_all_at_once_in_order(folder, meta):  # noqa: F811
-    publish.connect(A, KEY)
+    publish.connect(A, KEY, OK)
     one, two = _post(big="하나"), _post(big="둘")
     assert publish.send(A, [{"kind": "post", "id": one["id"]}, {"kind": "post", "id": two["id"]}]) == 2
     with pytest.raises(studio.StudioError, match="이미"):
@@ -123,7 +124,7 @@ def test_picture_fits_api_shape_and_center_is_same():
 
 def test_file_link_only_while_sending(folder, meta, web):  # noqa: F811
     c, _ = web
-    publish.connect(A, KEY)
+    publish.connect(A, KEY, OK)
     publish.send(A, [{"kind": "post", "id": _post()["id"]}])
     o = studio._load(A)["outbox"][0]
     path = publish._public(A, o).split("app.trendguide.kr")[1]
@@ -140,7 +141,7 @@ def test_file_link_only_while_sending(folder, meta, web):  # noqa: F811
 
 
 def test_never_twice_when_unsure(folder, meta):  # noqa: F811
-    publish.connect(A, KEY)
+    publish.connect(A, KEY, OK)
     p = _post()
     publish.send(A, [{"kind": "post", "id": p["id"]}])
     meta.fail["media_publish"] = publish.requests.Timeout()
@@ -157,7 +158,7 @@ def test_never_twice_when_unsure(folder, meta):  # noqa: F811
 
 
 def test_restart_while_sending(folder, meta):  # noqa: F811
-    publish.connect(A, KEY)
+    publish.connect(A, KEY, OK)
     publish.send(A, [{"kind": "post", "id": _post(big=x)["id"]} for x in ("가", "나")])
     a = publish._due(A)
     b = publish._due(A)
@@ -168,7 +169,7 @@ def test_restart_while_sending(folder, meta):  # noqa: F811
 
 
 def test_schedule(folder, meta, monkeypatch):  # noqa: F811
-    publish.connect(A, KEY)
+    publish.connect(A, KEY, OK)
     items = [{"kind": "post", "id": _post(big=x)["id"]} for x in ("가", "나")]
     t = studio.now()
     for bad in ("내일", (t - timedelta(days=1)).isoformat(), (t + timedelta(days=99)).isoformat()):
@@ -185,14 +186,14 @@ def test_schedule(folder, meta, monkeypatch):  # noqa: F811
 
 def test_daily_cap_waits(folder, meta, monkeypatch):  # noqa: F811
     monkeypatch.setattr(publish, "DAILY", 1)
-    publish.connect(A, KEY)
+    publish.connect(A, KEY, OK)
     publish.send(A, [{"kind": "post", "id": _post(big=x)["id"]} for x in ("가", "나")])
     assert publish.tick() and not publish.tick()
     assert [o["status"] for o in _box()] == ["done", "waiting"]
 
 
 def test_token_renewed_and_failure_told(folder, meta, monkeypatch):  # noqa: F811
-    publish.connect(A, KEY)
+    publish.connect(A, KEY, OK)
     t = studio.now()
     publish.refresh(A)
     assert not any(x == "refresh_access_token" for _, x, _ in meta.calls)  # 하루가 지나야 늘릴 수 있다
@@ -209,17 +210,17 @@ def test_disconnect_stops_waiting_and_other_account_refused(folder, meta):  # no
     p = _post()
     with pytest.raises(studio.StudioError, match="연결"):
         publish.send(A, [{"kind": "post", "id": p["id"]}])
-    publish.connect(A, KEY)
+    publish.connect(A, KEY, OK)
     publish.send(A, [{"kind": "post", "id": p["id"]}])
     meta.fail["me"] = (200, {"user_id": "999", "username": "other"})
     with pytest.raises(studio.StudioError, match="다른 계정"):
-        publish.connect(A, KEY)
+        publish.connect(A, KEY, OK)
     publish.disconnect(A)
     assert _box()[0]["status"] == "failed" and not publish.tick()
 
 
 def test_caption_and_reel_rules(folder, meta):  # noqa: F811
-    publish.connect(A, KEY)
+    publish.connect(A, KEY, OK)
     with pytest.raises(studio.StudioError, match="해시태그"):
         publish.send(A, [{"kind": "post", "id": _post(caption=" ".join(f"#태그{i}" for i in range(31)))["id"]}])
     with studio._LOCK:
@@ -289,3 +290,66 @@ def test_order_changes_are_one_version(folder):  # noqa: F811
     for _ in range(2):
         studio.act(A, "post-move", {"id": ids[0], "data": {"step": -1}})
     assert len(studio.state(A)["versions"]) == n + 1
+
+
+def test_seller_agrees_before_key_leaves(folder, meta):  # noqa: F811
+    for v in ("", None, "2020-01-01"):
+        with pytest.raises(studio.StudioError, match="위탁 동의"):
+            studio.act(A, "connect", {"data": {"token": KEY, "agree": v}})
+    assert not meta.calls and studio.state(A)["account"] is None  # 열쇠를 메타에 보내 보지도 않았다
+    assert studio.state(A)["agree"]["on"] is False and studio.state(A)["agree"]["text"]
+    meta.fail["me"] = (400, {"error": {"code": 190}})
+    with pytest.raises(studio.StudioError):
+        publish.connect(A, KEY, OK)
+    assert not studio.state(A)["agree"]["on"]  # 연결이 안 됐으면 동의도 남기지 않는다
+    meta.fail.clear()
+    studio.act(A, "connect", {"data": {"token": KEY, "agree": OK}})
+    assert studio.state(A)["agree"]["on"]
+    publish.connect(A, KEY)  # 동의가 살아 있으면 열쇠만 바꿔 넣을 수 있다
+    assert len(studio._load(A)["agree"]) == 1
+    publish.connect(studio.STARTER, KEY)  # 관리자는 자기 계정이라 동의가 없다
+    assert studio.state(studio.STARTER)["agree"] is None
+
+
+def test_agreement_ends_with_connection(folder, meta):  # noqa: F811
+    publish.connect(A, KEY, OK)
+    publish.send(A, [{"kind": "post", "id": _post()["id"]}])
+    publish.tick()
+    assert _box()[0]["link"]
+    publish.disconnect(A)
+    d = studio._load(A)
+    assert d["agree"][0]["ended_at"] and _box()[0]["status"] == "done" and not _box()[0]["link"]
+    assert "17841" not in str(d) and "my.shop" not in str(d["agree"]) + str(d["outbox"])
+    with pytest.raises(studio.StudioError, match="위탁 동의"):
+        publish.connect(A, KEY)
+
+
+def test_new_text_stops_until_agreed(folder, meta, monkeypatch):  # noqa: F811
+    publish.connect(A, KEY, OK)
+    one, two = _post(big="하나"), _post(big="둘")
+    publish.send(A, [{"kind": "post", "id": one["id"]}])
+    monkeypatch.setitem(publish.AGREE_TEXTS, "2027-01-01", ("바뀐 글",))
+    monkeypatch.setattr(publish, "AGREE_VERSION", "2027-01-01")
+    before = len(meta.calls)
+    t = studio.now()
+    monkeypatch.setattr(publish, "now", lambda: t + timedelta(days=2))
+    assert not publish.tick() and len(meta.calls) == before  # 올리지도, 열쇠를 늘리지도 않는다
+    with pytest.raises(studio.StudioError, match="위탁 동의"):
+        publish.send(A, [{"kind": "post", "id": two["id"]}])
+    with pytest.raises(studio.StudioError, match="위탁 동의"):
+        studio.act(A, "agree", {"data": {"version": OK}})
+    studio.act(A, "agree", {"data": {"version": "2027-01-01"}})
+    old, new = studio._load(A)["agree"]
+    assert old["ended_at"] and not new["ended_at"]
+    assert _box()[0]["status"] == "failed" and "시각이 지났어요" in _box()[0]["error"]
+    publish.send(A, [{"kind": "post", "id": two["id"]}])
+    assert publish.tick()
+
+
+def test_every_agreed_text_is_kept():
+    assert publish.AGREE_VERSION in publish.AGREE_TEXTS and "2026-12-29" in publish.AGREE_TEXTS
+
+
+def test_backup_leaves_keys_out():
+    text = (studio.ROOT / "scripts" / "backup_data.sh").read_text(encoding="utf-8")
+    assert 'rm -f "$DEST"/var/instagram/*/connect.json' in text
