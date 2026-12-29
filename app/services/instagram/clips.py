@@ -18,7 +18,7 @@ import numpy as np
 from app.services.instagram import music
 
 W, H, FPS = 1080, 1920, 30
-MAX_SECONDS = 60  # 이보다 길면 앞부분만 쓴다
+MAX_SECONDS = 90  # 릴스 한 개 길이와 같다(studio.MAX_SECONDS). 이보다 길면 앞부분만 쓴다
 PREPARE_TIMEOUT = 600
 READ = ["-protocol_whitelist", "file,pipe", "-f", "mov"]
 
