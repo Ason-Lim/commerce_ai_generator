@@ -1,7 +1,7 @@
 """인스타그램 작업실 화면과 API (2026-12-29) — 기능은 app/services/instagram/studio.py 하나, 들어오는 문만 둘.
 
-  관리자(trendguide)   GET /admin/instagram    POST /admin/api/instagram/{act,file,photo}      관리자 로그인
-  미니숍 셀러          GET /seller/instagram   POST /seller/api/instagram/{act,file,photo}     초대 코드(key)
+  관리자(trendguide)   GET /admin/instagram    POST /admin/api/instagram/{act,file,photo,video}      관리자 로그인
+  미니숍 셀러          GET /seller/instagram   POST /seller/api/instagram/{act,file,photo,video}     초대 코드(key)
 셀러 쪽은 셀러 번호를 받지 않는다 — 코드로만 주인을 정한다(셀러 간 격리). 코드는 주소에 넣지 않는다(그림도 POST 로 받는다).
 """
 
@@ -12,12 +12,12 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.admin.auth import require_admin
 from app.api.corpmall_routes import NOINDEX, _client
-from app.services.instagram import studio
+from app.services.instagram import publish, studio
 
 router = APIRouter(tags=["instagram"], include_in_schema=False)
 PAGE = Path(studio.__file__).with_name("web") / "studio.html"
@@ -57,6 +57,23 @@ def _photo(owner: str, shop: str, f: UploadFile) -> dict:
     return {"photo": studio.add_photo(owner, raw, f.filename or "", shop), "state": studio.state(owner, shop)}
 
 
+def _video(owner: str, shop: str, f: UploadFile) -> dict:
+    return {"video": studio.add_video(owner, f.file, f.filename or "", shop), "state": studio.state(owner, shop)}
+
+
+@router.api_route("/ig/{name}", methods=["GET", "HEAD"])
+def shared(name: str):
+    """인스타그램이 올릴 파일을 가져가는 주소 — 올리는 중인 것만, 두 시간까지 (publish.py)"""
+    p = publish.shared_file(name) if len(name) < 400 else None
+    if p is None:
+        return Response(status_code=404, headers=NOINDEX)
+    return FileResponse(
+        p,
+        media_type="video/mp4" if p.suffix == ".mp4" else "image/jpeg",
+        headers={**NOINDEX, "Cache-Control": "no-store"},
+    )
+
+
 # ── 관리자 ──
 @router.get("/admin/instagram")
 def admin_page(request: Request):
@@ -78,6 +95,11 @@ def admin_file(body: ActIn):
 @router.post("/admin/api/instagram/photo", dependencies=ADMIN)
 def admin_photo(file: Annotated[UploadFile, File()]):
     return _run(lambda: _photo(studio.STARTER, "", file))
+
+
+@router.post("/admin/api/instagram/video", dependencies=ADMIN)
+def admin_video(file: Annotated[UploadFile, File()]):
+    return _run(lambda: _video(studio.STARTER, "", file))
 
 
 # ── 미니숍 셀러 ──
@@ -112,5 +134,14 @@ def seller_photo(request: Request, key: Annotated[str, Form(max_length=40)], fil
     def go():
         owner, shop = _seller(key, request)
         return _photo(owner, shop, file)
+
+    return _run(go)
+
+
+@router.post("/seller/api/instagram/video")
+def seller_video(request: Request, key: Annotated[str, Form(max_length=40)], file: Annotated[UploadFile, File()]):
+    def go():
+        owner, shop = _seller(key, request)
+        return _video(owner, shop, file)
 
     return _run(go)
