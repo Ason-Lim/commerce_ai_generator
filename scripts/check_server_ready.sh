@@ -8,6 +8,16 @@ BAD=0; WARN=0
 ok(){ printf '✔ %s\n' "$1"; }
 no(){ printf '✘ %s\n' "$1"; BAD=$((BAD + 1)); }
 warn(){ printf '! %s\n' "$1"; WARN=$((WARN + 1)); }
+# 앱이 쓰는 DB 의 표 개수 (연결이 안 되면 빈 값)
+count_tables(){
+  .venv/bin/python - 2>/dev/null <<'PY'
+from sqlalchemy import create_engine, text
+from app.core.config import DATABASE_URL
+with create_engine(DATABASE_URL, connect_args={"connect_timeout": 5}).connect() as c:
+    print(c.execute(text("select count(*) from information_schema.tables "
+                         "where table_schema not in ('pg_catalog', 'information_schema')")).scalar())
+PY
+}
 has(){ command -v "$1" >/dev/null 2>&1; }
 
 echo "── 이 컴퓨터"
@@ -27,6 +37,15 @@ for t in git uv node npm sqlite3 cloudflared; do has "$t" && ok "$t" || no "$t �
 if has tesseract; then
   tesseract --list-langs 2>/dev/null | grep -qx kor && ok "tesseract + 한국어" || no "tesseract 한국어 없음 — brew install tesseract-lang"
 else no "tesseract 없음 — brew install tesseract tesseract-lang"; fi
+
+echo "── PostgreSQL (상품·레시피)"
+# 2026-12-29: 앱은 .env 에 주소가 없으면 이 컴퓨터의 dashboard_db 를 쓴다 (app/core/config.py)
+if [ -x .venv/bin/python ]; then
+  N_TAB=$(count_tables)
+  if [ -z "$N_TAB" ]; then no "DB 에 연결 못 함 — PostgreSQL 이 켜져 있는지: brew services list"
+  elif [ "$N_TAB" -eq 0 ]; then no "DB 가 비어 있음 — 옛 서버의 dashboard_db.dump 를 pg_restore 로 넣어 주세요"
+  else ok "DB 연결 · 표 ${N_TAB}개"; fi
+else no ".venv 없음 — uv sync"; fi
 
 echo "── 저장소·설정"
 [ -f .env ] && ok ".env 있음" || no ".env 없음 — 기존 서버에서 안전하게 옮겨 주세요(메신저·메일 금지)"
@@ -52,7 +71,7 @@ done
 echo "── 서버·공개 주소"
 CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:${API_PORT:-8001}/ || true)
 [ "$CODE" = "200" ] && ok "운영 서버 :${API_PORT:-8001} 응답" || no "운영 서버 :${API_PORT:-8001} 응답 없음 ($CODE)"
-pgrep -x cloudflared >/dev/null && ok "Cloudflare 터널 실행 중" || no "Cloudflare 터널 꺼짐 — sudo cloudflared service install 또는 cloudflared tunnel run"
+pgrep -x cloudflared >/dev/null && ok "Cloudflare 터널 실행 중" || no "Cloudflare 터널 꺼짐 — ./ops/launchd/install_tunnel.sh"
 PUB=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 https://app.trendguide.kr/ || true)
 [ "$PUB" = "200" ] && ok "https://app.trendguide.kr 응답" || warn "https://app.trendguide.kr 응답 $PUB (터널이 다른 컴퓨터를 가리킬 수 있음)"
 IP=$(curl -s --max-time 5 https://api.ipify.org || true)
@@ -67,6 +86,7 @@ LAST=$(ls -1d "${BACKUP_DIR:-$HOME/commerce_ai_backups}"/20* 2>/dev/null | tail 
 if [ -n "$LAST" ]; then
   AGE=$(( ( $(date +%s) - $(stat -f %m "$LAST") ) / 3600 ))
   [ "$AGE" -le 26 ] && ok "최근 백업 ${AGE}시간 전 ($LAST)" || warn "최근 백업 ${AGE}시간 전 — bash scripts/backup_data.sh"
+  [ -s "$LAST/postgres/dashboard_db.dump" ] && ok "최근 백업에 PostgreSQL 있음" || no "최근 백업에 PostgreSQL 없음 — bash scripts/backup_data.sh"
 else no "백업 없음 — bash scripts/backup_data.sh, 매일: ./ops/launchd/install_backup.sh"; fi
 
 echo
