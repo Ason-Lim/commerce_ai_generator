@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from app.services.commerce import made_out
+from app.services.commerce import made_out, ready_dish
 
 _VEG = (
     "고구마|감자|토마토|마늘|양파|버섯|배추|브로콜리|무|단호박|호박|당근|오이|시금치|상추|깻잎|대파|쪽파|부추|고추|파프리카|"
@@ -103,6 +103,8 @@ def reader(query: str | None, text: str | None):
         if (item := _item(last, items)) and not made.search(said) and not _OTHER_USE.search(said):
             checks.append(lambda t, item=item, made=made: _made(t, item, made))
             break
+    if dish := ready_dish.reader(last, said):       # 목록에 없는 식품도 — '매생이'에 매생이굴국이 1번이었다 (2026-12-29)
+        checks.append(dish)
     if not checks:
         return None
     return lambda title: next((why for f in checks if (why := f(title or ""))), None)
