@@ -533,6 +533,22 @@ def test_ready_made_or_raw_is_not_a_menu():
     assert [d["dish"] for d in menu_check.own(rows, "무")] == ["무생채", "깍두기", "무조림"]
 
 
+def test_cooked_dish_is_kept_even_if_marked_raw():
+    rows = [{"dish": d, "eat": "그대로"} for d in ("대게찜", "문어숙회", "군고구마", "홍시", "산낙지", "찐감자")]
+    assert [d["dish"] for d in menu_check.own(rows, "대게")] == ["대게찜", "문어숙회", "군고구마"]
+
+
+def test_rarely_cooked_food_says_so(sqlite_db):
+    w = world(sqlite_db)
+    w.s.recipe.menu_store = None
+    w.s.recipe.menu_ideas = lambda _t: {"dishes": [{"dish": f"레드향{d}"} for d in ("청", "주스", "잼", "화채")]}
+    w.s.recipe.menu_count = lambda d, _c, _k: {"레드향잼": 8, "레드향주스": 3}.get(d, 0)
+    r = talk(w, "레드향으로 만들 수 있는 메뉴 추천해 줘")[0]
+    said = str(r["blocks"])
+    assert r["stage"] == "recipe_menu_ideas" and "많지 않아요" in said
+    assert "레드향잼" in said and "레드향주스" in said and "레드향화채" not in said
+
+
 def test_food_with_few_menus_is_checked_once(tmp_path, monkeypatch):
     monkeypatch.setenv("AI_CACHE", "1")
     monkeypatch.setenv("AI_CACHE_DB", str(tmp_path / "c.sqlite3"))

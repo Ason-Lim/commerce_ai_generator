@@ -29,6 +29,9 @@ WANT = 3
 RULES = 2  # 거르는 규칙(own·common)을 바꾸면 올린다 — 저장해 둔 목록을 새로 만든다
 GAP = 0.17  # 네이버 호출 사이 (초) — 네 개씩 한꺼번에 부르면 429 가 났다
 FEW_NAMED = 10  # 글이 원래 적은 재료라도 이보다 적으면 권하지 않는다
+# 요리로 잘 해 먹지 않는 재료(레드향·야콘·킹크랩) — 위 기준으로 두 개가 안 될 때만, 흔하지 않다고 밝히고(few) 보여 준다
+# (12-29 실제 값: 천혜향주스 8 · 레드향잼 8 · 송이밥 7 · 킹크랩찜 7 · 토란탕 6)
+RARE_NAMED = 3
 _KEEP_SECONDS = 24 * 3600
 _MEMO: dict[str, tuple[float, int]] = {}
 
@@ -99,8 +102,8 @@ _SPLIT_OFF = (
 _LEAFY = re.compile(r"(?:배추|상추|깻잎|시금치|봄동|케일|근대|아욱|쑥갓|미나리|부추)$")
 
 
-# 담가 삭혀 파는 것 — 그 재료를 사 와서 해 먹는 메뉴가 아니다 (명란젓·창난젓·오징어젓갈·명태식해)
-_AGED = re.compile(r"(?:젓|젓갈|식해)$")
+# 담가 삭혀 파는 것 — 그 재료를 사 와서 해 먹는 메뉴가 아니다 (명란젓·창난젓·오징어젓갈·명태식해·양파즙)
+_AGED = re.compile(r"(?:젓|젓갈|식해|(?<!과)즙)$")
 
 
 def split_off(dish: str, core: str) -> bool:
@@ -126,7 +129,12 @@ def _other_product(dish: str, item: str, core: str) -> bool:
 
 
 # 사 먹는 완제품(단무지·호두과자)이나 재료 그 자체(쌀밥·홍시·산낙지)는 '만들 수 있는 메뉴'가 아니다 (12-29 저장된 목록 91가지)
-_NOT_COOKED = ("완제품", "그대로")
+# 다만 AI 는 대게찜·문어숙회·군고구마도 '그대로'라고 적었다(홍게찜·오징어숙회는 아니었다) — 손질하거나 익혀 내는 요리 이름이면 남긴다
+_COOKED = re.compile(r"^군|(?:찜|구이|숙회|회|무침|샐러드|쌈)$")
+
+
+def _not_cooked(dish: str, eat: str) -> bool:
+    return eat == "완제품" or eat == "그대로" and not _COOKED.search(dish)
 
 
 def own(rows: list, core: str) -> list:
@@ -138,7 +146,7 @@ def own(rows: list, core: str) -> list:
         and not _other_product(_flat(str(d.get("dish") or "")), _flat(str(d.get("buy_other") or "")), core)
         and not split_off(_flat(str(d.get("dish") or "")), core)
         and not _AGED.search(_flat(str(d.get("dish") or "")))
-        and _flat(str(d.get("eat") or "")) not in _NOT_COOKED
+        and not _not_cooked(_flat(str(d.get("dish") or "")), _flat(str(d.get("eat") or "")))
     ]
 
 
@@ -205,6 +213,9 @@ def common(dishes: list[dict], core: str, key: str, count: Callable | None) -> l
         return good
     # 글이 원래 적은 재료(매생이·봄동) — 그 가운데 많이 적힌 것부터, 거의 없는 이름은 그래도 뺀다
     rows = sorted((-n, i) for i, n in enumerate(got) if n is not None and n >= FEW_NAMED)[:3]
+    if len(rows) < 2:
+        rows = sorted((-n, i) for i, n in enumerate(got) if n is not None and n >= RARE_NAMED)[:3]
+        return [dict(dishes[i], few=True) for _n, i in rows]
     return [dishes[i] for i in sorted(i for _n, i in rows)]
 
 
@@ -290,7 +301,7 @@ def ideas(
     rows, seen = [], set()
     for d in own((out or {}).get("dishes") or [], key):
         name = named(_flat(str(d.get("dish") or "")), core)
-        if not re.fullmatch(r"[가-힣]{2,12}", name) or name in seen or name == core:
+        if not re.fullmatch(r"(?:LA)?[가-힣]{2,12}", name) or name in seen or name == core:
             continue
         seen.add(name)
         rows.append(

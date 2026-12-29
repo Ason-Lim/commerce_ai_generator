@@ -60,7 +60,7 @@ def warm(recipe, names: list[str]) -> dict:
         rows = menu_check.ideas(
             recipe.menu_ideas, core, menu_plan._key(core), recipe.menu_count, None, store=recipe.menu_store
         )
-        ok = len(recipe.menu_store.get(core) or []) >= 2
+        ok = bool(recipe.menu_store.get(core))
         done["made" if ok else "few"] += 1
         print(
             f"  {core} {time.time() - t:.1f}초 · {', '.join(d['dish'] for d in rows) if ok else '권할 메뉴가 모자람'}",
