@@ -18,16 +18,22 @@ NEW = "IGAA" + "n3W4" * 30
 
 
 class Meta:
-    """graph.instagram.com 흉내"""
+    """graph.instagram.com · graph.facebook.com 흉내"""
+
+    accounts, ends = [{"id": "17841", "username": "my.shop"}], 0
 
     def __init__(self):
         self.calls, self.fail, self.status = [], {}, ["IN_PROGRESS", "FINISHED"]
-        self.seen = None
+        self.seen, self.unified, self.hosts = None, False, []
 
     def __call__(self, method, url, timeout, allow_redirects, params=None, data=None):
         p = {**(params or {}), **(data or {})}
         path = url.split("/")[-1]
         self.calls.append((method, path, p))
+        host = url.split("/")[2]
+        self.hosts.append(host)
+        if self.unified and host == "graph.instagram.com":
+            return _R(400, {"error": {"code": 190}})
         if path in self.fail:
             got = self.fail[path]
             if isinstance(got, Exception):
@@ -35,6 +41,10 @@ class Meta:
             return _R(*got)
         if path == "me":
             return _R(200, {"data": [{"user_id": "17841", "username": "my.shop"}]})
+        if path == "assigned_instagram_accounts":
+            return _R(200, {"data": self.accounts})
+        if path == "debug_token":
+            return _R(200, {"data": {"expires_at": self.ends}})
         if path == "media":
             link = p.get("image_url") or p["video_url"]
             self.seen = publish.shared_file(link.rsplit("/", 1)[1])
@@ -64,6 +74,7 @@ def meta(monkeypatch):
     m = Meta()
     monkeypatch.setattr(publish.requests, "request", m)
     monkeypatch.setattr(publish.time, "sleep", lambda s: None)
+    monkeypatch.setattr(publish, "_in_use", lambda owner: True)  # 서비스 끄기는 test_seller_services_2026_12_29.py 에서 본다
     return m
 
 
@@ -298,7 +309,7 @@ def test_seller_agrees_before_key_leaves(folder, meta):  # noqa: F811
             studio.act(A, "connect", {"data": {"token": KEY, "agree": v}})
     assert not meta.calls and studio.state(A)["account"] is None  # 열쇠를 메타에 보내 보지도 않았다
     assert studio.state(A)["agree"]["on"] is False and studio.state(A)["agree"]["text"]
-    meta.fail["me"] = (400, {"error": {"code": 190}})
+    meta.fail["me"] = meta.fail["assigned_instagram_accounts"] = (400, {"error": {"code": 190}})
     with pytest.raises(studio.StudioError):
         publish.connect(A, KEY, OK)
     assert not studio.state(A)["agree"]["on"]  # 연결이 안 됐으면 동의도 남기지 않는다
@@ -353,3 +364,56 @@ def test_every_agreed_text_is_kept():
 def test_backup_leaves_keys_out():
     text = (studio.ROOT / "scripts" / "backup_data.sh").read_text(encoding="utf-8")
     assert 'rm -f "$DEST"/var/instagram/*/connect.json' in text
+
+
+def test_page_shows_where_to_put_api_key():
+    """사용자가 '올리기' 탭 안의 칸을 찾지 못했다 — 연결 전에는 탭 위에 단추를 보이고, 칸 이름은 'API 키'"""
+    page = (studio.ROOT / "app/services/instagram/web/studio.html").read_text(encoding="utf-8")
+    assert page.index('id="toLink"') < page.index('role="tablist"')
+    assert '<label class="f" for="tk">API 키(액세스 토큰)</label>' in page and "열쇠(액세스 토큰)" not in page
+    with pytest.raises(studio.StudioError, match="API 키"):
+        publish.connect(studio.STARTER, "짧은 글자")
+
+
+def test_unified_login_key_from_a_new_meta_app(folder, meta):  # noqa: F811
+    """새로 만든 메타 앱은 통합 로그인 키만 받는다 — graph.facebook.com 으로 올리고, 늘리기는 하지 않는다"""
+    meta.unified = True
+    publish.connect(A, KEY, OK)
+    a = studio.state(A)["account"]
+    assert (a["username"], a["expires_at"], a["renews"]) == ("my.shop", "", False)
+    meta.hosts.clear()
+    publish.send(A, [{"kind": "post", "id": _post()["id"]}])
+    assert publish.tick() and _box()[0]["status"] == "done" and set(meta.hosts) == {"graph.facebook.com"}
+    j = publish._account(A)
+    publish._write(A, {**j, "refresh_at": "2020-01-01T00:00:00+09:00"})
+    publish.refresh(A)
+    assert "refresh_access_token" not in [x for _, x, _ in meta.calls]
+    meta.ends = 1_900_000_000
+    publish.connect(A, KEY, OK)
+    assert studio.state(A)["account"]["expires_at"].startswith("2030-03-1")
+
+
+def test_wrong_key_tells_what_to_do(meta):
+    meta.unified = True
+    for fail, accounts, words in (((400, {"error": {"code": 190}}), [], "토큰 생성"), ((400, {"error": {"code": 100}}), [], "통합 로그인"),
+                                  (None, [], "계정을 추가"), (None, [{"id": "1"}, {"id": "2"}], "하나만")):  # fmt: skip
+        meta.fail = {"assigned_instagram_accounts": fail} if fail else {}
+        meta.accounts = accounts
+        with pytest.raises(studio.StudioError, match=words):
+            publish.connect(A, KEY, OK)
+    assert studio.state(A)["account"] is None
+
+
+def test_each_one_has_its_own_time_and_it_can_be_changed(meta):
+    publish.connect(A, KEY, OK)
+    one, two = _post(big="하나"), _post(big="둘")
+    t = [(studio.now() + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M") for h in (3, 50)]
+    publish.send(A, [{"kind": "post", "id": x["id"], "at": a} for x, a in zip((one, two), t, strict=True)])
+    assert [o["at"][:16] for o in _box()] == t and not publish.tick()
+    for bad, words in (("2020-01-01T10:00", "지난"), ("2099-01-01T10:00", "90일"), ("아무 때", "골라")):
+        with pytest.raises(studio.StudioError, match=words):
+            studio.act(A, "send-at", {"id": _box()[0]["id"], "data": {"at": bad}})
+    studio.act(A, "send-at", {"id": _box()[1]["id"], "data": {"at": studio.now().strftime("%Y-%m-%dT%H:%M")}})
+    assert publish.tick() and [o["status"] for o in _box()] == ["waiting", "done"]
+    with pytest.raises(studio.StudioError, match="기다리는"):
+        publish.move(A, _box()[1]["id"], t[0])

@@ -32,11 +32,12 @@ class ActIn(BaseModel):
     data: dict | None = None
 
 
-def _seller(key: str, request: Request) -> tuple[str, str]:
-    from app.services.seller import store
+def _seller(key: str, request: Request, data: dict | None = None) -> tuple[str, str]:
+    """코드로 가게를 찾고, 이 가게가 인스타그램 서비스를 쓰는지 본다 (services.RULES)"""
+    from app.services.seller import services, store
 
     try:
-        r = store.resolve(store.engine(), key, _client(request))
+        r = services.check(services.engine(), request.url.path, {**(data or {}), "key": key}, _client(request))
     except store.SellerError as e:
         raise studio.StudioError(str(e)) from None
     return studio.seller_owner(r["seller_id"]), r["name"]
@@ -105,8 +106,9 @@ def admin_video(file: Annotated[UploadFile, File()]):
 # ── 미니숍 셀러 ──
 @router.get("/seller/instagram")
 def seller_page():
+    page = PAGE.read_text(encoding="utf-8").replace("</head>", '<script src="/seller/menu.js"></script></head>', 1)
     page = re.sub(
-        r"<aside>.*?</aside>", "", PAGE.read_text(encoding="utf-8"), count=1, flags=re.S
+        r"<aside>.*?</aside>", "", page, count=1, flags=re.S
     )  # 관리자 메뉴는 셀러에게 보내지 않는다
     return HTMLResponse(page, headers=NOINDEX)
 
@@ -114,7 +116,7 @@ def seller_page():
 @router.post("/seller/api/instagram/act")
 def seller_act(body: ActIn, request: Request):
     def go():
-        owner, shop = _seller(body.key, request)
+        owner, shop = _seller(body.key, request, {"action": body.action})
         return studio.act(owner, body.action, body.model_dump(), shop)
 
     return _run(go)

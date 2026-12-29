@@ -138,8 +138,23 @@ def _caption(im: Image.Image, small: str, big: str, *, bottom: int, pad: int = P
     return im
 
 
+def as_is(im: Image.Image) -> Image.Image:
+    """가진 사진 그대로 — 인스타그램이 받는 비율(3:4 ~ 1.91:1)을 벗어난 만큼만 가운데를 남기고 자른다."""
+    w, h = im.size
+    if w * 4 < h * 3:
+        im = im.crop((0, (h - w * 4 // 3) // 2, w, (h - w * 4 // 3) // 2 + w * 4 // 3))
+    elif w > h * 1.91:
+        n = int(h * 1.91)
+        im = im.crop(((w - n) // 2, 0, (w - n) // 2 + n, h))
+    return im.resize((W, round(im.height * W / im.width)), Image.Resampling.LANCZOS)
+
+
 def post(spec: dict, photo: Image.Image | None = None, *, footer: str = "", brand: bool = False) -> Image.Image:
     kind = spec.get("kind")
+    if kind == "raw":
+        if photo is None:
+            raise ValueError("사진을 골라 주세요")
+        return as_is(photo.convert("RGB"))
     if kind == "photo":
         if photo is None:
             raise ValueError("사진을 골라 주세요")

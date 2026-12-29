@@ -5,46 +5,46 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<title>셀러 센터</title>
+<title>내 가게 관리</title>
+<script src="/seller/menu.js"></script>
 <style>
-:root{--bg:#f6f5f1;--card:#fff;--ink:#1d211d;--ink2:#5b605a;--line:#e3e2dc;--accent:#1f6b45;--accent-s:#e7f2ec;--err:#b3261e;--err-s:#fde9e7;--warn:#9a5b00;--warn-s:#fff4dc}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif}
-main{max-width:860px;margin:0 auto;padding:24px 16px 48px}
-header h1{font-size:22px;margin:0 0 4px}header p{margin:0;color:var(--ink2);font-size:13.5px}
+:root{--bg:#f6f5f1;--card:#fff;--ink:#17181c;--ink2:#4a4d55;--line:#e3e2dc;--accent:#0f766e;--accent-s:#dff3ef;--err:#b3261e;--err-s:#fde9e7;--warn:#9a5b00;--warn-s:#fff4dc}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}[hidden]{display:none!important}
+main{max-width:980px;margin:0 auto;padding:24px 16px 48px}
+header h1{font-size:25px;margin:0 0 4px}header p{margin:0;color:var(--ink2);font-size:13.5px}
 .box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:16px}
-h2{font-size:17px;margin:0 0 8px}
-.note{color:var(--ink2);font-size:12.5px}
-label{font-weight:600;font-size:14px}
+h2{font-size:20px;line-height:1.4;margin:0 0 8px}
+.note{color:var(--ink2);font-size:15px}
+label{font-weight:600;font-size:16px}
 input{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff}
 input.code{font-family:ui-monospace,Menlo,monospace}
-button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:10px 20px;background:var(--ink);color:#fff;cursor:pointer}
+button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:10px 22px;min-height:48px;background:var(--accent);color:#fff;cursor:pointer}button:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .field{display:grid;gap:4px;margin-top:10px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0}dt{color:var(--ink2)}dd{margin:0}
-.badge{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:1px 10px;background:var(--warn-s);color:var(--warn)}
+.badge{display:inline-block;font-size:14px;font-weight:700;border-radius:999px;padding:1px 10px;background:var(--warn-s);color:var(--warn)}
 .badge.ok{background:var(--accent-s);color:var(--accent)}
-.msg{border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px}
+.msg{border-radius:12px;padding:10px 12px;margin-top:12px;font-size:16px}
 .msg.ok{background:var(--accent-s)}.msg.err{background:var(--err-s);color:var(--err)}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
-table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{font-size:12.5px;color:var(--ink2);font-weight:600}td.num{text-align:right;white-space:nowrap}
-.src{font-size:11.5px;font-weight:700;border-radius:6px;padding:1px 6px;white-space:nowrap;background:var(--warn-s);color:var(--warn)}.src.v{background:var(--accent-s);color:var(--accent)}
+table{width:100%;border-collapse:collapse;font-size:15.5px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:14px;color:var(--ink2);font-weight:600}td.num{text-align:right;white-space:nowrap}
+.src{font-size:13.5px;font-weight:700;border-radius:6px;padding:1px 6px;white-space:nowrap;background:var(--warn-s);color:var(--warn)}.src.v{background:var(--accent-s);color:var(--accent)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}@media(max-width:560px){.grid2{grid-template-columns:1fr}}
-textarea{width:100%;min-height:120px;font:13px/1.5 ui-monospace,Menlo,monospace;padding:10px;border:1px solid var(--line);border-radius:12px}
-button.sub{background:#fff;color:var(--ink);border:1px solid var(--line);padding:6px 14px;font-weight:600}
-footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
+textarea{width:100%;min-height:120px;font:15px/1.5 ui-monospace,Menlo,monospace;padding:10px;border:1px solid var(--line);border-radius:12px}
+button.sub{background:#fff;color:var(--ink);border:1px solid var(--line);padding:6px 16px;font-weight:600}
+footer{margin-top:28px;color:var(--ink2);font-size:14px;line-height:1.7}
 /* 대시보드 (2026-11-25) */
-.nav{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}.nav a{font-size:13px;color:var(--ink);text-decoration:none;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px}
-.tabs{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}.tabs button{background:#fff;color:var(--ink2);border-radius:0;padding:5px 14px;font-weight:600}.tabs button[aria-pressed=true]{background:var(--ink);color:#fff}
+.tabs{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}.tabs button{background:#fff;color:var(--ink2);border-radius:0;padding:5px 16px;font-weight:600}.tabs button[aria-pressed=true]{background:var(--accent);color:#fff}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}@media(max-width:620px){.cards{grid-template-columns:1fr 1fr}}
-.card{border:1px solid var(--line);border-radius:14px;padding:12px}.card .k{font-size:12.5px;color:var(--ink2)}.card .v{font-size:22px;font-weight:800;margin-top:2px}.card .d{font-size:12px;color:var(--ink2)}
+.card{border:1px solid var(--line);border-radius:14px;padding:12px}.card .k{font-size:15px;color:var(--ink2)}.card .v{font-size:22px;font-weight:800;margin-top:2px}.card .d{font-size:14px;color:var(--ink2)}
 .up{color:var(--accent)}.down{color:var(--err)}
 .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}@media(max-width:620px){.tiles{grid-template-columns:1fr}}
-.tile{border:1px solid var(--line);border-radius:14px;padding:10px 12px}.tile h3{font-size:14px;margin:0 0 6px}
-.tile ul{list-style:none;margin:0;padding:0}.tile li{display:flex;justify-content:space-between;font-size:14px;padding:3px 0;border-bottom:1px dashed var(--line)}.tile li:last-child{border:0}.tile li b{font-variant-numeric:tabular-nums}.tile li.hot b{color:var(--err)}
+.tile{border:1px solid var(--line);border-radius:14px;padding:10px 12px}.tile h3{font-size:16px;margin:0 0 6px}
+.tile ul{list-style:none;margin:0;padding:0}.tile li{display:flex;justify-content:space-between;gap:10px;font-size:16px;padding:5px 0;border-bottom:1px dashed var(--line)}.tile li:last-child{border:0}.tile li b{font-variant-numeric:tabular-nums}.tile li.hot b{color:var(--err)}
 .bars{display:flex;align-items:flex-end;gap:3px;height:90px;margin-top:12px;border-bottom:1px solid var(--line)}.bars div{flex:1;background:var(--accent);border-radius:4px 4px 0 0;min-height:1px;opacity:.85}.bars div.z{background:var(--line)}
-.bx{display:flex;justify-content:space-between;font-size:11px;color:var(--ink2)}
-.help-a{white-space:pre-wrap}.chipl{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chipl a,.chipl button{font-size:12.5px}
-.chipl a{color:var(--accent);text-decoration:none;border:1px solid var(--accent-s);background:var(--accent-s);border-radius:999px;padding:2px 10px}
+.bx{display:flex;justify-content:space-between;font-size:14px;color:var(--ink2)}
+.help-a{white-space:pre-wrap}.chipl{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chipl a,.chipl button{font-size:15.5px}
+.chipl a{color:var(--accent);text-decoration:none;border:1px solid var(--accent-s);background:var(--accent-s);border-radius:999px;padding:9px 14px}
 .sd-tpls{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;max-height:440px;overflow:auto;padding:2px}
 .sd-tpl{border:1px solid var(--line);border-radius:12px;padding:8px;background:#fff;color:var(--ink);text-align:left;cursor:pointer;font:inherit;font-weight:400}.sd-tpl:hover{border-color:var(--accent)}.sd-tpl.on{outline:2px solid var(--accent)}
 .sd-tpl .sw{display:flex;height:22px;border-radius:6px;overflow:hidden;margin-bottom:6px}.sd-tpl .sw i{flex:1}.sd-tpl b{display:block;font-size:13px;margin-bottom:2px}.sd-tpl em{display:inline-block;font-style:normal;font-size:10.5px;color:var(--accent);background:var(--accent-s);border-radius:99px;padding:0 6px;margin-bottom:4px}.sd-tpl small{color:var(--ink2);font-size:11.5px}
@@ -52,22 +52,34 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
 .sd-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:14px}@media(max-width:900px){.sd-wrap{grid-template-columns:1fr}}
 /* 도매 (2026-12-24) */
 .ws-sel{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;min-height:46px}
-.ws-card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}.ws-card h3{font-size:16px;margin:0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ws-card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}.ws-card h3{font-size:18px;margin:0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .ws-card p{margin:4px 0 0;overflow-wrap:anywhere}.ws-card.off{background:#fafaf7}
-.ws-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px;margin:10px 0 0}.ws-facts div{min-width:0;overflow-wrap:anywhere}.ws-facts dt{font-size:12.5px}.ws-facts dd{font-weight:600}
+.ws-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px;margin:10px 0 0}.ws-facts div{min-width:0;overflow-wrap:anywhere}.ws-facts dt{font-size:14.5px}.ws-facts dd{font-weight:600}
 @media(max-width:620px){.ws-facts{grid-template-columns:1fr 1fr}}
-.ws-chips{display:flex;gap:6px;flex-wrap:wrap}.ws-chips label{display:inline-flex;align-items:center;font-weight:500;font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;min-height:36px;background:#fff}
+.ws-chips{display:flex;gap:6px;flex-wrap:wrap}.ws-chips label{display:inline-flex;align-items:center;font-weight:500;font-size:16px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;min-height:46px;background:#fff}
 .ws-chips input{position:absolute;opacity:0;width:1px;height:1px}.ws-chips label:has(:checked){background:var(--accent-s);border-color:var(--accent);color:var(--accent);font-weight:700}.ws-chips label:has(:focus-visible){outline:2px solid var(--accent)}
 .ws-tier{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}.ws-form{border-top:1px solid var(--line);margin-top:14px;padding-top:4px}
 .ws-check{display:flex;gap:8px;align-items:flex-start;font-weight:500;margin-top:12px}.ws-check input{width:18px;height:18px;margin-top:3px;flex:none}
-.ws-text{margin:8px 0;padding-left:18px;font-size:14px}.badge.mut{background:#eeede8;color:var(--ink2)}
+.ws-text{margin:8px 0;padding-left:18px;font-size:16px}.badge.mut{background:#eeede8;color:var(--ink2)}
 #wsForm [hidden]{display:none}#wsForm .field,#rqList .field{align-content:start}
 #ws-h,#rq-h,#wsForm{scroll-margin-top:12px}
+/* 메뉴별 화면 (2026-12-29) */
+#pageT{font-size:25px;line-height:1.35;letter-spacing:-.02em;margin:0}#body>.back{display:inline-block;color:var(--accent);text-decoration:none;font-weight:600;padding:8px 0;margin-top:-8px}
+.subs{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.subs a{flex:none;display:flex;align-items:center;min-height:48px;padding:0 18px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);text-decoration:none;font-weight:600}.subs a[aria-current]{background:var(--accent-s);border-color:var(--accent);color:var(--accent)}
+.td{display:flex;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}.td:last-child{border:0;padding-bottom:0}.td>div{flex:1;min-width:0}.td b{display:block;font-size:18px;line-height:1.45}.td .n{flex:none;width:32px;height:32px;border-radius:50%;background:var(--accent-s);color:var(--accent);font-weight:800;display:grid;place-items:center}
+.td a,.svc button{flex:none}.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-weight:700;text-decoration:none;white-space:nowrap}.btn.go{background:var(--accent);border-color:var(--accent);color:#fff}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 16px}.two .box p{margin:4px 0 14px}
+.hub a,.hub button{display:flex;gap:14px;align-items:center;width:100%;min-height:76px;padding:12px 4px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;color:var(--ink);text-align:left;text-decoration:none;font-weight:500}.hub>:last-child{border:0}.hub b{display:block;font-size:19px}.hub span{flex:1;min-width:0}.hub svg{flex:none;color:var(--accent)}.hub small{font-size:15.5px;color:var(--ink2)}
+.svc{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid var(--line)}.svc:last-child{border:0}.svc>div{flex:1;min-width:200px}.svc b{font-size:18px}
+details.why{margin:2px 0 8px}details.why>summary,.box>details>summary{cursor:pointer;color:var(--accent);font-weight:600;padding:8px 0;min-height:44px}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(88px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;background:#17181c;color:#fff;border-radius:14px;padding:14px 18px;z-index:9}
+@media(max-width:700px){.box{padding:16px}.cardt,.cardt tbody{display:block}.cardt thead{display:none}.cardt tr{display:block;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px}.cardt td{display:flex;justify-content:space-between;gap:14px;border:0;padding:4px 0;text-align:right;white-space:normal!important}.cardt td[data-l]:before{content:attr(data-l);color:var(--ink2);flex:none}
+ .cardt td:first-child{display:block;text-align:left;font-weight:700;font-size:18px}.cardt td:first-child .note{font-weight:400}.cardt td.acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start;padding-top:10px}.cardt td.note{display:block;text-align:left;font-weight:400;font-size:16px}}
 </style>
 </head>
 <body>
 <main>
-  <header><h1>셀러 센터</h1><p>입점 셀러 전용 화면이에요. 초대 코드는 다른 사람과 나누지 마세요.</p></header>
+  <header id="hello"><h1>내 가게 관리</h1><p>입점한 가게만 쓰는 화면이에요. 초대 코드는 다른 사람과 나누지 마세요.</p></header>
 
   <section id="gate" class="box" aria-labelledby="gate-h">
     <h2 id="gate-h">들어가기</h2>
@@ -80,9 +92,18 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
   </section>
 
   <div id="body" hidden>
-    <nav class="nav" aria-label="바로 가기"><a href="#dash-h">대시보드</a><a href="#rq-h">받은 견적 요청</a><a href="#ws-h">도매 조건</a><a href="#help-h">사용법 도우미</a><a href="#pr-h">내 상품</a><a href="#pf-h">상품 올리기</a><a href="#nv-h">스마트스토어 가져오기</a><a href="#dp-h">AI 상세페이지</a><a href="#sd-h">미니숍 디자인</a><a href="#ms-h">미니숍 공개</a><a href="/seller/instagram">인스타그램 꾸미기</a><a href="#od-h">주문·발주·송장</a><a href="#ask-h">운영팀에 묻기</a><a href="#" id="logout">나가기</a></nav>
-    <section class="box" aria-labelledby="dash-h">
-      <div class="row" style="margin:0;justify-content:space-between"><h2 id="dash-h" style="margin:0">대시보드</h2>
+    <h1 id="pageT"></h1>
+    <nav class="subs" id="subs" aria-label="이 메뉴 안의 화면" hidden></nav>
+    <section class="box hub" id="hub" hidden></section>
+
+    <section class="box" aria-labelledby="td-h" data-v="today">
+      <h2 id="td-h">오늘 할 일</h2>
+      <div id="tdList" class="note">불러오는 중…</div>
+    </section>
+    <div class="two" id="tdCards" data-v="today"></div>
+
+    <section class="box" aria-labelledby="dash-h" data-v="today" data-s="shop">
+      <div class="row" style="margin:0;justify-content:space-between"><h2 id="dash-h" style="margin:0">판매 현황</h2>
         <div class="tabs" role="group" aria-label="기간"><button type="button" data-p="day" aria-pressed="false">오늘</button><button type="button" data-p="week" aria-pressed="true">7일</button><button type="button" data-p="month" aria-pressed="false">30일</button></div></div>
       <p class="note" id="d_range" style="margin:4px 0 0"></p>
       <div class="cards">
@@ -94,15 +115,14 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
       <div class="tiles">
         <div class="tile"><h3>주문 처리</h3><ul id="d_flow"></ul></div>
         <div class="tile"><h3>상품 관리</h3><ul id="d_prod"></ul></div>
-        <div class="tile"><h3>확인할 일</h3><ul id="d_todo"></ul></div>
         <div class="tile"><h3>방문·클릭</h3><ul id="d_visit"></ul></div>
       </div>
       <h3 style="font-size:15px;margin:16px 0 6px">상품별 판매</h3>
-      <div style="overflow-x:auto"><table><thead><tr><th>상품</th><th>상태</th><th class="num">주문</th><th class="num">수량</th><th class="num">금액(추정)</th><th class="num">전 기간</th><th class="num">재고</th></tr></thead><tbody id="d_table"></tbody></table></div>
+      <div style="overflow-x:auto"><table class="cardt"><thead><tr><th>상품</th><th>상태</th><th class="num">주문</th><th class="num">수량</th><th class="num">금액(추정)</th><th class="num">전 기간</th><th class="num">재고</th></tr></thead><tbody id="d_table"></tbody></table></div>
       <p class="note" id="d_note"></p>
     </section>
 
-    <section class="box" aria-labelledby="rq-h">
+    <section class="box" aria-labelledby="rq-h" data-v="quotes" data-s="wholesale">
       <h2 id="rq-h">받은 견적 요청</h2>
       <p class="note" style="margin:0">운영사가 입찰에 낼 물건을 <b>사려고</b> 보낸 요청이에요. 보낸 견적은 운영팀만 보고, 발주가 아니에요.</p>
       <div class="cards" id="rqTodo" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))"></div>
@@ -110,7 +130,7 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
       <div id="rqList"></div>
     </section>
 
-    <section class="box" aria-labelledby="ws-h">
+    <section class="box" aria-labelledby="ws-h" data-v="terms" data-s="wholesale">
       <div class="row" style="margin:0;justify-content:space-between"><h2 id="ws-h" style="margin:0">도매 조건</h2><button type="button" class="sub" id="wsNew">조건 등록</button></div>
       <p class="note" style="margin:4px 0 0">많이 사는 곳에 팔 때의 단가와 배송 조건이에요. 손님 화면에는 나오지 않아요.</p>
       <div id="wsMsg" role="status"></div>
@@ -150,16 +170,16 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
       <div class="ws-card" id="wsConsent"></div>
     </section>
 
-    <section class="box" aria-labelledby="help-h">
+    <section class="box" aria-labelledby="help-h" data-v="help">
       <h2 id="help-h">사용법 도우미 <span class="badge ok">AI</span></h2>
-      <p class="note" style="margin:0">상품 올리기·내리기, 품절, 발주서, 송장처럼 셀러 센터 사용법을 물어보세요. 셀러 센터 안내 내용만으로 답해요. 입점·정지·이용료처럼 운영팀이 정할 일은 ‘운영팀에 묻기’로 남겨 주세요. 손님 이름·전화·주소는 적지 마세요.</p>
+      <details class="why"><summary>설명 보기</summary><p class="note" style="margin:0">상품 올리기·내리기, 품절, 발주서, 송장처럼 셀러 센터 사용법을 물어보세요. 셀러 센터 안내 내용만으로 답해요. 입점·정지·이용료처럼 운영팀이 정할 일은 ‘운영팀에 묻기’로 남겨 주세요. 손님 이름·전화·주소는 적지 마세요.</p></details>
       <form id="helpForm" class="row" style="flex-wrap:nowrap"><label for="helpQ" class="note" style="position:absolute;left:-9999px">질문</label><input id="helpQ" maxlength="300" placeholder="예: 상품 잠깐 내리려면 어떻게 해요?"><button type="submit" id="helpBtn" style="white-space:nowrap">묻기</button></form>
       <div class="chipl" id="helpEx"><button type="button" class="sub">상품 내리는 방법</button><button type="button" class="sub">품절 처리는?</button><button type="button" class="sub">스마트스토어 상품 가져오기</button><button type="button" class="sub">송장 넣는 법</button></div>
       <div id="helpOut" role="status" aria-live="polite"></div>
     </section>
 
-    <section class="box" aria-labelledby="me-h">
-      <h2 id="me-h">업체 정보</h2>
+    <section class="box" aria-labelledby="me-h" data-v="info">
+      <h2 id="me-h">가게</h2>
       <dl>
         <dt>상호</dt><dd id="s_name"></dd>
         <dt>종류</dt><dd id="s_kind"></dd>
@@ -170,9 +190,9 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
     </section>
 
 
-    <section class="box" aria-labelledby="ch-h">
+    <section class="box" aria-labelledby="ch-h" data-v="products/ch-h" data-s="shop">
       <h2 id="ch-h">기준 판매처 · 따라가기</h2>
-      <p class="note">원래 쓰시던 판매처 하나만 관리하세요. 그 판매처의 상품 자료를 올리면 <b>바뀐 것만</b> 이쪽에 반영돼요 — 가격·재고·품절·옵션·배송비는 바로, 원산지·인증·카테고리가 바뀌면 그 칸만 다시 확인을 받아요. 연동된 상품은 여기서 고칠 수 없어요(판매처에서 바꿔 주세요). 판매 끄기는 여기서도 돼요.</p>
+      <details class="why"><summary>설명 보기</summary><p class="note">원래 쓰시던 판매처 하나만 관리하세요. 그 판매처의 상품 자료를 올리면 <b>바뀐 것만</b> 이쪽에 반영돼요 — 가격·재고·품절·옵션·배송비는 바로, 원산지·인증·카테고리가 바뀌면 그 칸만 다시 확인을 받아요. 연동된 상품은 여기서 고칠 수 없어요(판매처에서 바꿔 주세요). 판매 끄기는 여기서도 돼요.</p></details>
       <div class="row" style="margin-top:6px"><label for="chSel" class="note">기준 판매처</label><select id="chSel" style="font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px"></select><button type="button" class="sub" id="chSave">정하기</button></div>
       <details style="margin-top:10px"><summary>판매처 상품 자료 올리기 (표준 칸)</summary>
         <p class="note"><b>스마트스토어</b>: 스마트스토어센터 → 상품 조회/수정 → 엑셀(CSV) 다운로드한 파일을 <b>그대로</b> 골라 주세요. 이 파일에는 원산지·옵션별 가격이 없어서, 옵션 상품은 대표 가격 한 줄로 들어가고 식품은 원산지를 따로 적어 주셔야 해요. 쿠팡 WING 엑셀은 아래 표준 칸 이름에 맞춰 붙여 넣어 주세요. '상품번호'는 판매처 번호 — 옵션이면 '원상품번호-옵션번호'.</p>
@@ -186,17 +206,17 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
       </details>
     </section>
 
-    <section class="box" aria-labelledby="pr-h">
+    <section class="box" aria-labelledby="pr-h" data-v="products/pr-h" data-s="shop">
       <h2 id="pr-h">내 상품</h2>
       <div id="askConfirm" class="msg ok" hidden style="margin:0 0 10px"><span id="askText"></span> <button type="button" class="sub" id="confirmBtn">상품 정보 그대로예요</button></div>
-      <p class="note">판매를 켜고 끄는 건 언제든 바로 돼요(검수 없음). 새로 올리거나 내용을 고친 상품만 운영팀 검수를 거쳐요. 원산지·인증·당도는 처음엔 <b>판매자 표기</b>로 두고, 운영팀이 서류로 확인한 칸만 <b>확인됨</b>으로 바뀌어요. 표기를 고치면 그 칸의 확인은 다시 받아야 해요. 승인된 상품이 손님 화면에 언제 보일지는 운영팀이 따로 알려 드려요.</p>
+      <details class="why"><summary>설명 보기</summary><p class="note">판매를 켜고 끄는 건 언제든 바로 돼요(검수 없음). 새로 올리거나 내용을 고친 상품만 운영팀 검수를 거쳐요. 원산지·인증·당도는 처음엔 <b>판매자 표기</b>로 두고, 운영팀이 서류로 확인한 칸만 <b>확인됨</b>으로 바뀌어요. 표기를 고치면 그 칸의 확인은 다시 받아야 해요. 승인된 상품이 손님 화면에 언제 보일지는 운영팀이 따로 알려 드려요.</p></details>
       <div class="row" style="margin:0 0 8px"><button type="button" class="sub" id="allOff">모두 판매 끄기</button><button type="button" class="sub" id="allOn">모두 판매 켜기</button></div>
-      <div style="overflow-x:auto"><table><thead><tr><th>상품</th><th class="num">가격</th><th>표기</th><th>상태</th><th>재고·공급사</th><th></th></tr></thead><tbody id="plist"></tbody></table></div>
+      <div style="overflow-x:auto"><table class="cardt"><thead><tr><th>상품</th><th class="num">가격</th><th>표기</th><th>상태</th><th>재고·공급사</th><th></th></tr></thead><tbody id="plist"></tbody></table></div>
     </section>
 
-    <section class="box" aria-labelledby="nv-h">
+    <section class="box" aria-labelledby="nv-h" data-v="products/ch-h" data-s="shop">
       <h2 id="nv-h">스마트스토어 상품 가져오기 <span class="badge">읽기 전용</span></h2>
-      <p class="note" style="margin:0">지금은 <b>운영사 직영 스토어</b>만 쓸 수 있어요(네이버 정책상 내 스토어 애플리케이션 키는 다른 서비스에 넘기면 안 돼요 — 입점 셀러 연결은 커머스솔루션 입점 뒤). 네이버 <b>커머스API센터 → 내 스토어 애플리케이션</b>의 애플리케이션 ID·시크릿을 넣으면 스마트스토어 상품을 그대로 가져와요. 상품을 바꾸거나 주문을 처리하지 않아요(조회만). 키는 암호화해 저장하고 화면에 다시 보여 주지 않아요. 애플리케이션의 ‘API호출 IP’에 우리 서버 IP가 등록돼 있어야 해요. 원산지·인증은 ‘판매자 표기’로 들어가고 운영팀 확인 전에는 ‘확인됨’이 되지 않아요. 새 상품은 상세페이지의 고시 칸·사진 주소를 미리 채워요(사진 사용 권리 체크는 직접 해 주세요).</p>
+      <details class="why"><summary>설명 보기</summary><p class="note" style="margin:0">지금은 <b>운영사 직영 스토어</b>만 쓸 수 있어요(네이버 정책상 내 스토어 애플리케이션 키는 다른 서비스에 넘기면 안 돼요 — 입점 셀러 연결은 커머스솔루션 입점 뒤). 네이버 <b>커머스API센터 → 내 스토어 애플리케이션</b>의 애플리케이션 ID·시크릿을 넣으면 스마트스토어 상품을 그대로 가져와요. 상품을 바꾸거나 주문을 처리하지 않아요(조회만). 키는 암호화해 저장하고 화면에 다시 보여 주지 않아요. 애플리케이션의 ‘API호출 IP’에 우리 서버 IP가 등록돼 있어야 해요. 원산지·인증은 ‘판매자 표기’로 들어가고 운영팀 확인 전에는 ‘확인됨’이 되지 않아요. 새 상품은 상세페이지의 고시 칸·사진 주소를 미리 채워요(사진 사용 권리 체크는 직접 해 주세요).</p></details>
       <div id="nvState" class="note"></div>
       <div class="grid2">
         <div class="field"><label for="nvId">애플리케이션 ID</label><input id="nvId" autocomplete="off" spellcheck="false" maxlength="60"></div>
@@ -208,7 +228,7 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
       <div id="nvOut" class="note"></div>
     </section>
 
-    <section class="box" aria-labelledby="pf-h">
+    <section class="box" aria-labelledby="pf-h" data-v="products/pf-h" data-s="shop">
       <h2 id="pf-h">상품 올리기</h2>
       <form id="pForm">
         <div class="grid2">
@@ -235,9 +255,9 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
       </details>
     </section>
 
-    <section class="box" aria-labelledby="dp-h">
+    <section class="box" aria-labelledby="dp-h" data-v="products/dp-h" data-s="shop">
       <h2 id="dp-h">AI 상세페이지 <span class="badge ok">AI</span></h2>
-      <p class="note" style="margin:0">적어 주신 정보만으로 AI가 상세페이지 글을 쓰고, 화면은 정해진 틀로 만들어요. 입력에 없는 숫자, 효능·질병 표현, ‘최고·1위’ 같은 단정, 인증 없는 ‘유기농·무농약’은 쓰지 않아요(걸리면 다시 쓰거나 적어 주신 값 그대로 만들어요). 상품정보제공고시 빈칸이 있으면 검수 요청을 할 수 없어요. 운영팀이 승인한 상세페이지는 ‘미니숍 공개’ 조건이 갖춰지면 손님 화면에 모여요.</p>
+      <details class="why"><summary>설명 보기</summary><p class="note" style="margin:0">적어 주신 정보만으로 AI가 상세페이지 글을 쓰고, 화면은 정해진 틀로 만들어요. 입력에 없는 숫자, 효능·질병 표현, ‘최고·1위’ 같은 단정, 인증 없는 ‘유기농·무농약’은 쓰지 않아요(걸리면 다시 쓰거나 적어 주신 값 그대로 만들어요). 상품정보제공고시 빈칸이 있으면 검수 요청을 할 수 없어요. 운영팀이 승인한 상세페이지는 ‘미니숍 공개’ 조건이 갖춰지면 손님 화면에 모여요.</p></details>
       <div class="row"><label for="dpSel" class="note">상품</label><select id="dpSel" style="font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px;max-width:100%"></select><span id="dpState" class="badge"></span></div>
       <div class="field"><label for="dpMemo">판매 포인트 메모</label><textarea id="dpMemo" maxlength="1500" style="min-height:90px;font-family:inherit" placeholder="사실만 적어 주세요 — 예: 제주 서귀포 노지에서 12월에 수확, 껍질이 얇고 새콤달콤, 크기는 S~M 섞임, 받으면 서늘한 곳에 두세요"></textarea></div>
       <div class="row"><label for="dpKind" class="note">고시 품목</label><select id="dpKind" style="font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px"><option value="">고르기</option><option value="agri">농수축산물</option><option value="processed">가공식품</option></select></div>
@@ -264,9 +284,9 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
       <iframe id="dpFrame" title="상세페이지 미리보기" sandbox="" hidden style="width:100%;height:640px;border:1px solid var(--line);border-radius:14px;margin-top:12px;background:#fff"></iframe>
     </section>
 
-    <section class="box" aria-labelledby="sd-h">
+    <section class="box" aria-labelledby="sd-h" data-v="look/sd-h" data-s="shop">
       <h2 id="sd-h">미니숍 디자인 <span class="badge ok">AI</span></h2>
-      <p class="note" style="margin:0">템플릿 60개(생활·브랜드 30 · 식품 30)에서 고르고, 색·문구·섹션·상품 배치를 고쳐요. <b>AI로 디자인</b>을 누르면 Claude가 상품을 보고 템플릿·문구·배치를 제안해요(저장 전에 미리 보고 고칠 수 있어요). <b>이미지 만들기</b>는 배경·분위기 이미지만 만들고 'AI 생성 이미지'로 표시돼요. 판매처 안내·판매자 정보 같은 고지는 디자인과 상관없이 들어가요.</p>
+      <details class="why"><summary>설명 보기</summary><p class="note" style="margin:0">템플릿 60개(생활·브랜드 30 · 식품 30)에서 고르고, 색·문구·섹션·상품 배치를 고쳐요. <b>AI로 디자인</b>을 누르면 Claude가 상품을 보고 템플릿·문구·배치를 제안해요(저장 전에 미리 보고 고칠 수 있어요). <b>이미지 만들기</b>는 배경·분위기 이미지만 만들고 'AI 생성 이미지'로 표시돼요. 판매처 안내·판매자 정보 같은 고지는 디자인과 상관없이 들어가요.</p></details>
       <div class="sd-wrap" style="margin-top:10px">
         <div>
           <div class="row" style="margin-top:0"><button type="button" class="sub" data-sdset="general">생활·브랜드 30</button><button type="button" class="sub" data-sdset="food">식품 30</button><span id="sdGroups" class="row" style="margin:0;gap:4px"></span></div>
@@ -301,7 +321,7 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
       </div>
     </section>
 
-    <section class="box" aria-labelledby="ms-h">
+    <section class="box" aria-labelledby="ms-h" data-v="look/ms-h" data-s="shop">
       <h2 id="ms-h">미니숍 공개 · 판매자 정보</h2>
       <p class="note" style="margin:0">손님에게 보이는 미니숍에는 법에 따라 <b>판매자 정보</b>(상호·대표자·주소·전화·전자우편·사업자등록번호·통신판매업 신고번호)가 함께 표시돼요. 적어 주신 정보는 운영팀이 사업자등록증·신고증과 대조해 확인하고, <b>공개에 동의</b>하셔야 손님 화면에 나와요. 정보를 바꾸면 확인을 다시 받아요. 구매는 판매처(스마트스토어 등)에서 진행되고, 미니숍은 주문·결제를 받지 않아요.</p>
       <div id="msState" class="note"></div>
@@ -310,21 +330,21 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
       <div id="msMsg" role="status"></div>
     </section>
 
-    <section class="box" aria-labelledby="al-h">
+    <section class="box" aria-labelledby="al-h" data-v="orders/od-h" data-s="shop">
       <h2 id="al-h">알림</h2>
       <div id="alerts" class="note">불러오는 중…</div>
     </section>
 
-    <section class="box" aria-labelledby="od-h">
+    <section class="box" aria-labelledby="od-h" data-v="orders/od-h" data-s="shop">
       <h2 id="od-h">주문 · 발주서 · 송장</h2>
       <p class="note">판매처(스마트스토어 등)의 주문을 올리면 공급사별 <b>발주서 엑셀</b>을 만들어 드려요. 발주서는 직접 공급사에 보내 주세요 — 여기서는 보내지 않아요. 공급사가 송장 칸을 채워 돌려준 파일을 올리면 송장이 들어가요. 정식 계약 전에는 <b>시험 데이터</b>만 올려 주세요.</p>
       <div id="omet" class="note" style="margin:6px 0 10px" aria-live="polite"></div>
-      <div style="overflow-x:auto"><table><thead><tr><th>판매처 주문</th><th>상품</th><th class="num">수량</th><th>받는 분</th><th>상태</th><th>송장</th></tr></thead><tbody id="olist"></tbody></table></div>
+      <div style="overflow-x:auto"><table class="cardt"><thead><tr><th>판매처 주문</th><th>상품</th><th class="num">수량</th><th>받는 분</th><th>상태</th><th>송장</th></tr></thead><tbody id="olist"></tbody></table></div>
       <div class="row"><button type="button" id="poBtn">새 주문으로 발주서 만들기</button></div>
       <div id="batches" class="note" style="margin-top:8px"></div>
       <div id="poMsg" role="status"></div>
       <details style="margin-top:14px"><summary>판매처 주문 CSV 올리기</summary>
-        <p class="note">'상품 번호'는 위 내 상품의 번호(P로 시작)예요. 이미 올린 주문(판매처 주문번호 + 상품)은 건너뛰어요. 받는 분 정보는 암호화해 두고, 송장이 들어간 뒤 30일(출고 안 되면 90일) 지나면 지워요.</p>
+        <p class="note">'상품 번호'는 내 상품의 번호(P로 시작)예요. 이미 올린 주문(판매처 주문번호 + 상품)은 건너뛰어요. 받는 분 정보는 암호화해 두고, 송장이 들어간 뒤 30일(출고 안 되면 90일) 지나면 지워요.</p>
         <label for="ocsv" class="note">주문 CSV 내용</label><textarea id="ocsv" spellcheck="false"></textarea>
         <label class="note" style="display:flex;gap:6px;align-items:flex-start;margin-top:8px;font-weight:400"><input type="checkbox" id="entrust" style="width:auto;margin-top:4px"> 받는 분 정보를 발주서에 옮겨 적는 일을 trendguide 에 맡깁니다(우리 판매처 처리방침에 수탁자로 적음).</label>
         <div class="row"><button type="button" id="ocsvBtn">주문 올리기</button></div>
@@ -338,7 +358,7 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
       </details>
     </section>
 
-    <section class="box" aria-labelledby="sp-h">
+    <section class="box" aria-labelledby="sp-h" data-v="orders/sp-h" data-s="shop">
       <h2 id="sp-h">공급사</h2>
       <p class="note">위탁판매라면 상품을 보내는 공급사를 적고, 내 상품 표의 '재고·공급사'에서 상품마다 붙여 주세요. 붙이지 않은 상품은 '직접 출고' 시트로 나가요.</p>
       <div id="slist" class="note"></div>
@@ -352,12 +372,18 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
       <div id="sMsg" role="status"></div>
     </section>
 
-    <section class="box" aria-labelledby="bl-h">
+    <section class="box" aria-labelledby="ot-h" data-v="use">
+      <h2 id="ot-h">이용 서비스</h2>
+      <div id="svcList"></div>
+      <div id="svcMsg" role="status"></div>
+    </section>
+
+    <section class="box" aria-labelledby="bl-h" data-v="fee">
       <h2 id="bl-h">월 이용료</h2>
       <div id="billing" class="note">불러오는 중…</div>
     </section>
 
-    <section class="box" aria-labelledby="ask-h">
+    <section class="box" aria-labelledby="ask-h" data-v="help">
       <h2 id="ask-h">운영팀에 묻기</h2>
       <p class="note">발주·송장·검수·판매 켜기 같은 사용법은 바로 안내해 드려요. 입점·정지·이용료·코드 분실처럼 운영팀이 정해야 하는 일은 문의로 남겨요. 손님 이름·전화·주소는 적지 마세요(적어도 가려서 저장해요).</p>
       <form id="askForm">
@@ -368,7 +394,7 @@ footer{margin-top:28px;color:var(--ink2);font-size:12px;line-height:1.7}
       <div id="askList" class="note" style="margin-top:10px"></div>
     </section>
 
-    <section class="box" aria-labelledby="ct-h">
+    <section class="box" aria-labelledby="ct-h" data-v="info">
       <h2 id="ct-h">담당자 연락처 바꾸기</h2>
       <form id="ctForm">
         <div class="field"><label for="ct_name">이름</label><input id="ct_name" maxlength="30" autocomplete="name"></div>
@@ -398,16 +424,94 @@ document.addEventListener("input",(e)=>{const t=e.target;if(t&&t.matches&&t.matc
   const msg = (el, text, kind) => { el.innerHTML = ""; if (!text) return; const d = document.createElement("div"); d.className = "msg " + kind; d.textContent = text; el.appendChild(d); };
   async function post(url, body){
     const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
-    return r.json();
+    const j = await r.json();
+    if (!j.ok && (j.locked || ME.view_only)) toast(j.error);  // 쓰지 않거나 멈춘 서비스 · 보기 전용 — 어느 단추를 눌렀든 까닭을 보여 준다
+    return j;
+  }
+  let TOAST = null;
+  function toast(t){ let e = $("toast"); if (!e) { e = document.createElement("div"); e.id = "toast"; e.setAttribute("role", "alert"); document.body.appendChild(e); } e.textContent = t; e.hidden = false; clearTimeout(TOAST); TOAST = setTimeout(() => { e.hidden = true; }, 6000); }
+
+  // ── 메뉴별 화면 (2026-12-29) — 주소의 # 뒤(칸 제목 번호)가 지금 화면이다. 뒤로 가기도 그대로 된다 ──
+  let ME = {services: []}, VIEW = "";
+  const uses = (s) => GageMenu.on(ME, s), works = (s) => ["trial", "on"].includes(GageMenu.state(ME, s));
+  const SUBS = {products: [["pr-h", "내 상품"], ["pf-h", "올리기"], ["dp-h", "상세페이지"], ["ch-h", "판매처 연결"]], orders: [["od-h", "주문"], ["sp-h", "공급사"]], look: [["sd-h", "꾸미기"], ["ms-h", "공개와 판매자 정보"]]};
+  function go(id){ if (location.hash !== "#" + id) history.pushState(null, "", "#" + id); route(); }
+  function route(){
+    if ($("body").hidden) return;
+    const id = location.hash.slice(1) || "td-h", hub = GageMenu.HUBS[id];
+    let box = hub ? $("hub") : ($(id) && $(id).closest("[data-v]")) || $("td-h").closest("[data-v]");
+    if (box.dataset.s && !uses(box.dataset.s)) box = $("ot-h").closest("[data-v]");  // 쓰지 않는 서비스의 안내를 눌렀을 때
+    const v = hub ? id : box.dataset.v, page = v.split("/")[0];
+    document.querySelectorAll("#body [data-v]").forEach((x) => { x.hidden = x.dataset.v !== v || !!(x.dataset.s && !uses(x.dataset.s)); });
+    $("hub").hidden = !hub;
+    if (hub) {
+      $("hub").innerHTML = GageMenu.own(ME, hub.of).map((k) => { const p = GageMenu.PAGES[k]; return `<a href="${p.h}">${GageMenu.icon(p.i, 26)}<span><b>${p.t}</b><small>${p.d}</small></span>${GageMenu.icon("chevron-right", 22)}</a>`; }).join("")
+        + (id === "hub-more" ? `<button type="button" data-out>${GageMenu.icon("log-out", 26)}<span><b>나가기</b></span></button>` : "");
+      const o = $("hub").querySelector("[data-out]"); if (o) o.onclick = GageMenu.out;
+    }
+    $("pageT").textContent = hub ? hub.t : page === "today" ? TITLE : GageMenu.PAGES[page].t;
+    const subs = SUBS[page]; $("subs").hidden = !subs;
+    if (subs) $("subs").innerHTML = subs.map(([h, t]) => `<a href="#${h}"${v === page + "/" + h ? ' aria-current="page"' : ""}>${t}</a>`).join("");
+    document.title = $("pageT").textContent + " | " + ME.name;
+    GageMenu.draw(ME, page);
+    const moved = VIEW !== v; VIEW = v;
+    if (id === "ask-h") $(id).scrollIntoView(); else if (moved) window.scrollTo(0, 0);
+  }
+  window.addEventListener("hashchange", () => { if (!/k=/.test(location.hash)) route(); });
+  window.addEventListener("popstate", () => { if (!/k=/.test(location.hash)) route(); });
+
+  // ── 오늘 할 일 ──
+  let TITLE = "오늘";
+  function showToday(d){
+    const a = d.alerts || {}, w = d.wholesale, g = d.instagram, p = d.products, list = [];
+    const add = (t, note, href, label) => list.push({t, note, href, label});
+    if (works("wholesale") && w) {
+      if (w.answer) add(`견적 요청 ${num(w.answer)}건에 답하기`, "답할 날짜를 확인해 주세요", "#rq-h", "답하기");
+      if (w.recheck) add(`바뀐 견적 요청 ${num(w.recheck)}건 보기`, "사는 쪽이 조건을 바꿨어요", "#rq-h", "보기");
+      if (w.ending) add(`곧 끝나는 견적 ${num(w.ending)}건`, "유효기간이 3일 안에 끝나요", "#rq-h", "보기");
+      if (w.stale) add(`도매 조건 ${num(w.stale)}개 확인`, "지금도 그 값에 파는지 봐 주세요", "#ws-h", "확인");
+    }
+    if (works("shop")) {
+      if (a.new_orders) add(`새 주문 ${num(a.new_orders)}건`, "발주서를 만들어 주세요", "#od-h", "보기");
+      if (a.delayed) add(`늦어진 주문 ${num(a.delayed)}건`, "주문하고 2영업일 넘게 못 보냈어요", "#od-h", "보기");
+      if (a.no_tracking) add(`송장 넣을 주문 ${num(a.no_tracking)}건`, "공급사가 준 송장을 넣어 주세요", "#od-h", "넣기");
+      if (a.sold_out) add(`품절 상품 ${num(a.sold_out)}개`, "다시 팔면 재고를 바꿔 주세요", "#pr-h", "보기");
+      if (p.rejected) add(`다시 고칠 상품 ${num(p.rejected)}개`, "운영팀이 까닭을 적어 두었어요", "#pr-h", "보기");
+      if (d.confirm.ask) add("상품 정보 확인", `${num(d.confirm.change_days)}일 동안 그대로예요`, "#pr-h", "확인");
+      if (!p.total) add("첫 상품 올리기", "이름과 가격만 있으면 돼요", "#pf-h", "올리기");
+    }
+    if (works("instagram") && g) {
+      if (g.failed) add(`못 올린 게시물 ${num(g.failed)}개`, "까닭을 보고 다시 올려 주세요", "/seller/instagram#how", "보기");
+      if (g.ready.length) add(`다 만든 릴스 ${num(g.ready.length)}개`, g.ready.map((x) => x.title).slice(0, 2).join(", "), "/seller/instagram#how", "올리기");
+    }
+    if (d.asks && d.asks.answered) add(`운영팀 답 ${num(d.asks.answered)}개`, "문의하신 것에 답이 왔어요", "#ask-h", "보기");
+    TITLE = list.length ? `할 일이 ${list.length}개 있어요` : uses("instagram") && !uses("shop") && !uses("wholesale") ? "오늘은 무엇을 올릴까요?" : "오늘 할 일을 다 했어요";
+    $("tdList").className = list.length ? "" : "note";
+    $("tdList").innerHTML = list.length ? list.map((x, i) => `<div class="td"><span class="n">${i + 1}</span><div><b>${esc(x.t)}</b><span class="note">${esc(x.note)}</span></div><a class="btn" href="${x.href}">${x.label}</a></div>`).join("") : "지금 챙길 일이 없어요.";
+    const card = (t, note, href, label, go) => `<div class="box"><h2>${t}</h2><p class="note">${note}</p><a class="btn${go ? " go" : ""}" href="${href}">${label}</a></div>`;
+    $("tdCards").innerHTML = (uses("shop") ? card("미니숍", `판매 중 ${num(p.on_sale)}개 · 검수 기다림 ${num(p.pending)}개`, works("shop") ? "#pf-h" : "#pr-h", works("shop") ? "상품 올리기" : "상품 보기", works("shop")) : "")
+      + (uses("wholesale") ? card("도매 판매", w && w.answer ? `답할 요청 ${num(w.answer)}건` : "새 견적 요청이 없어요", "#ws-h", "도매 조건 보기") : "")
+      + (uses("instagram") ? card("인스타그램", g && g.made ? `만든 것 ${num(g.made)}개 · 예약 ${num(g.waiting)}개` : "사진과 영상으로 릴스를 만들어요", "/seller/instagram#reels", "릴스 만들기", works("instagram") && !uses("shop")) : "");
+    if (VIEW === "today") { $("pageT").textContent = TITLE; document.title = TITLE + " | " + ME.name; }
+  }
+  const SVC = {shop: "상품을 올리면 AI가 상세페이지를 쓰고, 손님이 보는 내 가게가 생겨요.", wholesale: "많이 사는 곳의 견적 요청을 받고 답해요.", instagram: "사진과 영상으로 게시물과 릴스를 만들어 올려요."};
+  function showServices(){
+    $("svcList").innerHTML = ME.services.map((x) => `<div class="svc"><div><b>${esc(x.label)}</b> <span class="badge${x.state === "on" ? " ok" : x.state === "trial" ? "" : " mut"}">${esc(x.state_label)}</span><br><span class="note">${SVC[x.id]}</span></div>${["off", "paused"].includes(x.state) ? `<button type="button" class="sub" data-want="${esc(x.label)}">${x.state === "off" ? "쓰고 싶어요" : "다시 쓰고 싶어요"}</button>` : ""}</div>`).join("");
+    $("svcList").querySelectorAll("[data-want]").forEach((b) => b.onclick = async () => {
+      b.disabled = true; const j = await post("/seller/api/ask", {key: KEY, text: `${b.dataset.want} 서비스를 쓰고 싶어요. 이용 방법을 알려 주세요.`, handoff: true});
+      msg($("svcMsg"), j.ok ? "운영팀에 남겼어요. 답은 ‘도움말과 문의’에서 볼 수 있어요." : j.error, j.ok ? "ok" : "err"); if (j.ok) loadAsks(); else b.disabled = false;
+    });
   }
   function show(s){
+    if (s.services) ME = s;
     $("s_name").textContent = s.name;
     $("s_kind").textContent = s.kind_label;
     $("s_status").textContent = s.status_label;
     $("s_status").className = "badge" + (s.status === "active" ? " ok" : "");
     const c = s.contact || {};
     $("s_contact").textContent = [c.name, c.email, c.phone].filter(Boolean).join(" · ") || "없음";
-    $("gate").hidden = true; $("body").hidden = false;
+    $("gate").hidden = true; $("hello").hidden = true; $("body").hidden = false;
+    showServices(); route();
   }
   // 코드는 이 탭에서만 기억한다(sessionStorage) — 새로고침은 그대로, 탭·창을 닫으면 잊는다
   const SKEY = "tg_seller_code";
@@ -416,7 +520,10 @@ document.addEventListener("input",(e)=>{const t=e.target;if(t&&t.matches&&t.matc
   async function enter(code){
     const j = await post("/seller/api/me", {key: code});
     if (!j.ok) { keep(null); msg($("gateMsg"), j.error || "들어가지 못했어요", "err"); return; }
-    KEY = code; keep(code); show(j.seller); loadChannel(); await loadScm(); loadProducts(); loadHealth(); loadBilling(); loadAsks(); loadDash(); loadBiz(); loadNv(); loadDesign(); loadWs();
+    KEY = code; keep(code); show(j.seller);
+    loadBilling(); loadAsks(); loadDash();
+    if (uses("wholesale")) loadWs();
+    if (uses("shop")) { loadChannel(); await loadScm(); loadProducts(); loadHealth(); loadBiz(); loadNv(); loadDesign(); }
   }
 
   // ── 대시보드 (2026-11-25) ──
@@ -440,11 +547,9 @@ document.addEventListener("input",(e)=>{const t=e.target;if(t&&t.matches&&t.matc
     const f = d.orders_flow, p = d.products, a = d.alerts;
     $("d_flow").innerHTML = li("발주 전 (새 주문)", num(f.new) + "건", f.new) + li("발주서 나감 · 송장 대기", num(f.po) + "건") + li("송장 등록", num(f.shipped) + "건") + li("발송 지연", num(f.delayed) + "건", f.delayed);
     $("d_prod").innerHTML = li("판매 중", num(p.on_sale)) + li("품절", num(p.sold_out), p.sold_out) + li("판매 꺼둠", num(p.off)) + li("검수 대기", num(p.pending)) + li("반려", num(p.rejected), p.rejected);
-    const w = d.wholesale || {};
-    $("d_todo").innerHTML = (w.answer || w.recheck ? li("답할 견적 요청", num(w.answer + w.recheck) + "건", true) : "") + li("품절 상품", num(a.sold_out), a.sold_out) + li("송장 없는 발주", num(a.no_tracking), a.no_tracking) + li("답 기다리는 문의", d.asks.open == null ? "–" : num(d.asks.open)) + li("받은 답", d.asks.answered == null ? "–" : num(d.asks.answered))
-      + (d.confirm.ask ? li("상품 정보 확인 요청", `${d.confirm.change_days}일째 변화 없음`, true) : "");
+    showToday(d);
     $("d_visit").innerHTML = d.visits.clicks == null ? `<li><span>${esc(d.visits.note)}</span><b></b></li>` : li("클릭", num(d.visits.clicks));
-    $("d_table").innerHTML = d.by_product.length ? d.by_product.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.state_label)}</td><td class="num">${num(r.orders)}</td><td class="num">${num(r.qty)}</td><td class="num">${r.amount == null ? "가격 없음" : won(r.amount)}</td><td class="num">${num(r.prev_qty)}</td><td class="num">${r.stock == null ? (r.state === "sold_out" ? "품절" : "–") : num(r.stock)}${r.restock_on ? `<div class="note">입고 ${esc(r.restock_on)}</div>` : ""}</td></tr>`).join("")
+    $("d_table").innerHTML = d.by_product.length ? d.by_product.map((r) => `<tr><td>${esc(r.name)}</td><td data-l="상태">${esc(r.state_label)}</td><td class="num" data-l="주문">${num(r.orders)}</td><td class="num" data-l="수량">${num(r.qty)}</td><td class="num" data-l="금액(추정)">${r.amount == null ? "가격 없음" : won(r.amount)}</td><td class="num" data-l="전 기간">${num(r.prev_qty)}</td><td class="num" data-l="재고">${r.stock == null ? (r.state === "sold_out" ? "품절" : "–") : num(r.stock)}${r.restock_on ? `<div class="note">입고 ${esc(r.restock_on)}</div>` : ""}</td></tr>`).join("")
       : '<tr><td colspan="7" class="note">아직 올린 상품이 없어요</td></tr>';
     $("d_note").textContent = sl.amount_note + (sl.unpriced ? ` 판매가가 없는 주문 ${sl.unpriced}줄은 금액에서 빠졌어요.` : "") + " 판매 현황은 ‘주문 · 발주서 · 송장’에 올린 주문으로 세요.";
   }
@@ -484,7 +589,7 @@ document.addEventListener("input",(e)=>{const t=e.target;if(t&&t.matches&&t.matc
     DPID = pid; $("dpSel").value = pid; $("dpFrame").hidden = true; msg($("dpMsg"), "");
     const j = await post("/seller/api/detail", {key: KEY, product_id: pid});
     if (!j.ok) { msg($("dpMsg"), j.error, "err"); return; }
-    showDetail(j.detail); location.hash = "dp-h";
+    showDetail(j.detail); go("dp-h");
   }
   function dpInputs(){
     const notice = {}; document.querySelectorAll("[data-nk]").forEach((i) => { if (i.value.trim()) notice[i.dataset.nk] = i.value.trim(); });
@@ -747,7 +852,7 @@ document.addEventListener("input",(e)=>{const t=e.target;if(t&&t.matches&&t.matc
       + (j.sources.length ? `<div class="chipl">${j.sources.map((s) => `<a href="#${esc(s.section || "")}">${esc(s.title)} ↗</a>`).join("")}</div>` : "")
       + `<div class="note" style="margin-top:6px">${by}${j.masked && j.masked.length ? " · 개인정보로 보이는 부분은 가리고 물었어요" : ""}</div>`
       + (j.handoff ? `<div class="row" style="margin-top:6px"><button type="button" class="sub" id="helpHand">운영팀에 이 질문 남기기</button></div>` : "") + "</div>";
-    if (j.handoff) $("helpHand").addEventListener("click", () => { $("askText2").value = q; $("askText2").focus(); location.hash = "ask-h"; });
+    if (j.handoff) $("helpHand").addEventListener("click", () => { $("askText2").value = q; go("ask-h"); $("askText2").focus(); $("ask-h").scrollIntoView(); });
   }
   $("helpForm").addEventListener("submit", (e) => { e.preventDefault(); askHelp($("helpQ").value); });
   $("helpEx").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { $("helpQ").value = b.textContent; askHelp(b.textContent); }));
@@ -761,11 +866,11 @@ document.addEventListener("input",(e)=>{const t=e.target;if(t&&t.matches&&t.matc
     if (!j.ok) return;
     PRODS = j.products;
     if (!$("csv").value) $("csv").value = j.csv_template;
-    $("plist").innerHTML = PRODS.length ? PRODS.map((p) => `<tr><td>${esc(p.name)}<div class="note">${esc(p.volume)}${p.unit && p.unit.group_name && p.unit.group_name !== p.name ? " · 묶음 " + esc(p.unit.group_name) : ""}${p.unit && Object.keys(p.unit.info.option || {}).length ? " · " + esc(Object.entries(p.unit.info.option).map(([k, x]) => k + " " + x).join(", ")) : ""}</div>${p.unit && (p.unit.info.category || []).length ? `<div class="note">${esc(p.unit.info.category.join(" > "))}</div>` : ""}${p.locked ? `<div class="note" style="color:var(--accent)">${esc(p.unit.channel_label)} 연동${p.unit.source_missing ? " · 판매처에서 사라짐" : ""}</div>` : ""}</td><td class="num">${won(p.price)}</td>
-      <td>${p.facts.map((f) => `<span class="src${f.source === "verified" ? " v" : ""}">${esc(f.label)} ${esc(f.value)} · ${esc(f.source_label)}</span>`).join(" ")}</td>
-      <td style="white-space:nowrap"><b${p.sale_state === "on_sale" ? ' style="color:var(--accent)"' : ""}>${esc(p.sale_label)}</b>${p.review_note ? `<div class="note">${esc(p.review_note)}</div>` : ""}</td>
-      <td>${stockCell(p.product_id, p.locked)}</td>
-      <td>${p.locked ? "" : `<button type="button" class="sub" data-edit="${esc(p.product_id)}">고치기</button>`} <button type="button" class="sub" data-on="${p.on ? 0 : 1}" data-pid="${esc(p.product_id)}">${p.on ? "판매 끄기" : "판매 켜기"}</button> <button type="button" class="sub" data-dp="${esc(p.product_id)}">상세페이지</button></td></tr>`).join("")
+    $("plist").innerHTML = PRODS.length ? PRODS.map((p) => `<tr><td>${esc(p.name)}<div class="note">${esc(p.volume)}${p.unit && p.unit.group_name && p.unit.group_name !== p.name ? " · 묶음 " + esc(p.unit.group_name) : ""}${p.unit && Object.keys(p.unit.info.option || {}).length ? " · " + esc(Object.entries(p.unit.info.option).map(([k, x]) => k + " " + x).join(", ")) : ""}</div>${p.unit && (p.unit.info.category || []).length ? `<div class="note">${esc(p.unit.info.category.join(" > "))}</div>` : ""}${p.locked ? `<div class="note" style="color:var(--accent)">${esc(p.unit.channel_label)} 연동${p.unit.source_missing ? " · 판매처에서 사라짐" : ""}</div>` : ""}</td><td class="num" data-l="가격">${won(p.price)}</td>
+      <td data-l="표기">${p.facts.map((f) => `<span class="src${f.source === "verified" ? " v" : ""}">${esc(f.label)} ${esc(f.value)} · ${esc(f.source_label)}</span>`).join(" ")}</td>
+      <td style="white-space:nowrap" data-l="상태"><b${p.sale_state === "on_sale" ? ' style="color:var(--accent)"' : ""}>${esc(p.sale_label)}</b>${p.review_note ? `<div class="note">${esc(p.review_note)}</div>` : ""}</td>
+      <td data-l="재고"><span>${stockCell(p.product_id, p.locked)}</span></td>
+      <td class="acts">${p.locked ? "" : `<button type="button" class="sub" data-edit="${esc(p.product_id)}">고치기</button>`} <button type="button" class="sub" data-on="${p.on ? 0 : 1}" data-pid="${esc(p.product_id)}">${p.on ? "판매 끄기" : "판매 켜기"}</button> <button type="button" class="sub" data-dp="${esc(p.product_id)}">상세페이지</button></td></tr>`).join("")
       : '<tr><td colspan="6" class="note">아직 올린 상품이 없어요</td></tr>';
     bindStock();
     document.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => edit(PRODS.find((p) => p.product_id === b.dataset.edit)));
@@ -784,7 +889,7 @@ document.addEventListener("input",(e)=>{const t=e.target;if(t&&t.matches&&t.matc
       origin: (p.declared.origins || []).join(", ") || p.declared.origin || "",
       cert: (p.declared.certs || []).map((c) => [c.kind, c.org, c.no].filter(Boolean).join("/")).join("; ") || p.declared.cert || ""};
     for (const [k, id] of Object.entries(PF)) $(id).value = v[k] ?? "";
-    $("pSave").textContent = "고친 내용 올리기"; $("pCancel").hidden = false; $("p_name").focus();
+    $("pSave").textContent = "고친 내용 올리기"; $("pCancel").hidden = false; go("pf-h"); $("p_name").focus();
   }
   function resetForm(){ EDIT = null; for (const id of Object.values(PF)) $(id).value = ""; $("pSave").textContent = "올리기"; $("pCancel").hidden = true; }
   $("pCancel").onclick = resetForm;
@@ -849,8 +954,8 @@ document.addEventListener("input",(e)=>{const t=e.target;if(t&&t.matches&&t.matc
       + (m.avg_ship_bizdays != null ? ` · 평균 출고 ${m.avg_ship_bizdays}영업일` : "") + ` · 지연 ${num(m.late)}건 · 승인 상품 품절 ${m.sold_out}/${m.approved}`
       + (m.by_supplier.some((x) => x.late) ? "<br>공급사별 지연: " + m.by_supplier.filter((x) => x.late).map((x) => `${esc(x.supplier)} ${x.late}/${x.orders}`).join(" · ") : "")
       + `<br>지연 = 주문일 뒤 ${m.rule.delay_biz_days}영업일 넘게 출고 안 됨. 운영팀도 같은 숫자를 봐요(자동 제재 없음).`;
-    $("olist").innerHTML = o.orders.length ? o.orders.map((x) => `<tr><td>${esc(x.store_order_no)}<div class="note">${esc(x.order_id)} · ${esc(x.ordered_on)}</div></td><td>${esc(x.product)}</td><td class="num">${x.qty}</td><td>${esc(x.recipient)}</td>
-      <td style="white-space:nowrap">${esc(x.status_label)}${x.delayed ? ' <b style="color:var(--err)">지연</b>' : ""}</td><td>${esc(x.tracking)}</td></tr>`).join("") : '<tr><td colspan="6" class="note">아직 올린 주문이 없어요</td></tr>';
+    $("olist").innerHTML = o.orders.length ? o.orders.map((x) => `<tr><td>${esc(x.store_order_no)}<div class="note">${esc(x.order_id)} · ${esc(x.ordered_on)}</div></td><td data-l="상품">${esc(x.product)}</td><td class="num" data-l="수량">${x.qty}</td><td data-l="받는 분">${esc(x.recipient)}</td>
+      <td style="white-space:nowrap" data-l="상태">${esc(x.status_label)}${x.delayed ? ' <b style="color:var(--err)">지연</b>' : ""}</td><td data-l="송장">${esc(x.tracking)}</td></tr>`).join("") : '<tr><td colspan="6" class="note">아직 올린 주문이 없어요</td></tr>';
     $("batches").innerHTML = o.batches.map((b) => `발주 묶음 ${esc(b.batch_id)} · 주문 ${b.n_orders}건 · 공급사 ${b.n_suppliers}곳 · 내려받기 ${b.downloads}번 <button type="button" class="sub" data-file="${esc(b.batch_id)}">엑셀 받기</button>`).join("<br>");
     document.querySelectorAll("[data-file]").forEach((b) => b.onclick = async () => {
       const r = await fetch("/seller/api/po/file", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({key: KEY, batch_id: b.dataset.file})});
@@ -888,7 +993,7 @@ document.addEventListener("input",(e)=>{const t=e.target;if(t&&t.matches&&t.matc
     $("askConfirm").hidden = !j.health.ask_confirm;
     $("askText").textContent = `${j.health.change_days}일 동안 상품 정보가 바뀌지 않았어요. 지금도 그대로 팔고 있다면 확인을 눌러 주세요.`;
   }
-  $("confirmBtn").onclick = async () => { await post("/seller/api/confirm", {key: KEY}); loadHealth(); };
+  $("confirmBtn").onclick = async () => { await post("/seller/api/confirm", {key: KEY}); loadHealth(); refreshDash(); };
   $("allOff").onclick = async () => { if (!confirm("내 상품을 모두 판매 끌까요? (휴가·재고 정리 등)")) return; await post("/seller/api/products/listing", {key: KEY, on: false}); loadProducts(); loadHealth(); };
   $("allOn").onclick = async () => { await post("/seller/api/products/listing", {key: KEY, on: true}); loadProducts(); loadHealth(); };
 
@@ -1010,7 +1115,7 @@ document.addEventListener("input",(e)=>{const t=e.target;if(t&&t.matches&&t.matc
     if (form && form.dataset.r === QOPEN) form.querySelectorAll("input,select").forEach((x) => typing[x.id] = x.type === "checkbox" ? x.checked : x.value);
     const t = WS.todo, tile = (k, n) => `<div class="card"><div class="k">${k}</div><div class="v"${n ? ' style="color:var(--warn)"' : ""}>${n}</div></div>`;
     $("rqTodo").innerHTML = tile("답할 요청", t.answer) + tile("조건이 바뀐 요청", t.recheck) + tile("3일 안에 끝나는 견적", t.ending) + tile("다시 확인할 도매 조건", t.stale);
-    $("rqList").innerHTML = WS.requests.length ? WS.requests.map(requestCard).join("") : `<p class="note" style="margin-top:12px">${WS.consent.on ? "아직 받은 요청이 없어요." : "아래 ‘도매 조건’에서 입찰 이용에 동의하면 요청을 받을 수 있어요."}</p>`;
+    $("rqList").innerHTML = WS.requests.length ? WS.requests.map(requestCard).join("") : `<p class="note" style="margin-top:12px">${WS.consent.on ? "아직 받은 요청이 없어요." : "‘도매 조건’에서 입찰 이용에 동의하면 요청을 받을 수 있어요."}</p>`;
     for (const [id, v] of Object.entries(typing)) if ($(id)) $(id)[typeof v === "boolean" ? "checked" : "value"] = v;
     $("wsList").innerHTML = WS.offers.length ? WS.offers.map(offerCard).join("") : '<p class="note" style="margin-top:12px">아직 등록한 조건이 없어요.</p>';
     const c = WS.consent;
@@ -1089,7 +1194,6 @@ document.addEventListener("input",(e)=>{const t=e.target;if(t&&t.matches&&t.matc
   }
   if (!fromHash()) { const c = kept(); if (c) enter(c); }
   window.addEventListener("hashchange", fromHash);  // 셀러 센터를 열어 둔 채 초대 링크를 눌러도 들어가진다
-  $("logout").onclick = (e) => { e.preventDefault(); keep(null); location.replace(location.pathname); };
   $("gateForm").addEventListener("submit", (e) => { e.preventDefault(); enter($("code").value.trim()); });
   $("ctForm").addEventListener("submit", async (e) => {
     e.preventDefault();

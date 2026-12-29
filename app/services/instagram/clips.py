@@ -158,10 +158,10 @@ def sound(path: Path, start: float, sec: float) -> np.ndarray:
     return x
 
 
-def mix(kind: str, total: float, voices: list[tuple[float, np.ndarray]]) -> np.ndarray:
+def mix(kind: str, total: float, voices: list[tuple[float, np.ndarray]], song: dict | None = None) -> np.ndarray:
     """음악 + 영상 소리. 영상 소리가 나오는 동안에는 음악을 작게 한다."""
     n = int(total * music.SR)
-    buf = music.compose(kind, total)[:n] if kind else np.zeros(n)
+    buf = music.compose(kind, total, song)[:n] if kind else np.zeros(n)
     buf = np.pad(buf, (0, n - len(buf)))
     low, add = np.ones(n), np.zeros(n)
     for at, x in voices:

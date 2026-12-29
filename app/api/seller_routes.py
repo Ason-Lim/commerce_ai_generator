@@ -59,15 +59,45 @@ from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.corpmall_routes import NOINDEX, _client
-from app.services.seller import billing, catalog, dashboard, detail_page, health, products, scm, store
+from app.services.seller import billing, catalog, dashboard, detail_page, health, products, scm, services, store
 from app.services.seller import help as seller_help
 from app.services.seller import chat as seller_chat
 
-router = APIRouter(tags=["seller"], include_in_schema=False)
+
+
+class SellerRoute(APIRoute):
+    """셀러 API 마다 할 일을 하기 전에, 이 가게가 쓰는 서비스인지 먼저 본다 (services.RULES, 2026-12-29)."""
+
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+        if not self.path.startswith("/seller/api/"):
+            return handle
+
+        async def checked(request: Request):
+            form = "multipart/form-data" in (request.headers.get("content-type") or "")
+            try:
+                data = dict(await request.form()) if form else await request.json()
+            except ValueError:
+                return await handle(request)  # 모양이 틀린 요청은 원래 검사가 알려 준다
+            if not isinstance(data, dict) or not isinstance(data.get("key"), str):
+                return await handle(request)
+            try:
+                await run_in_threadpool(services.check, services.engine(), self.path, data, _client(request))
+            except store.SellerError as e:
+                return _err(e)
+            with store.viewing(services.may_view(self.path, data)):
+                return await handle(request)
+
+        return checked
+
+
+router = APIRouter(tags=["seller"], include_in_schema=False, route_class=SellerRoute)
 PAGE = Path(__file__).resolve().parents[1] / "services" / "seller" / "web" / "seller.html"
 
 
@@ -90,7 +120,8 @@ class ContactUpdateIn(BaseModel):
 
 
 def _err(e: Exception) -> JSONResponse:
-    return JSONResponse({"ok": False, "error": str(e)}, status_code=400, headers=NOINDEX)
+    more = {"locked": True} if isinstance(e, services.Locked) else {}
+    return JSONResponse({"ok": False, "error": str(e), **more}, status_code=400, headers=NOINDEX)
 
 
 @router.get("/seller")
@@ -98,12 +129,20 @@ def seller_page():
     return FileResponse(PAGE, headers=NOINDEX)
 
 
+@router.get("/seller/menu.js")
+def seller_menu_js():
+    """가게 화면과 인스타그램 화면이 함께 쓰는 메뉴"""
+    return FileResponse(PAGE.with_name("menu.js"), media_type="text/javascript", headers={**NOINDEX, "Cache-Control": "no-cache"})
+
+
 @router.post("/seller/api/me")
 def seller_me(body: KeyIn, request: Request):
     try:
-        return JSONResponse(
-            {"ok": True, "seller": store.me(store.engine(), body.key, _client(request))}, headers=NOINDEX
-        )
+        eng = services.engine()
+        me = store.me(eng, body.key, _client(request))
+        r = store.resolve(eng, body.key, _client(request))
+        more = {"services": services.public_view(eng, r), "view_only": store.is_view(eng, body.key)}
+        return JSONResponse({"ok": True, "seller": me | more}, headers=NOINDEX)
     except store.SellerError as e:
         return _err(e)
 
@@ -464,7 +503,7 @@ class DashIn(BaseModel):
 @router.post("/seller/api/dashboard")
 def seller_dashboard(body: DashIn, request: Request):
     try:
-        return _ok(dashboard=dashboard.my_dashboard(store.engine(), body.key, _client(request), period=body.period))
+        return _ok(dashboard=dashboard.my_dashboard(scm.engine(), body.key, _client(request), period=body.period))
     except store.SellerError as e:
         return _err(e)
 
