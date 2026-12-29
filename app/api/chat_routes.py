@@ -131,6 +131,7 @@ def build_default_service() -> ChatService:
         ideas = LLMClient(menu_common.IDEAS_PROMPT, provider="deepseek", timeout=40.0, cache="menu_ideas", cache_days=90,
                           task="menu_plan")
         recipe.menu_ideas = lambda text: ideas.chat_json(text, temperature=0.2)
+        recipe.menu_store = menu_common.Store()      # 2026-12-29: 확인까지 끝난 목록을 저장 — 첫 답이 8~10초 걸렸다 (scripts/warm_menu_ideas.py)
         recipe.menu_count = menu_common.counter(getattr(recipe.discovery, "provider", None))
         # 2026-11-12: 문장 뜻 읽기 — 요리 이름·레시피/상품 원함·상품 검색어 (DeepSeek, 같은 문장은 저장된 답)
         from app.services.recipe_chat import intent as recipe_intent

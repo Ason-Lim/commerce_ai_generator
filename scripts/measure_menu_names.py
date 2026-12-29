@@ -13,6 +13,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,13 +55,20 @@ def menus(service, old: str | None) -> list[dict]:
             )
             got = menu_plan.validate(raw, food)
             row["old"] = list(zip([d["dish"] for d in got], menu_check.count_all(got, food, key, count)))
+        t = time.time()
         raw = recipe.menu_ideas(json.dumps({"재료": food}, ensure_ascii=False))
+        row["ai_sec"] = round(time.time() - t, 1)
+        row["dropped"] = [
+            [d.get("dish"), d.get("buy_other")] for d in raw.get("dishes") or [] if not menu_check.own([d], key)
+        ]
         every = [
             {"dish": menu_check.named(re.sub(r"\s", "", str(d.get("dish") or "")), food)}
             for d in raw.get("dishes") or []
         ]
         row["ideas"] = list(zip([d["dish"] for d in every], menu_check.count_all(every, food, key, count)))
-        row["new"] = [d["dish"] for d in menu_check.varied(menu_check.ideas(recipe.menu_ideas, food, key, count), 3)]
+        row["new"] = [
+            d["dish"] for d in menu_check.varied(menu_check.ideas(lambda _t, raw=raw: raw, food, key, count), 3)
+        ]
         out.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
     return out
@@ -147,6 +155,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--old")
+    ap.add_argument("--fast", action="store_true", help="메뉴 AI 를 빠른 모델로 바꿔 잰다")
+    ap.add_argument("--foods", help="쉼표로 — 재료를 바꿔 잰다")
     ap.add_argument("--shop", action="store_true")
     ap.add_argument("--only", choices=("menus", "made_up", "parts", "shop", "talks"))
     a = ap.parse_args()
@@ -162,6 +172,15 @@ def main() -> int:
     if service.recipe.menu_count is None:
         print("네이버 검색 설정이 없어 글 수를 셀 수 없어요", file=sys.stderr)
         return 1
+    if a.fast:
+        from app.services.nlu.llm_client import LLMClient
+        from app.services.recipe_chat import menu_check
+
+        quick = LLMClient(menu_check.IDEAS_PROMPT, provider="deepseek", timeout=40.0, task="shop_terms", thinking=False)
+        service.recipe.menu_ideas = lambda t: quick.chat_json(t, temperature=0.2)
+    if a.foods:
+        global FOODS
+        FOODS = a.foods.split(",")
     token = turn_metrics.INTERNAL.set(True)
     try:
         run = {"menus": lambda s: menus(s, a.old), "made_up": made_up, "parts": parts}

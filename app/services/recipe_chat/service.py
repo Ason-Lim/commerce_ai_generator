@@ -1029,7 +1029,7 @@ class RecipeChat:
         old = state.get("menu_plan") or {}
         shown = list(old.get("shown") or []) if old.get("ingredient") == core and re.search(r"다른|말고|또|더", text) else []
         rows = menu_check.ideas(getattr(self, "menu_ideas", None), core, menu_mod._key(core), getattr(self, "menu_count", None),
-                                getattr(self, "menu_reviewer", None), shown)
+                                getattr(self, "menu_reviewer", None), shown, getattr(self, "menu_store", None))
         if len(rows) < (1 if shown else 2):
             if not shown:
                 return None

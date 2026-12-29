@@ -15,5 +15,7 @@ PY=.venv/bin/python
   # 도는 동안만 잠자기를 막는다 (caffeinate -i). 끝나면 맥의 '잠자기' 설정대로 다시 잠든다.
   KEEP=""; command -v caffeinate >/dev/null 2>&1 && KEEP="caffeinate -i"
   PYTHONUNBUFFERED=1 $KEEP "$PY" scripts/warm_food_knowledge.py
-  echo "=== $(date '+%Y-%m-%d %H:%M:%S') 끝 (종료 코드 $?)"
+  RC=$?
+  PYTHONUNBUFFERED=1 $KEEP "$PY" -m scripts.warm_menu_ideas   # 2026-12-29 메뉴 추천도 미리
+  echo "=== $(date '+%Y-%m-%d %H:%M:%S') 끝 (종료 코드 $RC)"
 } >>"$LOG" 2>&1
