@@ -7,13 +7,14 @@
 # - 숫자(온도·시간·비율)는 src 의 출처에서 확인한 것만. 손님 답에는 여기 적힌 숫자만 나간다 (food_talk.checked).
 # - 건강 효과, 영양 수치, 칼로리, 가격은 적지 않는다. 보고서끼리 어긋난 것은 01_vegetable_report.md 에 고른 까닭을 적었다.
 # - src: report 는 받은 보고서 둘 이상이 같게 말한 조리 상식.
-# items 칸: say 부르는 말(정규식) · group 갈래 · what 맛과 식감 · use 쓰임별 한 줄 · prep 손질 · keep 보관 · search 상품을 찾을 말
+# items 칸: green 초록 야채('파란 야채'를 물을 때 고른다) · say 부르는 말(정규식) · group 갈래 · what 맛과 식감 · use 쓰임별 한 줄 · prep 손질 · keep 보관 · search 상품을 찾을 말
 # topics 칸
 #   lists(쓰임별 목록): say 쓰임(정규식) · lead 첫 문장 · groups 묶음(name, rows: 야채 이름, 한 줄은 items 의 use 에서) · tips · ask 되묻는 말과 고를 것 · next · foods 사진을 고를 이름
 #   그 밖(요령): say · facts 문장 목록
 # dishes 칸: 샌드위치 주재료별 어울리는 야채
 items:
   양상추:
+    green: true
     say: '양상추|아이스버그|결구\s*상추'
     group: 잎채소
     search: 양상추
@@ -22,9 +23,10 @@ items:
       샌드위치: "도톰하게 접어 넣으면 볼륨이 살아요. 물기를 완전히 닦아야 빵이 눅눅해지지 않아요."
       샐러드: "맛이 순해서 어떤 드레싱에도 무난해요."
     prep: "심을 떼고 손으로 뜯거나 잘 드는 칼로 썰어요. 무딘 칼로 눌러 자르면 자른 곳이 더 빨리 붉게 변해요."
-    keep: "통째로 두고 먹을 만큼만 떼어 쓰는 편이 오래가요. 씻었다면 물기를 빼고 종이타월과 함께 밀폐해 냉장해요."
+    keep: "통째로 두고 먹을 만큼만 떼어 쓰는 편이 오래가요. 씻었다면 물기를 빼고 종이타월과 함께 밀폐해 냉장해요. 사과, 바나나, 토마토와는 떼어 둬요."
     src: [report, etoday, mfds]
   로메인:
+    green: true
     say: '로메인(?:\s*(?:상추|레터스))?'
     group: 잎채소
     search: 로메인 상추
@@ -37,6 +39,7 @@ items:
     keep: "젖지 않게 종이타월로 감싸 냉장해요."
     src: [report, rda_lettuce]
   버터헤드:
+    green: true
     say: '버터\s*헤드(?:\s*(?:상추|레터스))?|보스턴\s*상추'
     group: 잎채소
     search: 버터헤드 상추
@@ -48,6 +51,7 @@ items:
     prep: "잎이 쉽게 눌리니 살살 씻고 물기는 톡톡 눌러 닦아요."
     src: [report, rda_lettuce, segye]
   카이피라·프릴아이스:
+    green: true
     say: '카이피라|프릴\s*아이스|유럽(?:형)?\s*상추'
     group: 잎채소
     search: 유럽 상추
@@ -57,6 +61,7 @@ items:
       샐러드: "그릇에 담았을 때 모양이 잘 살아요."
     src: [report]
   상추:
+    green: true
     say: '(?<![양럽])(?<!로메인\s)(?<!로메인)(?<!헤드\s)(?<!헤드)(?<!결구\s)(?<!결구)(?:청|적|꽃|치마)?상추'
     group: 잎채소
     search: 쌈 상추
@@ -86,6 +91,7 @@ items:
     prep: "소금에 살짝 절여 물기를 짠 뒤 버무리면 물이 덜 생겨요."
     src: [report]
   루꼴라:
+    green: true
     say: '루[꼴콜]라|아루굴라'
     group: 잎채소
     search: 루꼴라
@@ -96,6 +102,7 @@ items:
     prep: "열과 습기에 약해요. 따뜻한 고기나 달걀은 살짝 식힌 뒤 올려요."
     src: [report]
   시금치:
+    green: true
     say: '시금치'
     group: 잎채소
     search: 시금치
@@ -109,6 +116,7 @@ items:
     keep: "젖지 않게 감싸 냉장해요. 에틸렌에 약하니 사과, 바나나, 복숭아와 떼어 둬요."
     src: [report, wiki_namul, etoday]
   케일:
+    green: true
     say: '케일'
     group: 잎채소
     search: 케일
@@ -126,6 +134,7 @@ items:
       쌈: "치커리는 고기 쌈에 쌉쌀한 맛을 더해요."
     src: [report]
   새싹채소:
+    green: true
     say: '새싹(?:\s*채소)?|알팔파|무순|브로콜리\s*새싹'
     group: 잎채소
     search: 새싹채소
@@ -136,6 +145,7 @@ items:
     prep: "따뜻하고 축축한 데 두면 세균이 늘기 쉬워요. 찬 상태로 보관하고 도시락에는 다른 잎채소를 쓰는 편이 나아요."
     src: [report, fda]
   깻잎:
+    green: true
     say: '깻잎'
     group: 잎채소
     search: 깻잎
@@ -179,6 +189,7 @@ items:
       구이: "통째로 구우면 단맛이 진해져요."
     src: [report]
   오이:
+    green: true
     say: '오이(?!고추|지)'
     group: 열매채소
     search: 오이
@@ -195,7 +206,7 @@ items:
     say: '파프리카|피망'
     group: 열매채소
     search: 파프리카
-    what: "파프리카는 과육이 두껍고 달아요. 피망은 조금 더 얇고 쌉쌀해요."
+    what: "과육이 두껍고 달아요. 피망은 파프리카보다 얇고 쌉쌀해요."
     use:
       샌드위치: "색이 고와 단면이 예뻐요. 구워서 껍질을 벗겨 넣으면 부드럽고 단맛이 깊어져요."
       샐러드: "빨강, 노랑, 주황을 채 썰어 색과 단맛을 더해요."
@@ -203,6 +214,7 @@ items:
       양식: "토마토소스에 함께 졸이면 단맛이 더해져요."
     src: [report]
   아보카도:
+    green: true
     say: '아보카도'
     group: 열매채소
     search: 아보카도
@@ -214,6 +226,7 @@ items:
     keep: "덜 익은 것은 실온에서 익혀요. 사과 곁에 두면 빨리 익어요."
     src: [report, etoday]
   애호박·주키니:
+    green: true
     say: '애호박|주키니'
     group: 열매채소
     search: 애호박
@@ -236,6 +249,7 @@ items:
       구이: "센 불에 구워 물기를 날려요."
     src: [report]
   고추:
+    green: true
     say: '(?:풋|오이|청양)?고추(?!장|기름|가루)|할라피뇨'
     group: 열매채소
     what: "풋고추와 오이고추는 아삭하고 청양고추는 매워요. 할라피뇨 절임은 새콤하고 매콤해요."
@@ -245,6 +259,7 @@ items:
       국물: "청양고추는 칼칼한 맛을 내요."
     src: [report]
   피클:
+    green: true
     say: '피클'
     group: 절임
     search: 오이 피클
@@ -334,6 +349,7 @@ items:
       김밥: "맛의 중심을 잡아 줘요. 물기를 꼭 짜고 넣어요."
     src: [report]
   대파:
+    green: true
     say: '대파|쪽파|(?<![가-힣])파(?=(?:는|를|랑)?\s)'
     group: 향채소
     search: 대파
@@ -382,6 +398,7 @@ items:
     prep: "굵은소금으로 주물러 씻고 찬물에 담갔다가 쓰면 쓴맛이 줄어요."
     src: [report, wiki_namul]
   봄나물:
+    green: true
     say: '봄\s*나물|냉이|달래(?![가-힣])|두릅|참나물|돌나물|취나물|방풍'
     group: 나물 채소
     what: "냉이는 구수하고 달래는 알싸하며 두릅은 쌉쌀해요."
@@ -390,6 +407,7 @@ items:
       국물: "냉이는 된장국에 잘 어울려요."
     src: [report]
   미나리:
+    green: true
     say: '미나리'
     group: 나물 채소
     search: 미나리
@@ -399,6 +417,7 @@ items:
       국물: "생선탕이나 샤브샤브에 마지막에 넣어 향을 살려요."
     src: [report]
   셀러리:
+    green: true
     say: '셀러리(?!악)|샐러리(?!맨)'
     group: 줄기채소
     search: 셀러리
@@ -410,6 +429,7 @@ items:
     prep: "겉의 질긴 섬유는 칼로 걸어 벗겨요."
     src: [report]
   아스파라거스·브로콜리:
+    green: true
     say: '아스파라거스|브로콜리(?!\s*새싹)|콜리플라워|그린빈스?|방울\s*양배추'
     group: 꽃·줄기채소
     what: "살짝 데치면 아삭하고, 구우면 고소하고 달아요."
@@ -420,6 +440,7 @@ items:
     prep: "끓는 물에 짧게 데친 뒤 얼음물이나 찬물에 바로 식혀요. 오래 익히면 색이 누렇게 되고 냄새가 나요."
     src: [report, atk_roast]
   바질:
+    green: true
     say: '바질(?!\s*페스토)'
     group: 허브
     search: 생바질
@@ -432,6 +453,7 @@ items:
     keep: "냉장고에 넣으면 잎이 검어져요. 줄기 끝을 물에 꽂아 실온에 둬요."
     src: [report, escoffier_herb]
   파슬리·고수·딜·민트:
+    green: true
     say: '파슬리|고수(?![가-힣])|(?<![가-힣])딜(?![가-힣])|민트(?!\s*초코)'
     group: 허브
     what: "부드러운 허브예요. 딜은 연어와 오이에, 고수는 동남아 음식에 잘 어울려요."
@@ -531,7 +553,7 @@ topics:
     src: [report]
   쌈:
     kind: list
-    say: '쌈(?!장|무|밥\s*(?:집|정식))|고기.{0,6}(?:싸\s*먹|곁들|같이)'
+    say: '쌈(?!장|무|밥\s*(?:집|정식))'
     lead: "쌈 채소는 **순한 상추에 향이 진한 깻잎**을 바탕으로 쌉쌀하거나 아삭한 것을 한두 가지 더하면 좋아요."
     foods: [상추, 로메인, 배추]
     groups:

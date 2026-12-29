@@ -119,10 +119,23 @@ def test_refused_vegetable_is_left_out():
     assert "오이" not in "\n".join(ft.answer_parts(got)) and "로메인" in ft.answer_md(got)
 
 
-def test_colour_question_goes_to_ai_with_the_sheet(sqlite_db):
+def test_blue_vegetables_means_the_green_ones(sqlite_db):
+    say = world(sqlite_db)
+    text = md(say("샌드위치에 들어가는 파란 야채는 무언가요?"))
+    assert "로메인" in text and "루꼴라" in text and "토마토**:" not in text and "양배추" not in text
+    assert say.asked == []
+
+
+def test_making_it_with_something_goes_on_without_our_question(sqlite_db):
     say = world(sqlite_db, EXPLAIN)
-    say("샌드위치에 들어가는 파란 야채는 무언가요?")
-    assert any(x.startswith("로메인:") for x in say.asked[-1]["자료"])
+    say("카레에 들어가는 향신료는 뭐예요?")
+    assert say("닭고기로 만들 거예요")["stage"] == ft.STAGE and say.shop.calls == []
+
+
+def test_sheet_for_one_vegetable_leaves_out_the_others():
+    got = "\n".join(vt.material("양상추 보관법 알려줘"))
+    assert "양상추:" in got and "가장 찬 안쪽" not in got and "고구마" not in got
+    assert "가장 찬 안쪽" in "\n".join(vt.material("오이 보관법 알려줘"))
 
 
 # ── AI 답 검사 ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -194,7 +207,8 @@ def test_only_numbers_from_the_sheet_are_said():
     ],
 )
 def test_list_is_read(say, use):
-    assert vt.read(say) == {"kind": "list", "use": use}
+    got = vt.read(say)
+    assert (got["kind"], got["use"]) == ("list", use)
 
 
 @pytest.mark.parametrize(
@@ -208,7 +222,8 @@ def test_ask_is_read(say):
 @pytest.mark.parametrize(
     "say",
     ["쌈 채소 추천해줘", "샌드위치 추천해줘", "샐러드 채소 만원 이하로 찾아줘", "시금치나물 레시피", "김치 추천해줘", "김치찌개 맛있게 끓이는 법", "감자 싹 난 거 먹어도 돼?",
-     "고추장 보관법", "감자칩 차이", "대파 냉동 보관해도 돼?", "당근마켓 뭐야?", "버섯 보관법", "타임세일 보관", "상추 키우는 법", "아기 이유식에 넣는 야채 뭐가 있어?"],
+     "고추장 보관법", "감자칩 차이", "대파 냉동 보관해도 돼?", "당근마켓 뭐야?", "버섯 보관법", "타임세일 보관", "상추 키우는 법", "아기 이유식에 넣는 야채 뭐가 있어?",
+     "삼겹살 구이에 어울리는 채소 뭐가 있어?"],
 )  # fmt: skip
 def test_not_read(say):
     assert vt.read(say) is None
@@ -217,3 +232,8 @@ def test_not_read(say):
 @pytest.mark.parametrize("say", ["고등어 비린내 없애는 법", "떡국 떡이랑 떡볶이 떡 차이", "카레 향신료 종류"])
 def test_other_food_gets_no_vegetable_sheet(say):
     assert vt.material(say) == []
+
+
+def test_salad_question_is_not_taken_for_a_pairing(sqlite_db):
+    r = world(sqlite_db)("샐러드에 넣을 채소 추천해줘")
+    assert r["stage"] == ft.STAGE and "로메인" in md(r) and "국물로 끓" not in md(r)

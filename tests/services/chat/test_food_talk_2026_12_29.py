@@ -106,6 +106,7 @@ class Video(Blog):
         ], 9
 
 
+# 샌드위치·샐러드의 야채 목록은 저장한 보고서가 먼저 답한다 (test_veg_talk_2026_12_29.py). 여기는 AI 가 답하는 길을 본다.
 # ── 처음부터 끝까지 ─────────────────────────────────────────────────────────────────────────────────────────────────
 def test_the_sandwich_talk(sqlite_db):
     blog = Blog(
@@ -118,7 +119,7 @@ def test_the_sandwich_talk(sqlite_db):
     how = "샌드위치에 양상추와 로메인 상추를 넣는 방법을 보여주세요."
     say = world(sqlite_db, EXPLAIN, FIND, talk={how: HOW}, media=(blog, video))
 
-    r = say("샌드위치에 들어가는 파란 야채는 무언가요?")
+    r = say("월남쌈에 싸 먹는 잎은 무언가요?")
     assert r["stage"] == ft.STAGE and "가장 많이 넣어요" in md(r) and "**양상추**" in md(r)
     assert "3,000원" not in md(r) and "혈압" not in md(r)
     assert "이어서 **양상추 갈변 막는 법**도 알려 드릴까요?" in md(r)
@@ -146,7 +147,7 @@ def test_the_sandwich_talk(sqlite_db):
 
 def test_yes_takes_up_the_offer(sqlite_db):
     say = world(sqlite_db, EXPLAIN, EXPLAIN, EXPLAIN)
-    say("샌드위치에 들어가는 파란 야채는 무언가요?")
+    say("월남쌈에 싸 먹는 잎은 무언가요?")
     r = say("네")
     assert say.asked[-1]["물음"] == "양상추 갈변 막는 법 알려줘" and r["stage"] == ft.STAGE
     r = say("아니요 괜찮아요")
@@ -155,7 +156,7 @@ def test_yes_takes_up_the_offer(sqlite_db):
 
 def test_a_button_and_typed_words_both_get_an_answer(sqlite_db):
     say = world(sqlite_db, EXPLAIN, EXPLAIN)
-    r = say("샌드위치에 들어가는 파란 야채는 무언가요?")
+    r = say("월남쌈에 싸 먹는 잎은 무언가요?")
     r = say(chips(r)[1])
     assert r["stage"] == ft.STAGE and say.asked[-1]["물음"] == "로메인 상추 고르는 법 알려줘"
     say("상추 추천해줘")
@@ -174,7 +175,7 @@ def test_yes_after_small_talk_goes_back_to_the_food(sqlite_db):
 
 def test_an_old_offer_is_not_taken_up(sqlite_db):
     say = world(sqlite_db, EXPLAIN)
-    say("샌드위치에 들어가는 파란 야채는 무언가요?")
+    say("월남쌈에 싸 먹는 잎은 무언가요?")
     say("상추 추천해줘")
     n = len(say.asked)
     say("네")
@@ -183,7 +184,7 @@ def test_an_old_offer_is_not_taken_up(sqlite_db):
 
 @pytest.mark.parametrize("bad", [RuntimeError("down"), {}, {"answer": "100g에 3,000원이에요."}])
 def test_short_answer_stays_when_ai_fails(sqlite_db, bad):
-    q = "샌드위치에 들어가는 파란 야채는 무언가요?"
+    q = "월남쌈에 싸 먹는 잎은 무언가요?"
     r = world(sqlite_db, EXPLAIN, talk={q: bad})(q)
     assert r["stage"] == "fr_explain" and EXPLAIN["say"] in md(r)
 

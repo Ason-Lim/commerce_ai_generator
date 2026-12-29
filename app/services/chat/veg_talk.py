@@ -34,12 +34,18 @@ _WHICH = re.compile(
     r"뭐|뭘|무엇|무언|뭔|어떤|무슨|종류|추천|골라|알려|소개|있[나을어]|들어가\s*[?는요]*$|(?:야채|채소)(?:는|은|들은|요)?\s*[?]*$"
 )
 _NARROW = re.compile(
-    r"파란|초록|푸른|녹색|빨간|노란|하얀|흰|보라|색|빼고|말고|없이|대신|싫|못\s*먹|아이|어린|손질|씻|세척|보관|데치|썰|순서|차이|왜|어떻게|방법|법(?![가-힣])"
+    r"빨간|노란|하얀|흰|보라|색|빼고|말고|없이|대신|싫|못\s*먹|아이|어린|손질|씻|세척|보관|데치|썰|순서|차이|왜|어떻게|방법|법(?![가-힣])"
 )
 _HOW = re.compile(
     r"보관|손질|씻|세척|헹|데치|데쳐|갈변|변색|눅눅|시들|시든|숨\s*이?\s*죽|썰|써는|다듬|물기|(?:매운|쓴|아린)\s*맛|비린내|풋내|차이|달라|다른\s*(?:점|거|건)"
     r"|(?:넣|쌓|올리|고르|먹|절이|굽|볶)는\s*(?:법|방법|순서|요령)|어떻게\s*(?:넣|쌓|고르|먹|써|쓰)|부위"
 )
+
+
+_GREEN = re.compile(r"파란\s*색?|파랑|초록\s*색?|푸른\s*색?|녹색")  # 초록을 파랗다고 하는 말도 그대로 알아듣는다
+_MEAT = re.compile(
+    r"고기|삼겹살|목살|갈비|스테이크|생선|연어|참치|새우|햄|베이컨|계란|달걀"
+)  # 함께 먹을 것 (with_food)
 
 
 def facts() -> dict:
@@ -75,12 +81,14 @@ def read(text: str | None) -> dict | None:
     names, use = names_in(t), use_in(t)
     if use and _VEG.search(t) and _WHICH.search(t) and (not _PICK.search(t) or _PUT.search(t)):
         v = _lists()[use]
-        plain = not _NARROW.search(t) and not names and not dish_in(t)
+        if use != "샌드위치" and _MEAT.search(t):
+            return None
+        plain = not _NARROW.search(_GREEN.sub(" ", t)) and not names and not dish_in(t)
         if v.get("match"):  # '나물'·'김치'는 그것만으로 야채 이야기가 아니다
             if re.search(v["match"], t):
-                return {"kind": "list" if plain else "ask", "use": use}
+                return {"kind": "list" if plain else "ask", "use": use, "green": bool(_GREEN.search(t))}
         else:
-            return {"kind": "list" if plain else "ask", "use": use}
+            return {"kind": "list" if plain else "ask", "use": use, "green": bool(_GREEN.search(t))}
     if (names or _VEG.search(t)) and _HOW.search(t) and not re.search(r"김치", t):
         return {"kind": "ask", "use": use}
     return None
@@ -96,7 +104,7 @@ def _row(name: str, use: str) -> str:
     return f"{v['what'].split('. ')[0].rstrip('.')}. {(v.get('use') or {}).get(use) or v.get('prep') or ''}".strip()
 
 
-def list_answer(use: str, outs: list[str] | None = None) -> dict:
+def list_answer(use: str, outs: list[str] | None = None, green: bool = False) -> dict:
     """food_talk 의 답과 같은 꼴 — 빼 달라고 한 야채는 적지 않는다."""
     v, outs = _lists()[use], [o for o in outs or [] if o]
 
@@ -105,13 +113,22 @@ def list_answer(use: str, outs: list[str] | None = None) -> dict:
 
     groups = []
     for g in v["groups"]:
-        rows = [{"name": n, "text": _row(n, use)} for n in g["rows"] if ok(n)]
+        rows = [
+            {"name": n, "text": _row(n, use)}
+            for n in g["rows"]
+            if ok(n) and (not green or facts()["items"][n].get("green"))
+        ]
         if rows := [r for r in rows if ok(r["text"])]:
             groups.append({"name": g["name"], "items": rows})
     lead = v["lead"] if ok(v["lead"]) else f"{use}에 어울리는 야채를 쓰임별로 나눠 봤어요."
+    if green:
+        first = [r["name"].split("·")[0] for n, g in enumerate(groups) for r in g["items"][: 1 if n else 2]]
+        if not first:
+            return list_answer(use, outs)
+        lead = f"{use}에 넣는 초록 야채로는 **{', '.join(first[:5])}**{_mt._jong(first[:5][-1]) and '을' or '를'} 많이 써요. 식감과 향이 달라서 두세 가지를 섞으면 맛이 단조롭지 않아요."
     ask = {"q": v["ask"]["q"], "choices": [c for c in v["ask"]["choices"] if ok(c)]}
     return {
-        "topic": f"{use} 야채", "foods": [f for f in v.get("foods") or [] if ok(f)], "answer": lead, "groups": groups, "points": [], "steps": [],
+        "topic": f"{use} 야채", "foods": [f for f in v.get("foods") or [] if ok(f) and (not green or facts()["items"].get(f, {}).get("green"))], "answer": lead, "groups": groups, "points": [], "steps": [],
         "tip": " ".join(x for x in v.get("tips") or [] if ok(x)), "next": [n for n in v.get("next") or [] if ok(n)][:3], "ask": ask,
     }  # fmt: skip
 
@@ -150,7 +167,8 @@ def material(text: str | None, topic: str | None = None, foods: list[str] | None
             rows.append(f"{' 와 '.join(p['of'])}: {p['say']} {p['pick']}".replace("**", ""))
     for _n, v in hows[:3]:
         if not v.get("only") or use in v["only"]:
-            rows += v["facts"]
+            # 양상추를 물었는데 '오이는 가장 찬 안쪽을 피해요'를 주니 AI 가 양상추 이야기로 읽었다 — 다른 야채만 말하는 문장은 뺀다
+            rows += [x for x in v["facts"] if not names or not (has := names_in(x)) or set(has) & set(names)]
     for n in names[:4]:
         v = facts()["items"][n]
         uses = [f"{k}: {x}" for k, x in (v.get("use") or {}).items() if not use or k == use]

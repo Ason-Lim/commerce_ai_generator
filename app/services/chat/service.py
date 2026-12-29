@@ -684,6 +684,9 @@ class ChatService:
                 from app.services.chat import carry_dish as _cdh
 
                 text = _cdh.point(text, state)      # 2026-12-26: '이거랑 어울리는 반찬' — '이거'가 앞에서 보던 음식이다
+            # 2026-12-29 사용자: 야채 보고서(DB)를 대화에 — '샌드위치에 들어가는 야채는?'에 묶음별로 자세히 답한다 (veg_talk.py)
+            if not _gs_tg.active(state) and (veg := self._veg_turn(sid, text, state, revision, persist)) is not None:
+                return veg
             # 2026-12-26 사용자: '참송이버섯과 같이 먹으면 좋은 소고기' — 견주는 말이나 상품 이름이 아니라 함께 먹는 관계다 (with_food.py)
             if not _gs_tg.active(state) and (wfd := self._with_food_turn(sid, text, state, revision, persist)) is not None:
                 return wfd
@@ -708,9 +711,6 @@ class ChatService:
             # 2026-12-26 사용자: 빵 발효 자료(DB)를 대화에 — 발효 온도·이스트·천연 발효종을 묻는 말은 상품을 찾지 않고 답한다 (ferment_talk.py)
             if not _gs_tg.active(state) and (fmt := self._ferment_turn(sid, text, state, revision, persist)) is not None:
                 return fmt
-            # 2026-12-29 사용자: 야채 보고서(DB)를 대화에 — '샌드위치에 들어가는 야채는?'에 묶음별로 자세히 답한다 (veg_talk.py)
-            if not _gs_tg.active(state) and (veg := self._veg_turn(sid, text, state, revision, persist)) is not None:
-                return veg
             # 2026-12-26 사용자: 보던 음식을 두고 '냉동 보관해도 돼?' — 먹어도 되는지가 아니라 보관법으로 답한다 (freeze_talk.py)
             if not _gs_tg.active(state) and (frz := self._freeze_turn(sid, text, state, revision, persist)) is not None:
                 return frz
@@ -10111,8 +10111,8 @@ class ChatService:
         if got["kind"] == "ask":
             return self._food_talk_turn(sid, text, state, revision, persist)
         turn_metrics.note("veg_list", got["use"])
-        say = vt.list_answer(got["use"], cond_state.excludes(state))
-        pics = ft.photos(say["foods"], 4)
+        say = vt.list_answer(got["use"], cond_state.excludes(state), got.get("green"))
+        pics = ft.photos(say["foods"])
         return self._talk_response(sid, text, ft.STAGE, [*([B.food_photos(pics)] if pics else []), *map(B.text, ft.answer_parts(say))],
                                    say, state, revision, persist, shown=bool(pics), ai=False)
 
