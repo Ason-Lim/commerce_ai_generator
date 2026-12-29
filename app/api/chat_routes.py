@@ -177,7 +177,7 @@ def build_default_service() -> ChatService:
         domain_client = LLMClient(domain_mod.AI_PROMPT, provider="deepseek", timeout=15.0, cache="cs_domain", cache_days=30,
                                   task="cs_domain", thinking=False)
         domain_reader = lambda text: domain_client.chat_json(text, temperature=0)  # noqa: E731
-    follow_reader = trend_reader = guess_reader = meaning_reader = recipe_reader = with_reader = None
+    follow_reader = trend_reader = guess_reader = meaning_reader = recipe_reader = with_reader = talk_reader = None
     if ready:      # 2026-12-17: 규칙이 못 알아들은 이어지는 말만 — 정해진 일 중 하나 고르기 (고객 작업 → OpenAI)
         from app.services.chat import follow_ai
         from app.services.nlu.llm_client import LLMClient
@@ -212,6 +212,11 @@ def build_default_service() -> ChatService:
         with_client = LLMClient(with_food.PROMPT, provider="deepseek", timeout=with_food.TIMEOUT, cache="with_food", cache_days=30,
                                 task=with_food.TASK, thinking=False)
         with_reader = lambda text: with_client.chat_json(text, temperature=0)  # noqa: E731
+        from app.services.chat import food_talk        # 2026-12-29: 식품에 대해 묻는 말에 알차게 답하기
+
+        talk_client = LLMClient(food_talk.PROMPT, provider="deepseek", timeout=food_talk.TIMEOUT, cache="food_talk", cache_days=30,
+                                task=food_talk.TASK, thinking=False)
+        talk_reader = lambda text: talk_client.chat_json(text, temperature=0)  # noqa: E731
     from app.services.chat import first_read      # 2026-12-24 시험판: 첫 문장부터 말뜻 읽기 (CHAT_FIRST_READ=on 일 때만)
 
     first_reader = None
@@ -229,7 +234,21 @@ def build_default_service() -> ChatService:
                        food_tips=food_tips, food_review=food_review, domain_reader=domain_reader,
                        follow_reader=follow_reader, trend_reader=trend_reader, guess_reader=guess_reader, kimchi_reader=kimchi_reader, recipe_research=_recipe_research(ready),
                        product_research=_product_research(), meaning_reader=meaning_reader, first_reader=first_reader,
-                       recipe_reader=recipe_reader, with_reader=with_reader)
+                       recipe_reader=recipe_reader, with_reader=with_reader, talk_reader=talk_reader, media_search=_media_search())
+
+
+def _media_search():
+    """2026-12-29 사용자('블로그나 유튜브 영상을 찾아 주세요'): (블로그 검색, 영상 검색) — 키가 없는 쪽은 None. MEDIA_SEARCH=0 으로 끔."""
+    import os
+
+    from app.services.recipe_chat import discover
+
+    if (os.environ.get("MEDIA_SEARCH") or "1").strip() == "0":
+        return None, None
+    cid, secret = (os.environ.get("NAVER_CLIENT_ID") or "").strip(), (os.environ.get("NAVER_CLIENT_SECRET") or "").strip()
+    yt = (os.environ.get("YOUTUBE_API_KEY") or "").strip()
+    return (discover.NaverSearch(cid, secret, ttl=6 * 3600.0) if cid and secret else None,
+            discover.YouTubeSearch(yt) if yt else None)
 
 
 def _product_research():

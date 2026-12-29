@@ -1,0 +1,87 @@
+# 손님이 '○○ 사진 보여줘'라고 할 때와 식품을 설명할 때 보여 줄 사진 (2026-12-29, app/services/chat/food_talk.py)
+# 이름이 사진과 꼭 맞는 것만 적는다 — 비슷한 식품(레드향에 귤 사진)은 넣지 않는다. 첫 이름이 사진 아래에 적힌다.
+# photo: frontend/src/assets/food 아래 파일 (맨 앞이 / 면 폴더 없음). 치즈와 버섯은 저마다의 표에서 읽는다. 출처는 CREDITS.md 와 같게.
+
+- {names: [상추, 청상추], photo: /lettuce, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/lettuce-green-lettuce-leaves-5551349/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [배추], photo: /napa-cabbage, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1779738192854-92a3daec9b45", license_url: "https://unsplash.com/license"}
+- {names: [대게], photo: /snow-crab, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1730698306944-544a5cb282e3", license_url: "https://unsplash.com/license"}
+- {names: [킹크랩], photo: /king-crab, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1767252740441-44dfe6da44ec", license_url: "https://unsplash.com/license"}
+- {names: [유자], photo: /yuzu, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1604132720695-3603377f8dcc", license_url: "https://unsplash.com/license"}
+- {names: [귤, 감귤, 밀감], photo: /mandarin, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1607116692929-ece4c84a5992", license_url: "https://unsplash.com/license"}
+- {names: [딸기], photo: /strawberry, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1587393855524-087f83d95bc9", license_url: "https://unsplash.com/license"}
+- {names: [바지락], photo: /clam, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1588303346685-325601bfb961", license_url: "https://unsplash.com/license"}
+- {names: [굴, 생굴, 석화], photo: /oyster, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1729269524124-1645db0b0ff5", license_url: "https://unsplash.com/license"}
+- {names: [사과], photo: /apple, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6", license_url: "https://unsplash.com/license"}
+- {names: [곶감], photo: /dried-persimmon, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1762980623026-c22d28494369", license_url: "https://unsplash.com/license"}
+- {names: [단감], photo: /persimmon, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1576714047433-c5f32378a30b", license_url: "https://unsplash.com/license"}
+- {names: [청포도], photo: /green-grape, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1632576883732-f131be0be48a", license_url: "https://unsplash.com/license"}
+- {names: [포도], photo: /grape, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1596363505729-4190a9506133", license_url: "https://unsplash.com/license"}
+- {names: [키위, 그린키위, 참다래], photo: /kiwi, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1585059895524-72359e06133a", license_url: "https://unsplash.com/license"}
+- {names: [고구마], photo: /sweet-potato, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1730815048561-45df6f7f331d", license_url: "https://unsplash.com/license"}
+- {names: [토마토], photo: /tomato, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1582284540020-8acbe03f4924", license_url: "https://unsplash.com/license"}
+- {names: [방울토마토], photo: /cherry-tomato, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1524593166156-312f362cada0", license_url: "https://unsplash.com/license"}
+- {names: [새우], photo: /shrimp, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1504309250229-4f08315f3b5c", license_url: "https://unsplash.com/license"}
+- {names: [연어], photo: /salmon, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1499125562588-29fb8a56b5d5", license_url: "https://unsplash.com/license"}
+- {names: [고등어], photo: /mackerel, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1626064280188-3572e249a084", license_url: "https://unsplash.com/license"}
+- {names: [삼겹살], photo: /pork-belly, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1623047437095-27418540c288", license_url: "https://unsplash.com/license"}
+- {names: [배추김치, 김치], photo: /kimchi, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1708388064278-707e85eaddc0", license_url: "https://unsplash.com/license"}
+- {names: [송편], photo: /songpyeon, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1671762520646-2430ac8d82f3", license_url: "https://unsplash.com/license"}
+- {names: [견과류], photo: /nuts, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1543158181-1274e5362710", license_url: "https://unsplash.com/license"}
+- {names: [밤, 알밤], photo: /chestnut, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1758107957614-67c266119a1d", license_url: "https://unsplash.com/license"}
+- {names: [마른오징어, 건오징어, 말린오징어], photo: /dried-squid, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/squid-dried-squid-food-sea-drying-7100459/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [계란, 달걀], photo: /egg, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1506976785307-8732e854ad03", license_url: "https://unsplash.com/license"}
+- {names: [두부], photo: /tofu, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1722635940350-d1b2e5129379", license_url: "https://unsplash.com/license"}
+- {names: [빵], photo: /bread, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1608198093002-ad4e005484ec", license_url: "https://unsplash.com/license"}
+- {names: [녹차], photo: /green-tea, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1641997829221-a7d363722a1b", license_url: "https://unsplash.com/license"}
+- {names: [한라봉], photo: /hallabong, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1740760839409-adb2af2f2c5f", license_url: "https://unsplash.com/license"}
+- {names: [오렌지], photo: /orange, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1611080626919-7cf5a9dbab5b", license_url: "https://unsplash.com/license"}
+- {names: [레몬], photo: /lemon, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1590502593747-42a996133562", license_url: "https://unsplash.com/license"}
+- {names: [망고], photo: /mango, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1601493700631-2b16ec4b4716", license_url: "https://unsplash.com/license"}
+- {names: [바나나], photo: /banana, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e", license_url: "https://unsplash.com/license"}
+- {names: [파인애플], photo: /pineapple, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1550258987-190a2d41a8ba", license_url: "https://unsplash.com/license"}
+- {names: [아보카도], photo: /avocado, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1519162808019-7de1683fa2ad", license_url: "https://unsplash.com/license"}
+- {names: [복숭아], photo: /peach, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1639588473831-dd9d014646ae", license_url: "https://unsplash.com/license"}
+- {names: [전복], photo: /abalone, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1707056707466-8fcb7ac2688e", license_url: "https://unsplash.com/license"}
+- {names: [홍합], photo: /mussel, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1600265721436-734abbfe2137", license_url: "https://unsplash.com/license"}
+- {names: [가리비], photo: /scallop, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1758872044232-449046a48b26", license_url: "https://unsplash.com/license"}
+- {names: [장어], photo: /eel, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1778327564817-410003989323", license_url: "https://unsplash.com/license"}
+- {names: [멸치], photo: /anchovy, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1649405087405-6ed3bfbaee3b", license_url: "https://unsplash.com/license"}
+- {names: [훈제연어], photo: /smoked-salmon, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1770494660219-8699c954adf1", license_url: "https://unsplash.com/license"}
+- {names: [양갈비], photo: /lamb-chop, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1766589152317-fd811dd44c65", license_url: "https://unsplash.com/license"}
+- {names: [아몬드], photo: /almond, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1508061253366-f7da158b6d46", license_url: "https://unsplash.com/license"}
+- {names: [호두], photo: /walnut, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1766186471458-840baf8bc04f", license_url: "https://unsplash.com/license"}
+- {names: [올리브유, 올리브오일], photo: /olive-oil, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5", license_url: "https://unsplash.com/license"}
+- {names: [생강], photo: /ginger, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1758055660285-d32b7b3b1e77", license_url: "https://unsplash.com/license"}
+- {names: [감자], photo: /potato, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1518977676601-b53f82aba655", license_url: "https://unsplash.com/license"}
+- {names: [시금치], photo: /spinach, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1576045057995-568f588f82fb", license_url: "https://unsplash.com/license"}
+- {names: [배], photo: /korean-pear, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/fengshui-pear-fruit-pear-1511656/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [수박], photo: /watermelon, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/watermelon-fruit-food-nutrition-1543257/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [옥수수], photo: /corn, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/boiled-corn-sweet-food-salt-plate-791349/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [단호박], photo: /kabocha, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/sweet-pumpkin-food-ingredients-279845/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [문어], photo: /octopus, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/the-upper-electrode-octopus-sai-2207783/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [현미], photo: /brown-rice, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/brown-rice-rice-food-4994747/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [육포], photo: /jerky, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/meat-beef-dry-beef-jerky-snack-6565720/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [어묵], photo: /fish-cake, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1790317776552-c0d42f8ee8ca", license_url: "https://unsplash.com/license"}
+- {names: [포춘쿠키], photo: /fortune-cookie, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1572081607214-0de94760c0ea", license_url: "https://unsplash.com/license"}
+- {names: [냉면, 물냉면], photo: /naengmyeon, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/food-cold-noodles-water-cold-noodles-3297635/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [떡볶이], photo: /tteokbokki, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1747228469541-f0e7f56e7ec7", license_url: "https://unsplash.com/license"}
+- {names: [비빔밥], photo: /bibimbap, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1590301157890-4810ed352733", license_url: "https://unsplash.com/license"}
+- {names: [김밥], photo: /kimbap, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1608731002187-d3448d224d18", license_url: "https://unsplash.com/license"}
+- {names: [삼계탕], photo: /samgyetang, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/samgyetang-korean-food-meal-dish-6481563/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [족발], photo: /jokbal, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/pork-beef-meat-easy-education-4147339/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [보쌈], photo: /bossam, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/pork-dish-korean-boiled-pork-wrap-6718942/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [감바스], photo: /gambas, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1619860705619-1e0ba34091e0", license_url: "https://unsplash.com/license"}
+- {names: [칼국수], photo: /kalguksu, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1775883374700-bddbb6c80fcb", license_url: "https://unsplash.com/license"}
+- {names: [밀푀유나베], photo: /millefeuille-nabe, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/milf-yunabe-milfeuille-shabu-korean-7525328/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [떡국], photo: /tteokguk, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/tteokguk-new-year-holiday-rice-cake-650068/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [김치찌개], photo: /kimchi-stew, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1760228865341-675704c22a5b", license_url: "https://unsplash.com/license"}
+- {names: [미역국], photo: /seaweed-soup, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1784448678101-51e8b1dfcee3", license_url: "https://unsplash.com/license"}
+- {names: [슈톨렌], photo: /stollen, by: Unsplash, license: Unsplash License, url: "https://images.unsplash.com/photo-1664551654211-cc94bfb02c8b", license_url: "https://unsplash.com/license"}
+- {names: [붕어빵], photo: /bungeoppang, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/korean-street-food-seoul-korea-1308967/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [간장게장], photo: /soy-crab, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/food-seafood-dining-gourmet-3367642/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [김치전], photo: /kimchi-pancake, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/kimchi-pizza-korean-spicy-vegetable-1346285/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [우동], photo: /udon, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/udon-fish-cake-asian-food-6691341/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [잔치국수], photo: /janchi-guksu, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/feast-noodles-water-noodles-709608/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [콩국수], photo: /kongguksu, by: Pixabay, license: Pixabay Content License, url: "https://pixabay.com/photos/noodles-kong-kalguksu-food-1816375/", license_url: "https://pixabay.com/service/license-summary/"}
+- {names: [로메인, 로메인 상추, 로메인상추, 로메인레터스], photo: vegetable/romaine, by: Rainer Zenz, license: CC BY-SA 3.0, url: "https://commons.wikimedia.org/wiki/File:Romaine_lettuce.jpg", license_url: "https://creativecommons.org/licenses/by-sa/3.0/"}
+- {names: [양상추, 결구상추, 아이스버그 상추], photo: vegetable/iceberg, by: Rasbak, license: CC BY-SA 3.0, url: "https://commons.wikimedia.org/wiki/File:Iceberg_lettuce_(IJssla_krop).jpg", license_url: "https://creativecommons.org/licenses/by-sa/3.0/"}

@@ -129,6 +129,48 @@ def retry_queries(query: str, table: list[tuple[str, str]] | None = None, *, pur
     return [x for x in dict.fromkeys(out) if x and x != q][:MAX_RETRY]
 
 
+# 앞에 붙은 말이 조건이면 떼지 않는다 — '유기농블루베리'를 그냥 블루베리로 찾으면 다른 것을 권하게 된다
+_COND_HEAD = re.compile(r"유기농|무농약|무항생제|무설탕|무가당|무염|저염|저당|제로|국내산?|국산|수입|비건|채식|할랄|글루텐|냉동|냉장|생$|건$")
+
+
+def _same_spelling(word: str) -> str:
+    return re.sub(r"\s+", "", word or "").lower().replace("시푸드", "씨푸드")
+
+
+def tail_query(query: str, titles: list[str]) -> str | None:
+    """2026-12-29 사용자('용암보일링시푸드'): 쿠팡은 보일링 씨푸드를 60개 주는데 앞에 붙은 별명까지 맞는 상품명이 없어 0개라고 했다.
+    붙여 쓴 한 낱말의 앞 한두 글자(셋까지)를 떼면 받은 상품명 둘 이상과 맞을 때만 그 뒷말. 조건이나 아는 식품 이름은 떼지 않는다."""
+    from app.services.chat import search_gate
+
+    q = (query or "").strip()
+    if not re.fullmatch(r"[가-힣]{6,14}", q):
+        return None
+    names = [_same_spelling(t) for t in titles]
+    for cut in (1, 2, 3):
+        head, tail = q[:cut], q[cut:]
+        if len(tail) < 4:
+            break
+        if sum(_same_spelling(tail) in n for n in names) >= 2:
+            known = _COND_HEAD.search(head) or search_gate.known_food(head) or any(head in n for n in names)
+            return None if known else tail
+    return None
+
+
+def tail_guesses(query: str) -> list[str]:
+    """쿠팡이 무관한 상품만 줘서(건전지·칫솔) 받은 이름으로는 알 수 없을 때 — 앞 두 글자, 세 글자를 뗀 말로 다시 찾아볼 것.
+    찾은 상품 둘 이상이 그 말을 이름에 적었을 때만 쓴다 (says_tail)."""
+    from app.services.chat import search_gate
+
+    q = (query or "").strip()
+    if not re.fullmatch(r"[가-힣]{6,14}", q) or any(_COND_HEAD.search(q[:n]) or (n > 1 and search_gate.known_food(q[:n])) for n in (1, 2, 3)):
+        return []
+    return [q[n:] for n in (2, 3) if len(q) - n >= 4]
+
+
+def says_tail(tail: str, titles: list[str]) -> bool:
+    return sum(_same_spelling(tail) in _same_spelling(t) for t in titles) >= 2
+
+
 # ── 2026-11-22 비슷한 말 (자모 거리) ─────────────────────────────────────────
 # 쿠팡 사이트 검색은 '브레타 치즈'를 '부라타'로 고쳐 60개를 보여 주지만 파트너스 검색 API 는 고치지 않는다.
 # 낱말 사전: 네이버 식품 키워드 순위 파일(NAVER_DAILY_RANK_DIR / NAVER_DAILY_DIR, 최근 VOCAB_FILES 개)의 낱말

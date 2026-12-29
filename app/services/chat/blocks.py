@@ -124,6 +124,12 @@ def search_links(links: list[dict], *, title: str, badge: str | None = None, not
     return {"type": "search_links", "data": data}
 
 
+def media_links(videos: list[dict], posts: list[dict], more: list[dict], *, note: str | None = None) -> dict:
+    """2026-12-29 사용자('블로그나 유튜브 영상을 찾아 주세요'): 찾은 영상 [{title, url, source, date, thumb}]과 블로그 글, 검색 화면 [{query, url}].
+    제목과 주소만 보인다 (components/MediaLinks.tsx)."""
+    return {"type": "media_links", "data": {"videos": list(videos), "posts": list(posts), "more": list(more), "note": note}}
+
+
 def direct_buy(key: str, label: str, status: str, note: str | None = None, domestic: dict | None = None,
                compare: list[dict] | None = None, term: str | None = None) -> dict:
     """해외 직구 칸 (2026-11-27) — Shopify 상품은 담지 않는다(저장·캐시 금지). 화면이 /api/direct/item/{key} 로 그때 조회.

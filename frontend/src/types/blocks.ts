@@ -46,6 +46,10 @@ export interface DomesticRow { title: string; price: number; total_known: boolea
   rocket: boolean; mall?: string | null; go?: string | null }
 export interface SearchLinksBlock { type: "search_links"; data: { title: string; badge?: string; links: SearchLink[]; note?: string } }
 
+/** 2026-12-29 찾은 유튜브 영상과 블로그 글 — 제목과 주소만 (내용은 확인하지 않은 것) */
+export interface MediaItem { title: string; url: string; source?: string | null; date?: string | null; thumb?: string | null }
+export interface MediaLinksBlock { type: "media_links"; data: { videos: MediaItem[]; posts: MediaItem[]; more: { query: string; url: string }[]; note?: string | null } }
+
 export interface ChipsBlock {
   type: "chips";
   /** once: 이 답에만 맞는 버튼 — 다음 말이 오면 화면에서 거둔다 (2026-12-16) */
@@ -425,7 +429,7 @@ export type Block =
   | ComparisonPairBlock | ProductListBlock | ShippingOptionsBlock
   | CandidateCompareBlock | SponsoredListBlock | RecipeCardBlock | SearchLinksBlock | DirectBuyBlock | ProductCompareBlock
   | TrendListBlock | CompareCtaBlock | TrendPostBlock | AnswerFeedbackBlock | DishImageBlock | ConditionsBlock
-  | PrepCardBlock | PrepPickBlock | IngredientActionsBlock | CookStatusBlock | FoodPhotosBlock;
+  | PrepCardBlock | PrepPickBlock | IngredientActionsBlock | CookStatusBlock | FoodPhotosBlock | MediaLinksBlock;
 
 /** 2026-12-10 요리에 곁들일 재료 — 재료별 행동 (버튼은 그 말을 대화로 보냄 · 상태는 손님이 말한 것만) */
 export interface IngredientRow { name: string; state: "open" | "have" | "exclude" | "none" | "enough" | "short"; label: string; optional?: boolean;

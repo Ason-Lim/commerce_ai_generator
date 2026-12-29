@@ -291,7 +291,7 @@ def has_source(text: str, state: dict) -> bool:
 
 
 def worth(text: str, state: dict) -> bool:
-    from app.services.chat import domain, out_say, want_food
+    from app.services.chat import domain, food_talk, out_say, want_food
     from app.services.recipe_chat import menu_plan
 
     t = _t(text)
@@ -309,6 +309,8 @@ def worth(text: str, state: dict) -> bool:
         return False
     if (d := domain.safety_by_rules(t)) is not None and d.domain == "emergency":
         return False
+    if food_talk.how_ask(t) and not _RECIPE.search(t):
+        return True  # '양상추 갈변 막는 법 알려줘' — 이름이 분명해도 상품을 찾는 말이 아니다 (2026-12-29)
     return not clear(t, state)
 
 
@@ -1089,6 +1091,7 @@ def _is_asked(word: str, text: str, kinds: object, state: dict | None) -> bool:
 
 
 def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | None, str]:
+    from app.services.chat import food_talk
     from app.services.chat.budget import parse_budget
 
     if not isinstance(out, dict) or out.get("act") not in ACTS:
@@ -1111,6 +1114,8 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
         act = "resume"  # '차는 그냥 궁금했던 거야'
     if act == "compare" and _TOGETHER.search(t) and not _DIFFER.search(t):
         act = "explain"  # '참송이 버섯과 같이 먹으면 좋은 소고기 부위'의 제목이 '…의 차이'였다 (2026-12-26)
+    if act in ("find", "change", "resume") and food_talk.how_ask(t) and not _RECIPE.search(t):
+        act = "explain"  # '샌드위치에 양상추와 로메인 상추를 넣는 방법을 보여주세요'에 상추 상품을 냈다 (2026-12-29)
     if act == "calc" and _budget_only(t, state):
         act, out = "change", {"act": "change", "confidence": "high"}
     if act == "calc" and not m.get("calc") and not _COUNTS.search(t) and (name := _named_in(t, [])):
