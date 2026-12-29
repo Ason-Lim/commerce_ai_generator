@@ -93,7 +93,7 @@ def _call(method: str, path: str, token: str, api: str = API, **params) -> dict:
         "instagram api %s %s: http=%s code=%s sub=%s", method, path.split("?")[0][:60], r.status_code, code, sub
     )
     if code == 190:
-        raise ApiError("인스타그램 연결이 끝났어요. API 키를 새로 받아 다시 연결해 주세요", code=code)
+        raise ApiError("인스타그램 연결이 끊겼어요. API 키를 새로 받아 다시 연결해 주세요", code=code)
     if code in (10, 200, 3) or (isinstance(code, int) and 200 <= code < 300):
         raise ApiError(
             "이 API 키에는 게시물을 올릴 권한이 없어요. API 키를 만들 때 content_publish 권한을 켜 주세요", code=code
