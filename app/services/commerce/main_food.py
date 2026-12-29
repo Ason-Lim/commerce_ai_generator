@@ -100,7 +100,8 @@ def mixed(query: str | None, title: str | None) -> bool:
         return True
     parts = [p for p in re.split(r"[+＋/,&]", t) if p.strip()]
     others = [p for p in parts if dish not in re.sub(r"\s", "", p) and _OTHER_DISH.search(p)]
-    return bool(others) and len(parts) > len(others)
+    # 찾는 요리도 한 조각으로 적혀 있을 때만 — '된장 시래기국, 500g, 3개'는 국 하나다 (12-29 맥)
+    return bool(others) and any(dish in re.sub(r"\s", "", p) for p in parts)
 
 
 def unmixed(query: str | None, cards: list[dict], strict: bool = False) -> list[dict]:
