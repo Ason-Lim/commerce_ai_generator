@@ -167,11 +167,12 @@ def _video_view(v: dict) -> dict:
 def state(owner: str, shop: str = "") -> dict:
     with _LOCK:
         d = _load(owner, shop)
-    from app.services.instagram import publish
+    from app.services.instagram import bgm, plans, publish
 
     return {
+        "plans": plans.view(d),
         **publish.view(owner, d), "versions": [{k: x for k, x in v.items() if k != "photos"} for v in d.get("versions", [])],
-        "profile": d["profile"], "photos": d["photos"], "videos": [_video_view(v) for v in d["videos"]], "posts": d["posts"], "reels": [_reel_view(r) for r in d["reels"]],
+        "profile": d["profile"], "photos": d["photos"], "videos": [_video_view(v) for v in d["videos"]], "posts": d["posts"], "reels": [{**_reel_view(r), "bgm": bgm.words(r["song"]) if r.get("song") else ""} for r in d["reels"]],
         "starter": owner == STARTER and not d["posts"],
         "options": {
             "colors": [{"id": k, "bg": v[0], "fg": v[1], "name": v[2]} for k, v in cards.COLORS.items()],
@@ -400,7 +401,7 @@ def save_profile(owner: str, raw: dict, shop: str = "") -> dict:
         }
         if old != username:  # 색 바탕 게시물 아래에 아이디가 들어간다
             for p in d["posts"]:
-                if p["kind"] != "photo":
+                if p["kind"] not in ("raw", "photo"):
                     _put(_dir(owner) / "posts" / f"{p['id']}.jpg", cards.jpeg(_render(owner, d, p)))
                     p["v"] = _next_v(d)
         _commit(owner, d, "메인 화면을 고쳤어요")
@@ -411,11 +412,11 @@ def save_profile(owner: str, raw: dict, shop: str = "") -> dict:
 # ── 게시물 ──────────────────────────────────────────────────────────────
 def _post_spec(d: dict, raw: dict) -> dict:
     kind = raw.get("kind")
-    if kind not in ("photo", "color", "chat"):
+    if kind not in ("raw", "photo", "color", "chat"):
         raise StudioError("게시물 모양을 골라 주세요")
     s = {"kind": kind, "color": _color(raw.get("color")), "small": _txt(raw.get("small"), 40), "big": _txt(raw.get("big"), 60, lines=True),
          "caption": _txt(raw.get("caption"), 2200, lines=True), "photo": None, "lines": []}  # fmt: skip
-    if kind == "photo":
+    if kind in ("raw", "photo"):
         if not raw.get("photo"):
             raise StudioError("사진을 먼저 올리고 골라 주세요")
         s["photo"] = _find(d["photos"], raw.get("photo"), "사진")["id"]
@@ -424,6 +425,8 @@ def _post_spec(d: dict, raw: dict) -> dict:
                 s[k] = min(1.0, max(0.0, float(raw.get(k, 0.5))))
             except TypeError, ValueError:
                 s[k] = 0.5
+        if kind == "raw":  # 그림에 글을 얹지 않는다
+            s["small"] = s["big"] = ""
     elif not cards.plain(s["big"]):
         raise StudioError("큰 글을 적어 주세요")
     if kind == "chat":
@@ -434,7 +437,7 @@ def _post_spec(d: dict, raw: dict) -> dict:
 
 
 def _render(owner: str, d: dict, spec: dict) -> Image.Image:
-    return cards.post(spec, _photo(owner, d, spec["photo"]) if spec["kind"] == "photo" else None,
+    return cards.post(spec, _photo(owner, d, spec["photo"]) if spec["kind"] in ("raw", "photo") else None,
                       footer=d["profile"]["username"], brand=owner == STARTER)  # fmt: skip
 
 
@@ -443,7 +446,7 @@ def preview_post(owner: str, raw: dict, shop: str = "") -> bytes:
         d = _load(owner, shop)
         spec = _post_spec(d, raw)
         im = _render(owner, d, spec)
-    return cards.jpeg(im.resize((540, 720), Image.Resampling.LANCZOS), 85)
+    return cards.jpeg(im.resize((540, round(im.height / 2)), Image.Resampling.LANCZOS), 85)
 
 
 def save_post(owner: str, raw: dict, pid: str | None = None, shop: str = "") -> dict:
@@ -590,8 +593,13 @@ def _reel_spec(d: dict, raw: dict) -> dict:
             f"릴스는 {MAX_SECONDS}초까지 만들 수 있어요. 지금 {total:g}초라 {round(total - MAX_SECONDS, 1):g}초를 줄여야 해요. "
             "덜 중요한 장면을 빼거나 긴 장면을 짧게 해 이야기를 줄여 주세요"
         )
-    m = raw.get("music") or ""
+    from app.services.instagram import bgm
+
+    song = bgm.clean(raw.get("song")) if raw.get("music") else None
+    m = song["mood"] if song else raw.get("music") or ""
     return {"title": _txt(raw.get("title"), 40) or "이름 없는 릴스", "scenes": scenes, "music": m if m in music.KINDS else "",
+            "song": song, "talk": [_txt(x, 200) for x in (raw.get("talk") or [])[-8:] if isinstance(x, str)],  # 어떤 말로 부탁한 곡인지
+            "plan": _txt(raw.get("plan"), 20),  # 어느 기획에서 왔는지
             "caption": _txt(raw.get("caption"), 2200, lines=True), "seconds": total}  # fmt: skip
 
 
@@ -639,7 +647,7 @@ def _run(owner: str, rid: str) -> None:
             return
         job = {"scenes": [{**s, "video": str((base / "videos" / f"{s['video']}.mp4").resolve())} if s.get("video")
                           else {**s, "photo": str((base / "photos" / f"{s['photo']}.jpg").resolve())} for s in row["scenes"]],
-               "music": row["music"], "out": str((base / "reels" / f"{rid}.mp4").resolve()), "cover": str((base / "reels" / f"{rid}.jpg").resolve())}  # fmt: skip
+               "music": row["music"], "song": row.get("song"), "out": str((base / "reels" / f"{rid}.mp4").resolve()), "cover": str((base / "reels" / f"{rid}.jpg").resolve())}  # fmt: skip
         _put(job_file, json.dumps(job, ensure_ascii=False).encode())
         r = subprocess.run([sys.executable, "-m", "app.services.instagram.reels", str(job_file.resolve())], cwd=ROOT,
                            capture_output=True, text=True, timeout=MAKE_TIMEOUT)  # fmt: skip
@@ -680,14 +688,23 @@ def delete_reel(owner: str, rid: str) -> None:
             (_dir(owner) / "reels" / f"{rid}.{ext}").unlink(missing_ok=True)
 
 
-@lru_cache(maxsize=len(music.KINDS))
-def _sample(kind: str) -> bytes:
-    """들어 보기 8초"""
-    if kind not in music.KINDS:
-        raise StudioError("그 음악을 찾지 못했어요")
+@lru_cache(maxsize=16)
+def _sample(song: str) -> bytes:
+    """들어 보기 — 15초. 릴스에 들어가는 곡의 앞부분과 같다."""
+    spec = json.loads(song)
     with tempfile.TemporaryDirectory() as t:
-        music.write_wav(kind, 8, Path(t) / "s.wav")
+        music.write_wav(spec["mood"], 15, Path(t) / "s.wav", spec)
         return (Path(t) / "s.wav").read_bytes()
+
+
+def _music(b: dict) -> bytes:
+    from app.services.instagram import bgm
+
+    data = b.get("data") if isinstance(b.get("data"), dict) else {}
+    song = bgm.clean(data.get("song"))
+    if song is None:
+        raise StudioError("그 음악을 찾지 못했어요")
+    return _sample(json.dumps(song, sort_keys=True))
 
 
 # ── 화면이 부르는 일 (관리자·셀러 공용) ─────────────────────────────────
@@ -695,7 +712,7 @@ def act(owner: str, action: str, b: dict, shop: str = "") -> dict:
     rid = b.get("id") if isinstance(b.get("id"), str) else None
     data = b.get("data") if isinstance(b.get("data"), dict) else {}
     out: dict = {}
-    from app.services.instagram import history, publish
+    from app.services.instagram import bgm, history, plans, publish
 
     if action in ("profile", "post", "post-delete", "post-move"):
         with _LOCK:
@@ -723,6 +740,8 @@ def act(owner: str, action: str, b: dict, shop: str = "") -> dict:
         }
     elif action == "send-cancel":
         publish.cancel(owner, rid)
+    elif action == "send-at":
+        publish.move(owner, rid, data.get("at"))
     elif action == "restore":
         history.restore(owner, rid)
     elif action == "version-name":
@@ -743,6 +762,14 @@ def act(owner: str, action: str, b: dict, shop: str = "") -> dict:
         load_starter(owner)
     elif action == "reel":
         out = make_reel(owner, data, rid, shop)
+    elif action == "plan":
+        out = plans.save(owner, data, rid, shop)
+    elif action == "draft":
+        out = plans.draft(owner, data)
+    elif action == "bgm":
+        out = {"bgm": bgm.ask(data.get("text"), data.get("song"))}
+    elif action == "plan-delete":
+        plans.delete(owner, rid or "")
     elif action == "reel-delete":
         delete_reel(owner, rid or "")
     else:
@@ -755,7 +782,9 @@ def todo(owner: str) -> dict:
     s = state(owner)
     sent = {o["ref"] for o in s["outbox"] if o["kind"] == "reel"}
     return {
-        "ready": [{"id": r["id"], "title": r["title"]} for r in s["reels"] if r["status"] == "done" and r["id"] not in sent],
+        "ready": [
+            {"id": r["id"], "title": r["title"]} for r in s["reels"] if r["status"] == "done" and r["id"] not in sent
+        ],
         "failed": sum(o["status"] in ("failed", "unsure") for o in s["outbox"]),
         "waiting": sum(o["status"] == "waiting" for o in s["outbox"]),
         "made": len(s["posts"]) + len(s["reels"]),
@@ -772,5 +801,5 @@ def file(owner: str, kind: str, b: dict, shop: str = "") -> tuple[bytes, str]:
     if kind == "preview":
         return preview_post(owner, b.get("data") if isinstance(b.get("data"), dict) else {}, shop), "image/jpeg"
     if kind == "music":
-        return _sample(str(b.get("id") or "")), "audio/wav"
+        return _music(b), "audio/wav"
     return media(owner, kind, str(b.get("id") or ""), shop)

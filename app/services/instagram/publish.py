@@ -9,7 +9,9 @@
 * 올라갔는지 모를 때는 다시 올리지 않는다(같은 게시물이 두 번 올라가는 일을 막는다).
 * **셀러는 열쇠를 맡기기 전에 위탁 동의를 한다**(메타 플랫폼 약관 5.a·6.a — 열쇠는 서면으로 약속한 서비스 업체와만 나눈다).
   동의가 없거나 안내문이 바뀌면 올리기와 열쇠 늘리기를 멈춘다. 관리자는 자기 계정이라 동의를 받지 않는다.
-* 이 파일만 바깥(graph.instagram.com)과 이야기한다.
+* **키는 두 가지다**(메타 문서 2026-10 확인). 새로 만든 앱은 '통합 로그인' 키만 받을 수 있고 graph.facebook.com 을 쓴다.
+  예전 앱의 'Instagram 로그인' 키는 graph.instagram.com 을 쓴다. 어느 쪽인지 모양으로 짐작하지 않고 차례로 물어본다.
+* 이 파일만 바깥(graph.instagram.com · graph.facebook.com)과 이야기한다.
 문서: https://developers.facebook.com/docs/instagram-platform/content-publishing/
 """
 
@@ -36,6 +38,7 @@ from app.services.instagram.studio import StudioError, now
 
 log = logging.getLogger(__name__)
 API = "https://graph.instagram.com/v26.0"
+UNIFIED = "https://graph.facebook.com/v26.0"
 TOKEN_RE = re.compile(r"[A-Za-z0-9_\-|.]{40,600}")
 WAITS = (3, 10, 20, 30, 60, 60, 60, 60)  # 인스타그램이 파일을 받아 가는 동안 — 문서 권장은 5분까지
 DAILY, MAX_WAITING, LATE = 50, 60, timedelta(hours=3)
@@ -59,16 +62,17 @@ _started = False
 
 
 class ApiError(Exception):
-    def __init__(self, text: str, *, sure: bool = True):
+    def __init__(self, text: str, *, sure: bool = True, code=None):
         super().__init__(text)
+        self.code = code
         self.sure = sure  # 올라가지 않은 것이 확실한가
 
 
 # ── 메타와 주고받기 ─────────────────────────────────────────────────────
-def _call(method: str, path: str, token: str, **params) -> dict:
+def _call(method: str, path: str, token: str, api: str = API, **params) -> dict:
     """주소나 오류 내용에 열쇠가 들어갈 수 있어 원래 오류는 기록하지 않는다."""
     params["access_token"] = token
-    url = path if path.startswith("https://") else f"{API}/{path}"
+    url = path if path.startswith("https://") else f"{api}/{path}"
     try:
         r = requests.request(
             method,
@@ -89,13 +93,15 @@ def _call(method: str, path: str, token: str, **params) -> dict:
         "instagram api %s %s: http=%s code=%s sub=%s", method, path.split("?")[0][:60], r.status_code, code, sub
     )
     if code == 190:
-        raise ApiError("인스타그램 연결이 끝났어요. 열쇠를 새로 받아 다시 연결해 주세요")
+        raise ApiError("인스타그램 연결이 끊겼어요. API 키를 새로 받아 다시 연결해 주세요", code=code)
     if code in (10, 200, 3) or (isinstance(code, int) and 200 <= code < 300):
-        raise ApiError("이 열쇠에는 게시물을 올릴 권한이 없어요. 열쇠를 만들 때 content_publish 권한을 켜 주세요")
+        raise ApiError(
+            "이 API 키에는 게시물을 올릴 권한이 없어요. API 키를 만들 때 content_publish 권한을 켜 주세요", code=code
+        )
     if code in (4, 9, 17, 613):
         raise ApiError("인스타그램이 정한 하루 올리기 수를 넘었어요. 내일 다시 해 주세요")
     raise ApiError(studio._txt(err.get("error_user_msg"), 200) or "인스타그램이 받지 않았어요. 내용을 확인하고 다시 해 주세요",
-                   sure=r.status_code < 500)  # fmt: skip
+                   sure=r.status_code < 500, code=code)  # fmt: skip
 
 
 def _one(j: dict) -> dict:
@@ -138,7 +144,7 @@ def _token(a: dict) -> str:
     try:
         return _fernet().decrypt(a["token"].encode()).decode()
     except InvalidToken:
-        raise ApiError("저장한 열쇠를 읽지 못했어요. 다시 연결해 주세요") from None
+        raise ApiError("저장한 API 키를 읽지 못했어요. 다시 연결해 주세요") from None
 
 
 def _agreed(owner: str, d: dict) -> dict | None:
@@ -182,23 +188,65 @@ def agree(owner: str, version) -> None:
     _WAKE.set()
 
 
+def _who(key: str) -> tuple[str, str, str]:
+    """키의 주인 → (쓸 주소, 계정 번호, 아이디)"""
+    try:
+        me = _one(_call("GET", "me", key, fields="user_id,username,account_type"))
+        got = (API, str(me.get("user_id") or ""), me.get("username"))
+    except ApiError as e:
+        if e.code != 190:
+            raise
+        try:
+            rows = _call("GET", "me/assigned_instagram_accounts", key, UNIFIED, fields="id,username").get("data")
+        except ApiError as e2:
+            if not e2.sure:
+                raise
+            if e2.code == 190:
+                raise ApiError(
+                    "메타가 이 키를 알아보지 못했어요. ‘앱 시크릿 코드’가 아니라 ‘토큰 생성’에서 나온 값인지 보고, 처음부터 끝까지 다시 복사해 주세요"
+                ) from None
+            raise ApiError(
+                "인스타그램용 키가 아니에요. ‘통합 로그인’ 설정 화면의 ‘토큰 생성’에서 받은 키를 넣어 주세요"
+            ) from None
+        rows = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+        if len(rows) > 1:
+            raise ApiError(
+                "이 키에 인스타그램 계정이 여러 개 들어 있어요. 올릴 계정 하나만 골라 키를 다시 만들어 주세요"
+            ) from None
+        got = (UNIFIED, str(rows[0].get("id") or ""), rows[0].get("username")) if rows else (UNIFIED, "", "")
+    if not got[1].isdigit():
+        raise ApiError(
+            "이 키에 연결된 인스타그램 계정을 찾지 못했어요. 메타 화면에서 계정을 추가한 뒤 키를 다시 만들어 주세요"
+        )
+    return got
+
+
+def _ends(key: str) -> str:
+    """통합 로그인 키가 끝나는 날. 끝나지 않거나 알 수 없으면 빈 글 — 늘리는 방법이 따로 없다."""
+    try:
+        at = _one({"data": [_call("GET", "debug_token", key, UNIFIED, input_token=key).get("data")]}).get("expires_at")
+        return datetime.fromtimestamp(int(at), studio.KST).isoformat(timespec="seconds") if at else ""
+    except ApiError, TypeError, ValueError, OverflowError, OSError:
+        return ""
+
+
 def connect(owner: str, key, version="") -> None:
     if not _may(owner, studio._load(owner)) and version != AGREE_VERSION:
         _add_agree({}, version)  # 동의 전에는 열쇠를 메타에 보내 보지도 않는다
     key = re.sub(r"\s", "", str(key or ""))
     if not TOKEN_RE.fullmatch(key):
-        raise StudioError("열쇠 모양이 아니에요. 메타 화면에서 ‘액세스 토큰’을 처음부터 끝까지 복사해 붙여 넣어 주세요")
+        raise StudioError(
+            "API 키 모양이 아니에요. 메타 화면에서 ‘액세스 토큰’을 처음부터 끝까지 복사해 붙여 넣어 주세요"
+        )
+    t = now()
     try:
-        me = _one(_call("GET", "me", key, fields="user_id,username,account_type"))
-        uid = str(me.get("user_id") or "")
-        if not uid.isdigit():
-            raise ApiError("인스타그램 계정을 찾지 못했어요. 열쇠를 다시 확인해 주세요")
-        _call("GET", f"{uid}/content_publishing_limit", key, fields="quota_usage")  # 올릴 권한이 있는 열쇠인지
+        api, uid, username = _who(key)
+        _call("GET", f"{uid}/content_publishing_limit", key, api, fields="quota_usage")  # 올릴 권한이 있는 열쇠인지
+        ends = _ends(key) if api == UNIFIED else (t + timedelta(days=60)).isoformat(timespec="seconds")
     except ApiError as e:
         raise StudioError(str(e)) from None
-    t = now()
-    a = {"token": _fernet().encrypt(key.encode()).decode(), "user_id": uid, "username": studio._txt(me.get("username"), 30),
-         "connected_at": t.isoformat(timespec="seconds"), "expires_at": (t + timedelta(days=60)).isoformat(timespec="seconds"),
+    a = {"token": _fernet().encrypt(key.encode()).decode(), "api": api, "user_id": uid, "username": studio._txt(username, 30),
+         "connected_at": t.isoformat(timespec="seconds"), "expires_at": ends,
          "refresh_at": (t + timedelta(hours=25)).isoformat(timespec="seconds"), "problem": ""}  # fmt: skip
     with studio._LOCK:
         old = _account(owner)
@@ -230,7 +278,12 @@ def disconnect(owner: str) -> None:
 def refresh(owner: str) -> None:
     """60일짜리 열쇠를 늘린다. 실패해도 열쇠는 그대로 두고 다음 날 다시 해 본다."""
     a = _account(owner)
-    if not a or datetime.fromisoformat(a["refresh_at"]) > now() or not _may(owner, studio._load(owner)):
+    if (
+        not a
+        or a.get("api") == UNIFIED
+        or datetime.fromisoformat(a["refresh_at"]) > now()
+        or not _may(owner, studio._load(owner))
+    ):
         return
     t = now()
     try:
@@ -253,7 +306,7 @@ def view(owner: str, d: dict) -> dict:
     a, ok = _account(owner), _agreed(owner, d)
     return {
         "agree": None if owner == studio.STARTER else {"on": bool(ok), "at": ok["at"] if ok else "", "version": AGREE_VERSION, "text": AGREE_TEXTS[AGREE_VERSION]},
-        "account": a and {k: a[k] for k in ("username", "connected_at", "expires_at", "problem")},
+        "account": a and {**{k: a[k] for k in ("username", "connected_at", "expires_at", "problem")}, "renews": a.get("api", API) == API},
         "outbox": [{k: o.get(k, "") for k in ("id", "kind", "ref", "v", "label", "status", "at", "error", "link", "done_at")} for o in d.get("outbox", [])],
     }  # fmt: skip
 
@@ -289,21 +342,42 @@ def _check_caption(t: str) -> None:
         raise StudioError("@로 부르는 계정은 한 게시물에 20개까지예요")
 
 
+def _when(v) -> datetime:
+    try:
+        at = datetime.fromisoformat(str(v))
+    except ValueError:
+        raise StudioError("올릴 날짜와 시각을 골라 주세요") from None
+    t = now()
+    at = at.replace(tzinfo=studio.KST) if at.tzinfo is None else at.astimezone(studio.KST)
+    if at < t - timedelta(minutes=5):
+        raise StudioError("이미 지난 시각이 있어요. 올릴 시각을 다시 골라 주세요")
+    if at > t + timedelta(days=90):
+        raise StudioError("예약은 지금부터 90일 안으로 골라 주세요")
+    return max(t, at)
+
+
+def move(owner: str, oid, at) -> None:
+    """기다리는 것의 올릴 시각을 바꾼다"""
+    t = _when(at)
+    with studio._LOCK:
+        d = studio._load(owner)
+        o = studio._find(d.get("outbox", []), oid, "게시물")
+        if o["status"] != "waiting":
+            raise StudioError("기다리는 것만 시각을 바꿀 수 있어요")
+        o["at"] = t.isoformat(timespec="seconds")
+        studio._save(owner, d)
+    _WAKE.set()
+
+
 def send(owner: str, items, start="", every: int = 0) -> int:
-    """고른 것을 순서대로 줄에 세운다. start 가 비면 지금부터, every 는 며칠에 하나씩(0 이면 한꺼번에)."""
+    """고른 것을 순서대로 줄에 세운다. 하나마다 at(올릴 시각, 한국 시각)을 줄 수 있고, 없으면 start 부터 every 일마다."""
     items = [i for i in items or [] if isinstance(i, dict)][:MAX_WAITING]
     if not items:
         raise StudioError("올릴 것을 골라 주세요")
     t = now()
     if start:
-        try:
-            at = datetime.fromisoformat(str(start))
-        except ValueError:
-            raise StudioError("올릴 날짜와 시각을 골라 주세요") from None
-        at = at.replace(tzinfo=studio.KST) if at.tzinfo is None else at.astimezone(studio.KST)
-        if not t - timedelta(minutes=5) <= at <= t + timedelta(days=90):
-            raise StudioError("예약은 지금부터 90일 안으로 골라 주세요")
-        t = max(t, at)
+        t = _when(start)
+    times = [_when(i["at"]) if i.get("at") else None for i in items]
     every = every if every in (0, 1, 2, 3, 7) else 0
     with studio._LOCK:
         d = studio._load(owner)
@@ -339,9 +413,13 @@ def send(owner: str, items, start="", every: int = 0) -> int:
                     raise StudioError("릴스는 3초 이상이어야 올릴 수 있어요")
             if not src.exists():
                 raise StudioError("파일이 없어요. 다시 만들어 주세요")
-            label = row["title"] if kind == "reel" else cards.plain(row["big"]).replace("\n", " ") or "사진 게시물"
+            label = (
+                row["title"]
+                if kind == "reel"
+                else cards.plain(row["big"]).replace("\n", " ") or row["caption"].split("\n")[0] or "사진 게시물"
+            )
             o = {"id": secrets.token_hex(8), "kind": kind, "ref": row["id"], "v": v, "label": label[:40], "caption": row["caption"],
-                 "status": "waiting", "at": (t + timedelta(days=every * n)).isoformat(timespec="seconds"), "error": "", "link": "", "done_at": ""}  # fmt: skip
+                 "status": "waiting", "at": (times[n] or t + timedelta(days=every * n)).isoformat(timespec="seconds"), "error": "", "link": "", "done_at": ""}  # fmt: skip
             new.append((o, four_five(src.read_bytes()) if kind == "post" else src))
         for o, what in new:
             to = _copy(owner, o)
@@ -417,12 +495,12 @@ def _upload(owner: str, o: dict) -> None:
         a = _account(owner)
         if not a:
             raise ApiError("인스타그램 계정이 연결되어 있지 않아요")
-        token, uid = _token(a), a["user_id"]
+        token, uid, api = _token(a), a["user_id"], a.get("api", API)
         what = {"media_type": "REELS", "video_url": _public(owner, o), "share_to_feed": "true"} if o["kind"] == "reel" else {"image_url": _public(owner, o)}  # fmt: skip
-        cid = str(_call("POST", f"{uid}/media", token, caption=o["caption"], **what)["id"])
+        cid = str(_call("POST", f"{uid}/media", token, api, caption=o["caption"], **what)["id"])
         for w in WAITS:
             time.sleep(w)
-            code = _call("GET", cid, token, fields="status_code").get("status_code")
+            code = _call("GET", cid, token, api, fields="status_code").get("status_code")
             if code == "FINISHED":
                 break
             if code in ("ERROR", "EXPIRED"):
@@ -431,14 +509,14 @@ def _upload(owner: str, o: dict) -> None:
             raise ApiError("인스타그램이 파일을 받는 데 너무 오래 걸려 멈췄어요. 다시 올려 주세요")
         _mark(owner, o["id"], stage="publish")
         pushed = True
-        media = str(_call("POST", f"{uid}/media_publish", token, creation_id=cid)["id"])
+        media = str(_call("POST", f"{uid}/media_publish", token, api, creation_id=cid)["id"])
     except (ApiError, KeyError) as e:
         sure = isinstance(e, ApiError) and (e.sure or not pushed)
         _mark(owner, o["id"], status="failed" if sure else "unsure", error=str(e) if sure else UNSURE)
         return
     link = ""
     try:
-        link = str(_call("GET", media, token, fields="permalink").get("permalink") or "")
+        link = str(_call("GET", media, token, api, fields="permalink").get("permalink") or "")
     except ApiError:
         pass  # 올라간 것은 맞다. 주소만 모른다
     _mark(owner, o["id"], status="done", link=link if link.startswith("https://www.instagram.com/") else "")

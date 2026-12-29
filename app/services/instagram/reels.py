@@ -2,7 +2,7 @@
 
 서버와 따로 도는 프로그램으로 실행한다(손님 응답이 느려지지 않게, 낮은 우선순위):
     python -m app.services.instagram.reels <job.json>
-job = {"scenes": [{"photo": 경로, "text", "sec"}, {"video": 경로, "start", "whole", "sound", "text", "sec"}], "music": 종류 또는 "", "out": mp4 경로, "cover": jpg 경로}
+job = {"scenes": [{"photo": 경로, "text", "sec"}, {"video": 경로, "start", "whole", "sound", "text", "sec"}], "music": 종류 또는 "", "song": 곡 설정 또는 null, "out": mp4 경로, "cover": jpg 경로}
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ def make(job: dict) -> None:
         if s.get("video") and s.get("sound")
     ]
     if job.get("music") or voices:
-        music.save_wav(clips.mix(job.get("music") or "", total / FPS, voices), wav)
+        music.save_wav(clips.mix(job.get("music") or "", total / FPS, voices, job.get("song")), wav)
         cmd += ["-i", str(wav), "-c:a", "aac", "-b:a", "128k", "-ar", "48000"]
     cmd += [
         "-c:v",
