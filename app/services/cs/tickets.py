@@ -1,7 +1,8 @@
 """문의 티켓 (2026-11-23 창 4 ③) — 설계 claude/stage4_design_2026-11-23.md §3.
 
 * 분야 판단(①·②)이 사람이 맡아야 하는 분야로 본 차례에 **자동 접수**한다. 손님이 따로 신청하지 않는다.
-* AI 실행 권한: ① 접수(여기) ② 초안(나중) — **종결·회신 확정은 관리자 라우트에서만**(answer/close). 대화 코드에는 그 길이 없다.
+* AI 실행 권한: ① 접수(여기) ② 초안 — **사람이 볼 것(lane human)의 종결·회신은 관리자 라우트에서만**(answer/close). 대화 코드에는 그 길이 없다.
+* 2026-12-29 사용자 결정: 문의하기 화면의 나머지 문의는 정해 둔 답을 바로 보낸다 (lane auto·fix, cs/auto_answer.py). 관리자는 human 만 본다.
 * 저장: `var/cs/tickets.json` (`CS_DIR`). 문장은 입구에서 개인정보를 가린 뒤 것, 200자, **90일 뒤 지움**(티켓 기록은 1년).
 * 자동 추적 회신은 저장하지 않고 **시각으로 계산**한다 — 3영업일이 지나도 답이 없으면 "확인 중" 회신이 보관함에 보인다.
 """
@@ -29,8 +30,8 @@ SPEC: dict[str, dict] = {
     "privacy":     {"label": "개인정보 요청", "human": True, "due": ("days", 10), "alert": True, "follow": True},
     "dispute":     {"label": "분쟁·보상 문의", "human": True, "due": ("bizdays", 10), "alert": True, "follow": True},
     # 2026-12-29 문의하기 화면 — 손님이 단추를 눌러 남긴 문의
-    "site":        {"label": "사이트 이용 문의", "human": True, "due": ("bizdays", 3), "alert": True, "follow": True},
-    "recommend":   {"label": "추천·답변 문의", "human": True, "due": ("bizdays", 3), "alert": True, "follow": True},
+    "site":        {"label": "사이트 이용 문의", "human": True, "due": ("bizdays", 3), "alert": False, "follow": False},
+    "recommend":   {"label": "추천·답변 문의", "human": True, "due": ("bizdays", 3), "alert": False, "follow": False},
     # 2026-11-24 B2B 폐쇄몰 임직원 문의 (배송·교환·하자·기타) — 1차는 모두 운영자가 답한다. 직원 화면에서 답을 본다.
     "corpmall":    {"label": "폐쇄몰 문의", "human": True, "due": ("bizdays", 1), "alert": True, "follow": True},
     # 2026-11-25 창 5 ⑤ 셀러 센터 문의 — 사람이 맡는 일(로드맵 기한): 입점·정지·해지 3영업일, 이용료 환불·감면 5영업일, 계정 복구 3영업일
@@ -88,7 +89,7 @@ def creates_ticket(domain: str) -> bool:
 
 
 def create(domain: str, *, sid: str | None, owner: str | None, summary: str | None, by: str = "rule",
-           now: datetime | None = None) -> dict | None:
+           now: datetime | None = None, lane: str = "human", reply: str | None = None) -> dict | None:
     """접수. 같은 대화·같은 분야의 열린 티켓이 1시간 안에 있으면 그것을 돌려준다(중복 접수 안 함).
     문의하기 화면(by="form")은 대화가 없으므로 같은 보관함·같은 글일 때만 같은 문의로 본다 — 다른 손님·다른 글과 섞이지 않게."""
     spec = SPEC.get(domain)
@@ -101,18 +102,18 @@ def create(domain: str, *, sid: str | None, owner: str | None, summary: str | No
         for t in items:
             same = (t.get("by") == "form" and t.get("owner") == owner and t.get("summary") == (summary or "")[:limit]) if by == "form" \
                 else (t.get("by") != "form" and t.get("sid") == (sid or "")[:8])
-            if same and t.get("domain") == domain and t.get("status") == "open" \
+            if same and t.get("domain") == domain and (t.get("status") == "open" or by == "form") \
                     and now - datetime.fromisoformat(t["created_at"]) < timedelta(minutes=DEDUP_MINUTES):
                 return dict(t, reused=True)
         t = {"id": f"T{now:%y%m%d}-{secrets.token_hex(2).upper()}", "domain": domain, "label": spec["label"],
-             "human": spec["human"], "status": "open", "by": by,
+             "human": spec["human"] and lane == "human", "status": "answered" if reply else "open", "by": by,
              "created_at": now.isoformat(timespec="seconds"),
              "due_at": _due(now, *spec["due"]).isoformat(timespec="seconds"),
              "sid": (sid or "")[:8], "owner": owner or None, "summary": (summary or "")[:limit],
-             "reply": None, "events": [{"at": now.isoformat(timespec="seconds"), "kind": "created", "by": by}]}
+             "lane": lane, "reply": {"at": now.isoformat(timespec="seconds"), "text": reply, "by": "auto"} if reply else None, "events": [{"at": now.isoformat(timespec="seconds"), "kind": "created", "by": by}]}
         items.append(t)
         _save(items)
-    if spec["alert"]:
+    if spec["alert"] and lane == "human":
         from app.services.cs import notify
 
         t["alerted"] = notify.operator(t, store_dir())
@@ -134,11 +135,14 @@ def followups(t: dict, now: datetime | None = None) -> list[dict]:
 
 def public(t: dict, now: datetime | None = None) -> dict:
     """손님 화면(내 보관함 '문의')에 보이는 것 — 우리가 만든 값과 손님이 쓴 요약만."""
+    from app.services.cs import auto_answer
+
     msgs = followups(t, now)
     if t.get("reply"):
-        msgs.append({"at": t["reply"]["at"], "kind": "reply", "text": t["reply"]["text"]})
+        msgs.append({"at": t["reply"]["at"], "kind": "auto_reply" if t["reply"].get("by") == "auto" else "reply", "text": t["reply"]["text"]})
     return {"id": t["id"], "label": t["label"], "status": t["status"], "created_at": t["created_at"],
-            "due_at": t["due_at"], "summary": t.get("summary") or "", "messages": msgs}
+            "due_at": t["due_at"], "summary": t.get("summary") or "", "messages": msgs,
+            "more": auto_answer.MORE.get(t["domain"]) if t.get("lane") == "auto" and t["status"] == "answered" else None}
 
 
 def for_owner(owner: str | None, now: datetime | None = None) -> list[dict]:
@@ -158,12 +162,58 @@ def forget_owner(owner: str | None) -> int:
         items = _load()
         for t in items:
             if t.get("owner") == owner:
-                t.update(owner=None, summary="", sid="")
-                t["events"].append({"at": _now().isoformat(timespec="seconds"), "kind": "forgotten", "by": "customer"})
+                _wipe(t)
                 n += 1
         if n:
             _save(items)
     return n
+
+
+def _wipe(t: dict) -> None:
+    """손님이 지운 문의 — 글·답·연결을 지운다. 글이 없으면 답할 것도 없으니 닫는다 (식품 안전·위급은 상품 확인이 남아 열어 둠)."""
+    t.update(owner=None, summary="", sid="", reply=None)
+    if t.get("domain") not in ("food_safety", "emergency"):
+        t["status"] = "closed"
+    t["events"].append({"at": _now().isoformat(timespec="seconds"), "kind": "forgotten", "by": "customer"})
+
+
+def forget_one(owner: str | None, ticket_id: str) -> bool:
+    """손님이 내 보관함에서 문의 하나를 지운다 — 자기 보관함의 것만."""
+    if not owner:
+        return False
+    with _LOCK:
+        items = _load()
+        for t in items:
+            if t.get("id") == ticket_id and t.get("owner") == owner:
+                _wipe(t)
+                _save(items)
+                return True
+    return False
+
+
+def ask_human(owner: str | None, ticket_id: str) -> dict | None:
+    """자동 답으로 풀리지 않았다고 손님이 누름 — 개인정보·분쟁은 사람에게, 나머지는 고칠 목록으로."""
+    if not owner:
+        return None
+    with _LOCK:
+        items = _load()
+        t = next((x for x in items if x.get("id") == ticket_id and x.get("owner") == owner), None)
+        if t is None:
+            return None
+        if t.get("lane") != "auto":
+            return dict(t, reused=True)
+        now = _now()
+        human = t["domain"] in ("privacy", "dispute")
+        t["lane"] = "human" if human else "fix"
+        if human:
+            t.update(human=True, status="open", reply=None, due_at=_due(now, *SPEC[t["domain"]]["due"]).isoformat(timespec="seconds"))
+        t["events"].append({"at": now.isoformat(timespec="seconds"), "kind": "not_solved", "by": "customer"})
+        _save(items)
+    if human:
+        from app.services.cs import notify
+
+        notify.operator(t, store_dir())
+    return t
 
 
 def rename_owner(old: str, new: str) -> int:
@@ -186,7 +236,9 @@ def open_count(owner: str) -> int:
 
 
 # ── 관리자만 (app/admin/routes.py — 토큰 필요) ──
-def queue(status: str | None = None, now: datetime | None = None) -> list[dict]:
+def queue(status: str | None = None, now: datetime | None = None, lane: str | None = None) -> list[dict]:
+    from app.services.cs import auto_answer
+
     now = now or _now()
     with _LOCK:
         items = _load()
@@ -194,7 +246,9 @@ def queue(status: str | None = None, now: datetime | None = None) -> list[dict]:
     for t in items:
         if status and t.get("status") != status:
             continue
-        out.append(dict(t, overdue=t.get("status") == "open" and now > datetime.fromisoformat(t["due_at"]),
+        if lane and (t.get("lane") or "human") != lane:
+            continue
+        out.append(dict(t, draft=auto_answer.draft(t) if t.get("status") == "open" else "", overdue=t.get("status") == "open" and now > datetime.fromisoformat(t["due_at"]),
                         followups=followups(t, now)))
     out.sort(key=lambda t: (t["status"] != "open", not t["overdue"], t["due_at"]))
     return out
@@ -262,5 +316,5 @@ def prune(now: datetime | None = None) -> dict:
     return {"cleared": cleared, "removed": removed}
 
 
-__all__ = ["SPEC", "creates_ticket", "create", "attach_products", "followups", "public", "for_owner", "forget_owner", "queue", "answer",
+__all__ = ["SPEC", "creates_ticket", "create", "attach_products", "followups", "public", "for_owner", "forget_owner", "forget_one", "ask_human", "queue", "answer",
            "close", "prune", "store_dir"]

@@ -341,14 +341,14 @@ def read_ai(ask, text: str | None) -> Decision | None:
     return Decision(dom, "ai", "ai")
 
 
-# 티켓으로 접수하는 문장 — 개인정보는 '질문'(처리방침이 뭐야?)이 아니라 요청(지워·열람·정정 등)일 때만
-_PRIVACY_REQUEST = re.compile(r"지워|지우|삭제|없애|파기|폐기|열람|정정|바꿔|바꾸|변경|수정|가져|내려\s*받|멈춰|중지|탈퇴")
-
-
 def needs_ticket(domain: str, text: str | None) -> bool:
-    if domain == "privacy":
-        return bool(_PRIVACY_REQUEST.search(re.sub(r"(?:지우|없애|삭제하)지\s*(?:는\s*)?(?:마|말)", " ", text or "")))
-    return domain in ("emergency", "food_safety", "dispute")
+    """대화에서 바로 접수할 것 — 2026-12-29 사용자 결정: 사람은 꼭 볼 것만.
+    기록 지우기는 손님이 내 보관함에서 직접 하고, 분쟁은 우리 책임을 묻거나 법적 대응을 말할 때만 접수한다."""
+    if domain == "dispute":
+        from app.services.cs import auto_answer
+
+        return auto_answer.our_fault(text)
+    return domain in ("emergency", "food_safety")
 
 
 def is_human_required(domain: str) -> bool:

@@ -143,13 +143,13 @@ def test_my_shelf_scenario(shelf_site, browser):
     page.goto(shelf_site + "/#/me")
     owner_before = page.evaluate("() => localStorage.getItem('ai-food-saved-owner')")
     page.route("**/api/me/forget", lambda route: route.fulfill(status=500, body="{}"))
-    page.get_by_role("button", name="보관함·최근 대화 기록 지우기").click()
+    page.get_by_role("button", name="내 기록 모두 지우기").click()
     page.get_by_text("서버 기록을 지우지 못했어요", exact=False).wait_for()
     assert page.evaluate("() => localStorage.getItem('ai-food-sessions')") is not None
     assert page.get_by_role("region", name="장보기 목록").get_by_text("국내산 대파 1kg").is_visible()
     page.unroute("**/api/me/forget")
     # 다시 누르면 모두 비움 (서버 기록 포함), 보관함 주인 값도 새로
-    page.get_by_role("button", name="보관함·최근 대화 기록 지우기").click()
+    page.get_by_role("button", name="내 기록 모두 지우기").click()
     page.get_by_text("기록을 모두 지웠어요", exact=False).wait_for()
     assert page.evaluate("() => localStorage.getItem('ai-food-saved-owner')") != owner_before
     assert page.evaluate("() => [localStorage.getItem('ai-food-basket'), localStorage.getItem('ai-food-prefs'),"

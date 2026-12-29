@@ -40,10 +40,19 @@ def shop():
     return FakeShopping(items=APPLE)
 
 
-@pytest.fixture
-def svc(sqlite_db, shop):
+def _wrong(_text):
+    """무슨 말이든 잡담으로 읽는 AI — 운영은 CHAT_FIRST_READ=on 이라 AI 가 먼저 읽는다 (2026-12-29 사이트에서 안내가 안 나옴)."""
+    return {"act": "chat", "confidence": "high", "foods": [], "food": "", "say": "먹을 것을 말씀해 주세요."}
+
+
+@pytest.fixture(params=[None, _wrong], ids=["rules", "first_read"])
+def svc(request, sqlite_db, shop):
     return ChatService(
-        sqlite_db, shopping=shop, nlu_loader=lambda: _NLU(), recipe_chat=RecipeChat(statement_factory=str)
+        sqlite_db,
+        shopping=shop,
+        nlu_loader=lambda: _NLU(),
+        recipe_chat=RecipeChat(statement_factory=str),
+        first_reader=request.param,
     )
 
 
@@ -131,13 +140,26 @@ def test_no_promise_and_no_affiliate(svc, text):
     [
         ("식당인데 삼겹살 먹고 배탈 났어요", "food_safety"),
         ("상담원 없어요? 죽고 싶어요", "emergency"),
-        ("내 기록 지우고 싶어서 문의해요", "privacy"),
-        ("환불도 안 되고 보상해 주세요", "dispute"),
+        ("여기서 추천한 상품이 설명과 달라요. 보상해 주세요", "dispute"),
     ],
 )
 def test_must_not_miss_domains_come_first(svc, text, domain):
     svc.handle(None, message=text, owner=OWNER)
     assert [t["domain"] for t in T.queue()] == [domain]
+
+
+@pytest.mark.parametrize(
+    "text,stage,href",
+    [
+        ("내 기록 지우고 싶어서 문의해요", "domain_privacy", "/#/me/erase"),
+        ("환불도 안 되고 보상해 주세요", "domain_dispute", "/#/help/order"),
+    ],
+)
+def test_customer_can_do_it_without_an_operator(svc, text, stage, href):
+    """2026-12-29 사용자 결정: 관리자는 꼭 볼 것만 — 기록은 손님이 직접 지우고, 산 곳의 분쟁은 안내한다."""
+    res = svc.handle(None, message=text, owner=OWNER)
+    assert res["stage"] == stage and _card(res)["actions"][0]["href"] == href
+    assert T.queue() == [] and "접수했" not in _dump(res)
 
 
 def test_ai_cannot_choose_inquiry_or_wholesale():
@@ -169,7 +191,9 @@ def test_every_kind_is_received_and_shown_in_the_shelf(web, kind, domain):
     got = _send(web, kind=kind).json()
     assert got["ok"] and T.queue()[0]["domain"] == domain
     shelf = web.get(f"/api/me?owner={OWNER}").json()["tickets"]
-    assert [t["id"] for t in shelf] == [got["ticket"]["id"]] and shelf[0]["status"] == "open"
+    assert [t["id"] for t in shelf] == [got["ticket"]["id"]] and shelf[0]["status"] == (
+        "open" if kind == "food_safety" else "answered"
+    )
 
 
 def test_operator_answer_reaches_the_customer(web):

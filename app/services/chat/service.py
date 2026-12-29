@@ -2629,6 +2629,9 @@ class ChatService:
             return {"ok": False, "error": "storage"}
         from app.services.chat.state_store import new_state
 
+        from app.services.privacy import erase
+
+        sids = [x for x in dict.fromkeys(sessions or []) if SESSION_RE.fullmatch(x or "")][:100]
         done = {"saved": False, "sessions": 0, "tickets": 0}
         try:
             if owner and SESSION_RE.fullmatch(owner):      # 2026-11-23 창 4 ③: 문의 티켓의 손님 연결·요약도 지움
@@ -2642,12 +2645,13 @@ class ChatService:
                     store.save(owner, [], rev)
                     done["saved"] = True
                 states = ChatStateStore(conn, self.db.sql)
-                for sid in [x for x in dict.fromkeys(sessions or []) if SESSION_RE.fullmatch(x or "")][:20]:
+                for sid in sids:
                     for key in (sid, "recipe:" + sid):
                         _st, rev = states.load(key)
                         if rev:
                             states.save(key, new_state(), rev)
                             done["sessions"] += 1
+            erase.sessions(self.db, sids)            # 2026-12-29: 대화 상태 말고도 세션 값이 붙은 기록 (문장 신호·검색·클릭·의견)
         except Exception:  # noqa: BLE001
             log.exception("forget failed")
             return {"ok": False, "error": "storage", **done}
@@ -11886,6 +11890,10 @@ class ChatService:
             md, chips = small_talk.generic(_label((shown or {}).get("query") or "") if shown else None, bool(shown))
             return self._response(sid, "domain_chitchat", [B.text(md), B.chips(chips)])
         out = domain_answers.blocks_for(decision.domain, decision.cue, last_query, ticket=ticket)
+        if ticket is None and decision.domain in ("privacy", "dispute"):    # 2026-12-29: 손님이 직접 지우거나 문의하기로
+            from app.services.chat import help_say
+
+            out.append(B.help_card(help_say.privacy_card() if decision.domain == "privacy" else help_say.dispute_card()))
         if hidden:
             out.append(B.notice(f"말씀하신 상품(**{hidden[:60]}**)은 확인이 끝날 때까지 이 사이트에서 잠시 보여 드리지 않아요.", "info"))
         if decision.cue in ("allergy", "allergy_pill") and text:

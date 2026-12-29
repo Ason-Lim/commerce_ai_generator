@@ -100,12 +100,21 @@ export function appendChosen(prev: BasketEntry[], picks: { ingredient: string; c
 }
 export const usePrefs = () => useStored<Prefs>(KEYS.prefs, DEFAULT_PREFS);
 
-/** 이 브라우저가 쓴 대화 세션 (최근 5개). */
+/** 이 브라우저가 쓴 대화 세션 (최근 100개, 2026-12-29 5→100 — 기억하지 못하면 손님이 지울 수 없어서). */
 export function rememberSession(sid: string | null): void {
   if (!sid) return;
   const list = read<string[]>(KEYS.sessions, []);
   if (list[0] === sid) return;
-  write(KEYS.sessions, [sid, ...list.filter((s) => s !== sid)].slice(0, 5));
+  write(KEYS.sessions, [sid, ...list.filter((s) => s !== sid)].slice(0, 100));
+}
+/** 대화 하나를 지운 뒤 이 브라우저의 값도 지운다 — 지금 이어 쓰던 대화면 대화 화면도 비운다. */
+export function dropSession(sid: string): void {
+  write(KEYS.sessions, read<string[]>(KEYS.sessions, []).filter((s) => s !== sid));
+  try {
+    if (window.localStorage.getItem("ai-food-chat-session") !== sid) return;
+    window.localStorage.removeItem("ai-food-chat-session");
+    window.sessionStorage.removeItem("ai-food-chat-messages");
+  } catch { /* 저장소 막힘 */ }
 }
 
 export const knownSessions = (): string[] => read<string[]>(KEYS.sessions, []);

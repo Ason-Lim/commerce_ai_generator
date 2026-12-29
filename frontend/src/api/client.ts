@@ -86,12 +86,28 @@ export async function claimTransferCode(code: string): Promise<{ ok: boolean; sa
 }
 
 /** 2026-12-29 문의하기 — 종류와 글만 보낸다. 접수되지 않으면 ok=false */
-export interface InquiryResult { ok: boolean; error?: string; domain?: string; masked?: string[]; ticket?: ShelfTicket }
+export interface InquiryAction { label: string; href?: string; ask?: string }
+export interface InquiryResult { ok: boolean; error?: string; domain?: string; masked?: string[]; ticket?: ShelfTicket;
+  /** 바로 나간 답 — 없으면 사람이 확인하고 답한다 */
+  answer?: string | null; actions?: InquiryAction[]; more?: string | null }
 export async function sendInquiry(kind: string, text: string): Promise<InquiryResult> {
   if (API_MODE === "mock") return { ok: false, error: "server" };
   const r = await fetch("/api/me/inquiry", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ owner: savedOwner(), kind, text }) });
   return r.ok ? r.json() : { ok: false, error: "server" };
+}
+
+const post = (url: string, body: unknown) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+/** 자동 답으로 풀리지 않았을 때 — human 이면 사람이 답한다 */
+export async function moreInquiry(id: string): Promise<{ ok: boolean; human?: boolean; ticket?: ShelfTicket }> {
+  if (API_MODE === "mock") return { ok: false };
+  const r = await post("/api/me/inquiry/more", { owner: savedOwner(), id });
+  return r.ok ? r.json() : { ok: false };
+}
+export async function forgetInquiry(id: string): Promise<boolean> {
+  if (API_MODE === "mock") return true;
+  const r = await post("/api/me/inquiry/forget", { owner: savedOwner(), id });
+  return r.ok && Boolean(((await r.json()) as { ok?: boolean }).ok);
 }
 
 export function savedOwner(): string {
@@ -199,12 +215,12 @@ export async function fetchShelf(sessions: string[], signal?: AbortSignal): Prom
 }
 
 /** '기록 지우기' — 서버의 관심 상품·대화 기록. 장보기·설정은 브라우저에서 따로 지운다. */
-export async function forgetShelf(sessions: string[]): Promise<boolean> {
+export async function forgetShelf(sessions: string[], onlySessions = false): Promise<boolean> {
   if (API_MODE === "mock") return true;
   const r = await fetch("/api/me/forget", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ owner: savedOwner(), sessions: sessions.slice(0, 20) }),
+    body: JSON.stringify({ owner: onlySessions ? null : savedOwner(), sessions: sessions.slice(0, 100) }),
   });
   if (!r.ok) return false;
   return Boolean(((await r.json()) as { ok?: boolean }).ok);

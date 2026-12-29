@@ -411,7 +411,7 @@ class ShelfIn(BaseModel):
     """2026-11-22 '내 보관함' 기록 지우기 — 보관함 주인 값과 이 브라우저의 대화 세션만 (설정 값은 받지 않음)."""
     model_config = ConfigDict(extra="forbid")
     owner: str | None = Field(None, max_length=64)
-    sessions: list[str] = Field(default_factory=list, max_length=20)
+    sessions: list[str] = Field(default_factory=list, max_length=100)
 
 
 @router.get("/api/me")
@@ -466,12 +466,41 @@ class InquiryIn(BaseModel):
     text: str = Field(..., max_length=2000)
 
 
+class InquiryIdIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    owner: str = Field(..., max_length=64)
+    id: str = Field(..., max_length=20)
+
+
+def _help_reader():
+    """문의 뜻 읽기 AI — 열쇠가 없으면 None (규칙과 정해 둔 답으로만)."""
+    import os
+
+    from app.services.cs import auto_answer
+
+    return auto_answer.reader() if (os.environ.get("OPENAI_API_KEY") or "").strip() else None
+
+
+@router.post("/api/me/inquiry/more")
+def shelf_inquiry_more(body: InquiryIdIn):
+    from app.services.cs import inquiry
+
+    return inquiry.more(body.owner, body.id)
+
+
+@router.post("/api/me/inquiry/forget")
+def shelf_inquiry_forget(body: InquiryIdIn):
+    from app.services.cs import tickets
+
+    return {"ok": tickets.forget_one(body.owner, body.id)}
+
+
 @router.post("/api/me/inquiry")
 def shelf_inquiry(body: InquiryIn, request: Request):
     from app.services.cs import inquiry
 
     try:
-        return inquiry.submit(body.owner, body.kind, body.text, _client(request))
+        return inquiry.submit(body.owner, body.kind, body.text, _client(request), ask=_help_reader())
     except Exception:  # noqa: BLE001 — 접수가 안 되면 접수했다고 말하지 않는다
         log.exception("inquiry failed")
         return {"ok": False, "error": "server"}

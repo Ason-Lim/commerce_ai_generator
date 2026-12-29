@@ -88,7 +88,7 @@ def test_cs_page_and_queue_api(monkeypatch, sqlite_db):
     c = _client(monkeypatch)
     assert c.get("/admin/cs", follow_redirects=False).status_code == 303                  # 로그인 필요
     page = c.get("/admin/cs", headers=H)
-    assert page.status_code == 200 and "사람 필수 대기열" in page.text and "분야 판단 검수" in page.text
+    assert page.status_code == 200 and "직접 볼 것" in page.text and "고칠 목록" in page.text and "분야 판단 검수" in page.text
     q = c.get("/admin/api/cs/tickets?status=open", headers=H).json()["tickets"]
     assert len(q) == 1 and q[0]["domain"] == "food_safety"
     for html in ("admin.html", "improve.html", "trends.html", "ai.html", "evidence.html", "trend_posts.html"):

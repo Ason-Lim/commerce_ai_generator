@@ -9,14 +9,14 @@ import { Brand } from "./Brand";
 import { ArrowLeftRight, Eye, Heart, History, MessageSquare, Settings2, ShoppingBasket, Trash2, X } from "lucide-react";
 import type { ApiCard, SavedView, ShelfTicket } from "../types/blocks";
 import { cardToCandidate } from "../api/adapt";
-import { claimTransferCode, fetchShelf, forgetShelf, goHref, issueTransferCode, logDirectClick, resetSavedOwner, sendChat } from "../api/client";
+import { claimTransferCode, fetchShelf, forgetInquiry, forgetShelf, goHref, issueTransferCode, logDirectClick, moreInquiry, resetSavedOwner, sendChat } from "../api/client";
 import { cx, won } from "../lib/format";
-import { clearLocalShelf, knownSessions, useBasket, usePrefs, type BasketEntry, type Prefs } from "../state/shelf";
+import { clearLocalShelf, dropSession, knownSessions, useBasket, usePrefs, type BasketEntry, type Prefs } from "../state/shelf";
 import { BlockRenderer } from "./BlockRenderer";
 import { RecentViewed } from "./RecentViewed";
 import { BasketControls } from "./ShoppingPanel";
 import { ChatActions, type ChatActionsValue } from "./ChatActions";
-import { MobileTabBar, MOBILE_TAB_H, HelpLink, PrivacyLink, ShelfLink, SiteNav } from "./SiteNav";
+import { ERASE_HASH, MobileTabBar, MOBILE_TAB_H, HelpLink, PrivacyLink, ShelfLink, SiteNav } from "./SiteNav";
 import { PENDING_ASK } from "./TrendsPage";
 import { Thumb } from "./ui";
 
@@ -45,14 +45,16 @@ function Item({ card, note }: { card: ApiCard; note?: string | null }) {
   );
 }
 
+const ERASE_BTN = "ml-auto min-h-[36px] shrink-0 rounded-full border border-line px-3 text-xs font-semibold text-ink2";
 const TICKET_STATUS: Record<ShelfTicket["status"], string> = { open: "확인 중", answered: "답변 있음", closed: "끝남" };
 
 function md(d: string) {
   return d.length >= 16 ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} ${d.slice(11, 16)}` : d;
 }
 
-/** 2026-11-23 창 4 ③: 자동 접수된 문의와 회신 (식품 안전 신고·개인정보 요청·분쟁) */
-function Tickets({ items }: { items: ShelfTicket[] }) {
+/** 2026-11-23 창 4 ③: 자동 접수된 문의와 회신 (식품 안전 신고·분쟁). 2026-12-29 자동 답변과 하나씩 지우기 */
+const FROM = { reply: "운영팀 답변", auto_reply: "자동 답변", auto: "자동 안내" } as const;
+function Tickets({ items, onErase, onMore }: { items: ShelfTicket[]; onErase: (t: ShelfTicket) => void; onMore: (t: ShelfTicket) => void }) {
   return (
     <ul className="divide-y divide-line">
       {items.map((t) => (
@@ -63,13 +65,15 @@ function Tickets({ items }: { items: ShelfTicket[] }) {
               {TICKET_STATUS[t.status]}
             </span>
             <span className="text-xs text-ink3">접수 {t.id} · {md(t.created_at)}</span>
+            <button type="button" onClick={() => onErase(t)} aria-label={`문의 ${t.id} 지우기`} className={ERASE_BTN}>지우기</button>
           </p>
           {t.summary && <p className="text-sm text-ink3">“{t.summary}”</p>}
           {t.messages.map((m) => (
             <p key={`${m.kind}-${m.at}`} className="rounded-xl bg-chip px-3 py-2 text-sm">
-              <span className="text-xs text-ink3">{m.kind === "reply" ? "운영팀 답변" : "자동 안내"} · {md(m.at)}</span><br />{m.text}
+              <span className="text-xs text-ink3">{FROM[m.kind]} · {md(m.at)}</span><br /><span className="whitespace-pre-line">{m.text.replace(/\*\*/g, "")}</span>
             </p>
           ))}
+          {t.more && <button type="button" onClick={() => onMore(t)} className="chip-btn">{t.more}</button>}
         </li>
       ))}
     </ul>
@@ -221,7 +225,7 @@ export function MyShelf() {
   const [cleared, setCleared] = useState("");
   const [busyName, setBusyName] = useState("");
   const load = useCallback(async (signal?: AbortSignal) => {
-    try { setView(await fetchShelf(knownSessions(), signal)); } catch { /* 못 읽어도 장보기·설정은 보인다 */ }
+    try { setView(await fetchShelf(knownSessions().slice(0, 5), signal)); } catch { /* 못 읽어도 장보기·설정은 보인다 */ }
     setLoaded(true);
   }, []);
   useEffect(() => {
@@ -230,6 +234,10 @@ export function MyShelf() {
     document.title = "내 보관함 | AI 식품 추천";
     return () => ctrl.abort();
   }, [load]);
+
+  useEffect(() => {      // '기록 지우러 가기'로 온 때 — 내용이 다 그려진 뒤 그 칸으로
+    if (loaded && window.location.hash === ERASE_HASH) document.getElementById("shelf-erase")?.scrollIntoView({ block: "center" });
+  }, [loaded]);
 
   // 보관함 안의 장보기 상품 카드는 대화 동작 없이 보여 준다 (상세·담기 버튼은 대화 화면에서)
   const actions: ChatActionsValue = useMemo(() => ({
@@ -241,8 +249,35 @@ export function MyShelf() {
   for (const c of view.saved) groups.set(c.query ?? "기타", [...(groups.get(c.query ?? "기타") ?? []), c]);
   const comparable = [...groups.values()].some((g) => g.length >= 2);
 
+  async function eraseTalk(sid: string) {
+    if (!window.confirm("이 대화를 지울까요? 같은 대화에서 찾은 다른 검색도 함께 지워져요. 되돌릴 수 없어요.")) return;
+    let ok = false;
+    try { ok = await forgetShelf([sid], true); } catch { ok = false; }
+    if (!ok) { setCleared("대화를 지우지 못했어요. 잠시 후 다시 눌러 주세요."); return; }
+    dropSession(sid);
+    setCleared("대화를 지웠어요.");
+    await load();
+  }
+
+  async function askHuman(t: ShelfTicket) {
+    let ok = false;
+    try { ok = (await moreInquiry(t.id)).ok; } catch { ok = false; }
+    setCleared(ok ? "사람이 확인할게요. 답은 여기 문의에 남겨요." : "보내지 못했어요. 잠시 후 다시 눌러 주세요.");
+    if (ok) await load();
+  }
+
+  async function eraseTicket(t: ShelfTicket) {
+    const wait = t.status === "open" ? "아직 답을 기다리는 문의예요. 지우면 답을 받을 수 없어요. " : "";
+    if (!window.confirm(`${wait}이 문의를 지울까요? 되돌릴 수 없어요.`)) return;
+    let ok = false;
+    try { ok = await forgetInquiry(t.id); } catch { ok = false; }
+    if (!ok) { setCleared("문의를 지우지 못했어요. 잠시 후 다시 눌러 주세요."); return; }
+    setCleared("문의를 지웠어요.");
+    await load();
+  }
+
   async function forget() {
-    if (!window.confirm("관심 상품, 이 브라우저의 최근 대화 기록(최근 검색 포함), 최근 본 상품, 장보기 목록, 설정을 모두 지울까요? 되돌릴 수 없어요.")) return;
+    if (!window.confirm("이 브라우저의 대화, 문의, 관심 상품, 최근 본 상품, 장보기 목록, 설정을 모두 지울까요? 아직 답을 기다리는 문의가 있으면 답을 받을 수 없어요. 되돌릴 수 없어요.")) return;
     let ok = false;
     try { ok = await forgetShelf(knownSessions()); } catch { ok = false; }
     if (!ok) {
@@ -285,7 +320,7 @@ export function MyShelf() {
 
           {view.tickets && view.tickets.length > 0 ? (
             <Section id="shelf-tickets" icon={MessageSquare} title="문의" count={view.tickets.length}>
-              <Tickets items={view.tickets} />
+              <Tickets items={view.tickets} onErase={(t) => void eraseTicket(t)} onMore={(t) => void askHuman(t)} />
               <p className="mt-2 text-sm text-ink3"><HelpLink /></p>
             </Section>
           ) : <p className="text-sm text-ink3">궁금하거나 불편한 점은 <HelpLink />에 남겨 주세요.</p>}
@@ -300,6 +335,8 @@ export function MyShelf() {
                     </div>
                     <button type="button" onClick={() => ask(`${r.query} 추천해 줘`)}
                       className="shrink-0 rounded-full border border-line px-3 py-1.5 text-xs font-semibold">다시 묻기</button>
+                    {r.session_id && <button type="button" onClick={() => void eraseTalk(r.session_id!)} aria-label={`${r.query} 대화 지우기`}
+                      className={ERASE_BTN}>지우기</button>}
                   </li>
                 ))}
               </ul>
@@ -367,16 +404,20 @@ export function MyShelf() {
             <PrefsForm />
           </Section>
 
-          <div className="pt-2">
+          <Section id="shelf-erase" icon={Trash2} title="기록 지우기">
+            <p className="text-[15px] leading-relaxed text-ink2">이름과 연락처를 받지 않고, 기록은 언제든 직접 지울 수 있어요. 위 목록에서 하나씩 지우거나 여기서 한꺼번에 지우세요.</p>
+            <dl className="mt-3 space-y-2 text-sm leading-relaxed">
+              <div><dt className="font-semibold">바로 지워져요</dt>
+                <dd className="text-ink2">이 브라우저에서 쓴 대화(최근 100개)와 검색, 문의한 글과 답, 답변에 남긴 의견, 관심 상품, 최근 본 상품, 장보기 목록, 설정</dd></div>
+              <div><dt className="font-semibold">잠시 또는 이름 없이 남아요</dt>
+                <dd className="text-ink2">백업에 든 기록(14일 뒤 지워짐), 글을 지운 문의의 접수 번호와 처리 상태(1년), 누구 것인지 알 수 없는 숫자</dd></div>
+            </dl>
             <button type="button" onClick={() => void forget()}
-              className="inline-flex items-center gap-1.5 rounded-full border border-red-200 px-4 py-2 text-sm font-semibold text-red-700">
-              <Trash2 size={15} aria-hidden />보관함·최근 대화 기록 지우기
+              className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line px-5 text-sm font-semibold text-warn">
+              <Trash2 size={15} aria-hidden />내 기록 모두 지우기
             </button>
-            <p className="mt-1.5 text-xs leading-relaxed text-ink3">
-              지우는 것: 관심 상품, 이 브라우저의 최근 대화 5개(최근 검색·대화 기록), 장보기 목록, 설정, 최근 누른 품목(맞춤 추천).
-              서비스 운영 기록의 보존 기간은 <PrivacyLink />에 있어요.
-            </p>
-          </div>
+            <p className="mt-2 text-sm text-ink3">다른 기기에서 쓴 기록은 그 기기에서 지워 주세요. 자세한 내용은 <PrivacyLink />에 있어요.</p>
+          </Section>
         </main>
         <MobileTabBar current="me" />
       </div>
