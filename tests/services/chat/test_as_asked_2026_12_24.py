@@ -75,13 +75,17 @@ def test_title(query, title, off):
     assert bool(as_asked.mark([{"title": title}], query, f"{query} 추천해줘")[0].get("off_ask")) is off
 
 
-@pytest.mark.parametrize("query, text", [
-    ("다진마늘", "다진마늘 추천해줘"), ("마늘", "마늘 다진 거 추천해줘"), ("오징어", "맥주 안주로 오징어 추천해줘"),
-    ("감자탕", "감자탕 추천해줘"), ("절임배추", "절임배추 추천해줘"), ("돼지갈비 양념", "돼지갈비 양념 추천해줘"),
-    ("닭가슴살", "닭가슴살 추천해줘"), ("초코 쿠키", "초코 쿠키 추천해줘"), ("열무", "열무 추천해줘"), ("등심 돈까스", "등심 돈까스 추천해줘"),
+# 2026-12-29: 모든 재료에 '이름 + 요리' 검사가 붙어 검사가 있는지가 아니라 찾은 그 상품을 뒤로 보내지 않는지를 본다
+@pytest.mark.parametrize("query, text, title", [
+    ("다진마늘", "다진마늘 추천해줘", "국산 다진마늘 1kg"), ("마늘", "마늘 다진 거 추천해줘", "국산 다진마늘 1kg"),
+    ("오징어", "맥주 안주로 오징어 추천해줘", "맥반석 구운 오징어 10마리"), ("감자탕", "감자탕 추천해줘", "뼈없는 감자탕 밀키트 2인분"),
+    ("절임배추", "절임배추 추천해줘", "해남 절임배추 20kg"), ("돼지갈비 양념", "돼지갈비 양념 추천해줘", "청정원 돼지갈비 양념 소스 500g"),
+    ("닭가슴살", "닭가슴살 추천해줘", "득근파티 오븐구이 닭가슴살 100g 30개"), ("초코 쿠키", "초코 쿠키 추천해줘", "수제 초코 쿠키 500g"),
+    ("열무", "열무 추천해줘", "국내산 열무 4kg 김치용"), ("등심 돈까스", "등심 돈까스 추천해줘", "수제 등심 돈까스 1kg"),
 ])  # fmt: skip
-def test_made_or_other_use_is_left_alone(query, text):
-    assert as_asked.reader(query, text) is None
+def test_made_or_other_use_is_left_alone(query, text, title):
+    look = as_asked.reader(query, text)
+    assert not (look and look(title))
 
 
 def test_peach_jar_is_not_a_peach():

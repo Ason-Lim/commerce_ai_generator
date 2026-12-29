@@ -185,6 +185,19 @@ def _shown_say(t: str, state: dict) -> bool:
     return bool(followup.parse(t)) or len(t) <= 16 and bool(_MORE_SHOWN.match(t))
 
 
+_ONLY = re.compile(
+    r"^([가-힣]{1,6}?)(?:을|를|은|는)?\s*(?:좀\s*)?(?:추천|찾아|보여|골라)\s*(?:해\s*)?(?:줘|주세요|줄래|줄래요|주라|봐|봐줘)?(?:요)?\s*[.!?~]*$"
+)
+
+
+def names_only(text: str) -> bool:
+    """재료 이름 하나만 대고 추천해 달라는 말인가 — AI 가 '톳'을 톳 무침으로, '쑥'을 쑥떡으로 바꿔 찾았다 (2026-12-29)."""
+    from app.services.chat import carry_dish, service
+
+    m = _ONLY.match(_t(text))
+    return bool(m) and (m[1] in service._ONE_CHAR_FOODS or bool(carry_dish._RAW.fullmatch(m[1])))
+
+
 def clear(text: str, state: dict | None = None) -> bool:
     """규칙이 남김없이 읽는 말인가 — 아는 식품 이름과 예산·맛·빼기뿐."""
     from app.services.chat import broad_ask, cond_change, follow_ai, search_gate, want_food
@@ -192,6 +205,8 @@ def clear(text: str, state: dict | None = None) -> bool:
     t = _t(text)
     if len(t) > 45:
         return False
+    if names_only(t):
+        return True
     if cond_change.told_food(t) or broad_ask.read(t) or _shown_say(t, state or {}):
         return True
     if follow_ai._PLAIN.match(t) and want_food.named(t):
