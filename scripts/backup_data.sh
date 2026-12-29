@@ -2,7 +2,7 @@
 # 데이터 백업 (맥미니 운영 전환 준비, 2026-11-26) — data/·var/ 의 SQLite DB 를 쓰는 중에도 안전하게(.backup) 복사.
 #   bash scripts/backup_data.sh                  → ~/commerce_ai_backups/날짜_시각/ (14일 지난 백업은 지움)
 #   BACKUP_DIR=/Volumes/외장/backup bash scripts/backup_data.sh
-# 함께 복사: 문의·노출 중지 JSON(var/cs), 미니숍 이미지(var/shop_images), 트렌드 글(var/trends/posts).
+# 함께 복사: 문의·노출 중지 JSON(var/cs), 미니숍 이미지(var/shop_images), 트렌드 글(var/trends/posts), 인스타그램 작업실(var/instagram).
 # 2026-12-29: 상품·레시피가 든 PostgreSQL DB(기본 dashboard_db)도 postgres/dashboard_db.dump 로 함께 — 그전에는 빠져 있었다.
 #   되살리기: pg_restore --no-owner -d dashboard_db 백업폴더/postgres/dashboard_db.dump (docs/ops/mac_mini_migration.md)
 #   이 덤프가 실패해도 나머지는 백업하고, 끝에 ✘ 로 알리며 종료 코드 1.
@@ -20,7 +20,7 @@ while IFS= read -r db; do
   if command -v sqlite3 >/dev/null 2>&1; then sqlite3 "$db" ".backup '$out'"; else cp "$db" "$out"; fi
   n=$((n + 1))
 done < <(find data var -name '*.sqlite3' -type f 2>/dev/null | grep -v '/_to_delete/' || true)
-for d in var/cs var/shop_images var/trends/posts; do
+for d in var/cs var/shop_images var/trends/posts var/instagram; do
   [ -d "$d" ] && mkdir -p "$DEST/$(dirname "$d")" && cp -R "$d" "$DEST/$(dirname "$d")/"
 done
 # PostgreSQL — 앱과 같은 주소(.env 의 DATABASE_URL·COMMERCE_DB_URL·FRUIT_DB_URL, 없으면 app/core/config.py 기본값). 주소는 출력하지 않는다.
