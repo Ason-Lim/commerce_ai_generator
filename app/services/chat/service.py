@@ -593,7 +593,7 @@ class ChatService:
                 return self._plain_turn(sid, text, "fr_chat", _ftk.NO_MD, dict(state, offer=None), revision, persist)
             say = _ftk.offered(state) if ans == "yes" else text
             # 2026-12-29: '어떤 샌드위치를 만드세요?'에 '닭가슴살이요' — 상품을 찾는 말이 아니라 되물음의 대답이다
-            if (_ftk.picked(say, state) or _ftk.asked(say, state)) and (rich := self._food_talk_turn(sid, say, state, revision, persist)) is not None:
+            if (_ftk.picked(say, state) or _ftk.asked(say, state) or _ftk.goes_on(say, state)) and (rich := self._food_talk_turn(sid, say, state, revision, persist)) is not None:
                 return rich
             if ans == "yes":
                 self._try_commit(sid, dict(state, offer=None), revision, persist)

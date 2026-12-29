@@ -278,3 +278,22 @@ def test_half_cooked_meat_is_not_advised():
     assert ft.checked(bad, "삼겹살이랑 목살 차이")["tip"] == ""
     ok = dict(LEAF, tip="불이 너무 세면 겉만 타고 속은 덜 익기 쉬워요.")
     assert ft.checked(ok, "삼겹살이랑 목살 차이")["tip"]
+
+
+def test_thick_meat_is_not_called_easy_to_cook():
+    for tip, kept in (
+        ("목살은 두껍게 구울수록 속까지 골고루 익히기 좋아요.", False),
+        ("두꺼운 고기는 속이 덜 익기 쉬워요.", True),
+        ("두껍게 썰었으면 속까지 익었는지 보고 드세요.", True),
+    ):
+        assert bool(ft.checked(dict(LEAF, tip=tip), "삼겹살이랑 목살 차이")["tip"]) is kept, tip
+
+
+def test_a_question_about_the_dish_at_hand_goes_on():
+    """연어 샐러드 이야기를 하다 '드레싱은 뭐가 어울려?' — 말뜻을 읽는 AI 가 때때로 상품 찾기로 보냈다."""
+    on = {"food_talk": {"topic": "연어 샐러드"}, "turns": [{"text": "연어 샐러드", "stage": ft.STAGE}]}
+    for t in ("드레싱은 뭐가 어울려?", "그럼 소스는 어떤 게 좋아요?", "빵은 뭘 쓰면 좋아?"):
+        assert ft.goes_on(t, on), t
+    for t in ("드레싱 찾아줘", "선물은 뭐가 좋아?", "저녁은 뭐가 좋을까?", "드레싱은 어떤 상품이 좋아?"):
+        assert not ft.goes_on(t, on), t
+    assert not ft.goes_on("드레싱은 뭐가 어울려?", {"turns": [{"text": "샐러드", "stage": "shopping"}]})
