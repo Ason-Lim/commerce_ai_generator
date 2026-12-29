@@ -94,9 +94,9 @@ def read(text: str | None) -> dict | None:
     return None
 
 
-def dish_in(text: str | None) -> dict | None:
+def dish_in(text: str | None, use: str | None = "샌드위치") -> dict | None:
     t = _t(text)
-    return next((d for d in facts()["dishes"] if re.search(d["say"], t)), None)
+    return next((d for d in facts()["dishes"] if d.get("use", "샌드위치") == use and re.search(d["say"], t)), None)
 
 
 def _row(name: str, use: str) -> str:
@@ -146,22 +146,23 @@ def dish_answer(text: str | None, outs: list[str] | None = None) -> dict | None:
     }  # fmt: skip
 
 
-def material(text: str | None, topic: str | None = None, foods: list[str] | None = None, most: int = 1900) -> list[str]:
+def material(text: str | None, topic: str | None = None, most: int = 1900) -> list[str]:
     """이 물음에 답할 때 볼 자료 문장들. 야채 이야기가 아니면 빈 목록.
 
-    topic·foods: 바로 앞 이야기 — '닭가슴살 샌드위치'처럼 되물음에 답한 짧은 말도 앞의 야채 이야기로 읽는다."""
+    topic: 바로 앞 이야기 — '닭가슴살 샌드위치'처럼 되물음에 답한 짧은 말도 앞의 야채 이야기로 읽는다."""
     t, before = _t(text), _t(topic)
-    whole = f"{t} {before}"
     names, use = names_in(t), use_in(t) or use_in(before)
     hows = [(n, v) for n, v in facts()["topics"].items() if v.get("kind") != "list" and re.search(v["say"], t)]
-    if not (names or _VEG.search(whole) or (use == "샌드위치" and (hows or dish_in(t)))):
+    about = _VEG.search(before) or use == "샌드위치"
+    dish = dish_in(t, use) if about or _VEG.search(t) else None
+    # '드레싱은 뭐가 어울려?'에 야채 자료를 주니 드레싱은 말하지 않고 야채 이야기만 했다 — 이 물음이 야채 이야기일 때만
+    if not (names or _VEG.search(t) or dish or (hows and about)):
         return []
-    if not names and not _VEG.search(t):
-        names = names_in(" ".join([before, *(foods or [])]))
     rows: list[str] = []
-    if use == "샌드위치" and (d := dish_in(t)):
-        rows.append(f"{d['name']}에 어울리는 야채: {d['veg']}. {d['why']}")
-        hows += [(n, v) for n, v in facts()["topics"].items() if n == "쌓는 순서" and (n, v) not in hows]
+    if dish:
+        rows.append(f"{dish['name']}에 어울리는 야채: {dish['veg']}. {dish['why']}")
+        if use == "샌드위치":
+            hows += [(n, v) for n, v in facts()["topics"].items() if n == "쌓는 순서" and (n, v) not in hows]
     for p in facts()["pairs"]:
         if set(p["of"]) <= set(names):
             rows.append(f"{' 와 '.join(p['of'])}: {p['say']} {p['pick']}".replace("**", ""))

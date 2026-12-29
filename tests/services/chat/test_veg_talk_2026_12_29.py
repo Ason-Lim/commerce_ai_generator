@@ -237,3 +237,44 @@ def test_other_food_gets_no_vegetable_sheet(say):
 def test_salad_question_is_not_taken_for_a_pairing(sqlite_db):
     r = world(sqlite_db)("샐러드에 넣을 채소 추천해줘")
     assert r["stage"] == ft.STAGE and "로메인" in md(r) and "국물로 끓" not in md(r)
+
+
+def test_a_narrower_dish_goes_on_and_offers_the_goods(sqlite_db):
+    """카레 향신료 이야기를 하다 '닭고기 카레' — 바로 상품으로 넘어갔다."""
+    curry = dict(LEAF, topic="카레 향신료", foods=["강황", "카레"])
+    q = "카레에 들어가는 향신료는 뭐예요?"
+    say = world(sqlite_db, EXPLAIN, talk={q: curry})
+    say(q)
+    r = say("닭고기 카레")
+    assert r["stage"] == ft.STAGE and say.shop.calls == [] and "닭고기 카레 찾아줘" in chips(r)
+    say("닭고기 카레 찾아줘")
+    assert say.shop.calls
+
+
+def test_we_do_not_ask_again_after_an_answer(sqlite_db):
+    asks = dict(LEAF, ask={"q": "어떤 샐러드를 만드세요?", "choices": ["연어 샐러드", "과일 샐러드"]})
+    say = world(sqlite_db, EXPLAIN, talk={"연어 샐러드": asks, "드레싱은 뭐가 어울려?": asks})
+    say("샐러드에 넣을 채소 추천해줘")
+    assert "어떤 샐러드를 만드세요?" not in md(say("연어 샐러드"))
+    r = say("드레싱은 뭐가 어울려?")
+    assert r["stage"] == ft.STAGE and "어떤 샐러드를 만드세요?" not in md(r) and "자료" not in say.asked[-1]
+
+
+def test_each_use_has_its_own_dishes():
+    assert vt.material("참치 김밥", "김밥 야채")[0].startswith("참치 김밥에 어울리는 야채: 깻잎")
+    assert vt.material("참치 샌드위치", "샌드위치 야채")[0].startswith("참치 샌드위치에")
+    for n, v in vt._lists().items():
+        if n in ("샌드위치", "샐러드", "김밥", "쌈"):
+            assert all(vt.dish_in(c, n) for c in v["ask"]["choices"]), n
+
+
+def test_kinds_already_told_are_not_offered():
+    state = {"turns": [{"text": "샐러드에 넣을 채소 추천해줘"}, {"text": "연어 샐러드"}]}
+    assert ft.fresh(["연어 샐러드 채소 종류", "연어 굽는 법"], state, "연어 샐러드") == ["연어 굽는 법"]
+
+
+def test_half_cooked_meat_is_not_advised():
+    bad = dict(LEAF, tip="목살은 센 불에 오래 굽기보다 겉면만 잘 익히는 게 좋아요.")
+    assert ft.checked(bad, "삼겹살이랑 목살 차이")["tip"] == ""
+    ok = dict(LEAF, tip="불이 너무 세면 겉만 타고 속은 덜 익기 쉬워요.")
+    assert ft.checked(ok, "삼겹살이랑 목살 차이")["tip"]

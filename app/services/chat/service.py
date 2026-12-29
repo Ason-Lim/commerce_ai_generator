@@ -10346,8 +10346,8 @@ class ChatService:
         try:
             sheet = ft.sheet(text, state, topic)
             got = ft.checked(early() if early else self.talk_reader(ft.payload(text, state, outs, topic, sheet)), text, outs, sheet)
-            if got and ft.asked(text, state):
-                got["ask"] = None           # 대답을 들었으면 또 묻지 않고 답한다
+            if got and (ft.asked(text, state) or ft.live_topic(state) and ft.live(state).get("told")):
+                got["ask"] = None           # 대답을 들은 이야기에서는 또 묻지 않는다
             how = "ok" if got else "dropped"
         except Exception:  # noqa: BLE001 — AI 가 안 되면 예전의 짧은 답으로
             pass
@@ -10373,16 +10373,19 @@ class ChatService:
     def _talk_response(self, sid, text, stage, blocks, got, state, revision, persist, shown=False, ai=True):
         from app.services.chat import food_talk as ft
 
-        got = dict(got, next=ft.fresh(got["next"], dict(state, turns=[*(state.get("turns") or []), {"text": text}])))
+        got = dict(got, next=ft.fresh(got["next"], dict(state, turns=[*(state.get("turns") or []), {"text": text}]), got["topic"]))
+        reply = bool(ft.asked(text, state))
+        told = reply or bool(ft.live_topic(state) and ft.live(state).get("told"))
+        find = text.strip(" .!?~") if reply and re.fullmatch(r"[가-힣]{2,8}(?: [가-힣]{2,8}){1,2}[.!?~ ]*", text) and not re.search(r"(?:요|거|게|야)[.!?~ ]*$", text) else None
         offer = got["next"][0] if got["next"] else None
         state = ft.remember(_log_turn(dict(state, pending=None), text, stage), topic=got["topic"], foods=got["foods"],
-                            offer=f"{offer} 알려줘" if offer else None, stage=stage, nexts=got["next"], ask=(ask := got.get("ask")))
+                            offer=f"{offer} 알려줘" if offer else None, stage=stage, nexts=got["next"], ask=(ask := got.get("ask")), told=told)
         self._try_commit(sid, state, revision, persist)
         more = [B.text(ask["q"])] if ask else [B.text(ft.offer_md(offer))] if offer else []       # 한 번에 하나만 묻는다
         return self._response(sid, stage, [*blocks, *more,
                                            B.caption("AI가 정리한 일반적인 설명이에요. 틀릴 수 있으니 중요한 것은 포장이나 판매처에서 확인해 주세요."
                                                      if ai else "저장해 둔 야채 자료로 정리한 일반적인 설명이에요. 상품마다 다를 수 있으니 포장 안내도 확인해 주세요."),
-                                           B.chips(ft.chips(got, shown=shown))])
+                                           B.chips(ft.chips(got, shown=shown, find=find))])
 
     def _show_turn(self, sid, text, state, revision, persist):
         """사진 부탁과 블로그·영상 부탁 (food_talk.py). 받지 않는 말이면 None."""

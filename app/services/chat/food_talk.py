@@ -47,11 +47,12 @@ PROMPT = """너는 한국 식품 상담원이다. 손님이 식품에 대해 물
 - 설명(text)은 한두 문장으로, 특징에 그치지 말고 어떻게 쓰면 좋은지나 실패하지 않는 요령까지 적는다. 예: "씨 부분을 조금 빼고 종이타월로 눌러 닦으면 빵이 덜 젖어요."
 - tip: 실패하기 쉬운 곳이나 알아 두면 좋은 것 한두 문장. 없으면 빈 글.
 - next: 손님이 이어서 궁금해할 만한 것을 셋까지, 서로 다른 것으로. 식품 이름을 넣고 '법', '차이', '종류', '순서' 가운데 하나로 끝낸다. 예: "양상추 갈변 막는 법". 이미 답한 것은 적지 않는다. '차이'는 "양상추와 로메인 차이"처럼 둘을 적는다.
-- ask: 손님이 무엇을 만드는지, 무엇과 먹는지 알면 더 잘 맞춰 줄 수 있을 때 그 한 가지를 묻고, 고를 것을 셋이나 넷 적는다. groups 로 답했으면 꼭 적는다. q 는 "어떤 카레를 만드세요?"처럼 '?'로 끝나는 한 문장이고, choices 는 "닭고기 카레"처럼 그 말만 들어도 뜻이 통하는 짧은 이름이다. 한 가지 방법이나 차이만 물었거나 '방금 우리가 물은 것'이 있으면 q 를 빈 글로 둔다.
+- ask: 손님이 무엇을 만드는지, 무엇과 먹는지 알면 더 잘 맞춰 줄 수 있을 때 그 한 가지를 묻고, 고를 것을 셋이나 넷 적는다. groups 로 답했으면 꼭 적는다. q 는 "어떤 카레를 만드세요?"처럼 '?'로 끝나는 한 문장이고, choices 는 "닭고기 카레"처럼 그 말만 들어도 뜻이 통하는 짧은 이름이다. '앞 말'에 이미 답이 있거나, 한 가지 방법이나 차이만 물었거나, '방금 우리가 물은 것'이 있으면 q 를 빈 글로 둔다.
 - '방금 우리가 물은 것'이 있으면 물음은 손님이 고른 것이다. 그것에 맞춘 조합과 까닭, 하는 순서를 바로 알려 준다.
 - 한 문장은 60자 안쪽, '~요'로 끝낸다. '빼는 식품'은 권하지 않는다.
 - 숫자로 적은 양·시간·온도·기한은 '자료'에 적힌 그대로만 쓰고, 자료에 없으면 '한 겹', '잠깐', '가볍게'처럼 적는다.
 - 건강 효과, 영양, 먹어도 안전한지, 가격, 인기, 상표, 가게와 사람 이름, 인터넷 주소는 쓰지 않는다.
+- 고기, 달걀, 해산물은 속까지 익히라고 적는다. 겉만 익히거나 덜 익혀도 된다고 적지 않는다.
 - 널리 알려진 것만 쓴다. 뜻이 확실하지 않으면 answer 를 비워 둔다. 상품을 사라고 권하지 않는다."""
 
 
@@ -399,11 +400,18 @@ def picked(text: str | None, state: dict | None) -> bool:
     return bool(say) and say in {_flat(n) for n in live(state).get("next") or []}
 
 
-def fresh(nexts: list[str], state: dict | None) -> list[str]:
+def fresh(nexts: list[str], state: dict | None, topic: str = "") -> list[str]:
     """이미 물은 것은 다시 권하지 않는다 — '넣는 방법'에 답한 뒤 '양상추 샌드위치 넣는 법'을 또 권했다."""
     asked = [_flat((x or {}).get("text")) for x in (state or {}).get("turns") or []]
     words = {n: [_flat(w) for w in n.split() if not re.fullmatch(r"법|방법|요령|종류", w)] for n in nexts}
-    return [n for n in nexts if not any(words[n] and all(w in a for w in words[n]) for a in asked)]
+    # 채소를 고루 알려 준 바로 뒤에 '연어 샐러드 채소 종류'를 또 권했다 — 종류는 하던 이야기 전체와 견준다
+    whole = "".join([*asked, _flat(topic), _flat(live(state).get("topic")), "야채채소"])
+    return [
+        n
+        for n in nexts
+        if not any(words[n] and all(w in a for w in words[n]) for a in asked)
+        and not (n.endswith("종류") and all(w in whole for w in words[n]))
+    ]
 
 
 NO_MD = "네, 알겠어요. 다른 궁금한 식품이나 찾으시는 것이 있으면 편하게 말씀해 주세요."
@@ -414,11 +422,11 @@ def sheet(text: str, state: dict | None, topic: str | None = None) -> list[str]:
     """이 물음에 줄 저장 자료 — 지금은 야채 보고서 (veg_talk.py). 없으면 빈 목록."""
     from app.services.chat import veg_talk
 
-    return veg_talk.material(text, topic or live_topic(state), live(state).get("foods") if live_topic(state) else None)
+    return veg_talk.material(text, topic or live_topic(state))
 
 
 _BAD = re.compile(
-    r"https?:|www\.|@|효능|효과|치료|예방|다이어트|혈당|혈압|면역|항암|해독|항산화|소화를|피로\s*회복|건강에|몸에\s*좋|영양(?:가|이|소)|안전(?:해|하게|합)|먹어도\s*(?:돼|되|괜찮)|"
+    r"https?:|www\.|@|겉(?:면)?만\s*(?:\S+\s*)?(?:익히|익혀|굽|구워)|(?:덜|살짝만)\s*익(?:히|혀)|효능|효과|치료|예방|다이어트|혈당|혈압|면역|항암|해독|항산화|소화를|피로\s*회복|건강에|몸에\s*좋|영양(?:가|이|소)|안전(?:해|하게|합)|먹어도\s*(?:돼|되|괜찮)|"
     r"\S+\s*원(?:대|에)?\s*(?:이에요|예요)|최저가|구매하|구입하|판매량"
 )
 _NEXT = re.compile(r"^[가-힣A-Za-z][가-힣A-Za-z ]{3,22}(?:법|방법|차이|종류|순서|요령)$")
@@ -556,6 +564,20 @@ _ASK_SAY = re.compile(
 )
 
 
+def _narrower(text: str, state: dict | None) -> str | None:
+    """카레 이야기를 하다 '닭고기 카레' — 하던 음식을 좁힌 말이면 그 음식 이름. 상품은 버튼으로 함께 권한다."""
+    words = text.strip(" .!?~").split()
+    if not live_topic(state) or not 2 <= len(words) <= 3 or len(text) > 16 or _ASK_NOT.search(text):
+        return None
+    tail = words[-1]
+    known = [*_words(live_topic(state) or ""), *(live(state).get("foods") or [])]
+    return (
+        tail
+        if re.fullmatch(r"[가-힣]{2,8}", tail) and tail in known and _named(text.strip(" .!?~").rsplit(" ", 1)[0])
+        else None
+    )
+
+
 _MAKING = re.compile(r"[가-힣]{2,}(?:으로|로|을|를)?\s*(?:만들|넣을|해\s*먹을)\s*(?:거|게|려고|래|생각)\S*\s*[.!~]*$")
 
 
@@ -567,6 +589,8 @@ def asked(text: str | None, state: dict | None) -> str | None:
         from app.services.chat import out_say
 
         return None if out_say.allergy(t) else "무엇으로 만드세요?"
+    if not o.get("q") and (tail := _narrower(t, state)):
+        return f"어떤 {tail}예요?" if not _batchim(tail) else f"어떤 {tail}이에요?"
     if not o.get("q") or not offered(state) or not 1 <= len(t) <= 30:
         return None
     said = _flat(t)
@@ -617,13 +641,13 @@ def offer_md(what: str) -> str:
     return f"이어서 **{what}**{'도' if what else ''} 알려 드릴까요?"
 
 
-def chips(got: dict, *, shown: bool = False) -> list[str]:
+def chips(got: dict, *, shown: bool = False, find: str | None = None) -> list[str]:
     """이어 물을 것 둘, 사진, 글과 영상 — 누르면 모두 답할 수 있는 말."""
     picks = (got.get("ask") or {}).get("choices") or []
     out = [*picks, *(f"{n} 알려줘" for n in got["next"][: 1 if picks else 2])]
     if not shown and (pic := next((f for f in got["foods"] if photo_of(f)), None)):
         out.append(f"{pic} 사진 보여줘")
-    return [*out, "블로그나 유튜브 영상 찾아줘"]
+    return [*out, *([f"{find} 찾아줘"] if find else []), "블로그나 유튜브 영상 찾아줘"]
 
 
 # ── 기억 ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -646,11 +670,17 @@ def remember(
     stage: str,
     nexts: list[str] | None = None,
     ask: dict | None = None,
+    told: bool = False,
 ) -> dict:
     """turns 에 이 차례를 적은 뒤에 부른다."""
     return dict(
         state,
-        food_talk={"topic": topic, "foods": foods[:4], **({"next": nexts} if nexts else {})},
+        food_talk={
+            "topic": topic,
+            "foods": foods[:4],
+            **({"next": nexts} if nexts else {}),
+            **({"told": True} if told else {}),
+        },
         offer={"say": offer or f"{topic} 알려줘", "stage": stage, "at": len(state.get("turns") or []), **(ask or {})}
         if offer or ask
         else None,
