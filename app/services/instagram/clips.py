@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import re
 import subprocess
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
-from app.services.instagram import music
+from app.services.instagram import music, retouch
 
 W, H, FPS = 1080, 1920, 30
 MAX_SECONDS = 90  # 릴스 한 개 길이와 같다(studio.MAX_SECONDS). 이보다 길면 앞부분만 쓴다
@@ -74,12 +75,15 @@ def _can_tonemap() -> bool:
     return " zscale " in t and " tonemap " in t
 
 
-def prepare(src: Path, out: Path, small: Path, poster: Path) -> dict:
-    """올린 영상 → 장면용(긴 쪽 1920) · 화면에서 볼 작은 것 · 첫 그림. 돌아간 방향은 바로 선다."""
+def prepare(src: Path, out: Path, small: Path, poster: Path, edits: dict | None = None) -> dict:
+    """올린 영상 → 장면용(긴 쪽 1920) · 화면에서 볼 작은 것 · 첫 그림. 돌아간 방향은 바로 선다. edits: 말로 고친 것(retouch.py)"""
     p = check(src)
+    room = tempfile.TemporaryDirectory()  # 색 표를 두는 자리
+    fix = retouch.video_filter(edits, p["w"], p["h"], Path(room.name)) if edits else ""
+    src, out, small, poster = (x.resolve() for x in (src, out, small, poster))
     # 짧은 쪽을 1080 이하로 — 커지게는 하지 않는다. 짝수 크기여야 저장된다
     fit = "scale='if(gt(iw,ih),-2,min(1080,trunc(iw/2)*2))':'if(gt(iw,ih),min(1080,trunc(ih/2)*2),-2)'"
-    vf = f"{fit},fps={FPS}"
+    vf = f"{fix + ',' if fix else ''}{fit},fps={FPS}"
     if p["hdr"] and _can_tonemap():  # 아이폰 HDR 을 그대로 두면 색이 뿌옇게 나온다
         vf += (",zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,"
                "zscale=t=bt709:m=bt709:r=tv")  # fmt: skip
@@ -95,7 +99,7 @@ def prepare(src: Path, out: Path, small: Path, poster: Path) -> dict:
             ["nice", "-n", "10", ffmpeg_exe(), "-y", "-loglevel", "error", *READ, "-t", str(MAX_SECONDS), "-i", str(src),
              "-filter_complex", f"[0:v:0]{vf}", "-map", "[a]", *enc("20", "128k"), str(tmp[0]),
              "-map", "[c]", *enc("28", "64k"), str(tmp[1])],
-            capture_output=True, timeout=PREPARE_TIMEOUT)  # fmt: skip
+            capture_output=True, timeout=PREPARE_TIMEOUT, cwd=room.name)  # fmt: skip
         if r.returncode == 0:
             r = subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", *READ, "-i", str(tmp[0]), "-frames:v", "1", "-q:v", "3",
                                 str(tmp[2])], capture_output=True, timeout=60)  # fmt: skip
@@ -109,6 +113,7 @@ def prepare(src: Path, out: Path, small: Path, poster: Path) -> dict:
     finally:
         for t in tmp:
             t.unlink(missing_ok=True)
+        room.cleanup()
     return {
         "w": got["w"],
         "h": got["h"],

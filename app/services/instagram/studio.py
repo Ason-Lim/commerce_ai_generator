@@ -41,6 +41,8 @@ STARTER = "trendguide"
 OWNER_RE = re.compile(r"^(?:trendguide|s_[A-Za-z0-9_-]{1,20})$")
 MAX_PHOTO_BYTES = 15_000_000
 MAX_PHOTOS, MAX_POSTS, MAX_REELS, MAX_HIGHLIGHTS = 100, 60, 30, 8
+MAX_SLIDES = 10  # 인스타그램이 한 게시물에 받는 장수
+DAILY_DRAWINGS, KEEP_DRAWINGS = 20, 20
 MAX_SCENES, MAX_SECONDS, DAILY_REELS = 10, 90, 10  # 90초: 사용자 결정 2026-12-29
 MAX_VIDEO_BYTES = 95_000_000  # 사이트 앞단(Cloudflare)이 한 번에 100MB 까지만 받는다
 MAX_VIDEOS, DAILY_VIDEOS = 10, 20
@@ -101,7 +103,7 @@ def _default(owner: str, shop: str = "") -> dict:
     )
     return {
         "profile": {"username": "", "name": _txt(shop, 64), "bio": "", "link": "", "avatar": avatar, "highlights": []},
-        "photos": [], "videos": [], "posts": [], "reels": [], "usage": {},
+        "photos": [], "videos": [], "posts": [], "reels": [], "drawings": [], "usage": {},
     }  # fmt: skip
 
 
@@ -111,6 +113,7 @@ def _load(owner: str, shop: str = "") -> dict:
         return _default(owner, shop)
     try:
         d = json.loads(p.read_text(encoding="utf-8"))
+        d.setdefault("drawings", [])
         d.setdefault("videos", [])  # 영상을 받기 전에 저장한 것
         return d
     except (OSError, ValueError) as e:  # 읽지 못한 파일을 빈 것으로 덮어쓰지 않는다
@@ -164,21 +167,28 @@ def _video_view(v: dict) -> dict:
     return v
 
 
+def _draw_view(r: dict) -> dict:
+    if r["status"] == "making" and r["id"] not in _BUSY:
+        return {**r, "status": "failed", "error": "그리다가 멈췄어요. 다시 부탁해 주세요"}
+    return r
+
+
 def state(owner: str, shop: str = "") -> dict:
     with _LOCK:
         d = _load(owner, shop)
-    from app.services.instagram import bgm, plans, publish
+    from app.services.instagram import bgm, drawing, plans, publish
 
     return {
         "plans": plans.view(d),
         **publish.view(owner, d), "versions": [{k: x for k, x in v.items() if k != "photos"} for v in d.get("versions", [])],
         "profile": d["profile"], "photos": d["photos"], "videos": [_video_view(v) for v in d["videos"]], "posts": d["posts"], "reels": [{**_reel_view(r), "bgm": bgm.words(r["song"]) if r.get("song") else ""} for r in d["reels"]],
+        "drawings": [_draw_view(r) for r in d["drawings"]],
         "starter": owner == STARTER and not d["posts"],
         "options": {
             "colors": [{"id": k, "bg": v[0], "fg": v[1], "name": v[2]} for k, v in cards.COLORS.items()],
             "icons": [{"id": k, "name": v} for k, v in cards.ICONS.items()],
             "music": [{"id": k, "name": v[0]} for k, v in music.KINDS.items()],
-            "mark": owner == STARTER, "max_scenes": MAX_SCENES, "max_seconds": MAX_SECONDS, "max_clip_seconds": clips.MAX_SECONDS, "max_video_bytes": MAX_VIDEO_BYTES,
+            "mark": owner == STARTER, "ai": drawing.ready(), "max_slides": MAX_SLIDES, "max_scenes": MAX_SCENES, "max_seconds": MAX_SECONDS, "max_clip_seconds": clips.MAX_SECONDS, "max_video_bytes": MAX_VIDEO_BYTES,
             "reels_left": None if owner == STARTER else max(0, DAILY_REELS - d["usage"].get(now().date().isoformat(), 0)),
         },
     }  # fmt: skip
@@ -200,6 +210,12 @@ def media(owner: str, kind: str, rid: str, shop: str = "") -> tuple[bytes, str]:
             p = base / "photos" / f"{_find(d['photos'], rid, '사진')['id']}.jpg"
         elif kind == "post":
             p = base / "posts" / f"{_find(d['posts'], rid, '게시물')['id']}.jpg"
+        elif kind == "slide":  # {게시물 번호}.{몇 번째 장}
+            pid, _, n = rid.partition(".")
+            files = post_files(owner, _find(d["posts"], pid, "게시물"))
+            if not n.isdigit() or not 1 <= int(n) <= len(files):
+                raise StudioError("그 장을 찾지 못했어요")
+            p = files[int(n) - 1]
         elif kind in ("clip", "clip-cover"):
             p = base / "videos" / f"{_find(d['videos'], rid, '영상')['id']}{'.small.mp4' if kind == 'clip' else '.jpg'}"
         elif kind in ("reel", "cover"):
@@ -213,10 +229,16 @@ def media(owner: str, kind: str, rid: str, shop: str = "") -> tuple[bytes, str]:
 
 
 # ── 사진 ────────────────────────────────────────────────────────────────
-def _add_photo(owner: str, d: dict, im: Image.Image, name: str) -> dict:
+def _add_photo(owner: str, d: dict, im: Image.Image, name: str, *, ai: bool = False) -> dict:
     if len(d["photos"]) >= MAX_PHOTOS:
         raise StudioError(f"사진은 {MAX_PHOTOS}장까지 둘 수 있어요. 안 쓰는 사진을 지워 주세요")
-    row = {"id": secrets.token_hex(6), "name": _txt(name, 80), "w": im.width, "h": im.height}
+    row = {
+        "id": secrets.token_hex(6),
+        "name": _txt(name, 80),
+        "w": im.width,
+        "h": im.height,
+        **({"ai": True} if ai else {}),
+    }
     _put(_dir(owner) / "photos" / f"{row['id']}.jpg", cards.jpeg(im, 88))
     d["photos"].insert(0, row)
     return row
@@ -240,7 +262,7 @@ def delete_photo(owner: str, pid: str) -> None:
     with _LOCK:
         d = _load(owner)
         _find(d["photos"], pid, "사진")
-        used = (any(p.get("photo") == pid for p in d["posts"]) or d["profile"]["avatar"].get("photo") == pid
+        used = (any(pid in (p.get("photo"), *p.get("more", [])) for p in d["posts"]) or d["profile"]["avatar"].get("photo") == pid
                 or any(s.get("photo") == pid for r in d["reels"] for s in r["scenes"]))  # fmt: skip
         if used:
             raise StudioError("게시물·릴스·프로필에서 쓰는 사진이라 지울 수 없어요")
@@ -310,12 +332,19 @@ def add_video(owner: str, src, name: str = "", shop: str = "") -> dict:
     return dict(row)
 
 
-def _prepare(owner: str, rid: str) -> None:
+def _prepare(owner: str, rid: str, src: str = "", edits: dict | None = None) -> None:
+    """src: 이미 올린 영상을 고칠 때 그 번호"""
     base = _dir(owner) / "videos"
     got: dict = {}
     try:
         got = {
-            **clips.prepare(base / f"{rid}.raw", base / f"{rid}.mp4", base / f"{rid}.small.mp4", base / f"{rid}.jpg"),
+            **clips.prepare(
+                base / (f"{src}.mp4" if src else f"{rid}.raw"),
+                base / f"{rid}.mp4",
+                base / f"{rid}.small.mp4",
+                base / f"{rid}.jpg",
+                edits,
+            ),
             "status": "done",
         }
     except clips.ClipError as e:
@@ -340,7 +369,7 @@ def delete_video(owner: str, vid: str) -> None:
     with _LOCK:
         d = _load(owner)
         _find(d["videos"], vid, "영상")
-        if vid in _BUSY:
+        if vid in _BUSY or any(v["id"] in _BUSY and v.get("from") == vid for v in d["videos"]):
             raise StudioError("준비하는 중에는 지울 수 없어요")
         if any(s.get("video") == vid for r in d["reels"] for s in r["scenes"]):
             raise StudioError("릴스에서 쓰는 영상이라 지울 수 없어요")
@@ -348,6 +377,134 @@ def delete_video(owner: str, vid: str) -> None:
         _save(owner, d)
         for ext in ("raw", "mp4", "small.mp4", "jpg"):
             (_dir(owner) / "videos" / f"{vid}.{ext}").unlink(missing_ok=True)
+
+
+# ── 말로 고치기 · AI 로 그리기 ─────────────────────────────────────────
+def _source(owner: str, d: dict, data: dict) -> Image.Image:
+    """고칠 사진, 또는 고칠 영상의 첫 그림"""
+    if not data.get("video"):
+        return _photo(owner, d, data.get("photo"))
+    v = _find(d["videos"], data["video"], "영상")
+    if v["status"] != "done":
+        raise StudioError("아직 준비 중인 영상이에요. 준비가 끝난 뒤 눌러 주세요")
+    with Image.open(_dir(owner) / "videos" / f"{v['id']}.jpg") as im:
+        return im.convert("RGB")
+
+
+def fix_preview(owner: str, data: dict) -> bytes:
+    from app.services.instagram import retouch
+
+    with _LOCK:
+        im = _source(owner, _load(owner), data)
+    im.thumbnail((1000, 1000), Image.Resampling.LANCZOS)
+    return cards.jpeg(retouch.photo(im, data.get("edits")), 85)
+
+
+def fix_save(owner: str, data: dict) -> dict:
+    """고친 것을 새 사진·새 영상으로. 원본은 그대로 둔다."""
+    from app.services.instagram import retouch
+
+    edits = retouch.clean(data.get("edits"))
+    if edits == retouch.BLANK:
+        raise StudioError("아직 고친 것이 없어요. 어떻게 고칠지 적어 주세요")
+    with _LOCK:
+        d = _load(owner)
+        im = _source(owner, d, data)
+        if not data.get("video"):
+            old = _find(d["photos"], data.get("photo"), "사진")
+            im = retouch.photo(im, edits)
+            if min(im.size) < 400:
+                raise StudioError("자르면 사진이 너무 작아져요. 다른 비율로 해 주세요")
+            row = _add_photo(owner, d, im, f"고친 {old['name']}", ai=bool(old.get("ai")))
+            _save(owner, d)
+            return {"photo": row}
+        old = _find(d["videos"], data["video"], "영상")
+        if len(d["videos"]) >= MAX_VIDEOS:
+            raise StudioError(f"영상은 {MAX_VIDEOS}개까지 둘 수 있어요. 안 쓰는 영상을 지워 주세요")
+        today = now().date().isoformat()
+        used = d.get("usage_video", {}).get(today, 0)
+        if owner != STARTER and used >= DAILY_VIDEOS:
+            raise StudioError(f"영상은 하루 {DAILY_VIDEOS}개까지 만들 수 있어요. 내일 다시 해 주세요")
+        row = {"id": secrets.token_hex(6), "name": _txt(f"고친 {old['name']}", 80), "status": "making", "error": "", "from": old["id"]}  # fmt: skip
+        d["videos"].insert(0, row)
+        d["usage_video"] = {today: used + 1}
+        _BUSY.add(row["id"])
+        try:
+            _save(owner, d)
+        except OSError:
+            _BUSY.discard(row["id"])
+            raise
+        out = dict(row)
+    _POOL.submit(_prepare, owner, out["id"], old["id"], edits)
+    return {"video": out}
+
+
+def draw(owner: str, data: dict) -> dict:
+    """글로 새 사진을 그리거나(photo 없음) 가진 사진을 고친다 — drawing.py 의 엔진이 연결되어 있을 때만"""
+    from app.services.instagram import drawing
+
+    prompt = _txt(data.get("prompt"), 1000, lines=True)
+    if not prompt:
+        raise StudioError("어떤 사진을 원하는지 적어 주세요")
+    if not drawing.ready()["edit" if data.get("photo") else "make"]:
+        raise StudioError("사진 AI가 아직 연결되지 않았어요")
+    with _LOCK:
+        d = _load(owner)
+        photo = _find(d["photos"], data["photo"], "사진")["id"] if data.get("photo") else None
+        if len(d["photos"]) >= MAX_PHOTOS:
+            raise StudioError(f"사진은 {MAX_PHOTOS}장까지 둘 수 있어요. 안 쓰는 사진을 지워 주세요")
+        if any(r["id"] in _BUSY for r in d["drawings"]):
+            raise StudioError("지금 그리고 있는 사진이 있어요. 끝난 뒤 다시 눌러 주세요")
+        today = now().date().isoformat()
+        used = d.get("usage_draw", {}).get(today, 0)
+        if owner != STARTER and used >= DAILY_DRAWINGS:
+            raise StudioError(f"AI 사진은 하루 {DAILY_DRAWINGS}장까지 만들 수 있어요. 내일 다시 해 주세요")
+        row = {"id": secrets.token_hex(6), "prompt": prompt, "photo": photo, "status": "making", "error": "", "result": ""}  # fmt: skip
+        d["drawings"] = [row, *d["drawings"]][:KEEP_DRAWINGS]
+        d["usage_draw"] = {today: used + 1}
+        _BUSY.add(row["id"])
+        try:
+            _save(owner, d)
+        except OSError:
+            _BUSY.discard(row["id"])
+            raise
+        out = dict(row)
+    _POOL.submit(_draw, owner, out)
+    return {"drawing": out}
+
+
+def _draw(owner: str, job: dict) -> None:
+    from app.services.instagram import drawing
+
+    im, got = None, {"status": "done", "error": ""}
+    try:
+        raw = (_dir(owner) / "photos" / f"{job['photo']}.jpg").read_bytes() if job["photo"] else None
+        im = drawing.draw(job["prompt"], raw)
+    except drawing.DrawError as e:
+        got = {"status": "failed", "error": str(e)}
+    except Exception:  # noqa: BLE001 — 뒤에서 도는 일이라 여기서 끝내고 화면에 알린다
+        log.exception("AI 사진 실패 %s/%s", owner, job["id"])
+        got = {"status": "failed", "error": "그림을 만들지 못했어요. 다시 부탁해 주세요"}
+    with _LOCK:
+        try:
+            d = _load(owner)
+            if im is not None:
+                try:
+                    got["result"] = _add_photo(owner, d, im, f"AI 사진: {job['prompt'][:40]}", ai=True)["id"]
+                except StudioError as e:
+                    got = {"status": "failed", "error": str(e)}
+            for r in d["drawings"]:
+                if r["id"] == job["id"]:
+                    r.update(got)
+            _save(owner, d)
+        finally:
+            _BUSY.discard(job["id"])
+
+
+def uses_ai(d: dict, row: dict) -> bool:
+    """AI 로 그린 사진이 들어 있나 — 올릴 때 인스타그램의 AI 표시를 켠다"""
+    ids = {row.get("photo"), *row.get("more", []), *(s.get("photo") for s in row.get("scenes", []))}
+    return any(p.get("ai") and p["id"] in ids for p in d["photos"])
 
 
 # ── 메인 화면(프로필) ───────────────────────────────────────────────────
@@ -402,7 +559,7 @@ def save_profile(owner: str, raw: dict, shop: str = "") -> dict:
         if old != username:  # 색 바탕 게시물 아래에 아이디가 들어간다
             for p in d["posts"]:
                 if p["kind"] not in ("raw", "photo"):
-                    _put(_dir(owner) / "posts" / f"{p['id']}.jpg", cards.jpeg(_render(owner, d, p)))
+                    draw_post(owner, d, p)
                     p["v"] = _next_v(d)
         _commit(owner, d, "메인 화면을 고쳤어요")
         _save(owner, d)
@@ -415,7 +572,10 @@ def _post_spec(d: dict, raw: dict) -> dict:
     if kind not in ("raw", "photo", "color", "chat"):
         raise StudioError("게시물 모양을 골라 주세요")
     s = {"kind": kind, "color": _color(raw.get("color")), "small": _txt(raw.get("small"), 40), "big": _txt(raw.get("big"), 60, lines=True),
-         "caption": _txt(raw.get("caption"), 2200, lines=True), "photo": None, "lines": []}  # fmt: skip
+         "caption": _txt(raw.get("caption"), 2200, lines=True), "photo": None, "lines": [], "more": []}  # fmt: skip
+    s["more"] = [_find(d["photos"], x, "사진")["id"] for x in (raw.get("more") or [])[:MAX_SLIDES]]
+    if len(s["more"]) >= MAX_SLIDES:
+        raise StudioError(f"한 게시물에는 {MAX_SLIDES}장까지 넣을 수 있어요")
     if kind in ("raw", "photo"):
         if not raw.get("photo"):
             raise StudioError("사진을 먼저 올리고 골라 주세요")
@@ -441,6 +601,24 @@ def _render(owner: str, d: dict, spec: dict) -> Image.Image:
                       footer=d["profile"]["username"], brand=owner == STARTER)  # fmt: skip
 
 
+def post_files(owner: str, row: dict) -> list[Path]:
+    """첫 장, 그다음 장들"""
+    base = _dir(owner) / "posts"
+    return [base / f"{row['id']}.jpg", *(base / f"{row['id']}_{n}.jpg" for n in range(2, len(row.get("more", [])) + 2))]
+
+
+def draw_post(owner: str, d: dict, row: dict) -> None:
+    """게시물 그림을 파일로. 뒤에 붙는 사진은 첫 장과 같은 크기로 자른다(인스타그램도 첫 장에 맞춰 자른다)."""
+    first = _render(owner, d, row)
+    files = post_files(owner, row)
+    _put(files[0], cards.jpeg(first))
+    for f, pid in zip(files[1:], row.get("more", []), strict=True):
+        _put(f, cards.jpeg(cards.cover(_photo(owner, d, pid), first.size)))
+    for old in (_dir(owner) / "posts").glob(f"{row['id']}_*.jpg"):
+        if old not in files:
+            old.unlink(missing_ok=True)
+
+
 def preview_post(owner: str, raw: dict, shop: str = "") -> bytes:
     with _LOCK:
         d = _load(owner, shop)
@@ -463,7 +641,7 @@ def save_post(owner: str, raw: dict, pid: str | None = None, shop: str = "") -> 
                 raise StudioError(f"게시물은 {MAX_POSTS}개까지 둘 수 있어요. 안 쓰는 것을 지워 주세요")
             row = {**spec, "id": secrets.token_hex(6), "v": 0}
             d["posts"].insert(0, row)
-        _put(_dir(owner) / "posts" / f"{row['id']}.jpg", cards.jpeg(_render(owner, d, row)))
+        draw_post(owner, d, row)
         _commit(owner, d, f"‘{_label(row)}’ 게시물을 {'고쳤어요' if pid else '만들었어요'}")
         _save(owner, d)
     return {"post": row, "warnings": _warnings(row["small"], row["big"], *row["lines"], row["caption"])}
@@ -476,7 +654,8 @@ def delete_post(owner: str, pid: str) -> None:
         d["posts"] = [p for p in d["posts"] if p["id"] != pid]
         _commit(owner, d, f"‘{_label(gone)}’ 게시물을 지웠어요")
         _save(owner, d)
-        (_dir(owner) / "posts" / f"{pid}.jpg").unlink(missing_ok=True)
+        for f in post_files(owner, gone):
+            f.unlink(missing_ok=True)
 
 
 def move_post(owner: str, pid: str, step: int) -> list[str]:
@@ -520,7 +699,7 @@ def bundle(owner: str) -> bytes:
         d = _load(owner)
         if not d["posts"] and not d["profile"]["highlights"]:
             raise StudioError("아직 만든 것이 없어요")
-        pr, base, b = d["profile"], _dir(owner), io.BytesIO()
+        pr, b = d["profile"], io.BytesIO()
         with zipfile.ZipFile(b, "w") as z:
             z.writestr("프로필사진.jpg", cards.jpeg(_avatar(owner, d)))
             for i, h in enumerate(pr["highlights"], 1):
@@ -538,7 +717,8 @@ def bundle(owner: str) -> bytes:
                 "",
             ]
             for n, p in enumerate(reversed(d["posts"]), 1):
-                z.write(base / "posts" / f"{p['id']}.jpg", f"게시물/{n:02d}.jpg")
+                for i, f in enumerate(post_files(owner, p), 1):
+                    z.write(f, f"게시물/{n:02d}{f'_{i}' if i > 1 else ''}.jpg")
                 text += [f"── {n:02d}.jpg ──", p["caption"], ""]
             z.writestr("올릴글.txt", "\ufeff" + "\n".join(text))
     return b.getvalue()
@@ -768,6 +948,14 @@ def act(owner: str, action: str, b: dict, shop: str = "") -> dict:
         out = plans.draft(owner, data)
     elif action == "bgm":
         out = {"bgm": bgm.ask(data.get("text"), data.get("song"))}
+    elif action == "fix":
+        from app.services.instagram import retouch
+
+        out = {"fix": retouch.ask(data.get("text"), data.get("edits"))}
+    elif action == "fix-save":
+        out = fix_save(owner, data)
+    elif action == "draw":
+        out = draw(owner, data)
     elif action == "plan-delete":
         plans.delete(owner, rid or "")
     elif action == "reel-delete":
@@ -800,6 +988,8 @@ def file(owner: str, kind: str, b: dict, shop: str = "") -> tuple[bytes, str]:
         return bundle(owner), "application/zip"
     if kind == "preview":
         return preview_post(owner, b.get("data") if isinstance(b.get("data"), dict) else {}, shop), "image/jpeg"
+    if kind == "fix":
+        return fix_preview(owner, b.get("data") if isinstance(b.get("data"), dict) else {}), "image/jpeg"
     if kind == "music":
         return _music(b), "audio/wav"
     return media(owner, kind, str(b.get("id") or ""), shop)

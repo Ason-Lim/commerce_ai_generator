@@ -57,7 +57,7 @@ textarea{resize:vertical;min-height:76px}
 .empty{border:1.5px dashed #c9c8c0;border-radius:14px;padding:22px;text-align:center;margin-top:14px}
 ol{margin:8px 0 0;padding-left:22px}
 @media(max-width:1000px){.cols{grid-template-columns:minmax(0,1fr)}.phone{position:static;max-width:380px;width:100%;margin:0 auto}}
-@media(max-width:760px){.app:has(>aside){grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto}main{padding:18px 14px 50px}.box{padding:16px}.edit{grid-template-columns:minmax(0,1fr)}.edit .pv{max-width:220px;margin:0 auto;width:100%}
+@media(max-width:760px){.app:has(>aside){grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto}main{padding:18px 14px 50px}.box{padding:16px}.ba{gap:8px}.edit{grid-template-columns:minmax(0,1fr)}.edit .pv{max-width:220px;margin:0 auto;width:100%}
  .posts{grid-template-columns:1fr 1fr}.hl{grid-template-columns:44px minmax(0,1fr) auto}.hl select{grid-column:2/-1}.hl button{grid-row:1;grid-column:3}.reel{grid-template-columns:100px minmax(0,1fr)}.reel video,.reel .wait{width:100px}.tabs button{flex:1;padding:10px 2px;font-size:14px;white-space:nowrap}}
 .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.modes button{text-align:left;padding:12px 14px;line-height:1.4}.modes button span{display:block;font-weight:400;font-size:12.5px;color:var(--ink2);margin-top:2px}.modes button[aria-pressed=true]{background:var(--acc-s);border-color:var(--acc);color:var(--acc)}
 .ask{border:1.5px solid var(--acc);border-radius:16px;padding:12px;margin-top:14px}.ask .in{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px}.ask textarea{border:0;margin:0;padding:4px 2px;min-height:104px}.ask .bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}.ask .bar .go{margin-left:auto}
@@ -72,6 +72,8 @@ ol{margin:8px 0 0;padding-left:22px}
 .refs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.refs .ph{width:76px;height:104px}.refs .ph img{border-radius:10px;background:#e9e8e2}.refs .ph b{position:absolute;left:4px;bottom:4px;background:#000a;color:#fff;font-size:11px;line-height:1;border-radius:6px;padding:3px 6px}
 .talk{display:grid;gap:6px;margin-top:10px}.talk .me{justify-self:end;max-width:85%;background:var(--acc);color:#fff;border-radius:14px 14px 4px 14px;padding:8px 12px;font-size:14px}.talk .it{justify-self:start;max-width:92%;display:flex;gap:10px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:14px 14px 14px 4px;padding:8px 12px;font-size:14px}.talk .it.on{border-color:var(--acc);background:var(--acc-s)}.talk .it button{flex:none}.sayrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}.sayrow input{margin:0}
 .shot.raw{aspect-ratio:auto}
+.ba{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.ba figure{margin:0}.ba img{width:100%;max-height:440px;object-fit:contain;border-radius:12px;background:#e9e8e2;display:block;min-height:120px}.ba figcaption{font-size:13px;color:var(--ink2);margin-top:5px;text-align:center}
+.posts .pc{position:relative}.posts .pc span{position:absolute;right:7px;top:7px;background:#000a;color:#fff;font-size:12px;line-height:1;border-radius:7px;padding:4px 7px}
 </style>
 </head>
 <body>
@@ -83,11 +85,12 @@ ol{margin:8px 0 0;padding-left:22px}
     <form id="gateForm"><label class="f" for="code">초대 코드</label><input type="password" id="code" autocomplete="off" maxlength="40"><div class="row"><button class="go">들어가기</button></div></form></section>
   <div id="msg" role="status" aria-live="polite"></div>
   <div id="body" hidden>
-    <section class="box" id="linkBar" style="margin:16px 0 4px" hidden><div class="top"><div><h2>인스타그램 계정이 아직 연결되지 않았어요</h2><p class="note">API 키(액세스 토큰)를 한 번 넣어 두면 여기서 바로 올리고 예약할 수 있어요.</p></div><button type="button" class="go" id="toLink">인스타그램 계정 연결하기</button></div></section>
-    <div class="tabs" role="tablist" aria-label="작업"><button type="button" role="tab" data-tab="posts" aria-selected="true">게시물</button><button type="button" role="tab" data-tab="reels" aria-selected="false">릴스</button><button type="button" role="tab" data-tab="profile" aria-selected="false">메인 화면</button><button type="button" role="tab" data-tab="how" aria-selected="false">올리기</button><button type="button" role="tab" data-tab="log" aria-selected="false">기록</button></div>
+    <section class="box" id="linkBar" style="margin:16px 0 4px" hidden><div class="top"><div><h2 id="lb_t"></h2><p class="note" id="lb_n"></p></div><button type="button" class="go" id="toLink"></button></div></section>
+    <div class="tabs" role="tablist" aria-label="작업"><button type="button" role="tab" data-tab="posts" aria-selected="true">게시물</button><button type="button" role="tab" data-tab="reels" aria-selected="false">릴스</button><button type="button" role="tab" data-tab="media" aria-selected="false">사진</button><button type="button" role="tab" data-tab="profile" aria-selected="false">메인 화면</button><button type="button" role="tab" data-tab="how" aria-selected="false">올리기</button><button type="button" role="tab" data-tab="log" aria-selected="false">기록</button></div>
     <div class="cols"><div>
       <div data-p="posts"><section class="box" id="postBox"></section><section class="box" id="postEdit" hidden></section></div>
       <div data-p="reels" hidden><section class="box" id="makeBox"></section><section class="box" id="reelEdit" hidden></section><section class="box" id="reelBox"></section></div>
+      <div data-p="media" hidden><section class="box" id="drawBox" hidden></section><section class="box" id="fixBox"></section></div>
       <div data-p="profile" hidden><section class="box" id="profBox"></section></div>
       <div data-p="log" hidden><section class="box" id="logBox"></section></div>
       <div data-p="how" hidden><section class="box" id="linkBox"></section><section class="box" id="sendBox"></section><section class="box" id="outBox" hidden></section><section class="box"><h2>직접 올리는 방법</h2><p class="note">연결하지 않아도 만든 파일을 받아 직접 올릴 수 있어요. 메인 화면의 사진, 이름, 소개글, 하이라이트는 연결해도 직접 바꿔야 해요.</p>
@@ -120,13 +123,13 @@ ol{margin:8px 0 0;padding-left:22px}
   // 휴대폰의 공유 창으로 넘긴다 — 인스타그램 앱을 고르면 파일을 받지 않고 바로 올릴 수 있다
   const SHARE = (() => { try { return matchMedia("(pointer:coarse)").matches && !!navigator.canShare?.({files: [new File(["x"], "a.jpg", {type: "image/jpeg"})]}); } catch (e) { return false; } })();
   const shareBtn = (id) => SHARE ? `<button type="button" class="s" data-sh="${id}">앱으로 보내기</button>` : "";
-  async function share(key, name, cap){
+  async function share(keys, name, cap){
     const copied = cap ? navigator.clipboard?.writeText(cap).then(() => true, () => false) : null;  // 공유 창이 뜨기 전에 해야 한다
     try {
-      const u = await url(key); if (!u) return say("파일을 받지 못했어요. 잠시 뒤 다시 해 주세요", "err");
-      const b = await (await fetch(u)).blob(), f = new File([b], name, {type: b.type || (name.endsWith(".mp4") ? "video/mp4" : "image/jpeg")});
+      const us = await Promise.all([keys].flat().map(url)); if (us.some((u) => !u)) return say("파일을 받지 못했어요. 잠시 뒤 다시 해 주세요", "err");
+      const files = await Promise.all(us.map(async (u, i) => { const b = await (await fetch(u)).blob(); return new File([b], i ? name.replace(".", `_${i + 1}.`) : name, {type: b.type || (name.endsWith(".mp4") ? "video/mp4" : "image/jpeg")}); }));
       if (await copied) say("붙일 글을 복사했어요. 인스타그램에서 붙여 넣어 주세요");
-      await navigator.share({files: [f]});
+      await navigator.share({files});
     } catch (e) { if (e.name === "NotAllowedError") say("파일을 준비했어요. ‘앱으로 보내기’를 한 번 더 눌러 주세요"); else if (e.name !== "AbortError") say("앱으로 보내지 못했어요. 파일을 받아 올려 주세요", "err"); }
   }
   const img = (k, cls) => `<img alt="" data-f="${esc(k)}"${cls ? ` class="${cls}"` : ""}>`;
@@ -144,23 +147,26 @@ ol{margin:8px 0 0;padding-left:22px}
       + `<div class="g">${ps.map((x) => img(`post:${x.id}:${x.v}`)).join("")}${"<i></i>".repeat(fill)}</div>`;
     hydrate($("phone"));
   }
-  function draw(){ $("zip").hidden = !S.posts.length; phone(); drawPosts(); if (!$("makeBox").contains(document.activeElement) || !document.activeElement.matches("input,textarea,select")) drawMake(); drawReels(); drawSend(); drawLog(); }
+  function draw(){ $("zip").hidden = !S.posts.length; phone(); drawPosts(); if (!$("makeBox").contains(document.activeElement) || !document.activeElement.matches("input,textarea,select")) drawMake(); drawReels(); if (!$("fixBox").contains(document.activeElement) || document.activeElement.type !== "text") drawFix(); drawAI(); drawSend(); drawLog(); }
 
   // ── 게시물 ──
   function drawPosts(){
     $("postBox").innerHTML = `<div class="top"><div><h2>게시물 ${S.posts.length}개</h2><p class="note">왼쪽 위가 가장 나중에 올릴 게시물이에요.</p></div><div class="row" style="margin:0"><button type="button" data-rawp>내 사진 그대로 올리기</button><button type="button" class="go" data-new>새 게시물</button></div></div>`
-      + (S.posts.length ? `<div class="posts">${S.posts.map((p, i) => `<div>${img(`post:${p.id}:${p.v}`)}<div class="b"><button type="button" class="s" data-mv="-1" data-id="${p.id}" aria-label="앞으로"${i ? "" : " disabled"}>←</button><button type="button" class="s" data-mv="1" data-id="${p.id}" aria-label="뒤로"${i < S.posts.length - 1 ? "" : " disabled"}>→</button></div><div class="b"><button type="button" class="s" data-ed="${p.id}">고치기</button><button type="button" class="s" data-del="${p.id}">지우기</button></div><div class="b"><button type="button" class="s" data-dl="${p.id}">그림 받기</button><button type="button" class="s" data-cp="${p.id}"${p.caption ? "" : " disabled"}>글 복사</button></div>${SHARE ? `<div class="b">${shareBtn(p.id)}</div>` : ""}</div>`).join("")}</div>`
+      + (S.posts.length ? `<div class="posts">${S.posts.map((p, i) => `<div><div class="pc">${img(`post:${p.id}:${p.v}`)}${p.more?.length ? `<span>${p.more.length + 1}장</span>` : ""}</div><div class="b"><button type="button" class="s" data-mv="-1" data-id="${p.id}" aria-label="앞으로"${i ? "" : " disabled"}>←</button><button type="button" class="s" data-mv="1" data-id="${p.id}" aria-label="뒤로"${i < S.posts.length - 1 ? "" : " disabled"}>→</button></div><div class="b"><button type="button" class="s" data-ed="${p.id}">고치기</button><button type="button" class="s" data-del="${p.id}">지우기</button></div><div class="b"><button type="button" class="s" data-dl="${p.id}">그림 받기</button><button type="button" class="s" data-cp="${p.id}"${p.caption ? "" : " disabled"}>글 복사</button></div>${SHARE ? `<div class="b">${shareBtn(p.id)}</div>` : ""}</div>`).join("")}</div>`
         : `<div class="empty">아직 게시물이 없어요.<br>사진 한 장이나 색 바탕에 글을 얹어 바로 만들 수 있어요.${S.starter ? `<div class="row" style="justify-content:center"><button type="button" data-starter>준비된 초안 9장 불러오기</button></div>` : ""}</div>`);
     hydrate($("postBox"));
   }
-  function openPost(p, kind){ PE = p ? JSON.parse(JSON.stringify(p)) : {kind: kind || (S.photos.length ? "photo" : "color"), color: "green", photo: S.photos[0]?.id, small: "", big: "", lines: [], caption: "", cx: .5, cy: .5}; $("postEdit").hidden = false; drawPE(); $("postEdit").scrollIntoView({block: "start", behavior: "smooth"}); }
+  function openPost(p, kind){ moreOpen = false; PE = p ? {more: [], ...JSON.parse(JSON.stringify(p))} : {kind: kind || (S.photos.length ? "photo" : "color"), color: "green", photo: S.photos[0]?.id, small: "", big: "", lines: [], more: [], caption: "", cx: .5, cy: .5}; $("postEdit").hidden = false; drawPE(); $("postEdit").scrollIntoView({block: "start", behavior: "smooth"}); }
+  let moreOpen = false;
+  const moreView = (e) => `<h3>뒤에 붙일 사진 <span class="note">${e.more.length ? `모두 ${e.more.length + 1}장` : "여러 장을 한 게시물로"}</span></h3><div class="refs">${e.more.map((p, i) => `<div class="ph">${img("photo:" + p)}<b>${i + 2}</b><button type="button" class="x" data-xs="${i}" aria-label="${i + 2}번째 장 빼기">×</button></div>`).join("")}${e.more.length < S.options.max_slides - 1 ? `<button type="button" class="ref" data-mo aria-expanded="${moreOpen}">${moreOpen ? "다 골랐어요" : "＋<br>사진 더하기"}</button>` : ""}</div>${moreOpen ? picker(null, "more") : ""}${e.more.length ? `<p class="note" style="margin-top:8px">모든 장이 첫 장과 같은 비율로 잘려요.</p>` : ""}`;
+  function addMore(id){ if (PE.more.length < S.options.max_slides - 1) PE.more.push(id); if (PE.more.length >= S.options.max_slides - 1) moreOpen = false; }
   function drawPE(){
     const e = PE, k = e.kind, near = (v) => v < .34 ? "0" : v > .66 ? "1" : "0.5";
     $("postEdit").innerHTML = `<h2>${e.id ? "게시물 고치기" : "새 게시물"}</h2><div class="edit"><div><h3>모양</h3>${chips([["raw", "사진 그대로"], ["photo", "사진 위에 글"], ["color", "색 바탕에 글"], ["chat", "대화 모양"]], k, "kind")}`
       + (k === "raw" ? `<h3>사진</h3>${picker(e.photo, "pic")}<p class="note" style="margin-top:8px">글을 얹지 않고 가진 사진을 그대로 올려요. 아주 길거나 넓은 사진만 인스타그램이 받는 비율에 맞게 조금 잘라요.</p>` : k === "photo" ? `<h3>사진</h3>${picker(e.photo, "pic")}<h3>사진에서 보일 곳</h3>${chips([["0", "위"], ["0.5", "가운데"], ["1", "아래"]], near(e.cy ?? .5), "cy")}${chips([["0", "왼쪽"], ["0.5", "가운데"], ["1", "오른쪽"]], near(e.cx ?? .5), "cx")}` : `<h3>바탕색</h3>${colors(e.color, "col")}`)
       + (k === "raw" ? "" : `<label class="f" for="p_big">큰 글${k === "photo" ? " (비워도 돼요)" : ""}</label><textarea id="p_big" maxlength="60" rows="2">${esc(e.big)}</textarea>`)
       + (k === "raw" ? "" : k === "chat" ? [0, 1, 2, 3].map((i) => `<label class="f" for="p_l${i}">${i % 2 ? "답하는 말" : "묻는 말"}</label><input type="text" id="p_l${i}" data-l="${i}" maxlength="60" value="${esc(e.lines[i])}">`).join("") : `<label class="f" for="p_small">작은 글</label><input type="text" id="p_small" maxlength="40" value="${esc(e.small)}">`)
-      + `<label class="f" for="p_cap">게시물에 붙일 글</label><textarea id="p_cap" maxlength="2200" rows="5" placeholder="해시태그도 여기에 적어 주세요">${esc(e.caption)}</textarea><p class="note">${k === "raw" ? "붙일 글에는 이모지도 쓸 수 있어요." : "그림 속 글에는 이모지가 들어가지 않아요. 붙일 글에는 쓸 수 있어요."}</p>
+      + moreView(e) + `<label class="f" for="p_cap">게시물에 붙일 글</label><textarea id="p_cap" maxlength="2200" rows="5" placeholder="해시태그도 여기에 적어 주세요">${esc(e.caption)}</textarea><p class="note">${k === "raw" ? "붙일 글에는 이모지도 쓸 수 있어요." : "그림 속 글에는 이모지가 들어가지 않아요. 붙일 글에는 쓸 수 있어요."}</p>
       <div class="row"><button type="button" class="go" data-save="go">저장하고 올리러 가기</button><button type="button" data-save="">저장만 하기</button><button type="button" data-cancel>그만두기</button></div></div><div class="pv"><h3>미리보기</h3><img class="shot${k === "raw" ? " raw" : ""}" id="p_pv" alt="게시물 미리보기"><p class="note" id="p_pm" role="status"></p></div></div>`;
     hydrate($("postEdit")); preview(0);
   }
@@ -168,7 +174,7 @@ ol{margin:8px 0 0;padding-left:22px}
   $("postEdit").addEventListener("input", (ev) => { const t = ev.target; if (t.id === "p_big") PE.big = t.value; else if (t.id === "p_small") PE.small = t.value; else if (t.dataset.l) { PE.lines = [0, 1, 2, 3].map((i) => $("p_l" + i).value); } else if (t.id === "p_cap") { PE.caption = t.value; return; } else return; preview(); });
   $("postEdit").addEventListener("click", async (ev) => {
     const b = ev.target.closest("button"); if (!b) return; const d = b.dataset;
-    if (d.kind) PE.kind = d.kind; else if (d.pic) PE.photo = d.pic; else if (d.col) PE.color = d.col; else if (d.cy) PE.cy = Number(d.cy); else if (d.cx) PE.cx = Number(d.cx);
+    if (d.kind) PE.kind = d.kind; else if ("mo" in d) moreOpen = !moreOpen; else if (d.more) addMore(d.more); else if (d.xs) PE.more.splice(+d.xs, 1); else if (d.pic) PE.photo = d.pic; else if (d.col) PE.color = d.col; else if (d.cy) PE.cy = Number(d.cy); else if (d.cx) PE.cx = Number(d.cx);
     else if ("cancel" in d) { PE = null; $("postEdit").hidden = true; return; }
     else if ("save" in d) { b.disabled = true; const j = await act("post", PE.id, PE); if (j) { PE = null; $("postEdit").hidden = true; const k = "post:" + j.post.id; if (d.save) { if (!picked.includes(k)) picked.push(k); history.replaceState(null, "", "#how"); fromHash(); drawSend(); $("sendBox").scrollIntoView({block: "start"}); } say(d.save ? "저장하고 골라 두었어요. 언제 올릴지 정해 주세요" : "게시물을 저장했어요", "ok", j.warnings); } else b.disabled = false; return; }
     else return;
@@ -177,7 +183,7 @@ ol{margin:8px 0 0;padding-left:22px}
   $("postBox").addEventListener("click", async (ev) => {
     const b = ev.target.closest("button"); if (!b) return; const d = b.dataset, find = (id) => S.posts.find((p) => p.id === id);
     if ("new" in d) openPost(); else if ("rawp" in d) openPost(null, "raw"); else if ("starter" in d) { b.disabled = true; b.textContent = "불러오는 중…"; if (await act("starter")) { PR = null; drawProf(); say("초안을 불러왔어요. 마음에 안 드는 칸은 고치거나 지워 주세요"); } else draw(); }
-    else if (d.mv) act("post-move", d.id, {step: Number(d.mv)}); else if (d.ed) openPost(find(d.ed)); else if (d.dl) save("post", d.dl, "게시물.jpg"); else if (d.sh) { const x = find(d.sh); share(`post:${x.id}:${x.v}`, "post.jpg", x.caption); } else if (d.cp) copy(find(d.cp).caption);
+    else if (d.mv) act("post-move", d.id, {step: Number(d.mv)}); else if (d.ed) openPost(find(d.ed)); else if (d.dl) { const n = (find(d.dl).more?.length || 0) + 1; for (let i = 1; i <= n; i++) await save("slide", `${d.dl}.${i}`, n > 1 ? `게시물_${i}.jpg` : "게시물.jpg"); } else if (d.sh) { const x = find(d.sh); share([x.id, ...(x.more || [])].map((_, i) => `slide:${x.id}.${i + 1}:${x.v}`), "post.jpg", x.caption); } else if (d.cp) copy(find(d.cp).caption);
     else if (d.del && confirm("이 게시물을 지울까요? ‘기록’에서 되돌릴 수 있어요.")) act("post-delete", d.del);
   });
 
@@ -208,7 +214,7 @@ ol{margin:8px 0 0;padding-left:22px}
       <div class="bar"><span class="tag">세로 9:16</span><span class="tag">${S.options.max_seconds}초까지</span><button type="button" class="go" data-mk>영상 만들기</button></div></div>
       ${MK.pick === "ref" ? `<h3>사진</h3>${picker(null, "ref")}<h3>영상</h3>${videoPicker()}<div class="row"><button type="button" class="s" data-pk="ref">다 골랐어요</button></div>` : ""}
       <div class="chips" role="group" aria-label="컨셉에 더하기">${WORDS.map((m) => `<button type="button" class="s" data-mvs="${m}">${m}</button>`).join("")}</div>
-      <p class="note" style="margin-top:10px">고른 차례대로 장면이 돼요. 지금은 길이, 장면 빠르기, 따옴표 안의 자막, 영상 소리, 음악을 글에서 읽어요. 글만으로 없는 장면을 새로 그리는 일은 맥미니에 Wan을 설치한 뒤에 할 수 있어요.</p>
+      <p class="note" style="margin-top:10px">고른 차례대로 장면이 돼요. 지금은 길이, 장면 빠르기, 따옴표 안의 자막, 영상 소리, 음악을 글에서 읽어요. 글만으로 없는 장면을 새로 그리는 기능은 준비 중이에요.</p>
       <div class="row"><button type="button" data-sv>프롬프트 저장</button>${a.id || a.prompt || a.media.length ? `<button type="button" class="link" data-nw>새로 쓰기</button>` : ""}</div>
       ${rows.length ? `<h3>저장한 프롬프트 ${rows.length}개</h3>${rows.map((p) => savedRow(p, esc(p.prompt.slice(0, 70)) + (p.prompt.length > 70 ? "…" : ""))).join("")}` : ""}`;
   }
@@ -223,7 +229,7 @@ ol{margin:8px 0 0;padding-left:22px}
     const part = [() => `<label class="f" for="k_n">알아낸 것</label><textarea id="k_n" data-k="notes" maxlength="3000" rows="6" placeholder="상품의 특징, 손님이 자주 묻는 말, 제철, 먹는 법처럼 영상에 쓸 내용을 적어요">${esc(p.notes)}</textarea><label class="f" for="k_l">출처</label><textarea id="k_l" data-k="links" maxlength="1000" rows="3" placeholder="참고한 주소나 책 이름. 확인하지 못한 내용은 영상에 넣지 않아요">${esc(p.links)}</textarea>`,
       () => `<h3>무엇을 만들까요?</h3>${chips(Object.entries(GOAL), p.goal, "gl")}<label class="f" for="k_s">꼭 전할 말 한 가지</label><textarea id="k_s" data-k="say" maxlength="200" rows="2" placeholder="예: 꼭지가 마르지 않은 딸기가 싱싱해요">${esc(p.say)}</textarea><h3>길이</h3>${chips([[15, "15초"], [30, "30초"], [60, "60초"], [90, "90초"]], p.length, "ln")}<h3>장면</h3><p class="note">어떤 장면을 어떤 순서로 보여 줄지 자유롭게 고쳐요. 지금 ${sum}초, 목표 ${p.length}초예요.</p>${p.scenes.map((s, i) => `<div class="bd"><b>${i + 1}</b><input type="text" data-sw="${i}" maxlength="80" value="${esc(s.what)}" aria-label="${i + 1}번 장면 내용"><select data-sc="${i}" aria-label="${i + 1}번 장면 길이">${[...new Set([1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, s.sec])].sort((a, b) => a - b).map((v) => `<option value="${v}"${v === s.sec ? " selected" : ""}>${v}초</option>`).join("")}</select><span class="b"><button type="button" class="s" data-su="${i}" aria-label="${i + 1}번 장면 위로"${i ? "" : " disabled"}>↑</button><button type="button" class="s" data-sd="${i}" aria-label="${i + 1}번 장면 아래로"${i < p.scenes.length - 1 ? "" : " disabled"}>↓</button><button type="button" class="s" data-sx="${i}" aria-label="${i + 1}번 장면 빼기">×</button></span></div>`).join("")}<div class="row"><button type="button" data-bt>‘${GOAL[p.goal]}’ 틀 불러오기</button>${p.scenes.length < O.max_scenes ? `<button type="button" data-sa>장면 더하기</button>` : ""}</div>`,
       () => p.scenes.length ? `<p class="note" style="margin-top:12px">장면마다 가지고 있는 사진이나 영상을 올려 고르고 자막을 적어요. 찍어 둔 것이 없는 장면은 AI가 그릴 모습을 적어 두세요.</p>${p.scenes.map((s, i) => `<div class="ct"><b>${i + 1}. ${esc(s.what) || "내용 없음"}</b> <span class="note">${s.sec}초</span><div class="g">${thumb(s, i, `${i + 1}번 장면 사진이나 영상 고르기`)}<div><label>자막<textarea data-sq="${i}" maxlength="60" rows="2">${esc(s.text)}</textarea></label><label>없는 장면을 AI가 그릴 모습<textarea data-sp="${i}" maxlength="400" rows="2">${esc(s.prompt)}</textarea></label><div class="chips">${MOVES.slice(0, 4).map((m) => `<button type="button" data-mva="${i}" data-m="${m}">${m}</button>`).join("")}</div></div></div>${MK.pick === i ? `${has(s) ? `<div class="row"><button type="button" class="s" data-nopk>고른 것 빼기</button></div>` : ""}<h3>사진</h3>${picker(s.photo, "shot")}<h3>영상</h3>${videoPicker()}` : ""}</div>`).join("")}` : `<div class="empty">스토리보드에서 장면을 먼저 정해 주세요.</div>`,
-      () => { const miss = p.scenes.map((s, i) => has(s) ? 0 : i + 1).filter(Boolean), okn = p.scenes.length - miss.length; return `<h3>장면 ${p.scenes.length}개 · ${sum}초</h3>${p.scenes.map((s, i) => `<div class="saved">${s.video ? img("clip-cover:" + s.video) : s.photo ? img("photo:" + s.photo) : "<i></i>"}<div><b>${i + 1}. ${esc(s.what)}</b><p class="note">${s.sec}초${s.text ? " · " + esc(s.text) : ""}</p></div><span class="badge ${has(s) ? "" : "w"}">${has(s) ? "준비됨" : "사진 없음"}</span></div>`).join("")}${miss.length ? `<div class="msg warn">${miss.join(", ")}번 장면은 사진이나 영상이 없어 이번 릴스에서 빠져요. 맥미니에 Wan을 설치하면 적어 둔 모습으로 AI 장면을 만들 수 있어요.</div>` : ""}<div class="row"><button type="button" class="go" data-tr${okn ? "" : " disabled"}>배경음악 정하고 영상 만들기</button></div><p class="note" style="margin-top:6px">준비된 장면 ${okn}개를 편집기로 옮겨요. 거기서 배경음악을 말로 부탁하고 ‘영상 만들기’를 누르면 돼요.</p>`; }][n - 1]();
+      () => { const miss = p.scenes.map((s, i) => has(s) ? 0 : i + 1).filter(Boolean), okn = p.scenes.length - miss.length; return `<h3>장면 ${p.scenes.length}개 · ${sum}초</h3>${p.scenes.map((s, i) => `<div class="saved">${s.video ? img("clip-cover:" + s.video) : s.photo ? img("photo:" + s.photo) : "<i></i>"}<div><b>${i + 1}. ${esc(s.what)}</b><p class="note">${s.sec}초${s.text ? " · " + esc(s.text) : ""}</p></div><span class="badge ${has(s) ? "" : "w"}">${has(s) ? "준비됨" : "사진 없음"}</span></div>`).join("")}${miss.length ? `<div class="msg warn">${miss.join(", ")}번 장면은 사진이나 영상이 없어 이번 릴스에서 빠져요. 적어 둔 모습으로 AI 장면을 만드는 기능은 준비 중이에요.</div>` : ""}<div class="row"><button type="button" class="go" data-tr${okn ? "" : " disabled"}>배경음악 정하고 영상 만들기</button></div><p class="note" style="margin-top:6px">준비된 장면 ${okn}개를 편집기로 옮겨요. 거기서 배경음악을 말로 부탁하고 ‘영상 만들기’를 누르면 돼요.</p>`; }][n - 1]();
     return head + part + foot;
   }
   function board(p){ const all = BEAT[p.goal], n = Math.min(S.options.max_scenes, Math.max(4, Math.round(p.length / 5))), sec = Math.min(8, Math.round(p.length / n * 2) / 2), pick = n >= all.length ? all : [...all.slice(0, n - 1), all.at(-1)]; p.scenes = pick.map((what) => ({what, sec, photo: null, video: null, text: "", prompt: ""})); }
@@ -263,7 +269,7 @@ ol{margin:8px 0 0;padding-left:22px}
       + (S.reels.length ? `<div style="margin-top:10px">${S.reels.map((r) => `<div class="reel" data-r="${r.id}">${r.status === "done" ? `<video controls playsinline data-f="reel:${r.id}:${r.v}:${r.made_at}"></video>` : `<div class="wait">${r.status === "making" ? "만드는 중…" : "멈춤"}</div>`}<div><b>${esc(r.title)}</b> <span class="badge ${{making: "w", failed: "e"}[r.status] || ""}">${{making: "만드는 중", failed: "만들지 못함", done: "완성"}[r.status]}</span><p class="note">${r.seconds}초 · 장면 ${r.scenes.length}개 · 음악 ${esc(r.bgm || S.options.music.find((m) => m.id === r.music)?.name || "없음")}</p>${r.error ? `<p class="note" style="color:var(--err)">${esc(r.error)}</p>` : ""}${r.status === "making" ? `<p class="note">15초짜리는 보통 1분 안에 끝나요. 다른 일을 하셔도 돼요.</p>` : `<div class="row">${r.status === "done" ? `${shareBtn(r.id)}<button type="button" class="s" data-dl="${r.id}">영상 받기</button><button type="button" class="s" data-cv="${r.id}">표지 받기</button>` : ""}<button type="button" class="s" data-ed="${r.id}">고쳐서 다시 만들기</button>${r.caption ? `<button type="button" class="s" data-cp="${r.id}">글 복사</button>` : ""}<button type="button" class="s" data-del="${r.id}">지우기</button></div>`}</div></div>`).join("")}</div>` : `<div class="empty">아직 릴스가 없어요.<br>사진 3~5장이나 휴대폰 영상으로 15초 릴스를 만들 수 있어요.</div>`);
     hydrate($("reelBox")); watch();
   }
-  function watch(){ clearTimeout(timer); const busy = () => [...S.reels.map((r) => ["r", r]), ...S.videos.map((v) => ["v", v]), ...S.outbox.filter((o) => o.status === "sending" || (o.status === "waiting" && new Date(o.at) - Date.now() < 6e4)).map((o) => ["o", {id: o.id, status: "making"}])].filter(([, x]) => x.status === "making"); if (busy().length) timer = setTimeout(async () => { const was = busy().map(([, x]) => x.id); if (!await act("state", undefined, undefined, true)) return watch(); const r = S.reels.find((x) => was.includes(x.id) && x.status !== "making"), v = S.videos.find((x) => was.includes(x.id) && x.status !== "making"); const o = S.outbox.find((x) => was.includes(x.id) && !["waiting", "sending"].includes(x.status)); if (o) say(o.status === "done" ? `‘${o.label}’ 올렸어요` : `‘${o.label}’ ${o.error}`, o.status === "done" ? "ok" : "err"); if (r) say(r.status === "done" ? `‘${r.title}’ 릴스가 완성됐어요` : r.error, r.status === "done" ? "ok" : "err"); if (v) { if (v.status === "done" && RE && RE.scenes.length < S.options.max_scenes && mine.delete(v.id)) RE.scenes.push(clipScene(v)); if (RE) drawRE(); say(v.status === "done" ? "영상이 준비됐어요. 쓸 부분과 길이를 골라 주세요" + (v.cut ? `\n${S.options.max_clip_seconds}초가 넘어 앞부분만 남겼어요` : "") : v.error, v.status === "done" ? "ok" : "err"); } }, 2500); }
+  function watch(){ clearTimeout(timer); const busy = () => [...S.reels.map((r) => ["r", r]), ...S.videos.map((v) => ["v", v]), ...S.drawings.map((v) => ["d", v]), ...S.outbox.filter((o) => o.status === "sending" || (o.status === "waiting" && new Date(o.at) - Date.now() < 6e4)).map((o) => ["o", {id: o.id, status: "making"}])].filter(([, x]) => x.status === "making"); if (busy().length) timer = setTimeout(async () => { const was = busy().map(([, x]) => x.id); if (!await act("state", undefined, undefined, true)) return watch(); const r = S.reels.find((x) => was.includes(x.id) && x.status !== "making"), v = S.videos.find((x) => was.includes(x.id) && x.status !== "making"); const g = S.drawings.find((x) => was.includes(x.id) && x.status !== "making"); if (g) say(g.status === "done" ? "AI 사진을 다 그렸어요. 사진 목록 맨 앞에 있어요" : g.error, g.status === "done" ? "ok" : "err"); const o = S.outbox.find((x) => was.includes(x.id) && !["waiting", "sending"].includes(x.status)); if (o) say(o.status === "done" ? `‘${o.label}’ 올렸어요` : `‘${o.label}’ ${o.error}`, o.status === "done" ? "ok" : "err"); if (r) say(r.status === "done" ? `‘${r.title}’ 릴스가 완성됐어요` : r.error, r.status === "done" ? "ok" : "err"); if (v) { if (v.status === "done" && RE && RE.scenes.length < S.options.max_scenes && mine.delete(v.id)) RE.scenes.push(clipScene(v)); if (RE) drawRE(); say(v.status === "done" ? "영상이 준비됐어요" + (RE ? ". 쓸 부분과 길이를 골라 주세요" : "") + (v.cut ? `\n${S.options.max_clip_seconds}초가 넘어 앞부분만 남겼어요` : "") : v.error, v.status === "done" ? "ok" : "err"); } }, 2500); }
   const mine = new Set(), clipScene = (v) => ({video: v.id, text: "", start: 0, sec: Math.min(5, v.sec), whole: v.w > v.h * .8, sound: false});
   // 영상 장면 — 고른 시작 자리의 그림을 보여 준다
   const lens = (v, s) => { const left = n1(v.sec - s.start); return [...new Set([2, 3, 4, 5, 6, 8, 10, 15, 20, 30, 45, 60, left, s.sec])].filter((x) => x <= left).sort((a, b) => a - b).map((x) => `<option value="${x}"${x === s.sec ? " selected" : ""}>${x}초${x === left ? " (끝까지)" : ""}</option>`).join(""); };
@@ -321,7 +327,7 @@ ol{margin:8px 0 0;padding-left:22px}
   const day = (t) => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleString("ko-KR", {timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit"}); };
   const ymd = (t) => day(t).replace(/ (오전|오후).*/, "");
   // 연결 결과는 단추 옆에 — 화면 맨 위에만 보여 실패한 줄 몰랐다 (2026-12-29 사용자)
-  let LN = null;
+  let LN = null, LK = false;  // LK: 연결된 채로 새 키 넣는 칸을 열었나
   const linkNote = () => `<div id="tkMsg" role="status">${LN ? `<div class="msg ${LN[1]}">${esc(LN[0])}</div>` : ""}</div>`;
   function tellLink(t, kind){ LN = t ? [t, kind] : null; if ($("tkMsg")) $("tkMsg").outerHTML = linkNote(); }
   // 시각은 모두 한국 시각 글자("2026-12-30T18:00")로 다룬다
@@ -339,9 +345,10 @@ ol{margin:8px 0 0;padding-left:22px}
     return keys.map((_, i) => out[i] || null);
   }
   function slotBad(at){ if (opt.when === "now") return ""; if (at.some((t) => !t)) return opt.when === "week" ? "요일과 시각을 하나 이상 골라 주세요. 90일 안에 다 올릴 수 있어야 해요." : "올릴 날짜와 시각을 모두 골라 주세요."; if (at.some((t) => K.ms(t) < K.now() - 6e4)) return "이미 지난 시각이 있어요."; if (at.some((t) => K.ms(t) > K.now() + 90 * 864e5)) return "예약은 90일 안으로 할 수 있어요. 간격을 줄이거나 나누어 올려 주세요."; return ""; }
-  const ready = () => { const used = new Set(S.outbox.filter((o) => o.status !== "failed").map((o) => o.ref + ":" + o.v)); return [...[...S.posts].reverse().map((p) => ({kind: "post", id: p.id, v: p.v, name: p.big.replace(/\n/g, " ") || p.caption.split("\n")[0].slice(0, 30) || "사진 게시물", cap: p.caption})), ...[...S.reels].reverse().filter((r) => r.status === "done" && r.seconds >= 3).map((r) => ({kind: "reel", id: r.id, v: r.v, name: r.title, cap: r.caption, extra: r.seconds + "초"}))].filter((x) => !used.has(x.id + ":" + x.v)); };
+  const ready = () => { const used = new Set(S.outbox.filter((o) => o.status !== "failed").map((o) => o.ref + ":" + o.v)); return [...[...S.posts].reverse().map((p) => ({kind: "post", id: p.id, v: p.v, name: p.big.replace(/\n/g, " ") || p.caption.split("\n")[0].slice(0, 30) || "사진 게시물", cap: p.caption, extra: p.more?.length ? `사진 ${p.more.length + 1}장` : ""})), ...[...S.reels].reverse().filter((r) => r.status === "done" && r.seconds >= 3).map((r) => ({kind: "reel", id: r.id, v: r.v, name: r.title, cap: r.caption, extra: r.seconds + "초"}))].filter((x) => !used.has(x.id + ":" + x.v)); };
   // 연결 전에는 어느 탭에서나 위에 보인다 — API 키 넣는 칸이 '올리기' 탭 안에 있어 찾지 못했다 (2026-12-29 사용자)
-  function linkBar(){ $("linkBar").hidden = !S || !!S.account || !document.querySelector('[data-p="how"]').hidden; }
+  function linkBar(){ const cut = S?.account?.problem; $("linkBar").hidden = !S || (!!S.account && !cut) || !document.querySelector('[data-p="how"]').hidden;
+    $("lb_t").textContent = cut ? "인스타그램 연결을 확인해 주세요" : "인스타그램 계정이 아직 연결되지 않았어요"; $("lb_n").textContent = cut || "API 키(액세스 토큰)를 한 번 넣어 두면 여기서 바로 올리고 예약할 수 있어요."; $("toLink").textContent = cut ? "새 API 키 넣기" : "인스타그램 계정 연결하기"; }
   $("toLink").onclick = () => { history.replaceState(null, "", "#how"); fromHash(); $("tk")?.scrollIntoView({block: "center"}); $("tk")?.focus({preventScroll: true}); };
   const thumbOf = (x) => img(x.kind === "post" ? `post:${x.id}:${x.v}` : `cover:${x.id}:${x.v}`);
   const whenView = () => opt.when === "gap" ? `<div class="when"><label>첫 날짜<input type="date" data-o="date" value="${esc(opt.date)}"></label><label>시각<input type="time" data-o="time" value="${esc(opt.time)}"></label><label>올리는 간격<span class="gap"><input type="number" data-o="n" min="1" max="999" step="1" value="${opt.n}" aria-label="간격 숫자"><select data-o="unit" aria-label="간격 단위">${Object.entries(UNIT).map(([v, [t]]) => `<option value="${v}"${v === opt.unit ? " selected" : ""}>${t}마다</option>`).join("")}</select></span></label></div>`
@@ -359,10 +366,10 @@ ol{margin:8px 0 0;padding-left:22px}
     linkBar();
     if (document.activeElement?.id === "tk" || $("ag")?.checked) return;
     const g = S.agree, terms = g && `<ul class="note">${g.text.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`, box = g && !g.on ? `<h3>위탁 동의</h3><p class="note">API 키를 맡기기 전에 읽어 주세요. 메타 약관은 약속한 업체에만 맡기게 해요. 아래 글의 ‘열쇠’는 API 키(액세스 토큰)를 말해요.</p>${terms}<label class="ag"><input type="checkbox" id="ag"> 위 내용을 읽었고 운영사에 맡기는 데 동의해요</label>` : "";
-    $("linkBox").innerHTML = a ? `<div class="top"><div><h2>@${esc(a.username)}에 연결됨</h2><p class="note">${a.problem ? esc(a.problem) : !a.expires_at ? "연결된 상태예요. 이제 아래에서 골라 올릴 수 있어요." : a.renews ? "연결은 저절로 늘어나요. 지금은 " + ymd(a.expires_at) + "까지예요." : ymd(a.expires_at) + "까지 쓸 수 있어요. 그 전에 연결을 끊고 새 키를 넣어 주세요."}</p></div><button type="button" class="s" data-off>연결 끊기</button></div>${linkNote()}${box ? box + `<p class="note">동의할 때까지 올리기는 멈춰 있어요.</p><div class="row"><button type="button" class="go" data-agree>동의하기</button></div>` : g ? `<details><summary>위탁 동의 내용 · ${day(g.at).replace(/ (오전|오후).*/, "")} 동의함</summary>${terms}</details>` : ""}`
-      : `<h2>인스타그램 계정 연결</h2><p class="note">연결하면 이 화면에서 바로 올릴 수 있어요. 비즈니스나 크리에이터 계정만 돼요. 비밀번호는 받지 않아요.</p>
+    const form = !a || a.problem || LK;
+    $("linkBox").innerHTML = (a ? `<div class="top"><div><h2>@${esc(a.username)}에 연결됨</h2><p class="note">${a.problem ? esc(a.problem) : !a.expires_at ? "연결된 상태예요. 이 키가 언제 끝나는지는 메타가 알려 주지 않아, 하루에 한 번 확인하고 끊기면 화면 위에 알려 드려요." : a.renews ? "연결은 저절로 늘어나요. 지금은 " + ymd(a.expires_at) + "까지예요." : ymd(a.expires_at) + "까지 쓸 수 있어요. 그 전에 새 키를 넣어 주세요."}</p></div><div class="row" style="margin:0">${form ? "" : `<button type="button" class="s" data-rekey>새 키 넣기</button>`}<button type="button" class="s" data-off>연결 끊기</button></div></div>${form ? "" : linkNote()}${box ? box + `<p class="note">동의할 때까지 올리기는 멈춰 있어요.</p><div class="row"><button type="button" class="go" data-agree>동의하기</button></div>` : g ? `<details><summary>위탁 동의 내용 · ${day(g.at).replace(/ (오전|오후).*/, "")} 동의함</summary>${terms}</details>` : ""}` : "") + (!form ? "" : `${a ? `<h3>새 API 키 넣기</h3><p class="note">같은 계정의 새 키를 넣으면 기다리는 게시물은 그대로 이어져요.</p>` : `<h2>인스타그램 계정 연결</h2><p class="note">연결하면 이 화면에서 바로 올릴 수 있어요. 비즈니스나 크리에이터 계정만 돼요. 비밀번호는 받지 않아요.</p>`}
       <h3>API 키(액세스 토큰) 받는 순서</h3><ol><li><a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener noreferrer">메타 개발자 화면</a>에서 ‘앱 만들기’를 누르고, 사용 사례는 ‘Instagram에서 메시지 및 콘텐츠 관리’를 골라요. 비즈니스 포트폴리오도 연결해요.</li><li>앱의 ‘사용 사례’에서 그 항목의 ‘맞춤 설정’을 누르고 ‘통합 로그인’(API setup with Unified login)을 열어요.</li><li>권한에 instagram_content_publish(게시물 올리기)를 더해요.</li><li>‘액세스 토큰 생성’에서 내 인스타그램 계정을 추가해요. 인스타그램 웹의 설정 → 웹사이트 권한 → 앱 및 웹사이트 → 테스터 초대에서 받아들여요.</li><li>‘토큰 생성’을 눌러 나온 긴 글자를 복사해 아래 칸에 붙여 넣어요. 한 번만 보여 주니 바로 넣어 주세요. ‘앱 ID’나 ‘앱 시크릿 코드’가 아니에요.</li></ol><p class="note" style="margin-top:6px">메타 화면의 이름은 조금 다를 수 있어요. 예전에 만든 앱의 ‘Instagram 로그인’ 키도 쓸 수 있어요.</p>
-      <label class="f" for="tk">API 키(액세스 토큰)</label><input type="text" id="tk" class="hide" name="meta-token" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="700"><p class="note">이 글자를 가진 사람은 내 계정에 글을 올릴 수 있어요. 메신저로 보내거나 화면을 찍어 보내지 마세요. 우리 서버에는 암호화해서 보관하고, 연결을 끊으면 지워요.</p>${box}<div class="row"><button type="button" class="go" data-on>연결하기</button></div>${linkNote()}`;
+      <label class="f" for="tk">API 키(액세스 토큰)</label><input type="text" id="tk" class="hide" name="meta-token" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="700"><p class="note">이 글자를 가진 사람은 내 계정에 글을 올릴 수 있어요. 메신저로 보내거나 화면을 찍어 보내지 마세요. 우리 서버에는 암호화해서 보관하고, 연결을 끊으면 지워요.</p>${a ? "" : box}<div class="row"><button type="button" class="go" data-on>연결하기</button>${a && !a.problem ? `<button type="button" data-rekey>그만두기</button>` : ""}</div>${linkNote()}`);
     if (["date", "time", "number", "datetime-local"].includes(document.activeElement?.type) && $("sendBox").contains(document.activeElement)) return watch();
     picked = picked.filter((k) => list.some((x) => x.kind + ":" + x.id === k));
     $("sendBox").innerHTML = `<h2>아직 올리지 않은 것 ${list.length}개</h2>` + (list.length ? `<p class="note">올릴 게시물과 릴스를 골라 주세요. 고른 차례대로 올라가요.</p><div class="row" style="margin-top:8px"><button type="button" class="s" data-all="1">모두 고르기</button><button type="button" class="s" data-all="post">게시물만</button><button type="button" class="s" data-all="reel">릴스만</button><button type="button" class="s" data-all="0">모두 빼기</button></div><div style="margin-top:10px">${list.map((x) => { const k = x.kind + ":" + x.id; return `<label class="li"><input type="checkbox" data-it="${k}"${picked.includes(k) ? " checked" : ""}>${thumbOf(x)}<span><b>${esc(x.name)}</b><br><span class="note">${KIND[x.kind]}${x.extra ? " · " + x.extra : ""}${x.cap ? "" : " · 붙일 글 없음"}</span></span><span></span></label>`; }).join("")}</div>
@@ -376,13 +383,14 @@ ol{margin:8px 0 0;padding-left:22px}
   $("linkBox").addEventListener("click", async (ev) => { const b = ev.target.closest("button"); if (!b) return;
     const no = () => { if (!$("ag") || $("ag").checked) return false; say("위탁 동의 내용을 읽고 동의 칸을 눌러 주세요", "err"); $("ag").focus(); return true; };
     if ("agree" in b.dataset) { if (no()) return; $("ag").checked = false; if (await act("agree", undefined, {version: S.agree.version}, true)) say("동의했어요"); return; }
+    if ("rekey" in b.dataset) { LK = !LK; LN = null; drawSend(); if (LK) $("tk").focus(); return; }
     if ("on" in b.dataset) {
       const t = $("tk").value; if (!t.trim()) return tellLink("API 키를 붙여 넣어 주세요", "err"); if ($("ag") && !$("ag").checked) return tellLink("위탁 동의 내용을 읽고 동의 칸을 눌러 주세요", "err");
       b.disabled = true; b.textContent = "확인하는 중…"; tellLink("메타에 확인하고 있어요", "ok");
       const j = await call("act", {method: "POST", headers: {"Content-Type": "application/json"}, body: body({action: "connect", data: {token: t, agree: $("ag") ? S.agree.version : ""}})});
       if (j.error) { b.disabled = false; b.textContent = "연결하기"; return tellLink("연결하지 못했어요. " + j.error, "err"); }
-      S = j.state; if ($("ag")) $("ag").checked = false; $("tk").value = ""; $("tk").blur(); LN = [`@${S.account.username} 계정에 연결됐어요`, "ok"]; say(LN[0]); draw(); return; }
-    else if ("off" in b.dataset && confirm("연결을 끊을까요? 기다리는 게시물은 올라가지 않아요. 이미 올린 것은 그대로예요.")) { LN = null; if (await act("disconnect")) say("연결을 끊고 API 키를 지웠어요"); } });
+      S = j.state; if ($("ag")) $("ag").checked = false; $("tk").value = ""; $("tk").blur(); LK = false; LN = [`@${S.account.username} 계정에 연결됐어요`, "ok"]; say(LN[0]); draw(); return; }
+    else if ("off" in b.dataset && confirm("연결을 끊을까요? 기다리는 게시물은 올라가지 않아요. 이미 올린 것은 그대로예요.")) { LN = null; LK = false; if (await act("disconnect")) say("연결을 끊고 API 키를 지웠어요"); } });
   $("sendBox").addEventListener("change", (ev) => { const d = ev.target.dataset, v = ev.target.value;
     if (d.it) { if (ev.target.checked) picked.push(d.it); else picked = picked.filter((k) => k !== d.it); drawPlan(); }
     else if (d.o) { opt[d.o] = d.o === "n" ? Math.max(0, Math.floor(Number(v)) || 0) : v; drawPlan(); } else if (d.tm) { opt.times[d.tm] = v; drawPlan(); }
@@ -413,6 +421,48 @@ ol{margin:8px 0 0;padding-left:22px}
     if (d.see) { openV = openV === d.see ? "" : d.see; drawLog(); }
     else if (d.nm) { const t = prompt("이 버전의 이름 (예: 설날 전 모습)", find(d.nm).name); if (t !== null) await act("version-name", d.nm, {name: t}); }
     else if (d.back && confirm(`‘${find(d.back).name || find(d.back).note}’ 때의 모습으로 되돌릴까요?\n인스타그램에 올라간 것은 바뀌지 않아요.`)) { b.disabled = true; if (await act("restore", d.back)) { PE = null; PR = null; $("postEdit").hidden = true; drawProf(); say("되돌렸어요"); } else b.disabled = false; } });
+
+  // ── 사진·영상을 말로 고치기 ── 원본은 그대로 두고 새 파일로 저장한다
+  const blankFix = () => ({kind: "", id: "", edits: null, log: [], note: "", ai: ""}), FEG = ["알아서 예쁘게", "조금 더 밝게", "더 맛있어 보이게", "노란 기를 빼 줘", "선명하게", "정사각형으로", "릴스에 맞게 세로로", "원래대로"];
+  let FX = blankFix(), fxSeq = 0;
+  function pickFix(kind, id){ FX = {...blankFix(), kind, id}; }
+  function drawFix(){
+    const f = FX, has = !!f.id, what = f.kind === "video" ? "영상" : "사진";
+    $("fixBox").innerHTML = `<h2>내 사진·영상 고치기</h2><p class="note">사진이나 영상을 고르고 어떻게 고칠지 말하듯 적어 주세요. 원본은 그대로 두고 새 파일로 저장해요.</p>`
+      + (has ? `<div class="ba"><figure>${img(`${f.kind === "video" ? "clip-cover" : "photo"}:${f.id}`)}<figcaption>원본</figcaption></figure><figure><img alt="고친 모습" id="fx_pv"><figcaption id="fx_c">${f.edits ? esc(f.log.at(-1)?.words || "") : "고친 모습이 여기에 보여요"}</figcaption></figure></div>${f.kind === "video" ? `<p class="note" style="margin-top:6px">영상의 첫 그림으로 미리 보여 드려요. 저장하면 영상 전체가 바뀌어요.</p>` : ""}
+      ${f.log.length ? `<div class="talk">${f.log.map((x, i) => `<div class="me">${esc(x.ask)}</div><div class="it${i === f.log.length - 1 ? " on" : ""}"><span>${esc(x.reply)}</span>${i < f.log.length - 1 ? `<button type="button" class="s" data-fb="${i}">여기로 되돌리기</button>` : ""}</div>`).join("")}</div>` : ""}${f.note ? `<div class="msg warn">${esc(f.note)}${f.ai && f.kind === "photo" && S.options.ai.edit ? "" : f.ai ? "\n사진 AI는 준비 중이에요." : ""}</div>` : ""}${f.ai && f.kind === "photo" && S.options.ai.edit ? `<div class="row"><button type="button" class="go" data-fai>사진 AI에게 부탁하기</button></div>` : ""}
+      <div class="sayrow"><input type="text" id="fx_t" maxlength="200" aria-label="고칠 내용" placeholder="예: 조금 더 밝고 따뜻하게"><button type="button" class="go" data-fa>고치기</button></div>
+      <div class="chips">${FEG.map((t) => `<button type="button" class="s" data-fe="${t}">${t}</button>`).join("")}</div>
+      <p class="note" style="margin-top:8px">상품 색이 실제와 달라 보이지 않게만 고쳐 주세요.</p>
+      <div class="row"><button type="button" class="go" data-fs=""${f.edits ? "" : " disabled"}>새 ${what}으로 저장</button>${f.kind === "photo" ? `<button type="button" data-fs="post"${f.edits ? "" : " disabled"}>저장하고 게시물 만들기</button>` : ""}<button type="button" class="link" data-fx0>다른 것 고르기</button></div>` : `<h3>사진</h3>${picker(null, "fx")}<h3>영상</h3>${videoPicker()}`);
+    hydrate($("fixBox")); if (has) fixPreview();
+  }
+  async function fixPreview(){ const n = ++fxSeq, el = $("fx_pv"); if (!FX.edits) { const u = await url(`${FX.kind === "video" ? "clip-cover" : "photo"}:${FX.id}`); if (n === fxSeq && u) el.src = u; return; }
+    try { const b = await blob("fix", undefined, {[FX.kind]: FX.id, edits: FX.edits}); if (n !== fxSeq || !el.isConnected) return; el.src = URL.createObjectURL(b); el.onload = () => URL.revokeObjectURL(el.src); } catch (e) { if (n === fxSeq) say(e.message, "err"); } }
+  async function askFix(t){ t = t.trim(); if (!t) return $("fx_t").focus(); const f = FX, j = await act("fix", undefined, {text: t, edits: f.edits}, true); if (!j || FX !== f) return; const r = j.fix; f.note = r.ai || !r.heard ? r.reply : ""; f.ai = r.ai ? t : "";
+    if (r.heard) { f.edits = r.words === "고친 것이 없어요" ? null : r.edits; f.log = [...f.log, {ask: t, reply: r.reply, words: r.words, edits: f.edits}].slice(-6); } drawFix(); }
+  $("fixBox").addEventListener("keydown", (ev) => { if (ev.target.id === "fx_t" && ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); askFix(ev.target.value); } });
+  $("fixBox").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("button"); if (!b) return; const d = b.dataset;
+    if (d.fx) pickFix("photo", d.fx); else if (d.addv) pickFix("video", d.addv); else if ("fx0" in d) FX = blankFix();
+    else if ("fa" in d) { b.disabled = true; await askFix($("fx_t").value); if (b.isConnected) b.disabled = false; return; } else if (d.fe) return askFix(d.fe);
+    else if (d.fb) { FX.log = FX.log.slice(0, +d.fb + 1); FX.edits = FX.log.at(-1).edits; FX.note = FX.ai = ""; }
+    else if ("fai" in d) { b.disabled = true; if (await act("draw", undefined, {prompt: FX.ai, photo: FX.id})) { FX.note = FX.ai = ""; drawFix(); watch(); say("사진 AI가 고치고 있어요. 다 되면 사진 목록 맨 앞에 들어가요"); } else b.disabled = false; return; }
+    else if ("fs" in d) { b.disabled = true; const j = await act("fix-save", undefined, {[FX.kind]: FX.id, edits: FX.edits}); if (!j) { b.disabled = false; return; }
+      if (d.fs) { FX = blankFix(); drawFix(); history.replaceState(null, "", "#posts"); fromHash(); openPost(null, "raw"); PE.photo = j.photo.id; drawPE(); return say("새 사진으로 저장했어요. 붙일 글을 적어 주세요"); }
+      const v = FX.kind === "video"; FX = blankFix(); drawFix(); watch(); return say(v ? "고친 영상을 만들고 있어요. 끝나면 영상 목록 맨 앞에서 쓸 수 있어요" : "새 사진으로 저장했어요. 사진 목록 맨 앞에 있어요"); }
+    else return;
+    drawFix();
+  });
+  // AI 로 사진 만들기 — 엔진이 연결되어 있을 때만 칸이 나온다 (drawing.py)
+  let AP = "";
+  function drawAI(){
+    const on = S.options.ai.make, box = $("drawBox"); box.hidden = !on; if (!on || document.activeElement?.id === "ai_p") return; const rows = S.drawings, busy = rows.some((r) => r.status === "making");
+    box.innerHTML = `<h2>AI로 사진 만들기</h2><p class="note">원하는 사진을 글로 적어 주세요. 인스타그램에 올릴 때 AI 표시가 붙어요. 실제 파는 상품 사진 대신 쓰지 마세요.</p><textarea id="ai_p" maxlength="1000" rows="3" aria-label="만들 사진" placeholder="예: 나무 탁자 위 하얀 접시에 담긴 딸기, 아침 햇살">${esc(AP)}</textarea><div class="row"><button type="button" class="go" data-ad${busy ? " disabled" : ""}>${busy ? "그리는 중…" : "사진 만들기"}</button></div>${rows.slice(0, 6).map((r) => `<div class="saved">${r.status === "done" && S.photos.some((p) => p.id === r.result) ? img("photo:" + r.result) : "<i></i>"}<div><b>${esc(r.prompt.slice(0, 60))}</b><p class="note">${{making: "그리는 중", done: "완성", failed: esc(r.error)}[r.status]}</p></div><div class="b">${r.status === "making" ? "" : `<button type="button" class="s" data-ag="${r.id}">글 다시 쓰기</button>`}</div></div>`).join("")}`;
+    hydrate(box);
+  }
+  $("drawBox").addEventListener("input", (ev) => { if (ev.target.id === "ai_p") AP = ev.target.value; });
+  $("drawBox").addEventListener("click", async (ev) => { const d = ev.target.closest("button")?.dataset; if (!d) return; if (d.ag) { AP = S.drawings.find((r) => r.id === d.ag).prompt; drawAI(); } else if ("ad" in d) { if (await act("draw", undefined, {prompt: AP})) { drawAI(); watch(); say("사진을 그리고 있어요. 다른 일을 하셔도 돼요"); } } });
 
   // ── 메인 화면 ──
   function drawProf(){
@@ -449,23 +499,23 @@ ol{margin:8px 0 0;padding-left:22px}
     sending = true; say("영상 올리는 중 0%"); const fd = new FormData(); if (!ADMIN) fd.append("key", KEY); fd.append("file", f);
     const j = await send(fd, (p) => say(p < 100 ? `영상 올리는 중 ${p}%` : "올린 영상을 확인하고 있어요")); sending = false;
     if (j.error) return say(j.error, "err");
-    S = j.state; mine.add(j.video.id); if (RE) drawRE(); watch(); say("영상을 준비하고 있어요. 끝나면 장면으로 들어가요");
+    S = j.state; mine.add(j.video.id); redraw(); watch(); say("영상을 준비하고 있어요" + (RE ? ". 끝나면 장면으로 들어가요" : ""));
   });
   document.addEventListener("click", async (ev) => { const b = ev.target.closest?.("[data-delv]"); if (!b || !confirm("이 영상을 지울까요? 되돌릴 수 없어요.")) return; const id = b.dataset.delv;
     if (RE?.scenes.some((s) => s.video === id)) return say("지금 만드는 릴스에 넣은 영상이에요. 장면에서 먼저 빼 주세요", "err");
-    if (await act("video-delete", id)) { MK.ask.media = MK.ask.media.filter((x) => x.video !== id); for (const x of MK.plan?.scenes || []) if (x.video === id) x.video = null; redraw(); say("영상을 지웠어요"); } });
+    if (await act("video-delete", id)) { if (FX.id === id) FX = blankFix(); MK.ask.media = MK.ask.media.filter((x) => x.video !== id); for (const x of MK.plan?.scenes || []) if (x.video === id) x.video = null; redraw(); say("영상을 지웠어요"); } });
 
   // ── 사진 올리기·지우기 (세 화면 공용) ──
   document.addEventListener("change", async (ev) => {
     const n = ev.target.dataset?.up; if (!n) return; const files = [...ev.target.files]; let last = null, bad = "";
-    for (const [i, f] of files.entries()) { say(`사진 올리는 중 ${i + 1}/${files.length}`); const fd = new FormData(); if (!ADMIN) fd.append("key", KEY); fd.append("file", f); const j = await call("photo", {method: "POST", body: fd}); if (j.error) { bad = `${f.name}: ${j.error}`; continue; } S = j.state; last = j.photo.id; if (n === "add" && RE && RE.scenes.length < S.options.max_scenes) RE.scenes.push({photo: last, text: "", sec: 3}); }
-    if (last && MK.pick !== null && (n === "ref" || n === "shot")) setMedia({photo: last, video: null}); if (last && n === "pic" && PE) PE.photo = last; if (last && n === "ap" && PR) PR.avatar.photo = last;
+    for (const [i, f] of files.entries()) { say(`사진 올리는 중 ${i + 1}/${files.length}`); const fd = new FormData(); if (!ADMIN) fd.append("key", KEY); fd.append("file", f); const j = await call("photo", {method: "POST", body: fd}); if (j.error) { bad = `${f.name}: ${j.error}`; continue; } S = j.state; last = j.photo.id; if (n === "more" && PE) addMore(last); if (n === "add" && RE && RE.scenes.length < S.options.max_scenes) RE.scenes.push({photo: last, text: "", sec: 3}); }
+    if (last && MK.pick !== null && (n === "ref" || n === "shot")) setMedia({photo: last, video: null}); if (last && n === "pic" && PE) PE.photo = last; if (last && n === "fx") pickFix("photo", last); if (last && n === "ap" && PR) PR.avatar.photo = last;
     redraw(); say(bad || "사진을 올렸어요", bad ? "err" : "ok");
   });
-  function redraw(){ drawMake(); if (PE) drawPE(); if (RE) drawRE(); if (PR) drawProf(); }
+  function redraw(){ drawMake(); drawFix(); if (PE) drawPE(); if (RE) drawRE(); if (PR) drawProf(); }
   document.addEventListener("click", async (ev) => { const b = ev.target.closest?.("[data-delph]"); if (!b || !confirm("이 사진을 지울까요? 되돌릴 수 없어요.")) return; const id = b.dataset.delph;
     if (RE?.scenes.some((s) => s.photo === id)) return say("지금 만드는 릴스에 넣은 사진이에요. 장면에서 먼저 빼 주세요", "err");
-    if (await act("photo-delete", id)) { MK.ask.media = MK.ask.media.filter((x) => x.photo !== id); for (const x of MK.plan?.scenes || []) if (x.photo === id) x.photo = null; if (PE?.photo === id) PE.photo = S.photos[0]?.id; if (PR?.avatar.photo === id) PR.avatar.photo = S.photos[0]?.id; redraw(); say("사진을 지웠어요"); } });
+    if (await act("photo-delete", id)) { MK.ask.media = MK.ask.media.filter((x) => x.photo !== id); for (const x of MK.plan?.scenes || []) if (x.photo === id) x.photo = null; if (PE?.photo === id) PE.photo = S.photos[0]?.id; if (PE) PE.more = PE.more.filter((x) => x !== id); if (FX.id === id) FX = blankFix(); if (PR?.avatar.photo === id) PR.avatar.photo = S.photos[0]?.id; redraw(); say("사진을 지웠어요"); } });
 
   // 인스타그램 웹의 게시물 편집 화면은 WebGL 을 쓴다 — 없으면 '문제가 발생했습니다'로 멈춘다는 신고가 있다 (2026-12-29 사용자 PC 에서 같은 문구)
   $("noGl").hidden = (() => { try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { return false; } })();

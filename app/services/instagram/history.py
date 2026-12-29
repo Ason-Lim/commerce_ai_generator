@@ -24,7 +24,7 @@ def _file(owner: str, vid: str):
 
 
 def _photos(d: dict) -> list[dict]:
-    used = {p.get("photo") for p in d["posts"]} | {d["profile"]["avatar"].get("photo")}
+    used = {x for p in d["posts"] for x in (p.get("photo"), *p.get("more", []))} | {d["profile"]["avatar"].get("photo")}
     return [p for p in d["photos"] if p["id"] in used]
 
 
@@ -84,7 +84,7 @@ def restore(owner: str, vid) -> None:
         d["photos"] += [p for p in snap["photos"] if p["id"] not in have]
         d["profile"], d["posts"] = snap["profile"], snap["posts"]
         for p in d["posts"]:
-            studio._put(studio._dir(owner) / "posts" / f"{p['id']}.jpg", cards.jpeg(studio._render(owner, d, p)))
+            studio.draw_post(owner, d, p)
         when = row["name"] or f"{row['at'][5:16].replace('T', ' ')} 모습"
         commit(owner, d, f"‘{when}’으로 되돌렸어요")
         studio._save(owner, d)

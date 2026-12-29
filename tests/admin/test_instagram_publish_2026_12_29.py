@@ -46,9 +46,11 @@ class Meta:
         if path == "debug_token":
             return _R(200, {"data": {"expires_at": self.ends}})
         if path == "media":
-            link = p.get("image_url") or p["video_url"]
-            self.seen = publish.shared_file(link.rsplit("/", 1)[1])
-            assert self.seen and self.seen.exists()
+            links = [p[k] for k in ("image_url", "video_url", "cover_url") if k in p]
+            assert links or p["media_type"] == "CAROUSEL"
+            for link in links:
+                self.seen = publish.shared_file(link.rsplit("/", 1)[1])
+                assert self.seen and self.seen.exists()
             return _R(200, {"id": "900"})
         if path == "900":
             return _R(200, {"status_code": self.status.pop(0) if len(self.status) > 1 else self.status[0]})
@@ -74,7 +76,9 @@ def meta(monkeypatch):
     m = Meta()
     monkeypatch.setattr(publish.requests, "request", m)
     monkeypatch.setattr(publish.time, "sleep", lambda s: None)
-    monkeypatch.setattr(publish, "_in_use", lambda owner: True)  # 서비스 끄기는 test_seller_services_2026_12_29.py 에서 본다
+    monkeypatch.setattr(
+        publish, "_in_use", lambda owner: True
+    )  # 서비스 끄기는 test_seller_services_2026_12_29.py 에서 본다
     return m
 
 
