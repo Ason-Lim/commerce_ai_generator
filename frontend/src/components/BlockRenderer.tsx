@@ -20,6 +20,7 @@ import { MediaLinks } from "./MediaLinks";
 import { SearchLinks } from "./SearchLinks";
 import { SeasonBar } from "./SeasonBar";
 import { DirectBuyInline } from "./DirectBuy";
+import { HelpCard } from "./HelpCard";
 import { ShippingOptions } from "./ShippingOptions";
 import { TrendList } from "./TrendList";
 import { TrendPostCard } from "./TrendPost";
@@ -134,6 +135,8 @@ function BlockView({ block, prev, next }: { block: Block; prev?: Block; next?: B
       return <PrepPick block={block} />;
     case "cook_status":
       return <CookStatus block={block} />;
+    case "help_card":
+      return <HelpCard block={block} />;
     case "ingredient_actions":
       return <IngredientActions block={block} />;
     default:

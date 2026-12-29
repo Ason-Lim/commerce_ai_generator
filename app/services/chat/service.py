@@ -1234,6 +1234,11 @@ class ChatService:
             decision = domain_mod.by_rules(text) if not answers else domain_mod.safety_by_rules(text)
             if decision is None and not answers and state.get("check_label") and domain_mod.asks_ok(text):
                 decision = domain_mod.Decision("health", "rule", "allergy")
+            # 2026-12-29: 산 곳을 되물은 바로 다음 말('쿠팡이요'), 환불·배송·문의·도매는 쇼핑과 나눠 받는다 (help_say)
+            if not answers and (helped := self._help_turn(sid, text, decision, state, revision, persist)) is not None:
+                return helped
+            if state.get("help"):
+                state = {k: v for k, v in state.items() if k != "help"}
             # 2026-12-17 U07·U11: 하던 이야기의 이어짐('위염기가 있는데'·'품절이네, 집에서 만들 수 있어?')이면 그 답을 잇는다
             if decision is not None and decision.domain in ("health", "stock") and not answers:
                 from app.services.chat import next_say
@@ -11814,6 +11819,41 @@ class ChatService:
             return self._response(sid, eat_safe.STAGE, [B.text(eat_safe.UNSURE), B.chips([eat_safe.REPORT_CHIP])])
         state, _rev, _ = self._load(sid) if sid else ({}, 0, False)
         return self._domain_turn(sid, decision, state, text=message, owner=owner)
+
+    def _help_turn(self, sid, text, decision, state, revision, persist) -> dict | None:
+        """2026-12-29 문의 나누기 — 환불·배송은 산 곳을 묻고 안내, 상담원·문의는 문의하기 화면, 식당 주문은 도매 준비 중 안내.
+        접수는 하지 않는다(손님이 문의하기 화면에서 누를 때만). 위급·식품 안전·개인정보·분쟁은 여기서 받지 않는다."""
+        from app.services.chat import domain_answers, help_say
+
+        domain = decision.domain if decision else None
+        if domain not in (None, "affiliate", "inquiry", "wholesale"):
+            return None
+        asked = (state.get("help") or {}).get("topic")
+        topic = help_say.order_topic(text) if domain == "affiliate" else None
+        where = help_say.place(text, asked=bool(asked))
+        if topic is None and domain is None and asked and where:
+            topic = asked
+        if topic is None and domain not in ("inquiry", "wholesale"):
+            return None
+        seen = state.get("seen") or []
+        last = _label((seen[-1] or {}).get("query") or "") if seen else ""
+        back = [{"label": f"{last} 계속 보기", "value": f"{last} 다시 찾아줘"}] if last else []
+        if topic:
+            md, card = help_say.order_card(topic, where)
+            blocks = ([B.text(md)] if md else []) + [B.help_card(card)]
+            rest = {k: v for k, v in state.items() if k != "help"}
+            self._try_commit(sid, rest if where else dict(rest, help={"topic": topic}), revision, persist)
+            name = "affiliate"
+        else:
+            name = domain
+            blocks = domain_answers.blocks_for(name)
+            if name == "inquiry":
+                blocks.append(B.help_card(help_say.inquiry_card()))
+            elif food := help_say.food_in(text):
+                back = [{"label": f"집에서 먹을 {food} 보기", "value": f"{food} 추천해줘"}]
+        turn_metrics.note("domain", name)
+        turn_metrics.note("domain_by", "rule")
+        return self._response(sid, "domain_" + name, blocks + ([B.chips(back)] if back else []))
 
     def _domain_turn(self, sid: str, decision, state: dict, *, text: str | None = None, owner: str | None = None) -> dict:
         """식품이 아닌 분야 — 고정 안내만 (상품·제휴 링크 없음, 대화 상태는 바꾸지 않음).

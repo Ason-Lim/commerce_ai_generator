@@ -28,6 +28,9 @@ SPEC: dict[str, dict] = {
     "food_safety": {"label": "식품 안전 신고", "human": True, "due": ("today", 0), "alert": True, "follow": False},
     "privacy":     {"label": "개인정보 요청", "human": True, "due": ("days", 10), "alert": True, "follow": True},
     "dispute":     {"label": "분쟁·보상 문의", "human": True, "due": ("bizdays", 10), "alert": True, "follow": True},
+    # 2026-12-29 문의하기 화면 — 손님이 단추를 눌러 남긴 문의
+    "site":        {"label": "사이트 이용 문의", "human": True, "due": ("bizdays", 3), "alert": True, "follow": True},
+    "recommend":   {"label": "추천·답변 문의", "human": True, "due": ("bizdays", 3), "alert": True, "follow": True},
     # 2026-11-24 B2B 폐쇄몰 임직원 문의 (배송·교환·하자·기타) — 1차는 모두 운영자가 답한다. 직원 화면에서 답을 본다.
     "corpmall":    {"label": "폐쇄몰 문의", "human": True, "due": ("bizdays", 1), "alert": True, "follow": True},
     # 2026-11-25 창 5 ⑤ 셀러 센터 문의 — 사람이 맡는 일(로드맵 기한): 입점·정지·해지 3영업일, 이용료 환불·감면 5영업일, 계정 복구 3영업일
@@ -86,22 +89,26 @@ def creates_ticket(domain: str) -> bool:
 
 def create(domain: str, *, sid: str | None, owner: str | None, summary: str | None, by: str = "rule",
            now: datetime | None = None) -> dict | None:
-    """접수. 같은 대화·같은 분야의 열린 티켓이 1시간 안에 있으면 그것을 돌려준다(중복 접수 안 함)."""
+    """접수. 같은 대화·같은 분야의 열린 티켓이 1시간 안에 있으면 그것을 돌려준다(중복 접수 안 함).
+    문의하기 화면(by="form")은 대화가 없으므로 같은 보관함·같은 글일 때만 같은 문의로 본다 — 다른 손님·다른 글과 섞이지 않게."""
     spec = SPEC.get(domain)
     if spec is None:
         return None
     now = now or _now()
+    limit = 500 if by == "form" else 200
     with _LOCK:
         items = _load()
         for t in items:
-            if t.get("sid") == (sid or "")[:8] and t.get("domain") == domain and t.get("status") == "open" \
+            same = (t.get("by") == "form" and t.get("owner") == owner and t.get("summary") == (summary or "")[:limit]) if by == "form" \
+                else (t.get("by") != "form" and t.get("sid") == (sid or "")[:8])
+            if same and t.get("domain") == domain and t.get("status") == "open" \
                     and now - datetime.fromisoformat(t["created_at"]) < timedelta(minutes=DEDUP_MINUTES):
                 return dict(t, reused=True)
         t = {"id": f"T{now:%y%m%d}-{secrets.token_hex(2).upper()}", "domain": domain, "label": spec["label"],
              "human": spec["human"], "status": "open", "by": by,
              "created_at": now.isoformat(timespec="seconds"),
              "due_at": _due(now, *spec["due"]).isoformat(timespec="seconds"),
-             "sid": (sid or "")[:8], "owner": owner or None, "summary": (summary or "")[:200],
+             "sid": (sid or "")[:8], "owner": owner or None, "summary": (summary or "")[:limit],
              "reply": None, "events": [{"at": now.isoformat(timespec="seconds"), "kind": "created", "by": by}]}
         items.append(t)
         _save(items)

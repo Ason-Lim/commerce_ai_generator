@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Brand } from "./components/Brand";
-import { ArrowUp, ArrowRight, Plus, Sparkles, ShoppingBag, Utensils, Square, Gift, Cookie, Leaf, TrendingUp, CalendarDays, ChefHat, Lightbulb, Snowflake, Sun, MapPin, Wallet, Package, Globe, Coffee, Heart, Trophy, CloudRain, CloudSnow, type LucideIcon } from 'lucide-react';
+import { ArrowUp, ArrowRight, Plus, Sparkles, ShoppingBag, Utensils, Square, Gift, Cookie, Leaf, TrendingUp, CalendarDays, ChefHat, Lightbulb, Snowflake, Sun, MapPin, Wallet, Package, Globe, Coffee, Heart, Trophy, CloudRain, CloudSnow, LifeBuoy, type LucideIcon } from 'lucide-react';
 import { SavedProvider, useSaved } from './state/saved';
 import { PENDING_ASK, PENDING_HOT } from './components/TrendsPage';
 import { BlockRenderer } from './components/BlockRenderer';
@@ -135,6 +135,8 @@ const saveSession = (sid: string | null) => {
 // 상세 이미지 글자 읽기(detail_read) 답은 저장하지 않는다(읽은 값 저장 안 함 결정). 최근 60개까지.
 const MSG_KEY = 'ai-food-chat-messages';
 const NETWORK_MESSAGE = '서버에 연결하지 못했어요. 인터넷 연결이 잠시 끊겼거나 서버가 다시 켜지는 중일 수 있어요.';
+/** 2026-12-29 문의·도매 안내 — 정해 둔 글이라 'AI 식품 추천' 대신 '문의 도우미'로 적는다 */
+const HELP_STAGE = /^domain_(affiliate|inquiry|wholesale)$/;
 const NO_KEEP_STAGES = new Set(['detail_read']);
 const loadMessages = (sid: string | null): Message[] => {
     if (!sid) return [];
@@ -250,6 +252,7 @@ export default function ChatWindow() {
     const footer = useRef<HTMLElement>(null);
     const answer = useRef<HTMLElement>(null);
 
+    const helping = HELP_STAGE.test(lastStage);  // 문의·도매 안내는 상품 고르기 단계가 아니다 (2026-12-29)
     // 대화 진행 상태로 현재 단계 추정: 입력 → 조건 확인 → 후보 비교 → 상품 판단 → 구매 연결
     const step: FlowStep = (() => {
         if (detail) return purchasing ? 5 : 4;
@@ -590,8 +593,8 @@ export default function ChatWindow() {
                     <Brand href="./" />
                     {/* 2026-11-23: 가운데 칸이 좁으면 진행 표시가 칸 밖으로 넘쳐 로고('AI 식품 추…')·메뉴를 덮었다 — 칸 안에서만 줄인다 */}
                     <div className="flex min-w-0 flex-1 justify-center overflow-hidden">
-                        {messages.length > 0 && (inCooking || playing
-                            ? <span className="whitespace-nowrap rounded-full bg-chip px-3 py-1 text-xs font-semibold">{playing ? '음식 맞히기' : '조리 상담'}</span>
+                        {messages.length > 0 && (inCooking || playing || helping
+                            ? <span className="whitespace-nowrap rounded-full bg-chip px-3 py-1 text-xs font-semibold">{playing ? '음식 맞히기' : helping ? '문의' : '조리 상담'}</span>
                             : <FlowStepper step={step} compact />)}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -667,7 +670,8 @@ export default function ChatWindow() {
                                     <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-3xl rounded-tr-md bg-accentSoft px-5 py-2.5 text-base leading-7">{message.text}</p>
                                 ) : (
                                     <>
-                                        <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-ink2"><Sparkles size={16} className="text-accent" />AI 식품 추천</div>
+                                        <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-ink2">{HELP_STAGE.test(message.stage ?? '')
+                                            ? <><LifeBuoy size={16} className="text-accent" />문의 도우미</> : <><Sparkles size={16} className="text-accent" />AI 식품 추천</>}</div>
                                         <BlockRenderer blocks={message.blocks ?? []} latest={i === messages.length - 1} />
                                     </>
                                 )}

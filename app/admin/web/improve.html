@@ -164,7 +164,7 @@ function drawWeekly(){
   $("#mrows").innerHTML=Object.entries(per.metrics).map(([k,v])=>`<tr><td>${esc(k)}</td>
     <td class="n">${v.den?(v.rate*100).toFixed(1)+"%":"—"}${v.den&&v.observe?'<span class="obs">관찰</span>':""}</td>
     <td class="n">${v.den?num(v.num)+" / "+num(v.den):"—"}</td></tr>`).join("");
-  const DL={food:"식품",emergency:"위급",food_safety:"식품 안전",health:"건강·알레르기",privacy:"개인정보",dispute:"분쟁·보상",affiliate:"제휴·주문",stock:"품절·재고",account:"계정",site_help:"사이트 이용",not_food:"식품 아님",chitchat:"잡담"};
+  const DL={food:"식품",emergency:"위급",food_safety:"식품 안전",health:"건강·알레르기",privacy:"개인정보",dispute:"분쟁·보상",affiliate:"제휴·주문",stock:"품절·재고",account:"계정",site_help:"사이트 이용",inquiry:"문의 연결",wholesale:"도매 안내",not_food:"식품 아님",chitchat:"잡담"};
   const doms=Object.entries(per.domains||{});
   $("#domains").innerHTML=doms.length?'분야별 차례 (창 4): '+doms.map(([k,n])=>esc(DL[k]||k)+" <b>"+num(n)+"</b>").join(" · ")+' — 오분류는 <a href="/admin/cs#review">CS 탭 검수</a>':"";
   const L={coupang_calls:"쿠팡 호출 수",ai_calls:"AI 호출 수",ms:"응답 시간 ms"};

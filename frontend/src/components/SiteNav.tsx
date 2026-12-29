@@ -15,6 +15,13 @@ export const TERMS_HASH = "#/terms";  // 2026-11-26 이용약관(손님)
 export const AI_NOTICE_HASH = "#/ai-notice";  // 2026-11-26 AI 기본법에 따른 고지 — 화면에 긴 AI 문구를 붙이지 않고 이 한 곳에
 export const POLICY_HASH = "#/policy";     // 2026-11-23 운영정책 — 순위·추천 기준, 자료 갱신, 가격 표시, 문의 처리 (화면 곳곳의 긴 설명 대신)
 
+export const HELP_HASH = "#/help";     // 2026-12-29 문의하기 — '#/help/recommend'처럼 종류를 붙일 수 있다
+
+/** 문의하기 링크 (2026-12-29). */
+export function HelpLink({ className = "" }: { className?: string }) {
+  return <a href={"/" + HELP_HASH} className={`underline underline-offset-2 hover:text-ink ${className}`}>문의하기</a>;
+}
+
 /** 개인정보처리방침 링크 (입력창 안내·바닥글·맞춤 추천 칸에서 같은 모양). */
 export function PrivacyLink({ className = "" }: { className?: string }) {
   return <a href={"/" + PRIVACY_HASH} className={`underline underline-offset-2 hover:text-ink ${className}`}>개인정보처리방침</a>;
@@ -37,7 +44,7 @@ export function AiNoticeLink({ className = "" }: { className?: string }) {
 
 /** 화면 바닥글 — 이용약관 · 운영정책 · 개인정보처리방침 · AI 기본법에 따른 고지 링크. */
 export function SiteFooter() {
-  return <footer className="mt-12 flex flex-wrap gap-x-3 gap-y-1 border-t border-line pt-4 text-xs text-ink2"><TermsLink /><PolicyLink /><PrivacyLink /><AiNoticeLink /><a href="/join" className="underline underline-offset-2 hover:text-ink">입점 문의</a></footer>;
+  return <footer className="mt-12 flex flex-wrap gap-x-3 gap-y-1 border-t border-line pt-4 text-xs text-ink2"><HelpLink /><TermsLink /><PolicyLink /><PrivacyLink /><AiNoticeLink /><a href="/join" className="underline underline-offset-2 hover:text-ink">입점 문의</a></footer>;
 }
 
 const ITEMS: { key: NavKey; label: string; href: string; icon: LucideIcon }[] = [

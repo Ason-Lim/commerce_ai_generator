@@ -113,3 +113,22 @@
 {"id": "domain-113", "origin": "synthetic", "turns": ["직구 올리브유 추천해줘"], "expect": {"domain": "food"}}
 {"id": "domain-114", "origin": "synthetic", "turns": ["해외 직구 치즈 뭐가 좋아?"], "expect": {"domain": "food"}}
 {"id": "domain-115", "origin": "synthetic", "turns": ["관세청 고시 환율 기준 올리브유"], "expect": {"domain": "food"}}
+{"id": "domain-116", "origin": "synthetic", "turns": ["상담원 연결해 주세요"], "expect": {"domain": "inquiry"}}
+{"id": "domain-117", "origin": "synthetic", "turns": ["문의하고 싶어요"], "expect": {"domain": "inquiry"}}
+{"id": "domain-118", "origin": "synthetic", "turns": ["고객센터 전화번호 알려줘"], "expect": {"domain": "inquiry"}}
+{"id": "domain-119", "origin": "synthetic", "turns": ["사람이랑 얘기하고 싶어요"], "expect": {"domain": "inquiry"}}
+{"id": "domain-120", "origin": "synthetic", "turns": ["식당인데 삼겹살 50kg 필요해요"], "expect": {"domain": "wholesale"}}
+{"id": "domain-121", "origin": "synthetic", "turns": ["고깃집인데 매주 삼겹살 50kg 납품 받을 수 있나요?"], "expect": {"domain": "wholesale"}}
+{"id": "domain-122", "origin": "synthetic", "turns": ["업소용 삼겹살 20kg 도매로 사고 싶어요"], "expect": {"domain": "wholesale"}}
+{"id": "domain-123", "origin": "synthetic", "turns": ["배송이 안 와요"], "expect": {"domain": "affiliate"}}
+{"id": "domain-124", "origin": "synthetic", "turns": ["주문한 딸기가 아직 안 왔어요"], "expect": {"domain": "affiliate"}}
+{"id": "domain-125", "origin": "synthetic", "turns": ["폰 바꿨는데 보관함이 사라졌어요"], "expect": {"domain": "account"}}
+{"id": "domain-126", "origin": "synthetic", "turns": ["업소용 냉동만두 추천해줘"], "expect": {"domain": "food"}}
+{"id": "domain-127", "origin": "synthetic", "turns": ["사과 가격 문의드려요"], "expect": {"domain": "food"}}
+{"id": "domain-128", "origin": "synthetic", "turns": ["김장용 절임배추 40kg 필요해요"], "expect": {"domain": "food"}}
+{"id": "domain-129", "origin": "synthetic", "turns": ["좋아하는 사람이랑 얘기하면서 먹을 안주"], "expect": {"domain": "food"}}
+{"id": "domain-130", "origin": "synthetic", "turns": ["식당에서 먹은 그 맛 나는 김치찌개"], "expect": {"domain": "food"}}
+{"id": "domain-131", "origin": "synthetic", "turns": ["카페인 적은 차 10박스"], "expect": {"domain": "food"}}
+{"id": "domain-132", "origin": "synthetic", "turns": ["도매 말고 소량으로"], "expect": {"domain": "food"}}
+{"id": "domain-133", "origin": "synthetic", "turns": ["펜션에 가는데 삼겹살 10kg"], "expect": {"domain": "food"}}
+{"id": "domain-134", "origin": "synthetic", "turns": ["중력분 밀가루 20kg 업소용"], "expect": {"domain": "food"}}

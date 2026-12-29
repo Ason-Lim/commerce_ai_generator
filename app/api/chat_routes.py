@@ -447,12 +447,34 @@ def shelf_transfer_issue(body: TransferIssueIn, service: ChatService = Depends(g
     return service.transfer_issue(body.owner, body.basket)
 
 
+def _client(request: Request) -> str:
+    # 운영은 cloudflared 뒤 — 접속 주소는 Cloudflare 가 붙인 값을 먼저 (횟수 세기에만 씀, 저장 안 함)
+    return (request.headers.get("cf-connecting-ip") or (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+            or (request.client.host if request.client else "") or "-")
+
+
 @router.post("/api/me/transfer/claim")
 def shelf_transfer_claim(body: TransferClaimIn, request: Request, service: ChatService = Depends(get_chat_service)):
-    # 운영은 cloudflared 뒤 — 접속 주소는 Cloudflare 가 붙인 값을 먼저 (틀린 코드 횟수 세기에만 씀, 저장 안 함)
-    client = (request.headers.get("cf-connecting-ip") or (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-              or (request.client.host if request.client else "") or "-")
-    return service.transfer_claim(body.owner, body.code, client)
+    return service.transfer_claim(body.owner, body.code, _client(request))
+
+
+class InquiryIn(BaseModel):
+    """2026-12-29 문의하기 — 종류와 글만 (이름·연락처 칸 없음, 그 밖의 키 거부)."""
+    model_config = ConfigDict(extra="forbid")
+    owner: str = Field(..., max_length=64)
+    kind: str = Field(..., max_length=16)
+    text: str = Field(..., max_length=2000)
+
+
+@router.post("/api/me/inquiry")
+def shelf_inquiry(body: InquiryIn, request: Request):
+    from app.services.cs import inquiry
+
+    try:
+        return inquiry.submit(body.owner, body.kind, body.text, _client(request))
+    except Exception:  # noqa: BLE001 — 접수가 안 되면 접수했다고 말하지 않는다
+        log.exception("inquiry failed")
+        return {"ok": False, "error": "server"}
 
 
 class AnswerSignalIn(BaseModel):

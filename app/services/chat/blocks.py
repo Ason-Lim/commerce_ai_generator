@@ -87,6 +87,11 @@ def verdict(md: str) -> dict:
     return {"type": "verdict", "data": {"md": md}}
 
 
+def help_card(data: dict) -> dict:
+    """문의 도우미 카드 (2026-12-29) — ask·choices(고르면 그 말을 보냄) / md / actions(label·href·primary). 제휴 링크는 넣지 않는다."""
+    return {"type": "help_card", "data": data}
+
+
 def chips(items: list, mode: str = "message") -> dict:
     return {"type": "chips", "data": {"items": list(items), "mode": mode}}
 
