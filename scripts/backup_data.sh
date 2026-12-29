@@ -23,6 +23,7 @@ done < <(find data var -name '*.sqlite3' -type f 2>/dev/null | grep -v '/_to_del
 for d in var/cs var/shop_images var/trends/posts var/instagram; do
   [ -d "$d" ] && mkdir -p "$DEST/$(dirname "$d")" && cp -R "$d" "$DEST/$(dirname "$d")/"
 done
+rm -f "$DEST"/var/instagram/*/connect.json  # 인스타그램 열쇠는 연결을 끊으면 바로 지운다고 약속해서 백업에 두지 않는다(되살린 뒤 다시 연결)
 rm -rf "$DEST"/var/instagram/*/videos  # 올린 휴대폰 영상은 커서 뺀다(원본은 휴대폰에, 완성한 릴스는 백업에 있다)
 # PostgreSQL — 앱과 같은 주소(.env 의 DATABASE_URL·COMMERCE_DB_URL·FRUIT_DB_URL, 없으면 app/core/config.py 기본값). 주소는 출력하지 않는다.
 PG_OK=1

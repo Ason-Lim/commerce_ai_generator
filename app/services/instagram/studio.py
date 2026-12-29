@@ -704,7 +704,9 @@ def act(owner: str, action: str, b: dict, shop: str = "") -> dict:
     if action == "state":
         pass
     elif action == "connect":
-        publish.connect(owner, data.get("token"))
+        publish.connect(owner, data.get("token"), data.get("agree"))
+    elif action == "agree":
+        publish.agree(owner, data.get("version"))
     elif action == "disconnect":
         publish.disconnect(owner)
     elif action == "send":
