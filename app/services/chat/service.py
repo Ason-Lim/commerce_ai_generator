@@ -10203,6 +10203,7 @@ class ChatService:
 
         if not fr.worth(text, state):
             return None
+        early = self._talk_ahead(text, state)
         got, how = fr.read(self.first_reader, text, state)
         turn_metrics.note("first_read", how)
         if got is None or (fr.busy(state) and got["act"] not in fr.ASIDE):
@@ -10223,7 +10224,7 @@ class ChatService:
             md = f"이렇게 써 봤어요.\n\n> {got['draft'].replace(chr(10), chr(10) + '> ')}\n\n길이나 말투를 바꾸고 싶으시면 말씀해 주세요."
             return self._plain_turn(sid, text, stage, md, put(draft=got["draft"]), revision, persist)
         if act in ("compare", "explain") and (rich := self._food_talk_turn(
-                sid, text, put(draft=got["say"]) if act == "compare" else state, revision, persist, pair=got.get("pair"))) is not None:
+                sid, text, put(draft=got["say"]) if act == "compare" else state, revision, persist, pair=got.get("pair"), early=early)) is not None:
             return rich
         if act == "compare":
             return self._plain_turn(sid, text, stage, fr.compare_md(got), put(draft=got["say"]), revision, persist)
@@ -10289,7 +10290,33 @@ class ChatService:
             blocks.insert(at, B.text(say))
         return dict(res, blocks=[*blocks, B.chips(fr.chips(kinds))])
 
-    def _talk(self, text, state, topic=None) -> dict | None:
+    def _talk_ahead(self, text, state):
+        """말뜻을 읽는 동안 답을 함께 짓는다. 설명을 묻는 말이 아니었으면 그 답은 버린다 (화면에도 기록에도 안 남는다)."""
+        import contextvars
+        import threading
+
+        from app.services.chat import cond_state, food_talk as ft
+
+        if self.talk_reader is None or not ft.ahead(text):
+            return None
+        box, ask = {}, ft.payload(text, state, cond_state.excludes(state))
+
+        def work():
+            try:
+                box["got"] = self.talk_reader(ask)
+            except Exception:  # noqa: BLE001 — 기다리는 쪽에서 예전의 짧은 답으로
+                pass
+
+        th = threading.Thread(target=contextvars.copy_context().run, args=(work,), daemon=True)
+        th.start()
+
+        def wait():
+            th.join(ft.TIMEOUT + 2)
+            return box["got"]
+
+        return wait
+
+    def _talk(self, text, state, topic=None, early=None) -> dict | None:
         """AI 의 알찬 답을 규칙이 검사한 것 (food_talk.py). 설정이 없거나 안 되면 None."""
         from app.services.chat import cond_state, food_talk as ft
 
@@ -10297,18 +10324,18 @@ class ChatService:
             return None
         outs, how, got = cond_state.excludes(state), "error", None
         try:
-            got = ft.checked(self.talk_reader(ft.payload(text, state, outs, topic)), text, outs)
+            got = ft.checked(early() if early else self.talk_reader(ft.payload(text, state, outs, topic)), text, outs)
             how = "ok" if got else "dropped"
         except Exception:  # noqa: BLE001 — AI 가 안 되면 예전의 짧은 답으로
             pass
         turn_metrics.note("food_talk", how)
         return got
 
-    def _food_talk_turn(self, sid, text, state, revision, persist, pair=None):
+    def _food_talk_turn(self, sid, text, state, revision, persist, pair=None, early=None):
         """설명·차이를 묻는 말에 알차게 답하고 이어서 물을 것을 하나 권한다. AI 답을 쓸 수 없으면 None."""
         from app.services.chat import first_read as fr, food_talk as ft
 
-        if (got := self._talk(text, state)) is None:
+        if (got := self._talk(text, state, early=early)) is None:
             return None
         pics = ft.photos([*(pair or []), *got["foods"]]) if ft.wants_pictures(text) else []
         title = fr.pair_title(*pair, text) if pair else ""
@@ -10376,11 +10403,15 @@ class ChatService:
         def rows(kind):
             return [{"title": h.title, "url": h.link, "source": h.source, "date": h.date, "thumb": h.thumb} for h in found.get(kind) or []]
 
-        state = ft.remember(_log_turn(dict(state, pending=None), text, ft.MEDIA_STAGE), topic=topic, foods=foods, offer=None, stage=ft.MEDIA_STAGE)
+        # 영상을 보여 준 뒤 '네'에 대화가 끊겼다 — 앞에서 하던 이야기의 다음 것을 다시 권한다
+        nexts = (ft.live(state).get("next") if topic == ft.live(state).get("topic") else None) or ([] if entry is not None else [topic])
+        state = ft.remember(_log_turn(dict(state, pending=None), text, ft.MEDIA_STAGE), topic=topic, foods=foods,
+                            offer=f"{nexts[0]} 알려줘" if nexts else None, stage=ft.MEDIA_STAGE, nexts=nexts)
         self._try_commit(sid, state, revision, persist)
         note = "제목을 보고 골랐어요. 내용은 확인하지 못했으니 참고로 봐 주세요." if any(found.values()) else None
         return self._response(sid, ft.MEDIA_STAGE, [B.text(ft.media_md(topic, found, ask["kinds"])),
-                                                    B.media_links(rows("video"), rows("blog"), ft.media_links(topic, ask["kinds"]), note=note)])
+                                                    B.media_links(rows("video"), rows("blog"), ft.media_links(topic, ask["kinds"]), note=note),
+                                                    *([B.text(ft.offer_md(nexts[0])), B.chips([f"{n} 알려줘" for n in nexts[:2]])] if nexts else [])])
 
     def _want_food_turn(self, sid, text, state, revision, persist, memo, only_live=False):
         """피하겠다는 식품을 찾지 않고, 이름 없이 조건만 더한 말은 찾던 식품으로 잇는다 (want_food.py). 받지 않는 말이면 None."""

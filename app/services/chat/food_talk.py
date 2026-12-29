@@ -38,9 +38,9 @@ PROMPT = """너는 한국 식품 상담원이다. 손님이 식품에 대해 물
 - foods: 답에 나오는 주된 식품이나 재료 이름을 넷까지. 가게에서 부르는 흔한 이름으로 적는다.
 - answer: 물은 것에 바로 답하는 한두 문장. '앞 이야기'가 있으면 이어지는 말로 읽는다. '파란 야채'처럼 초록을 파랗다고 하는 말은 그대로 알아듣고 가르치려 들지 않는다.
 - points: 종류, 특징, 차이처럼 나눠 말하면 좋은 것을 둘에서 넷. 맛, 식감, 생김새, 쓰임, 고르는 요령처럼 손님에게 쓸모 있는 것을 구체적으로 적는다. answer 를 되풀이하지 않는다.
-- steps: 하는 방법이나 순서를 물었을 때만 셋에서 여섯. 재료마다 다르게 할 일과 까닭을 함께 적는다. 이때 points 는 비워 둔다.
+- steps: 하는 방법이나 순서를 물었을 때만 셋에서 여섯. 입력에 "답 꼴": "순서"가 있으면 꼭 적는다. 재료마다 다르게 할 일과 까닭을 함께 적는다. 이때 points 는 비워 둔다.
 - tip: 실패하기 쉬운 곳이나 알아 두면 좋은 것 한 문장. 없으면 빈 글.
-- next: 손님이 이어서 궁금해할 만한 것을 셋까지, 서로 다른 것으로. 식품 이름을 넣고 '법', '차이', '종류', '순서' 가운데 하나로 끝낸다. 예: "양상추 갈변 막는 법". 이미 답한 것은 적지 않는다.
+- next: 손님이 이어서 궁금해할 만한 것을 셋까지, 서로 다른 것으로. 식품 이름을 넣고 '법', '차이', '종류', '순서' 가운데 하나로 끝낸다. 예: "양상추 갈변 막는 법". 이미 답한 것은 적지 않는다. '차이'는 "양상추와 로메인 차이"처럼 둘을 적는다.
 - 한 문장은 60자 안쪽, '~요'로 끝낸다. '빼는 식품'은 권하지 않는다.
 - 숫자로 적은 양·시간·온도·기한, 건강 효과, 먹어도 안전한지, 가격, 인기, 상표, 가게와 사람 이름, 인터넷 주소는 쓰지 않는다. 필요하면 '한 겹', '바로', '가볍게'처럼 적는다.
 - 널리 알려진 것만 쓴다. 뜻이 확실하지 않으면 answer 를 비워 둔다. 상품을 사라고 권하지 않는다."""
@@ -185,6 +185,22 @@ def photo_md(names: list[str], pics: list[dict]) -> str:
 _WHICH = re.compile(r"뭐|뭔|무엇|무언|무슨|어떤|어느|종류|차이|다른|달라|이름|생[겼긴]")
 
 
+def ahead(text: str | None) -> bool:
+    """무엇인지·하는 법을 묻는 말 — 말뜻을 읽는 동안 답도 함께 짓기 시작한다 (첫 답 9초를 줄이려고, 2026-12-29)."""
+    t = _t(text)
+    return (
+        6 <= len(t) <= 80
+        and (
+            how_ask(t)
+            or (
+                bool(_WHICH.search(t))
+                and bool(re.search(r"(?:뭐|뭔|무엇|무언|무슨|어떤|차이|종류|달라|다른)\S*(?:\s*\S{1,6})?\s*\?*$", t))
+            )
+        )
+        and not re.search(r"추천|찾아|먹지|먹을까|살까|사지", t)
+    )
+
+
 def wants_pictures(text: str | None) -> bool:
     """무엇인지·어떻게 다른지 묻는 말 — 답 위에 사진이 있으면 바로 알아본다."""
     return bool(_WHICH.search(text or "")) and not re.search(r"왜|언제|어떻게\s*(?:보관|해동|씻)", text or "")
@@ -243,7 +259,10 @@ def media_ask(text: str | None) -> dict | None:
     }
 
 
-_AD = re.compile(r"광고|협찬|체험단|원고료|제공받|공구|공동구매|최저가|특가|할인|쿠팡|추천템|내돈내산|\bAD\b", re.I)
+_AD = re.compile(
+    r"광고|협찬|체험단|원고료|제공받|공구|공동구매|최저가|특가|할인|쿠팡|추천템|내돈내산|효능|혈당|혈압|다이어트|살\s*빠|건강|\d+\s*세|\bAD\b",
+    re.I,
+)
 _STOP = re.compile(r"^(?:법|방법|요령|순서|종류|차이|고르는|하는|만드는|넣는|쓰는|먹는|알려|보는|간단|쉬운)$")
 
 
@@ -258,7 +277,7 @@ def _words(topic: str) -> list[str]:
 
 def pick_hits(hits: list, topic: str, foods: list[str], most: int = 3) -> list:
     """제목에 주제의 식품 이름이 있는 것만, 낱말이 많이 맞는 순서로. 광고로 보이는 제목과 같은 글은 뺀다."""
-    from app.services.recipe_chat.discover import group_hits
+    from app.services.recipe_chat.discover import _bigrams
 
     words, names = _words(topic), [_flat(f) for f in foods if _flat(f) and _flat(f) in _flat(topic)]
     must = names or [_flat(w) for w in words]
@@ -268,12 +287,11 @@ def pick_hits(hits: list, topic: str, foods: list[str], most: int = 3) -> list:
         if _AD.search(h.title) or not any(m in title for m in must):
             continue
         rows.append((-sum(_flat(w) in title for w in words), n, h))
-    out, seen = [], set()
+    out: list = []  # group_hits 는 주소의 ?v= 를 떼어 유튜브 영상을 모두 같은 것으로 보았다 (맥에서 영상이 하나만 나왔다)
     for _, _, h in sorted(rows, key=lambda r: r[:2]):
-        group_hits([x for x in [*out, h]])
-        if h.group in seen:
+        mine = _bigrams(h.title)
+        if any(h.link == x.link or len(mine & (b := _bigrams(x.title))) >= 0.7 * len(mine | b) for x in out):
             continue
-        seen.add(h.group)
         out.append(h)
         if len(out) == most:
             break
@@ -291,14 +309,16 @@ def find_media(topic: str, foods: list[str], kinds: list[str], blog, video) -> d
 
     def run(kind: str) -> list:
         src = blog if kind == "blog" else video
+        found: list = []
         for q in asks if src is not None else []:
             try:
                 hits = src.search(q, kind="blog", display=30) if kind == "blog" else src.search(q, max_results=15)[0]
             except SearchError:
-                return []
-            if got := pick_hits(hits, q, foods):
-                return got
-        return []
+                break
+            found += [h for h in pick_hits(hits, q, foods) if h.link not in {x.link for x in found}]
+            if len(found) >= 3:
+                break
+        return found[:3]
 
     with ThreadPoolExecutor(2) as pool:
         return dict(zip(kinds, pool.map(run, kinds)))
@@ -378,6 +398,7 @@ def payload(text: str, state: dict, outs: list[str], topic: str | None = None) -
     return json.dumps(
         {
             "물음": _t(text)[:200],
+            **({"답 꼴": "순서"} if how_ask(text) else {}),
             "앞 이야기": talk or "없음",
             "앞 말": [b for b in before if b and not out_say.allergy(b)],
             "빼는 식품": outs,
@@ -433,6 +454,9 @@ def checked(out: object, text: str, outs: list[str] | None = None) -> dict | Non
         n = _t(str(x)).strip(" .?!")
         if (
             _NEXT.match(n)
+            and not (
+                n.endswith("차이") and not re.search(r"(?:과|와|랑)\s", n)
+            )  # '로메인 차이' — 무엇과의 차이인지 없다
             and not _NEXT_BAD.search(n)
             and _flat(n) not in said
             and n not in nxt

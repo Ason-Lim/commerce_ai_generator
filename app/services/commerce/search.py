@@ -253,11 +253,14 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 # 관련 없을 때 관련 있는 다시 찾은 결과(등급 표기 없는 올리브유)를 '등급 확인 필요' 칸으로 — "찾지 못했어요"만 남지 않게
                 if fallback and not usable(cards, query, grade=False):
                     cards, searched_as = fallback
-            if not searched_as and (tail := coupang_gaps.tail_query(query, [c["title"] for c in first_cards])):
-                alt_cards = fetch(tail)
-                if usable(alt_cards, tail):
-                    cards, searched_as = alt_cards, tail
-                    coupang_gaps.record(query, "retry_found", tail)
+            if not searched_as:                 # 2026-12-29: '용암보일링시푸드' — 앞에 붙은 별명을 떼고 (쿠팡 호출 최대 2번 더)
+                tail = coupang_gaps.tail_query(query, [c["title"] for c in first_cards])
+                for alt in [tail] if tail else coupang_gaps.tail_guesses(query):
+                    alt_cards = fetch(alt)
+                    if coupang_gaps.says_tail(alt, [c["title"] for c in alt_cards]) and usable(alt_cards, alt):
+                        cards, searched_as = alt_cards, alt
+                        coupang_gaps.record(query, "retry_found", alt)
+                        break
     except Exception:  # noqa: BLE001 — 같은 상황에서 웹은 '불러오지 못했어요' 안내
         log.exception("shopping provider failed")
         cards, error = [], CommerceError(code="source_unavailable", message=f"'{query}' 상품을 불러오지 못했어요.",

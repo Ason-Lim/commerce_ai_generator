@@ -27,7 +27,7 @@ LEAF = {
     ],
     "steps": [],
     "tip": "물기를 잘 닦아야 빵이 눅눅해지지 않아요.",
-    "next": ["양상추 갈변 막는 법", "로메인 상추 고르는 법", "로메인 효능 종류", "사 먹기"],
+    "next": ["양상추 갈변 막는 법", "로메인 상추 고르는 법", "로메인 효능 종류", "로메인 차이", "사 먹기"],
 }
 HOW = dict(
     LEAF,
@@ -108,7 +108,12 @@ class Video(Blog):
 
 # ── 처음부터 끝까지 ─────────────────────────────────────────────────────────────────────────────────────────────────
 def test_the_sandwich_talk(sqlite_db):
-    blog = Blog("샌드위치 양상추 로메인 예쁘게 넣는 법", "[협찬] 양상추 로메인 샌드위치", "오늘 다녀온 카페")
+    blog = Blog(
+        "샌드위치 양상추 로메인 예쁘게 넣는 법",
+        "[협찬] 양상추 로메인 샌드위치",
+        "55세도 놀란 양상추 다이어트",
+        "오늘 다녀온 카페",
+    )
     video = Video("양상추 샌드위치 안 무너지게 쌓는 법", "자동차 세차")
     how = "샌드위치에 양상추와 로메인 상추를 넣는 방법을 보여주세요."
     say = world(sqlite_db, EXPLAIN, FIND, talk={how: HOW}, media=(blog, video))
@@ -134,6 +139,9 @@ def test_the_sandwich_talk(sqlite_db):
     assert [p["title"] for p in got["posts"]] == ["샌드위치 양상추 로메인 예쁘게 넣는 법"]
     assert blog.asked[0] == "샌드위치 양상추 로메인 넣는 법" and len(got["more"]) == 2
     assert say.shop.calls == []
+    assert "이어서 **샌드위치 포장하는 법**도 알려 드릴까요?" in md(r)
+    r = say("네")
+    assert r["stage"] == ft.STAGE and say.asked[-1]["물음"] == "샌드위치 포장하는 법 알려줘"
 
 
 def test_yes_takes_up_the_offer(sqlite_db):
@@ -186,6 +194,18 @@ def test_photo_with_a_match_and_without(sqlite_db):
     assert [p["name"] for p in of(r, "food_photos")[0]["items"]] == ["딸기"]
     r = say("아티초크 어떻게 생겼어?")
     assert not of(r, "food_photos") and "사진이 아직 없어요" in md(r) and of(r, "search_links")
+
+
+def test_three_different_videos_are_kept():
+    video = Video(
+        "김밥 안 터지게 마는 법",
+        "김밥 안 터지게 마는 법!",
+        "옆구리 안 터지는 김밥 말기",
+        "김밥 예쁘게 썰기",
+        "세차 요령",
+    )
+    got = ft.find_media("김밥 안 터지게 마는 법", ["김밥"], ["video"], None, video)["video"]
+    assert [h.title for h in got] == ["김밥 안 터지게 마는 법", "옆구리 안 터지는 김밥 말기", "김밥 예쁘게 썰기"]
 
 
 def test_media_down_or_unset_still_gives_search_pages(sqlite_db):
@@ -272,6 +292,21 @@ def test_not_yes(say):
     assert ft.answered(say, state) is None
 
 
+@pytest.mark.parametrize(
+    "say,on",
+    [
+        ("샌드위치에 들어가는 파란 야채는 무언가요?", True),
+        ("김밥 안 터지게 마는 법 알려줘", True),
+        ("상추랑 깻잎 차이가 뭐야?", True),
+        ("오늘 저녁 뭐 먹지?", False),
+        ("간식 뭐가 좋아? 추천해줘", False),
+        ("상추 추천해줘", False),
+    ],
+)
+def test_answer_starts_early_only_for_questions(say, on):
+    assert ft.ahead(say) is on
+
+
 def test_asking_how_is_not_shopping():
     got, _ = fr.validate(FIND, "샌드위치에 양상추와 로메인 상추를 넣는 방법을 보여주세요.")
     assert got["act"] == "explain"
@@ -310,6 +345,33 @@ def test_glued_nickname_falls_back_to_the_food():
     assert coupang_gaps.tail_query("용암보일링시푸드", titles[1:]) is None
     assert coupang_gaps.tail_query("유기농블루베리", ["냉동 블루베리", "생 블루베리"]) is None
     assert coupang_gaps.tail_query("새우볶음우동", ["볶음우동 2인분", "해물 볶음우동"]) is None
+
+
+def test_glued_nickname_when_only_strangers_come_back():
+    """실제 쿠팡은 '용암보일링시푸드'에 스네일 크림과 칫솔 거치대를 줬다."""
+    from app.domain.commerce.requests import SearchRequest
+    from app.services.commerce.search import collect
+    from tests.services.chat.test_evoo_retry_2026_11_22 import _cp
+
+    asked = []
+
+    def shop(q, *_a):
+        asked.append(q)
+        if q == "보일링시푸드":
+            return {
+                "items": [
+                    _cp("바다자리 보일링씨푸드 3~4인분", 32900, 1),
+                    _cp("배타고 보일링씨푸드 해물 플레터", 29800, 2),
+                ]
+            }
+        return {"items": [_cp("달팽이 스네일 크림 50ml", 9900, 3), _cp("칫솔 거치대", 5900, 4)]}
+
+    got = collect(SearchRequest(text="용암보일링시푸드", limit=10), shopping=shop, annotate_prices=False)
+    assert got["found"] == 2 and got["searched_as"] == "보일링시푸드" and asked[-1] == "보일링시푸드"
+    n = len(asked)
+    assert collect(SearchRequest(text="가나다라마바사", limit=10), shopping=shop, annotate_prices=False)["found"] == 0
+    assert len(asked) - n <= 4
+    assert coupang_gaps.tail_guesses("유기농블루베리") == [] and coupang_gaps.tail_guesses("새우볶음우동") == []
 
 
 def test_glued_nickname_search_says_so():

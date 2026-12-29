@@ -156,6 +156,21 @@ def tail_query(query: str, titles: list[str]) -> str | None:
     return None
 
 
+def tail_guesses(query: str) -> list[str]:
+    """쿠팡이 무관한 상품만 줘서(건전지·칫솔) 받은 이름으로는 알 수 없을 때 — 앞 두 글자, 세 글자를 뗀 말로 다시 찾아볼 것.
+    찾은 상품 둘 이상이 그 말을 이름에 적었을 때만 쓴다 (says_tail)."""
+    from app.services.chat import search_gate
+
+    q = (query or "").strip()
+    if not re.fullmatch(r"[가-힣]{6,14}", q) or any(_COND_HEAD.search(q[:n]) or (n > 1 and search_gate.known_food(q[:n])) for n in (1, 2, 3)):
+        return []
+    return [q[n:] for n in (2, 3) if len(q) - n >= 4]
+
+
+def says_tail(tail: str, titles: list[str]) -> bool:
+    return sum(_same_spelling(tail) in _same_spelling(t) for t in titles) >= 2
+
+
 # ── 2026-11-22 비슷한 말 (자모 거리) ─────────────────────────────────────────
 # 쿠팡 사이트 검색은 '브레타 치즈'를 '부라타'로 고쳐 60개를 보여 주지만 파트너스 검색 API 는 고치지 않는다.
 # 낱말 사전: 네이버 식품 키워드 순위 파일(NAVER_DAILY_RANK_DIR / NAVER_DAILY_DIR, 최근 VOCAB_FILES 개)의 낱말

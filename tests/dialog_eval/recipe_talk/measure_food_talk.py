@@ -35,6 +35,7 @@ def test_measure(tmp_path, monkeypatch):
     for k, v in dotenv_values(os.environ.get("TALK_ENV") or ".env").items():
         if v and not re.search(r"DATABASE|POSTGRES|^PG|^DB_|SLACK|COUPANG", k):  # 운영 DB 와 쿠팡에는 닿지 않는다
             monkeypatch.setenv(k, v)
+    monkeypatch.setenv("CUSTOMER_LLM_PROVIDER", "openai")  # 시험 설정은 deepseek 이지만 운영은 OpenAI 다
     monkeypatch.setenv("CHAT_FIRST_READ", "on")
     monkeypatch.setenv("RECIPE_AI_IMAGE", "off")
     made = []
