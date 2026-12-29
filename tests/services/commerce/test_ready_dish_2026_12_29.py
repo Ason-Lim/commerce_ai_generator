@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.services.chat.service import relevant
+from app.services.chat import first_read
+from app.services.chat.service import _content_tokens, _query_words, relevant
 from app.services.commerce import as_asked
 from tests.services.chat.test_as_asked_2026_12_24 import _got, _titles
 
@@ -16,7 +17,6 @@ DISH = [
     ("재첩", "시원하고 깔끔한맛 재첩국 2입 냉장, 1kg, 1개"),
     ("재첩", "[본사직영]100% 국산 섬진강 자연산 옛날 하동 재첩국"),
     ("메추리알", "메추리알 장조림 100알(국내산 메추리알), 1.7kg, 1개"),
-    ("메추리알", "식탐사계 국산 깐메추리알 조림 반찬용, 1kg, 2개"),
     ("사골", "양반 수라 한우사골곰탕, 460g, 6개"),
     ("굴", "통영 굴국밥 600g"),
     ("감자", "감자전 500g"),
@@ -27,6 +27,7 @@ DISH = [
     ("오리고기", "닭리닭매 오리볶음탕(냉장), 2.5kg, 1개"),
 ]
 RAW = [
+    ("메추리알", "식탐사계 국산 깐메추리알 조림 반찬용, 1kg, 2개"),
     ("매생이", "(진공포장)완도 햇 매생이 10재기 400g내외 산지직송"),
     ("매생이", "동결건조 건매생이 소포장 2 x 6봉 간편요리 국거리 죽 반찬용 국내산 소포장 해초 바다향, 6개, 2g"),
     ("매생이", "한 팩이 국 한 냄비 장흥 급냉 매생이 200g 소분, 10개, 200g"),
@@ -114,3 +115,16 @@ def test_only_dishes_says_so():
 )
 def test_same_food_other_name(title, term, hit):
     assert relevant(title, [term]) is hit
+
+
+@pytest.mark.parametrize("food", ["톳", "쑥", "잣", "묵", "냉이", "굴"])
+def test_named_ingredient_is_searched_as_said(food):
+    """AI 가 '톳'을 무침으로, '쑥'을 쑥떡으로 바꿔 찾지 않게 규칙이 바로 받는다."""
+    say = f"{food} 추천해줘"
+    assert not first_read.worth(say, {})
+    assert _query_words(say) == food and _content_tokens(say) == [food]
+
+
+@pytest.mark.parametrize("say", ["선물 추천해줘", "매콤한 거 추천해줘", "쑥으로 만든 간식 추천해줘"])
+def test_other_requests_are_not_a_bare_name(say):
+    assert not first_read.names_only(say)
