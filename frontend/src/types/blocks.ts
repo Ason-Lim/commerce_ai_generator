@@ -424,7 +424,14 @@ export interface AnswerFeedbackBlock {
   data: { question: string; ratings: Record<string, string>; reasons: Record<string, string>; note: string };
 }
 
+/** 2026-12-29 문의 도우미 카드 — 산 곳 고르기(choices) 또는 안내(md)와 이동 단추(actions). 제휴 링크는 오지 않는다 */
+export interface HelpCardBlock {
+  type: "help_card";
+  data: { ask?: string; choices?: ChipItem[]; md?: string; actions?: { label: string; href: string; primary?: boolean }[] };
+}
+
 export type Block =
+  | HelpCardBlock
   | TextBlock | NoticeBlock | SeasonBlock | VerdictBlock | ChipsBlock | ClarifyFormBlock
   | ComparisonPairBlock | ProductListBlock | ShippingOptionsBlock
   | CandidateCompareBlock | SponsoredListBlock | RecipeCardBlock | SearchLinksBlock | DirectBuyBlock | ProductCompareBlock

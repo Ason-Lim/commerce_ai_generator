@@ -1,4 +1,4 @@
-import type { Block, ChatRequest, ChatResponse, RecipeEasyPoll, SavedView } from "../types/blocks";
+import type { ShelfTicket, Block, ChatRequest, ChatResponse, RecipeEasyPoll, SavedView } from "../types/blocks";
 import { mockChat } from "./mock";
 import { normalize } from "./adapt";
 
@@ -82,6 +82,15 @@ export async function claimTransferCode(code: string): Promise<{ ok: boolean; sa
   if (API_MODE === "mock") return { ok: false, error: "bad_code" };
   const r = await fetch("/api/me/transfer/claim", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ owner: savedOwner(), code }) });
+  return r.ok ? r.json() : { ok: false, error: "server" };
+}
+
+/** 2026-12-29 문의하기 — 종류와 글만 보낸다. 접수되지 않으면 ok=false */
+export interface InquiryResult { ok: boolean; error?: string; domain?: string; masked?: string[]; ticket?: ShelfTicket }
+export async function sendInquiry(kind: string, text: string): Promise<InquiryResult> {
+  if (API_MODE === "mock") return { ok: false, error: "server" };
+  const r = await fetch("/api/me/inquiry", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ owner: savedOwner(), kind, text }) });
   return r.ok ? r.json() : { ok: false, error: "server" };
 }
 

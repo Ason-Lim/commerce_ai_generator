@@ -2,7 +2,8 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import ChatWindow from "./ChatWindow"; // App 대신 ChatWindow를 불러옵니다.
 import { TrendsPage } from "./components/TrendsPage";
-import { AI_NOTICE_HASH, TERMS_HASH, HOT_HASH, ME_HASH, POLICY_HASH, PRIVACY_HASH } from "./components/SiteNav";
+import { HelpPage } from "./components/HelpPage";
+import { HELP_HASH, AI_NOTICE_HASH, TERMS_HASH, HOT_HASH, ME_HASH, POLICY_HASH, PRIVACY_HASH } from "./components/SiteNav";
 import { PrivacyPage } from "./components/PrivacyPage";
 import { PolicyPage } from "./components/PolicyPage";
 import { AiNoticePage } from "./components/AiNoticePage";
@@ -26,6 +27,7 @@ function Root() {
     return () => window.removeEventListener("hashchange", on);
   }, []);
   if (hash === ME_HASH) return <MyShelf />;          // 2026-11-22 창 3-B 내 보관함
+  if (hash === HELP_HASH || hash.startsWith(HELP_HASH + "/")) return <HelpPage key={hash} />;   // 2026-12-29 문의하기
   if (hash === PRIVACY_HASH) return <PrivacyPage />; // 2026-11-23 개인정보처리방침 (한 곳으로 모음)
   if (hash === DIRECT_HASH) return <DirectBuyPage />;      // 2026-11-26 해외 직구 찾기
   if (hash === TERMS_HASH) return <TermsPage />;          // 2026-11-26 이용약관
