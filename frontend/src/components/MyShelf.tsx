@@ -16,7 +16,7 @@ import { BlockRenderer } from "./BlockRenderer";
 import { RecentViewed } from "./RecentViewed";
 import { BasketControls } from "./ShoppingPanel";
 import { ChatActions, type ChatActionsValue } from "./ChatActions";
-import { MobileTabBar, MOBILE_TAB_H, PrivacyLink, ShelfLink, SiteNav } from "./SiteNav";
+import { MobileTabBar, MOBILE_TAB_H, HelpLink, PrivacyLink, ShelfLink, SiteNav } from "./SiteNav";
 import { PENDING_ASK } from "./TrendsPage";
 import { Thumb } from "./ui";
 
@@ -283,11 +283,12 @@ export function MyShelf() {
           <p className="text-sm leading-7 text-ink2">이 브라우저에만 모아 두는 곳이에요. 로그인 없이 쓰고, 다른 기기로는 아래 '다른 기기로 옮기기' 코드로 옮겨요.</p>
           {cleared && <p role="status" className="rounded-xl bg-chip px-4 py-3 text-sm">{cleared}</p>}
 
-          {view.tickets && view.tickets.length > 0 && (
+          {view.tickets && view.tickets.length > 0 ? (
             <Section id="shelf-tickets" icon={MessageSquare} title="문의" count={view.tickets.length}>
               <Tickets items={view.tickets} />
+              <p className="mt-2 text-sm text-ink3"><HelpLink /></p>
             </Section>
-          )}
+          ) : <p className="text-sm text-ink3">궁금하거나 불편한 점은 <HelpLink />에 남겨 주세요.</p>}
           <Section id="shelf-recent" icon={History} title="최근 검색" count={view.recent.length}>
             {view.recent.length ? (
               <ul className="divide-y divide-line">

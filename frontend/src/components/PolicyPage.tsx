@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { ScrollText, Sparkles } from "lucide-react";
-import { MobileTabBar, MOBILE_TAB_H, AiNoticeLink, PrivacyLink, ShelfLink, SiteNav } from "./SiteNav";
+import { MobileTabBar, MOBILE_TAB_H, AiNoticeLink, HelpLink, PrivacyLink, ShelfLink, SiteNav } from "./SiteNav";
 
 /**
  * 운영정책 — /#/policy (2026-11-23, 사용자: 화면에 자료 갱신 간격 같은 설명을 적지 말고 개인정보처럼 정책 한 곳에).
@@ -77,6 +77,7 @@ export function PolicyPage() {
             <li>식품이 아닌 상품, 건강·질환·알레르기와 관련해 먹어도 되는지는 판단하지 않아요. 판매처 표시와 전문가 확인을 안내해요.</li>
             <li>식품 안전 신고(먹고 탈이 남·이물질·변질), 개인정보 요청, 분쟁·보상 문의, 위급한 상황은 자동으로 접수해 운영팀이 확인해요.
               결과는 <b>내 보관함 → 문의</b>에 남겨요. AI 는 접수와 안내만 하고 환불·보상·예외를 정하지 않아요.</li>
+            <li>그 밖의 문의는 <HelpLink />에서 보내기를 눌렀을 때만 접수해요. 추천·사이트 이용 문의는 영업일 3일 안에 답을 남겨요.</li>
           </ul>
         </Section>
 

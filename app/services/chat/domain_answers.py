@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from app.services.chat import blocks as B
+from app.services.chat import help_say
 
 EXAMPLES = ["제철 과일 추천해줘", "김치찌개 레시피 알려줘", "요즘 뜨는 식품 뭐야?"]
 
@@ -75,6 +76,7 @@ STOCK = ("품절·재입고 일정은 판매처가 정해서, 저는 판매처 �
          "**판매처 상품 페이지에서 재입고 알림**을 신청하시거나, 비슷한 상품을 다시 찾아 드릴 수 있어요.")
 
 ACCOUNT = ("지금은 **로그인 없이** 쓰는 서비스예요. 관심 상품·장보기는 이 브라우저의 **내 보관함**에 남아요. "
+           "다른 기기로 옮기려면 원래 쓰던 기기의 **내 보관함 → 다른 기기로 옮기기**에서 코드를 만들어 주세요. "
            "여러 기기에서 같이 쓰는 로그인은 준비하고 있어요.")
 
 SITE_HELP = ("저는 **식품 쇼핑 도우미**예요. 이런 걸 도와드려요.\n\n"
@@ -144,6 +146,10 @@ def _blocks(domain: str, cue: str = "", last_query: str | None = None) -> list[d
         return [B.text(SITE_HELP), B.chips(EXAMPLES)]
     if domain == "not_food":
         return [B.text(NOT_FOOD), B.chips(EXAMPLES)]
+    if domain == "inquiry":
+        return [B.text(help_say.INQUIRY)]
+    if domain == "wholesale":
+        return [B.text(help_say.WHOLESALE)]
     if domain == "chitchat":
         return [B.text(CHITCHAT), B.chips(EXAMPLES)]
     return []
