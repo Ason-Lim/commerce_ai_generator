@@ -89,9 +89,13 @@ def compose(kind: str, seconds: float) -> np.ndarray:
     return buf / max(np.abs(buf).max(), 1e-9) * 0.7
 
 
-def write_wav(kind: str, seconds: float, path: Path) -> None:
+def save_wav(sound: np.ndarray, path: Path) -> None:
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(SR)
-        w.writeframes((compose(kind, seconds) * 32767).astype("<i2").tobytes())
+        w.writeframes((sound * 32767).astype("<i2").tobytes())
+
+
+def write_wav(kind: str, seconds: float, path: Path) -> None:
+    save_wav(compose(kind, seconds), path)

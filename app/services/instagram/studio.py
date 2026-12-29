@@ -4,7 +4,7 @@
 
 * **주인(owner)마다 폴더 하나.** 관리자는 ``trendguide``, 셀러는 ``s_{셀러 번호}``. 셀러 쪽 API 는 코드로만 주인을 정하고
   번호를 받지 않는다. 사진·게시물·릴스 번호는 늘 그 주인의 목록에서만 찾으므로 남의 번호를 넣어도 '없음'이다.
-* 저장: ``var/instagram/{owner}/`` (INSTAGRAM_DIR 로 바꿈) — studio.json + photos/ · posts/ · reels/. git 에 올리지 않는다.
+* 저장: ``var/instagram/{owner}/`` (INSTAGRAM_DIR 로 바꿈) — studio.json + photos/ · videos/ · posts/ · reels/. git 에 올리지 않는다.
 * 인스타그램에 올리지 않는다. 만든 파일을 내려받아 계정 주인이 직접 올린다(계정 연결은 메타 앱을 만든 뒤 다음 단계).
 * 그림·영상은 이 서버에서만 만든다. 글과 사진을 외부 AI 로 보내지 않는다.
 * 릴스는 한 번에 하나씩, 서버와 따로 도는 프로그램으로 만든다(reels.py). 셀러는 하루 10개.
@@ -18,6 +18,7 @@ import logging
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,7 +31,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from app.services.instagram import cards, music
+from app.services.instagram import cards, clips, music
 
 log = logging.getLogger(__name__)
 KST = timezone(timedelta(hours=9))
@@ -40,6 +41,8 @@ OWNER_RE = re.compile(r"^(?:trendguide|s_[A-Za-z0-9_-]{1,20})$")
 MAX_PHOTO_BYTES = 15_000_000
 MAX_PHOTOS, MAX_POSTS, MAX_REELS, MAX_HIGHLIGHTS = 100, 60, 30, 8
 MAX_SCENES, MAX_SECONDS, DAILY_REELS = 10, 60, 10
+MAX_VIDEO_BYTES = 95_000_000  # 사이트 앞단(Cloudflare)이 한 번에 100MB 까지만 받는다
+MAX_VIDEOS, DAILY_VIDEOS = 10, 20
 MAKE_TIMEOUT = 600
 _LOCK = threading.RLock()
 _POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="insta-reel")
@@ -81,7 +84,7 @@ def _default(owner: str, shop: str = "") -> dict:
     )
     return {
         "profile": {"username": "", "name": _txt(shop, 64), "bio": "", "link": "", "avatar": avatar, "highlights": []},
-        "photos": [], "posts": [], "reels": [], "usage": {},
+        "photos": [], "videos": [], "posts": [], "reels": [], "usage": {},
     }  # fmt: skip
 
 
@@ -90,7 +93,9 @@ def _load(owner: str, shop: str = "") -> dict:
     if not p.exists():
         return _default(owner, shop)
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        d = json.loads(p.read_text(encoding="utf-8"))
+        d.setdefault("videos", [])  # 영상을 받기 전에 저장한 것
+        return d
     except (OSError, ValueError) as e:  # 읽지 못한 파일을 빈 것으로 덮어쓰지 않는다
         log.error("instagram studio.json 읽기 실패: %s", owner)
         raise StudioError("저장된 내용을 읽지 못했어요. 운영팀에 알려 주세요") from e
@@ -112,7 +117,7 @@ def _put(path: Path, raw: bytes) -> None:
 def _find(rows: list[dict], rid, what: str) -> dict:
     r = next((x for x in rows if x["id"] == rid), None)
     if r is None:
-        raise StudioError(f"그 {what}이 없어요" if what == "사진" else f"그 {what}를 찾지 못했어요")
+        raise StudioError(f"그 {what}이 없어요" if what in ("사진", "영상") else f"그 {what}를 찾지 못했어요")
     return r
 
 
@@ -136,17 +141,23 @@ def _reel_view(r: dict) -> dict:
     return r
 
 
+def _video_view(v: dict) -> dict:
+    if v["status"] == "making" and v["id"] not in _BUSY:
+        return {**v, "status": "failed", "error": "준비하다가 멈췄어요. 지우고 다시 올려 주세요"}
+    return v
+
+
 def state(owner: str, shop: str = "") -> dict:
     with _LOCK:
         d = _load(owner, shop)
     return {
-        "profile": d["profile"], "photos": d["photos"], "posts": d["posts"], "reels": [_reel_view(r) for r in d["reels"]],
+        "profile": d["profile"], "photos": d["photos"], "videos": [_video_view(v) for v in d["videos"]], "posts": d["posts"], "reels": [_reel_view(r) for r in d["reels"]],
         "starter": owner == STARTER and not d["posts"],
         "options": {
             "colors": [{"id": k, "bg": v[0], "fg": v[1], "name": v[2]} for k, v in cards.COLORS.items()],
             "icons": [{"id": k, "name": v} for k, v in cards.ICONS.items()],
             "music": [{"id": k, "name": v[0]} for k, v in music.KINDS.items()],
-            "mark": owner == STARTER, "max_scenes": MAX_SCENES, "max_seconds": MAX_SECONDS,
+            "mark": owner == STARTER, "max_scenes": MAX_SCENES, "max_seconds": MAX_SECONDS, "max_video_bytes": MAX_VIDEO_BYTES,
             "reels_left": None if owner == STARTER else max(0, DAILY_REELS - d["usage"].get(now().date().isoformat(), 0)),
         },
     }  # fmt: skip
@@ -168,6 +179,8 @@ def media(owner: str, kind: str, rid: str, shop: str = "") -> tuple[bytes, str]:
             p = base / "photos" / f"{_find(d['photos'], rid, '사진')['id']}.jpg"
         elif kind == "post":
             p = base / "posts" / f"{_find(d['posts'], rid, '게시물')['id']}.jpg"
+        elif kind in ("clip", "clip-cover"):
+            p = base / "videos" / f"{_find(d['videos'], rid, '영상')['id']}{'.small.mp4' if kind == 'clip' else '.jpg'}"
         elif kind in ("reel", "cover"):
             p = base / "reels" / f"{_find(d['reels'], rid, '릴스')['id']}{'.mp4' if kind == 'reel' else '.jpg'}"
         else:
@@ -207,7 +220,7 @@ def delete_photo(owner: str, pid: str) -> None:
         d = _load(owner)
         _find(d["photos"], pid, "사진")
         used = (any(p.get("photo") == pid for p in d["posts"]) or d["profile"]["avatar"].get("photo") == pid
-                or any(s["photo"] == pid for r in d["reels"] for s in r["scenes"]))  # fmt: skip
+                or any(s.get("photo") == pid for r in d["reels"] for s in r["scenes"]))  # fmt: skip
         if used:
             raise StudioError("게시물·릴스·프로필에서 쓰는 사진이라 지울 수 없어요")
         d["photos"] = [p for p in d["photos"] if p["id"] != pid]
@@ -219,6 +232,99 @@ def _photo(owner: str, d: dict, pid) -> Image.Image:
     row = _find(d["photos"], pid, "사진")
     with Image.open(_dir(owner) / "photos" / f"{row['id']}.jpg") as im:
         return im.convert("RGB")
+
+
+# ── 휴대폰 영상 ─────────────────────────────────────────────────────────
+def add_video(owner: str, src, name: str = "", shop: str = "") -> dict:
+    """올린 영상(열린 파일)을 받아 두고 준비 줄에 세운다. 준비가 끝나면 원본은 지운다."""
+    rid = secrets.token_hex(6)
+    raw = _dir(owner) / "videos" / f"{rid}.raw"
+
+    def room() -> dict:
+        d = _load(owner, shop)
+        if len(d["videos"]) >= MAX_VIDEOS:
+            raise StudioError(f"영상은 {MAX_VIDEOS}개까지 둘 수 있어요. 안 쓰는 영상을 지워 주세요")
+        if owner != STARTER and d.get("usage_video", {}).get(now().date().isoformat(), 0) >= DAILY_VIDEOS:
+            raise StudioError(f"영상은 하루 {DAILY_VIDEOS}개까지 올릴 수 있어요. 내일 다시 해 주세요")
+        return d
+
+    with _LOCK:
+        room()
+    head = src.read(12)
+    if not clips.is_video(head):
+        raise StudioError("MP4·MOV 영상만 올릴 수 있어요")
+    try:
+        raw.parent.mkdir(parents=True, exist_ok=True)
+        with raw.open("wb") as f:
+            f.write(head)
+            shutil.copyfileobj(src, f, 1 << 20)
+        if raw.stat().st_size > MAX_VIDEO_BYTES:
+            raise StudioError(
+                f"영상은 {MAX_VIDEO_BYTES // 1_000_000}MB 이하로 올려 주세요. 휴대폰에서 필요한 부분만 잘라 주세요"
+            )
+        try:
+            clips.check(raw)
+        except clips.ClipError as e:
+            raise StudioError(str(e)) from None
+        except subprocess.TimeoutExpired:
+            raise StudioError("영상을 읽지 못했어요. 다른 영상으로 해 주세요") from None
+        with _LOCK:
+            d = room()
+            row = {"id": rid, "name": _txt(name, 80), "status": "making", "error": ""}
+            d["videos"].insert(0, row)
+            today = now().date().isoformat()
+            d["usage_video"] = {today: d.get("usage_video", {}).get(today, 0) + 1}
+            _BUSY.add(rid)
+            try:
+                _save(owner, d)
+            except OSError:
+                _BUSY.discard(rid)
+                raise
+    except BaseException:
+        raw.unlink(missing_ok=True)
+        raise
+    _POOL.submit(_prepare, owner, rid)
+    return dict(row)
+
+
+def _prepare(owner: str, rid: str) -> None:
+    base = _dir(owner) / "videos"
+    got: dict = {}
+    try:
+        got = {
+            **clips.prepare(base / f"{rid}.raw", base / f"{rid}.mp4", base / f"{rid}.small.mp4", base / f"{rid}.jpg"),
+            "status": "done",
+        }
+    except clips.ClipError as e:
+        got = {"status": "failed", "error": str(e)}
+    except Exception:  # noqa: BLE001 — 뒤에서 도는 일이라 여기서 끝내고 화면에 알린다
+        log.exception("영상 준비 실패 %s/%s", owner, rid)
+        got = {"status": "failed", "error": "영상을 준비하지 못했어요. 지우고 다시 올려 주세요"}
+    finally:
+        (base / f"{rid}.raw").unlink(missing_ok=True)
+        with _LOCK:
+            try:
+                d = _load(owner)
+                for v in d["videos"]:
+                    if v["id"] == rid:
+                        v.update(got)
+                        _save(owner, d)
+            finally:
+                _BUSY.discard(rid)
+
+
+def delete_video(owner: str, vid: str) -> None:
+    with _LOCK:
+        d = _load(owner)
+        _find(d["videos"], vid, "영상")
+        if vid in _BUSY:
+            raise StudioError("준비하는 중에는 지울 수 없어요")
+        if any(s.get("video") == vid for r in d["reels"] for s in r["scenes"]):
+            raise StudioError("릴스에서 쓰는 영상이라 지울 수 없어요")
+        d["videos"] = [v for v in d["videos"] if v["id"] != vid]
+        _save(owner, d)
+        for ext in ("raw", "mp4", "small.mp4", "jpg"):
+            (_dir(owner) / "videos" / f"{vid}.{ext}").unlink(missing_ok=True)
 
 
 # ── 메인 화면(프로필) ───────────────────────────────────────────────────
@@ -409,27 +515,49 @@ def bundle(owner: str) -> bytes:
 
 
 # ── 릴스 ────────────────────────────────────────────────────────────────
+def _num(v, default: float, low: float, high: float) -> float:
+    try:
+        x = float(default if v is None else v)
+    except TypeError, ValueError:
+        return default
+    return min(high, max(low, x)) if x == x else default
+
+
+def _video_scene(d: dict, s: dict) -> dict:
+    v = _find(d["videos"], s["video"], "영상")
+    if v["status"] != "done":
+        raise StudioError("아직 준비 중인 영상이 있어요. 준비가 끝난 뒤 눌러 주세요")
+    start = round(_num(s.get("start"), 0.0, 0.0, max(0.0, v["sec"] - 1.5)), 1)
+    return {
+        "video": v["id"],
+        "text": _txt(s.get("text"), 60, lines=True),
+        "start": start,
+        "sec": round(_num(s.get("sec"), 3.0, 1.5, max(1.5, v["sec"] - start)), 1),
+        "whole": s.get("whole") is True,
+        "sound": s.get("sound") is True and v["sound"],
+    }
+
+
 def _reel_spec(d: dict, raw: dict) -> dict:
     scenes = []
     for s in (raw.get("scenes") or [])[: MAX_SCENES + 1]:
         if not isinstance(s, dict):
             continue
-        try:
-            sec = min(8.0, max(1.5, float(s.get("sec") or 3)))
-        except TypeError, ValueError:
-            sec = 3.0
+        if s.get("video"):
+            scenes.append(_video_scene(d, s))
+            continue
         scenes.append(
             {
                 "photo": _find(d["photos"], s.get("photo"), "사진")["id"],
                 "text": _txt(s.get("text"), 60, lines=True),
-                "sec": sec,
+                "sec": _num(s.get("sec"), 3.0, 1.5, 8.0),
             }
         )
     if not scenes:
-        raise StudioError("사진을 한 장 이상 골라 주세요")
+        raise StudioError("사진이나 영상을 하나 이상 골라 주세요")
     if len(scenes) > MAX_SCENES:
         raise StudioError(f"장면은 {MAX_SCENES}개까지예요")
-    total = sum(s["sec"] for s in scenes)
+    total = round(sum(s["sec"] for s in scenes), 1)
     if total > MAX_SECONDS:
         raise StudioError(f"릴스는 {MAX_SECONDS}초까지 만들 수 있어요 (지금 {total:g}초)")
     m = raw.get("music") or ""
@@ -479,7 +607,8 @@ def _run(owner: str, rid: str) -> None:
             row = next((r for r in _load(owner)["reels"] if r["id"] == rid), None)
         if row is None:
             return
-        job = {"scenes": [{"photo": str((base / "photos" / f"{s['photo']}.jpg").resolve()), "text": s["text"], "sec": s["sec"]} for s in row["scenes"]],
+        job = {"scenes": [{**s, "video": str((base / "videos" / f"{s['video']}.mp4").resolve())} if s.get("video")
+                          else {**s, "photo": str((base / "photos" / f"{s['photo']}.jpg").resolve())} for s in row["scenes"]],
                "music": row["music"], "out": str((base / "reels" / f"{rid}.mp4").resolve()), "cover": str((base / "reels" / f"{rid}.jpg").resolve())}  # fmt: skip
         _put(job_file, json.dumps(job, ensure_ascii=False).encode())
         r = subprocess.run([sys.executable, "-m", "app.services.instagram.reels", str(job_file.resolve())], cwd=ROOT,
@@ -548,6 +677,8 @@ def act(owner: str, action: str, b: dict, shop: str = "") -> dict:
         move_post(owner, rid or "", 1 if data.get("step") == 1 else -1)
     elif action == "photo-delete":
         delete_photo(owner, rid or "")
+    elif action == "video-delete":
+        delete_video(owner, rid or "")
     elif action == "starter":
         load_starter(owner)
     elif action == "reel":
