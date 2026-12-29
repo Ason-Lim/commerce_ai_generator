@@ -77,7 +77,10 @@ ol{margin:8px 0 0;padding-left:22px}
       <div data-p="profile" hidden><section class="box" id="profBox"></section></div>
       <div data-p="log" hidden><section class="box" id="logBox"></section></div>
       <div data-p="how" hidden><section class="box" id="linkBox"></section><section class="box" id="sendBox"></section><section class="box" id="outBox" hidden></section><section class="box"><h2>직접 올리는 방법</h2><p class="note">연결하지 않아도 만든 파일을 받아 직접 올릴 수 있어요. 메인 화면의 사진, 이름, 소개글, 하이라이트는 연결해도 직접 바꿔야 해요.</p>
-        <h3>게시물과 프로필</h3><ol><li>‘올릴 그림 모두 받기’를 눌러 묶음 파일을 풀어요.</li><li>인스타그램의 ‘프로필 편집’에서 사진, 이름, 소개글을 바꿔요.</li><li>게시물 폴더의 01번부터 차례로 올려요. 글은 ‘올릴글.txt’에 있어요.</li><li>하이라이트는 스토리를 한 번 올린 뒤 만들고, 표지로 받은 그림을 골라요.</li></ol>
+        <p class="msg warn" id="noGl" hidden>이 브라우저는 그래픽 기능(WebGL)이 꺼져 있어요. 인스타그램 웹에서 게시물을 올리다 멈출 수 있어요. 아래 ‘PC에서 올리기’ 2번처럼 켜거나 휴대폰에서 올려 주세요.</p>
+        <h3>휴대폰에서 올리기 (가장 쉬워요)</h3><ol><li>휴대폰에서 이 화면을 열어요.</li><li>게시물이나 릴스의 ‘앱으로 보내기’를 누르고 인스타그램을 골라요.</li><li>붙일 글은 복사해 두니, 글 쓰는 칸을 길게 눌러 붙여 넣어요.</li></ol>
+        <h3>PC에서 올리기</h3><ol><li>‘자르기’ 화면에서 왼쪽 아래 단추를 눌러 ‘원본’을 골라요. 그대로 두면 정사각형으로 잘려 글자가 안 보일 수 있어요.</li><li>‘문제가 발생했습니다’가 나오면 브라우저의 그래픽 가속이 꺼져 있을 수 있어요. 크롬은 설정의 ‘시스템’에서 ‘그래픽 가속 사용’을 켜고 다시 시작해요. 그래도 안 되면 휴대폰에서 올려 주세요.</li></ol>
+        <h3>한꺼번에 받아서 올리기</h3><ol><li>‘올릴 그림 모두 받기’를 눌러 묶음 파일을 풀어요.</li><li>인스타그램의 ‘프로필 편집’에서 사진, 이름, 소개글을 바꿔요.</li><li>게시물 폴더의 01번부터 차례로 올려요. 글은 ‘올릴글.txt’에 있어요.</li><li>하이라이트는 스토리를 한 번 올린 뒤 만들고, 표지로 받은 그림을 골라요.</li></ol>
         <h3>릴스</h3><ol><li>완성된 릴스에서 ‘영상 받기’를 눌러요.</li><li>휴대폰에서 소리를 켜고 끝까지 본 뒤 올려요.</li></ol>
         <h3>확인할 것</h3><ol><li>사진과 영상은 직접 찍었거나 써도 된다는 허락을 받은 것만 올려 주세요.</li><li>영상에 다른 사람의 얼굴이나 목소리가 나오면 먼저 허락을 받아 주세요. 매장에 틀어 둔 노래가 들리면 ‘영상 소리 넣기’를 꺼 주세요.</li><li>질병에 좋다는 말, ‘최고’ 같은 단정은 식품 광고에서 문제가 될 수 있어요.</li></ol></section></div>
     </div><div><div class="phone" aria-label="메인 화면 미리보기" id="phone"></div><p class="note" style="text-align:center;margin-top:8px">휴대폰에서 보이는 모습이에요</p></div></div>
@@ -100,6 +103,18 @@ ol{margin:8px 0 0;padding-left:22px}
   function hydrate(root){ root.querySelectorAll("[data-f]").forEach(async (el) => { const k = el.dataset.f, u = await url(k); if (u && el.dataset.f === k) el.src = u; }); }
   async function save(action, id, name){ try { const u = URL.createObjectURL(await blob(action, id)), a = document.createElement("a"); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); } catch (e) { say(e.message, "err"); } }
   async function copy(t){ try { await navigator.clipboard.writeText(t); say("글을 복사했어요"); } catch (e) { say("복사하지 못했어요. 글을 직접 골라 복사해 주세요", "err"); } }
+  // 휴대폰의 공유 창으로 넘긴다 — 인스타그램 앱을 고르면 파일을 받지 않고 바로 올릴 수 있다
+  const SHARE = (() => { try { return matchMedia("(pointer:coarse)").matches && !!navigator.canShare?.({files: [new File(["x"], "a.jpg", {type: "image/jpeg"})]}); } catch (e) { return false; } })();
+  const shareBtn = (id) => SHARE ? `<button type="button" class="s" data-sh="${id}">앱으로 보내기</button>` : "";
+  async function share(key, name, cap){
+    const copied = cap ? navigator.clipboard?.writeText(cap).then(() => true, () => false) : null;  // 공유 창이 뜨기 전에 해야 한다
+    try {
+      const u = await url(key); if (!u) return say("파일을 받지 못했어요. 잠시 뒤 다시 해 주세요", "err");
+      const b = await (await fetch(u)).blob(), f = new File([b], name, {type: b.type || (name.endsWith(".mp4") ? "video/mp4" : "image/jpeg")});
+      if (await copied) say("붙일 글을 복사했어요. 인스타그램에서 붙여 넣어 주세요");
+      await navigator.share({files: [f]});
+    } catch (e) { if (e.name === "NotAllowedError") say("파일을 준비했어요. ‘앱으로 보내기’를 한 번 더 눌러 주세요"); else if (e.name !== "AbortError") say("앱으로 보내지 못했어요. 파일을 받아 올려 주세요", "err"); }
+  }
   const img = (k, cls) => `<img alt="" data-f="${esc(k)}"${cls ? ` class="${cls}"` : ""}>`;
   const colors = (cur, name) => `<div class="chips" role="group" aria-label="색">${S.options.colors.map((c) => `<button type="button" class="sw" style="background:${c.bg}" data-${name}="${c.id}" aria-label="${c.name}" title="${c.name}" aria-pressed="${c.id === cur}"></button>`).join("")}</div>`;
   const chips = (list, cur, name) => `<div class="chips">${list.map(([v, t]) => `<button type="button" data-${name}="${v}" aria-pressed="${v === cur}">${t}</button>`).join("")}</div>`;
@@ -120,7 +135,7 @@ ol{margin:8px 0 0;padding-left:22px}
   // ── 게시물 ──
   function drawPosts(){
     $("postBox").innerHTML = `<div class="top"><div><h2>게시물 ${S.posts.length}개</h2><p class="note">왼쪽 위가 가장 나중에 올릴 게시물이에요.</p></div><button type="button" class="go" data-new>새 게시물</button></div>`
-      + (S.posts.length ? `<div class="posts">${S.posts.map((p, i) => `<div>${img(`post:${p.id}:${p.v}`)}<div class="b"><button type="button" class="s" data-mv="-1" data-id="${p.id}" aria-label="앞으로"${i ? "" : " disabled"}>←</button><button type="button" class="s" data-mv="1" data-id="${p.id}" aria-label="뒤로"${i < S.posts.length - 1 ? "" : " disabled"}>→</button></div><div class="b"><button type="button" class="s" data-ed="${p.id}">고치기</button><button type="button" class="s" data-del="${p.id}">지우기</button></div><div class="b"><button type="button" class="s" data-dl="${p.id}">그림 받기</button><button type="button" class="s" data-cp="${p.id}"${p.caption ? "" : " disabled"}>글 복사</button></div></div>`).join("")}</div>`
+      + (S.posts.length ? `<div class="posts">${S.posts.map((p, i) => `<div>${img(`post:${p.id}:${p.v}`)}<div class="b"><button type="button" class="s" data-mv="-1" data-id="${p.id}" aria-label="앞으로"${i ? "" : " disabled"}>←</button><button type="button" class="s" data-mv="1" data-id="${p.id}" aria-label="뒤로"${i < S.posts.length - 1 ? "" : " disabled"}>→</button></div><div class="b"><button type="button" class="s" data-ed="${p.id}">고치기</button><button type="button" class="s" data-del="${p.id}">지우기</button></div><div class="b"><button type="button" class="s" data-dl="${p.id}">그림 받기</button><button type="button" class="s" data-cp="${p.id}"${p.caption ? "" : " disabled"}>글 복사</button></div>${SHARE ? `<div class="b">${shareBtn(p.id)}</div>` : ""}</div>`).join("")}</div>`
         : `<div class="empty">아직 게시물이 없어요.<br>사진 한 장이나 색 바탕에 글을 얹어 바로 만들 수 있어요.${S.starter ? `<div class="row" style="justify-content:center"><button type="button" data-starter>준비된 초안 9장 불러오기</button></div>` : ""}</div>`);
     hydrate($("postBox"));
   }
@@ -148,7 +163,7 @@ ol{margin:8px 0 0;padding-left:22px}
   $("postBox").addEventListener("click", async (ev) => {
     const b = ev.target.closest("button"); if (!b) return; const d = b.dataset, find = (id) => S.posts.find((p) => p.id === id);
     if ("new" in d) openPost(); else if ("starter" in d) { b.disabled = true; b.textContent = "불러오는 중…"; if (await act("starter")) { PR = null; drawProf(); say("초안을 불러왔어요. 마음에 안 드는 칸은 고치거나 지워 주세요"); } else draw(); }
-    else if (d.mv) act("post-move", d.id, {step: Number(d.mv)}); else if (d.ed) openPost(find(d.ed)); else if (d.dl) save("post", d.dl, "게시물.jpg"); else if (d.cp) copy(find(d.cp).caption);
+    else if (d.mv) act("post-move", d.id, {step: Number(d.mv)}); else if (d.ed) openPost(find(d.ed)); else if (d.dl) save("post", d.dl, "게시물.jpg"); else if (d.sh) { const x = find(d.sh); share(`post:${x.id}:${x.v}`, "post.jpg", x.caption); } else if (d.cp) copy(find(d.cp).caption);
     else if (d.del && confirm("이 게시물을 지울까요? ‘기록’에서 되돌릴 수 있어요.")) act("post-delete", d.del);
   });
 
@@ -157,7 +172,7 @@ ol{margin:8px 0 0;padding-left:22px}
     const left = S.options.reels_left, playing = $("reelBox").querySelector("video")?.closest("[data-r]") && [...$("reelBox").querySelectorAll("video")].some((v) => !v.paused);
     if (playing) return watch();
     $("reelBox").innerHTML = `<div class="top"><div><h2>릴스</h2><p class="note">사진과 휴대폰 영상을 이어 자막과 음악을 붙여요.${left === null ? "" : ` 오늘 ${left}개 더 만들 수 있어요.`}</p></div><button type="button" class="go" data-new>새 릴스</button></div>`
-      + (S.reels.length ? `<div style="margin-top:10px">${S.reels.map((r) => `<div class="reel" data-r="${r.id}">${r.status === "done" ? `<video controls playsinline data-f="reel:${r.id}:${r.v}:${r.made_at}"></video>` : `<div class="wait">${r.status === "making" ? "만드는 중…" : "멈춤"}</div>`}<div><b>${esc(r.title)}</b> <span class="badge ${{making: "w", failed: "e"}[r.status] || ""}">${{making: "만드는 중", failed: "만들지 못함", done: "완성"}[r.status]}</span><p class="note">${r.seconds}초 · 장면 ${r.scenes.length}개 · 음악 ${esc(S.options.music.find((m) => m.id === r.music)?.name || "없음")}</p>${r.error ? `<p class="note" style="color:var(--err)">${esc(r.error)}</p>` : ""}${r.status === "making" ? `<p class="note">15초짜리는 보통 1분 안에 끝나요. 다른 일을 하셔도 돼요.</p>` : `<div class="row">${r.status === "done" ? `<button type="button" class="s" data-dl="${r.id}">영상 받기</button><button type="button" class="s" data-cv="${r.id}">표지 받기</button>` : ""}<button type="button" class="s" data-ed="${r.id}">고쳐서 다시 만들기</button>${r.caption ? `<button type="button" class="s" data-cp="${r.id}">글 복사</button>` : ""}<button type="button" class="s" data-del="${r.id}">지우기</button></div>`}</div></div>`).join("")}</div>` : `<div class="empty">아직 릴스가 없어요.<br>사진 3~5장이나 휴대폰 영상으로 15초 릴스를 만들 수 있어요.</div>`)
+      + (S.reels.length ? `<div style="margin-top:10px">${S.reels.map((r) => `<div class="reel" data-r="${r.id}">${r.status === "done" ? `<video controls playsinline data-f="reel:${r.id}:${r.v}:${r.made_at}"></video>` : `<div class="wait">${r.status === "making" ? "만드는 중…" : "멈춤"}</div>`}<div><b>${esc(r.title)}</b> <span class="badge ${{making: "w", failed: "e"}[r.status] || ""}">${{making: "만드는 중", failed: "만들지 못함", done: "완성"}[r.status]}</span><p class="note">${r.seconds}초 · 장면 ${r.scenes.length}개 · 음악 ${esc(S.options.music.find((m) => m.id === r.music)?.name || "없음")}</p>${r.error ? `<p class="note" style="color:var(--err)">${esc(r.error)}</p>` : ""}${r.status === "making" ? `<p class="note">15초짜리는 보통 1분 안에 끝나요. 다른 일을 하셔도 돼요.</p>` : `<div class="row">${r.status === "done" ? `${shareBtn(r.id)}<button type="button" class="s" data-dl="${r.id}">영상 받기</button><button type="button" class="s" data-cv="${r.id}">표지 받기</button>` : ""}<button type="button" class="s" data-ed="${r.id}">고쳐서 다시 만들기</button>${r.caption ? `<button type="button" class="s" data-cp="${r.id}">글 복사</button>` : ""}<button type="button" class="s" data-del="${r.id}">지우기</button></div>`}</div></div>`).join("")}</div>` : `<div class="empty">아직 릴스가 없어요.<br>사진 3~5장이나 휴대폰 영상으로 15초 릴스를 만들 수 있어요.</div>`)
       + `<p class="note" style="margin-top:14px">AI로 움직이는 장면과 음악을 만드는 기능은 맥미니에서 시험한 뒤에 넣을 예정이에요.</p>`;
     hydrate($("reelBox")); watch();
   }
@@ -194,7 +209,7 @@ ol{margin:8px 0 0;padding-left:22px}
   });
   $("reelBox").addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return; const d = b.dataset, find = (id) => S.reels.find((r) => r.id === id);
-    if ("new" in d) openReel(); else if (d.ed) openReel(find(d.ed)); else if (d.dl) save("reel", d.dl, `${find(d.dl).title}.mp4`); else if (d.cv) save("cover", d.cv, `${find(d.cv).title}_표지.jpg`); else if (d.cp) copy(find(d.cp).caption);
+    if ("new" in d) openReel(); else if (d.ed) openReel(find(d.ed)); else if (d.dl) save("reel", d.dl, `${find(d.dl).title}.mp4`); else if (d.sh) { const x = find(d.sh); share(`reel:${x.id}:${x.v}:${x.made_at}`, "reel.mp4", x.caption); } else if (d.cv) save("cover", d.cv, `${find(d.cv).title}_표지.jpg`); else if (d.cp) copy(find(d.cp).caption);
     else if (d.del && confirm("이 릴스를 지울까요? 되돌릴 수 없어요.")) act("reel-delete", d.del);
   });
 
@@ -299,6 +314,8 @@ ol{margin:8px 0 0;padding-left:22px}
     if (RE?.scenes.some((s) => s.photo === id)) return say("지금 만드는 릴스에 넣은 사진이에요. 장면에서 먼저 빼 주세요", "err");
     if (await act("photo-delete", id)) { if (PE?.photo === id) PE.photo = S.photos[0]?.id; if (PR?.avatar.photo === id) PR.avatar.photo = S.photos[0]?.id; redraw(); say("사진을 지웠어요"); } });
 
+  // 인스타그램 웹의 게시물 편집 화면은 WebGL 을 쓴다 — 없으면 '문제가 발생했습니다'로 멈춘다는 신고가 있다 (2026-12-29 사용자 PC 에서 같은 문구)
+  $("noGl").hidden = (() => { try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { return false; } })();
   function tab(t){ document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t)); document.querySelectorAll("[data-p]").forEach((p) => { p.hidden = p.dataset.p !== t; }); say(""); if (t === "profile") drawProf(); }
   document.querySelector(".tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) tab(b.dataset.tab); });
   $("zip").onclick = () => save("zip", undefined, "인스타그램_올릴것.zip");

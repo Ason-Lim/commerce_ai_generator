@@ -251,3 +251,9 @@ def test_nothing_leaves_this_server_except_publishing():
     files = [p for p in Path(studio.__file__).parent.glob("*.py") if p.name != "publish.py"]
     src = "".join(p.read_text(encoding="utf-8") for p in files)
     assert not any(w in src for w in ("requests", "httpx", "urllib", "openai", "LLMClient"))
+
+
+def test_page_helps_when_instagram_web_fails():
+    page = (studio.ROOT / "app/services/instagram/web/studio.html").read_text(encoding="utf-8")
+    for word in ("앱으로 보내기", "‘원본’", "문제가 발생했습니다", 'getContext("webgl")', "navigator.share({files"):
+        assert word in page
