@@ -61,6 +61,7 @@ def every_answer():
         *({"kind": "dish", "dish": d["name"]} for d in DOC["dishes"]),
     ]
     asks += [{"kind": "how", "topic": n} for n, v in DOC["topics"].items() if v["kind"] == "how"]
+    asks += [{"kind": "want", "want": w["name"], "side": s} for w in DOC["wants"] for s in ("soup", "fry") if s in w]
     return [*asks, *({"kind": "one", "name": n} for n in DOC["items"])]
 
 
@@ -112,8 +113,19 @@ def test_shopping_is_still_shopping(talk, ask):
 def test_other_questions_get_the_sheet(sqlite_db):
     say = world(sqlite_db, EXPLAIN)
     say(Q)
-    say("그럼 어떤 게 제일 쫄깃해?")
+    say("그럼 색이 예쁜 건 뭐로 만들어?")
     assert any("조랭이떡" in x for x in say.asked[-1]["자료"]) and any("생떡" in x for x in say.asked[-1]["자료"])
+
+
+def test_texture_is_answered_from_the_sheet(talk):
+    """사이트에서 '흰 떡국 떡보다 쌀떡이 더 맞아요'라고 틀리게 답했다 — 흰 떡국 떡도 쌀떡이다."""
+    say = talk()
+    say(Q)
+    text = md(say("그럼 어떤 게 제일 쫄깃해?"))
+    assert "**조랭이떡**이 잘 맞아요" in text and "쌀떡이 더" not in text
+    say("쌀떡과 밀떡의 차이")
+    assert "**밀떡**이 잘 맞아요" in md(say("더 부드러운 건 뭐야?"))
+    assert say.asked == [] and say.shop.calls == []
 
 
 def test_refused_food_is_left_out():
@@ -137,6 +149,9 @@ def test_refused_food_is_left_out():
         ("생떡국 떡 특징 알려줘", {"kind": "one", "name": "생떡"}),
         ("딱딱하게 굳은 떡국 떡 어떻게 해?", {"kind": "how", "topic": "불리기와 해동"}),
         ("떡국 떡 몇 분 끓여야 해?", {"kind": "how", "topic": "퍼지지 않게"}),
+        ("제일 쫄깃한 떡국 떡이 뭐야?", {"kind": "want", "want": "쫄깃한 떡", "side": "soup"}),
+        ("떡볶이에 양념이 잘 배는 떡은 뭐야?", {"kind": "want", "want": "양념이 잘 배는 떡", "side": "fry"}),
+        ("떡국 떡 안 퍼지게 끓이는 법 알려줘", {"kind": "how", "topic": "퍼지지 않게"}),
         ("떡국 떡 냉동 보관해도 돼?", {"kind": "how", "topic": "보관"}),
     ],
 )
@@ -148,13 +163,15 @@ def test_read(say, want):
     "say",
     ["떡 종류 알려줘", "찹쌀떡이 뭐야?", "떡국 끓이는 법 알려줘", "떡볶이 레시피", "떡국 떡 있어요?", "떡국 떡 추천해줘", "떡국 떡 얼마야?", "떡국 떡에 곰팡이가 폈는데 먹어도 돼?",
      "떡국 떡으로 뭐 해 먹지?", "떡국 떡이랑 어울리는 재료 뭐야?", "떡볶이 추천해줘", "밀가루 없는 떡볶이 떡", "떡국 떡 칼로리 뭐가 낮아?", "조랭이떡 사진 보여줘", "떡갈비가 뭐야?",
-     "꿀떡이랑 송편 차이", "떡국 떡 유통기한", "쌀 종류 알려줘"],
+     "꿀떡이랑 송편 차이", "떡국 떡 유통기한", "쌀 종류 알려줘", "쫄깃한 떡국 떡 추천해줘", "제일 쫄깃한 면이 뭐야?"],
 )  # fmt: skip
 def test_not_read(say):
     assert rc.read(say) is None
 
 
-@pytest.mark.parametrize("say", ["김치는 어떻게 보관해?", "만두 냉동 보관해도 돼?", "고기 해동하는 법"])
+@pytest.mark.parametrize(
+    "say", ["김치는 어떻게 보관해?", "만두 냉동 보관해도 돼?", "고기 해동하는 법", "제일 쫄깃한 면은 뭐야?"]
+)
 def test_another_food_is_not_carried(say):
     assert (
         rc.read(say, rc.KINDS) is None

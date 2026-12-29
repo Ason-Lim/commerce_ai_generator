@@ -97,6 +97,34 @@ def _tell(text: str) -> str | None:
     return next((n for n, v in facts()["topics"].items() if v.get("pair") and re.search(v["say"], text)), None)
 
 
+_ASKS = re.compile(r"제일|가장|더\s|뭐|뭘|무엇|무슨|어떤|어느|[?]")
+_METHOD = re.compile(r"방법|법(?![가-힣])|어떻게|하려면|게\s*(?:끓|삶|하|만|먹)")
+_AMONG = re.compile(r"제일|가장|더|잘|중|에서|에|뭐|뭘|무엇|무슨|어떤|어느|거|것|게|건|식감|예|이에|인|야|죠")
+
+
+def _want(text: str, names: list[str], topic: str | None) -> dict | None:
+    """'그럼 어떤 게 제일 쫄깃해?' — 원하는 식감에 맞는 떡. 떡국 이야기인지 떡볶이 이야기인지에 따라 다르다."""
+    if not _ASKS.search(text) or _METHOD.search(text) or re.search(r"추천|골라", text):
+        return None
+    for w in facts()["wants"]:
+        say = rf"(?:{w['say']})[가-힣]*"
+        if not re.search(say, text):
+            continue
+        rest = re.sub(say, "", text)
+        for v in facts()["items"].values():
+            rest = re.sub(v["say"], "", rest)
+        if _MORE.sub("", _AMONG.sub("", re.sub(r"떡국|떡볶이", "", rest))):
+            return None
+        about = text if names or re.search(r"떡국|떡볶이", text) else topic or ""
+        side = "fry" if re.search(r"떡볶이|쌀\s?떡|밀\s?떡", about) and "떡국" not in about else "soup"
+        return {
+            "kind": "want",
+            "want": w["name"],
+            "side": side if side in w else next(s for s in ("soup", "fry") if s in w),
+        }
+    return None
+
+
 def _only(text: str, how: str) -> bool:
     """'보관은 어떻게 해?' — 다른 식품 이름이 없는 말만 앞의 떡 이야기로 잇는다."""
     return not _MORE.sub("", re.sub(facts()["topics"][how]["say"], "", text))
@@ -108,7 +136,7 @@ def talking(topic: str | None) -> bool:
 
 
 def read(text: str | None, topic: str | None = None, asked: bool = False) -> dict | None:
-    """{'kind': list·pair·tell·how·dish·one, ...} 또는 None(맡지 않는 말).
+    """{'kind': list·pair·how·dish·want·one, ...} 또는 None(맡지 않는 말).
 
     topic: 바로 앞 이야기 — '보관은 어떻게 해?'처럼 이름 없이 이어 묻는 말을 떡 이야기로 읽는다.
     asked: 방금 우리가 물은 것에 대한 대답인가 — '사골 떡국'."""
@@ -122,6 +150,8 @@ def read(text: str | None, topic: str | None = None, asked: bool = False) -> dic
         return {"kind": "how", "topic": tell}
     if _PIC.search(t):
         return None
+    if (names or live or _TTEOK.search(t) and dish) and (want := _want(t, names, topic)):
+        return want
     if len(names) == 2 and (_DIFF.search(t) or dish and _FITS.search(t)):
         if dish and _FITS.search(t):
             return {"kind": "dish", "dish": dish["name"]}
@@ -203,6 +233,18 @@ def answer(got: dict, outs: list[str] | None = None) -> dict | None:
             ),
             "next": ["떡국 떡 퍼지지 않게 끓이는 법", "굳은 떡 불리는 법"]
             if "떡국 떡" in pick
+            else ["쌀떡과 밀떡 차이", "떡볶이 떡 보관하는 법"],
+        }
+    elif kind == "want":
+        w = next(x for x in doc["wants"] if x["name"] == got["want"])[got["side"]]
+        v, soup = doc["items"][w["of"]], got["side"] == "soup"
+        got = dict(got, name=w["of"])
+        out |= {
+            "topic": f"{'떡국' if soup else '떡볶이'} 떡 고르기",
+            "answer": f"{'떡국에 넣는' if soup else '떡볶이에 넣는'} 떡 가운데 **{got['want']}**을 찾으시면 **{w['of']}**{'이' if _mt._jong(w['of']) else '가'} 잘 맞아요. {w['why']}",
+            "points": rows([{"name": "특징", "text": v["what"]}, {"name": "어울리는 요리", "text": v["use"]}]),
+            "next": ["떡국 떡 퍼지지 않게 끓이는 법", "떡국 떡 종류"]
+            if soup
             else ["쌀떡과 밀떡 차이", "떡볶이 떡 보관하는 법"],
         }
     else:

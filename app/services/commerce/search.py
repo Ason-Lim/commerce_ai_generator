@@ -743,7 +743,7 @@ def search_more(query: str, terms: list[str] | None, alts: list[str], fetch: Cal
     more_list: list[dict] = []
     more_as: list[str] = []
     seen = set(seen)
-    from app.services.commerce import coupang_gaps
+    from app.services.commerce import as_asked, coupang_gaps
 
     for alt in alts[:max_calls]:
         broad = coupang_gaps.is_broaden(searched_as or query, alt) or coupang_gaps.is_broaden(query, alt)
@@ -759,6 +759,7 @@ def search_more(query: str, terms: list[str] | None, alts: list[str], fetch: Cal
                     and not is_non_food_category(c.get("category"))
                     and (explain.wants_frozen(text) or not explain.is_frozen(c["title"]))]
         got_more, _ = grade_filter(query, got_more)
+        got_more = [c for c in got_more if not as_asked.other_tteok(query, c["title"], text)]      # '조랭이떡'에 꿀떡 (2026-12-29)
         added = 0
         for c in got_more:
             k = _title_key(c["title"])
