@@ -432,3 +432,71 @@ def test_cooked_one_is_not_the_raw_ingredient():
 def test_sells_is_a_question_about_buying():
     assert whole_food.sells("전복 내장만 따로 파나요?") and whole_food.sells("참기름 살 수 있어요?")
     assert not whole_food.sells("전복 내장은 어떻게 손질해요?") and not whole_food.sells("전복 몇 마리 사야 해요?")
+
+
+# ── 2026-12-29 남은 세 가지 ───────────────────────────────────────────────────────────────────────────────────────
+def test_salted_seafood_is_not_a_menu():
+    rows = [
+        {"dish": d, "buy_other": b}
+        for d, b in (("동태찌개", ""), ("명란젓", ""), ("명란구이", "명란"), ("창난젓갈", ""))
+    ]
+    assert [d["dish"] for d in menu_check.own(rows, "명태")] == ["동태찌개"]
+
+
+@pytest.mark.parametrize(
+    "query,title,mix",
+    [
+        (
+            "소고기 미역국",
+            "간편국탕 6종(사골곰탕+미역국+육개장+두부듬뿍김치찌개)+김치볶음 80g x 5개, 1세트, 3.32kg",
+            True,
+        ),
+        ("소고기 미역국", "(상온)비비고 진국설렁탕500gx2개+소고기미역국500gx2개", True),
+        ("소고기 미역국", "건강예찬 6종 반찬 소고기미역국 제육볶음 밑반찬4종", True),
+        ("소고기 미역국", "온식구 소고기미역국, 5개, 500g", False),
+        ("소고기 미역국", "비비고 소고기미역국 500g + 500g", False),
+        ("된장국", "신송 즉석국 블럭 된장국 6종 세트 (5개입 x 6박스)", False),
+        ("된장국", "[당일출고] 머그바 가마솥에 끓인 국내산 된장 시래기국, 500g, 3개", False),
+        ("미역국", "비비고 육개장 500g+미역국 500g", True),
+        ("소고기", "한우 국거리+불고기 세트", False),  # 요리 이름이 아니면 건드리지 않는다
+    ],
+)
+def test_mixed_sets(query, title, mix):
+    assert main_food.mixed(query, title) is mix
+
+
+def test_mixed_sets_are_kept_only_when_nothing_else(sqlite_db):
+    good, mix = (
+        item("온식구 소고기미역국 500g 5개", 15900, 1),
+        item("간편국탕 6종(사골곰탕+소고기미역국+육개장)", 19900, 2),
+    )
+    seen = lambda shelf, say: [  # noqa: E731
+        c["title"] for x in lists(talk(world(sqlite_db, shelf), say)[0]) for c in x["items"]
+    ]
+    assert seen([good, mix], "소고기 미역국 추천해 줘") == [good["product_name"]]
+    assert seen([mix], "소고기 미역국 추천해 줘") == [mix["product_name"]]
+    assert mix["product_name"] in seen([good, mix], "소고기 미역국 세트 추천해 줘")
+
+
+def test_checked_menu_is_answered_from_the_store(tmp_path, monkeypatch):
+    monkeypatch.setenv("AI_CACHE", "1")
+    monkeypatch.setenv("AI_CACHE_DB", str(tmp_path / "c.sqlite3"))
+    asked, store = [], menu_check.Store()
+    ask = lambda _t: asked.append(1) or {"dishes": [{"dish": d, "role": r} for d, r in IDEAS]}  # noqa: E731
+    count = lambda d, _c, _k: NAMED[d]  # noqa: E731
+    first = menu_check.ideas(ask, "고구마", "고구마", count, store=store)
+    again = menu_check.ideas(ask, "고구마", "고구마", count, skip=["고구마맛탕"], store=store)
+    assert len(asked) == 1 and [d["dish"] for d in again] == [d["dish"] for d in first][1:]
+    monkeypatch.setattr(menu_check, "RULES", menu_check.RULES + 1)  # 규칙을 바꾸면 새로 만든다
+    menu_check.ideas(ask, "고구마", "고구마", count, store=store)
+    assert len(asked) == 2
+
+
+def test_unchecked_menu_is_not_stored(tmp_path, monkeypatch):
+    monkeypatch.setenv("AI_CACHE", "1")
+    monkeypatch.setenv("AI_CACHE_DB", str(tmp_path / "c.sqlite3"))
+    store = menu_check.Store()
+    menu_check.ideas(
+        lambda _t: {"dishes": [{"dish": "감자전"}, {"dish": "감자국"}]}, "감자", "감자", lambda *_a: None, store=store
+    )
+    assert store.get("감자") is None

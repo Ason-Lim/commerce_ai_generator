@@ -348,6 +348,8 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     if not named and not brand and not bake and error is None and not exact_keys:
         cards, miss = main_food.only(query, cards)
         name_miss, dish_miss = miss, bool(miss)
+        if not main_food.ASKS_SET.search(text or ""):       # 2026-12-29 사용자: '소고기 미역국'에 여러 국이 섞인 세트가 나왔다
+            cards = main_food.unmixed(query, cards)
     # 2026-12-18 사용자 PDF('비요뜨 초코링'): 다른 회사 초코링 시리얼·요거트 세트·토핑 단독이 비요뜨와 한 줄로 100g당 가격 비교됐다.
     # 표(data/product_lines.yaml)에 있는 제품 라인을 찾으면 본품끼리만 견주고, 다른 형태·다른 맛·다른 회사 상품은 관계 안내와
     # 함께 아래 칸에 따로 둔다 (버리지 않음). 브랜드 표(brands)가 맞은 질문은 그 규칙이 먼저.
@@ -441,6 +443,8 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
         if cacao_cond:                          # 더 찾은 상품도 같은 함량 조건으로
             more_list, _ = cacao.filter_cards(more_list, cacao_cond)
         more_list = main_food.only(query, kitchen_names.only_same(query, more_list), strict=True)[0]
+        if not main_food.ASKS_SET.search(text or ""):
+            more_list = main_food.unmixed(query, more_list, strict=True)
         more_list = [c for c in as_asked.mark(asked_for.only_fruit(more_list, query, text), query, text) if not c.get("off_ask")]
         more_as = [a for a in more_as if any(c.get("more_as") == a for c in more_list)]
         turn_metrics.flag("more_tried", bool(more_tried))

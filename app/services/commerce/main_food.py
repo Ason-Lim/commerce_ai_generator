@@ -80,6 +80,39 @@ def only(query: str | None, cards: list[dict], strict: bool = False) -> tuple[li
     return hit, None if hit else {"name": query, "lead": got["lead"], "dish": got["dish"]}
 
 
+_KINDS = re.compile(r"\d+\s*종(?!이|류)")
+_OTHER_DISH = re.compile(
+    r"[가-힣]{0,6}(?:찌개|설렁탕|곰탕|육개장|갈비탕|삼계탕|추어탕|국|탕|볶음|조림|반찬|덮밥|볶음밥)(?![가-힣])"
+)
+
+
+def mixed(query: str | None, title: str | None) -> bool:
+    """'소고기 미역국'을 찾는데 여러 요리가 섞인 세트인가 ('국탕 6종(사골곰탕+미역국+육개장…)').
+    '소고기미역국 3종'처럼 그 요리만 여러 가지인 것과 '소고기미역국 5개'는 아니다."""
+    name = " ".join((query or "").split())
+    got = of(name)
+    dish = got["dish"] if got else name if re.fullmatch(_DISH, name) and len(name) >= 3 else ""
+    if len(dish) < 2 or " " in dish:
+        return False
+    t = title or ""
+    kinds = _KINDS.search(t)
+    if kinds and not re.search(rf"{re.escape(dish)}\s*$", t[: kinds.start()]):
+        return True
+    parts = [p for p in re.split(r"[+＋/,&]", t) if p.strip()]
+    others = [p for p in parts if dish not in re.sub(r"\s", "", p) and _OTHER_DISH.search(p)]
+    # 찾는 요리도 한 조각으로 적혀 있을 때만 — '된장 시래기국, 500g, 3개'는 국 하나다 (12-29 맥)
+    return bool(others) and any(dish in re.sub(r"\s", "", p) for p in parts)
+
+
+def unmixed(query: str | None, cards: list[dict], strict: bool = False) -> list[dict]:
+    """섞인 세트를 뺀다. 그것뿐이면 둔다 — 추가 후보(strict)면 두지 않는다. 세트를 찾는 말에는 부르지 않는다."""
+    left = [c for c in cards if not mixed(query, c.get("title"))]
+    return left if left or strict else cards
+
+
+ASKS_SET = re.compile(r"세트|모음|여러|골고루|종류별|다양|섞")
+
+
 def nothing(query: str | None) -> list[str]:
     """상품이 하나도 없을 때 갈 곳 — 재료와 요리로 된 이름일 때만."""
     got = of(query)
