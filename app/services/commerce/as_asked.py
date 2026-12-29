@@ -108,9 +108,25 @@ def reader(query: str | None, text: str | None):
     if last in ("떡", "김", "면") and len(words) > 1 and main_food.dish_item(last, " ".join(words[-2:])):
         # '떡국 떡'에 이름만으로는 쓰임을 알 수 없는 '순쌀떡 2kg'이 1번이었다 — '떡국'이 적힌 것 먼저 (2026-12-29)
         checks.append(lambda t, dish=words[-2]: None if dish in re.sub(r"\s", "", t) else f"상품명에 '{dish}' 표기가 없어요")
+    if other_tteok(query, "", said) is not None:
+        checks.append(lambda t: other_tteok(query, t, said) or None)
     if not checks:
         return None
     return lambda title: next((why for f in checks if (why := f(title or ""))), None)
+
+
+# 2026-12-29 사이트: '조랭이떡'의 추가 후보에 꿀떡이 섞였다 — 국이나 떡볶이에 넣는 떡과 그대로 먹는 떡은 다른 떡이다
+_COOK_TTEOK = re.compile(r"떡국\s*떡|조랭이|가래떡|떡볶이\s*떡|(?<!찹)쌀떡볶이|밀떡")
+_EAT_TTEOK = re.compile(r"꿀떡|송편|인절미|찹쌀떡|모찌|경단|시루떡|백설기|절편|술떡|증편|바람떡|망개떡|오메기떡|두텁떡|찰떡|약밥")
+
+
+def other_tteok(query: str | None, title: str, said: str = "") -> str | None:
+    """국·떡볶이용 떡을 찾았는데 상품명이 간식 떡이면 까닭, 아니면 ''. 국·떡볶이용 떡을 찾은 것이 아니면 None."""
+    if not _COOK_TTEOK.search(query or "") or _EAT_TTEOK.search(f"{query} {said}"):
+        return None
+    if (m := _EAT_TTEOK.search(title)) and not _COOK_TTEOK.search(title):
+        return f"상품명에 '{m.group(0)}' 표기가 있어요. 찾으신 떡과 다른 떡으로 보여요"
+    return ""
 
 
 def is_raw_food(word: str) -> bool:
