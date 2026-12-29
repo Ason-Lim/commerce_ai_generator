@@ -592,7 +592,8 @@ class ChatService:
             if (ans := _ftk.answered(text, state)) == "no":
                 return self._plain_turn(sid, text, "fr_chat", _ftk.NO_MD, dict(state, offer=None), revision, persist)
             say = _ftk.offered(state) if ans == "yes" else text
-            if _ftk.picked(say, state) and (rich := self._food_talk_turn(sid, say, state, revision, persist)) is not None:
+            # 2026-12-29: '어떤 샌드위치를 만드세요?'에 '닭가슴살이요' — 상품을 찾는 말이 아니라 되물음의 대답이다
+            if (_ftk.picked(say, state) or _ftk.asked(say, state)) and (rich := self._food_talk_turn(sid, say, state, revision, persist)) is not None:
                 return rich
             if ans == "yes":
                 self._try_commit(sid, dict(state, offer=None), revision, persist)
@@ -707,6 +708,9 @@ class ChatService:
             # 2026-12-26 사용자: 빵 발효 자료(DB)를 대화에 — 발효 온도·이스트·천연 발효종을 묻는 말은 상품을 찾지 않고 답한다 (ferment_talk.py)
             if not _gs_tg.active(state) and (fmt := self._ferment_turn(sid, text, state, revision, persist)) is not None:
                 return fmt
+            # 2026-12-29 사용자: 야채 보고서(DB)를 대화에 — '샌드위치에 들어가는 야채는?'에 묶음별로 자세히 답한다 (veg_talk.py)
+            if not _gs_tg.active(state) and (veg := self._veg_turn(sid, text, state, revision, persist)) is not None:
+                return veg
             # 2026-12-26 사용자: 보던 음식을 두고 '냉동 보관해도 돼?' — 먹어도 되는지가 아니라 보관법으로 답한다 (freeze_talk.py)
             if not _gs_tg.active(state) and (frz := self._freeze_turn(sid, text, state, revision, persist)) is not None:
                 return frz
@@ -10096,6 +10100,22 @@ class ChatService:
         self._try_commit(sid, new, revision, persist)
         return self._response(sid, ft.STAGE, [B.text(md), *([B.chips(chips)] if chips else [])])
 
+    def _veg_turn(self, sid, text, state, revision, persist):
+        """야채의 쓰임·손질·보관·차이를 묻는 말 (veg_talk.py). 맡지 않는 말이거나 답을 못 지으면 None — 예전 길로 간다."""
+        from app.services.chat import cond_state, domain, food_talk as ft, out_say, veg_talk as vt
+
+        if out_say.allergy(text) or domain.privacy_risk(text) or (state.get("mode") == "recipe" and state.get("recipe_id")):
+            return None             # 레시피를 연 채 묻는 말은 그 레시피에 맞춰 답하는 길이 있다
+        if (got := vt.read(text)) is None:
+            return None
+        if got["kind"] == "ask":
+            return self._food_talk_turn(sid, text, state, revision, persist)
+        turn_metrics.note("veg_list", got["use"])
+        say = vt.list_answer(got["use"], cond_state.excludes(state))
+        pics = ft.photos(say["foods"], 4)
+        return self._talk_response(sid, text, ft.STAGE, [*([B.food_photos(pics)] if pics else []), *map(B.text, ft.answer_parts(say))],
+                                   say, state, revision, persist, shown=bool(pics), ai=False)
+
     def _recipe_talk_turn(self, sid, text, state, revision, persist):
         """레시피를 연 뒤 이어서 묻는 말 (recipe_talk.py). 맡지 않는 말이면 None — 예전 길로 간다."""
         from app.services.chat import cond_state, recipe_talk as rt
@@ -10299,7 +10319,7 @@ class ChatService:
 
         if self.talk_reader is None or not ft.ahead(text):
             return None
-        box, ask = {}, ft.payload(text, state, cond_state.excludes(state))
+        box, ask = {}, ft.payload(text, state, cond_state.excludes(state), sheet=ft.sheet(text, state))
 
         def work():
             try:
@@ -10324,7 +10344,10 @@ class ChatService:
             return None
         outs, how, got = cond_state.excludes(state), "error", None
         try:
-            got = ft.checked(early() if early else self.talk_reader(ft.payload(text, state, outs, topic)), text, outs)
+            sheet = ft.sheet(text, state, topic)
+            got = ft.checked(early() if early else self.talk_reader(ft.payload(text, state, outs, topic, sheet)), text, outs, sheet)
+            if got and ft.asked(text, state):
+                got["ask"] = None           # 대답을 들었으면 또 묻지 않고 답한다
             how = "ok" if got else "dropped"
         except Exception:  # noqa: BLE001 — AI 가 안 되면 예전의 짧은 답으로
             pass
@@ -10336,22 +10359,29 @@ class ChatService:
         from app.services.chat import first_read as fr, food_talk as ft
 
         if (got := self._talk(text, state, early=early)) is None:
-            return None
+            from app.services.chat import cond_state, veg_talk as vt
+
+            if not (ft.asked(text, state) and str(ft.live_topic(state)).startswith("샌드위치")) or (
+                    got := vt.dish_answer(text, cond_state.excludes(state))) is None:
+                return None
+            return self._talk_response(sid, text, ft.STAGE, [B.text(ft.answer_md(got))], got, state, revision, persist, ai=False)
         pics = ft.photos([*(pair or []), *got["foods"]]) if ft.wants_pictures(text) else []
         title = fr.pair_title(*pair, text) if pair else ""
-        return self._talk_response(sid, text, ft.STAGE, [*([B.food_photos(pics)] if pics else []), B.text(ft.answer_md(got, title))],
+        return self._talk_response(sid, text, ft.STAGE, [*([B.food_photos(pics)] if pics else []), *map(B.text, ft.answer_parts(got, title))],
                                    got, state, revision, persist, shown=bool(pics))
 
-    def _talk_response(self, sid, text, stage, blocks, got, state, revision, persist, shown=False):
+    def _talk_response(self, sid, text, stage, blocks, got, state, revision, persist, shown=False, ai=True):
         from app.services.chat import food_talk as ft
 
         got = dict(got, next=ft.fresh(got["next"], dict(state, turns=[*(state.get("turns") or []), {"text": text}])))
         offer = got["next"][0] if got["next"] else None
         state = ft.remember(_log_turn(dict(state, pending=None), text, stage), topic=got["topic"], foods=got["foods"],
-                            offer=f"{offer} 알려줘" if offer else None, stage=stage, nexts=got["next"])
+                            offer=f"{offer} 알려줘" if offer else None, stage=stage, nexts=got["next"], ask=(ask := got.get("ask")))
         self._try_commit(sid, state, revision, persist)
-        return self._response(sid, stage, [*blocks, *([B.text(ft.offer_md(offer))] if offer else []),
-                                           B.caption("AI가 정리한 일반적인 설명이에요. 틀릴 수 있으니 중요한 것은 포장이나 판매처에서 확인해 주세요."),
+        more = [B.text(ask["q"])] if ask else [B.text(ft.offer_md(offer))] if offer else []       # 한 번에 하나만 묻는다
+        return self._response(sid, stage, [*blocks, *more,
+                                           B.caption("AI가 정리한 일반적인 설명이에요. 틀릴 수 있으니 중요한 것은 포장이나 판매처에서 확인해 주세요."
+                                                     if ai else "저장해 둔 야채 자료로 정리한 일반적인 설명이에요. 상품마다 다를 수 있으니 포장 안내도 확인해 주세요."),
                                            B.chips(ft.chips(got, shown=shown))])
 
     def _show_turn(self, sid, text, state, revision, persist):
