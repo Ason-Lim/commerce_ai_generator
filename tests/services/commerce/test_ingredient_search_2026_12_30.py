@@ -232,7 +232,8 @@ def test_saved_file_is_sound():
     for name, row in items.items():
         assert web._ok_host(web._host(row["url"])), name
         assert row["product"] and not page_check.NOT_RAW.search(row["raw"][:40]) and str(row["checked"]) >= "2026-12-30"
-        assert ingredient_saved.find(name), name
+        got = ingredient_saved.find(f"{name} {row.get('needs', '')}")
+        assert got and got["url"] == row["url"], name
 
 
 def test_imported_beans_do_not_end_the_cell():
@@ -246,3 +247,28 @@ def test_allergy_label_outside_the_cell():
     page = html(cell="<tr><td>밀, 대두, 조개류(굴) 함유</td></tr>")
     assert read(page)["allergy"] == "밀, 대두, 조개류(굴)"
     assert "allergy" not in read(html())
+
+
+def test_saved_names_as_shops_write_them(monkeypatch):
+    items = food_report.load_file(ingredient_saved.TOPIC)
+    monkeypatch.setattr(food_report, "get", lambda topic: items)
+    for title in (
+        "오뚜기 참깨라면 115g, 5개",
+        "CJ 비비고 왕교자 1.05kg",
+        "오리온초코파이 정, 468g, 1개",
+        "창억떡 호박인절미 상온 1kg",
+    ):
+        assert ingredient_saved.find(title), title
+    for title in (
+        "오뚜기 참깨라면 용기 110g",
+        "오뚜기 참깨라면컵 65g",
+        "농심 안성탕면 큰사발",
+        "창억떡 호박인절미 냉동",
+        "창억떡 호박인절미",
+        "오리온 초코파이 정 바나나",
+        "비비고 새우왕교자",
+        "비비고 왕교자 김치",
+        "청정원 순창 고추장",
+        "크라운 쿠크다스",
+    ):
+        assert ingredient_saved.find(title) is None, title

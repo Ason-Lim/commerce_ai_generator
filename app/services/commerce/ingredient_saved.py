@@ -7,9 +7,11 @@
 
 from __future__ import annotations
 
+import re
 from urllib.parse import urlsplit
 
 TOPIC = "product_ingredients"
+_MAKER = re.compile(r"^(?:CJ|씨제이|대상)(?:\s*제일제당)?\s+", re.I)  # 'CJ 비비고'의 CJ는 회사 이름일 뿐이다
 
 
 def find(title: str | None) -> dict | None:
@@ -20,16 +22,20 @@ def find(title: str | None) -> dict | None:
     name = web.clean(title)
     if not name:
         return None
-    flat = page_check.flat(name)
+    name = _MAKER.sub("", name)
+    flat, whole = page_check.flat(name), page_check.flat(title)
     for key, row in food_report.get(TOPIC)["items"].items():
-        words = web._words(key)
-        if words and all(w in flat for w in words) and page_check._same_name(name, words):
-            return {
-                "product": row["product"],
-                "raw": row["raw"],
-                "url": row["url"],
-                "host": (urlsplit(row["url"]).hostname or "").removeprefix("www."),
-                "checked": str(row["checked"]),
-                **({"allergy": row["allergy"]} if row.get("allergy") else {}),
-            }
+        if row.get("needs") and row["needs"] not in whole or any(w in whole for w in row.get("unless") or ()):
+            continue
+        for one in (key, *(row.get("also") or ())):
+            words = web._words(one)
+            if words and all(w in flat for w in words) and page_check._same_name(name, words):
+                return {
+                    "product": row["product"],
+                    "raw": row["raw"],
+                    "url": row["url"],
+                    "host": (urlsplit(row["url"]).hostname or "").removeprefix("www."),
+                    "checked": str(row["checked"]),
+                    **({"allergy": row["allergy"]} if row.get("allergy") else {}),
+                }
     return None
