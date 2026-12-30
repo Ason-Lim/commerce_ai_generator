@@ -286,7 +286,22 @@ def find_back(state: dict, to: str) -> dict | None:
         return past[-1] if to == "처음" and past else past[0] if past else None
     if to == "선물":
         return next((h for h in past if h.get("gift")), None)
-    return next((h for h in past if _same(h.get("food"), to) or h.get("who") == to), None)
+    if hit := next((h for h in past if _same(h.get("food"), to) or h.get("who") == to), None):
+        return hit
+    from app.services.chat import first_read
+
+    if to in (
+        "고기",
+        "과일",
+        "채소",
+        "야채",
+        "해산물",
+        "수산물",
+        "간식",
+    ):  # '다시 고기로 돌아가서' — 갈래가 같은 앞 식품 (2026-12-30)
+        g = {"야채": "채소", "해산물": "수산물"}.get(to, to)
+        return next((h for h in past if h.get("food") and first_read.group_of(h["food"]) == g), None)
+    return None
 
 
 def _amount(t: str) -> bool:

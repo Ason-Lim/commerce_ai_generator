@@ -76,6 +76,12 @@ _NAME = re.compile(
     rf"(?:장\s*보기|장\s*볼\s*(?:것|거)?|쇼핑|살\s*(?:것|거))\s*(?:재료\s*)?{_LIST}|장\s*보기\s*{_LIST}?"
 )
 _CALLED = re.compile(rf"(?:장\s*보기|장\s*볼|쇼핑|살\s*(?:것|거))\s*(?:재료\s*)?{_LIST}|체크\s*리스트")
+# 2026-12-30 대화 점검: '월남쌈이랑 떡볶이 장 볼 거 정리해줘' — '목록'이라 하지 않아도 정리해 달라는 말이면 목록이다
+_JOT = r"(?:정리|적어|뽑아|목록|리스트|모아|묶어|알려)"
+_SHORT = re.compile(
+    rf"(?:장\s*볼|살|사야\s*할|필요한)\s*(?:것|거|재료)\S{{0,2}}(?=\s*(?:좀|다|전부|한\s*번에|\s)*{_JOT})|재료\S{{0,1}}(?=\s*(?:좀|다|전부|한\s*번에|\s)*(?:정리|뽑아|목록|리스트|모아|묶어))"
+    r"|(?:뭐\s*뭐|뭐|뭘|무엇을?)\s*(?:를\s*)?(?:사야|사면|사\s*가야|사\s*와야)\s*(?:해|하|돼|되|할)\S*"
+)
 _MAKE = re.compile(r"(?:만들|정리|짜\s*(?=줘|주)|뽑아|작성|적어|써\s*(?=줘)|알려|부탁|필요)")
 _PLEASE = r"(?:\s*(?:줘|줘요|주세요|줄래요?|주실래요|주라|달라\S*|봐|부탁\S*))?"
 _ASIDE = re.compile(
@@ -89,7 +95,7 @@ _N = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱"
 _PEOPLE = re.compile(rf"(?<![\d~\-])(?P<n>\d{{1,2}}|{'|'.join(_N)})\s*(?:명|사람|인분|인(?=\s|$|용|\s*기준))\S*")
 _FILL = re.compile(
     r"기존|명절|설날|추석|제사|오늘|내일|이번|다음\s*주|주말\S*|크리스마스|연말|저녁|점심|집들이\S*|홈\s*파티\S*|파티\S*|손님\S*|생일\S*|\d+\s*코스|코스\S*|메뉴\S*|기준\S*|"
-    r"위한|때|품목별로|한\s*번에|재료\S*|요리\S*|좀|그럼|이제|(?:만들|할|해\s*먹을|차릴|먹을)\s*(?:건데|거야|거예요|거라|려고|예정\S*|기)?|만들려고|하려고|하는데|준비\S*|필요한|(?<!\S)(?:것|거|데|건데)(?!\S)"
+    r"위한|때|품목별로|한\s*번에|재료\S*|요리\S*|좀|그럼|이제|(?:만들|할|해\s*먹을|차릴|먹을)\s*(?:건데|거야|거예요|거라|려고|예정\S*|기)?|만들려고|만들려면|하려고|하려면|하는데|준비\S*|필요한|(?<!\S)(?:것|거|데|건데)(?!\S)"
 )
 _DISH = re.compile(r"[가-힣A-Za-z][가-힣A-Za-z ]{1,17}")
 
@@ -118,7 +124,10 @@ def split(text: str) -> list[str]:
 def start(text: str | None) -> dict | None:
     """여러 요리(또는 앞에서 정한 메뉴)의 장보기 목록을 만들어 달라는 말. dishes 가 비면 앞의 메뉴를 쓴다."""
     t = _t(text)
-    if len(t) > 160 or not (m := _NAME.search(t)) or not (_MAKE.search(t) or t.endswith(m[0])):
+    m = _NAME.search(t)
+    if short := m is None and _SHORT.search(t):
+        m = short
+    if len(t) > 160 or not m or not (_MAKE.search(t[m.start() :]) or t.rstrip("?!.~").endswith(m[0].rstrip("?!.~"))):
         return None
     strong = bool(_CALLED.search(t))
     rest = t[: m.start()] + " " + re.sub(rf"^\S*\s*(?:품목별로\s*)?{_MAKE.pattern}\S*{_PLEASE}", " ", t[m.end() :])
@@ -143,6 +152,10 @@ def start(text: str | None) -> dict | None:
     names = list(dict.fromkeys(x for x in names if _DISH.fullmatch(x)))[:MAX_DISHES]
     if not names and len(_flat(_FILL.sub(" ", _PEOPLE.sub(" ", rest)))) > 6:
         return None  # 요리 이름은 못 읽었는데 다른 말이 길게 남았다 — 다른 부탁이다
+    if short and re.search(r"사", m[0]) and not re.search(r"하려|할\s*(?:건데|거|려)|만들|하는데|해\s*먹|요리", t):
+        return None  # '엄마랑 마트 가는데 뭐 사야 해?'
+    if short and (len(names) < 2 or any(re.search(r"선물|간식|재료$|식단|메뉴|거리$", x) for x in names)):
+        return None  # 요리 하나면 레시피 카드가, 선물·간식이면 상품 찾기가 맡는다
     place = next((w for w in ("집들이", "홈파티", "생일상", "손님상") if w in t.replace("홈 파티", "홈파티")), None)
     return {"dishes": names, "people": people_of(t), "place": place, "strong": strong}
 
@@ -161,6 +174,7 @@ _AMT = re.compile(
 )
 _ITEM = re.compile(r"[가-힣A-Za-z0-9/][가-힣A-Za-z0-9/ ]{0,23}")
 _ADD = r"(?:추가|넣어|넣고|넣자|더해|적어|포함)"
+_OFF = r"(?:취소|안\s*(?:할|해|만들)|못\s*(?:할|해|만들)|관두|그만두|말래)"
 _DROP = r"(?:빼|지워|지우|삭제|없애|제외)"
 _SWAP = r"(?:바꿔|바꾸|교체|변경|대체)"
 _END = r"\S*(?:\s.*)?$"
@@ -198,6 +212,11 @@ def edit_near(text: str | None, before: dict, stages: list[str]) -> dict | None:
     return None
 
 
+_GROW = re.compile(
+    rf"^(?:(?:사람|인원|손님|친구|식구)\S*\s*)?(?P<n>\d{{1,2}}|{'|'.join(_N)})\s*(?:명|사람)\S{{0,2}}\s*(?P<v>더|추가|빠|못\s*(?:와|온|오)|안\s*(?:와|온|오))\S*(?:\s*(?:온|와|올|오|돼|됐|될|왔|먹|늘)\S*)?$"
+)
+
+
 def edit(text: str | None, before: dict, near: bool) -> dict | None:
     """목록을 고치는 말. near 는 방금 목록을 보여 줬는지 — 아니면 '장보기 목록에'처럼 목록을 짚은 말만 받는다."""
     t = re.sub(r"[.!~]+$", "", _t(text))
@@ -209,7 +228,7 @@ def edit(text: str | None, before: dict, near: bool) -> dict | None:
     if called and re.fullmatch(rf"(?:다시|전체|지금|한\s*번\s*더|\s)*(?:보여|띄워|열어|정리해)?{_PLEASE}", t):
         return {"kind": "show"}
     if (n := people_of(t)) and re.fullmatch(
-        rf"(?:인원\S*\s*)?{_PEOPLE.pattern}(?:\s*(?:기준|분량)\S*)?(?:\s*(?:{_SWAP}|맞춰|고쳐|늘려|줄여|해|올|와|먹|이야|이에요|예요)\S*)*{_PLEASE}",
+        rf"(?:(?:사람|인원|손님|식구)\S*\s*)?(?:총|모두|다\s*해서)?\s*{_PEOPLE.pattern}(?:\s*(?:기준|분량)\S*)?(?:\s*(?:{_SWAP}|맞춰|고쳐|늘려|줄여|늘었|늘어|줄었|줄어|됐|되|해|올|와|온|먹|이야|이에요|예요)\S*)*{_PLEASE}",
         t,
     ):
         return {"kind": "people", "n": n}
@@ -220,6 +239,13 @@ def edit(text: str | None, before: dict, near: bool) -> dict | None:
         return _changed("swap", m["a"], m["b"], before)
     if m := re.match(rf"^(?P<a>.+?)(?:을|를|은|는)\s+(?P<b>.+?)(?:으로|로)\s*{_SWAP}{_END}", t):
         return _changed("swap", m["a"], m["b"], before)
+    if (m := _GROW.search(t)) and (near or called):
+        n = _N.get(m["n"]) or int(m["n"])
+        return {"kind": "people", "n": max(1, before["people"] + (n if re.match(r"더|추가", m["v"]) else -n))}
+    if (m := re.match(rf"^(?P<a>.+?)(?:은|는|을|를)?\s*{_OFF}{_END}", t)) and all(
+        find_dish(n, before) for n, _amt in _names(m["a"]) or [("", "")]
+    ):
+        return _changed("drop", m["a"], "", before)
     if m := re.match(rf"^(?P<a>.+?)\s*{_DROP}{_END}", t):
         return _changed("drop", m["a"], "", before)
     if m := re.match(rf"^(?P<b>.+?)\s*{_ADD}{_END}", t):
