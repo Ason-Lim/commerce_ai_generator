@@ -87,7 +87,7 @@ def _how(text: str) -> str | None:
         (
             n
             for n, v in facts()["topics"].items()
-            if v["kind"] == "how" and not v.get("pair") and re.search(v["say"], text)
+            if v["kind"] == "how" and not v.get("pair") and not v.get("made") and re.search(v["say"], text)
         ),
         None,
     )
@@ -95,6 +95,20 @@ def _how(text: str) -> str | None:
 
 def _tell(text: str) -> str | None:
     return next((n for n, v in facts()["topics"].items() if v.get("pair") and re.search(v["say"], text)), None)
+
+
+# '떡이 쫀득하려면 어떤 성분이 있어야 하나요? 찹쌀이 들어가나요?' (2026-12-30 사용자 대화)
+_STUFF_ASK = re.compile(r"나요|가요|까요|[?]|뭐|뭘|무엇|무슨|어떤|들어가|알려")
+_OTHER = re.compile(r"찹쌀떡|찰떡|인절미|송편|꿀떡|경단|백설기|시루떡|절편|약밥|모찌|있어\s*[?]?$|있나요")
+
+
+def _made(text: str, names: list[str], live: bool) -> str | None:
+    """떡이 무엇으로 만들어지는지, 왜 쫀득한지 묻는 말. 쌀떡·밀떡의 차이는 그 답이 따로 있다."""
+    if not (names or live or _TTEOK.search(text)) or set(names) - {"떡국 떡", "조랭이떡", "가래떡"}:
+        return None
+    if _OTHER.search(text) or not _STUFF_ASK.search(text):
+        return None
+    return next((n for n, v in facts()["topics"].items() if v.get("made") and re.search(v["say"], text)), None)
 
 
 _ASKS = re.compile(r"제일|가장|더\s|뭐|뭘|무엇|무슨|어떤|어느|[?]")
@@ -150,6 +164,8 @@ def read(text: str | None, topic: str | None = None, asked: bool = False) -> dic
         return {"kind": "how", "topic": tell}
     if _PIC.search(t):
         return None
+    if made := _made(t, names, live):
+        return {"kind": "how", "topic": made}
     if (names or live or _TTEOK.search(t) and dish) and (want := _want(t, names, topic)):
         return want
     if len(names) == 2 and (_DIFF.search(t) or dish and _FITS.search(t)):
@@ -208,7 +224,7 @@ def answer(got: dict, outs: list[str] | None = None) -> dict | None:
     elif kind == "how":
         v = doc["topics"][got["topic"]]
         out |= {
-            "topic": f"{v['find']} {got['topic']}",
+            "topic": f"{'떡국 떡' if v.get('made') else v['find']} {got['topic']}",
             "answer": v["lead"],
             "points": rows(v.get("points") or []),
             "steps": rows(v.get("steps") or []),

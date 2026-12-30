@@ -132,9 +132,12 @@ def about_state(row: str) -> bool:
 
 
 def ready(state: dict | None) -> list[Trait]:
+    from app.services.chat import texture_fit
+
     got = read(state)
     WANT.set(tuple(got))
     HIDE.set(tuple(((state or {}).get("talk_read") or {}).get("hide") or ()))
+    texture_fit.KEPT.set(" / ".join(((state or {}).get("talk_read") or {}).get("keep") or ()))
     return got
 
 

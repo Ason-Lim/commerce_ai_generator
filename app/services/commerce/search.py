@@ -155,6 +155,15 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
 
     if (plain := main_food.without_particle(query, search_text)) != query:      # '고구마 된장국이 있어요?'
         query, terms = plain, [plain if t == query else t for t in terms or []]
+    # 2026-12-30 사용자: '쫀득한 떡'이면 쫀득하게 하는 재료·종류의 상품을 앞에 (texture_fit.py)
+    from app.services.chat import texture_fit
+
+    texture = None
+    if not (pasted or said or bake):
+        plain = texture_fit.bare(query)
+        plain = main_food.dish_item(plain, texture_fit.bare(search_text)) or plain      # '쫄깃한 떡국 떡'의 '떡' → '떡국 떡'
+        if (texture := texture_fit.want(plain, search_text)) and texture.get("name") and plain != query:
+            query, terms = plain, [plain if t == query else texture_fit.bare(t) or t for t in terms or []]
     label = _label(query)
     # 2026-12-24 사용자 PDF: 상표·별명·판매자 이름은 상품명에 그 이름이 있는 것만 권한다 (표: data/hot_names.csv)
     from app.services.trends import hot_names
@@ -384,6 +393,20 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     from app.services.commerce import as_asked
 
     cards = as_asked.mark(cards, query, text)
+    if texture and (named or error is not None or not cards):
+        texture = None
+    if texture:
+        near: list[dict] = []
+        if texture.get("find") and sum(texture_fit.fits(c["title"], texture) for c in cards) < texture_fit.ENOUGH:
+            try:                                # 맞는 종류로 한 번 더 (쿠팡 호출 최대 1번 더)
+                have = {c["key"] for c in cards} | {_title_key(c["title"]) for c in cards}
+                near = [c for c in fetch(texture["find"]) if texture_fit.fits(c["title"], texture)
+                        and c["key"] not in have and _title_key(c["title"]) not in have]
+            except Exception:  # noqa: BLE001 — 더 찾기 실패는 처음 결과 그대로
+                log.exception("texture refetch failed")
+        near = [c for c in as_asked.mark(near, texture["find"], texture["find"]) if not c.get("off_ask")] if near else []
+        cards, hits = texture_fit.mark([*cards, *near[:texture_fit.MORE]], texture)
+        texture = dict(texture, hits=hits)
     bake_dropped: dict = {}
     bake_more = None
     if bake:
@@ -610,7 +633,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                                         bake_kind.note(bake, found, bake_dropped, [c.get("title") for c in cards], bake_more) if bake and picked else None),
                 searched_as=searched_as, cacao=cacao_info, brand_miss=brand_miss, name_miss=name_miss, origin=origin,
                 line=line_info, line_chips=[*((line_info or {}).get("chips") or []), *(bake_kind.chips(bake, bake_dropped) if bake else [])] if picked else [],
-                bake=bake,
+                bake=bake, texture=texture if picked else None,
                 recall_note=recalls.note(text))      # 2026-12-23: 이름을 대고 찾은 제품이 회수 목록에 있으면 왜 안 보이는지
 
 

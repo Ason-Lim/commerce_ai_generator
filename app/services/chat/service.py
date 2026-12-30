@@ -383,6 +383,9 @@ class ChatService:
         from app.services.chat import first_traits as _ftr0
 
         _ftr0.WANT.set(())
+        from app.services.chat import texture_fit as _txf
+
+        _txf.KEPT.set("")
 
         # 2026-11-22 (검토 의견 3): 입구에서 가린 일이 있으면 이 차례는 학습 데이터에 담지 않는다 (가린 뒤 문장만 보면 놓침)
         pii_token = _dataset.PII_SEEN.set(bool(pii_kinds))
@@ -448,7 +451,7 @@ class ChatService:
                     blocks.append(B.chips([f"{occ} {core} 만드는 법"]))
                 response = dict(response, blocks=blocks)
             if response.get("stage") == "shopping" and not _fr.FOUND.get() and (feel := feel_words(message or "")) and not any(
-                    re.search(r"다시 찾았어요|지금 조건:|지금은 따로 정한", str((b.get("data") or {}).get("md") or "")) for b in response.get("blocks") or []) and any(
+                    re.search(r"다시 찾았어요|지금 조건:|지금은 따로 정한|원재료명은 판매처에서|자세한 표시는 판매처에서|식감이 적힌", str((b.get("data") or {}).get("md") or "")) for b in response.get("blocks") or []) and any(
                     b.get("type") == "product_list" for b in response.get("blocks") or []):
                 blocks = list(response["blocks"])
                 at = 1 if (blocks[0].get("data") or {}).get("affiliate") else 0
@@ -585,6 +588,18 @@ class ChatService:
 
                 if (hf := hot_follow.read(text, state)) is not None:
                     return self._hot_follow_turn(sid, text, hf, state, revision, persist)
+        # 2026-12-30 사용자: '추천해 주신 떡 중 찹쌀 비율이 가장 높은 것' — '주신 떡'으로 새로 찾지 않고 보여 준 상품에서 답한다 (among_shown.py)
+        if text and not answers and not getattr(_ASK_REF, "ref", None) and not getattr(_ABOUT, "key", None):
+            from app.services.chat import among_shown as _ams
+
+            state, moved = _ams.point(text, state)
+            if (ams := self._among_shown_turn(sid, text, moved, state, revision, persist)) is not None:
+                return ams
+            if moved != text:
+                text = moved
+                from app.services.chat import first_read as _fr_said
+
+                _fr_said.SAID.set(text)
         # 2026-12-29 사용자: '이어서 볼까요?'라고 묻고는 '네'를 못 알아들었다 — 방금 권한 것 하나로 잇는다 (food_talk.py)
         if text and not answers and not getattr(_ASK_REF, "ref", None) and not getattr(_ABOUT, "key", None):
             from app.services.chat import food_talk as _ftk
@@ -2119,6 +2134,22 @@ class ChatService:
         except Exception:  # noqa: BLE001 — 질문이 대화를 막지 않는다
             log.warning("ask first skipped")
             return response
+
+    def _among_shown_turn(self, sid, said, text, state, revision, persist):
+        """보여 준 상품 가운데 재료·크기·식감으로 고르는 말 (among_shown.py). 받지 않는 말이면 None."""
+        from app.services.chat import among_shown as am, shown_ask
+
+        if (got := am.read(text)) is None or not (shown := shown_ask.base(state)):
+            return None
+        label = _label(shown.get("query") or "")
+        md, show, chips = am.answer(got, shown["cards"], label)
+        blocks = [B.text(md)]
+        if show:
+            blocks = [B.notice("**광고** · " + COUPANG_DISCLOSURE), *blocks,
+                      B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in show], title="골라 드린 것")]
+        state = _log_turn(dict(state, pending=None, offer=None), said, am.STAGE)
+        self._try_commit(sid, state, revision, persist)
+        return self._response(sid, am.STAGE, [*blocks, B.chips(chips)])
 
     def _listed_pick_turn(self, sid, text, state, revision, persist):
         """방금 보여 준 메뉴에서 '첫 번째 걸로 할게' — 그 요리의 레시피를 연다 (ask_first.py). 받지 않는 말이면 None."""
@@ -10643,6 +10674,10 @@ class ChatService:
                           shopping=meter, keyword_extractor=self.keyword_extractor, annotate_prices=False)
             lead_blocks = list(lead_blocks or []) + [B.notice(
                 f"'{text}'로는 쿠팡 검색에서 쓸 상품을 찾지 못해 '{plain}'로 다시 찾았어요 — 아래는 원산지를 거르지 않은 결과예요.")]
+        from app.services.chat import texture_fit
+
+        if got.get("texture") and texture_fit.note(got["texture"]):          # 2026-12-30: '쫀득한 떡' — 무엇을 보고 앞에 두었는지 (texture_fit.py)
+            lead_blocks = list(lead_blocks or []) + [B.notice(texture_fit.note(got["texture"]))]
         grade_unknown = got.get("grade_unknown") or []
         from app.services.chat import cond_change, dish_ctx as _dctx, want_food
 
