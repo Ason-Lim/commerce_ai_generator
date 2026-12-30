@@ -782,6 +782,7 @@ def answer(m: dict, changed: str | None = None, seen: list[str] | None = None) -
         start_md = {"more": f"네, **{m.get('people')}명**으로 바꿨어요. ", "less": f"네, **{m.get('people')}명**으로 줄였어요. ",
                     "set": f"네, **{m.get('people')}명**으로 기억할게요. ", "facts": "네, 기억해 둘게요. ", "others": "다른 것으로 골라 봤어요. ",
                     "optional": "네, 있는 재료를 다 쓰지 않아도 되는 걸로 볼게요. ", "back": f"네, **{m.get('meal')}** 이야기로 돌아왔어요. ",
+                    "drop_day": "네, 그날만 빼고 나머지는 그대로 두었어요. ",
                     "swap": "네, 그 끼니만 바꾸고 나머지는 그대로 두었어요. ",
                     "unknown_base": "처음 몇 명이었는지 몰라서 인원은 아직 바꾸지 않았어요. "}.get(changed or "", "")
         return meal_set.plan_answer(m, start_md) if m.get("meals") else meal_set.set_answer(m, start_md, seen)

@@ -77,6 +77,7 @@ _INSTEAD = re.compile(
     r"대신|달게|단맛|달달|뭐\s*(?:로|를|줘|주|먹)|뭘\s*(?:로|줘|주|먹|넣)|뭐가\s*(?:좋|괜찮)|다른\s*(?:거|것|걸)|그럼\s*(?:뭐|뭘)"
 )
 _WHEN = re.compile(r"언제|몇\s*(?:개월|살)|돌\s*(?:지나|이후|넘)|크면")
+_GROUND = re.compile(r"갈아|가루|빻|다져|다진|잘게|으깨|으깬|버터|잘라")
 _WHY = re.compile(r"왜|이유|까닭|진짜|정말|확실")
 
 
@@ -143,14 +144,14 @@ def follow(text: str | None, before: dict | None) -> str | None:
     t = _t(text)
     if not before or not 2 <= len(t) <= 60 or _LOOK.search(t):
         return None
-    for kind, rx in (("eaten", _EATEN), ("when", _WHEN), ("instead", _INSTEAD), ("cooked", _COOKED), ("little", _LITTLE), ("why", _WHY)):  # fmt: skip
+    for kind, rx in (("eaten", _EATEN), ("ground", _GROUND), ("when", _WHEN), ("instead", _INSTEAD), ("cooked", _COOKED), ("little", _LITTLE), ("why", _WHY)):  # fmt: skip
         if rx.search(t):
             return kind
     return None
 
 
 _ASK = "아기의 성장이나 알레르기까지는 제가 알 수 없으니, 걱정되시면 소아과에 물어봐 주세요."
-SOURCE = "식품안전나라(식약처), 미국 CDC·소아과학회의 안내를 바탕으로 정리했어요. 진료를 대신하지 않아요."
+SOURCE = "식품안전나라(식약처), 미국 CDC·소아과학회, 영국 NHS의 안내를 바탕으로 정리했어요. 진료를 대신하지 않아요."
 _SWEET = (
     "- **잘 익은 바나나나 배, 사과**를 곱게 으깨거나 익혀서 섞어 주세요.\n"
     "- **찐 고구마나 단호박**을 으깨 넣어도 자연스럽게 달아요.\n"
@@ -227,6 +228,14 @@ def follow_md(kind: str, before: dict) -> str:
         return EATEN if honey else (
             "언제 무엇을 얼마나 먹었는지 적어 두고 소아과에 물어봐 주세요. 숨쉬기 힘들어하거나 축 처지면 바로 응급실로 가 주세요."
         )  # fmt: skip
+    if kind == "ground" and item == "목에 걸리기 쉬운 음식":
+        return (
+            "**곱게 갈거나 빻아서 음식에 섞어 주는 것은 괜찮다고 안내돼요.** 영국 NHS는 이유식을 시작한 뒤(보통 6개월 무렵)부터라고 해요. 덩어리가 남지 않아야 해요.\n\n"
+            "- 견과 버터는 숟가락째 주지 말고 빵 같은 음식에 **얇게 발라** 주세요.\n"
+            "- 견과는 알레르기가 잦은 식품이에요. 처음에는 한 가지만 아주 조금 주고 살펴봐 주세요.\n"
+            "- 가족에게 알레르기가 있거나 아이가 다른 음식에 탈이 난 적이 있으면 **먹이기 전에 소아과에 먼저** 물어봐 주세요.\n"
+            "- 포도나 방울토마토는 갈지 않아도 길게 네 조각으로 잘라 주면 돼요. 사탕과 젤리, 팝콘은 잘라도 주지 마세요."
+        )
     if kind == "when":
         if honey:
             return "**꿀은 돌(12개월)이 지난 뒤부터**예요. 그때도 단맛을 더한 음식은 두 돌 전에는 피하라고 안내돼요."

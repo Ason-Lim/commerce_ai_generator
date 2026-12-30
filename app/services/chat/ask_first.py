@@ -426,7 +426,7 @@ def listed(said: str | None, response: dict) -> list[str]:
         return []
     chips = [m["n"].strip() for b in blocks if b.get("type") == "chips" for x in b["data"].get("items") or [] if isinstance(x, str) and (m := _COOK_CHIP.match(x))]
     goods = any(b.get("type") == "product_list" for b in blocks)
-    asked = bool(_MENU_ASK.search(_t(said)))
+    asked = stage == "fr_cook" or bool(_MENU_ASK.search(_t(said)))
     if goods and not asked or not asked and len(chips) < 2:
         return []
     for b in blocks:

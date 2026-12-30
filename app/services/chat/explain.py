@@ -1062,7 +1062,7 @@ _PER_UNIT = re.compile(r"\d+(?:\.\d+)?\s*(?:g|kg|ml|mL|ML|l|L|그램|키로|킬�
 def asked_amount(ask: str) -> dict | None:
     """고객 문장의 양 — {"field": "weight_g"|"volume_ml", "value": n, "text": "5kg"} 또는 None."""
     # 2026-12-07 GPT 검토: '100g당 가격으로 비교해서'의 100g은 비교 단위지 사려는 양이 아니다 ('100g 상품이 없어요'라고 했다)
-    text = _PER_UNIT.sub(" ", ask or "")
+    text = _PER_UNIT.sub(" ", _KG_WORD.sub("kg", ask or ""))         # '포기김치 3키로'에 5kg을 1번으로 권했다 (2026-12-30)
     if _AMOUNT_RANGE.search(text):
         return None
     w = parse_weight(text, words=False)
@@ -1589,6 +1589,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_n
 
     if budget_miss:       # 2026-12-24: '가격이 낮은 순으로 보여 드려요'라고 하면서 99,700원이 38,900원보다 앞에 나왔다
         picks.sort(key=lambda c: (c.get("role") != "exact", _basis(c)))
+    if asked and any(amount_fits(p, asked) for p in picks):        # 2026-12-30: '포기김치 3키로'에 단가가 싼 5kg이 1번이었다 — 고른 것 안에서 말한 양을 앞에
+        picks.sort(key=lambda c: not amount_fits(c, asked))
     chosen = {p["key"] for p in picks}
     others = []
     for c in cards:
