@@ -219,6 +219,19 @@ def test_ai_garlic_cloves_and_chinese_sauces():
     )
 
 
+def test_cabbage_is_sold_in_halves_and_quarters():
+    """실제 사이트에서 마라샹궈 2인분에 양배추 1통이 나왔다 — 1/4통을 1통으로 올렸다."""
+
+    def say(name, amount, people=4):
+        return sl.total([{"dish": "x", "amount": amount, "base": 4}], people, name)
+
+    assert say("양배추", "1/4통") == "1/4통" and say("알배추", "1/2통") == "1/2통" and say("무", "1/3개") == "1/2개"
+    assert say("배추", "1/2통", 6) == "3/4통" and say("배추", "1/2통", 8) == "1통" and say("배추", "1/2통", 10) == "2통"
+    assert say("바닐라 아이스크림", "1/2통") == "1통" and say("레몬", "1/2개") == "1개"
+    box = sl.put_dish({"people": 4, "dishes": [], "items": []}, "밀푀유나베", sl.from_table("밀푀유나베")[1], 4)
+    assert any(i["name"] == "배추" and i["amount"] == "1/2통" for s in sl.view(box)[0]["sections"] for i in s["items"])
+
+
 def test_totals_add_units_and_round_up():
     def add(*amounts, people=4, base=4):
         return sl.total([{"dish": "x", "amount": a, "base": base} for a in amounts], people)
