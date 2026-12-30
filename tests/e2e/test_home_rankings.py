@@ -237,13 +237,13 @@ def test_hot_page_shows_only_surge_foods(site, browser):
 
 
 def test_privacy_in_one_place(site, browser):
-    """2026-11-23: 개인정보 설명은 처리방침 한 곳 — 입력창 안내·맞춤 추천 칸·바닥글의 링크가 모두 /#/privacy."""
+    """2026-11-23: 개인정보 설명은 처리방침 한 곳. 2026-12-30: 링크도 바닥글 하나만 (입력창·맞춤 추천 칸에서 뺌)."""
     ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="ko-KR")
     page = ctx.new_page()
     page.goto(site + "/#")
     page.get_by_role("region", name="지금 순위").get_by_role("tab", name="함께 보면 좋은 상품").wait_for()
     links = page.get_by_role("link", name="개인정보처리방침")
-    assert links.count() >= 2 and {links.nth(i).get_attribute("href") for i in range(links.count())} == {"/#/privacy"}
+    assert links.count() == 1 and {links.nth(i).get_attribute("href") for i in range(links.count())} == {"/#/privacy"}
     assert "서버에 저장하지 않" not in page.locator("body").inner_text()
     links.last.click()
     page.get_by_role("heading", name="개인정보처리방침", level=1).wait_for()
