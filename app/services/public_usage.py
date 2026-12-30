@@ -75,7 +75,8 @@ def record(api: str, what: str = "call", *, now: datetime | None = None) -> None
         return
     if what == "call" and (day, api) not in _warned and calls_today(api, now=now) >= limits(api)[1]:
         _warned.add((day, api))
-        log.warning("%s 오늘 조회 %s회 — 경고선(%s회)을 넘었어요. 공공데이터포털 운영계정 전환을 확인하세요.",
+        log.warning("%s 오늘 조회 %s회 — 경고선(%s회)을 넘었어요."
+                    + ("" if api.startswith("openai") else " 공공데이터포털 운영계정 전환을 확인하세요."),
                     LABELS.get(api, api), calls_today(api, now=now), limits(api)[1])
 
 
