@@ -423,7 +423,11 @@ _BASE = {
 }
 
 
-def total(parts: list[dict], people: int) -> str:
+# 반이나 4분의 1로 잘라 파는 것 — 1/4통을 1통으로 올리지 않는다
+_CUT = re.compile(r"(?:배추|수박|단호박|늙은호박|(?<![가-힣])무)$")
+
+
+def total(parts: list[dict], people: int, name: str = "") -> str:
     """요리마다 다른 몫을 인원에 맞춰 더한다. 읽지 못하는 양은 고치지 않고 적힌 그대로 붙인다."""
     from app.services.recipe_chat import servings
 
@@ -445,17 +449,19 @@ def total(parts: list[dict], people: int) -> str:
         sums[unit] = sums.get(unit, Fraction(0)) + n * k * (Fraction(people, p["base"]) if p["base"] else 1)
     if {"ml", "큰술"} <= set(sums):
         sums["ml"] += sums.pop("큰술") * 15
-    out = [_say(v, u) for u, v in sums.items()] + list(dict.fromkeys(raw))
+    out = [_say(v, u, bool(_CUT.search(name))) for u, v in sums.items()] + list(dict.fromkeys(raw))
     return " + ".join(out) if out else "약간" if vague else ""
 
 
-def _say(v: Fraction, unit: str) -> str:
+def _say(v: Fraction, unit: str, cut: bool = False) -> str:
     if unit in ("g", "ml"):
         n = math.ceil(v / 10) * 10 if v >= 20 else math.ceil(v)
         big = {"g": "kg", "ml": "L"}[unit]
         return f"{n / 1000:g}{big}" if n >= 1000 else f"{n}{unit}"
     if unit == "큰술" and v < 1:
         return f"{math.ceil(v * 3)}작은술"
+    if cut and unit in ("통", "개") and v <= Fraction(3, 4):
+        return f"{'1/4' if v <= Fraction(1, 4) else '1/2' if v <= Fraction(1, 2) else '3/4'}{unit}"
     return f"{math.ceil(v)}{unit}"  # 반 개만 팔지 않으니 올린다
 
 
@@ -479,7 +485,7 @@ def view(sl: dict, outs: list[str] = (), new: list[str] = ()) -> tuple[dict, lis
             cut.append(i["name"])
             continue
         use = list(dict.fromkeys(p["dish"] for p in i["parts"] if p["dish"]))
-        row = {"name": i["name"], "amount": total(i["parts"], sl["people"]), "use": use, "fresh": fresh(i["name"]),
+        row = {"name": i["name"], "amount": total(i["parts"], sl["people"], i["name"]), "use": use, "fresh": fresh(i["name"]),
                "have": bool(i.get("have")), "find": re.sub(r"(\S+?)/\S+", r"\1", i["name"])}  # fmt: skip
         if i["name"] in new:
             row["fresh_in"] = True
