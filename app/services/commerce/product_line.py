@@ -110,6 +110,11 @@ def relation(line: dict, title: str | None, ask: str | None) -> dict:
     """{'rel': same|form|flavor|other, 'note': 상품 한 줄 안내 또는 None}."""
     name, t = line["name"], _flat(title)
     if not _alias_in(line, t):
+        # 2026-12-30: '비비고 푸짐한 왕교자'·'비비고 김치만두 + 왕교자' — 이름이 떨어져 있을 뿐이라 '아니에요'라고 하지 않는다
+        for a in line["aliases"]:
+            parts = [_flat(x) for x in a.split()]
+            if len(parts) > 1 and all(len(x) > 1 and x in t for x in parts):
+                return {"rel": "flavor", "note": f"{a}의 다른 맛이나 묶음일 수 있어요. 구성을 확인해 주세요"}
         note = next((s.get("note") for s in line["similar"] if all(_flat(w) in t for w in s["all"])), None)
         return {"rel": "other", "note": note or f"{name} 제품이 아니에요 — 검색 결과에 함께 나온 다른 상품이에요"}
     want, have = form_of(line, ask, ask=True), form_of(line, title)
