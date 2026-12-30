@@ -1368,7 +1368,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_n
     twin_of = near_same.twins([*exact, *pool])
     pool = [c for c in pool if c["key"] not in twin_of]
     # 2026-12-08 GPT 검토: '후보 4개 중 2개' 와 '후보 3개 중 최저'가 어긋나 보였다 — 조건으로 좁힌 범위를 밝힌다
-    scope = f"'{'·'.join(attrs)}' 표기가 있는 " if attr_keys else ""
+    attr_said = "·".join("저당·제로·무설탕" if a == "저당" else a for a in attrs)     # 이름에 '제로'만 적힌 것을 '저당' 표기라고 말하지 않는다
+    scope = f"'{attr_said}' 표기가 있는 " if attr_keys else ""
     n = len(pool)
     picks: list[dict] = []
 
@@ -1705,7 +1706,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_n
                 c["why"] = list(c.get("why") or []) + [{"text": msg + " (판매자 표기)", "basis": "note"}]
     return {"picks": picks, "others": others, "pool": n, "total": len(priced), "budget_miss": budget_miss,
             "bulk_held": len(bulk_keys), "small_held": len(small_keys), "amount_miss": amount_miss, "unit": U,
-            "attr": "·".join(attrs) if attr_keys else None, "attr_none": attr_none, "form_miss": form_miss}
+            "attr": attr_said if attr_keys else None, "attr_none": attr_none, "form_miss": form_miss}
 
 
 def criteria_line(picks: list[dict], budget: dict | None, unit: str = "100g", attr: str | None = None) -> str:
