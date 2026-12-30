@@ -1079,6 +1079,12 @@ def amount_fits(card: dict, asked: dict | None) -> bool:
     return bool(have and abs(have - asked["value"]) <= asked["value"] * AMOUNT_TOLERANCE)
 
 
+def amount_far(card: dict, asked: dict | None) -> bool:
+    """말한 양과 크게 다른가 — 절반이 안 되거나 1.5배를 넘는다. 양을 모르면 다르다고 하지 않는다."""
+    have = card.get(asked["field"]) if asked else None
+    return bool(have and not asked["value"] * 0.5 <= have <= asked["value"] * 1.5)
+
+
 def amount_miss_note(miss: dict | None) -> str | None:
     if not miss:
         return None

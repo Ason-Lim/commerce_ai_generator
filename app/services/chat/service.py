@@ -11150,6 +11150,15 @@ class ChatService:
                 lead_blocks = list(lead_blocks or []) + [B.notice(f"상품명에 적힌 무게가 **{size}{'을 넘지 않는' if over else '이 안 되는'}** 상품 {len(pool) - len(left)}개는 뺐어요.")]
                 picked = _ex16.choose(left, budget=got["budget"], ask=text)
                 got = dict(got, picked=picked, found=len(left))
+        # 2026-12-30 사용자: 견과류를 500g으로 찾는데 20g 100개(2kg)가 섞였다 — 말한 양에 맞는 상품이 있으면 크게 다른 것은 뺀다 (모르는 것은 남긴다)
+        if picked and (size := _ex16.asked_amount(text)) and not re.search(r"이상|이하|초과|미만|넘는|넘게|안\s*넘", said_now):
+            pool = picked["picks"] + picked["others"]
+            left = [c for c in pool if not _ex16.amount_far(c, size)]
+            if len(left) < len(pool) and any(_ex16.amount_fits(c, size) for c in left) \
+                    and not any(_ex16.exact_title(said_now, c.get("title") or "") for c in pool):
+                lead_blocks = list(lead_blocks or []) + [B.notice(f"상품명에 적힌 양이 **{size['text']}**과 크게 다른 {len(pool) - len(left)}개는 뺐어요.")]
+                picked = _ex16.choose(left, budget=got["budget"], ask=text)
+                got = dict(got, picked=picked, found=len(left))
         # 진짜 꿀을 고르는 법을 물은 뒤에는 사양벌꿀(설탕을 먹여 만든 꿀)을 권하지 않는다
         if picked and "꿀" in (query or "") and "사양" not in f"{query} {said_now}" \
                 and any(str((x or {}).get("stage") or "") == "quick_honey" for x in (state.get("turns") or [])[-6:]):
