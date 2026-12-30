@@ -78,6 +78,7 @@ _INSTEAD = re.compile(
 )
 _WHEN = re.compile(r"언제|몇\s*(?:개월|살)|돌\s*(?:지나|이후|넘)|크면")
 _GROUND = re.compile(r"갈아|가루|빻|다져|다진|잘게|으깨|으깬|버터|잘라")
+_SALT = re.compile(r"짠|짜(?:지|면|도|서|네|요)|소금|나트륨|간(?:을|이|은)?\s*(?:해|하|세|센|된)")
 _WHY = re.compile(r"왜|이유|까닭|진짜|정말|확실")
 
 
@@ -134,6 +135,8 @@ def read(text: str | None) -> dict | None:
         return {"item": item, "months": months} if item == "꿀" and months is not None and months < 12 else None
     if not _MAY.search(t):
         return None
+    if item is None and "치즈" in t and not re.search(r"치즈\s*(?:케이크|과자|볼|스틱|떡|라면)", t):
+        return {"item": "치즈", "months": months}
     if item is None and (months is None or months >= 36):
         return None
     return {"item": item, "months": months}
@@ -144,7 +147,7 @@ def follow(text: str | None, before: dict | None) -> str | None:
     t = _t(text)
     if not before or not 2 <= len(t) <= 60 or _LOOK.search(t):
         return None
-    for kind, rx in (("eaten", _EATEN), ("ground", _GROUND), ("when", _WHEN), ("instead", _INSTEAD), ("cooked", _COOKED), ("little", _LITTLE), ("why", _WHY)):  # fmt: skip
+    for kind, rx in (("eaten", _EATEN), ("salt", _SALT), ("ground", _GROUND), ("when", _WHEN), ("instead", _INSTEAD), ("cooked", _COOKED), ("little", _LITTLE), ("why", _WHY)):  # fmt: skip
         if rx.search(t):
             return kind
     return None
@@ -208,6 +211,16 @@ def md(got: dict) -> str:
             "- 먹는 동안에는 앉혀 두고 곁에서 봐 주세요.\n\n"
             f"{_ASK}"
         )
+    if item == "치즈":
+        young = n is not None and n < 6
+        return (
+            ("**아직은 이르다고 안내돼요.** 영국 NHS는 6개월 무렵부터라고 해요.\n\n" if young else
+             "**살균한 우유로 만든 치즈는 6개월 무렵부터 먹여도 된다고 안내돼요.** 우유 알레르기가 있거나 의심되면 먼저 소아과에 물어봐 주세요.\n\n")
+            + "- **살균 우유**로 만든 것인지 포장에서 확인해 주세요. 단단한 치즈, 코티지치즈, 크림치즈가 여기에 들어요.\n"
+            "- **브리, 카망베르, 블루치즈**처럼 곰팡이로 익힌 무른 치즈와 살균하지 않은 치즈는 피해요. 리스테리아균 때문이에요.\n"
+            "- 짠 치즈가 많으니 **나트륨이 적은 것**으로 조금만 주세요.\n\n"
+            f"{_ASK}"
+        )  # fmt: skip
     lines = (
         "- **꿀**(꿀이 든 과자와 요거트도), **음료로 주는 우유**, **주스**는 돌 전에는 피해요.\n"
         if n is None or n < 12
@@ -228,6 +241,12 @@ def follow_md(kind: str, before: dict) -> str:
         return EATEN if honey else (
             "언제 무엇을 얼마나 먹었는지 적어 두고 소아과에 물어봐 주세요. 숨쉬기 힘들어하거나 축 처지면 바로 응급실로 가 주세요."
         )  # fmt: skip
+    if kind == "salt":
+        return (
+            "**네, 어린 아기에게 짠 음식은 좋지 않아요.** 콩팥이 아직 소금을 잘 처리하지 못해요.\n\n"
+            "- 음식에 소금이나 간장을 따로 넣지 마세요.\n- 햄, 소시지, 짠 과자, 국물 분말은 피해 주세요.\n"
+            "- 같은 종류라면 영양성분표에서 **같은 양에 든 나트륨**을 견줘 적은 쪽을 고르세요."
+        )
     if kind == "ground" and item == "목에 걸리기 쉬운 음식":
         return (
             "**곱게 갈거나 빻아서 음식에 섞어 주는 것은 괜찮다고 안내돼요.** 영국 NHS는 이유식을 시작한 뒤(보통 6개월 무렵)부터라고 해요. 덩어리가 남지 않아야 해요.\n\n"

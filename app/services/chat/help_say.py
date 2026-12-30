@@ -129,6 +129,25 @@ def order_topic(text: str | None) -> str | None:
     return "delivery" if _DELIVERY.search(t) else None
 
 
+def refund_ask(text: str | None) -> bool:
+    """산 상품을 환불·교환할 수 있느냐는 짧은 물음."""
+    t = _t(text)
+    return (
+        len(t) <= 40
+        and order_topic(t) == "refund"
+        and bool(
+            re.search(
+                r"(?<![가-힣])(?:산|샀|시킨|주문한|구매한|받은)|돼|되나|되죠|될까|가능|어떻게",
+                t,
+            )
+        )
+        and not re.search(
+            r"보상|신고|소송|하고\s*싶|해\s*(?:줘|주세요)", t
+        )  # 해 달라는 말은 원래 자리가, 다툼은 분쟁 안내가 받는다
+        and not _FIND.search(t)
+    )
+
+
 def place(text: str | None, *, asked: bool) -> str | None:
     """산 곳 — 'coupang'·'other'·'unsure'. asked=False(되묻기 전)면 '쿠팡에서 산 거'처럼 산 곳을 분명히 말했을 때만."""
     t = _t(text)
