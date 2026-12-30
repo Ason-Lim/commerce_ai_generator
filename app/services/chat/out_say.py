@@ -226,8 +226,17 @@ def not_in(text: str | None) -> list[str]:
     return [w for w in dict.fromkeys(got) if len(w) > 1 or w in _ONE]  # '파'는 상품명의 '파스타'까지 걸린다
 
 
+_OVER_G = re.compile(
+    r"(?P<n>\d+(?:\.\d+)?)\s*(?P<u>kg|킬로|키로|g|그램|그람)(?:그램|그람)?\s*(?:을|를|이)?\s*(?:넘는|넘어가는|초과\S*)\s*(?:거|것|건|게|상품)?(?:은|는)?\s*(?:다\s*)?(?:빼|제외|말고|필요\s*없|싫|안\s*(?:돼|되|사|살|봐))",
+    re.I,
+)
+
+
 def grams(text: str | None) -> float | None:
-    m = _KG.search(" ".join((text or "").split()))
+    t = " ".join((text or "").split())
+    if m := _OVER_G.search(t):  # '500그람 넘는 건 필요 없어' — 500g 까지는 본다
+        return float(m["n"]) * (1 if m["u"].lower() in ("g", "그램", "그람") else 1000) + 1
+    m = _KG.search(t)
     return float(m["n"]) * 1000 if m else None
 
 
@@ -354,7 +363,8 @@ def keep(q: str, result):
 
 
 def label(now: dict) -> str:
-    kg = f"{now['g'] / 1000:g}kg 이상" if now.get("g") else None
+    g = now.get("g")
+    kg = None if not g else f"{int(g) - 1:,}g 넘는" if g % 10 == 1 else f"{g / 1000:g}kg 이상"
     return "·".join([*dict.fromkeys([*now["out"], *(now.get("forms") or [])]), *([kg] if kg else [])])
 
 
@@ -375,6 +385,22 @@ def wheat_note(shown: bool) -> str | None:
     hit = len([t for t in now.get("hit") or [] if wheat_free.bad(t)])
     word = _wheat(now)
     return wheat_free.note(word, hit, shown) if word and (shown or hit) else None
+
+
+_MEATY = re.compile(r"만두|교자|소시지|소세지|햄|떡갈비|동그랑땡|완자|미트볼|돈까스|볶음밥|순대")
+
+
+def meat_note(text: str, food: str | None) -> tuple[str, str] | None:
+    """'고기 안 들어간 만두' — 이름에 고기가 없다고 고기가 없는 것은 아니다 (왕만두에도 고기가 든다). (안내, 누를 말)."""
+    got = not_in(text)
+    if not got or not _MEATY.search(food or "") or not re.fullmatch(r"고기|육류|돼지고기|소고기|닭고기", got[0]):
+        return None
+    x, kind = got[0], _MEATY.search(food)[0]
+    find = f"비건 {kind} 찾아줘" if x in ("고기", "육류") else f"닭고기 {kind} 찾아줘" if x != "닭고기" else f"돼지고기 {kind} 찾아줘"
+    return (
+        f"상품명만 보고 골라서, **{x}가 안 들어갔다고 확인한 것은 아니에요.** {kind}에는 이름에 적혀 있지 않아도 {x}가 든 경우가 많아요. "
+        f"판매처의 원재료명을 꼭 확인해 주세요. '{find.removesuffix(' 찾아줘')}'로 찾으면 더 가까워요."
+    ), find
 
 
 def note() -> str | None:
@@ -402,7 +428,7 @@ def rest(text: str | None) -> str:
     t = " ".join((text or "").split())
     for a, b, _w in reversed(_spans(t)):
         t = t[:a] + " " + t[b:]
-    return re.sub(r"\s+", " ", _KG.sub(" ", t)).strip()
+    return re.sub(r"\s+", " ", _OVER_G.sub(" ", _KG.sub(" ", t))).strip()
 
 
 def target(text: str) -> str | None:

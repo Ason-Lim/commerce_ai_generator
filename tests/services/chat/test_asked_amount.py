@@ -3,7 +3,7 @@
 * 고객이 말한 양('사과 5kg')에 맞는 추천은 '말씀하신 5kg에 맞는 양이에요'를 단다 (근거 종류 you).
 * 추천 후보에 그 양이 없으면 amount_miss 로 알리고, 화면·MCP 안내 문구를 만든다.
 * 범위('3~5kg')·곱한 양('5kg 2박스')은 말한 그대로 옮기기 어려워 쓰지 않는다.
-* 고르는 상품·순서는 말한 양 반영 전과 같다.
+* 고르는 상품은 말한 양 반영 전과 같다. 고른 것 안에 그 양이 있으면 맨 앞에 둔다 (2026-12-30).
 """
 from app.services.chat import explain
 from app.services.public_price import kamis
@@ -25,8 +25,9 @@ def _order(got):
 def test_asked_amount_reads_single_amounts_only():
     assert explain.asked_amount("4인 가족 사과 5kg")["text"] == "5kg"
     assert explain.asked_amount("우유 2L")["field"] == "volume_ml"
-    for ask in ("귤 3~5kg", "사과 5kg 2박스", "사과", "사과 5키로"):
+    for ask in ("귤 3~5kg", "사과 5kg 2박스", "사과"):
         assert explain.asked_amount(ask) is None, ask
+    assert explain.asked_amount("사과 5키로")["text"] == "5kg"       # 2026-12-30: '키로'도 말한 양으로 읽는다
 
 
 def test_missing_amount_is_said_and_order_is_unchanged():
@@ -45,6 +46,12 @@ def test_matching_amount_gets_a_you_reason():
     hit = [p for p in got["picks"] if p.get("weight_g") == 5000]
     assert hit and {"text": "말씀하신 5kg에 맞는 양이에요 (상품명 표기 기준)", "basis": "you"} in hit[0]["why"]
     assert all(len(p["why"]) <= 3 for p in got["picks"])
+
+
+def test_matching_amount_comes_first_among_picks():
+    cards = [_card("포기김치 5kg", 29900), _card("포기김치 3kg", 22900), _card("포기김치 10kg", 52000)]
+    got = explain.choose(cards, ask="포기김치 3키로")
+    assert got["picks"][0]["weight_g"] == 3000
 
 
 def test_no_amount_asked_means_no_note():

@@ -22,6 +22,10 @@ _POINT = re.compile(
     rf"^(?P<pre>(?:그럼|그러면|혹시|아까|방금|앞서|앞에서|위에서|위에|처음에|지금)?\s*(?:저(?:한테|에게)\s*)?){_GAVE}\s*"
     r"(?P<noun>[가-힣A-Za-z]+(?:\s[가-힣A-Za-z]+)?)\s*(?:(?:\d+|[두세네]|다섯)\s*(?:개|가지)\s*)?(?:들)?\s*(?:중(?:에서|에|엔)?|가운데(?:에서|서|에)?)(?=[\s,])"
 )
+# '아까 죽 중에 제일 싼 거 뭐였지' — 앞에서 본 묶음의 이름을 댄 말 (그런 묶음이 있을 때만)
+_BEFORE = re.compile(
+    r"^(?:그럼\s*|근데\s*)?(?:아까|앞에서|앞서|방금|처음에)\s*(?:본|봤던|보던|나온)?\s*(?P<noun>[가-힣]{1,8})\s*중(?:에서|에|엔)?(?=[\s,])"
+)
 # 상품이 아니라 이야기나 목록을 가리키는 말 — 그 길이 따로 있다
 _NOT_GOODS = re.compile(r"메뉴|요리|레시피|음식|반찬|종류|방법|식당|가게|영상|블로그|사진|조합|안주")
 _ANY = re.compile(r"^(?:거|것|꺼|상품|제품|애|후보|식품|물건)(?:들)?$")
@@ -61,7 +65,9 @@ def _flat(s: str | None) -> str:
 def point(text: str | None, state: dict) -> tuple[dict, str]:
     """(가리킨 묶음을 맨 뒤에 둔 대화 상태, '그중 …'으로 바꾼 말). 가리키는 말이 아니면 받은 그대로."""
     t = _t(text)
-    if not (m := _POINT.match(t)) or _NOT_GOODS.search(m["noun"]):
+    m = _POINT.match(t)
+    named = None if m else _BEFORE.match(t)
+    if not (m := m or named) or _NOT_GOODS.search(m["noun"]):
         return state, text or ""
     seen = [s for s in (state or {}).get("seen") or [] if s.get("cards")]
     if (state or {}).get("mode") != "shopping" or not seen:
@@ -73,8 +79,10 @@ def point(text: str | None, state: dict) -> tuple[dict, str]:
     def about(s: dict) -> bool:
         return noun in _flat(s.get("query")) or any(noun in _flat(c.get("title")) for c in s["cards"])
 
+    if named and (_ANY.match(noun) or not any(about(s) for s in seen)):
+        return state, text or ""
     if not _ANY.match(noun) and not about(seen[-1]) and (hit := next((s for s in reversed(seen) if about(s)), None)):
-        state = dict(state, seen=[*[s for s in state["seen"] if s is not hit], hit], last_items=None, picked=None)
+        state = dict(state, seen=[*[s for s in state["seen"] if s is not hit], hit], last_items=None, picked=None, followup=None)
     return state, f"그중 {rest}"
 
 
@@ -99,7 +107,7 @@ def read(text: str | None) -> dict | None:
     if len(t) <= 30 and (m := _EACH.match(t)):
         return {"kind": "each", "unit": m["u"] or m["u2"] or "개"}
     if len(t) <= 40 and (m := _TWO.match(t)) and m["a"] != m["b"]:
-        return {"kind": "two", "nos": [int(m["a"]), int(m["b"])]}
+        return {"kind": "two", "nos": [int(m["a"]), int(m["b"])], "much": bool(re.search(r"양(?:이|은)|많|무거|무게", t))}
     if not (m := _AMONG.match(t)) or len(t) > 70 or re.search(r"말고|빼고|빼\s*줘|\d\s*원|만\s*원", t):
         return None
     body = t[m.end() :]
@@ -166,10 +174,11 @@ def many(title: str) -> int | None:
     if not hits:
         return None
     if len(hits) == 1:
-        return hits[0]
-    if len(hits) == 2 and (p := _PACKS.search(title)) and int(p[1]) == hits[1]:
+        box = re.search(r",\s*(\d{1,2})\s*(?:박스|세트|상자)\s*$", title)  # '10개입, 2박스'
+        return hits[0] * int(box[1]) if box else hits[0]
+    if len(hits) == 2 and hits[0] != hits[1] and (p := _PACKS.search(title)) and int(p[1]) == hits[1]:
         return hits[0] * hits[1]
-    return hits[0] if len(set(hits)) == 1 else None
+    return hits[0] if len(set(hits)) == 1 else None  # '24입, 24개'는 같은 수를 두 번 적은 것이다
 
 
 def _each(cards: list[dict]) -> tuple[str, list[dict]]:
@@ -206,6 +215,14 @@ def _two(got: dict, cards: list[dict]) -> tuple[str, list[dict]]:
         + (f", 100g당 약 {round(p):,}원" if p else f", 한 개 약 {round(o):,}원" if o else "")
         for c, p, o in zip(pair, per, one, strict=True)
     )
+    if got.get("much"):
+        size, tail = (unit, "g") if all(unit) else (num, "개") if all(num) else (None, "")
+        if not size:
+            return f"상품명만으로는 두 상품의 양을 똑같이 맞춰 견줄 수 없었어요.\n\n{md}\n\n전체 중량은 판매처 상세에서 확인해 주세요.", []
+        if size[0] == size[1]:
+            return f"**양은 똑같아요.** 둘 다 {size[0]:,.0f}{tail}예요.\n\n{md}", []
+        i = 0 if size[0] > size[1] else 1
+        return f"양은 **{_no(cards, pair[i])}번**이 많아요. {size[i]:,.0f}{tail}이고, 다른 쪽은 {size[1 - i]:,.0f}{tail}예요.\n\n{md}", [pair[i]]
     vals = per if all(per) else one if all(one) else None
     if vals and round(vals[0]) != round(vals[1]):
         i = 0 if vals[0] < vals[1] else 1
