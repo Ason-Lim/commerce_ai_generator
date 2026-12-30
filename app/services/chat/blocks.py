@@ -23,6 +23,11 @@ def conditions(items: list[str], hint: str | None = None) -> dict:
     return {"type": "conditions", "data": {"items": [str(x) for x in items if x], "hint": hint}}
 
 
+def shop_list(data: dict) -> dict:
+    """2026-12-30 여러 요리의 장보기 체크리스트 — 파는 자리별 묶음, 줄마다 이름·양·쓰는 요리·당일 살 것 (chat/shop_list.py). 산 표시는 브라우저에만."""
+    return {"type": "shop_list", "data": data}
+
+
 def prep_card(data: dict) -> dict:
     """2026-12-09 준비 목록 5단계: 준비 카드 — 요리·기준량·재료 줄(역할·상태·조건·필요량·고른 상품). 읽기 전용."""
     return {"type": "prep_card", "data": data}
