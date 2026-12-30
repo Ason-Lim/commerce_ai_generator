@@ -75,7 +75,6 @@ def test_found_with_source_and_only_the_name_is_sent(switched_on):
     "over",
     [
         {"same_product": False},
-        {"maker": "칠갑농산"},  # 다른 회사
         {"product": "떡국떡"},  # 다른 종류
         {"ingredients": ""},
         {"ingredients": "원재료명 및 함량 해당없음"},
@@ -215,3 +214,28 @@ def test_never_opens_coupang(monkeypatch):
 def test_not_shown_when_the_page_disagrees(switched_on, monkeypatch):
     monkeypatch.setattr(page_check, "agrees", lambda *_a, **_k: False)
     assert web.look(TITLE, post=reply()) is None
+
+
+def test_wrong_maker_on_the_page(monkeypatch):
+    assert not check(Site(html(title="칠갑농산 조랭이떡")), monkeypatch)
+
+
+def test_product_name_cell_counts(monkeypatch):
+    page = html(title="상하 체다슬라이스 340g", raw="</td><td>제품명</td> <td>상하치즈 체다 슬라이스</td><td>" + RAW)
+    assert check(Site(page), monkeypatch, ("매일", "체다", "슬라이스", "치즈")) is False  # 상표가 없다
+    assert check(Site(page + "매일유업"), monkeypatch, ("매일", "체다", "슬라이스", "치즈"))
+
+
+def test_gives_up_in_time_and_skips_files(monkeypatch):
+    site = Site(html())
+    assert page_check.read(PAGE + ".pdf", web._ok_host, http=site) is None and not site.opened
+    monkeypatch.setattr(page_check, "WITHIN", -1.0)
+    with pytest.raises(TimeoutError):
+        check(site, monkeypatch)
+
+
+def test_every_ingredient_is_on_the_page(monkeypatch):
+    long = "쌀 90%(국산), 찹쌀 5%, 정제소금, 주정, 정제수, 설탕"
+    monkeypatch.setattr(image_ocr, "_public_https", lambda _u: True)
+    ask = lambda raw: page_check.agrees(PAGE, ["면사랑", "조랭이떡"], raw, web._ok_host, http=Site(html(raw=long)))  # noqa: E731
+    assert ask(long) and not ask("쌀 90%(국산), 찹쌀 5%, 정제소금, 카라기난, 잔탄검, 설탕")

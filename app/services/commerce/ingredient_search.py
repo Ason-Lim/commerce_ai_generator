@@ -34,6 +34,9 @@ BLOCKED = (
     "namu.wiki",
     "instagram.com",
     "facebook.com",
+    # robots.txt 가 우리 확인을 막아 대조할 수 없는 곳 (12-30 재기)
+    "gsshop.com",
+    "ssg.com",
     # 쿠팡 상품 정보를 옮겨 적는 가격 추적 사이트 (12-30 재기에서 출처로 나옴)
     "fallcent.com",
     "falldeal.com",
@@ -45,7 +48,8 @@ BLOCKED = (
     "noti.gg",
 )
 PROMPT = (
-    "한국에서 파는 식품 하나의 포장 '원재료명 및 함량' 표시를 웹에서 찾는다. 제조사 공식 페이지를 먼저, 없으면 원재료명이 적힌 판매 페이지를 본다. "
+    "한국에서 파는 식품 하나의 포장 '원재료명 및 함량' 표시를 웹에서 찾는다. 제조사 공식 페이지를 먼저, 없으면 원재료명이 글자로 적힌 판매 페이지(이마트 에브리데이, 롯데마트 제타, 홈플러스, 제조사 직영몰 등)를 본다. "
+    "여러 페이지의 내용을 섞지 않고 url 한 곳에 적힌 그대로만 쓴다. "
     ""
     "첫 검색 결과에 원재료명이 보이지 않으면 제품 페이지를 열어 보거나 '제품명 원재료명'으로 한 번 더 찾는다. "
     "제품 이름과 제조사가 같으면 same_product 를 true 로 한다. 용량이나 묶음 수만 다른 것도 true. "
@@ -114,13 +118,13 @@ def _brand(word: str) -> str:
 
 
 def _same(name: str, got: dict) -> bool:
-    """상품 이름의 낱말이 찾은 제품 이름·제조사에 대부분 있고, 맨 앞 낱말(대개 상표)도 있어야 같은 제품이다."""
+    """상품 이름의 낱말이 찾은 제품 이름·제조사에 대부분 있나. 상표(맨 앞 낱말)는 page_check 가 페이지에서 본다."""
     there = _flat(f"{got.get('product')} {got.get('maker')}")
     if "냉동" in name and re.search("상온|실온", there) or re.search("상온|실온", name) and "냉동" in there:
         return False
-    if not (words := _words(name)):
-        return False
-    return _brand(words[0]) in there and (1 + sum(w in there for w in words[1:])) * 3 >= len(words) * 2
+    words = _words(name)
+    rest = words[1:] or words
+    return bool(words) and sum(w in there for w in rest) * 3 >= len(rest) * 2
 
 
 def _host(url: str) -> str:

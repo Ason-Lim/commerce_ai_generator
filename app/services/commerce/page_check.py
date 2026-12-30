@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import html
 import re
+import time
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 
 AGENT = "trendguide-detail"
-TIMEOUT = 6
+TIMEOUT = 5
+WITHIN = 8.0  # 옮겨 가기·robots.txt 까지 모두 합친 초
 MAX_PAGE = 3 * 1024 * 1024
 MANY = re.compile(r"모음|골라\s*담|택\s*\d|\d+\s*종|옵션|세트|기획전")
 # 같은 이름의 다른 종류 — 한쪽에만 적혀 있으면 다른 제품이다
@@ -47,12 +49,34 @@ class _Http:
     """옮겨 간 주소마다 막은 곳인지 보고, 오래 기다리지 않는다."""
 
     def __init__(self, http, allowed):
-        self.http, self.allowed = http, allowed
+        self.http, self.allowed, self.until = http, allowed, time.monotonic() + WITHIN
 
     def get(self, url, **kw):
         if not self.allowed((urlsplit(url).hostname or "").lower()):
             raise ValueError("blocked host")
-        return self.http.get(url, **{**kw, "timeout": TIMEOUT})
+        self.in_time()
+        r = self.http.get(url, **{**kw, "timeout": TIMEOUT})
+        kind = str(r.headers.get("Content-Type") or "text/html").lower()
+        if r.status_code == 200 and "html" not in kind and "text/plain" not in kind:
+            raise ValueError("not a page")
+        return _Timed(r, self)
+
+    def in_time(self) -> None:
+        if time.monotonic() > self.until:
+            raise TimeoutError
+
+
+class _Timed:
+    """조금씩 오래 오는 페이지도 정한 시간에 그만 받는다."""
+
+    def __init__(self, r, web: _Http):
+        self.r, self.web = r, web
+        self.status_code, self.headers = r.status_code, r.headers
+
+    def iter_content(self, n: int):
+        for chunk in self.r.iter_content(n):
+            self.web.in_time()
+            yield chunk
 
 
 def _robots(root: str, web: _Http) -> RobotFileParser:
@@ -86,6 +110,8 @@ def read(url: str, allowed, *, http=None) -> tuple[str, str] | None:
         import requests as http
     web = _Http(http, allowed)
     p = urlsplit(url)
+    if p.path.lower().endswith(".pdf"):
+        return None
     if not _robots(f"{p.scheme}://{p.netloc}", web).can_fetch(AGENT, url):
         return None
     _url, raw = detail_read._fetch(url, web, MAX_PAGE)
@@ -102,11 +128,21 @@ def agrees(url: str, words: list[str], raw: str, allowed, *, http=None) -> bool:
     got = read(url, allowed, http=http)
     if not got or not words:
         return False
-    title, body = flat(got[0]), flat(got[1])
+    text = html.unescape(got[1])
+    named = " ".join(
+        m[1] for m in re.finditer(r"(?:제품명|품명|상품명)\s*[:：]?\s*(\S[^\n]{0,60})", text)
+    )  # 고시 표의 제품명 칸
+    title, body = flat(got[0]), flat(text)
     names = words[1:] or words
-    if MANY.search(got[0]) or words[-1] not in title or sum(w in title for w in names) * 3 < len(names) * 2:
+    if (
+        MANY.search(got[0])
+        or words[-1] not in title + flat(named)
+        or sum(w in title for w in names) * 3 < len(names) * 2
+    ):
         return False
     if any((k in title) != (k in "".join(words)) for k in KINDS):
         return False
     head = flat(raw)[:25]
-    return words[0] in title + body and len(head) >= 2 and head in body
+    items = [x for x in map(flat, re.split(r"[,(){}\[\]]", raw)) if x]
+    there = sum(x in body for x in items) * 10 >= len(items) * 9  # 뒤쪽에 다른 페이지의 재료를 섞지 않았나
+    return words[0] in title + body and len(head) >= 2 and head in body and there
