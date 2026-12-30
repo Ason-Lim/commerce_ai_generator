@@ -22,7 +22,7 @@ export function HelpLink({ className = "" }: { className?: string }) {
   return <a href={"/" + HELP_HASH} className={`underline underline-offset-2 hover:text-ink ${className}`}>문의하기</a>;
 }
 
-/** 개인정보처리방침 링크 (입력창 안내·바닥글·맞춤 추천 칸에서 같은 모양). */
+/** 개인정보처리방침 링크 (바닥글·정책 화면에서 같은 모양 — 2026-12-30 입력창·맞춤 추천 칸에서는 뺌). */
 export function PrivacyLink({ className = "" }: { className?: string }) {
   return <a href={"/" + PRIVACY_HASH} className={`underline underline-offset-2 hover:text-ink ${className}`}>개인정보처리방침</a>;
 }
@@ -37,7 +37,7 @@ export function TermsLink({ className = "" }: { className?: string }) {
   return <a href={"/" + TERMS_HASH} className={`underline underline-offset-2 hover:text-ink ${className}`}>이용약관</a>;
 }
 
-/** AI 기본법에 따른 고지 링크 (2026-11-26 — 입력창 안내·바닥글에서 같은 모양). */
+/** AI 기본법에 따른 고지 링크 (2026-11-26 — 바닥글·정책 화면에서 같은 모양). */
 export function AiNoticeLink({ className = "" }: { className?: string }) {
   return <a href={"/" + AI_NOTICE_HASH} className={`underline underline-offset-2 hover:text-ink ${className}`}>AI 기본법에 따른 고지</a>;
 }

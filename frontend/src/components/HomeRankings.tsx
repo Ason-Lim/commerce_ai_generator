@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Info } from "lucide-react";
 import { fetchHighlight, fetchHomeRankings, fetchKeywordProducts, fetchTogether, type HighlightItem, type RankHighlight, type CoupangRankItem, type HomeRankings as Data, type RankKeyword, type RankTab, type Together, type TogetherCard } from "../api/client";
 import { recentInterests, rememberInterest, rememberViewed, useRecoOff } from "../state/shelf";
-import { PolicyLink, PrivacyLink } from "./SiteNav";
+import { PolicyLink } from "./SiteNav";
 import { CategoryArt } from "./CategoryArt";
 
 /**
@@ -239,7 +239,6 @@ function TogetherPanel({ view, sessionId, onAsk }: { view: "home" | "full"; sess
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ink2">
         <span>{data.note || "추천할 상품이 아직 없어요."}</span>
         <span className="flex items-center gap-2">
-          <PrivacyLink />
           <button type="button" aria-pressed={!off} onClick={() => setOff(!off)} className="rounded-full bg-chip px-2.5 py-1 text-ink2 hover:text-ink">
             {off ? "맞춤 추천 켜기" : "맞춤 추천 끄기"}
           </button>
