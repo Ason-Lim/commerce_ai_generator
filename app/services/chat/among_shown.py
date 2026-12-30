@@ -216,7 +216,7 @@ def _searched(x: str, cards: list[dict]) -> tuple[str | None, list[dict]]:
     if not rows:
         return None, []
     md = "웹에서 찾은 같은 이름 제품의 원재료예요.\n" + "\n".join(
-        f"- {_no(cards, c)} {r['raw'][:150]} (출처: {web.link(r)})" for c, r in rows
+        f"- {_no(cards, c)} {r['product']}: {r['raw'][:150]} (출처: {web.link(r)})" for c, r in rows
     )
     md += "\nAI가 검색해 읽은 것이라 다를 수 있으니 이 상품의 표시는 포장에서 확인해 주세요."
     return md, [c for c, r in rows if _mark(x).search(r["raw"])]
