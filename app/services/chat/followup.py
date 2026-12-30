@@ -347,8 +347,16 @@ def unsure_note(word: str, titles: list[str]) -> str | None:
         return None
     mix = _spell(word) in ("땅콩", "호두", "잣", "아몬드") and any(re.search(r"견과|믹스|모둠|모듬|넛", t or "") for t in titles)
     dairy = _spell(word) == "우유" and any(_DAIRY.search(re.sub(r"우유", "", t or "")) for t in titles)
-    return (f"**{word}** — 상품명만 보고 뺐어요. 남은 상품의 원재료에 들어 있는지는 확인하지 못했어요. "
+    from app.services.commerce import made_with
+
+    left = exclude_view([{"title": t} for t in titles], word, known=False)
+    known = [k for c in left if (k := made_with.find(c["title"], word))]
+    known = list({k["product"]: k for k in known}.values())
+    how = "상품명과 확인해 둔 원재료를 보고" if known else "상품명만 보고"
+    return (f"**{word}** — {how} 뺐어요. 남은 상품의 원재료에 들어 있는지는 확인하지 못했어요. "
             + (f"**여러 견과를 섞은 상품에는 {word}{'이' if (ord(word[-1]) - 0xAC00) % 28 else '가'} 들어 있을 수 있어요.** " if mix else "")
+            + ("이름에는 없지만 원재료에 적혀 있어 뺀 상품: " + ", ".join(f"{k['product']}({k['as']}, 출처 {k['from']})" for k in known[:3])
+               + (f" 외 {len(known) - 3}개" if len(known) > 3 else "") + ". " if known else "")
             + ("이름에 **치즈·버터·생크림**처럼 우유로 만든 재료가 적힌 상품도 함께 뺐어요. " if dairy else "")
             + "못 드시는 재료라면 포장의 원재료명과 알레르기 표시를 꼭 봐 주세요.")
 
@@ -359,11 +367,16 @@ def mentions(word: str, text: str) -> bool:
     return bool(rx.search(text or "")) if rx else _spell(word) in _spell(text or "")
 
 
-def exclude_view(cards: list[dict], word: str) -> list[dict]:
+def exclude_view(cards: list[dict], word: str, *, known: bool = True) -> list[dict]:
+    """그 말이 상품명에 있거나, 확인해 둔 원재료에 적힌 상품을 뺀다 (known=False 면 상품명만)."""
+    from app.services.commerce import made_with
+
     if rx := family(word):
-        return [c for c in cards if not rx.search(c.get("title") or "")]
-    flat = _spell(word)
-    return [c for c in cards if flat not in _spell(c.get("title") or "")]
+        left = [c for c in cards if not rx.search(c.get("title") or "")]
+    else:
+        flat = _spell(word)
+        left = [c for c in cards if flat not in _spell(c.get("title") or "")]
+    return [c for c in left if not made_with.find(c.get("title"), word)] if known else left
 
 
 def research_text(kind: str, query: str, value: str | None = None) -> str:
