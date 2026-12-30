@@ -76,6 +76,9 @@ _LITTLE = re.compile(r"조금|살짝|한\s*(?:방울|입|숟|스푼|꼬집)|소�
 _INSTEAD = re.compile(
     r"대신|달게|단맛|달달|뭐\s*(?:로|를|줘|주|먹)|뭘\s*(?:로|줘|주|먹|넣)|뭐가\s*(?:좋|괜찮)|다른\s*(?:거|것|걸)|그럼\s*(?:뭐|뭘)"
 )
+_PICK = re.compile(
+    r"(?:살|고를|사는|고르는)\s*(?:때|거|것)\S{0,2}.{0,10}(?:뭐|뭘|무엇|어떤|봐야|확인)|(?:뭐|뭘|무엇|어떤\s*걸)\S{0,2}\s*(?:보고|봐야|확인)"
+)
 _WHEN = re.compile(r"언제|몇\s*(?:개월|살)|돌\s*(?:지나|이후|넘)|크면")
 _GROUND = re.compile(r"갈아|가루|빻|다져|다진|잘게|으깨|으깬|버터|잘라")
 _SALT = re.compile(r"짠|짜(?:지|면|도|서|네|요)|소금|나트륨|간(?:을|이|은)?\s*(?:해|하|세|센|된)")
@@ -147,7 +150,7 @@ def follow(text: str | None, before: dict | None) -> str | None:
     t = _t(text)
     if not before or not 2 <= len(t) <= 60 or _LOOK.search(t):
         return None
-    for kind, rx in (("eaten", _EATEN), ("salt", _SALT), ("ground", _GROUND), ("when", _WHEN), ("instead", _INSTEAD), ("cooked", _COOKED), ("little", _LITTLE), ("why", _WHY)):  # fmt: skip
+    for kind, rx in (("eaten", _EATEN), ("pick", _PICK), ("salt", _SALT), ("ground", _GROUND), ("when", _WHEN), ("instead", _INSTEAD), ("cooked", _COOKED), ("little", _LITTLE), ("why", _WHY)):  # fmt: skip
         if rx.search(t):
             return kind
     return None
@@ -246,6 +249,20 @@ def follow_md(kind: str, before: dict) -> str:
             "**네, 어린 아기에게 짠 음식은 좋지 않아요.** 콩팥이 아직 소금을 잘 처리하지 못해요.\n\n"
             "- 음식에 소금이나 간장을 따로 넣지 마세요.\n- 햄, 소시지, 짠 과자, 국물 분말은 피해 주세요.\n"
             "- 같은 종류라면 영양성분표에서 **같은 양에 든 나트륨**을 견줘 적은 쪽을 고르세요."
+        )
+    if kind == "pick":
+        first = (
+            "- **살균** 표시: 원재료명에 살균 우유로 만들었다고 적힌 것을 고르세요.\n- **치즈의 종류**: 브리, 카망베르, 블루치즈는 피해 주세요.\n"
+            if item == "치즈"
+            else "- **원재료명**: 돌 전이면 꿀이 들었는지 꼭 봐 주세요.\n"
+            if n is None or n < 12
+            else ""
+        )
+        return (
+            f"**포장 뒷면에서 이것을 봐 주세요.**\n\n{first}"
+            "- **나트륨**: 영양성분표에서 같은 양에 든 나트륨을 견줘 적은 쪽을 고르세요.\n"
+            "- **설탕과 시럽**: 원재료명에 있으면 두 돌 전에는 피하라고 안내돼요.\n"
+            "- **알레르기 표시**: 아이가 먹고 탈이 난 재료가 있는지 확인해 주세요."
         )
     if kind == "ground" and item == "목에 걸리기 쉬운 음식":
         return (

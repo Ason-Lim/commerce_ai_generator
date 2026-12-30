@@ -229,8 +229,9 @@ def test_conditions_stack_and_carry_into_research(sqlite_db):
     assert [c["title"] for c in lists(r2)[0]["items"]] == ["커클랜드 엑스트라버진 올리브유 3L"]
     r3 = svc.handle(sid, message="1L짜리로")               # 다시 찾아도 조건 이어 적용
     assert "앞서 고른 조건(로켓배송 표시 상품만 · '해표' 빼고)도 이어서 적용해요" in md(r3)
-    carried = [d for d in lists(r3) if (d.get("title") or "").startswith("로켓배송 표시 상품만")]
-    assert carried and [c["title"] for c in carried[0]["items"]] == ["코스트코 올리브유 1L"]
+    # 2026-12-30: 거르지 않은 목록을 위에 또 보이지 않고, 조건에 맞는 것만 한 번 보인다
+    assert "맞지 않는 2개는 뺐어요" in md(r3)
+    assert [c["title"] for c in lists(r3)[0]["items"]] == ["코스트코 올리브유 1L"]
     back = svc.handle(sid, message="처음 조건으로")
     assert "한 단계 되돌리기가 아니라 **처음 찾은 후보**" in md(back) and "풀린 조건" in md(back)
     assert "1L" in md(back)                                # 풀린 조건에 양 바꾸기도 적힘

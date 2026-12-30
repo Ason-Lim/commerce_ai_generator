@@ -713,6 +713,8 @@ def lacking(out: object, text: str, state: dict) -> str:
     if not isinstance(out, dict) or out.get("confidence") != "high":
         return ""
     act, m = out.get("act"), memo(state)
+    if act != "cook" and re.match(r"새로 사지 않고 .{1,20} 만들 요리, ", text):
+        return "집에 있는 재료로 만들 다른 요리를 묻는다. act 를 cook 으로 하고 have 에 그 재료를, ideas 에 손님이 말한 조건에 맞는 메뉴를 두 개 이상 적는다. kinds 는 비운다"
     food = str((m.get("kinds") or [""])[0])
     new = [str(k) for k in out.get("kinds") or [] if k] if isinstance(out.get("kinds"), list) else []
     pick = (new or [food])[0]
@@ -1306,6 +1308,11 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
         if re.search(r"(?<![가-힣])떡(?![가-힣]*(?:볶|국|갈비|꼬치|만두|라면))", t) and not re.search(r"떡볶|볶이|국물|라볶", t):
             snack = [k for k in kinds if k and not re.search(r"떡볶이|떡국", k)]
             kinds = snack or kinds  # '냉동실에 넣어 두고 먹을 떡'에 떡볶이떡을 먼저 찾았다 (2026-12-30)
+        if kinds and kinds[0] and re.fullmatch(r"맑은\s*(?:국|국물|탕|국물\s*요리|거|것)?", kinds[0]):
+            kinds = ["콩나물국", *[k for k in kinds[1:] if k], "북엇국"][:3]  # '맑은 국'으로 찾으면 '맑은'만 남아 콩물과 주스가 나왔다 (2026-12-30)
+        if re.search(r"짭짤|짭조름|짭쪼름", t) and (not kinds or not kinds[0] or kinds[0] in ("과자", "간식", "스낵") or _SUGARY.search(kinds[0])) and not re.search(r"빼|말고|싫", t):
+            light = re.search(r"살|다이어트|칼로리|가벼", " ".join(map(str, [*(m.get("keep") or []), *got["keep"], *(m.get("avoid") or [])])))
+            kinds = ["구운 김", "먹태", "쌀과자"] if light else ["감자칩", "구운 김", "먹태"]  # '짭짤한 쪽으로'에 홈런볼이 그대로 나왔다
         from app.services.chat import first_traits
 
         named_kind = variety(t) or (

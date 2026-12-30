@@ -1,0 +1,90 @@
+"""2026-12-30 고친 뒤 사이트에서 다시 물어 틀린 문장 — 거르지 않은 새 후보, 덮인 답, 말하지 않은 금액."""
+
+from app.services.chat import baby_food, first_read as fr, followup, food_talk, quick_say as qs
+from tests.services.chat.test_dialog_fix3_2026_12_30 import w  # noqa: F401
+from tests.services.chat.test_evoo_retry_2026_11_22 import _cp
+
+
+def test_budget_filters_the_new_search(w):  # noqa: F811
+    w.shop.table["갈비탕 700g"] = [
+        _cp("가마솥 갈비탕 700g", 8900, 901),
+        _cp("소문난 갈비탕 700g", 29900, 902),
+        _cp("왕 갈비탕 700g 4개", 23400, 903),
+    ]
+    w.ask("갈비탕 추천해줘")
+    w.ask("만 원 안쪽으로")
+    r = w.ask("700g으로")
+    assert [x["title"] for x in r["items"]] == ["가마솥 갈비탕 700g"] and "맞지 않는 2개는 뺐어요" in r["text"]
+
+
+def test_single_pack_keeps_mild(w):  # noqa: F811
+    w.shop.table["라면 1개"] = [_cp("신라면 120g 1개", 900, 911), _cp("곰탕 라면 110g 1개", 1000, 912)]
+    w.ask("안 매운 라면 추천")
+    r = w.ask("5개 묶음 말고 낱개로는 안 팔아?")
+    assert [x["title"] for x in r["items"]] == ["곰탕 라면 110g 1개"]
+    assert followup.mentions("매운 것", "소컵라면 20종 (너굴2+신2+새우2)")
+
+
+def test_cheapest(w):  # noqa: F811
+    w.ask("갈비탕 추천해줘")
+    r = w.ask("젤 싼거")
+    assert r["stage"] == "shopping_followup" and r["items"][0]["title"] == "비비고 갈비탕 700g"
+
+
+def test_real_honey_then_acacia_has_no_sugar_fed(w):  # noqa: F811
+    w.shop.table["아카시아꿀"] = [_cp("아카시아 사양꿀, 2.4kg", 20820, 921), _cp("아카시아 벌꿀 1kg", 18900, 922)]
+    w.ask("꿀 살 건데 진짜 꿀인지 어떻게 알아")
+    r = w.ask("아카시아로 보여줘")
+    assert [x["title"] for x in r["items"]] == ["아카시아 벌꿀 1kg"] and "사양" in r["text"]
+
+
+def test_pregnancy_tuna_is_not_covered_by_the_second_reader(w):  # noqa: F811
+    w.s.domain_reader = lambda *_a, **_k: {"domain": "health", "confidence": "high"}
+    assert w.ask("임신 중인데 참치회 먹어도 돼")["stage"] == "quick_tuna"
+
+
+def test_share_picks_again(w):  # noqa: F811
+    w.ask("사흘 동안 혼자 저녁 해먹을 거 짜줘")
+    before = w.ask("둘째날 매운 거 말고")["text"]
+    r = w.ask("재료 남는 거 없게")["text"]
+    assert "재료가 겹치는 쪽으로 다시 골랐어요" in r and "겹쳐 쓰는 재료" in r
+    day = lambda s, n: s.split(f"**{n}째 날** ")[1].split(" —")[0]  # noqa: E731
+    assert day(r, "둘") == day(before, "둘") and day(r, "셋") != day(before, "셋")
+
+
+def test_price_just_said_is_not_a_budget(w):  # noqa: F811
+    calc = {"act": "calc", "confidence": "high", "count": "100", "count_unit": "g", "each_won": 12180, "each_per": 300}
+    w.s.first_reader = lambda *_a: calc
+    r = w.ask("황태채 300g에 12,180원이면 100g당 얼마예요?")
+    assert "4,060원" in r["text"] and "까지" not in r["text"] and "남아요" not in r["text"]
+
+
+def test_what_to_look_for():
+    b = baby_food.read("15개월 아기 치즈 먹여도 되나요")
+    assert baby_food.follow("그럼 뭘 봐야 돼 살 때", b) == "pick" and "살균" in baby_food.follow_md("pick", b)
+    honey = baby_food.read("8개월 아기 꿀 먹여도 돼?")
+    assert baby_food.follow("그럼 뭘로 달게 해?", honey) == "instead"
+
+
+def _kinds(text, kinds, act="change", state=None):
+    out = {"act": act, "confidence": "high", "kinds": kinds}
+    return fr.validate(out, text, state or {})[0]["kinds"]
+
+
+def test_kinds():
+    assert _kinds("얼큰한 거 말고 맑은 거", ["맑은 국", "죽"])[:2] == ["콩나물국", "죽"]
+    assert _kinds("짭짤한 쪽으로", ["과자"])[0] == "감자칩"
+    assert _kinds("짭짤한 쪽으로", ["과자"], state={"talk_read": {"keep": ["살은 안 쪘으면"]}})[0] == "구운 김"
+    assert _kinds("짭짤한 크래커로", ["크래커"])[0] == "크래커"
+
+
+def test_other_idea_asks_for_cook():
+    text = "새로 사지 않고 치킨으로 만들 요리, 밥 말고 다른 걸로"
+    assert "cook" in fr.lacking({"act": "change", "confidence": "high", "kinds": ["치킨샐러드"]}, text, {})
+
+
+def test_better_answer_may_name_what_to_check():
+    out = {"answer": "떡 쪽이 고르기 쉬워요. 우유가 들었는지 원재료명을 보세요.", "topic": "식빵 떡"}
+    assert "우유" in food_talk.checked(out, "우유를 피해야 할 때 식빵보다 떡 쪽이 나은지 알려줘", ["우유"])["answer"]
+    assert "우유" not in food_talk.checked(out, "떡 어때", ["우유"])["answer"]
+    assert qs.mend("제일 싼 거", {}) == "제일 싼 거"
