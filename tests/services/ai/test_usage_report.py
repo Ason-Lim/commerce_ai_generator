@@ -50,3 +50,19 @@ def test_prices_can_be_overridden(monkeypatch):
     monkeypatch.setenv("AI_PRICES", '{"gpt-4.1-mini": [0.4, 1.6]}')
     monkeypatch.setenv("USD_KRW", "1350")
     assert pricing.price_of("openai:gpt-4.1-mini") == {"in": 0.4, "out": 1.6} and pricing.usd_krw() == 1350
+
+
+def test_dated_gpt_names_are_priced_and_shown_once(monkeypatch):
+    """2026-12-30: 응답의 모델 이름에 날짜가 붙어 GPT 요금이 'AI 비용' 합계에서 빠졌다."""
+    dated = "gpt-5.4-mini-2026-03-17"
+    assert pricing.canonical(dated) == "gpt-5.4-mini" and pricing.canonical("gpt-5.4-2026-03-05") == "gpt-5.4"
+    assert abs(pricing.cost_usd(dated, 1_000_000, 1_000_000) - 5.25) < 1e-9
+    assert abs(pricing.cost_usd("gpt-6.1-sol", 1_000_000, 1_000_000) - 12.0) < 1e-9
+    assert pricing.cost_usd("gpt-9-2026-03-17", 10, 10) is None                    # 모르는 모델은 그대로 '요금 미등록'
+    usage.record("first_read", "openai:gpt-5.4-mini", 1_000_000, 0, served=dated)
+    r = usage.report(1)
+    got = [m for m in r["models"] if "gpt-5.4-mini" in m["model"]]
+    assert [m["model"] for m in got] == ["openai:gpt-5.4-mini"] and got[0]["priced"] and got[0]["price"]
+    assert abs(next(t for t in r["tasks"] if t["task"] == "first_read")["usd"] - 0.75) < 1e-9
+    monkeypatch.setenv("AI_PRICES", '{"gpt-5.4-mini-2026-03-17": [1, 2]}')
+    assert pricing.price_of(dated) == {"in": 1.0, "out": 2.0}
