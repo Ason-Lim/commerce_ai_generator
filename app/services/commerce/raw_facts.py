@@ -103,15 +103,27 @@ def has(title: str | None, ingredient: str) -> dict | None:
     if len(found) != 1:
         return None
     new = max(rows, key=lambda r: r.get("permit") or "")
-    return {"has": found.pop(), "maker": core, "kind": kind, "raw": ingredients.items(new["raw"]), "n": len(rows)}
+    lists = [ingredients.items(r["raw"]) for r in rows]
+    both = [
+        x for x in ingredients.items(new["raw"]) if all(x in one for one in lists)
+    ]  # 어느 신고가 이 상품인지는 모른다
+    return {
+        "has": found.pop(),
+        "maker": core,
+        "kind": kind,
+        "raw": both,
+        "same": len({frozenset(x) for x in lists}) == 1,
+        "n": len(rows),
+    }
 
 
 def line(title: str | None) -> str | None:
     """'원재료 뭐야?'의 답 — 같은 회사, 같은 종류의 신고가 쌀에 대해 모두 같을 때, 가장 새 신고로."""
     got = has(title, "쌀")
-    if not got:
+    if not got or not got["raw"]:
         return None
+    more = "" if got["same"] else f" (신고 {got['n']}건에 모두 적힌 것만, 제품에 따라 다른 재료가 더 있을 수 있어요)"
     return (
-        f"제조사가 식품안전나라에 신고한 {got['maker']}의 {got['kind']} 원재료: {', '.join(got['raw'][:8])} "
+        f"제조사가 식품안전나라에 신고한 {got['maker']}의 {got['kind']} 원재료: {', '.join(got['raw'][:8])}{more} "
         "(적힌 순서가 많이 든 순서는 아니에요) · 같은 회사의 같은 종류를 본 것이라 이 상품의 표시는 포장에서 확인해 주세요"
     )
