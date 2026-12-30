@@ -1,0 +1,4 @@
+# 미리 찾아 페이지와 대조한 상품 원재료 (2026-12-30). 읽는 코드: app/services/commerce/ingredient_saved.py
+# 이름: 상표와 상품 이름(용량은 빼고). product=페이지에 적힌 이름, raw=그 페이지의 원재료명 그대로, checked=확인한 날
+# 고친 뒤: uv run python -m scripts.import_food_report --topic product_ingredients --apply
+items: {}
