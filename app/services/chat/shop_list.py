@@ -484,8 +484,19 @@ def total(parts: list[dict], people: int, name: str = "") -> str:
         sums[unit] = sums.get(unit, Fraction(0)) + n * k * (Fraction(people, p["base"]) if p["base"] else 1)
     if {"ml", "큰술"} <= set(sums):
         sums["ml"] += sums.pop("큰술") * 15
+    if len(sums) > 1:
+        sums = _one_unit(sums, name)
     out = [_say(v, u, bool(_CUT.search(name))) for u, v in sums.items()] + list(dict.fromkeys(raw))
     return " + ".join(out) if out else "약간" if vague else ""
+
+
+def _one_unit(sums: dict[str, Fraction], name: str) -> dict[str, Fraction]:
+    """'120g + 3대'처럼 요리마다 단위가 다르면 파는 단위 하나로 — 한 개의 무게는 표(weigh)의 어림값, 모르면 그대로 둔다."""
+    each = {"g": 1, "큰술": 15, **(table()["weigh"].get(name) or {})}
+    if not set(sums) <= set(each):
+        return sums
+    unit = next(iter(table()["weigh"].get(name) or {}), "g")
+    return {unit: sum(v * each[u] for u, v in sums.items()) / each[unit]}
 
 
 def _say(v: Fraction, unit: str, cut: bool = False) -> str:
