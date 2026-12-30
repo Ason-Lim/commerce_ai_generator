@@ -254,6 +254,24 @@ def test_shelves_seen_missing(name, shelf):
     assert sl.section(name) == shelf
 
 
+def test_mixed_units_become_one():
+    """실제 사이트에서 5일 식단의 대파가 '120g + 3대'로 나왔다."""
+
+    def say(name, *amounts):
+        return sl.total([{"dish": "x", "amount": a, "base": 4} for a in amounts], 4, name)
+
+    assert (
+        say("대파", "120g", "3대") == "5대"
+        and say("두부", "150g", "1모") == "2모"
+        and say("마늘", "4알", "1큰술") == "7알"
+    )
+    assert say("양배추", "500g", "1/4통") == "1/2통" and say("고추장", "50g", "2큰술") == "80g"
+    assert say("대파", "120g") == "120g" and say("새우", "200g", "5마리") == "200g + 5마리"  # 한 마리의 무게는 모른다
+    items = [{"name": "진간장", "amount": "3큰술"}, {"name": "간장", "amount": "1큰술"}]
+    box = sl.put_dish({"people": 4, "dishes": [], "items": []}, "잡채", items, 4)
+    assert [i["name"] for i in box["items"]] == ["간장"] and sl.section("김가루") == "소스·병조림·견과"
+
+
 def test_totals_add_units_and_round_up():
     def add(*amounts, people=4, base=4):
         return sl.total([{"dish": "x", "amount": a, "base": base} for a in amounts], people)
