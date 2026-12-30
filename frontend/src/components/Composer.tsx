@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { AiNoticeLink, PrivacyLink } from './SiteNav';
 import { cx } from "../lib/format";
 
 interface Props {
@@ -20,7 +19,6 @@ export function Composer({ onSend, busy, placeholder = "조건을 바꾸거나 �
     onSend(t);
   };
   return (
-    <>
     <form onSubmit={(e) => { e.preventDefault(); submit(); }}
       className={cx("flex items-end gap-2 rounded-[26px] border border-line bg-surface shadow-card transition focus-within:border-ink3",
         large ? "p-2 pl-5" : "p-1.5 pl-4")}>
@@ -40,7 +38,5 @@ export function Composer({ onSend, busy, placeholder = "조건을 바꾸거나 �
         ↑
       </button>
     </form>
-    <p className="mt-1.5 px-3 text-[11px] text-ink3">이름·전화번호 등 개인정보는 적지 마세요 — 입력한 문장은 답을 만들기 위해 외부 AI로 보내져요. <PrivacyLink /> · <AiNoticeLink /></p>
-    </>
   );
 }

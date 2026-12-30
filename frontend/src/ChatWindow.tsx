@@ -6,7 +6,7 @@ import { PENDING_ASK, PENDING_HOT } from './components/TrendsPage';
 import { BlockRenderer } from './components/BlockRenderer';
 import { ProductDetail } from './components/ProductDetail';
 import { photosFor } from './lib/foodPhotos';
-import { MobileTabBar, MOBILE_TAB_H, AiNoticeLink, PrivacyLink, ShelfLink, SiteFooter, SiteNav } from './components/SiteNav';
+import { MobileTabBar, MOBILE_TAB_H, ShelfLink, SiteFooter, SiteNav } from './components/SiteNav';
 import { TrendPostPanel } from './components/TrendPost';
 import { FlowStepper } from './components/FlowStepper';
 import { HomeRankings } from './components/HomeRankings';
@@ -120,8 +120,6 @@ const newId = (): string =>
 // 대화 세션 id 를 이 브라우저에 기억해 새로고침·재접속해도 서버에 저장된 레시피 기록(남은 양·부족 답변)을 이어 쓴다.
 // 화면의 지난 메시지는 이 탭 동안만 sessionStorage 로 되살린다(아래 MSG_KEY). '새 대화'를 누르면 지운다. 저장소가 막힌 브라우저에서는 그냥 새 세션.
 const SESSION_KEY = 'ai-food-chat-session';
-// 2026-11-21: 보내기 전에 보이는 안내 (서버 app/services/privacy/pii.INPUT_HINT 와 같은 뜻)
-const PII_HINT = '이름·전화번호 등 개인정보는 적지 마세요';
 /** 대화 중 보내기·중단 버튼 */
 const ROUND = 'grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-onAccent transition hover:opacity-90 disabled:opacity-40';
 const PROMPT_MAX = 120;   // 휴대폰 한 줄 입력창이 늘어나는 끝 (약 네 줄, 그 뒤로는 안에서 넘김)
@@ -524,7 +522,7 @@ export default function ChatWindow() {
     }), [busy, sessionId, basket, about]);
 
     // 2026-12-22: 첫 화면의 할 일은 질문 하나 — 입력창을 제목 바로 아래에 두고, 대화가 시작되면 예전처럼 화면 아래에 붙인다.
-    // (외부 AI 전송 안내와 처리방침 링크는 질문을 적는 자리라 두 곳 모두 남긴다.)
+    // 2026-12-30 사용자: 개인정보·AI 기본법 고지는 입력창에 붙이지 않고 화면 맨 아래(SiteFooter) 한 곳에만 둔다.
     const home = messages.length === 0;
     const cardRow = useCardsSeen(examples, home);
     // 첫 질문을 보내면 입력창이 아래로 옮겨 가 커서가 풀린다 — PC에서는 이어서 바로 적을 수 있게 돌려준다 (휴대폰은 자판이 답을 가려 두지 않음)
@@ -575,7 +573,7 @@ export default function ChatWindow() {
                         {compact && sendButton}
                     </div>
                     {!compact && <div className="flex items-center justify-between px-1">
-                        <span className="text-[11px] text-ink3">{!home && '추천 정보는 판매처에서 최종 확인해 주세요 · '}{PII_HINT} (외부 AI로 보내져요) · <PrivacyLink /> · <AiNoticeLink /></span>
+                        <span className="text-[11px] text-ink3">{!home && '추천 정보는 판매처에서 최종 확인해 주세요'}</span>
                         {sendButton}
                     </div>}
                 </form>
@@ -694,17 +692,17 @@ export default function ChatWindow() {
                         </button>
                     </>}
                 </div>}
+                {/* 확인 안내·수수료 고지 다음, 화면 맨 아래에 약관·개인정보·AI 고지 링크 한 줄 (2026-12-30) */}
+                {compact && <p className="pt-4 text-center text-[11px] leading-relaxed text-ink2">
+                    추천 정보는 판매처에서 최종 확인해 주세요<br />{affiliateFee} {affiliateMore}</p>}
+                {!home && <SiteFooter />}
             </main>
 
             {/* 모바일: 입력창을 아래 탭 바 위에 둔다 (2026-11-17) */}
-            {compact && <p className="mx-auto w-full max-w-[900px] px-4 pb-3 pt-4 text-center text-[11px] leading-relaxed text-ink2">
-                추천 정보는 판매처에서 최종 확인해 주세요 · {PII_HINT} · <AiNoticeLink /><br />{affiliateFee} {affiliateMore}</p>}
             {!home && <footer ref={footer} style={{ bottom: mobile ? MOBILE_TAB_H : 0 }} className={`sticky bottom-0 mx-auto w-full max-w-[900px] bg-gradient-to-t from-paper via-paper to-paper/90 px-4 sm:px-8 ${compact ? 'pb-[calc(0.375rem+env(safe-area-inset-bottom))] pt-2' : 'pb-[max(1rem,env(safe-area-inset-bottom))] pt-4'}`}>
                 {composer}
                 {/* 첫 화면은 위쪽 '광고 · 제휴 링크 안내' 상자가 있으므로 생략. 대화 중에는 상품 링크가 보이므로 남긴다 (2026-11-18) */}
-                {compact
-                    ? <p className="mt-1 whitespace-nowrap text-center text-[11px] text-ink2">개인정보는 적지 마세요 (외부 AI로 보내져요) · <PrivacyLink /></p>
-                    : <details className="mt-2 text-center text-[11px] leading-relaxed text-ink2">
+                {!compact && <details className="mt-2 text-center text-[11px] leading-relaxed text-ink2">
                         <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">{affiliateFee} <span className="whitespace-nowrap underline underline-offset-2">자세히 보기</span></summary>
                         <p className="mt-1">{affiliateMore}</p>
                     </details>}
