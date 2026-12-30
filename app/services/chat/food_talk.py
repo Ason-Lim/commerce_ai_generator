@@ -422,10 +422,10 @@ NO_MD = "네, 알겠어요. 다른 궁금한 식품이나 찾으시는 것이 �
 # ── AI 답 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 def sheet(text: str, state: dict | None, topic: str | None = None) -> list[str]:
     """이 물음에 줄 저장 자료 — 야채 보고서(veg_talk.py)와 떡(rice_cake_talk.py)·버터(butter_talk.py)·파스타(noodle_talk.py) 자료. 없으면 빈 목록."""
-    from app.services.chat import butter_talk, noodle_talk, rice_cake_talk, veg_talk
+    from app.services.chat import butter_talk, noodle_talk, rice_cake_talk, table_talk, veg_talk
 
     about = topic or live_topic(state)
-    for talk in (rice_cake_talk, butter_talk, noodle_talk):
+    for talk in (rice_cake_talk, butter_talk, noodle_talk, table_talk):
         if found := talk.material(text, about):
             return found
     return veg_talk.material(text, about)
