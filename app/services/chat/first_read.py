@@ -708,6 +708,20 @@ def _budget_only(text: str, state: dict | None) -> bool:
     )
 
 
+_COOK_NO = re.compile(r"(?<![가-힣])(?P<w>[가-힣]{1,6}?)(?:은|는|이|가|을|를|도)?\s*(?:말고|빼고|제외하고)")
+_RICE = re.compile(r"밥(?!새우)|리조또|리소토|죽|초밥|주먹밥")
+
+
+def cook_no(text: str) -> str | None:
+    """'찌개 말고 다른 거'·'밥 말고 다른 걸로' — 집 재료 요리에서 뺀 종류."""
+    m = _COOK_NO.search(_t(text).split("만들 요리, ")[-1])
+    return m["w"] if m and m["w"] not in ("그거", "그것", "이거", "이것", "저거", "그런", "이런", "방금", "위에") else None
+
+
+def _is_no(idea: str, no: str | None) -> bool:
+    return bool(no) and bool(_RICE.search(idea) if no == "밥" else _flat(no) in _flat(idea))
+
+
 def lacking(out: object, text: str, state: dict) -> str:
     """꼭 있어야 할 칸이 비었나 — 다시 물을 말. 없으면 빈 말."""
     if not isinstance(out, dict) or out.get("confidence") != "high":
@@ -747,7 +761,9 @@ def lacking(out: object, text: str, state: dict) -> str:
     if act == "cook":
         got, _ = validate(out, text, state)
         if got is None or not got.get("ideas"):  # 비었거나, 없는 재료가 든 메뉴뿐이라 모두 버렸다
-            return "ideas 를 두 개 이상 적는다. 지금 남은 재료만 쓰고, 없는 재료와 도구의 이름은 ideas 에 쓰지 않는다"
+            no = cook_no(text)
+            ban = f"'{no}' 종류는 손님이 빼 달라고 했으니 그 메뉴는 내지 않는다. " if no else ""
+            return f"{ban}ideas 를 두 개 이상 적는다. " + "지금 남은 재료만 쓰고, 없는 재료와 도구의 이름은 ideas 에 쓰지 않는다"
     return ""
 
 
@@ -1310,6 +1326,8 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
             kinds = snack or kinds  # '냉동실에 넣어 두고 먹을 떡'에 떡볶이떡을 먼저 찾았다 (2026-12-30)
         if kinds and kinds[0] and re.fullmatch(r"맑은\s*(?:국|국물|탕|국물\s*요리|거|것)?", kinds[0]):
             kinds = ["콩나물국", *[k for k in kinds[1:] if k], "북엇국"][:3]  # '맑은 국'으로 찾으면 '맑은'만 남아 콩물과 주스가 나왔다 (2026-12-30)
+        if re.search(r"살\S{0,3}\s*(?:안|덜)\s*(?:찌|쪘|찔)|다이어트", t) and kinds and kinds[0] in ("과자", "간식", "스낵"):
+            kinds = ["곤약젤리", "구운 김", "쌀과자"]  # '살은 안 쪘으면'에 초코과자 묶음이 그대로 나왔다
         if re.search(r"짭짤|짭조름|짭쪼름", t) and (not kinds or not kinds[0] or kinds[0] in ("과자", "간식", "스낵") or _SUGARY.search(kinds[0])) and not re.search(r"빼|말고|싫", t):
             light = re.search(r"살|다이어트|칼로리|가벼", " ".join(map(str, [*(m.get("keep") or []), *got["keep"], *(m.get("avoid") or [])])))
             kinds = ["구운 김", "먹태", "쌀과자"] if light else ["감자칩", "구운 김", "먹태"]  # '짭짤한 쪽으로'에 홈런볼이 그대로 나왔다
@@ -1359,6 +1377,7 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
                 and len(name) <= 20
                 and len(how) <= 90
                 and not any(x and x in _flat(name + how) for x in lost)
+                and not _is_no(name, cook_no(t))  # '찌개 말고 다른 거'에 찌개만 셋을 냈다 (2026-12-30)
                 and not _LINK.search(how)
             ):
                 ideas.append({"name": name, "how": how})

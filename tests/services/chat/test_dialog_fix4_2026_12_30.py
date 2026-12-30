@@ -88,3 +88,35 @@ def test_better_answer_may_name_what_to_check():
     assert "우유" in food_talk.checked(out, "우유를 피해야 할 때 식빵보다 떡 쪽이 나은지 알려줘", ["우유"])["answer"]
     assert "우유" not in food_talk.checked(out, "떡 어때", ["우유"])["answer"]
     assert qs.mend("제일 싼 거", {}) == "제일 싼 거"
+
+
+def test_refused_kind_is_not_cooked_again():
+    text = "새로 사지 않고 삼겹살로 만들 요리, 찌개 말고 다른 거"
+    ideas = [{"name": "삼겹살 김치찌개", "how": "끓인다"}, {"name": "삼겹살 숙주볶음", "how": "볶는다"}]
+    out = {"act": "cook", "confidence": "high", "have": ["삼겹살"], "ideas": ideas}
+    assert [x["name"] for x in fr.validate(out, text, {})[0]["ideas"]] == ["삼겹살 숙주볶음"]
+    assert "'찌개'" in fr.lacking(dict(out, ideas=ideas[:1]), text, {})
+    rice = "새로 사지 않고 치킨으로 만들 요리, 밥 말고 다른 걸로"
+    rows = [{"name": "치킨마요덮밥", "how": "얹는다"}, {"name": "치킨랩", "how": "만다"}]
+    got = fr.validate({"act": "cook", "confidence": "high", "have": ["치킨"], "ideas": rows}, rice, {})[0]
+    assert [x["name"] for x in got["ideas"]] == ["치킨랩"]
+    assert fr.cook_no("그거 말고 다른 거") is None and fr.cook_no("삼겹살로 뭐 해 먹지") is None
+
+
+def test_no_cup_and_not_fattening():
+    assert followup.mentions("컵라면", "오뚜기 참깨라면 컵 110g") and followup.mentions("컵라면", "라면볶이 용기 120g")
+    assert not followup.mentions("컵라면", "삼양라면 120g 5개")
+    assert _kinds("살은 안 쪘으면 좋겠고", ["과자", "젤리"])[0] == "곤약젤리"
+
+
+def test_over_one_kilo(w):  # noqa: F811
+    w.shop.table["아카시아꿀"] = [_cp("아카시아 벌꿀 1kg", 18900, 931), _cp("아카시아 벌꿀 2.4kg", 45000, 932)]
+    r = w.ask("아카시아꿀 추천해줘 1kg 넘는 걸로")
+    assert [x["title"] for x in r["items"]] == ["아카시아 벌꿀 2.4kg"] and "1kg을 넘지 않는" in r["text"]
+
+
+def test_no_big_leaves_no_bulk_box(w):  # noqa: F811
+    w.shop.table["식용유"] = [_cp("콩기름 식용유 900ml", 3900, 941), _cp("업소용 식용유 대용량 18L", 59900, 942)]
+    assert len(w.ask("식용유 추천해줘")["items"]) == 2
+    r = w.ask("큰 거 말고")
+    assert not any("18L" in x["title"] for x in r["items"])
