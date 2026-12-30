@@ -58,6 +58,28 @@ def test_no_peanut_says_it_is_not_sure(w):  # noqa: F811
     assert followup.unsure_note("해표", ["해표 올리브유"]) is None
 
 
+def test_size_asked_leaves_out_far_ones(w):  # noqa: F811
+    w.shop.table["견과류"] = [_cp("하루견과 20g, 50개", 38900, 951)]
+    rows = [
+        _cp("토핑 믹스 견과 500g", 10550, 961),
+        _cp("하루 웰빙견과, 20g, 100개", 35330, 962),
+        _cp("구운 견과 450g", 9900, 963),
+        _cp("모둠 견과 선물", 11780, 964),
+    ]
+    w.shop.table["견과류 500g"] = rows
+    w.ask("견과류 추천해줘")
+    r = w.ask("500g으로")
+    titles = [x["title"] for x in r["items"]]
+    assert "하루 웰빙견과, 20g, 100개" not in titles and len(titles) == 3
+    assert "크게 다른 1개는 뺐어요" in r["text"]
+
+
+def test_far_sizes_stay_when_nothing_fits(w):  # noqa: F811
+    w.shop.table["견과류 500g"] = [_cp("하루 웰빙견과, 20g, 100개", 35330, 962)]
+    w.ask("견과류 추천해줘")
+    assert w.ask("500g으로")["items"]
+
+
 def test_single_pack_keeps_mild(w):  # noqa: F811
     w.shop.table["라면 1개"] = [_cp("신라면 120g 1개", 900, 911), _cp("곰탕 라면 110g 1개", 1000, 912)]
     w.ask("안 매운 라면 추천")
