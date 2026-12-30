@@ -12374,6 +12374,7 @@ def _one_off(a: str, b: str) -> bool:
 def _shown_link(state: dict, food: str) -> str | None:
     """앞에서 보여 준 상품과 설명을 잇는 한 줄 — 고객이 말한 조건(통밀 등)이 상품명에 적힌 상품 번호를 밝힌다."""
     from app.services.chat import explain as _ex
+    from app.services.commerce import label_mark
 
     seen = (state.get("seen") or [])[-1:]
     cards = [c for c in (seen[0].get("cards") or [])] if seen else []
@@ -12394,8 +12395,8 @@ def _shown_link(state: dict, food: str) -> str | None:
         return head + " 상품마다 원재료·모양·구성이 달라요. 상세페이지에서 확인해 주세요."
     circ = lambda c, i: chr(0x2460 + (c.get("rank") or i) - 1) if (c.get("rank") or i) <= 20 else str(c.get("rank") or i)  # noqa: E731
     word = "·".join(attrs)
-    has = [circ(c, i) for i, c in enumerate(cards, 1) if all(a in re.sub(r"\s+", "", c.get("title") or "") for a in attrs)]
-    miss = [circ(c, i) for i, c in enumerate(cards, 1) if not all(a in re.sub(r"\s+", "", c.get("title") or "") for a in attrs)]
+    has = [circ(c, i) for i, c in enumerate(cards, 1) if not label_mark.missing(attrs, c.get("title"))]
+    miss = [circ(c, i) for i, c in enumerate(cards, 1) if label_mark.missing(attrs, c.get("title"))]
     line = head
     if has:
         line += f" 상품명에 '{word}' 표기가 있는 상품은 {'·'.join(has)}이에요."
@@ -12991,8 +12992,9 @@ def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, l
 
     said = text or ""
     text = about_us.drop_easy(_drop_talk(ask_first.core(text or "")))      # 2026-12-28: '어른께 드릴 한우 선물'을 '어른께'로 찾았다
-    from app.services.commerce import made_out
+    from app.services.commerce import label_mark, made_out
 
+    text = label_mark.strip(text)       # '가염 말고 무염버터'를 '가염 말고'로 찾았다 (2026-12-30)
     if (kept := made_out.strip(text)) != text and _content_tokens(kept):       # 2026-12-24: '통조림 말고 복숭아'에 통조림을 찾았다
         text = kept
     if m := _FOR_MEAL.match(text):      # 2026-12-22: '밀키트로 저녁 해결하려고'를 문장째 찾았다
