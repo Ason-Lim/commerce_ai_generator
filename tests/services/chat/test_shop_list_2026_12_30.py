@@ -272,6 +272,19 @@ def test_mixed_units_become_one():
     assert [i["name"] for i in box["items"]] == ["간장"] and sl.section("김가루") == "소스·병조림·견과"
 
 
+def test_kimchi_rice_and_roots_keep_their_amount():
+    """실제 사이트에서 김치찜 6인분의 묵은지, 삼계탕의 인삼 양이 비어 있었다."""
+    items = [("묵은지", "1포기"), ("밥", "4공기"), ("인삼", "4뿌리"), ("김밥용 김", "4줄"), ("마늘", "12톨")]
+    out = sl.from_ai(lambda _t: {"dishes": [{"dish": "김치찜", "known": True, "items": [
+        {"name": n, "amount": a} for n, a in items]}]}, ["김치찜"], 4)["김치찜"]  # fmt: skip
+    assert [(i["name"], i["amount"]) for i in out] == items
+    box = sl.put_dish({"people": 6, "dishes": [], "items": []}, "김치찜", out, 4)
+    got = {i["name"]: i["amount"] for s in sl.view(box)[0]["sections"] for i in s["items"]}
+    assert got["묵은지"] == "2포기" and got["밥"] == "6공기" and got["인삼"] == "6뿌리" and got["마늘"] == "18알"
+    assert sl.total([{"dish": "x", "amount": "1/4포기", "base": 4}], 4, "묵은지") == "1/4포기"
+    assert [sl.section(n) for n in ("묵은지", "영계", "찹쌀")] == ["소스·병조림·견과", "고기·해산물", "빵·면·곡물"]
+
+
 def test_totals_add_units_and_round_up():
     def add(*amounts, people=4, base=4):
         return sl.total([{"dish": "x", "amount": a, "base": base} for a in amounts], people)
