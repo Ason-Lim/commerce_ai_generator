@@ -56,6 +56,7 @@ def normalize(text: str | None) -> str | None:
         not (1 < len(words) <= 5)
         or not all(re.fullmatch(r"[가-힣A-Za-z]+", w) for w in words)
         or any(_PRED.search(w) and not _OCCASION.match(w) for w in words)
+        or any(re.fullmatch(r"말고|빼고|제외하고|대신", w) for w in words)  # '찌개 말고 다른 거'를 '말고 다른 거 찌개'로 뒤집었다 (2026-12-30)
     ):
         return t
     occ = [w for w in words if _OCCASION.match(w)]

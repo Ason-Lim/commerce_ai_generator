@@ -1328,8 +1328,8 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
             kinds = ["콩나물국", *[k for k in kinds[1:] if k], "북엇국"][:3]  # '맑은 국'으로 찾으면 '맑은'만 남아 콩물과 주스가 나왔다 (2026-12-30)
         if re.search(r"살\S{0,3}\s*(?:안|덜)\s*(?:찌|쪘|찔)|다이어트", t) and kinds and kinds[0] in ("과자", "간식", "스낵"):
             kinds = ["곤약젤리", "구운 김", "쌀과자"]  # '살은 안 쪘으면'에 초코과자 묶음이 그대로 나왔다
-        if re.search(r"짭짤|짭조름|짭쪼름", t) and (not kinds or not kinds[0] or kinds[0] in ("과자", "간식", "스낵") or _SUGARY.search(kinds[0])) and not re.search(r"빼|말고|싫", t):
-            light = re.search(r"살|다이어트|칼로리|가벼", " ".join(map(str, [*(m.get("keep") or []), *got["keep"], *(m.get("avoid") or [])])))
+        if re.search(r"짭짤|짭조름|짭쪼름", t) and (not kinds or not kinds[0] or re.search(r"(?<!쌀)과자|간식|스낵|저당|곤약", kinds[0]) or _SUGARY.search(kinds[0])) and not re.search(r"빼|말고|싫", t):
+            light = re.search(r"살|다이어트|칼로리|가벼|저당|곤약", " ".join(map(str, [*kinds, *(m.get("kinds") or []), *(m.get("keep") or []), *got["keep"], *(m.get("avoid") or [])])))
             kinds = ["구운 김", "먹태", "쌀과자"] if light else ["감자칩", "구운 김", "먹태"]  # '짭짤한 쪽으로'에 홈런볼이 그대로 나왔다
         from app.services.chat import first_traits
 
