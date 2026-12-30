@@ -1,5 +1,7 @@
 """2026-12-30 고친 뒤 사이트에서 다시 물어 틀린 문장 — 거르지 않은 새 후보, 덮인 답, 말하지 않은 금액."""
 
+import pytest
+
 from app.services.chat import baby_food, first_read as fr, followup, food_talk, quick_say as qs
 from tests.services.chat.test_dialog_fix3_2026_12_30 import w  # noqa: F401
 from tests.services.chat.test_evoo_retry_2026_11_22 import _cp
@@ -203,3 +205,36 @@ def test_excluding_keeps_extra_finds(w):  # noqa: F811
     titles = [x["title"] for x in r["items"]]
     assert "사아 퓨어 올리브오일 500ml" in titles and not any("해표" in t for t in titles)
     assert len(titles) == len(set(titles)) == 3
+
+
+def test_no_milk_leaves_out_butter_and_cream(w):  # noqa: F811
+    w.shop.table["과자"] = [
+        _cp("감자 과자 60g", 1500, 981),
+        _cp("과자 세트 오뜨 생크림 빅파이", 28800, 982),
+        _cp("버터와플 과자 300g", 5800, 983),
+        _cp("땅콩버터 샌드 과자 200g", 4800, 984),
+        _cp("쌀과자 200g", 3000, 985),
+    ]
+    assert len(w.ask("과자 추천해줘")["items"]) == 5
+    r = w.ask("우유는 빼고")
+    titles = [x["title"] for x in r["items"]]
+    assert sorted(titles) == ["감자 과자 60g", "땅콩버터 샌드 과자 200g", "쌀과자 200g"]
+    assert "치즈·버터·생크림" in r["text"] and "포장의 원재료명" in r["text"]
+
+
+@pytest.mark.parametrize(
+    ("name", "out"),
+    [
+        ("비건 치즈 200g", False),
+        ("카카오버터 100g", False),
+        ("오트 밀크 1L", False),
+        ("아몬드 우유", False),
+        ("두유 190ml", False),
+        ("크림치즈 200g", True),
+        ("서울우유 1L", True),
+    ],
+)
+def test_plant_based_is_not_milk(name, out):
+    from app.services.chat import followup
+
+    assert (not followup.exclude_view([{"title": name}], "우유")) is out
