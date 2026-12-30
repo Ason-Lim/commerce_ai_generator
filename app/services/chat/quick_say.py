@@ -38,6 +38,9 @@ _EARLIER = re.compile(
     r"^(?P<f>[가-힣]{1,8})\s*(?:은|는)?\s*(?:아까|방금|앞에서)\s*(?:본|봤던|보던|나온)\s*(?:것|거)\s*중(?:에서|에)?\s+(?P<rest>.+)$"
 )
 _LOOSE = re.compile(r"낱개(?:로|론|로는|로도)?\s*(?:는|도)?\s*(?:안\s*(?:팔|파)|(?:팔|파)|없|있)")
+_CHEAPEST = re.compile(
+    r"^(?:그럼\s*|그중에?\s*|여기서\s*)?(?:젤|제일|가장)\s*(?:싼|저렴한)\s*(?:거|것|걸|순)?(?:로|으로|만|는|은)?\s*(?:보여\S*|찾아\S*|추천\S*|줘|주세요|\s)*[.!?~]*$"
+)
 _NTH = re.compile(
     r"^(?:그럼\s*)?(?P<n>첫|두|세|네)\s*번째\s*(?:거|것|걸|메뉴|요리)?(?:로|를|은|는|만)?\s*(?:좀\s*)?(?:더\s*)?(?:자세히|자세하게)\S*(?:\s*(?:알려|설명)\S*(?:\s*(?:줘|주세요))?)?\s*[.!?~]*$"
 )
@@ -67,7 +70,7 @@ def _food(state: dict) -> str | None:
 
 def mend(text: str | None, state: dict | None) -> str:
     """고쳐 읽은 말. 고칠 것이 없으면 받은 그대로."""
-    from app.services.chat import first_read, food_talk
+    from app.services.chat import first_read, followup, food_talk
 
     s, t = state or {}, _t(text)
     for rx, word in _TYPO:
@@ -102,9 +105,16 @@ def mend(text: str | None, state: dict | None) -> str:
         unit = "kg" if m["u"].lower() in ("kg", "키로", "킬로") else "g"
         # 상품을 보던 중이면 크기만 바꾸는 말로 — 앞의 예산·뺄 것과 다시 찾는 한도를 그대로 지킨다
         return f"{food} {m['n']}{unit} 찾아줘" if talk else f"{m['n']}{unit}으로"
+    if last.startswith("shopping") and _CHEAPEST.match(t):
+        return "가격 낮은 순으로"
     if _LOOSE.search(t) and last.startswith("shopping") and (food := _food(s)) and food not in t:
-        return f"{food} 낱개로 찾아줘"
+        return "1개로" if followup.parse("1개로") and _kept(s) else f"{food} 낱개로 찾아줘"
     return fixed
+
+
+def _kept(state: dict) -> bool:
+    """보던 목록에 걸어 둔 조건이 있나 — 있으면 식품 이름으로 새로 찾지 않고 조건을 지킨다."""
+    return bool(((state.get("followup") or {}).get("conds")) or (state.get("buy_conds") or {}).get("budget"))
 
 
 def _ro(word: str) -> str:

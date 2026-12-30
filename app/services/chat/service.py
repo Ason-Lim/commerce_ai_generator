@@ -5917,7 +5917,12 @@ class ChatService:
                     state = dict(state, buy_conds=dict(topics.BEFORE.get()))
             m, changed = meal_talk.merge(keep, got), None
         elif live and (got := meal_talk.follow_facts(text, m)):
+            asked_share = bool(got.get("share")) and not m.get("share")
             m, changed = meal_talk.merge(m, got), got.get("people_how") or ("optional" if set(got) == {"optional"} else "facts")
+            if asked_share and m.get("slots") and m.get("by_day"):       # '재료 남는 거 없게' — 재료가 겹치도록 첫날과 손님이 바꾼 날만 두고 다시 고른다
+                held, days = m.get("slot_note") or {}, meal_set.slot_names(m)
+                m = dict(m, slots=[d if i == 0 or (i < len(days) and days[i] in held) else None for i, d in enumerate(m["slots"])], fixed=[])
+                changed = "share"
         elif live and kind == "others":
             seen = list(dict.fromkeys([*(m.get("seen") or []), *(m.get("shown") or [])]))
             changed = "others"
@@ -10623,7 +10628,10 @@ class ChatService:
             md = eat_safe.follow_md(text) if got["same"] and (eat_safe.follow(text) or not eat_safe.read(text)) else eat_safe.md(got["spoil"], text)
             return self._plain_turn(sid, text, eat_safe.STAGE, md, put(food=got["food"]), revision, persist)
         if act == "calc":
-            if got["per"] and got["count"] and not got.get("cap_won") and (cap := consult.cap_of(cond_state.checkable(state))):
+            told = cond_state.checkable(state)
+            if any(got.get(k) for k in ("each_won", "pack_won")) and topics.BEFORE.get() is not None and re.search(r"\d\s*원", text):
+                told = dict(told, budget=(topics.BEFORE.get() or {}).get("budget"))       # 방금 말한 값('300g에 12,180원')은 예산이 아니다 (12-30: '13,398원까지'가 붙었다)
+            if got["per"] and got["count"] and not got.get("cap_won") and (cap := consult.cap_of(told)):
                 got["cap_won"] = cap        # '배송비 포함하면 병당 얼마까지' — 앞에서 말한 예산으로 센다
             new = put(calc=fr.calc_memo(got))
             if not got.get("cap_won") and any(got.get(k) for k in ("each_won", "pack_won")) and topics.BEFORE.get() is not None:
@@ -11096,6 +11104,30 @@ class ChatService:
                 got = dict(got, picked=picked, found=len(left))
             state = dict(state, buy_conds=dict(state.get("buy_conds") or {}, avoid=list(dict.fromkeys(
                 [*((state.get("buy_conds") or {}).get("avoid") or []), *outs]))))
+        # 2026-12-30: 앞에서 말한 예산·뺄 것이 있으면 새로 찾은 후보에서 먼저 거른다 ('1만원 이하를 적용했어요' 위에 29,900원이 함께 나왔다)
+        pre_view = False
+        if picked and changed and (changed.get("conds") or self._view_budget(state)):
+            from app.services.chat import followup as _fu_pre
+
+            pool, cap_pre = picked["picks"] + picked["others"], self._view_budget(state)
+            only = [c for c in changed.get("conds") or [] if c["kind"] != "sort"]
+            left = self._in_budget(_fu_pre.apply_conds(pool, only)[0], cap_pre)
+            if left:
+                pre_view = len(only) == len(changed.get("conds") or [])
+                if len(left) < len(pool):
+                    lead_blocks = list(lead_blocks or []) + [B.notice(
+                        f"앞서 고른 조건 **{self._now_conds(only, cap_pre)}** 에 맞지 않는 {len(pool) - len(left)}개는 뺐어요.")]
+                    picked = _ex16.choose(left, budget=got["budget"], ask=text)
+                    got = dict(got, picked=picked, found=len(left))
+        # 진짜 꿀을 고르는 법을 물은 뒤에는 사양벌꿀(설탕을 먹여 만든 꿀)을 권하지 않는다
+        if picked and "꿀" in (query or "") and "사양" not in f"{query} {said_now}" \
+                and any(str((x or {}).get("stage") or "") == "quick_honey" for x in (state.get("turns") or [])[-6:]):
+            pool = picked["picks"] + picked["others"]
+            left = [c for c in pool if "사양" not in (c.get("title") or "")]
+            if left and len(left) < len(pool):
+                lead_blocks = list(lead_blocks or []) + [B.notice(f"상품명에 **사양**이 적힌 {len(pool) - len(left)}개는 뺐어요. 나머지도 상세 페이지의 식품유형을 확인해 주세요.")]
+                picked = _ex16.choose(left, budget=got["budget"], ask=text)
+                got = dict(got, picked=picked, found=len(left))
         if (want := [a for a in _ex16.required_attrs(said_now) if a in ("무농약", "유기농", "무항생제")]) and got["error"] is None and query:
             # 2026-12-16 실제 서버('아이 간식으로 국내산 무농약 과일'): 검색어에서 조건이 빠진 채 일반 상품을 추천하고 말하지 않았다
             def _has(c):
@@ -11458,7 +11490,7 @@ class ChatService:
                                               "찾은 후보 안에서 바로 다시 골라 드릴게요.")))
             # 2026-11-22 대화 이어 묻기: 조건 바꾸기 칩 + 이어 물을 때 쓸 정보 (어떤 말로 이미 찾았는지)
             # 앞서 고른 보기 조건(배송·빼기·정렬)을 새 후보에도 이어 적용. 예산만 말했을 때도 지킨다 (12-30: '만 원 안쪽으로' → '700g으로'에 5만 원대가 나왔다)
-            if changed and (changed.get("conds") or self._view_budget(state)):
+            if changed and not pre_view and (changed.get("conds") or self._view_budget(state)):
                 from app.services.chat import followup as fu_mod
 
                 blocks += self._cond_view_blocks(sid, label, fu_mod.compared(all_cards), changed.get("conds") or [],
@@ -12185,8 +12217,8 @@ class ChatService:
         손님이 직접 쓴 문장만 (칩·구조화 답 제외). 개인정보 요청으로 보이면 read_ai 가 보내지 않는다(직전 검사)."""
         reader = getattr(self, "domain_reader", None)
         stage = str(response.get("stage") or "")
-        if reader is None or not message or answers or stage.startswith("domain_") or stage == "shopping_hot":
-            return response
+        if reader is None or not message or answers or stage.startswith(("domain_", "quick_")) or stage == "shopping_hot":
+            return response               # quick_ 는 확인한 자료로 이미 답한 말이다 ('임신 중인데 참치회'를 일반 건강 안내가 덮었다)
         import json
 
         from app.services.chat import domain as domain_mod

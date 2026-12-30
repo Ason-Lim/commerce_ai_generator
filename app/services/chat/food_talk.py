@@ -485,6 +485,8 @@ DONE = "고기는 속까지 완전히 익혀서 드세요."
 def checked(out: object, text: str, outs: list[str] | None = None, sheet: list[str] | None = None) -> dict | None:
     """AI 답에서 보여도 되는 것만. 바로 하는 답이 남지 않으면 None (예전 답으로)."""
     outs, nums = [o for o in outs or [] if o], _nums(" ".join(sheet or []))
+    if "피해야 할 때" in text:  # 무엇을 확인할지 묻는 말 — '우유가 들었는지 보세요'까지 버려 답이 사라졌다 (2026-12-30)
+        outs = [o for o in outs if _flat(o) not in _flat(text)]
     if not isinstance(out, dict) or len(answer := _say(out.get("answer"), 4, outs, nums)) < 8:
         return None
 
