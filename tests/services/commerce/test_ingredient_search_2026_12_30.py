@@ -272,3 +272,18 @@ def test_saved_names_as_shops_write_them(monkeypatch):
         "크라운 쿠크다스",
     ):
         assert ingredient_saved.find(title) is None, title
+
+
+def test_long_list_says_it_was_cut():
+    assert web.short("밀가루, 소금") == "밀가루, 소금"
+    assert "앞부분만" in web.short("밀가루, " * 300)
+    items = food_report.load_file(ingredient_saved.TOPIC)["items"]
+    assert all("앞부분만" not in web.short(r["raw"]) for r in items.values())
+
+
+def test_same_brand_is_not_called_another_company():
+    from app.services.commerce import product_line
+
+    line = product_line.find("비비고 왕교자 추천해줘")
+    note = product_line.relation(line, "비비고 새우 교자 만두 400g", "비비고 왕교자")["note"]
+    assert note and "다른 회사" not in note

@@ -43,7 +43,7 @@ def test_relation(title, rel):
 
 
 def test_notes_say_what_it_is():
-    assert "다른 회사의 초코링 시리얼" in pl.relation(LINE, LOOPS, ASK)["note"]
+    assert "다른 초코링 시리얼" in pl.relation(LINE, LOOPS, ASK)["note"]
     assert "토핑만" in pl.relation(LINE, TOPPING, ASK)["note"]
     assert "크런치볼" in pl.relation(LINE, CRUNCH, ASK)["note"]
     assert "당" in pl.relation(LINE, LOW, ASK)["note"]

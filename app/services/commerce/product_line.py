@@ -239,7 +239,7 @@ def _note(line: dict, label: str, n: int, promoted: str | None, by: dict) -> str
         body = f"'{label}'로 확인되는 상품이 없어 같은 {name}의 다른 맛·묶음 {n}개를 견줬어요"
     else:
         body = f"'{label}' 상품 {n}개끼리만 견줬어요"
-    apart = [w for rel, w in (("form", "다른 형태"), ("flavor", "다른 맛"), ("other", "다른 회사 상품")) if by[rel]]
+    apart = [w for rel, w in (("form", "다른 형태"), ("flavor", "다른 맛"), ("other", "이름이 다른 상품")) if by[rel]]
     if apart:
         body += f". {'·'.join(apart)}{_eun(apart[-1])} 아래에 따로 두었어요"
     return head + body
