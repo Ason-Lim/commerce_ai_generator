@@ -11395,8 +11395,13 @@ class ChatService:
             # 2026-12-04 사용자: 수산물(방어·참돔·광어…)은 묻지 않아도 가격 지표(산지 위판·노량진 경락)를 함께 보여 준다.
             if market or _ASK_MARKET.search(text or "") or _is_fish(label):
                 blocks += _market_block(label, picked["picks"] + picked["others"])
-            blocks += self._result_blocks(sid, label, picked, budget, got["found"], frozen=frozen_list,
-                                          more=more_list, more_as=got.get("more_as"))
+            found_blocks = self._result_blocks(sid, label, picked, budget, got["found"], frozen=frozen_list,
+                                               more=more_list, more_as=got.get("more_as"))
+            from app.services.commerce import raw_facts
+
+            if raw_md := raw_facts.note(query, picked["picks"] + picked["others"]):       # 2026-12-30: 떡은 신고한 원재료를 묻기 전에
+                blocks.append(B.notice(raw_md))
+            blocks += found_blocks
             if style_alt := got.get("style_alt"):
                 # 2026-12-12 GPT 검토(화면 개편 ②): 반쎄오·오코노미야키 믹스 — 같은 비교 목록에 섞지 않고 따로 접어서
                 start = max([c.get("rank") or 0 for c in picked["picks"] + picked["others"]] or [0])

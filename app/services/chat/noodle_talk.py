@@ -51,6 +51,8 @@ def talking(topic: str | None) -> bool:
 
 
 def _title(name: str) -> str:
+    if title := facts()["topics"][name].get("title"):
+        return title
     return name if re.search(r"파스타|면수|우동", name) else f"파스타 {name}"
 
 
@@ -70,6 +72,9 @@ def read(text: str | None, topic: str | None = None, asked: bool = False) -> dic
     t, live, doc = _t(text), talking(topic), facts()["topics"]
     if not 2 <= len(t) <= MOST or _bt._SHOP.search(t) or _mt._HEALTH.search(t) or _mt._REPORT.search(t):
         return None
+    for n, v in doc.items():  # 면 모양과 소스, 뭉친 치즈 — '불·버터'가 든 말도 받는다 (2026-12-30)
+        if v.get("title") and re.search(v["about"], t) and not _bt._BUY.search(t):
+            return {"kind": "how", "topic": n}
     # '물은 얼마나'의 '얼마'는 값이 아니다. '소금 싼 거'처럼 사려는 말은 그대로 거른다
     if _bt._BUY.search(re.sub(r"얼마(?!예|에|야|인)", "", t)) or _NOT.search(t):
         return None

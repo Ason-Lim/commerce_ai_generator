@@ -15,6 +15,7 @@ import re
 
 from app.services import food_report
 from app.services.chat import mushroom_talk as _mt
+from app.services.commerce import raw_facts
 
 TOPIC = "rice_cake"
 KINDS = "떡국 떡 종류"
@@ -78,6 +79,26 @@ def dish_in(text: str | None) -> dict | None:
     return next((d for d in facts()["dishes"] if re.search(d["say"], t)), None)
 
 
+_SHOP = re.compile(
+    r"찾아|추천|골라\s*(?:줘|주)|최저가|가격|시세|주문|배송|장바구니|담아|싼|저렴|파는\s*(?:곳|데)|얼마(?!나)|\d\s*원|블로그|유튜브|영상|사진|이미지|그림|칼로리|유래|역사"
+)
+_CARE = re.compile(r"먹어도|상했|상한|곰팡|쉰|냄새|임신|아기|아이|당뇨|알레르기|부작용")
+
+
+def _craft(text: str, live: bool) -> str | None:
+    """만드는 법·덜 굳게 하는 법·고르는 법·주정 (2026-12-30 사용자가 준 조랭이떡 자료). 사려는 말과 먹어도 되는지는 받지 않는다."""
+    if _SHOP.search(text) or _CARE.search(text):
+        return None
+    for n, v in facts()["topics"].items():
+        if v.get("about") and (re.search(v["about"], text) or live and v.get("live") and re.search(v["live"], text)):
+            return n
+    return None
+
+
+def _title(name: str, v: dict) -> str:
+    return v.get("title") or f"{'떡국 떡' if v.get('made') else v['find']} {name}"
+
+
 def _pair(names: list[str]) -> dict | None:
     return next((p for p in facts()["pairs"] if set(p["of"]) == set(names)), None)
 
@@ -87,7 +108,11 @@ def _how(text: str) -> str | None:
         (
             n
             for n, v in facts()["topics"].items()
-            if v["kind"] == "how" and not v.get("pair") and not v.get("made") and re.search(v["say"], text)
+            if v["kind"] == "how"
+            and v.get("say")
+            and not v.get("pair")
+            and not v.get("made")
+            and re.search(v["say"], text)
         ),
         None,
     )
@@ -155,6 +180,9 @@ def read(text: str | None, topic: str | None = None, asked: bool = False) -> dic
     topic: 바로 앞 이야기 — '보관은 어떻게 해?'처럼 이름 없이 이어 묻는 말을 떡 이야기로 읽는다.
     asked: 방금 우리가 물은 것에 대한 대답인가 — '사골 떡국'."""
     t = _t(text)
+    if 2 <= len(t) <= MOST and not _mt._HEALTH.search(t) and not _mt._REPORT.search(t):
+        if craft := _craft(t, talking(topic)):
+            return {"kind": "how", "topic": craft}
     if not 2 <= len(t) <= MOST or _BUY.search(t) or _NOT.search(t) or _mt._HEALTH.search(t) or _mt._REPORT.search(t):
         return None
     names, dish, live = names_in(t), dish_in(t), talking(topic)
@@ -164,6 +192,8 @@ def read(text: str | None, topic: str | None = None, asked: bool = False) -> dic
         return {"kind": "how", "topic": tell}
     if _PIC.search(t):
         return None
+    if re.search(r"원재료|재료|성분|뭐로|뭘로|무엇으로", t) and names and (line := raw_facts.line(t)):
+        return {"kind": "filed", "line": line, "name": names[0]}  # '맛찬들백미식품 조랭이떡 원재료가 뭐야?'
     if made := _made(t, names, live):
         return {"kind": "how", "topic": made}
     if (names or live or _TTEOK.search(t) and dish) and (want := _want(t, names, topic)):
@@ -206,7 +236,14 @@ def answer(got: dict, outs: list[str] | None = None) -> dict | None:
     def rows(items: list[dict]) -> list[dict]:
         return [dict(name=r["name"], text=r["text"]) for r in items if _ok(r["name"] + r["text"], outs)]
 
-    if kind == "list":
+    if kind == "filed":
+        v = {}
+        out |= {
+            "topic": f"{got['name']} 원재료",
+            "answer": got["line"],
+            "next": [f"{got['name']} 고르는 법", "떡국 떡 종류"],
+        }
+    elif kind == "list":
         v = doc["topics"][KINDS]
         groups = [
             {
@@ -223,8 +260,10 @@ def answer(got: dict, outs: list[str] | None = None) -> dict | None:
         out |= {"topic": f"{v['of'][0]} {v['of'][1]} 차이", "answer": v["say"], "points": rows(v["points"])}
     elif kind == "how":
         v = doc["topics"][got["topic"]]
+        if v.get("about") and len(rows(v.get("steps") or [])) != len(v.get("steps") or []):
+            return None  # 순서에서 한 단계가 빠지면 떡이 안 된다
         out |= {
-            "topic": f"{'떡국 떡' if v.get('made') else v['find']} {got['topic']}",
+            "topic": _title(got["topic"], v),
             "answer": v["lead"],
             "points": rows(v.get("points") or []),
             "steps": rows(v.get("steps") or []),
@@ -305,7 +344,7 @@ def material(text: str | None, topic: str | None = None, most: int = 1900) -> li
     for p in doc["pairs"]:
         if set(p["of"]) <= set(names):
             out += [p["say"].replace("**", ""), *(f"{x['name']}: {x['text']}" for x in p["points"])]
-    if how := _how(t):
+    if how := _craft(t, live) or _how(t):
         v = doc["topics"][how]
         out += [
             v["lead"].replace("**", ""),
