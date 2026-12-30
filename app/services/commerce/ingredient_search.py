@@ -4,7 +4,8 @@
 - 손님 문장은 보내지 않는다. 중량·개수를 뗀 상품 이름만 보낸다.
 - 쿠팡 페이지는 검색에서 뺀다(승인 없는 AI 접속 금지). 블로그·동영상·위키도 뺀다.
 - 찾은 것은 그 답에만 쓰고 저장하지 않는다. 출처 주소를 늘 함께 보여 준다.
-- 검색이 실제로 본 주소가 아니거나 상품 이름이 맞지 않으면 버린다. 하루 한도(`INGREDIENT_SEARCH_DAILY`, 기본 30)를 넘으면 찾지 않는다.
+- 검색이 실제로 본 주소가 아니거나 상품 이름이 맞지 않으면 버린다. 그 페이지를 서버가 열어 이름과 원재료를 대조하고(page_check.py) 맞을 때만 쓴다.
+- 하루 한도(`INGREDIENT_SEARCH_DAILY`, 기본 30)를 넘으면 찾지 않는다.
 """
 
 from __future__ import annotations
@@ -47,8 +48,9 @@ PROMPT = (
     "한국에서 파는 식품 하나의 포장 '원재료명 및 함량' 표시를 웹에서 찾는다. 제조사 공식 페이지를 먼저, 없으면 원재료명이 적힌 판매 페이지를 본다. "
     ""
     "첫 검색 결과에 원재료명이 보이지 않으면 제품 페이지를 열어 보거나 '제품명 원재료명'으로 한 번 더 찾는다. "
-    "제품 이름과 제조사가 같으면 same_product 를 true 로 한다. 용량이나 묶음 수만 다른 것, 카탈로그에서 찾은 것도 true. "
+    "제품 이름과 제조사가 같으면 same_product 를 true 로 한다. 용량이나 묶음 수만 다른 것도 true. "
     "이름이 비슷한 다른 제품, 맛·종류·보관 방법(냉동과 상온)이 다른 제품이면 false. "
+    "제품이 여럿 실린 카탈로그·PDF·모음 페이지는 쓰지 않는다. '상세페이지 참조'처럼 원재료가 아닌 말은 옮기지 않는다. "
     "ingredients 에는 페이지에 적힌 원재료명을 그대로 옮긴다. 짐작해서 채우지 않고, 못 찾으면 빈 문자열로 둔다. "
     "product 와 maker 는 그 페이지에 적힌 제품명과 제조사, url 은 원재료명을 읽은 페이지 주소."
 )
@@ -69,6 +71,7 @@ _SIZE = re.compile(r"\d+(?:\.\d+)?\s*(?:kg|g|ml|l|리터|개입|개월|개|팩|�
 _PROMO = re.compile(
     r"로켓\S*?(?=[\]\s)]|$)|무료배송|당일(?:발송|생산|작업)|특가|국내산|국산|선물세트|선물용|대용량|가정용"
 )
+_NOT_RAW = re.compile(r"해당\s*없음|참조|참고|상세\s*(?:설명|페이지|정보)|표시\s*사항|이미지")
 _KEEPING = ("냉동", "냉장", "상온", "실온")
 _CORP = re.compile(r"(?:식품|농산|푸드|떡집|떡|제과)$")
 _lock = Lock()
@@ -87,7 +90,8 @@ def daily() -> int:
 
 def clean(title: str | None) -> str:
     """보낼 상품 이름 — 중량·개수·판매 문구를 뗀다."""
-    t = _PROMO.sub(" ", _SIZE.sub(" ", title or ""))
+    t = re.sub(r"\(\s*약[^)]*\)|_", " ", title or "")
+    t = _PROMO.sub(" ", _SIZE.sub(" ", t))
     return " ".join(re.sub(r"[^\w가-힣]+|(?<!\w)[xX×]\s*\d*(?!\w)", " ", t).split())[:80]
 
 
@@ -95,21 +99,28 @@ def _flat(s: str | None) -> str:
     return re.sub(r"[^0-9a-z가-힣]", "", (s or "").lower())
 
 
-def _same(name: str, got: dict) -> bool:
-    """상품 이름의 낱말이 찾은 제품 이름·제조사에 대부분 있고, 맨 앞 낱말(대개 상표)도 있어야 같은 제품이다."""
+def _words(name: str) -> list[str]:
+    """견줄 낱말. '부드럽고 쫄깃한' 같은 꾸미는 말과 보관 방법은 뺀다."""
     from app.services.chat import texture_fit
 
+    words = [_flat(w) for w in texture_fit.bare(name).split() if w not in _KEEPING]
+    return list(dict.fromkeys(w for w in words if len(w) >= 2))
+
+
+def _brand(word: str) -> str:
+    """'창억떡' → '창억' (제조사는 '(주)창억')."""
+    short = _CORP.sub("", word)
+    return short if len(short) >= 2 else word
+
+
+def _same(name: str, got: dict) -> bool:
+    """상품 이름의 낱말이 찾은 제품 이름·제조사에 대부분 있고, 맨 앞 낱말(대개 상표)도 있어야 같은 제품이다."""
     there = _flat(f"{got.get('product')} {got.get('maker')}")
     if "냉동" in name and re.search("상온|실온", there) or re.search("상온|실온", name) and "냉동" in there:
         return False
-    # '부드럽고 쫄깃한'은 꾸미는 말이라 견주지 않는다
-    words = [_flat(w) for w in texture_fit.bare(name).split() if w not in _KEEPING]
-    words = list(dict.fromkeys(w for w in words if len(w) >= 2))
-    if not words:
+    if not (words := _words(name)):
         return False
-    brand = _CORP.sub("", words[0])  # '창억떡' → 제조사 '(주)창억'
-    lead = words[0] in there or len(brand) >= 2 and brand in _flat(got.get("maker"))
-    return lead and (1 + sum(w in there for w in words[1:])) * 3 >= len(words) * 2
+    return _brand(words[0]) in there and (1 + sum(w in there for w in words[1:])) * 3 >= len(words) * 2
 
 
 def _host(url: str) -> str:
@@ -154,12 +165,25 @@ def _read(body: dict, name: str) -> dict | None:
     raw = re.sub(r"[*_`<>|]", " ", raw.replace("[", "(").replace("]", ")")).strip()
     if got.get("same_product") is not True or not _same(name, got) or not _ok_host(_host(url)):
         return None
-    if _page(url) not in {_page(u) for u in seen if u} or not re.search(r"[가-힣]", raw) or re.search(r"https?:", raw):
+    if (
+        _page(url) not in {_page(u) for u in seen if u}
+        or not re.search(r"[가-힣]", raw)
+        or re.search(r"https?:", raw)
+        or _NOT_RAW.search(raw)
+    ):
         return None
     return {"raw": raw[:400], "url": url, "host": _host(url).removeprefix("www."), "product": str(got["product"])[:80]}
 
 
-def look(title: str | None, *, post=None) -> dict | None:
+def _checked(got: dict | None, name: str, http) -> dict | None:
+    from app.services.commerce import page_check
+
+    first, *rest = _words(name)
+    ok = got and page_check.agrees(got["url"], [_brand(first), *rest], got["raw"], _ok_host, http=http)
+    return got if ok else None
+
+
+def look(title: str | None, *, post=None, http=None) -> dict | None:
     """{'raw', 'url', 'host', 'product'} 또는 None (꺼짐·한도·못 찾음·같은 제품인지 모름)."""
     key, name = (os.getenv("OPENAI_API_KEY") or "").strip(), clean(title)
     if not on() or not key or len(_flat(name)) < 4 or not _take():
@@ -199,7 +223,7 @@ def look(title: str | None, *, post=None) -> dict | None:
         body = r.json()
         u = body.get("usage") or {}
         usage.record("ingredient_search", f"openai:{model}", u.get("input_tokens"), u.get("output_tokens"))
-        return _read(body, name)
+        return _checked(_read(body, name), name, http)
     except Exception as e:  # noqa: BLE001 — 찾지 못한 것으로 답한다. 본문은 기록하지 않는다
         log.warning("ingredient search failed: %s", type(e).__name__)
         return None

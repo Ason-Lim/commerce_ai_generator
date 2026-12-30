@@ -9,7 +9,9 @@ import pytest
 from app.services import public_usage
 from app.services.chat import among_shown as am
 from app.services.chat import next_say
+from app.services import image_ocr
 from app.services.commerce import ingredient_search as web
+from app.services.commerce import page_check
 
 TITLE = "면사랑 조랭이떡 1kg, 2개"
 PAGE = "https://www.noodlelovers.com/product/1"
@@ -50,6 +52,7 @@ def reply(sources=(PAGE,), **over):
 def switched_on(monkeypatch):
     monkeypatch.setenv("INGREDIENT_SEARCH", "on")
     monkeypatch.setenv("OPENAI_API_KEY", "test")
+    monkeypatch.setattr(page_check, "agrees", lambda *_a, **_k: True)
 
 
 def test_off_by_default(monkeypatch):
@@ -75,6 +78,7 @@ def test_found_with_source_and_only_the_name_is_sent(switched_on):
         {"maker": "칠갑농산"},  # 다른 회사
         {"product": "떡국떡"},  # 다른 종류
         {"ingredients": ""},
+        {"ingredients": "원재료명 및 함량 해당없음"},
         {"url": "https://www.noodlelovers.com/product/2"},  # 검색이 보지 않은 주소
         {"url": "https://www.coupang.com/vp/products/1"},
         {"url": "http://www.noodlelovers.com/product/1"},
@@ -139,3 +143,75 @@ def test_among_shown_uses_it(switched_on, monkeypatch):
     monkeypatch.setattr(web, "look_many", lambda ts: [None for _ in ts])
     md, show, _chips = am.answer(got, CARDS, "조랭이떡")
     assert "모르겠어요" in md and not show
+
+
+RAW = "쌀 90%(국산), 찹쌀 5%, 정제소금"
+
+
+class Site:
+    """가짜 웹 — 주소별 (상태, 본문)."""
+
+    def __init__(self, page, robots=(404, ""), url=PAGE):
+        self.pages, self.opened = {url: (200, page), "https://www.noodlelovers.com/robots.txt": robots}, []
+
+    def get(self, url, **_kw):
+        self.opened.append(url)
+        code, body = self.pages.get(url, (403, ""))
+        raw = body if isinstance(body, bytes) else body.encode()
+
+        class R:
+            status_code, headers = code, {}
+
+            def iter_content(self, _n):
+                yield raw
+
+        return R()
+
+
+def html(title="[면사랑] 조랭이떡 500g", raw=RAW):
+    return f"<html><head><title>{title}</title></head><body><td>원재료명</td><td>{raw}</td></body></html>"
+
+
+def check(site, monkeypatch, words=("면사랑", "조랭이떡")):
+    monkeypatch.setattr(image_ocr, "_public_https", lambda u: u.startswith("https://"))
+    return page_check.agrees(PAGE, list(words), RAW, web._ok_host, http=site)
+
+
+def test_page_really_says_so(monkeypatch):
+    assert check(Site(html()), monkeypatch)
+    assert check(Site(html().encode("cp949")), monkeypatch)
+
+
+@pytest.mark.parametrize(
+    "site",
+    [
+        Site(html(title="면사랑 쌀떡볶이떡 1.5kg")),  # 12-30 실제: 다른 제품 페이지
+        Site(html(raw="상세설명 참조")),
+        Site(html(raw="쌀(수입산) 99%, 정제염")),
+        Site(html(title="면사랑 떡 모음 (조랭이떡, 떡국떡)")),
+        Site(html(title="면사랑 현미 조랭이떡")),
+        Site("%PDF-1.7 면사랑 조랭이떡 " + RAW),  # 카탈로그
+        Site(html(), robots=(200, "User-agent: *\nDisallow: /")),
+        Site(html(), robots=(503, "")),
+        Site(html(), url="https://www.noodlelovers.com/other"),  # 403
+    ],
+)
+def test_page_that_does_not_agree(monkeypatch, site):
+    try:
+        ok = check(site, monkeypatch)
+    except Exception:  # noqa: BLE001 — look() 이 '못 찾음'으로 받는다
+        ok = False
+    assert not ok
+
+
+def test_never_opens_coupang(monkeypatch):
+    monkeypatch.setattr(image_ocr, "_public_https", lambda _u: True)
+    site = Site(html())
+    with pytest.raises(ValueError):
+        page_check.agrees("https://www.coupang.com/vp/1", ["면사랑", "조랭이떡"], RAW, web._ok_host, http=site)
+    assert not site.opened
+
+
+def test_not_shown_when_the_page_disagrees(switched_on, monkeypatch):
+    monkeypatch.setattr(page_check, "agrees", lambda *_a, **_k: False)
+    assert web.look(TITLE, post=reply()) is None
