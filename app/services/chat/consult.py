@@ -48,6 +48,12 @@ def big(card: dict) -> bool | None:
     w = card.get("weight_g")
     if w and w >= 1500:
         return True
+    if v := card.get("volume_ml"):  # 2026-12-30 사이트: '대용량 말고'에 간장 1.8L 2개가 남았다. 물은 원래 큰 묶음으로 산다
+        from app.services.chat import explain
+
+        limit = explain._bulk_limits("", title)[1]
+        if v > limit or limit == explain.BULK_ML and v >= 3000:
+            return True
     for m in _MANY.finditer(title):
         if m.group(1) and int(m.group(1)) >= 4:
             return True

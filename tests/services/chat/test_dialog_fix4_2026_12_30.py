@@ -238,3 +238,36 @@ def test_plant_based_is_not_milk(name, out):
     from app.services.chat import followup
 
     assert (not followup.exclude_view([{"title": name}], "우유")) is out
+
+
+@pytest.mark.parametrize("say", ["대용량 말고", "큰 거 말고", "너무 큰 건 말고"])
+def test_no_big_counts_liquid_packs(w, say):  # noqa: F811
+    w.shop.table["간장"] = [
+        _cp("가나 양조간장 500ml", 5900, 991),
+        _cp("다라 진간장 1.8L, 2개", 15900, 992),
+        _cp("마바 진간장 1.8L", 8900, 993),
+    ]
+    w.ask("간장 추천해줘")
+    assert sorted(x["title"] for x in w.ask(say)["items"]) == ["가나 양조간장 500ml", "마바 진간장 1.8L"]
+
+
+def test_water_is_bought_in_bundles():
+    from app.services.chat import consult
+
+    assert not consult.big({"title": "생수 2L, 4개", "volume_ml": 8000})
+
+
+def test_low_sugar_puts_zero_first(w):  # noqa: F811
+    w.shop.table["저당 젤리"] = [
+        _cp("비건젤리 벨트, 50g, 5개", 5500, 996),
+        _cp("가나제로 젤리 17개입", 4700, 997),
+        _cp("다라 제로젤리 사워", 13060, 998),
+    ]
+    r = w.ask("저당 젤리 추천해줘")
+    assert r["items"][-1]["title"] == "비건젤리 벨트, 50g, 5개"
+    assert "'저당·제로·무설탕' 표기" in r["text"] and "'저당' 표기" not in r["text"]
+
+
+def test_unknown_weight_is_said(w):  # noqa: F811
+    w.shop.table["견과류 500g"] = [_cp("토핑 견과 500g", 10500, 1001), _cp("믹스너트 5종 견과류", 11780, 1002)]
+    assert "1개는 상품명에 무게가 없거나" in w.ask("견과류 500g 추천해줘")["text"]

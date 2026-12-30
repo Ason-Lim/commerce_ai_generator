@@ -11133,7 +11133,7 @@ class ChatService:
         if picked and (state.get("buy_conds") or {}).get("no_big") and not _ex16.wants_bulk(said_now):       # '큰 거 말고' — 따로 접어 두지도 않는다
             from app.services.chat import consult as _big_c
 
-            huge = lambda c: bool(c.get("bulk") or _big_c.big(c) or (c.get("volume_ml") or 0) >= 3000)  # noqa: E731
+            huge = lambda c: bool(c.get("bulk") or _big_c.big(c))  # noqa: E731
             pool = picked["picks"] + picked["others"]
             left = [c for c in pool if not huge(c)]
             if left and len(left) < len(pool):
@@ -11159,6 +11159,9 @@ class ChatService:
                 lead_blocks = list(lead_blocks or []) + [B.notice(f"상품명에 적힌 양이 **{size['text']}**과 크게 다른 {len(pool) - len(left)}개는 뺐어요.")]
                 picked = _ex16.choose(left, budget=got["budget"], ask=text)
                 got = dict(got, picked=picked, found=len(left))
+            blank = [c for c in left if not c.get(size["field"])]
+            if blank and any(_ex16.amount_fits(c, size) for c in left):
+                lead_blocks = list(lead_blocks or []) + [B.notice(f"{len(blank)}개는 상품명에 {'무게가' if size['field'] == 'weight_g' else '용량이'} 없거나 분명하지 않아 **{size['text']}**인지 확인하지 못했어요. 판매처에서 확인해 주세요.")]
         # 진짜 꿀을 고르는 법을 물은 뒤에는 사양벌꿀(설탕을 먹여 만든 꿀)을 권하지 않는다
         if picked and "꿀" in (query or "") and "사양" not in f"{query} {said_now}" \
                 and any(str((x or {}).get("stage") or "") == "quick_honey" for x in (state.get("turns") or [])[-6:]):
@@ -13226,7 +13229,7 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
     elif rest.startswith("포장 크기가 달라") and weighed:
         unit = picked.get("unit") or "100g"
         short = f"'{query}' 후보 {found}개 중 중량이 확인된 {weighed}개를 {unit}당 가격으로 견주고, {n_picks}개를 골랐어요."
-        if word := next((c["attr_miss"] for c in picked.get("others") or [] if c.get("attr_miss")), None):
+        if word := next((c["attr_miss"].replace("저당", "저당·제로·무설탕") for c in picked.get("others") or [] if c.get("attr_miss")), None):
             # 2026-12-08 GPT 검토(통밀 포켓빵): 조건 확인 → 중량 확인 → 가격 순서를 한 줄에 그대로
             short = (f"'{query}' 후보 {found}개 중 {big}상품명에 '{word}' 표기가 있는 {len(cards)}개를 먼저 보고, 그중 중량이 확인된 "
                      f"{weighed}개를 {unit}당 가격으로 견줘 {n_picks}개를 골랐어요.")
@@ -13235,7 +13238,7 @@ def _head_split(query: str, found: int, n_picks: int, picked: dict) -> tuple[str
         # 한 줄과 같은 말을 펼친 곳에서 되풀이하지 않는다 — 가격 기준(상품가·배송비)만 남긴다
         rest = re.sub(r"^포장 크기가 달라 .*?견줬어요 \(배송비가 확인되지 않은 상품은 배송비 별도\)\.",
                       "단가는 상품가 기준이에요 (배송비가 확인되지 않은 상품은 배송비 별도).", rest, count=1)
-    elif word := next((c["attr_miss"] for c in picked.get("others") or [] if c.get("attr_miss")), None):
+    elif word := next((c["attr_miss"].replace("저당", "저당·제로·무설탕") for c in picked.get("others") or [] if c.get("attr_miss")), None):
         # 2026-12-08 GPT 검토: '후보 4개 중 2개'·'후보 3개 중 최저'가 어긋나 보였다 — 조건으로 좁힌 범위부터
         short = f"'{query}' 전체 {found}개 중 {big}상품명에 '{word}' 표기가 있는 {len(cards)}개를 우선 검토해 {n_picks}개를 골랐어요."
     else:
