@@ -102,7 +102,7 @@ def _how(t: str, names: list[str]) -> str | None:
         if v.get("made") or v.get("only"):
             if v["of"] and not (set(names) & set(v["of"]) or named) or not v["of"] and names:
                 continue
-        extra = [v["names"]] if named else []
+        extra = [x for x in (v["names"] if named else None, v.get("also")) if x]
         dish = [d["say"] for d in facts()["dishes"]] if v.get("of") == [] and not v.get("made") else []
         if not _left(
             t,

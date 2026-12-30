@@ -430,7 +430,13 @@ export interface HelpCardBlock {
   data: { ask?: string; choices?: ChipItem[]; md?: string; actions?: { label: string; href: string; primary?: boolean }[] };
 }
 
+/** 2026-12-30 여러 요리의 장보기 체크리스트 (app/services/chat/shop_list.py) — 산 표시는 이 브라우저에만 남긴다 */
+export interface ShopListItem { name: string; amount: string; /** 이 재료를 쓰는 요리 */ use: string[]; /** 전날이나 당일에 사면 좋은 것 */ fresh: boolean;
+  /** 손님이 집에 있다고 말한 것 */ have: boolean; /** 상품을 찾을 때 쓸 이름 */ find: string; /** 이번에 넣은 것 */ fresh_in?: boolean }
+export interface ShopListBlock { type: "shop_list"; data: { title: string; people: number; dishes: string[]; sections: { name: string; items: ShopListItem[] }[] } }
+
 export type Block =
+  | ShopListBlock
   | HelpCardBlock
   | TextBlock | NoticeBlock | SeasonBlock | VerdictBlock | ChipsBlock | ClarifyFormBlock
   | ComparisonPairBlock | ProductListBlock | ShippingOptionsBlock

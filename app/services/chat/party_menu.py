@@ -200,5 +200,13 @@ def answer(p: dict, changed: bool = False) -> tuple[str, list[str], dict]:
         else "메인을 고르시면 레시피를 이어 드릴게요."
     )
     names = [m[0] for m in mains]
-    chips = [f"{n} 레시피 알려줘" for n in names[:3]] + ([] if want else ["파스타 위주로 해줘"])
-    return f"{md}\n\n{ask}", chips, dict(p, shown=names)
+    chips = [f"{n} 레시피 알려줘" for n in names[:3]] + ([] if want else ["파스타 위주로 해줘"]) + ["장보기 체크리스트 만들어줘"]
+    course = [*names[:1], *(s[0] for s in starts), *(s[0] for s in sides), "케이크"] if names else []
+    return f"{md}\n\n{ask}", chips, dict(p, shown=names, course=course, picked=None)
+
+
+def settle(p: dict, dish: str) -> dict:
+    """고른 메인을 장보기에 쓸 메뉴에 적는다 (shop_list.py). 시작·곁들임을 고른 것이면 메뉴는 그대로다."""
+    if not p.get("course") or dish not in [m[0] for m in MAINS]:
+        return p
+    return dict(p, course=[dish, *p["course"][1:]], picked=dish)

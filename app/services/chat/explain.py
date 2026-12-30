@@ -25,6 +25,7 @@ import re
 from app.services.chat import cheese_talk as _cheese_talk
 from app.services.chat import fillet as _fillet
 from app.services.chat.budget import fits
+from app.services.commerce import label_mark
 
 # app.admin.shared.markets.base.parse_units 와 같은 규칙 — 대화 서비스가 관리자 패키지(pydantic)를 불러오지 않도록 옮겨 둠
 _FRUIT_TITLE = re.compile(r"딸기|토마토|방울토마토|샤인머스캣|포도|사과|배\b|복숭아|자두|키위|망고|체리|감귤|귤|한라봉|천혜향|레드향|단감|홍시")
@@ -1164,7 +1165,8 @@ COMBO_SNACK = re.compile(r"과자|스낵|쿠키|크런치|칩스?|젤리|사탕|
 # 2026-12-08 GPT 검토(통밀 주머니빵): 상품명에 '통밀' 표기가 없는 피타브레드가 단가 최저로 1위 — 고객이 말한 원재료·제조
 #   조건은 가격보다 먼저 본다. 조건 표기가 있는 상품이 하나라도 있으면, 표기 없는 상품은 '조건 확인 필요'로 다른 후보 뒤에.
 #   (모두 표기가 없으면 거르지 않는다 — 상품명에 안 적었을 뿐일 수 있음)
-REQUIRED_ATTR = re.compile(r"통밀|호밀|현미|귀리|통곡물|유기농|무농약|무설탕|무가당|저당|글루텐\s*프리|비건|무첨가|무항생제")
+# 2026-12-30: '무염버터'에 가염버터가 섞였다 — 무염·저염 같은 말과 같은 뜻·반대 표기는 label_mark.py
+REQUIRED_ATTR = re.compile(label_mark.ASK + r"|통밀|호밀|현미|귀리|통곡물|유기농|무농약|무설탕|무가당|저당|글루텐\s*프리|비건|무첨가|무항생제")
 # 냉동이 보관 상태일 뿐인 품목 — 빵·떡·만두처럼 냉동으로도 흔히 파는 가공식품은 냉동이라는 이유로 따로 나누지 않는다
 KEEP_FROZEN_ASK = re.compile(r"빵|브레드|피타|베이글|또띠아|토르티야|난\b|떡|만두|피자|케이크|케익|바움쿠헨|티라미수|와플|크루아상|스콘|머핀|"
                              r"도넛|파이|번\b|바게트|치아바타|포카치아")
@@ -1206,7 +1208,8 @@ def form_mismatch(title: str, stem: str, form: str) -> str | None:
 
 def required_attrs(ask: str) -> list[str]:
     flat = re.sub(r"\s+", "", ask or "")
-    return list(dict.fromkeys(re.sub(r"\s+", "", m.group(0)) for m in REQUIRED_ATTR.finditer(flat)))
+    found = [re.sub(r"\s+", "", m.group(0)) for s in (flat, ask or "") for m in REQUIRED_ATTR.finditer(s)]
+    return label_mark.wanted(list(dict.fromkeys(found)), ask)
 
 
 def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_name: bool = True) -> dict:
@@ -1323,8 +1326,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_n
     attr_none = None
     if attrs := required_attrs(ask):
         for c in pool:
-            flat = re.sub(r"\s+", "", c.get("title") or "")
-            if miss := [a for a in attrs if a not in flat]:
+            if miss := label_mark.missing(attrs, c.get("title")):
                 said = "·".join(miss)
                 attr_keys[c["key"]] = (f"상품명에 '{said}' 표기가 없어 찾으신 조건({said})에 맞는지 확인하지 못했어요 — "
                                        "판매처에서 원재료를 확인해 보세요 (상품명 표기 기준)")
@@ -1332,8 +1334,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_n
             pool = [c for c in pool if c["key"] not in attr_keys]
         else:
             if attr_keys:       # 2026-12-24: 추천한 상품 어디에도 그 표기가 없으면 없다고 말한다 (화면 안내)
-                flats = [re.sub(r"\s+", "", c.get("title") or "") for c in pool]
-                attr_none = "·".join(a for a in attrs if not any(a in f for f in flats)) or None
+                attr_none = "·".join(a for a in attrs if not any(label_mark.has(a, c.get("title")) for c in pool)) or None
             attr_keys = {}
     form_keys: dict[str, str] = {}
     form_miss = None
@@ -1612,7 +1613,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_n
             c = dict(c, form_other=form_keys[c["key"]])
         if c["key"] in attr_keys:
             why = why + [{"text": attr_keys[c["key"]], "basis": "you"}]
-            c = dict(c, attr_miss="·".join(a for a in attrs if a not in re.sub(r"\s+", "", c.get("title") or "")))
+            c = dict(c, attr_miss="·".join(label_mark.missing(attrs, c.get("title"))))
         if c["key"] in processed_keys:
             why = why + [{"text": "상품명에 밀키트·조리·양념 맛 표시가 있어 직접 굽는 원육과 따로 봤어요 (판매자 표기)",
                           "basis": "note"}]
