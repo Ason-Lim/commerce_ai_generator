@@ -270,3 +270,39 @@ def test_unknown_weight_is_not_multiplied():
 @pytest.mark.parametrize("text", ["1400g을 7명이 나누면", "고기 1kg이랑 500g 사면", "1인당 200g인데 3일 동안 7명"])
 def test_unclear_weight_is_left_to_the_reader(text):
     assert fr.weighed(text) is None
+
+
+def test_rice_per_kilo_then_months_then_smaller_bag():
+    """사이트에서 1키로 값이 8,410,000원, 10키로 값이 8,990,000원으로 나왔다."""
+    text = "쌀 20키로에 5만8천원이면 1키로에 얼마야"
+    got, was = _calc(text, count="(58000/20)*1000", count_unit="g")
+    assert fr.sums(got)["won"] == 2_900
+    got, was = _calc("한 달에 6키로 먹으면 몇 달 먹어", was, count="20/6", count_unit="달")
+    assert "약 3.3달" in fr.calc_md(got) and was["each_won"] == 58_000
+    got, _ = _calc("10키로는 3만1천원인데 뭐가 싸", was, count="10", count_unit="kg", each_won=3100)
+    md = fr.calc_md(got)
+    assert "3,100원" in md and "20kg 쪽이 1kg에 200원 더 싸요" in md
+
+
+def test_hundreds_are_read_and_price_is_not_a_budget():
+    was = {"count": "9*6", "count_unit": "개", "pack": 35}
+    got, was = _calc("한 봉 8천9백원이면", was, count="9*6", count_unit="개", pack=35, pack_won=8900, cap_won=8000)
+    assert fr.sums(got)["won"] == 17_800 and "모자라요" not in fr.calc_md(got) and "cap_won" not in was
+    got, _ = _calc("두 명 빠지면?", was, count="7*6", count_unit="개", pack=35, pack_won=8900)
+    assert "모자라요" not in fr.calc_md(got)
+    got, _ = _calc("2만원으로 되나", was, count="9*6", count_unit="개", pack=35, pack_won=8900, cap_won=20000)
+    assert "2,200원 남아요" in fr.calc_md(got)
+
+
+@pytest.mark.parametrize(
+    ("text", "word"), [("짭짤한 쪽으로", "짭짤한"), ("할매가 드실낀데 물렁한 과자 뭐 읎나", "물렁한")]
+)
+def test_wanted_taste_is_not_avoided(text, word):
+    out = {"act": "find", "confidence": "high", "avoid": [word], "kinds": ["카스텔라"]}
+    got, _ = fr.validate(out, text, {})
+    assert got["avoid"] == [] and got["keep"] == [word]
+
+
+def test_refused_taste_is_still_avoided():
+    out = {"act": "find", "confidence": "high", "avoid": ["짭짤한"], "kinds": ["카스텔라"]}
+    assert fr.validate(out, "짭짤한 건 싫고 다른 쪽으로", {})[0]["avoid"] == ["짭짤한"]
