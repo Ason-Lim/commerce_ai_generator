@@ -81,6 +81,8 @@ THINKING_BY_TASK: dict[str, bool] = {
     "with_food": False,
     # 2026-12-29 식품에 대해 묻는 말에 알차게 답하기 (chat/food_talk.py)
     "food_talk": False,
+    # 2026-12-30 장보기 체크리스트에서 표에 없는 요리의 재료 (chat/shop_list.py)
+    "shop_list": False,
 }
 
 
@@ -114,6 +116,8 @@ CUSTOMER_FAST_TASKS = frozenset({
     "with_food",
     # 2026-12-29 식품에 대해 묻는 말의 답 — 손님 문장·바로 앞 말 두 개·앞 주제·빼는 식품만
     "food_talk",
+    # 2026-12-30 장보기 체크리스트 — 요리 이름과 인원만 (손님 말에서 나온 이름이라 같은 길로)
+    "shop_list",
 })
 CUSTOMER_WRITE_TASKS = frozenset({"food_knowledge", "recipe_consult", "menu_plan", "ai_recipe", "ai_recipe_check"})
 CUSTOMER_TASKS = CUSTOMER_FAST_TASKS | CUSTOMER_WRITE_TASKS

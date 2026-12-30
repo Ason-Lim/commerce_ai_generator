@@ -177,7 +177,7 @@ def build_default_service() -> ChatService:
         domain_client = LLMClient(domain_mod.AI_PROMPT, provider="deepseek", timeout=15.0, cache="cs_domain", cache_days=30,
                                   task="cs_domain", thinking=False)
         domain_reader = lambda text: domain_client.chat_json(text, temperature=0)  # noqa: E731
-    follow_reader = trend_reader = guess_reader = meaning_reader = recipe_reader = with_reader = talk_reader = None
+    follow_reader = trend_reader = guess_reader = meaning_reader = recipe_reader = with_reader = talk_reader = list_reader = None
     if ready:      # 2026-12-17: 규칙이 못 알아들은 이어지는 말만 — 정해진 일 중 하나 고르기 (고객 작업 → OpenAI)
         from app.services.chat import follow_ai
         from app.services.nlu.llm_client import LLMClient
@@ -217,6 +217,11 @@ def build_default_service() -> ChatService:
         talk_client = LLMClient(food_talk.PROMPT, provider="deepseek", timeout=food_talk.TIMEOUT, cache="food_talk", cache_days=30,
                                 task=food_talk.TASK, thinking=False)
         talk_reader = lambda text: talk_client.chat_json(text, temperature=0)  # noqa: E731
+        from app.services.chat import shop_list        # 2026-12-30: 장보기 체크리스트 — 표에 없는 요리의 재료 (요리 이름과 인원만)
+
+        list_client = LLMClient(shop_list.PROMPT, provider="deepseek", timeout=shop_list.TIMEOUT, cache="shop_list", cache_days=90,
+                                task=shop_list.TASK, thinking=False)
+        list_reader = lambda text: list_client.chat_json(text, temperature=0)  # noqa: E731
     from app.services.chat import first_read      # 2026-12-24 시험판: 첫 문장부터 말뜻 읽기 (CHAT_FIRST_READ=on 일 때만)
 
     first_reader = None
@@ -234,7 +239,8 @@ def build_default_service() -> ChatService:
                        food_tips=food_tips, food_review=food_review, domain_reader=domain_reader,
                        follow_reader=follow_reader, trend_reader=trend_reader, guess_reader=guess_reader, kimchi_reader=kimchi_reader, recipe_research=_recipe_research(ready),
                        product_research=_product_research(), meaning_reader=meaning_reader, first_reader=first_reader,
-                       recipe_reader=recipe_reader, with_reader=with_reader, talk_reader=talk_reader, media_search=_media_search())
+                       recipe_reader=recipe_reader, with_reader=with_reader, talk_reader=talk_reader, media_search=_media_search(),
+                       list_reader=list_reader)
 
 
 def _media_search():
