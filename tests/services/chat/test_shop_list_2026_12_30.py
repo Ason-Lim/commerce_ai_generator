@@ -54,7 +54,9 @@ def test_the_three_edits_of_the_gemini_talk_keep_everything_else(sqlite_db):
     )
     first, swapped, added, six = map(rows, out)
     assert set(swapped) == set(first) - {"바닐라 아이스크림"} | {"레몬 셔벗", "민트 잎"}
-    assert swapped["레몬 셔벗"]["amount"] == "1통" and swapped["민트 잎"]["amount"] == ""  # 같은 자리의 것만 양을 이어받는다
+    assert (
+        swapped["레몬 셔벗"]["amount"] == "1통" and swapped["민트 잎"]["amount"] == ""
+    )  # 같은 자리의 것만 양을 이어받는다
     assert swapped["민트 잎"]["section"] == "채소·과일·허브" and swapped["민트 잎"]["fresh_in"]
     tea = "페퍼민트/레몬버베나 허브티"
     assert set(added) - set(swapped) == {tea, "디카페인 커피"} and added[tea]["section"] == "차·음료"
@@ -64,7 +66,9 @@ def test_the_three_edits_of_the_gemini_talk_keep_everything_else(sqlite_db):
 
 
 def test_home_party_menu_flows_into_the_list_with_the_picked_main(sqlite_db):
-    out, _ = talk(sqlite_db, "홈파티 메뉴 짜줘. 새우는 빼고 6명", "소고기 스테이크 레시피 알려줘", "장보기 체크리스트 만들어줘")
+    out, _ = talk(
+        sqlite_db, "홈파티 메뉴 짜줘. 새우는 빼고 6명", "소고기 스테이크 레시피 알려줘", "장보기 체크리스트 만들어줘"
+    )
     assert "장보기 체크리스트 만들어줘" in out[0]["blocks"][-1]["data"]["items"]
     got = card(out[2])
     assert got["people"] == 6 and "카프레제" in got["dishes"] and "새우" not in rows(out[2])
@@ -78,7 +82,16 @@ def test_menu_without_a_picked_main_says_which_one_and_can_change_it(sqlite_db):
 
 
 def test_have_drop_and_unknown_names(sqlite_db):
-    out, _ = talk(sqlite_db, COURSE, "버터랑 우유는 집에 있어", "래디시 빼줘", "고수 빼줘", "장보기 목록 다시 보여줘", "우유 2개 추가해줘", "8명이야")
+    out, _ = talk(
+        sqlite_db,
+        COURSE,
+        "버터랑 우유는 집에 있어",
+        "래디시 빼줘",
+        "고수 빼줘",
+        "장보기 목록 다시 보여줘",
+        "우유 2개 추가해줘",
+        "8명이야",
+    )
     assert rows(out[1])["버터"]["have"] and "**우유**는 목록에 없는" in md(out[1])
     assert "래디시" not in rows(out[2])
     assert "찾지 못했어요" in md(out[3]) and not any(b["type"] == "shop_list" for b in out[3]["blocks"])
@@ -87,13 +100,25 @@ def test_have_drop_and_unknown_names(sqlite_db):
 
 
 def test_list_survives_looking_at_a_product(sqlite_db):
-    out, shop = talk(sqlite_db, "까르보나라랑 카프레제 장볼 목록 뽑아줘", "베이컨 찾아줘", "베이컨 빼고 햄 넣어줘", "양파 찾아줘", "양파 빼줘")
+    out, shop = talk(
+        sqlite_db,
+        "까르보나라랑 카프레제 장볼 목록 뽑아줘",
+        "베이컨 찾아줘",
+        "베이컨 빼고 햄 넣어줘",
+        "양파 찾아줘",
+        "양파 빼줘",
+    )
     assert shop.calls and "햄" in rows(out[2]) and "베이컨" not in rows(out[2])
     assert out[4]["stage"] != sl.STAGE  # 상품을 보다가 하는 '빼줘'는 상품 조건이다
 
 
 def test_refused_food_stays_out_unless_the_customer_adds_it(sqlite_db):
-    out, _ = talk(sqlite_db, "홈파티 메뉴 짜줘. 치즈는 빼고 4명", "까르보나라, 그린 샐러드 장보기 체크리스트 만들어줘", "모차렐라 치즈 추가해줘")
+    out, _ = talk(
+        sqlite_db,
+        "홈파티 메뉴 짜줘. 치즈는 빼고 4명",
+        "까르보나라, 그린 샐러드 장보기 체크리스트 만들어줘",
+        "모차렐라 치즈 추가해줘",
+    )
     assert "페코리노 로마노" not in rows(out[1]) and "말씀대로 페코리노 로마노를 목록에서 뺐어요" in md(out[1])
     assert "모차렐라 치즈" in rows(out[2])
 
@@ -114,7 +139,12 @@ def test_unknown_dish_is_said_and_ai_fills_only_what_was_asked(sqlite_db):
     out, _ = talk(sqlite_db, "김치찌개랑 팟타이 장보기 목록 만들어줘. 4명", list_reader=reader)
     got = rows(out[0])
     assert seen == [{"요리": ["팟타이"], "인원": 4}]  # 손님 문장은 보내지 않는다
-    assert got["쌀국수"]["amount"] == "400g" and got["숙주"]["amount"] == "" and "와인" not in got and "묻지 않은 요리" not in card(out[0])["dishes"]
+    assert (
+        got["쌀국수"]["amount"] == "400g"
+        and got["숙주"]["amount"] == ""
+        and "와인" not in got
+        and "묻지 않은 요리" not in card(out[0])["dishes"]
+    )
 
 
 def test_without_a_menu_it_asks_and_takes_the_answer(sqlite_db):
@@ -145,6 +175,48 @@ def test_every_table_item_has_a_shelf_and_a_readable_amount():
         for name, amount in row["items"].items():
             assert sl.section(name) != sl.OTHER, (dish, name)
             assert sl.total([{"dish": dish, "amount": str(amount), "base": 4}], 4), (dish, name)
+
+
+@pytest.mark.parametrize(
+    "say, dishes",
+    [("팟타이랑 라자냐", ["팟타이", "라자냐"]), ("떡볶이랑 김밥이랑 어묵탕", ["떡볶이", "김밥", "어묵탕"]), ("계란말이랑 된장국", ["계란말이", "된장국"]),
+     ("오징어구이랑 라면", ["오징어구이", "라면"]), ("애플파이랑 커피", ["애플파이", "커피"])],
+)  # fmt: skip
+def test_a_name_ending_in_i_keeps_it(say, dishes):
+    """실제 사이트에서 '팟타이랑'을 '팟타'로 읽고 모르는 요리라고 답했다."""
+    assert sl.start(f"{say} 4인분 장보기 체크리스트 만들어줘")["dishes"] == dishes
+
+
+def test_item_names_ending_like_a_particle_are_read_whole():
+    box = {
+        "people": 4,
+        "dishes": [],
+        "items": [{"name": n, "parts": []} for n in ("오이", "포도", "아보카도", "마늘", "냉이")],
+    }
+
+    def gone(say):
+        return sl.edit(say, box, True)["gone"]
+
+    assert (
+        gone("오이 있어") == ["오이"]
+        and gone("오이가 있어") == ["오이"]
+        and gone("마늘이 있어") == ["마늘"]
+        and gone("냉이 샀어") == ["냉이"]
+    )
+    assert gone("포도 있어") == ["포도"] and gone("포도도 있어") == ["포도"] and gone("마늘도 있어") == ["마늘"]
+    assert gone("오이랑 아보카도 빼줘") == ["오이", "아보카도"] and gone("오이 집에 있어") == ["오이"]
+
+
+def test_ai_garlic_cloves_and_chinese_sauces():
+    out = sl.from_ai(lambda _t: {"dishes": [{"dish": "마라샹궈", "known": True, "items": [
+        {"name": "마늘", "amount": "6쪽"}, {"name": "대파", "amount": "2줄기"}]}]}, ["마라샹궈"], 2)  # fmt: skip
+    assert [i["amount"] for i in out["마라샹궈"]] == ["6쪽", "2줄기"]
+    assert {sl.section(n) for n in ("두반장", "고추기름", "춘장", "마라 소스", "액젓")} == {"소스·병조림·견과"}
+    assert (
+        sl.section("떡볶이떡") == "빵·면·곡물"
+        and sl.section("건고추") == "채소·과일·허브"
+        and sl.section("고추") == "채소·과일·허브"
+    )
 
 
 def test_totals_add_units_and_round_up():
