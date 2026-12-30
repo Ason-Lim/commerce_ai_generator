@@ -16,6 +16,7 @@ from app.services.chat import mushroom_talk as _mt
 
 TOPIC = "noodle"
 AMOUNT = "파스타 계량"
+SAUCE = "모양별 소스"
 MOST = 70
 
 _PASTA = re.compile(r"파스타|스파게티|링귀니|링귀네|페투치네|펜네|푸실리|탈리아텔레")
@@ -24,6 +25,8 @@ _NOT = re.compile(
 )
 _COUNT = {"한": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "네": 4, "넷": 4, "다섯": 5, "여섯": 6}
 _PEOPLE = re.compile(r"(\d{1,2}|한|두|세|네|다섯|여섯)\s*(?:인분|명|사람|인(?![가-힣]))|(둘|셋|넷)이|(혼자)")
+# '어울리는 소스 추천해줘'는 상품이 아니라 짝을 묻는 말이다 ('스파게티 소스 추천해줘'는 상품)
+_MATCH = re.compile(r"((?:어울리는|어울릴|맞는|맞을)\s*소스)\S*\s*(?:좀\s*)?추천\S*(?:\s*(?:줘|주세요|줄래))?")
 _JUST = re.compile(
     r"^(?:그럼|그러면|그리고)?\s*(?:\d{1,2}|한|두|세|네|다섯|여섯)\s*(?:인분|명|사람)\s*(?:은|는|이면|이라면|으로는?|일\s*때는?)?\s*(?:요|어때\S*|얼마\S*)?\s*[?.!~]*$"
 )
@@ -56,6 +59,15 @@ def _title(name: str) -> str:
     return name if re.search(r"파스타|면수|우동", name) else f"파스타 {name}"
 
 
+def _shape(text: str, topic: str) -> dict:
+    """{'shape': '링귀니'} — 면 하나를 짚어 소스를 물었으면 그 면. 여럿이거나 자료에 없는 면이면 빈 사전."""
+    if topic != SAUCE:
+        return {}
+    t = text.replace("링귀네", "링귀니")
+    said = [p["name"] for p in facts()["topics"][SAUCE]["points"] if any(w in t for w in p["name"].split("와 "))]
+    return {"shape": said[0]} if len(said) == 1 else {}
+
+
 def people_in(text: str | None) -> int | None:
     m = _PEOPLE.search(_t(text))
     if not m or re.search(r"\d\s*(?:~|-|에서|부터)\s*$", _t(text)[: m.start()]):  # '1~4인분 계량표'는 모두
@@ -69,12 +81,12 @@ def people_in(text: str | None) -> int | None:
 
 def read(text: str | None, topic: str | None = None, asked: bool = False) -> dict | None:
     """{'kind': 'amount', 'people', 'ask'} · {'kind': 'how', 'topic'} 또는 None(맡지 않는 말)."""
-    t, live, doc = _t(text), talking(topic), facts()["topics"]
+    t, live, doc = _MATCH.sub(r"\1 알려줘", _t(text)), talking(topic), facts()["topics"]
     if not 2 <= len(t) <= MOST or _bt._SHOP.search(t) or _mt._HEALTH.search(t) or _mt._REPORT.search(t):
         return None
     for n, v in doc.items():  # 면 모양과 소스, 뭉친 치즈 — '불·버터'가 든 말도 받는다 (2026-12-30)
         if v.get("title") and re.search(v["about"], t) and not _bt._BUY.search(t):
-            return {"kind": "how", "topic": n}
+            return {"kind": "how", "topic": n} | _shape(t, n)
     # '물은 얼마나'의 '얼마'는 값이 아니다. '소금 싼 거'처럼 사려는 말은 그대로 거른다
     if _bt._BUY.search(re.sub(r"얼마(?!예|에|야|인)", "", t)) or _NOT.search(t):
         return None
@@ -153,6 +165,9 @@ def answer(got: dict, outs: list[str] | None = None) -> dict | None:
     def rows(items: list[dict]) -> list[dict]:
         return [{"name": r["name"], "text": r["text"]} for r in items if ok(r["name"] + r["text"])]
 
+    one = next((p for p in points if p["name"] == got.get("shape")), None)
+    if one and ok(one["name"] + one["text"]):  # 물은 면을 맨 앞에, 나머지는 그 아래
+        lead, points = f"**{one['name']}**는 {one['text']} {lead}", [p for p in points if p is not one]
     if not ok(lead) or not ok(_title(name)) or outs and len(rows(v.get("steps") or [])) != len(v.get("steps") or []):
         return None  # 순서에서 한 단계가 빠지면 요리가 안 된다
     return {
