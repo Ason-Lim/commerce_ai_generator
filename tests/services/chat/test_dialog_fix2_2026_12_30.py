@@ -232,3 +232,41 @@ def test_second_idea():
         "blocks": [{"type": "text", "data": {"md": "- **콩나물국**: 맑게\n- **콩나물무침**: 데쳐"}}],
     }
     assert ask_first.nth("두번째 거 레시피", ask_first.listed("콩나물 두 봉지 있는데 뭐 하지", said)) == "콩나물무침"
+
+
+@pytest.mark.parametrize(
+    ("text", "out", "won"),
+    [
+        ("삼겹살 1.4kg에 100그람당 2,900원이면 총 얼마야", {"count": "1400/100", "count_unit": "g"}, 40_600),
+        ("삼겹살 1,400g인데 100g에 2,900원이면 얼마야", {"count": "1400/100*2900", "count_unit": "g"}, 40_600),
+        ("1인당 200그람씩 7명인데 100그람에 2,900원이면", {"count": "1*7", "count_unit": "개"}, 40_600),
+        ("100그람에 2,900원인데 두 명이 300그람씩 먹으면", {"count": "2", "count_unit": "명"}, 17_400),
+        ("쌀 20키로에 5만8천원이면 1키로에 얼마야", {"count": "58000/20", "count_unit": "원"}, 2_900),
+        ("우유 1.8리터 사는데 100ml에 300원이면", {"count": "18", "count_unit": "개"}, 5_400),
+    ],
+)
+def test_weight_is_read_from_the_words(text, out, won):
+    got, _ = _calc(text, each_won=2900, **out)
+    assert fr.sums(got)["won"] == won
+
+
+def test_people_times_grams_then_price():
+    """사이트에서 1×7개로 읽은 뒤 4,060,000원이라고 답했다."""
+    got, was = _calc("삼겹살 1인당 200그람 잡으면 7명이면 얼마나", count="1*7", count_unit="개")
+    assert fr.sums(got)["n"] == 1400 and got["unit"] == "g"
+    got, _ = _calc("100그람에 2,900원이면", was, count="7*200", count_unit="g", each_won=2900)
+    assert fr.sums(got)["won"] == 40_600
+    # 앞 셈이 개수였더라도 AI 가 무게를 적었으면 그 무게로 센다
+    got, _ = _calc("100그람에 2,900원이면", {"count": "1*7", "count_unit": "개"}, count="7*200", count_unit="g")
+    assert fr.sums(got)["won"] == 40_600
+
+
+def test_unknown_weight_is_not_multiplied():
+    state = {"talk_read": {"calc": {"count": "7", "count_unit": "개"}}}
+    out = {"act": "calc", "confidence": "high", "count": "7", "count_unit": "개", "each_won": 2900}
+    assert fr.validate(out, "100그람에 2,900원이면", state)[0] is None
+
+
+@pytest.mark.parametrize("text", ["1400g을 7명이 나누면", "고기 1kg이랑 500g 사면", "1인당 200g인데 3일 동안 7명"])
+def test_unclear_weight_is_left_to_the_reader(text):
+    assert fr.weighed(text) is None

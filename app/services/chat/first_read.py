@@ -984,6 +984,34 @@ def _food_in(text: str) -> str | None:
     return next((w for w in words if w and search_known(w) and not re.search(r"이면$|에$", w)), None)
 
 
+_AMOUNT = re.compile(r"(?<![\d.,])(?P<n>\d[\d,]*(?:\.\d+)?)\s*(?P<u>kg|킬로|키로|g|그램|그람|ml|밀리|리터|L)(?![a-z])(?:그램|그람|리터)?", re.I)
+_EACH_ONE = r"(?:(?:1|한|일)\s*)?(?:인|명|사람)\s*당|두당|(?:1|한)\s*(?:명|사람)(?:이|에게|한테)?"
+
+
+def weighed(text: str) -> tuple[str, str, bool] | None:
+    """말에 적힌 무게를 그대로 읽는다 — '삼겹살 1.4kg' → 1400 g, '1인당 200그람 7명' → 200*7 g. 분명하지 않으면 읽지 않는다.
+
+    2026-12-30: AI 가 같은 말을 '1*7개'나 '1400/100'으로 적을 때가 있어 1,400g 값이 4,060,000원·406원으로 나왔다.
+    """
+    found = list(_AMOUNT.finditer(text))
+    if len(found) != 1:
+        return None
+    m = found[0]
+    size = float(m["n"].replace(",", "")) * _GRAM[m["u"].lower()]
+    if not size or size != int(size):
+        return None
+    unit = "ml" if m["u"].lower() in ("ml", "밀리", "l", "리터") else "g"
+    head, tail = text[: m.start()], text[m.end() :]
+    each = re.search(rf"(?:{_EACH_ONE})\s*$", head)
+    rest = (head[: each.start()] if each else head) + " " + tail
+    many = re.findall(rf"(\d+|(?<![가-힣])(?:{'|'.join(sorted(_KO, key=len, reverse=True))}))\s*(?:명|사람|인분|식구)", rest)
+    if each or re.match(r"\s*씩", tail):
+        if len(many) != 1 or len(re.findall(r"\d+", rest)) > many[0].isdigit():
+            return None
+        return f"{int(size)}*{_KO.get(many[0]) or int(many[0])}", unit, True
+    return None if many or re.search(r"\d", rest) else (str(int(size)), unit, False)
+
+
 def priced(out: dict, was: dict, text: str) -> dict:
     """AI 가 적은 셈에서 우리가 분명히 읽을 수 있는 것을 바로잡는다 — '100g에 얼마'·'박스당 얼마'·'10명 더'."""
     out = {k: v for k, v in out.items() if k != "each_per"}
@@ -996,16 +1024,26 @@ def priced(out: dict, was: dict, text: str) -> dict:
         q = 1.0 if m["q"] in (None, "한", "하나") else float(m["q"])
         rest = text[: m.start()] + " " + text[m.end() :]
         alone = not re.search(r"\d|[한두세네섯]\s*(?:명|사람|개|박스|상자|봉|팩)|있는데|가진", rest)
-        count, now = (had, was_unit) if had and alone else (out.get("count"), unit)
-        if m["w"] and count and (size := _GRAM.get(now.lower())):
-            count = count if size == 1 else f"({count})*{size}"
+        if m["w"]:
             liquid = m["w"].lower() in ("ml", "밀리", "l", "리터")
-            return dict(out, count=count, count_unit="ml" if liquid else "g", each_won=won, each_per=round(q * _GRAM[m["w"].lower()]), pack=None, pack_won=None)  # fmt: skip
+            per = round(q * _GRAM[m["w"].lower()])
+            if said := weighed(rest):  # 손님이 적은 무게가 먼저, 다음이 방금 한 셈, AI 가 적은 식은 마지막
+                count, now = said[:2]
+            elif had and alone and was_unit.lower() in _GRAM:
+                count, now = had, was_unit
+            else:  # '1400/100*2900'처럼 값까지 셈해 적은 것은 무게만 남긴다
+                count, now = re.sub(rf"\s*(?:/\s*(?:{q:g}|{per})|\*\s*{won})(?![\d.])", "", str(out.get("count") or "").replace(",", "")), unit
+            if not count or not (size := _GRAM.get(now.lower())):  # 무게를 모르면 값을 곱하지 않는다
+                return dict(out, count=None, each_won=None, pack=None, pack_won=None)
+            count = count if size == 1 else f"({count})*{size}"
+            return dict(out, count=count, count_unit="ml" if liquid else "g", each_won=won, each_per=per, pack=None, pack_won=None)  # fmt: skip
         if m["b"] and q == 1 and had and alone:
             if was.get("pack"):
                 return dict(out, count=had, count_unit=was_unit, pack=was["pack"], pack_won=won, each_won=None)
             if re.fullmatch(_BOX, was_unit):
                 return dict(out, count=had, count_unit=was_unit, pack=None, pack_won=None, each_won=won)
+    elif (said := weighed(text)) and said[2]:
+        return dict(out, count=said[0], count_unit=said[1])
     elif (m := _MORE.search(text)) and had and re.fullmatch(r"\d+(?:\s*[+-]\s*\d+)*", had) and not re.fullmatch(rf"{_BOX}|k?g|ml|L", was_unit):  # fmt: skip
         n = _KO.get(m["n"]) or int(m["n"])
         return dict(out, count=f"{had}{'+' if m['v'] in ('더', '추가', '늘') else '-'}{n}", count_unit=was_unit, **{k: was.get(k) for k in PRICES})
