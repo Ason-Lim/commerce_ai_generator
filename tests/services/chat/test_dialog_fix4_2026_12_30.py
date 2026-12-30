@@ -185,3 +185,21 @@ def test_no_big_leaves_no_bulk_box(w):  # noqa: F811
     assert len(w.ask("식용유 추천해줘")["items"]) == 2
     r = w.ask("큰 거 말고")
     assert not any("18L" in x["title"] for x in r["items"])
+
+
+def test_excluding_keeps_extra_finds(w):  # noqa: F811
+    w.shop.table["올리브유"] = [
+        _cp("가나 포마스 올리브오일", 10750, 971),
+        _cp("해표 압착 올리브유", 6500, 972),
+        _cp("다라 압착 올리브유", 9900, 973),
+    ]
+    w.shop.table["올리브오일"] = [
+        _cp("해표 퓨어 올리브오일 900ml", 12000, 974),
+        _cp("사아 퓨어 올리브오일 500ml", 13800, 975),
+    ]
+    w.ask("올리브유 추천해줘")
+    w.ask("더 찾아보기")
+    r = w.ask("해표 빼고")
+    titles = [x["title"] for x in r["items"]]
+    assert "사아 퓨어 올리브오일 500ml" in titles and not any("해표" in t for t in titles)
+    assert len(titles) == len(set(titles)) == 3
