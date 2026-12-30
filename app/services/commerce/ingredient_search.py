@@ -33,10 +33,22 @@ BLOCKED = (
     "namu.wiki",
     "instagram.com",
     "facebook.com",
+    # 쿠팡 상품 정보를 옮겨 적는 가격 추적 사이트 (12-30 재기에서 출처로 나옴)
+    "fallcent.com",
+    "falldeal.com",
+    "timing.im",
+    "alltimeprice.com",
+    "badakga.com",
+    "20percent.co.kr",
+    "sisebox.com",
+    "noti.gg",
 )
 PROMPT = (
     "한국에서 파는 식품 하나의 포장 '원재료명 및 함량' 표시를 웹에서 찾는다. 제조사 공식 페이지를 먼저, 없으면 원재료명이 적힌 판매 페이지를 본다. "
-    "이름과 제조사가 같은 제품일 때만 same_product 를 true 로 한다. 이름이 비슷한 다른 제품, 맛이나 종류가 다른 제품이면 false. "
+    ""
+    "첫 검색 결과에 원재료명이 보이지 않으면 제품 페이지를 열어 보거나 '제품명 원재료명'으로 한 번 더 찾는다. "
+    "제품 이름과 제조사가 같으면 same_product 를 true 로 한다. 용량이나 묶음 수만 다른 것, 카탈로그에서 찾은 것도 true. "
+    "이름이 비슷한 다른 제품, 맛·종류·보관 방법(냉동과 상온)이 다른 제품이면 false. "
     "ingredients 에는 페이지에 적힌 원재료명을 그대로 옮긴다. 짐작해서 채우지 않고, 못 찾으면 빈 문자열로 둔다. "
     "product 와 maker 는 그 페이지에 적힌 제품명과 제조사, url 은 원재료명을 읽은 페이지 주소."
 )
@@ -54,7 +66,11 @@ SCHEMA = {
     },
 }
 _SIZE = re.compile(r"\d+(?:\.\d+)?\s*(?:kg|g|ml|l|리터|개입|개월|개|팩|봉지|봉|입|박스|세트|인분|%)(?![a-z])", re.I)
-_PROMO = re.compile(r"무료배송|당일발송|특가|국내산|국산|선물세트|선물용|대용량|가정용|냉동|냉장|실온")
+_PROMO = re.compile(
+    r"로켓\S*?(?=[\]\s)]|$)|무료배송|당일(?:발송|생산|작업)|특가|국내산|국산|선물세트|선물용|대용량|가정용"
+)
+_KEEPING = ("냉동", "냉장", "상온", "실온")
+_CORP = re.compile(r"(?:식품|농산|푸드|떡집|떡|제과)$")
 _lock = Lock()
 
 
@@ -81,9 +97,19 @@ def _flat(s: str | None) -> str:
 
 def _same(name: str, got: dict) -> bool:
     """상품 이름의 낱말이 찾은 제품 이름·제조사에 대부분 있고, 맨 앞 낱말(대개 상표)도 있어야 같은 제품이다."""
-    words = list(dict.fromkeys(_flat(w) for w in name.split() if len(_flat(w)) >= 2))
+    from app.services.chat import texture_fit
+
     there = _flat(f"{got.get('product')} {got.get('maker')}")
-    return bool(words) and words[0] in there and sum(w in there for w in words) * 3 >= len(words) * 2
+    if "냉동" in name and re.search("상온|실온", there) or re.search("상온|실온", name) and "냉동" in there:
+        return False
+    # '부드럽고 쫄깃한'은 꾸미는 말이라 견주지 않는다
+    words = [_flat(w) for w in texture_fit.bare(name).split() if w not in _KEEPING]
+    words = list(dict.fromkeys(w for w in words if len(w) >= 2))
+    if not words:
+        return False
+    brand = _CORP.sub("", words[0])  # '창억떡' → 제조사 '(주)창억'
+    lead = words[0] in there or len(brand) >= 2 and brand in _flat(got.get("maker"))
+    return lead and (1 + sum(w in there for w in words[1:])) * 3 >= len(words) * 2
 
 
 def _host(url: str) -> str:
@@ -125,7 +151,7 @@ def _read(body: dict, name: str) -> dict | None:
     }
     got = json.loads("".join(c.get("text") or "" for c in parts) or "{}")
     url, raw = str(got.get("url") or ""), " ".join(str(got.get("ingredients") or "").split())
-    raw = re.sub(r"[*_`<>\[\]|]", " ", raw).strip()
+    raw = re.sub(r"[*_`<>|]", " ", raw.replace("[", "(").replace("]", ")")).strip()
     if got.get("same_product") is not True or not _same(name, got) or not _ok_host(_host(url)):
         return None
     if _page(url) not in {_page(u) for u in seen if u} or not re.search(r"[가-힣]", raw) or re.search(r"https?:", raw):
@@ -155,7 +181,7 @@ def look(title: str | None, *, post=None) -> dict | None:
                 "instructions": PROMPT,
                 "input": name,
                 "store": False,
-                "max_tool_calls": 2,
+                "max_tool_calls": 3,
                 "max_output_tokens": 1500,
                 "tools": [
                     {

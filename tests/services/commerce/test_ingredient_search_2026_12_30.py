@@ -85,6 +85,28 @@ def test_dropped_when_not_sure(switched_on, over):
     assert web.look(TITLE, post=reply(sources=sources, **over)) is None
 
 
+@pytest.mark.parametrize(
+    "title,sent,over",
+    [
+        ("[로켓프레시] 면사랑 조랭이떡", "면사랑 조랭이떡", {}),
+        (
+            "창억떡 부드럽고 쫄깃한 호박인절미 1kg",
+            "창억떡 부드럽고 쫄깃한 호박인절미",
+            {"product": "호박인절미 / 1BOX", "maker": "(주)창억"},
+        ),
+    ],
+)
+def test_names_seen_on_the_real_site(switched_on, title, sent, over):
+    """12-30 실제로 재어 보니 버려지던 이름."""
+    post = reply(**over)
+    assert web.look(title, post=post) and post.calls[0]["json"]["input"] == sent
+
+
+def test_frozen_is_not_the_room_temperature_one(switched_on):
+    post = reply(product="호박인절미 (상온제품)", maker="(주)창억")
+    assert web.look("창억떡 호박인절미 (냉동)", post=post) is None and "냉동" in post.calls[0]["json"]["input"]
+
+
 def test_daily_cap(switched_on, monkeypatch):
     monkeypatch.setenv("INGREDIENT_SEARCH_DAILY", "2")
     post = reply()
