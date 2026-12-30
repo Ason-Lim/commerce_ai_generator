@@ -52,7 +52,7 @@ def reply(sources=(PAGE,), **over):
 def switched_on(monkeypatch):
     monkeypatch.setenv("INGREDIENT_SEARCH", "on")
     monkeypatch.setenv("OPENAI_API_KEY", "test")
-    monkeypatch.setattr(page_check, "agrees", lambda *_a, **_k: True)
+    monkeypatch.setattr(page_check, "agrees", lambda *_a, **_k: "조랭이떡 500g")
 
 
 def test_off_by_default(monkeypatch):
@@ -168,7 +168,7 @@ class Site:
 
 
 def html(title="[면사랑] 조랭이떡 500g", raw=RAW):
-    return f"<html><head><title>{title}</title></head><body><td>원재료명</td><td>{raw}</td></body></html>"
+    return f"<html><head><title>{title}</title></head><body><td>원재료명 및 함량</td><td>{raw}</td></body></html>"
 
 
 def check(site, monkeypatch, words=("면사랑", "조랭이떡")):
@@ -203,6 +203,11 @@ def test_page_that_does_not_agree(monkeypatch, site):
     assert not ok
 
 
+def test_needs_the_label_table_and_tells_the_size(monkeypatch):
+    assert not check(Site(html().replace("원재료명 및 함량", "원재료명.")), monkeypatch)
+    assert check(Site(html()), monkeypatch) == "면사랑 조랭이떡 500g"
+
+
 def test_never_opens_coupang(monkeypatch):
     monkeypatch.setattr(image_ocr, "_public_https", lambda _u: True)
     site = Site(html())
@@ -212,7 +217,7 @@ def test_never_opens_coupang(monkeypatch):
 
 
 def test_not_shown_when_the_page_disagrees(switched_on, monkeypatch):
-    monkeypatch.setattr(page_check, "agrees", lambda *_a, **_k: False)
+    monkeypatch.setattr(page_check, "agrees", lambda *_a, **_k: None)
     assert web.look(TITLE, post=reply()) is None
 
 
@@ -222,7 +227,7 @@ def test_wrong_maker_on_the_page(monkeypatch):
 
 def test_product_name_cell_counts(monkeypatch):
     page = html(title="상하 체다슬라이스 340g", raw="</td><td>제품명</td> <td>상하치즈 체다 슬라이스</td><td>" + RAW)
-    assert check(Site(page), monkeypatch, ("매일", "상하치즈", "체다", "슬라이스", "치즈")) is False  # 상표가 없다
+    assert check(Site(page), monkeypatch, ("매일", "상하치즈", "체다", "슬라이스", "치즈")) is None  # 상표가 없다
     assert check(Site(page + "매일유업"), monkeypatch, ("매일", "상하치즈", "체다", "슬라이스", "치즈"))
 
 
@@ -258,4 +263,4 @@ def test_every_ingredient_is_on_the_page(monkeypatch):
 def test_same_name_both_ways(monkeypatch, name, page, same):
     words = web._words(name)
     site = Site(html(title=page) + words[0])
-    assert check(site, monkeypatch, words) is same
+    assert bool(check(site, monkeypatch, words)) is same

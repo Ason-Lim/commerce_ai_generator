@@ -17,6 +17,8 @@ AGENT = "trendguide-detail"
 TIMEOUT = 5
 WITHIN = 8.0  # 옮겨 가기·robots.txt 까지 모두 합친 초
 MAX_PAGE = 3 * 1024 * 1024
+# 표시 사항 표가 있는 페이지만 — 작은 쇼핑몰이 서너 가지만 적어 둔 글은 빠진 재료가 있었다 (12-30 재기, 초코파이)
+_LABEL = re.compile(r"원재료명?\s*(?:및|과|·|/)\s*함량")
 MANY = re.compile(r"모음|골라\s*담|택\s*\d|\d+\s*종|옵션|세트|기획전")
 # 이름에 더 붙어 있어도 같은 제품인 말 — 포장·보관·판매 문구뿐이다. '초(고추장)'·'우리(쌀)'처럼 여기 없는 말이 남으면 다른 제품으로 본다
 _EXTRA = re.compile(
@@ -121,18 +123,21 @@ def _same_name(seen: str, words: list[str]) -> bool:
     return not re.sub(r"\s+", "", _EXTRA.sub(" ", left))
 
 
-def agrees(url: str, words: list[str], raw: str, allowed, *, http=None) -> bool:
+def agrees(url: str, words: list[str], raw: str, allowed, *, http=None) -> str | None:
     """words: 상품 이름의 낱말(맨 앞은 상표). 제목이 그 상품이고 raw 의 앞부분이 본문에 그대로 있나."""
     got = read(url, allowed, http=http)
     if not got or not words:
-        return False
+        return None
     text = html.unescape(got[1])
     cells = [m[1] for m in re.finditer(r"(?:제품명|품명|상품명)\s*[:：]?\s*(\S(?:(?!\s{2})[^\n]){0,60})", text)]
     names = [*re.split(r"\s[/|:ㅣ>-]\s|[|ㅣ]", got[0]), *cells[:6]]
     body = flat(got[0]) + flat(text)
-    if MANY.search(got[0]) or not any(_same_name(n, words) for n in names):
-        return False
+    same = [" ".join(n.split()) for n in names if _same_name(n, words)]
+    if MANY.search(got[0]) or not same or not _LABEL.search(text):
+        return None
     head = flat(raw)[:25]
     items = [x for x in map(flat, re.split(r"[,(){}\[\]]", raw)) if x]
     there = sum(x in body for x in items) * 10 >= len(items) * 9  # 뒤쪽에 다른 페이지의 재료를 섞지 않았나
-    return words[0] in body and len(head) >= 2 and head in body and there
+    ok = words[0] in body and len(head) >= 2 and head in body and there
+    name = re.sub(r"[\[\]*_`<>]", " ", max(same, key=len))
+    return " ".join(name.split())[:60] if ok else None

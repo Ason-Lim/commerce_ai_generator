@@ -183,8 +183,8 @@ def _checked(got: dict | None, name: str, http) -> dict | None:
     from app.services.commerce import page_check
 
     first, *rest = _words(name)
-    ok = got and page_check.agrees(got["url"], [_brand(first), *rest], got["raw"], _ok_host, http=http)
-    return got if ok else None
+    seen = got and page_check.agrees(got["url"], [_brand(first), *rest], got["raw"], _ok_host, http=http)
+    return dict(got, product=seen) if seen else None  # 용량이 다를 수 있어 페이지에 적힌 이름을 함께 보여 준다
 
 
 def look(title: str | None, *, post=None, http=None) -> dict | None:
@@ -249,6 +249,6 @@ def line(title: str | None) -> str | None:
     if not (got := look(title)):
         return None
     return (
-        f"웹에서 찾은 같은 이름 제품의 원재료: {got['raw']} (출처: {link(got)}) · "
-        "AI가 검색해 읽은 것이라 다를 수 있어요. 알레르기 표시는 포장에서 꼭 확인해 주세요"
+        f"웹에서 찾은 '{got['product']}'의 원재료: {got['raw']} (출처: {link(got)}) · "
+        "AI가 검색해 읽은 것이라 용량이나 만든 때에 따라 다를 수 있어요. 알레르기 표시는 포장에서 꼭 확인해 주세요"
     )
