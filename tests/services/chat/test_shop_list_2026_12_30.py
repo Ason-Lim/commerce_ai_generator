@@ -232,6 +232,28 @@ def test_cabbage_is_sold_in_halves_and_quarters():
     assert any(i["name"] == "배추" and i["amount"] == "1/2통" for s in sl.view(box)[0]["sections"] for i in s["items"])
 
 
+def test_rice_cake_is_told_by_weight():
+    """실제 사이트에서 만들어 둔 레시피를 쓴 떡볶이 4인분에 떡이 '80개'로 나왔다."""
+    items = [
+        {"name": "떡볶이 떡", "amount": "40개"},
+        {"name": "가래떡", "amount": "2개"},
+        {"name": "어묵", "amount": "4장"},
+    ]
+    box = sl.put_dish({"people": 4, "dishes": [], "items": []}, "떡볶이", items, 2)
+    got = {i["name"]: i["amount"] for s in sl.view(box)[0]["sections"] for i in s["items"]}
+    assert got == {"떡볶이 떡": "800g", "가래떡": "4개", "어묵": "8장"}
+
+
+@pytest.mark.parametrize(
+    "name, shelf",
+    [("배춧잎", "채소·과일·허브"), ("쌈무", "소스·병조림·견과"), ("무순", "채소·과일·허브"), ("콩나물", "채소·과일·허브"), ("콩", "빵·면·곡물"),
+     ("참치회", "고기·해산물"), ("참치", "소스·병조림·견과"), ("고추기름", "소스·병조림·견과"), ("참기름", "집에 있는지 먼저 볼 것"),
+     ("바닐라 아이스크림", "냉동·디저트"), ("소고기 스테이크", "고기·해산물"), ("스테이크 소스", "소스·병조림·견과"), ("송이버섯", "채소·과일·허브")],
+)  # fmt: skip
+def test_shelves_seen_missing(name, shelf):
+    assert sl.section(name) == shelf
+
+
 def test_totals_add_units_and_round_up():
     def add(*amounts, people=4, base=4):
         return sl.total([{"dish": "x", "amount": a, "base": base} for a in amounts], people)
