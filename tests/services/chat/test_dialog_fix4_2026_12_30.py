@@ -17,6 +17,36 @@ def test_budget_filters_the_new_search(w):  # noqa: F811
     assert [x["title"] for x in r["items"]] == ["가마솥 갈비탕 700g"] and "맞지 않는 2개는 뺐어요" in r["text"]
 
 
+def test_nothing_left_says_so(w):  # noqa: F811
+    w.shop.table["라면 1개"] = [_cp("진라면 매운맛 110g", 1080, 915), _cp("참깨라면 컵 110g", 1260, 916)]
+    w.ask("안 매운 라면 추천")
+    w.ask("컵라면은 빼고")
+    r = w.ask("5개 묶음 말고 낱개로는 안 팔아?")
+    assert not r["items"] and "모두 맞는 상품이 없어요" in r["text"]
+    assert w.ask("처음 조건으로")["items"]
+
+
+def test_refused_dish_through_the_whole_turn(w):  # noqa: F811
+    rows = [{"name": "삼겹살 된장찌개", "how": "끓인다"}, {"name": "삼겹살 숙주볶음", "how": "볶는다"}]
+    w.s.first_reader = lambda *_a: {"act": "cook", "confidence": "high", "have": ["삼겹살"], "ideas": rows}
+    w.ask("남은 삼겹살로 뭐 만들지")
+    r = w.ask("찌개 말고 다른 거")
+    assert "숙주볶음" in r["text"] and "된장찌개" not in r["text"]
+
+
+def test_big_ones_are_gone_when_searched_again(w):  # noqa: F811
+    w.shop.table["식용유"] = [
+        _cp("콩기름 식용유 900ml", 3900, 941),
+        _cp("콩기름 식용유 업소용 대용량, 4.5L, 4개", 59900, 942),
+        _cp("포마스 식용유, 2개, 3L", 49980, 943),
+    ]
+    out = {"act": "change", "confidence": "high", "kinds": ["식용유"], "avoid": ["큰 거"]}
+    w.ask("식용유 추천해줘")
+    w.s.first_reader = lambda *_a: out
+    r = w.ask("큰 거 말고")
+    assert [x["title"] for x in r["items"]] == ["콩기름 식용유 900ml"]
+
+
 def test_single_pack_keeps_mild(w):  # noqa: F811
     w.shop.table["라면 1개"] = [_cp("신라면 120g 1개", 900, 911), _cp("곰탕 라면 110g 1개", 1000, 912)]
     w.ask("안 매운 라면 추천")
@@ -75,6 +105,7 @@ def test_kinds():
     assert _kinds("얼큰한 거 말고 맑은 거", ["맑은 국", "죽"])[:2] == ["콩나물국", "죽"]
     assert _kinds("짭짤한 쪽으로", ["과자"])[0] == "감자칩"
     assert _kinds("짭짤한 쪽으로", ["과자"], state={"talk_read": {"keep": ["살은 안 쪘으면"]}})[0] == "구운 김"
+    assert _kinds("짭짤한 쪽으로", ["저당 과자"])[0] == "구운 김"
     assert _kinds("짭짤한 크래커로", ["크래커"])[0] == "크래커"
 
 

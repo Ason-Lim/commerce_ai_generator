@@ -11115,6 +11115,11 @@ class ChatService:
             pool, cap_pre = picked["picks"] + picked["others"], self._view_budget(state)
             only = [c for c in changed.get("conds") or [] if c["kind"] != "sort"]
             left = self._in_budget(_fu_pre.apply_conds(pool, only)[0], cap_pre)
+            if not left:       # 맞는 것이 없으면 없다고 말한다 — 거르지 않은 목록을 보이지 않는다 ('안 매운'·'컵라면 빼고' 뒤에 진라면 매운맛이 나왔다)
+                return self._plain_turn(sid, text, "shopping_cond_none",
+                                        f"**{label}**{'으로' if (ord(label[-1]) - 0xAC00) % 28 not in (0, 8) else '로'} 다시 찾았지만, 앞서 고른 조건 **{self._now_conds(only, cap_pre)}** 에 모두 맞는 상품이 없어요. "
+                                        "맞지 않는 상품은 보여 드리지 않았어요.\n\n풀어도 되는 조건이 있으면 말씀해 주세요. 앞서 보던 목록으로 돌아가려면 '처음 조건으로'라고 해 주세요.",
+                                        state, revision, persist)
             if left:
                 pre_view = len(only) == len(changed.get("conds") or [])
                 if len(left) < len(pool):
@@ -11123,8 +11128,15 @@ class ChatService:
                     picked = _ex16.choose(left, budget=got["budget"], ask=text)
                     got = dict(got, picked=picked, found=len(left))
         if picked and (state.get("buy_conds") or {}).get("no_big") and not _ex16.wants_bulk(said_now):       # '큰 거 말고' — 따로 접어 두지도 않는다
-            picked = dict(picked, others=[c for c in picked["others"] if not c.get("bulk")])
-            got = dict(got, picked=picked, found=len(picked["picks"]) + len(picked["others"]))
+            from app.services.chat import consult as _big_c
+
+            huge = lambda c: bool(c.get("bulk") or _big_c.big(c) or (c.get("volume_ml") or 0) >= 3000)  # noqa: E731
+            pool = picked["picks"] + picked["others"]
+            left = [c for c in pool if not huge(c)]
+            if left and len(left) < len(pool):
+                lead_blocks = list(lead_blocks or []) + [B.notice(f"큰 포장 {len(pool) - len(left)}개는 뺐어요.")]
+                picked = _ex16.choose(left, budget=got["budget"], ask=text)
+                got = dict(got, picked=picked, found=len(left))
         if picked and (least := _MORE_THAN.search(said_now)):       # '1키로 넘는 거' — 상품명 무게가 그보다 작은 것은 뺀다. 모르는 것은 남긴다
             line = float(least["n"]) * (1000 if least["u"].lower() in ("kg", "키로", "킬로") else 1)
             over = least["w"] != "이상"
