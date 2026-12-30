@@ -96,7 +96,7 @@ def _card(title):
 def test_nth_answer_ingredients(data):
     out = "\n".join(next_say.nth_md({"n": 1, "attrs": ["원재료"]}, _card(BAR), 3))
     assert "**원재료**" in out and "땅콩(땅콩버터)" in out
-    out = "\n".join(next_say.nth_md({"n": 1, "attrs": ["원재료"]}, _card("오리온 초코파이 12개"), 3))
+    out = "\n".join(next_say.nth_md({"n": 1, "attrs": ["원재료"]}, _card("오리온 초코파이 바나나 12개"), 3))
     assert "모르겠어요" in out and "들어 있지 않은 것은 아니에요" in out
 
 

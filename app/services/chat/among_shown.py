@@ -206,19 +206,23 @@ def _reported(x: str, cards: list[dict]) -> str | None:
 
 
 def _searched(x: str, cards: list[dict]) -> tuple[str | None, list[dict]]:
-    """신고 자료로도 모르는 앞쪽 상품 셋까지 웹에서 원재료를 찾는다 (ingredient_search.py, 켰을 때만)."""
-    from app.services.commerce import ingredient_search as web, raw_facts
+    """저장해 둔 원재료(ingredient_saved.py)와, 모르는 앞쪽 상품 셋까지의 웹 검색(ingredient_search.py, 켰을 때만)."""
+    from app.services.commerce import ingredient_saved, ingredient_search as web, raw_facts
 
-    if not web.on() or x in _NUT:
+    if x in _NUT:
         return None, []
-    left = [c for c in cards if raw_facts.has(c["title"], x) is None][: web.AT_ONCE]
-    rows = [(c, r) for c, r in zip(left, web.look_many([c["title"] for c in left]), strict=True) if r]
+    left = [c for c in cards if raw_facts.has(c["title"], x) is None]
+    rows = [(c, r) for c in left if (r := ingredient_saved.find(c["title"]))]
+    known = [c for c, _r in rows]
+    if web.on():
+        ask = [c for c in left if c not in known][: web.AT_ONCE]
+        rows += [(c, r) for c, r in zip(ask, web.look_many([c["title"] for c in ask]), strict=True) if r]
     if not rows:
         return None, []
-    md = "웹에서 찾은 같은 이름 제품의 원재료예요.\n" + "\n".join(
-        f"- {_no(cards, c)} {r['product']}: {r['raw'][:150]} (출처: {web.link(r)})" for c, r in rows
+    md = "웹에서 찾은 원재료예요.\n" + "\n".join(
+        f"- {_no(cards, c)} {r['product']}: {web.short(r['raw'], 150)} (출처: {web.link(r)})" for c, r in rows
     )
-    md += "\nAI가 검색해 읽은 것이라 다를 수 있으니 이 상품의 표시는 포장에서 확인해 주세요."
+    md += "\n용량이나 만든 때에 따라 다를 수 있으니 이 상품의 표시는 포장에서 확인해 주세요."
     return md, [c for c, r in rows if _mark(x).search(r["raw"])]
 
 
