@@ -247,9 +247,13 @@ def link(got: dict) -> str:
     return f"[{got['host']}]({got['url'].replace('(', '%28').replace(')', '%29')})"
 
 
-def short(raw: str, limit: int = 400) -> str:
-    """길면 쉼표에서 자른다."""
-    return raw if len(raw) <= limit else raw[:limit].rsplit(",", 1)[0] + " …"
+def short(raw: str, limit: int = 1000) -> str:
+    """길면 쉼표에서 자르고, 잘랐다고 말한다 — 빠진 재료를 '없다'로 읽지 않게."""
+    return (
+        raw
+        if len(raw) <= limit
+        else raw[:limit].rsplit(",", 1)[0] + " … (길어서 앞부분만 적었어요. 전체는 출처에서 볼 수 있어요)"
+    )
 
 
 def line(title: str | None) -> str | None:
