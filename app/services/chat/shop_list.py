@@ -101,6 +101,10 @@ _DISH = re.compile(r"[가-힣A-Za-z][가-힣A-Za-z ]{1,17}")
 
 
 def people_of(text: str | None) -> int | None:
+    from app.services.chat import meal_talk
+
+    if meal_talk._ADULT_KID.search(_t(text)):  # '어른 셋 애 둘이야'
+        return meal_talk._people(_t(text), None)[0]
     if not (m := _PEOPLE.search(_t(text))):
         return None
     n = _N.get(m["n"]) or int(m["n"])
@@ -212,6 +216,9 @@ def edit_near(text: str | None, before: dict, stages: list[str]) -> dict | None:
     return None
 
 
+_FAMILY = re.compile(
+    r"(?:(?:총|모두|우리|식구는?)\s*)?(?:어른|성인)\S*\s*\S+?\s*(?:명|사람)?\S{0,2}[\s,]*(?:애|아이|어린이|아기|꼬마)\S*\s*\S+(?:\s*(?:명|사람)\S*)?(?:\s*(?:이야|이에요|있어\S*|먹을\s*거야))?"
+)
 _GROW = re.compile(
     rf"^(?:(?:사람|인원|손님|친구|식구)\S*\s*)?(?P<n>\d{{1,2}}|{'|'.join(_N)})\s*(?:명|사람)\S{{0,2}}\s*(?P<v>더|추가|빠|못\s*(?:와|온|오)|안\s*(?:와|온|오))\S*(?:\s*(?:온|와|올|오|돼|됐|될|왔|먹|늘)\S*)?$"
 )
@@ -227,13 +234,15 @@ def edit(text: str | None, before: dict, near: bool) -> dict | None:
     t = re.sub(r"^(?:그럼|그리고|아|참|음)\s+", "", t)
     if called and re.fullmatch(rf"(?:다시|전체|지금|한\s*번\s*더|\s)*(?:보여|띄워|열어|정리해)?{_PLEASE}", t):
         return {"kind": "show"}
+    if (n := people_of(t)) and len(t) <= 24 and _FAMILY.fullmatch(t):
+        return {"kind": "people", "n": n}
     if (n := people_of(t)) and re.fullmatch(
         rf"(?:(?:사람|인원|손님|식구)\S*\s*)?(?:총|모두|다\s*해서)?\s*{_PEOPLE.pattern}(?:\s*(?:기준|분량)\S*)?(?:\s*(?:{_SWAP}|맞춰|고쳐|늘려|줄여|늘었|늘어|줄었|줄어|됐|되|해|올|와|온|먹|이야|이에요|예요|거야|거예요|건데)\S*)*{_PLEASE}",
         t,
     ):
         return {"kind": "people", "n": n}
     if m := re.match(
-        rf"^(?P<a>.+?)(?:\s*대신(?:에)?\s+|(?:은|는|을|를)?\s*빼고\s+)(?P<b>.+?)(?:으?로)?\s*(?:{_ADD}|{_SWAP}|해\s*줘|할게|할래|하자|할\s*거|하려|갈게|갈래){_END}",
+        rf"^(?P<a>.+?)(?:\s*대신(?:에)?\s+|(?:은|는|을|를)?\s*(?:빼고|말고)\s+)(?P<b>.+?)(?:으?로)?\s*(?:{_ADD}|{_SWAP}|해\s*줘|할게|할래|하자|할\s*거|하려|갈게|갈래){_END}",
         t,
     ):
         return _changed("swap", m["a"], m["b"], before)
