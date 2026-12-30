@@ -259,7 +259,8 @@ def line(title: str | None) -> str | None:
     if not (got := ingredient_saved.find(title) or look(title)):
         return None
     when = f", {got['checked']} 확인" if got.get("checked") else ""
+    note = f" · 알레르기 표시: {got['allergy'].removesuffix('함유').strip()} 함유" if got.get("allergy") else ""
     return (
-        f"웹에서 찾은 '{got['product']}'의 원재료: {short(got['raw'])} (출처: {link(got)}{when}) · "
+        f"웹에서 찾은 '{got['product']}'의 원재료: {short(got['raw'])}{note} (출처: {link(got)}{when}) · "
         "용량이나 만든 때에 따라 다를 수 있어요. 알레르기 표시는 포장에서 꼭 확인해 주세요"
     )

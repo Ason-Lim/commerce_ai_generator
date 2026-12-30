@@ -13,7 +13,7 @@ TOPIC = "product_ingredients"
 
 
 def find(title: str | None) -> dict | None:
-    """{'product', 'raw', 'url', 'host', 'checked'} 또는 None."""
+    """{'product', 'raw', 'url', 'host', 'checked', 'allergy'(적혀 있을 때)} 또는 None."""
     from app.services import food_report
     from app.services.commerce import ingredient_search as web, page_check
 
@@ -30,5 +30,6 @@ def find(title: str | None) -> dict | None:
                 "url": row["url"],
                 "host": (urlsplit(row["url"]).hostname or "").removeprefix("www."),
                 "checked": str(row["checked"]),
+                **({"allergy": row["allergy"]} if row.get("allergy") else {}),
             }
     return None

@@ -31,8 +31,10 @@ NOT_RAW = re.compile(
 )
 _NEXT = re.compile(
     r"영양\s*(?:성분|정보|표시)|유전자\s*변형|GMO|소비자\s*(?:안전|상담|피해)|주의\s*사항|보관\s*(?:방법|상)|알레르기|알러지|내용량|제조\s*(?:원|사|업|연|일|국)|"
-    r"업소명|생산자|수입|품목\s*보고|포장\s*(?:재질|단위)|소비\s*기한|유통\s*기한|표시\s*광고|식품\s*(?:의\s*)?유형|제품명|품명|상품\s*(?:명|평|문의)|배송|교환|반품|부정\s*불량|본\s*제품|이\s*제품|원산지\s*[:：]"
+    r"업소명|생산자|수입\s*(?:원|업|자|판매|여부|식품)|품목\s*보고|포장\s*(?:재질|단위)|소비\s*기한|유통\s*기한|표시\s*광고|식품\s*(?:의\s*)?유형|제품명|품명|상품\s*(?:명|평|문의)|배송\s*(?:비|안내|방법)|교환\s*(?:및|·|/|안내|반품)|반품|부정\s*불량|본\s*제품|이\s*제품|원산지\s*[:：]"
 )
+_FOODS = "밀|대두|우유|계란|달걀|난류|알류|땅콩|호두|잣|메밀|새우|게|오징어|고등어|조개류|돼지고기|쇠고기|소고기|닭고기|복숭아|토마토|아황산류"
+_ALLERGY = re.compile(rf"((?:(?:{_FOODS})(?:\([^)]{{1,30}}\))?\s*[,·ㆍ、]?\s*)+)(?:을|를)?\s*함유")
 _TITLE = re.compile(
     r"<title[^>]*>(.*?)</title>|<h1[^>]*>(.*?)</h1>|<meta[^>]+og:title[^>]+content=[\"']([^\"']*)|<meta[^>]+content=[\"']([^\"']*)[\"'][^>]+og:title",
     re.I | re.S,
@@ -118,7 +120,7 @@ def read(url: str, allowed, *, http=None) -> tuple[str, str] | None:
     page = _decode(raw)
     titles = " / ".join(re.sub(r"<[^>]+>", " ", next(g for g in m if g)) for m in _TITLE.findall(page) if any(m))
     body = re.sub(r"(?is)<(style|noscript)\b.*?</\1>|<!--.*?-->|<[^>]+>", " ", page)  # script 안의 상품 정보는 둔다
-    return html.unescape(titles), body
+    return html.unescape(titles), html.unescape(body)  # '&amp;amp;'처럼 두 번 감싼 글자도 있다
 
 
 def _same_name(seen: str, words: list[str]) -> bool:
@@ -133,12 +135,14 @@ def _same_name(seen: str, words: list[str]) -> bool:
 
 def _raw(text: str, start: int) -> str | None:
     """'원재료명 및 함량' 뒤에서 다음 칸 이름 앞까지."""
-    raw = _NEXT.split(text[start : start + 1500], maxsplit=1)[0]
+    raw = _NEXT.split(text[start : start + 2500], maxsplit=1)[0]
     raw = re.sub(r"[*_`<>|]", " ", raw.replace("[", "(").replace("]", ")"))
     raw = re.sub(r"\(\s*농수산물의[^)]*\)|^[\s:：\-·)]+", " ", " ".join(raw.split())).strip(" :：-·")
     if not re.search(r"[가-힣]{1}", raw) or NOT_RAW.search(raw[:40]) or re.search(r"https?:|[{}]\s*[\"']", raw):
         return None
-    return raw if len(raw) <= 1200 else None  # 칸이 끝나는 곳을 못 찾았다
+    if re.search(r"</?\w+|&\w+;|\w+\s*=\s*[\"']", raw):
+        return None
+    return raw if len(raw) <= 2000 else None  # 칸이 끝나는 곳을 못 찾았다
 
 
 def extract(url: str, words: list[str], allowed, *, http=None) -> dict | None:
@@ -155,5 +159,8 @@ def extract(url: str, words: list[str], allowed, *, http=None) -> dict | None:
         cells = [c for c in _CELL.findall(near) if _same_name(c, words)]  # 고시 표의 제품명 칸
         if (names := titles + cells) and (raw := _raw(text, m.end())):
             name = re.sub(r"[\[\]*_`<>]", " ", max(names, key=len))
-            return {"product": " ".join(name.split())[:60], "raw": raw}
+            got = {"product": " ".join(name.split())[:60], "raw": raw}
+            if allergy := _ALLERGY.search(re.sub(r"\s+", " ", text)):  # 원재료 칸 밖에 따로 적힌 곳이 많다
+                got["allergy"] = allergy[1].strip()
+            return got
     return None

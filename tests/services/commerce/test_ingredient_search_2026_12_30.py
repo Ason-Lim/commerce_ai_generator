@@ -233,3 +233,16 @@ def test_saved_file_is_sound():
         assert web._ok_host(web._host(row["url"])), name
         assert row["product"] and not page_check.NOT_RAW.search(row["raw"][:40]) and str(row["checked"]) >= "2026-12-30"
         assert ingredient_saved.find(name), name
+
+
+def test_imported_beans_do_not_end_the_cell():
+    raw = "밀가루(밀:수입산), 대두(수입산), 에스테르화교환유지, 정제소금"
+    assert read(html(raw=raw))["raw"] == raw  # 12-30 실제로 '수입'·'교환'에서 잘렸다
+    assert read(html(raw="밀가루 &amp;amp; 소금 <b class='x'>")) is not None
+    assert read(html(raw="&lt;td class=&quot;x&quot;&gt;밀가루")) is None
+
+
+def test_allergy_label_outside_the_cell():
+    page = html(cell="<tr><td>밀, 대두, 조개류(굴) 함유</td></tr>")
+    assert read(page)["allergy"] == "밀, 대두, 조개류(굴)"
+    assert "allergy" not in read(html())
