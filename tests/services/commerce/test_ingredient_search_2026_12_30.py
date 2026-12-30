@@ -222,8 +222,8 @@ def test_wrong_maker_on_the_page(monkeypatch):
 
 def test_product_name_cell_counts(monkeypatch):
     page = html(title="상하 체다슬라이스 340g", raw="</td><td>제품명</td> <td>상하치즈 체다 슬라이스</td><td>" + RAW)
-    assert check(Site(page), monkeypatch, ("매일", "체다", "슬라이스", "치즈")) is False  # 상표가 없다
-    assert check(Site(page + "매일유업"), monkeypatch, ("매일", "체다", "슬라이스", "치즈"))
+    assert check(Site(page), monkeypatch, ("매일", "상하치즈", "체다", "슬라이스", "치즈")) is False  # 상표가 없다
+    assert check(Site(page + "매일유업"), monkeypatch, ("매일", "상하치즈", "체다", "슬라이스", "치즈"))
 
 
 def test_gives_up_in_time_and_skips_files(monkeypatch):
@@ -239,3 +239,23 @@ def test_every_ingredient_is_on_the_page(monkeypatch):
     monkeypatch.setattr(image_ocr, "_public_https", lambda _u: True)
     ask = lambda raw: page_check.agrees(PAGE, ["면사랑", "조랭이떡"], raw, web._ok_host, http=Site(html(raw=long)))  # noqa: E731
     assert ask(long) and not ask("쌀 90%(국산), 찹쌀 5%, 정제소금, 카라기난, 잔탄검, 설탕")
+
+
+@pytest.mark.parametrize(
+    "name,page,same",
+    [
+        ("청정원 순창 고추장", "청정원 순창 초고추장 500g", False),  # 12-30 실제로 틀렸던 둘
+        ("풀무원 쌀 떡국떡", "풀무원 우리쌀 떡국떡 500g", False),
+        ("풀무원 쌀 떡국떡", "풀무원 쌀 떡국떡 (700g)", True),
+        ("서울우유 버터", "서울우유 버터 (450G)ㅣ롯데마트 제타", True),
+        ("서울우유 버터", "서울우유 무염버터 450g", False),
+        ("CJ 비비고 왕교자", "비비고왕교자350g*3", True),
+        ("종가 맛김치", "맛김치 900g(비닐)", True),
+        ("오리온 초코파이情", "오리온초코파이468g(12입) / 이마트 에브리데이", True),
+        ("해태 허니버터칩", "허니버터칩 청양트러플맛 60g", False),
+    ],
+)
+def test_same_name_both_ways(monkeypatch, name, page, same):
+    words = web._words(name)
+    site = Site(html(title=page) + words[0])
+    assert check(site, monkeypatch, words) is same

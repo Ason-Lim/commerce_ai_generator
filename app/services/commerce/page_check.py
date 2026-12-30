@@ -18,22 +18,10 @@ TIMEOUT = 5
 WITHIN = 8.0  # 옮겨 가기·robots.txt 까지 모두 합친 초
 MAX_PAGE = 3 * 1024 * 1024
 MANY = re.compile(r"모음|골라\s*담|택\s*\d|\d+\s*종|옵션|세트|기획전")
-# 같은 이름의 다른 종류 — 한쪽에만 적혀 있으면 다른 제품이다
-KINDS = (
-    "무염",
-    "가염",
-    "저염",
-    "무가당",
-    "저당",
-    "제로",
-    "저지방",
-    "무지방",
-    "유기농",
-    "현미",
-    "흑미",
-    "통밀",
-    "비건",
-    "플랜테이블",
+# 이름에 더 붙어 있어도 같은 제품인 말 — 포장·보관·판매 문구뿐이다. '초(고추장)'·'우리(쌀)'처럼 여기 없는 말이 남으면 다른 제품으로 본다
+_EXTRA = re.compile(
+    r"\d+(?:kg|g|ml|l|개입|개|입|봉지|봉|팩|매|장|인분|박스|box)?(?:x\d+)?|"
+    r"지퍼백|비닐|봉지|파우치|용기|박스|캔|병|팩|냉동|냉장|상온|실온|택배|대용량|소용량|무료배송|주식회사|식품|유업|제과|상세|상품|제품|구매|쇼핑몰|공식|x"
 )
 _TITLE = re.compile(
     r"<title[^>]*>(.*?)</title>|<h1[^>]*>(.*?)</h1>|<meta[^>]+og:title[^>]+content=[\"']([^\"']*)|<meta[^>]+content=[\"']([^\"']*)[\"'][^>]+og:title",
@@ -123,26 +111,28 @@ def read(url: str, allowed, *, http=None) -> tuple[str, str] | None:
     return html.unescape(titles), body
 
 
+def _same_name(seen: str, words: list[str]) -> bool:
+    """페이지에 적힌 이름이 이 상품인가 — 우리 낱말이 모두 있고, 남는 말은 포장·보관 말뿐이어야 한다."""
+    left = flat(seen)
+    if not all(w in left for w in words[1:] or words):  # 상표는 본문에만 있어도 된다
+        return False
+    for w in sorted(words, key=len, reverse=True):
+        left = left.replace(w, " ")
+    return not re.sub(r"\s+", "", _EXTRA.sub(" ", left))
+
+
 def agrees(url: str, words: list[str], raw: str, allowed, *, http=None) -> bool:
     """words: 상품 이름의 낱말(맨 앞은 상표). 제목이 그 상품이고 raw 의 앞부분이 본문에 그대로 있나."""
     got = read(url, allowed, http=http)
     if not got or not words:
         return False
     text = html.unescape(got[1])
-    named = " ".join(
-        m[1] for m in re.finditer(r"(?:제품명|품명|상품명)\s*[:：]?\s*(\S[^\n]{0,60})", text)
-    )  # 고시 표의 제품명 칸
-    title, body = flat(got[0]), flat(text)
-    names = words[1:] or words
-    if (
-        MANY.search(got[0])
-        or words[-1] not in title + flat(named)
-        or sum(w in title for w in names) * 3 < len(names) * 2
-    ):
-        return False
-    if any((k in title) != (k in "".join(words)) for k in KINDS):
+    cells = [m[1] for m in re.finditer(r"(?:제품명|품명|상품명)\s*[:：]?\s*(\S(?:(?!\s{2})[^\n]){0,60})", text)]
+    names = [*re.split(r"\s[/|:ㅣ>-]\s|[|ㅣ]", got[0]), *cells[:6]]
+    body = flat(got[0]) + flat(text)
+    if MANY.search(got[0]) or not any(_same_name(n, words) for n in names):
         return False
     head = flat(raw)[:25]
     items = [x for x in map(flat, re.split(r"[,(){}\[\]]", raw)) if x]
     there = sum(x in body for x in items) * 10 >= len(items) * 9  # 뒤쪽에 다른 페이지의 재료를 섞지 않았나
-    return words[0] in title + body and len(head) >= 2 and head in body and there
+    return words[0] in body and len(head) >= 2 and head in body and there

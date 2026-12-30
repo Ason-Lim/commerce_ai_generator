@@ -108,7 +108,7 @@ def _words(name: str) -> list[str]:
     from app.services.chat import texture_fit
 
     words = [_flat(w) for w in texture_fit.bare(name).split() if w not in _KEEPING]
-    return list(dict.fromkeys(w for w in words if len(w) >= 2))
+    return list(dict.fromkeys(w for w in words if w))  # '쌀'·'우리쌀'은 다른 떡이라 한 글자도 견준다
 
 
 def _brand(word: str) -> str:
