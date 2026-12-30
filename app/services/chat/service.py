@@ -12101,6 +12101,16 @@ class ChatService:
                     f"({keep} 조건은 그대로). 새로 찾지는 않았어요.")
         blocks = self._cond_view_blocks(sid, label, cards, info["conds"], lead=lead, budget=budget,
                                         short=bool(re.search(r"순|정렬", text)))      # '너무 비싼데'에는 상품을 다시 보여 준다
+        # 2026-12-30 사이트 점검: '해표 빼고'에 해표가 아닌 추가 후보까지 사라졌다 — 따로 보여 드린 칸도 조건에 맞는 것은 따로 남긴다
+        if intent["kind"] != "sort":                 # 순서만 바꾼 답은 견준 목록만 (전과 같다)
+            aside = [c for c in base.get("cards") or [] if not c.get("partner") and (c.get("more_as") or c.get("frozen"))]
+            aside = self._in_budget(fu.apply_conds(aside, [c for c in info["conds"] if c["kind"] != "sort"])[0], budget)
+            for title, note, group in (
+                    ("냉동 상품", "쓰임새가 달라 위 상품과 가격을 비교하지 않았어요.", [c for c in aside if c.get("frozen")]),
+                    ("다른 검색어로 찾은 추가 후보", "위 목록과 함께 정렬하지 않았어요.", [c for c in aside if not c.get("frozen")])):
+                if group:
+                    blocks.append(B.product_list([_public(c, go=f"/go/{sid}/k/{c['key']}") for c in group],
+                                                 title=f"{title} {len(group)}개", note=note))
         from app.services.chat import brief as br
 
         if intent.get("kind") == "exclude" and not correction and (b := br.active(state)):
