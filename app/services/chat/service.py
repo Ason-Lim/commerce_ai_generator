@@ -291,6 +291,9 @@ def _more_groups(cards: list) -> list[tuple[str, list]]:
         synonym_learn.shown(group)
     return list(groups.items())
 
+_MORE_THAN = re.compile(r"(?P<n>\d+(?:\.\d+)?)\s*(?P<u>kg|키로|킬로|g|그램|그람)(?:그램|그람)?\s*(?P<w>넘는|넘게|초과|이상)", re.I)
+
+
 class ChatService:
     def __init__(self, db: Db | None = None, *, shopping: Callable | None = None,
                  nlu_loader: Callable | None = None, recipe_chat: RecipeChat | None = None,
@@ -11119,6 +11122,19 @@ class ChatService:
                         f"앞서 고른 조건 **{self._now_conds(only, cap_pre)}** 에 맞지 않는 {len(pool) - len(left)}개는 뺐어요.")]
                     picked = _ex16.choose(left, budget=got["budget"], ask=text)
                     got = dict(got, picked=picked, found=len(left))
+        if picked and (state.get("buy_conds") or {}).get("no_big") and not _ex16.wants_bulk(said_now):       # '큰 거 말고' — 따로 접어 두지도 않는다
+            picked = dict(picked, others=[c for c in picked["others"] if not c.get("bulk")])
+            got = dict(got, picked=picked, found=len(picked["picks"]) + len(picked["others"]))
+        if picked and (least := _MORE_THAN.search(said_now)):       # '1키로 넘는 거' — 상품명 무게가 그보다 작은 것은 뺀다. 모르는 것은 남긴다
+            line = float(least["n"]) * (1000 if least["u"].lower() in ("kg", "키로", "킬로") else 1)
+            over = least["w"] != "이상"
+            pool = picked["picks"] + picked["others"]
+            left = [c for c in pool if not c.get("weight_g") or (c["weight_g"] > line if over else c["weight_g"] >= line)]
+            if any(c.get("weight_g") for c in left) and len(left) < len(pool):
+                size = f"{least['n']}{'kg' if least['u'].lower() in ('kg', '키로', '킬로') else 'g'}"
+                lead_blocks = list(lead_blocks or []) + [B.notice(f"상품명에 적힌 무게가 **{size}{'을 넘지 않는' if over else '이 안 되는'}** 상품 {len(pool) - len(left)}개는 뺐어요.")]
+                picked = _ex16.choose(left, budget=got["budget"], ask=text)
+                got = dict(got, picked=picked, found=len(left))
         # 진짜 꿀을 고르는 법을 물은 뒤에는 사양벌꿀(설탕을 먹여 만든 꿀)을 권하지 않는다
         if picked and "꿀" in (query or "") and "사양" not in f"{query} {said_now}" \
                 and any(str((x or {}).get("stage") or "") == "quick_honey" for x in (state.get("turns") or [])[-6:]):
