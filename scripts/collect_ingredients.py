@@ -1,9 +1,10 @@
 """자주 찾는 상품의 원재료 후보를 모은다 (2026-12-30 사용자 결정, app/services/commerce/ingredient_saved.py).
 
-    uv run python -m scripts.collect_ingredients names                      # 대화에 자주 나온 상품 이름 (무료, 손님 문장은 읽지 않음)
-    uv run python -m scripts.collect_ingredients look names.txt --max 150   # 한 줄에 이름 하나 → 후보 JSONL (유료, 한 번에 약 30원)
+    uv run python -m scripts.collect_ingredients names.txt --out found.jsonl --max 150   # 유료, 한 번에 약 30원
 
-look 은 이름마다 두 번까지 찾고 --max 번에서 멈춘다. 결과는 사람이 페이지와 대조한 뒤 facts.yaml 에 옮긴다.
+names.txt 는 한 줄에 상표와 상품 이름 하나. 쿠팡 상품명을 옮겨 오지 않고 널리 팔리는 가공식품을 사람이 적는다
+(쿠팡 상품명은 24시간 뒤 지우는 규칙이라 대화 기록에서 셀 수 없다). 이미 out 에 있는 이름은 건너뛰므로 끊겨도 이어서 돌린다.
+이름마다 두 번까지 찾고 --max 번에서 멈춘다. 결과는 사람이 페이지와 대조한 뒤 facts.yaml 에 옮긴다.
 """
 
 from __future__ import annotations
@@ -12,31 +13,12 @@ import argparse
 import json
 import os
 import sys
-from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from app.services.commerce import ingredient_search as web
 
 
-def names(limit: int) -> None:
-    """대화 상태에 남은 상품 카드의 이름을 대화 수로 센다. 카드 말고 다른 칸은 읽지 않는다."""
-    from sqlalchemy import create_engine, text
-
-    from app.core.config import resolve_database_url
-
-    count: Counter[str] = Counter()
-    with create_engine(resolve_database_url()).connect() as conn:
-        for (state,) in conn.execution_options(stream_results=True).execute(
-            text("SELECT state_json FROM recipe_chat_session")
-        ):
-            doc = json.loads(state) if isinstance(state, str) else state
-            cards = [c for s in doc.get("seen") or [] for c in (s.get("cards") or [])[:5]]
-            count.update({n for c in cards if (n := web.clean(c.get("title")))})
-    for name, n in count.most_common(limit):
-        print(f"{n}\t{name}")
-
-
-def one(name: str, tries: int) -> dict:
+def one(name: str, tries: int = 2) -> dict:
     seen: list[str] = []
     for i in range(tries):
         try:
@@ -49,36 +31,36 @@ def one(name: str, tries: int) -> dict:
     return {"name": name, "asked": tries, "seen": seen}
 
 
-def look(path: str, most: int) -> None:
+def look(path: str, out: str, most: int) -> None:
+    done = set()
+    if os.path.exists(out):
+        with open(out, encoding="utf-8") as f:
+            done = {json.loads(line)["name"] for line in f if line.strip()}
     with open(path, encoding="utf-8") as f:
-        todo = list(dict.fromkeys(x for line in f if (x := web.clean(line))))
+        todo = [x for x in dict.fromkeys(web.clean(line) for line in f) if x and x not in done]
     left = most
-    with ThreadPoolExecutor(3) as pool:
-        while todo and left > 0:
+    with ThreadPoolExecutor(3) as pool, open(out, "a", encoding="utf-8") as f:
+        while todo and left >= 2 * len(todo[:3]):
             now, todo = todo[:3], todo[3:]
-            tries = 2 if left >= 2 * len(now) else 1
-            for got in pool.map(lambda n: one(n, tries), now[:left]):
+            for got in pool.map(one, now):
                 left -= got["asked"]
-                print(json.dumps(got, ensure_ascii=False), flush=True)
+                if not got.get("error"):
+                    f.write(json.dumps(got, ensure_ascii=False) + "\n")
+                    f.flush()
+                print(got.get("product") or got.get("error") or "못 찾음", "|", got["name"], flush=True)
     print(f"검색 {most - left}번, 남은 이름 {len(todo)}개", file=sys.stderr)
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="상품 원재료 후보 모으기")
-    sub = ap.add_subparsers(dest="what", required=True)
-    a = sub.add_parser("names")
-    a.add_argument("--limit", type=int, default=400)
-    b = sub.add_parser("look")
-    b.add_argument("path")
-    b.add_argument("--max", type=int, default=150)
-    got = ap.parse_args(argv)
-    if got.what == "names":
-        names(got.limit)
-    elif not os.getenv("OPENAI_API_KEY"):
+    ap.add_argument("path")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--max", type=int, default=150)
+    a = ap.parse_args(argv)
+    if not (os.getenv("OPENAI_API_KEY") or "").strip():
         print("OPENAI_API_KEY 가 없습니다", file=sys.stderr)
         return 1
-    else:
-        look(got.path, got.max)
+    look(a.path, a.out, a.max)
     return 0
 
 
