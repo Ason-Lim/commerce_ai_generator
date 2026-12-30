@@ -94,7 +94,7 @@ _PLAN = re.compile(
 _N = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10}
 _PEOPLE = re.compile(rf"(?<![\d~\-])(?P<n>\d{{1,2}}|{'|'.join(_N)})\s*(?:명|사람|인분|인(?=\s|$|용|\s*기준))\S*")
 _FILL = re.compile(
-    r"기존|명절|설날|추석|제사|오늘|내일|이번|다음\s*주|주말\S*|크리스마스|연말|저녁|점심|집들이\S*|홈\s*파티\S*|파티\S*|손님\S*|생일\S*|\d+\s*코스|코스\S*|메뉴\S*|기준\S*|"
+    r"[월화수목금토일]요일\S*|기존|명절|설날|추석|제사|오늘|내일|이번|다음\s*주|주말\S*|크리스마스|연말|저녁|점심|집들이\S*|홈\s*파티\S*|파티\S*|손님\S*|생일\S*|\d+\s*코스|코스\S*|메뉴\S*|기준\S*|"
     r"위한|때|품목별로|한\s*번에|재료\S*|요리\S*|좀|그럼|이제|(?:만들|할|해\s*먹을|차릴|먹을)\s*(?:건데|거야|거예요|거라|려고|예정\S*|기)?|만들려고|만들려면|하려고|하려면|하는데|준비\S*|필요한|(?<!\S)(?:것|거|데|건데)(?!\S)"
 )
 _DISH = re.compile(r"[가-힣A-Za-z][가-힣A-Za-z ]{1,17}")
@@ -228,12 +228,12 @@ def edit(text: str | None, before: dict, near: bool) -> dict | None:
     if called and re.fullmatch(rf"(?:다시|전체|지금|한\s*번\s*더|\s)*(?:보여|띄워|열어|정리해)?{_PLEASE}", t):
         return {"kind": "show"}
     if (n := people_of(t)) and re.fullmatch(
-        rf"(?:(?:사람|인원|손님|식구)\S*\s*)?(?:총|모두|다\s*해서)?\s*{_PEOPLE.pattern}(?:\s*(?:기준|분량)\S*)?(?:\s*(?:{_SWAP}|맞춰|고쳐|늘려|줄여|늘었|늘어|줄었|줄어|됐|되|해|올|와|온|먹|이야|이에요|예요)\S*)*{_PLEASE}",
+        rf"(?:(?:사람|인원|손님|식구)\S*\s*)?(?:총|모두|다\s*해서)?\s*{_PEOPLE.pattern}(?:\s*(?:기준|분량)\S*)?(?:\s*(?:{_SWAP}|맞춰|고쳐|늘려|줄여|늘었|늘어|줄었|줄어|됐|되|해|올|와|온|먹|이야|이에요|예요|거야|거예요|건데)\S*)*{_PLEASE}",
         t,
     ):
         return {"kind": "people", "n": n}
     if m := re.match(
-        rf"^(?P<a>.+?)(?:\s*대신(?:에)?\s+|(?:은|는|을|를)?\s*빼고\s+)(?P<b>.+?)(?:으?로)?\s*(?:{_ADD}|{_SWAP}|해\s*줘|할게){_END}",
+        rf"^(?P<a>.+?)(?:\s*대신(?:에)?\s+|(?:은|는|을|를)?\s*빼고\s+)(?P<b>.+?)(?:으?로)?\s*(?:{_ADD}|{_SWAP}|해\s*줘|할게|할래|하자|할\s*거|하려|갈게|갈래){_END}",
         t,
     ):
         return _changed("swap", m["a"], m["b"], before)
@@ -242,6 +242,12 @@ def edit(text: str | None, before: dict, near: bool) -> dict | None:
     if (m := _GROW.search(t)) and (near or called):
         n = _N.get(m["n"]) or int(m["n"])
         return {"kind": "people", "n": max(1, before["people"] + (n if re.match(r"더|추가", m["v"]) else -n))}
+    if m := re.match(
+        rf"^(?P<a>.+?)(?:은|는|이|가)?\s*(?:(?:이미|집에|벌써|다|좀)\s*)*(?:있|남았|남아\s*있|샀|사\s*뒀)(?:으니까?|어서|으니|는데|어|고)?\s*(?:까\s*)?(?:그건\s*|그거\s*)?(?:{_DROP}|됐|안\s*사){_END}",
+        t,
+    ):  # '시금치는 있으니까 빼'
+        if got := _changed("have", m["a"], "", before):
+            return dict(got, on=True)
     if (m := re.match(rf"^(?P<a>.+?)(?:은|는|을|를)?\s*{_OFF}{_END}", t)) and all(
         find_dish(n, before) for n, _amt in _names(m["a"]) or [("", "")]
     ):

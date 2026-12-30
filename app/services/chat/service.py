@@ -483,6 +483,10 @@ class ChatService:
             blocks = list(response["blocks"])
             at = 1 if (blocks[0].get("data") or {}).get("affiliate") else 0
             response = dict(response, blocks=blocks[:at] + [B.notice(said_out)] + blocks[at:])
+        if (has_goods and _outs.not_in(message)) and (meat := _outs.meat_note(message, self._seen_food(response.get("session_id")))):
+            blocks = list(response["blocks"])
+            at = 1 if (blocks[0].get("data") or {}).get("affiliate") else 0
+            response = dict(response, blocks=[*blocks[:at], B.notice(meat[0], "warn"), *blocks[at:], B.chips([meat[1]])])
         if re.search(r"쇼핑백|선물\s*가방|종이\s*가방", message or "") and any(b.get("type") == "product_list" for b in response.get("blocks") or []) \
                 and "쇼핑백" not in str(response.get("blocks")):
             response = dict(response, blocks=[*response["blocks"], B.notice(_outs.BAG)])
@@ -598,6 +602,8 @@ class ChatService:
                 return ams
             if moved != text:
                 text = moved
+                if persist and self._try_commit(sid, state, revision, persist) is not False:       # 가리킨 묶음을 뒤의 길도 보게 적어 둔다
+                    state, revision, persist = self._load(sid)
                 from app.services.chat import first_read as _fr_said
 
                 _fr_said.SAID.set(text)
@@ -658,9 +664,18 @@ class ChatService:
             # 2026-12-30 대화 점검: '8개월 아기한테 꿀 줘도 돼?'에 검사·치료 안내를 냈다 — 분명한 것은 바로 말한다 (baby_food.py)
             if not _gs_tg.active(state) and (bby := self._baby_food_turn(sid, text, state, revision, persist)) is not None:
                 return bby
+            # 2026-12-30: '사과 냉장고에 넣어 둬야 오래 가지?'·'바나나 까맣게 되면 못 먹어?' (fruit_keep.py)
+            if not _gs_tg.active(state) and (frk := self._fruit_turn(sid, text, state, revision, persist)) is not None:
+                return frk
             # 2026-12-30 사용자: 여러 요리의 장보기 체크리스트를 만들고 '아이스크림을 셔벗으로 바꿔줘'로 고친다 — '빼줘'·'바꿔줘'를 상품 조건으로 읽기 전에 (shop_list.py)
             if not _gs_tg.active(state) and (shl := self._shop_list_turn(sid, text, state, revision, persist)) is not None:
                 return shl
+            if not _gs_tg.active(state) and state.get("mode") == "shopping" and not state.get("recipe_id"):     # 전복죽을 보다가 '참 두유도 떨어졌더라'
+                from app.services.chat import first_read as _fr_out
+
+                if (need_now := _fr_out.run_out(text)) != text:
+                    text = need_now
+                    _fr_out.SAID.set(text)
             # 2026-12-22: '별개로 동호회 선물 30명' · '동호회만 32명으로 바꾸고 저녁으로' — 조건을 읽기 전에 어느 계획의 말인지부터 (plans.py)
             if not _gs_tg.active(state) and (pln := self._plans_turn(sid, text, state, revision, persist)) is not None:
                 return pln
@@ -2122,6 +2137,11 @@ class ChatService:
             log.warning("narrow offer skipped")
             return response
         return dict(response, blocks=list(response.get("blocks") or []) + [B.chips([narrow.LABEL])])
+
+    def _seen_food(self, sid) -> str:
+        """방금 보여 준 상품을 찾은 말."""
+        state, _revision, _persist = self._load(sid or "")
+        return str(((state.get("seen") or [{}])[-1] or {}).get("query") or "")
 
     def _ask_offer(self, response: dict, said: str) -> dict:
         """첫 상품 답에 질문 하나와 버튼을 붙이고, 보여 준 메뉴 이름을 적어 둔다 (ask_first.py)."""
@@ -5831,7 +5851,7 @@ class ChatService:
             before = topics.BEFORE.get()
         turned = live and meal_talk.switches(text, m)
         starts = turned or meal_talk.start(text)
-        if live and not dish and not turned and (changed_slot := meal_set.swap(text, m)):      # '두 번째 끼니는 순한 걸로' — 그 끼니만
+        if live and not dish and not turned and (changed_slot := (gone_day := meal_set.drop_day(text, m)) or meal_set.swap(text, m)):      # '두 번째 끼니는 순한 걸로' — 그 끼니만
             m, starts, kind = changed_slot, False, "swap"
         if live and kind in ("old", "room", "how_many", "split", "label", "plan", "drop_one", "no_claim", "split_day", "shop") and not turned:
             state = dict(state, buy_conds=dict(before)) if before is not None and kind != "shop" else state
@@ -5869,7 +5889,7 @@ class ChatService:
             chips = [f"{d}{meal_talk.ro(d)} 할게" for d in m.get("shown") or []] if chips is None else chips
             return self._response(sid, f"meal_{kind}", [B.text(md)] + ([B.chips(chips)] if chips else []))
         if kind == "swap":
-            changed = "swap"
+            changed = "drop_day" if gone_day else "swap"
         elif live and (again := meal_talk.back(text, m)):
             m, changed, starts = again, "back", False
         elif starts:
@@ -10182,6 +10202,19 @@ class ChatService:
         more = bf.chips(got) if was is None or got.get("eaten") is None else []
         return self._response(sid, bf.STAGE, [B.text(md), B.caption(bf.SOURCE), *([B.chips(more)] if more else [])])
 
+    def _fruit_turn(self, sid, text, state, revision, persist):
+        """과일 보관과 까맣게 된 바나나 (fruit_keep.py). 받지 않는 말이면 None."""
+        from app.services.chat import domain, eat_safe, fruit_keep as fk, out_say
+
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        got = fk.read(text, state.get("fruit_keep") if last == fk.STAGE else None)
+        if got is None or eat_safe.read(text) or out_say.allergy(text) or domain.privacy_risk(text) or domain.safety_by_rules(text) is not None:
+            return None
+        state = _log_turn(dict(state, pending=None, fruit_keep={"food": got["food"]}), text, fk.STAGE)
+        self._try_commit(sid, state, revision, persist)
+        more = fk.chips(got)
+        return self._response(sid, fk.STAGE, [B.text(fk.md(got)), B.caption(fk.SOURCE), *([B.chips(more)] if more else [])])
+
     def _shop_list_turn(self, sid, text, state, revision, persist):
         """장보기 체크리스트 (shop_list.py) — 만들기·고치기·다시 보기. 맡지 않는 말이면 None. 상품은 찾지 않는다."""
         from app.services.chat import cond_state, domain, follow_ask, meal_set, out_say, shop_list as sl
@@ -10195,6 +10228,9 @@ class ChatService:
         if new is None and (dish := follow_ask.dish_to_buy(text, state)):       # 미역국 이야기를 하다 '그럼 살 것만 적어줘'
             said = next((n for t in reversed((state.get("turns") or [])[-5:]) if (n := sl.people_of(t.get("text")))), None)
             new = {"dishes": [dish], "people": said, "place": None, "strong": True}
+        opened = None
+        if new is None and follow_ask.only_buy(text) and (opened := self._open_recipe_list(state)):      # 레시피를 연 뒤 '그럼 살 것만 적어줘'
+            new = {"dishes": [opened["dish"]], "people": state.get("servings") or opened["items"][1], "place": None, "strong": True}
         stages = [str(t.get("stage") or "") for t in state.get("turns") or []]
         got = sl.edit_near(text, now, stages) if now and not (new and new["dishes"]) else None
         if got is not None:
@@ -10208,7 +10244,7 @@ class ChatService:
             return None
         names = new["dishes"] or (menu or {}).get("dishes") or []
         said = new["people"] or (menu or {}).get("people")
-        known, unknown = self._list_dishes(names, said or 4)
+        known, unknown = ([(opened["dish"], *opened["items"])], []) if opened else self._list_dishes(names, said or 4)
         main_only: list[str] = []
         if plan and unknown:        # 식단 표의 요리는 주재료라도 넣는다 (양은 비움)
             main_only = [d for d in unknown if meal_set.base_items(d)]
@@ -10239,6 +10275,17 @@ class ChatService:
         if unknown:
             md += f"\n**{'·'.join(unknown)}**에 들어가는 재료는 확인하지 못해 넣지 않았어요. 살 재료를 말씀해 주시면 더할게요."
         return self._shop_list_say(sid, text, md, box, [], state, revision, persist)
+
+    def _open_recipe_list(self, state):
+        """열어 둔 레시피의 이름과 재료 — 있는 재료나 없는 재료를 말한 뒤면 '부족한 재료' 답이 더 정확해 받지 않는다."""
+        from app.services.chat import dish_ctx, kitchen_gate, shop_list as sl
+
+        dctx = dish_ctx.current(state)
+        if not kitchen_gate.recipe_open(state) or dctx and any(dish_ctx.said(dctx, k) for k in ("have", "none", "exclude", "enough")):
+            return None
+        entry = self.recipe.resolver.get(state["recipe_id"]) if state.get("recipe_id") else None
+        items = sl.from_recipe(entry)
+        return {"dish": entry.title, "items": items} if items else None
 
     def _shop_list_edit(self, sid, text, got, box, state, revision, persist):
         """고친 것만 말하고 나머지는 그대로 둔다."""
@@ -10529,7 +10576,7 @@ class ChatService:
 
     def _first_read_turn(self, sid, text, state, revision, persist):
         """AI 가 읽은 일을 규칙이 검사해 답한다 (first_read.py). 맡지 않는 말이면 None — 예전 길로 간다."""
-        from app.services.chat import cond_change, cond_state, consult, eat_safe, first_read as fr, out_say
+        from app.services.chat import cond_change, cond_state, consult, eat_safe, first_read as fr, out_say, topics
 
         if not fr.worth(text, state):
             return None
@@ -10549,7 +10596,12 @@ class ChatService:
         if act == "calc":
             if got["per"] and got["count"] and not got.get("cap_won") and (cap := consult.cap_of(cond_state.checkable(state))):
                 got["cap_won"] = cap        # '배송비 포함하면 병당 얼마까지' — 앞에서 말한 예산으로 센다
-            return self._plain_turn(sid, text, stage, fr.calc_md(got), put(calc=fr.calc_memo(got)), revision, persist)
+            new = put(calc=fr.calc_memo(got))
+            if not got.get("cap_won") and any(got.get(k) for k in ("each_won", "pack_won")) and topics.BEFORE.get() is not None:
+                conds = {k: v for k, v in (new.get("buy_conds") or {}).items() if k != "budget"}       # '100g에 2,900원'은 단가다 — 찾을 때의 예산으로 남기지 않는다
+                old = (topics.BEFORE.get() or {}).get("budget")
+                new = dict(new, buy_conds=dict(conds, budget=old) if old else conds)
+            return self._plain_turn(sid, text, stage, fr.calc_md(got), new, revision, persist)
         if act == "write":
             md = f"이렇게 써 봤어요.\n\n> {got['draft'].replace(chr(10), chr(10) + '> ')}\n\n길이나 말투를 바꾸고 싶으시면 말씀해 주세요."
             return self._plain_turn(sid, text, stage, md, put(draft=got["draft"]), revision, persist)
@@ -13268,7 +13320,8 @@ def shopping_terms(text: str, extractor: Callable | None = None) -> tuple[str, l
             return f"{said} {query}", terms or _content_tokens(query)
     n_words = len((text or "").split())
     # 2026-11-23: '절임배추10kg' — 붙은 양 표기는 떼어 낸다 (양은 크기 확인 단계가 따로 본다; 상품명에 '10kg' 이 없다고 거르지 않게)
-    text = _QTY_GLUE.sub(r"\1 \2", text or "")
+    text = re.sub(r"(\d)\s*(?:키로|킬로)(?:그램|그람)?\s*(?:짜리)?(?:도|만|로|정도)?(?=\s|$)", r"\1kg", text or "")       # '포기김치 3키로도 찾아줘'
+    text = _QTY_GLUE.sub(r"\1 \2", text)
     text = _join_bread(text)                  # 2026-12-08 '소금 빵' 을 '소금'으로 찾던 문제 — '소금빵'으로
     text = fillet_mod.spelling(text)          # 2026-12-04 '대방어 필레 1kg' 0건 — 쿠팡 상품명은 대부분 '필렛'
     tokens = _content_tokens(text)

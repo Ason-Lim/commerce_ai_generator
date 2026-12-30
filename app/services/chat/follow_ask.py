@@ -110,6 +110,10 @@ _ONLY_BUY = re.compile(
 _COOK_SAY = re.compile(r"(?:끓이|끓여|만드|만들|볶|굽|구워|찌|조리|무치|부치)\S*|레시피|\d+\s*인분")
 
 
+def only_buy(text: str | None) -> bool:
+    return bool(_ONLY_BUY.match(_t(text)))
+
+
 def dish_to_buy(text: str | None, state: dict | None) -> str | None:
     """요리 이야기를 하다가 '그럼 살 것만 적어줘' — 그 요리 이름. 정해지지 않으면 None."""
     from app.services.chat import shop_list

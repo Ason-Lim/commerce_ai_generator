@@ -46,6 +46,7 @@ KINDS = {
     "생선": {"고등어", "참치"},
     "해산물": {"새우", "오징어", "고등어"},
     "두부": {"두부"},
+    "면": {"국수", "라면"},
 }
 _NOT_MAIN = {
     "계란말이", "계란찜", "계란국", "콩나물국", "미역국", "어묵볶음", "감자조림", "감자채볶음", "버섯볶음", "애호박볶음", "시금치나물", "두부부침",
@@ -117,6 +118,7 @@ _RUN = re.compile(
 )
 _PLAN = re.compile(
     r"식단|(?:아침|점심|저녁|끼니)\S{0,2}\s*(?:메뉴|거리)?\S{0,2}\s*(?:좀\s*)?(?:짜|정해|추천|구성|계획|골라)|메뉴\S{0,2}\s*(?:좀\s*)?(?:짜|정해|구성|계획)"
+    r"|(?:뭐|뭘|무엇을?)\s*(?:해\s*)?(?:먹|만들|차릴|할)\S*\s*(?:좀\s*)?(?:짜|정해|추천|골라|구성|계획)"
 )
 # 돈·몸 상태·아기·완제품으로 짜는 식단은 집밥 표에서 고르면 안 된다 — 각자 답하는 곳이 있다
 _NOT_PLAN = re.compile(
@@ -124,7 +126,7 @@ _NOT_PLAN = re.compile(
     r"\d\s*개월|비건|채식|밀키트|간편식|도시락\s*(?:주문|배달)|상품|배송|주문|레시피|얼마|왜|어때|보관|상하|알\s*레르기|알러지|급식"
 )
 _FAMILY_N = re.compile(r"(?<!\d)(?P<n>\d{1,2})\s*인\s*(?:가족|가구|분|기준|식단|용)?(?![가-힣])")
-_TO_KIND = re.compile(r"(?P<k>고기|육류|생선|해산물|해물|두부)\s*(?:요리|반찬|메뉴|쪽)?\S{0,2}\s*(?:으로|로|쪽)")
+_TO_KIND = re.compile(r"(?P<k>고기|육류|생선|해산물|해물|두부|(?<![가-힣])(?:면|국수))\s*(?:요리|반찬|메뉴|쪽)?\S{0,2}\s*(?:으로|로|쪽)")
 
 
 def days_of(t: str) -> tuple[int, list[str] | None] | None:
@@ -390,6 +392,9 @@ def slot_of(text: str, m: dict) -> int | None:
     if not m.get("meals"):
         return None
     if x := _NTH_DAY.search(text):
+        name = f"{x['o'] or x['o2'] or _ORD[int(x['n']) - 1]}째 날" if (x["o2"] or "") != "마지막" and x["n"] != "0" else None
+        if name and "째 날" in (m.get("days") or [""])[0]:  # 하루를 뺀 뒤에는 남은 날의 이름으로 찾는다
+            return m["days"].index(name) if name in m["days"] else None
         i = {"첫": 0, "마지막": m["meals"] - 1}.get(x["o"] or x["o2"])
         i = i if i is not None else _ORD.index(x["o"]) if x["o"] else int(x["n"]) - 1
         return i if 0 <= i < m["meals"] else None
@@ -406,12 +411,36 @@ def slot_of(text: str, m: dict) -> int | None:
     return i if 0 <= i < m["meals"] else None
 
 
+_OFF_DAY = re.compile(
+    r"(?:약속|회식|외식|모임|출장|나가)\S*\s*(?:있|이|잡|가|할|하|돼|라|어|$)|^\s*(?:저녁\S*\s*)?(?:빼|쉬|건너|제외|없애|안\s*(?:먹|해)|필요\s*없)"
+)
+
+
+def drop_day(text: str, m: dict) -> dict | None:
+    """'수요일엔 약속 있어서 빼줘' — 그날만 뺀다. '수요일은 고기 빼고'는 재료 이야기라 받지 않는다."""
+    i = slot_of(text, m) if m.get("by_day") and m.get("meals", 0) > 1 else None
+    if i is None:
+        return None
+    x = _NTH_DAY.search(text) or _SLOT.search(text)
+    rest = re.sub(r"^(?:에는|에|은|는|엔|만|을|를|날은?)\s*", " ", text[x.end() :])
+    if not _OFF_DAY.search(rest) or "?" in text:
+        return None
+    names, now = slot_names(m), [r["dish"] for r in slots(m)]
+    gone = names[i]
+    out = dict(m, meals=m["meals"] - 1, days=[d for d in names if d != gone], slots=[d for j, d in enumerate(now) if j != i])
+    out["fixed"] = list(out["slots"])
+    for k in ("slot_note", "day_people"):
+        if out.get(k):
+            out[k] = {d: v for d, v in out[k].items() if d != gone}
+    return out
+
+
 def swap(text: str, m: dict) -> dict | None:
     """그 끼니만 바꾼다 — 나머지 끼니와 전체 조건은 그대로."""
     from app.services.chat import meal_talk
 
     i = slot_of(text, m)
-    if i is None or not re.search(r"바꿔|바꾸|말고|다른|으로\s*해|걸로", text):
+    if i is None or not re.search(r"바꿔|바꾸|말고|다른|으로\s*해|걸로|(?:으로|로)\s*(?:요|좀)?\s*[.!~]*$", text):
         return None
     got = meal_talk.facts(text, m)
     local = {
@@ -437,7 +466,7 @@ def swap(text: str, m: dict) -> dict | None:
     ]:
         ok = named[:1]  # '셋째 날은 카레로' — 말한 요리 그대로
     elif x := _TO_KIND.search(text):
-        kind = KINDS[{"육류": "고기", "해물": "해산물"}.get(x["k"], x["k"])] | (
+        kind = KINDS[{"육류": "고기", "해물": "해산물", "국수": "면"}.get(x["k"], x["k"])] | (
             {"연어"} if x["k"] in ("생선", "해산물", "해물") else set()
         )
         ok = [d for d in more if kind & set(d["need"]) and "밥" not in d["need"]] or [
@@ -486,7 +515,7 @@ def plan_answer(m: dict, head: str) -> tuple[str, list[str], list[dict]]:
     if buy:
         md += f"\n**더 준비할 주재료**: {'·'.join(buy)} (양념은 뺐어요)"
     if m.get("by_day"):
-        md += f"\n\n하루에 한 끼씩 골랐어요. 바꾸고 싶은 날만 '{slot_names(m)[1]}은 생선으로 바꿔줘'처럼 말씀해 주세요."
+        md += f"\n\n하루에 한 끼씩 골랐어요. 바꾸고 싶은 날만 '{slot_names(m)[min(1, len(rows) - 1)]}은 생선으로 바꿔줘'처럼 말씀해 주세요."
     else:
         md += "\n\n바꾸고 싶은 끼니만 '두 번째 끼니는 순한 걸로'처럼 말씀해 주세요. 상품은 아직 찾지 않았어요."
     md += meal_talk.money(m)

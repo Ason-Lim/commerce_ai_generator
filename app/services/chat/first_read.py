@@ -437,7 +437,7 @@ def turn_to(state: dict, text: str) -> dict:
         if a and b and a != b and apart(state, now, to, t):
             out = fold(state, to)
             return dict(out, buy_conds=cond_state.remember(out, t[sw.start("to") :]).get("buy_conds") or {})
-    name = _picked_name(t) or ((m := _ASKED.match(t)) and kind_ok(re.sub(r"(?:도|은|는|을|를)$", "", m[1]), [])) or None
+    name = _run_out_of(t) or _picked_name(t) or ((m := _ASKED.match(t)) and kind_ok(re.sub(r"(?:도|은|는|을|를)$", "", m[1]), [])) or None
     if not name or not search_known(name) or not apart(state, now, name, t):
         return state
     out = fold(state, name)
@@ -463,6 +463,21 @@ _RAN_OUT = re.compile(r"(?<![가-힣])떨어(?:졌|져(?:서|가)|진)|다\s*(?:
 def _ran_out(word: str, text: str) -> bool:
     """'김치 떨어졌네'의 김치."""
     return bool(re.search(rf"{re.escape(word)}(?:이|가|도|은|는|을|를)?\s*(?:다\s*|거의\s*)?{_RAN_OUT.pattern}", text))
+
+
+_OUT_NOW = re.compile(
+    r"^(?:(?:아|참|맞다|아차|그러고\s*보니|근데|그리고)[,\s]+)*(?P<w>[가-힣]{1,8}?)(?:이|가|도)?\s*(?:다\s*|거의\s*)?(?:떨어졌|떨어져|다\s*먹었|바닥\s*났)\S*\s*[.!?~]*$"
+)
+
+
+def _run_out_of(text: str) -> str | None:
+    """'참 두유도 떨어졌더라' — 사야 한다는 말의 식품 이름."""
+    return m["w"] if (m := _OUT_NOW.match(_t(text))) and search_known(m["w"]) else None
+
+
+def run_out(text: str) -> str:
+    """'참 두유도 떨어졌더라'를 '두유 찾아줘'로."""
+    return f"{name} 찾아줘" if (name := _run_out_of(text)) else text
 
 
 def apart(state: dict, now: str, name: str, text: str) -> bool:
@@ -949,6 +964,54 @@ def _whole(value: object) -> int | None:
     return int(value) if 0 < value <= 100_000_000 and value == int(value) else None
 
 
+# 2026-12-30 두 번째 점검: 1,400g 뒤의 '100그람에 2,900원이면'을 1,400 × 2,900원으로, 4박스 뒤의 '박스당 2만3천원'을 한 박스 값으로 셌다
+_PAY = r"(?:(?P<man>\d+)\s*만\s*)?(?:(?P<cheon>\d+)\s*천\s*)?(?P<one>\d[\d,]*)?\s*원"
+_GRAM = {"g": 1, "그램": 1, "그람": 1, "ml": 1, "밀리": 1, "kg": 1000, "킬로": 1000, "키로": 1000, "l": 1000, "리터": 1000}
+_BOX = r"박스|상자|묶음|봉지|팩|통|판|세트"
+_RATE = re.compile(
+    rf"(?P<q>\d+(?:\.\d+)?|한|하나)?\s*(?:(?P<w>kg|킬로|키로|g|그램|그람|ml|밀리|리터|L)(?:그램|그람|리터)?|(?P<b>{_BOX}))\s*(?:당|에|씩|은|는|이|가)?\s*{_PAY}", re.I
+)  # fmt: skip
+_MORE = re.compile(
+    r"(?P<n>\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:명|사람|분)\S{0,2}\s*(?P<v>더|추가|늘|빠|줄|못\s*(?:와|온|오)|안\s*(?:와|온|오))"
+)
+
+
+def _food_in(text: str) -> str | None:
+    """셈하는 말에 나온 식품 — '그 양으로 국내산 찾아줘'를 이을 때."""
+    from app.services.chat import out_say
+
+    words = [re.sub(r"(?<=[가-힣])(?:을|를|은|는|이|가)$", "", out_say._strip(x.strip(".,!?"))) for x in text.split()]
+    return next((w for w in words if w and search_known(w) and not re.search(r"이면$|에$", w)), None)
+
+
+def priced(out: dict, was: dict, text: str) -> dict:
+    """AI 가 적은 셈에서 우리가 분명히 읽을 수 있는 것을 바로잡는다 — '100g에 얼마'·'박스당 얼마'·'10명 더'."""
+    out = {k: v for k, v in out.items() if k != "each_per"}
+    unit = _t(str(out.get("count_unit") or ""))
+    if re.fullmatch(_BOX, unit) and (m := re.fullmatch(r"\s*([\d\s+*()-]+)/\s*(\d+)\s*", str(out.get("count") or ""))):
+        out |= {"count": m[1].strip(), "count_unit": "개", "pack": int(m[2])}  # '120/30 박스' → 120개를 30개씩
+    had, was_unit = was.get("count"), was.get("count_unit") or "개"
+    if (m := _RATE.search(text)) and (m["man"] or m["cheon"] or m["one"]):
+        won = int(m["man"] or 0) * 10_000 + int(m["cheon"] or 0) * 1_000 + int((m["one"] or "0").replace(",", ""))
+        q = 1.0 if m["q"] in (None, "한", "하나") else float(m["q"])
+        rest = text[: m.start()] + " " + text[m.end() :]
+        alone = not re.search(r"\d|[한두세네섯]\s*(?:명|사람|개|박스|상자|봉|팩)|있는데|가진", rest)
+        count, now = (had, was_unit) if had and alone else (out.get("count"), unit)
+        if m["w"] and count and (size := _GRAM.get(now.lower())):
+            count = count if size == 1 else f"({count})*{size}"
+            liquid = m["w"].lower() in ("ml", "밀리", "l", "리터")
+            return dict(out, count=count, count_unit="ml" if liquid else "g", each_won=won, each_per=round(q * _GRAM[m["w"].lower()]), pack=None, pack_won=None)  # fmt: skip
+        if m["b"] and q == 1 and had and alone:
+            if was.get("pack"):
+                return dict(out, count=had, count_unit=was_unit, pack=was["pack"], pack_won=won, each_won=None)
+            if re.fullmatch(_BOX, was_unit):
+                return dict(out, count=had, count_unit=was_unit, pack=None, pack_won=None, each_won=won)
+    elif (m := _MORE.search(text)) and had and re.fullmatch(r"\d+(?:\s*[+-]\s*\d+)*", had) and not re.fullmatch(rf"{_BOX}|k?g|ml|L", was_unit):  # fmt: skip
+        n = _KO.get(m["n"]) or int(m["n"])
+        return dict(out, count=f"{had}{'+' if m['v'] in ('더', '추가', '늘') else '-'}{n}", count_unit=was_unit, **{k: was.get(k) for k in PRICES})
+    return out
+
+
 def sums(got: dict) -> dict:
     """개수·묶음·금액을 우리가 센다. 묶음은 모자라지 않게 올리고, 가진 돈으로 살 수 있는 묶음은 내린다."""
     n = int(got["count"][1]) if got.get("count") else None
@@ -959,11 +1022,12 @@ def sums(got: dict) -> dict:
         out |= {"left": out["packs"] * pack - n}
         out |= {"won": out["packs"] * box} if box else {}
     elif n and each:
-        out["won"] = n * each
+        out["won"] = round(n * each / (got.get("each_per") or 1))
     elif not n and cap and box and pack:
         out |= {"buy_packs": cap // box, "buy": cap // box * pack, "rest": cap % box}
     elif not n and cap and each:
-        out |= {"buy": cap // each, "rest": cap % each}
+        per = got.get("each_per") or 1
+        out |= {"buy": cap * per // each, "rest": cap % each if per == 1 else 0}
     if n and cap and (got.get("per") or not (box or each)):
         out["each_most"] = cap // n
     if out.get("won"):
@@ -1053,7 +1117,7 @@ def pantry(m: dict, have: list[str], gone: list[str], text: str) -> tuple[list[s
 _PACKED = re.compile(r"묶음|상자|박스|세트|봉지|팩|들이|개입|입\s|한\s*(?:판|통|봉|줄|망)|씩\s*(?:들|파)")
 _TIME = re.compile(r"시간|오래|짧|빨리|불리|불려|불림")
 _COUNTS = re.compile(r"얼마|몇|계산|셈|총|당|치면|이면|필요|모자|남")
-PRICES = ("each_won", "pack", "pack_won", "cap_won", "split")
+PRICES = ("each_won", "each_per", "pack", "pack_won", "cap_won", "split")
 _CLAIM = re.compile(r"효능|효과|치료|예방|다이어트|혈당|혈압|면역|항암|해독|\d")
 _LINK = re.compile(r"https?:|www\.|@|\d{2,4}-\d{3,4}")
 
@@ -1137,6 +1201,11 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
             "find",
             dict(out, kinds=[name], named=True, people=int(n[1]) if n else None),
         )  # '여섯 명이서 나눌 과자 예산 삼만 원'
+    if act == "calc" and m.get("calc") and _GET.search(t) and not re.search(r"얼마|몇|계산|셈|총|\d", t):
+        asked = [str(k) for k in out.get("kinds") or [] if k] if isinstance(out.get("kinds"), list) else []
+        if name := (asked or [m["calc"].get("food") if re.search(r"그\s*(?:양|만큼|정도|개수|수량)", t) else _food_in(t) or m["calc"].get("food")])[0]:  # 셈한 뒤의 '그 양으로 국내산 찾아줘'
+            said = [w for w in ("국내산", "국산", "수입산", "냉장", "냉동", "무항생제", "유기농") if w in t]
+            act, out = "find", {"act": "find", "confidence": "high", "kinds": [name], "named": True, "keep": out.get("keep") or said}  # fmt: skip
     got: dict = {"act": act, "new": bool(out.get("new")) and act == "find", "text": t}
     if act in ("find", "change", "resume", "summary"):
         got |= {"who": _said(out.get("who"), t, 16), "place": _said(out.get("place"), t, 24)}
@@ -1244,6 +1313,7 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
         got["same"] = bool(m.get("food")) and got["food"] == m["food"]
     elif act == "calc":
         was = m.get("calc") or {}
+        out = priced(out, was, t)
         if not _expr(out.get("count")) and was.get("count") and out.get("pack"):
             out = dict(out, count=was["count"], count_unit=was.get("count_unit"))  # '한 상자 여섯 팩이면 남는 건'
         if _t(str(out.get("count_unit") or "")) == "원":  # 개수 칸에 금액 식('10*2000')이나 값('2500')만 적은 적이 있다
@@ -1277,6 +1347,7 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
             got |= {k: was[k] for k in PRICES if was.get(k)}  # '총 14명이 됐어요' — 들은 값은 그대로 두고 개수만 바꾼다
         got["per"] = bool(re.search(r"당\s*(?:얼마|가격|값)|하나에\s*얼마|얼마까지", t))
         unit = _t(str(out.get("count_unit") or ""))
+        got["food"] = _food_in(t) or was.get("food")
         got["unit"] = unit if re.fullmatch(r"[가-힣]{1,3}|k?g|ml|L", unit) and unit != "원" else "개"
         n = got["count"]
         if n and n[1] != int(n[1]) or not (n and re.search(r"[+\-*/]", n[0]) or len(sums(got)) > 1):
@@ -1522,6 +1593,8 @@ def calc_md(got: dict) -> str:
         by = (
             f"{_n(r['packs'])}묶음 × {_n(got['pack_won'])}원"
             if "packs" in r
+            else f"{_n(r['n'])}{u} ÷ {_n(got['each_per'])}{u} × {_n(got['each_won'])}원"
+            if got.get("each_per")
             else f"{_n(r['n'])}{u} × {_n(got['each_won'])}원"
         )
         rows_.append(f"- 금액: {by} = **{_n(r['won'])}원**")
@@ -1550,7 +1623,8 @@ def calc_md(got: dict) -> str:
 
 def calc_memo(got: dict) -> dict:
     count = {"count": got["count"][0]} if got.get("count") else {}
-    return {**count, "count_unit": got["unit"], **{k: got[k] for k in PRICES if got.get(k)}}
+    food = {"food": got["food"]} if got.get("food") else {}
+    return {**count, **food, "count_unit": got["unit"], **{k: got[k] for k in PRICES if got.get(k)}}
 
 
 def compare_md(got: dict) -> str:
