@@ -11101,7 +11101,7 @@ class ChatService:
                 left = _fu_out.exclude_view(left, w)
             if len(left) < len(pool):
                 lead_blocks = list(lead_blocks or []) + [B.notice(
-                    f"빼 달라고 하신 **{'·'.join(outs)}** 표기 상품 {len(pool) - len(left)}개는 상품명 기준으로 뺐어요. "
+                    f"빼 달라고 하신 **{'·'.join(outs)}** 상품 {len(pool) - len(left)}개는 상품명과 확인해 둔 원재료 기준으로 뺐어요. "
                     "남은 상품의 원재료에 들었는지는 판매처에서 확인해 주세요.")]
                 picked = _ex16.choose(left, budget=got["budget"], ask=text) if left else None
                 got = dict(got, picked=picked, found=len(left))
@@ -11121,7 +11121,7 @@ class ChatService:
                                         "맞지 않는 상품은 보여 드리지 않았어요.\n\n풀어도 되는 조건이 있으면 말씀해 주세요. 앞서 보던 목록으로 돌아가려면 '처음 조건으로'라고 해 주세요.",
                                         state, revision, persist)
             for c in only:       # 새로 찾은 목록에도 재료 확인 안내를 이어 붙인다
-                if c["kind"] == "exclude" and (unsure := _fu_pre.unsure_note(c["word"], [x.get("title") for x in left])):
+                if c["kind"] == "exclude" and (unsure := _fu_pre.unsure_note(c["word"], [x.get("title") for x in pool])):
                     lead_blocks = list(lead_blocks or []) + [B.notice(unsure, "warn")]
             if left:
                 pre_view = len(only) == len(changed.get("conds") or [])

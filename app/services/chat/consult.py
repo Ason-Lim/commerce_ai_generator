@@ -116,12 +116,15 @@ def verdicts(card: dict, conds: dict, excludes: list[str]) -> list[tuple[str, st
         )
     for w in excludes:
         if w != "매운 것":
+            from app.services.commerce import made_with
+
             bad = followup.mentions(w, card.get("title") or "")
+            made = None if bad else made_with.find(card.get("title"), w)
             out.append(
                 (
                     f"'{w}' 빼기",
-                    "no" if bad else "unknown",
-                    "상품명에 있음" if bad else "상품명에 없음 (원재료는 미확인)",
+                    "no" if bad or made else "unknown",
+                    "상품명에 있음" if bad else f"원재료에 있음({made['as']})" if made else "상품명에 없음 (원재료는 미확인)",
                 )
             )
     if conds.get("solo") or conds.get("no_big") or conds.get("trial"):

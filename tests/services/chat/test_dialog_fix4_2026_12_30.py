@@ -271,3 +271,33 @@ def test_low_sugar_puts_zero_first(w):  # noqa: F811
 def test_unknown_weight_is_said(w):  # noqa: F811
     w.shop.table["견과류 500g"] = [_cp("토핑 견과 500g", 10500, 1001), _cp("믹스너트 5종 견과류", 11780, 1002)]
     assert "1개는 상품명에 무게가 없거나" in w.ask("견과류 500g 추천해줘")["text"]
+
+
+def test_known_ingredients_are_left_out(w):  # noqa: F811
+    w.shop.table["과자"] = [
+        _cp("[가게] 해태 홈런볼 초코 41g 4번들 3개", 29900, 1011),
+        _cp("감자 과자 60g", 1500, 1012),
+        _cp("쌀과자 200g", 3000, 1013),
+    ]
+    assert len(w.ask("과자 추천해줘")["items"]) == 3
+    r = w.ask("우유는 빼고")
+    assert sorted(x["title"] for x in r["items"]) == ["감자 과자 60g", "쌀과자 200g"]
+    assert "홈런볼" in r["text"] and "혼합분유" in r["text"] and "확인하지 못했어요" in r["text"]
+
+
+@pytest.mark.parametrize(
+    ("title", "word", "said"),
+    [
+        ("해태 홈런볼 초코 41g 3개", "우유", "혼합분유"),
+        ("해태 고향만두 450g", "우유", "알레르기 표시"),
+        ("해태 고향만두 450g", "계란", "알레르기 표시"),
+        ("해태 고향만두 450g", "땅콩", None),
+        ("삼양라면 120g 5개", "굴", None),
+        ("처음 보는 과자 100g", "우유", None),
+        ("해태 홈런볼 초코 41g", "해태", None),
+    ],
+)
+def test_made_with_says_only_what_is_written(title, word, said):
+    from app.services.commerce import made_with
+
+    assert (made_with.find(title, word) or {}).get("as") == said
