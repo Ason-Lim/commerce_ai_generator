@@ -175,6 +175,13 @@ def answer(got: dict, cards: list[dict], label: str) -> tuple[str, list[dict], l
             else f"\n\n{look}"
         )
         return md, hit[:3], chips
+    web, found = _searched(x, cards)
+    if found:
+        extra = f"\n\n{web}" + extra
+        nos = "·".join(_no(cards, c) for c in found)
+        md = f"상품명에는 **{x}** 표기가 없지만, 찾아본 원재료에는 {nos}번에 {x}{_josa(x, '이', '가')} 적혀 있어요.{extra}\n\n{look}"
+        return md, found, chips
+    extra = (f"\n\n{web}" if web else "") + extra
     md = f"보여 드린 {n}개의 상품명에는 **{x}** 표기가 없어서 어느 것이 그런지 **모르겠어요.** 그래서 하나를 고르지 않을게요.{extra}\n\n{look}"
     find = None
     if fact:
@@ -192,10 +199,27 @@ def _reported(x: str, cards: list[dict]) -> str | None:
         return None
     md = "제조사가 식품안전나라에 신고한 원재료에서 확인한 것이에요.\n"
     md += "\n".join(
-        f"- {_no(cards, c)} {r['maker']}의 {r['kind']}: {x}{_josa(x, '이', '가')} {'적혀 있어요' if r['has'] else '적혀 있지 않아요'} ({', '.join(r['raw'][:5])})"
+        f"- {_no(cards, c)} {r['maker']}의 {r['kind']}: {x}{_josa(x, '이', '가')} {'적혀 있어요' if r['has'] else '적혀 있지 않아요'} ({', '.join(r['raw'][:5]) if r['same'] and r['raw'] else f"신고 {r['n']}건"})"
         for c, r in rows
     )
     return md + "\n같은 회사, 같은 종류의 신고를 본 것이라 이 상품의 표시는 포장에서 확인해 주세요."
+
+
+def _searched(x: str, cards: list[dict]) -> tuple[str | None, list[dict]]:
+    """신고 자료로도 모르는 앞쪽 상품 셋까지 웹에서 원재료를 찾는다 (ingredient_search.py, 켰을 때만)."""
+    from app.services.commerce import ingredient_search as web, raw_facts
+
+    if not web.on() or x in _NUT:
+        return None, []
+    left = [c for c in cards if raw_facts.has(c["title"], x) is None][: web.AT_ONCE]
+    rows = [(c, r) for c, r in zip(left, web.look_many([c["title"] for c in left]), strict=True) if r]
+    if not rows:
+        return None, []
+    md = "웹에서 찾은 같은 이름 제품의 원재료예요.\n" + "\n".join(
+        f"- {_no(cards, c)} {r['raw'][:150]} (출처: {web.link(r)})" for c, r in rows
+    )
+    md += "\nAI가 검색해 읽은 것이라 다를 수 있으니 이 상품의 표시는 포장에서 확인해 주세요."
+    return md, [c for c, r in rows if _mark(x).search(r["raw"])]
 
 
 _NUT = {

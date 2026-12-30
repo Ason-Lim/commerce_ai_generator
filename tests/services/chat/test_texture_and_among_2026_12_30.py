@@ -158,6 +158,12 @@ def test_not_a_wish(text):
     assert tf.heard(text) is None
 
 
+def test_seasoned_meat_is_not_the_tender_cut():
+    got = tf.want("소고기", "부드러운 소고기 추천해줘")
+    assert not tf.fits("국내산 안심 양념구이 200g", got) and tf.fits("국내산 냉장 소고기 안심 로스 구이용", got)
+    assert tf.fits("찰시루떡 1kg", tf.want("떡", "쫀득한 떡"))
+
+
 def test_already_that_kind():
     assert tf.want("조랭이떡", "쫄깃한 조랭이떡") is None and tf.want("소고기 안심", "부드러운 소고기 안심") is None
 
