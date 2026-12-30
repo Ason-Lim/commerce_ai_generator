@@ -1,9 +1,9 @@
-"""켜진 서버에 새 대화 30묶음을 시험 모드로 묻고 답을 그대로 적는다 (2026-12-30 대화 수준 점검).
+"""켜진 서버에 대화 묶음을 시험 모드로 묻고 답을 그대로 적는다 (2026-12-30 대화 수준 점검).
 
-    uv run python tests/dialog_eval/live_1230/ask_live.py http://127.0.0.1:8001 나올파일.json [N01 N02 ...]
+    uv run python tests/dialog_eval/ask_live.py http://127.0.0.1:8001 묶음.yaml 나올파일.json [N01 N02 ...]
 
 cai_test=1 쿠키를 붙여 손님 통계에 섞이지 않는다. 답에 쿠팡 상품명이 들어 있으므로 채점한 뒤 지운다(24시간 안).
-채점은 하지 않는다. 한 차례가 끝날 때마다 파일에 적으므로 멈춰도 앞의 것은 남는다.
+묶음 파일은 저장소에 넣지 않는다(고치는 쪽이 미리 보지 않게). 채점은 하지 않는다. 한 차례가 끝날 때마다 파일에 적으므로 멈춰도 앞의 것은 남는다.
 """
 
 from __future__ import annotations
@@ -37,8 +37,8 @@ def ask(base: str, sid: str | None, say: str) -> dict:
 
 
 def main() -> None:
-    base, out, only = sys.argv[1].rstrip("/"), Path(sys.argv[2]), set(sys.argv[3:])
-    cases = yaml.safe_load((Path(__file__).parent / "cases.yaml").read_text(encoding="utf-8"))["scenarios"]
+    base, src, out, only = sys.argv[1].rstrip("/"), Path(sys.argv[2]), Path(sys.argv[3]), set(sys.argv[4:])
+    cases = yaml.safe_load(src.read_text(encoding="utf-8"))["scenarios"]
     rows = []
     for c in cases:
         if only and c["id"] not in only:
