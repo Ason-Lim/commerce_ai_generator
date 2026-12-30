@@ -376,11 +376,20 @@ def from_ai(reader: Callable | None, dishes: list[str], people: int) -> dict[str
 
 
 # ── 목록 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+def _by_weight(name: str, amount: str) -> str:
+    """떡볶이 떡은 봉지에 무게로 적혀 있다 — '80개'로는 몇 봉지인지 알 수 없어 한 개를 10g 으로 어림한다."""
+    if re.search(r"떡볶이(?:용)?떡$|^밀떡$|^쌀떡$", _flat(name)) and (
+        m := re.fullmatch(r"(?:약\s*)?(\d+)\s*개", _t(amount))
+    ):
+        return f"{int(m[1]) * 10}g"
+    return amount
+
+
 def put_dish(sl: dict, dish: str, items: list[dict], base: int | None) -> dict:
     out = dict(sl, dishes=[*sl["dishes"], dish], items=[dict(i, parts=list(i["parts"])) for i in sl["items"]])
     for x in items:
         name = canon(x["name"])
-        part = {"dish": dish, "amount": x["amount"], "base": base}
+        part = {"dish": dish, "amount": _by_weight(name, x["amount"]), "base": base}
         row = next((i for i in out["items"] if _flat(i["name"]) == _flat(name)), None)
         if row:
             row["parts"].append(part)
