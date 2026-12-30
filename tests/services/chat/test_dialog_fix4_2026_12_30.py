@@ -47,6 +47,17 @@ def test_big_ones_are_gone_when_searched_again(w):  # noqa: F811
     assert [x["title"] for x in r["items"]] == ["콩기름 식용유 900ml"]
 
 
+def test_no_peanut_says_it_is_not_sure(w):  # noqa: F811
+    w.shop.table["견과류"] = [_cp("하루견과 20g, 50개", 38900, 951), _cp("볶음 땅콩 500g", 7900, 952)]
+    w.shop.table["견과류 500g"] = [_cp("토핑 믹스 견과 500g", 10550, 953)]
+    w.ask("견과류 추천해줘")
+    r = w.ask("땅콩은 빼고")
+    assert not any("땅콩" in x["title"] for x in r["items"])
+    assert "땅콩이 들어 있을 수 있어요" in r["text"] and "알레르기 표시" in r["text"]
+    assert "땅콩이 들어 있을 수 있어요" in w.ask("500g으로")["text"]
+    assert followup.unsure_note("해표", ["해표 올리브유"]) is None
+
+
 def test_single_pack_keeps_mild(w):  # noqa: F811
     w.shop.table["라면 1개"] = [_cp("신라면 120g 1개", 900, 911), _cp("곰탕 라면 110g 1개", 1000, 912)]
     w.ask("안 매운 라면 추천")
@@ -138,6 +149,7 @@ def test_no_cup_and_not_fattening():
     assert followup.mentions("컵라면", "오뚜기 참깨라면 컵 110g") and followup.mentions("컵라면", "라면볶이 용기 120g")
     assert not followup.mentions("컵라면", "삼양라면 120g 5개")
     assert _kinds("살은 안 쪘으면 좋겠고", ["과자", "젤리"])[0] == "곤약젤리"
+    assert _kinds("살은 안 쪘으면 좋겠고", ["젤리", "과자"])[0] == "곤약젤리"
 
 
 def test_over_one_kilo(w):  # noqa: F811

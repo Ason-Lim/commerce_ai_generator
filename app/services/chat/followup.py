@@ -328,6 +328,23 @@ def family(word: str) -> re.Pattern | None:
     return next((items for name, items in _FAMILY if name.search(word or "")), None)
 
 
+# 식품 표시에서 알레르기 유발 물질로 적는 재료와 흔히 피하는 재료 — 상품명만으로는 들었는지 알 수 없다
+_INGREDIENT = re.compile(
+    r"^(?:땅콩|호두|잣|아몬드|캐슈넛?|견과류?|우유|유제품|유당|버터|치즈|계란|달걀|난류|알류|메밀|밀|밀가루|글루텐|대두|콩|새우|게|꽃게|갑각류|고등어|오징어|조개류?|굴|전복|홍합|"
+    r"복숭아|토마토|돼지고기|소고기|쇠고기|닭고기|아황산류?|참깨|꿀|설탕|마늘|양파|파|고수|오이)$"
+)
+
+
+def unsure_note(word: str, titles: list[str]) -> str | None:
+    """재료를 빼 달라고 했을 때 붙일 말 — 상품명에 없어도 들어 있을 수 있다. 재료가 아니면(브랜드·포장) None."""
+    if not family(word) and not _INGREDIENT.match(_spell(word)):
+        return None
+    mix = _spell(word) in ("땅콩", "호두", "잣", "아몬드") and any(re.search(r"견과|믹스|모둠|모듬|넛", t or "") for t in titles)
+    return (f"**{word}** — 상품명만 보고 뺐어요. 남은 상품의 원재료에 들어 있는지는 확인하지 못했어요. "
+            + (f"**여러 견과를 섞은 상품에는 {word}{'이' if (ord(word[-1]) - 0xAC00) % 28 else '가'} 들어 있을 수 있어요.** " if mix else "")
+            + "못 드시는 재료라면 포장의 원재료명과 알레르기 표시를 꼭 봐 주세요.")
+
+
 def mentions(word: str, text: str) -> bool:
     """글에 그 말이나 같은 묶음('견과' → 아몬드)이 있는지."""
     rx = family(word)
