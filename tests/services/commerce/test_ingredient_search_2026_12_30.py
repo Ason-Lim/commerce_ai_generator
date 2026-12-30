@@ -287,3 +287,7 @@ def test_same_brand_is_not_called_another_company():
     line = product_line.find("비비고 왕교자 추천해줘")
     note = product_line.relation(line, "비비고 새우 교자 만두 400g", "비비고 왕교자")["note"]
     assert note and "다른 회사" not in note
+    for title in ("CJ제일제당 비비고 푸짐한 쫄깃한 왕교자 1.4kg x 3", "비비고 김치만두 400g + 왕교자 1kg"):
+        got = product_line.relation(line, title, "비비고 왕교자")
+        assert got["rel"] == "flavor" and "아닌" not in got["note"], title
+    assert product_line.relation(line, "해태 고향만두 왕교자", "비비고 왕교자")["rel"] == "other"
