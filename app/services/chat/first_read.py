@@ -466,7 +466,7 @@ def _ran_out(word: str, text: str) -> bool:
 
 
 _OUT_NOW = re.compile(
-    r"^(?:(?:아|참|맞다|아차|그러고\s*보니|근데|그리고)[,\s]+)*(?P<w>[가-힣]{1,8}?)(?:이|가|도)?\s*(?:다\s*|거의\s*)?(?:떨어졌|떨어져|다\s*먹었|바닥\s*났)\S*\s*[.!?~]*$"
+    r"^(?:(?:아|참|맞다|아차|그러고\s*보니|근데|그리고)[,\s]+)*(?P<w>[가-힣]{1,8}?)(?:이|가|도)?\s*(?:다\s*|거의\s*)?(?:떨어졌|떨어져|(?<=다\s)(?:먹었|썼)|다\s*(?:먹었|썼)|바닥\s*났)\S*\s*[.!?~]*$"
 )
 
 
@@ -1303,6 +1303,9 @@ def validate(out: object, text: str, state: dict | None = None) -> tuple[dict | 
             kind_ok(k, [*got["avoid"], *gone])
             for k in (out.get("kinds") if isinstance(out.get("kinds"), list) else [])[:3]
         ]
+        if re.search(r"(?<![가-힣])떡(?![가-힣]*(?:볶|국|갈비|꼬치|만두|라면))", t) and not re.search(r"떡볶|볶이|국물|라볶", t):
+            snack = [k for k in kinds if k and not re.search(r"떡볶이|떡국", k)]
+            kinds = snack or kinds  # '냉동실에 넣어 두고 먹을 떡'에 떡볶이떡을 먼저 찾았다 (2026-12-30)
         from app.services.chat import first_traits
 
         named_kind = variety(t) or (

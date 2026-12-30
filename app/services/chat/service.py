@@ -593,6 +593,17 @@ class ChatService:
 
                 if (hf := hot_follow.read(text, state)) is not None:
                     return self._hot_follow_turn(sid, text, hf, state, revision, persist)
+        # 2026-12-30 세 번째 점검: '떡뽁이 밀키드'·'그걸로 하나 추천'·'300그람 정도면 돼' — 고쳐 읽고, 답이 정해진 말은 바로 답한다 (quick_say.py)
+        if text and not answers and not getattr(_ASK_REF, "ref", None) and not getattr(_ABOUT, "key", None):
+            from app.services.chat import quick_say as _qks
+
+            if (mended := _qks.mend(text, state)) != text:
+                from app.services.chat import first_read as _fr_mend
+
+                text = mended
+                _fr_mend.SAID.set(text)
+            if (qsy := self._quick_turn(sid, text, state, revision, persist)) is not None:
+                return qsy
         # 2026-12-30 사용자: '추천해 주신 떡 중 찹쌀 비율이 가장 높은 것' — '주신 떡'으로 새로 찾지 않고 보여 준 상품에서 답한다 (among_shown.py)
         if text and not answers and not getattr(_ASK_REF, "ref", None) and not getattr(_ABOUT, "key", None):
             from app.services.chat import among_shown as _ams
@@ -10160,6 +10171,22 @@ class ChatService:
             return {"dishes": [course["main"], *(course.get("sides") or [])], "people": course.get("people")}
         return None
 
+    def _quick_turn(self, sid, text, state, revision, persist):
+        """답이 정해진 말 (quick_say.py). 받지 않는 말이면 None."""
+        from app.services.chat import domain, help_say, out_say, quick_say as qs
+
+        if out_say.allergy(text) or domain.privacy_risk(text) or (risk := domain.safety_by_rules(text)) is not None and risk.domain == "emergency":
+            return None
+        if (got := qs.read(text, state)) is None:
+            return None
+        if got.get("talk"):
+            return self._food_talk_turn(sid, got["talk"], state, revision, persist, topic=got["topic"])
+        state = _log_turn(dict(state, pending=None), text, got["stage"])
+        self._try_commit(sid, state, revision, persist)
+        blocks = [B.text(got["md"])] + ([B.caption(got["source"])] if got.get("source") else [])
+        blocks += [B.help_card(help_say.inquiry_card())] if got.get("help") else []
+        return self._response(sid, got["stage"], blocks + ([B.chips(got["chips"])] if got.get("chips") else []))
+
     def _broken_turn(self, sid, text, state, revision, persist):
         """산 상품이 터지거나 깨져 왔다는 말과, 산 곳을 되물은 바로 다음의 대답. 받지 않는 말이면 None. 상하거나 탈이 난 말은 식품 안전이 맡는다."""
         from app.services.chat import domain, help_say
@@ -10171,6 +10198,8 @@ class ChatService:
             topic, where = "refund", help_say.place(text, asked=False)
         elif asked and (where := help_say.place(text, asked=True)):
             topic = asked
+        elif help_say.refund_ask(text):      # '여기서 산 거 환불 돼요?' — AI 가 '확인할 수 없다'고만 했다
+            topic, where = "refund", help_say.place(text, asked=False)
         else:
             return None
         md, card = help_say.order_card(topic, where)
@@ -11428,12 +11457,13 @@ class ChatService:
                 blocks.append(B.refine(B.text("💬 예산이 있으면 편하게 말씀해 주세요. 예: **3만원 이하** — "
                                               "찾은 후보 안에서 바로 다시 골라 드릴게요.")))
             # 2026-11-22 대화 이어 묻기: 조건 바꾸기 칩 + 이어 물을 때 쓸 정보 (어떤 말로 이미 찾았는지)
-            if changed and changed.get("conds"):   # 앞서 고른 보기 조건(배송·빼기·정렬)을 새 후보에도 이어 적용
+            # 앞서 고른 보기 조건(배송·빼기·정렬)을 새 후보에도 이어 적용. 예산만 말했을 때도 지킨다 (12-30: '만 원 안쪽으로' → '700g으로'에 5만 원대가 나왔다)
+            if changed and (changed.get("conds") or self._view_budget(state)):
                 from app.services.chat import followup as fu_mod
 
-                blocks += self._cond_view_blocks(sid, label, fu_mod.compared(all_cards), changed["conds"],
+                blocks += self._cond_view_blocks(sid, label, fu_mod.compared(all_cards), changed.get("conds") or [],
                                                  budget=(kept := self._view_budget(state)),
-                                                 lead=f"앞서 고른 조건 **{self._now_conds(changed['conds'], kept)}** 을 "
+                                                 lead=f"앞서 고른 조건 **{self._now_conds(changed.get('conds') or [], kept)}** 을 "
                                                       f"새로 찾은 '{label}' 후보에 이어서 적용했어요.")
             followup_info = self._followup_info(label, query, got, changed, state)
             chips = self._followup_chips(all_cards, followup_info, state, changed=bool(changed))
