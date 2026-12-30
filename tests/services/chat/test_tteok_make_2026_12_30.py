@@ -119,17 +119,39 @@ def test_shopping_shows_filed_ingredients_first(w, filed):  # noqa: F811
     ("링귀니에 어울리는 소스는?", "모양별 소스"),
     ("펜네에 맞는 소스 알려줘", "모양별 소스"),
     ("페투치네는 소스 뭐가 좋아?", "모양별 소스"),
+    ("링귀니에 어울리는 소스 추천해줘", "모양별 소스"),
     ("파스타 면 종류별로 어울리는 소스 알려줘", "모양별 소스"),
     ("크림소스에는 어떤 면이 좋아?", "모양별 소스"),
     ("카치오 에 페페 치즈가 뭉쳤어", "치즈가 뭉쳤을 때"),
     ("알프레도 소스 치즈가 떡처럼 뭉쳤을 때", "치즈가 뭉쳤을 때"),
 ])  # fmt: skip
 def test_pasta_sauce(say, want):
-    assert nt.read(say) == how(want)
+    got = nt.read(say)
+    got.pop("shape", None)
+    assert got == how(want)
+
+
+@pytest.mark.parametrize("say, first", [
+    ("링귀네에 어울리는 소스는?", "**링귀니**는"), ("펜네에 맞는 소스 알려줘", "**펜네와 리가토니**는"),
+    ("파파르델레에 어울리는 소스는?", "**가늘고 긴"), ("링귀니랑 펜네에 어울리는 소스는?", "**가늘고 긴"),
+])  # fmt: skip
+def test_asked_shape_comes_first(say, first):
+    """사이트에서 어느 면을 물어도 같은 글이 나왔다 — 물은 면을 맨 앞에."""
+    got = nt.answer(nt.read(say))
+    assert got["answer"].startswith(first)
+    assert len(got["points"]) == (5 if "가늘고" in first else 4)
+    assert nt.answer(nt.read("링귀니에 어울리는 소스는?"), ["봉골레"])["answer"].startswith("**가늘고 긴")
 
 
 @pytest.mark.parametrize(
-    "say", ["스파게티 소스 추천해줘", "토마토 소스 스파게티 레시피", "피자 치즈 덩어리로 된 거", "까르보나라 만드는 법"]
+    "say",
+    [
+        "스파게티 소스 추천해줘",
+        "스파게티에 어울리는 소스 찾아줘",
+        "토마토 소스 스파게티 레시피",
+        "피자 치즈 덩어리로 된 거",
+        "까르보나라 만드는 법",
+    ],
 )
 def test_pasta_not_ours(say):
     assert nt.read(say) is None
