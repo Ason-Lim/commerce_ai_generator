@@ -78,14 +78,35 @@ def point(text: str | None, state: dict) -> tuple[dict, str]:
     return state, f"그중 {rest}"
 
 
+# '한 개에 얼마꼴이야?'·'낱개로 치면 얼마야' — 새 상품 이름이 아니라 보여 준 상품의 낱개 값이다 (2026-12-30)
+_EACH = re.compile(
+    r"^(?:그럼\s*|그러면\s*|이거\s*|그거\s*|다\s*)?(?:(?:한|1|하나)\s*(?P<u>개|봉지|봉|팩|병|캔|입|장|알|구|잔|포)?(?:에|당|이|은|는)?|(?P<u2>개|봉|팩|병|캔|장|알)당|낱개(?:로|당|에)?(?:\s*(?:치면|따지면|하면))?)\s*"
+    r"(?:(?:가격|값)(?:이|은)?\s*)?얼마(?:\s*(?:꼴|씩|정도|쯤))?\S{0,4}\s*[.?!~]*$"
+)
+# '1번이랑 3번 중에 뭐가 나아' — 두 상품만 견준다
+_TWO = re.compile(
+    r"^(?:그럼\s*|그러면\s*)?(?P<a>\d{1,2})\s*(?:번\s*(?:이랑|랑|하고|과|와|,|아니면|vs)?|(?:이랑|랑|하고|,|vs))\s*(?P<b>\d{1,2})\s*번\s*(?:중(?:에서|에|엔)?\s*)?(?:은\s*|는\s*)?"
+    r"(?:뭐가|뭘|어느|어떤|어디|무엇이|누가|골라|하나만|비교)"
+)
+_USE = re.compile(
+    r"^(?P<x>[가-힣]{2,6}?)(?:용)?(?:으로|로|에)?\s*(?:해\s*)?(?:먹|쓰|하|만들|굽|넣|끓이)기\s*(?:에\s*)?(?:제일\s*|가장\s*|더\s*)?(?:좋|편|알맞|괜찮|적당)"
+)
+
+
 def read(text: str | None) -> dict | None:
-    """{'kind': 'stuff'|'size'|'feel', …} 또는 None. '그중 …'으로 시작하는 말만."""
+    """{'kind': 'stuff'|'size'|'feel'|'use'|'each'|'two', …} 또는 None. 낱개 값과 두 번호 말고는 '그중 …'으로 시작하는 말만."""
     t = _t(text)
+    if len(t) <= 30 and (m := _EACH.match(t)):
+        return {"kind": "each", "unit": m["u"] or m["u2"] or "개"}
+    if len(t) <= 40 and (m := _TWO.match(t)) and m["a"] != m["b"]:
+        return {"kind": "two", "nos": [int(m["a"]), int(m["b"])]}
     if not (m := _AMONG.match(t)) or len(t) > 70 or re.search(r"말고|빼고|빼\s*줘|\d\s*원|만\s*원", t):
         return None
     body = t[m.end() :]
     if _BIG.match(body) or _SMALL.match(body):
         return {"kind": "size", "big": bool(_BIG.match(body))}
+    if (u := _USE.match(body)) and not re.match(r"(?:집에서|혼자|같이|바로|간편|아이|어른)", u["x"]):
+        return {"kind": "use", "x": u["x"]}
     if (f := _FEEL.match(body)) and (feel := texture_fit.heard(f["f"])):
         return {"kind": "feel", "feel": feel[0], "word": feel[1]}
     for rx in (_RATIO, _MUCH, _MUCH2, _IN):
@@ -131,10 +152,103 @@ def _josa(word: str, a: str, b: str) -> str:
     return a if "가" <= word[-1:] <= "힣" and (ord(word[-1]) - 0xAC00) % 28 else b
 
 
+# 상품명에 적힌 낱개 수 — 'N g × 12개'·'20봉'·'30구'
+_MANY = re.compile(
+    r"(?<![\d.])(\d{1,3})\s*(개입|개|봉지|봉|팩|병|캔|입|장|알|구|포|스틱)(?![가-힣]*\s*(?:세트|월|이상))"
+)
+_PACKS = re.compile(r",\s*(\d{1,2})\s*(?:개|세트|박스|팩)\s*$")
+
+
+def many(title: str) -> int | None:
+    """모두 몇 개인지. '10개입, 2박스'는 곱하고, 뜻이 둘로 읽히면 모른다고 한다."""
+    hits = [int(m[1]) for m in _MANY.finditer(title)]
+    hits = [n for n in hits if n > 1]
+    if not hits:
+        return None
+    if len(hits) == 1:
+        return hits[0]
+    if len(hits) == 2 and (p := _PACKS.search(title)) and int(p[1]) == hits[1]:
+        return hits[0] * hits[1]
+    return hits[0] if len(set(hits)) == 1 else None
+
+
+def _each(cards: list[dict]) -> tuple[str, list[dict]]:
+    rows = sorted(
+        ((c["price"] / n, n, c) for c in cards if c.get("price") and (n := many(c["title"]))), key=lambda r: r[0]
+    )
+    if not rows:
+        return (
+            "상품명에 몇 개가 들었는지 적혀 있지 않아 **한 개 값은 셈하지 못했어요.** 판매처 상세에서 개수를 확인해 알려 주시면 바로 나눠 드릴게요.",
+            [],
+        )
+    md = "상품명에 적힌 개수로 나눈 **한 개 값**이에요 (배송비는 빼고요).\n"
+    md += "\n".join(
+        f"- {_no(cards, c)} {c['title']}: {c['price']:,}원 ÷ {n}개 = **약 {round(v):,}원**" for v, n, c in rows
+    )
+    if left := len(cards) - len(rows):
+        md += f"\n\n나머지 {left}개는 상품명으로 개수를 알 수 없어 셈하지 않았어요."
+    return md, []
+
+
+def _two(got: dict, cards: list[dict]) -> tuple[str, list[dict]]:
+    from app.services.chat import explain
+
+    pair = [next((c for i, c in enumerate(cards, 1) if int(c.get("rank") or i) == n), None) for n in got["nos"]]
+    if None in pair:
+        miss = "·".join(f"{n}번" for n, c in zip(got["nos"], pair, strict=True) if c is None)
+        return f"보여 드린 상품은 {len(cards)}개라 **{miss}**은 없어요. 번호를 다시 알려 주시면 둘을 견줘 드릴게요.", []
+    unit = [(explain.parse_weight(c["title"]) or {}).get("weight") for c in pair]
+    per = [c["price"] / w * 100 if w and c.get("price") else None for c, w in zip(pair, unit, strict=True)]
+    num = [many(c["title"]) for c in pair]
+    one = [c["price"] / n if n and c.get("price") else None for c, n in zip(pair, num, strict=True)]
+    md = "\n".join(
+        f"- {_no(cards, c)} {c['title']}: {c.get('price') or 0:,}원"
+        + (f", 100g당 약 {round(p):,}원" if p else f", 한 개 약 {round(o):,}원" if o else "")
+        for c, p, o in zip(pair, per, one, strict=True)
+    )
+    vals = per if all(per) else one if all(one) else None
+    if vals and round(vals[0]) != round(vals[1]):
+        i = 0 if vals[0] < vals[1] else 1
+        head = f"**{_no(cards, pair[i])}번을 권해요.** {'같은 양으로' if all(per) else '한 개 값으로'} 견주면 더 싸요."
+        if (pair[i].get("price") or 0) > (pair[1 - i].get("price") or 0):
+            head += f" 한 번에 내는 돈은 {_no(cards, pair[1 - i])}번이 적으니, 조금만 필요하시면 그쪽이 나아요."
+        show = [pair[i]]
+    else:
+        i = 0 if (pair[0].get("price") or 0) <= (pair[1].get("price") or 0) else 1
+        head = (
+            f"내는 돈만 보면 **{_no(cards, pair[i])}번**이 적어요. 다만 상품명으로는 양을 똑같이 맞춰 견줄 수 없었어요."
+        )
+        show = [pair[i]]
+    return f"{head}\n\n{md}\n\n맛과 후기는 제가 볼 수 없어서, 값과 상품명에 적힌 양만 견줬어요.", show
+
+
+def _use(got: dict, cards: list[dict]) -> tuple[str, list[dict], str | None]:
+    x = got["x"]
+    hit = [c for c in cards if _flat(x) in _flat(c["title"])]
+    if hit:
+        return (
+            f"상품명에 **{x}** 표기가 있는 것은 {'·'.join(_no(cards, c) for c in hit)}번이에요. 이쪽을 먼저 보시면 좋아요.",
+            hit[:3],
+            None,
+        )
+    return (
+        f"보여 드린 {len(cards)}개의 상품명에는 **{x}** 표기가 없어서, 어느 것이 더 맞는지 확실히 말씀드리지 못해요. **{x}**{_josa(x, '이라고', '라고')} 적힌 상품으로 새로 찾아 드릴까요?",
+        [],
+        f"{x} 찾아줘",
+    )
+
+
 def answer(got: dict, cards: list[dict], label: str) -> tuple[str, list[dict], list[str]]:
     """(답, 보여 줄 상품, 이어서 누를 말)."""
     cards = [c for c in cards if c.get("title")]
     chips, n = ["가격 낮은 순으로"], len(cards)
+    if got["kind"] == "each":
+        return *_each(cards), chips
+    if got["kind"] == "two":
+        return *_two(got, cards), chips
+    if got["kind"] == "use":
+        md, show, find = _use(got, cards)
+        return md, show, [find, *chips] if find else chips
     if got["kind"] == "size":
         return *_size(got, cards), chips
     if got["kind"] == "feel":

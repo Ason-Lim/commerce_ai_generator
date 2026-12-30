@@ -194,6 +194,8 @@ def start(text: str) -> bool:
     t = _MUTED.sub(" ", _t(text)).strip()
     if not t or len(t) > 120:
         return False
+    if meal_set.asks_days(t):       # '4인 가족 5일치 식단'
+        return True
     if meal_set.SET.search(t) and not re.search(r"레시피|만드는|사고\s*싶|살래|최저가|주문해|밀키트", t):
         return True
     if _NOT_START.search(t) or not (_START.search(t) or _START_MORE.search(t) or _set_out(t) or _what_eat(t)):
@@ -535,7 +537,7 @@ def merge(now: dict | None, got: dict) -> dict:
         m["slots"] = [d if d in (m.get("fixed") or []) else None for d in m["slots"]]
     if got.get("day_people"):
         m["day_people"] = {**(m.get("day_people") or {}), **got["day_people"]}
-    for key in ("set", "main", "main_kind", "sides", "side_light", "fire_split", "texture", "no_greasy", "meals", "days", "share", "money", "except_day",
+    for key in ("set", "main", "main_kind", "sides", "side_light", "fire_split", "texture", "no_greasy", "meals", "by_day", "days", "share", "money", "except_day",
                 "carry", "no_repeat"):
         if key in got:
             m[key] = got[key]
@@ -628,7 +630,7 @@ def lines(m: dict) -> list[str]:
     if m.get("people"):
         out.append(f"{m['people']}명")
     if m.get("meals") and not m.get("days"):
-        out.append(f"{m['meals']}끼")
+        out.append(f"{m['meals']}{'일치' if m.get('by_day') else '끼'}")
     if m.get("days"):
         out.append("·".join(m["days"]))
     for day, k in (m.get("day_people") or {}).items():
