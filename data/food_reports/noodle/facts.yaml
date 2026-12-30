@@ -75,6 +75,36 @@ topics:
     next: [파스타 계량하는 법]
     find: 우동면
     src: [report, cheeseprofessor, mfds, foodsafety]
+  모양별 소스:
+    kind: how
+    title: 파스타 모양별 소스 맞추는 법
+    about: '^(?!.*(?:레시피|만드는|만들어)).*(?:파스타|스파게티|링귀[니네]|페투치네|탈리아텔레|펜네|푸실리|리가토니|파파르델레)\S*\s.*(?:모양|굵기|종류).*소스|(?:스파게티|링귀[니네]|페투치네|탈리아텔레|펜네|푸실리|리가토니|파파르델레)\S*\s.*(?:어떤|무슨)\s*소스|소스\S*\s.*(?:어떤|무슨)\s*(?:면|파스타)|파스타\s*면\S*\s.*소스\S*\s*(?:어울|맞)'
+    say: '소스'
+    lead: "**가늘고 긴 면은 가벼운 소스, 넓은 면은 진한 소스, 구멍이나 홈이 있는 짧은 면은 건더기 많은 소스**가 잘 맞아요."
+    points:
+      - {name: 스파게티, text: "오일, 치즈, 건더기가 적은 토마토 소스에 두루 맞아요. 알리오 올리오나 카치오 에 페페가 대표예요."}
+      - {name: 링귀니, text: "스파게티보다 납작해 소스가 얇게 감겨요. 봉골레 같은 해산물 오일 파스타나 바질 페스토에 써 보세요."}
+      - {name: 페투치네와 탈리아텔레, text: "넓은 면이라 크림 소스나 고기를 오래 끓인 라구가 잘 붙어요."}
+      - {name: 펜네와 리가토니, text: "구멍 안까지 소스가 들어가요. 고기 소스, 크림소스, 오븐에 굽는 파스타에 좋아요."}
+      - {name: 푸실리, text: "꼬인 틈에 잘게 썬 고기나 채소가 걸려요. 건더기 있는 소스나 차가운 파스타에 좋아요."}
+    tip: "꼭 지켜야 하는 규칙은 아니에요. 집에 있는 면을 쓸 때는 면이 가늘수록 소스를 묽고 가볍게 맞추면 돼요."
+    next: [파스타 계량하는 법, 면수 쓰는 법]
+    find: 파스타면
+    src: [report, uchealth, kitchenstories]
+  치즈가 뭉쳤을 때:
+    kind: how
+    title: 파스타 치즈가 뭉쳤을 때 살리는 법
+    about: '^(?!.*(?:피자|덩어리로|스테이크|케이크)).*(?:치즈|카치오\s*에\s*페페|알프레도|까르보나라|카르보나라).*(?:뭉[쳐쳤치친]|덩어리|떡처럼|떡\s*(?:짐|져|졌)|엉[겨겼])'
+    say: '뭉|덩어리|떡|엉[겨겼]'
+    lead: "**팬이 너무 뜨거워서** 그래요. 바로 불에서 내리고 **따뜻한 면수를 두세 숟가락** 넣어 빠르게 저어요."
+    steps:
+      - {name: 불에서 내리기, text: "치즈는 65도쯤부터 덩어리지기 쉬워요. 팬을 식은 자리로 옮겨요."}
+      - {name: 면수 넣기, text: "따뜻한 면수를 두세 숟가락 넣고 30초쯤 빠르게 저어요. 차가운 버터 한 조각을 함께 넣으면 풀리기 쉬워요."}
+      - {name: 덩어리 건지기, text: "그래도 단단하면 큰 덩어리는 건져요. 새로 곱게 간 치즈를 조금씩 넣으며 저어요."}
+    tip: "다음에는 불을 끄고 면을 1분쯤 식힌 뒤 치즈를 넣어요. 치즈 100g에 감자전분이나 옥수수전분 2~3g을 물에 풀어 끓여 식힌 것을 섞으면 잘 뭉치지 않아요."
+    next: [면수 쓰는 법, 파스타 계량하는 법]
+    find: 파르미지아노 레지아노 치즈
+    src: [report, cacio]
 
 sources:
   report: {name: "2026-12-30 받은 제미나이 대화 '대화 계속하기'", url: ""}
@@ -83,3 +113,6 @@ sources:
   cheeseprofessor: {name: "Cheese Professor, 파르미지아노 레지아노 껍질", url: "https://www.cheeseprofessor.com/blog/parmigiano-reggiano-rinds"}
   mfds: {name: "식품의약품안전처, 대량조리음식 식중독 주의요령 (다시 데울 때 75도 이상)", url: "https://mfds.go.kr/brd/m_827/view.do?seq=3607"}
   foodsafety: {name: "미국 FoodSafety.gov, 안전한 속 온도 (남은 음식 74도)", url: "https://www.foodsafety.gov/print/pdf/node/10"}
+  uchealth: {name: "UCHealth, 파스타 모양과 어울리는 소스", url: "https://www.uchealth.org/today/pasta-shapes-and-best-suited-sauces/"}
+  kitchenstories: {name: "Kitchen Stories, 파스타 모양과 소스", url: "https://www.kitchenstories.com/en/stories/your-complete-guide-to-pairing-pasta-shapes-with-sauces"}
+  cacio: {name: "카치오 에 페페 소스 연구 (65도쯤 덩어리, 전분은 치즈의 2~3%)", url: "https://arxiv.org/html/2501.00536v3"}

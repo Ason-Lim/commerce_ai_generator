@@ -127,3 +127,28 @@ def line(title: str | None) -> str | None:
         f"제조사가 식품안전나라에 신고한 {got['maker']}의 {got['kind']} 원재료: {', '.join(got['raw'][:8])}{more} "
         "(적힌 순서가 많이 든 순서는 아니에요) · 같은 회사의 같은 종류를 본 것이라 이 상품의 표시는 포장에서 확인해 주세요"
     )
+
+
+_TTEOK = re.compile(r"조랭이|떡국\s*떡|가래\s*떡|떡볶이\s*떡|쌀\s*떡|밀\s*떡|찹쌀\s*떡|인절미")
+
+
+def note(query: str | None, cards: list[dict], most: int = 5) -> str | None:
+    """떡을 찾아 준 답에 붙이는 말 — 묻지 않아도 신고한 원재료를 함께 적는다 (2026-12-30 사용자가 준 평가: '원재료 정보의 깊이가 부족')."""
+    if not _TTEOK.search(query or ""):
+        return None
+    rows = [
+        (c["rank"], got)
+        for c in cards[:most]
+        if c.get("rank") and (got := has(c.get("title"), "쌀")) and got["raw"] and len(_kinds(c["title"])) == 1
+    ]
+    if not rows:
+        return None
+    md = "**제조사가 식품안전나라에 신고한 원재료**를 찾아봤어요.\n" + "\n".join(
+        f"- {n}번 {g['maker']}의 {g['kind']}: {', '.join(g['raw'][:8])}{'' if g['same'] else f' (신고 {g["n"]}건에 모두 적힌 것만)'}"
+        for n, g in rows
+    )
+    return md + "\n같은 회사, 같은 종류의 신고를 본 것이라 이 상품의 표시는 포장에서 확인해 주세요."
+
+
+def _kinds(title: str) -> list[str]:
+    return [k for k, rx in KINDS if re.search(rx, _flat(title))]
