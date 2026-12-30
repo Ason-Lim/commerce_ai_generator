@@ -21,6 +21,7 @@ _TYPOS = (
     (re.compile(r"음시(?=\s|을|으로|이|은|중|$)"), "음식"),
     (re.compile(r"추쳔|추텬|츄천"), "추천"),
     (re.compile(r"판재자"), "판매자"),
+    (re.compile(r"졸깃"), "쫄깃"),
 )
 _FIND = re.compile(r"(?:추천|찾아|골라|보여)\s*(?:해\s*)?(?:줘|주세요|줄래|봐)")
 _POLYOL = re.compile(r"말티톨|에리스리톨|소르비톨|소비톨|자일리톨|당\s*알코올")
@@ -594,7 +595,7 @@ def no_new_md(name: str, latte: bool) -> list[str]:
 
 def nth_md(got: dict, card: dict | None, total: int) -> list[str]:
     """짚은 상품 하나에 대해 아는 것과 모르는 것."""
-    from app.services.commerce import ingredients, nutrition
+    from app.services.commerce import ingredients, nutrition, raw_facts
 
     if not card:
         return [f"방금 보여 드린 상품은 {total}개예요. 몇 번째 상품인지 다시 알려 주세요."]
@@ -627,7 +628,7 @@ def nth_md(got: dict, card: dict | None, total: int) -> list[str]:
                 else "- **영양** — 같은 제품의 자료를 찾지 못해 **모르겠어요.** 포장의 영양성분표를 확인해 주세요."
             )
         elif a == "원재료":
-            line = ingredients.line(title)
+            line = ingredients.line(title) or raw_facts.line(title)
             lines.append(f"- **원재료** — {line}" if line else f"- **원재료·알레르기** — {ingredients.unknown_line()}")
         elif a == "보관":
             m = re.search(r"냉동|냉장|상온|실온", title)

@@ -85,6 +85,20 @@ topics:
     next: [떡국 떡 퍼지지 않게 끓이는 법, 떡국 떡과 조랭이떡 차이, 떡국 떡 보관하는 법]
     find: 떡국 떡
     src: [report, aks_joraengi, aks_saengtteok]
+  재료와 쫀득함:
+    kind: how
+    made: true
+    say: '성분|원재료|찹쌀|멥쌀|무슨\s*쌀|어떤\s*쌀|떡\S{0,2}\s*(?:뭐|뭘|무엇)\S*\s*만들'
+    lead: "떡의 쫀득함은 **쌀 종류**에서 와요. **찹쌀**이 들어가면 더 쫀득하지만, **떡국 떡은 보통 멥쌀**로 만들어서 찹쌀이 든 것은 드물어요."
+    points:
+      - {name: 찹쌀, text: "차진 성질을 내는 아밀로펙틴이 대부분이라 부드럽고 쫀득해요. 찹쌀떡과 인절미처럼 그대로 먹는 떡에 써요."}
+      - {name: 멥쌀, text: "아밀로스가 섞여 있어 찹쌀보다 덜 차져요. 가래떡과 떡국 떡은 멥쌀가루를 쪄서 치고 길게 뽑아 만들어요."}
+      - {name: 떡국에 넣을 쫀득한 떡, text: "멥쌀로 만든 떡 가운데서는 도톰한 조랭이떡이 일반 떡국 떡보다 쫄깃하고 덜 퍼져요."}
+      - {name: 살 때 볼 것, text: "포장의 원재료명에 찹쌀이 적혀 있는지 봐요. '쌀'이나 '멥쌀'만 적혀 있으면 찹쌀이 들어가지 않은 떡이에요."}
+    tip: "떡국에는 조랭이떡, 그대로 드실 떡은 찹쌀떡이나 인절미가 쫀득한 쪽이에요."
+    next: [떡국 떡과 조랭이떡 차이, 떡국 떡 퍼지지 않게 끓이는 법]
+    find: 조랭이떡
+    src: [report, aks_garae, starch, mfds_c002]
   쌀떡 밀떡 구별:
     kind: how
     say: '구별|구분|알아보|알아볼|어떻게\s*(?:알아|아[나는]|생)'
@@ -283,3 +297,6 @@ sources:
   khan: {name: "경향신문 떡국 떡 보관과 끓이기 (2026-12-27, 농촌진흥청 자료 인용)", url: "https://www.khan.co.kr/article/202612270700001"}
   wikitree: {name: "위키트리 떡국떡 불리기와 보관 (2026-11-18)", url: "https://www.wikitree.co.kr/articles/1175638"}
   daily: {name: "데일리, 쌀떡파 vs 밀떡파", url: "https://www.daily.co.kr/life3132168532"}
+  aks_garae: {name: "한국민족문화대백과사전, 가래떡", url: "https://encykorea.aks.ac.kr/Article/E0000103"}
+  starch: {name: "찹쌀 전분의 성질 연구 (한국과학기술정보연구원 논문)", url: "https://koreascience.kr/article/JAKO201720636500296.pdf"}
+  mfds_c002: {name: "식품안전나라 품목제조보고 원재료 (2026-12-30 확인: 국과 떡볶이에 넣는 떡 3,598건 중 찹쌀이 적힌 것 14건)", url: "https://www.foodsafetykorea.go.kr/api/openApiInfo.do?svc_no=C002"}
