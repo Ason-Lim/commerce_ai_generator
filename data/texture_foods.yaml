@@ -56,7 +56,7 @@ rules:
   - food: '(?:^|\s)떡$'
     feel: 쫄깃한
     name: 찹쌀떡이나 인절미
-    mark: '찹쌀|찰떡|인절미'
+    mark: '찹쌀|찰떡|찰시루|인절미'
     raw: 찹쌀
     find: 찹쌀떡
     why: "찹쌀은 차진 성질을 내는 아밀로펙틴이 대부분이라, 찹쌀로 만든 떡이 멥쌀떡보다 쫀득해요."
@@ -103,6 +103,7 @@ rules:
     feel: 부드러운
     name: 안심이나 채끝
     mark: '안심(?!\s*(?:한우|하고|먹거리|포장|배송))|채끝'
+    not: '양념|불고기|떡갈비|소스|버터'
     find: 소고기 안심
     why: "소고기는 안심이 가장 부드럽고 채끝도 연한 편이에요."
     src: [app/services/food/registry_data/beef/cuts.yaml, 'https://view.asiae.co.kr/article/2020051410360631258']

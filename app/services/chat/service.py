@@ -7861,6 +7861,13 @@ class ChatService:
             go = f"/go/{sid}/k/{it['key']}" if it.get("key") else (f"/go/{sid}/{n}" if it.get("url") else None)
             if detail_read.is_coupang(it) and not detail_read.coupang_on():
                 blocks = detail_read.coupang_blocked(go)
+                if dq["what"].startswith(("원재료", "성분", "알레르기")):
+                    # 2026-12-30 사용자: 쿠팡 상세를 못 읽으면 신고 자료나 웹 검색에서 찾은 원재료로
+                    from app.services.commerce import ingredient_search, ingredients, raw_facts
+
+                    t = it.get("title")
+                    if line := ingredients.line(t) or raw_facts.line(t) or ingredient_search.line(t):
+                        blocks.insert(0, B.text(f"**{ref_intent.circled(n)} {t}**\n\n{line}"))
                 state = _log_turn(dict(state, pending=None), text, "detail_read")
                 self._try_commit(sid, state, revision, persist)
                 return self._response(sid, "detail_read", blocks)

@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS public_api_usage (
   failures  INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (day, api)
 )"""
-LABELS = {"mtrace": "축산물 이력 조회 (축산물통합이력정보)", "haccp": "HACCP 제품별 인증 조회"}
+LABELS = {"mtrace": "축산물 이력 조회 (축산물통합이력정보)", "haccp": "HACCP 제품별 인증 조회",
+          "openai_ingredient_search": "원재료 웹 검색 (OpenAI, 유료)"}
 _ready: set[str] = set()
 _warned: set[tuple[str, str]] = set()
 
@@ -53,6 +54,10 @@ def _int_env(name: str, default: int) -> int:
 
 def limits(api: str = "mtrace") -> tuple[int, int]:
     """(하루 한도, 경고선)."""
+    if api == "openai_ingredient_search":           # 2026-12-30: 유료라 한도가 따로 있다 (ingredient_search.py)
+        from app.services.commerce import ingredient_search
+
+        return ingredient_search.daily(), max(1, ingredient_search.daily() * 8 // 10)
     lim = _int_env("MTRACE_DAILY_LIMIT", 10000)
     return lim, min(_int_env("MTRACE_WARN_AT", 8000), lim)
 

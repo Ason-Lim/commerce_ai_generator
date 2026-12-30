@@ -55,6 +55,17 @@ def test_other_ingredients_are_compared_apart():
     assert raw_facts.has("하나떡집 현미 떡국떡 1kg", "찹쌀")["has"] is True
 
 
+def test_shows_only_what_every_report_has(monkeypatch):
+    """어느 신고가 그 상품인지 모르므로 모두에 적힌 것만 (12-30 사이트 답 확인)."""
+    rows = [("칠갑농산", "떡국떡", "쌀, 정제소금, 밀전분"), ("칠갑농산", "우리 떡국떡", "쌀, 정제소금, 주정")]
+    table = {str(i): dict(report=str(i), maker=m, name=n, raw=r, permit="20240101") for i, (m, n, r) in enumerate(rows)}
+    monkeypatch.setattr(ingredients, "table", lambda: table)
+    raw_facts._index.cache_clear()
+    assert raw_facts.has("칠갑농산 떡국떡 1kg", "찹쌀")["same"] is False
+    text = raw_facts.line("칠갑농산 떡국떡 1kg")
+    assert "쌀, 정제소금" in text and "밀전분" not in text and "신고 2건" in text
+
+
 def test_line_never_says_ratio():
     text = raw_facts.line("별가식품 조랭이떡 1kg")
     assert "쌀가루, 정제소금" in text and "순서는 아니에요" in text and "%" not in text

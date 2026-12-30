@@ -595,7 +595,7 @@ def no_new_md(name: str, latte: bool) -> list[str]:
 
 def nth_md(got: dict, card: dict | None, total: int) -> list[str]:
     """짚은 상품 하나에 대해 아는 것과 모르는 것."""
-    from app.services.commerce import ingredients, nutrition, raw_facts
+    from app.services.commerce import ingredient_search, ingredients, nutrition, raw_facts
 
     if not card:
         return [f"방금 보여 드린 상품은 {total}개예요. 몇 번째 상품인지 다시 알려 주세요."]
@@ -628,7 +628,7 @@ def nth_md(got: dict, card: dict | None, total: int) -> list[str]:
                 else "- **영양** — 같은 제품의 자료를 찾지 못해 **모르겠어요.** 포장의 영양성분표를 확인해 주세요."
             )
         elif a == "원재료":
-            line = ingredients.line(title) or raw_facts.line(title)
+            line = ingredients.line(title) or raw_facts.line(title) or ingredient_search.line(title)
             lines.append(f"- **원재료** — {line}" if line else f"- **원재료·알레르기** — {ingredients.unknown_line()}")
         elif a == "보관":
             m = re.search(r"냉동|냉장|상온|실온", title)
