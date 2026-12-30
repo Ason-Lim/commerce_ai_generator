@@ -8,8 +8,10 @@ from app.services.commerce import made_with, pack_label
 from scripts import fetch_haccp_label as fetch
 
 ROWS = [
-    ("홈런볼초코", "해태제과식품(주)", "우유,땅콩,계란,밀,쇠고기,대두 함유", "밀가루, 혼합분유"),
+    ("홈런볼초코", "해태제과식품(주)", "우유,땅콩,계란,밀,쇠고기,대두 함유", "밀가루, 초코(설탕, 혼합분유, 땅콩버터)"),
     ("홈런볼 딸기", "해태제과식품(주)", "알수없음", "밀가루, 전지분유"),
+    ("홈런볼 우유맛", "해태제과식품(주)", "우유, 밀 함유", "밀가루, 우유"),
+    ("죠리퐁", "크라운제과", "밀 함유", "밀쌀, 합성향료(땅콩향, 버터향)"),
     ("쵸코하임", "크라운제과", "밀,대두,우유", ""),
     ("꼬깔콘 고소한맛", "롯데제과", "알수없음", "옥수수, 팜유"),
     ("꼬깔콘 허니버터맛", "롯데제과", "우유,대두 함유", "옥수수, 버터"),
@@ -41,8 +43,13 @@ def labels(monkeypatch, tmp_path):
     ("title", "word", "product"),
     [
         ("[가게] 홈런볼 딸기 46g 4번들", "우유", "홈런볼"),
-        ("곽과자 12종 세트 빼빼로+쵸코하임+씨리얼", "우유", "초코하임"),
-        ("꼬깔콘 고소한맛 72g", "우유", None),  # 맛에 따라 달라 모른다
+        ("곽과자 12종 세트 빼빼로+쵸코하임+씨리얼", "우유", "쵸코하임"),
+        ("꼬깔콘 고소한맛 72g", "우유", None),
+        ("꼬깔콘 허니버터맛 72g", "우유", "꼬깔콘"),
+        ("꼬깔콘 72g 3개", "우유", None),  # 맛에 따라 달라 모른다
+        ("가게 홈런볼 초코 46g", "땅콩", "홈런볼"),
+        ("홈런볼 46g 세트", "땅콩", None),
+        ("죠리퐁 74g", "땅콩", None),  # 땅콩향은 땅콩이 아니다
         ("우고래빗 하루견과 20g 100개", "우유", None),  # 다른 회사의 같은 이름
         ("해표 압착 올리브유 500ml", "우유", None),  # '없음'은 말하지 않는다
         ("가나 왕교자 1kg", "돼지고기", "왕교자"),
@@ -55,6 +62,14 @@ def labels(monkeypatch, tmp_path):
 )
 def test_only_what_the_label_says(labels, title, word, product):
     assert (made_with.find(title, word) or {}).get("product") == product
+
+
+def test_some_flavors_are_said_not_removed(labels):
+    from app.services.chat import followup
+
+    assert made_with.some("홈런볼 46g 세트", "땅콩") == "홈런볼" and made_with.some("홈런볼 46g", "우유") is None
+    assert "**홈런볼** 제품은 맛에 따라 땅콩이 들어 있기도 해요" in followup.unsure_note("땅콩", ["홈런볼 46g 세트"])
+    assert pack_label.find("가게 홈런볼 초코 46g", "우유")["as"] == "혼합분유"
 
 
 def test_no_file_is_fine():

@@ -48,12 +48,18 @@ _WORD_ONLY = {
     "고소미",
     "다이제",
 }  # 다른 말에 끼는 짧은 이름
+_SAY = {"칸초": "칸쵸", "초코하임": "쵸코하임"}  # 견줄 때는 쵸를 초로 맞춘다
 AGREE = 2 / 3  # 같은 이름의 맛·포장이 여럿이면 이만큼은 같은 말을 해야 쓴다
 _NOT_IN = re.compile(r"시설|혼입|미\s*함유|무\s*첨가|알\s*수\s*없|없음|해당")
 
 
 def flat(s: str | None) -> str:
-    return re.sub(r"[^0-9a-z가-힣]", "", (s or "").lower()).replace("쵸", "초").replace("마가렛뜨", "마가렛트")
+    return (
+        re.sub(r"[^0-9a-z가-힣]", "", (s or "").lower())
+        .replace("쵸", "초")
+        .replace("마가렛뜨", "마가렛트")
+        .replace("카레멜", "카라멜")
+    )
 
 
 @lru_cache(maxsize=2)
@@ -89,8 +95,8 @@ def brands(title: str | None) -> list[tuple[str, str]]:
 
 def told(row: dict, allergen: str, also: str | None = None) -> str | None:
     """이 제품 표시에 그 성분이 있다고 적혀 있으면 적힌 말. also 는 알레르기 칸에서 같은 뜻으로 볼 표기."""
-    if hit := next((it for n, it in ingredients.allergens(row["raw"]) if n == allergen), None):
-        return re.split(r"[(\[{]", hit)[0].strip() or allergen
+    if hit := ingredients.written(allergen, row["raw"]):
+        return hit
     listed = row["allergy"]
     return "알레르기 표시" if not _NOT_IN.search(listed) and re.search(also or re.escape(allergen), listed) else None
 
@@ -112,14 +118,33 @@ def _exact(title: str) -> list[dict]:
     return out
 
 
+def _taste(name: str, rows: tuple[dict, ...], title: str) -> tuple[dict, ...]:
+    """상품명에 맛이 적혀 있으면 그 맛의 제품끼리만 ('홈런볼 초코' → 홈런볼초코)."""
+    whole = flat(title).replace(name, " ")
+    kinds = [(r, re.sub(r"\d+[a-z]*|맛$", "", r["flat"].replace(name, ""))) for r in rows]
+    best = max((len(k) for _r, k in kinds if len(k) >= 2 and k in whole), default=0)
+    return tuple(r for r, k in kinds if best and len(k) == best and k in whole) or rows
+
+
+def _look(title: str | None, allergen: str, also: str | None) -> list[tuple[str, tuple[dict, ...], list[str]]]:
+    """[(과자 이름, 견준 제품, 그 성분이 적힌 말)]"""
+    if not title or not table():
+        return []
+    mtime = PATH.stat().st_mtime
+    groups = [(_SAY.get(n, n), _taste(n, _of_brand(mtime, maker, n), title)) for maker, n in brands(title)]
+    if not groups and (same := tuple(_exact(title))):
+        groups = [(same[0]["name"], same)]
+    return [(name, rows, [s for r in rows if (s := told(r, allergen, also))]) for name, rows in groups]
+
+
 def find(title: str | None, allergen: str, also: str | None = None) -> dict | None:
     """{'product', 'as', 'from'} — 표시에 그 성분이 **있다고 적혀 있을 때만**."""
-    if not title or not table():
-        return None
-    mtime = PATH.stat().st_mtime
-    groups = [(name, _of_brand(mtime, maker, name)) for maker, name in brands(title)]
-    for name, rows in groups or [("", tuple(_exact(title)))]:
-        said = [s for r in rows if (s := told(r, allergen, also))]
+    for name, rows, said in _look(title, allergen, also):
         if said and len(said) >= len(rows) * AGREE:
-            return {"product": name or rows[0]["name"], "as": max(set(said), key=said.count), "from": FROM}
+            return {"product": name, "as": max(dict.fromkeys(said), key=said.count), "from": FROM}
     return None
+
+
+def some(title: str | None, allergen: str, also: str | None = None) -> str | None:
+    """맛에 따라 들기도 하고 아니기도 한 과자 이름."""
+    return next((n for n, rows, said in _look(title, allergen, also) if said and len(said) < len(rows) * AGREE), None)

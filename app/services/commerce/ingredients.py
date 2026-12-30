@@ -92,6 +92,16 @@ def allergens(raw: str | None) -> list[tuple[str, str]]:
     return got
 
 
+def written(allergen: str, raw: str | None) -> str | None:
+    """원재료명에서 그 성분을 적은 말 — '초코(설탕, 혼합분유)' → '혼합분유'. '땅콩향'·'버터맛분말'은 재료가 아니다."""
+    raw = raw or ""
+    for m in re.finditer(dict(ALLERGENS)[allergen], raw):
+        head, tail = re.search(r"[가-힣]*$", raw[: m.start()])[0], re.match(r"[가-힣]*", raw[m.end() :])[0]
+        if not re.search(r"향|맛", word := head + m[0] + tail):
+            return word
+    return None
+
+
 @lru_cache(maxsize=2)
 def _load_qr(_mtime: float) -> dict[str, list[dict]]:
     """품목제조보고번호 → 푸드QR 줄들 (바코드마다 한 줄 — 같은 번호에 용량별 바코드가 여럿일 수 있다)."""
