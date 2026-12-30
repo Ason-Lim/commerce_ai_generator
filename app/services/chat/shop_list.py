@@ -35,7 +35,8 @@ PROMPT = """너는 한국 가정 요리의 장보기 목록을 만든다. JSON �
 출력: {"dishes": [{"dish": "입력의 요리 이름 그대로", "known": true, "items": [{"name": "재료", "amount": "200g"}]}]}
 - 널리 알려진 요리만 known=true. 무엇인지 확실하지 않거나 요리 이름이 아니면 known=false 이고 items 는 비운다.
 - items 는 사야 할 재료를 열둘까지. 가게에서 부르는 흔한 한글 이름으로 적고 상표는 쓰지 않는다. 물과 조리 도구, 술은 적지 않는다.
-- amount 는 인원 전체 몫을 숫자와 단위 하나로: g, kg, ml, L, 개, 봉지, 통, 단, 대, 장, 알, 모, 캔, 병, 컵, 큰술, 작은술. 양념처럼 조금 쓰면 "약간".
+- amount 는 인원 전체 몫을 숫자와 단위 하나로: g, kg, ml, L, 개, 봉지, 통, 단, 대, 장, 알, 쪽, 모, 캔, 병, 컵, 큰술, 작은술. 양념처럼 조금 쓰면 "약간".
+- 큰 채소는 그 요리에 실제로 쓰는 만큼만 적는다: 배추 "1/4통", 양배추 "1/4통".
 - 날로 먹는 생선은 "횟감용 연어"처럼 적는다."""
 
 
@@ -55,6 +56,14 @@ def _flat(text: str | None) -> str:
 def _jong(word: str) -> int:
     c = ord(word[-1]) - 0xAC00 if word else -1
     return c % 28 if 0 <= c < 11172 else 0
+
+
+_ENDS_I = re.compile(r"(?:볶|말|냉|송|팽)이$")
+
+
+def _with_i(word: str) -> str:
+    """'이' 앞에서 끊은 말 — '팟타+이'·'떡볶+이'의 '이'는 이름이고 '김밥+이'의 '이'는 조사다 (받침이 없으면 조사 '이'가 오지 않는다)."""
+    return word + "이" if not _jong(word) or _ENDS_I.search(word + "이") else word
 
 
 def _eul(word: str) -> str:
@@ -98,8 +107,9 @@ def split(text: str) -> list[str]:
     kept = {f"\x00{i}\x00": d for i, d in enumerate(known)}
     for k, d in kept.items():
         text = text.replace(d, k)
+    text = re.sub(r"(\S+?)이랑\s+", lambda m: _with_i(m[1]) + ", ", text)
     parts = re.split(
-        r"\s*[·,、+&]\s*|(?<=\S)이?랑\s+|(?<=\S)하고\s+|(?<=[가-힣]{2})(?:와|(?<!사)(?<!모)과)\s+|\s+(?:그리고|및)\s+",
+        r"\s*[·,、+&]\s*|(?<=\S)랑\s+|(?<=\S)하고\s+|(?<=[가-힣]{2})(?:와|(?<!사)(?<!모)과)\s+|\s+(?:그리고|및)\s+",
         text,
     )
     return [_t(kept.get(p.strip(), p)) for p in parts if p and p.strip()]
@@ -160,7 +170,7 @@ def _names(text: str) -> list[tuple[str, str]]:
     out = []
     for x in split(text):
         x = re.sub(
-            r"\s*(?:항목|재료)(?:도|을|를|은|는|만)?$|(?<=[가-힣]{2})(?:도|을|를|은|는|만)$|^(?:그럼|그리고|거기에?|여기에?|아|참|음|그)\s+",
+            r"\s*(?:항목|재료)(?:도|을|를|은|는|만)?$|(?<=[가-힣]{2})(?:(?<!포)(?<!보카)도|을|를|은|는|만)$|^(?:그럼|그리고|거기에?|여기에?|아|참|음|그)\s+",
             "",
             _t(x),
         )
@@ -215,10 +225,11 @@ def edit(text: str | None, before: dict, near: bool) -> dict | None:
     if m := re.match(rf"^(?P<b>.+?)\s*{_ADD}{_END}", t):
         return _changed("add", "", m["b"], before)
     if m := re.match(
-        r"^(?P<a>.+?)(?:은|는|이|가|도)?\s+(?:(?:이미|집에|벌써|다)\s*)*(?P<v>있어|있음|있네|있습니다|남았|남아|샀|사\s*뒀|없어|없네|없음|떨어졌)\S*$",
+        r"^(?P<a>.+?)(?P<p>은|는|이|가|(?<!포)(?<!보카)도)?\s+(?:(?:이미|집에|벌써|다)\s*)*(?P<v>있어|있음|있네|있습니다|남았|남아|샀|사\s*뒀|없어|없네|없음|떨어졌)\S*$",
         t,
     ):
-        a = re.sub(r"^집에\s+|(?:은|는|이|가|도)?\s*집에$", "", m["a"])
+        a = _with_i(m["a"]) if m["p"] == "이" else m["a"]
+        a = re.sub(r"^집에\s+|(?:은|는|가|(?<!포)(?<!보카)도)?\s*집에$", "", a)
         got = _changed("have", a, "", before)
         return got and dict(got, on=not re.match(r"없|떨어", m["v"]))
     return None
@@ -307,7 +318,7 @@ def from_recipe(entry) -> tuple[list[dict], int] | None:
 
 
 _AI_AMOUNT = re.compile(
-    r"(?:\d+(?:\.\d+)?|\d+/\d+)\s*(?:kg|g|ml|L|개|봉지|봉|통|단|대|장|알|모|캔|병|컵|큰술|작은술|마리|송이|팩)|약간"
+    r"(?:\d+(?:\.\d+)?|\d+/\d+)\s*(?:kg|g|ml|L|개|봉지|봉|통|단|대|장|알|모|캔|병|컵|큰술|작은술|마리|송이|팩|쪽|줄기|줌|묶음)|약간"
 )
 
 
