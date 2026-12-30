@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from app.services.commerce import made_out, main_food, ready_dish
+from app.services.commerce import label_mark, made_out, main_food, ready_dish
 
 _VEG = (
     "고구마|감자|토마토|마늘|양파|버섯|배추|브로콜리|무|단호박|호박|당근|오이|시금치|상추|깻잎|대파|쪽파|부추|고추|파프리카|"
@@ -83,6 +83,8 @@ def reader(query: str | None, text: str | None):
         return None
     last = words[-1]
     checks = []
+    if against := label_mark.reader(query, text):       # '무염버터'에 가염버터가 섞였다 (2026-12-30)
+        checks.append(against)
     stored = next((s for w in words for s in ("냉장", "냉동") if re.match(rf"{s}(?!고|실)", w)), None)  # '냉장삼겹살'
     if stored == "냉장":
         checks.append(lambda t: "냉장을 찾으셨는데 상품명에 냉동 표기가 있어요" if "냉동" in t and "냉장" not in t else None)
@@ -227,6 +229,13 @@ def _kit_none(cards: list[dict], query: str, text: str | None) -> str | None:
     return None
 
 
+def _no_against(cards: list[dict], query: str | None, text: str | None) -> list[dict]:
+    """반대 표기 상품('무염버터'에 가염버터)은 남는 상품이 셋 이상이면 목록에서도 뺀다. 셋이 안 되면 까닭을 적어 뒤에 둔다."""
+    look = label_mark.reader(query, text)
+    left = [c for c in cards if not look(c.get("title") or "")] if look else cards
+    return left if len(left) >= 3 else cards
+
+
 def mark(cards: list[dict], query: str | None, text: str | None) -> list[dict]:
     """맞지 않는 상품에 off_ask(까닭)를 붙인다. 상품과 순서는 그대로."""
     from app.services.chat import first_traits, with_food
@@ -239,6 +248,7 @@ def mark(cards: list[dict], query: str | None, text: str | None) -> list[dict]:
         cards = [c if dish in _bare(c) else dict(c, off_ask=f"상품명에 '{dish}' 표기가 없어요") for c in cards]
     if look is None:
         return first_traits.mark(cards)
+    cards = _no_against(cards, query, text)
     cards = [dict(c, off_ask=why) if (why := look(c.get("title") or "")) else c for c in cards]
     return first_traits.mark(cards)  # 앞에서 말한 '양념 안 된'·'개별 포장'도 (2026-12-24, 첫 문장 읽기 시험판이 적었을 때만)
 
@@ -255,4 +265,6 @@ def none_note(cards: list[dict], query: str, text: str | None = None) -> str | N
         return first_traits.unseen(cards)
     if first_traits.WANT.get():
         return "말씀하신 조건에 모두 맞는다고 상품명으로 확인되는 상품이 없었어요. 어긋난 점을 상품마다 적어 두었어요"
+    if (look := label_mark.reader(query, text)) and all(look(c.get("title") or "") for c in cards):
+        return f"찾으신 **{query}** 상품이 이번 검색에 없었어요. 아래는 상품명에 반대되는 표기가 있는 상품이에요"
     return f"상품명으로 찾으신 **{query}**{'이라고' if _closed(query) else '라고'} 확인되는 상품이 없었어요. 아래는 가공했거나 부위·보관이 다른 상품이에요"
