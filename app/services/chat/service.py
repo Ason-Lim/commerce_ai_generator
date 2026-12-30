@@ -11120,6 +11120,9 @@ class ChatService:
                                         f"**{label}**{'으로' if (ord(label[-1]) - 0xAC00) % 28 not in (0, 8) else '로'} 다시 찾았지만, 앞서 고른 조건 **{self._now_conds(only, cap_pre)}** 에 모두 맞는 상품이 없어요. "
                                         "맞지 않는 상품은 보여 드리지 않았어요.\n\n풀어도 되는 조건이 있으면 말씀해 주세요. 앞서 보던 목록으로 돌아가려면 '처음 조건으로'라고 해 주세요.",
                                         state, revision, persist)
+            for c in only:       # 새로 찾은 목록에도 재료 확인 안내를 이어 붙인다
+                if c["kind"] == "exclude" and (unsure := _fu_pre.unsure_note(c["word"], [x.get("title") for x in left])):
+                    lead_blocks = list(lead_blocks or []) + [B.notice(unsure, "warn")]
             if left:
                 pre_view = len(only) == len(changed.get("conds") or [])
                 if len(left) < len(pool):
@@ -12096,9 +12099,8 @@ class ChatService:
             b = dict(b, avoid=list(dict.fromkeys([*(b.get("avoid") or []), intent["word"]])), prev={k: v for k, v in b.items() if k != "prev"})
             state = dict(state, brief=b)
             blocks.insert(0, B.conditions(br.conds(b)))
-        if intent.get("kind") == "exclude" and fu.family(intent["word"]):
-            blocks.append(B.notice(f"**{intent['word']}** — 상품명만 보고 뺐어요. 남은 상품의 원재료에 들어 있는지는 확인하지 못했어요. "
-                                   "못 드시는 재료라면 포장의 원재료명과 알레르기 표시를 꼭 봐 주세요.", "warn"))
+        if intent.get("kind") == "exclude" and (unsure := fu.unsure_note(intent["word"], [c.get("title") for c in cards])):
+            blocks.append(B.notice(unsure, "warn"))       # 12-30: '땅콩은 빼고'에 모둠 견과를 그대로 보이며 아무 말도 하지 않았다
         blocks.append(B.notice(CHECK_AT_MALL))
         chips = ["처음 조건으로"] + [c for c in self._followup_chips(base.get("cards") or [], info, state, changed=False)
                                     if fu.parse(c) not in info["conds"]]       # 이미 적용한 조건 칩은 빼고
