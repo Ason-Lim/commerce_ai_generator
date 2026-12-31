@@ -3,11 +3,20 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.services.trend_posts import purchase, report
+import pytest
+
+from app.services.trend_posts import policy, purchase, report
 from app.services.trend_posts.model import PostProduct, PostRecipe
 
 NOW = datetime(2026, 12, 1, 4, tzinfo=timezone.utc)
 SEEN = "2026-12-01T04:00:00+00:00"
+
+
+@pytest.fixture(autouse=True)
+def _clock(monkeypatch):
+    """값을 본 날(12-01)에 멈춘 시계 — 실제 날짜가 지나면 오래된 값이 되어 시험이 깨졌다 (2026-12-31)."""
+    real = policy.is_stale
+    monkeypatch.setattr(policy, "is_stale", lambda at, now=None, *a, **k: real(at, now or NOW, *a, **k))
 
 
 def _p(title, price=None, rocket=False):
