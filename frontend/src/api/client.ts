@@ -154,6 +154,15 @@ export async function fetchTrends(signal?: AbortSignal): Promise<TrendView> {
   return (await r.json()) as TrendView;
 }
 
+/** 요즘 찾는 야식 (2026-12-31) — 최근 7일 검색이 앞선 4주보다 늘어난 것만. 없으면 빈 목록 */
+export interface NightFood { name: string; ratio: number; yearly: boolean; ask: string }
+export async function fetchNightFoods(signal?: AbortSignal): Promise<NightFood[]> {
+  if (API_MODE === "mock") return [];
+  const r = await fetch("/api/trends/night", { signal });
+  const got = r.ok ? ((await r.json()) as { items?: NightFood[] }) : null;
+  return Array.isArray(got?.items) ? got.items : [];
+}
+
 /** 게시된 트렌드 글 요약 (2026-11-18) — 첫 화면 '오늘의 트렌드', 지금 뜨는 식품 위쪽·카드의 '트렌드 글 읽기' */
 export interface TrendPostCard { id: string; title: string; summary: string; topic: string; approved_at?: string | null; url: string }
 export interface TrendPostList { items: TrendPostCard[]; by_topic: Record<string, TrendPostCard>; count: number }

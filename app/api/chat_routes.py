@@ -555,10 +555,21 @@ def trends_surge():
 @router.get("/api/trend-examples")
 def trend_examples():
     """홈 화면 예시 질문 4개 — 매일 10시 scripts/update_trend_examples.py 가 만든 최신 파일 (2026-11-04).
-    화면이 빌드 때 넣은 파일에 머물지 않게 한다.  {date, items:[{category, icon, keyword, question}]}"""
+    화면이 빌드 때 넣은 파일에 머물지 않게 한다.  {date, items:[{category, icon, keyword, question}], part, next}
+    2026-12-31: 저녁 6시~새벽 2시에는 야식 카드 (part='night', trends/night.py)."""
     from app.services.trends import examples
 
-    return examples.latest()
+    return examples.current()
+
+
+@router.get("/api/trends/night")
+def trends_night():
+    """'지금 뜨는 식품'의 야식 묶음 (2026-12-31) — 최근 7일 검색이 앞선 4주보다 늘어난 야식. 없으면 빈 목록."""
+    from app.services.trends import night
+
+    got = night.rising() or {"until": None, "rows": []}
+    return {"until": got["until"], "items": [{k: r[k] for k in ("name", "ratio", "yearly")} | {
+        "ask": f"{r['name']} 추천해 줘" if r["find"] else f"{r['name']} 레시피 알려줘"} for r in got["rows"]]}
 
 
 @router.get("/api/recipe/easy")

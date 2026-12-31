@@ -54,7 +54,7 @@ function isUsable(rows: unknown): rows is TrendExample[] {
     return ok.length >= 3 && keys.size === ok.length;
 }
 
-type ExampleSet = { examples: Example[]; date: string | null };
+type ExampleSet = { examples: Example[]; date: string | null; /** 저녁 6시~새벽 2시의 야식 카드 (2026-12-31) */ night?: boolean };
 
 /** 카드 아래 한 줄 — 위 배지와 같은 말은 뺀다 ('보관·활용 · 신선 보관' → '신선 보관') */
 const noteOf = (r: TrendExample): string => {
@@ -96,15 +96,25 @@ function useLiveExamples(): ExampleSet {
     useEffect(() => {
         if (API_MODE === 'mock') return;
         const ctl = new AbortController();
-        fetch('/api/trend-examples', { signal: ctl.signal })
+        let timer: number | undefined;
+        let next = 0;       // 낮·저녁 카드가 바뀌는 시각 (서버가 알려 준다)
+        const load = () => fetch('/api/trend-examples', { signal: ctl.signal })
             .then(r => (r.ok ? r.json() : null))
-            .then((d: { date?: string; items?: unknown } | null) => {
-                if (d && typeof d.date === 'string' && isUsable(d.items) && (!BUILT_EXAMPLES.date || d.date >= BUILT_EXAMPLES.date)) {
-                    setSet(toExamples(d.items, d.date));
+            .then((d: { date?: string; items?: unknown; part?: string; next?: string } | null) => {
+                const night = d?.part === 'night';      // 자정이 지나면 전날 밤 날짜라 빌드 날짜보다 앞설 수 있다
+                if (d && typeof d.date === 'string' && isUsable(d.items) && (night || !BUILT_EXAMPLES.date || d.date >= BUILT_EXAMPLES.date)) {
+                    setSet({ ...toExamples(d.items, d.date), night });
                 }
+                next = d?.next ? Date.parse(d.next) || 0 : 0;
+                window.clearTimeout(timer);
+                if (next > Date.now()) timer = window.setTimeout(load, next - Date.now() + 1000);
             })
             .catch(() => { /* 빌드 때 넣은 예시 그대로 */ });
-        return () => ctl.abort();
+        // 화면을 꺼 두면 타이머가 멈춘다 — 다시 볼 때 바뀔 시각이 지났으면 새로 받는다
+        const seen = () => { if (document.visibilityState === 'visible' && next && Date.now() >= next) void load(); };
+        document.addEventListener('visibilitychange', seen);
+        void load();
+        return () => { ctl.abort(); window.clearTimeout(timer); document.removeEventListener('visibilitychange', seen); };
     }, []);
     return set;
 }
@@ -190,7 +200,7 @@ function useCardsSeen(examples: Example[], home: boolean) {
 }
 
 export default function ChatWindow() {
-    const { examples, date: examplesDate } = useLiveExamples();
+    const { examples, date: examplesDate, night } = useLiveExamples();
     const mobile = useIsMobile();
     const promptBox = useRef<HTMLTextAreaElement>(null);
     const [messages, setMessages] = useState<Message[]>(() => loadMessages(loadSession()));
@@ -637,7 +647,7 @@ export default function ChatWindow() {
                         </p>
 
                         {/* 예시 질문 (2026-12-24): PC 는 한 줄 네 칸, 휴대폰은 옆으로 넘긴다 — 아래 '지금 순위'가 더 빨리 보이게 */}
-                        <h2 className="mt-9 text-lg font-semibold">{examplesDate ? `오늘 ${Number(examplesDate.slice(5, 7))}/${Number(examplesDate.slice(8, 10))}, 이런 걸 물어보세요` : '이런 걸 물어보세요'}</h2>
+                        <h2 className="mt-9 text-lg font-semibold">{examplesDate ? `오늘 ${night ? '밤 ' : ''}${Number(examplesDate.slice(5, 7))}/${Number(examplesDate.slice(8, 10))}, ${night ? '야식으로 이런 건 어때요?' : '이런 걸 물어보세요'}` : '이런 걸 물어보세요'}</h2>
                         <p className="mt-0.5 text-[13px] text-ink2">누르면 바로 물어봐요</p>
                         <div ref={cardRow} className="-mx-4 mt-3 grid snap-x snap-mandatory auto-cols-[72%] grid-flow-col gap-3 overflow-x-auto scroll-px-4 px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-2 sm:overflow-visible sm:p-0 md:grid-cols-4">
                             {examples.map(({ icon: Icon, ...item }) => (

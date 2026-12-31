@@ -283,3 +283,4 @@ gomtang.jpg 의 원본 이름은 설렁탕이다. 뽀얀 사골 국물에 소고
 | gamjatang.jpg | https://pixabay.com/photos/food-bone-haejangguk-gamjatang-836806/ |
 | jjamppong.jpg | https://pixabay.com/photos/champon-mussel-seafood-noodle-1390436/ |
 | roasted-chestnut.jpg | https://pixabay.com/photos/roasted-chestnuts-food-market-9992652/ |
+| hotteok.jpg | https://pixabay.com/photos/seed-hotteok-republic-of-korea-busan-507690/ |

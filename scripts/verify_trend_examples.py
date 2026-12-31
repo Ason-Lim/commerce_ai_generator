@@ -22,7 +22,10 @@
   5. 통과한 예시로 trend_examples_<오늘>.json 을 다시 쓴다 (3개 미만이면 원래 파일 그대로 두고 경고).
   기록: var/logs/trend_examples_verify_<오늘>.md
 
-사용: uv run python scripts/verify_trend_examples.py [--dry-run]
+  2026-12-31: --night 는 저녁 야식 카드(night_examples_candidates_<오늘>.json)를 같은 방법으로 확인해 night_examples_<오늘>.json 에 쓴다.
+     통과한 야식 두 장 뒤에 그날 낮 카드 두 장을 붙인다 (trends/night.py compose). 실패하면 파일을 만들지 않아 저녁에도 낮 카드가 나온다.
+
+사용: uv run python scripts/verify_trend_examples.py [--night] [--dry-run]
 """
 from __future__ import annotations
 
@@ -364,12 +367,27 @@ def resolve_recipe(item: dict, resolver) -> tuple[dict | None, list[str]]:
     return None, problems or ["레시피 없음"]
 
 
+def open_dish(item: dict, resolver, ai) -> tuple[dict | None, list[str]]:
+    """요리 이름이 이미 정해진 카드(야식) — 그 요리의 레시피가 열리는지만 본다. 질문은 그대로 둔다."""
+    dish = item["keyword"]
+    if ai is None:
+        found = recipe_card(dish, resolver)
+        names = found["ingredients"] if found else []
+    else:
+        record, why = ai.create(dish)
+        if record is None:
+            return None, [f"'{dish}' 추천 레시피 못 만듦 ({', '.join(why)[:60]})"]
+        names = [i.get("name") if isinstance(i, dict) else str(i) for i in record.get("ingredients") or []]
+    return (dict(item, ingredients=names[:6]), []) if len(names) >= MIN_INGREDIENTS else (None, [f"'{dish}' 재료 {len(names)}개"])
+
+
 def search_text(item: dict) -> str:
     """검증 검색에 넣을 말. 고르는 법·생물/냉동·제철을 묻는 카드(route=food)는 문장이 아니라 식품 이름으로 찾는다 —
     2026-12-28: '전복 생물이랑 냉동 중에 뭘 살까?'가 '전복 생물 냉동'으로 찾아져 상품 0개로 떨어졌다. 답은 answer_problems 가 따로 본다."""
     from app.services.trends import card_plan
 
-    food = any(t.id == item.get("tpl") and (t.route == "food" or t.id == "r_use") for t in card_plan.TEMPLATES)
+    # 야식 카드 문장의 '야식으로 쟁여 둘'·'경기 보면서'도 대화가 떼고 찾는 말이다 (2026-12-31)
+    food = str(item.get("tpl") or "").startswith("night_") or any(t.id == item.get("tpl") and (t.route == "food" or t.id == "r_use") for t in card_plan.TEMPLATES)
     return f"{item['keyword']} 추천해 줘" if food else item["question"]
 
 
@@ -398,13 +416,14 @@ def search(question: str):
 
 
 def main(argv: list[str]) -> int:
-    from app.services.trends import card_fit, card_plan, examples
+    from app.services.trends import card_fit, card_plan, examples, night
 
+    at_night = "--night" in argv
     dry = "--dry-run" in argv
     today = date.today().isoformat()
     folder = examples.folder()
-    cand_path = folder / f"trend_examples_candidates_{today}.json"
-    out_path = folder / f"trend_examples_{today}.json"
+    cand_path = folder / f"{'night' if at_night else 'trend'}_examples_candidates_{today}.json"
+    out_path = folder / f"{'night' if at_night else 'trend'}_examples_{today}.json"
     if not cand_path.exists():
         print(f"후보 파일 없음: {cand_path} — update_trend_examples.py 를 먼저 실행하세요", file=sys.stderr)
         return 1
@@ -449,7 +468,7 @@ def main(argv: list[str]) -> int:
                 if ai_parts is None:
                     ai_parts = _ai_parts()
                 ai, menu_picker = ai_parts
-                card, problems = (resolve_recipe_ai(item, _resolver(), ai, menu_picker) if ai is not None
+                card, problems = (open_dish(item, _resolver(), ai) if item.get("dish") else resolve_recipe_ai(item, _resolver(), ai, menu_picker) if ai is not None
                                   else resolve_recipe(item, _resolver()))
             except Exception as e:  # noqa: BLE001
                 log.append(f"| {cat} | {item['keyword']} | 오류 {type(e).__name__} | | |")
@@ -567,7 +586,11 @@ def main(argv: list[str]) -> int:
     log += ["", f"통과 {len(final)}칸: " + ", ".join(f"{i['category']}={i['keyword']}" for i in final)]
     logs = ROOT / "var" / "logs"
     logs.mkdir(parents=True, exist_ok=True)
-    (logs / f"trend_examples_verify_{today}.md").write_text("\n".join(log) + "\n", encoding="utf-8")
+    (logs / f"{'night' if at_night else 'trend'}_examples_verify_{today}.md").write_text("\n".join(log) + "\n", encoding="utf-8")
+    if at_night:
+        # 두 칸이 모두 야식이어야 저녁 화면이다. 뒤 두 장은 이미 확인한 낮 카드
+        daily = json.loads(path.read_text(encoding="utf-8")) if (path := folder / f"trend_examples_{today}.json").exists() else []
+        final = night.compose(final, daily) if len(final) == 2 else []
     if len(final) < 3:
         print(f"경고: 통과한 예시가 {len(final)}개라 원래 파일을 그대로 둡니다", file=sys.stderr)
         return 2

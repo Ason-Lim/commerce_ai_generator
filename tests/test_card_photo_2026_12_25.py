@@ -58,6 +58,7 @@ CASES = [
     ("짬뽕", "", "jjamppong"),
     ("백짬뽕", "", None),
     ("군밤", "", "roasted-chestnut"),
+    ("호떡", "", "hotteok"),
 ]
 
 

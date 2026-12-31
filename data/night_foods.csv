@@ -1,0 +1,43 @@
+name,use,months,form,ways,when
+떡볶이,both,,밀키트,rising|stock|share,
+족발,shop,,,rising|share,
+보쌈,shop,,,rising|share,
+치킨,shop,,냉동 제품,rising|share|stock,
+닭강정,shop,,냉동 제품,rising|share|stock,
+피자,shop,,냉동 제품,rising|share|stock,
+만두,shop,,냉동 만두,rising|stock,
+군만두,shop,,냉동 제품,rising|stock,cold
+라면,shop,,,rising|stock,rain|cold
+우동,both,9|10|11|12|1|2|3,밀키트,rising|stock,cold|rain
+짬뽕,shop,9|10|11|12|1|2|3,밀키트,rising|stock,rain|cold
+칼국수,shop,9|10|11|12|1|2|3,밀키트,rising|stock,rain|cold
+순대국,shop,10|11|12|1|2|3,간편식,rising|stock,cold
+돼지국밥,shop,10|11|12|1|2|3,간편식,rising|stock,cold
+감자탕,shop,10|11|12|1|2|3,밀키트,rising|share,cold
+닭발,shop,,밀키트,rising|share|stock,
+곱창,shop,,밀키트,rising|share,
+순대,shop,,간편식,rising|stock,
+어묵,shop,10|11|12|1|2|3,,rising|stock,cold
+호빵,shop,11|12|1|2,,rising|stock,cold|snow
+붕어빵,shop,10|11|12|1|2,냉동 붕어빵,rising|stock,cold|snow
+호떡,shop,10|11|12|1|2,냉동 호떡,rising|stock,cold|snow
+군밤,shop,10|11|12|1|2,,rising|stock,cold|snow
+군고구마,shop,10|11|12|1|2,,rising|stock,cold|snow
+냉면,shop,5|6|7|8|9,,rising|stock,heat
+아이스크림,shop,6|7|8|9,,rising|stock,heat
+빙수,shop,5|6|7|8|9,,rising|stock,heat
+핫도그,shop,,냉동 제품,rising|stock,
+김말이,shop,,냉동 제품,rising|stock,
+감바스,both,,밀키트,rising|share,
+잔치국수,cook,,,,rain|cold
+어묵탕,cook,9|10|11|12|1|2|3,,,cold|rain|snow
+김치전,cook,,,,rain
+볶음밥,cook,,,,
+김밥,cook,,,,
+두부김치,cook,,,,
+계란찜,cook,,,,
+주먹밥,cook,,,,
+비빔국수,cook,4|5|6|7|8|9,,,heat
+콩국수,cook,6|7|8,,,heat
+김치볶음밥,cook,,,,
+수제비,cook,9|10|11|12|1|2|3,,,rain|cold
