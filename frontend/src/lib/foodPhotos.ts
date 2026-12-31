@@ -67,7 +67,7 @@ const DISHES: [string, string][] = [
   ["볶음밥", "fried-rice"], ["생크림", "whipped-cream"], ["홈파티세트", "party-table"], ["치즈플래터", "cheese-platter"], ["케이크시트", "sponge-cake"], ["어묵탕", "fish-cake"], ["꼬치어묵", "fish-cake"],
   ["단팥죽", "patjuk"], ["족발", "jokbal"], ["보쌈", "bossam"], ["삼계탕", "samgyetang"], ["우동", "udon"], ["콩국수", "kongguksu"],
   ["잔치국수", "janchi-guksu"], ["김치전", "kimchi-pancake"], ["간장게장", "soy-crab"], ["붕어빵", "bungeoppang"],
-  ["곰탕", "gomtang"], ["설렁탕", "gomtang"], ["갈비탕", "galbitang"], ["감자탕", "gamjatang"], ["짬뽕", "jjamppong"],   // 2026-12-31 사용자: '사골곰탕' 카드에 사진이 없었다
+  ["곰탕", "gomtang"], ["설렁탕", "gomtang"], ["갈비탕", "galbitang"], ["감자탕", "gamjatang"], ["짬뽕", "jjamppong"], ["호떡", "hotteok"],   // 2026-12-31 사용자: '사골곰탕' 카드에 사진이 없었다
 ];
 
 /** 요리 이름으로 끝나지만 다르게 생긴 음식 — 사진을 쓰지 않는다 (2026-12-26: '포춘쿠키' 카드에 초코칩 쿠키가 붙었다) */

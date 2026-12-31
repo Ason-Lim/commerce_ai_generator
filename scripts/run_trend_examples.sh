@@ -32,6 +32,12 @@ YESTERDAY="$(date -v-1d +%F 2>/dev/null || date -d yesterday +%F)"
   UV="$(command -v uv || echo "$HOME/.local/bin/uv")"
   if [ -x "$UV" ]; then
     "$UV" run python scripts/verify_trend_examples.py || echo "-- 검증 실패 또는 통과 3개 미만 (원래 예시 유지)"
+    # 2026-12-31: 저녁 6시~새벽 2시에 보일 야식 카드. 실패해도 낮 카드는 이미 저장됐고, 저녁에도 낮 카드가 나온다
+    if "$UV" run python scripts/update_night_examples.py; then
+      "$UV" run python scripts/verify_trend_examples.py --night || echo "-- 야식 카드 검증 실패 (저녁에도 낮 카드)"
+    else
+      echo "-- 야식 카드 후보를 만들지 못함 (저녁에도 낮 카드)"
+    fi
   else
     echo "-- uv 없음: 예시 검증 건너뜀"
   fi

@@ -97,6 +97,28 @@ def split_occasion(text: str | None) -> tuple[str | None, str | None, bool]:
     return core, occ, has_dish
 
 
+# 2026-12-31 야식 카드: '야식으로 먹을 만두 추천해줘'를 '야식'으로 찾고, '오늘 밤 야식으로 잔치국수 레시피'를 '밤 야식 잔치국수'라는
+#   새 요리로 만들었다. '오늘 한국-예멘 경기 보면서 먹을 치킨'은 '경기'를 산지로 읽었다 — 언제 먹는지는 떼고 식품 이름으로 읽는다.
+_WHEN_LEAD = re.compile(
+    r"^(?:(?:오늘|지금|이따|내일|주말에?)\s*)?(?:(?:밤|저녁)에?\s*)?"
+    r"(?:(?:야식|밤참)(?:으로|용으로|용)|(?:\S+\s+)?(?:경기|축구|야구|영화|드라마)[를을]?\s*(?:보면서|볼\s*때))\s*"
+    r"(?:(?:간단히|간단하게|가볍게|혼자|같이)\s*)?(?:(?:해\s*)?먹을|먹기\s*좋은|좋은|쟁여\s*둘)?\s*(?=[가-힣A-Za-z])"
+)
+
+
+def drop_when(text: str | None) -> str | None:
+    """앞의 '야식으로 (먹을)'·'경기 보면서 (먹을)'를 뗀다. 바로 뒤가 아는 식품 이름일 때만 — '야식으로 뭐 먹지'는 그대로."""
+    m = _WHEN_LEAD.match(text or "")
+    if not m:
+        return text
+    from app.services.chat import search_gate
+
+    rest = text[m.end() :].strip()
+    first = re.split(r"[\s,.!?~]", rest, maxsplit=1)[0]
+    generic = re.fullmatch(r"간식|음식|메뉴|요리|거|것|반찬|안주|야식|밀키트|간편식|재료", first)
+    return rest if first and not generic and search_gate.known_food(first) else text
+
+
 # 2026-12-15 사용자 PDF('파스키에 팬케이ㅡ'): 덜 친 낱자(ㅡ·ㅋ…)가 검색어에 그대로 들어가 엉뚱한 상품이 나왔다.
 # 낱말 끝의 낱자는 떼고, 남은 말로 시작하는 식품 낱말이 하나뿐이면 그 말로 채운다 ('팬케이ㅡ' → '팬케이크').
 _JAMO_TAIL = re.compile(r"([가-힣A-Za-z]{2,})([ㄱ-ㅎㅏ-ㅣ]+)(?=$|[\s,.!?~])")

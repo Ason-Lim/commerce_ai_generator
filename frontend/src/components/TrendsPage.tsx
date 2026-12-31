@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Brand } from "./Brand";
-import { ArrowRight, ChevronDown, ChevronUp, CircleHelp, FlaskConical, Package, SendHorizontal, Store, TrendingUp, type LucideIcon } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronUp, CircleHelp, FlaskConical, Moon, Package, SendHorizontal, Store, TrendingUp, type LucideIcon } from "lucide-react";
 import { CategoryArt } from "./CategoryArt";
 import { MobileTabBar, MOBILE_TAB_H, ShelfLink, SiteFooter, SiteNav } from "./SiteNav";
 import { photoCredit, photoNote, photosFor } from "../lib/foodPhotos";
-import { fetchTrends, type TrendItem, type TrendView } from "../api/client";
+import { fetchNightFoods, fetchTrends, type NightFood, type TrendItem, type TrendView } from "../api/client";
 
 /**
  * 지금 뜨는 식품 (2026-10-31) — 네이버 데이터랩 검색량이 평소보다 크게 늘어난 식품.
@@ -166,12 +166,42 @@ function AskBar({ seen, top }: { seen: number; top?: TrendItem }) {
   );
 }
 
+/** 요즘 찾는 야식 (2026-12-31) — 늘어난 야식이 없는 날은 묶음째 숨긴다 */
+function NightFoods({ rows }: { rows: NightFood[] }) {
+  const photos = photosFor(rows.map((r) => ({ keyword: r.name })));
+  return (
+    <section aria-labelledby="hot-night-title" className="mt-8">
+      <h2 id="hot-night-title" className="flex items-center gap-2 text-lg font-bold"><Moon size={18} className="text-accent" aria-hidden />요즘 찾는 야식</h2>
+      <p className="mt-1 text-sm leading-6 text-ink2">최근 한 주 검색이 앞선 네 주보다 늘어난 야식이에요. 하루 전체 검색이고, 밤에만 센 숫자는 아니에요.</p>
+      <ul id="hot-night" className="mt-3 grid gap-3 sm:grid-cols-2">
+        {rows.map((r, i) => (
+          <li key={r.name}>
+            <button type="button" onClick={() => askInChat(r.ask)}
+              className="card flex w-full items-center gap-3 p-3 text-left transition hover:border-accent">
+              {photos[i]
+                ? <img src={photos[i]!} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-xl bg-chip object-cover" />
+                : <span aria-hidden className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-accentSoft p-1 text-center text-[13px] font-bold leading-tight text-accent">{r.name}</span>}
+              <span className="min-w-0 flex-1">
+                <span className="block break-keep font-bold">{r.name}</span>
+                <span className="block text-sm text-ink2">검색 {r.ratio.toFixed(1)}배{r.yearly && " · 작년 이맘때도 늘었어요"}</span>
+              </span>
+              <ArrowRight size={16} className="shrink-0 text-accent" aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function TrendsPage() {
   const [view, setView] = useState<TrendView | null>(null);
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState(false);
+  const [night, setNight] = useState<NightFood[]>([]);
   useEffect(() => {
     const ctrl = new AbortController();
+    fetchNightFoods(ctrl.signal).then(setNight).catch(() => { /* 야식 묶음은 덤 — 없으면 숨긴다 */ });
     fetchTrends(ctrl.signal).then(setView).catch((e) => { if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : "오류"); });
     return () => ctrl.abort();
   }, []);
@@ -236,6 +266,7 @@ export function TrendsPage() {
               : <>펼치기 · {Math.min(view.items.length - FIRST_SHOWN, MORE_SHOWN)}개 더 보기 <ChevronDown size={16} aria-hidden /></>}
           </button>
         )}
+        {view && night.length > 0 && <NightFoods rows={night} />}
         {view && <AskBar top={view.items[0]} seen={Math.min(view.items.length, expanded ? FIRST_SHOWN + MORE_SHOWN : FIRST_SHOWN)} />}
         <p className="mt-8 text-[13px] leading-6 text-ink3">
           자료: 네이버 데이터랩 · '같은 시기 소식'은 날짜와 출처가 확인된 보도·방송이에요. 그 때문에 검색이 늘었다고 확인된 것은 아니에요. '추정'은 명절이나 계절 수요로 짐작한 것이에요.
