@@ -18,7 +18,7 @@ import { BasketControls } from "./ShoppingPanel";
 import { ChatActions, type ChatActionsValue } from "./ChatActions";
 import { MobileTabBar, MOBILE_TAB_H, HelpLink, PrivacyLink, ShelfLink, SiteNav } from "./SiteNav";
 import { PENDING_ASK } from "./TrendsPage";
-import { Thumb } from "./ui";
+import { Thumb, UnitPrice } from "./ui";
 
 function ask(text: string) {
   try { sessionStorage.setItem(PENDING_ASK, text); } catch { /* 막혀도 대화 화면으로는 간다 */ }
@@ -36,6 +36,7 @@ function Item({ card, note }: { card: ApiCard; note?: string | null }) {
         <p className="text-sm font-bold">{won(c.total ?? c.price)}
           <span className="ml-1 text-[11px] font-normal text-ink3">{c.total != null ? "배송비 포함" : "상품가"}{note ? ` · ${note}` : ""}</span>
         </p>
+        {(c.per100g ?? c.per100ml) != null && <p><UnitPrice c={c} /></p>}
         {href && (
           <a href={href} target="_blank" rel={c.affiliate ? "sponsored noopener" : "noopener"} onClick={() => logDirectClick(c, null)}
             className="text-xs font-semibold text-ink2 underline underline-offset-2">{c.source}에서 보기 ↗</a>

@@ -35,7 +35,7 @@ export function TotalPrice({ c, best, size = "md" }: { c: Candidate; best?: bool
     <div>
       <div className="flex items-baseline gap-1.5">
         <span className="text-xs text-ink3">{c.total == null ? "상품가" : "총가격"}</span>
-        <span className={cx("font-extrabold tracking-tight", size === "lg" ? "text-2xl" : "text-xl", best && "text-accent")}>
+        <span className={cx("font-extrabold tabular-nums tracking-tight", size === "lg" ? "text-2xl" : "text-xl", best && "text-accent")}>
           {won(c.total ?? c.price)}
         </span>
         {best && <span className="tag bg-accentSoft text-accent">최저</span>}
@@ -47,6 +47,13 @@ export function TotalPrice({ c, best, size = "md" }: { c: Candidate; best?: bool
       </div>
     </div>
   );
+}
+
+/** 단위 가격 표 — 크기가 다른 상품을 견줄 때 먼저 보는 값이라 옅은 바탕으로 띄운다 (2026-12-31 Stitch 제안에서 고른 것) */
+export function UnitPrice({ c }: { c: Pick<Candidate, "per100g" | "per100ml"> }) {
+  const [unit, v] = c.per100g != null ? ["100g", c.per100g] : ["100ml", c.per100ml];
+  if (v == null) return null;
+  return <span className="inline-block whitespace-nowrap rounded-md bg-accentSoft px-1.5 py-px text-[12.5px] font-semibold tabular-nums text-ink">{unit}당 {won(v)}</span>;
 }
 
 /** 2026-11-11: 중량 옵션·증정분 안내 — 상세페이지를 열기 전에 알 수 있게 (100g당 가격은 계산하지 않음) */

@@ -17,6 +17,7 @@ import type { Candidate, TrendPostRef } from './types/blocks';
 import { answerFeedbackSignal, API_MODE, logCardsSeen, sendChat } from './api/client';
 import { pageTitle } from './lib/pageTitle';
 import { BusyStatus } from './components/BusyStatus';
+import { ChatRail } from './components/ChatRail';
 import { ShoppingPanel, type PanelEntry } from './components/ShoppingPanel';
 import { rememberSession, rememberViewed, useBasket } from './state/shelf';
 import { RecentViewed } from './components/RecentViewed';
@@ -489,6 +490,15 @@ export default function ChatWindow() {
         void send({ message: text, ...(about ? { about: about.key } : {}), ...(card ? { card: true } : {}) }, text);
     }
 
+    // 옆 칸 '물어본 것' — 그 질문을 머리줄 바로 아래로 (사용자가 옮긴 것으로 보아, 새 답이 와도 자리를 지킨다)
+    const questions = useMemo(() => messages.flatMap(m => (m.role === 'user' && m.text ? [{ id: m.id, text: m.text }] : [])), [messages]);
+    const goQuestion = (id: string) => {
+        const el = [...document.querySelectorAll<HTMLElement>('[data-msg]')].find(x => x.dataset.msg === id);
+        if (!el) return;
+        autoUntil.current = 0;
+        window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - (header.current?.offsetHeight ?? 0) - 16, behavior: 'smooth' });
+    };
+
     const closeDetail = useCallback(() => { setDetail(null); setPurchasing(false); }, []);
     const closeTrendPost = useCallback(() => setTrendPost(null), []);
 
@@ -663,7 +673,7 @@ export default function ChatWindow() {
                 ) : (
                     <div className="space-y-8">
                         {messages.map((message, i) => (
-                            <section key={message.id} ref={i === messages.length - 1 ? answer : undefined} className={message.role === 'user' ? 'flex justify-end' : 'min-w-0'} aria-label={message.role === 'user' ? '내 질문' : 'AI 응답'}>
+                            <section key={message.id} data-msg={message.id} ref={i === messages.length - 1 ? answer : undefined} className={message.role === 'user' ? 'flex justify-end' : 'min-w-0'} aria-label={message.role === 'user' ? '내 질문' : 'AI 응답'}>
                                 {message.role === 'user' ? (
                                     <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-3xl rounded-tr-md bg-accentSoft px-5 py-2.5 text-base leading-7">{message.text}</p>
                                 ) : (
@@ -707,6 +717,8 @@ export default function ChatWindow() {
                         <p className="mt-1">{affiliateMore}</p>
                     </details>}
             </footer>}
+
+            {!home && <ChatRail questions={questions} onGo={goQuestion} />}
 
             <MobileTabBar current="chat" />
             {mobile && <div aria-hidden style={{ height: MOBILE_TAB_H }} />}
