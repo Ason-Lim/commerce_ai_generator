@@ -32,6 +32,13 @@ _STYLE = [
     ("yogurt", re.compile(r"부드러|요거트|요구르트|크리미|고소|두\s*번째|2\s*번")),
     ("balsamic", re.compile(r"새콤|발사믹|식초|세\s*번째|3\s*번")),
 ]
+# '스파게티 소스 추천해줘' — 소스 이름을 다 말한 것이라 어디에 쓸지 되묻지 않고 상품을 찾는다 (2026-12-31 사이트에서 물어봄)
+_NAMED = re.compile(
+    r"^(?:그럼\s*)?(?P<w>[가-힣]{2,8})\s*(?:소스|드레싱|양념)\s*(?:좀|하나|를|을)?\s*추천\s*(?:좀\s*)?(?:해\s*)?(?:줘|주세요|줄래|부탁\S*)?\s*[.?!~]*$"
+)
+_NOT_NAME = re.compile(
+    r"(?:[는은운한를을]|에|에서|랑|하고|[와과의])$|^(?:다른|어떤|무슨|이런|그런|요즘|인기|추천|간단|여기|거기|완제품|시판)"
+)
 _NEW = re.compile(r"됐고|그만|레시피|만드는\s*(?:법|방법)")
 _NO_HAVE = re.compile(r"^(?P<w>[가-힣]{1,8}?)\s*(?:은|는|이|가)?\s*(?:없어|없는데|없어요|없음|안\s*팔|못\s*구)")
 _OMIT_Q = re.compile(
@@ -77,7 +84,10 @@ def detect(text: str | None, seen_query: str | None = None) -> dict | None:
     target = next(g for g in m.groups() if g)
     topic, form = _topic_from(t, seen_query)
     usage = (_USAGE.search(t) or [None])[0]
-    return {"target": target, "topic": topic, "form": form, "usage": usage, "buy": bool(_BUY.search(t))}
+    found = {"target": target, "topic": topic, "form": form, "usage": usage, "buy": bool(_BUY.search(t))}
+    if (n := _NAMED.match(t)) and not _NOT_NAME.search(n["w"]) and entry(found) is None:
+        return None
+    return found
 
 
 def entry(found: dict) -> dict | None:
