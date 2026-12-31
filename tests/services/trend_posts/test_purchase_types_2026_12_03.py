@@ -8,8 +8,9 @@ import pytest
 from app.services.trend_posts import policy, purchase, report
 from app.services.trend_posts.model import PostProduct, PostRecipe
 
-NOW = datetime(2026, 12, 1, 4, tzinfo=timezone.utc)
-SEEN = "2026-12-01T04:00:00+00:00"
+# 2026-12-31: 날짜를 박아 두었더니 가격 유효기간 30일이 지나 시험이 깨졌다 — 실행하는 때를 기준으로
+NOW = datetime.now(timezone.utc)
+SEEN = NOW.isoformat()
 
 
 @pytest.fixture(autouse=True)
