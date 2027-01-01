@@ -1,4 +1,4 @@
-import type { ShelfTicket, Block, ChatRequest, ChatResponse, RecipeEasyPoll, SavedView } from "../types/blocks";
+import type { HabitKind, HabitView, ShelfTicket, Block, ChatRequest, ChatResponse, RecipeEasyPoll, SavedView } from "../types/blocks";
 import { mockChat } from "./mock";
 import { normalize } from "./adapt";
 
@@ -10,7 +10,7 @@ export async function sendChat(req: ChatRequest, signal?: AbortSignal): Promise<
   const r = await fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(req.session_id ? { "x-session-id": req.session_id } : {}) },
-    body: JSON.stringify({ owner: savedOwner(), ...req }),
+    body: JSON.stringify({ owner: savedOwner(), ...(habitKey() ? { habit: habitKey() } : {}), ...req }),
     signal,
   });
   if (!r.ok) throw new Error(`chat ${r.status}`);
@@ -92,6 +92,36 @@ export async function sendInquiry(kind: string, text: string): Promise<InquiryRe
   const r = await fetch("/api/me/inquiry", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ owner: savedOwner(), kind, text }) });
   return r.ok ? r.json() : { ok: false, error: "server" };
+}
+
+/** 2027-01-01 생활 패턴 기억 — 여는 값은 동의할 때 만들고, 주소에는 싣지 않는다 (보관함 값은 상품 이동 주소에 들어가서 따로 둔다) */
+const HABIT_KEY = "ai-food-habit";
+export function habitKey(): string | null {
+  try { return window.localStorage.getItem(HABIT_KEY); } catch { return null; }
+}
+export function resetHabitKey(): void {
+  try { window.localStorage.removeItem(HABIT_KEY); } catch { /* 없음 */ }
+}
+type HabitChange = { action: "view" | "clear" | "stop" } | { action: "drop"; axis: string; value: string }
+  | { action: "agree"; kinds: HabitKind[]; version: string; adult: boolean };
+const HABIT_OFF: HabitView = { ok: false, enabled: false, version: "", kinds: [], rows: [] };
+export async function changeHabit(body: HabitChange): Promise<HabitView> {
+  if (API_MODE === "mock") return HABIT_OFF;
+  const old = habitKey();
+  const key = old ?? (body.action === "agree" ? uuid4() : null);
+  if (key && !old) {
+    // 여는 값을 이 브라우저에 둘 수 없으면 서버에도 적지 않는다 — 나중에 보거나 지울 수 없게 된다
+    try { window.localStorage.setItem(HABIT_KEY, key); } catch { return { ...HABIT_OFF, enabled: true, error: "no_storage" }; }
+  }
+  const undo = () => { if (key && !old) resetHabitKey(); };
+  try {
+    const r = await fetch("/api/me/habit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, key }) });
+    if (!r.ok) throw new Error(`habit ${r.status}`);
+    const got = (await r.json()) as HabitView;
+    if (!got.ok) undo();
+    else if (body.action === "stop") resetHabitKey();
+    return got;
+  } catch (e) { undo(); throw e; }
 }
 
 export function savedOwner(): string {
@@ -213,7 +243,7 @@ export async function forgetShelf(sessions: string[]): Promise<boolean> {
   const r = await fetch("/api/me/forget", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ owner: savedOwner(), sessions: sessions.slice(0, 20) }),
+    body: JSON.stringify({ owner: savedOwner(), sessions: sessions.slice(0, 20), ...(habitKey() ? { habit: habitKey() } : {}) }),
   });
   if (!r.ok) return false;
   return Boolean(((await r.json()) as { ok?: boolean }).ok);

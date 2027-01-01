@@ -536,6 +536,11 @@ export interface ChatResponse {
 }
 export interface RecipeRowLive { status: RecipeStockStatus | null; stock: string | null; gap: string | null; excluded: boolean }
 
+/** 2027-01-01 생활 패턴 기억 (app/services/chat/habit.py) */
+export type HabitKind = "meal" | "body";
+export interface HabitRow { axis: "끼니" | "습관" | "준비" | "몸" | "주량"; value: string; days: number; last: string }
+export interface HabitView { ok?: boolean; error?: string; enabled: boolean; version: string; kinds: HabitKind[]; rows: HabitRow[] }
+
 export interface ChatRequest {
   session_id: string | null;
   /** 관심 상품 보관함 id (브라우저별) */
