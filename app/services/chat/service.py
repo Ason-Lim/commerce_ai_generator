@@ -13035,11 +13035,12 @@ def _annotate_recipe_rows(turn) -> None:
     - gap: '100g'(부족량) · 'enough'(같은 단위로 견줘 충분) · 'unknown'(단위가 달라 비교 보류) · None(모름)
     - excluded: 대화에서 뺀 재료 (준비 재료 기록과 같은 기록)
     없음이라고 했으면 필요량 전체가 부족량. 남은 양만으로 부족을 단정하지 않는 원칙은 그대로 — 같은 단위일 때만 뺀다."""
-    from app.services.chat import dish_ctx
+    from app.services.chat import dish_ctx, recipe_shop
 
     card = next((b for b in turn.blocks if b.get("type") == "recipe_card"), None)
     if not card:
         return
+    recipe_shop.annotate(card["data"])      # 2027-01-01 장보기 체크리스트: 파는 자리 · 고를 때 볼 것 · 쓰는 순서
     # 2026-12-15 GPT 검토: 화면의 자동 상품 찾기는 손님이 장보기·상품을 말했을 때만 (재료 확인 완료만으로는 찾지 않음)
     card["data"]["shop_intent"] = bool((turn.state or {}).get("shop_intent"))
     ctx = dish_ctx.current(turn.state) or {}
