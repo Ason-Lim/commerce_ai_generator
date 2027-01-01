@@ -25,7 +25,7 @@ import re
 from app.services.chat import cheese_talk as _cheese_talk
 from app.services.chat import fillet as _fillet
 from app.services.chat.budget import fits
-from app.services.commerce import label_mark
+from app.services.commerce import label_mark, use_fit
 
 # app.admin.shared.markets.base.parse_units 와 같은 규칙 — 대화 서비스가 관리자 패키지(pydantic)를 불러오지 않도록 옮겨 둠
 _FRUIT_TITLE = re.compile(r"딸기|토마토|방울토마토|샤인머스캣|포도|사과|배\b|복숭아|자두|키위|망고|체리|감귤|귤|한라봉|천혜향|레드향|단감|홍시")
@@ -824,6 +824,8 @@ def _alt_text(c: dict, ref: dict | None, kg: bool = False) -> str:
     if ref is None:
         return "다른 구성으로 비교해 볼 만한 후보예요"
     label = ref.get("role_label") if ref["role"] == "value" and ref.get("role_label") else ROLE_LABEL[ref["role"]]
+    if use_fit.differ(c, ref):                   # 2027-01-02: 육수용과 안주용의 단가 차이는 뜻이 없다
+        return f"상품명에 적힌 쓰임({'·'.join(map(use_fit.label, c['uses']))})이 {label} 상품과 달라 가격 차이는 견주지 않았어요"
     if c.get("per100g") and ref.get("per100g"):
         u, mine = wunit(kg), wper(c["per100g"], kg)
         diff = mine - wper(ref["per100g"], kg)
@@ -1591,7 +1593,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_n
                              "basis": "calc"})
         if p.get("rocket") and p["role"] != "fast":
             extra.append({"text": "쿠팡 로켓배송 표시 상품", "basis": "mall"})
-        if is_frozen(p.get("title") or "") and KEEP_FROZEN_ASK.search(ask or "") and not wants_frozen(ask):
+        if is_frozen(p.get("title") or "") and (p.get("use_fit") or KEEP_FROZEN_ASK.search(ask or "")) and not wants_frozen(ask):
             # 2026-12-08: 빵·떡 등은 냉동도 같은 후보 — 냉동은 보관·해동 조건으로 알린다
             extra.insert(0, {"text": "상품명에 냉동 표기 — 보관·해동 방법은 판매처에서 확인해 주세요", "basis": "mall"})
         if p.get("free_shipping") and not p.get("rocket"):
@@ -1683,11 +1685,13 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_n
                                 f"{'중량' if unit != '100ml' else '용량'}을 확인해 보세요", "basis": "calc"}]
             else:
                 best = value.get("per100g") if value.get("per100g") else value.get("per100ml")
-                if best and per > best:
+                if best and use_fit.differ(c, value):
+                    why = [{"text": f"상품명에 적힌 쓰임({'·'.join(map(use_fit.label, c['uses']))})이 1번과 달라 가격 차이는 견주지 않았어요", "basis": "calc"}]
+                elif best and per > best:
                     if value.get("per100g"):
                         per, best = wper(per, kg), wper(best, kg)
                     why = [{"text": f"{unit}당 {won(per)}으로 1번보다 {unit}당 {won(per - best)} 비싸요", "basis": "calc"}]
-        if is_frozen(c.get("title") or "") and KEEP_FROZEN_ASK.search(ask or "") and not wants_frozen(ask):
+        if is_frozen(c.get("title") or "") and (c.get("use_fit") or KEEP_FROZEN_ASK.search(ask or "")) and not wants_frozen(ask):
             why = why + [{"text": "상품명에 냉동 표기 — 보관·해동 방법은 판매처에서 확인해 주세요", "basis": "mall"}]
         others.append(dict(c, role=None, role_label=None, why=why, reason=why[0]["text"] if why else "", evidence=[],
                            **({"held": "processed"} if c["key"] in processed_keys else {})))

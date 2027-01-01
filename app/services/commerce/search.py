@@ -22,7 +22,7 @@ from app.domain.commerce.requests import SearchRequest
 log = logging.getLogger(__name__)
 
 ENGINE = "chat.explain.choose"
-FROZEN_NOTE = "냉동 상품이라 생과·생물 후보와 같은 기준으로 견주지 않았어요"
+FROZEN_NOTE = "상품명에 냉동 표기가 있어 위 후보와 같은 기준으로 견주지 않았어요"
 PREVIEW_WARNING = "미리 보기: 업체 상품은 허락 전 예시 데이터예요. 실제 상품·가격이 아니에요."
 
 
@@ -95,6 +95,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     from app.services.chat.service import (
         ChatService, _content_tokens, _label, connect_links, item_to_card, relevant, shopping_terms,
     )
+    from app.services.commerce import use_fit
     from app.services.partners import feed as partner_feed
     from app.services.public_price import kamis
 
@@ -363,7 +364,8 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     # 2026-12-28 사용자 PDF: '고구마 된장국'에 시래기 된장국을 '조건에 맞는 후보'로 — 요리 이름의 주재료가 상품명에 있는 것만
     dish_miss = False
     if not named and not brand and not bake and error is None and not exact_keys:
-        cards, miss = main_food.only(query, cards)
+        # 2027-01-02: '볶음용 멸치'는 볶음 요리가 아니라 멸치다 — '볶음'이 적힌 상품만 남기지 않는다 (쓰임은 아래 use_fit 이 가른다)
+        cards, miss = main_food.only(use_fit.plain(query), cards)
         name_miss, dish_miss = miss, bool(miss)
         if not main_food.ASKS_SET.search(text or ""):       # 2026-12-29 사용자: '소고기 미역국'에 여러 국이 섞인 세트가 나왔다
             cards = main_food.unmixed(query, cards)
@@ -393,6 +395,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     from app.services.commerce import as_asked
 
     cards = as_asked.mark(cards, query, text)
+    cards = use_fit.mark(use_fit.note(cards, query), query, text)       # 2027-01-02: '볶음용 멸치'에 육수용이 1번 (use_fit.py)
     if texture and (named or error is not None or not cards):
         texture = None
     if texture:
@@ -449,8 +452,10 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
             # 2026-12-08 GPT 검토(통밀 포켓빵): 빵·떡·만두는 냉동도 같은 제품 — '생과·생물' 기준을 쓰지 않는다
             and not bake and not explain.KEEP_FROZEN_ASK.search(f"{query or ''} {text or ''}")):
         # 붙여 넣은 상품명과 같은 상품은 냉동이어도 추천 후보에 둔다 (고객이 그 상품을 찾음)
-        frozen_list = [dict(c, frozen=True) for c in cards if explain.is_frozen(c["title"]) and c["key"] not in exact_keys]
-        cards = [c for c in cards if not explain.is_frozen(c["title"]) or c["key"] in exact_keys]
+        # 2027-01-02: 찾은 쓰임('볶음용')이 적힌 상품은 냉동 표시가 있어도 후보다 — 냉동은 보관 방법일 뿐 가공 상태를 말하지 않는다
+        apart = lambda c: explain.is_frozen(c["title"]) and c["key"] not in exact_keys and not c.get("use_fit")  # noqa: E731
+        frozen_list = [dict(c, frozen=True) for c in cards if apart(c)]
+        cards = [c for c in cards if not apart(c)]
 
     # 2026-11-22 (쿠팡 빈칸 3단계 앞당김): 견줄 후보가 적으면 바꿔 쓸 말로 더 찾아 **따로** 붙인다.
     # 위 후보·순서는 그대로(순위 동결) — 더 찾은 상품은 '추천순 아님' 칸에, 같은 관련성·등급·식품 거르기를 지난 것만.
@@ -564,7 +569,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
     found = len(cards)                          # 견준 후보 수 (화면 머리말 '후보 n개를 같은 기준으로…')
     picked = None
     if cards:
-        picked = grade_choose(query, cards, budget, text) or explain.choose(cards, budget=budget, ask=text)
+        picked = grade_choose(query, cards, budget, text) or use_fit.choose(cards, budget, query, text) or explain.choose(cards, budget=budget, ask=text)
         if cacao_cond:                          # 2026-11-24 사용자 결정: 함량 높은 순이 기본 ('함량 낮은 순으로' 칩)
             picked = cacao.order_picked(picked, high_first=True)
         # 2026-11-10: 오래된·확인 시각 없는 가격으로는 가격 우위 문구를 내지 않는다 (선택·순서는 그대로)
@@ -625,7 +630,7 @@ def collect(req: SearchRequest, *, shopping: Callable, keyword_extractor: Callab
                 fresh_miss=fresh_note(fresh_item) if fresh_miss else None,
                 search_note=_join_notes(search_note(query, searched_as, grade_info) if (picked or grade_unknown) else None,
                                         cacao.note(cacao_info) if cacao_info else None, grade_mix,
-                                        None if bake else as_asked.none_note(cards, query, text),
+                                        None if bake else as_asked.none_note(cards, query, text), use_fit.none_note(cards, query, text),
                                         *((fruit_note, asked_for.note(origin)) if picked else ()),
                                         _named_note(hot_names, named, picked) if named and picked else None,
                                         sauce_mod.note(sauce_rule[0], len(cards), *sauce_counts) if sauce_rule else None,
@@ -873,9 +878,10 @@ GRADE_UNKNOWN_NOTE = {"text": "상품명에 '엑스트라버진' 표기가 없�
 #   ('구운 대구 슬라이스'·'오징어채'·'고등어 통조림')면 상품명에 가공 형태 표기가 없는 상품(원물 필렛·생물)은 뺀다.
 #   검색어에 가공 표기가 없으면('대구 필렛') 그대로 — 원물을 찾는 손님에게 간식을 빼는 일은 하지 않는다.
 def processed_seafood_filter(query: str, cards: list[dict]) -> list[dict]:
+    from app.services.commerce import use_fit
     from app.services.trends.forecast import fish_price
 
-    q = query or ""
+    q = use_fit.plain(query)        # 2027-01-02: '볶음용 멸치'·'튀김용 새우'는 요리가 아니라 재료다 — 쓰임을 가공 표기로 읽지 않는다
     if not fish_price.is_processed(q) or not any(w in q.replace(" ", "") for w, *_ in fish_price.FISH + SEAFOOD_EXTRA):
         return cards
     kept = [c for c in cards if fish_price.is_processed(c.get("title") or "")]
@@ -1324,7 +1330,7 @@ def search_products(req: SearchRequest, *, shopping: Callable, keyword_extractor
     if got["picked"] and got["picked"].get("bulk_held"):
         warnings.append(f"대용량 상품 {got['picked']['bulk_held']}개는 업소·대가족용으로 보고 추천에서 뺐어요 (요청하면 함께 견줌).")
     if got["frozen_list"]:
-        warnings.append(f"냉동 상품 {len(got['frozen_list'])}개는 생과·생물과 쓰임새가 달라 따로 두었어요 (같은 기준으로 견주지 않음).")
+        warnings.append(f"냉동 상품 {len(got['frozen_list'])}개는 보관 방법이 달라 따로 두었어요 (같은 기준으로 견주지 않음).")
     if got["connect"]:
         warnings.append("쇼핑커넥트 등록 상품은 위 후보와 같은 기준으로 견주지 않았고, 가격은 등록 시점 값이에요.")
     warnings += selection_audit(items)
