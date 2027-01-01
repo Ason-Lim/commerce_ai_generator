@@ -65,6 +65,26 @@ _OIL_MADE = re.compile(r"향미유|맛\s*기름|(?:참|들)기름\s*(?:맛|향(?
 # 2026-12-28 사이트: '쫄면'에 '쫄면장 소스 2kg'이 100g당 값이 싸서 1번이었다. '소스 포함'·'2인분'은 면이 든 상품이다
 _NOODLE = re.compile(r"(?:쫄면|냉면|막국수|비빔면|칼국수|우동|메밀국수|잔치국수|비빔국수|쌀국수|파스타|스파게티)$")
 _NOODLE_IN = re.compile(r"포함|동봉|\d\s*인|면\s*\d|사리|생면|건면|밀키트|세트|\+")
+# 2027-01-02 사용자: '튀김용 새우'에 새우머리 1kg 이 100g당 값이 싸서 1번이었다 — 먹는 몸통이 아니라 떼어 낸 부위만 파는 상품은 뒤로.
+# 식품마다 따로 적지 않는다: 찾은 식품 이름 바로 뒤에 부위 이름이 붙은 것만 본다 ('새우머리'·'연어 껍질'·'고구마줄기'·'표고버섯 기둥')
+_PART = (
+    "머리|대가리|내장|껍질|껍데기|꼬리|지느러미|아가미|잡?뼈|등뼈|서더리|곤이|알집|알|눈알|수염|"
+    "줄기|잎|순|씨|쫑|종|뿌리|꼭지|기둥|밑동|심지|자투리|꽁지"
+)
+_SEA_PART = "다리|발|집게발"      # 수산물만 — 닭다리는 살코기다
+_MEAT_PART = "머릿?고기|사골|우족|족|발|목뼈|간|허파|염통|똥집|근위|껍데기살"      # 고기만
+# '껍질째'·'머리 제거'·'내장 포함'·'씨 없는' — 부위가 붙어 있거나 떼어 냈다는 말이지 부위만 파는 것이 아니다
+_PART_KEPT = (
+    r"(?:을|를|이|은|도|까지|가|는)?\s*(?:제거|없|뺀|빼|벗|깐|손질|째|채로|포함|있|붙|절단|자른|잘라|따낸|딴|분리|발라|발린|무첨가|가능|활용|\+|&|/|,?\s*몸통|와\s|과\s|및\s|(?:곰탕|설렁탕|국물|육수|탕)(?!\s*용))"      # 끝은 끓여 낸 국물 상품이다
+)
+# 부위가 곧 그 식품인 것 — 잎채소의 잎, 줄기채소의 줄기, 뿌리채소의 뿌리
+_IS_PART = {
+    "잎": re.compile(r"(?:상추|배추|양배추|시금치|케일|부추|바질|민트|루꼴라|로메인|치커리|쌈채소|깻잎|허브|청경채|미나리|고수|파슬리|차|녹차)$"),
+    "줄기": re.compile(r"(?:셀러리|샐러리|아스파라거스|미나리|공심채|쪽파|대파|송이|콩나물)$"),
+    "뿌리": re.compile(r"(?:도라지|더덕|인삼|수삼|홍삼|산삼|연근|우엉|당근|마|칡|생강|비트|콜라비)$"),
+    "순": re.compile(r"(?:두릅|엄나무|오가피|음나무|가죽|옻|참죽|아스파라거스)$"),
+    "종": re.compile(r"(?:과일|채소|야채|버섯|나물|김치|치즈|빵|떡|과자|차|반찬)$"),
+}
 _TAILS = re.compile(r"(?:추천|찾아|보여|골라)\S*$")
 
 
@@ -105,6 +125,8 @@ def reader(query: str | None, text: str | None):
         if (item := _item(last, items)) and not made.search(said) and not _OTHER_USE.search(said):
             checks.append(lambda t, item=item, made=made: _made(t, item, made))
             break
+    if not _OTHER_USE.search(said) and (part := _part_reader(last, said)):
+        checks.append(part)
     if dish := ready_dish.reader(last, said):       # 목록에 없는 식품도 — '매생이'에 매생이굴국이 1번이었다 (2026-12-29)
         checks.append(dish)
     if last in ("떡", "김", "면") and len(words) > 1 and main_food.dish_item(last, " ".join(words[-2:])):
@@ -115,6 +137,41 @@ def reader(query: str | None, text: str | None):
     if not checks:
         return None
     return lambda title: next((why for f in checks if (why := f(title or ""))), None)
+
+
+def _siot(word: str) -> str:
+    """'고추' → '고춧' ('고춧잎'). 받침이 있으면 그대로."""
+    return word if _closed(word) else word[:-1] + chr(ord(word[-1]) + 19)
+
+
+def _part_reader(last: str, said: str):
+    """상품명 → '떼어 낸 부위만 파는 상품'인 까닭. 손님이 부위를 말했으면 None."""
+    if not re.fullmatch(r"[가-힣]+", last):
+        return None
+    sea = _item(last, _FISH)
+    name = sea or _item(last, _VEG) or last
+    meat = re.search(r"(?:소|쇠|돼지|닭|오리|양)고기$|(?:한우|한돈|육우|닭|오리)$", last)
+    if meat:
+        name = re.sub(r"고기$", "", meat.group(0))
+    parts = _PART + (f"|{_SEA_PART}" if sea else f"|{_MEAT_PART}" if meat else "")
+    parts = "|".join(sorted(parts.split("|"), key=len, reverse=True))
+    kept = rf"(?:[\s,/·&+]*(?:{parts}))*{_PART_KEPT}"       # '머리 내장 제거'
+    told = re.sub(rf"(?:{parts}){kept}", " ", said)
+    names = "|".join(dict.fromkeys(re.escape(n) for n in (name, _siot(name))))
+    edge = r"(?<![가-힣])" if len(name) == 1 else ""
+    glued = re.compile(rf"{edge}(?:{names})\s?(?P<part>{parts})(?![가-힣])(?!{kept})")
+    if glued.search(told) or re.search(rf"(?<![가-힣])(?:{parts})(?:만|로|을|를|도|이|가|은|는)?(?![가-힣])", told):
+        return None
+    if re.fullmatch(rf".+(?:{parts})", last) and name == last:      # '고구마줄기'·'닭발' — 찾는 것이 부위다
+        return None
+
+    def look(title: str) -> str | None:
+        for m in glued.finditer(title):
+            if not ((own := _IS_PART.get(m["part"])) and own.search(name)):
+                return f"상품명에 '{m.group(0).strip()}' 표기가 있어요. {last}의 일부 부위만 파는 상품으로 보여요"
+        return None
+
+    return look
 
 
 # 2026-12-29 사이트: '조랭이떡'의 추가 후보에 꿀떡이 섞였다 — 국이나 떡볶이에 넣는 떡과 그대로 먹는 떡은 다른 떡이다
