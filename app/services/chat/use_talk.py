@@ -51,12 +51,20 @@ def _t(text: str | None) -> str:
 
 def _name(word: str) -> str | None:
     """낱말이 식품 이름이면 조사를 뗀 이름."""
-    from app.services.chat import carry_dish, want_food
+    from app.services.chat import carry_dish
 
     for w in (re.sub(r"(?:이랑|랑|하고|으로|로|에는|에도|에|은|는|이|가|을|를|도|와|과|의|만)$", "", word), word):
-        if len(w) >= 2 and not carry_dish.nameless(w) and want_food._sure(w):
+        if len(w) >= 2 and not _NO_FOOD.search(w) and not carry_dish.nameless(w) and _sure(w):
             return w
     return None
+
+
+# 글자만 겹친 말 — '내면'·'늘면'은 국수가 아니고 '이렇게'는 게가 아니다. 국수 이름의 '면'은 앞말이 정해져 있다
+_NO_FOOD = re.compile(
+    r"(?<!라)(?<!냉)(?<!쫄)(?<!당)(?<!밀)(?<!수)(?<!생)(?<!건)(?<!소)(?<!중)(?<!동)(?<!장)(?<!빔)(?<!컵)(?<!쌀)(?<!타)(?<!짜)(?<!메)면$"
+    r"|^(?:냉동|냉장|단백질|감사|온탕|무료|세트|식감|배탈|대용량|업소용|무척|무조건|무엇|무얼|나무|엄청|주머니)$|[한운]$"
+    r"|^(?:무언|무엇|아무|선물|배송|택배|빠른배|배상|배합|배분|감싸|감싼|감기|면역|화면|매운|답례|손해)|(?<![꽃대홍털])게$|(?:요|고|용|면서|아|야|하다)$"
+)
 
 
 def _sure(word: str) -> bool:

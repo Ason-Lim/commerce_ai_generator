@@ -777,9 +777,7 @@ class ChatService:
             if not _gs_tg.active(state):
                 from app.services.chat import use_talk as _ust
 
-                _before, state = state, _ust.note(state, text)
-                if (ust := self._use_turn(sid, text, _before, state, revision, persist)) is not None:
-                    return ust
+                _use_before, state = state, _ust.note(state, text)
             # 2026-12-29 사용자: 떡국 떡 자료(DB)를 대화에 — '떡국 떡 종류'·'쌀떡 밀떡 차이'에 상품을 찾지 않고 답한다 (rice_cake_talk.py)
             # 2026-12-30 사용자: 버터 자료(DB)도 같은 길 — '마늘 버터 보관법'을 야채로 읽지 않게 야채보다 먼저 본다 (butter_talk.py)
             if not _gs_tg.active(state) and (rcr := self._report_turn(sid, text, state, revision, persist)) is not None:
@@ -831,6 +829,9 @@ class ChatService:
 
                 if (food := _fag.on_goods(text, state)) and (rich := self._food_talk_turn(sid, text, state, revision, persist, topic=food)) is not None:
                     return rich
+            # 2027-01-02: 위의 길들(뜨는 까닭·함께 먹는 재료 …)이 저마다 아는 '상품 보여줘'를 받은 뒤에 남은 말만 잇는다 (use_talk.py)
+            if not _gs_tg.active(state) and (ust := self._use_turn(sid, text, _use_before, state, revision, persist)) is not None:
+                return ust
             # 2026-12-24 시험판: 규칙이 다 읽지 못한 말은 AI 가 하려는 일과 조건을 먼저 읽는다 (first_read.py)
             from app.services.chat import broad_follow as _bff
 

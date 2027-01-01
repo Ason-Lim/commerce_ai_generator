@@ -263,3 +263,10 @@ def test_no_item_of_that_use_is_said(sqlite_db):
 
 def test_the_line_says_this_is_the_recommended_order(sqlite_db):
     assert "지금은 추천 순서예요" in md(talk(sqlite_db, {"멸치": ANCHOVY})("볶음용 멸치 추천해 줘"))
+
+
+@pytest.mark.parametrize(
+    "text", ["지난달 순위랑 평균 내면 되지 않아?", "요즘 왜 이렇게 화제야?", "배송비 무료예요?", "맛있게 먹는 법"]
+)
+def test_words_that_only_look_like_food(text):
+    assert ut.foods_in(text) == []
