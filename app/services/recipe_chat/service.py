@@ -1657,7 +1657,7 @@ class RecipeChat:
                    "notes": " 다른 AI가 검토했고, 남은 의견은 카드 아래에 적었어요."}.get(review.get("status"),
                                                                                    " 분량·시간은 다른 AI로 검토하지 못했어요.")
         lead = (f"**{dish}** 추천 레시피예요(AI 작성·검토). 일반 조리 지식으로 만든 제안이라 특정 블로그·유명인의 "
-                f"레시피가 아니에요.{checked} 집에 없는 재료는 '없어요'로 알려 주시면 구매할 재료로 모아 드리고, '구매할 재료 상품 보기'로 상품을 볼 수 있어요.")
+                f"레시피가 아니에요.{checked} 집에 있는 재료에 체크하고 '살 재료 상품 보기'를 누르시면 나머지 재료의 상품을 찾아 드려요.")
         basis = (record.get("generated") or {}).get("basis") or {}
         method = (f" · 조리 방식: {basis['method']}{'(' + basis['method_from'] + ')' if basis.get('method_from') and 'AI 판단' not in basis['method_from'] else ''}" if basis.get("method") else "")
         # 2026-11-23 운영: '들기름'처럼 레시피에 없는 짐작 재료·'국물' 같은 재료 아닌 말은 보여 주지 않는다 (레시피 재료에 든 것만)
@@ -2755,7 +2755,8 @@ class RecipeChat:
         picked = named[:MAX_SHORTAGE_SEARCHES]
         needs = dict(self._shop_need(entry, m, state) for m in picked) if entry is not None else {}
         names = list(needs) or [m["name"] for m in picked]
-        return RecipeTurn([B.text("요청하신 재료 상품을 찾아봤어요: " + ", ".join(m["name"] for m in picked))],
+        return RecipeTurn([B.text("요청하신 재료 상품을 찾아봤어요: " + ", ".join(m["name"] for m in picked)),
+                           *_rest_blocks([m["name"] for m in named[MAX_SHORTAGE_SEARCHES:]])],
                           state, "recipe_products", shopping=names, shopping_needs=needs)
 
     def _shortage_products(self, entry, state, recipe_sid, db):
@@ -2797,12 +2798,14 @@ class RecipeChat:
         blocks, names = [], []
         if confirmed:
             names = [c["name"] for c in confirmed][:MAX_SHORTAGE_SEARCHES]
-            detail = ", ".join(f"{c['name']}({c['judgement']})" for c in confirmed)
+            # 2027-01-01: 네 가지가 넘으면 세 가지만 찾으면서 모두 찾은 것처럼 적었다 — 찾은 것만 적고 나머지는 이어 보게 한다
+            detail = ", ".join(f"{c['name']}({c['judgement']})" for c in confirmed[:MAX_SHORTAGE_SEARCHES])
             # 2026-12-14 GPT 검토: 무엇을 기준으로 찾는지 · 확인 전 재료는 검색에서 뺐다는 것을 함께
             unknown = len([r for r in review if not r["record"].get("revision") and "선택" not in r["material"]["name"]
                            and not re.match(r"^(?:물|찬물|생수)(?:\(|$)", r["material"]["name"])])
             blocks.append(B.text("부족·미보유로 알려 주신 재료의 상품이에요: " + detail
                                  + (f". 집에 있는지 아직 모르는 재료 {unknown}개는 이번 검색에서 뺐어요." if unknown else "")))
+            blocks += _rest_blocks([c["name"] for c in confirmed[MAX_SHORTAGE_SEARCHES:]])
         if recheck:
             parts = []
             for c, judged in recheck:
@@ -2824,6 +2827,14 @@ class RecipeChat:
             names = list(needs) or names
         stage = "recipe_products" if names else "recipe_products_recheck"
         return RecipeTurn(blocks, state, stage, shopping=names, shopping_needs=needs)
+
+
+def _rest_blocks(names: list[str]) -> list[dict]:
+    """한 번에 찾는 수를 넘은 재료 — 아직 찾지 않았다고 말하고, 누르면 이어서 찾는다."""
+    if not names:
+        return []
+    return [B.text(f"한 번에 {MAX_SHORTAGE_SEARCHES}가지씩 찾아요. 아직 찾지 않은 재료: " + ", ".join(names)),
+            B.chips([", ".join(names) + " 상품 보여줘"])]
 
 
 _ASK_HAVE = re.compile(r"(?:집에\s*)?(?P<w>[가-힣]{2,8}?)(?:은|는|이|가|도)?\s*(?:집에\s*)?있(?:어요?|나요?|니)\s*\?+$")

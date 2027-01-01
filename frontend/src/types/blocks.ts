@@ -267,6 +267,11 @@ export interface RecipeCardIngredient {
   /** 대화에서 뺀 재료 (준비 재료 기록과 같은 기록) */
   excluded?: boolean;
   stock?: string | null;
+  /** 2027-01-01 장보기 체크리스트 (chat/recipe_shop.py): 파는 자리(null = 사지 않는 물) · 집에 있을 만한 양념 · 고를 때 볼 것 · 쓰는 순서 번호 */
+  aisle?: string | null;
+  pantry?: boolean;
+  pick?: string | null;
+  used?: number[];
 }
 export type RecipeStockStatus = "short" | "absent" | "enough" | "have";
 export interface RecipeHero {
@@ -321,6 +326,8 @@ export interface RecipeCardBlock {
     servings_source?: string | null;
     servings_scaled?: boolean;
     ingredients: RecipeCardIngredient[];
+    /** 재료가 있는 자리 이름, 보여 줄 순서대로 */
+    aisles?: string[];
     extra_ingredients: { id: string; name: string; note: string; short?: string; status?: RecipeStockStatus | null; gauge?: string | null }[];
     steps: { no: number; text: string; image: string | null }[];
     tips: string[];
