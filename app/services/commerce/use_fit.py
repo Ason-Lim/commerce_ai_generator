@@ -6,7 +6,7 @@
 
 규칙 (식품 이름으로 가르는 코드는 없다)
 - uses: 상품명에 적힌 쓰임. 적혀 있지 않으면 크기·종류 이름이 뜻하는 쓰임(data/use_kinds.yaml). 그것도 없으면 모른다고 둔다.
-- mark: 쓰임을 말한 검색 — 그 쓰임이 적힌 상품을 먼저, 다른 쓰임은 뒤에. 쓰임이 갈리는 식품이면 표기 없는 상품도 뒤에 두고 까닭을 적는다.
+- mark: 쓰임을 말한 검색 — 그 쓰임이 적힌 상품을 먼저, 다른 쓰임은 뒤에. 표기 없는 상품도 (고기만 빼고) 뒤에 두고 까닭을 적는다.
 - choose: 쓰임을 말하지 않은 검색 — 쓰임마다 100g당 값이 크게 다르면 칸을 나눠 칸 안에서만 견준다.
 상품을 없애지 않는다. 상품명만 보고, 새 검색이나 AI 호출은 없다.
 """
@@ -226,7 +226,7 @@ def mark(cards: list[dict], query: str | None, text: str | None) -> list[dict]:
     fit = [c for c in cards if ok & set(_with(c))]
     other = [c for c in cards if _with(c) and not ok & set(_with(c))]
     # 고기는 부위가 쓰임을 정해 상품명에 쓰임을 안 적는 일이 많다 — 표기가 없다고 뒤로 보내지 않는다
-    strict = bool(fit and (other or food_of(query) in {k[0] for k in _kinds()})) and not meat(query)
+    strict = bool(fit) and not meat(query)
     out = []
     for c in cards:
         if c in fit:
