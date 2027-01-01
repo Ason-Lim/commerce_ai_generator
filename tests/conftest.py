@@ -77,6 +77,7 @@ import tempfile as _tempfile  # noqa: E402
 
 _RECORDS = _tempfile.mkdtemp(prefix="cag_test_records_")
 _atexit.register(_shutil.rmtree, _RECORDS, ignore_errors=True)
+_os.environ["MISS_SIGNALS_DIR"] = _os.path.join(_RECORDS, "signals")     # 2027-01-02: 시험이 실제 신호 파일을 덮어썼다
 _os.environ["CS_DIR"] = _os.path.join(_RECORDS, "cs")
 _os.environ["OPERATOR_NOTIFY"] = "off"
 _os.environ["CHAT_FEEDBACK_DB"] = _os.path.join(_RECORDS, "answer_feedback.sqlite3")
@@ -87,6 +88,7 @@ _os.environ["SC_REQUEST_QUEUE"] = "0"
 @_pytest.fixture(autouse=True)
 def _isolated_records(monkeypatch, tmp_path):
     monkeypatch.setenv("CS_DIR", str(tmp_path / "cs"))
+    monkeypatch.setenv("MISS_SIGNALS_DIR", str(tmp_path / "signals_records"))
     monkeypatch.setenv("CHAT_FEEDBACK_DB", str(tmp_path / "answer_feedback.sqlite3"))
 
 

@@ -40,6 +40,7 @@ def _ai(**kw):
     "kind,text,lane,word",
     [
         ("site", "로그인은 어떻게 하나요?", "auto", "로그인 없이"),
+        ("site", "이거 돈 내고 쓰는 거예요?", "auto", "무료"),
         ("site", "비교표가 화면에서 잘려 보여요", "fix", "고칠 목록"),
         ("recommend", "떡국 떡을 찾았는데 떡볶이 떡이 나왔어요", "fix", "죄송해요"),
         ("privacy", "대화 기록을 지우고 싶어요", "auto", "직접 지울 수 있어요"),
@@ -102,7 +103,7 @@ def test_masked_text_is_what_ai_sees():
 
 # ── AI 는 뜻만 고른다 ──
 def test_ai_only_picks_a_prepared_answer():
-    got = A.plan("site", "이거 돈 내고 쓰는 거예요?", _ai(topic="ad", reply="환불해 드릴게요"))
+    got = A.plan("site", "상품을 누르면 뭐가 남아요?", _ai(topic="ad", reply="환불해 드릴게요"))
     assert got["reply"] == A.TOPICS["ad"][2]
     assert A.plan("site", "음 이게 뭐죠", _ai(topic="없는주제"))["reply"] == A.OTHER
 
@@ -209,3 +210,27 @@ def test_shelf_offers_a_person_until_it_is_asked():
     assert T.for_owner(OWNER)[0]["more"] == "여기 정보가 잘못됐어요"
     I.more(OWNER, tid)
     assert T.for_owner(OWNER)[0]["more"] is None
+
+
+def test_forget_works_with_the_live_database_connection(sqlite_db):
+    """2027-01-02 실제 사이트: 운영의 DB 연결(engine_db)은 문장 만드는 함수를 비워 둬 지우기가 모두 실패했다."""
+    from sqlalchemy import text
+
+    from app.services.chat.service import ChatService, Db
+    from app.services.recipe_chat.service import RecipeChat
+    from tests.services.chat.conftest import FakeShopping
+    from tests.services.privacy.conftest import sqlite_engine
+
+    engine = sqlite_engine(f"sqlite:///{sqlite_db.path}")
+    with engine.begin() as con:
+        con.execute(text("CREATE TABLE IF NOT EXISTS search_log (session_id TEXT, query TEXT)"))
+        con.execute(
+            text("INSERT INTO search_log (session_id, query) VALUES (:a, '사과'), (:b, '배')"), {"a": SID, "b": SID2}
+        )
+    svc = ChatService(Db(engine.begin), shopping=FakeShopping(), recipe_chat=RecipeChat())
+    svc.handle(SID, message="사과 추천해줘", owner=OWNER)
+    got = svc.forget(None, [SID])
+    assert got["ok"] and got["sessions"] >= 1
+    assert svc.shelf_view(None, [SID])["recent"] == []
+    with engine.begin() as con:
+        assert [r[0] for r in con.execute(text("SELECT session_id FROM search_log"))] == [SID2]
