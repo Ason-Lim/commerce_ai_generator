@@ -327,3 +327,19 @@ def test_labeled_items_always_come_before_unlabeled(sqlite_db):
     r = talk(sqlite_db, {"새우": goods})("튀김용 새우 추천해 줘")
     rows = sorted((i["rank"], "튀김용" in i["title"]) for x in lists(r) for i in x["items"])
     assert [fit for _, fit in rows] == [True, True, False, False]
+
+
+def test_a_use_glued_to_the_food_counts_when_asked(sqlite_db):
+    """'조림감자'에 '조림용 표기가 없어요'라고 해 추천이 하나로 줄었다."""
+    goods = [
+        ("냉동 삶은감자 1kg 조림용 다이스컷", 5900),
+        ("국내산 한입 조림감자(햇) 2kg", 7900),
+        ("국내산 깐 조림 감자 1kg", 6900),
+        ("히카마 멕시코감자 5kg", 19900),
+    ]
+    r = talk(sqlite_db, {"감자": goods})("조림용 감자 추천해 줘")
+    rows = [i["title"] for x in lists(r) for i in x["items"]]
+    assert len(lists(r)[0]["items"]) == 3 and "히카마" in rows[-1]
+    assert whys(r).count("조림용 표기가 없어요") == 1
+    only = talk(sqlite_db, {"감자": goods[1:3]})("조림용 감자 추천해 줘")
+    assert "이번 검색에 없었어요" not in md(only)

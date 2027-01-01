@@ -223,8 +223,11 @@ def mark(cards: list[dict], query: str | None, text: str | None) -> list[dict]:
     if not want:
         return cards
     use, say, ok = want["use"], want["say"], set(want["ok"])
-    fit = [c for c in cards if ok & set(_with(c))]
-    other = [c for c in cards if _with(c) and not ok & set(_with(c))]
+    food = food_of(query)
+    # '조림감자'·'볶음멸치' — '용'이 없어도 찾은 쓰임이 식품 바로 앞에 적혔으면 맞는 표기다 (찾을 때만. 평소에는 조리한 음식일 수 있어 쓰임으로 적지 않는다)
+    glued = re.compile(rf"(?:{'|'.join(USES[u] for u in want['ok'])})\s?{re.escape(food)}") if len(food) >= 2 else None
+    fit = [c for c in cards if ok & set(_with(c)) or glued and glued.search(c.get("title") or "")]
+    other = [c for c in cards if c not in fit and _with(c)]
     # 고기는 부위가 쓰임을 정해 상품명에 쓰임을 안 적는 일이 많다 — 표기가 없다고 뒤로 보내지 않는다
     strict = bool(fit) and not meat(query)
     out = []
@@ -250,7 +253,7 @@ def mark(cards: list[dict], query: str | None, text: str | None) -> list[dict]:
 def none_note(cards: list[dict], query: str | None, text: str | None) -> str | None:
     """말한 쓰임이 적힌 상품이 하나도 없을 때의 안내. 쓰임이 갈리는 식품일 때만."""
     want = _want(query, text)
-    if not want or not cards or any(set(want["ok"]) & set(_with(c)) for c in cards) or meat(query):
+    if not want or not cards or any(c.get("use_fit") or set(want["ok"]) & set(_with(c)) for c in cards) or meat(query):
         return None
     return f"상품명에 **{want['say']}** 표기가 있는 상품은 이번 검색에 없었어요. {want['use']}에 맞는지는 판매처에서 크기와 쓰임을 확인해 주세요"
 
