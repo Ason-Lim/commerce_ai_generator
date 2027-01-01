@@ -2473,7 +2473,8 @@ class ChatService:
         blocks = list(turn.blocks)
         if turn.shopping:
             product_blocks, items, cards = self._products(turn.shopping, sid, priority="ranking",
-                                                          must=getattr(turn, "shopping_must", None))
+                                                          must=getattr(turn, "shopping_must", None),
+                                                          needs=getattr(turn, "shopping_needs", None))
             # 2026-11-01: recipe shortage products — package size vs the need, small household packs first
             from app.services.recipe_chat import pack_fit
             product_blocks = pack_fit.apply(product_blocks, getattr(turn, "shopping_needs", None))
@@ -8563,7 +8564,19 @@ class ChatService:
             turn_metrics.bump("blocked_hidden", hidden)
         return cards
 
-    def _products(self, queries, sid, priority, terms=None, must=None):
+    def _with_home_pack(self, q, items, need, sid, priority):
+        """조금 쓰는 우유·간장에 묶음 상품만 왔으면 '우유 500ml'처럼 한 팩 크기로 한 번 더 찾아 보탠다 (2027-01-01)."""
+        from app.services.recipe_chat import pack_fit
+
+        for word in pack_fit.more_words(q, need, [c.get("title") or "" for c in items]):
+            seen = {c.get("url") or c.get("title") for c in items}
+            more = [dict(c, _q=q) for c in self._fetch(word, sid, priority) or []
+                    if pack_fit.home_pack(c.get("title") or "", need) and (c.get("url") or c.get("title")) not in seen]
+            if more:
+                return more[:3] + items
+        return items
+
+    def _products(self, queries, sid, priority, terms=None, must=None, needs=None):
         blocks, cards = [], []
         from app.services.commerce import asked_for, kitchen_names
 
@@ -8573,6 +8586,8 @@ class ChatService:
             if items is None:
                 blocks.append(B.notice(f"'{q}' 상품을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", "warn"))
                 continue
+            if needs:
+                items = self._with_home_pack(q, items, needs.get(q), sid, priority)
             if home and items and not (items := asked_for.split(items, q)["keep"]):
                 blocks.append(B.text(f"**{q}** — 상품명으로 국내산을 확인할 수 있는 상품을 찾지 못했어요."))
                 continue
