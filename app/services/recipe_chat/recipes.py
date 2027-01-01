@@ -167,10 +167,17 @@ class Recipe:
         notes = []
         if factor:
             notes.append(f"{servings_target}인분 기준으로 계산한 분량이에요(원문 {source_servings}). '약간'처럼 수치가 없는 분량과 "
-                         "컵·숟가락 단위는 단위를 바꾸지 않았어요. 조리 순서·시간은 원문 그대로예요.")
+                         "컵·숟가락 단위는 단위를 바꾸지 않았어요. "
+                         + (f"순서에 적힌 재료 양도 함께 바꿨고, 조리 시간은 {source_servings} 기준 그대로예요."
+                            if self.source_level == "ai_suggestion" else
+                            f"조리 순서·시간은 원문 그대로예요. 순서에 적힌 양은 {source_servings} 기준이에요."))
         if shown_ml and self.has_cups() and not factor:
             notes.append(f"컵 분량 옆 mL는 1컵={cup_ml}mL 기준 참고값이에요. 원문은 컵 용량을 정하지 않아 보유량 계산에는 쓰지 않아요.")
         steps = [{"no": n, "text": s["text"], "image": s.get("image")} for n, s in enumerate(self.steps, 1)]
+        if factor and self.source_level == "ai_suggestion":     # 원문이 아닌 AI 제안만 — 원문 순서는 고치지 않는다
+            from app.services.recipe_chat import big_batch
+
+            steps = [dict(s, text=big_batch.step(s["text"], self.ingredients, base, servings_target)) for s in steps]
         from app.services.recipe_chat.supplement import gap_notice, missing_action
 
         missing = missing_action(self.title, self.step_texts())

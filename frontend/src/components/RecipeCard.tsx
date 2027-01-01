@@ -542,10 +542,11 @@ export function RecipeCard({ block }: { block: RecipeCardBlock }) {
             {flow && <p className="text-sm leading-relaxed text-ink2"><b className="font-semibold text-ink">전체 진행</b> {flow}</p>}
             {d.meta.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
+                {/* 2027-01-01: 30인분으로 바꿨는데 맨 위에 '2인분'이 그대로 보였다 — 바꾼 인원을 적고 원래 기준은 옆에 */}
                 {d.meta.map((m) => (
-                  <span key={m} className="tag bg-chip text-ink2">{metaIcon(m)}{m}</span>
+                  <span key={m} className="tag bg-chip text-ink2">{metaIcon(m)}{d.servings_scaled && m === d.servings_source ? d.servings : m}</span>
                 ))}
-                <span className="text-[11px] text-ink3">{basisWord} 표기</span>
+                <span className="text-[11px] text-ink3">{d.servings_scaled ? `${basisWord} ${d.servings_source}에서 계산` : `${basisWord} 표기`}</span>
               </div>
             )}
           </div>
