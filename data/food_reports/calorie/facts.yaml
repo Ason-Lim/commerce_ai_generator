@@ -7,6 +7,7 @@ items:
     sodium100: 0.0
     g: 200
     kcal: 332
+    bowl: true
     meals: []
     traits: []
     has: []
@@ -1458,8 +1459,9 @@ items:
     per100: 45.0
     protein100: 4.25
     sodium100: 207.0
-    g: 200
-    kcal: 90
+    g: 400
+    kcal: 180
+    bowl: true
     meals: [점, 저]
     traits: [국물, 매운, 고기]
     has: [돼지고기]
@@ -1471,8 +1473,9 @@ items:
     per100: 51.0
     protein100: 3.59
     sodium100: 264.0
-    g: 300
-    kcal: 153
+    g: 400
+    kcal: 204
+    bowl: true
     meals: [점, 저]
     traits: [국물, 매운, 생선]
     has: [생선]
@@ -1484,8 +1487,9 @@ items:
     per100: 46.0
     protein100: 3.38
     sodium100: 318.0
-    g: 200
-    kcal: 92
+    g: 400
+    kcal: 184
+    bowl: true
     meals: [아, 점, 저]
     traits: [국물]
     has: [콩]
@@ -1497,8 +1501,9 @@ items:
     per100: 41.0
     protein100: 3.25
     sodium100: 478.0
-    g: 270
-    kcal: 111
+    g: 400
+    kcal: 164
+    bowl: true
     meals: [아, 점, 저]
     traits: [국물, 두부]
     has: [콩]
@@ -1510,8 +1515,9 @@ items:
     per100: 35.0
     protein100: 2.98
     sodium100: 151.0
-    g: 200
-    kcal: 70
+    g: 400
+    kcal: 140
+    bowl: true
     meals: [아, 점, 저]
     traits: [국물, 매운, 두부]
     has: [콩]
@@ -1523,8 +1529,9 @@ items:
     per100: 47.0
     protein100: 5.03
     sodium100: 242.0
-    g: 200
-    kcal: 94
+    g: 400
+    kcal: 188
+    bowl: true
     meals: [점, 저]
     traits: [국물]
     has: [콩]
@@ -1562,8 +1569,9 @@ items:
     per100: 44.0
     protein100: 6.11
     sodium100: 273.0
-    g: 200
-    kcal: 88
+    g: 400
+    kcal: 176
+    bowl: true
     range100: [24.0, 44.0]
     low: false
     meals: [점, 저]
