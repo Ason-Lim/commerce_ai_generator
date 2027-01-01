@@ -314,3 +314,16 @@ def test_an_unlabeled_size_goes_behind_when_the_food_has_uses():
     )
     got = use_fit.mark(cards, "볶음용 멸치 500g", "")
     assert [bool(c.get("off_ask")) for c in got] == [False, True, True]
+
+
+def test_labeled_items_always_come_before_unlabeled(sqlite_db):
+    """'먼저 두었어요'라고 말했으면 정말 먼저여야 한다 — 사이트의 새우·감자에서 표기 없는 상품이 사이에 끼었다."""
+    goods = [
+        ("튀김용 노바시새우 300g", 12900),
+        ("흰다리 새우살 1kg", 9900),
+        ("튀김용 새우 200g", 13900),
+        ("새우 2kg", 19900),
+    ]
+    r = talk(sqlite_db, {"새우": goods})("튀김용 새우 추천해 줘")
+    rows = sorted((i["rank"], "튀김용" in i["title"]) for x in lists(r) for i in x["items"])
+    assert [fit for _, fit in rows] == [True, True, False, False]
