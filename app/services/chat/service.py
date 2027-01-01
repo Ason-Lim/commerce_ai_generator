@@ -527,7 +527,7 @@ class ChatService:
         # 2026-11-23 (3-D ②): 지표 분모 — 차례마다 '보여 준 것' 한 줄 (문장은 남기지 않음)
         miss_signals.served(response.get("session_id") or "", response, metrics, internal=turn_metrics.INTERNAL.get())
         # 2026-11-23 창 4 ④: 분야 판단 주간 검수 샘플 — 손님이 쓴 문장만(칩·구조화 답 제외), 가린 뒤 문장, 90일
-        if message and not answers and not chip:
+        if message and not answers and not chip and stage != "domain_body":      # 2027-01-01: 몸 상태를 말한 문장은 검수 샘플에도 남기지 않는다
             try:
                 from app.services.cs import review as cs_review
 
@@ -606,6 +606,8 @@ class ChatService:
 
                 text = mended
                 _fr_mend.SAID.set(text)
+            if (bdy := self._body_turn(sid, text, state, revision, persist)) is not None:       # 2027-01-01 '속이 쓰리는데 추천 음식' (body_talk.py)
+                return bdy
             if (qsy := self._quick_turn(sid, text, state, revision, persist)) is not None:
                 return qsy
         # 2026-12-30 사용자: '추천해 주신 떡 중 찹쌀 비율이 가장 높은 것' — '주신 떡'으로 새로 찾지 않고 보여 준 상품에서 답한다 (among_shown.py)
@@ -10222,6 +10224,21 @@ class ChatService:
         blocks = [B.text(got["md"])] + ([B.caption(got["source"])] if got.get("source") else [])
         blocks += [B.help_card(help_say.inquiry_card())] if got.get("help") else []
         return self._response(sid, got["stage"], blocks + ([B.chips(got["chips"])] if got.get("chips") else []))
+
+    def _body_turn(self, sid, text, state, revision, persist):
+        """숙취·속쓰림·혈당·변비에 먹을 것 (body_talk.py). 무슨 상태인지는 기록에 남기지 않는다. 받지 않는 말이면 None."""
+        from app.services.chat import body_talk as bt, domain, out_say
+
+        if out_say.allergy(text) or domain.privacy_risk(text) or domain.safety_by_rules(text) is not None:
+            return None
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        if (got := bt.read(text, last)) is None:
+            return None
+        turn_metrics.note("domain", "health")
+        turn_metrics.note("domain_by", "rule")
+        md, chips = bt.answer(got)
+        self._try_commit(sid, _log_turn(dict(state, pending=None), bt.MARK, bt.STAGE), revision, persist)
+        return self._response(sid, bt.STAGE, [B.text(md)] + ([B.chips(chips)] if chips else []))
 
     def _broken_turn(self, sid, text, state, revision, persist):
         """산 상품이 터지거나 깨져 왔다는 말과, 산 곳을 되물은 바로 다음의 대답. 받지 않는 말이면 None. 상하거나 탈이 난 말은 식품 안전이 맡는다."""
