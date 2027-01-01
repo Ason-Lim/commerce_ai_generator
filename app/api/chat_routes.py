@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
@@ -57,6 +57,8 @@ class ChatIn(BaseModel):
     record_only: bool = False
     # 2026-12-28 카드 효과 세기: 첫 화면 카드를 눌러 보낸 질문인지 — 답에는 영향을 주지 않는다 (measure/cards.py)
     card: bool = False
+    # 2027-01-01: 동의한 손님의 생활 패턴을 여는 값 (chat/habit.py) — 동의한 브라우저만 보낸다
+    habit: str | None = Field(None, max_length=64)
 
 
 class CardsSeenIn(BaseModel):
@@ -364,7 +366,8 @@ def chat(body: ChatIn, request: Request, service: ChatService = Depends(get_chat
             lambda: service.handle(body.session_id, message=body.message, answers=body.answers, chip=body.chip,
                                    owner=body.owner, fresh=body.fresh, ask_ref=body.ask_ref,
                                    record_only=body.record_only, **({"about": body.about} if body.about else {}),
-                                   **({"seen_hot": body.seen_hot} if body.seen_hot else {})))
+                                   **({"seen_hot": body.seen_hot} if body.seen_hot else {}),
+                                   **({"habit": body.habit} if body.habit else {})))
         response = {"session_id": body.session_id, **response}
     finally:
         turn_metrics.INTERNAL.reset(token)
@@ -418,6 +421,7 @@ class ShelfIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     owner: str | None = Field(None, max_length=64)
     sessions: list[str] = Field(default_factory=list, max_length=20)
+    habit: str | None = Field(None, max_length=64)
 
 
 @router.get("/api/me")
@@ -428,7 +432,30 @@ def shelf_view(owner: str | None = Query(None, max_length=64), sessions: str = Q
 
 @router.post("/api/me/forget")
 def shelf_forget(body: ShelfIn, service: ChatService = Depends(get_chat_service)):
-    return service.forget(body.owner, body.sessions)
+    return service.forget(body.owner, body.sessions, body.habit)
+
+
+class HabitIn(BaseModel):
+    """2027-01-01 생활 패턴 기억 (chat/habit.py) — 여는 값은 주소가 아니라 본문으로만 받는다."""
+    model_config = ConfigDict(extra="forbid")
+    key: str | None = Field(None, max_length=64)
+    action: Literal["view", "agree", "drop", "clear", "stop"] = "view"
+    kinds: list[Literal["meal", "body"]] = Field(default_factory=list, max_length=2)
+    version: str = Field("", max_length=20)
+    adult: bool = False
+    axis: str = Field("", max_length=10)
+    value: str = Field("", max_length=20)
+
+
+@router.post("/api/me/habit")
+def shelf_habit(body: HabitIn, service: ChatService = Depends(get_chat_service)):
+    from app.services.chat import habit
+
+    try:
+        return habit.change(service.db, body.key, body.action, body.kinds, body.axis, body.value, body.version, body.adult)
+    except Exception:  # noqa: BLE001 — 본문을 로그에 남기지 않는다
+        log.warning("habit change failed")
+        return {"ok": False, "error": "storage", **habit.view(None)}
 
 
 class TransferIssueIn(BaseModel):

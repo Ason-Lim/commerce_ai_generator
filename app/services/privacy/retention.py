@@ -130,6 +130,7 @@ class Retention:
             self.rollup(conn, have)
             self.pseudonymize(conn, have)
             self.delete_chat(conn, have)
+            self.prune_habits(conn, have)
             self.strip_cards(conn, have)
             self.delete_pseudo(conn, have)
         self.signals()
@@ -262,6 +263,25 @@ class Retention:
             else:
                 n = conn.execute(text("DELETE " + sql).bindparams(_ts("c")), {"c": cut}).rowcount or 0
             self._log(conn, "delete", f"{table} ({label})", n, cut)
+
+    def prune_habits(self, conn, have: set[str]) -> None:
+        """기억한 생활 패턴(habit:…)에서 90일 지난 날짜를 뺀다 (2027-01-01). 새로 적은 것이 90일 동안 없는 줄은 delete_chat 이 줄째 지운다."""
+        if "recipe_chat_session" not in have:
+            return
+        from app.services.chat import habit
+
+        n = 0
+        for row in conn.execute(text("SELECT session_id, state_json FROM recipe_chat_session WHERE session_id LIKE 'habit:%'")).mappings().all():
+            state = json.loads(row["state_json"])
+            old = state.get("habit") or {}
+            new = habit.prune(old, self.now.date())
+            if new.get("days") == old.get("days") and new.get("drink") == old.get("drink"):
+                continue
+            n += 1
+            if not self.dry_run:
+                conn.execute(text("UPDATE recipe_chat_session SET state_json=:s, revision=revision+1 WHERE session_id=:i"),
+                             {"s": json.dumps(dict(state, habit=new), ensure_ascii=False), "i": row["session_id"]})
+        self._log(conn, "delete", "recipe_chat_session (생활 패턴 지난 날짜)", n, self.now - timedelta(days=habit.KEEP_DAYS))
 
     # ── ③-2 대화 상태 안 쿠팡 상품 카드 줄이기 (2026-11-23 — 쿠팡 오픈 API 약관 제5조 ③) ──
     def strip_cards(self, conn, have: set[str]) -> None:

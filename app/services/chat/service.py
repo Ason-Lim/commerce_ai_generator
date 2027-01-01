@@ -195,6 +195,7 @@ _GATE_CAT = {"have": "state_update", "unhave": "state_update", "exclude": "state
 _KITCHEN_NOW: contextvars.ContextVar = contextvars.ContextVar("kitchen_plan_now", default=None)
 # 2026-12-16: 이 차례에 손님이 쓴 문장 그대로 — 상담 경로가 '국거리'처럼 줄여 검색해도 조건(소고기·무농약)을 잃지 않게
 _SAID_RAW: contextvars.ContextVar = contextvars.ContextVar("said_raw", default="")     # 이번 말 그대로 (고쳐 읽기 전)
+_HABIT: contextvars.ContextVar = contextvars.ContextVar("habit", default=None)     # 2027-01-01: 동의한 손님의 생활 패턴을 여는 값 (habit.py)
 _SAID_NOW: contextvars.ContextVar = contextvars.ContextVar("said_now", default="")
 
 
@@ -350,7 +351,7 @@ class ChatService:
     def handle(self, session_id: str | None, message: str | None = None,
                answers: dict | None = None, chip: str | None = None, owner: str | None = None,
                fresh: bool = False, ask_ref: dict | None = None, record_only: bool = False,
-               about: str | None = None, seen_hot: int | None = None) -> dict:
+               about: str | None = None, seen_hot: int | None = None, habit: str | None = None) -> dict:
         from app.services.recipe_chat.service import RECORD_ONLY
 
         from app.services.commerce.asked_for import REQUIRED
@@ -362,9 +363,19 @@ class ChatService:
         _ABOUT.key = about if isinstance(about, str) and len(about) <= 32 else None
         _SEEN_HOT.n = seen_hot if isinstance(seen_hot, int) and 0 < seen_hot <= 20 else None
         origin_token = REQUIRED.set(None)       # 국내산 조건은 차례마다 새로 정한다 (앞 차례 값이 남지 않게)
+        habit_token = _HABIT.set(habit)
         try:
-            return self._handle_once(session_id, message, answers, chip, owner, fresh, ask_ref)
+            res = self._handle_once(session_id, message, answers, chip, owner, fresh, ask_ref)
+            if habit and message and not answers and not chip and not record_only:      # 2027-01-01: 동의한 손님이 직접 쓴 말에서만 적는다 (habit.py)
+                from app.services.chat import habit as habit_mod
+
+                try:
+                    habit_mod.remember(self.db, habit, message)
+                except Exception:  # noqa: BLE001 — 기억하지 못해도 답은 그대로 나간다. 문장은 로그에 남기지 않는다
+                    log.warning("habit not saved")
+            return res
         finally:
+            _HABIT.reset(habit_token)
             _ABOUT.key = None
             _SEEN_HOT.n = None
             REQUIRED.reset(origin_token)
@@ -414,10 +425,13 @@ class ChatService:
         if message and not answers:
             from app.services.recipe_chat import dish_ideas as _ideas
 
-            message = query_norm.drop_when(message)       # '야식으로 먹을 만두' → '만두' (2026-12-31)
+            from app.services.chat import meal_scene as _msn
+
+            scene = _msn.read(message) is not None        # '술 안 마시는 사람 안주' — '안주'를 떼면 뜻이 사라진다 (2027-01-01)
+            message = message if scene else query_norm.drop_when(message)       # '야식으로 먹을 만두' → '만두' (2026-12-31)
             if _ideas.detect_occasion(message):
                 message = query_norm.normalize(message)       # 쓰임별 조합 제안이 받는다 — 쓰임 말을 떼지 않는다
-            else:
+            elif not scene:
                 message, occ, occ_dish = query_norm.split_occasion(message)
         try:
             response = self._handle_turn(session_id, message, answers, chip, owner, fresh)
@@ -522,12 +536,12 @@ class ChatService:
         # 2026-11-16: 실수 신호 모으기 — 약한 일치·0건·다시 찾기·남은 검토 의견 (대화 결과는 바꾸지 않는다)
         from app.services.chat import miss_signals
 
-        if not stage.startswith("domain_"):     # 2026-11-23: 식품 아닌 분야(위급·건강 등) 문장은 실수 신호에 남기지 않는다
+        if not stage.startswith("domain_") and stage != "meal_scene":     # 2026-11-23: 식품 아닌 분야(위급·건강 등) 문장은 실수 신호에 남기지 않는다
             miss_signals.observe(response.get("session_id") or "", (message or chip or "").strip(), response)
         # 2026-11-23 (3-D ②): 지표 분모 — 차례마다 '보여 준 것' 한 줄 (문장은 남기지 않음)
         miss_signals.served(response.get("session_id") or "", response, metrics, internal=turn_metrics.INTERNAL.get())
         # 2026-11-23 창 4 ④: 분야 판단 주간 검수 샘플 — 손님이 쓴 문장만(칩·구조화 답 제외), 가린 뒤 문장, 90일
-        if message and not answers and not chip and stage != "domain_body":      # 2027-01-01: 몸 상태를 말한 문장은 검수 샘플에도 남기지 않는다
+        if message and not answers and not chip and stage not in ("domain_body", "meal_scene"):      # 2027-01-01: 몸 상태를 말한 문장은 검수 샘플에도 남기지 않는다
             try:
                 from app.services.cs import review as cs_review
 
@@ -588,6 +602,8 @@ class ChatService:
                     return self._plain_turn(sid, text, "cond_changed", md, state, revision, persist)
                 text = left
                 _frw.SAID.set(left)
+        if text and not answers and (hab := self._habit_turn(sid, (message or chip or "").strip(), state, revision, persist)) is not None:
+            return hab
         # 2026-12-21 사용자: '지금 뜨는 식품' 화면에서 '더 알려 줄 있나요'라고 하면 보던 목록을 몰라 되물었다
         if text and not answers:
             if getattr(_SEEN_HOT, "n", None):
@@ -610,6 +626,8 @@ class ChatService:
                 return bdy
             if (cal := self._calorie_turn(sid, text, state, revision, persist)) is not None:       # 2027-01-01 '김치찌개 칼로리'·'칼로리 낮은 저녁' (calorie_talk.py)
                 return cal
+            if (msc := self._meal_scene_turn(sid, text, state, revision, persist)) is not None:       # 2027-01-01 '퇴근하고 혼자 저녁' (meal_scene.py)
+                return msc
             if (qsy := self._quick_turn(sid, text, state, revision, persist)) is not None:
                 return qsy
         # 2026-12-30 사용자: '추천해 주신 떡 중 찹쌀 비율이 가장 높은 것' — '주신 떡'으로 새로 찾지 않고 보여 준 상품에서 답한다 (among_shown.py)
@@ -2727,7 +2745,7 @@ class ChatService:
         tickets = cs_tickets.for_owner(owner) if owner and SESSION_RE.fullmatch(owner) else []
         return {"saved": saved, "recent": out[:self.SHELF_RECENT], "tickets": tickets}
 
-    def forget(self, owner: str | None, sessions: list[str]) -> dict:
+    def forget(self, owner: str | None, sessions: list[str], habit: str | None = None) -> dict:
         """'기록 지우기' — 관심 상품(서버 보관함)과 이 브라우저 대화 세션의 기록(최근 검색·대화 상태)을 지운다.
         장보기·설정은 브라우저 안에만 있으므로 화면이 지운다."""
         if self.db is None:
@@ -2741,6 +2759,10 @@ class ChatService:
 
                 done["tickets"] = cs_tickets.forget_owner(owner)
             with self.db.write() as conn:
+                if habit and SESSION_RE.fullmatch(habit):      # 2027-01-01: 동의하고 기억한 끼니·몸 상태·주량도 동의째 지운다
+                    from app.services.chat.habit import HabitStore
+
+                    HabitStore(conn, self.db.sql).delete(habit)
                 if owner and SESSION_RE.fullmatch(owner):
                     store = saved_mod.SavedStore(conn, self.db.sql)
                     _items, rev = store.load(owner)
@@ -10227,9 +10249,31 @@ class ChatService:
         blocks += [B.help_card(help_say.inquiry_card())] if got.get("help") else []
         return self._response(sid, got["stage"], blocks + ([B.chips(got["chips"])] if got.get("chips") else []))
 
+    def _habit(self) -> dict | None:
+        """동의한 손님이 말해 둔 것 (habit.py). 꺼져 있거나 동의가 없거나 읽지 못하면 None."""
+        from app.services.chat import habit as habit_mod
+
+        try:
+            return habit_mod.load(self.db, _HABIT.get())
+        except Exception:  # noqa: BLE001
+            log.warning("habit not loaded")
+            return None
+
+    def _habit_turn(self, sid, text, state, revision, persist):
+        """'나에 대해 뭐 기억해?'·'나한테 맞는 음식 추천' — 동의한 손님에게만. 받지 않는 말이거나 쓸 것이 없으면 None."""
+        from app.services.chat import body_talk as bt, habit as habit_mod
+
+        if not _HABIT.get() or (kind := habit_mod.asks(text)) is None or (h := self._habit()) is None:
+            return None
+        got = (habit_mod.recall_md(h), []) if kind == "recall" else habit_mod.mine(h)
+        if got is None:
+            return None
+        self._try_commit(sid, _log_turn(dict(state, pending=None), "(내 기록 이야기)", bt.STAGE), revision, persist)
+        return self._response(sid, bt.STAGE, [B.text(got[0])] + ([B.chips(got[1])] if got[1] else []))
+
     def _body_turn(self, sid, text, state, revision, persist):
         """숙취·속쓰림·혈당·변비에 먹을 것 (body_talk.py). 무슨 상태인지는 기록에 남기지 않는다. 받지 않는 말이면 None."""
-        from app.services.chat import body_talk as bt, domain, out_say
+        from app.services.chat import body_talk as bt, domain, habit as habit_mod, out_say
 
         if out_say.allergy(text) or domain.privacy_risk(text) or domain.safety_by_rules(text) is not None:
             return None
@@ -10239,8 +10283,32 @@ class ChatService:
         turn_metrics.note("domain", "health")
         turn_metrics.note("domain_by", "rule")
         md, chips = bt.answer(got)
+        if got["kind"] == "again" and (h := self._habit()) and (known := habit_mod.mine(h)) and habit_mod.recent_state(h):
+            md, chips = known       # 동의한 손님은 다시 묻지 않는다
         self._try_commit(sid, _log_turn(dict(state, pending=None), bt.MARK, bt.STAGE), revision, persist)
-        return self._response(sid, bt.STAGE, [B.text(md)] + ([B.chips(chips)] if chips else []))
+        invite = [B.caption(habit_mod.INVITE)] if got["kind"] == "food" and habit_mod.enabled() and self._habit() is None else []
+        return self._response(sid, bt.STAGE, [B.text(md), *invite] + ([B.chips(chips)] if chips else []))
+
+    def _meal_scene_turn(self, sid, text, state, revision, persist):
+        """음식 이름 없이 끼니와 형편만 말한 첫 말 (meal_scene.py). 하던 이야기가 있거나 받지 않는 말이면 None."""
+        from app.services.chat import domain, meal_scene as ms, meal_talk, out_say
+
+        if state.get("pending") or state.get("mode") or state.get("buy_conds"):
+            return None
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        if last != ms.STAGE and last.startswith(("meal_", "fr_", "snack_", "guess", "trend_")) or meal_talk.start(text):
+            return None         # 하던 이야기의 대답이거나, 끼니 짜는 대화가 맡는 말
+        got = ms.read(text) or (ms.follow(text, state.get("scene")) if last == ms.STAGE else None)
+        if got is None or out_say.allergy(text) or domain.privacy_risk(text) or domain.by_rules(text) is not None:
+            return None
+        turn_metrics.note("meal_scene", got["kind"])
+        md, chips = ms.answer(got)
+        said = "(술 이야기)" if got["kind"] in ("drank", "capacity") else text      # 마신 양은 대화 기록에 남기지 않는다
+        state = {k: v for k, v in state.items() if k != "scene"}
+        if got["kind"] == "food":
+            state["scene"] = dict(got, shown=[*(got.get("shown") or []), *ms.pick(got)[0]])
+        self._try_commit(sid, _log_turn(state, said, ms.STAGE), revision, persist)
+        return self._response(sid, ms.STAGE, [B.text(md)] + ([B.chips(chips)] if chips else []))
 
     def _calorie_turn(self, sid, text, state, revision, persist):
         """음식 칼로리와 칼로리 낮은 음식 (calorie_talk.py). 상품은 찾지 않는다. 받지 않는 말이면 None."""

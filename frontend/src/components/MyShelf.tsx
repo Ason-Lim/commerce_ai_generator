@@ -9,10 +9,11 @@ import { Brand } from "./Brand";
 import { ArrowLeftRight, Eye, Heart, History, MessageSquare, Settings2, ShoppingBasket, Trash2, X } from "lucide-react";
 import type { ApiCard, SavedView, ShelfTicket } from "../types/blocks";
 import { cardToCandidate } from "../api/adapt";
-import { claimTransferCode, fetchShelf, forgetShelf, goHref, issueTransferCode, logDirectClick, resetSavedOwner, sendChat } from "../api/client";
+import { claimTransferCode, fetchShelf, forgetShelf, goHref, issueTransferCode, logDirectClick, resetHabitKey, resetSavedOwner, sendChat } from "../api/client";
 import { cx, won } from "../lib/format";
 import { clearLocalShelf, knownSessions, useBasket, usePrefs, type BasketEntry, type Prefs } from "../state/shelf";
 import { BlockRenderer } from "./BlockRenderer";
+import { HabitBox } from "./HabitBox";
 import { RecentViewed } from "./RecentViewed";
 import { BasketControls } from "./ShoppingPanel";
 import { ChatActions, type ChatActionsValue } from "./ChatActions";
@@ -77,7 +78,7 @@ function Tickets({ items }: { items: ShelfTicket[] }) {
   );
 }
 
-function Section({ id, icon: Icon, title, count, children }: {
+export function Section({ id, icon: Icon, title, count, children }: {
   id: string; icon: typeof Heart; title: string; count?: number; children: React.ReactNode;
 }) {
   return (
@@ -221,6 +222,7 @@ export function MyShelf() {
   const [basket, setBasket] = useBasket();
   const [cleared, setCleared] = useState("");
   const [busyName, setBusyName] = useState("");
+  const [forgot, setForgot] = useState(0);
   const load = useCallback(async (signal?: AbortSignal) => {
     try { setView(await fetchShelf(knownSessions(), signal)); } catch { /* 못 읽어도 장보기·설정은 보인다 */ }
     setLoaded(true);
@@ -243,7 +245,7 @@ export function MyShelf() {
   const comparable = [...groups.values()].some((g) => g.length >= 2);
 
   async function forget() {
-    if (!window.confirm("관심 상품, 이 브라우저의 최근 대화 기록(최근 검색 포함), 최근 본 상품, 장보기 목록, 설정을 모두 지울까요? 되돌릴 수 없어요.")) return;
+    if (!window.confirm("관심 상품, 이 브라우저의 최근 대화 기록(최근 검색 포함), 최근 본 상품, 장보기 목록, 설정, 동의하고 기억한 생활 패턴을 모두 지울까요? 되돌릴 수 없어요.")) return;
     let ok = false;
     try { ok = await forgetShelf(knownSessions()); } catch { ok = false; }
     if (!ok) {
@@ -253,6 +255,8 @@ export function MyShelf() {
     }
     clearLocalShelf();
     resetSavedOwner();
+    resetHabitKey();
+    setForgot((n) => n + 1);
     setView({ saved: [], recent: [] });
     setCleared("기록을 모두 지웠어요. 다른 탭에 열린 대화는 새로고침해 주세요.");
   }
@@ -368,13 +372,15 @@ export function MyShelf() {
             <PrefsForm />
           </Section>
 
+          <HabitBox key={forgot} />
+
           <div className="pt-2">
             <button type="button" onClick={() => void forget()}
               className="inline-flex items-center gap-1.5 rounded-full border border-red-200 px-4 py-2 text-sm font-semibold text-red-700">
               <Trash2 size={15} aria-hidden />보관함·최근 대화 기록 지우기
             </button>
             <p className="mt-1.5 text-xs leading-relaxed text-ink3">
-              지우는 것: 관심 상품, 이 브라우저의 최근 대화 5개(최근 검색·대화 기록), 장보기 목록, 설정, 최근 누른 품목(맞춤 추천).
+              지우는 것: 관심 상품, 이 브라우저의 최근 대화 5개(최근 검색·대화 기록), 장보기 목록, 설정, 최근 누른 품목(맞춤 추천), 동의하고 기억한 생활 패턴.
               서비스 운영 기록의 보존 기간은 <PrivacyLink />에 있어요.
             </p>
           </div>
