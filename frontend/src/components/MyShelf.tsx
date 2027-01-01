@@ -227,6 +227,7 @@ export function MyShelf() {
   const [cleared, setCleared] = useState("");
   const [busyName, setBusyName] = useState("");
   const [forgot, setForgot] = useState(0);
+  const [habitOn, setHabitOn] = useState(false);     // 생활 패턴 기억이 꺼진 사이트에서는 그 말을 보이지 않는다
   const load = useCallback(async (signal?: AbortSignal) => {
     try { setView(await fetchShelf(knownSessions().slice(0, 5), signal)); } catch { /* 못 읽어도 장보기·설정은 보인다 */ }
     setLoaded(true);
@@ -280,7 +281,7 @@ export function MyShelf() {
   }
 
   async function forget() {
-    if (!window.confirm("이 브라우저의 대화, 문의, 관심 상품, 최근 본 상품, 장보기 목록, 설정, 동의하고 기억한 생활 패턴을 모두 지울까요? 아직 답을 기다리는 문의가 있으면 답을 받을 수 없어요. 되돌릴 수 없어요.")) return;
+    if (!window.confirm(`이 브라우저의 대화, 문의, 관심 상품, 최근 본 상품, 장보기 목록, 설정${habitOn ? ", 동의하고 기억한 생활 패턴" : ""}을 모두 지울까요? 아직 답을 기다리는 문의가 있으면 답을 받을 수 없어요. 되돌릴 수 없어요.`)) return;
     let ok = false;
     try { ok = await forgetShelf(knownSessions()); } catch { ok = false; }
     if (!ok) {
@@ -409,13 +410,13 @@ export function MyShelf() {
             <PrefsForm />
           </Section>
 
-          <HabitBox key={forgot} />
+          <HabitBox key={forgot} onEnabled={setHabitOn} />
 
           <Section id="shelf-erase" icon={Trash2} title="기록 지우기">
             <p className="text-[15px] leading-relaxed text-ink2">이름과 연락처를 받지 않고, 기록은 언제든 직접 지울 수 있어요. 위 목록에서 하나씩 지우거나 여기서 한꺼번에 지우세요.</p>
             <dl className="mt-3 space-y-2 text-sm leading-relaxed">
               <div><dt className="font-semibold">바로 지워져요</dt>
-                <dd className="text-ink2">이 브라우저에서 쓴 대화(최근 100개)와 검색, 문의한 글과 답, 답변에 남긴 의견, 관심 상품, 최근 본 상품, 장보기 목록, 설정, 동의하고 기억한 생활 패턴</dd></div>
+                <dd className="text-ink2">이 브라우저에서 쓴 대화(최근 100개)와 검색, 문의한 글과 답, 답변에 남긴 의견, 관심 상품, 최근 본 상품, 장보기 목록, 설정{habitOn && ", 동의하고 기억한 생활 패턴"}</dd></div>
               <div><dt className="font-semibold">잠시 또는 이름 없이 남아요</dt>
                 <dd className="text-ink2">백업에 든 기록(14일 뒤 지워짐), 글을 지운 문의의 접수 번호와 처리 상태(1년), 누구 것인지 알 수 없는 숫자</dd></div>
             </dl>

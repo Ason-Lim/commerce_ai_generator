@@ -52,6 +52,7 @@ def test_hidden_while_off(page, monkeypatch):
     page.wait_for_selector("#shelf-prefs")
     page.wait_for_timeout(300)
     assert page.locator("#shelf-habit").count() == 0
+    assert "생활 패턴" not in page.inner_text("body")
     page.goto(page.url.replace("#/me", "#/privacy"))
     page.wait_for_timeout(300)
     assert "주량" not in page.inner_text("body")

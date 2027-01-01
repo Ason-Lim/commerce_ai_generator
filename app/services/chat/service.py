@@ -624,6 +624,8 @@ class ChatService:
                 _fr_mend.SAID.set(text)
             if (bdy := self._body_turn(sid, text, state, revision, persist)) is not None:       # 2027-01-01 '속이 쓰리는데 추천 음식' (body_talk.py)
                 return bdy
+            if (cal := self._calorie_turn(sid, text, state, revision, persist)) is not None:       # 2027-01-01 '김치찌개 칼로리'·'칼로리 낮은 저녁' (calorie_talk.py)
+                return cal
             if (msc := self._meal_scene_turn(sid, text, state, revision, persist)) is not None:       # 2027-01-01 '퇴근하고 혼자 저녁' (meal_scene.py)
                 return msc
             if (qsy := self._quick_turn(sid, text, state, revision, persist)) is not None:
@@ -10312,6 +10314,26 @@ class ChatService:
         self._try_commit(sid, _log_turn(state, said, ms.STAGE), revision, persist)
         return self._response(sid, ms.STAGE, [B.text(md)] + ([B.chips(chips)] if chips else []))
 
+    def _calorie_turn(self, sid, text, state, revision, persist):
+        """음식 칼로리와 칼로리 낮은 음식 (calorie_talk.py). 상품은 찾지 않는다. 받지 않는 말이면 None."""
+        from app.services.chat import calorie_talk as ct, domain, guess, out_say
+
+        if guess.active(state) or out_say.allergy(text) or domain.privacy_risk(text):
+            return None
+        last = str(((state.get("turns") or [{}])[-1] or {}).get("stage") or "")
+        was = state.get("calorie") if last == ct.STAGE else None
+        if (got := ct.read(text, was)) is None:
+            return None
+        if got["kind"] == "say":
+            return self._handle_turn(sid, got["say"])
+        if got["kind"] == "pick":
+            got.update({k: (was or {}).get(k) for k in ("shown", "last_low")}, diet=bool(ct._DIET.search(text)))
+        res = ct.answer(got, (state.get("buy_conds") or {}).get("out"))
+        new = _log_turn(dict(state, pending=None, calorie=res["memo"]), text, ct.STAGE)
+        self._try_commit(sid, new, revision, persist)
+        blocks = [B.text(res["md"])] + ([B.caption(res["source"])] if res["source"] else [])
+        return self._response(sid, ct.STAGE, blocks + ([B.chips(res["chips"])] if res["chips"] else []))
+
     def _broken_turn(self, sid, text, state, revision, persist):
         """산 상품이 터지거나 깨져 왔다는 말과, 산 곳을 되물은 바로 다음의 대답. 받지 않는 말이면 None. 상하거나 탈이 난 말은 식품 안전이 맡는다."""
         from app.services.chat import domain, help_say
@@ -10656,7 +10678,10 @@ class ChatService:
                 return say(f"**{title}** 레시피는 일반 조리 지식으로 **AI가 쓰고 재료와 순서가 어긋나지 않는지 검사한 제안**이에요. 특정 요리사나 블로그의 레시피가 아니에요."
                            if own else f"**{title}** 레시피의 출처는 **{entry.provider}**예요.")
             if kind == "fat":
-                return say("이 레시피의 열량은 계산해 둔 값이 없어서 숫자로는 말씀드리지 못해요. 가볍게 드시려면 한 번에 만드는 분량을 줄이거나, "
+                from app.services.chat import calorie_talk as _clt
+
+                known = _clt.dish_line(title)       # 2027-01-01: 같은 이름의 식약처 자료가 있으면 참고로 말한다
+                return say((f"이 레시피 그대로의 열량은 계산해 둔 값이 없지만, {known} " if known else "이 레시피의 열량은 계산해 둔 값이 없어서 숫자로는 말씀드리지 못해요. ") + "가볍게 드시려면 한 번에 만드는 분량을 줄이거나, "
                            "샐러드나 구운 채소를 곁들이고 면과 기름진 재료를 조금 덜 담아 보세요.", ["1인분으로 바꿔 줘", "곁들일 음식 추천해줘"])
             if kind == "step":
                 n, steps = got["n"], sh["steps"]
