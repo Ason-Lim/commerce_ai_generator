@@ -62,6 +62,9 @@ _BOX = r"(?:팩|봉지|봉|박스|상자|병|캔|통)(?![가-힣A-Za-z\d])"
 _ROUGH_BOX = re.compile(r"(?<![\d.])(\d+)\s*개\s*,\s*(\d+(?:\.\d+)?)\s*kg\s*(?:내외|안팎|정도|전후)", re.IGNORECASE)
 
 
+_INNER_RE = re.compile(r"\s*,\s*(\d+)\s*(?:개입|입)(?![가-힣A-Za-z\d])")
+
+
 def _pack_matches(text: str, unit: str, conv) -> list[tuple[float, str, tuple[int, int]]]:
     """[(총량, '1kg×2', span)] — 수량이 2 이상인 것만."""
     # 2026-12-28: '190g, 1개입, 2개' — 1개입짜리 2개는 380g
@@ -70,6 +73,9 @@ def _pack_matches(text: str, unit: str, conv) -> list[tuple[float, str, tuple[in
     before = re.compile(r"(?<![\d.])(\d+)\s*" + _PACK + r"\s*,\s*(\d+(?:\.\d+)?)\s*" + unit + r"(?![A-Za-z])", re.IGNORECASE)
     out = []
     for m in after.finditer(text):
+        # 2027-01-01 실제 사이트: '60g, 4개, 20개입'을 240g 으로 읽어 100g당 36,000원이라 했다 — 낱개 수가 더 적혀 있으면 전체 양을 모른다
+        if (more := _INNER_RE.match(text, m.end())) and int(more[1]) > 1:
+            continue
         each, n = conv(m.group(1), m.group(2)), int(m.group(3) or m.group(4))
         out.append((each, n, m.span()))
     for m in before.finditer(text):

@@ -58,6 +58,12 @@ def package(title: str) -> dict | None:
     return {"each": total / count, "count": count, "total": total, "unit": unit}
 
 
+def _i_ga(word: str) -> str:
+    """'2장' → '이', '3개' → '가'."""
+    last = ord(word[-1]) - 0xAC00 if word else -1
+    return "이" if 0 <= last < 11172 and last % 28 else "가"
+
+
 def _fmt(value: Decimal, unit: str) -> str:
     if unit == "g" and value >= 1000:
         v, u = value / 1000, "kg"
@@ -197,7 +203,7 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
     head = (f"**{name}** — {basis}필요량 **{need['display']}**. 포장 용량을 확인해 필요량을 채우는 가정용 소포장부터 보여 드려요."
             if want is not None else
             # 2026-12-07 GPT 검토: '생딸기 8개' 처럼 개수로 적힌 필요량은 '없다'가 아니다 — 무게로 바꾸지 않고 개수 확인을 안내
-            f"**{name}** — 레시피에는 **{need['display']}**가 필요해요. 상품은 중량으로 표시돼 {need['display']}가 들어 있는지는 "
+            f"**{name}** — 레시피에는 **{need['display']}**{_i_ga(need['display'])} 필요해요. 상품은 중량으로 표시돼 {need['display']}{_i_ga(need['display'])} 들어 있는지는 "
             "알기 어려워요 — 상품 상세에서 과수·개수를 확인해 주세요."
             if need.get("amount") and need.get("unit") in _COUNT_UNITS and need.get("display") else
             f"**{name}** — 레시피에 비교할 수 있는 필요량이 없어(예: 약간·컵), 포장 용량만 표시했어요.")
