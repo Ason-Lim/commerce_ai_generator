@@ -223,6 +223,7 @@ export function MyShelf() {
   const [cleared, setCleared] = useState("");
   const [busyName, setBusyName] = useState("");
   const [forgot, setForgot] = useState(0);
+  const [habitOn, setHabitOn] = useState(false);     // 생활 패턴 기억이 꺼진 사이트에서는 그 말을 보이지 않는다
   const load = useCallback(async (signal?: AbortSignal) => {
     try { setView(await fetchShelf(knownSessions(), signal)); } catch { /* 못 읽어도 장보기·설정은 보인다 */ }
     setLoaded(true);
@@ -245,7 +246,7 @@ export function MyShelf() {
   const comparable = [...groups.values()].some((g) => g.length >= 2);
 
   async function forget() {
-    if (!window.confirm("관심 상품, 이 브라우저의 최근 대화 기록(최근 검색 포함), 최근 본 상품, 장보기 목록, 설정, 동의하고 기억한 생활 패턴을 모두 지울까요? 되돌릴 수 없어요.")) return;
+    if (!window.confirm(`관심 상품, 이 브라우저의 최근 대화 기록(최근 검색 포함), 최근 본 상품, 장보기 목록, 설정${habitOn ? ", 동의하고 기억한 생활 패턴" : ""}을 모두 지울까요? 되돌릴 수 없어요.`)) return;
     let ok = false;
     try { ok = await forgetShelf(knownSessions()); } catch { ok = false; }
     if (!ok) {
@@ -372,7 +373,7 @@ export function MyShelf() {
             <PrefsForm />
           </Section>
 
-          <HabitBox key={forgot} />
+          <HabitBox key={forgot} onEnabled={setHabitOn} />
 
           <div className="pt-2">
             <button type="button" onClick={() => void forget()}
@@ -380,7 +381,7 @@ export function MyShelf() {
               <Trash2 size={15} aria-hidden />보관함·최근 대화 기록 지우기
             </button>
             <p className="mt-1.5 text-xs leading-relaxed text-ink3">
-              지우는 것: 관심 상품, 이 브라우저의 최근 대화 5개(최근 검색·대화 기록), 장보기 목록, 설정, 최근 누른 품목(맞춤 추천), 동의하고 기억한 생활 패턴.
+              지우는 것: 관심 상품, 이 브라우저의 최근 대화 5개(최근 검색·대화 기록), 장보기 목록, 설정, 최근 누른 품목(맞춤 추천){habitOn && ", 동의하고 기억한 생활 패턴"}.
               서비스 운영 기록의 보존 기간은 <PrivacyLink />에 있어요.
             </p>
           </div>
