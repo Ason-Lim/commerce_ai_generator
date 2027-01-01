@@ -402,6 +402,11 @@ def picked(text: str | None, state: dict | None) -> bool:
     return bool(say) and say in {_flat(n) for n in live(state).get("next") or []}
 
 
+def wants_card(text: str | None) -> bool:
+    """'에그 베네딕트 레시피 알려줘' — 우리가 권한 말이어도 글이 아니라 레시피 카드로 답한다 (2027-01-01 사이트 확인에서 카드가 안 열렸다)."""
+    return bool(re.search(rf"[가-힣]\s*레시피(?:\s*(?:알려|보여)\s*{_POLITE})?\s*[.!?~]*$", _t(text)))
+
+
 def fresh(nexts: list[str], state: dict | None, topic: str = "") -> list[str]:
     """이미 물은 것은 다시 권하지 않는다 — '넣는 방법'에 답한 뒤 '양상추 샌드위치 넣는 법'을 또 권했다."""
     asked = [_flat((x or {}).get("text")) for x in (state or {}).get("turns") or []]

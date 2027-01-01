@@ -633,7 +633,7 @@ class ChatService:
             if (_ftk.picked(say, state) or _ftk.asked(say, state)) and (rcr := self._report_turn(sid, say, state, revision, persist)) is not None:
                 return rcr
             # 2026-12-29: '어떤 샌드위치를 만드세요?'에 '닭가슴살이요' — 상품을 찾는 말이 아니라 되물음의 대답이다
-            if (_ftk.picked(say, state) or _ftk.asked(say, state) or _ftk.goes_on(say, state)) and (rich := self._food_talk_turn(sid, say, state, revision, persist)) is not None:
+            if not _ftk.wants_card(say) and (_ftk.picked(say, state) or _ftk.asked(say, state) or _ftk.goes_on(say, state)) and (rich := self._food_talk_turn(sid, say, state, revision, persist)) is not None:
                 return rich
             # 2026-12-30: 미역국 끓이는 법을 답한 뒤 '소고기 대신 뭐 넣어도 돼?' — 상품이 아니라 하던 이야기에 답한다 (follow_ask.py)
             from app.services.chat import follow_ask as _fas
