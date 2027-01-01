@@ -270,3 +270,47 @@ def test_the_line_says_this_is_the_recommended_order(sqlite_db):
 )
 def test_words_that_only_look_like_food(text):
     assert ut.foods_in(text) == []
+
+
+# ── 사이트에서 확인하다 나온 것 (2027-01-02) ────────────────────────────────────────────────────────────────────────
+def test_a_use_no_title_has_is_not_claimed(sqlite_db):
+    say = talk(sqlite_db, {"새우": [("흰다리새우 특대 1kg", 19900), ("자숙 칵테일 새우살 200g", 6900)]})
+    say("새우 추천해 줘")
+    r = say("튀김용으로")
+    assert say.shop.calls[-1] == "튀김용 새우"
+    assert "먼저 두었어요" not in md(r) and "튀김용** 표기가 있는 상품은 이번 검색에 없었어요" in md(r)
+
+
+def test_the_use_word_is_kept_without_asking_the_reader():
+    from app.services.chat.service import shopping_terms
+
+    def shorter(_t):
+        raise AssertionError("AI 에게 묻지 않는다")
+
+    assert shopping_terms("튀김용 새우 추천해 줘", shorter) == ("튀김용 새우", ["새우"])
+    assert shopping_terms("국거리 소고기 추천해 줘", shorter)[0] == "국거리 소고기"
+
+
+def test_the_cut_talk_keeps_the_use(sqlite_db):
+    cuts = [
+        ("한돈 앞다리살 수육용 600g", 9900),
+        ("한돈 앞다리 수육용 1kg", 13900),
+        ("한돈 앞다리살 찌개용 500g", 8900),
+        ("한돈 앞다리살 볶음용 300g", 9900),
+        ("한돈 앞다리살 500g", 8500),
+    ]
+    say = talk(sqlite_db, {"앞다리": cuts})
+    say("김치찌개에 넣을 돼지고기")
+    r = say("상품도 찾아줘")
+    top = [i["title"] for i in lists(r)[0]["items"]]
+    assert any("찌개용" in t for t in top) and not any("수육용" in t or "볶음용" in t for t in top)
+    assert "어디에 쓰실지" not in md(r) and "찾으신 국물용과 쓰임이 다를 수" in whys(r)
+
+
+def test_an_unlabeled_size_goes_behind_when_the_food_has_uses():
+    cards = use_fit.note(
+        [{"title": "볶음용 지리멸치 500g"}, {"title": "고추장용 조림 햇 고바멸치 500g"}, {"title": "국산 멸치 500g"}],
+        "볶음용 멸치",
+    )
+    got = use_fit.mark(cards, "볶음용 멸치 500g", "")
+    assert [bool(c.get("off_ask")) for c in got] == [False, True, True]

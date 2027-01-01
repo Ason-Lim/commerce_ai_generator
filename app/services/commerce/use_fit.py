@@ -136,6 +136,40 @@ def asked(text: str | None) -> dict | None:
     return min(hits, key=lambda h: h[0])[1] if hits else None
 
 
+def labeled(text: str | None) -> bool:
+    """쓰임 꼬리표로 시작하는 말인가 — '튀김용 새우 추천해 줘'."""
+    t = (text or "").strip()
+    return bool(_LABEL.match(t) or _GEORI.match(t))
+
+
+_CUT = re.compile(
+    r"[앞뒷]다리|목살|목심|사태|양지|우둔|설도|갈비|안심|등심|채끝|부채살|항정|가브리|차돌|닭다리|닭가슴|정육"
+)
+
+
+def meat(name: str | None) -> bool:
+    """고기인가 — 부위가 쓰임을 정해 상품명에 쓰임을 안 적는 일이 많다."""
+    from app.services.chat import explain
+
+    return bool(explain.MEAT_ASK.search(name or "") or _CUT.search(name or ""))
+
+
+# 함께 먹을 고기 부위를 상담한 대화(with_food.py)에서 정한 먹는 법 → 어긋나지 않는 쓰임
+_WAYS = {"굽기": ("구이",), "볶기": ("볶음", "불고기"), "끓이기": ("국물", "샤브샤브")}
+
+
+def _want(query: str | None, text: str | None) -> dict | None:
+    """찾는 쓰임 — {'say': 답에 쓸 꼴, 'use': 쓰임, 'ok': 맞는 쓰임들}. 말에 없으면 부위 상담에서 정한 것."""
+    from app.services.chat import with_food
+
+    if got := asked(text) or asked(query):
+        return {"use": got["use"], "say": label(got["use"], got["word"]), "ok": (got["use"],)}
+    if (way := with_food.WANT.get()) and way[1] in _WAYS:
+        ok = _WAYS[way[1]]
+        return {"use": ok[0], "say": label(ok[0]), "ok": ok}
+    return None
+
+
 def plain(query: str | None) -> str:
     """검색어에서 쓰임 꼬리표('볶음용'·'국거리')만 뗀 것. 떼고 남는 것이 없으면 그대로."""
     q = query or ""
@@ -184,16 +218,15 @@ def note(cards: list[dict], query: str | None) -> list[dict]:
 
 def mark(cards: list[dict], query: str | None, text: str | None) -> list[dict]:
     """말한 쓰임과 다른 상품에 off_ask 를 붙인다. 그 쓰임이 적힌 상품이 하나도 없으면 아무것도 바꾸지 않는다 (none_note 가 밝힌다)."""
-    from app.services.chat import explain
 
-    want = asked(text) or asked(query)
+    want = _want(query, text)
     if not want:
         return cards
-    use, say = want["use"], label(want["use"], want["word"])
-    fit = [c for c in cards if use in _with(c)]
-    other = [c for c in cards if _with(c) and use not in _with(c)]
+    use, say, ok = want["use"], want["say"], set(want["ok"])
+    fit = [c for c in cards if ok & set(_with(c))]
+    other = [c for c in cards if _with(c) and not ok & set(_with(c))]
     # 고기는 부위가 쓰임을 정해 상품명에 쓰임을 안 적는 일이 많다 — 표기가 없다고 뒤로 보내지 않는다
-    strict = bool(fit and other) and not explain.MEAT_ASK.search(query or "")
+    strict = bool(fit and (other or food_of(query) in {k[0] for k in _kinds()})) and not meat(query)
     out = []
     for c in cards:
         if c in fit:
@@ -216,10 +249,10 @@ def mark(cards: list[dict], query: str | None, text: str | None) -> list[dict]:
 
 def none_note(cards: list[dict], query: str | None, text: str | None) -> str | None:
     """말한 쓰임이 적힌 상품이 하나도 없을 때의 안내. 쓰임이 갈리는 식품일 때만."""
-    want = asked(text) or asked(query)
-    if not want or not cards or not any(_with(c) for c in cards) or any(want["use"] in _with(c) for c in cards):
+    want = _want(query, text)
+    if not want or not cards or any(set(want["ok"]) & set(_with(c)) for c in cards) or meat(query):
         return None
-    return f"상품명에 **{label(want['use'], want['word'])}** 표기가 있는 상품은 이번 검색에 없었어요. {want['use']}에 맞는지는 판매처에서 크기와 쓰임을 확인해 주세요"
+    return f"상품명에 **{want['say']}** 표기가 있는 상품은 이번 검색에 없었어요. {want['use']}에 맞는지는 판매처에서 크기와 쓰임을 확인해 주세요"
 
 
 def differ(a: dict, b: dict) -> bool:
@@ -234,13 +267,7 @@ def choose(cards: list[dict], budget: dict | None, query: str, text: str) -> dic
     from app.services.commerce.as_asked import _OTHER_USE
 
     said = f"{query or ''} {text or ''}"
-    if (
-        asked(text)
-        or asked(query)
-        or _OTHER_USE.search(said)
-        or explain.looks_like_title(text)
-        or explain.MEAT_ASK.search(query or "")
-    ):
+    if _want(query, text) or _OTHER_USE.search(said) or explain.looks_like_title(text) or meat(query):
         return None
     pool = [c for c in cards if not c.get("off_ask")]
     by: dict[str, list[dict]] = {}

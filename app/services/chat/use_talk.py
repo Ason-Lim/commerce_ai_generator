@@ -233,18 +233,20 @@ def lead(got: dict) -> str:
     if got.get("had"):
         return f"앞서 본 **{use_fit.label(**got['had'])}** 후보는 그대로 두고, **{name(got)}**{_eul(name(got))[len(name(got)) :]} 따로 찾아봤어요."
     head = "앞에서 말씀하신 대로" if got["kind"] == "bare" else "네,"
-    from app.services.chat import explain
+    return f"{head} **{name(got)}**{_ro(got['food'])} 찾아봤어요."
 
+
+def _ro(word: str) -> str:
+    return "로" if (ord(word[-1]) - 0xAC00) % 28 in (0, 8) else "으로"
+
+
+def shown_note(got: dict, res: dict) -> str:
+    """첫 줄 뒤에 붙일 말 — 그 쓰임이 적힌 상품이 실제로 나왔을 때만. 없으면 use_fit.none_note 가 없다고 밝힌다."""
+    rows = [i for b in res.get("blocks") or [] if b.get("type") == "product_list" for i in b["data"].get("items") or []]
+    if use_fit.meat(got["food"]) or not any(i.get("use_fit") for i in rows):
+        return ""  # 고기는 표기 없는 것도 같은 줄이다 (use_fit.mark)
     use = use_fit.label(got["use"], got.get("word"))
-    eu = "으로" if (ord(use[-1]) - 0xAC00) % 28 not in (0, 8) else "로"
-    return (
-        f"{head} **{name(got)}**{'로' if (ord(got['food'][-1]) - 0xAC00) % 28 in (0, 8) else '으로'} 찾아봤어요."
-        + (
-            ""
-            if explain.MEAT_ASK.search(got["food"])
-            else f" 상품명에 {use}{eu} 볼 수 있는 표기가 있는 상품을 먼저 두었어요."  # 고기는 표기 없는 것도 같은 줄이다 (use_fit.mark)
-        )
-    )
+    return f" 상품명에 {use}{_ro(use)} 볼 수 있는 표기가 있는 상품을 먼저 두었어요."
 
 
 def which_md(foods: list[str]) -> str:
