@@ -70,7 +70,7 @@ def _food(state: dict) -> str | None:
 
 def mend(text: str | None, state: dict | None) -> str:
     """고쳐 읽은 말. 고칠 것이 없으면 받은 그대로."""
-    from app.services.chat import first_read, followup, food_talk
+    from app.services.chat import first_read, followup, food_talk, use_talk
 
     s, t = state or {}, _t(text)
     for rx, word in _TYPO:
@@ -99,7 +99,7 @@ def mend(text: str | None, state: dict | None) -> str:
         rest = re.sub(r"^양(?:이|은)?\s*많은", "양이 제일 많은", m["rest"])
         return f"아까 {m['f']} 중에 {rest}"
     talk = bool(food_talk.live_topic(s))
-    if talk and _THAT.match(t) and (food := _food(s)):
+    if talk and _THAT.match(t) and not use_talk.owns(t, s) and (food := _food(s)):
         return f"{food} 추천해줘"
     if (m := _AMOUNT.match(t)) and (talk or last.startswith("shopping")) and (food := _food(s)):
         unit = "kg" if m["u"].lower() in ("kg", "키로", "킬로") else "g"

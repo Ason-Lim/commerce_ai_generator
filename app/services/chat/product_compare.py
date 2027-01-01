@@ -50,7 +50,7 @@ def _basis_unit(cards: list[dict]) -> str:
 
 
 def cta(name: str, count: int, need: dict | None, extra: int = 0, cards: list[dict] | None = None,
-        mixed_grades: bool = False, frozen: int = 0) -> dict:
+        mixed_grades: bool = False, mixed_uses: bool = False, frozen: int = 0) -> dict:
     """목록 끝 비교 카드 (A안) — 무엇을 비교하는지 한 줄로. cards 를 주면 단위(100g·100ml)를 그 후보에 맞춘다."""
     from app.services.chat import blocks as B
 
@@ -65,7 +65,7 @@ def cta(name: str, count: int, need: dict | None, extra: int = 0, cards: list[di
     if key in PREP_CTA:
         parts.append(PREP_CTA[key])
     if mixed_grades:   # 2026-12-09 사용자 PDF: 칸끼리 견주지 않았다면서 비교 카드는 모든 등급을 함께 — 참고용임을 밝힌다
-        parts.append("등급이 다른 후보는 참고로만 나란히")
+        parts.append(f"{'쓰임' if mixed_uses else '등급'}이 다른 후보는 참고로만 나란히")
     if frozen:  # 2026-12-22: 화면엔 5개인데 비교는 3개 — 표에서 빠지는 냉동 칸을 밝힌다
         parts.append(f"냉동 {frozen}개는 제외")
     if extra:   # 2026-12-08 GPT 검토(머랭롤): '추가 후보 3개'가 있는데 비교 카드는 5개 — 무엇을 견주는지 밝힌다
@@ -275,7 +275,7 @@ def build(name: str, seen_set: dict, need: dict | None, go_for) -> dict:
     if over_n:
         notes.append(f"말씀하신 예산에 맞지 않는 {over_n}개는 이 표에서 뺐어요.")
     if frozen_n:
-        notes.append(f"냉동 상품 {frozen_n}개는 생과·생물과 쓰임새가 달라 이 표에서 뺐어요.")
+        notes.append(f"냉동 상품 {frozen_n}개는 보관 방법이 달라 이 표에서 뺐어요.")
     if any(r["total"] is not None and not r["shipping_included"] for r in rows):
         notes.append("가격은 상품가예요. 배송비가 확인되지 않은 상품은 총액을 계산하지 않았어요.")
     if any(r["meat"] for r in rows):

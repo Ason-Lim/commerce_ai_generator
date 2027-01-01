@@ -27,6 +27,7 @@ OPTIONAL_KEEP = ("volume_ml", "volume_formula", "per100ml", "shipping_status",
                  "small",                            # 2026-12-25: 대용량을 찾을 때 뒤로 둔 작은 포장
                  "off_plain",                        # 까닭이 상품명 표기가 아닌 것 (bake_kind._tiny)
                  "off_ask",                          # 2026-12-24: 찾은 식품과 다른 까닭 — 예산을 바꿔 다시 골라도 뒤에
+                 "uses", "use_fit", "off_use",       # 2027-01-02: 상품명에 적힌 쓰임 — 다시 골라도 다른 쓰임과 단가를 견주지 않는다
                  "price_compare_blocked", "made_of",  # 2026-12-24: 케이크·키트는 예산을 바꿔 다시 골라도 100g당으로 견주지 않는다
                  "over_budget",                      # 2026-12-24: 말한 예산 밖 — 비교 표에서 뺀다
                  "pid")                              # 2026-12-10: 상품 번호 — '2번 상세 확인해 줘'에 일반 상품 주소용 (제휴 링크는 열지 않음)
