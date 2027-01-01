@@ -84,3 +84,25 @@ def test_more_than_three_to_buy_says_what_is_left(recipe_svc):  # noqa: F811
 def test_small_pack_line_only_for_small_amounts(name, amount, shown):
     """30인분이면 우유가 30큰술인데 '작은 팩으로 충분해요'가 그대로 보이던 것."""
     assert bool(recipe_shop.pick(name, amount)) is shown
+
+
+@pytest.mark.parametrize(
+    ("title", "kind", "weight"),
+    [
+        ("프레팡 크로와상 60g, 4개, 20개입", "count_unclear", None),  # 240g 이 아니다 — 100g당 36,000원으로 나왔다
+        ("프레팡 크로와상 60g, 4개, 1개입", "multiplied", 240),
+        ("프레팡 크로와상 60g, 4개", "multiplied", 240),
+        ("크래커 190g, 1개입, 2개", "multiplied", 380),
+    ],
+)
+def test_inner_count_leaves_total_unknown(title, kind, weight):
+    from app.services.chat.explain import parse_weight
+
+    got = parse_weight(title)
+    assert (got["kind"], got["weight"]) == (kind, weight)
+
+
+def test_particle_after_count():
+    from app.services.recipe_chat.pack_fit import _i_ga
+
+    assert [_i_ga(w) for w in ("2장", "3개", "1마리", "2톨")] == ["이", "가", "가", "이"]
