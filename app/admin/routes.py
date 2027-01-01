@@ -3923,10 +3923,11 @@ class _CsAnswerIn(BaseModel):
 
 
 @router.get("/admin/api/cs/tickets", dependencies=[api])
-def cs_tickets_list(status: str | None = Query(None, pattern="^(open|answered|closed)$")):
+def cs_tickets_list(status: str | None = Query(None, pattern="^(open|answered|closed)$"),
+                    lane: str | None = Query(None, pattern="^(human|fix|auto)$")):
     from app.services.cs import tickets
 
-    return {"tickets": tickets.queue(status)}
+    return {"tickets": tickets.queue(status, lane=lane)}
 
 
 @router.post("/admin/api/cs/tickets/{ticket_id}/answer", dependencies=[api])

@@ -293,7 +293,7 @@ def has_source(text: str, state: dict) -> bool:
 
 
 def worth(text: str, state: dict) -> bool:
-    from app.services.chat import domain, food_talk, out_say, want_food
+    from app.services.chat import domain, food_talk, help_say, out_say, want_food
     from app.services.recipe_chat import menu_plan
 
     t = _t(text)
@@ -306,6 +306,8 @@ def worth(text: str, state: dict) -> bool:
         if (c := want_food.conditions_only(_CAP_TAIL.sub(" ", t))) and c["budget"]:
             return True  # '총 만팔천원 밑으로' — 골라 둔 종류로 다시 찾는다 (AI 는 부르지 않는다)
     if not 4 <= len(t) <= 160 or _BARE.match(t) or _PICKED.search(t) or recipe_ask(t) or menu_plan.asks_menu(t):
+        return False
+    if help_say.mine(t, state):  # 환불·문의·도매는 규칙의 안내가 먼저다 (2026-12-29)
         return False
     if out_say.allergy(t) or domain.privacy_risk(t) or domain.reported(t) or has_source(t, state):
         return False
