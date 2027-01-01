@@ -155,7 +155,7 @@ def test_excluded_word_keeps_its_last_letter():
 
 def test_instead_of_a_food(w):
     r = w.ask("라면 대신 칼로리 낮은 거")
-    assert "**라면** 쪽은 약 451kcal" in r["text"] and all(n < 451 for n in totals(r["text"]))
+    assert "**라면**은 약 451kcal" in r["text"] and all(n < 451 for n in totals(r["text"]))
     assert "라면" not in names(r["text"])
 
 
@@ -186,7 +186,8 @@ def test_care_comes_before_numbers(w, say):
     "say",
     [
         "저칼로리 라면 추천",
-        "저칼로리 간식 추천",
+        "저칼로리 간식 과자 추천",
+        "저칼로리 간식 만원 이하",
         "다이어트 도시락 추천",
         "칼로리 낮은 단백질바 찾아줘",
         "임신 중인데 칼로리 낮은 음식",
@@ -211,3 +212,28 @@ def test_leaves_the_talk_when_the_topic_changes():
 def test_recipe_card_uses_the_same_name_only():
     assert "약 244kcal" in ct.dish_line("김치찌개")
     assert ct.dish_line("백종원 김치찌개") is None and ct.dish_line(None) is None
+
+
+def test_stews_are_compared_by_the_same_bowl():
+    """자료의 1인분이 200g·270g·300g 으로 달라, 순두부찌개만 70kcal 로 보였다 (2027-01-01 사이트)."""
+    for name, v in ct.items().items():
+        if name.endswith("찌개") or name == "청국장":
+            assert v["g"] >= 400, name
+    assert "한 그릇(400g)" in ct.amount_md(ct.read("순두부찌개 칼로리"))[0]
+    assert "한 그릇(400g)" in ct.dish_line("순두부찌개")
+    assert "1인분(" in ct.dish_line("콩나물국")
+
+
+@pytest.mark.parametrize("say", ["살 안 찌는 야식 추천해줘", "라면 대신 칼로리 낮은 거", "칼로리 낮은 저녁 추천"])
+def test_lower_ones_come_first(w, say):
+    got = totals(w.ask(say)["text"])
+    assert len(got) >= 2 and got == sorted(got)
+
+
+@pytest.mark.parametrize(
+    "say", ["저칼로리 간식 추천", "저칼로리 간식", "저칼로리 간식 추천해줘", "저칼로리 간식 뭐 있어?"]
+)
+def test_low_calorie_snack_goes_where_calories_are_checked(w, say):
+    got = ct.read(say)
+    assert got["kind"] == "say" and ct.read(got["say"]) is None  # 되돌아오지 않는다
+    assert w.ask(say)["stage"] == w.ask("칼로리 낮은 간식 추천해줘")["stage"] == "brief"

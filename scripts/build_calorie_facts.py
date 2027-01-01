@@ -69,6 +69,8 @@ def main() -> int:
         item = {"form": form, "per100": per, "protein100": num(r["protein"]), "sodium100": num(r["sodium"])}
         if gram:
             item |= {"g": round(gram), "kcal": round(per * gram / 100)}
+            if ">" in want:
+                item["bowl"] = True  # 자료의 중량이 아니라 한 그릇·한 공기로 셈한 것
             same = [num(x["kcal"]) for x in rows if x["name"] == r["name"] and x["group"] == "음식"]
             if not 0.6 <= per / median(same) <= 1.7:  # 대화에서 '자료마다 차이가 크다'고 밝힌다
                 item |= {"range100": [min(same), max(same)], "low": per < median(same)}

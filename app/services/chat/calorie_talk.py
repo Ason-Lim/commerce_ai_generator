@@ -20,7 +20,7 @@ MEAL_CAP, NIGHT_CAP = 500, 350  # 목표를 말하지 않았을 때 고르는 �
 MEAL_FLOOR = 200  # 한 끼로 권하는 가장 적은 열량
 LEAST_MEAL, LEAST_DAY = 200, 1200  # 이보다 적은 목표에는 음식을 골라 주지 않는다
 RICE = "쌀밥"
-SOURCE = "출처: 식약처 식품영양성분DB. 자료의 1인분 기준이라, 만드는 법과 담는 양에 따라 달라져요."
+SOURCE = "출처: 식약처 식품영양성분DB. 만드는 법과 담는 양에 따라 달라져요. 괄호 안은 계산한 양이에요."
 
 _K = r"(?:칼로리|열량|킬로\s*칼로리|kcal)"
 _KCAL = re.compile(_K, re.I)
@@ -208,6 +208,13 @@ def slots(text: str) -> tuple[dict, str]:
     return got, t
 
 
+# '저칼로리 간식'은 상품 이름처럼 읽혀 열량을 살피지 않은 상품이 나왔다. 뜻이 같은 말로 바꿔, 열량을 살피는 간식 추천으로 보낸다
+_SNACK = re.compile(
+    r"^저\s*칼로리\s*간식\s*(?:거리)?\s*(?:좀|으로|을)?\s*(?:(?:추천|골라|알려|찾아|보여)\s*(?:좀\s*)?(?:해\s*)?(?:줘|주세요|줄래|부탁해)?(?:요)?"
+    r"|(?:뭐|뭐가|어떤\s*(?:거|게))?\s*(?:있어|있나|있을까|좋아|좋을까|먹지|먹을까)(?:요)?)?\s*[?.!~]*$"
+)
+
+
 def read(text: str | None, was: dict | None = None) -> dict | None:
     """무엇을 묻나 — {'kind': 'amount'|'unknown'|'pick'|'care'|'day'|'criterion'|'say', …} 또는 None(맡지 않는 말).
     was: 바로 앞 차례가 이 답이었으면 그때의 조건."""
@@ -227,6 +234,8 @@ def read(text: str | None, was: dict | None = None) -> dict | None:
         return {"kind": "care", "why": "kid"}
     if _CRIT.search(t):
         return {"kind": "criterion"}
+    if _SNACK.search(t):
+        return {"kind": "say", "say": "칼로리 낮은 간식 추천해줘"}
     if kcal and _DAY.search(t):
         if m := _CAP.search(t):
             return {"kind": "care", "why": "starve"} if int(m["n"] or m["m"]) < LEAST_DAY else {"kind": "day"}
@@ -406,6 +415,8 @@ def pick(got: dict, out: list[str] | None = None) -> dict:
     plain = not (want or sort or than or got.get("less") or got.get("more"))
     if plain and len(best) == 3 and not any(r["rice"] for r in best):  # 말한 것이 없으면 밥과 먹는 집밥도 하나 넣는다
         best[2] = next((r for r in rows if r["rice"]), best[2])
+    if not sort:  # 고르는 순서는 그대로 두고, 보여 줄 때만 낮은 것부터 적는다
+        best.sort(key=lambda r: r["total"])
     return {"rows": best, "cap": cap, "than_total": than_total, "loose": loose, "rice": rice}
 
 
@@ -423,6 +434,12 @@ def _alike(a: dict, b: dict) -> bool:
 # ── 답 ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 
+def _serving(v: dict) -> str:
+    """자료의 중량이면 '1인분', 우리가 한 그릇·한 공기로 셈한 것이면 그렇게 적는다."""
+    word = {"국": "한 그릇", "밥": "한 공기"}.get(v["form"]) if v.get("bowl") else None
+    return f"{word or '1인분'}({v['g']}g)"
+
+
 def _portion(f: dict) -> tuple[int | None, str]:
     """(말한 양의 열량, 양을 적은 말). 재료는 g 을 말했을 때만 셈한다."""
     v, n, unit = items()[f["name"]], f["n"], f["unit"]
@@ -430,12 +447,14 @@ def _portion(f: dict) -> tuple[int | None, str]:
         return round(v["per100"] * n / 100), f"{n:g}g"
     if "kcal" not in v:
         return None, ""
+    if not unit and n == 1:
+        return v["kcal"], _serving(v)
     if unit in _PORTION or not unit:
         g, word = round(v["g"] * n), {"그릇": "그릇", "줄": "줄", "공기": "공기"}.get(unit, "인분")
         return round(
             v["per100"] * v["g"] * n / 100
         ), f"{n:g}{word}({g}g)" if n != 0.5 else f"반 {word if word != '인분' else '인분'}({g}g)"
-    return v["kcal"], f"1인분({v['g']}g)"
+    return v["kcal"], _serving(v)
 
 
 def amount_md(got: dict) -> tuple[str, list[str]]:
@@ -554,7 +573,7 @@ def pick_md(got: dict, out: list[str] | None = None) -> tuple[str, list[str], li
     parts = []
     if than := got.get("than"):
         parts.append(
-            f"**{than}** 쪽은 {'밥까지 더해 ' if items()[than]['form'] in ('국', '반') and res['rice'] else ''}약 {res['than_total']:,}kcal라, 그보다 낮은 음식으로 골랐어요."
+            f"{'밥까지 더한 ' if items()[than]['form'] in ('국', '반') and res['rice'] else ''}**{than}**{josa(than, '은', '는')[len(than) :]} 약 {res['than_total']:,}kcal예요. 그보다 낮은 음식으로 골랐어요."
         )
     elif got.get("less"):
         parts.append(
@@ -666,4 +685,4 @@ def dish_line(title: str | None) -> str | None:
     v = items().get(_t(title))
     if not v or "kcal" not in v:
         return None
-    return f"식약처 자료에서 {_t(title)} 1인분({v['g']}g)은 약 {v['kcal']:,}kcal예요."
+    return f"식약처 자료에서 {_t(title)} {_serving(v)}은 약 {v['kcal']:,}kcal예요."
