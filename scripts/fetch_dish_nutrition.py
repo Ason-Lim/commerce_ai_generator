@@ -21,17 +21,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "https://apis.data.go.kr/1471000/FoodNtrCpntDbInfo03"
 PAGE = 100
-# 이 API 는 '음식'만 달라고 할 수 없어(DB_GRP_NM 조건 없음) 식품대분류명으로 나눠 받고, 음식과 원재료만 남긴다
-CATS = (
-    "밥류|빵 및 과자류|면 및 만두류|죽 및 스프류|국 및 탕류|찌개 및 전골류|찜류|구이류|전·적 및 부침류|볶음류|조림류|튀김류"
-    "|나물·숙채류|생채·무침류|김치류|장아찌·절임류|두류, 견과 및 종자류|과일류|수·조·어·육류|곡류, 서류 제품|유제품류 및 빙과류|음료 및 차류"
-    "|채소류|육류|난류|두류|버섯류|어패류 및 기타 수산물|감자류 및 전분류|곡류 및 그 제품|견과류 및 종실류|해조류"
-).split("|")
-MOST = 40000  # 이보다 많으면 조건이 먹지 않은 것이라 건너뛴다
+# 조건 가운데 DB_GRP_NM(음식·원재료성)은 먹지 않고 DB_CLASS_NM 은 먹는다 (2027-01-01 확인) — 대표 자료를 모두 받아 여기서 고른다
+CLASS = "품목대표"
+MOST = 20000  # 이보다 많으면 조건이 먹지 않은 것이라 멈춘다
 COLS = {
     "code": "FOOD_CD", "name": "FOOD_NM_KR", "group": "DB_GRP_NM", "class": "DB_CLASS_NM", "maker": "MAKER_NM",
     "cat1": "FOOD_CAT1_NM", "ref": "FOOD_REF_NM", "cat2": "FOOD_CAT2_NM", "cat3": "FOOD_CAT3_NM", "cat4": "FOOD_CAT4_NM",
-    "base": "SERVING_SIZE", "size": "Z10500", "kcal": "AMT_NUM1", "protein": "AMT_NUM3", "fat": "AMT_NUM4",
+    "base": "SERVING_SIZE", "size": "Z10500", "one": "DISH_ONE_SERVING", "amount": "NUTRI_AMOUNT_SERVING", "kcal": "AMT_NUM1", "protein": "AMT_NUM3", "fat": "AMT_NUM4",
     "carb": "AMT_NUM6", "sugar": "AMT_NUM7", "sodium": "AMT_NUM13", "source": "SUB_REF_NAME", "origin": "FOOD_OR_NM",
     "date": "RESEARCH_YMD", "updated": "UPDATE_DATE",
 }  # fmt: skip
@@ -46,8 +42,8 @@ def read_key(path: Path) -> tuple[str, str]:
     return urllib.parse.unquote(got.get("MFDS_NUTRITION_API_KEY", "")), got.get("MFDS_NUTRITION_API_BASE_URL") or BASE
 
 
-def page(key: str, base: str, group: str, no: int, size: int = PAGE) -> tuple[int, list[dict]]:
-    ask = {"serviceKey": key, "pageNo": no, "numOfRows": size, "type": "json", "FOOD_CAT1_NM": group}
+def page(key: str, base: str, no: int, size: int = PAGE) -> tuple[int, list[dict]]:
+    ask = {"serviceKey": key, "pageNo": no, "numOfRows": size, "type": "json", "DB_CLASS_NM": CLASS}
     for wait in (3, 10, 30, None):
         try:
             url = f"{base.rstrip('/')}/getFoodNtrCpntDbInq03?{urllib.parse.urlencode(ask)}"
@@ -73,37 +69,31 @@ def main() -> int:
     if not key:
         print(".env 의 MFDS_NUTRITION_API_KEY= 뒤가 비어 있어요.")
         return 1
-    rows: dict[str, dict] = {}
-    failed: list[str] = []
-    for group in CATS:
-        try:
-            total, items = page(key, base, group, 1)
-            print(f"{group}: 전체 {total}건", flush=True)
-            if not items or total > MOST or any(x.get("FOOD_CAT1_NM") != group for x in items):
-                seen = sorted({str(x.get("FOOD_CAT1_NM")) for x in items})
-                print(f"{group}: 묶음 조건이 먹지 않아 건너뛰어요 (받은 대분류 {seen})")
-                continue
-            with ThreadPoolExecutor(4) as ex:
-                for n, (_, more) in enumerate(
-                    ex.map(lambda no: page(key, base, group, no), range(2, -(-total // PAGE) + 1))
-                ):
-                    items = items + more
-                    if n % 20 == 0:
-                        print(f"  {len(items)}건", flush=True)
-        except (OSError, ValueError) as e:  # 오류 문구에 주소(키)가 섞일 수 있어 종류만 쓴다
-            print(f"{group}: 받지 못했어요 ({type(e).__name__} {getattr(e, 'code', '')})")
-            failed.append(group)
-            continue
-        for x in items:
-            got = {k: " ".join(str(x.get(v) or "").split()) for k, v in COLS.items()}
-            if got["group"] != "가공식품":
-                rows[got["code"]] = got
+    try:
+        total, items = page(key, base, 1)
+        print(f"{CLASS}: 전체 {total}건", flush=True)
+        if not items or total > MOST:
+            print("조건이 먹지 않아 멈춰요.")
+            return 1
+        with ThreadPoolExecutor(4) as ex:
+            for n, (_, more) in enumerate(ex.map(lambda no: page(key, base, no), range(2, -(-total // PAGE) + 1))):
+                items = items + more
+                if n % 20 == 0:
+                    print(f"  {len(items)}건", flush=True)
+    except (OSError, ValueError) as e:  # 오류 문구에 주소(키)가 섞일 수 있어 종류만 쓴다
+        print(f"받지 못했어요 ({type(e).__name__} {getattr(e, 'code', '')})")
+        return 1
+    rows = {}
+    for x in items:
+        got = {k: " ".join(str(x.get(v) or "").split()) for k, v in COLS.items()}
+        if got["group"] != "가공식품":
+            rows[got["code"]] = got
     a.out.parent.mkdir(parents=True, exist_ok=True)
     with a.out.open("w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, COLS)
         w.writeheader()
         w.writerows(rows[c] for c in sorted(rows))
-    print(f"모두 {len(rows)}건을 받았어요." + (f" 다시 받을 분류: {failed}" if failed else ""))
+    print(f"모두 {len(rows)}건을 받았어요.")
     return 0 if rows else 1
 
 
