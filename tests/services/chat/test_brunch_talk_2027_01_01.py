@@ -144,11 +144,14 @@ def test_sauce_talk_goes_on(talk):  # noqa: F811
     assert say.shop.calls == []
 
 
-def test_recipe_button_opens_the_recipe(talk):  # noqa: F811
-    say = talk(EXPLAIN)
-    got = say("프렌치토스트 브런치 재료 알려줘")
-    assert "브리오슈" in md(got) and "프렌치토스트 레시피 알려줘" in chips(got)
-    assert say("프렌치토스트 레시피 알려줘")["stage"].startswith(("recipe", "food_talk"))
+@pytest.mark.parametrize("press", ["{} 레시피 알려줘", "네", "{} 레시피"])
+@pytest.mark.parametrize("dish", ["에그 베네딕트", "프렌치토스트", "전복죽"])
+def test_recipe_button_opens_the_recipe(talk, dish, press):  # noqa: F811
+    """재료를 답한 바로 다음에 권한 '레시피'를 누르면 글이 아니라 레시피로 간다."""
+    say = talk(EXPLAIN, EXPLAIN)
+    got = say(f"{dish} 브런치 재료 알려줘")
+    assert f"{dish} 레시피 알려줘" in chips(got)
+    assert say(press.format(dish))["stage"].startswith("recipe")
 
 
 def test_unwanted_food_is_left_out():
