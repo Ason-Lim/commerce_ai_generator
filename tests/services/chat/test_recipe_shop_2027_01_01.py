@@ -126,4 +126,39 @@ def test_one_litre_milk_is_a_home_pack():
 
 def test_known_big_packs_stay_when_the_rest_is_unknown():
     got, line = _titles(["매일 우유", "서울우유 1L, 2개", "서울우유 200ml, 24개", "서울우유 1L, 3개", "서울우유 1L, 10개", "업소용 우유 1L, 2개"])
-    assert [t for t, _ in got] == ["매일 우유", "서울우유 1L, 2개", "서울우유 1L, 3개", "서울우유 200ml, 24개"]
+    assert [t for t, _ in got] == ["매일 우유", "서울우유 1L, 2개"]      # 3L가 넘는 묶음은 2큰술에 보이지 않는다
+    assert "큰 포장 4개는 뺐어요" in line
+
+
+NEED = {"name": "우유", "amount": "30", "unit": "mL", "display": "2큰술(약 30mL)", "basis": "2인분"}
+
+
+def _search(found):
+    """검색어별 상품명 → _products 가 찾은 말과 보여 준 상품명."""
+    from app.services.chat.service import ChatService
+
+    asked = []
+
+    class Fake(ChatService):
+        def __init__(self):
+            pass
+
+        def _fetch(self, q, sid, priority):
+            asked.append(q)
+            return [{"title": t, "url": f"https://x/{t}", "key": t, "_q": q} for t in found.get(q, [])]
+
+    _, _, cards = Fake()._products(["우유"], "s", "ranking", needs={"우유": NEED})
+    assert {c["_q"] for c in cards} <= {"우유"}
+    return asked, [c["title"] for c in cards]
+
+
+def test_single_milk_pack_is_searched_when_only_bundles_came():
+    bundles = ["서울우유 200ml, 24개", "곰곰 우유"]
+    asked, titles = _search({"우유": bundles, "우유 500ml": ["서울우유 500ml", "서울우유 500ml, 10개", "우유 식빵 500g"]})
+    assert asked == ["우유", "우유 500ml"] and titles == ["서울우유 500ml", *bundles]
+    asked, titles = _search({"우유": bundles, "우유 1L": ["매일우유 1L"]})
+    assert asked == ["우유", "우유 500ml", "우유 1L"] and titles[0] == "매일우유 1L"
+
+
+def test_no_second_search_when_a_single_pack_is_there():
+    assert _search({"우유": ["서울우유 1L", "곰곰 우유"]})[0] == ["우유"]

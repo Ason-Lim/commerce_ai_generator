@@ -127,6 +127,31 @@ def same_ingredient(ingredient: str, title: str) -> tuple[bool, str | None]:
 # 2026-12-23 사용자 PDF: 재료 '청주'에 '(청주오스코) 오후권 1인권'이 나왔다 — 지명이 같은 시설 이용권은 재료가 아니다
 _TICKET = re.compile(r"입장권|이용권|관람권|탑승권|숙박권|(?:오전|오후|종일|주간|야간|\d\s*인)\s*권")
 
+# 2027-01-01 사이트 확인: '우유'로 찾으면 묶음(200ml 24개, 1L 12개)과 용량을 모르는 상품만 왔다 — 흔한 한 팩 크기를 붙여 더 찾는다
+HOME_PACKS = ("500ml", "1L")
+_SMALL_USE = Decimal(200)        # 이만큼(mL)까지를 '조금 쓰는' 양으로 본다
+_SPARE_MAX = 2000                # 용량을 아는 상품이 모두 클 때 그래도 보여 줄 한도 (2L·2kg)
+
+
+def home_pack(title: str, need: dict) -> bool:
+    """필요량을 채우는 1L 이하 낱개 한 팩인가 (같은 재료일 때만)."""
+    pack = package(title or "")
+    return bool(pack and pack["unit"] == "mL" and pack["count"] == 1 and Decimal(str(need["amount"])) <= pack["total"] <= 1000
+                and not BULK_RE.search(title) and same_ingredient(need["name"], title)[0])
+
+
+def more_words(word: str, need: dict | None, titles: list[str]) -> list[str]:
+    """조금 쓰는 액체 재료인데 한 팩짜리가 하나도 없을 때 더 찾아볼 말 ('우유' → '우유 500ml', '우유 1L')."""
+    need = need or {}
+    if need.get("skip") or need.get("unit") != "mL" or not need.get("amount") or re.search(r"\d\s*(?:ml|l|리터)", word, re.I):
+        return []
+    try:
+        small = Decimal(str(need["amount"])) <= _SMALL_USE
+    except InvalidOperation:
+        return []
+    return [f"{word} {size}" for size in HOME_PACKS] if small and not any(home_pack(t, need) for t in titles) else []
+
+
 _COUNT_UNITS = ("개", "알", "구", "과", "마리", "장", "쪽", "톨")
 
 
@@ -192,11 +217,11 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
     # 2026-11-12 사용자 결정: 레시피 재료는 오늘·내일 요리하려고 찾는 것 — 같은 양 적합 단계 안에서는 빠른 배송
     # (판매처의 로켓배송 표시) 상품을 먼저. 양 적합 단계(필요량 → 작은 포장 → 미확인 → 대용량)는 그대로 우선한다.
     # 2026-12-19 시험 PDF 10: 대파 100g에 2·4·10kg 포장까지 13개 — 작은 상품이 있으면 필요량의 10배 넘는 포장은 뺀다 (줄에 개수만)
-    # 2027-01-01: 나머지가 모두 용량을 모르는 상품이면 용량을 아는 것 중 작은 것 세 개는 남긴다 (조금 쓰는 재료는 포장이 늘 10배를 넘는다)
+    # 2027-01-01: 나머지가 모두 용량을 모르는 상품이면 용량을 아는 것 중 2L·2kg 이하인 것 세 개까지는 남긴다 (조금 쓰는 재료는 포장이 늘 10배를 넘는다)
     huge = 0
     if want is not None and any(c["_group"] < 3 for c in kept):
         big_ones = [c for c in kept if c["_group"] == 3 and c.get("_size") and Decimal(str(c["_size"])) >= want * 10]
-        spare = [] if any(c["_group"] < 2 for c in kept) else sorted((c for c in big_ones if not BULK_RE.search(c.get("title") or "")), key=lambda c: c["_size"])[:3]
+        spare = [] if any(c["_group"] < 2 for c in kept) else sorted((c for c in big_ones if c["_size"] <= _SPARE_MAX and not BULK_RE.search(c.get("title") or "")), key=lambda c: c["_size"])[:3]
         keep2 = [c for c in kept if not any(c is b for b in big_ones) or any(c is s for s in spare)]
         huge, kept = len(kept) - len(keep2), keep2
     kept.sort(key=lambda c: (c["_group"], c["_group"] != 3 and c.get("rocket") is not True,
