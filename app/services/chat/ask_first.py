@@ -281,7 +281,9 @@ def repick(cards: list[dict], key, choose, inside, why, attr: str | None) -> dic
     picked = choose(cards)
     done = {c["key"]: c for c in [*picked["picks"], *picked["others"]]}
     order = [done[c["key"]] for c in order if c["key"] in done]
-    top, rest = order[:SHOW], order[SHOW:]
+    # 2027-01-01: 예산 안 상품이 세 개가 안 되면 예산 밖 상품이 남은 추천 자리를 채웠다 ('4만 원 이하'에 74,500원) — 예산 밖은 추천에 넣지 않는다
+    show = min(SHOW, sum(not c.get("over_budget") for c in order)) or SHOW
+    top, rest = order[:show], order[show:]
     top = [_because(c, why(c)) for c in top]
     rest = [dict(c, role=None, role_label=None) if c.get("over_budget") or c.get("bulk") or c.get("off_ask") else _because(c, "") for c in rest]
     for i, c in enumerate([*top, *rest], 1):
@@ -426,7 +428,7 @@ def listed(said: str | None, response: dict) -> list[str]:
         return []
     chips = [m["n"].strip() for b in blocks if b.get("type") == "chips" for x in b["data"].get("items") or [] if isinstance(x, str) and (m := _COOK_CHIP.match(x))]
     goods = any(b.get("type") == "product_list" for b in blocks)
-    asked = bool(_MENU_ASK.search(_t(said)))
+    asked = stage == "fr_cook" or bool(_MENU_ASK.search(_t(said)))
     if goods and not asked or not asked and len(chips) < 2:
         return []
     for b in blocks:

@@ -50,6 +50,8 @@ TRAITS = (
     Trait("유기농", "인증", r"유기농", word="유기농"),
     Trait("무농약", "인증", r"무농약", word="무농약"),
     Trait("무항생제", "인증", r"무항생제", word="무항생제"),
+    # 2026-12-30: 이름에 고기가 안 적힌 만두에도 고기가 들어 있다 — 안 들었다고 적힌 것부터 찾고, 없으면 확인되지 않는다고 말한다
+    Trait("고기 안 든 것", "고기", r"(?:고기|육류)(?:가|는|은|도)?\s*(?:안|없|빼|말고|못|들어가지)|비건|채식", need=r"비건|채식|식물성|베지|콩고기|대체육", word="비건"),
     Trait("통밀", "곡물", r"통밀", word="통밀"),
 )  # fmt: skip
 SMALL = Trait("큰 묶음이 아닌 것", "크기", r"큰\s*(?:봉|묶|것|거|건|상자|박스|포장)|대용량")
@@ -94,6 +96,10 @@ def refused(row: str) -> Trait | None:
         return replace(TRAITS[0], refused=True)
     if re.search(r"양념", row):
         return replace(TRAITS[1], refused=True)
+    if re.fullmatch(
+        r"(?:육|물)?(?:고기|육류)(?:\s*(?:들어간|든|들어\s*있는)?\s*(?:거|것|건|걸)?)?", row
+    ) and not row.startswith("물"):
+        return next(t for t in TRAITS if t.group == "고기")
     word = re.sub(r"\s*(?:된|한|인|든|들어간|들어\s*있는|표기)?\s*(?:거|것|건|걸|제품|상품)?$", "", row)
     if not re.fullmatch(r"[가-힣A-Za-z]{2,6}", word) or _VAGUE.search(word):
         return None
@@ -112,6 +118,8 @@ def read(state: dict | None) -> list[Trait]:
     m = dict((state or {}).get("talk_read") or {})
     rows = [of(x) for x in m.get("keep") or []] + [refused(x) for x in m.get("avoid") or []]
     conds = (state or {}).get("buy_conds") or {}
+    if any(x in ("고기", "육류") for x in conds.get("out") or []):
+        rows.append(refused("고기"))
     rows += [SMALL] if conds.get("no_big") else []
     rows += [of("개별 포장")] if conds.get("indiv") else []
     last = {t.group: t for t in rows if t}
@@ -132,15 +140,20 @@ def about_state(row: str) -> bool:
 
 
 def ready(state: dict | None) -> list[Trait]:
+    from app.services.chat import texture_fit
+
     got = read(state)
     WANT.set(tuple(got))
     HIDE.set(tuple(((state or {}).get("talk_read") or {}).get("hide") or ()))
+    texture_fit.KEPT.set(" / ".join(((state or {}).get("talk_read") or {}).get("keep") or ()))
     return got
 
 
 def words(state: dict | None, kind: str = "") -> list[str]:
     """찾을 말 앞에 붙일 낱말 — 셋 이상 붙이면 상품이 나오지 않아 둘까지만."""
-    return [t.word for t in read(state) if t.word and t.word not in kind][:2]
+    sea = ((state or {}).get("talk_read") or {}).get("sea_ok")  # '해물은 괜찮아' — 비건만 찾으면 새우만두가 빠진다
+    got = ["해물" if t.group == "고기" and sea else t.word for t in read(state) if t.word]
+    return [w for w in got if w not in kind][:2]
 
 
 def newer(rows: list[str], added: list[str]) -> list[str]:

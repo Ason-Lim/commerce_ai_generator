@@ -11,7 +11,7 @@
 - AI(food_talk, OpenAI): 물은 것에 바로 답하는 말, 나눠 적을 점, 순서, 이어서 물을 만한 것. 규칙이 숫자·건강 효과·주소가 든 문장을 버린다.
 - 사진: 이름이 꼭 맞는 것만 (data/food_photos.yaml · 치즈 · 버섯). 없으면 없다고 말하고 찾아볼 곳을 잇는다.
 - 글·영상: 네이버 블로그 검색 API 와 YouTube Data API 의 제목·주소만. 내용을 보았다고 말하지 않는다.
-- 자료: 야채 이야기는 저장한 보고서(veg_talk.material)를 AI 에 함께 준다. 답의 숫자는 그 자료에 있는 것만 나간다.
+- 자료: 야채·떡국 떡·버터·파스타 이야기는 저장한 자료(veg_talk·rice_cake_talk·butter_talk·noodle_talk 의 material)를 AI 에 함께 준다. 답의 숫자는 그 자료에 있는 것만 나간다.
 - 되묻기: '어떤 샌드위치를 만드세요?'에 '닭가슴살 샌드위치'라고 하면 상품을 찾지 않고 하던 이야기를 잇는다 (asked).
 상태: state['food_talk'] = {topic, foods, next}, state['offer'] = {say, stage, q, choices} — 방금 권한 것 하나, 또는 방금 물은 것.
 """
@@ -49,6 +49,8 @@ PROMPT = """너는 한국 식품 상담원이다. 손님이 식품에 대해 물
 - next: 손님이 이어서 궁금해할 만한 것을 셋까지, 서로 다른 것으로. 식품 이름을 넣고 '법', '차이', '종류', '순서' 가운데 하나로 끝낸다. 예: "양상추 갈변 막는 법". 이미 답한 것은 적지 않는다. '차이'는 "양상추와 로메인 차이"처럼 둘을 적는다.
 - ask: 손님이 무엇을 만드는지, 무엇과 먹는지 알면 더 잘 맞춰 줄 수 있을 때 그 한 가지를 묻고, 고를 것을 셋이나 넷 적는다. groups 로 답했으면 꼭 적는다. q 는 "어떤 카레를 만드세요?"처럼 '?'로 끝나는 한 문장이고, choices 는 "닭고기 카레"처럼 그 말만 들어도 뜻이 통하는 짧은 이름이다. '앞 말'에 이미 답이 있거나, 한 가지 방법이나 차이만 물었거나, '방금 우리가 물은 것'이 있으면 q 를 빈 글로 둔다.
 - '방금 우리가 물은 것'이 있으면 물음은 손님이 고른 것이다. 그것에 맞춘 조합과 까닭, 하는 순서를 바로 알려 준다. '앞 이야기'가 종류나 재료였으면 그 가운데 무엇이 가장 잘 맞는지 이름을 들어 먼저 말한다. 예: 면 종류를 이야기하다 "크림 파스타"라고 하면 어울리는 면부터.
+- '앞 이야기'의 재료나 방법을 바꿔도 되는지 물었으면 answer 에서 되는지부터 말하고, 넣는 때와 순서에서 달라지는 것을 적는다. 다른 요리로 넘어가지 않는다.
+- 무엇이 나은지 물었으면 answer 첫 문장에서 하나를 고르고 까닭을 적는다.
 - 한 문장은 60자 안쪽, '~요'로 끝낸다. '빼는 식품'은 권하지 않는다.
 - 숫자로 적은 양·시간·온도·기한은 '자료'에 적힌 그대로만 쓰고, 자료에 없으면 '한 겹', '잠깐', '가볍게'처럼 적는다.
 - 건강 효과, 영양, 먹어도 안전한지, 가격, 인기, 상표, 가게와 사람 이름, 인터넷 주소는 쓰지 않는다.
@@ -400,6 +402,11 @@ def picked(text: str | None, state: dict | None) -> bool:
     return bool(say) and say in {_flat(n) for n in live(state).get("next") or []}
 
 
+def wants_card(text: str | None) -> bool:
+    """'에그 베네딕트 레시피 알려줘' — 우리가 권한 말이어도 글이 아니라 레시피 카드로 답한다 (2027-01-01 사이트 확인에서 카드가 안 열렸다)."""
+    return bool(re.search(rf"[가-힣]\s*레시피(?:\s*(?:알려|보여)\s*{_POLITE})?\s*[.!?~]*$", _t(text)))
+
+
 def fresh(nexts: list[str], state: dict | None, topic: str = "") -> list[str]:
     """이미 물은 것은 다시 권하지 않는다 — '넣는 방법'에 답한 뒤 '양상추 샌드위치 넣는 법'을 또 권했다."""
     asked = [_flat((x or {}).get("text")) for x in (state or {}).get("turns") or []]
@@ -419,10 +426,14 @@ NO_MD = "네, 알겠어요. 다른 궁금한 식품이나 찾으시는 것이 �
 
 # ── AI 답 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 def sheet(text: str, state: dict | None, topic: str | None = None) -> list[str]:
-    """이 물음에 줄 저장 자료 — 지금은 야채 보고서 (veg_talk.py). 없으면 빈 목록."""
-    from app.services.chat import veg_talk
+    """이 물음에 줄 저장 자료 — 야채 보고서(veg_talk.py)와 떡(rice_cake_talk.py)·버터(butter_talk.py)·파스타(noodle_talk.py) 자료. 없으면 빈 목록."""
+    from app.services.chat import brunch_talk, butter_talk, late_night_talk, noodle_talk, rice_cake_talk, table_talk, veg_talk
 
-    return veg_talk.material(text, topic or live_topic(state))
+    about = topic or live_topic(state)
+    for talk in (brunch_talk, rice_cake_talk, butter_talk, noodle_talk, table_talk, late_night_talk):
+        if found := talk.material(text, about):
+            return found
+    return veg_talk.material(text, about)
 
 
 _BAD = re.compile(
@@ -479,6 +490,8 @@ DONE = "고기는 속까지 완전히 익혀서 드세요."
 def checked(out: object, text: str, outs: list[str] | None = None, sheet: list[str] | None = None) -> dict | None:
     """AI 답에서 보여도 되는 것만. 바로 하는 답이 남지 않으면 None (예전 답으로)."""
     outs, nums = [o for o in outs or [] if o], _nums(" ".join(sheet or []))
+    if "피해야 할 때" in text:  # 무엇을 확인할지 묻는 말 — '우유가 들었는지 보세요'까지 버려 답이 사라졌다 (2026-12-30)
+        outs = [o for o in outs if _flat(o) not in _flat(text)]
     if not isinstance(out, dict) or len(answer := _say(out.get("answer"), 4, outs, nums)) < 8:
         return None
 

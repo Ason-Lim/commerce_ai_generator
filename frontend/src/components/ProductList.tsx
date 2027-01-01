@@ -8,7 +8,7 @@ import { useSaved } from "../state/saved";
 import { prefHits, usePrefs } from "../state/shelf";
 import { setPlanPick, usePlanPick } from "../state/planSelection";
 import { useChatActions } from "./ChatActions";
-import { MallCheckNote, SourceMeta, Thumb, TotalPrice, UnverifiedTags, VarietyMixTag, WeightNoteTag } from "./ui";
+import { MallCheckNote, SourceMeta, Thumb, TotalPrice, UnitPrice, UnverifiedTags, VarietyMixTag, WeightNoteTag } from "./ui";
 
 /** 사유의 근거 종류 — 화면에 그대로 보여 준다 (2026-11-01) */
 export const BASIS: Record<WhyBasis, { label: string; title: string }> = {
@@ -253,20 +253,22 @@ function ProductCard({ c, sponsored, prefHit }: { c: Candidate; sponsored?: bool
         {c.seenAt && c.seenAt !== sharedSeen && <p className="text-[11px] text-ink3">{c.seenAt} 확인 가격 · 지금은 다를 수 있어요</p>}
         {unverified.length > 0 && <UnverifiedTags items={unverified} compact />}
         {!sponsored && c.planPick && <PlanPickRow c={c} />}
+        <div className="flex flex-wrap items-center gap-1.5">
         {href && (
           <a href={href} target="_blank" rel={c.affiliate || sponsored ? "sponsored noopener" : "noopener"}
             onClick={() => logDirectClick({ direct: c.direct, url: c.url, rank: c.rank }, sessionId)}
-            className="mr-1.5 inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-onAccent transition hover:opacity-90">
+            className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-onAccent transition hover:opacity-90">
             판매처에서 보기 <ExternalLink size={14} aria-hidden />
           </a>
         )}
         {!sponsored && c.cardKey && askAbout && (
           <button type="button" onClick={() => askAbout(c)} aria-pressed={aboutKey === c.cardKey}
-            className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm font-semibold transition",
-              aboutKey === c.cardKey ? "bg-chip text-ink" : "text-ink2 hover:text-accent")}>
+            className={cx("inline-flex items-center gap-1.5 rounded-full border px-3.5 py-[7px] text-sm font-semibold transition",
+              aboutKey === c.cardKey ? "border-accent bg-accentSoft text-ink" : "border-line bg-surface text-ink2 hover:border-ink3 hover:text-ink")}>
             <MessageCircle size={14} aria-hidden />이 상품 질문
           </button>
         )}
+        </div>
         <CardMore c={c} sponsored={sponsored} />
       </div>
     </article>
@@ -382,7 +384,7 @@ function SideCard({ c, prefHit }: { c: Candidate; prefHit?: string[] }) {
       </div>
       <dl>
         <Row k="용량">{c.weightLabel ?? <span className="text-warn">미확인</span>}</Row>
-        <Row k={per[0]}>{per[1] ?? <span className="text-ink3">계산 안 함</span>}</Row>
+        <Row k={per[0]}>{per[1] ? <b className="rounded-md bg-accentSoft px-1.5 py-px font-semibold tabular-nums">{per[1]}</b> : <span className="text-ink3">계산 안 함</span>}</Row>
         <Row k="배송 표시">{c.rocket ? "로켓배송" : mall.length ? mall.join(" · ") : <span className="text-ink3">로켓 표시 없음</span>}</Row>
         <Row k="판매자 표기">{marks.length ? marks.join(" · ") : <span className="text-ink3">적힌 것 없음</span>}</Row>
       </dl>
@@ -402,7 +404,8 @@ function SideCard({ c, prefHit }: { c: Candidate; prefHit?: string[] }) {
         )}
         {c.cardKey && askAbout && (
           <button type="button" onClick={() => askAbout(c)} aria-pressed={aboutKey === c.cardKey}
-            className={cx("flex w-full items-center justify-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold transition", aboutKey === c.cardKey ? "bg-chip text-ink" : "text-ink2 hover:text-accent")}>
+            className={cx("flex w-full items-center justify-center gap-1.5 rounded-full border px-3.5 py-[7px] text-sm font-semibold transition",
+              aboutKey === c.cardKey ? "border-accent bg-accentSoft text-ink" : "border-line bg-surface text-ink2 hover:border-ink3 hover:text-ink")}>
             <MessageCircle size={14} aria-hidden />이 상품 질문
           </button>
         )}
@@ -417,7 +420,6 @@ const sizeUnknown = (c: Candidate) => !c.weightLabel && c.per100g == null && c.p
 
 /** 용량 · 단위 가격 한 줄 — 상품명 표기 기준. 용량을 모르면 '용량 미확인' (단위 가격 계산 안 함) */
 function SizeLine({ c }: { c: Candidate }) {
-  const per = c.per100g != null ? `100g당 ${won(c.per100g)}` : c.per100ml != null ? `100ml당 ${won(c.per100ml)}` : null;
   if (sizeUnknown(c)) {
     // 2026-12-22: 카드마다 되풀이하던 긴 설명은 '근거 보기' 안으로 — 모른다는 사실은 칩으로 늘 보인다.
     // 역할 배지가 이미 '표시 가격 · 용량 미확인'이면 같은 말을 또 쓰지 않는다
@@ -427,8 +429,8 @@ function SizeLine({ c }: { c: Candidate }) {
   return (
     <p className="text-[13px] text-ink2">
       {c.weightLabel && <b className="font-semibold text-ink">{c.weightLabel}</b>}
-      {c.weightLabel && per && " · "}
-      {per}
+      {c.weightLabel && " "}
+      <UnitPrice c={c} />
       <span className="ml-1.5 text-[11px] text-ink3">상품명 표기 기준</span>
     </p>
   );

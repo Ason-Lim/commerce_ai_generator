@@ -24,7 +24,7 @@ const NAMES: Record<string, string> = {
   새우: "shrimp", 생새우: "shrimp", 흰다리새우: "shrimp", 연어: "salmon", 생연어: "salmon", 고등어: "mackerel",
   소고기: "beef", 쇠고기: "beef", 한우: "beef", 삼겹살: "pork-belly", 대패삼겹살: "pork-belly",
   김치: "kimchi", 배추김치: "kimchi", 포기김치: "kimchi", 김장김치: "kimchi", 송편: "songpyeon", 떡: "rice-cake", 경단: "rice-cake",
-  견과류: "nuts", 하루견과: "nuts", 믹스넛: "nuts", 밤: "chestnut", 알밤: "chestnut", 생밤: "chestnut",
+  견과류: "nuts", 하루견과: "nuts", 믹스넛: "nuts", 밤: "chestnut", 알밤: "chestnut", 생밤: "chestnut", 군밤: "roasted-chestnut",
   김: "gim", 구운김: "gim", 팥: "red-bean", 붉은팥: "red-bean", 적두: "red-bean", 오징어: "squid", 배추: "napa-cabbage", 절임배추: "napa-cabbage",
   계란: "egg", 달걀: "egg", 두부: "tofu", 빵: "bread", 녹차: "green-tea", 회: "sashimi", 모둠회: "sashimi",
   양송이: "button-mushroom", 양송이버섯: "button-mushroom", 과일바구니: "fruit-basket", 과일선물세트: "fruit-basket",
@@ -67,10 +67,12 @@ const DISHES: [string, string][] = [
   ["볶음밥", "fried-rice"], ["생크림", "whipped-cream"], ["홈파티세트", "party-table"], ["치즈플래터", "cheese-platter"], ["케이크시트", "sponge-cake"], ["어묵탕", "fish-cake"], ["꼬치어묵", "fish-cake"],
   ["단팥죽", "patjuk"], ["족발", "jokbal"], ["보쌈", "bossam"], ["삼계탕", "samgyetang"], ["우동", "udon"], ["콩국수", "kongguksu"],
   ["잔치국수", "janchi-guksu"], ["김치전", "kimchi-pancake"], ["간장게장", "soy-crab"], ["붕어빵", "bungeoppang"],
+  ["곰탕", "gomtang"], ["설렁탕", "gomtang"], ["갈비탕", "galbitang"], ["감자탕", "gamjatang"], ["짬뽕", "jjamppong"], ["호떡", "hotteok"],   // 2026-12-31 사용자: '사골곰탕' 카드에 사진이 없었다
 ];
 
 /** 요리 이름으로 끝나지만 다르게 생긴 음식 — 사진을 쓰지 않는다 (2026-12-26: '포춘쿠키' 카드에 초코칩 쿠키가 붙었다) */
 const LOOKS_OTHER = ["함박스테이크", "함박스텍", "찹스테이크", "버터치킨", "두바이초콜릿", "불족발", "냉채족발", "볶음우동", "카레우동", "콩나물국밥", "굴국밥",
+  "나주곰탕", "닭곰탕", "등갈비탕", "매운갈비탕", "백짬뽕", "하얀짬뽕", "크림짬뽕", "볶음짬뽕",   // 국물 색이 사진과 다르다
   "물김치", "백김치", "파김치", "갓김치", "열무김치", "총각김치", "알타리김치", "오이김치", "깻잎김치", "부추김치", "볶음김치"];   // '김치'는 배추김치 사진
 
 /** 앞에 산지·품종이 붙은 이름 — '문경감홍사과'·'고흥유자'·'안흥찐빵'. 말리거나 가공한 것은 달라 보여 뺀다 (2026-12-24) */

@@ -267,6 +267,11 @@ export interface RecipeCardIngredient {
   /** 대화에서 뺀 재료 (준비 재료 기록과 같은 기록) */
   excluded?: boolean;
   stock?: string | null;
+  /** 2027-01-01 장보기 체크리스트 (chat/recipe_shop.py): 파는 자리(null = 사지 않는 물) · 집에 있을 만한 양념 · 고를 때 볼 것 · 쓰는 순서 번호 */
+  aisle?: string | null;
+  pantry?: boolean;
+  pick?: string | null;
+  used?: number[];
 }
 export type RecipeStockStatus = "short" | "absent" | "enough" | "have";
 export interface RecipeHero {
@@ -321,6 +326,8 @@ export interface RecipeCardBlock {
     servings_source?: string | null;
     servings_scaled?: boolean;
     ingredients: RecipeCardIngredient[];
+    /** 재료가 있는 자리 이름, 보여 줄 순서대로 */
+    aisles?: string[];
     extra_ingredients: { id: string; name: string; note: string; short?: string; status?: RecipeStockStatus | null; gauge?: string | null }[];
     steps: { no: number; text: string; image: string | null }[];
     tips: string[];
@@ -430,7 +437,13 @@ export interface HelpCardBlock {
   data: { ask?: string; choices?: ChipItem[]; md?: string; actions?: { label: string; href: string; primary?: boolean }[] };
 }
 
+/** 2026-12-30 여러 요리의 장보기 체크리스트 (app/services/chat/shop_list.py) — 산 표시는 이 브라우저에만 남긴다 */
+export interface ShopListItem { name: string; amount: string; /** 이 재료를 쓰는 요리 */ use: string[]; /** 전날이나 당일에 사면 좋은 것 */ fresh: boolean;
+  /** 손님이 집에 있다고 말한 것 */ have: boolean; /** 상품을 찾을 때 쓸 이름 */ find: string; /** 이번에 넣은 것 */ fresh_in?: boolean }
+export interface ShopListBlock { type: "shop_list"; data: { title: string; people: number; dishes: string[]; sections: { name: string; items: ShopListItem[] }[] } }
+
 export type Block =
+  | ShopListBlock
   | HelpCardBlock
   | TextBlock | NoticeBlock | SeasonBlock | VerdictBlock | ChipsBlock | ClarifyFormBlock
   | ComparisonPairBlock | ProductListBlock | ShippingOptionsBlock
@@ -522,6 +535,11 @@ export interface ChatResponse {
   recipe_rows?: { recipe_id: string | null; rows: Record<string, RecipeRowLive> } | null;
 }
 export interface RecipeRowLive { status: RecipeStockStatus | null; stock: string | null; gap: string | null; excluded: boolean }
+
+/** 2027-01-01 생활 패턴 기억 (app/services/chat/habit.py) */
+export type HabitKind = "meal" | "body";
+export interface HabitRow { axis: "끼니" | "습관" | "준비" | "몸" | "주량"; value: string; days: number; last: string }
+export interface HabitView { ok?: boolean; error?: string; enabled: boolean; version: string; kinds: HabitKind[]; rows: HabitRow[] }
 
 export interface ChatRequest {
   session_id: string | null;

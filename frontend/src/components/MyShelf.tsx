@@ -9,16 +9,17 @@ import { Brand } from "./Brand";
 import { ArrowLeftRight, Eye, Heart, History, MessageSquare, Settings2, ShoppingBasket, Trash2, X } from "lucide-react";
 import type { ApiCard, SavedView, ShelfTicket } from "../types/blocks";
 import { cardToCandidate } from "../api/adapt";
-import { claimTransferCode, fetchShelf, forgetInquiry, forgetShelf, goHref, issueTransferCode, logDirectClick, moreInquiry, resetSavedOwner, sendChat } from "../api/client";
+import { claimTransferCode, fetchShelf, forgetInquiry, forgetShelf, goHref, issueTransferCode, logDirectClick, moreInquiry, resetHabitKey, resetSavedOwner, sendChat } from "../api/client";
 import { cx, won } from "../lib/format";
 import { clearLocalShelf, dropSession, knownSessions, useBasket, usePrefs, type BasketEntry, type Prefs } from "../state/shelf";
 import { BlockRenderer } from "./BlockRenderer";
+import { HabitBox } from "./HabitBox";
 import { RecentViewed } from "./RecentViewed";
 import { BasketControls } from "./ShoppingPanel";
 import { ChatActions, type ChatActionsValue } from "./ChatActions";
 import { ERASE_HASH, MobileTabBar, MOBILE_TAB_H, HelpLink, PrivacyLink, ShelfLink, SiteNav } from "./SiteNav";
 import { PENDING_ASK } from "./TrendsPage";
-import { Thumb } from "./ui";
+import { Thumb, UnitPrice } from "./ui";
 
 function ask(text: string) {
   try { sessionStorage.setItem(PENDING_ASK, text); } catch { /* 막혀도 대화 화면으로는 간다 */ }
@@ -36,6 +37,7 @@ function Item({ card, note }: { card: ApiCard; note?: string | null }) {
         <p className="text-sm font-bold">{won(c.total ?? c.price)}
           <span className="ml-1 text-[11px] font-normal text-ink3">{c.total != null ? "배송비 포함" : "상품가"}{note ? ` · ${note}` : ""}</span>
         </p>
+        {(c.per100g ?? c.per100ml) != null && <p><UnitPrice c={c} /></p>}
         {href && (
           <a href={href} target="_blank" rel={c.affiliate ? "sponsored noopener" : "noopener"} onClick={() => logDirectClick(c, null)}
             className="text-xs font-semibold text-ink2 underline underline-offset-2">{c.source}에서 보기 ↗</a>
@@ -80,7 +82,7 @@ function Tickets({ items, onErase, onMore }: { items: ShelfTicket[]; onErase: (t
   );
 }
 
-function Section({ id, icon: Icon, title, count, children }: {
+export function Section({ id, icon: Icon, title, count, children }: {
   id: string; icon: typeof Heart; title: string; count?: number; children: React.ReactNode;
 }) {
   return (
@@ -224,6 +226,7 @@ export function MyShelf() {
   const [basket, setBasket] = useBasket();
   const [cleared, setCleared] = useState("");
   const [busyName, setBusyName] = useState("");
+  const [forgot, setForgot] = useState(0);
   const load = useCallback(async (signal?: AbortSignal) => {
     try { setView(await fetchShelf(knownSessions().slice(0, 5), signal)); } catch { /* 못 읽어도 장보기·설정은 보인다 */ }
     setLoaded(true);
@@ -277,7 +280,7 @@ export function MyShelf() {
   }
 
   async function forget() {
-    if (!window.confirm("이 브라우저의 대화, 문의, 관심 상품, 최근 본 상품, 장보기 목록, 설정을 모두 지울까요? 아직 답을 기다리는 문의가 있으면 답을 받을 수 없어요. 되돌릴 수 없어요.")) return;
+    if (!window.confirm("이 브라우저의 대화, 문의, 관심 상품, 최근 본 상품, 장보기 목록, 설정, 동의하고 기억한 생활 패턴을 모두 지울까요? 아직 답을 기다리는 문의가 있으면 답을 받을 수 없어요. 되돌릴 수 없어요.")) return;
     let ok = false;
     try { ok = await forgetShelf(knownSessions()); } catch { ok = false; }
     if (!ok) {
@@ -287,6 +290,8 @@ export function MyShelf() {
     }
     clearLocalShelf();
     resetSavedOwner();
+    resetHabitKey();
+    setForgot((n) => n + 1);
     setView({ saved: [], recent: [] });
     setCleared("기록을 모두 지웠어요. 다른 탭에 열린 대화는 새로고침해 주세요.");
   }
@@ -404,11 +409,13 @@ export function MyShelf() {
             <PrefsForm />
           </Section>
 
+          <HabitBox key={forgot} />
+
           <Section id="shelf-erase" icon={Trash2} title="기록 지우기">
             <p className="text-[15px] leading-relaxed text-ink2">이름과 연락처를 받지 않고, 기록은 언제든 직접 지울 수 있어요. 위 목록에서 하나씩 지우거나 여기서 한꺼번에 지우세요.</p>
             <dl className="mt-3 space-y-2 text-sm leading-relaxed">
               <div><dt className="font-semibold">바로 지워져요</dt>
-                <dd className="text-ink2">이 브라우저에서 쓴 대화(최근 100개)와 검색, 문의한 글과 답, 답변에 남긴 의견, 관심 상품, 최근 본 상품, 장보기 목록, 설정</dd></div>
+                <dd className="text-ink2">이 브라우저에서 쓴 대화(최근 100개)와 검색, 문의한 글과 답, 답변에 남긴 의견, 관심 상품, 최근 본 상품, 장보기 목록, 설정, 동의하고 기억한 생활 패턴</dd></div>
               <div><dt className="font-semibold">잠시 또는 이름 없이 남아요</dt>
                 <dd className="text-ink2">백업에 든 기록(14일 뒤 지워짐), 글을 지운 문의의 접수 번호와 처리 상태(1년), 누구 것인지 알 수 없는 숫자</dd></div>
             </dl>

@@ -21,6 +21,7 @@ import { SearchLinks } from "./SearchLinks";
 import { SeasonBar } from "./SeasonBar";
 import { DirectBuyInline } from "./DirectBuy";
 import { HelpCard } from "./HelpCard";
+import { ShopList } from "./ShopList";
 import { ShippingOptions } from "./ShippingOptions";
 import { TrendList } from "./TrendList";
 import { TrendPostCard } from "./TrendPost";
@@ -137,6 +138,8 @@ function BlockView({ block, prev, next }: { block: Block; prev?: Block; next?: B
       return <CookStatus block={block} />;
     case "help_card":
       return <HelpCard block={block} />;
+    case "shop_list":
+      return <ShopList block={block} />;
     case "ingredient_actions":
       return <IngredientActions block={block} />;
     default:

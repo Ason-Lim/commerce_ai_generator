@@ -2,6 +2,7 @@
 
     uv run python scripts/fetch_food_ingredients.py            # 영양 자료와 같은 이름표 전부
     uv run python scripts/fetch_food_ingredients.py 비요뜨      # 이 이름만 더 받기
+    uv run python scripts/fetch_food_ingredients.py --tteok    # 떡 (commerce/raw_facts.py 가 회사와 종류로 본다, 2026-12-30)
 
 영양 자료(var/nutrition/snacks.csv)와 **품목제조보고번호**로 잇는다 — 이름이 비슷한 다른 제품의 원재료를 붙이지 않으려고.
 그래서 대화는 '영양 자료와 같은 제품으로 확인된 상품'에만 원재료를 말한다 (commerce/ingredients.py).
@@ -26,6 +27,8 @@ from fetch_food_nutrition import NAMES, env_values, line_names  # noqa: E402
 
 OUT = ROOT / "var/nutrition/ingredients.csv"
 BASE = "http://openapi.foodsafetykorea.go.kr/api"
+# 한 번에 하나씩만 부른다 — 동시에 부르면 INFO-500(접속 중인 인증키)
+TTEOK = ("떡국떡", "떡국 떡", "조랭이", "떡볶이떡", "떡볶이 떡", "가래떡", "찹쌀떡", "인절미")
 PAGE = 1000  # 한 번에 받을 수 있는 최대 줄 수
 COLS = {
     "report": "PRDLST_REPORT_NO",
@@ -67,7 +70,7 @@ def main() -> int:
     if not key:
         print(".env 의 FOODSAFETY_API_KEY= 뒤가 비어 있어요.")
         return 1
-    names = sys.argv[1:] or list(dict.fromkeys(list(NAMES) + line_names()))
+    names = list(TTEOK) if sys.argv[1:] == ["--tteok"] else sys.argv[1:] or list(dict.fromkeys(list(NAMES) + line_names()))
     rows: dict[str, dict] = {}
     if OUT.exists():
         with OUT.open(encoding="utf-8") as f:

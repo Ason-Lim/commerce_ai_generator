@@ -48,6 +48,12 @@ def big(card: dict) -> bool | None:
     w = card.get("weight_g")
     if w and w >= 1500:
         return True
+    if v := card.get("volume_ml"):  # 2026-12-30 사이트: '대용량 말고'에 간장 1.8L 2개가 남았다. 물은 원래 큰 묶음으로 산다
+        from app.services.chat import explain
+
+        limit = explain._bulk_limits("", title)[1]
+        if v > limit or limit == explain.BULK_ML and v >= 3000:
+            return True
     for m in _MANY.finditer(title):
         if m.group(1) and int(m.group(1)) >= 4:
             return True
@@ -110,12 +116,15 @@ def verdicts(card: dict, conds: dict, excludes: list[str]) -> list[tuple[str, st
         )
     for w in excludes:
         if w != "매운 것":
+            from app.services.commerce import made_with
+
             bad = followup.mentions(w, card.get("title") or "")
+            made = None if bad else made_with.find(card.get("title"), w)
             out.append(
                 (
                     f"'{w}' 빼기",
-                    "no" if bad else "unknown",
-                    "상품명에 있음" if bad else "상품명에 없음 (원재료는 미확인)",
+                    "no" if bad or made else "unknown",
+                    "상품명에 있음" if bad else f"원재료에 있음({made['as']})" if made else "상품명에 없음 (원재료는 미확인)",
                 )
             )
     if conds.get("solo") or conds.get("no_big") or conds.get("trial"):

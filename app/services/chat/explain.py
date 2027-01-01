@@ -25,6 +25,7 @@ import re
 from app.services.chat import cheese_talk as _cheese_talk
 from app.services.chat import fillet as _fillet
 from app.services.chat.budget import fits
+from app.services.commerce import label_mark
 
 # app.admin.shared.markets.base.parse_units 와 같은 규칙 — 대화 서비스가 관리자 패키지(pydantic)를 불러오지 않도록 옮겨 둠
 _FRUIT_TITLE = re.compile(r"딸기|토마토|방울토마토|샤인머스캣|포도|사과|배\b|복숭아|자두|키위|망고|체리|감귤|귤|한라봉|천혜향|레드향|단감|홍시")
@@ -61,6 +62,9 @@ _BOX = r"(?:팩|봉지|봉|박스|상자|병|캔|통)(?![가-힣A-Za-z\d])"
 _ROUGH_BOX = re.compile(r"(?<![\d.])(\d+)\s*개\s*,\s*(\d+(?:\.\d+)?)\s*kg\s*(?:내외|안팎|정도|전후)", re.IGNORECASE)
 
 
+_INNER_RE = re.compile(r"\s*,\s*(\d+)\s*(?:개입|입)(?![가-힣A-Za-z\d])")
+
+
 def _pack_matches(text: str, unit: str, conv) -> list[tuple[float, str, tuple[int, int]]]:
     """[(총량, '1kg×2', span)] — 수량이 2 이상인 것만."""
     # 2026-12-28: '190g, 1개입, 2개' — 1개입짜리 2개는 380g
@@ -69,6 +73,9 @@ def _pack_matches(text: str, unit: str, conv) -> list[tuple[float, str, tuple[in
     before = re.compile(r"(?<![\d.])(\d+)\s*" + _PACK + r"\s*,\s*(\d+(?:\.\d+)?)\s*" + unit + r"(?![A-Za-z])", re.IGNORECASE)
     out = []
     for m in after.finditer(text):
+        # 2027-01-01 실제 사이트: '60g, 4개, 20개입'을 240g 으로 읽어 100g당 36,000원이라 했다 — 낱개 수가 더 적혀 있으면 전체 양을 모른다
+        if (more := _INNER_RE.match(text, m.end())) and int(more[1]) > 1:
+            continue
         each, n = conv(m.group(1), m.group(2)), int(m.group(3) or m.group(4))
         out.append((each, n, m.span()))
     for m in before.finditer(text):
@@ -1061,7 +1068,7 @@ _PER_UNIT = re.compile(r"\d+(?:\.\d+)?\s*(?:g|kg|ml|mL|ML|l|L|그램|키로|킬�
 def asked_amount(ask: str) -> dict | None:
     """고객 문장의 양 — {"field": "weight_g"|"volume_ml", "value": n, "text": "5kg"} 또는 None."""
     # 2026-12-07 GPT 검토: '100g당 가격으로 비교해서'의 100g은 비교 단위지 사려는 양이 아니다 ('100g 상품이 없어요'라고 했다)
-    text = _PER_UNIT.sub(" ", ask or "")
+    text = _PER_UNIT.sub(" ", _KG_WORD.sub("kg", ask or ""))         # '포기김치 3키로'에 5kg을 1번으로 권했다 (2026-12-30)
     if _AMOUNT_RANGE.search(text):
         return None
     w = parse_weight(text, words=False)
@@ -1076,6 +1083,12 @@ def asked_amount(ask: str) -> dict | None:
 def amount_fits(card: dict, asked: dict | None) -> bool:
     have = card.get(asked["field"]) if asked else None
     return bool(have and abs(have - asked["value"]) <= asked["value"] * AMOUNT_TOLERANCE)
+
+
+def amount_far(card: dict, asked: dict | None) -> bool:
+    """말한 양과 크게 다른가 — 절반이 안 되거나 1.5배를 넘는다. 양을 모르면 다르다고 하지 않는다."""
+    have = card.get(asked["field"]) if asked else None
+    return bool(have and not asked["value"] * 0.5 <= have <= asked["value"] * 1.5)
 
 
 def amount_miss_note(miss: dict | None) -> str | None:
@@ -1164,7 +1177,8 @@ COMBO_SNACK = re.compile(r"과자|스낵|쿠키|크런치|칩스?|젤리|사탕|
 # 2026-12-08 GPT 검토(통밀 주머니빵): 상품명에 '통밀' 표기가 없는 피타브레드가 단가 최저로 1위 — 고객이 말한 원재료·제조
 #   조건은 가격보다 먼저 본다. 조건 표기가 있는 상품이 하나라도 있으면, 표기 없는 상품은 '조건 확인 필요'로 다른 후보 뒤에.
 #   (모두 표기가 없으면 거르지 않는다 — 상품명에 안 적었을 뿐일 수 있음)
-REQUIRED_ATTR = re.compile(r"통밀|호밀|현미|귀리|통곡물|유기농|무농약|무설탕|무가당|저당|글루텐\s*프리|비건|무첨가|무항생제")
+# 2026-12-30: '무염버터'에 가염버터가 섞였다 — 무염·저염 같은 말과 같은 뜻·반대 표기는 label_mark.py
+REQUIRED_ATTR = re.compile(label_mark.ASK + r"|통밀|호밀|현미|귀리|통곡물|유기농|무농약|무설탕|무가당|저당|글루텐\s*프리|비건|무첨가|무항생제")
 # 냉동이 보관 상태일 뿐인 품목 — 빵·떡·만두처럼 냉동으로도 흔히 파는 가공식품은 냉동이라는 이유로 따로 나누지 않는다
 KEEP_FROZEN_ASK = re.compile(r"빵|브레드|피타|베이글|또띠아|토르티야|난\b|떡|만두|피자|케이크|케익|바움쿠헨|티라미수|와플|크루아상|스콘|머핀|"
                              r"도넛|파이|번\b|바게트|치아바타|포카치아")
@@ -1206,7 +1220,8 @@ def form_mismatch(title: str, stem: str, form: str) -> str | None:
 
 def required_attrs(ask: str) -> list[str]:
     flat = re.sub(r"\s+", "", ask or "")
-    return list(dict.fromkeys(re.sub(r"\s+", "", m.group(0)) for m in REQUIRED_ATTR.finditer(flat)))
+    found = [re.sub(r"\s+", "", m.group(0)) for s in (flat, ask or "") for m in REQUIRED_ATTR.finditer(s)]
+    return label_mark.wanted(list(dict.fromkeys(found)), ask)
 
 
 def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_name: bool = True) -> dict:
@@ -1323,8 +1338,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_n
     attr_none = None
     if attrs := required_attrs(ask):
         for c in pool:
-            flat = re.sub(r"\s+", "", c.get("title") or "")
-            if miss := [a for a in attrs if a not in flat]:
+            if miss := label_mark.missing(attrs, c.get("title")):
                 said = "·".join(miss)
                 attr_keys[c["key"]] = (f"상품명에 '{said}' 표기가 없어 찾으신 조건({said})에 맞는지 확인하지 못했어요 — "
                                        "판매처에서 원재료를 확인해 보세요 (상품명 표기 기준)")
@@ -1332,8 +1346,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_n
             pool = [c for c in pool if c["key"] not in attr_keys]
         else:
             if attr_keys:       # 2026-12-24: 추천한 상품 어디에도 그 표기가 없으면 없다고 말한다 (화면 안내)
-                flats = [re.sub(r"\s+", "", c.get("title") or "") for c in pool]
-                attr_none = "·".join(a for a in attrs if not any(a in f for f in flats)) or None
+                attr_none = "·".join(a for a in attrs if not any(label_mark.has(a, c.get("title")) for c in pool)) or None
             attr_keys = {}
     form_keys: dict[str, str] = {}
     form_miss = None
@@ -1361,7 +1374,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_n
     twin_of = near_same.twins([*exact, *pool])
     pool = [c for c in pool if c["key"] not in twin_of]
     # 2026-12-08 GPT 검토: '후보 4개 중 2개' 와 '후보 3개 중 최저'가 어긋나 보였다 — 조건으로 좁힌 범위를 밝힌다
-    scope = f"'{'·'.join(attrs)}' 표기가 있는 " if attr_keys else ""
+    attr_said = "·".join("저당·제로·무설탕" if a == "저당" else a for a in attrs)     # 이름에 '제로'만 적힌 것을 '저당' 표기라고 말하지 않는다
+    scope = f"'{attr_said}' 표기가 있는 " if attr_keys else ""
     n = len(pool)
     picks: list[dict] = []
 
@@ -1588,6 +1602,8 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_n
 
     if budget_miss:       # 2026-12-24: '가격이 낮은 순으로 보여 드려요'라고 하면서 99,700원이 38,900원보다 앞에 나왔다
         picks.sort(key=lambda c: (c.get("role") != "exact", _basis(c)))
+    if asked and any(amount_fits(p, asked) for p in picks):        # 2026-12-30: '포기김치 3키로'에 단가가 싼 5kg이 1번이었다 — 고른 것 안에서 말한 양을 앞에
+        picks.sort(key=lambda c: not amount_fits(c, asked))
     chosen = {p["key"] for p in picks}
     others = []
     for c in cards:
@@ -1612,7 +1628,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_n
             c = dict(c, form_other=form_keys[c["key"]])
         if c["key"] in attr_keys:
             why = why + [{"text": attr_keys[c["key"]], "basis": "you"}]
-            c = dict(c, attr_miss="·".join(a for a in attrs if a not in re.sub(r"\s+", "", c.get("title") or "")))
+            c = dict(c, attr_miss="·".join(label_mark.missing(attrs, c.get("title"))))
         if c["key"] in processed_keys:
             why = why + [{"text": "상품명에 밀키트·조리·양념 맛 표시가 있어 직접 굽는 원육과 따로 봤어요 (판매자 표기)",
                           "basis": "note"}]
@@ -1696,7 +1712,7 @@ def choose(cards: list[dict], *, budget: dict | None = None, ask: str = "", by_n
                 c["why"] = list(c.get("why") or []) + [{"text": msg + " (판매자 표기)", "basis": "note"}]
     return {"picks": picks, "others": others, "pool": n, "total": len(priced), "budget_miss": budget_miss,
             "bulk_held": len(bulk_keys), "small_held": len(small_keys), "amount_miss": amount_miss, "unit": U,
-            "attr": "·".join(attrs) if attr_keys else None, "attr_none": attr_none, "form_miss": form_miss}
+            "attr": attr_said if attr_keys else None, "attr_none": attr_none, "form_miss": form_miss}
 
 
 def criteria_line(picks: list[dict], budget: dict | None, unit: str = "100g", attr: str | None = None) -> str:

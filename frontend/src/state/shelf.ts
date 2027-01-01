@@ -26,7 +26,7 @@ export interface Prefs {
 export const DEFAULT_PREFS: Prefs = { vegetarian: false, mild: false, household: "", avoid: [], hideAvoided: false };
 
 const KEYS = { basket: "ai-food-basket", prefs: "ai-food-prefs", sessions: "ai-food-sessions",
-  interests: "ai-food-interests", recoOff: "ai-food-reco-off", viewed: "ai-food-viewed" } as const;
+  interests: "ai-food-interests", recoOff: "ai-food-reco-off", viewed: "ai-food-viewed", ticks: "ai-food-list-ticks" } as const;
 const EVENT = "ai-food-shelf";
 
 function read<T>(key: string, fallback: T): T {
@@ -164,8 +164,21 @@ export function clearLocalShelf(): void {
   write(KEYS.sessions, null);
   write(KEYS.interests, null);
   write(KEYS.viewed, null);
+  write(KEYS.ticks, null);
   try { window.localStorage.removeItem("ai-food-chat-session"); } catch { /* 없음 */ }
   try { window.sessionStorage.removeItem("ai-food-chat-messages"); } catch { /* 없음 — 2026-12-10 새로고침 복원용 대화 화면 */ }
+}
+
+/** 장보기 체크리스트의 산 표시 (2026-12-30) — 대화마다 {재료 이름: 표시}, 최근 대화 3개. 목록을 고쳐 새로 받아도 표시가 이어진다. 서버로 보내지 않는다. */
+type Ticks = { sid: string; on: Record<string, boolean> }[];
+export function useListTicks(sessionId: string | null): [Record<string, boolean>, (name: string, on: boolean) => void] {
+  const sid = sessionId ?? "";
+  const [all, setAll] = useStored<Ticks>(KEYS.ticks, []);
+  const set = (name: string, on: boolean) => setAll((prev) => {
+    const now = prev.find((t) => t.sid === sid)?.on ?? {};
+    return [{ sid, on: { ...now, [name]: on } }, ...prev.filter((t) => t.sid !== sid)].slice(0, 3);
+  });
+  return [all.find((t) => t.sid === sid)?.on ?? {}, set];
 }
 
 const MEAT = ["소고기", "쇠고기", "한우", "돼지", "삼겹", "목살", "닭", "오리", "양고기", "육포", "햄", "소시지", "베이컨", "차돌", "갈비", "등심", "안심"];

@@ -238,12 +238,30 @@ FRUIT = [
 ]
 
 
-def test_mixed_fruit_gift_also_asks_who(sqlite_db):
+def test_mixed_fruit_gift_also_asks_who(sqlite_db, monkeypatch):
     """맥 확인: '과일선물세트'는 과일마다 나눠 보여 주는 답이라 묻지 않았다."""
+    from app.services.chat import shop_ask
+
+    # 과일 후보는 달마다 다르다 (1월은 레드향) — 시험 상품(황금향·곶감)에 맞춰 12월로 둔다
+    plan = shop_ask._plan
+    monkeypatch.setattr(shop_ask, "_plan", lambda t, group, _month: plan(t, group, 12))
     first, who, cap = talk(sqlite_db, FRUIT, "과일선물세트 추천해 줘", "부모님", "4만 원 이하")
     assert first["stage"] == "shop_broad" and chips(first)[0] == ["부모님", "직장", "친구"]
     assert "부모님께 드릴 선물" in says(who) and "선물" in titles(who)[0]
     assert all(c["price"] <= 40000 for c in lists(cap)[0]["items"])
+
+
+@pytest.mark.parametrize("cap", ["4만 원 이하", "1만 원 이하"])
+def test_over_budget_gift_is_not_a_pick(sqlite_db, cap):
+    """예산 안 상품이 하나뿐이면 74,500원 상품이 추천 자리를 채웠다."""
+    goods = [FRUIT[3], FRUIT[5]]
+    r = talk(sqlite_db, goods, "곶감 선물세트 추천해 줘", "부모님", cap)[-1]
+    if cap.startswith("4"):
+        picks, over = lists(r)
+        assert [c["price"] for c in picks["items"]] == [32890]
+        assert over["title"].startswith("예산 밖 상품 1개") and [c["price"] for c in over["items"]] == [74500]
+    else:  # 예산 안에 하나도 없으면 추천이 아니라고 밝히고 싼 것부터 보인다
+        assert lists(r)[0]["title"].startswith("조건에 맞지 않아요") and lists(r)[0]["items"][0]["price"] == 32890
 
 
 def test_family_answer_does_not_claim_100g_order(sqlite_db):

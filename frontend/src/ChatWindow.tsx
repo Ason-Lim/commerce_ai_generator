@@ -6,7 +6,7 @@ import { PENDING_ASK, PENDING_HOT } from './components/TrendsPage';
 import { BlockRenderer } from './components/BlockRenderer';
 import { ProductDetail } from './components/ProductDetail';
 import { photosFor } from './lib/foodPhotos';
-import { MobileTabBar, MOBILE_TAB_H, AiNoticeLink, PrivacyLink, ShelfLink, SiteFooter, SiteNav } from './components/SiteNav';
+import { MobileTabBar, MOBILE_TAB_H, ShelfLink, SiteFooter, SiteNav } from './components/SiteNav';
 import { TrendPostPanel } from './components/TrendPost';
 import { FlowStepper } from './components/FlowStepper';
 import { HomeRankings } from './components/HomeRankings';
@@ -17,6 +17,7 @@ import type { Candidate, TrendPostRef } from './types/blocks';
 import { answerFeedbackSignal, API_MODE, logCardsSeen, sendChat } from './api/client';
 import { pageTitle } from './lib/pageTitle';
 import { BusyStatus } from './components/BusyStatus';
+import { ChatRail } from './components/ChatRail';
 import { ShoppingPanel, type PanelEntry } from './components/ShoppingPanel';
 import { rememberSession, rememberViewed, useBasket } from './state/shelf';
 import { RecentViewed } from './components/RecentViewed';
@@ -53,7 +54,7 @@ function isUsable(rows: unknown): rows is TrendExample[] {
     return ok.length >= 3 && keys.size === ok.length;
 }
 
-type ExampleSet = { examples: Example[]; date: string | null };
+type ExampleSet = { examples: Example[]; date: string | null; /** 저녁 6시~새벽 2시의 야식 카드 (2026-12-31) */ night?: boolean };
 
 /** 카드 아래 한 줄 — 위 배지와 같은 말은 뺀다 ('보관·활용 · 신선 보관' → '신선 보관') */
 const noteOf = (r: TrendExample): string => {
@@ -95,15 +96,25 @@ function useLiveExamples(): ExampleSet {
     useEffect(() => {
         if (API_MODE === 'mock') return;
         const ctl = new AbortController();
-        fetch('/api/trend-examples', { signal: ctl.signal })
+        let timer: number | undefined;
+        let next = 0;       // 낮·저녁 카드가 바뀌는 시각 (서버가 알려 준다)
+        const load = () => fetch('/api/trend-examples', { signal: ctl.signal })
             .then(r => (r.ok ? r.json() : null))
-            .then((d: { date?: string; items?: unknown } | null) => {
-                if (d && typeof d.date === 'string' && isUsable(d.items) && (!BUILT_EXAMPLES.date || d.date >= BUILT_EXAMPLES.date)) {
-                    setSet(toExamples(d.items, d.date));
+            .then((d: { date?: string; items?: unknown; part?: string; next?: string } | null) => {
+                const night = d?.part === 'night';      // 자정이 지나면 전날 밤 날짜라 빌드 날짜보다 앞설 수 있다
+                if (d && typeof d.date === 'string' && isUsable(d.items) && (night || !BUILT_EXAMPLES.date || d.date >= BUILT_EXAMPLES.date)) {
+                    setSet({ ...toExamples(d.items, d.date), night });
                 }
+                next = d?.next ? Date.parse(d.next) || 0 : 0;
+                window.clearTimeout(timer);
+                if (next > Date.now()) timer = window.setTimeout(load, next - Date.now() + 1000);
             })
             .catch(() => { /* 빌드 때 넣은 예시 그대로 */ });
-        return () => ctl.abort();
+        // 화면을 꺼 두면 타이머가 멈춘다 — 다시 볼 때 바뀔 시각이 지났으면 새로 받는다
+        const seen = () => { if (document.visibilityState === 'visible' && next && Date.now() >= next) void load(); };
+        document.addEventListener('visibilitychange', seen);
+        void load();
+        return () => { ctl.abort(); window.clearTimeout(timer); document.removeEventListener('visibilitychange', seen); };
     }, []);
     return set;
 }
@@ -120,8 +131,6 @@ const newId = (): string =>
 // 대화 세션 id 를 이 브라우저에 기억해 새로고침·재접속해도 서버에 저장된 레시피 기록(남은 양·부족 답변)을 이어 쓴다.
 // 화면의 지난 메시지는 이 탭 동안만 sessionStorage 로 되살린다(아래 MSG_KEY). '새 대화'를 누르면 지운다. 저장소가 막힌 브라우저에서는 그냥 새 세션.
 const SESSION_KEY = 'ai-food-chat-session';
-// 2026-11-21: 보내기 전에 보이는 안내 (서버 app/services/privacy/pii.INPUT_HINT 와 같은 뜻)
-const PII_HINT = '이름·전화번호 등 개인정보는 적지 마세요';
 /** 대화 중 보내기·중단 버튼 */
 const ROUND = 'grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-onAccent transition hover:opacity-90 disabled:opacity-40';
 const PROMPT_MAX = 120;   // 휴대폰 한 줄 입력창이 늘어나는 끝 (약 네 줄, 그 뒤로는 안에서 넘김)
@@ -191,7 +200,7 @@ function useCardsSeen(examples: Example[], home: boolean) {
 }
 
 export default function ChatWindow() {
-    const { examples, date: examplesDate } = useLiveExamples();
+    const { examples, date: examplesDate, night } = useLiveExamples();
     const mobile = useIsMobile();
     const promptBox = useRef<HTMLTextAreaElement>(null);
     const [messages, setMessages] = useState<Message[]>(() => loadMessages(loadSession()));
@@ -491,6 +500,15 @@ export default function ChatWindow() {
         void send({ message: text, ...(about ? { about: about.key } : {}), ...(card ? { card: true } : {}) }, text);
     }
 
+    // 옆 칸 '물어본 것' — 그 질문을 머리줄 바로 아래로 (사용자가 옮긴 것으로 보아, 새 답이 와도 자리를 지킨다)
+    const questions = useMemo(() => messages.flatMap(m => (m.role === 'user' && m.text ? [{ id: m.id, text: m.text }] : [])), [messages]);
+    const goQuestion = (id: string) => {
+        const el = [...document.querySelectorAll<HTMLElement>('[data-msg]')].find(x => x.dataset.msg === id);
+        if (!el) return;
+        autoUntil.current = 0;
+        window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - (header.current?.offsetHeight ?? 0) - 16, behavior: 'smooth' });
+    };
+
     const closeDetail = useCallback(() => { setDetail(null); setPurchasing(false); }, []);
     const closeTrendPost = useCallback(() => setTrendPost(null), []);
 
@@ -524,7 +542,7 @@ export default function ChatWindow() {
     }), [busy, sessionId, basket, about]);
 
     // 2026-12-22: 첫 화면의 할 일은 질문 하나 — 입력창을 제목 바로 아래에 두고, 대화가 시작되면 예전처럼 화면 아래에 붙인다.
-    // (외부 AI 전송 안내와 처리방침 링크는 질문을 적는 자리라 두 곳 모두 남긴다.)
+    // 2026-12-30 사용자: 개인정보·AI 기본법 고지는 입력창에 붙이지 않고 화면 맨 아래(SiteFooter) 한 곳에만 둔다.
     const home = messages.length === 0;
     const cardRow = useCardsSeen(examples, home);
     // 첫 질문을 보내면 입력창이 아래로 옮겨 가 커서가 풀린다 — PC에서는 이어서 바로 적을 수 있게 돌려준다 (휴대폰은 자판이 답을 가려 두지 않음)
@@ -575,7 +593,7 @@ export default function ChatWindow() {
                         {compact && sendButton}
                     </div>
                     {!compact && <div className="flex items-center justify-between px-1">
-                        <span className="text-[11px] text-ink3">{!home && '추천 정보는 판매처에서 최종 확인해 주세요 · '}{PII_HINT} (외부 AI로 보내져요) · <PrivacyLink /> · <AiNoticeLink /></span>
+                        <span className="text-[11px] text-ink3">{!home && '추천 정보는 판매처에서 최종 확인해 주세요'}</span>
                         {sendButton}
                     </div>}
                 </form>
@@ -629,7 +647,7 @@ export default function ChatWindow() {
                         </p>
 
                         {/* 예시 질문 (2026-12-24): PC 는 한 줄 네 칸, 휴대폰은 옆으로 넘긴다 — 아래 '지금 순위'가 더 빨리 보이게 */}
-                        <h2 className="mt-9 text-lg font-semibold">{examplesDate ? `오늘 ${Number(examplesDate.slice(5, 7))}/${Number(examplesDate.slice(8, 10))}, 이런 걸 물어보세요` : '이런 걸 물어보세요'}</h2>
+                        <h2 className="mt-9 text-lg font-semibold">{examplesDate ? `오늘 ${night ? '밤 ' : ''}${Number(examplesDate.slice(5, 7))}/${Number(examplesDate.slice(8, 10))}, ${night ? '야식으로 이런 건 어때요?' : '이런 걸 물어보세요'}` : '이런 걸 물어보세요'}</h2>
                         <p className="mt-0.5 text-[13px] text-ink2">누르면 바로 물어봐요</p>
                         <div ref={cardRow} className="-mx-4 mt-3 grid snap-x snap-mandatory auto-cols-[72%] grid-flow-col gap-3 overflow-x-auto scroll-px-4 px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-2 sm:overflow-visible sm:p-0 md:grid-cols-4">
                             {examples.map(({ icon: Icon, ...item }) => (
@@ -665,7 +683,7 @@ export default function ChatWindow() {
                 ) : (
                     <div className="space-y-8">
                         {messages.map((message, i) => (
-                            <section key={message.id} ref={i === messages.length - 1 ? answer : undefined} className={message.role === 'user' ? 'flex justify-end' : 'min-w-0'} aria-label={message.role === 'user' ? '내 질문' : 'AI 응답'}>
+                            <section key={message.id} data-msg={message.id} ref={i === messages.length - 1 ? answer : undefined} className={message.role === 'user' ? 'flex justify-end' : 'min-w-0'} aria-label={message.role === 'user' ? '내 질문' : 'AI 응답'}>
                                 {message.role === 'user' ? (
                                     <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-3xl rounded-tr-md bg-accentSoft px-5 py-2.5 text-base leading-7">{message.text}</p>
                                 ) : (
@@ -694,21 +712,23 @@ export default function ChatWindow() {
                         </button>
                     </>}
                 </div>}
+                {/* 확인 안내·수수료 고지 다음, 화면 맨 아래에 약관·개인정보·AI 고지 링크 한 줄 (2026-12-30) */}
+                {compact && <p className="pt-4 text-center text-[11px] leading-relaxed text-ink2">
+                    추천 정보는 판매처에서 최종 확인해 주세요<br />{affiliateFee} {affiliateMore}</p>}
+                {!home && <SiteFooter />}
             </main>
 
             {/* 모바일: 입력창을 아래 탭 바 위에 둔다 (2026-11-17) */}
-            {compact && <p className="mx-auto w-full max-w-[900px] px-4 pb-3 pt-4 text-center text-[11px] leading-relaxed text-ink2">
-                추천 정보는 판매처에서 최종 확인해 주세요 · {PII_HINT} · <AiNoticeLink /><br />{affiliateFee} {affiliateMore}</p>}
             {!home && <footer ref={footer} style={{ bottom: mobile ? MOBILE_TAB_H : 0 }} className={`sticky bottom-0 mx-auto w-full max-w-[900px] bg-gradient-to-t from-paper via-paper to-paper/90 px-4 sm:px-8 ${compact ? 'pb-[calc(0.375rem+env(safe-area-inset-bottom))] pt-2' : 'pb-[max(1rem,env(safe-area-inset-bottom))] pt-4'}`}>
                 {composer}
                 {/* 첫 화면은 위쪽 '광고 · 제휴 링크 안내' 상자가 있으므로 생략. 대화 중에는 상품 링크가 보이므로 남긴다 (2026-11-18) */}
-                {compact
-                    ? <p className="mt-1 whitespace-nowrap text-center text-[11px] text-ink2">개인정보는 적지 마세요 (외부 AI로 보내져요) · <PrivacyLink /></p>
-                    : <details className="mt-2 text-center text-[11px] leading-relaxed text-ink2">
+                {!compact && <details className="mt-2 text-center text-[11px] leading-relaxed text-ink2">
                         <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">{affiliateFee} <span className="whitespace-nowrap underline underline-offset-2">자세히 보기</span></summary>
                         <p className="mt-1">{affiliateMore}</p>
                     </details>}
             </footer>}
+
+            {!home && <ChatRail questions={questions} onGo={goQuestion} />}
 
             <MobileTabBar current="chat" />
             {mobile && <div aria-hidden style={{ height: MOBILE_TAB_H }} />}

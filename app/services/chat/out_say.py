@@ -82,9 +82,6 @@ _FAMILY = {
     "업소용": r"업소용|식자재|대용량|벌크",
     "대용량": r"대용량|업소용|벌크",
     "콩고물": r"콩고물|콩가루|인절미",
-    # 2026-12-24: '치즈 들어간 거 왜 나와. 유제품 빼라니까' — 유제품이라고만 해도 이름에 치즈·우유가 적힌 상품을 뺀다
-    "유제품": r"유제품|(?<!아몬드)(?<!귀리)우유|치즈|(?<!땅콩)(?<!땅콩 )버터(?!넛)|요거트|요구르트|요플레|생크림|휘핑\s*크림|연유|분유"
-    r"|(?<!코코넛)(?<!코코넛 )밀크(?!\s*[시씨]슬)",
     "과일": r"과일|사과|(?<![가-힣])배(?![가-힣])|딸기|복숭아|블루베리|망고|샤인머스캣|포도|한라봉|감귤|레몬|토핑",
 }
 # 한 글자 식품 — '새우랑 게는 빼줘'에서 새우만 기억하고 게를 놓쳤다 (2026-12-24). 상품명에서는 그 식품을 뜻하는 꼴만 본다
@@ -111,6 +108,7 @@ def _is_food(token: str, prev: str, between: str) -> bool:
 
 _FAMILY["마사지용"] = _FAMILY["피부용"]
 _FAMILY["매운 것"] = r"매운|매콤|불닭|청양|마라|핫\s*칠리|땡초"
+_FAMILY["양념된"] = r"(?<!무)양념|불고기|주물럭|훈제|시즈닝"
 _FAMILY["벌크"] = _FAMILY["대용량"]
 
 
@@ -200,15 +198,42 @@ def words(text: str | None) -> list[str]:
     got = [w for w in dict.fromkeys(w for _a, _b, ws in _spans(t) for w in ws) if w not in free]
     if (wheat := wheat_free.told(t)) and wheat not in free:  # '글루텐 없는'·'밀가루 안 들어간'도 빼 달라는 말이다
         return [*got, wheat] if wheat not in got else got
-    if grams(t) or allergy(t) or took_back(t):
+    got = list(dict.fromkeys([*got, *(inside := [w for w in not_in(t) if w not in free])]))
+    if inside or grams(t) or allergy(t) or took_back(t):
         return got
     # 이미 받던 꼴('초콜릿 빼고')만 있으면 하던 대로 둔다 (service._said_out)
     was = {"생지"} | {w for w in brief.excluded(t) if followup.family(w) or search_gate.known_food(w)}
     return got if [w for w in got if w not in was and not followup.family(w)] else []
 
 
+# '고기 안 들어간 걸로'·'새우 없는 만두' — 재료 이름에만. '설탕 없는'·'뼈 없는'은 저마다의 길이 있다 (2026-12-30)
+_NOT_IN = re.compile(
+    rf"(?<![가-힣])(?P<w>고기|육류|{_INGREDIENT.pattern})(?:이|가|는|은|도)?\s*(?:(?:전혀|아예|하나도)\s*)?(?:안\s*(?:들어간|들어가는|들어\s*있는|든|들은|넣은)|들어가지\s*않은|들어\s*있지\s*않은|(?:이|가)?\s*없는)"
+)
+
+
+def not_in(text: str | None) -> list[str]:
+    """들어 있지 않은 것으로 찾아 달라는 재료."""
+    from app.services.chat import shop_ask
+
+    t = " ".join((text or "").split())
+    if not re.search(r"고기|육류", t) and shop_ask.broad(_NOT_IN.sub(" ", t).strip()):
+        return []  # '새우 없는 간식 추천해줘' — 여러 종류를 함께 찾는 길이 뺄 것도 읽는다 (snack_wide)
+    got = [m["w"] for m in _NOT_IN.finditer(t)]
+    return [w for w in dict.fromkeys(got) if len(w) > 1 or w in _ONE]  # '파'는 상품명의 '파스타'까지 걸린다
+
+
+_OVER_G = re.compile(
+    r"(?P<n>\d+(?:\.\d+)?)\s*(?P<u>kg|킬로|키로|g|그램|그람)(?:그램|그람)?\s*(?:을|를|이)?\s*(?:넘는|넘어가는|초과\S*)\s*(?:거|것|건|게|상품)?(?:은|는)?\s*(?:다\s*)?(?:빼|제외|말고|필요\s*없|싫|안\s*(?:돼|되|사|살|봐))",
+    re.I,
+)
+
+
 def grams(text: str | None) -> float | None:
-    m = _KG.search(" ".join((text or "").split()))
+    t = " ".join((text or "").split())
+    if m := _OVER_G.search(t):  # '500그람 넘는 건 필요 없어' — 500g 까지는 본다
+        return float(m["n"]) * (1 if m["u"].lower() in ("g", "그램", "그람") else 1000) + 1
+    m = _KG.search(t)
     return float(m["n"]) * 1000 if m else None
 
 
@@ -335,7 +360,8 @@ def keep(q: str, result):
 
 
 def label(now: dict) -> str:
-    kg = f"{now['g'] / 1000:g}kg 이상" if now.get("g") else None
+    g = now.get("g")
+    kg = None if not g else f"{int(g) - 1:,}g 넘는" if g % 10 == 1 else f"{g / 1000:g}kg 이상"
     return "·".join([*dict.fromkeys([*now["out"], *(now.get("forms") or [])]), *([kg] if kg else [])])
 
 
@@ -356,6 +382,22 @@ def wheat_note(shown: bool) -> str | None:
     hit = len([t for t in now.get("hit") or [] if wheat_free.bad(t)])
     word = _wheat(now)
     return wheat_free.note(word, hit, shown) if word and (shown or hit) else None
+
+
+_MEATY = re.compile(r"만두|교자|소시지|소세지|햄|떡갈비|동그랑땡|완자|미트볼|돈까스|볶음밥|순대")
+
+
+def meat_note(text: str, food: str | None) -> tuple[str, str] | None:
+    """'고기 안 들어간 만두' — 이름에 고기가 없다고 고기가 없는 것은 아니다 (왕만두에도 고기가 든다). (안내, 누를 말)."""
+    got = not_in(text)
+    if not got or not _MEATY.search(food or "") or not re.fullmatch(r"고기|육류|돼지고기|소고기|닭고기", got[0]):
+        return None
+    x, kind = got[0], _MEATY.search(food)[0]
+    find = f"비건 {kind} 찾아줘" if x in ("고기", "육류") else f"닭고기 {kind} 찾아줘" if x != "닭고기" else f"돼지고기 {kind} 찾아줘"
+    return (
+        f"상품명만 보고 골라서, **{x}가 안 들어갔다고 확인한 것은 아니에요.** {kind}에는 이름에 적혀 있지 않아도 {x}가 든 경우가 많아요. "
+        f"판매처의 원재료명을 꼭 확인해 주세요. '{find.removesuffix(' 찾아줘')}'로 찾으면 더 가까워요."
+    ), find
 
 
 def note() -> str | None:
@@ -383,7 +425,7 @@ def rest(text: str | None) -> str:
     t = " ".join((text or "").split())
     for a, b, _w in reversed(_spans(t)):
         t = t[:a] + " " + t[b:]
-    return re.sub(r"\s+", " ", _KG.sub(" ", t)).strip()
+    return re.sub(r"\s+", " ", _OVER_G.sub(" ", _KG.sub(" ", t))).strip()
 
 
 def target(text: str) -> str | None:

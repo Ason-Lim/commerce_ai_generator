@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 _NAME = re.compile(r"^trend_examples_(\d{4}-\d{2}-\d{2})\.json$")
+_NIGHT = re.compile(r"^(?:trend|night)_examples_(\d{4}-\d{2}-\d{2})\.json$")   # 저녁 야식 카드까지 (2026-12-31, night.py)
 _FIELDS = ("category", "icon", "keyword", "question", "note", "title")   # note: 칸 설명 · title: 카드에 보일 짧은 제목 (없어도 됨, 없으면 question 을 보인다)
 
 
@@ -64,10 +65,11 @@ def card(question: str, path: Path | None = None) -> dict | None:
     """최근 사흘 파일에서 이 질문을 보내는 카드 한 장 (slot·tpl 포함). 우리가 만든 카드가 아니면 None — 2026-12-28 카드 효과 세기."""
     q = (question or "").strip()
     try:
-        names = sorted((p for p in (path or folder()).iterdir() if _NAME.match(p.name)), key=lambda p: p.name, reverse=True)
+        names = sorted((p for p in (path or folder()).iterdir() if _NIGHT.match(p.name)), key=lambda p: _NIGHT.match(p.name).group(1), reverse=True)
     except OSError:
         return None
-    for p in names[:_KEEP_DAYS] if q else []:
+    days = sorted({_NIGHT.match(p.name).group(1) for p in names}, reverse=True)[:_KEEP_DAYS]
+    for p in [p for p in names if _NIGHT.match(p.name).group(1) in days] if q else []:
         try:
             rows = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -92,3 +94,20 @@ def latest(path: Path | None = None) -> dict:
         if items:
             return {"date": _NAME.match(p.name).group(1), "items": [dict(r, art=art(r)) for r in items]}
     return {"date": None, "items": []}
+
+
+def current(now=None, path: Path | None = None) -> dict:
+    """지금 시각의 카드 — 저녁 6시부터 새벽 2시까지는 그날 밤 야식 카드, 없거나 깨졌으면 낮 카드 (2026-12-31).
+
+    part: 'night' 또는 'day' · next: 다음에 바뀌는 시각 (화면이 그때 다시 받는다)."""
+    from app.services.trends import night
+
+    on, day, change = night.evening(now)
+    if on:
+        try:
+            items = _usable(json.loads(((path or folder()) / f"night_examples_{day.isoformat()}.json").read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            items = None
+        if items:
+            return {"date": day.isoformat(), "items": [dict(r, art=art(r)) for r in items], "part": "night", "next": change.isoformat()}
+    return {**latest(path), "part": "day", "next": change.isoformat()}

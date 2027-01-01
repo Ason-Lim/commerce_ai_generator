@@ -45,6 +45,22 @@ _DELIVERY = re.compile(
     r"배송\S{0,2}\s*(?:조회|왜|언제|어디|아직|안\s*[와왔오]|안와|늦|지연)|(?:택배|상품|물건|주문|시킨|산)[^.?!]{0,12}\s*(?:안\s*[와왔오]|안와|언제\s*[와오]|어디쯤)|송장|등기\s*번호"
 )
 
+# ── 터지거나 깨져서 온 상품 (2026-12-30) ── 상한 것·이물질·탈이 난 것은 식품 안전(domain)이 받는다
+_DAMAGED = re.compile(
+    r"터[져졌진]|깨[져졌진]|찌그러|뭉개|으깨|짓눌|부서[져졌진]|파손|찢어[져졌진]|(?:국물|물|즙)\S?\s*(?:다\s*)?(?:새|샜|흘)|덜\s*[왔온]|개수가?\s*(?:모자|부족|안\s*맞)|잘못\s*[왔온]|다른\s*(?:게|거|것|상품|제품)\S?\s*[왔온]"
+)
+_GOT = re.compile(
+    r"(?<![가-힣])(?:산|샀|시킨|시켰|주문한|주문했|구매한|구매했|받은|받았|받아)|배송|택배|도착|[서로게이가]\s*왔|채로?\s*왔|왔(?:어|는|네|다|습)"
+)
+BROKEN = "속상하셨겠어요. **받은 상태 그대로 사진**부터 찍어 두세요. 상자와 송장도 버리지 말아 주세요. 터져서 새거나 상한 것은 드시지 마세요."
+
+
+def broken(text: str | None) -> bool:
+    """산 상품이 터지거나 깨지거나 잘못 왔다는 말인지. '덜 터지는 귤로 추천해 주세요'는 아니다."""
+    t = _t(text)
+    return bool(_DAMAGED.search(t) and _GOT.search(t)) and not _FIND.search(t)
+
+
 # ── 어디에서 샀는지 (되물은 바로 다음 말, 또는 같은 문장) ──
 _COUPANG = re.compile(r"쿠팡|로켓\s*(?:배송|프레시)|쿠\s*팡")
 _OTHER = re.compile(
@@ -111,6 +127,25 @@ def order_topic(text: str | None) -> str | None:
     if _REFUND.search(t) and not _REFUND_NOT_NOW.search(t):
         return "refund"
     return "delivery" if _DELIVERY.search(t) else None
+
+
+def refund_ask(text: str | None) -> bool:
+    """산 상품을 환불·교환할 수 있느냐는 짧은 물음."""
+    t = _t(text)
+    return (
+        len(t) <= 40
+        and order_topic(t) == "refund"
+        and bool(
+            re.search(
+                r"(?<![가-힣])(?:산|샀|시킨|주문한|구매한|받은)|돼|되나|되죠|될까|가능|어떻게",
+                t,
+            )
+        )
+        and not re.search(
+            r"보상|신고|소송|하고\s*싶|해\s*(?:줘|주세요)", t
+        )  # 해 달라는 말은 원래 자리가, 다툼은 분쟁 안내가 받는다
+        and not _FIND.search(t)
+    )
 
 
 def place(text: str | None, *, asked: bool) -> str | None:
@@ -236,6 +271,8 @@ __all__ = [
     "is_wholesale",
     "is_inquiry",
     "order_topic",
+    "broken",
+    "BROKEN",
     "place",
     "order_card",
     "mine", "inquiry_card", "privacy_card", "dispute_card",

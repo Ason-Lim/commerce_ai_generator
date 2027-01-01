@@ -58,6 +58,12 @@ def package(title: str) -> dict | None:
     return {"each": total / count, "count": count, "total": total, "unit": unit}
 
 
+def _i_ga(word: str) -> str:
+    """'2장' → '이', '3개' → '가'."""
+    last = ord(word[-1]) - 0xAC00 if word else -1
+    return "이" if 0 <= last < 11172 and last % 28 else "가"
+
+
 def _fmt(value: Decimal, unit: str) -> str:
     if unit == "g" and value >= 1000:
         v, u = value / 1000, "kg"
@@ -121,6 +127,31 @@ def same_ingredient(ingredient: str, title: str) -> tuple[bool, str | None]:
 # 2026-12-23 사용자 PDF: 재료 '청주'에 '(청주오스코) 오후권 1인권'이 나왔다 — 지명이 같은 시설 이용권은 재료가 아니다
 _TICKET = re.compile(r"입장권|이용권|관람권|탑승권|숙박권|(?:오전|오후|종일|주간|야간|\d\s*인)\s*권")
 
+# 2027-01-01 사이트 확인: '우유'로 찾으면 묶음(200ml 24개, 1L 12개)과 용량을 모르는 상품만 왔다 — 흔한 한 팩 크기를 붙여 더 찾는다
+HOME_PACKS = ("500ml", "1L")
+_SMALL_USE = Decimal(200)        # 이만큼(mL)까지를 '조금 쓰는' 양으로 본다
+_SPARE_MAX = 2000                # 용량을 아는 상품이 모두 클 때 그래도 보여 줄 한도 (2L·2kg)
+
+
+def home_pack(title: str, need: dict) -> bool:
+    """필요량을 채우는 1L 이하 낱개 한 팩인가 (같은 재료일 때만)."""
+    pack = package(title or "")
+    return bool(pack and pack["unit"] == "mL" and pack["count"] == 1 and Decimal(str(need["amount"])) <= pack["total"] <= 1000
+                and not BULK_RE.search(title) and same_ingredient(need["name"], title)[0])
+
+
+def more_words(word: str, need: dict | None, titles: list[str]) -> list[str]:
+    """조금 쓰는 액체 재료인데 한 팩짜리가 하나도 없을 때 더 찾아볼 말 ('우유' → '우유 500ml', '우유 1L')."""
+    need = need or {}
+    if need.get("skip") or need.get("unit") != "mL" or not need.get("amount") or re.search(r"\d\s*(?:ml|l|리터)", word, re.I):
+        return []
+    try:
+        small = Decimal(str(need["amount"])) <= _SMALL_USE
+    except InvalidOperation:
+        return []
+    return [f"{word} {size}" for size in HOME_PACKS] if small and not any(home_pack(t, need) for t in titles) else []
+
+
 _COUNT_UNITS = ("개", "알", "구", "과", "마리", "장", "쪽", "톨")
 
 
@@ -159,7 +190,9 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
         else:
             total, unit = pack["total"], pack["unit"]
             big = Decimal(2000) if want is None else max(Decimal(1000), want * 5)
-            if bulk_word or total >= big:
+            # 2027-01-01: 우유 2큰술에 1L 한 팩을 '큰 포장'으로 뺐다 — 마시거나 붓는 것은 1L 한 팩까지 가정에서 흔한 포장이다
+            one_bottle = unit == "mL" and pack["count"] == 1 and total <= 1000
+            if bulk_word or total >= big and not one_bottle:
                 group = 3
                 # 2026-12-10 GPT 검토(해물파전 오징어 1kg): '업소용'으로 단정하지 않는다 — 이번 제안 필요량과의 차이만
                 label = (f"포장 {size_text(pack)} — 이번 제안 필요량({need['display']})의 약 {(total / want).quantize(Decimal(1))}배인 큰 포장이에요"
@@ -184,9 +217,12 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
     # 2026-11-12 사용자 결정: 레시피 재료는 오늘·내일 요리하려고 찾는 것 — 같은 양 적합 단계 안에서는 빠른 배송
     # (판매처의 로켓배송 표시) 상품을 먼저. 양 적합 단계(필요량 → 작은 포장 → 미확인 → 대용량)는 그대로 우선한다.
     # 2026-12-19 시험 PDF 10: 대파 100g에 2·4·10kg 포장까지 13개 — 작은 상품이 있으면 필요량의 10배 넘는 포장은 뺀다 (줄에 개수만)
+    # 2027-01-01: 나머지가 모두 용량을 모르는 상품이면 용량을 아는 것 중 2L·2kg 이하인 것 세 개까지는 남긴다 (조금 쓰는 재료는 포장이 늘 10배를 넘는다)
     huge = 0
     if want is not None and any(c["_group"] < 3 for c in kept):
-        keep2 = [c for c in kept if not (c["_group"] == 3 and c.get("_size") and Decimal(str(c["_size"])) >= want * 10)]
+        big_ones = [c for c in kept if c["_group"] == 3 and c.get("_size") and Decimal(str(c["_size"])) >= want * 10]
+        spare = [] if any(c["_group"] < 2 for c in kept) else sorted((c for c in big_ones if c["_size"] <= _SPARE_MAX and not BULK_RE.search(c.get("title") or "")), key=lambda c: c["_size"])[:3]
+        keep2 = [c for c in kept if not any(c is b for b in big_ones) or any(c is s for s in spare)]
         huge, kept = len(kept) - len(keep2), keep2
     kept.sort(key=lambda c: (c["_group"], c["_group"] != 3 and c.get("rocket") is not True,
                              c.get("_size", 0) if c["_group"] in (0, 3) else -c.get("_size", 0)))
@@ -197,7 +233,7 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
     head = (f"**{name}** — {basis}필요량 **{need['display']}**. 포장 용량을 확인해 필요량을 채우는 가정용 소포장부터 보여 드려요."
             if want is not None else
             # 2026-12-07 GPT 검토: '생딸기 8개' 처럼 개수로 적힌 필요량은 '없다'가 아니다 — 무게로 바꾸지 않고 개수 확인을 안내
-            f"**{name}** — 레시피에는 **{need['display']}**가 필요해요. 상품은 중량으로 표시돼 {need['display']}가 들어 있는지는 "
+            f"**{name}** — 레시피에는 **{need['display']}**{_i_ga(need['display'])} 필요해요. 상품은 중량으로 표시돼 {need['display']}{_i_ga(need['display'])} 들어 있는지는 "
             "알기 어려워요 — 상품 상세에서 과수·개수를 확인해 주세요."
             if need.get("amount") and need.get("unit") in _COUNT_UNITS and need.get("display") else
             f"**{name}** — 레시피에 비교할 수 있는 필요량이 없어(예: 약간·컵), 포장 용량만 표시했어요.")

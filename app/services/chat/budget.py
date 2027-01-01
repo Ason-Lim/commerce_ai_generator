@@ -19,6 +19,9 @@ _RANGE_MAN = re.compile(_NUM + r"\s*(?:~|-)\s*" + _NUM + r"\s*(만|천)\s*원?")
 _DAE = re.compile(_NUM + r"\s*(만|천)\s*원\s*대")
 _ONE = re.compile(_NUM + r"\s*(?:(만|천)\s*원?|원)")
 _HARD_MAX = re.compile(r"^\s*(컷|이하|이내|언더|안쪽|안으로|안에서|안|까지|미만|밑|아래|(?:은|는|을)?\s*넘지\s*(?:않|마|말)|(?:은|는|을)?\s*넘기기\s*(?:는\s*)?싫|(?:은|는|을)?\s*넘기지\s*(?:않|마|말)|넘으면\s*안)")
+# 2026-12-30: '2만원 넘는 건 빼고'·'3만원 이상은 말고' — 그 금액까지만 보라는 말이다 (전에는 2만 원 이상으로 읽거나 못 읽었다)
+_OVER_OUT = re.compile(r"^\s*(?:을|를|이|은)?\s*(?:넘는|넘어가는|초과(?:하는|한|되는)?|이상(?:인|짜리)?)\s*(?:거|것|건|게|상품|제품|애)?(?:들)?(?:은|는|을|를)?\s*(?:다\s*|전부\s*|모두\s*|좀\s*)?"
+                       r"(?:빼|말고|제외|치워|걸러|지워|싫|부담|안\s*(?:돼|되|살|볼|보여)|필요\s*없)")
 _DAE_MAX = re.compile(r"^\s*(?:이하|이내|까지|안쪽|안으로|아래|밑)")
 _MIN = re.compile(r"^\s*(이상|넘는|넘게|부터)")
 _SOFT = re.compile(r"^\s*(정도|쯤|내외|안팎|선|전후|언저리)")
@@ -149,7 +152,7 @@ def parse_budget(text: str) -> dict | None:
     if not v:
         return None
     rest = t[m.end():]
-    q = _HARD_MAX.match(rest)
+    q = _OVER_OUT.match(rest) or _HARD_MAX.match(rest)
     if q:
         return {"min": None, "max": v, "soft": False, "label": f"{_man(v)} 이하", "span": (m.start(), m.end() + q.end())}
     q = _MIN.match(rest)

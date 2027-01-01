@@ -270,3 +270,17 @@ Pixabay 에서 받아 자르고 줄였다. Pixabay Content License(https://pixab
 |---|---|---|---|
 | vegetable/romaine.jpg | https://commons.wikimedia.org/wiki/File:Romaine_lettuce.jpg | Rainer Zenz | CC BY-SA 3.0 |
 | vegetable/iceberg.jpg | https://commons.wikimedia.org/wiki/File:Iceberg_lettuce_(IJssla_krop).jpg | Rasbak | CC BY-SA 3.0 |
+
+## 날씨 카드 음식 사진 (2026-12-31)
+
+Pixabay 에서 받아 자르고 줄였다. Pixabay Content License(https://pixabay.com/service/license-summary/)로 상업 사용·수정이 되고 출처 표시는 의무가 아니다.
+gomtang.jpg 의 원본 이름은 설렁탕이다. 뽀얀 사골 국물에 소고기와 파가 보여 사골곰탕에도 쓴다.
+
+| 파일 | 원본 |
+|---|---|
+| gomtang.jpg | https://pixabay.com/photos/soup-food-cooking-vegetable-bowl-3164741/ |
+| galbitang.jpg | https://pixabay.com/photos/soup-ribs-food-korean-galbitang-8141231/ |
+| gamjatang.jpg | https://pixabay.com/photos/food-bone-haejangguk-gamjatang-836806/ |
+| jjamppong.jpg | https://pixabay.com/photos/champon-mussel-seafood-noodle-1390436/ |
+| roasted-chestnut.jpg | https://pixabay.com/photos/roasted-chestnuts-food-market-9992652/ |
+| hotteok.jpg | https://pixabay.com/photos/seed-hotteok-republic-of-korea-busan-507690/ |

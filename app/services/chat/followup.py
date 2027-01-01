@@ -307,14 +307,25 @@ def _spell(s: str) -> str:
     return t.replace("banhxeo", "반세오")
 
 
+# 이름에 우유로 만든 것이 적힌 상품 (2026-12-24 유제품 · 12-30 사용자: '우유 빼고'에 생크림·버터 과자 세트가 남았다). 식물성은 남긴다
+_DAIRY = re.compile(r"유제품|(?<!아몬드)(?<!귀리)(?<!아몬드 )(?<!귀리 )우유|(?:(?<!비건)(?<!비건 )(?<!식물성 )(?<!식물성))치즈"
+                    r"|(?<!땅콩)(?<!땅콩 )(?<!카카오)(?<!카카오 )(?<!비건)(?<!비건 )(?<!식물성 )(?<!식물성)버터(?!넛)|요거트|요구르트|요플레"
+                    r"|(?<!식물성 )생크림|휘핑\s*크림|연유|분유"
+                    r"|(?<!코코넛)(?<!코코넛 )(?<!아몬드)(?<!아몬드 )(?<!오트)(?<!오트 )(?<!귀리)(?<!귀리 )밀크(?!\s*[시씨]슬)")
 # 묶음 이름으로 빼 달라고 하면 그 안의 것도 뺀다 (2026-12-17 평가 N02: '견과 치워줘' 뒤에 아몬드가 남았다)
 _FAMILY = (
     (re.compile(r"견과"), re.compile(r"견과|아몬드|땅콩|피넛|호두|피스타치오|캐슈|마카다미아|헤이즐넛|피칸")),
     # 2026-12-18 시험 PDF(즉석국): '너무 맵지 않은 걸로'에 수라김치·부대·육개장이 섞인 세트가 남았다 — 매운 메뉴 이름도 본다
     (re.compile(r"^(?:매운|매콤|얼큰|칼칼)"), re.compile(r"(?<!안)(?<!안 )(?<!덜 )(?:매운|매콤|얼큰|칼칼|청양|땡초|불닭|마라|똠얌"
-                                                   r"|육개장|부대찌개|수라부대|짬뽕|김치\s*찌개|수라김치|돼지김치|김치찜|닭볶음탕|매운탕|낙곱새|쭈꾸미|주꾸미)")),
+                                                   r"|육개장|부대찌개|수라부대|짬뽕|김치\s*찌개|수라김치|돼지김치|김치찜|신라면|열라면|틈새라면|진라면\s*매운|신\s*컵|(?<![가-힣])(?:신|열|진매)\d|닭볶음탕|매운탕|낙곱새|쭈꾸미|주꾸미)")),
+    # 2026-12-30: '컵라면은 빼고' 뒤에 '참깨라면 컵'·'용기' 라면이 남았다
+    (re.compile(r"^컵\s*라면$"), re.compile(r"컵\s*라면|라면\s*(?:큰\s*|소\s*|작은\s*)?컵|컵(?=\s*\d)|(?<![가-힣])용기(?![가-힣])|사발면|큰\s*사발|왕뚜껑|(?:신|진|열)\s*컵")),
     (re.compile(r"^초콜릿$|^초코$"), re.compile(r"초콜릿|초콜렛|초코|쇼콜라|카카오|브라우니")),    # 2026-12-17: '초콜릿 빼고' 뒤에 초코칩 쿠키가 남았다
     (re.compile(r"^(?:글루텐|밀가루|밀)$"), wheat_free.RX),    # 2026-12-24: 글루텐을 빼 달라는데 약과를 권했다
+    # 2026-12-30: '고기 안 들어간 만두'에 갈비만두·왕교자가 나왔다 — 이름에 고기 종류가 적힌 것도 뺀다 (콩고기는 남긴다)
+    (re.compile(r"^(?:고기|육류|육고기)$"), re.compile(r"(?<!콩)(?<!콩 )(?<!식물성 )(?<!대체 )(?<!물)고기|육류|한돈|한우|돼지|돈육|우육|쇠고기|갈비|삼겹|목살|제육|불백|차돌|떡갈비|닭(?!발톱)|치킨|오리(?!엔탈|지널|온)|육즙|베이컨|소시지|(?<![가-힣])햄(?!프)|미트볼|족발|곱창|순대|육포")),
+    (re.compile(r"^양념(?:된|한|육)?(?:\s*(?:거|것|고기))?$"), re.compile(r"(?<!무)(?<!무 )양념|불고기|주물럭|시즈닝")),     # '양념된 거 말고'에 양념 삼겹살이 남았다
+    (re.compile(r"^(?:흰\s*)?우유$|^유제품$"), _DAIRY),
     (re.compile(r"해산물|해물"), re.compile(r"해산물|해물|새우|오징어|조개|홍합|문어|낙지|게살|꽃게|굴(?!비)|전복")),
 )
 
@@ -323,17 +334,51 @@ def family(word: str) -> re.Pattern | None:
     return next((items for name, items in _FAMILY if name.search(word or "")), None)
 
 
+# 식품 표시에서 알레르기 유발 물질로 적는 재료와 흔히 피하는 재료 — 상품명만으로는 들었는지 알 수 없다
+_INGREDIENT = re.compile(
+    r"^(?:땅콩|호두|잣|아몬드|캐슈넛?|견과류?|우유|유제품|유당|버터|치즈|계란|달걀|난류|알류|메밀|밀|밀가루|글루텐|대두|콩|새우|게|꽃게|갑각류|고등어|오징어|조개류?|굴|전복|홍합|"
+    r"복숭아|토마토|돼지고기|소고기|쇠고기|닭고기|아황산류?|참깨|꿀|설탕|마늘|양파|파|고수|오이)$"
+)
+
+
+def unsure_note(word: str, titles: list[str]) -> str | None:
+    """재료를 빼 달라고 했을 때 붙일 말 — 상품명에 없어도 들어 있을 수 있다. 재료가 아니면(브랜드·포장) None."""
+    if not family(word) and not _INGREDIENT.match(_spell(word)):
+        return None
+    mix = _spell(word) in ("땅콩", "호두", "잣", "아몬드") and any(re.search(r"견과|믹스|모둠|모듬|넛", t or "") for t in titles)
+    dairy = _spell(word) == "우유" and any(_DAIRY.search(re.sub(r"우유", "", t or "")) for t in titles)
+    from app.services.commerce import made_with
+
+    left = exclude_view([{"title": t} for t in titles], word, known=False)
+    known = [k for c in left if (k := made_with.find(c["title"], word))]
+    known = list({k["product"]: k for k in known}.values())
+    mixed = list(dict.fromkeys(n for c in left if not made_with.find(c["title"], word) and (n := made_with.some(c["title"], word))))
+    how = "상품명과 확인해 둔 원재료를 보고" if known else "상품명만 보고"
+    return (f"**{word}** — {how} 뺐어요. 남은 상품의 원재료에 들어 있는지는 확인하지 못했어요. "
+            + (f"**여러 견과를 섞은 상품에는 {word}{'이' if (ord(word[-1]) - 0xAC00) % 28 else '가'} 들어 있을 수 있어요.** " if mix else "")
+            + ("이름에는 없지만 원재료에 적혀 있어 뺀 상품: " + ", ".join(f"{k['product']}({k['as']}, 출처 {k['from']})" for k in known[:3])
+               + (f" 외 {len(known) - 3}개" if len(known) > 3 else "") + ". " if known else "")
+            + (f"**{'·'.join(mixed[:3])}** 제품은 맛에 따라 {word}{'이' if (ord(word[-1]) - 0xAC00) % 28 else '가'} 들어 있기도 해요. " if mixed else "")
+            + ("이름에 **치즈·버터·생크림**처럼 우유로 만든 재료가 적힌 상품도 함께 뺐어요. " if dairy else "")
+            + "못 드시는 재료라면 포장의 원재료명과 알레르기 표시를 꼭 봐 주세요.")
+
+
 def mentions(word: str, text: str) -> bool:
     """글에 그 말이나 같은 묶음('견과' → 아몬드)이 있는지."""
     rx = family(word)
     return bool(rx.search(text or "")) if rx else _spell(word) in _spell(text or "")
 
 
-def exclude_view(cards: list[dict], word: str) -> list[dict]:
+def exclude_view(cards: list[dict], word: str, *, known: bool = True) -> list[dict]:
+    """그 말이 상품명에 있거나, 확인해 둔 원재료에 적힌 상품을 뺀다 (known=False 면 상품명만)."""
+    from app.services.commerce import made_with
+
     if rx := family(word):
-        return [c for c in cards if not rx.search(c.get("title") or "")]
-    flat = _spell(word)
-    return [c for c in cards if flat not in _spell(c.get("title") or "")]
+        left = [c for c in cards if not rx.search(c.get("title") or "")]
+    else:
+        flat = _spell(word)
+        left = [c for c in cards if flat not in _spell(c.get("title") or "")]
+    return [c for c in left if not made_with.find(c.get("title"), word)] if known else left
 
 
 def research_text(kind: str, query: str, value: str | None = None) -> str:

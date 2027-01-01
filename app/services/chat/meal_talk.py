@@ -194,6 +194,8 @@ def start(text: str) -> bool:
     t = _MUTED.sub(" ", _t(text)).strip()
     if not t or len(t) > 120:
         return False
+    if meal_set.asks_days(t):       # '4인 가족 5일치 식단'
+        return True
     if meal_set.SET.search(t) and not re.search(r"레시피|만드는|사고\s*싶|살래|최저가|주문해|밀키트", t):
         return True
     if _NOT_START.search(t) or not (_START.search(t) or _START_MORE.search(t) or _set_out(t) or _what_eat(t)):
@@ -535,7 +537,7 @@ def merge(now: dict | None, got: dict) -> dict:
         m["slots"] = [d if d in (m.get("fixed") or []) else None for d in m["slots"]]
     if got.get("day_people"):
         m["day_people"] = {**(m.get("day_people") or {}), **got["day_people"]}
-    for key in ("set", "main", "main_kind", "sides", "side_light", "fire_split", "texture", "no_greasy", "meals", "days", "share", "money", "except_day",
+    for key in ("set", "main", "main_kind", "sides", "side_light", "fire_split", "texture", "no_greasy", "meals", "by_day", "days", "share", "money", "except_day",
                 "carry", "no_repeat"):
         if key in got:
             m[key] = got[key]
@@ -628,7 +630,7 @@ def lines(m: dict) -> list[str]:
     if m.get("people"):
         out.append(f"{m['people']}명")
     if m.get("meals") and not m.get("days"):
-        out.append(f"{m['meals']}끼")
+        out.append(f"{m['meals']}{'일치' if m.get('by_day') else '끼'}")
     if m.get("days"):
         out.append("·".join(m["days"]))
     for day, k in (m.get("day_people") or {}).items():
@@ -780,6 +782,8 @@ def answer(m: dict, changed: str | None = None, seen: list[str] | None = None) -
         start_md = {"more": f"네, **{m.get('people')}명**으로 바꿨어요. ", "less": f"네, **{m.get('people')}명**으로 줄였어요. ",
                     "set": f"네, **{m.get('people')}명**으로 기억할게요. ", "facts": "네, 기억해 둘게요. ", "others": "다른 것으로 골라 봤어요. ",
                     "optional": "네, 있는 재료를 다 쓰지 않아도 되는 걸로 볼게요. ", "back": f"네, **{m.get('meal')}** 이야기로 돌아왔어요. ",
+                    "share": "네, 재료가 겹치는 쪽으로 다시 골랐어요. ",
+                    "drop_day": "네, 그날만 빼고 나머지는 그대로 두었어요. ",
                     "swap": "네, 그 끼니만 바꾸고 나머지는 그대로 두었어요. ",
                     "unknown_base": "처음 몇 명이었는지 몰라서 인원은 아직 바꾸지 않았어요. "}.get(changed or "", "")
         return meal_set.plan_answer(m, start_md) if m.get("meals") else meal_set.set_answer(m, start_md, seen)

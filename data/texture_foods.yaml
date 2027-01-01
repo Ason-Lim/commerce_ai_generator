@@ -1,0 +1,163 @@
+# '쫀득한 떡'·'부드러운 소고기' — 식감을 말하면 그 식감을 내는 재료나 종류 (2026-12-30 사용자)
+#
+# 새 식품은 코드가 아니라 여기에 더한다. 읽는 규칙은 app/services/chat/texture_fit.py 한 곳.
+# - feels: 식감. stem=뒤에 '한·하고'가 붙는 말, word=그대로 쓰는 말, title=상품명에서 볼 표기
+# - rules: food=찾는 식품(정규식), feel=식감, name=맞는 재료나 종류, mark=상품명에서 볼 표기, not=있으면 아닌 표기,
+#          raw=제조사가 신고한 원재료(식품안전나라)에 있으면 맞는 재료, find=맞는 상품이 적을 때 한 번 더 찾을 말, why=까닭 한 문장, src=확인한 곳. 앞에 적은 것이 이긴다.
+# - stuff: 재료를 두고 묻는 말에 덧붙일 사실. food=찾은 식품, say=물은 재료, text=사실
+# 적는 기준: src 에서 확인한 것만. 건강·영양·가격은 적지 않는다. 상품 정보에는 성분표가 없어서 상품명에 적힌 것만 본다.
+
+feels:
+  쫄깃한: {stem: '쫄깃|쫀득|졸깃|존득|쫀쫀', word: '찰진|차진', title: '쫄깃|쫀득|쫀쫀|찰진'}
+  바삭한: {stem: '바삭|파삭', word: '크리스피한', title: '바삭|파삭|크리스피|크런치'}
+  아삭한: {stem: '아삭|사각', word: '딱딱한|단단한', title: '아삭|사각'}
+  포슬한: {stem: '포슬|타박|팍신', word: '', title: '포슬|타박|팍신'}
+  촉촉한: {stem: '촉촉', word: '', title: '촉촉'}
+  부드러운: {stem: '말랑|야들', word: '부드러운|부드럽고|연한|살살\s*녹는', title: '부드러|말랑|야들|소프트'}
+
+rules:
+  - food: '떡국\s*떡|떡국용\s*떡'
+    feel: 쫄깃한
+    name: 조랭이떡
+    mark: '조랭이|조롱이|찹쌀'
+    find: 조랭이떡
+    why: "떡국 떡은 보통 멥쌀로 만들고, 그 가운데 도톰한 조랭이떡이 더 쫄깃하고 덜 퍼져요."
+    src: [data/food_reports/rice_cake, 'https://encykorea.aks.ac.kr/Article/E0000103']
+  - food: '떡볶이\s*떡|떡볶이용\s*떡'
+    feel: 쫄깃한
+    name: 쌀떡
+    mark: '쌀\s?떡|(?:우리|국산|국내산|햅|백)\s?쌀|쌀\s*\d|찹쌀'
+    not: '밀\s?떡|밀가루|소맥'
+    find: 떡볶이 쌀떡
+    why: "떡볶이 떡은 쌀떡이 쫄깃하고 밀떡이 말랑해요."
+    src: [data/food_reports/rice_cake]
+  - food: '떡볶이\s*떡|떡볶이용\s*떡'
+    feel: 부드러운
+    name: 밀떡
+    mark: '밀\s?떡'
+    find: 떡볶이 밀떡
+    why: "떡볶이 떡은 밀떡이 부드럽고 말랑하고, 쌀떡이 쫄깃해요."
+    src: [data/food_reports/rice_cake]
+  - food: '떡볶이$'
+    feel: 쫄깃한
+    name: 쌀떡볶이
+    mark: '쌀\s?떡'
+    not: '밀\s?떡'
+    find: 쌀떡볶이
+    why: "떡볶이는 쌀떡으로 만든 것이 쫄깃하고 밀떡으로 만든 것이 말랑해요."
+    src: [data/food_reports/rice_cake]
+  - food: '떡볶이$'
+    feel: 부드러운
+    name: 밀떡볶이
+    mark: '밀\s?떡'
+    find: 밀떡볶이
+    why: "떡볶이는 밀떡으로 만든 것이 말랑하고 쌀떡으로 만든 것이 쫄깃해요."
+    src: [data/food_reports/rice_cake]
+  - food: '(?:^|\s)떡$'
+    feel: 쫄깃한
+    name: 찹쌀떡이나 인절미
+    mark: '찹쌀|찰떡|찰시루|인절미'
+    raw: 찹쌀
+    find: 찹쌀떡
+    why: "찹쌀은 차진 성질을 내는 아밀로펙틴이 대부분이라, 찹쌀로 만든 떡이 멥쌀떡보다 쫀득해요."
+    src: ['https://koreascience.kr/article/JAKO201720636500296.pdf']
+  - food: '(?:^|\s)(?:쌀|백미|햅쌀|멥쌀)$'
+    feel: 쫄깃한
+    name: 백진주나 골든퀸
+    mark: '백진주|골든\s?퀸|밀키\s?퀸|반찹쌀|저아밀로스'
+    not: '현미|떡|즉석|햇반'
+    find: 백진주 쌀
+    why: "백진주, 골든퀸 같은 저아밀로스 품종은 보통 멥쌀보다 밥이 차지고 식어도 덜 단단해져요."
+    src: ['https://nongup.gg.go.kr/wp-content/uploads/sites/2/2024/06/report_23_crop_02.pdf', 'https://koreascience.kr/article/JAKO201028552430203.pdf']
+  - food: '(?:^|\s)고구마$'
+    feel: 포슬한
+    name: 밤고구마
+    mark: '밤\s?고구마|진율미'
+    find: 밤고구마
+    why: "밤고구마는 물기가 적어 타박타박해요."
+    src: ['https://v.daum.net/v/YZvw8D7v7X']
+  - food: '(?:^|\s)고구마$'
+    feel: 촉촉한
+    name: 호박고구마
+    mark: '호박\s?고구마|호풍미|물\s?고구마'
+    find: 호박고구마
+    why: "호박고구마는 밤고구마보다 수분이 있어 촉촉해요."
+    src: ['https://v.daum.net/v/YZvw8D7v7X']
+  - food: '(?:^|\s)복숭아$'
+    feel: 아삭한
+    name: 단단한 복숭아
+    mark: '딱딱|단단|아삭|딱복|천도|신비'
+    not: '말랑|물렁|물복'
+    find: 딱딱한 복숭아
+    why: "천도는 단단한 채로 팔리는 복숭아예요. 털복숭아는 상품명에 딱딱하다고 적힌 것을 봐요."
+    src: ['https://rda.go.kr/middlePopOpenPopNongsaroDBView.do?no=1899']
+  - food: '(?:^|\s)복숭아$'
+    feel: 부드러운
+    name: 말랑한 복숭아
+    mark: '말랑|물렁|물복|부드러|미홍|유미|수미'
+    not: '딱딱|단단|딱복|천도'
+    find: 말랑한 복숭아
+    why: "미홍, 유미, 수미는 과육이 부드러운 품종이에요. 산 뒤 며칠 두면 더 말랑해져요."
+    src: ['https://rda.go.kr/middlePopOpenPopNongsaroDBView.do?no=1899']
+  - food: '(?:^|\s)(?:소고기|쇠고기|한우)$'
+    feel: 부드러운
+    name: 안심이나 채끝
+    mark: '안심(?!\s*(?:한우|하고|먹거리|포장|배송))|채끝'
+    not: '양념|불고기|떡갈비|소스|버터'
+    find: 소고기 안심
+    why: "소고기는 안심이 가장 부드럽고 채끝도 연한 편이에요."
+    src: [app/services/food/registry_data/beef/cuts.yaml, 'https://view.asiae.co.kr/article/2020051410360631258']
+  - food: '(?:^|\s)닭(?:고기)?$'
+    feel: 부드러운
+    name: 닭안심이나 닭다리살
+    mark: '닭?\s?안심|다리\s?살'
+    find: 닭안심
+    why: "닭고기는 안심이 부드럽고 다리살도 기름기가 있어 덜 퍽퍽해요."
+    src: [app/services/food/registry_data/chicken/cuts.yaml]
+  - food: '(?:^|\s)버섯$'
+    feel: 쫄깃한
+    name: 새송이버섯이나 참송이버섯
+    mark: '새송이|참송이'
+    find: 새송이버섯
+    why: "새송이버섯과 참송이버섯은 대가 굵어 쫄깃하게 씹혀요."
+    src: [data/food_reports/mushroom]
+  - food: '(?:^|\s)(?:상추|쌈\s?채소|샐러드\s?채소|잎채소)$'
+    feel: 아삭한
+    name: 로메인이나 양상추
+    mark: '로메인|양상추'
+    find: 로메인 상추
+    why: "로메인은 잎이 단단해 아삭함이 오래가고, 양상추는 물기가 많아 아삭해요."
+    src: [data/food_reports/vegetable]
+  - food: '(?:^|\s)고추$'
+    feel: 아삭한
+    name: 오이고추나 풋고추
+    mark: '오이\s?고추|아삭이|풋고추'
+    not: '가루|장아찌|절임'
+    find: 오이고추
+    why: "오이고추와 풋고추는 아삭해요."
+    src: [data/food_reports/vegetable]
+  - food: '(?:^|\s)곶감$'
+    feel: 부드러운
+    name: 반건시
+    mark: '반건시'
+    find: 반건시 곶감
+    why: "반건시는 건시보다 덜 말려 촉촉하고 부드러워요."
+    src: [app/services/ai/selection_guides.json]
+  - food: '(?:^|\s)곶감$'
+    feel: 촉촉한
+    name: 반건시
+    mark: '반건시'
+    find: 반건시 곶감
+    why: "반건시는 건시보다 덜 말려 촉촉하고 부드러워요."
+    src: [app/services/ai/selection_guides.json]
+  - food: '(?:^|\s)딸기$'
+    feel: 부드러운
+    name: 킹스베리나 만년설
+    mark: '킹스베리|만년설'
+    not: '잼|주스|냉동'
+    find: 킹스베리 딸기
+    why: "킹스베리와 만년설은 과육이 부드러운 품종이에요."
+    src: [app/services/ai/selection_guides.json]
+
+stuff:
+  - {food: '떡국\s*떡|조랭이', say: '찹쌀', text: "떡국 떡은 보통 **멥쌀**로 만들어서 찹쌀이 든 것은 드물어요."}

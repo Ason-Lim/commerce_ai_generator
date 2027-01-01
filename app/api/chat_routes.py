@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
@@ -57,6 +57,8 @@ class ChatIn(BaseModel):
     record_only: bool = False
     # 2026-12-28 카드 효과 세기: 첫 화면 카드를 눌러 보낸 질문인지 — 답에는 영향을 주지 않는다 (measure/cards.py)
     card: bool = False
+    # 2027-01-01: 동의한 손님의 생활 패턴을 여는 값 (chat/habit.py) — 동의한 브라우저만 보낸다
+    habit: str | None = Field(None, max_length=64)
 
 
 class CardsSeenIn(BaseModel):
@@ -177,7 +179,7 @@ def build_default_service() -> ChatService:
         domain_client = LLMClient(domain_mod.AI_PROMPT, provider="deepseek", timeout=15.0, cache="cs_domain", cache_days=30,
                                   task="cs_domain", thinking=False)
         domain_reader = lambda text: domain_client.chat_json(text, temperature=0)  # noqa: E731
-    follow_reader = trend_reader = guess_reader = meaning_reader = recipe_reader = with_reader = talk_reader = None
+    follow_reader = trend_reader = guess_reader = meaning_reader = recipe_reader = with_reader = talk_reader = list_reader = None
     if ready:      # 2026-12-17: 규칙이 못 알아들은 이어지는 말만 — 정해진 일 중 하나 고르기 (고객 작업 → OpenAI)
         from app.services.chat import follow_ai
         from app.services.nlu.llm_client import LLMClient
@@ -217,6 +219,11 @@ def build_default_service() -> ChatService:
         talk_client = LLMClient(food_talk.PROMPT, provider="deepseek", timeout=food_talk.TIMEOUT, cache="food_talk", cache_days=30,
                                 task=food_talk.TASK, thinking=False)
         talk_reader = lambda text: talk_client.chat_json(text, temperature=0)  # noqa: E731
+        from app.services.chat import shop_list        # 2026-12-30: 장보기 체크리스트 — 표에 없는 요리의 재료 (요리 이름과 인원만)
+
+        list_client = LLMClient(shop_list.PROMPT, provider="deepseek", timeout=shop_list.TIMEOUT, cache="shop_list", cache_days=90,
+                                task=shop_list.TASK, thinking=False)
+        list_reader = lambda text: list_client.chat_json(text, temperature=0)  # noqa: E731
     from app.services.chat import first_read      # 2026-12-24 시험판: 첫 문장부터 말뜻 읽기 (CHAT_FIRST_READ=on 일 때만)
 
     first_reader = None
@@ -234,7 +241,8 @@ def build_default_service() -> ChatService:
                        food_tips=food_tips, food_review=food_review, domain_reader=domain_reader,
                        follow_reader=follow_reader, trend_reader=trend_reader, guess_reader=guess_reader, kimchi_reader=kimchi_reader, recipe_research=_recipe_research(ready),
                        product_research=_product_research(), meaning_reader=meaning_reader, first_reader=first_reader,
-                       recipe_reader=recipe_reader, with_reader=with_reader, talk_reader=talk_reader, media_search=_media_search())
+                       recipe_reader=recipe_reader, with_reader=with_reader, talk_reader=talk_reader, media_search=_media_search(),
+                       list_reader=list_reader)
 
 
 def _media_search():
@@ -358,7 +366,8 @@ def chat(body: ChatIn, request: Request, service: ChatService = Depends(get_chat
             lambda: service.handle(body.session_id, message=body.message, answers=body.answers, chip=body.chip,
                                    owner=body.owner, fresh=body.fresh, ask_ref=body.ask_ref,
                                    record_only=body.record_only, **({"about": body.about} if body.about else {}),
-                                   **({"seen_hot": body.seen_hot} if body.seen_hot else {})))
+                                   **({"seen_hot": body.seen_hot} if body.seen_hot else {}),
+                                   **({"habit": body.habit} if body.habit else {})))
         response = {"session_id": body.session_id, **response}
     finally:
         turn_metrics.INTERNAL.reset(token)
@@ -412,6 +421,7 @@ class ShelfIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     owner: str | None = Field(None, max_length=64)
     sessions: list[str] = Field(default_factory=list, max_length=100)
+    habit: str | None = Field(None, max_length=64)
 
 
 @router.get("/api/me")
@@ -422,7 +432,30 @@ def shelf_view(owner: str | None = Query(None, max_length=64), sessions: str = Q
 
 @router.post("/api/me/forget")
 def shelf_forget(body: ShelfIn, service: ChatService = Depends(get_chat_service)):
-    return service.forget(body.owner, body.sessions)
+    return service.forget(body.owner, body.sessions, body.habit)
+
+
+class HabitIn(BaseModel):
+    """2027-01-01 생활 패턴 기억 (chat/habit.py) — 여는 값은 주소가 아니라 본문으로만 받는다."""
+    model_config = ConfigDict(extra="forbid")
+    key: str | None = Field(None, max_length=64)
+    action: Literal["view", "agree", "drop", "clear", "stop"] = "view"
+    kinds: list[Literal["meal", "body"]] = Field(default_factory=list, max_length=2)
+    version: str = Field("", max_length=20)
+    adult: bool = False
+    axis: str = Field("", max_length=10)
+    value: str = Field("", max_length=20)
+
+
+@router.post("/api/me/habit")
+def shelf_habit(body: HabitIn, service: ChatService = Depends(get_chat_service)):
+    from app.services.chat import habit
+
+    try:
+        return habit.change(service.db, body.key, body.action, body.kinds, body.axis, body.value, body.version, body.adult)
+    except Exception:  # noqa: BLE001 — 본문을 로그에 남기지 않는다
+        log.warning("habit change failed")
+        return {"ok": False, "error": "storage", **habit.view(None)}
 
 
 class TransferIssueIn(BaseModel):
@@ -578,10 +611,21 @@ def trends_surge():
 @router.get("/api/trend-examples")
 def trend_examples():
     """홈 화면 예시 질문 4개 — 매일 10시 scripts/update_trend_examples.py 가 만든 최신 파일 (2026-11-04).
-    화면이 빌드 때 넣은 파일에 머물지 않게 한다.  {date, items:[{category, icon, keyword, question}]}"""
+    화면이 빌드 때 넣은 파일에 머물지 않게 한다.  {date, items:[{category, icon, keyword, question}], part, next}
+    2026-12-31: 저녁 6시~새벽 2시에는 야식 카드 (part='night', trends/night.py)."""
     from app.services.trends import examples
 
-    return examples.latest()
+    return examples.current()
+
+
+@router.get("/api/trends/night")
+def trends_night():
+    """'지금 뜨는 식품'의 야식 묶음 (2026-12-31) — 최근 7일 검색이 앞선 4주보다 늘어난 야식. 없으면 빈 목록."""
+    from app.services.trends import night
+
+    got = night.rising() or {"until": None, "rows": []}
+    return {"until": got["until"], "items": [{k: r[k] for k in ("name", "ratio", "yearly")} | {
+        "ask": f"{r['name']} 추천해 줘" if r["find"] else f"{r['name']} 레시피 알려줘"} for r in got["rows"]]}
 
 
 @router.get("/api/recipe/easy")
