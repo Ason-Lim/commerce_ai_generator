@@ -1,0 +1,3619 @@
+# scripts/build_calorie_facts.py 가 만든 파일 — 손으로 고치지 말고 foods.txt 를 고친 뒤 다시 만든다.
+items:
+  쌀밥:
+    form: 밥
+    per100: 166.0
+    protein100: 3.36
+    sodium100: 0.0
+    g: 200
+    kcal: 332
+    meals: []
+    traits: []
+    has: []
+    code: D301-022000000-0001
+    date: '2022-06-30'
+    say: 쌀밥|흰\s*쌀?밥|쌀밥|공깃?밥|백미밥|밥\s*한\s*공기|밥|햇반
+  잡곡밥:
+    form: 밥
+    per100: 146.0
+    protein100: 5.3
+    sodium100: 3.0
+    g: 200
+    kcal: 292
+    meals: []
+    traits: []
+    has: []
+    code: D101-032000000-0001
+    date: '2017-12-31'
+    say: 잡곡밥
+  현미밥:
+    form: 밥
+    per100: 172.0
+    protein100: 3.1
+    sodium100: 2.0
+    g: 230
+    kcal: 396
+    meals: []
+    traits: []
+    has: []
+    code: D101-050000000-0001
+    date: '2017-12-31'
+    say: 현미밥
+  보리밥:
+    form: 밥
+    per100: 161.0
+    protein100: 2.9
+    sodium100: 4.0
+    g: 200
+    kcal: 322
+    meals: []
+    traits: []
+    has: []
+    code: D101-016000000-0001
+    date: '2017-12-31'
+    say: 보리밥
+  검정콩밥:
+    form: 밥
+    per100: 165.0
+    protein100: 4.53
+    sodium100: 3.0
+    g: 200
+    kcal: 330
+    meals: []
+    traits: []
+    has: [콩]
+    code: D101-048020000-0001
+    date: '2017-12-31'
+    say: 검정콩밥|콩밥
+  오곡밥:
+    form: 밥
+    per100: 156.0
+    protein100: 4.78
+    sodium100: 46.0
+    g: 250
+    kcal: 390
+    meals: []
+    traits: []
+    has: []
+    code: D301-027000000-0001
+    date: '2014-09-30'
+    say: 오곡밥
+  김밥:
+    form: 한
+    per100: 140.0
+    protein100: 4.84
+    sodium100: 307.0
+    g: 230
+    kcal: 322
+    meals: [아, 점]
+    traits: [밥]
+    has: [달걀, 햄]
+    code: D101-007000000-0001
+    date: '2018-12-31'
+    say: 김밥|김밥\s*(?:한|1|두|2)?\s*줄|야채\s*김밥|기본\s*김밥
+  참치김밥:
+    form: 한
+    per100: 174.0
+    protein100: 7.0
+    sodium100: 335.0
+    g: 250
+    kcal: 435
+    meals: []
+    traits: [밥]
+    has: [생선, 달걀]
+    code: D101-007450000-0001
+    date: '2018-12-31'
+    say: 참치김밥|참치\s*김밥
+  소고기김밥:
+    form: 한
+    per100: 179.0
+    protein100: 6.46
+    sodium100: 267.0
+    g: 250
+    kcal: 448
+    meals: []
+    traits: [밥]
+    has: [소고기, 달걀]
+    code: D101-007280000-0001
+    date: '2018-12-31'
+    say: 소고기김밥|소고기\s*김밥
+  치즈김밥:
+    form: 한
+    per100: 177.0
+    protein100: 6.24
+    sodium100: 169.0
+    g: 270
+    kcal: 478
+    meals: []
+    traits: [밥]
+    has: [유제품, 달걀]
+    code: D101-007490000-0001
+    date: '2018-12-31'
+    say: 치즈김밥|치즈\s*김밥
+  김치김밥:
+    form: 한
+    per100: 130.0
+    protein100: 4.3
+    sodium100: 349.0
+    g: 270
+    kcal: 351
+    meals: []
+    traits: [밥, 매운]
+    has: [달걀]
+    code: D101-007070000-0001
+    date: '2018-12-31'
+    say: 김치김밥|김치\s*김밥
+  돈가스김밥:
+    form: 한
+    per100: 202.0
+    protein100: 5.77
+    sodium100: 241.0
+    g: 320
+    kcal: 646
+    meals: []
+    traits: [밥]
+    has: [돼지고기, 밀, 달걀]
+    code: D101-007120000-0001
+    date: '2017-12-31'
+    say: 돈가스김밥|돈[가까]스\s*김밥
+  충무김밥:
+    form: 한
+    per100: 146.0
+    protein100: 5.86
+    sodium100: 324.0
+    g: 400
+    kcal: 584
+    meals: []
+    traits: [밥, 매운]
+    has: [해물]
+    code: D301-043000000-0001
+    date: '2013-03-31'
+    say: 충무김밥|충무\s*김밥
+  참치마요 삼각김밥:
+    form: 한
+    per100: 199.0
+    protein100: 5.93
+    sodium100: 230.0
+    g: 200
+    kcal: 398
+    meals: []
+    traits: [밥]
+    has: [생선, 달걀]
+    code: D101-019460000-0001
+    date: '2018-12-31'
+    say: 참치마요\s*삼각김밥|(?:참치\s*(?:마요)?\s*)?삼각\s*김밥
+  비빔밥:
+    form: 한
+    per100: 142.0
+    protein100: 6.86
+    sodium100: 232.0
+    g: 450
+    kcal: 639
+    meals: [점, 저]
+    traits: [밥, 채소]
+    has: [소고기, 달걀]
+    code: D101-018000000-0001
+    date: '2018-12-31'
+    say: 비빔밥
+  돌솥비빔밥:
+    form: 한
+    per100: 147.0
+    protein100: 5.39
+    sodium100: 337.0
+    g: 380
+    kcal: 559
+    meals: []
+    traits: [밥, 채소]
+    has: [소고기, 달걀]
+    code: D101-018130000-0001
+    date: '2017-12-31'
+    say: 돌솥비빔밥|돌솥\s*비빔밥
+  육회비빔밥:
+    form: 한
+    per100: 147.0
+    protein100: 6.39
+    sodium100: 446.0
+    g: 300
+    kcal: 441
+    meals: [점, 저]
+    traits: [밥, 고기]
+    has: [소고기, 달걀]
+    code: D101-018430000-0001
+    date: '2017-12-31'
+    say: 육회비빔밥|육회\s*비빔밥
+  회덮밥:
+    form: 한
+    per100: 137.0
+    protein100: 6.04
+    sodium100: 149.0
+    g: 500
+    kcal: 685
+    meals: []
+    traits: [밥, 생선, 매운]
+    has: [생선]
+    code: D301-051000000-0001
+    date: '2012-02-28'
+    say: 회덮밥
+  낙지덮밥:
+    form: 한
+    per100: 150.0
+    protein100: 5.88
+    sodium100: 212.0
+    g: 350
+    kcal: 525
+    meals: []
+    traits: [밥, 해물, 매운]
+    has: [해물]
+    code: D101-010080000-0001
+    date: '2017-12-31'
+    say: 낙지덮밥|낙지\s*덮밥
+  오징어덮밥:
+    form: 한
+    per100: 135.0
+    protein100: 7.18
+    sodium100: 162.0
+    g: 360
+    kcal: 486
+    meals: [점, 저]
+    traits: [밥, 해물, 매운]
+    has: [해물]
+    code: D101-010390000-0001
+    date: '2018-12-31'
+    say: 오징어덮밥|오징어\s*덮밥
+  제육덮밥:
+    form: 한
+    per100: 202.0
+    protein100: 9.43
+    sodium100: 174.0
+    g: 470
+    kcal: 949
+    meals: []
+    traits: [밥, 고기, 매운]
+    has: [돼지고기]
+    code: D101-010150000-0001
+    date: '2018-12-31'
+    say: 제육덮밥|제육\s*덮밥
+  불고기덮밥:
+    form: 한
+    per100: 182.0
+    protein100: 6.6
+    sodium100: 253.0
+    g: 400
+    kcal: 728
+    meals: []
+    traits: [밥, 고기]
+    has: [소고기]
+    code: D101-010240000-0001
+    date: '2018-12-31'
+    say: 불고기덮밥|불고기\s*덮밥
+  장어덮밥:
+    form: 한
+    per100: 179.0
+    protein100: 7.52
+    sodium100: 230.0
+    g: 400
+    kcal: 716
+    meals: []
+    traits: [밥, 생선]
+    has: [생선]
+    code: D301-010440000-0001
+    date: '2013-03-31'
+    say: 장어덮밥|장어\s*덮밥
+  카레라이스:
+    form: 한
+    per100: 108.0
+    protein100: 3.11
+    sodium100: 210.0
+    g: 480
+    kcal: 518
+    meals: []
+    traits: [밥]
+    has: [밀]
+    code: D101-044000000-0001
+    date: '2018-12-31'
+    say: 카레라이스|카레|카레\s*라이스|카레밥
+  하이라이스:
+    form: 한
+    per100: 112.0
+    protein100: 4.02
+    sodium100: 246.0
+    g: 360
+    kcal: 403
+    meals: [점, 저]
+    traits: [밥]
+    has: [소고기, 밀]
+    code: D101-049000000-0001
+    date: '2017-12-31'
+    say: 하이라이스
+  자장밥:
+    form: 한
+    per100: 122.0
+    protein100: 4.27
+    sodium100: 236.0
+    g: 470
+    kcal: 573
+    meals: []
+    traits: [밥]
+    has: [돼지고기, 밀]
+    code: D101-031000000-0001
+    date: '2018-12-31'
+    say: 자장밥|짜장밥
+  오므라이스:
+    form: 한
+    per100: 173.0
+    protein100: 6.5
+    sodium100: 433.0
+    g: 400
+    kcal: 692
+    meals: []
+    traits: [밥, 달걀]
+    has: [달걀]
+    code: D101-028000000-0001
+    date: '2018-12-31'
+    say: 오므라이스|오무라이스
+  김치볶음밥:
+    form: 한
+    per100: 167.0
+    protein100: 5.32
+    sodium100: 470.0
+    g: 330
+    kcal: 551
+    meals: []
+    traits: [밥, 매운]
+    has: []
+    code: D101-017070000-0001
+    date: '2018-12-31'
+    say: 김치볶음밥|김치\s*볶음밥
+  새우볶음밥:
+    form: 한
+    per100: 172.0
+    protein100: 6.31
+    sodium100: 146.0
+    g: 370
+    kcal: 636
+    range100: [85.0, 175.0]
+    low: false
+    meals: []
+    traits: [밥, 해물]
+    has: [새우, 달걀]
+    code: D101-017260000-0001
+    date: '2018-12-31'
+    say: 새우볶음밥|새우\s*볶음밥
+  계란볶음밥:
+    form: 한
+    per100: 225.0
+    protein100: 6.62
+    sodium100: 318.0
+    g: 260
+    kcal: 585
+    meals: []
+    traits: [밥, 달걀]
+    has: [달걀]
+    code: D101-017030000-0001
+    date: '2018-12-31'
+    say: 계란볶음밥|(?:계란|달걀)\s*볶음밥
+  볶음밥:
+    form: 한
+    per100: 183.0
+    protein100: 5.56
+    sodium100: 212.0
+    g: 350
+    kcal: 640
+    meals: []
+    traits: [밥]
+    has: [달걀]
+    code: D101-017000000-0001
+    date: '2017-12-31'
+    say: 볶음밥
+  콩나물밥:
+    form: 한
+    per100: 123.0
+    protein100: 4.68
+    sodium100: 272.0
+    g: 320
+    kcal: 394
+    meals: [점, 저]
+    traits: [밥, 채소]
+    has: [콩]
+    code: D101-047000000-0001
+    date: '2017-12-31'
+    say: 콩나물밥|콩나물\s*밥
+  곤드레나물밥:
+    form: 한
+    per100: 149.0
+    protein100: 2.94
+    sodium100: 26.0
+    g: 350
+    kcal: 522
+    meals: []
+    traits: [밥, 채소]
+    has: []
+    code: D301-002000000-0001
+    date: '2016-10-31'
+    say: 곤드레나물밥|곤드레\s*(?:나물)?\s*밥
+  알밥:
+    form: 한
+    per100: 128.0
+    protein100: 4.73
+    sodium100: 430.0
+    g: 330
+    kcal: 422
+    meals: [점, 저]
+    traits: [밥, 해물]
+    has: [생선]
+    code: D101-023000000-0001
+    date: '2018-12-31'
+    say: 알밥
+  모둠초밥:
+    form: 한
+    per100: 154.0
+    protein100: 8.47
+    sodium100: 323.0
+    g: 300
+    kcal: 462
+    meals: [점, 저]
+    traits: [밥, 생선]
+    has: [생선, 새우]
+    code: D301-042200000-0001
+    date: '2012-02-28'
+    say: 모둠초밥|(?:모[둠듬]\s*)?초밥|스시
+  광어초밥:
+    form: 한
+    per100: 151.0
+    protein100: 9.02
+    sodium100: 270.0
+    g: 300
+    kcal: 453
+    meals: [점, 저]
+    traits: [밥, 생선]
+    has: [생선]
+    code: D301-042050000-0001
+    date: '2012-02-28'
+    say: 광어초밥|광어\s*초밥
+  유부초밥:
+    form: 한
+    per100: 194.0
+    protein100: 5.78
+    sodium100: 386.0
+    g: 200
+    kcal: 388
+    meals: [아, 점]
+    traits: [밥]
+    has: [콩]
+    code: D101-042410000-0001
+    date: '2018-12-31'
+    say: 유부초밥|유부\s*초밥
+  캘리포니아롤:
+    form: 한
+    per100: 163.0
+    protein100: 4.11
+    sodium100: 432.0
+    g: 300
+    kcal: 489
+    meals: []
+    traits: [밥]
+    has: [해물, 달걀]
+    code: D301-045000000-0001
+    date: '2013-03-31'
+    say: 캘리포니아롤|캘리포니아\s*롤
+  소고기주먹밥:
+    form: 한
+    per100: 178.0
+    protein100: 4.76
+    sodium100: 357.0
+    g: 200
+    kcal: 356
+    meals: [아, 점]
+    traits: [밥, 고기]
+    has: [소고기]
+    code: D101-035280000-0001
+    date: '2019-12-31'
+    say: 소고기주먹밥|소고기\s*주먹밥|주먹밥
+  멸치주먹밥:
+    form: 한
+    per100: 208.0
+    protein100: 6.0
+    sodium100: 331.0
+    g: 150
+    kcal: 312
+    meals: [아]
+    traits: [밥]
+    has: [생선]
+    code: D301-035190000-0001
+    date: '2015-06-30'
+    say: 멸치주먹밥|멸치\s*주먹밥
+  국밥:
+    form: 한
+    per100: 52.0
+    protein100: 3.45
+    sodium100: 288.0
+    g: 800
+    kcal: 416
+    meals: [아, 점, 저]
+    traits: [밥, 국물, 고기]
+    has: [소고기]
+    code: D301-004000000-0001
+    date: '2016-10-31'
+    say: 국밥
+  콩나물국밥:
+    form: 한
+    per100: 52.0
+    protein100: 1.45
+    sodium100: 172.0
+    g: 780
+    kcal: 406
+    meals: [아, 점, 저]
+    traits: [밥, 국물]
+    has: [콩, 달걀]
+    code: D101-004500000-0001
+    date: '2018-12-31'
+    say: 콩나물국밥|콩나물\s*국밥
+  소고기국밥:
+    form: 한
+    per100: 47.0
+    protein100: 3.11
+    sodium100: 255.0
+    g: 700
+    kcal: 329
+    meals: [아, 점, 저]
+    traits: [밥, 국물, 고기]
+    has: [소고기]
+    code: D301-004280000-0001
+    date: '2016-10-31'
+    say: 소고기국밥|소고기\s*국밥
+  순대국밥:
+    form: 한
+    per100: 75.0
+    protein100: 3.17
+    sodium100: 126.0
+    g: 900
+    kcal: 675
+    meals: []
+    traits: [밥, 국물, 고기]
+    has: [돼지고기]
+    code: D101-004310000-0001
+    date: '2017-12-31'
+    say: 순대국밥|순[대댓]\s*국밥
+  돼지국밥:
+    form: 한
+    per100: 76.0
+    protein100: 5.53
+    sodium100: 91.0
+    g: 1200
+    kcal: 912
+    meals: []
+    traits: [밥, 국물, 고기]
+    has: [돼지고기]
+    code: D301-004140000-0001
+    date: '2016-10-31'
+    say: 돼지국밥|돼지\s*국밥
+  굴국밥:
+    form: 한
+    per100: 105.0
+    protein100: 6.52
+    sodium100: 252.0
+    g: 650
+    kcal: 682
+    meals: []
+    traits: [밥, 국물, 해물]
+    has: [해물]
+    code: D301-004060000-0001
+    date: '2015-06-30'
+    say: 굴국밥|굴\s*국밥
+  물냉면:
+    form: 한
+    per100: 55.0
+    protein100: 1.96
+    sodium100: 161.0
+    g: 700
+    kcal: 385
+    meals: [점, 저]
+    traits: [면, 국물, 찬]
+    has: [소고기, 달걀, 밀]
+    code: D103-144180000-0001
+    date: '2018-12-31'
+    say: 물냉면|물\s*냉면|냉면
+  비빔냉면:
+    form: 한
+    per100: 100.0
+    protein100: 5.67
+    sodium100: 177.0
+    g: 500
+    kcal: 500
+    meals: [점, 저]
+    traits: [면, 매운, 찬]
+    has: [달걀, 밀]
+    code: D103-144280000-0001
+    date: '2018-12-31'
+    say: 비빔냉면|비빔\s*냉면
+  잔치국수:
+    form: 한
+    per100: 44.0
+    protein100: 1.93
+    sodium100: 216.0
+    g: 700
+    kcal: 308
+    meals: [점, 저, 야]
+    traits: [면, 국물]
+    has: [밀, 달걀]
+    code: D103-142410000-0001
+    date: '2018-12-31'
+    say: 잔치국수|잔치\s*국수|국수
+  비빔국수:
+    form: 한
+    per100: 102.0
+    protein100: 3.01
+    sodium100: 239.0
+    g: 500
+    kcal: 510
+    meals: []
+    traits: [면, 매운, 찬]
+    has: [밀, 달걀]
+    code: D103-142270000-0001
+    date: '2018-12-31'
+    say: 비빔국수|비빔\s*국수
+  김치말이국수:
+    form: 한
+    per100: 50.0
+    protein100: 2.15
+    sodium100: 354.0
+    g: 600
+    kcal: 300
+    meals: [점, 저, 야]
+    traits: [면, 국물, 찬, 매운]
+    has: [밀]
+    code: D303-142070000-0001
+    date: '2016-10-31'
+    say: 김치말이국수|김치\s*말이\s*국수
+  열무국수:
+    form: 한
+    per100: 54.0
+    protein100: 1.88
+    sodium100: 376.0
+    g: 800
+    kcal: 432
+    meals: [점, 저]
+    traits: [면, 국물, 찬]
+    has: [밀]
+    code: D303-142350000-0001
+    date: '2017-12-31'
+    say: 열무국수|열무\s*(?:김치)?\s*국수
+  막국수:
+    form: 한
+    per100: 133.0
+    protein100: 5.8
+    sodium100: 405.0
+    g: 600
+    kcal: 798
+    meals: []
+    traits: [면, 찬]
+    has: [밀, 달걀]
+    code: D103-142160000-0001
+    date: '2018-12-31'
+    say: 막국수|막\s*국수
+  콩국수:
+    form: 한
+    per100: 81.0
+    protein100: 3.9
+    sodium100: 67.0
+    g: 800
+    kcal: 648
+    meals: []
+    traits: [면, 찬]
+    has: [콩, 밀]
+    code: D103-175000000-0001
+    date: '2018-12-31'
+    say: 콩국수
+  칼국수:
+    form: 한
+    per100: 77.0
+    protein100: 3.3
+    sodium100: 220.0
+    g: 700
+    kcal: 539
+    meals: []
+    traits: [면, 국물]
+    has: [밀]
+    code: D103-174000000-0001
+    date: '2017-12-31'
+    say: 칼국수
+  바지락칼국수:
+    form: 한
+    per100: 82.0
+    protein100: 3.43
+    sodium100: 272.0
+    g: 700
+    kcal: 574
+    meals: []
+    traits: [면, 국물, 해물]
+    has: [밀, 해물]
+    code: D103-174240000-0001
+    date: '2018-12-31'
+    say: 바지락칼국수|바지락\s*칼국수
+  들깨칼국수:
+    form: 한
+    per100: 76.0
+    protein100: 2.93
+    sodium100: 199.0
+    g: 600
+    kcal: 456
+    meals: [점, 저]
+    traits: [면, 국물]
+    has: [밀]
+    code: D303-174120000-0001
+    date: '2016-10-31'
+    say: 들깨칼국수|들깨\s*칼국수
+  수제비:
+    form: 한
+    per100: 58.0
+    protein100: 2.31
+    sodium100: 142.0
+    g: 650
+    kcal: 377
+    meals: [점, 저]
+    traits: [국물]
+    has: [밀]
+    code: D103-160000000-0001
+    date: '2018-12-31'
+    say: 수제비
+  쌀국수:
+    form: 한
+    per100: 53.0
+    protein100: 2.6
+    sodium100: 275.0
+    g: 600
+    kcal: 318
+    meals: [점, 저, 야]
+    traits: [면, 국물]
+    has: [소고기]
+    code: D303-162000000-0001
+    date: '2016-10-31'
+    say: 쌀국수|(?:베트남\s*)?쌀\s*국수
+  우동:
+    form: 한
+    per100: 60.0
+    protein100: 1.91
+    sodium100: 341.0
+    g: 700
+    kcal: 420
+    range100: [60.0, 158.0]
+    low: true
+    meals: [점, 저]
+    traits: [면, 국물]
+    has: [밀]
+    code: D303-164400000-0001
+    date: '2012-02-28'
+    say: 우동
+  김치우동:
+    form: 한
+    per100: 63.0
+    protein100: 1.94
+    sodium100: 359.0
+    g: 800
+    kcal: 504
+    meals: []
+    traits: [면, 국물, 매운]
+    has: [밀]
+    code: D303-164050000-0001
+    date: '2013-03-31'
+    say: 김치우동|김치\s*우동
+  볶음우동:
+    form: 한
+    per100: 128.0
+    protein100: 2.8
+    sodium100: 257.0
+    g: 300
+    kcal: 384
+    meals: [점, 저]
+    traits: [면]
+    has: [밀]
+    code: D103-165000000-0001
+    date: '2017-12-31'
+    say: 볶음우동|볶음\s*우동|우동\s*볶음
+  라면:
+    form: 한
+    per100: 82.0
+    protein100: 1.72
+    sodium100: 283.0
+    g: 550
+    kcal: 451
+    meals: []
+    traits: [면, 국물, 매운]
+    has: [밀]
+    code: D103-148000000-0001
+    date: '2019-12-31'
+    say: 라면|라면\s*(?:한|1)?\s*(?:개|봉지|그릇)?
+  치즈라면:
+    form: 한
+    per100: 99.0
+    protein100: 2.8
+    sodium100: 352.0
+    g: 600
+    kcal: 594
+    meals: []
+    traits: [면, 국물, 매운]
+    has: [밀, 유제품]
+    code: D303-148470000-0001
+    date: '2015-06-30'
+    say: 치즈라면|치즈\s*라면
+  떡라면:
+    form: 한
+    per100: 96.0
+    protein100: 2.04
+    sodium100: 270.0
+    g: 550
+    kcal: 528
+    meals: []
+    traits: [면, 국물, 매운]
+    has: [밀]
+    code: D103-148130000-0001
+    date: '2019-12-31'
+    say: 떡라면|떡\s*라면
+  짜장면:
+    form: 한
+    per100: 123.0
+    protein100: 3.04
+    sodium100: 368.0
+    g: 650
+    kcal: 800
+    meals: []
+    traits: [면]
+    has: [밀, 돼지고기]
+    code: D303-168000000-0001
+    date: '2012-02-28'
+    say: 짜장면|[짜자]장면
+  간짜장:
+    form: 한
+    per100: 127.0
+    protein100: 3.44
+    sodium100: 418.0
+    g: 650
+    kcal: 826
+    meals: []
+    traits: [면]
+    has: [밀, 돼지고기]
+    code: D303-141000000-0001
+    date: '2012-02-28'
+    say: 간짜장|간\s*[짜자]장
+  짬뽕:
+    form: 한
+    per100: 58.0
+    protein100: 2.79
+    sodium100: 181.0
+    g: 800
+    kcal: 464
+    meals: [점, 저]
+    traits: [면, 국물, 매운, 해물]
+    has: [밀, 해물, 돼지고기]
+    code: D103-172000000-0001
+    date: '2018-12-31'
+    say: 짬뽕
+  쫄면:
+    form: 한
+    per100: 129.0
+    protein100: 3.21
+    sodium100: 250.0
+    g: 550
+    kcal: 710
+    meals: []
+    traits: [면, 매운, 찬]
+    has: [밀, 달걀]
+    code: D103-173000000-0001
+    date: '2018-12-31'
+    say: 쫄면
+  토마토 스파게티:
+    form: 한
+    per100: 129.0
+    protein100: 4.87
+    sodium100: 302.0
+    g: 500
+    kcal: 645
+    meals: []
+    traits: [면]
+    has: [밀]
+    code: D303-161490000-0001
+    date: '2012-02-28'
+    say: 토마토\s*스파게티|토마토\s*(?:소스\s*)?(?:스파게티|파스타)
+  크림 스파게티:
+    form: 한
+    per100: 209.0
+    protein100: 5.45
+    sodium100: 258.0
+    g: 400
+    kcal: 836
+    meals: []
+    traits: [면]
+    has: [밀, 유제품]
+    code: D303-161480000-0001
+    date: '2013-03-31'
+    say: 크림\s*스파게티|크림\s*(?:소스\s*)?(?:스파게티|파스타)
+  오일 스파게티:
+    form: 한
+    per100: 162.0
+    protein100: 4.89
+    sodium100: 281.0
+    g: 400
+    kcal: 648
+    meals: []
+    traits: [면]
+    has: [밀]
+    code: D303-161370000-0001
+    date: '2013-03-31'
+    say: 오일\s*스파게티|(?:오일|알리오\s*올리오)\s*(?:소스\s*)?(?:스파게티|파스타)?
+  떡국:
+    form: 한
+    per100: 84.0
+    protein100: 3.43
+    sodium100: 176.0
+    g: 700
+    kcal: 588
+    meals: []
+    traits: [국물]
+    has: [소고기, 달걀]
+    code: D103-145000000-0001
+    date: '2018-12-31'
+    say: 떡국
+  떡만둣국:
+    form: 한
+    per100: 89.0
+    protein100: 2.87
+    sodium100: 283.0
+    g: 700
+    kcal: 623
+    meals: []
+    traits: [국물]
+    has: [돼지고기, 밀, 달걀]
+    code: D303-146000000-0001
+    date: '2012-02-28'
+    say: 떡만둣국|떡\s*만[두둣]국
+  만둣국:
+    form: 한
+    per100: 62.0
+    protein100: 3.06
+    sodium100: 338.0
+    g: 700
+    kcal: 434
+    meals: [점, 저]
+    traits: [국물]
+    has: [돼지고기, 밀]
+    code: D303-151000000-0001
+    date: '2012-02-28'
+    say: 만둣국|만[두둣]국
+  고기만두:
+    form: 단
+    per100: 159.0
+    protein100: 12.38
+    sodium100: 206.0
+    g: 220
+    kcal: 350
+    meals: [점, 야]
+    traits: []
+    has: [돼지고기, 밀]
+    code: D103-150010000-0001
+    date: '2018-12-31'
+    say: 고기만두|고기\s*만두|만두
+  군만두:
+    form: 단
+    per100: 234.0
+    protein100: 7.03
+    sodium100: 385.0
+    g: 220
+    kcal: 515
+    meals: []
+    traits: [튀김]
+    has: [돼지고기, 밀]
+    code: D103-150030000-0001
+    date: '2018-12-31'
+    say: 군만두|군\s*만두|튀김\s*만두
+  물만두:
+    form: 단
+    per100: 195.0
+    protein100: 8.06
+    sodium100: 332.0
+    g: 230
+    kcal: 448
+    meals: []
+    traits: []
+    has: [돼지고기, 밀]
+    code: D103-150190000-0001
+    date: '2018-12-31'
+    say: 물만두|물\s*만두
+  김치만두:
+    form: 단
+    per100: 152.0
+    protein100: 10.24
+    sodium100: 393.0
+    g: 220
+    kcal: 334
+    meals: [점, 야]
+    traits: [매운]
+    has: [돼지고기, 밀]
+    code: D103-150060000-0001
+    date: '2018-12-31'
+    say: 김치만두|김치\s*만두
+  월남쌈:
+    form: 단
+    per100: 118.0
+    protein100: 5.94
+    sodium100: 230.0
+    g: 250
+    kcal: 295
+    meals: [점, 저, 야]
+    traits: [채소]
+    has: [새우]
+    code: D103-167000000-0001
+    date: '2017-12-31'
+    say: 월남쌈
+  전복죽:
+    form: 한
+    per100: 79.0
+    protein100: 1.82
+    sodium100: 158.0
+    g: 400
+    kcal: 316
+    meals: [아, 점, 저, 야]
+    traits: [해물]
+    has: [해물]
+    code: D104-191000000-0001
+    date: '2018-12-31'
+    say: 전복죽|전복\s*죽
+  닭죽:
+    form: 한
+    per100: 44.0
+    protein100: 2.68
+    sodium100: 117.0
+    g: 400
+    kcal: 176
+    range100: [44.0, 138.0]
+    low: true
+    meals: [아, 점, 저, 야]
+    traits: [고기]
+    has: [닭고기]
+    code: D104-181000000-0001
+    date: '2019-12-31'
+    say: 닭죽|닭\s*죽
+  야채죽:
+    form: 한
+    per100: 43.0
+    protein100: 1.69
+    sodium100: 224.0
+    g: 400
+    kcal: 172
+    meals: [아, 점, 저, 야]
+    traits: [채소]
+    has: []
+    code: D104-194000000-0001
+    date: '2019-12-31'
+    say: 야채죽|(?:야채|채소)\s*죽
+  호박죽:
+    form: 한
+    per100: 49.0
+    protein100: 1.93
+    sodium100: 42.0
+    g: 400
+    kcal: 196
+    meals: [아, 야]
+    traits: [채소]
+    has: []
+    code: D104-197000000-0001
+    date: '2018-12-31'
+    say: 호박죽|(?:단)?호박\s*죽
+  팥죽:
+    form: 한
+    per100: 81.0
+    protein100: 3.17
+    sodium100: 127.0
+    g: 400
+    kcal: 324
+    meals: [아, 점]
+    traits: []
+    has: []
+    code: D104-195000000-0001
+    date: '2018-12-31'
+    say: 팥죽|팥\s*죽
+  소고기버섯죽:
+    form: 한
+    per100: 72.0
+    protein100: 2.34
+    sodium100: 158.0
+    g: 800
+    kcal: 576
+    meals: []
+    traits: [고기, 버섯]
+    has: [소고기]
+    code: D304-184000000-0001
+    date: '2012-02-28'
+    say: 소고기버섯죽|소고기\s*버섯\s*죽
+  콩나물국:
+    form: 국
+    per100: 6.0
+    protein100: 0.74
+    sodium100: 219.0
+    g: 400
+    kcal: 24
+    meals: [아, 점, 저]
+    traits: [국물, 채소]
+    has: [콩]
+    code: D105-253000000-0001
+    date: '2019-12-31'
+    say: 콩나물국|콩나물\s*국
+  미역국:
+    form: 국
+    per100: 12.0
+    protein100: 0.65
+    sodium100: 168.0
+    g: 400
+    kcal: 48
+    meals: [아, 점, 저]
+    traits: [국물]
+    has: []
+    code: D105-223000000-0001
+    date: '2019-12-31'
+    say: 미역국|미역\s*국
+  소고기미역국:
+    form: 국
+    per100: 13.0
+    protein100: 1.86
+    sodium100: 196.0
+    g: 400
+    kcal: 52
+    meals: [아, 점, 저]
+    traits: [국물, 고기]
+    has: [소고기]
+    code: D105-223240000-0001
+    date: '2019-12-31'
+    say: 소고기미역국|소고기\s*미역\s*국
+  북엇국:
+    form: 국
+    per100: 28.0
+    protein100: 3.89
+    sodium100: 232.0
+    g: 400
+    kcal: 112
+    meals: [아, 점, 저]
+    traits: [국물, 생선]
+    has: [생선, 달걀]
+    code: D105-226000000-0001
+    date: '2019-12-31'
+    say: 북엇국|북[어엇]\s*국
+  황태해장국:
+    form: 국
+    per100: 30.0
+    protein100: 4.08
+    sodium100: 256.0
+    g: 600
+    kcal: 180
+    meals: [아, 점, 저]
+    traits: [국물, 생선]
+    has: [생선, 달걀]
+    code: D305-258000000-0001
+    date: '2016-10-31'
+    say: 황태해장국|황태\s*(?:해장)?\s*국
+  소고기뭇국:
+    form: 국
+    per100: 31.0
+    protein100: 3.55
+    sodium100: 267.0
+    g: 400
+    kcal: 124
+    meals: [아, 점, 저]
+    traits: [국물, 고기]
+    has: [소고기]
+    code: D305-219240000-0001
+    date: '2015-06-30'
+    say: 소고기뭇국|소고기\s*[무뭇]\s*국|뭇국|무국
+  된장국:
+    form: 국
+    per100: 20.0
+    protein100: 1.46
+    sodium100: 223.0
+    g: 400
+    kcal: 80
+    meals: [아, 점, 저]
+    traits: [국물, 채소]
+    has: [콩]
+    code: D105-216180000-0001
+    date: '2019-12-31'
+    say: 된장국|배추\s*된장\s*국|된장\s*국
+  시금치된장국:
+    form: 국
+    per100: 9.0
+    protein100: 1.02
+    sodium100: 124.0
+    g: 400
+    kcal: 36
+    meals: [아, 점, 저]
+    traits: [국물, 채소]
+    has: [콩]
+    code: D105-216270000-0001
+    date: '2019-12-31'
+    say: 시금치된장국|시금치\s*된장\s*국
+  아욱된장국:
+    form: 국
+    per100: 20.0
+    protein100: 2.28
+    sodium100: 236.0
+    g: 400
+    kcal: 80
+    meals: [아, 점, 저]
+    traits: [국물, 채소]
+    has: [콩]
+    code: D105-216300000-0001
+    date: '2019-12-31'
+    say: 아욱된장국|아욱\s*(?:된장\s*)?국
+  김칫국:
+    form: 국
+    per100: 23.0
+    protein100: 1.34
+    sodium100: 208.0
+    g: 400
+    kcal: 92
+    meals: [아, 점, 저]
+    traits: [국물, 매운]
+    has: []
+    code: D105-205000000-0001
+    date: '2019-12-31'
+    say: 김칫국|김[치칫]\s*국
+  달걀국:
+    form: 국
+    per100: 13.0
+    protein100: 0.93
+    sodium100: 246.0
+    g: 400
+    kcal: 52
+    meals: [아, 점, 저]
+    traits: [국물, 달걀]
+    has: [달걀]
+    code: D105-210000000-0001
+    date: '2019-12-31'
+    say: 달걀국|(?:달걀|계란)\s*국
+  어묵탕:
+    form: 국
+    per100: 31.0
+    protein100: 1.49
+    sodium100: 226.0
+    g: 350
+    kcal: 108
+    meals: [점, 저, 야]
+    traits: [국물, 해물]
+    has: [생선, 밀]
+    code: D105-237000000-0001
+    date: '2018-12-31'
+    say: 어묵탕|(?:어묵|오뎅)\s*[탕국]
+  육개장:
+    form: 국
+    per100: 30.0
+    protein100: 3.68
+    sodium100: 201.0
+    g: 440
+    kcal: 132
+    meals: [점, 저]
+    traits: [국물, 매운, 고기]
+    has: [소고기, 달걀]
+    code: D105-245000000-0001
+    date: '2018-12-31'
+    say: 육개장
+  갈비탕:
+    form: 국
+    per100: 54.0
+    protein100: 8.51
+    sodium100: 199.0
+    g: 670
+    kcal: 362
+    meals: []
+    traits: [국물, 고기]
+    has: [소고기]
+    code: D105-199000000-0001
+    date: '2018-12-31'
+    say: 갈비탕
+  곰탕:
+    form: 국
+    per100: 61.0
+    protein100: 6.47
+    sodium100: 239.0
+    g: 300
+    kcal: 183
+    meals: [점, 저]
+    traits: [국물, 고기]
+    has: [소고기]
+    code: D305-203000000-0001
+    date: '2016-10-31'
+    say: 곰탕
+  사골국:
+    form: 국
+    per100: 55.0
+    protein100: 5.56
+    sodium100: 75.0
+    g: 400
+    kcal: 220
+    meals: []
+    traits: [국물, 고기]
+    has: [소고기]
+    code: D105-227000000-0001
+    date: '2017-12-31'
+    say: 사골국|사골\s*국
+  설렁탕:
+    form: 국
+    per100: 24.0
+    protein100: 4.26
+    sodium100: 22.0
+    g: 500
+    kcal: 120
+    meals: [점, 저]
+    traits: [국물, 고기]
+    has: [소고기]
+    code: D105-231000000-0001
+    date: '2018-12-31'
+    say: 설렁탕
+  삼계탕:
+    form: 한
+    per100: 101.0
+    protein100: 10.68
+    sodium100: 82.0
+    g: 900
+    kcal: 909
+    meals: []
+    traits: [국물, 고기]
+    has: [닭고기]
+    code: D105-228000000-0001
+    date: '2018-12-31'
+    say: 삼계탕
+  닭곰탕:
+    form: 국
+    per100: 51.0
+    protein100: 7.51
+    sodium100: 170.0
+    g: 650
+    kcal: 332
+    meals: [점, 저]
+    traits: [국물, 고기]
+    has: [닭고기]
+    code: D105-213000000-0001
+    date: '2019-12-31'
+    say: 닭곰탕|닭\s*곰탕
+  추어탕:
+    form: 국
+    per100: 54.0
+    protein100: 3.24
+    sodium100: 246.0
+    g: 350
+    kcal: 189
+    range100: [26.0, 54.0]
+    low: false
+    meals: [점, 저]
+    traits: [국물, 생선]
+    has: [생선]
+    code: D106-298000000-0001
+    date: '2018-12-31'
+    say: 추어탕
+  뼈해장국:
+    form: 국
+    per100: 71.0
+    protein100: 7.46
+    sodium100: 309.0
+    g: 1000
+    kcal: 710
+    meals: []
+    traits: [국물, 매운, 고기]
+    has: [돼지고기]
+    code: D305-256210000-0001
+    date: '2017-12-31'
+    say: 뼈해장국|뼈(?:다귀)?\s*해장국
+  선지해장국:
+    form: 국
+    per100: 29.0
+    protein100: 3.86
+    sodium100: 312.0
+    g: 600
+    kcal: 174
+    meals: []
+    traits: [국물, 고기]
+    has: [소고기]
+    code: D105-256230000-0001
+    date: '2018-12-31'
+    say: 선지해장국|선지\s*해장\s*국
+  우거지해장국:
+    form: 국
+    per100: 26.0
+    protein100: 1.98
+    sodium100: 342.0
+    g: 600
+    kcal: 156
+    meals: [아, 점, 저]
+    traits: [국물, 채소]
+    has: [소고기]
+    code: D305-256330000-0001
+    date: '2016-10-31'
+    say: 우거지해장국|우거지\s*해장\s*국|해장국
+  대구탕:
+    form: 국
+    per100: 44.0
+    protein100: 6.93
+    sodium100: 246.0
+    g: 600
+    kcal: 264
+    meals: [점, 저]
+    traits: [국물, 생선]
+    has: [생선]
+    code: D305-251090000-0001
+    date: '2016-10-31'
+    say: 대구탕|대구\s*(?:지리\s*)?탕
+  김치찌개:
+    form: 국
+    per100: 61.0
+    protein100: 3.77
+    sodium100: 491.0
+    g: 400
+    kcal: 244
+    range100: [19.0, 61.0]
+    low: false
+    meals: [점, 저]
+    traits: [국물, 매운]
+    has: [돼지고기]
+    code: D306-266000000-0001
+    date: '2012-02-28'
+    say: 김치찌개
+  돼지고기 김치찌개:
+    form: 국
+    per100: 45.0
+    protein100: 4.25
+    sodium100: 207.0
+    g: 200
+    kcal: 90
+    meals: [점, 저]
+    traits: [국물, 매운, 고기]
+    has: [돼지고기]
+    code: D106-266100000-0001
+    date: '2018-12-31'
+    say: 돼지고기\s*김치찌개|돼지고기\s*김치\s*찌개
+  참치김치찌개:
+    form: 국
+    per100: 51.0
+    protein100: 3.59
+    sodium100: 264.0
+    g: 300
+    kcal: 153
+    meals: [점, 저]
+    traits: [국물, 매운, 생선]
+    has: [생선]
+    code: D106-266250000-0001
+    date: '2019-12-31'
+    say: 참치김치찌개|참치\s*김치\s*찌개
+  된장찌개:
+    form: 국
+    per100: 46.0
+    protein100: 3.38
+    sodium100: 318.0
+    g: 200
+    kcal: 92
+    meals: [아, 점, 저]
+    traits: [국물]
+    has: [콩]
+    code: D106-275000000-0001
+    date: '2018-12-31'
+    say: 된장찌개
+  두부된장찌개:
+    form: 국
+    per100: 41.0
+    protein100: 3.25
+    sodium100: 478.0
+    g: 270
+    kcal: 111
+    meals: [아, 점, 저]
+    traits: [국물, 두부]
+    has: [콩]
+    code: D106-275110000-0001
+    date: '2017-12-31'
+    say: 두부된장찌개|두부\s*된장\s*찌개
+  순두부찌개:
+    form: 국
+    per100: 35.0
+    protein100: 2.98
+    sodium100: 151.0
+    g: 200
+    kcal: 70
+    meals: [아, 점, 저]
+    traits: [국물, 매운, 두부]
+    has: [콩]
+    code: D106-291030000-0001
+    date: '2017-12-31'
+    say: 순두부찌개|순두부\s*찌개
+  청국장:
+    form: 국
+    per100: 47.0
+    protein100: 5.03
+    sodium100: 242.0
+    g: 200
+    kcal: 94
+    meals: [점, 저]
+    traits: [국물]
+    has: [콩]
+    code: D106-297000000-0001
+    date: '2018-12-31'
+    say: 청국장|청국장\s*(?:찌개)?
+  부대찌개:
+    form: 국
+    per100: 67.0
+    protein100: 3.07
+    sodium100: 387.0
+    g: 600
+    kcal: 402
+    meals: []
+    traits: [국물, 매운]
+    has: [햄, 돼지고기]
+    code: D306-284000000-0004
+    date: '2016-10-31'
+    say: 부대찌개
+  콩비지찌개:
+    form: 국
+    per100: 69.0
+    protein100: 6.74
+    sodium100: 289.0
+    g: 400
+    kcal: 276
+    meals: []
+    traits: [국물]
+    has: [콩, 돼지고기]
+    code: D106-299000000-0001
+    date: '2019-12-31'
+    say: 콩비지찌개|콩?비지\s*찌개
+  동태찌개:
+    form: 국
+    per100: 44.0
+    protein100: 6.11
+    sodium100: 273.0
+    g: 200
+    kcal: 88
+    range100: [24.0, 44.0]
+    low: false
+    meals: [점, 저]
+    traits: [국물, 매운, 생선]
+    has: [생선]
+    code: D106-273000000-0001
+    date: '2018-12-31'
+    say: 동태찌개|동태\s*찌개
+  해물탕:
+    form: 국
+    per100: 45.0
+    protein100: 6.63
+    sodium100: 341.0
+    g: 600
+    kcal: 270
+    meals: [저]
+    traits: [국물, 매운, 해물]
+    has: [해물, 새우]
+    code: D306-300000000-0002
+    date: '2016-10-31'
+    say: 해물탕|해물\s*탕
+  꽃게탕:
+    form: 국
+    per100: 17.0
+    protein100: 1.86
+    sodium100: 273.0
+    g: 600
+    kcal: 102
+    meals: [저]
+    traits: [국물, 매운, 해물]
+    has: [해물]
+    code: D106-268000000-0001
+    date: '2019-12-31'
+    say: 꽃게탕|꽃게\s*탕
+  감자탕:
+    form: 국
+    per100: 71.0
+    protein100: 6.31
+    sodium100: 328.0
+    g: 530
+    kcal: 376
+    meals: []
+    traits: [국물, 매운, 고기]
+    has: [돼지고기]
+    code: D106-260000000-0001
+    date: '2018-12-31'
+    say: 감자탕|감자\s*탕
+  샤부샤부:
+    form: 단
+    per100: 43.0
+    protein100: 5.38
+    sodium100: 96.0
+    g: 600
+    kcal: 258
+    meals: [점, 저]
+    traits: [국물, 고기, 채소]
+    has: [소고기]
+    code: D106-287180000-0001
+    date: '2019-12-31'
+    say: 샤부샤부|샤[브부]\s*샤[브부]
+  버섯전골:
+    form: 국
+    per100: 78.0
+    protein100: 5.14
+    sodium100: 146.0
+    g: 300
+    kcal: 234
+    range100: [28.0, 78.0]
+    low: false
+    meals: [저]
+    traits: [국물, 버섯]
+    has: []
+    code: D106-282000000-0001
+    date: '2017-12-31'
+    say: 버섯전골|버섯\s*전골
+  두부전골:
+    form: 단
+    per100: 63.0
+    protein100: 5.12
+    sodium100: 330.0
+    g: 500
+    kcal: 315
+    meals: [점, 저]
+    traits: [국물, 두부]
+    has: [콩]
+    code: D306-276000000-0001
+    date: '2016-10-31'
+    say: 두부전골|두부\s*전골
+  계란찜:
+    form: 반
+    per100: 58.0
+    protein100: 4.98
+    sodium100: 247.0
+    g: 200
+    kcal: 116
+    meals: [아, 점, 저, 야]
+    traits: [달걀]
+    has: [달걀, 새우]
+    code: D107-317120000-0001
+    date: '2019-12-31'
+    say: 계란찜|(?:계란|달걀)\s*찜
+  찐 고구마:
+    form: 간
+    per100: 139.0
+    protein100: 1.67
+    sodium100: 10.0
+    g: 200
+    kcal: 278
+    meals: [아, 간]
+    traits: []
+    has: []
+    code: D107-128180000-0001
+    date: '2019-12-31'
+    say: 찐\s*고구마|(?:찐|삶은)\s*고구마
+  찐 감자:
+    form: 간
+    per100: 70.0
+    protein100: 2.16
+    sodium100: 3.0
+    g: 200
+    kcal: 140
+    meals: [아, 간, 야]
+    traits: []
+    has: []
+    code: D107-307170000-0001
+    date: '2019-12-31'
+    say: 찐\s*감자|(?:찐|삶은)\s*감자
+  찐 옥수수:
+    form: 간
+    per100: 185.0
+    protein100: 6.68
+    sodium100: 90.0
+    g: 200
+    kcal: 370
+    meals: []
+    traits: []
+    has: []
+    code: D107-341190000-0001
+    date: '2019-12-31'
+    say: 찐\s*옥수수|(?:찐|삶은)\s*옥수수
+  아귀찜:
+    form: 반
+    per100: 78.0
+    protein100: 12.08
+    sodium100: 352.0
+    g: 400
+    kcal: 312
+    range100: [30.0, 84.0]
+    low: false
+    meals: [저]
+    traits: [생선, 매운]
+    has: [생선]
+    code: D307-338000000-0002
+    date: '2013-03-31'
+    say: 아귀찜|아[귀구]\s*찜
+  코다리찜:
+    form: 반
+    per100: 94.0
+    protein100: 14.49
+    sodium100: 620.0
+    g: 200
+    kcal: 188
+    range100: [46.0, 94.0]
+    low: false
+    meals: [점, 저]
+    traits: [생선, 매운]
+    has: [생선]
+    code: D107-345000000-0001
+    date: '2017-12-31'
+    say: 코다리찜|코다리\s*찜
+  갈비찜:
+    form: 반
+    per100: 198.0
+    protein100: 19.94
+    sodium100: 301.0
+    g: 250
+    kcal: 495
+    meals: []
+    traits: [고기]
+    has: [소고기]
+    code: D307-306130000-0001
+    date: '2013-03-31'
+    say: 갈비찜|(?:소)?갈비\s*찜
+  돼지갈비찜:
+    form: 반
+    per100: 194.0
+    protein100: 13.29
+    sodium100: 478.0
+    g: 300
+    kcal: 582
+    meals: []
+    traits: [고기]
+    has: [돼지고기]
+    code: D107-324000000-0001
+    date: '2017-12-31'
+    say: 돼지갈비찜|돼지\s*갈비\s*찜
+  찜닭:
+    form: 반
+    per100: 107.0
+    protein100: 12.37
+    sodium100: 224.0
+    g: 300
+    kcal: 321
+    meals: [점, 저]
+    traits: [고기]
+    has: [닭고기]
+    code: D107-318000000-0001
+    date: '2019-12-31'
+    say: 찜닭|(?:안동\s*)?찜닭|닭찜
+  족발:
+    form: 단
+    per100: 233.0
+    protein100: 26.04
+    sodium100: 345.0
+    g: 250
+    kcal: 582
+    meals: []
+    traits: [고기]
+    has: [돼지고기]
+    code: D107-344000000-0001
+    date: '2018-12-31'
+    say: 족발
+  순대:
+    form: 단
+    per100: 187.0
+    protein100: 2.75
+    sodium100: 604.0
+    g: 220
+    kcal: 411
+    meals: []
+    traits: [고기]
+    has: [돼지고기]
+    code: D107-337000000-0001
+    date: '2018-12-31'
+    say: 순대
+  소고기수육:
+    form: 단
+    per100: 166.0
+    protein100: 28.43
+    sodium100: 31.0
+    g: 300
+    kcal: 498
+    meals: []
+    traits: [고기]
+    has: [소고기]
+    code: D107-335130000-0001
+    date: '2017-12-31'
+    say: 소고기수육|(?:소고기\s*)?수육
+  콩나물해물찜:
+    form: 반
+    per100: 56.0
+    protein100: 6.67
+    sodium100: 223.0
+    g: 200
+    kcal: 112
+    meals: [점, 저]
+    traits: [해물, 매운, 채소]
+    has: [해물, 콩]
+    code: D107-346220000-0001
+    date: '2019-12-31'
+    say: 콩나물해물찜|콩나물\s*해물\s*찜
+  불고기:
+    form: 반
+    per100: 170.0
+    protein100: 16.41
+    sodium100: 418.0
+    g: 200
+    kcal: 340
+    meals: []
+    traits: [고기]
+    has: [소고기]
+    code: D108-386000000-0001
+    date: '2018-12-31'
+    say: 불고기|소?\s*불고기
+  삼겹살구이:
+    form: 단
+    per100: 467.0
+    protein100: 22.56
+    sodium100: 576.0
+    g: 200
+    kcal: 934
+    meals: []
+    traits: [고기]
+    has: [돼지고기]
+    code: D108-382000000-0001
+    date: '2019-12-31'
+    say: 삼겹살구이|삼겹살\s*(?:구이)?
+  안심스테이크:
+    form: 단
+    per100: 183.0
+    protein100: 34.82
+    sodium100: 103.0
+    g: 200
+    kcal: 366
+    meals: [점, 저]
+    traits: [고기]
+    has: [소고기]
+    code: D108-387150000-0001
+    date: '2017-12-31'
+    say: 안심스테이크|안심\s*스테이크
+  등심스테이크:
+    form: 단
+    per100: 194.0
+    protein100: 30.22
+    sodium100: 134.0
+    g: 200
+    kcal: 388
+    meals: [점, 저]
+    traits: [고기]
+    has: [소고기]
+    code: D108-387140000-0001
+    date: '2017-12-31'
+    say: 등심스테이크|(?:등심\s*)?스테이크
+  함박스테이크:
+    form: 단
+    per100: 174.0
+    protein100: 12.1
+    sodium100: 198.0
+    g: 200
+    kcal: 348
+    meals: []
+    traits: [고기]
+    has: [소고기, 돼지고기, 밀]
+    code: D108-404000000-0001
+    date: '2019-12-31'
+    say: 함박스테이크|(?:함박|햄버그)\s*스테이크
+  떡갈비:
+    form: 반
+    per100: 202.0
+    protein100: 21.38
+    sodium100: 404.0
+    g: 200
+    kcal: 404
+    meals: []
+    traits: [고기]
+    has: [소고기, 돼지고기]
+    code: D108-376000000-0001
+    date: '2019-12-31'
+    say: 떡갈비
+  고등어구이:
+    form: 반
+    per100: 340.0
+    protein100: 23.38
+    sodium100: 126.0
+    g: 200
+    kcal: 680
+    meals: []
+    traits: [생선]
+    has: [생선]
+    code: D108-357110000-0001
+    date: '2017-12-31'
+    say: 고등어구이|고등어\s*구이
+  삼치구이:
+    form: 반
+    per100: 178.0
+    protein100: 21.42
+    sodium100: 217.0
+    g: 200
+    kcal: 356
+    range100: [64.0, 178.0]
+    low: false
+    meals: []
+    traits: [생선]
+    has: [생선]
+    code: D108-383000000-0001
+    date: '2017-12-31'
+    say: 삼치구이|삼치\s*구이
+  가자미구이:
+    form: 반
+    per100: 123.0
+    protein100: 18.7
+    sodium100: 315.0
+    g: 200
+    kcal: 246
+    meals: [점, 저]
+    traits: [생선]
+    has: [생선]
+    code: D108-352000000-0001
+    date: '2019-12-31'
+    say: 가자미구이|가자미\s*구이
+  갈치구이:
+    form: 반
+    per100: 138.0
+    protein100: 21.54
+    sodium100: 297.0
+    g: 200
+    kcal: 276
+    meals: []
+    traits: [생선]
+    has: [생선]
+    code: D108-355030000-0001
+    date: '2019-12-31'
+    say: 갈치구이|갈치\s*구이
+  키조개구이:
+    form: 단
+    per100: 130.0
+    protein100: 17.43
+    sodium100: 454.0
+    g: 180
+    kcal: 234
+    meals: [저, 야]
+    traits: [해물]
+    has: [해물]
+    code: D108-398210000-0001
+    date: '2018-12-31'
+    say: 키조개구이|(?:키)?조개\s*구이
+  새우구이:
+    form: 단
+    per100: 145.0
+    protein100: 23.41
+    sodium100: 330.0
+    g: 180
+    kcal: 261
+    meals: [저, 야]
+    traits: [해물]
+    has: [새우]
+    code: D108-384000000-0001
+    date: '2017-12-31'
+    say: 새우구이|새우\s*구이
+  닭꼬치:
+    form: 단
+    per100: 245.0
+    protein100: 17.85
+    sodium100: 417.0
+    g: 170
+    kcal: 416
+    meals: []
+    traits: [고기]
+    has: [닭고기]
+    code: D108-362041400-0001
+    date: '2018-12-31'
+    say: 닭꼬치|닭\s*꼬치
+  훈제오리:
+    form: 단
+    per100: 319.0
+    protein100: 17.22
+    sodium100: 488.0
+    g: 250
+    kcal: 798
+    meals: []
+    traits: [고기]
+    has: [오리]
+    code: D308-406000000-0001
+    date: '2013-03-31'
+    say: 훈제오리|훈제\s*오리
+  닭발:
+    form: 단
+    per100: 196.0
+    protein100: 18.15
+    sodium100: 827.0
+    g: 220
+    kcal: 431
+    meals: []
+    traits: [매운, 고기]
+    has: [닭고기]
+    code: D108-368000000-0001
+    date: '2017-12-31'
+    say: 닭발|닭발\s*(?:구이)?
+  두부전:
+    form: 반
+    per100: 170.0
+    protein100: 13.64
+    sodium100: 211.0
+    g: 150
+    kcal: 255
+    meals: []
+    traits: [두부]
+    has: [콩, 달걀]
+    code: D309-420000000-0001
+    date: '2014-09-30'
+    say: 두부전|두부\s*전
+  두부부침:
+    form: 반
+    per100: 140.0
+    protein100: 10.92
+    sodium100: 429.0
+    g: 100
+    kcal: 140
+    meals: [아, 점, 저]
+    traits: [두부]
+    has: [콩]
+    code: D109-419000000-0001
+    date: '2019-12-31'
+    say: 두부부침|두부\s*(?:부침|구이)
+  김치전:
+    form: 단
+    per100: 134.0
+    protein100: 5.05
+    sodium100: 240.0
+    g: 150
+    kcal: 201
+    meals: [점, 야]
+    traits: [매운]
+    has: [밀]
+    code: D109-412000000-0001
+    date: '2019-12-31'
+    say: 김치전|김치\s*(?:전|부침개)
+  파전:
+    form: 단
+    per100: 195.0
+    protein100: 4.56
+    sodium100: 231.0
+    g: 150
+    kcal: 292
+    meals: []
+    traits: []
+    has: [밀, 달걀]
+    code: D309-441000000-0001
+    date: '2013-03-31'
+    say: 파전
+  해물파전:
+    form: 단
+    per100: 171.0
+    protein100: 5.5
+    sodium100: 300.0
+    g: 150
+    kcal: 256
+    meals: [점]
+    traits: [해물]
+    has: [밀, 해물, 달걀]
+    code: D109-441110000-0001
+    date: '2019-12-31'
+    say: 해물파전|해물\s*파전
+  부추전:
+    form: 단
+    per100: 167.0
+    protein100: 4.63
+    sodium100: 247.0
+    g: 150
+    kcal: 250
+    meals: [점]
+    traits: []
+    has: [밀]
+    code: D109-426000000-0001
+    date: '2019-12-31'
+    say: 부추전|부추\s*전
+  감자전:
+    form: 단
+    per100: 133.0
+    protein100: 1.72
+    sodium100: 293.0
+    g: 200
+    kcal: 266
+    meals: []
+    traits: []
+    has: []
+    code: D109-408000000-0001
+    date: '2019-12-31'
+    say: 감자전|감자\s*전
+  애호박전:
+    form: 반
+    per100: 122.0
+    protein100: 4.35
+    sodium100: 224.0
+    g: 150
+    kcal: 183
+    meals: [점, 저]
+    traits: [채소]
+    has: [밀, 달걀]
+    code: D109-434000000-0001
+    date: '2019-12-31'
+    say: 애호박전|(?:애)?호박\s*전
+  동그랑땡:
+    form: 반
+    per100: 206.0
+    protein100: 13.08
+    sodium100: 369.0
+    g: 150
+    kcal: 309
+    meals: []
+    traits: [고기]
+    has: [소고기, 달걀]
+    code: D309-437070000-0001
+    date: '2013-03-31'
+    say: 동그랑땡
+  닭갈비:
+    form: 반
+    per100: 186.0
+    protein100: 13.98
+    sodium100: 338.0
+    g: 300
+    kcal: 558
+    meals: []
+    traits: [고기, 매운]
+    has: [닭고기]
+    code: D110-462000000-0001
+    date: '2019-12-31'
+    say: 닭갈비
+  제육볶음:
+    form: 반
+    per100: 195.0
+    protein100: 12.15
+    sodium100: 501.0
+    g: 250
+    kcal: 488
+    meals: []
+    traits: [고기, 매운]
+    has: [돼지고기]
+    code: D110-465000000-0001
+    date: '2018-12-31'
+    say: 제육볶음|제육\s*(?:볶음)?
+  오징어볶음:
+    form: 반
+    per100: 128.0
+    protein100: 9.85
+    sodium100: 310.0
+    g: 200
+    kcal: 256
+    meals: [점, 저]
+    traits: [해물, 매운]
+    has: [해물]
+    code: D110-488000000-0001
+    date: '2019-12-31'
+    say: 오징어볶음|오징어\s*볶음
+  주꾸미볶음:
+    form: 반
+    per100: 106.0
+    protein100: 9.16
+    sodium100: 459.0
+    g: 200
+    kcal: 212
+    meals: [점, 저]
+    traits: [해물, 매운]
+    has: [해물]
+    code: D310-493000000-0001
+    date: '2013-03-31'
+    say: 주꾸미볶음|[주쭈]꾸미\s*(?:볶음)?
+  낙지볶음:
+    form: 반
+    per100: 91.0
+    protein100: 5.77
+    sodium100: 537.0
+    g: 200
+    kcal: 182
+    meals: [점, 저]
+    traits: [해물, 매운]
+    has: [해물]
+    code: D110-457000000-0001
+    date: '2019-12-31'
+    say: 낙지볶음|낙지\s*볶음
+  마파두부:
+    form: 반
+    per100: 109.0
+    protein100: 7.29
+    sodium100: 352.0
+    g: 160
+    kcal: 174
+    meals: [점, 저]
+    traits: [두부, 매운]
+    has: [콩, 돼지고기]
+    code: D110-470000000-0001
+    date: '2018-12-31'
+    say: 마파두부|마파\s*두부
+  두부김치:
+    form: 단
+    per100: 115.0
+    protein100: 7.79
+    sodium100: 396.0
+    g: 250
+    kcal: 288
+    meals: [저, 야]
+    traits: [두부, 매운]
+    has: [콩, 돼지고기]
+    code: D310-466000000-0001
+    date: '2013-03-31'
+    say: 두부김치|두부\s*김치
+  떡볶이:
+    form: 단
+    per100: 144.0
+    protein100: 3.51
+    sodium100: 391.0
+    g: 180
+    kcal: 259
+    meals: []
+    traits: [매운]
+    has: []
+    code: D110-467000000-0001
+    date: '2018-12-31'
+    say: 떡볶이|떡\s*볶이
+  잡채:
+    form: 반
+    per100: 146.0
+    protein100: 4.71
+    sodium100: 360.0
+    g: 200
+    kcal: 292
+    meals: []
+    traits: [채소]
+    has: [소고기]
+    code: D110-492000000-0001
+    date: '2018-12-31'
+    say: 잡채
+  콩나물잡채:
+    form: 단
+    per100: 67.0
+    protein100: 1.93
+    sodium100: 619.0
+    g: 230
+    kcal: 154
+    meals: [점, 저]
+    traits: [채소]
+    has: [콩]
+    code: D110-492340000-0001
+    date: '2017-12-31'
+    say: 콩나물잡채|콩나물\s*잡채
+  버섯볶음:
+    form: 반
+    per100: 95.0
+    protein100: 3.0
+    sodium100: 383.0
+    g: 150
+    kcal: 142
+    meals: [점, 저]
+    traits: [버섯, 채소]
+    has: []
+    code: D310-476350000-0001
+    date: '2015-06-30'
+    say: 버섯볶음|(?:표고\s*)?버섯\s*볶음
+  어묵볶음:
+    form: 반
+    per100: 197.0
+    protein100: 8.41
+    sodium100: 818.0
+    g: 140
+    kcal: 276
+    meals: []
+    traits: []
+    has: [생선, 밀]
+    code: D110-486000000-0001
+    date: '2019-12-31'
+    say: 어묵볶음|어묵\s*볶음
+  닭볶음탕:
+    form: 반
+    per100: 111.0
+    protein100: 11.91
+    sodium100: 376.0
+    g: 300
+    kcal: 333
+    meals: []
+    traits: [고기, 매운]
+    has: [닭고기]
+    code: D111-514000000-0001
+    date: '2019-12-31'
+    say: 닭볶음탕|닭\s*(?:볶음탕|도리탕)
+  무조림:
+    form: 반
+    per100: 48.0
+    protein100: 2.26
+    sodium100: 779.0
+    g: 150
+    kcal: 72
+    meals: [점, 저]
+    traits: [채소]
+    has: []
+    code: D111-520000000-0001
+    date: '2017-12-31'
+    say: 무조림|무\s*조림
+  고구마맛탕:
+    form: 간
+    per100: 246.0
+    protein100: 1.65
+    sodium100: 38.0
+    g: 200
+    kcal: 492
+    meals: []
+    traits: [튀김]
+    has: []
+    code: D312-538000000-0001
+    date: '2015-06-30'
+    say: 고구마맛탕|(?:고구마\s*)?맛탕
+  감자튀김:
+    form: 간
+    per100: 312.0
+    protein100: 4.55
+    sodium100: 78.0
+    g: 150
+    kcal: 468
+    range100: [103.0, 312.0]
+    low: false
+    meals: []
+    traits: [튀김]
+    has: []
+    code: D112-537000000-0001
+    date: '2019-12-31'
+    say: 감자튀김|감자\s*튀김|프렌치\s*프라이|프라이드\s*포테이토
+  후라이드치킨:
+    form: 단
+    per100: 301.0
+    protein100: 21.73
+    sodium100: 415.0
+    g: 300
+    kcal: 903
+    range100: [153.0, 301.0]
+    low: false
+    meals: []
+    traits: [튀김, 고기]
+    has: [닭고기, 밀]
+    code: D312-549000000-0001
+    date: '2017-12-31'
+    say: 후라이드치킨|(?:후라이드|프라이드)\s*치킨|치킨|닭\s*튀김
+  양념치킨:
+    form: 단
+    per100: 276.0
+    protein100: 17.75
+    sodium100: 403.0
+    g: 200
+    kcal: 552
+    meals: []
+    traits: [튀김, 고기, 매운]
+    has: [닭고기, 밀]
+    code: D312-549160000-0001
+    date: '2015-06-30'
+    say: 양념치킨|양념\s*치킨
+  등심돈가스:
+    form: 단
+    per100: 312.0
+    protein100: 16.5
+    sodium100: 287.0
+    g: 200
+    kcal: 624
+    meals: []
+    traits: [튀김, 고기]
+    has: [돼지고기, 밀, 달걀]
+    code: D312-550080000-0001
+    date: '2013-03-31'
+    say: 등심돈가스|(?:등심\s*)?돈[가까]스
+  치킨가스:
+    form: 단
+    per100: 296.0
+    protein100: 13.96
+    sodium100: 390.0
+    g: 200
+    kcal: 592
+    meals: []
+    traits: [튀김, 고기]
+    has: [닭고기, 밀, 달걀]
+    code: D312-565000000-0001
+    date: '2013-03-31'
+    say: 치킨가스|치킨\s*[가까]스
+  생선가스:
+    form: 단
+    per100: 327.0
+    protein100: 12.17
+    sodium100: 394.0
+    g: 200
+    kcal: 654
+    meals: []
+    traits: [튀김, 생선]
+    has: [생선, 밀, 달걀]
+    code: D312-559000000-0001
+    date: '2013-03-31'
+    say: 생선가스|생선\s*[가까]스
+  골뱅이무침:
+    form: 단
+    per100: 109.0
+    protein100: 5.01
+    sodium100: 281.0
+    g: 230
+    kcal: 251
+    meals: [점, 저, 야]
+    traits: [매운, 해물, 면]
+    has: [해물, 밀]
+    code: D114-607200000-0001
+    date: '2018-12-31'
+    say: 골뱅이무침|골뱅이\s*(?:소면|무침)
+  닭고기냉채:
+    form: 단
+    per100: 90.0
+    protein100: 13.08
+    sodium100: 151.0
+    g: 240
+    kcal: 216
+    meals: [점, 저, 야]
+    traits: [고기, 찬, 채소]
+    has: [닭고기]
+    code: D114-612090000-0001
+    date: '2017-12-31'
+    say: 닭고기냉채|닭(?:고기|가슴살)?\s*냉채
+  해파리냉채:
+    form: 단
+    per100: 61.0
+    protein100: 4.13
+    sodium100: 339.0
+    g: 150
+    kcal: 92
+    meals: [야]
+    traits: [찬, 해물]
+    has: [해물]
+    code: D314-612380000-0001
+    date: '2017-12-31'
+    say: 해파리냉채|해파리\s*냉채
+  도토리묵무침:
+    form: 단
+    per100: 74.0
+    protein100: 0.93
+    sodium100: 319.0
+    g: 200
+    kcal: 148
+    meals: [점, 저, 야]
+    traits: [채소, 찬]
+    has: []
+    code: D114-629100000-0001
+    date: '2019-12-31'
+    say: 도토리묵무침|(?:도토리)?묵\s*무침
+  청포묵무침:
+    form: 단
+    per100: 60.0
+    protein100: 1.16
+    sodium100: 290.0
+    g: 250
+    kcal: 150
+    meals: [점, 저, 야]
+    traits: [찬]
+    has: []
+    code: D314-629330000-0001
+    date: '2015-06-30'
+    say: 청포묵무침|청포묵\s*(?:무침)?
+  오징어물회:
+    form: 단
+    per100: 49.0
+    protein100: 6.19
+    sodium100: 364.0
+    g: 700
+    kcal: 343
+    meals: [점, 저]
+    traits: [찬, 해물, 매운]
+    has: [해물]
+    code: D114-630280000-0001
+    date: '2019-12-31'
+    say: 오징어물회|(?:오징어\s*)?물회
+  오징어무침:
+    form: 단
+    per100: 62.0
+    protein100: 5.85
+    sodium100: 162.0
+    g: 240
+    kcal: 149
+    meals: [점, 저, 야]
+    traits: [해물, 매운, 채소]
+    has: [해물]
+    code: D114-647320000-0001
+    date: '2017-12-31'
+    say: 오징어무침|오징어\s*무침
+  닭가슴살 샐러드:
+    form: 단
+    per100: 120.0
+    protein100: 9.63
+    sodium100: 312.0
+    g: 205
+    kcal: 246
+    meals: [아, 점, 저, 야]
+    traits: [고기, 채소, 찬]
+    has: [닭고기]
+    code: D314-640080000-0001
+    date: '2025-12-31'
+    say: 닭가슴살\s*샐러드|닭\s*가슴살\s*샐러드
+  참치 샐러드:
+    form: 단
+    per100: 151.0
+    protein100: 10.82
+    sodium100: 299.0
+    g: 150
+    kcal: 226
+    meals: [아, 점, 저]
+    traits: [생선, 채소, 찬]
+    has: [생선]
+    code: D114-640310000-0001
+    date: '2017-12-31'
+    say: 참치\s*샐러드
+  채소 샐러드:
+    form: 단
+    per100: 145.0
+    protein100: 1.16
+    sodium100: 74.0
+    g: 160
+    kcal: 232
+    meals: [아, 점]
+    traits: [채소, 찬]
+    has: []
+    code: D114-640320000-0001
+    date: '2017-12-31'
+    say: 채소\s*샐러드|(?:채소|야채|그린)\s*샐러드|샐러드
+  감자샐러드:
+    form: 단
+    per100: 126.0
+    protein100: 1.31
+    sodium100: 236.0
+    g: 150
+    kcal: 189
+    meals: []
+    traits: []
+    has: [달걀]
+    code: D114-640020000-0001
+    date: '2017-12-31'
+    say: 감자샐러드|감자\s*(?:샐러드|사라다)
+  육회:
+    form: 단
+    per100: 130.0
+    protein100: 9.93
+    sodium100: 418.0
+    g: 150
+    kcal: 195
+    meals: []
+    traits: [고기, 찬]
+    has: [소고기, 달걀]
+    code: D127-762000000-0001
+    date: '2018-12-31'
+    say: 육회
+  치즈버거:
+    form: 단
+    per100: 282.0
+    protein100: 16.87
+    sodium100: 725.0
+    g: 216
+    kcal: 609
+    meals: []
+    traits: [빵, 고기]
+    has: [소고기, 밀, 유제품]
+    code: D302-123320000-0005
+    date: '2025-12-31'
+    say: 치즈버거|치즈\s*버거
+  햄버거:
+    form: 단
+    per100: 264.0
+    protein100: 12.85
+    sodium100: 450.0
+    g: 200
+    kcal: 528
+    meals: []
+    traits: [빵, 고기]
+    has: [소고기, 밀]
+    code: D102-123000000-0001
+    date: '2019-12-31'
+    say: 햄버거|햄버거|버거
+  불고기버거:
+    form: 단
+    per100: 250.0
+    protein100: 13.88
+    sodium100: 338.0
+    g: 200
+    kcal: 500
+    meals: []
+    traits: [빵, 고기]
+    has: [소고기, 밀]
+    code: D102-123170000-0001
+    date: '2019-12-31'
+    say: 불고기버거|불고기\s*버거
+  치즈피자:
+    form: 단
+    per100: 277.0
+    protein100: 15.7
+    sodium100: 475.0
+    g: 200
+    kcal: 554
+    meals: []
+    traits: [빵]
+    has: [밀, 유제품]
+    code: D302-120340000-0001
+    date: '2017-12-31'
+    say: 치즈피자|(?:치즈\s*)?피자|피자\s*(?:한|두|1|2)\s*조각
+  페퍼로니피자:
+    form: 단
+    per100: 266.0
+    protein100: 14.7
+    sodium100: 473.0
+    g: 200
+    kcal: 532
+    meals: []
+    traits: [빵]
+    has: [밀, 유제품, 돼지고기]
+    code: D302-120410000-0001
+    date: '2017-12-31'
+    say: 페퍼로니피자|페[퍼페]로니\s*피자
+  샌드위치:
+    form: 단
+    per100: 206.0
+    protein100: 4.27
+    sodium100: 371.0
+    g: 155
+    kcal: 319
+    meals: [아, 점]
+    traits: [빵]
+    has: [밀]
+    code: D302-096000000-0001
+    date: '2025-12-31'
+    say: 샌드위치
+  닭고기 샌드위치:
+    form: 단
+    per100: 230.0
+    protein100: 9.69
+    sodium100: 525.0
+    g: 175
+    kcal: 402
+    meals: [아, 점]
+    traits: [빵, 고기]
+    has: [밀, 닭고기]
+    code: D302-096070000-0003
+    date: '2025-12-31'
+    say: 닭고기\s*샌드위치|닭(?:고기|가슴살)?\s*샌드위치
+  햄달걀 샌드위치:
+    form: 단
+    per100: 220.0
+    protein100: 12.44
+    sodium100: 699.0
+    g: 200
+    kcal: 440
+    meals: []
+    traits: [빵, 달걀]
+    has: [밀, 달걀, 햄]
+    code: D102-096431100-0001
+    date: '2017-12-31'
+    say: 햄달걀\s*샌드위치|햄\s*(?:달걀|계란|에그)\s*샌드위치
+  핫도그:
+    form: 간
+    per100: 295.0
+    protein100: 9.5
+    sodium100: 639.0
+    g: 124
+    kcal: 366
+    meals: []
+    traits: [튀김, 빵]
+    has: [밀, 돼지고기]
+    code: D302-122000000-0004
+    date: '2025-12-31'
+    say: 핫도그
+  베이글:
+    form: 간
+    per100: 306.0
+    protein100: 10.0
+    sodium100: 695.0
+    g: 120
+    kcal: 367
+    meals: []
+    traits: [빵]
+    has: [밀]
+    code: D102-095000000-0001
+    date: '2019-12-31'
+    say: 베이글
+  크루아상:
+    form: 간
+    per100: 446.0
+    protein100: 7.52
+    sodium100: 457.0
+    g: 150
+    kcal: 669
+    meals: []
+    traits: [빵]
+    has: [밀, 유제품]
+    code: D102-111000000-0001
+    date: '2019-12-31'
+    say: 크루아상|크[루로]와?[아와]상
+  도넛:
+    form: 간
+    per100: 416.0
+    protein100: 5.16
+    sodium100: 456.0
+    g: 120
+    kcal: 499
+    meals: []
+    traits: [빵, 튀김]
+    has: [밀]
+    code: D302-082000000-0001
+    date: '2025-12-31'
+    say: 도넛|도[넛너]츠?|도우넛
+  팥빙수:
+    form: 간
+    per100: 137.0
+    protein100: 3.14
+    sodium100: 69.0
+    g: 515
+    kcal: 706
+    meals: []
+    traits: [찬]
+    has: [유제품]
+    code: D319-716000000-0002
+    date: '2025-12-31'
+    say: 팥빙수|(?:팥)?빙수
+  호떡:
+    form: 간
+    per100: 314.0
+    protein100: 5.41
+    sodium100: 211.0
+    g: 150
+    kcal: 471
+    meals: []
+    traits: [빵]
+    has: [밀]
+    code: D102-125030000-0001
+    date: '2017-12-31'
+    say: 호떡
+  식혜:
+    form: 간
+    per100: 87.0
+    protein100: 1.53
+    sodium100: 2.0
+    g: 150
+    kcal: 130
+    meals: []
+    traits: [찬]
+    has: []
+    code: D320-738000000-0001
+    date: '2014-09-30'
+    say: 식혜
+  두부:
+    form: 재
+    per100: 97.0
+    protein100: 9.62
+    sodium100: 1.0
+    meals: []
+    traits: []
+    has: [콩]
+    code: R121-043020300-0000
+    date: '2026-07-23'
+    say: 두부
+  순두부:
+    form: 재
+    per100: 44.0
+    protein100: 6.85
+    sodium100: 4.0
+    meals: []
+    traits: []
+    has: [콩]
+    code: R121-043020500-0000
+    date: '2026-07-23'
+    say: 순두부
+  연두부:
+    form: 재
+    per100: 50.0
+    protein100: 4.66
+    sodium100: 55.0
+    meals: []
+    traits: []
+    has: [콩]
+    code: R121-043020600-0000
+    date: '2026-07-23'
+    say: 연두부
+  유부:
+    form: 재
+    per100: 450.0
+    protein100: 26.11
+    sodium100: 7.0
+    meals: []
+    traits: []
+    has: [콩]
+    code: R121-043020100-0000
+    date: '2026-07-23'
+    say: 유부
+  도토리묵:
+    form: 재
+    per100: 47.0
+    protein100: 0.33
+    sodium100: 76.0
+    meals: []
+    traits: []
+    has: []
+    code: R105-004000000-0000
+    date: '2026-07-23'
+    say: 도토리묵
+  바나나:
+    form: 재
+    per100: 77.0
+    protein100: 1.11
+    sodium100: 0.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-037000001-0000
+    date: '2026-07-23'
+    say: 바나나
+  사과:
+    form: 재
+    per100: 52.0
+    protein100: 0.26
+    sodium100: 0.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-050000001-0000
+    date: '2026-07-23'
+    say: 사과
+  귤:
+    form: 재
+    per100: 39.0
+    protein100: 0.53
+    sodium100: 2.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-010020001-0000
+    date: '2026-07-23'
+    say: 귤|귤|감귤
+  한라봉:
+    form: 재
+    per100: 50.0
+    protein100: 0.99
+    sodium100: 1.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-010010001-0000
+    date: '2026-07-23'
+    say: 한라봉
+  딸기:
+    form: 재
+    per100: 33.0
+    protein100: 0.75
+    sodium100: 1.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-019000001-0000
+    date: '2026-07-23'
+    say: 딸기
+  포도:
+    form: 재
+    per100: 57.0
+    protein100: 0.5
+    sodium100: 1.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-098070001-0000
+    date: '2026-07-23'
+    say: 포도
+  샤인머스캣:
+    form: 재
+    per100: 66.0
+    protein100: 0.38
+    sodium100: 1.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-098097301-0000
+    date: '2026-07-23'
+    say: 샤인머스캣|샤인\s*머스[캣켓]
+  배:
+    form: 재
+    per100: 45.0
+    protein100: 0.29
+    sodium100: 0.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-038000001-0000
+    date: '2026-07-23'
+    say: 배
+  수박:
+    form: 재
+    per100: 30.0
+    protein100: 0.76
+    sodium100: 1.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-061030001-0001
+    date: '2026-07-23'
+    say: 수박
+  참외:
+    form: 재
+    per100: 40.0
+    protein100: 0.59
+    sodium100: 2.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-086004101-0000
+    date: '2026-07-23'
+    say: 참외
+  복숭아:
+    form: 재
+    per100: 49.0
+    protein100: 0.59
+    sodium100: 0.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-043020001-0000
+    date: '2026-07-23'
+    say: 복숭아
+  키위:
+    form: 재
+    per100: 61.0
+    protein100: 0.91
+    sodium100: 2.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-090020001-0000
+    date: '2026-07-23'
+    say: 키위|(?:그린\s*)?키위|참다래
+  골드키위:
+    form: 재
+    per100: 55.0
+    protein100: 0.75
+    sodium100: 1.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-090010001-0000
+    date: '2026-07-23'
+    say: 골드키위|골드\s*키위
+  토마토:
+    form: 재
+    per100: 19.0
+    protein100: 0.77
+    sodium100: 2.0
+    meals: []
+    traits: []
+    has: []
+    code: R106-186000001-0000
+    date: '2026-07-23'
+    say: 토마토
+  방울토마토:
+    form: 재
+    per100: 25.0
+    protein100: 1.0
+    sodium100: 5.0
+    meals: []
+    traits: []
+    has: []
+    code: R106-186010001-0001
+    date: '2026-07-23'
+    say: 방울토마토|방울\s*토마토
+  블루베리:
+    form: 재
+    per100: 43.0
+    protein100: 0.5
+    sodium100: 0.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-047000001-0000
+    date: '2026-07-23'
+    say: 블루베리
+  망고:
+    form: 재
+    per100: 59.0
+    protein100: 0.73
+    sodium100: 0.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-028000001-0000
+    date: '2026-07-23'
+    say: 망고
+  오렌지:
+    form: 재
+    per100: 47.0
+    protein100: 1.15
+    sodium100: 2.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-069000001-0000
+    date: '2026-07-23'
+    say: 오렌지
+  단감:
+    form: 재
+    per100: 57.0
+    protein100: 0.38
+    sodium100: 1.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-001010001-0000
+    date: '2026-07-23'
+    say: 단감
+  곶감:
+    form: 재
+    per100: 219.0
+    protein100: 1.76
+    sodium100: 1.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-006000005-0000
+    date: '2026-07-23'
+    say: 곶감
+  파인애플:
+    form: 재
+    per100: 53.0
+    protein100: 0.48
+    sodium100: 0.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-092000001-0000
+    date: '2026-07-23'
+    say: 파인애플
+  아보카도:
+    form: 재
+    per100: 160.0
+    protein100: 2.0
+    sodium100: 7.0
+    meals: []
+    traits: []
+    has: []
+    code: R108-064000001-0000
+    date: '2026-07-23'
+    say: 아보카도
+  고구마:
+    form: 재
+    per100: 163.0
+    protein100: 1.08
+    sodium100: 6.0
+    meals: []
+    traits: []
+    has: []
+    code: R102-006000049-0000
+    date: '2026-07-23'
+    say: 고구마
+  군고구마:
+    form: 재
+    per100: 188.0
+    protein100: 1.13
+    sodium100: 9.0
+    meals: []
+    traits: []
+    has: []
+    code: R102-006000050-0000
+    date: '2026-07-23'
+    say: 군고구마|군\s*고구마
+  감자:
+    form: 재
+    per100: 75.0
+    protein100: 1.94
+    sodium100: 0.0
+    meals: []
+    traits: []
+    has: []
+    code: R102-001140049-0000
+    date: '2026-07-23'
+    say: 감자
+  옥수수:
+    form: 재
+    per100: 132.0
+    protein100: 6.6
+    sodium100: 1.0
+    meals: []
+    traits: []
+    has: []
+    code: R101-030070049-0000
+    date: '2026-07-23'
+    say: 옥수수
+  달걀:
+    form: 재
+    per100: 140.0
+    protein100: 12.86
+    sodium100: 137.0
+    meals: []
+    traits: []
+    has: [달걀]
+    code: R110-003000001-0000
+    date: '2026-07-23'
+    say: 달걀|계란|달걀
+  삶은 달걀:
+    form: 재
+    per100: 145.0
+    protein100: 13.49
+    sodium100: 128.0
+    meals: []
+    traits: []
+    has: [달걀]
+    code: R110-003000046-0000
+    date: '2026-07-23'
+    say: 삶은\s*달걀|(?:삶은|찐)\s*(?:달걀|계란)|구운\s*(?:달걀|계란)|구운란
+  달걀프라이:
+    form: 재
+    per100: 206.0
+    protein100: 15.12
+    sodium100: 162.0
+    meals: []
+    traits: []
+    has: [달걀]
+    code: R121-032010100-0000
+    date: '2026-07-23'
+    say: 달걀프라이|(?:달걀|계란)\s*[프후]라이
+  닭가슴살:
+    form: 재
+    per100: 127.0
+    protein100: 28.09
+    sodium100: 40.0
+    meals: []
+    traits: []
+    has: [닭고기]
+    code: R109-008000446-0000
+    date: '2026-07-23'
+    say: 닭가슴살|닭\s*가슴\s*살
+  삼겹살(생것):
+    form: 재
+    per100: 392.0
+    protein100: 13.27
+    sodium100: 55.0
+    meals: []
+    traits: []
+    has: [돼지고기]
+    code: R109-014001201-0000
+    date: '2026-07-23'
+    say: 삼겹살\(생것\)|생\s*삼겹살
+  오이:
+    form: 재
+    per100: 13.0
+    protein100: 1.06
+    sodium100: 3.0
+    meals: []
+    traits: []
+    has: []
+    code: R106-148010001-0000
+    date: '2026-07-23'
+    say: 오이
+  당근:
+    form: 재
+    per100: 33.0
+    protein100: 0.78
+    sodium100: 25.0
+    meals: []
+    traits: []
+    has: []
+    code: R106-041007601-0000
+    date: '2026-07-23'
+    say: 당근
+  양배추:
+    form: 재
+    per100: 29.0
+    protein100: 1.36
+    sodium100: 9.0
+    meals: []
+    traits: []
+    has: []
+    code: R106-129000001-0000
+    date: '2026-07-23'
+    say: 양배추
+  브로콜리:
+    form: 재
+    per100: 26.0
+    protein100: 3.2
+    sodium100: 4.0
+    meals: []
+    traits: []
+    has: []
+    code: R106-092000047-0000
+    date: '2026-07-23'
+    say: 브로콜리
+  상추:
+    form: 재
+    per100: 19.0
+    protein100: 1.42
+    sodium100: 6.0
+    meals: []
+    traits: []
+    has: []
+    code: R106-101173701-0000
+    date: '2026-07-23'
+    say: 상추
+  양상추:
+    form: 재
+    per100: 14.0
+    protein100: 0.72
+    sodium100: 4.0
+    meals: []
+    traits: []
+    has: []
+    code: R106-101143601-0000
+    date: '2026-07-23'
+    say: 양상추
+  시금치:
+    form: 재
+    per100: 34.0
+    protein100: 4.02
+    sodium100: 29.0
+    meals: []
+    traits: []
+    has: []
+    code: R106-115000047-0000
+    date: '2026-07-23'
+    say: 시금치
+  양파:
+    form: 재
+    per100: 29.0
+    protein100: 0.96
+    sodium100: 2.0
+    meals: []
+    traits: []
+    has: []
+    code: R106-132000001-0000
+    date: '2026-07-23'
+    say: 양파
+  콩나물:
+    form: 재
+    per100: 42.0
+    protein100: 4.32
+    sodium100: 3.0
+    meals: []
+    traits: []
+    has: [콩]
+    code: R106-182000046-0000
+    date: '2026-07-23'
+    say: 콩나물
+  아몬드:
+    form: 재
+    per100: 594.0
+    protein100: 23.45
+    sodium100: 2.0
+    meals: []
+    traits: []
+    has: [견과]
+    code: R105-020000058-0000
+    date: '2026-07-23'
+    say: 아몬드
+  호두:
+    form: 재
+    per100: 713.0
+    protein100: 14.6
+    sodium100: 4.0
+    meals: []
+    traits: []
+    has: [견과]
+    code: R105-035000058-0000
+    date: '2026-07-23'
+    say: 호두
+  땅콩:
+    form: 재
+    per100: 567.0
+    protein100: 28.5
+    sodium100: 4.0
+    meals: []
+    traits: []
+    has: [견과]
+    code: R105-007000058-0000
+    date: '2026-07-23'
+    say: 땅콩
+  땅콩버터:
+    form: 재
+    per100: 658.0
+    protein100: 25.8
+    sodium100: 370.0
+    meals: []
+    traits: []
+    has: [견과]
+    code: R121-027020000-0000
+    date: '2026-07-23'
+    say: 땅콩버터|땅콩\s*버터|피넛\s*버터
+  우유:
+    form: 재
+    per100: 67.0
+    protein100: 3.09
+    sodium100: 40.0
+    meals: []
+    traits: []
+    has: [유제품]
+    code: R113-009000000-0000
+    date: '2026-07-23'
+    say: 우유
+  저지방우유:
+    form: 재
+    per100: 46.0
+    protein100: 3.25
+    sodium100: 40.0
+    meals: []
+    traits: []
+    has: [유제품]
+    code: R121-026090000-0000
+    date: '2026-07-23'
+    say: 저지방우유|저지방\s*우유
+  두유:
+    form: 재
+    per100: 62.0
+    protein100: 3.01
+    sodium100: 72.0
+    meals: []
+    traits: []
+    has: [콩]
+    code: R121-029040200-0000
+    date: '2026-07-23'
+    say: 두유
+  무가당 두유:
+    form: 재
+    per100: 47.0
+    protein100: 4.74
+    sodium100: 64.0
+    meals: []
+    traits: []
+    has: [콩]
+    code: R121-029040400-0000
+    date: '2026-07-23'
+    say: 무가당\s*두유
+  플레인 요거트:
+    form: 재
+    per100: 86.0
+    protein100: 4.53
+    sodium100: 56.0
+    meals: []
+    traits: []
+    has: [유제품]
+    code: R121-026061100-0000
+    date: '2026-07-23'
+    say: 플레인\s*요거트|(?:플레인\s*)?(?:요거트|요구르트)
+  체다치즈:
+    form: 재
+    per100: 298.0
+    protein100: 18.76
+    sodium100: 928.0
+    meals: []
+    traits: []
+    has: [유제품]
+    code: R121-038070000-0000
+    date: '2026-07-23'
+    say: 체다치즈|체[다더]\s*치즈
+  모차렐라치즈:
+    form: 재
+    per100: 236.0
+    protein100: 17.34
+    sodium100: 243.0
+    meals: []
+    traits: []
+    has: [유제품]
+    code: R121-038030000-0000
+    date: '2026-07-23'
+    say: 모차렐라치즈|모[차짜]렐라\s*(?:치즈)?
+  리코타치즈:
+    form: 재
+    per100: 159.0
+    protein100: 7.1
+    sodium100: 160.0
+    meals: []
+    traits: []
+    has: [유제품]
+    code: R121-038020000-0000
+    date: '2026-07-23'
+    say: 리코타치즈|리코타\s*(?:치즈)?
+  크림치즈:
+    form: 재
+    per100: 350.0
+    protein100: 6.15
+    sodium100: 314.0
+    meals: []
+    traits: []
+    has: [유제품]
+    code: R121-038100000-0000
+    date: '2026-07-23'
+    say: 크림치즈|크림\s*치즈
+  연어:
+    form: 재
+    per100: 106.0
+    protein100: 20.6
+    sodium100: 95.0
+    meals: []
+    traits: []
+    has: [생선]
+    code: R211-201093901-0000
+    date: '2026-07-23'
+    say: 연어
+  훈제연어:
+    form: 재
+    per100: 212.0
+    protein100: 23.48
+    sodium100: 443.0
+    meals: []
+    traits: []
+    has: [생선]
+    code: R211-201093916-0000
+    date: '2026-07-23'
+    say: 훈제연어|훈제\s*연어
+  오징어:
+    form: 재
+    per100: 94.0
+    protein100: 18.84
+    sodium100: 199.0
+    meals: []
+    traits: []
+    has: [해물]
+    code: R211-667113901-0000
+    date: '2026-07-23'
+    say: 오징어
+  새우:
+    form: 재
+    per100: 82.0
+    protein100: 18.1
+    sodium100: 120.0
+    meals: []
+    traits: []
+    has: [새우]
+    code: R211-717133901-0000
+    date: '2026-07-23'
+    say: 새우|새우|대하
+  고등어:
+    form: 재
+    per100: 183.0
+    protein100: 20.2
+    sodium100: 75.0
+    meals: []
+    traits: []
+    has: [생선]
+    code: R211-021013901-0001
+    date: '2026-07-23'
+    say: 고등어
+  어묵:
+    form: 재
+    per100: 169.0
+    protein100: 11.44
+    sodium100: 699.0
+    meals: []
+    traits: []
+    has: [생선]
+    code: R121-021020000-0000
+    date: '2026-07-23'
+    say: 어묵|어묵|오뎅
+  베이컨:
+    form: 재
+    per100: 381.0
+    protein100: 32.28
+    sodium100: 1495.0
+    meals: []
+    traits: []
+    has: [돼지고기]
+    code: R121-001030051-0000
+    date: '2026-07-23'
+    say: 베이컨
+  소시지:
+    form: 재
+    per100: 251.0
+    protein100: 15.27
+    sodium100: 732.0
+    meals: []
+    traits: []
+    has: [돼지고기]
+    code: R121-001060400-0000
+    date: '2026-07-23'
+    say: 소시지
+  김:
+    form: 재
+    per100: 307.0
+    protein100: 37.69
+    sodium100: 1299.0
+    meals: []
+    traits: []
+    has: []
+    code: R212-813133996-0000
+    date: '2026-07-23'
+    say: 김|조미\s*김|김
+  낫토:
+    form: 재
+    per100: 181.0
+    protein100: 17.24
+    sodium100: 7.0
+    meals: []
+    traits: []
+    has: [콩]
+    code: R121-043010000-0000
+    date: '2026-07-23'
+    say: 낫토
+  당면:
+    form: 재
+    per100: 123.0
+    protein100: 0.03
+    sodium100: 3.0
+    meals: []
+    traits: []
+    has: []
+    code: R102-007010046-0000
+    date: '2026-07-23'
+    say: 당면
+  버터:
+    form: 재
+    per100: 760.0
+    protein100: 0.52
+    sodium100: 13.0
+    meals: []
+    traits: []
+    has: [유제품]
+    code: R121-027060200-0000
+    date: '2026-07-23'
+    say: 버터
+  마요네즈:
+    form: 재
+    per100: 682.0
+    protein100: 0.95
+    sodium100: 482.0
+    meals: []
+    traits: []
+    has: [달걀]
+    code: R121-033110600-0000
+    date: '2026-07-23'
+    say: 마요네즈
+  올리브유:
+    form: 재
+    per100: 921.0
+    protein100: 0.0
+    sodium100: 0.0
+    meals: []
+    traits: []
+    has: []
+    code: R114-017000000-0000
+    date: '2026-07-23'
+    say: 올리브유|올리브\s*(?:유|오일)
+  설탕:
+    form: 재
+    per100: 386.0
+    protein100: 0.0
+    sodium100: 2.0
+    meals: []
+    traits: []
+    has: []
+    code: R103-011020000-0000
+    date: '2026-07-23'
+    say: 설탕
+  꿀:
+    form: 재
+    per100: 313.0
+    protein100: 0.28
+    sodium100: 1.0
+    meals: []
+    traits: []
+    has: []
+    code: R103-003000000-0000
+    date: '2026-07-23'
+    say: 꿀
+  다크초콜릿:
+    form: 재
+    per100: 598.0
+    protein100: 7.79
+    sodium100: 20.0
+    meals: []
+    traits: []
+    has: []
+    code: R121-037010000-0000
+    date: '2026-07-23'
+    say: 다크초콜릿|다크\s*초콜[릿렛]
+  밀크초콜릿:
+    form: 재
+    per100: 549.0
+    protein100: 7.8
+    sodium100: 59.0
+    meals: []
+    traits: []
+    has: [유제품]
+    code: R121-037040000-0000
+    date: '2026-07-23'
+    say: 밀크초콜릿|(?:밀크\s*)?초콜[릿렛]
+  오트밀(마른 것):
+    form: 재
+    per100: 382.0
+    protein100: 13.2
+    sodium100: 4.0
+    meals: []
+    traits: []
+    has: []
+    code: R101-001000000-0000
+    date: '2026-07-23'
+    say: 오트밀\(마른\s*것\)|오트밀
+sources:
+  식약처: {title: '식품의약품안전처 식품영양성분DB (공공데이터포털 15127578, 이용허락범위 제한 없음)', url: 'https://www.data.go.kr/data/15127578/openapi.do', read: '2027-01-01'}
+  저열량 기준: {title: '식품안전나라 영양표시 안내: 열량 ''저'' 표시는 100g당 40kcal 미만 또는 100mL당 20kcal 미만', url: 'https://foodsafetykorea.go.kr/upload/20180629/nutrition/content/3_2_FAQ.pdf', read: '2027-01-01'}
