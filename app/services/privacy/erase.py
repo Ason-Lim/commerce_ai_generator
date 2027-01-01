@@ -27,12 +27,16 @@ _MISSING = ("no such table", "undefinedtable", "does not exist")
 
 
 def _tables(db, sids: list[str]) -> None:
+    if (
+        sql := db.sql
+    ) is None:  # 운영은 비워 둔다 (engine_db) — 2027-01-02 사이트에서 그대로 불러 지우기가 모두 실패했다
+        from sqlalchemy import text as sql
     for table in TABLES:
         try:
             with db.write() as conn:
                 for sid in sids:
                     for key in (sid, "recipe:" + sid):
-                        conn.execute(db.sql(f"DELETE FROM {table} WHERE session_id = :sid"), {"sid": key})  # noqa: S608 — 고정 이름
+                        conn.execute(sql(f"DELETE FROM {table} WHERE session_id = :sid"), {"sid": key})  # noqa: S608 — 고정 이름
         except Exception as exc:  # noqa: BLE001
             if not any(w in f"{type(exc).__name__} {exc}".lower() for w in _MISSING):
                 raise  # 표가 없는 환경만 넘어간다
