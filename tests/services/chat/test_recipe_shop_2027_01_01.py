@@ -74,3 +74,13 @@ def test_more_than_three_to_buy_says_what_is_left(recipe_svc):  # noqa: F811
     shop.calls.clear()
     r = s.handle(sid, message=chip)
     assert {c[0] for c in shop.calls} >= {"부침가루", "달걀"}, (r["stage"], shop.calls)
+
+
+@pytest.mark.parametrize(
+    ("name", "amount", "shown"),
+    [("우유", "2큰술", True), ("우유", "30큰술", False), ("우유", "200mL", True), ("우유", "1.5L", False), ("우유", "", False),
+     ("양배추", "1/4통", True), ("양배추", "3통", False), ("버터", "15작은술", True)],
+)  # fmt: skip
+def test_small_pack_line_only_for_small_amounts(name, amount, shown):
+    """30인분이면 우유가 30큰술인데 '작은 팩으로 충분해요'가 그대로 보이던 것."""
+    assert bool(recipe_shop.pick(name, amount)) is shown
