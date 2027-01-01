@@ -82,11 +82,11 @@ function Rows({ title, rows, onDrop }: { title: string; rows: HabitRow[]; onDrop
   );
 }
 
-export function HabitBox() {
+export function HabitBox({ onEnabled }: { onEnabled?: (on: boolean) => void }) {
   const [view, setView] = useState<HabitView | null>(null);
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState("");
-  useEffect(() => { changeHabit({ action: "view" }).then(setView).catch(() => {}); }, []);
+  useEffect(() => { changeHabit({ action: "view" }).then((r) => { setView(r); onEnabled?.(r.enabled); }).catch(() => {}); }, [onEnabled]);
   if (!view?.enabled) return null;
 
   async function run(body: Parameters<typeof changeHabit>[0], done: string) {

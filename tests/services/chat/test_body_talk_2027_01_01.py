@@ -112,3 +112,44 @@ def test_follow_up_asks_again_and_chip_finds_goods(w):
 
 def test_emergency_words_still_win(w):
     assert w.ask("숙취인데 의식이 없어요")["stage"] == "domain_emergency"
+
+
+@pytest.mark.parametrize(
+    "say",
+    [
+        "피를 토했어",
+        "토했는데 피가 섞여 나와",
+        "변에 피가 섞여 나와",
+        "검은 변이 나와",
+        "가슴이 아프고 숨이 차",
+        "남편이 피를 토했어",
+    ],
+)
+def test_danger_without_food_words_goes_to_hospital(w, say):
+    """2027-01-01 사이트: '피를 토했어'에 병원 안내가 없고 운영팀 문의만 접수됐다."""
+    r = w.ask(say)
+    text = r["text"]
+    assert r["stage"] == bt.STAGE and "응급실" in text and "119" in text and "접수 번호" not in text
+
+
+@pytest.mark.parametrize(
+    "say",
+    [
+        "피를 토하는 꿈 꿨어",
+        "만두피 토핑 추천",
+        "선지피 토막",
+        "닭가슴살 통증",
+        "피자 토핑 추천",
+        "강아지가 피를 토했어",
+        "가슴살 아삭한 샐러드",
+    ],
+)
+def test_danger_is_not_read_into_other_words(say):
+    assert bt.read(say) is None
+
+
+@pytest.mark.parametrize(
+    "say", ["속이 더부룩해", "배가 더부룩해요", "속이 너무 더부룩하고 답답해", "속이 메스꺼워", "속이 울렁거려"]
+)
+def test_bare_state_gets_foods(say):
+    assert bt.read(say)["kind"] == "food"
