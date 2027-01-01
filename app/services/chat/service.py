@@ -10048,7 +10048,7 @@ class ChatService:
         from copy import deepcopy
 
         from app.services.chat import carry_dish as cd, cook_follow as cf, recipe_talk as rt
-        from app.services.recipe_chat import servings as sv
+        from app.services.recipe_chat import parsing as recipe_parsing, servings as sv
 
         entry = self.recipe.resolver.get(state["recipe_id"]) if state.get("recipe_id") and state.get("mode") == "recipe" else None
         flat = (lambda w: re.sub(r"\s+", "", w or ""))
@@ -10078,6 +10078,18 @@ class ChatService:
             cap = str((state.get("buy_conds") or {}).get("budget") or "")      # 앞서 말한 구매 예산은 다시 살 때 그대로 쓴다
             return self._handle_turn(sid, " ".join(w for w in (seen or entry.title, whom, kit or "밀키트", f"{cap}로" if cap.endswith("이하") else "", "추천해 줘") if w))
         base = sv.base(entry.meta) if sv.unit(entry.meta) == "인분" else None
+        if sv.base(entry.meta) and (made := cf.pieces(text)):
+            if base is None:        # '10개 분량' 레시피의 '30개 만드는 방법'
+                return self._recipe_again(sid, text, {"kind": "again", "first": False}, entry, state, revision, persist)
+            self._try_commit(sid, _log_turn(dict(state, pending=None), text, rt.STAGE), revision, persist)
+            return self._response(sid, rt.STAGE, [
+                B.text(f"**{entry.title}** 레시피는 개수가 아니라 **{base}인분** 기준이에요. 한 사람이 1개씩 먹는다면 {made}인분으로 보시면 돼요."),
+                B.chips([f"{made}인분 만드는 방법"])])
+        if base and sv.wanted(text) and re.search(r"몇\s*(?:개|장|g|그램|큰술|컵|마리|쪽|대)|얼마나|얼마큼|얼만큼", text) \
+                and recipe_parsing.mentioned_materials(text, entry.materials()) \
+                and (ask := sv.interpret(text)) and ask["kind"] == "question":      # '30인분이면 계란 몇 개 필요해?' — 묶음 수를 묻는 말이 아니다
+            turn = self.recipe._worded(self.recipe._servings_question(entry, ask, text, deepcopy(state), "recipe:" + sid, self.db))
+            return self._render_recipe_turn(sid, text, None, self.recipe._swapped(turn), revision, persist)
         if cf.broth(text, entry.title) and (soup := next((m for m in entry.materials() if re.search(r"육수|국물$", m["name"])), None)):
             self._try_commit(sid, _log_turn(dict(state, pending=None), text, rt.STAGE), revision, persist)
             return self._response(sid, rt.STAGE, [B.text(cf.broth_md(entry.title, self.recipe._need(entry, soup, state)["amount"]))])
@@ -10601,7 +10613,7 @@ class ChatService:
             view = self.recipe.stock_view(state, recipe_sid, self.db) or {}
             if any(v["status"] in ("absent", "short") for v in view.values()) or (state.get("dish_ctx") or {}).get("none"):
                 return None
-        turn = self.recipe._show_recipe(entry, state, [], self.db, recipe_sid)
+        turn = self.recipe.again(entry, "" if got["kind"] == "shop" else text, state, self.db, recipe_sid)
         if got["kind"] == "shop":
             turn = self.recipe._swapped(self.recipe._with_ingredient_products(turn, most=5))
             if not turn.shopping:

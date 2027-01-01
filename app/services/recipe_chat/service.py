@@ -25,11 +25,12 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field
 from decimal import Decimal
+from fractions import Fraction
 import logging
 import re
 
 from app.services.chat import blocks as B
-from app.services.recipe_chat import advice, discover as discover_mod, parsing, servings as servings_mod
+from app.services.recipe_chat import advice, big_batch, discover as discover_mod, parsing, servings as servings_mod
 from app.services.recipe_chat.catalog import RecipeResolver
 from app.services.recipe_chat.recipes import ref_word
 from app.services.recipe_session import sequence_467, shortage_review
@@ -316,6 +317,12 @@ class RecipeChat:
         from app.services.chat import recipe_talk      # 2026-12-24: '파르미지아노로 바꿔서' — 기록은 레시피 이름으로, 답은 바꾼 이름으로
 
         turn = self._handle(recipe_talk.to_source(text, state), answers, state, recipe_sid, db, force_recipe=force_recipe)
+        if turn is not None and text and parsing.is_recipe_request(text):
+            turn = self._at_servings(turn, text, db, recipe_sid)
+        return self._swapped(self._worded(turn))
+
+    def _worded(self, turn: RecipeTurn | None) -> RecipeTurn | None:
+        """낱개 레시피의 '인분'은 '개 분량'으로, AI 제안 레시피의 '원문'은 'AI 제안'으로."""
         entry = self.resolver.get((turn.state or {}).get("recipe_id")) if turn is not None else None
         word = servings_mod.unit(entry.meta) if entry is not None else "인분"
         if word != "인분":
@@ -331,7 +338,7 @@ class RecipeChat:
                 data = block.get("data") or {}
                 if isinstance(data.get("md"), str):
                     data["md"] = ai_words(data["md"])
-        return self._swapped(turn)
+        return turn
 
     @staticmethod
     def _swapped(turn: RecipeTurn | None) -> RecipeTurn | None:
@@ -1864,10 +1871,39 @@ class RecipeChat:
         card = self.card_for(recipe, db, cup_ml, recipe_sid, state.get("servings"))
         # 2026-10-30: follow-ups are 2–3 questions about *this* answer (no similar-recipe list / long hints)
         blocks = [B.recipe_card(card)]
+        if more := big_batch.guide(card, servings_mod.base(recipe.meta), state.get("servings")):
+            blocks.append(B.text(more))
         chips = self._follow_ups(recipe, card)
         if chips:
             blocks.append(B.chips(chips))
         return RecipeTurn(blocks, state, stage)
+
+    def _at_servings(self, turn: RecipeTurn, text: str, db, recipe_sid) -> RecipeTurn:
+        """'김치찌개 30인분 만드는 법' — 연 레시피를 말한 인원으로 맞춘다. 말한 인원이 없거나 이미 그 인원이면 그대로."""
+        entry = self.resolver.get(turn.state.get("recipe_id"))
+        at = next((k for k, b in enumerate(turn.blocks) if b["type"] == "recipe_card"), None)
+        if entry is None or at is None:
+            return turn
+        n, base = servings_mod.wanted(text, count=servings_mod.unit(entry.meta) != "인분"), servings_mod.base(entry.meta)
+        if n is None or n == self._current_servings(entry, turn.state)[0]:
+            return turn
+        if base is None or not 1 <= n <= servings_mod.MAX_SERVINGS:
+            turn.blocks.insert(at, B.notice(
+                "이 레시피는 원문에 기준 인분이 없어 분량을 바꾸지 못했어요. 원문 분량 그대로예요." if base is None else
+                f"{n}인분은 한 번에 계산하지 못해요. 1~{servings_mod.MAX_SERVINGS}인분까지 바꿔 드려요. 아래는 {self._current_servings(entry, turn.state)[0]}인분 분량이에요."))
+            return turn
+        turn.state["servings"] = None if n == base else n
+        shown = self._show_recipe(entry, turn.state, [], db, recipe_sid)
+        # 카드에 딸린 안내와 버튼은 바꾼 인원의 것으로 갈아 끼운다
+        rest = [b for b in turn.blocks[at + 1:] if big_batch.TITLE not in str(b["data"].get("md") or "")
+                and not (b["type"] == "chips" and re.match(r"\d+(?:인분|개 분량)으로 바꿔 줘", (b["data"].get("items") or [""])[0]))]
+        lead = [] if n == base else [B.text(f"**{n}인분**으로 계산했어요. 원문 {base}인분 분량의 {_times(Fraction(n, base))}예요.")]
+        turn.blocks = [*turn.blocks[:at], *lead, *shown.blocks, *rest]
+        return turn
+
+    def again(self, entry, text: str, state: dict, db, recipe_sid) -> RecipeTurn:
+        """연 레시피를 이름 없이 다시 부탁한 말('30인분 만드는 방법'). 인원을 말했으면 그 인원으로 보인다."""
+        return self._worded(self._at_servings(self._show_recipe(entry, state, [], db, recipe_sid), text, db, recipe_sid))
 
     @staticmethod
     def _follow_ups(recipe, card) -> list[str]:
@@ -1875,7 +1911,7 @@ class RecipeChat:
         base = servings_mod.base(recipe.meta)
         if base:
             now = int(card["servings"].rstrip("인분")) if card.get("servings_scaled") else base
-            chips.append("1인분으로 바꿔 줘" if now != 1 else f"{base if base != 1 else 2}인분으로 바꿔 줘")
+            chips.append(f"{base}인분으로 바꿔 줘" if big_batch.is_many(base, now) else "1인분으로 바꿔 줘" if now != 1 else f"{base if base != 1 else 2}인분으로 바꿔 줘")
         names = {m["name"] for m in recipe.materials()}
         sub = next((n for n in SUBSTITUTE_CANDIDATES if n in names), None)
         if sub:
@@ -1962,8 +1998,11 @@ class RecipeChat:
             head = f"**{target}인분** 기준 재료예요. 원문 {base}인분 분량의 {_times(Fraction(target, base))}예요."
         # 2026-10-30: short — one line of caveats; the card keeps the choice
         note = "'약간'과 컵 단위는 그대로 두었고, 남은 양 기록은 바뀌지 않아요."
-        other = f"{base}인분으로 바꿔 줘" if target != base else "1인분으로 바꿔 줘"
-        return RecipeTurn([B.text(head + "\n" + "\n".join(lines) + "\n\n" + note), B.chips([other])],
+        other = [f"{base}인분으로 바꿔 줘" if target != base else "1인분으로 바꿔 줘"]
+        more = big_batch.guide(card, base, target)
+        if more:
+            other.insert(0, f"{target}인분 만드는 순서 보여 줘")
+        return RecipeTurn([B.text(head + "\n" + "\n".join(lines) + "\n\n" + note), *([B.text(more)] if more else []), B.chips(other)],
                           state, "recipe_servings")
 
     @staticmethod

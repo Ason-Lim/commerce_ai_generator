@@ -19,7 +19,7 @@ import re
 
 _N = {"혼자": 1, "하나": 1, "둘": 2, "셋": 3, "넷": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8}
 _N |= {"한": 1, "두": 2, "세": 3, "네": 4}
-_COUNT = r"(?:(?P<a>혼자|하나|둘|셋|넷|다섯|여섯)|(?P<b>한|두|세|네|다섯|여섯|일곱|여덟|\d{1,2})\s*(?:명|사람|식구|인\s*가족|인분)|(?P<c>한|두|세|네|다섯|여섯)\s*분)"
+_COUNT = r"(?:(?P<a>혼자|하나|둘|셋|넷|다섯|여섯)|(?P<b>한|두|세|네|다섯|여섯|일곱|여덟|\d{1,3})\s*(?:명|사람|식구|인\s*가족|인분)|(?P<c>한|두|세|네|다섯|여섯)\s*분)"
 _LEAD = r"^(?:(?:아|음|네|응|그럼|근데|그런데|그리고|참|그중에?|우리는?|저희는?|가족은?|가족이|성인|어른|총|모두|전부|다\s*해서|합쳐서)\s*,?\s*)*"
 _PEOPLE = re.compile(
     _LEAD + _COUNT + r"(?:이서|이야|이에요|예요|이요|요|이고요?|이거든요?|인데요?|이|가)?"
@@ -42,10 +42,21 @@ def _n(m: re.Match) -> int:
 
 def people(text: str | None) -> tuple[int, str] | None:
     """'네 명이야' → (4, '') · '성인 넷이고 버섯은 집에 있어' → (4, '버섯은 집에 있어'). 뒤에 다른 부탁이 붙으면 None."""
-    if len(t := _t(text)) > 60 or not (m := _PEOPLE.match(t)):
+    from app.services.recipe_chat import servings as sv
+
+    if len(t := sv.digits(_t(text))) > 60 or not (m := _PEOPLE.match(t)):
         return None
     rest = (m["rest"] or "").strip()
-    return (_n(m), rest) if 1 <= _n(m) <= 20 and (not rest or stock(rest)) else None
+    return (_n(m), rest) if 1 <= _n(m) <= sv.MAX_SERVINGS and (not rest or stock(rest)) else None
+
+
+_PIECES = re.compile(r"^(?:(?:그럼|그러면|이거|이걸|그걸|집에서)\s*)*(\d{1,3})\s*개\s*(?:를|은|는|로|분량)?\s*(?:만드는|만들)\s*.{0,14}$")
+
+
+def pieces(text: str | None) -> int | None:
+    """'30개 만드는 방법' → 30. 음식 이름이 든 말('쿠키 30개 만드는 법')은 레시피 길이 받는다."""
+    m = _PIECES.match(_t(text))
+    return int(m[1]) if m and re.search(r"방법|만드는\s*법|순서|레시피|만들래|만들려|만들고\s*싶", _t(text)) and 1 <= int(m[1]) <= 100 else None
 
 
 def light(text: str | None) -> tuple[int, bool] | None:

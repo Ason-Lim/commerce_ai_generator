@@ -7,6 +7,7 @@ Rules (2026-10-30, 3순위):
 * vague amounts ("약간", "적당량", "기호에 따라") and anything that cannot be read
   are shown unchanged and marked as not scaled
 * steps, times and calories are the source's — they are not scaled
+  (2027-01-01: amounts written in the steps of an AI-suggested recipe are, see big_batch.step)
 * nothing here touches stock answers or sufficiency
 """
 from __future__ import annotations
@@ -14,10 +15,10 @@ from __future__ import annotations
 import re
 from fractions import Fraction
 
-MAX_SERVINGS = 20
+MAX_SERVINGS = 100      # 2027-01-01 사용자 PDF '30인분 만드는 방법' — 20까지만 받아 2인분이 그대로 나왔다
 _KO_NUM = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10}
 _UNICODE = {"½": Fraction(1, 2), "⅓": Fraction(1, 3), "⅔": Fraction(2, 3), "¼": Fraction(1, 4), "¾": Fraction(3, 4)}
-_REQUEST_RE = re.compile(r"(\d{1,2}|" + "|".join(sorted(_KO_NUM, key=len, reverse=True)) + r")\s*(인분|명|사람)")
+_REQUEST_RE = re.compile(r"(\d{1,4}|" + "|".join(sorted(_KO_NUM, key=len, reverse=True)) + r")\s*(인분|명|사람)")
 _PEOPLE_WORDS = re.compile(r"먹|분량|기준|양으로|양\s|양$|양만|만들")
 _PRODUCT_WORDS = re.compile(r"상품|구매|선물|과자|사고|살래|주문|추천|돌릴")
 _NUMBER = r"(?:\d+\s*과\s*\d+/\d+|\d+(?:\.\d+)?/\d+|\d+[½⅓⅔¼¾]|[½⅓⅔¼¾]|\d+(?:\.\d+)?)"
@@ -37,7 +38,7 @@ _CHANGE = re.compile(r"바꿔|바꾸|바꿀|늘려|늘리|줄여|줄이|변경|�
                      r"(?:으로|로)\s*(?:해|하자|할게|할래|부탁|주세요|줘|요|$)")
 _QUESTION = re.compile(r"\?|까요|을까|ㄹ까|할까|될까|되나|되나요|인가요|나요\b|괜찮|충분|모자라|부족|몇\s*인분")
 _CONDITIONAL = re.compile(r"(?:하|바꾸|이|라|으로|로)면")
-_BARE = re.compile(r"\s*(\d{1,2}|" + "|".join(sorted(_KO_NUM, key=len, reverse=True)) + r")\s*인분\s*(?:으로|로)?\s*(?:요)?[.!]?\s*")
+_BARE = re.compile(r"\s*(\d{1,3}|" + "|".join(sorted(_KO_NUM, key=len, reverse=True)) + r")\s*인분\s*(?:으로|로)?\s*(?:요)?[.!]?\s*")
 
 
 def _value(raw: str) -> int | None:
@@ -50,8 +51,8 @@ def _value(raw: str) -> int | None:
 # "달걀 2개 있어요" is never read as servings: only '개 분량' or '개로' + a change word count.
 _COUNT_UNIT = "개 분량"
 _KO = "|".join(sorted(_KO_NUM, key=len, reverse=True))
-_COUNT_SERVINGS = re.compile(r"(\d{1,2}|" + _KO + r")\s*개\s*분량")
-_COUNT_CHANGE = re.compile(r"(\d{1,2}|" + _KO + r")\s*개\s*(?=(?:으로|로)\s*(?:바꿔|바꾸|변경|늘려|줄여|만들|맞춰|해|계산))")
+_COUNT_SERVINGS = re.compile(r"(\d{1,3}|" + _KO + r")\s*개\s*분량")
+_COUNT_CHANGE = re.compile(r"(\d{1,3}|" + _KO + r")\s*개\s*(?=(?:으로|로)\s*(?:바꿔|바꾸|변경|늘려|줄여|만들|맞춰|해|계산))")
 
 
 def unit(meta: list[str]) -> str:
@@ -63,11 +64,44 @@ def unit(meta: list[str]) -> str:
     return "인분"
 
 
+_TENS = {"열": 10, "스무": 20, "스물": 20, "서른": 30, "마흔": 40, "쉰": 50, "예순": 60, "일흔": 70, "여든": 80, "아흔": 90}
+_SINO = {"일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "팔": 8, "구": 9}
+_PEOPLE_UNIT = r"(?=\s*(?:인분|명|사람))"
+_NATIVE_RE = re.compile(r"(?<![가-힣])(" + "|".join(_TENS) + r")\s*(" + _KO + r")?" + _PEOPLE_UNIT)
+_SINO_RE = re.compile(r"(?<![가-힣])(?=[가-힣]*[백십])(?:([이삼사오육칠팔구]?)백)?(?:([이삼사오육칠팔구]?)십)?([일이삼사오육칠팔구])?" + _PEOPLE_UNIT)
+
+
+def digits(text: str) -> str:
+    """'서른 명' → '30 명', '삼십 인분' → '30 인분', '백이십 명' → '120 명'. 한 자리('네 명')는 그대로 둔다."""
+    def sino(m: re.Match) -> str:
+        whole, hundred, ten, one = m.group(0), m.group(1), m.group(2), m.group(3)
+        n = (_SINO.get(hundred, 1) * 100 if "백" in whole else 0) + (_SINO.get(ten, 1) * 10 if "십" in whole else 0)
+        return str(n + _SINO.get(one or "", 0)) if n else whole
+
+    t = _NATIVE_RE.sub(lambda m: str(_TENS[m.group(1)] + _KO_NUM.get(m.group(2) or "", 0)), text or "")
+    return _SINO_RE.sub(sino, t)
+
+
+_WANTED = re.compile(r"(?<![\d~\-–.])(\d{1,4}|" + _KO + r")\s*(?:인분|명|사람)(?!\s*(?:씩|당|마다))")
+_WANTED_COUNT = re.compile(r"(?<![\d~\-–.])(\d{1,4}|" + _KO + r")\s*개(?!\s*(?:씩|당|마다))")
+
+
+def wanted(text: str, count: bool = False) -> int | None:
+    """만드는 법을 부탁하는 말에 든 인원 — '30인분 만드는 방법' → 30. 둘 이상이거나 범위('3~4인분')면 None.
+    1~MAX_SERVINGS 밖의 수도 그대로 돌려준다 (부르는 쪽이 못 한다고 말한다). ``count``: '30개 만드는 법'도 받는다."""
+    t = digits(text)
+    got = [m for rx in ((_WANTED, _WANTED_COUNT) if count else (_WANTED,)) for m in rx.finditer(t)]
+    if re.search(r"\d\s*[~\-–]\s*\d", t):
+        return None
+    kept = {int(m.group(1)) if m.group(1).isdigit() else _KO_NUM[m.group(1)] for m in got if not _NEGATED.match(t[m.end():])}
+    return kept.pop() if len(kept) == 1 else None
+
+
 def interpret(text: str, count: bool = False) -> dict | None:
     """{"kind": "change" | "question" | "unclear", "target": int | None, "mentioned": [ints]} or None
     when the message does not talk about servings at all.  Only "change" may change the state.
     ``count``: the recipe is made in pieces — '20개 분량' is read like '20인분'."""
-    t = text or ""
+    t = digits(text)
     if count:
         t = _COUNT_CHANGE.sub(lambda m: m.group(1) + "인분", _COUNT_SERVINGS.sub(lambda m: m.group(1) + "인분", t))
     mentions = list(_REQUEST_RE.finditer(t))
@@ -122,7 +156,7 @@ def as_unit(value, unit_word: str):
     if unit_word != _COUNT_UNIT:
         return value
     if isinstance(value, str):
-        value = re.sub(r"(\d{1,2})\s*인분", r"\1개 분량", value)
+        value = re.sub(r"(\d{1,3})\s*인분", r"\1개 분량", value)
         value = value.replace("몇 인분", "몇 개 분량").replace("인분", "분량")
         return re.sub(r"개 분량(\s*)분량", r"개 분량", value)
     if isinstance(value, list):

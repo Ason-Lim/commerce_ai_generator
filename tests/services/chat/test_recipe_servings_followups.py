@@ -21,7 +21,7 @@ def md(res):
 
 @pytest.mark.parametrize("text,expected", [
     ("1인분으로 바꿔 줘", 1), ("4인분", 4), ("3명이 먹을 양으로", 3), ("두 사람 기준으로", 2),
-    ("회사 동료 20명한테 돌릴 과자 추천해 줘", None), ("2명", None), ("30인분으로", None), ("양파 1개 있어요", None),
+    ("회사 동료 20명한테 돌릴 과자 추천해 줘", None), ("2명", None), ("30인분으로", 30), ("300인분으로", None), ("양파 1개 있어요", None),
 ])
 def test_servings_request(text, expected):
     assert servings.requested(text) == expected
@@ -131,7 +131,7 @@ def test_stock_correction_replaces_and_survives_a_reconnect(make_service, sqlite
     ("1인분 기준으로 다시 보여줘", "change", 1),
     ("1인분 2인분", "unclear", None),                    # two numbers, no direction → ask
     ("2~3인분으로", "unclear", None),
-    ("30인분으로", "unclear", None),
+    ("30인분으로", "change", 30), ("300인분으로", "unclear", None),
     ("두 명이 먹어요", "unclear", None),
 ])
 def test_interpret_separates_change_question_correction_and_unclear(text, kind, target):
