@@ -88,11 +88,12 @@ td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap} th.n
 a{color:var(--acc)}
 
 .due td{background:var(--hold-s)} .over td{background:var(--ex-s)}
-.reply{display:grid;gap:6px;margin-top:6px} .reply textarea{min-height:60px;font-family:inherit;font-size:13px}
+.reply{display:grid;gap:6px;margin-top:6px} .reply textarea{min-height:130px;font-family:inherit;font-size:13px}
 .prods{display:grid;gap:4px;margin-top:6px} .prods div{display:flex;gap:8px;align-items:center;font-size:12.5px}
 .prods .blk{color:var(--ex);font-weight:700;font-size:11.5px}
 .grp{margin-top:14px} .grp h3{font-size:14px;margin:0 0 6px}
 .verdict select{font-size:12.5px;padding:3px 6px}
+@media (max-width:760px){#queue .scroll{max-height:none!important}#queue thead{display:none}#queue tr,#queue td{display:block}#queue tr{border-bottom:1px solid var(--line);padding:6px 0}#queue td{border:0;padding:6px 12px}#queue td small{display:inline;margin-right:8px}}
 </style>
 </head>
 <body>
@@ -100,15 +101,16 @@ a{color:var(--acc)}
 <aside>
   <h1>관리자</h1><div class="sub">AI 식품 추천 · 내부 전용</div>
   <nav class="tabs-top" aria-label="관리자 탭"><a href="/admin">운영</a><a href="/admin/trends">트렌드</a><a href="/admin/evidence">근거</a><a href="/admin/ai">AI</a><a href="/admin/improve">개선</a><a href="/admin/cs" aria-current="page">CS</a><a href="/admin/seller">셀러</a><a href="/admin/b2b">B2B</a></nav>
-  <nav aria-label="CS 메뉴"><a href="#queue">사람 필수 대기열</a><a href="#blocked">노출 중지 상품</a><a href="#review">분야 판단 검수</a></nav>
-  <div class="railnote">대기열은 손님 대화에서 <b>자동 접수</b>된 것이에요(위급·식품 안전·개인정보 요청·분쟁). 회신과 종결은 <b>여기서만</b> 해요 — AI 는 접수만 해요.<br><br>회신은 손님 '내 보관함 → 문의'에 보여요. 손님 문장을 그대로 옮기지 말고 결과만 적어 주세요.<br><br>식품 안전 신고 상품은 확인이 끝날 때까지 화면에서만 빠져요(순위는 그대로). 판매처 확인이 끝나면 <b>풀기</b>.<br><br>검수는 월요일 개선 순환 때 분야마다 10~20개씩. 30개 미만은 '관찰'.</div>
+  <nav aria-label="CS 메뉴"><a href="#queue">문의</a><a href="#blocked">노출 중지 상품</a><a href="#review">분야 판단 검수</a></nav>
+  <div class="railnote"><b>직접 볼 것</b>만 처리하면 돼요(식품 안전·위급·우리 책임을 묻는 분쟁·지워지지 않는 기록). 나머지는 정해 둔 답이 이미 나갔어요. <b>고칠 목록</b>은 업그레이드할 때만 보세요.<br><br>회신은 손님 '내 보관함 → 문의'에 보여요. 손님 문장을 그대로 옮기지 말고 결과만 적어 주세요.<br><br>식품 안전 신고 상품은 확인이 끝날 때까지 화면에서만 빠져요(순위는 그대로). 판매처 확인이 끝나면 <b>풀기</b>.<br><br>검수는 월요일 개선 순환 때 분야마다 10~20개씩. 30개 미만은 '관찰'.</div>
   <form method="post" action="/admin/logout"><button class="logout">로그아웃</button></form>
 </aside>
 <main>
   <div id="err" class="err" hidden></div>
   <section id="queue" aria-labelledby="queue-h">
-    <h2 id="queue-h">사람 필수 대기열 <small class="note" id="qcount"></small></h2>
+    <h2 id="queue-h">문의 <small class="note" id="qcount"></small></h2>
     <p class="lede">기한이 지난 것은 빨갛게, 오늘이 기한인 것은 노랗게 보여요. 요약은 입구에서 개인정보를 가린 뒤 문장이고 90일 뒤 지워져요.</p>
+    <div class="tabs2" role="tablist" aria-label="문의 나눔"><button type="button" role="tab" data-lane="human" aria-selected="true">직접 볼 것</button><button type="button" role="tab" data-lane="fix" aria-selected="false">고칠 목록</button><button type="button" role="tab" data-lane="auto" aria-selected="false">자동 답변</button></div>
     <div class="row"><label for="qstatus" class="note">상태</label>
       <select id="qstatus"><option value="open" selected>열림</option><option value="answered">회신함</option><option value="closed">종결</option><option value="">전체</option></select></div>
     <div class="scroll" style="max-height:640px"><table><thead><tr><th>번호 · 분야</th><th>기한</th><th style="min-width:260px">요약 · 후보 상품</th><th style="min-width:280px">회신 · 종결</th></tr></thead><tbody id="qrows"></tbody></table></div>
@@ -139,9 +141,12 @@ const post=(url,body)=>api(url,{method:"POST",headers:{"Content-Type":"applicati
 function showErr(e){if(e.message==="auth")return;const b=$("#err");b.hidden=false;b.textContent="문제가 생겼어요: "+e.message}
 
 // 1. 대기열
-let BLOCKED=new Set();
+let BLOCKED=new Set(),LANE="human";
+document.querySelectorAll("[data-lane]").forEach(b=>b.onclick=()=>{LANE=b.dataset.lane;
+  document.querySelectorAll("[data-lane]").forEach(x=>x.setAttribute("aria-selected",String(x===b)));
+  $("#qstatus").value=LANE==="human"?"open":"answered";loadQueue()});
 async function loadQueue(){
-  let d;try{d=await api("/admin/api/cs/tickets"+($("#qstatus").value?"?status="+$("#qstatus").value:""))}catch(e){return showErr(e)}
+  let d;try{d=await api("/admin/api/cs/tickets?lane="+LANE+($("#qstatus").value?"&status="+$("#qstatus").value:""))}catch(e){return showErr(e)}
   const today=new Date().toISOString().slice(0,10);
   $("#qcount").textContent=`${num(d.tickets.length)}건`;
   const tb=$("#qrows");tb.innerHTML=d.tickets.length?"":'<tr><td colspan="4" class="note">없어요</td></tr>';
@@ -152,9 +157,9 @@ async function loadQueue(){
     tr.innerHTML=`<td><code>${esc(t.id)}</code><small>${esc(t.label)}</small>${st}</td>
       <td><small>접수 ${esc(when(t.created_at))}</small><small>기한 ${esc(when(t.due_at))}</small>${t.overdue?'<span class="pill p-err">기한 지남</span>':""}</td>
       <td>${esc(t.summary)||'<span class="note">(요약 없음 — 지웠거나 90일 지남)</span>'}${prods?'<div class="k" style="margin-top:6px">대화에서 보여 준 후보 상품</div><div class="prods">'+prods+'</div>':""}</td>
-      <td><div class="reply"><textarea maxlength="1000" aria-label="${esc(t.id)} 회신" placeholder="손님에게 보일 회신 (결과만)">${esc(t.reply?.text||"")}</textarea>
-        <div class="row" style="margin:0"><button class="btn primary" type="button" data-act="answer">회신 저장</button>${t.status!=="closed"?'<button class="btn" type="button" data-act="close">종결</button>':""}</div></div></td>`;
-    tr.querySelector("[data-act=answer]").onclick=async()=>{const text=tr.querySelector("textarea").value.trim();if(!text)return;
+      <td>${LANE!=="human"?`<small>손님에게 이미 나간 답</small>${esc((t.reply?.text||"(지워짐)").replaceAll("**",""))}${t.status!=="closed"?`<div class="row" style="margin:8px 0 0"><button class="btn" type="button" data-act="close">${LANE==="fix"?"고침 · 목록에서 빼기":"종결"}</button></div>`:""}`:`<div class="reply">${t.draft&&!t.reply?'<small>답 초안이에요. 읽고 필요하면 고친 뒤 보내세요.</small>':""}<textarea maxlength="1000" aria-label="${esc(t.id)} 회신" placeholder="손님에게 보일 회신 (결과만)">${esc(t.reply?.text||t.draft||"")}</textarea>
+        <div class="row" style="margin:0"><button class="btn primary" type="button" data-act="answer">답 보내기</button>${t.status!=="closed"?'<button class="btn" type="button" data-act="close">종결</button>':""}</div></div>`}</td>`;
+    const a=tr.querySelector("[data-act=answer]");if(a)a.onclick=async()=>{const text=tr.querySelector("textarea").value.trim();if(!text)return;
       try{await post(`/admin/api/cs/tickets/${t.id}/answer`,{text});await loadQueue()}catch(e){showErr(e)}};
     const c=tr.querySelector("[data-act=close]");if(c)c.onclick=async()=>{if(!confirm(t.id+" 을 종결할까요?"))return;
       try{await post(`/admin/api/cs/tickets/${t.id}/close`);await loadQueue()}catch(e){showErr(e)}};

@@ -164,6 +164,22 @@ def place(text: str | None, *, asked: bool) -> str | None:
     return "unsure" if asked and _UNSURE.search(t) else None
 
 
+def mine(text: str | None, state: dict | None = None) -> bool:
+    """이 갈래(문의·도매·환불·분쟁)가 받을 말인지 — 첫 문장을 읽는 AI(first_read)가 먼저 답하지 않게 한다.
+
+    2026-12-29 실제 사이트: AI 읽기를 켠 운영에서 '상담원 연결해 주세요'와 식당 주문에 AI 가 먼저 답해 안내가 나오지 않았다."""
+    from app.services.chat import domain
+
+    got = domain.by_rules(_t(text))
+    name = got.domain if got else None
+    if name in ("inquiry", "wholesale", "dispute", "privacy"):
+        return True
+    if name == "affiliate" and order_topic(text):
+        return True
+    asked = bool(((state or {}).get("help") or {}).get("topic"))
+    return asked and name in (None, "affiliate") and place(text, asked=True) is not None
+
+
 # ── 답 ──
 WHERE = [
     {"label": "쿠팡", "value": "쿠팡에서 샀어요"},
@@ -200,7 +216,10 @@ _GUIDE = {
         "unsure",
     ): "**결제 문자나 카드·간편결제 내역**을 보면 산 곳의 이름이 나와요. 찾으시면 그곳의 주문 내역에서 배송 상태를 확인해 주세요.",
 }
-INQUIRY = "문의하기에 남겨 주시면 **사람이 읽고 답해요**. 지금 바로 이어지는 상담원 연결은 없어요. 산 상품의 환불이나 배송은 산 곳에서 처리해요."
+INQUIRY = (
+    "문의하기에 적어 주시면 **바로 답해 드려요**. 식품 안전 신고처럼 꼭 확인해야 하는 일은 사람이 보고 답해요. "
+    "상담원 연결은 없어요. 산 상품의 환불이나 배송은 산 곳에서 처리해요."
+)
 WHOLESALE = (
     "식당이나 가게에서 쓰실 양을 견적받는 **도매 주문은 아직 준비하고 있어요**. 지금은 집에서 드실 상품만 찾아 드려요."
 )
@@ -216,6 +235,19 @@ def order_card(topic: str, where: str | None) -> tuple[str | None, dict]:
         return _ASK[topic], {"ask": "어디에서 사셨어요?", "choices": [dict(w) for w in WHERE]}
     acts = [{"label": "쿠팡 열기", "href": COUPANG_URL, "primary": True}] if where == "coupang" else []
     return None, {"md": _GUIDE[(topic, where)], "actions": [*acts, _leave("order")]}
+
+
+def privacy_card() -> dict:
+    return {
+        "actions": [
+            {"label": "기록 지우러 가기", "href": "/#/me/erase", "primary": True},
+            {"label": "그래도 안 지워져요", "href": f"{HELP_URL}/privacy"},
+        ]
+    }
+
+
+def dispute_card() -> dict:
+    return {"actions": [_leave("order")]}
 
 
 def inquiry_card() -> dict:
@@ -243,7 +275,7 @@ __all__ = [
     "BROKEN",
     "place",
     "order_card",
-    "inquiry_card",
+    "mine", "inquiry_card", "privacy_card", "dispute_card",
     "food_in",
     "INQUIRY",
     "WHOLESALE",

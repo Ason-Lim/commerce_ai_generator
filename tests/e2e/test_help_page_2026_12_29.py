@@ -46,9 +46,40 @@ def test_refund_to_help_page_to_shelf(shelf_site, page):  # noqa: F811
     page.get_by_label("무슨 일인지 적어 주세요").fill("떡국 떡을 찾았는데 떡볶이 떡이 나왔어요")
     assert page.evaluate(WIDE_JS) <= 0 and page.evaluate(NAMELESS_JS) == []
     page.get_by_role("button", name="문의 보내기").click()
-    page.get_by_text("접수했어요", exact=True).wait_for()
-    page.get_by_role("link", name="내 보관함 보기").click()
-    page.get_by_role("region", name="문의").get_by_text("떡국 떡을 찾았는데").wait_for()
+    page.get_by_text("추천이 맞지 않아 죄송해요").wait_for()  # 2026-12-29: 보내는 즉시 자동 답변
+    assert page.get_by_role("link", name="떡국 떡 다시 찾기").is_visible()
+    assert page.evaluate(WIDE_JS) <= 0 and page.evaluate(NAMELESS_JS) == []
+    page.get_by_role("link", name="내 보관함의 문의").click()
+    box = page.get_by_role("region", name="문의")
+    box.get_by_text("떡국 떡을 찾았는데").wait_for()
+    assert box.get_by_text("자동 답변").is_visible() and page.evaluate(WIDE_JS) <= 0
+    page.once("dialog", lambda d: d.accept())
+    box.get_by_role("button", name="지우기").first.click()
+    page.get_by_text("문의를 지웠어요").wait_for()
+    assert page.get_by_text("떡국 떡을 찾았는데").count() == 0
+
+
+def test_our_mistake_goes_to_a_person(shelf_site, page):  # noqa: F811
+    page.goto(shelf_site + "/#/help/order")
+    page.get_by_label("무슨 일인지 적어 주세요").fill("쿠팡에서 산 사과가 늦게 왔는데 환불을 안 해 줘요")
+    page.get_by_role("button", name="문의 보내기").click()
+    page.get_by_text("1372 소비자상담센터").wait_for()
+    page.get_by_role("button", name="여기 정보가 잘못됐어요").click()
+    page.get_by_text("사람이 확인할게요").wait_for()
+
+
+def test_talk_can_be_erased_one_by_one(shelf_site, page):  # noqa: F811
+    page.goto(shelf_site + "/")
+    _say(page, "사과 추천해줘")
+    page.wait_for_function("() => localStorage.getItem('ai-food-sessions')")
+    page.goto(shelf_site + "/#/me/erase")
+    page.get_by_role("button", name="사과 대화 지우기").wait_for()
+    assert page.get_by_role("button", name="내 기록 모두 지우기").is_visible() and page.evaluate(WIDE_JS) <= 0
+    page.once("dialog", lambda d: d.accept())
+    page.get_by_role("button", name="사과 대화 지우기").click()
+    page.get_by_text("대화를 지웠어요").wait_for()
+    assert page.get_by_role("button", name="사과 대화 지우기").count() == 0
+    assert page.evaluate("() => localStorage.getItem('ai-food-sessions')") == "[]"
 
 
 def test_failed_send_keeps_the_text(shelf_site, page):  # noqa: F811

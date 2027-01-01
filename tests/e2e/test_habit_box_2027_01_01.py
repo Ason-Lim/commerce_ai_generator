@@ -106,7 +106,7 @@ def test_forget_all_clears_it_and_privacy_page_tells(page, monkeypatch):
         page.get_by_text(t).click()
     page.get_by_role("button", name="고른 것만 기억하기").click()
     page.wait_for_selector("text=아직 기억한 것이 없어요")
-    page.get_by_role("button", name="보관함·최근 대화 기록 지우기").click()
+    page.get_by_role("button", name="내 기록 모두 지우기").click()
     page.wait_for_selector("text=기록을 모두 지웠어요")
     assert page.evaluate("localStorage.getItem('ai-food-habit')") is None
     page.goto(page.url.replace("#/me", "#/privacy"))

@@ -679,5 +679,7 @@ export interface ShelfTicket {
   created_at: string;
   due_at: string;
   summary: string;
-  messages: { at: string; kind: "auto" | "reply"; text: string }[];
+  messages: { at: string; kind: "auto" | "auto_reply" | "reply"; text: string }[];
+  /** 자동 답으로 안 풀릴 때 사람에게 넘기는 단추의 말 */
+  more?: string | null;
 }

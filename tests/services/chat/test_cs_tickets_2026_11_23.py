@@ -30,7 +30,7 @@ def _md(res):
 
 
 @pytest.mark.parametrize("text,domain", [("어제 산 굴 먹고 배탈 났어요", "food_safety"), ("죽고 싶어요", "emergency"),
-                                         ("내 기록 지워 주세요", "privacy"), ("보상해 주세요", "dispute")])
+                                         ("여기서 본 정보가 틀렸어요. 보상해 주세요", "dispute")])
 def test_human_required_turns_create_a_ticket_and_say_so(sqlite_db, text, domain):
     res = _svc(sqlite_db).handle(None, message=text, owner=OWNER)
     q = T.queue()
@@ -39,7 +39,7 @@ def test_human_required_turns_create_a_ticket_and_say_so(sqlite_db, text, domain
     assert q[0]["owner"] == OWNER and q[0]["summary"] == text
 
 
-@pytest.mark.parametrize("text", ["개인정보 어떻게 처리해?", "노트북 추천해줘", "배송 언제 와요?", "당뇨 환자가 먹어도 되는 과일 있어?"])
+@pytest.mark.parametrize("text", ["개인정보 어떻게 처리해?", "내 기록 지워 주세요", "보상해 주세요", "노트북 추천해줘", "배송 언제 와요?", "당뇨 환자가 먹어도 되는 과일 있어?"])
 def test_questions_and_guidance_domains_do_not_create_tickets(sqlite_db, text):
     res = _svc(sqlite_db).handle(None, message=text, owner=OWNER)
     assert T.queue() == [] and "접수 번호" not in _md(res) and "운영팀" not in _md(res)

@@ -10,6 +10,7 @@ import { MessageCircle, Newspaper, TrendingUp, UserRound, type LucideIcon } from
 export type NavKey = "chat" | "hot" | "posts" | "me";
 export const HOT_HASH = "#/hot";
 export const ME_HASH = "#/me";        // 2026-11-22 창 3-B 내 보관함
+export const ERASE_HASH = "#/me/erase";   // 2026-12-29 내 보관함의 기록 지우기 칸
 export const PRIVACY_HASH = "#/privacy";   // 2026-11-23 개인정보처리방침 — 화면 곳곳의 개인정보 설명은 이 한 곳으로 잇는다
 export const TERMS_HASH = "#/terms";  // 2026-11-26 이용약관(손님)
 export const AI_NOTICE_HASH = "#/ai-notice";  // 2026-11-26 AI 기본법에 따른 고지 — 화면에 긴 AI 문구를 붙이지 않고 이 한 곳에
