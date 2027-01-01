@@ -10523,12 +10523,12 @@ class ChatService:
                                    say, state, revision, persist, shown=bool(pics), ai=False)
 
     def _report_turn(self, sid, text, state, revision, persist):
-        """저장한 자료로 바로 답하는 말 — 떡국 떡·떡볶이 떡(rice_cake_talk.py), 버터(butter_talk.py), 파스타 계량(noodle_talk.py), 스테이크·남은 와인(table_talk.py), 야식(late_night_talk.py). 맡지 않는 말이면 None — 예전 길로 간다."""
-        from app.services.chat import butter_talk, cond_state, domain, food_talk as ft, late_night_talk, noodle_talk, out_say, rice_cake_talk, table_talk
+        """저장한 자료로 바로 답하는 말 — 떡국 떡·떡볶이 떡(rice_cake_talk.py), 버터(butter_talk.py), 파스타 계량(noodle_talk.py), 스테이크·남은 와인(table_talk.py), 야식(late_night_talk.py), 브런치(brunch_talk.py). 맡지 않는 말이면 None — 예전 길로 간다."""
+        from app.services.chat import brunch_talk, butter_talk, cond_state, domain, food_talk as ft, late_night_talk, noodle_talk, out_say, rice_cake_talk, table_talk
 
         if out_say.allergy(text) or domain.privacy_risk(text) or (state.get("mode") == "recipe" and state.get("recipe_id")):
             return None             # 레시피를 연 채 묻는 말은 그 레시피에 맞춰 답하는 길이 있다
-        for name, talk in (("rice_cake", rice_cake_talk), ("butter", butter_talk), ("noodle", noodle_talk), ("home_table", table_talk), ("late_night", late_night_talk)):
+        for name, talk in (("brunch", brunch_talk), ("rice_cake", rice_cake_talk), ("butter", butter_talk), ("noodle", noodle_talk), ("home_table", table_talk), ("late_night", late_night_talk)):
             got = talk.read(text, ft.live_topic(state), asked=bool(ft.asked(text, state)))
             if got is None or (say := talk.answer(got, cond_state.excludes(state))) is None:
                 continue
