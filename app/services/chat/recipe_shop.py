@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import re
+from fractions import Fraction
 
 from app.services.chat import shop_list
 
@@ -18,11 +19,21 @@ _NOTE = re.compile(r"\([^)]*\)")
 _JOSA = r"(?=(?:을|를|은|는|이|가|과|와|도|만|의|에)?(?:[\s,.·]|$))"
 
 
-def pick(name: str) -> str | None:
+_AMOUNT = re.compile(r"(?:약\s*)?(\d+/\d+|\d+(?:\.\d+)?)\s*(g|ml|큰술|작은술|통|포기|장)", re.I)
+_LITTLE = {"g": 200, "ml": 200, "큰술": 5, "작은술": 15, "통": Fraction(1, 2), "포기": Fraction(1, 2), "장": 8}
+
+
+def _little(amount: str) -> bool:
+    """조금만 쓰는가 — 양을 읽지 못하면 아니라고 본다."""
+    m = _AMOUNT.fullmatch(amount.strip())
+    return bool(m) and Fraction(m[1]) <= _LITTLE[m[2].lower()]
+
+
+def pick(name: str, amount: str = "") -> str | None:
     flat = re.sub(r"\s+", "", name)
     for row in shop_list.table()["pick"]:
         if flat in [re.sub(r"\s+", "", n) for n in row["names"]]:
-            return row["say"]
+            return row["say"] if not row.get("little") or _little(amount) else None
     return None
 
 
@@ -54,5 +65,10 @@ def annotate(card: dict) -> None:
             continue
         aisle = shop_list.section(name)
         seen.add(aisle)
-        ing.update(aisle=aisle, pantry=aisle == shop_list.PANTRY, pick=pick(name), used=used(name, steps))
+        ing.update(
+            aisle=aisle,
+            pantry=aisle == shop_list.PANTRY,
+            pick=pick(name, ing.get("amount") or ""),
+            used=used(name, steps),
+        )
     card["aisles"] = [a for a in order if a in seen]
