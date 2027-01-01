@@ -165,7 +165,9 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
         else:
             total, unit = pack["total"], pack["unit"]
             big = Decimal(2000) if want is None else max(Decimal(1000), want * 5)
-            if bulk_word or total >= big:
+            # 2027-01-01: 우유 2큰술에 1L 한 팩을 '큰 포장'으로 뺐다 — 마시거나 붓는 것은 1L 한 팩까지 가정에서 흔한 포장이다
+            one_bottle = unit == "mL" and pack["count"] == 1 and total <= 1000
+            if bulk_word or total >= big and not one_bottle:
                 group = 3
                 # 2026-12-10 GPT 검토(해물파전 오징어 1kg): '업소용'으로 단정하지 않는다 — 이번 제안 필요량과의 차이만
                 label = (f"포장 {size_text(pack)} — 이번 제안 필요량({need['display']})의 약 {(total / want).quantize(Decimal(1))}배인 큰 포장이에요"
@@ -190,9 +192,12 @@ def arrange(cards: list[dict], need: dict) -> tuple[list[dict], str]:
     # 2026-11-12 사용자 결정: 레시피 재료는 오늘·내일 요리하려고 찾는 것 — 같은 양 적합 단계 안에서는 빠른 배송
     # (판매처의 로켓배송 표시) 상품을 먼저. 양 적합 단계(필요량 → 작은 포장 → 미확인 → 대용량)는 그대로 우선한다.
     # 2026-12-19 시험 PDF 10: 대파 100g에 2·4·10kg 포장까지 13개 — 작은 상품이 있으면 필요량의 10배 넘는 포장은 뺀다 (줄에 개수만)
+    # 2027-01-01: 나머지가 모두 용량을 모르는 상품이면 용량을 아는 것 중 작은 것 세 개는 남긴다 (조금 쓰는 재료는 포장이 늘 10배를 넘는다)
     huge = 0
     if want is not None and any(c["_group"] < 3 for c in kept):
-        keep2 = [c for c in kept if not (c["_group"] == 3 and c.get("_size") and Decimal(str(c["_size"])) >= want * 10)]
+        big_ones = [c for c in kept if c["_group"] == 3 and c.get("_size") and Decimal(str(c["_size"])) >= want * 10]
+        spare = [] if any(c["_group"] < 2 for c in kept) else sorted((c for c in big_ones if not BULK_RE.search(c.get("title") or "")), key=lambda c: c["_size"])[:3]
+        keep2 = [c for c in kept if not any(c is b for b in big_ones) or any(c is s for s in spare)]
         huge, kept = len(kept) - len(keep2), keep2
     kept.sort(key=lambda c: (c["_group"], c["_group"] != 3 and c.get("rocket") is not True,
                              c.get("_size", 0) if c["_group"] in (0, 3) else -c.get("_size", 0)))
