@@ -251,6 +251,19 @@ def test_mixed_fruit_gift_also_asks_who(sqlite_db, monkeypatch):
     assert all(c["price"] <= 40000 for c in lists(cap)[0]["items"])
 
 
+@pytest.mark.parametrize("cap", ["4만 원 이하", "1만 원 이하"])
+def test_over_budget_gift_is_not_a_pick(sqlite_db, cap):
+    """예산 안 상품이 하나뿐이면 74,500원 상품이 추천 자리를 채웠다."""
+    goods = [FRUIT[3], FRUIT[5]]
+    r = talk(sqlite_db, goods, "곶감 선물세트 추천해 줘", "부모님", cap)[-1]
+    if cap.startswith("4"):
+        picks, over = lists(r)
+        assert [c["price"] for c in picks["items"]] == [32890]
+        assert over["title"].startswith("예산 밖 상품 1개") and [c["price"] for c in over["items"]] == [74500]
+    else:  # 예산 안에 하나도 없으면 추천이 아니라고 밝히고 싼 것부터 보인다
+        assert lists(r)[0]["title"].startswith("조건에 맞지 않아요") and lists(r)[0]["items"][0]["price"] == 32890
+
+
 def test_family_answer_does_not_claim_100g_order(sqlite_db):
     r = talk(sqlite_db, NABE, "밀푀유나베, 온 가족이 먹을 밀키트 추천해 줘")[0]
     assert "인분 표기**를 먼저 보고" in says(r) and "100g당 가격으로 견주고" not in says(r)

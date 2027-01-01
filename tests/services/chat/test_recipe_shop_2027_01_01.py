@@ -106,3 +106,24 @@ def test_particle_after_count():
     from app.services.recipe_chat.pack_fit import _i_ga
 
     assert [_i_ga(w) for w in ("2장", "3개", "1마리", "2톨")] == ["이", "가", "가", "이"]
+
+
+MILK = {"name": "우유", "amount": "30", "unit": "mL", "display": "2큰술(약 30mL)", "basis": "2인분"}
+
+
+def _titles(names, need=MILK):
+    from app.services.recipe_chat import pack_fit
+
+    kept, line = pack_fit.arrange([{"title": t} for t in names], need)
+    return [(c["title"], c["fit"]) for c in kept], line
+
+
+def test_one_litre_milk_is_a_home_pack():
+    """우유 2큰술에 1L 우유가 '큰 포장'으로 빠지고 용량을 모르는 상품만 나왔다."""
+    got, _ = _titles(["서울우유 1L", "매일 우유", "서울우유 500ml", "서울우유 200ml, 24개"])
+    assert got == [("서울우유 500ml", "fits"), ("서울우유 1L", "partial"), ("매일 우유", "unknown")]
+
+
+def test_known_big_packs_stay_when_the_rest_is_unknown():
+    got, line = _titles(["매일 우유", "서울우유 1L, 2개", "서울우유 200ml, 24개", "서울우유 1L, 3개", "서울우유 1L, 10개", "업소용 우유 1L, 2개"])
+    assert [t for t, _ in got] == ["매일 우유", "서울우유 1L, 2개", "서울우유 1L, 3개", "서울우유 200ml, 24개"]
