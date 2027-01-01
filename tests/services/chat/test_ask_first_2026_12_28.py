@@ -238,8 +238,13 @@ FRUIT = [
 ]
 
 
-def test_mixed_fruit_gift_also_asks_who(sqlite_db):
+def test_mixed_fruit_gift_also_asks_who(sqlite_db, monkeypatch):
     """맥 확인: '과일선물세트'는 과일마다 나눠 보여 주는 답이라 묻지 않았다."""
+    from app.services.chat import shop_ask
+
+    # 과일 후보는 달마다 다르다 (1월은 레드향) — 시험 상품(황금향·곶감)에 맞춰 12월로 둔다
+    plan = shop_ask._plan
+    monkeypatch.setattr(shop_ask, "_plan", lambda t, group, _month: plan(t, group, 12))
     first, who, cap = talk(sqlite_db, FRUIT, "과일선물세트 추천해 줘", "부모님", "4만 원 이하")
     assert first["stage"] == "shop_broad" and chips(first)[0] == ["부모님", "직장", "친구"]
     assert "부모님께 드릴 선물" in says(who) and "선물" in titles(who)[0]
