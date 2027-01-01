@@ -10077,6 +10077,10 @@ class ChatService:
         state = dict(state, want_food=None, pending=None)
         cap = consult.cap_of(cond_state.checkable(state))
         res = self._shopping_turn(sid, ut.ask(got) + (f" {cap}원 이하" if cap else ""), state, revision, persist, {}, lead_blocks=[B.text(ut.lead(got))])
+        if got.get("use") and (said := ut.shown_note(got, res)):
+            at = next((b for b in res.get("blocks") or [] if b.get("type") == "text" and b["data"].get("md") == ut.lead(got)), None)
+            if at:
+                at["data"]["md"] += said
         if got.get("had") and (row := next((b for b in res.get("blocks") or [] if b.get("type") == "chips"), None)):       # 앞서 보던 쓰임으로 돌아갈 길
             row["data"]["items"] = [f"{ut.name(dict(got, **got['had']))} 추천해 줘", *row["data"]["items"]]
         return res
@@ -13701,7 +13705,10 @@ def _with_head_noun(query: str, terms: list[str] | None, tokens: list[str]) -> t
 
 
 def _shopping_terms(text: str, tokens: list[str], n_words: int, extractor) -> tuple[str, list[str] | None]:
-    if n_words <= 3:
+    from app.services.commerce import use_fit
+
+    # 2027-01-02: '튀김용 새우 추천해 줘'는 네 낱말이라 AI 가 '새우'만 뽑아 찾았다 — 쓰임과 식품만 적힌 말은 그대로 찾는다
+    if n_words <= 3 or len(tokens) <= 2 and use_fit.labeled(text) and not re.search(r"\d", text):
         # 2026-11-02: '사과를 추천해 줘' 를 문장째 검색하면 '종이소녀상만들기' 같은 상품이 섞였다 →
         # 상품어만 검색하고, 결과는 그 말(또는 같은 부류의 말)과 겹쳐야 보여 준다
         items = [t for t in tokens if not _context_word(t, tokens)]
