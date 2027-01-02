@@ -3,7 +3,7 @@
   운영 탭   /admin                 판매처 API 점검 · 대화·추천 기록 · 장바구니·결제 뼈대
             (integrated_system 의 소비자 백엔드 consumer/app.py 에서 옮김, 2026-10-29)
   트렌드 탭 /admin/trends          검색량 급상승 리포트 (데이터랩 급상승 → 블로그 탐지 → 구글 트렌드 → 교차 확인)
-                                   · 블로그 초안(applesodda 임시저장용 텍스트) — 2026-10-31
+                                   · 블로그 초안(네이버 임시저장용 텍스트) — 2026-10-31
                                    · 쇼핑커넥트 발급 요청 목록(발급 완료·건너뛰기) — 2026-11-02
   개선 탭   /admin/improve         주간 지표 · 점검 후보 · 확인 결과 · 고침 기록 — 2026-11-23 (3-D ④)
   AI 탭     /admin/ai              AI 비용 (작업별·모델별, 저장본 재사용으로 아낀 호출) · 확인된 사실 — 2026-11-11
@@ -944,7 +944,7 @@ class _DraftIn(BaseModel):
 
 @router.post("/admin/api/trends/blog-draft", dependencies=[api])
 def trends_blog_draft(body: _DraftIn):
-    """Text drafts for the applesodda blog (temporary save is done by a person / on request — never published here).
+    """Text drafts for the Naver blog (.env NAVER_BLOG_ID) (temporary save is done by a person / on request — never published here).
 
     2026-11-17: 두 판을 함께 만든다 — 'naver'(네이버 블로그용: 쇼핑커넥트 삽입 자리·고지, 쿠팡 없음)와
     'coupang'(쿠팡용: 쿠팡 링크·고지만, 쇼핑커넥트 없음).  위쪽 필드는 예전처럼 네이버 블로그용."""
