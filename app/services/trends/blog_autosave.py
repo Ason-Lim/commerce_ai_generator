@@ -1,4 +1,4 @@
-"""블로그 초안 승인 → 네이버 블로그(applesodda) 자동 임시저장 (2026-11-20).
+"""블로그 초안 승인 → 네이버 블로그 자동 임시저장 (2026-11-20).
 
 관리자가 '확인 완료 → 네이버 임시저장'을 누르면:
   1) 승인 전 검사(check) — 하나라도 걸리면 시작하지 않는다.
@@ -10,7 +10,7 @@
 .env
   BLOG_AUTODRAFT=1            켜야 동작 (기본 꺼짐)
   NAVER_BLOG_MCP_DIR          기본 ~/naver_blog_mcp
-  NAVER_BLOG_ID               기본 applesodda
+  NAVER_BLOG_ID               기본 asonlim (2027-01-02 사용자 결정, 전에는 applesodda)
 """
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ from pathlib import Path
 PLACEHOLDER = "▶ [여기에"
 IMAGE_MARK = "[[이미지1]]"
 IMAGE_CAPTION_KW = "관련 일러스트"
+DEFAULT_BLOG_ID = "asonlim"
 _LOCK = threading.Lock()
 _RUNNING: set[str] = set()
 
@@ -226,7 +227,7 @@ def start(draft_path: Path, *, variant: str, title: str, tags: list[str], body: 
                 content = with_image_mark(body)
                 _write(draft_path, {**rec, "step": "네이버 임시저장", "image_path": res["image_path"]})
             res = run("naver_blog_mcp.post_worker", {
-                "blog_id": (src.get("NAVER_BLOG_ID") or "applesodda").strip(), "title": title, "content": content,
+                "blog_id": (src.get("NAVER_BLOG_ID") or DEFAULT_BLOG_ID).strip(), "title": title, "content": content,
                 "tags": tags[:10], "category": "", "publish": False, "images": images})
             ok = res.get("status") == "done"
             _write(draft_path, {**rec, "status": "done" if ok else "error", "step": "끝" if ok else "네이버 임시저장",

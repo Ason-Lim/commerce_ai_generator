@@ -71,8 +71,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 // 툴바 아이콘 (2026-11-19): 브랜드커넥트 상품 찾기를 지금 창의 오른쪽 절반 크기 창으로 연다. 이미 열어 둔 창이 있으면 앞으로.
-// 관리자 화면 '브랜드커넥트 열기'·'발급하러 가기'와 같은 주소 (채널 971564859961248).
-const BC_HOME = 'https://brandconnect.naver.com/971564859961248/affiliate/products';
+// 관리자 화면 '브랜드커넥트 열기'·'발급하러 가기'와 같은 주소 (채널 1002780659135584).
+const BC_HOME = 'https://brandconnect.naver.com/1002780659135584/affiliate/products';
 
 // 여는 방식 (0.4.0): 기본은 크롬 '분할 화면'(Split View, 크롬 155+) — 지금 보던 탭 오른쪽에 브랜드커넥트를 붙여
 // 한 창 안에서 반반으로 띄운다. 분할을 못 하면(예전 크롬·이미 분할된 탭) 같은 창의 새 탭으로 연다.

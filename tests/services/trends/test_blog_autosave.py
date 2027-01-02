@@ -158,3 +158,11 @@ def test_approve_refuses_ad_without_label(client, tmp_path):
     p.write_text(p.read_text(encoding="utf-8").replace(TITLE, "절임배추 제목"), encoding="utf-8")
     r = c.post("/admin/api/trends/blog-draft/approve", headers=H, json={"file": F})
     assert r.status_code == 400 and any("[광고]" in x for x in r.json()["detail"]["issues"]) and not started
+
+
+def test_blog_id_defaults_to_asonlim(tmp_path):
+    """2027-01-02 사용자 결정: .env NAVER_BLOG_ID 가 없으면 asonlim 블로그에 임시저장한다."""
+    calls = []
+    bas.start(_draft(tmp_path), variant="coupang", title=TITLE, tags=[], body=BODY, keywords=["절임배추"], with_image=False,
+              env={}, worker=lambda m, payload: calls.append(payload) or {"status": "done"}, background=False)
+    assert calls[0]["blog_id"] == "asonlim" and calls[0]["publish"] is False

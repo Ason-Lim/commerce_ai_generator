@@ -297,7 +297,7 @@ def test_admin_refresh_then_lists_new_issued_links(client, shop_db, monkeypatch)
 
 
 def test_issue_window_url_uses_the_creator_channel():
-    assert bf.bc_products_url({}) == "https://brandconnect.naver.com/971564859961248/affiliate/products"
+    assert bf.bc_products_url({}) == "https://brandconnect.naver.com/1002780659135584/affiliate/products"
     assert bf.bc_products_url({"BC_CREATOR_ID": "123x"}) == "https://brandconnect.naver.com/123/affiliate/products"
 
 

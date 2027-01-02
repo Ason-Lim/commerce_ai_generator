@@ -194,7 +194,7 @@ def keywords(category: str, *, path: Path | None = None, env=None, days: int = 6
 def bc_products_url(env=None) -> str:
     """브랜드커넥트 '상품 찾기' 화면 주소 (발급하러 가기 창). 채널 번호는 수집기와 같은 BC_CREATOR_ID."""
     source = os.environ if env is None else env
-    creator = re.sub(r"\D", "", source.get("BC_CREATOR_ID") or "") or "971564859961248"
+    creator = re.sub(r"\D", "", source.get("BC_CREATOR_ID") or "") or "1002780659135584"
     return f"https://brandconnect.naver.com/{creator}/affiliate/products"
 
 

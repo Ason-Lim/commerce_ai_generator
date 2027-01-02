@@ -46,7 +46,7 @@ test('할인이 없거나 할인가가 판매가와 같으면 discount_price 는
 });
 
 test('검색 화면 주소의 검색어', () => {
-  assert.equal(R.keywordFromPageUrl('https://brandconnect.naver.com/971564859961248/affiliate/products/search?keyword=%EA%B0%90%ED%83%9C'), '감태');
+  assert.equal(R.keywordFromPageUrl('https://brandconnect.naver.com/1002780659135584/affiliate/products/search?keyword=%EA%B0%90%ED%83%9C'), '감태');
   assert.equal(R.keywordFromPageUrl('not a url'), '');
 });
 

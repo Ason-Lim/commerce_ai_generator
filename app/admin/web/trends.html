@@ -37,8 +37,8 @@
     <p class="note" id="method"></p>
   </section>
   <section id="blog" aria-labelledby="blog-h">
-    <h2 id="blog-h">applesodda 블로그 초안</h2>
-    <p class="lede">급상승 키워드나 등록된 쇼핑커넥트 링크로 <b>applesodda 블로그 글 초안</b>을 만들어요. 같은 내용을 두 가지 제휴 방식으로 만들 수 있어요 —
+    <h2 id="blog-h">네이버 블로그 초안</h2>
+    <p class="lede">급상승 키워드나 등록된 쇼핑커넥트 링크로 <b>네이버 블로그 글 초안</b>을 만들어요. 같은 내용을 두 가지 제휴 방식으로 만들 수 있어요 —
       <b>네이버 블로그용</b>(쇼핑커넥트 링크)과 <b>쿠팡용</b>(쿠팡 파트너스 링크). 한 글에 두 제휴를 섞지 않아요. 발행은 하지 않고 임시저장함까지만 넣어요.</p>
     <ol class="steps">
       <li><b>① 주제</b>
@@ -606,7 +606,7 @@ $("#links-refresh").onclick=()=>refreshIssued($("#links-issued-kw").value.trim()
 // 브랜드커넥트 열기 (2026-11-19): 브랜드커넥트 상품 찾기를 새 탭으로 연다(탭 이름 고정 → 같은 탭 재사용). 키워드는 복사해 둔다.
 // 발급은 그 화면에서 사람이 하고, 크롬 확장 'bc-to-registry'의 오른쪽 아래 창에서 등록부에 저장한다.
 // 한 창 안에서 반반으로 보려면 확장의 '등' 아이콘(크롬 분할 화면). 예전 '발급하러 가기'(오른쪽 창 + 돌아오면 자동 다시 읽기)는 지움.
-const BC_URL="https://brandconnect.naver.com/971564859961248/affiliate/products";
+const BC_URL="https://brandconnect.naver.com/1002780659135584/affiliate/products";
 // 검색 결과 주소 형식은 브랜드커넥트 화면에서 확인 (2026-11-19): …/affiliate/products/search?query=…&tab=product
 const bcSearchUrl=q=>q?`${BC_URL}/search?query=${encodeURIComponent(q)}&tab=product`:BC_URL;
 function openBrandconnect(q,note,kw){   // q = 브랜드커넥트에서 찾을 말(키워드 또는 상품명), kw = 등록부에 적을 키워드
