@@ -45,7 +45,7 @@ def test_home_question_cards_are_readable(site, browser, scheme, width):  # noqa
     page = browser.new_page(viewport={"width": width, "height": 900}, color_scheme=scheme)
     page.route("**/api/trend-examples", lambda r: r.fulfill(status=503, json={}))
     page.goto(site)
-    text = page.get_by_text("추천해줘").first
+    text = page.get_by_text(re.compile("추천해 ?줘")).first
     text.wait_for()
     fg = text.evaluate("e => getComputedStyle(e).color")
     bg = text.evaluate("e => getComputedStyle(e.closest('button')).backgroundColor")

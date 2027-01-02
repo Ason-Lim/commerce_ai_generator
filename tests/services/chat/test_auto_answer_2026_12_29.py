@@ -121,6 +121,55 @@ def test_ai_can_raise_but_not_lower():
     assert A.plan("dispute", "이 사이트 정보가 틀렸어요", _ai(our_fault=False))["lane"] == "human"
 
 
+# ── 2027-01-02: 종류를 '사이트 이용'·'추천'으로 잘못 고른 위급·우리 책임 글 ──
+@pytest.mark.parametrize(
+    "text",
+    [
+        "먹고 나서 목이 조여 오고 말이 안 나와요 도와주세요",
+        "아이가 그거 먹고 눈이 안 떠져요",
+        "삼킨 게 안 나와요 켁켁거려요",
+        "소리가 안 나와요",
+    ],
+)
+def test_body_trouble_is_not_read_as_a_screen_error(text):
+    assert A.plan("site", text, _ai(danger="emergency"))["domain"] == "emergency"
+    down = A.plan("site", text)  # AI 가 없어도 '새로고침해 보세요'라고 답하지 않는다
+    assert down["reply"] == A.OTHER
+
+
+@pytest.mark.parametrize("kind", ["site", "recommend"])
+@pytest.mark.parametrize(
+    "text", ["그쪽 안내만 믿고 샀다가 20만 원 손해 봤어요", "화면에 적힌 원산지가 가짜라서 피해를 봤어요"]
+)
+def test_our_fault_reaches_a_person_whatever_kind_was_picked(kind, text):
+    got = A.plan(kind, text, _ai(our_fault=True))
+    assert (got["lane"], got["domain"], got["reply"]) == ("human", "dispute", None)
+
+
+def test_our_fault_by_rules_alone_when_ai_is_down():
+    assert A.plan("site", "여기서 본 정보가 거짓이라 손해 봤어요")["lane"] == "human"
+
+
+def test_a_wrong_recommendation_alone_stays_on_the_fix_list():
+    got = A.plan("recommend", "들기름 보여 달랬더니 참기름이 나왔어요", _ai(want="들기름", our_fault=True))
+    assert got["lane"] == "fix"
+    for text in ("피해야 할 재료를 말했는데 또 넣었어요", "신고배 추천해 달랬는데 사과가 나왔어요"):
+        assert A.plan("recommend", text, _ai(our_fault=True))["lane"] == "fix"
+    assert (
+        A.plan("site", "여기엔 12,900원인데 가 보니 15,800원이에요", _ai(topic="price", our_fault=True))["lane"]
+        == "fix"
+    )
+
+
+def test_plain_site_questions_still_skip_ai():
+    seen = []
+    for text in ("로그인은 어떻게 하나요?", "비교표가 화면에서 잘려 보여요", "이거 무료예요?"):
+        A.plan("site", text, lambda t: seen.append(t) or {})
+    assert seen == []
+    # 먹는 이야기가 섞여 AI 를 불렀는데 AI 가 멈췄으면 규칙대로 답한다
+    assert A.plan("site", "먹고 싶은 걸 담으려면 로그인해야 해요?")["reply"] == A.TOPICS["login"][2]
+
+
 def test_answer_still_goes_out_when_ai_is_down():
     def down(_t):
         raise TimeoutError
