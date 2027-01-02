@@ -14412,6 +14412,8 @@ def registry_links(terms: list[str]) -> list[dict]:
     import csv
     import os
 
+    from app.services.affiliate import connect_registry
+
     path = (os.getenv("NAVER_CONNECT_REGISTRY_CSV") or "").strip()
     if not path:
         return []
@@ -14425,6 +14427,8 @@ def registry_links(terms: list[str]) -> list[dict]:
         link = (row.get("쇼핑커넥트 링크") or "").strip()
         name = (row.get("상품명") or "").strip()
         if not link.startswith("https://") or not name:
+            continue
+        if connect_registry.is_old_account(row):      # 2027-01-02: 예전 브랜드커넥트 계정 링크는 쓰지 않는다
             continue
         # 2026-11-02: 발급 링크(naver.me 등)만 실적 인정 — 스마트스토어 상품 주소를 그대로 적은 줄은 보여 주지 않는다
         if not _connect_link_ok(link):

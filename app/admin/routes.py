@@ -1268,7 +1268,7 @@ def _connect_options(keywords: list[str]) -> dict:
     from app.services.trends import blog_links as bl
 
     try:
-        rows = reg.rows()
+        rows = [r for r in reg.rows() if not reg.is_old_account(r)]
     except Exception:  # noqa: BLE001 — 등록부를 못 읽어도 초안은 만든다
         rows = []
     return bl.connect_options(keywords, rows)
