@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import os
+import re
 import shutil
 import threading
 from datetime import datetime, timedelta, timezone
@@ -59,6 +60,24 @@ def _write(p: Path, header: list[str], rows: list[dict]) -> None:
 def rows(env=None) -> list[dict]:
     _, out = _read(path(env))
     return out
+
+
+def _date_key(v) -> tuple[int, int, int] | None:
+    """'2026.11.2' · '2026-11-02' → (2026, 11, 2). 날짜가 아니면 None."""
+    m = re.match(r"\s*(\d{4})[.\-/]\s*(\d{1,2})[.\-/]\s*(\d{1,2})", str(v or ""))
+    return (int(m[1]), int(m[2]), int(m[3])) if m else None
+
+
+def is_old_account(row: dict, env=None) -> bool:
+    """브랜드커넥트 계정을 바꾼 날(.env CONNECT_ACCOUNT_SINCE, 예: 2027-01-02)보다 먼저 발급한 링크인가.
+
+    2027-01-02 사용자 결정: 예전 계정 링크는 지우지 않되 블로그 초안에는 넣지 않고 '발급 필요'로 보여 준다.
+    발급일이 없는 줄도 예전 것으로 본다. 설정이 없으면 모두 지금 계정 것으로 본다."""
+    since = _date_key((os.environ if env is None else env).get("CONNECT_ACCOUNT_SINCE"))
+    if since is None:
+        return False
+    issued = _date_key(row.get("링크 발급일"))
+    return issued is None or issued < since
 
 
 def _clean_price(v) -> str:
