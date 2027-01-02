@@ -10938,7 +10938,7 @@ class ChatService:
         outs, how, got = cond_state.excludes(state), "error", None
         try:
             sheet = ft.sheet(text, state, topic)
-            got = ft.checked(early() if early else self.talk_reader(ft.payload(text, state, outs, topic, sheet)), text, outs, sheet)
+            got = ft.checked(early() if early else self.talk_reader(ft.payload(text, state, outs, topic, sheet)), text, outs, sheet, state)
             if got and (ft.asked(text, state) or ft.live_topic(state) and ft.live(state).get("told")):
                 got["ask"] = None           # 대답을 들은 이야기에서는 또 묻지 않는다
             how = "ok" if got else "dropped"
@@ -10967,6 +10967,8 @@ class ChatService:
         from app.services.chat import food_talk as ft
 
         got = dict(got, next=ft.fresh(got["next"], dict(state, turns=[*(state.get("turns") or []), {"text": text}]), got["topic"]))
+        if before := ft.repeated(text, state):       # 2027-01-03: '손질하는 순서' 뒤의 '손질법' — 같은 답을 처음인 듯 또 하지 않는다
+            blocks = [B.text(ft.again_md(before, got, ai)), *([] if ai else blocks)]
         reply = bool(ft.asked(text, state))
         told = reply or bool(ft.live_topic(state) and ft.live(state).get("told"))
         from app.services.chat import use_talk
@@ -10975,7 +10977,7 @@ class ChatService:
         find = got["find"] if got.get("find") else text.strip(" .!?~") if reply and re.fullmatch(r"[가-힣]{2,8}(?: [가-힣]{2,8}){1,2}[.!?~ ]*", text) and not re.search(r"(?:요|거|게|야)[.!?~ ]*$", text) else None
         offer = got["next"][0] if got["next"] else None
         state = ft.remember(_log_turn(dict(state, pending=None), text, stage), topic=got["topic"], foods=got["foods"],
-                            offer=f"{offer} 알려줘" if offer else None, stage=stage, nexts=got["next"], ask=(ask := got.get("ask")), told=told)
+                            offer=f"{offer} 알려줘" if offer else None, stage=stage, nexts=got["next"], ask=(ask := got.get("ask")), told=told, row=ft.said_row(text, got))
         self._try_commit(sid, state, revision, persist)
         more = [B.text(ask["q"])] if ask else [B.text(ft.offer_md(offer))] if offer else []       # 한 번에 하나만 묻는다
         return self._response(sid, stage, [*blocks, *more,
