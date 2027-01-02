@@ -248,7 +248,9 @@ def test_admin_door_and_pages(web):
 def test_nothing_leaves_this_server_except_publishing():
     from pathlib import Path
 
-    files = [p for p in Path(studio.__file__).parent.glob("*.py") if p.name != "publish.py"]
+    files = [
+        p for p in Path(studio.__file__).parent.glob("*.py") if p.name not in ("publish.py", "drawing.py")
+    ]  # drawing.py 는 집 안의 엔진만 부른다(test_instagram_retouch)
     src = "".join(p.read_text(encoding="utf-8") for p in files)
     assert not any(w in src for w in ("requests", "httpx", "urllib", "openai", "LLMClient"))
 

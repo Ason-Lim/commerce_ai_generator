@@ -130,7 +130,7 @@ def ask(text: str, now=None) -> dict:
     cant = [name for rx, name in _CANT if re.search(rx, t) and not _no(rx, t)]
     reply = ", ".join(done) + " 만들었어요." if done else ""
     if cant:
-        reply += f" {'·'.join(dict.fromkeys(cant))}는 아직 못 만들어요. 맥미니에 음악 AI(ACE-Step)를 설치한 뒤에 할 수 있어요."
+        reply += f" {'·'.join(dict.fromkeys(cant))}는 아직 못 만들어요. 준비 중이에요."
     if not done:
         reply += " 빠르기, 느낌, 악기, 드럼, 가락을 말해 주시면 바꿔 드려요. 예: ‘잔잔한 피아노, 조금 느리게’"
     return {"spec": s, "reply": reply.strip(), "words": words(s), "heard": bool(done)}
