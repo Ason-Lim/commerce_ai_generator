@@ -7,7 +7,7 @@
 
 원칙
 * AI 는 **글의 뜻만 고른다**. 손님에게 보이는 답은 아래에 적어 둔 문장뿐이다 — 없는 기능·환불 약속을 지어내지 않는다.
-* 규칙이 하나로 분명하면 AI 를 부르지 않는다. AI 가 멈추면 규칙과 '고칠 목록'으로 간다 (답은 늘 나간다).
+* 규칙이 하나로 분명하면 AI 를 부르지 않는다. 다만 먹은 일·몸 이야기나 피해를 봤다는 말이 있으면 위험한 글인지 AI 로 한 번 더 본다. AI 가 멈추면 규칙과 '고칠 목록'으로 간다 (답은 늘 나간다).
 * 식품 안전·위급·개인정보 글은 AI 로 보내지 않는다 (domain.NO_AI 와 같은 결정).
 * 답을 고칠 때는 사이트가 실제로 하는 일과 맞는지 먼저 본다.
 """
@@ -135,6 +135,21 @@ _OUR_FAULT = re.compile(
     r"|손해\s*배상|소송|고소(?:장|하|할)|고발|법적|변호사|내용\s*증명|민사|형사",
     re.IGNORECASE,
 )
+# 먹은 일·몸 이야기 — '목이 조여 오고 말이 안 나와요'가 '안 나와'만 보고 화면 오류 답을 받았다 (2027-01-02).
+#   위험하다고 정하는 말이 아니라 AI 로 한 번 더 보게 하는 말이라 넓게 잡는다
+_BODY = re.compile(
+    r"먹|드시|드셨|드신|마시|마셨|삼키|삼켰|삼킨|목(?:이|에|구멍|소리)|숨|호흡|몸|속이|배가|배를|아프|아파|아픈|어지러|쓰러|죽|살려|도와|구해\s*주"
+    r"|말이\s*안|눈이|눈을|혀|입(?:안|술)|얼굴|손발|피(?:가|를)|열이|소변|대변|의식|정신|기절|마비|병원|응급|119|약을|아기|아이가|애가"
+)
+# 화면 이야기가 분명한 말 — '안 나와요'만으로는 화면 오류인지 몸 이야기인지 모른다
+_SCREEN = re.compile(
+    r"화면|글씨|글자|버튼|단추|사진|그림|사이트|홈페이지|앱|페이지|메뉴|창이|표가|비교표|목록|보관함|검색|링크|로딩|클릭|누르|눌러|눌렀|오류|에러|버그|먹통"
+)
+# 피해를 봤다고 따지는 말 — AI 의 our_fault 는 '추천이 틀렸어요'에도 자주 참이라, 이 말이 함께 있을 때만 사람에게 넘긴다
+_HARM = re.compile(
+    r"손해|피해(?!야|서|\s*(?:달|줘|주세|갈))|배상|보상|책임\s*(?:지|져|질)|물어\s*(?:내|주)|변상|돈\S{0,2}\s*(?:날|버리|버렸)|속(?:았|였|여서|이는|이고|여도)|거짓|허위|가짜|사기"
+    r"|소송|고소(?:장|하|할)|고발|법적|변호사|내용\s*증명|민사|형사|소비자원|공정위|신고(?!배)"
+)
 _WANT = re.compile(
     r"([가-힣A-Za-z0-9 ]{1,20}?)\s*(?:을|를)?\s*(?:찾았는데|찾았더니|찾아\s*달라|찾는데|검색했|물었|물어|추천해\s*달라|추천\s*받|달라고|골라)"
 )
@@ -218,10 +233,15 @@ def plan(domain: str, text: str, ask=None) -> dict:
     if domain == "dispute" and our_fault(text):
         return human
     hits = [k for k, v in TOPICS.items() if re.search(v[1], text)]
-    clear = domain == "site" and len(hits) == 1
+    harm = bool(_HARM.search(text))
+    body = bool(_BODY.search(text))
+    screen = bool(_SCREEN.search(text)) and not body
+    clear = domain == "site" and len(hits) == 1 and not harm and not body and (hits[0] != "bug" or screen)
     got = {} if clear else _read(ask, text)
     if got.get("danger"):
         return dict(human, domain=got["danger"])
+    if domain in ("site", "recommend") and harm and (got.get("our_fault") or our_fault(text)):
+        return dict(human, domain="dispute")  # 종류를 잘못 골라도 우리 책임을 묻는 글은 사람이 본다
     if domain == "dispute":
         if got.get("our_fault"):
             return human
@@ -248,6 +268,8 @@ def plan(domain: str, text: str, ask=None) -> dict:
         reply = RECOMMEND + (RECOMMEND_AGAIN if want else RECOMMEND_ASK)
         return {"domain": domain, "lane": "fix", "reply": reply, "actions": acts, "more": None}
     topic = hits[0] if clear else got.get("topic")
+    if topic is None and len(hits) == 1 and (hits[0] != "bug" or screen):
+        topic = hits[0]  # AI 가 고르지 못했으면 규칙대로. 몸 이야기일 수 있는 글에 '새로고침'은 답하지 않는다
     if topic is None:
         return {"domain": domain, "lane": "fix", "reply": OTHER, "actions": [], "more": None}
     _about, _rx, reply, acts, fix = TOPICS[topic]
